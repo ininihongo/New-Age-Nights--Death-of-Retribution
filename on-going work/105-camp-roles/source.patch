@@ -1,0 +1,1280 @@
+diff --git a/docs/index.html b/docs/index.html
+index 4359a0b..a6de857 100644
+--- a/docs/index.html
++++ b/docs/index.html
+@@ -27,7 +27,9 @@
+ <aside class="lobby-history" aria-labelledby="lobbyHistoryTitle">
+ <div class="lobby-history-heading"><p class="rpg-kicker">The realm evolves</p><h2 id="lobbyHistoryTitle">Recent changes</h2></div>
+ <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
+-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 104">104</span><span>Player Rescue</span></summary>
++<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 105">105</span><span>Camp Roles and Routes</span></summary>
++<ul><li>Before the flag goes up, melee Orcs patrol in pairs while archers and spellcasters take separate sentry posts. They continue to guard as the camp grows.</li><li>Goblin workers split up to clear the site, forage from separate nearby areas and carry supplies back.</li><li>Hosted camps keep walking between small game updates. Older mixed camps regain the correct military and worker roles without starting a new realm.</li></ul></details>
++<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 104">104</span><span>Player Rescue</span></summary>
+ <ul><li>Combat injuries, starvation and thirst can knock a player down. Friendly Heal saves them from bleeding out within 10 seconds; death from old age stays permanent.</li><li>Give a stabilized player Food and Water, carry them to a bed, and press E or Interact to settle them. They can play again at full health without changing character.</li><li>Nearby friendly healers with mana can respond. Bed recovery only progresses when Food and Water are both above 25.</li></ul></details>
+ <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 103">103</span><span>Natural Talents and Childcare</span></summary>
+ <ul><li>Characters are born with their own lasting SPECIAL strengths and weaknesses. Their intensity varies from character to character and changes what perks do, not what they cost.</li><li>Tell your child which parent to follow after school, or hire a trusted resident for 10 gold a day to handle school runs and stay with them until night.</li><li>Children use food and water from their responsible parent’s pack. Check their needs and care status in conversation or the Family tree.</li></ul></details>
+diff --git a/docs/patch-history.json b/docs/patch-history.json
+index 35e57eb..4f38e89 100644
+--- a/docs/patch-history.json
++++ b/docs/patch-history.json
+@@ -1 +1 @@
+-{"version":104,"patches":[{"version":104,"title":"Player Rescue","bullets":["Combat injuries, starvation and thirst can knock a player down. Friendly Heal saves them from bleeding out within 10 seconds; death from old age stays permanent.","Give a stabilized player Food and Water, carry them to a bed, and press E or Interact to settle them. They can play again at full health without changing character.","Nearby friendly healers with mana can respond. Bed recovery only progresses when Food and Water are both above 25."]},{"version":103,"title":"Natural Talents and Childcare","bullets":["Characters are born with their own lasting SPECIAL strengths and weaknesses. Their intensity varies from character to character and changes what perks do, not what they cost.","Tell your child which parent to follow after school, or hire a trusted resident for 10 gold a day to handle school runs and stay with them until night.","Children use food and water from their responsible parent’s pack. Check their needs and care status in conversation or the Family tree."]},{"version":102,"title":"Furnishing and Rotation","bullets":["Craft furniture in your inventory or at a Joinery. Claim a building, enter it, and choose Place on a crafted item to preview and place it.","Use furniture in a claimed room to pack it back into your inventory, including furnishings that came with the building. Doorways, stairs, occupied beds, and other furnishings stay protected.","Hold R to rotate furniture or a building plan clockwise; hold Shift+R to rotate counterclockwise. Placement also offers on-screen rotation buttons."]},{"version":101,"title":"Shared Construction","bullets":["Players can deliver materials and work on construction even when a builder is assigned. If both are on site, both contribute.","If a player finishes first, the builder is free to find another task. Unneeded supplies stay recoverable near their carrier."]},{"version":100,"title":"Spell Effects and Property Claims","bullets":["Spells and SPECIAL abilities now show distinct effects in Classic and 3D views.","Faction leaders can grant Claim permission. Claimed houses and workplaces have a proprietor, and workplace proprietors can hire and dismiss workers."]},{"version":99,"title":"Sight Distance Permissions","bullets":["Base sight distance is hidden from regular multiplayer guests, including in the Game Rules search. Guests with developer permissions can see it; hosts and solo players can still adjust it."]},{"version":98,"title":"Wading Splashes","bullets":["Walking or sprinting through water creates ripples and droplets at each footstep in Classic and Relief views.","Footstep splashes stay where you stepped and fade on their own. Standing still and walking over a bridge deck do not produce splashes."]},{"version":97,"title":"Construction Sites and Goblin Morale","bullets":["Cancelled construction releases the lot immediately and preserves delivered and in-transit materials, even if the site flooded.","Thin runoff does not block foundations. Real flooding pauses work and the warning identifies the tile.","Goblin foragers in larger groups hold their ground through early losses and retreat as their numbers dwindle."]},{"version":96,"title":"Cargo and Carrying Limits","bullets":["Handcarts carry 300 item units in addition to three bodies. Interact with a cart to load or take items.","Packs hold 100 items and storehouses start at 1,000. Gold does not take item space.","Existing stock is preserved. Full storehouses leave excess deliveries in a recoverable pile."]},{"version":95,"title":"Recently Heard","bullets":["Talk opens empty and discards unsent drafts on close.","Recently heard keeps the nearby speech you actually heard, even after the overhead bubble fades.","Nearby speech fades into symbols with distance. Moving closer while a bubble is active makes its words clearer."]},{"version":94,"title":"Grass Clearing & Terrain Work","bullets":["Gathering the last fiber clears the clump. Partially cut grass still regrows.","Toggle Nearby terrain height in the Field Menu to see the construction-style labels without placing a building. Zoom in to read the labels.","Digging, filling, and pouring share a short cooldown. Flatten ground rounds the selected tile to the nearest tenth."]},{"version":93,"title":"Bed Rest, Body Drop & Fuller Water","bullets":["Walking, sprinting and queued multiplayer movement no longer wake or move a sleeping hero. Select Wake or press Escape to get up early.","Attack puts down a carried body instead of striking. Works with Space, combat clicks, mobile taps and the controller attack trigger. The menu button remains.","Double water volume in rivers, pools and oceans. Existing saves convert once; bucket yield and the tide line stay the same."]},{"version":92,"title":"Faction Permissions","bullets":["Faction owners can grant Building, Interaction and Jobs separately under Friends → Faction. Membership alone grants no access.","Authorized builders can cancel work or demolish empty buildings. Stored goods remain with the faction owner."]},{"version":91,"title":"Clear Construction","bullets":["Completed buildings and upgrades clear people and movable objects from the footprint before the new hitbox takes effect.","Use Field Menu → Unstuck to check whether your character can walk. It only moves a trapped character to a safe nearby space."]},{"version":90,"title":"Living Bonds & Hauling","bullets":["Use Interact beside another player for party, faction, friendship and marriage offers. Review invitations and friends from the Field Menu.","Carry remains by hand or use a handcart. Haulers bring harvested animals back to the Gatherer."]},{"version":89,"title":"Movable Interface","bullets":["Unlock the HUD and game menus with F8 or the Move interface button. Arrange panels with a mouse, touch, or a controller.","Each menu remembers its position in this browser. Lock the layout to play normally."]},{"version":88,"title":"River Intake Flow","bullets":["Nearby river water flows into a draw immediately when a gatherer, well, or player collects it. Existing dips even out faster without generating extra water."]},{"version":87,"title":"Deeper SPECIAL","bullets":["The seven SPECIAL trees now have 3, 5, 7 and 3 choices by tier: 126 upgrades in all.","Higher passive tiers generally grant stronger, more situational buffs. The last three choices in each tree are still major moves.","Previously learned perks and equipped moves are retained; the first signature move is still reachable at rank 20."]},{"version":86,"title":"SPECIAL Mastery","bullets":["All seven SPECIAL letters now have twelve unique upgrades split over four tiers. Every five ranks grants a sub-point to that letter.","Learn one upgrade per row to reveal the next. The first three rows grant small passive buffs; the last has three signature moves.","Equip up to three signature moves on the action bar. Existing characters keep their stats, saves, and original rank-4 moves."]},{"version":85,"title":"Feedback Pause","bullets":["In-game bug reports and recommendations are paused. Post bug reports on the game’s itch.io project page for now."]},{"version":84,"title":"Guarded Camps","bullets":["Orcs spread out on guard duty and patrol in pairs as their camp goes up. Once tents and storage are ready, patrols cover the camp perimeter.","Goblins start clearing when the party arrives and tackle new building plots together.","Natural bodies of water hold about 20% more water. Each bucket still draws the same amount."]},{"version":83,"title":"Bridge Routes","bullets":["NPCs favor bridge decks over wading when crossing water. They can still use underpasses and ford a crossing when needed.","Blue oozes can take the water route and swim at twice their base speed."]},{"version":82,"title":"Finer Water","bullets":["The same amount of water takes up half as much height. A vertical tile holds 80 units instead of 40.","Rivers keep their widened banks. Natural beds adjust to keep the shallows and main channel connected; ocean tides and bucket yields are unchanged."]},{"version":81,"title":"Captains and Crowns","bullets":["Settlement residents earn levels from life, work, and combat. Soldiers who reach level 10 become Captains and can lead regiments.","Regiments escort caravans, hunt nearby threats, and build guarded field camps. Kings muster every regiment before marching and wait for the siege line before ordering a charge.","Living heirs inherit a fallen king’s realm. A rival faction can take the lands and troops if there is no heir. Captured towns can be governed by Captains and advisors."]},{"version":80,"title":"Wider Rivers, Lower Water","bullets":["Each vertical tile now holds 40 units of water instead of 20. The same amount of water sits half as high.","Wider rivers gain shallow banks. Existing earthworks, structures and roads stay intact. Sea level and how much water you gather per draw are unchanged."]},{"version":79,"title":"Soft Riverbanks","bullets":["Riverbeds are about half as deep and ease into the shoreline.","Each air tile can hold 20 tenths of water instead of 10, so the same amount sits lower without losing water.","Water stays translucent and darkens with depth. Surface lines are gone, and the edges blend softly into the shore."]},{"version":78,"title":"Character Creation","bullets":["Create a hero before entering a new realm. Customize six appearance categories with a rotating model preview.","Base appearance and gender stay with each hero. Armor changes the outfit without replacing the character underneath.","Human residents use the same appearance options. Existing saves and transferred heroes continue without rebuilding a character."]},{"version":77,"title":"Deep Rivers and Clear Water","bullets":["Riverbeds now have deep centers and shallow shores under a shared, gently sloping water surface.","Water is smooth and translucent instead of diamond-patterned, and darkens naturally as the column gets deeper.","The signed host update also includes the existing 076 river-mouth repair and player feedback forms."]},{"version":76,"title":"Smooth, Faster Water","bullets":["Wave peaks glide between positions instead of stopping at each update.","Water flow and waves run twice as fast. Weather, tides and the world clock keep their previous pace.","Fixed river mouths drying into disconnected pools during normal flow.","Added Bug report and Recommendation forms under Menu → Feedback."]},{"version":75,"title":"Steady Water Flow","bullets":["Moving water takes another open outlet before reversing through its recent inlet.","Small staggered work batches spread out liquid updates while water levels still balance and flood spillways remain immediate."]},{"version":74,"title":"Quarter-Size Water Voxels","bullets":["Nearby 3D water now shows four diamond facets across each terrain tile, with no seams between tiles.","Fine detail fades out at a distance. Water depth, shoreline flow and existing saves are unchanged."]},{"version":73,"title":"Goblin Warbands","bullets":["Goblins roam on individual routes, close enough to regroup. They stay faster than Orcs, even in a mixed company.","Independent bands challenge smaller or evenly matched rivals. Wounded Goblins flee, and a band that suffers enough real losses can surrender and join the winner.","Goblin bands harass settlements and withdraw instead of claiming land. An Orc chieftain who settles can turn Goblin followers into a working camp crew."]},{"version":72,"title":"Downstream Spillways","bullets":["Once water clears a river bank, it can spill across a chain of lower tiles without stopping at shallow rims.","Water still has to rise high enough to cross real banks and dams. Spreading water does not add to the realm’s total supply."]},{"version":71,"title":"River Bank Overflow","bullets":["Built-up river water shares with neighboring water and terrain below its surface. A slightly higher riverbank no longer traps a stack that already stands above it.","Downstream current keeps flowing, but excess can spill sideways. Walls and high banks still hold. Existing pools continue to level out in the fog without losing water."]},{"version":70,"title":"Dynasties & Schools","bullets":["Ask your spouse to try for a child. If they agree, they walk to your shared bed. They are less likely to agree with each child already born.","Follow the family tree across generations. Everyone ages, and living descendants may inherit part of the fallen character's stats. With no heirs, the run ends and the world is archived.","Build schools. Children attend in the morning, return to their mothers after class, and take up a local profession at age 18. Older family can guide their choice. When the town bell rings, mothers bring children home."]},{"version":69,"title":"Heirs & Households","bullets":["Residents build favor through visits and gifts, can court, and can choose to marry. The player can earn favor with gifts and quests. Oozes remain genderless.","A full night in a shared private bed can bring a child at dawn. Children follow their mother, grow up, and are available as heirs while alive.","Major assaults ring the town bell. Mothers take children to shelter and fathers rally for temporary defense, then return to work. The regular watch still handles small incidents."]},{"version":68,"title":"Wells & River Currents","bullets":["Draw one bucket at a time. Each draw removes 0.1 from its tile, and the Field Guide shows the remaining supply.","Build an outdoor Well near connected fresh water. Gatherers prefer a working settlement well and fall back to surface sources if it dries up.","Rivers carry water downstream along their beds. Bed resistance slows shallow runoff, and visible currents follow the transferred water."]},{"version":67,"title":"Elite Hostiles","bullets":["Hostiles level through kills and survival to level 10. Health, damage, and movement scale gradually, capped at 1.5 times base.","Veteran Orcs can take charge of leaderless parties. Elites under a chief lead scouting and raiding regiments. Wild alphas have gold sparks and can recruit or fight rival packs of their own kind.","Click or tap a fallen hostile to loot its belongings. Harvest finite portions of Meat from hunted wildlife."]},{"version":66,"title":"Timber Camps","bullets":["At a new faction site, Goblins clear resources together before raising the wooden claim flag. The Orcs remain the fighting force.","Goblin settlements build tents and basic wooden structures, assign jobs and claim open tents as they grow. They do not build stone structures or upgrade housing.","If founding fails, the warband packs up and resumes scouting instead of staying frozen at an empty camp."]},{"version":65,"title":"Mobile Control Clearance","bullets":["Sprint, Block, Use Target, and zoom sit higher in mobile fullscreen to give edge gestures more room.","The fullscreen buttons have full-size tap targets. The combat and zoom groups stay separate even when extra actions appear."]},{"version":64,"title":"Release Notices","bullets":["The game shows a five-second notice when it hears about an update. Open it to see your version and the newer patches.","Open Recent changes from the Field Menu any time without leaving your realm."]},{"version":63,"title":"Two-Finger Camera Drag","bullets":["Hold two fingers on the map briefly, then drag them together to move the camera without moving the hero.","Pinch or spread to zoom. Start walking to bring the camera back to your hero."]},{"version":62,"title":"Mobile Facing & Patch History","bullets":["On mobile, the hero faces the direction of travel. Attack in a different direction without changing where you are moving.","Browse recent patch notes beside the main menu. Open a preview to see what changed."]},{"version":61,"title":"Banner Reputation","bullets":["Smaller roaming Goblin and Orc bands without a chief can sometimes join a much larger chieftain without fighting.","Recruits walk to the new party. Rival chieftains still challenge each other."]},{"version":60,"title":"Goblin Morale","bullets":["Roaming Goblins can surrender to the nearby Orc chieftain after losing two bandmates in the same clash, even if they still outnumber the Orcs.","Only losses to that warband count toward this early surrender. Camp diplomacy and succession are unchanged."]},{"version":59,"title":"Lived-in Roads","bullets":["Road edges follow the ground and blend into the terrain in Classic and 3D views.","Town workers build handcarts, baskets, shelves, cooking gear and other props with supplies they haul from the local Storehouse."]},{"version":58,"title":"Controller, Mouse & Touch Handoff","bullets":["An idle connected controller no longer takes over placement.","Switch between a controller, mouse and touch without unplugging the controller."]},{"version":57,"title":"Browser Gamepad Controls","bullets":["Standard Xbox and PlayStation controllers can move, aim, sprint, fight, interact and place structures in compatible browsers.","Use a controller to navigate menus and enter text. See Field Guide → Controls for the bindings."]},{"version":56,"title":"Field Guide Handbook","bullets":["The Field Guide now has expandable chapters on survival, combat, quests, trade, settlements and controls.","Includes shortcuts to the Quest Journal, Town Ledger and detailed controls. Works offline once cached."]},{"version":55,"title":"Steady Sprint & Screenshots","bullets":["Late multiplayer updates no longer pull the hero backward while a valid sprint step is advancing.","Use the camera button for a HUD-free PNG. The owner can also save captures to the hosting PC."]},{"version":54,"title":"Camp to Citizen","bullets":["Release a companion near your own town to make them a resident instead of sending them home.","New residents take a free bed if available and can work even if housing is full."]},{"version":53,"title":"Touch Zoom","bullets":["Pinch in or spread two fingers to zoom the map in Classic and Orthographic 3D.","A finished pinch will not accidentally move or attack when one finger lifts first."]},{"version":52,"title":"Roaming Founders","bullets":["Distant terrain loads in small visual batches while the realm continues to simulate. The Field Guide opens after one second of steady hover.","Orc chieftains cast spells. Their traveling parties forage, and a chief with enough Goblin followers can found a defended camp."]},{"version":51,"title":"Field Guide","bullets":["Hover over items, creatures, structures, abilities or terrain for details. Build cards show costs and estimated work time.","Detailed scenery and dropped items stay visible from farther away in the hosted 3D views."]},{"version":50,"title":"Meadow Fiber & Chieftain Rivalries","bullets":["Harvest grass for fiber. Clumps regrow on dry ground but die after a prolonged flood. Roads stay clear.","Independent Orc and Goblin bands can fight over a chieftain. Survivors can yield, or a new Orc can take command."]},{"version":49,"title":"Battle Lines","bullets":["Melee fighters spread across the front instead of crowding one target. Bowmen form lines and coordinate shots.","Wounded fighters may withdraw to recover or seek healing from a nearby friendly mage."]},{"version":48,"title":"Watch and Banners","bullets":["Guards patrol in pairs and call for backup. Captains muster larger responses while some guards stay on patrol.","Towns build and recruit as supplies allow. Choose your faction color and name when placing your first flag.","New worlds have more room between settlements. Finished buildings can claim adjacent neutral land, including diagonals."]},{"version":47,"title":"Deep Groves and Warbands","bullets":["Forests are denser. Trees, bushes and mineral deposits vary in size and hold more resources.","Orcs are slower and tougher. Goblins are faster and gather in larger groups. Nearby allies can answer a rally call.","Reed raptors are weaker individually, but their packs can be larger."]}]}
++{"version":105,"patches":[{"version":105,"title":"Camp Roles and Routes","bullets":["Before the flag goes up, melee Orcs patrol in pairs while archers and spellcasters take separate sentry posts. They continue to guard as the camp grows.","Goblin workers split up to clear the site, forage from separate nearby areas and carry supplies back.","Hosted camps keep walking between small game updates. Older mixed camps regain the correct military and worker roles without starting a new realm."]},{"version":104,"title":"Player Rescue","bullets":["Combat injuries, starvation and thirst can knock a player down. Friendly Heal saves them from bleeding out within 10 seconds; death from old age stays permanent.","Give a stabilized player Food and Water, carry them to a bed, and press E or Interact to settle them. They can play again at full health without changing character.","Nearby friendly healers with mana can respond. Bed recovery only progresses when Food and Water are both above 25."]},{"version":103,"title":"Natural Talents and Childcare","bullets":["Characters are born with their own lasting SPECIAL strengths and weaknesses. Their intensity varies from character to character and changes what perks do, not what they cost.","Tell your child which parent to follow after school, or hire a trusted resident for 10 gold a day to handle school runs and stay with them until night.","Children use food and water from their responsible parent’s pack. Check their needs and care status in conversation or the Family tree."]},{"version":102,"title":"Furnishing and Rotation","bullets":["Craft furniture in your inventory or at a Joinery. Claim a building, enter it, and choose Place on a crafted item to preview and place it.","Use furniture in a claimed room to pack it back into your inventory, including furnishings that came with the building. Doorways, stairs, occupied beds, and other furnishings stay protected.","Hold R to rotate furniture or a building plan clockwise; hold Shift+R to rotate counterclockwise. Placement also offers on-screen rotation buttons."]},{"version":101,"title":"Shared Construction","bullets":["Players can deliver materials and work on construction even when a builder is assigned. If both are on site, both contribute.","If a player finishes first, the builder is free to find another task. Unneeded supplies stay recoverable near their carrier."]},{"version":100,"title":"Spell Effects and Property Claims","bullets":["Spells and SPECIAL abilities now show distinct effects in Classic and 3D views.","Faction leaders can grant Claim permission. Claimed houses and workplaces have a proprietor, and workplace proprietors can hire and dismiss workers."]},{"version":99,"title":"Sight Distance Permissions","bullets":["Base sight distance is hidden from regular multiplayer guests, including in the Game Rules search. Guests with developer permissions can see it; hosts and solo players can still adjust it."]},{"version":98,"title":"Wading Splashes","bullets":["Walking or sprinting through water creates ripples and droplets at each footstep in Classic and Relief views.","Footstep splashes stay where you stepped and fade on their own. Standing still and walking over a bridge deck do not produce splashes."]},{"version":97,"title":"Construction Sites and Goblin Morale","bullets":["Cancelled construction releases the lot immediately and preserves delivered and in-transit materials, even if the site flooded.","Thin runoff does not block foundations. Real flooding pauses work and the warning identifies the tile.","Goblin foragers in larger groups hold their ground through early losses and retreat as their numbers dwindle."]},{"version":96,"title":"Cargo and Carrying Limits","bullets":["Handcarts carry 300 item units in addition to three bodies. Interact with a cart to load or take items.","Packs hold 100 items and storehouses start at 1,000. Gold does not take item space.","Existing stock is preserved. Full storehouses leave excess deliveries in a recoverable pile."]},{"version":95,"title":"Recently Heard","bullets":["Talk opens empty and discards unsent drafts on close.","Recently heard keeps the nearby speech you actually heard, even after the overhead bubble fades.","Nearby speech fades into symbols with distance. Moving closer while a bubble is active makes its words clearer."]},{"version":94,"title":"Grass Clearing & Terrain Work","bullets":["Gathering the last fiber clears the clump. Partially cut grass still regrows.","Toggle Nearby terrain height in the Field Menu to see the construction-style labels without placing a building. Zoom in to read the labels.","Digging, filling, and pouring share a short cooldown. Flatten ground rounds the selected tile to the nearest tenth."]},{"version":93,"title":"Bed Rest, Body Drop & Fuller Water","bullets":["Walking, sprinting and queued multiplayer movement no longer wake or move a sleeping hero. Select Wake or press Escape to get up early.","Attack puts down a carried body instead of striking. Works with Space, combat clicks, mobile taps and the controller attack trigger. The menu button remains.","Double water volume in rivers, pools and oceans. Existing saves convert once; bucket yield and the tide line stay the same."]},{"version":92,"title":"Faction Permissions","bullets":["Faction owners can grant Building, Interaction and Jobs separately under Friends → Faction. Membership alone grants no access.","Authorized builders can cancel work or demolish empty buildings. Stored goods remain with the faction owner."]},{"version":91,"title":"Clear Construction","bullets":["Completed buildings and upgrades clear people and movable objects from the footprint before the new hitbox takes effect.","Use Field Menu → Unstuck to check whether your character can walk. It only moves a trapped character to a safe nearby space."]},{"version":90,"title":"Living Bonds & Hauling","bullets":["Use Interact beside another player for party, faction, friendship and marriage offers. Review invitations and friends from the Field Menu.","Carry remains by hand or use a handcart. Haulers bring harvested animals back to the Gatherer."]},{"version":89,"title":"Movable Interface","bullets":["Unlock the HUD and game menus with F8 or the Move interface button. Arrange panels with a mouse, touch, or a controller.","Each menu remembers its position in this browser. Lock the layout to play normally."]},{"version":88,"title":"River Intake Flow","bullets":["Nearby river water flows into a draw immediately when a gatherer, well, or player collects it. Existing dips even out faster without generating extra water."]},{"version":87,"title":"Deeper SPECIAL","bullets":["The seven SPECIAL trees now have 3, 5, 7 and 3 choices by tier: 126 upgrades in all.","Higher passive tiers generally grant stronger, more situational buffs. The last three choices in each tree are still major moves.","Previously learned perks and equipped moves are retained; the first signature move is still reachable at rank 20."]},{"version":86,"title":"SPECIAL Mastery","bullets":["All seven SPECIAL letters now have twelve unique upgrades split over four tiers. Every five ranks grants a sub-point to that letter.","Learn one upgrade per row to reveal the next. The first three rows grant small passive buffs; the last has three signature moves.","Equip up to three signature moves on the action bar. Existing characters keep their stats, saves, and original rank-4 moves."]},{"version":85,"title":"Feedback Pause","bullets":["In-game bug reports and recommendations are paused. Post bug reports on the game’s itch.io project page for now."]},{"version":84,"title":"Guarded Camps","bullets":["Orcs spread out on guard duty and patrol in pairs as their camp goes up. Once tents and storage are ready, patrols cover the camp perimeter.","Goblins start clearing when the party arrives and tackle new building plots together.","Natural bodies of water hold about 20% more water. Each bucket still draws the same amount."]},{"version":83,"title":"Bridge Routes","bullets":["NPCs favor bridge decks over wading when crossing water. They can still use underpasses and ford a crossing when needed.","Blue oozes can take the water route and swim at twice their base speed."]},{"version":82,"title":"Finer Water","bullets":["The same amount of water takes up half as much height. A vertical tile holds 80 units instead of 40.","Rivers keep their widened banks. Natural beds adjust to keep the shallows and main channel connected; ocean tides and bucket yields are unchanged."]},{"version":81,"title":"Captains and Crowns","bullets":["Settlement residents earn levels from life, work, and combat. Soldiers who reach level 10 become Captains and can lead regiments.","Regiments escort caravans, hunt nearby threats, and build guarded field camps. Kings muster every regiment before marching and wait for the siege line before ordering a charge.","Living heirs inherit a fallen king’s realm. A rival faction can take the lands and troops if there is no heir. Captured towns can be governed by Captains and advisors."]},{"version":80,"title":"Wider Rivers, Lower Water","bullets":["Each vertical tile now holds 40 units of water instead of 20. The same amount of water sits half as high.","Wider rivers gain shallow banks. Existing earthworks, structures and roads stay intact. Sea level and how much water you gather per draw are unchanged."]},{"version":79,"title":"Soft Riverbanks","bullets":["Riverbeds are about half as deep and ease into the shoreline.","Each air tile can hold 20 tenths of water instead of 10, so the same amount sits lower without losing water.","Water stays translucent and darkens with depth. Surface lines are gone, and the edges blend softly into the shore."]},{"version":78,"title":"Character Creation","bullets":["Create a hero before entering a new realm. Customize six appearance categories with a rotating model preview.","Base appearance and gender stay with each hero. Armor changes the outfit without replacing the character underneath.","Human residents use the same appearance options. Existing saves and transferred heroes continue without rebuilding a character."]},{"version":77,"title":"Deep Rivers and Clear Water","bullets":["Riverbeds now have deep centers and shallow shores under a shared, gently sloping water surface.","Water is smooth and translucent instead of diamond-patterned, and darkens naturally as the column gets deeper.","The signed host update also includes the existing 076 river-mouth repair and player feedback forms."]},{"version":76,"title":"Smooth, Faster Water","bullets":["Wave peaks glide between positions instead of stopping at each update.","Water flow and waves run twice as fast. Weather, tides and the world clock keep their previous pace.","Fixed river mouths drying into disconnected pools during normal flow.","Added Bug report and Recommendation forms under Menu → Feedback."]},{"version":75,"title":"Steady Water Flow","bullets":["Moving water takes another open outlet before reversing through its recent inlet.","Small staggered work batches spread out liquid updates while water levels still balance and flood spillways remain immediate."]},{"version":74,"title":"Quarter-Size Water Voxels","bullets":["Nearby 3D water now shows four diamond facets across each terrain tile, with no seams between tiles.","Fine detail fades out at a distance. Water depth, shoreline flow and existing saves are unchanged."]},{"version":73,"title":"Goblin Warbands","bullets":["Goblins roam on individual routes, close enough to regroup. They stay faster than Orcs, even in a mixed company.","Independent bands challenge smaller or evenly matched rivals. Wounded Goblins flee, and a band that suffers enough real losses can surrender and join the winner.","Goblin bands harass settlements and withdraw instead of claiming land. An Orc chieftain who settles can turn Goblin followers into a working camp crew."]},{"version":72,"title":"Downstream Spillways","bullets":["Once water clears a river bank, it can spill across a chain of lower tiles without stopping at shallow rims.","Water still has to rise high enough to cross real banks and dams. Spreading water does not add to the realm’s total supply."]},{"version":71,"title":"River Bank Overflow","bullets":["Built-up river water shares with neighboring water and terrain below its surface. A slightly higher riverbank no longer traps a stack that already stands above it.","Downstream current keeps flowing, but excess can spill sideways. Walls and high banks still hold. Existing pools continue to level out in the fog without losing water."]},{"version":70,"title":"Dynasties & Schools","bullets":["Ask your spouse to try for a child. If they agree, they walk to your shared bed. They are less likely to agree with each child already born.","Follow the family tree across generations. Everyone ages, and living descendants may inherit part of the fallen character's stats. With no heirs, the run ends and the world is archived.","Build schools. Children attend in the morning, return to their mothers after class, and take up a local profession at age 18. Older family can guide their choice. When the town bell rings, mothers bring children home."]},{"version":69,"title":"Heirs & Households","bullets":["Residents build favor through visits and gifts, can court, and can choose to marry. The player can earn favor with gifts and quests. Oozes remain genderless.","A full night in a shared private bed can bring a child at dawn. Children follow their mother, grow up, and are available as heirs while alive.","Major assaults ring the town bell. Mothers take children to shelter and fathers rally for temporary defense, then return to work. The regular watch still handles small incidents."]},{"version":68,"title":"Wells & River Currents","bullets":["Draw one bucket at a time. Each draw removes 0.1 from its tile, and the Field Guide shows the remaining supply.","Build an outdoor Well near connected fresh water. Gatherers prefer a working settlement well and fall back to surface sources if it dries up.","Rivers carry water downstream along their beds. Bed resistance slows shallow runoff, and visible currents follow the transferred water."]},{"version":67,"title":"Elite Hostiles","bullets":["Hostiles level through kills and survival to level 10. Health, damage, and movement scale gradually, capped at 1.5 times base.","Veteran Orcs can take charge of leaderless parties. Elites under a chief lead scouting and raiding regiments. Wild alphas have gold sparks and can recruit or fight rival packs of their own kind.","Click or tap a fallen hostile to loot its belongings. Harvest finite portions of Meat from hunted wildlife."]},{"version":66,"title":"Timber Camps","bullets":["At a new faction site, Goblins clear resources together before raising the wooden claim flag. The Orcs remain the fighting force.","Goblin settlements build tents and basic wooden structures, assign jobs and claim open tents as they grow. They do not build stone structures or upgrade housing.","If founding fails, the warband packs up and resumes scouting instead of staying frozen at an empty camp."]},{"version":65,"title":"Mobile Control Clearance","bullets":["Sprint, Block, Use Target, and zoom sit higher in mobile fullscreen to give edge gestures more room.","The fullscreen buttons have full-size tap targets. The combat and zoom groups stay separate even when extra actions appear."]},{"version":64,"title":"Release Notices","bullets":["The game shows a five-second notice when it hears about an update. Open it to see your version and the newer patches.","Open Recent changes from the Field Menu any time without leaving your realm."]},{"version":63,"title":"Two-Finger Camera Drag","bullets":["Hold two fingers on the map briefly, then drag them together to move the camera without moving the hero.","Pinch or spread to zoom. Start walking to bring the camera back to your hero."]},{"version":62,"title":"Mobile Facing & Patch History","bullets":["On mobile, the hero faces the direction of travel. Attack in a different direction without changing where you are moving.","Browse recent patch notes beside the main menu. Open a preview to see what changed."]},{"version":61,"title":"Banner Reputation","bullets":["Smaller roaming Goblin and Orc bands without a chief can sometimes join a much larger chieftain without fighting.","Recruits walk to the new party. Rival chieftains still challenge each other."]},{"version":60,"title":"Goblin Morale","bullets":["Roaming Goblins can surrender to the nearby Orc chieftain after losing two bandmates in the same clash, even if they still outnumber the Orcs.","Only losses to that warband count toward this early surrender. Camp diplomacy and succession are unchanged."]},{"version":59,"title":"Lived-in Roads","bullets":["Road edges follow the ground and blend into the terrain in Classic and 3D views.","Town workers build handcarts, baskets, shelves, cooking gear and other props with supplies they haul from the local Storehouse."]},{"version":58,"title":"Controller, Mouse & Touch Handoff","bullets":["An idle connected controller no longer takes over placement.","Switch between a controller, mouse and touch without unplugging the controller."]},{"version":57,"title":"Browser Gamepad Controls","bullets":["Standard Xbox and PlayStation controllers can move, aim, sprint, fight, interact and place structures in compatible browsers.","Use a controller to navigate menus and enter text. See Field Guide → Controls for the bindings."]},{"version":56,"title":"Field Guide Handbook","bullets":["The Field Guide now has expandable chapters on survival, combat, quests, trade, settlements and controls.","Includes shortcuts to the Quest Journal, Town Ledger and detailed controls. Works offline once cached."]},{"version":55,"title":"Steady Sprint & Screenshots","bullets":["Late multiplayer updates no longer pull the hero backward while a valid sprint step is advancing.","Use the camera button for a HUD-free PNG. The owner can also save captures to the hosting PC."]},{"version":54,"title":"Camp to Citizen","bullets":["Release a companion near your own town to make them a resident instead of sending them home.","New residents take a free bed if available and can work even if housing is full."]},{"version":53,"title":"Touch Zoom","bullets":["Pinch in or spread two fingers to zoom the map in Classic and Orthographic 3D.","A finished pinch will not accidentally move or attack when one finger lifts first."]},{"version":52,"title":"Roaming Founders","bullets":["Distant terrain loads in small visual batches while the realm continues to simulate. The Field Guide opens after one second of steady hover.","Orc chieftains cast spells. Their traveling parties forage, and a chief with enough Goblin followers can found a defended camp."]},{"version":51,"title":"Field Guide","bullets":["Hover over items, creatures, structures, abilities or terrain for details. Build cards show costs and estimated work time.","Detailed scenery and dropped items stay visible from farther away in the hosted 3D views."]},{"version":50,"title":"Meadow Fiber & Chieftain Rivalries","bullets":["Harvest grass for fiber. Clumps regrow on dry ground but die after a prolonged flood. Roads stay clear.","Independent Orc and Goblin bands can fight over a chieftain. Survivors can yield, or a new Orc can take command."]},{"version":49,"title":"Battle Lines","bullets":["Melee fighters spread across the front instead of crowding one target. Bowmen form lines and coordinate shots.","Wounded fighters may withdraw to recover or seek healing from a nearby friendly mage."]},{"version":48,"title":"Watch and Banners","bullets":["Guards patrol in pairs and call for backup. Captains muster larger responses while some guards stay on patrol.","Towns build and recruit as supplies allow. Choose your faction color and name when placing your first flag.","New worlds have more room between settlements. Finished buildings can claim adjacent neutral land, including diagonals."]},{"version":47,"title":"Deep Groves and Warbands","bullets":["Forests are denser. Trees, bushes and mineral deposits vary in size and hold more resources.","Orcs are slower and tougher. Goblins are faster and gather in larger groups. Nearby allies can answer a rally call.","Reed raptors are weaker individually, but their packs can be larger."]}]}
+diff --git a/docs/realms/sim.mjs b/docs/realms/sim.mjs
+index a8f93cb..93e3e06 100644
+--- a/docs/realms/sim.mjs
++++ b/docs/realms/sim.mjs
+@@ -1076,20 +1076,24 @@ function depositDrop(s,p,pack,flag,offset=0){
+ function dropBag(s,p){const d=depositDrop(s,p,p.pack,p.flag);if(d){d.qualities={...p.quality};p.pack={};p.quality={};}return d;}
+ const wagonWaterBarrier=(s,x,y)=>(waterTile(terrain(s,x,y))||looseWaterAt(s,x,y)>=4)&&!roadBridgeAt(s,x,y)?.deck;
+ const waypointCache=new WeakMap();
+-// Town/camp decisions run at an intentionally coarse rate. Hostile
+-// footsteps don't: carry the planned leg into ordinary simulation ticks.
+-// Scratch movement ownership must never be serialized into a realm save.
++// Decisions run at a coarse rate; footsteps run in ordinary substeps.
++// Hosted realms reload their serialized state between requests. Persist a
++// single current leg per actor, not the scratch movement arbitration.
+ const campWalkPlans=new WeakMap(),foeDrivenAt=new WeakMap(),campaignWalkPass=new WeakSet();
+ function campDecisionPass(s,d,dt){
+- const plan={planning:usesDuels(s),legs:new WeakMap()};
++ const plan={planning:usesDuels(s),issued:s.time,actors:new WeakSet()};
+  campWalkPlans.set(s,plan);
+  try{advanceOrcRivalries(s,d,dt);livingFactionWork(s,d,dt);}
+  finally{plan.planning=false;}
+ }
+ function campStep(s,n,dt){
+- const plan=campWalkPlans.get(s),leg=plan?.legs.get(n);
+- if(!leg||n.event||!n.camp)return false;
+- if(walk(s,n,leg.to,dt,leg.speed,leg.wagon,leg.jamb))plan.legs.delete(n);
++ const leg=n.campTravel;
++ if(!leg)return false;
++ if(n.event||!n.camp||leg.camp!==n.camp||leg.issued!==s.director?.lastCampLabor||
++    !Number.isFinite(leg.to?.x)||!Number.isFinite(leg.to?.y)||!Number.isFinite(leg.speed)){
++  delete n.campTravel;return false;
++ }
++ if(walk(s,n,leg.to,dt,leg.speed,leg.wagon,leg.jamb))delete n.campTravel;
+  return true;
+ }
+ 
+@@ -1170,7 +1174,9 @@ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false){
+   if(plan?.planning){
+    if(reached())return true;
+    // A worker cannot run a second errand before reaching the first.
+-   if(!plan.legs.has(p))plan.legs.set(p,{to:{x:d.x,y:d.y},speed,wagon,jamb});
++   if(p.camp&&!plan.actors.has(p)){
++    plan.actors.add(p);p.campTravel={to:{x:d.x,y:d.y},speed,wagon,jamb,camp:p.camp,issued:plan.issued};
++   }
+    return false;
+   }
+   // Combat/needs have already driven this particular actor this step.
+@@ -4683,7 +4689,15 @@ function duelFoes(s,dt){
+    const seen=nearCombat(s,e.x,e.y,15).filter(n=>alive(n)&&!n.bed&&!n.offline&&!n.ghost&&isEnemyOf(s,e,n)&&seenWarEnemy(s,e,n));
+    wildEliteScout(s,e,seen);
+   }
+-  let danger=nearest(nearby.filter(p=>isEnemyOf(s,e,p)&&distance(p,e)<reach&&!p.bed&&inSameSpace(s,e,p)),e);
++  const settledCamp=e.camp&&s.director?.towns[e.camp]?.goblinWorkforce;
++  let danger=null;
++  for(const p of nearby){
++   const gap=distance(p,e);
++   if(gap>=reach||p.bed||!inSameSpace(s,e,p)||!isEnemyOf(s,e,p)||danger&&gap>=danger.gap||
++      settledCamp&&!seenWarEnemy(s,e,p))continue;
++   danger={p,gap};
++  }
++  danger=danger?.p??null;
+   if(danger&&kin)warnWarband(s,e,danger,true);
+   if(goblinCaution(s,e,nearby,dt,danger)){foeDrivenAt.set(e,s.time);continue;}
+   const harass=s.goblinBands===1&&kin==='Goblin'?s.hostileBands?.[e.bandId]?.harass:null;
+@@ -4713,7 +4727,7 @@ function duelFoes(s,dt){
+    if(campStep(s,e,dt))continue;
+    if(sustained&&hostileBandWalk(s,e,dt,blocked,walk))continue;
+    if(beast){wildIdle(s,e,dt,blocked,walk);continue;}
+-   if(!e.bandId&&distance(e,{x:e.x0,y:e.y0})>.6&&!e.event&&!e.campDuty)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);
++   if(!e.bandId&&!e.camp&&distance(e,{x:e.x0,y:e.y0})>.6&&!e.event&&!e.campDuty)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);
+    continue;
+   }
+   foeDrivenAt.set(e,s.time);
+@@ -7909,7 +7923,7 @@ function carryPlateSurface(s,d,g,mutate,f=null){
+    if(o.civicStall)point(o.civicStall);
+    const old=point({x:o.x0,y:o.y0});
+    if(old)old.write=r=>{o.x0=r.x+r.dx;o.y0=r.y+r.dy;};
+-   point(o.goal);point(o.dest);point(o.campDuty?.target);point(o.den);point(o.wanderGoal);
++   point(o.goal);point(o.dest);point(o.campDuty?.target);point(o.campTravel?.to);point(o.campWorkErrand);point(o.campClearRoute?.at);point(o.laborTarget?.at);point(o.den);point(o.wanderGoal);
+    for(const q of Object.values(o.quests??{}))if(q.state==='active')point(q.target);
+   }
+  }
+@@ -9423,10 +9437,118 @@ function prepareLot(s,t,n,b,dt,seconds,hands=1){
+  b.worked=Math.min(seconds,(b.worked??0)+dt*option(s,'workSpeed')*hands);
+  return b.worked>=seconds?1:0;
+ }
+-function fieldGather(s,t,n,stock,item,dt,timber=false){
++// The work target is a resource tile; workers walk to dry, reachable
++// standing space beside it rather than into a trunk or the water itself.
++function campWorkStance(s,t,n,x,y,prior=null,object={x:x+.5,y:y+.5}){
++ const center={x:x+.5,y:y+.5};
++ const land=q=>{
++  const owner=sector(s,q.x,q.y);
++  return (!owner||owner===t.flag)&&sameRealmLand(s,n,q)&&!blocked(s,q.x,q.y)&&
++   !wetPlacementTile(s,q.x,q.y)&&!roomAt(s,q.x,q.y)&&distance(q,center)<=1.52&&distance(q,object)<=1.52;
++ };
++ if(prior&&land(prior))return prior;
++ const candidates=[];
++ for(const radius of [1,.73])for(const [dx,dy] of NAV_EDGES){
++  const q={x:x+.5+dx*radius,y:y+.5+dy*radius};
++  if(land(q))candidates.push(q);
++ }
++ return nearest(candidates,n);
++}
++const campResourceField=new WeakMap(),campOffsets=new Map();
++function campFieldCandidates(s,t,item){
++ let fields=campResourceField.get(t);
++ if(!fields){fields=new Map();campResourceField.set(t,fields);}
++ const old=fields.get(item),baseX=Math.floor(t.x),baseY=Math.floor(t.y);
++ if(old?.until>s.time&&old.x===baseX&&old.y===baseY&&old.flag===t.flag)return old.sources;
++ const r=item==='water'?32:22,kind={food:'bush',water:'water',wood:'tree',fiber:'grass',stone:'stone'}[item];
++ let orders=campOffsets.get(r);
++ if(!orders){
++  orders=Array.from({length:8},()=>[]);
++  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
++   const d=Math.hypot(dx,dy);
++   if(d<=r)orders[(Math.floor((Math.atan2(dy,dx)+Math.PI)/(Math.PI/4))+8)%8].push({dx,dy,d});
++  }
++  for(const points of orders)points.sort((a,b)=>a.d-b.d);
++  campOffsets.set(r,orders);
++ }
++ const sources=[];
++ for(const points of orders){
++  let found=0;
++  for(const {dx,dy} of points){
++   const x=baseX+dx,y=baseY+dy,owner=sector(s,x,y);
++   if(owner&&owner!==t.flag||!sameRealmLand(s,t,{x:x+.5,y:y+.5}))continue;
++   if(kind==='water'){
++    const key=cellKey(x,y);
++    if(s.waterFeeds&&!s.waterFeeds[key]&&!s.voxelWater?.[key]||!drinkablePool(s,x,y))continue;
++   }else{
++    const node=nodeAt(s,x,y);
++    if(node!==kind&&!(item==='fiber'&&node==='bush'))continue;
++    const stock=resourceNodeAt(s,x,y);
++    if(s.settlementGen>=3&&(!(stock?.amount>0)||item==='food'&&!(stock.food>0)||item==='fiber'&&node==='bush'&&!(stock.fiber>0)))continue;
++   }
++   const node=kind==='water'?null:resourceNodeAt(s,x,y,{raw:true});
++   const object=Number.isFinite(node?.x+node?.y)?{x:node.x,y:node.y}:{x:x+.5,y:y+.5};
++   sources.push({x:x+.5,y:y+.5,object,key:cellKey(x,y)});
++   if(++found===4)break;
++  }
++ }
++ fields.set(item,{x:baseX,y:baseY,flag:t.flag,sources,until:s.time+(sources.length?8:13)});
++ return sources;
++}
++// Track actual progress, not just elapsed time: legitimate detours can
++// temporarily increase the distance to an errand.
++function campErrandMoves(s,n,route){
++ if(route.markAt==null||distance(n,{x:route.markX,y:route.markY})>.34){
++  route.markAt=s.time;route.markX=n.x;route.markY=n.y;
++ }
++ return s.time-route.markAt<8;
++}
++const campLaborSeed=id=>{let v=0;for(const c of String(id))v=(Math.imul(v,31)+c.charCodeAt(0))|0;return v;};
++function chooseCampLabor(s,t,n,item,crew){
++ const taken=crew?.taken;
++ const seed=realmLocalCoordinates(s,t.x,t.y).seed,turn=n.campLaborTurn??0;
++ const id=campLaborSeed(n.id);
++ const sources=campFieldCandidates(s,t,item).filter(q=>!taken?.has(q.key)&&
++  !(n.campAvoidLabor?.key===q.key&&n.campAvoidLabor.until>s.time));
++ const score=q=>distance(n,q)*.42+Math.max(0,3-distance(t,q))*1.9+
++  hash(seed,id,campLaborSeed(q.key),5310+turn)*7+(n.campLastLabor===q.key?6:0);
++ sources.sort((a,b)=>score(a)-score(b));
++ for(const q of sources){
++  const at=campWorkStance(s,t,n,Math.floor(q.x),Math.floor(q.y),null,q.object);
++  if(!at)continue;
++  n.campLaborTurn=turn+1;
++  return {...q,at,item,expires:s.time+55};
++ }
++ return null;
++}
++// Once the stores are stocked, check work stations and the nearby
++// paths in small alternating loops instead of clustering at the banner.
++function campWorkCircuit(s,t,n,dt){
++ let q=n.campWorkErrand;
++ if(q&&q.camp===t.id&&q.until>s.time&&campErrandMoves(s,n,q)){
++  if(distance(n,q)>.55)walk(s,n,q,dt,2.35);
++  else q.until=Math.min(q.until,s.time+1);
++  return;
++ }
++ const sid=campLaborSeed(n.id),turn=(n.campWorkTurn??0)+1,base=s.buildings[n.job]??t;
++ n.campWorkTurn=turn;
++ for(let k=0;k<8;k++){
++  const angle=hash(s.seed,sid,k,5331+turn)*Math.PI*2,span=3+hash(s.seed,sid,k,5341+turn)*3.4;
++  const x=base.x+Math.cos(angle)*span,y=base.y+Math.sin(angle)*span,owner=sector(s,x,y);
++  if(owner&&owner!==t.flag||distance(n,{x,y})<1.5||!sameRealmLand(s,t,{x,y})||
++   blocked(s,x,y)||wetPlacementTile(s,x,y)||roomAt(s,x,y))continue;
++  q=n.campWorkErrand={x,y,camp:t.id,until:s.time+15};
++  campErrandMoves(s,n,q);walk(s,n,q,dt,2.35);return;
++ }
++ n.campWorkErrand={x:n.x,y:n.y,camp:t.id,until:s.time+6};
++}
++function fieldGather(s,t,n,stock,item,dt,timber=false,crew=null){
+  if(!item&&!count(n.pack)){n.laborTarget=null;return;}
+  if(!item||(n.pack[item]??0)>=2||count(n.pack)>=8){
+-  const depot=buildingsOf(s,'store',t.flag||'unfounded')[0],at=depot?atBuilding(depot):t;
++  if(crew)n.laborTarget=null;
++  const depot=buildingsOf(s,'store',t.flag||'unfounded')[0],door=depot?atBuilding(depot):t;
++  const at=crew&&(blocked(s,door.x,door.y)||wetPlacementTile(s,door.x,door.y))?
++   campWorkStance(s,t,n,Math.floor(door.x),Math.floor(door.y))??door:door;
+   if(distance(n,at)<1.15||walk(s,n,at,dt,2.55)){
+    for(const [k,v] of things(n.pack))shift(n.pack,stock,k,v);
+    n.laborTarget=null;
+@@ -9434,6 +9556,37 @@ function fieldGather(s,t,n,stock,item,dt,timber=false){
+   return;
+  }
+  let task=n.laborTarget;
++ if(crew){
++  if(task&&(!task.key||task.item!==item||task.expires<s.time||!campErrandMoves(s,n,task))){
++   if(task.item===item&&task.key)n.campAvoidLabor={key:task.key,until:s.time+19};
++   n.laborTarget=task=null;
++  }
++  if(!task){
++   if((n.searchLaborAt??0)>s.time)return;
++   n.searchLaborAt=s.time+2+hash(s.seed,campLaborSeed(n.id),Math.floor(s.time),5301)*1.5;
++   n.laborTarget=task=chooseCampLabor(s,t,n,item,crew);
++   if(!task){(n.campResourceMissing??={})[item]=s.time+8;return;}
++   crew.taken.add(task.key);
++  }
++  if(distance(n,task)>1.54||distance(n,task.object??task)>1.54){
++   task.at=campWorkStance(s,t,n,Math.floor(task.x),Math.floor(task.y),task.at,task.object);
++   if(task.at)walk(s,n,task.at,dt,2.8);
++   else {n.campAvoidLabor={key:task.key,until:s.time+19};n.laborTarget=null;}
++   return;
++  }
++  if((n.campGatherAt??0)>s.time)return;
++  n.campGatherAt=s.time+rate(s,1.5,'workSpeed');
++  const pre=n.pack[item]??0,error=harvest(s,n,task.key,item==='water'?'scoop':item==='wood'?'cut':item);
++  if(error||(n.pack[item]??0)===pre){
++   // A cached fiber bush can lose its fiber or still have berries.
++   // Physically harvested berries are kept when returning to the depot.
++   n.campAvoidLabor={key:task.key,until:s.time+19};n.laborTarget=null;
++  }else{
++   n.campLastLabor=task.key;
++   eventPoint(s,'gather',n.x,n.y,task.x,task.y,n,'gather',false,item==='water'?'water':item==='stone'?'stone':'foliage');
++  }
++  return;
++ }
+  if(!task||task.item!==item||task.expires<s.time){
+   if((n.searchLaborAt??0)>s.time)return;
+   const tag={food:'bush',water:'water',wood:'tree',fiber:'grass',stone:'stone'}[item];
+@@ -9484,6 +9637,31 @@ function mixedCampRole(n){
+  n.orcJob=n.militia?n.bandJob==='scout'?'scout':'warrior':'laborer';
+  n.campDuty=n.militia?null:'labor';
+ }
++function repairMixedCampRoles(s,t,live){
++ // Older holds did not persist the mixed-workforce marker or sometimes
++ // inherited the old all-species militia assignments from an outpost.
++ if(t.warKind!=='Orc'||t.kind!=='warcamp')return;
++ if(!t.goblinWorkforce){
++  if(!live.some(n=>n.camp===t.id&&smartHostileKin(n)==='Goblin'))return;
++  t.goblinWorkforce=true;
++ }
++ for(const n of live){
++  const kin=smartHostileKin(n);
++  if(n.camp!==t.id||n.arriving||n.event||n.orcChallenge||!kin)continue;
++  if(kin==='Goblin'){
++   if(n.militia||n.orcJob!=='laborer'||!n.campDuty)mixedCampRole(n);
++  }else if(!n.chieftain&&(!n.militia||n.orcJob==='laborer'||['labor','founding'].includes(n.campDuty))){
++   // Preserve physical cargo: a foreman will recover any former courier's
++   // load at their last position instead of deleting it or duplicating it.
++   if(n.task?.kind==='road'){
++    const j=s.roadJobs[n.task.id];
++    if(j?.worker===n.id&&pendingHaul(s,j,j.tiles?.[j.i]??n)){j.worker=null;n.task=null;}
++   }
++   n.home=null;n.job=null;
++   mixedCampRole(n);
++  }
++ }
++}
+ function orcFoundFromBand(s,d,camps){
+  if((d.nextOrcFounding??0)>s.time)return false;
+  d.nextOrcFounding=s.time+12;
+@@ -9523,9 +9701,11 @@ function mixedCampArrival(s,d,t){
+   return false;
+  }
+  t.leader=chief.id;
+- if(band.clash||chief.frontierNeed||attackInProgress(chief,s.time)||distance(chief,t)>1.8)return false;
+- if(builders.filter(n=>distance(n,t)<=5.5&&!attackInProgress(n,s.time)&&!n.frontierNeed).length<Math.min(4,builders.length))return false;
+- if(nearCombat(s,chief.x,chief.y,8).some(n=>distance(chief,n)<7&&!n.bed&&isEnemyOf(s,chief,n)&&inSameSpace(s,chief,n)))return false;
++ if(band.clash||chief.frontierNeed||attackInProgress(chief,s.time)||distance(chief,t)>2.4)return false;
++ // The party found the site physically. Two nearby workers are enough
++ // to begin clearing; the others keep walking to their own assignments.
++ if(builders.filter(n=>distance(n,t)<=6.5&&sameRealmLand(s,t,n)&&!attackInProgress(n,s.time)).length<2)return false;
++ if(nearCombat(s,chief.x,chief.y,7).some(n=>distance(chief,n)<7&&!n.bed&&isEnemyOf(s,chief,n)&&seenWarEnemy(s,chief,n)))return false;
+  t.roster=members.map(n=>n.id);t.stage='founding';t.met=true;t.foundAt=s.time;t.foundingBand=band.id;
+  for(const n of members){
+   Object.assign(n,{camp:t.id,flag:null,leader:n===chief,task:null,arriving:smartHostileKin(n)!=='Goblin'&&distance(n,t)>6.5,arrivalLimit:s.time+115});
+@@ -9681,17 +9861,25 @@ function campClearingTargets(s,t,lot,reach,raw=false){
+  }
+  return out;
+ }
+-function workCampClearing(s,hands,targets,dt){
++function workCampClearing(s,hands,targets,dt,t=null){
+  const tasked=new Set(),claimed=new Set();
+  for(const n of hands){
+   if(attackInProgress(n,s.time)||foeDrivenAt.get(n)===s.time||
+      nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5))continue;
+   if(!targets.length){delete n.campClear;continue;}
+-  const open=targets.filter(q=>!claimed.has(q.key));
+-  const pool=open.length?open:targets;
++  if(t&&count(n.pack)>=8)continue;
++  const open=targets.filter(q=>!claimed.has(q.key)&&!(t&&n.campAvoidClear?.key===q.key&&n.campAvoidClear.until>s.time));
++  const pool=open.length?open:t?[]:targets;
++  if(t&&n.campClearRoute&&!campErrandMoves(s,n,n.campClearRoute)){
++   n.campAvoidClear={key:n.campClear,until:s.time+9};delete n.campClear;delete n.campClearRoute;continue;
++  }
+   const q=pool.find(q=>q.key===n.campClear)??nearest(pool,n);
++  if(!q){delete n.campClear;delete n.campClearRoute;continue;}
++  if(t&&q.key!==n.campClear)delete n.campClearRoute;
+   claimed.add(q.key);tasked.add(n);n.campClear=q.key;
+-  if(distance(n,q)<=1.58){
++  const nodeCenter={x:q.xTile+.5,y:q.yTile+.5};
++  if(distance(n,q)<=1.58&&(!t||distance(n,nodeCenter)<=1.58)){
++   if(t)delete n.campClearRoute;
+    if((n.campClearAt??0)<=s.time){
+     // Another Goblin may have just finished the same node in this pass.
+     if(resourceAt(s,q.xTile,q.yTile)===q.kind&&!harvest(s,n,q.key,clearMode[q.kind],true))
+@@ -9700,6 +9888,15 @@ function workCampClearing(s,hands,targets,dt){
+    }
+    continue;
+   }
++  if(t){
++   const route=n.campClearRoute??={};
++   const at=route.at=campWorkStance(s,t,n,q.xTile,q.yTile,route.at,q);
++   if(at){campErrandMoves(s,n,route);walk(s,n,at,dt,2.8);}
++   else{
++    n.campAvoidClear={key:q.key,until:s.time+9};delete n.campClear;delete n.campClearRoute;tasked.delete(n);
++   }
++   continue;
++  }
+   const a=Math.atan2(n.y-q.y,n.x-q.x);
+   const spots=[0,1,-1,2,-2,3,-3,4].map(i=>({x:q.x+Math.cos(a+i*Math.PI/4)*1.02,y:q.y+Math.sin(a+i*Math.PI/4)*1.02}));
+   const at=spots.find(o=>!blocked(s,o.x,o.y)&&!wetPlacementTile(s,o.x,o.y)&&gradeAllows(s,o.x,o.y,q.x,q.y));
+@@ -9726,65 +9923,141 @@ function campWatchPoint(s,t,p){
+   !blocked(s,p.x,p.y)&&!buildingAt(s,p.x,p.y,.12);
+ }
+ function campWatchRoute(s,t,phase,buildings){
+- const radius=phase==='camp'?Math.min(12,Math.max(6,...buildings.map(b=>distance(t,b)+b.radius+1.8))):6.2;
+- const key=[phase,radius,s.mapRevision,s.geology?.revision,t.x,t.y,t.flag].join(':');
++ const radius=phase==='camp'?Math.min(15,Math.max(7,...buildings.map(b=>distance(t,b)+b.radius+1.5))):6.2;
++ const base=[phase,radius,t.x,t.y,t.flag].join(':'),key=[base,s.mapRevision,s.geology?.revision].join(':');
+  const cached=campWatchGeometry.get(t);
+- if(cached?.key===key)return cached.points;
+- const start=hash(s.seed,Math.floor(t.x),Math.floor(t.y),2647)*Math.PI*2,points=[];
+- for(let i=0;i<8;i++){
+-  const angle=start+i*Math.PI/4;
+-  for(const [dr,da] of [[0,0],[-.8,.12],[.7,-.14],[-1.6,0],[1.35,.20]]){
+-   const x=t.x+Math.cos(angle+da)*(radius+dr),y=t.y+Math.sin(angle+da)*(radius+dr);
+-   const dx=-Math.sin(angle+da)*.44,dy=Math.cos(angle+da)*.44;
+-   const point={x,y},left={x:x+dx,y:y+dy},right={x:x-dx,y:y-dy};
+-   if(campWatchPoint(s,t,point)&&campWatchPoint(s,t,left)&&campWatchPoint(s,t,right)){
++ if(cached?.key===key||cached?.base===base&&cached.until>s.time)return cached;
++ const start=hash(s.seed,Math.floor(t.x),Math.floor(t.y),2647)*Math.PI*2,points=[],posts=[];
++ const at=(angle,r)=>({x:t.x+Math.cos(angle)*r,y:t.y+Math.sin(angle)*r});
++ // Sample an ordered perimeter. On rugged coasts search inward/outward
++ // for two adjacent dry positions instead of giving that arc no patrol at all.
++ for(let i=0;i<10;i++){
++  const angle=start+i*Math.PI/5;
++  for(const [dr,da] of [[0,0],[-.8,.12],[.7,-.14],[-1.6,0],[1.35,.20],[-2.4,-.13],[2.2,-.16],[-3.1,.10],[3.2,.15]]){
++   const theta=angle+da,point=at(theta,radius+dr);
++   if(!campWatchPoint(s,t,point))continue;
++   const dx=-Math.sin(theta)*.43,dy=Math.cos(theta)*.43;
++   const left={x:point.x+dx,y:point.y+dy},right={x:point.x-dx,y:point.y-dy};
++   if(campWatchPoint(s,t,left)&&campWatchPoint(s,t,right)){
+     points.push({point,left,right});break;
+    }
+   }
+  }
+- campWatchGeometry.set(t,{key,points});
+- return points;
++ // Posted troops get their own (seeded) irregular positions, not the
++ // patrol's exact stops. Posts are deterministic across multiplayer/reload.
++ for(let i=0;i<16;i++){
++  const u=Math.floor(t.x),v=Math.floor(t.y);
++  const a=start+(i+(hash(s.seed,u+i,v,2657)-.5)*.6)*Math.PI/8;
++  const r=radius-1.25+hash(s.seed,u,v+i,2659)*2.8;
++  for(const delta of [0,-1.4,1.5,-2.85,3.1]){
++   const q=at(a,Math.max(2.8,r+delta));
++   if(campWatchPoint(s,t,q)){posts.push(q);break;}
++  }
++ }
++ const geometry={key,base,until:s.time+2.5,points,posts:posts.length?posts:points.map(q=>q.point)};
++ campWatchGeometry.set(t,geometry);
++ return geometry;
+ }
+ function campWatchFree(s,n){
+- return !n.frontierNeed&&!n.orcChallenge&&!n.battleRetreat&&!n.battleRally?.target&&!attackInProgress(n,s.time)&&
++ return !n.event&&!n.arriving&&!n.frontierNeed&&!n.orcChallenge&&!n.battleRetreat&&!(n.battleRally?.until>s.time)&&!attackInProgress(n,s.time)&&
+   !(n.guardUntil>s.time)&&foeDrivenAt.get(n)!==s.time;
+ }
+ function orcCampWatch(s,t,live,flag){
++ // Legacy saves may have a mixed camp roster but no goblinWorkforce tag.
++ if(t.warKind!=='Orc'||!(t.goblinWorkforce||live.some(n=>smartHostileKin(n)==='Goblin')))return;
+  const chief=orcChief(s,t);
+- if(!chief||!t.goblinWorkforce||t.warKind!=='Orc')return;
+- const watch=live.filter(n=>n!==chief&&n.camp===t.id&&!n.arriving&&!n.event&&smartHostileKin(n)==='Orc')
++ const watch=[...new Set(live)].filter(n=>n.camp===t.id&&!n.arriving&&!n.event&&smartHostileKin(n)==='Orc')
+   .sort((a,b)=>a.id.localeCompare(b.id));
++ const melee=watch.filter(n=>enemyStyle(n).line==='melee'),patrols=Math.floor(melee.length/2);
++ // Archers and spellcasters (including a chief not busy elsewhere) hold
++ // positions. A leftover melee warrior also keeps a post until paired.
++ const patrol=melee.slice(0,patrols*2),sentries=watch.filter(n=>!patrol.includes(n));
+  const buildings=flag?.hp?buildingsOf(s,null,t.flag):[];
+  const phase=buildings.some(b=>b.type==='store')&&buildings.some(b=>HOUSING.includes(b.type))?'camp':'founding';
+- const patrols=watch.length<2?0:Math.max(1,Math.floor((watch.length-1)/3)),sentries=watch.slice(patrols*2);
+- // A small band can still pair its two warriors: the chief keeps watch
+- // until there are enough warriors to staff both assignments.
+- if(!sentries.length&&!chief.event)sentries.push(chief);
+- const signature=JSON.stringify([phase,sentries.map(n=>n.id),watch.slice(0,patrols*2).map(n=>n.id)]);
++ const {points,posts}=campWatchRoute(s,t,phase,buildings);
++ const signature=JSON.stringify([2,phase,sentries.map(n=>n.id),patrol.map(n=>n.id)]);
+  if(t.campWatch?.signature!==signature){
+-  t.campWatch={phase,signature,posts:sentries.map(n=>n.id),pairs:Array.from({length:patrols},(_,i)=>({
+-   ids:[watch[i*2].id,watch[i*2+1].id],leg:i*3,until:s.time+30
+-  }))};
++  const old=t.campWatch;
++  const pairs=[],taken=new Set();
++  for(let i=0;i<patrols;i++){
++   const left=patrol[i*2],right=patrol[i*2+1],ids=[left.id,right.id];
++   let pair=old?.phase===phase&&old.pairs?.find(p=>p.ids[0]===ids[0]&&p.ids[1]===ids[1]);
++   if(!pair){
++    const options=points.map((q,leg)=>({leg,gap:distance(q.left,left)+distance(q.right,right)+(taken.has(leg)?100:0)}));
++    options.sort((a,b)=>a.gap-b.gap);
++    pair={ids,leg:options[0]?.leg??0,until:s.time+18};
++   }
++   pairs.push(pair);taken.add(pair.leg);
++  }
++  t.campWatch={phase,signature,posts:sentries.map(n=>n.id),pairs,stations:old?.phase===phase&&Array.isArray(old.stations)?old.stations:[]};
++ }
++ const canWalk=n=>campWatchFree(s,n)&&n.id!==t.recruiting?.worker&&!(n===chief&&t.claiming);
++ // Keep the assigned offsets while the posts are still legal. A tree
++ // felled elsewhere (or a save/reload) must not move an idle sentry.
++ const previous=t.campWatch.stations??[],chosen=[],stations=[];
++ for(const n of sentries){
++  if(!posts.length)break;
++  const saved=previous.find(p=>p.id===n.id),holding=saved&&{x:t.x+saved.dx,y:t.y+saved.dy};
++  const free=canWalk(n),oldProgress=n.campPostProgress;
++  let best=null,avoid=null;
++  if(holding&&campWatchPoint(s,t,holding)){
++   const gap=distance(n,holding);
++   if(free&&gap>.48&&oldProgress?.dx===saved.dx&&oldProgress?.dy===saved.dy&&
++      gap>oldProgress.gap-.24&&oldProgress.until<s.time)avoid=holding;
++   else best=holding;
++  }
++  if(!best){
++   let h=53;for(const c of n.id)h=Math.imul(h,31)+c.charCodeAt(0)|0;
++   let score=-Infinity;
++   for(const [i,q] of posts.entries()){
++    if(avoid&&distance(avoid,q)<.85||!campWatchPoint(s,t,q))continue;
++    const separation=chosen.reduce((d,p)=>Math.min(d,distance(p,q)),5);
++    if(separation<.9)continue;
++    const scoreAt=separation+hash(s.seed,h,i,2965)*2.6;
++    if(scoreAt>score){best=q;score=scoreAt;}
++   }
++  }
++  if(!best)continue;
++  const dx=best.x-t.x,dy=best.y-t.y;
++  chosen.push(best);stations.push({id:n.id,dx,dy});
++  if(!free){delete n.campPostProgress;continue;}
++  const gap=distance(n,best);
++  if(gap>.39){
++   if(!oldProgress||oldProgress.dx!==dx||oldProgress.dy!==dy||gap<oldProgress.gap-.24)
++    n.campPostProgress={dx,dy,gap,until:s.time+7};
++   walk(s,n,best,.5,2.5);
++  }else{
++   delete n.campPostProgress;
++   aimToward(n,best.x-t.x,best.y-t.y);
++  }
+  }
+- const points=campWatchRoute(s,t,phase,buildings);
++ t.campWatch.stations=stations;
+  if(!points.length)return;
+- for(const [i,n] of sentries.entries()){
+-  if(!campWatchFree(s,n)||n.id===t.recruiting?.worker||n===chief&&t.claiming)continue;
+-  const q=points[Math.floor(i*points.length/sentries.length)].point;
+-  if(distance(n,q)>.42)walk(s,n,q,.5,2.5);
+-  else aimToward(n,q.x-t.x,q.y-t.y);
+- }
+  for(const pair of t.campWatch.pairs){
+-  const units=pair.ids.map(id=>s.foes[id]);
+-  if(units.some(n=>!campWatchFree(s,n)||n.id===t.recruiting?.worker)){pair.until=s.time+30;continue;}
+-  let q=points[pair.leg%points.length];
+-  if(units.every((n,i)=>distance(n,i?q.right:q.left)<.72)||s.time>=pair.until){
+-   pair.leg=(pair.leg+1)%points.length;pair.until=s.time+30;
+-   q=points[pair.leg];
+-  }
+-  const gaps=units.map((n,i)=>distance(n,i?q.right:q.left));
++  const units=pair.ids.map(id=>s.foes[id]),free=units.map(canWalk);
++  let q=points[pair.leg%points.length]??points[0];
++  if(!free.every(Boolean)){
++   // Don't drag an archer's guard duty or an ongoing fight out of place.
++   // The available partner still defends the current waypoint, then
++   // resumes walking as a pair as soon as the other is free.
++   delete pair.progress;
++   pair.until=s.time+18;
++   for(const [i,n] of units.entries())if(free[i]&&distance(n,i?q.right:q.left)>.39)
++    walk(s,n,i?q.right:q.left,.5,2.55);
++   continue;
++  }
++  let gaps=units.map((n,i)=>distance(n,i?q.right:q.left));
++  let progress=pair.progress,total=gaps[0]+gaps[1];
++  if(!progress||progress.leg!==pair.leg||total<progress.total-.3){
++   progress=pair.progress={leg:pair.leg,total,retry:s.time+6};
++  }
++  if(gaps.every(d=>d<.58)||s.time>=progress.retry||s.time>=pair.until){
++   pair.leg=(pair.leg+1)%points.length;pair.until=s.time+18;
++   q=points[pair.leg];gaps=units.map((n,i)=>distance(n,i?q.right:q.left));
++   delete pair.progress;
++  }
+   for(const [i,n] of units.entries())if(gaps[i]>.27){
+-   const pace=gaps[1-i]-gaps[i]>1.7?1.32:2.65;
++   const pace=gaps[1-i]-gaps[i]>1.55?1.45:2.75;
+    walk(s,n,i?q.right:q.left,.5,pace);
+   }
+  }
+@@ -9794,6 +10067,10 @@ function livingFactionWork(s,d,dt){
+  for(const t of towns){
+   if(t.expeditionBand&&!mixedCampArrival(s,d,t))continue;
+   const hostile=t.kind==='warcamp',live=t.roster.map(id=>s.foes[id]??s.people[id]).filter(n=>alive(n)&&!n.child),flag=s.buildings[t.flag];
++  if(hostile){
++   if(realmWildHostiles(s))t.warKind??=clanKin[t.faction];
++   if(t.stage!=='cleared')repairMixedCampRoles(s,t,live);
++  }
+   const timber=timberCamp(t);
+   if(hostile&&unableToClaim(s,t)&&!flag&&!t.foundingRetired){retireTimberFounding(s,d,t,live);continue;}
+   if(timber&&!t.flag&&!t.foundingRetired&&(t.stage==='cleared'||!live.length||
+@@ -9817,7 +10094,6 @@ function livingFactionWork(s,d,dt){
+    continue;
+   }
+   if(!live.length||t.stage==='cleared')continue;
+-  if(hostile&&realmWildHostiles(s))t.warKind??=clanKin[t.faction];
+   if(t.warKind==='Orc'&&t.orcSociety!==1){
+    t.orcSociety=1;
+    const chief=s.foes[t.leader];
+@@ -9856,6 +10132,7 @@ function livingFactionWork(s,d,dt){
+   if(!hands.length)continue;
+   t.basket??={};
+   const depot=flag&&buildingsOf(s,'store',t.flag)[0],stock=depot?.stock??t.basket;
++  const crew=timber&&t.goblinWorkforce?{taken:new Set(hands.map(n=>n.laborTarget?.key).filter(Boolean))}:null;
+   if(!flag){
+    if(t.warKind==='Orc'&&!orcChief(s,t)&&!(timber&&orcChief(s,d.towns[t.parent]))){t.stage='cleared';for(const n of live){n.campDuty=null;n.camp=null;n.flag=null;}continue;}
+    if(sector(s,t.x,t.y)||s.time>(t.started??s.time)+350){
+@@ -9891,11 +10168,17 @@ function livingFactionWork(s,d,dt){
+    if(timber){
+     const targets=campClearingTargets(s,t,t,3.3,true);
+     if(targets.length){
+-     if(t.goblinWorkforce&&targets.length<hands.length){
+-      const occupied=new Set(targets.map(q=>q.key));
+-      const outside=campClearingTargets(s,t,t,5.35,true).filter(q=>!occupied.has(q.key)&&q.kind!=='spring');
+-      workCampClearing(s,hands.slice(0,targets.length),targets,dt);
+-      workCampClearing(s,hands.slice(targets.length),outside.length?outside:targets,dt);
++     if(crew){
++      const working=workCampClearing(s,hands,targets,dt,t);
++      const spare=hands.filter(n=>!working.has(n)&&!attackInProgress(n,s.time)&&foeDrivenAt.get(n)!==s.time&&
++       !nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5));
++      for(const n of spare){
++       const need=(campLaborSeed(n.id)&1)?['food','water']:['water','food'];
++       if((stock.wood??0)<(realmCost(s,campTimber.flag,'constructionCost').wood??0))need.unshift('wood');
++       const item=count(n.pack)>=2?null:n.laborTarget?.item??need.find(k=>!(n.campResourceMissing?.[k]>s.time));
++       fieldGather(s,t,n,stock,item,dt,timber,crew);
++       if(!n.laborTarget&&!count(n.pack))campWorkCircuit(s,t,n,dt);
++      }
+      }else workCampClearing(s,hands,targets,dt);
+      continue;
+     }
+@@ -9946,10 +10229,12 @@ function livingFactionWork(s,d,dt){
+    if(plot)t.project={id:'frontier:'+t.id,flag:t.flag,materials:{},x:plot.x,y:plot.y,facing:plot.facing,angle:plot.angle,type,started:s.time,...(timber?{timber:true}:{})};
+   }
+   const available=n=>!n.task&&(!(timber||t.goblinWorkforce)||!attackInProgress(n,s.time)&&foeDrivenAt.get(n)!==s.time);
+-  const builder=t.project&&(hands.find(n=>n.id===t.project.haul?.courier&&available(n))??hands.find(available));
++  const suppliesReady=!crew||!t.project||t.project.haul||Object.keys(costs).some(k=>
++   (t.project.materials?.[k]??0)<costs[k]&&(stock[k]??0)>0)||siteReady(t.project,costs);
++  const builder=t.project&&suppliesReady&&(hands.find(n=>n.id===t.project.haul?.courier&&available(n))??hands.find(available));
+   const plot=t.project,lotWork=timber&&flag&&t.goblinWorkforce&&plot?
+    campClearingTargets(s,t,plot,townBody(s,type)*1.09+.85,true):[];
+-  const lotHands=lotWork.length?workCampClearing(s,hands.filter(n=>available(n)&&n.id!==plot.haul?.courier),lotWork,dt):null;
++  const lotHands=lotWork.length?workCampClearing(s,hands.filter(n=>available(n)&&n.id!==plot.haul?.courier),lotWork,dt,crew?t:null):null;
+   if(builder&&t.project.type===type&&(s.retribution||has(stock,costs))){
+    const b=t.project;b.materials??={};b.flag??=t.flag;
+    if(s.retribution&&!siteReady(b,costs)&&!lotHands?.has(builder)){
+@@ -9967,7 +10252,7 @@ function livingFactionWork(s,d,dt){
+    }
+    const pending=s.retribution&&!siteReady(b,costs);
+    const plotNodes=timber&&!lotWork.length&&!pending&&campClearingTargets(s,t,b,townBody(s,type)*1.09+.85,true);
+-   const tending=plotNodes?.length?workCampClearing(s,[builder],plotNodes,dt):null;
++   const tending=plotNodes?.length?workCampClearing(s,[builder],plotNodes,dt,crew?t:null):null;
+    const result=pending||lotWork.length||tending?.size?0:prepareLot(s,t,builder,b,dt,type==='flag'?3:8);
+    if(result===1){
+     const built=townHouse(s,t,type,b.x,b.y,type==='store'?t.basket:{},b.facing,b.angle);
+@@ -9991,7 +10276,7 @@ function livingFactionWork(s,d,dt){
+   const trim=timber&&flag&&!lotWork.length&&hands.length>=3&&hands.find(n=>n!==builder&&!n.task&&!count(n.pack)&&
+    (n.job===depot?.id||!n.job));
+   const trimming=trim&&campClearingTargets(s,t,t,4.7).filter(q=>!['spring','bush'].includes(q.kind));
+-  const yardHands=trimming?.length?workCampClearing(s,[trim],trimming,dt):null;
++  const yardHands=trimming?.length?workCampClearing(s,[trim],trimming,dt,crew?t:null):null;
+   for(const n of hands){
+    n.campDuty='labor';if(n===builder||lotHands?.has(n)||yardHands?.has(n))continue;
+    if(hostile&&nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5))continue;
+@@ -10022,8 +10307,11 @@ function livingFactionWork(s,d,dt){
+     items=[...new Set([...first.filter(k=>items.includes(k)),...items])].filter(k=>!(n.campResourceMissing?.[k]>s.time));
+    }
+    const reserved=new Set(hands.filter(a=>a!==n).map(a=>a.laborTarget?.item));
+-   fieldGather(s,t,n,stock,timber&&count(n.pack)>=2?n.laborTarget?.item??null:items.find(k=>!reserved.has(k))??items[0],dt,timber);
++   const choice=items.find(k=>!reserved.has(k))??items[0];
++   const assigned=crew&&items.includes(n.laborTarget?.item)?n.laborTarget.item:choice;
++   fieldGather(s,t,n,stock,timber&&count(n.pack)>=2?n.laborTarget?.item??null:assigned,dt,timber,crew);
+    if(timber&&n.home&&isNight(s)&&!items.length&&!count(n.pack))walk(s,n,s.buildings[n.home],dt,2.45);
++   else if(crew&&!n.laborTarget&&!count(n.pack))campWorkCircuit(s,t,n,dt);
+   }
+   if(hostile&&depot&&hasType('tent')&&option(s,'raidFrequency')){
+    const housing=all.filter(b=>HOUSING.includes(b.type)).length,limit=Math.min(12,5+housing);
+diff --git a/docs/sw.js b/docs/sw.js
+index 4a49542..a36a28b 100644
+--- a/docs/sw.js
++++ b/docs/sw.js
+@@ -1,6 +1,6 @@
+ /* Generated manifest includes SHA-256 of every file. Never mix builds. */
+-const CACHE="be6384a6daf9bd81d26a";
+-const FILES=[["browser.mjs","4f820ce294e86bee36a22c28790a8105a33f9045ae13bcc026bf5c407a291f18"],["index.html","b25fda4d6761da0858bbbd28802668eb5d19bd1e382215e18481c0ac35073822"],["realms/advisor.mjs","70df870e4b08548e4e6d420e61f025794e8c6031a629cf938765a7c208a064b3"],["realms/architecture.mjs","0a8320fcc7089a7b630d18ff3b995acb1bbc04c2b408360cfbd4c1e8b1e14801"],["realms/assets3d.mjs","8fce9690c39322aaef85d881fea508caa953114be82d4c5cdc82f7ad880f7b4f"],["realms/campaign.mjs","cbd10a015f6e5d4e93c84ed2c745ab0ccae0b6d3b3182e199144b24c6715ca49"],["realms/civic-economy.mjs","d65ede187af9bf50cf7ceac48c50e94093c5e1915808f7f5acde491c5bbc0360"],["realms/detail-water.mjs","d46ed5d314b214c670f59a7f43ef30fee6d7a58144bc0b3f83ebd003f02c9b00"],["realms/display.mjs","6f8833bb4c4f570abf01bbfb166c91a0ebf35d382f3a605cc3f75f325a6d5d44"],["realms/distance-fog.mjs","6782b1e15c51c2e47d52b6ec2aa6799f6b94d99b6e40730050d0b2962f7efb74"],["realms/gear-ui.mjs","285c6c03bbfd1d75356a02e4058fdd8ad6903ebe881ec45bafcb7f35b0b9f105"],["realms/gear.mjs","f7fe0edab7e895100ba98c9fecb8e1e165ce7168328424b30144bce063dd5161"],["realms/hud-ui.mjs","6636db53c245855db143a8372d416cdd8d780944506e467e8f44f335dab57a98"],["realms/hydrology.mjs","c3587265fe8527c1c6004f97c26c4b17600be12c6ece0e124b18611c83976460"],["realms/impact-audio.mjs","6ac6f15f5b652d8262841667d5f5af176115bcbc2a72e598dca967f408be7fee"],["realms/industry-ui.mjs","8a20ce999a5c54e28655785ab8c0ed27d7211b3486341bf624dc59b3c16a3008"],["realms/industry.mjs","2e899924fe9142ebeda3cf38cd9560ab2b4c554966efe56765f7c78d85267a60"],["realms/march.mjs","32e781870e6af5321bd1c7d8a89649315fcb8f77c9600e308e1329355da33d8c"],["realms/motion.mjs","7faf5e18cfd6db6bacbc99dddb0841c8e0160e88dea14b71e5126193e8ef3035"],["realms/ocean-swell.mjs","03f8b4352d3a1b1ad8a45c9a9e8f9bcc48d5aa2f539ec77276777be26d321364"],["realms/party-ui.mjs","11470eb9b7512f16da685c3dd8304a917c5c3ad714392fd14ee1f44afb523757"],["realms/radio.mjs","1d57fdeb47f66e2db3c373e9976f0d389a64165753cd93d76903fef673a04eea"],["realms/render.mjs","9efabdc815f02a970c62fc949a2e13f74d26039f14faca5e9fdd93224e4b058b"],["realms/render3d.mjs","d8deba2db8ecd94d09c9ea80e8d5b18be60a7aa4843b4cc0d9674f875397f929"],["realms/road-alignment.mjs","eddbd049949033666f32a2007146c8b5b64603788ccc2daf58ee60f592b1d65f"],["realms/rpg-menu.css","deefeda73dca6e9189e4071e189b45d88dfaaca5bcf46bcaece06b9f5b627f11"],["realms/rpg-menu.mjs","9223b457773ff06a7ec2749b65807e2260056eef26673933f55a71ef1a16cb0f"],["realms/rules.mjs","eca502c578d4d1816de9cebbe408e80185d69c0620ce155d0635245057fd16db"],["realms/shop-ui.mjs","7b17c6f8c782de3719e1a5f8120cbad810371cae89b3cef1e58c7e058b554b23"],["realms/shop.mjs","2619633e66f847e252d71f77b53e1065f9b0d3cc870f8491d01d97d2f1220870"],["realms/sim.mjs","21f1eea824f593e5b69172687d8c6c42874b3f547dafc14e8d16a80c4992fa7c"],["realms/speech.mjs","a2c7be05be0d7b1d05991114e35da0375d171c1566069093f7d989d011fbd24d"],["realms/terrain3d.mjs","9892926389f1cf311b880d8feafc7501dec1378f0abedf33584194f722a9346f"],["realms/touch.mjs","ea4135d353825b64e435e2010b740b6d847b9cc648a651063a9a06f6b1ca046e"],["realms/ui.mjs","69293b1bb899b14c007f060b31a7b058e1cba24f342861d32062975fdeb3a228"],["realms/view.css","18234b73c3af95510f5d32c7ad5da39913439c19a045ce48c968224e6b6c408d"],["realms/voxels.mjs","83336a68372764d5bf7d9efb9a91bdfabe681d58e0519e48f6de78c149f0cbe5"],["realms/waves.mjs","0a18280b9fc2720a3bd030ceb23f8af3770e75b12fdbef62b4a07b0dc6b35859"],["realms/weather.mjs","18fc456eb1cde0a3f31bad3eba38c273b4fff6d06dec996f373594f0aeea815c"],["realms/wildlife.mjs","0c79e8124dcd7e38788118b4e95e6a39ad1731f1c75b0f31cea24ecf27644637"],["realms/world.mjs","aee3482dc487ebaa04d05f2fee64eed75ed40a66fd55cd114a32a3d1e0d239d6"],["touch.css","92c3b8cccdb3b65094296081867f2c243bde516534d4a908b74552bcb2554c3b"],["realms/precipitation.mjs","d530b559198bd282ad139b5b2ddc9ef395fb68a9a0ebac085858de76736010e9"],["realms/factions.mjs","9f85f450b69a541529b3ae4a00fabac8525b0e3e508e4438a4bf0ae4a575ca87"],["realms/hover-card.mjs","3a500a7ac36d834060252f9c8a2588443ba7e0ae803e7b6b01e9684de482a0c3"],["realms/field-guide.mjs","afc8aa475d703260560287c923c563ebb47d4af938648747739574cea3baa5b0"],["realms/field-items.mjs","e63a3ddcdf33169db7ff3aaa4be23a9fcd58f937c650b70d8f1dc3a55e16e062"],["realms/field-buildings.mjs","17de0b8beca412a62a3a012c33e8497f12c8246bd96fa805f450efafb5d04804"],["realms/screenshot.mjs","70d64ad1a4a6a4f0478bd2cb812f8423455a94c578cea1b32b636fb8c8a340e1"],["realms/gameplay-guide.mjs","5f956f4ff927679a873ffaacdb1a7bcb66fc7650f08ea220be196058466710a7"],["realms/gamepad.mjs","405f7ad203d9e67d012a142ccc61178714271f0b58fd0ce0c05fda7315c41ec8"],["realms/road-surfaces.mjs","cc3d809e3a7c1611d9ab372a870356e89f17e361f853c057f5e25774f3d98345"],["realms/release-notices.mjs","af87679876c42e971530ac5e41e6b30a67361b7ed03d5cab8405a17ccea97524"],["patch-history.json","b0fc4911178d760cebb255a91ad819a01ee1731486b6a553e8cd4d745030c8e5"],["realms/dynasty-saves.mjs","66666b1986db77e3f4b2e956c4ae177bb301cf7cbdb50835545ebdee423419b7"],["realms/appearance.mjs","352b8f1915785e6d0d28071ce63484e3e8faa947d551c9aae8dd37dc8391bac9"],["realms/character-create.mjs","abfa8e9207ff33f8958af5ed3a30fac624bc9962905e8e7fdd4e9024291334ce"],["realms/civic-ranks.mjs","8763fa5345e85d8ba9f01682d5d78cb5e0716e97450353bfcf460f5928d76b78"],["realms/royal-regiments.mjs","3435d8308336a9732e217c0cb225fe8251f9e120d9030ee0caf9d260bc533380"],["realms/royal-campaigns.mjs","e995fff61a0eb831eeb5ef9ef12490bfda17b2d9a1628510f61afe43744bc10e"],["realms/royal-succession.mjs","770dbf774a9055add5a3f3a65b89d20e3ac57902e5e56700f52b8f90a0ccfb55"],["realms/special-tree.mjs","4df3380b6149c5e520588c5469af39bd3af8d47ca9ee6453751f03f3589f4d3e"],["realms/special-panel.mjs","584efabfde5bbececabcb8eb4081f7bcdd074de1c6081c0f7fb893f4736373a5"],["realms/layout-editor.mjs","39612056fcf97bcd159948af2b9f585a6b2f00bf3b3e9bb24de7b778a0169a26"],["realms/social-ui.mjs","8e72033082038a1bfde8d223caacc26856c9afe9a86a9c34134083e891847b06"],["realms/foot-splash.mjs","5b1626c6151d224223e02d3382d150b0cbb695505a087e49a25c3fb7049cfb4d"],["realms/ability-fx.mjs","aa09937e0d0f95b85b84cda8b663f4abb1c282e74566645cd62c97bbf69cca1b"]];
++const CACHE="ab4e5935ed33e71e8206";
++const FILES=[["browser.mjs","4f820ce294e86bee36a22c28790a8105a33f9045ae13bcc026bf5c407a291f18"],["index.html","a5c881062ef0174f21b9da759b9046bff9d977b497684db0fc7308c21cab3463"],["realms/advisor.mjs","70df870e4b08548e4e6d420e61f025794e8c6031a629cf938765a7c208a064b3"],["realms/architecture.mjs","0a8320fcc7089a7b630d18ff3b995acb1bbc04c2b408360cfbd4c1e8b1e14801"],["realms/assets3d.mjs","8fce9690c39322aaef85d881fea508caa953114be82d4c5cdc82f7ad880f7b4f"],["realms/campaign.mjs","cbd10a015f6e5d4e93c84ed2c745ab0ccae0b6d3b3182e199144b24c6715ca49"],["realms/civic-economy.mjs","d65ede187af9bf50cf7ceac48c50e94093c5e1915808f7f5acde491c5bbc0360"],["realms/detail-water.mjs","d46ed5d314b214c670f59a7f43ef30fee6d7a58144bc0b3f83ebd003f02c9b00"],["realms/display.mjs","6f8833bb4c4f570abf01bbfb166c91a0ebf35d382f3a605cc3f75f325a6d5d44"],["realms/distance-fog.mjs","6782b1e15c51c2e47d52b6ec2aa6799f6b94d99b6e40730050d0b2962f7efb74"],["realms/gear-ui.mjs","285c6c03bbfd1d75356a02e4058fdd8ad6903ebe881ec45bafcb7f35b0b9f105"],["realms/gear.mjs","f7fe0edab7e895100ba98c9fecb8e1e165ce7168328424b30144bce063dd5161"],["realms/hud-ui.mjs","6636db53c245855db143a8372d416cdd8d780944506e467e8f44f335dab57a98"],["realms/hydrology.mjs","c3587265fe8527c1c6004f97c26c4b17600be12c6ece0e124b18611c83976460"],["realms/impact-audio.mjs","6ac6f15f5b652d8262841667d5f5af176115bcbc2a72e598dca967f408be7fee"],["realms/industry-ui.mjs","8a20ce999a5c54e28655785ab8c0ed27d7211b3486341bf624dc59b3c16a3008"],["realms/industry.mjs","2e899924fe9142ebeda3cf38cd9560ab2b4c554966efe56765f7c78d85267a60"],["realms/march.mjs","32e781870e6af5321bd1c7d8a89649315fcb8f77c9600e308e1329355da33d8c"],["realms/motion.mjs","7faf5e18cfd6db6bacbc99dddb0841c8e0160e88dea14b71e5126193e8ef3035"],["realms/ocean-swell.mjs","03f8b4352d3a1b1ad8a45c9a9e8f9bcc48d5aa2f539ec77276777be26d321364"],["realms/party-ui.mjs","11470eb9b7512f16da685c3dd8304a917c5c3ad714392fd14ee1f44afb523757"],["realms/radio.mjs","1d57fdeb47f66e2db3c373e9976f0d389a64165753cd93d76903fef673a04eea"],["realms/render.mjs","9efabdc815f02a970c62fc949a2e13f74d26039f14faca5e9fdd93224e4b058b"],["realms/render3d.mjs","d8deba2db8ecd94d09c9ea80e8d5b18be60a7aa4843b4cc0d9674f875397f929"],["realms/road-alignment.mjs","eddbd049949033666f32a2007146c8b5b64603788ccc2daf58ee60f592b1d65f"],["realms/rpg-menu.css","deefeda73dca6e9189e4071e189b45d88dfaaca5bcf46bcaece06b9f5b627f11"],["realms/rpg-menu.mjs","9223b457773ff06a7ec2749b65807e2260056eef26673933f55a71ef1a16cb0f"],["realms/rules.mjs","eca502c578d4d1816de9cebbe408e80185d69c0620ce155d0635245057fd16db"],["realms/shop-ui.mjs","7b17c6f8c782de3719e1a5f8120cbad810371cae89b3cef1e58c7e058b554b23"],["realms/shop.mjs","2619633e66f847e252d71f77b53e1065f9b0d3cc870f8491d01d97d2f1220870"],["realms/sim.mjs","0e97229e5a4a89ec2b59555d4f76fe4c592df014a1e93960a4592e75e0e6b323"],["realms/speech.mjs","a2c7be05be0d7b1d05991114e35da0375d171c1566069093f7d989d011fbd24d"],["realms/terrain3d.mjs","9892926389f1cf311b880d8feafc7501dec1378f0abedf33584194f722a9346f"],["realms/touch.mjs","ea4135d353825b64e435e2010b740b6d847b9cc648a651063a9a06f6b1ca046e"],["realms/ui.mjs","69293b1bb899b14c007f060b31a7b058e1cba24f342861d32062975fdeb3a228"],["realms/view.css","18234b73c3af95510f5d32c7ad5da39913439c19a045ce48c968224e6b6c408d"],["realms/voxels.mjs","83336a68372764d5bf7d9efb9a91bdfabe681d58e0519e48f6de78c149f0cbe5"],["realms/waves.mjs","0a18280b9fc2720a3bd030ceb23f8af3770e75b12fdbef62b4a07b0dc6b35859"],["realms/weather.mjs","18fc456eb1cde0a3f31bad3eba38c273b4fff6d06dec996f373594f0aeea815c"],["realms/wildlife.mjs","0c79e8124dcd7e38788118b4e95e6a39ad1731f1c75b0f31cea24ecf27644637"],["realms/world.mjs","aee3482dc487ebaa04d05f2fee64eed75ed40a66fd55cd114a32a3d1e0d239d6"],["touch.css","92c3b8cccdb3b65094296081867f2c243bde516534d4a908b74552bcb2554c3b"],["realms/precipitation.mjs","d530b559198bd282ad139b5b2ddc9ef395fb68a9a0ebac085858de76736010e9"],["realms/factions.mjs","9f85f450b69a541529b3ae4a00fabac8525b0e3e508e4438a4bf0ae4a575ca87"],["realms/hover-card.mjs","3a500a7ac36d834060252f9c8a2588443ba7e0ae803e7b6b01e9684de482a0c3"],["realms/field-guide.mjs","afc8aa475d703260560287c923c563ebb47d4af938648747739574cea3baa5b0"],["realms/field-items.mjs","e63a3ddcdf33169db7ff3aaa4be23a9fcd58f937c650b70d8f1dc3a55e16e062"],["realms/field-buildings.mjs","17de0b8beca412a62a3a012c33e8497f12c8246bd96fa805f450efafb5d04804"],["realms/screenshot.mjs","70d64ad1a4a6a4f0478bd2cb812f8423455a94c578cea1b32b636fb8c8a340e1"],["realms/gameplay-guide.mjs","5f956f4ff927679a873ffaacdb1a7bcb66fc7650f08ea220be196058466710a7"],["realms/gamepad.mjs","405f7ad203d9e67d012a142ccc61178714271f0b58fd0ce0c05fda7315c41ec8"],["realms/road-surfaces.mjs","cc3d809e3a7c1611d9ab372a870356e89f17e361f853c057f5e25774f3d98345"],["realms/release-notices.mjs","af87679876c42e971530ac5e41e6b30a67361b7ed03d5cab8405a17ccea97524"],["patch-history.json","b5885311bcec23070633d1186257e5e858d860e87d52086284c8d49101b3d2ba"],["realms/dynasty-saves.mjs","66666b1986db77e3f4b2e956c4ae177bb301cf7cbdb50835545ebdee423419b7"],["realms/appearance.mjs","352b8f1915785e6d0d28071ce63484e3e8faa947d551c9aae8dd37dc8391bac9"],["realms/character-create.mjs","abfa8e9207ff33f8958af5ed3a30fac624bc9962905e8e7fdd4e9024291334ce"],["realms/civic-ranks.mjs","8763fa5345e85d8ba9f01682d5d78cb5e0716e97450353bfcf460f5928d76b78"],["realms/royal-regiments.mjs","3435d8308336a9732e217c0cb225fe8251f9e120d9030ee0caf9d260bc533380"],["realms/royal-campaigns.mjs","e995fff61a0eb831eeb5ef9ef12490bfda17b2d9a1628510f61afe43744bc10e"],["realms/royal-succession.mjs","770dbf774a9055add5a3f3a65b89d20e3ac57902e5e56700f52b8f90a0ccfb55"],["realms/special-tree.mjs","4df3380b6149c5e520588c5469af39bd3af8d47ca9ee6453751f03f3589f4d3e"],["realms/special-panel.mjs","584efabfde5bbececabcb8eb4081f7bcdd074de1c6081c0f7fb893f4736373a5"],["realms/layout-editor.mjs","39612056fcf97bcd159948af2b9f585a6b2f00bf3b3e9bb24de7b778a0169a26"],["realms/social-ui.mjs","8e72033082038a1bfde8d223caacc26856c9afe9a86a9c34134083e891847b06"],["realms/foot-splash.mjs","5b1626c6151d224223e02d3382d150b0cbb695505a087e49a25c3fb7049cfb4d"],["realms/ability-fx.mjs","aa09937e0d0f95b85b84cda8b663f4abb1c282e74566645cd62c97bbf69cca1b"]];
+ const SCOPE=self.registration.scope;
+ const PREFIX='nan-browser-preview:'+SCOPE+':';
+ const url=path=>new URL(path,SCOPE).href;
+--- a/host/public/realms/index.html
++++ b/host/public/realms/index.html
+@@ -27,7 +27,9 @@
+ <aside class="lobby-history" aria-labelledby="lobbyHistoryTitle">
+ <div class="lobby-history-heading"><p class="rpg-kicker">The realm evolves</p><h2 id="lobbyHistoryTitle">Recent changes</h2></div>
+ <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
+-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 104">104</span><span>Player Rescue</span></summary>
++<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 105">105</span><span>Camp Roles and Routes</span></summary>
++<ul><li>Before the flag goes up, melee Orcs patrol in pairs while archers and spellcasters take separate sentry posts. They continue to guard as the camp grows.</li><li>Goblin workers split up to clear the site, forage from separate nearby areas and carry supplies back.</li><li>Hosted camps keep walking between small game updates. Older mixed camps regain the correct military and worker roles without starting a new realm.</li></ul></details>
++<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 104">104</span><span>Player Rescue</span></summary>
+ <ul><li>Combat injuries, starvation and thirst can knock a player down. Friendly Heal saves them from bleeding out within 10 seconds; death from old age stays permanent.</li><li>Give a stabilized player Food and Water, carry them to a bed, and press E or Interact to settle them. They can play again at full health without changing character.</li><li>Nearby friendly healers with mana can respond. Bed recovery only progresses when Food and Water are both above 25.</li></ul></details>
+ <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 103">103</span><span>Natural Talents and Childcare</span></summary>
+ <ul><li>Characters are born with their own lasting SPECIAL strengths and weaknesses. Their intensity varies from character to character and changes what perks do, not what they cost.</li><li>Tell your child which parent to follow after school, or hire a trusted resident for 10 gold a day to handle school runs and stay with them until night.</li><li>Children use food and water from their responsible parent’s pack. Check their needs and care status in conversation or the Family tree.</li></ul></details>
+--- a/host/public/realms/sim.mjs
++++ b/host/public/realms/sim.mjs
+@@ -1091,20 +1091,24 @@
+ function dropBag(s,p){const d=depositDrop(s,p,p.pack,p.flag);if(d){d.qualities={...p.quality};p.pack={};p.quality={};}return d;}
+ const wagonWaterBarrier=(s,x,y)=>(waterTile(terrain(s,x,y))||looseWaterAt(s,x,y)>=4)&&!roadBridgeAt(s,x,y)?.deck;
+ const waypointCache=new WeakMap();
+-// Town/camp decisions run at an intentionally coarse rate. Hostile
+-// footsteps don't: carry the planned leg into ordinary simulation ticks.
+-// Scratch movement ownership must never be serialized into a realm save.
++// Decisions run at a coarse rate; footsteps run in ordinary substeps.
++// Hosted realms reload their serialized state between requests. Persist a
++// single current leg per actor, not the scratch movement arbitration.
+ const campWalkPlans=new WeakMap(),foeDrivenAt=new WeakMap(),campaignWalkPass=new WeakSet();
+ function campDecisionPass(s,d,dt){
+- const plan={planning:usesDuels(s),legs:new WeakMap()};
++ const plan={planning:usesDuels(s),issued:s.time,actors:new WeakSet()};
+  campWalkPlans.set(s,plan);
+  try{advanceOrcRivalries(s,d,dt);livingFactionWork(s,d,dt);}
+  finally{plan.planning=false;}
+ }
+ function campStep(s,n,dt){
+- const plan=campWalkPlans.get(s),leg=plan?.legs.get(n);
+- if(!leg||n.event||!n.camp)return false;
+- if(walk(s,n,leg.to,dt,leg.speed,leg.wagon,leg.jamb))plan.legs.delete(n);
++ const leg=n.campTravel;
++ if(!leg)return false;
++ if(n.event||!n.camp||leg.camp!==n.camp||leg.issued!==s.director?.lastCampLabor||
++    !Number.isFinite(leg.to?.x)||!Number.isFinite(leg.to?.y)||!Number.isFinite(leg.speed)){
++  delete n.campTravel;return false;
++ }
++ if(walk(s,n,leg.to,dt,leg.speed,leg.wagon,leg.jamb))delete n.campTravel;
+  return true;
+ }
+ 
+@@ -1185,7 +1189,9 @@
+   if(plan?.planning){
+    if(reached())return true;
+    // A worker cannot run a second errand before reaching the first.
+-   if(!plan.legs.has(p))plan.legs.set(p,{to:{x:d.x,y:d.y},speed,wagon,jamb});
++   if(p.camp&&!plan.actors.has(p)){
++    plan.actors.add(p);p.campTravel={to:{x:d.x,y:d.y},speed,wagon,jamb,camp:p.camp,issued:plan.issued};
++   }
+    return false;
+   }
+   // Combat/needs have already driven this particular actor this step.
+@@ -4804,7 +4810,15 @@
+    const seen=nearCombat(s,e.x,e.y,15).filter(n=>alive(n)&&!n.bed&&!n.offline&&!n.ghost&&isEnemyOf(s,e,n)&&seenWarEnemy(s,e,n));
+    wildEliteScout(s,e,seen);
+   }
+-  let danger=nearest(nearby.filter(p=>isEnemyOf(s,e,p)&&distance(p,e)<reach&&!p.bed&&inSameSpace(s,e,p)),e);
++  const settledCamp=e.camp&&s.director?.towns[e.camp]?.goblinWorkforce;
++  let danger=null;
++  for(const p of nearby){
++   const gap=distance(p,e);
++   if(gap>=reach||p.bed||!inSameSpace(s,e,p)||!isEnemyOf(s,e,p)||danger&&gap>=danger.gap||
++      settledCamp&&!seenWarEnemy(s,e,p))continue;
++   danger={p,gap};
++  }
++  danger=danger?.p??null;
+   if(danger&&kin)warnWarband(s,e,danger,true);
+   if(goblinCaution(s,e,nearby,dt,danger)){foeDrivenAt.set(e,s.time);continue;}
+   const harass=s.goblinBands===1&&kin==='Goblin'?s.hostileBands?.[e.bandId]?.harass:null;
+@@ -4834,7 +4848,7 @@
+    if(campStep(s,e,dt))continue;
+    if(sustained&&hostileBandWalk(s,e,dt,blocked,walk))continue;
+    if(beast){wildIdle(s,e,dt,blocked,walk);continue;}
+-   if(!e.bandId&&distance(e,{x:e.x0,y:e.y0})>.6&&!e.event&&!e.campDuty)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);
++   if(!e.bandId&&!e.camp&&distance(e,{x:e.x0,y:e.y0})>.6&&!e.event&&!e.campDuty)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);
+    continue;
+   }
+   foeDrivenAt.set(e,s.time);
+@@ -8036,7 +8050,7 @@
+    if(o.civicStall)point(o.civicStall);
+    const old=point({x:o.x0,y:o.y0});
+    if(old)old.write=r=>{o.x0=r.x+r.dx;o.y0=r.y+r.dy;};
+-   point(o.goal);point(o.dest);point(o.campDuty?.target);point(o.den);point(o.wanderGoal);
++   point(o.goal);point(o.dest);point(o.campDuty?.target);point(o.campTravel?.to);point(o.campWorkErrand);point(o.campClearRoute?.at);point(o.laborTarget?.at);point(o.den);point(o.wanderGoal);
+    for(const q of Object.values(o.quests??{}))if(q.state==='active')point(q.target);
+   }
+  }
+@@ -9553,10 +9567,118 @@
+  b.worked=Math.min(seconds,(b.worked??0)+dt*option(s,'workSpeed')*hands);
+  return b.worked>=seconds?1:0;
+ }
+-function fieldGather(s,t,n,stock,item,dt,timber=false){
++// The work target is a resource tile; workers walk to dry, reachable
++// standing space beside it rather than into a trunk or the water itself.
++function campWorkStance(s,t,n,x,y,prior=null,object={x:x+.5,y:y+.5}){
++ const center={x:x+.5,y:y+.5};
++ const land=q=>{
++  const owner=sector(s,q.x,q.y);
++  return (!owner||owner===t.flag)&&sameRealmLand(s,n,q)&&!blocked(s,q.x,q.y)&&
++   !wetPlacementTile(s,q.x,q.y)&&!roomAt(s,q.x,q.y)&&distance(q,center)<=1.52&&distance(q,object)<=1.52;
++ };
++ if(prior&&land(prior))return prior;
++ const candidates=[];
++ for(const radius of [1,.73])for(const [dx,dy] of NAV_EDGES){
++  const q={x:x+.5+dx*radius,y:y+.5+dy*radius};
++  if(land(q))candidates.push(q);
++ }
++ return nearest(candidates,n);
++}
++const campResourceField=new WeakMap(),campOffsets=new Map();
++function campFieldCandidates(s,t,item){
++ let fields=campResourceField.get(t);
++ if(!fields){fields=new Map();campResourceField.set(t,fields);}
++ const old=fields.get(item),baseX=Math.floor(t.x),baseY=Math.floor(t.y);
++ if(old?.until>s.time&&old.x===baseX&&old.y===baseY&&old.flag===t.flag)return old.sources;
++ const r=item==='water'?32:22,kind={food:'bush',water:'water',wood:'tree',fiber:'grass',stone:'stone'}[item];
++ let orders=campOffsets.get(r);
++ if(!orders){
++  orders=Array.from({length:8},()=>[]);
++  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
++   const d=Math.hypot(dx,dy);
++   if(d<=r)orders[(Math.floor((Math.atan2(dy,dx)+Math.PI)/(Math.PI/4))+8)%8].push({dx,dy,d});
++  }
++  for(const points of orders)points.sort((a,b)=>a.d-b.d);
++  campOffsets.set(r,orders);
++ }
++ const sources=[];
++ for(const points of orders){
++  let found=0;
++  for(const {dx,dy} of points){
++   const x=baseX+dx,y=baseY+dy,owner=sector(s,x,y);
++   if(owner&&owner!==t.flag||!sameRealmLand(s,t,{x:x+.5,y:y+.5}))continue;
++   if(kind==='water'){
++    const key=cellKey(x,y);
++    if(s.waterFeeds&&!s.waterFeeds[key]&&!s.voxelWater?.[key]||!drinkablePool(s,x,y))continue;
++   }else{
++    const node=nodeAt(s,x,y);
++    if(node!==kind&&!(item==='fiber'&&node==='bush'))continue;
++    const stock=resourceNodeAt(s,x,y);
++    if(s.settlementGen>=3&&(!(stock?.amount>0)||item==='food'&&!(stock.food>0)||item==='fiber'&&node==='bush'&&!(stock.fiber>0)))continue;
++   }
++   const node=kind==='water'?null:resourceNodeAt(s,x,y,{raw:true});
++   const object=Number.isFinite(node?.x+node?.y)?{x:node.x,y:node.y}:{x:x+.5,y:y+.5};
++   sources.push({x:x+.5,y:y+.5,object,key:cellKey(x,y)});
++   if(++found===4)break;
++  }
++ }
++ fields.set(item,{x:baseX,y:baseY,flag:t.flag,sources,until:s.time+(sources.length?8:13)});
++ return sources;
++}
++// Track actual progress, not just elapsed time: legitimate detours can
++// temporarily increase the distance to an errand.
++function campErrandMoves(s,n,route){
++ if(route.markAt==null||distance(n,{x:route.markX,y:route.markY})>.34){
++  route.markAt=s.time;route.markX=n.x;route.markY=n.y;
++ }
++ return s.time-route.markAt<8;
++}
++const campLaborSeed=id=>{let v=0;for(const c of String(id))v=(Math.imul(v,31)+c.charCodeAt(0))|0;return v;};
++function chooseCampLabor(s,t,n,item,crew){
++ const taken=crew?.taken;
++ const seed=realmLocalCoordinates(s,t.x,t.y).seed,turn=n.campLaborTurn??0;
++ const id=campLaborSeed(n.id);
++ const sources=campFieldCandidates(s,t,item).filter(q=>!taken?.has(q.key)&&
++  !(n.campAvoidLabor?.key===q.key&&n.campAvoidLabor.until>s.time));
++ const score=q=>distance(n,q)*.42+Math.max(0,3-distance(t,q))*1.9+
++  hash(seed,id,campLaborSeed(q.key),5310+turn)*7+(n.campLastLabor===q.key?6:0);
++ sources.sort((a,b)=>score(a)-score(b));
++ for(const q of sources){
++  const at=campWorkStance(s,t,n,Math.floor(q.x),Math.floor(q.y),null,q.object);
++  if(!at)continue;
++  n.campLaborTurn=turn+1;
++  return {...q,at,item,expires:s.time+55};
++ }
++ return null;
++}
++// Once the stores are stocked, check work stations and the nearby
++// paths in small alternating loops instead of clustering at the banner.
++function campWorkCircuit(s,t,n,dt){
++ let q=n.campWorkErrand;
++ if(q&&q.camp===t.id&&q.until>s.time&&campErrandMoves(s,n,q)){
++  if(distance(n,q)>.55)walk(s,n,q,dt,2.35);
++  else q.until=Math.min(q.until,s.time+1);
++  return;
++ }
++ const sid=campLaborSeed(n.id),turn=(n.campWorkTurn??0)+1,base=s.buildings[n.job]??t;
++ n.campWorkTurn=turn;
++ for(let k=0;k<8;k++){
++  const angle=hash(s.seed,sid,k,5331+turn)*Math.PI*2,span=3+hash(s.seed,sid,k,5341+turn)*3.4;
++  const x=base.x+Math.cos(angle)*span,y=base.y+Math.sin(angle)*span,owner=sector(s,x,y);
++  if(owner&&owner!==t.flag||distance(n,{x,y})<1.5||!sameRealmLand(s,t,{x,y})||
++   blocked(s,x,y)||wetPlacementTile(s,x,y)||roomAt(s,x,y))continue;
++  q=n.campWorkErrand={x,y,camp:t.id,until:s.time+15};
++  campErrandMoves(s,n,q);walk(s,n,q,dt,2.35);return;
++ }
++ n.campWorkErrand={x:n.x,y:n.y,camp:t.id,until:s.time+6};
++}
++function fieldGather(s,t,n,stock,item,dt,timber=false,crew=null){
+  if(!item&&!count(n.pack)){n.laborTarget=null;return;}
+  if(!item||(n.pack[item]??0)>=2||count(n.pack)>=8){
+-  const depot=buildingsOf(s,'store',t.flag||'unfounded')[0],at=depot?atBuilding(depot):t;
++  if(crew)n.laborTarget=null;
++  const depot=buildingsOf(s,'store',t.flag||'unfounded')[0],door=depot?atBuilding(depot):t;
++  const at=crew&&(blocked(s,door.x,door.y)||wetPlacementTile(s,door.x,door.y))?
++   campWorkStance(s,t,n,Math.floor(door.x),Math.floor(door.y))??door:door;
+   if(distance(n,at)<1.15||walk(s,n,at,dt,2.55)){
+    for(const [k,v] of things(n.pack))shift(n.pack,stock,k,v);
+    n.laborTarget=null;
+@@ -9564,6 +9686,37 @@
+   return;
+  }
+  let task=n.laborTarget;
++ if(crew){
++  if(task&&(!task.key||task.item!==item||task.expires<s.time||!campErrandMoves(s,n,task))){
++   if(task.item===item&&task.key)n.campAvoidLabor={key:task.key,until:s.time+19};
++   n.laborTarget=task=null;
++  }
++  if(!task){
++   if((n.searchLaborAt??0)>s.time)return;
++   n.searchLaborAt=s.time+2+hash(s.seed,campLaborSeed(n.id),Math.floor(s.time),5301)*1.5;
++   n.laborTarget=task=chooseCampLabor(s,t,n,item,crew);
++   if(!task){(n.campResourceMissing??={})[item]=s.time+8;return;}
++   crew.taken.add(task.key);
++  }
++  if(distance(n,task)>1.54||distance(n,task.object??task)>1.54){
++   task.at=campWorkStance(s,t,n,Math.floor(task.x),Math.floor(task.y),task.at,task.object);
++   if(task.at)walk(s,n,task.at,dt,2.8);
++   else {n.campAvoidLabor={key:task.key,until:s.time+19};n.laborTarget=null;}
++   return;
++  }
++  if((n.campGatherAt??0)>s.time)return;
++  n.campGatherAt=s.time+rate(s,1.5,'workSpeed');
++  const pre=n.pack[item]??0,error=harvest(s,n,task.key,item==='water'?'scoop':item==='wood'?'cut':item);
++  if(error||(n.pack[item]??0)===pre){
++   // A cached fiber bush can lose its fiber or still have berries.
++   // Physically harvested berries are kept when returning to the depot.
++   n.campAvoidLabor={key:task.key,until:s.time+19};n.laborTarget=null;
++  }else{
++   n.campLastLabor=task.key;
++   eventPoint(s,'gather',n.x,n.y,task.x,task.y,n,'gather',false,item==='water'?'water':item==='stone'?'stone':'foliage');
++  }
++  return;
++ }
+  if(!task||task.item!==item||task.expires<s.time){
+   if((n.searchLaborAt??0)>s.time)return;
+   const tag={food:'bush',water:'water',wood:'tree',fiber:'grass',stone:'stone'}[item];
+@@ -9613,6 +9766,31 @@
+  n.militia=smartHostileKin(n)==='Orc';
+  n.orcJob=n.militia?n.bandJob==='scout'?'scout':'warrior':'laborer';
+  n.campDuty=n.militia?null:'labor';
++}
++function repairMixedCampRoles(s,t,live){
++ // Older holds did not persist the mixed-workforce marker or sometimes
++ // inherited the old all-species militia assignments from an outpost.
++ if(t.warKind!=='Orc'||t.kind!=='warcamp')return;
++ if(!t.goblinWorkforce){
++  if(!live.some(n=>n.camp===t.id&&smartHostileKin(n)==='Goblin'))return;
++  t.goblinWorkforce=true;
++ }
++ for(const n of live){
++  const kin=smartHostileKin(n);
++  if(n.camp!==t.id||n.arriving||n.event||n.orcChallenge||!kin)continue;
++  if(kin==='Goblin'){
++   if(n.militia||n.orcJob!=='laborer'||!n.campDuty)mixedCampRole(n);
++  }else if(!n.chieftain&&(!n.militia||n.orcJob==='laborer'||['labor','founding'].includes(n.campDuty))){
++   // Preserve physical cargo: a foreman will recover any former courier's
++   // load at their last position instead of deleting it or duplicating it.
++   if(n.task?.kind==='road'){
++    const j=s.roadJobs[n.task.id];
++    if(j?.worker===n.id&&pendingHaul(s,j,j.tiles?.[j.i]??n)){j.worker=null;n.task=null;}
++   }
++   n.home=null;n.job=null;
++   mixedCampRole(n);
++  }
++ }
+ }
+ function orcFoundFromBand(s,d,camps){
+  if((d.nextOrcFounding??0)>s.time)return false;
+@@ -9653,9 +9831,11 @@
+   return false;
+  }
+  t.leader=chief.id;
+- if(band.clash||chief.frontierNeed||attackInProgress(chief,s.time)||distance(chief,t)>1.8)return false;
+- if(builders.filter(n=>distance(n,t)<=5.5&&!attackInProgress(n,s.time)&&!n.frontierNeed).length<Math.min(4,builders.length))return false;
+- if(nearCombat(s,chief.x,chief.y,8).some(n=>distance(chief,n)<7&&!n.bed&&isEnemyOf(s,chief,n)&&inSameSpace(s,chief,n)))return false;
++ if(band.clash||chief.frontierNeed||attackInProgress(chief,s.time)||distance(chief,t)>2.4)return false;
++ // The party found the site physically. Two nearby workers are enough
++ // to begin clearing; the others keep walking to their own assignments.
++ if(builders.filter(n=>distance(n,t)<=6.5&&sameRealmLand(s,t,n)&&!attackInProgress(n,s.time)).length<2)return false;
++ if(nearCombat(s,chief.x,chief.y,7).some(n=>distance(chief,n)<7&&!n.bed&&isEnemyOf(s,chief,n)&&seenWarEnemy(s,chief,n)))return false;
+  t.roster=members.map(n=>n.id);t.stage='founding';t.met=true;t.foundAt=s.time;t.foundingBand=band.id;
+  for(const n of members){
+   Object.assign(n,{camp:t.id,flag:null,leader:n===chief,task:null,arriving:smartHostileKin(n)!=='Goblin'&&distance(n,t)>6.5,arrivalLimit:s.time+115});
+@@ -9811,22 +9991,39 @@
+  }
+  return out;
+ }
+-function workCampClearing(s,hands,targets,dt){
++function workCampClearing(s,hands,targets,dt,t=null){
+  const tasked=new Set(),claimed=new Set();
+  for(const n of hands){
+   if(attackInProgress(n,s.time)||foeDrivenAt.get(n)===s.time||
+      nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5))continue;
+   if(!targets.length){delete n.campClear;continue;}
+-  const open=targets.filter(q=>!claimed.has(q.key));
+-  const pool=open.length?open:targets;
++  if(t&&count(n.pack)>=8)continue;
++  const open=targets.filter(q=>!claimed.has(q.key)&&!(t&&n.campAvoidClear?.key===q.key&&n.campAvoidClear.until>s.time));
++  const pool=open.length?open:t?[]:targets;
++  if(t&&n.campClearRoute&&!campErrandMoves(s,n,n.campClearRoute)){
++   n.campAvoidClear={key:n.campClear,until:s.time+9};delete n.campClear;delete n.campClearRoute;continue;
++  }
+   const q=pool.find(q=>q.key===n.campClear)??nearest(pool,n);
++  if(!q){delete n.campClear;delete n.campClearRoute;continue;}
++  if(t&&q.key!==n.campClear)delete n.campClearRoute;
+   claimed.add(q.key);tasked.add(n);n.campClear=q.key;
+-  if(distance(n,q)<=1.58){
++  const nodeCenter={x:q.xTile+.5,y:q.yTile+.5};
++  if(distance(n,q)<=1.58&&(!t||distance(n,nodeCenter)<=1.58)){
++   if(t)delete n.campClearRoute;
+    if((n.campClearAt??0)<=s.time){
+     // Another Goblin may have just finished the same node in this pass.
+     if(resourceAt(s,q.xTile,q.yTile)===q.kind&&!harvest(s,n,q.key,clearMode[q.kind],true))
+      eventPoint(s,'gather',n.x,n.y,q.x,q.y,n,'gather',false,q.kind==='stone'?'stone':'foliage');
+     n.campClearAt=s.time+rate(s,1.1,'workSpeed');
++   }
++   continue;
++  }
++  if(t){
++   const route=n.campClearRoute??={};
++   const at=route.at=campWorkStance(s,t,n,q.xTile,q.yTile,route.at,q);
++   if(at){campErrandMoves(s,n,route);walk(s,n,at,dt,2.8);}
++   else{
++    n.campAvoidClear={key:q.key,until:s.time+9};delete n.campClear;delete n.campClearRoute;tasked.delete(n);
+    }
+    continue;
+   }
+@@ -9856,65 +10053,141 @@
+   !blocked(s,p.x,p.y)&&!buildingAt(s,p.x,p.y,.12);
+ }
+ function campWatchRoute(s,t,phase,buildings){
+- const radius=phase==='camp'?Math.min(12,Math.max(6,...buildings.map(b=>distance(t,b)+b.radius+1.8))):6.2;
+- const key=[phase,radius,s.mapRevision,s.geology?.revision,t.x,t.y,t.flag].join(':');
++ const radius=phase==='camp'?Math.min(15,Math.max(7,...buildings.map(b=>distance(t,b)+b.radius+1.5))):6.2;
++ const base=[phase,radius,t.x,t.y,t.flag].join(':'),key=[base,s.mapRevision,s.geology?.revision].join(':');
+  const cached=campWatchGeometry.get(t);
+- if(cached?.key===key)return cached.points;
+- const start=hash(s.seed,Math.floor(t.x),Math.floor(t.y),2647)*Math.PI*2,points=[];
+- for(let i=0;i<8;i++){
+-  const angle=start+i*Math.PI/4;
+-  for(const [dr,da] of [[0,0],[-.8,.12],[.7,-.14],[-1.6,0],[1.35,.20]]){
+-   const x=t.x+Math.cos(angle+da)*(radius+dr),y=t.y+Math.sin(angle+da)*(radius+dr);
+-   const dx=-Math.sin(angle+da)*.44,dy=Math.cos(angle+da)*.44;
+-   const point={x,y},left={x:x+dx,y:y+dy},right={x:x-dx,y:y-dy};
+-   if(campWatchPoint(s,t,point)&&campWatchPoint(s,t,left)&&campWatchPoint(s,t,right)){
++ if(cached?.key===key||cached?.base===base&&cached.until>s.time)return cached;
++ const start=hash(s.seed,Math.floor(t.x),Math.floor(t.y),2647)*Math.PI*2,points=[],posts=[];
++ const at=(angle,r)=>({x:t.x+Math.cos(angle)*r,y:t.y+Math.sin(angle)*r});
++ // Sample an ordered perimeter. On rugged coasts search inward/outward
++ // for two adjacent dry positions instead of giving that arc no patrol at all.
++ for(let i=0;i<10;i++){
++  const angle=start+i*Math.PI/5;
++  for(const [dr,da] of [[0,0],[-.8,.12],[.7,-.14],[-1.6,0],[1.35,.20],[-2.4,-.13],[2.2,-.16],[-3.1,.10],[3.2,.15]]){
++   const theta=angle+da,point=at(theta,radius+dr);
++   if(!campWatchPoint(s,t,point))continue;
++   const dx=-Math.sin(theta)*.43,dy=Math.cos(theta)*.43;
++   const left={x:point.x+dx,y:point.y+dy},right={x:point.x-dx,y:point.y-dy};
++   if(campWatchPoint(s,t,left)&&campWatchPoint(s,t,right)){
+     points.push({point,left,right});break;
+    }
+   }
+  }
+- campWatchGeometry.set(t,{key,points});
+- return points;
++ // Posted troops get their own (seeded) irregular positions, not the
++ // patrol's exact stops. Posts are deterministic across multiplayer/reload.
++ for(let i=0;i<16;i++){
++  const u=Math.floor(t.x),v=Math.floor(t.y);
++  const a=start+(i+(hash(s.seed,u+i,v,2657)-.5)*.6)*Math.PI/8;
++  const r=radius-1.25+hash(s.seed,u,v+i,2659)*2.8;
++  for(const delta of [0,-1.4,1.5,-2.85,3.1]){
++   const q=at(a,Math.max(2.8,r+delta));
++   if(campWatchPoint(s,t,q)){posts.push(q);break;}
++  }
++ }
++ const geometry={key,base,until:s.time+2.5,points,posts:posts.length?posts:points.map(q=>q.point)};
++ campWatchGeometry.set(t,geometry);
++ return geometry;
+ }
+ function campWatchFree(s,n){
+- return !n.frontierNeed&&!n.orcChallenge&&!n.battleRetreat&&!n.battleRally?.target&&!attackInProgress(n,s.time)&&
++ return !n.event&&!n.arriving&&!n.frontierNeed&&!n.orcChallenge&&!n.battleRetreat&&!(n.battleRally?.until>s.time)&&!attackInProgress(n,s.time)&&
+   !(n.guardUntil>s.time)&&foeDrivenAt.get(n)!==s.time;
+ }
+ function orcCampWatch(s,t,live,flag){
++ // Legacy saves may have a mixed camp roster but no goblinWorkforce tag.
++ if(t.warKind!=='Orc'||!(t.goblinWorkforce||live.some(n=>smartHostileKin(n)==='Goblin')))return;
+  const chief=orcChief(s,t);
+- if(!chief||!t.goblinWorkforce||t.warKind!=='Orc')return;
+- const watch=live.filter(n=>n!==chief&&n.camp===t.id&&!n.arriving&&!n.event&&smartHostileKin(n)==='Orc')
++ const watch=[...new Set(live)].filter(n=>n.camp===t.id&&!n.arriving&&!n.event&&smartHostileKin(n)==='Orc')
+   .sort((a,b)=>a.id.localeCompare(b.id));
++ const melee=watch.filter(n=>enemyStyle(n).line==='melee'),patrols=Math.floor(melee.length/2);
++ // Archers and spellcasters (including a chief not busy elsewhere) hold
++ // positions. A leftover melee warrior also keeps a post until paired.
++ const patrol=melee.slice(0,patrols*2),sentries=watch.filter(n=>!patrol.includes(n));
+  const buildings=flag?.hp?buildingsOf(s,null,t.flag):[];
+  const phase=buildings.some(b=>b.type==='store')&&buildings.some(b=>HOUSING.includes(b.type))?'camp':'founding';
+- const patrols=watch.length<2?0:Math.max(1,Math.floor((watch.length-1)/3)),sentries=watch.slice(patrols*2);
+- // A small band can still pair its two warriors: the chief keeps watch
+- // until there are enough warriors to staff both assignments.
+- if(!sentries.length&&!chief.event)sentries.push(chief);
+- const signature=JSON.stringify([phase,sentries.map(n=>n.id),watch.slice(0,patrols*2).map(n=>n.id)]);
++ const {points,posts}=campWatchRoute(s,t,phase,buildings);
++ const signature=JSON.stringify([2,phase,sentries.map(n=>n.id),patrol.map(n=>n.id)]);
+  if(t.campWatch?.signature!==signature){
+-  t.campWatch={phase,signature,posts:sentries.map(n=>n.id),pairs:Array.from({length:patrols},(_,i)=>({
+-   ids:[watch[i*2].id,watch[i*2+1].id],leg:i*3,until:s.time+30
+-  }))};
+- }
+- const points=campWatchRoute(s,t,phase,buildings);
++  const old=t.campWatch;
++  const pairs=[],taken=new Set();
++  for(let i=0;i<patrols;i++){
++   const left=patrol[i*2],right=patrol[i*2+1],ids=[left.id,right.id];
++   let pair=old?.phase===phase&&old.pairs?.find(p=>p.ids[0]===ids[0]&&p.ids[1]===ids[1]);
++   if(!pair){
++    const options=points.map((q,leg)=>({leg,gap:distance(q.left,left)+distance(q.right,right)+(taken.has(leg)?100:0)}));
++    options.sort((a,b)=>a.gap-b.gap);
++    pair={ids,leg:options[0]?.leg??0,until:s.time+18};
++   }
++   pairs.push(pair);taken.add(pair.leg);
++  }
++  t.campWatch={phase,signature,posts:sentries.map(n=>n.id),pairs,stations:old?.phase===phase&&Array.isArray(old.stations)?old.stations:[]};
++ }
++ const canWalk=n=>campWatchFree(s,n)&&n.id!==t.recruiting?.worker&&!(n===chief&&t.claiming);
++ // Keep the assigned offsets while the posts are still legal. A tree
++ // felled elsewhere (or a save/reload) must not move an idle sentry.
++ const previous=t.campWatch.stations??[],chosen=[],stations=[];
++ for(const n of sentries){
++  if(!posts.length)break;
++  const saved=previous.find(p=>p.id===n.id),holding=saved&&{x:t.x+saved.dx,y:t.y+saved.dy};
++  const free=canWalk(n),oldProgress=n.campPostProgress;
++  let best=null,avoid=null;
++  if(holding&&campWatchPoint(s,t,holding)){
++   const gap=distance(n,holding);
++   if(free&&gap>.48&&oldProgress?.dx===saved.dx&&oldProgress?.dy===saved.dy&&
++      gap>oldProgress.gap-.24&&oldProgress.until<s.time)avoid=holding;
++   else best=holding;
++  }
++  if(!best){
++   let h=53;for(const c of n.id)h=Math.imul(h,31)+c.charCodeAt(0)|0;
++   let score=-Infinity;
++   for(const [i,q] of posts.entries()){
++    if(avoid&&distance(avoid,q)<.85||!campWatchPoint(s,t,q))continue;
++    const separation=chosen.reduce((d,p)=>Math.min(d,distance(p,q)),5);
++    if(separation<.9)continue;
++    const scoreAt=separation+hash(s.seed,h,i,2965)*2.6;
++    if(scoreAt>score){best=q;score=scoreAt;}
++   }
++  }
++  if(!best)continue;
++  const dx=best.x-t.x,dy=best.y-t.y;
++  chosen.push(best);stations.push({id:n.id,dx,dy});
++  if(!free){delete n.campPostProgress;continue;}
++  const gap=distance(n,best);
++  if(gap>.39){
++   if(!oldProgress||oldProgress.dx!==dx||oldProgress.dy!==dy||gap<oldProgress.gap-.24)
++    n.campPostProgress={dx,dy,gap,until:s.time+7};
++   walk(s,n,best,.5,2.5);
++  }else{
++   delete n.campPostProgress;
++   aimToward(n,best.x-t.x,best.y-t.y);
++  }
++ }
++ t.campWatch.stations=stations;
+  if(!points.length)return;
+- for(const [i,n] of sentries.entries()){
+-  if(!campWatchFree(s,n)||n.id===t.recruiting?.worker||n===chief&&t.claiming)continue;
+-  const q=points[Math.floor(i*points.length/sentries.length)].point;
+-  if(distance(n,q)>.42)walk(s,n,q,.5,2.5);
+-  else aimToward(n,q.x-t.x,q.y-t.y);
+- }
+  for(const pair of t.campWatch.pairs){
+-  const units=pair.ids.map(id=>s.foes[id]);
+-  if(units.some(n=>!campWatchFree(s,n)||n.id===t.recruiting?.worker)){pair.until=s.time+30;continue;}
+-  let q=points[pair.leg%points.length];
+-  if(units.every((n,i)=>distance(n,i?q.right:q.left)<.72)||s.time>=pair.until){
+-   pair.leg=(pair.leg+1)%points.length;pair.until=s.time+30;
+-   q=points[pair.leg];
+-  }
+-  const gaps=units.map((n,i)=>distance(n,i?q.right:q.left));
++  const units=pair.ids.map(id=>s.foes[id]),free=units.map(canWalk);
++  let q=points[pair.leg%points.length]??points[0];
++  if(!free.every(Boolean)){
++   // Don't drag an archer's guard duty or an ongoing fight out of place.
++   // The available partner still defends the current waypoint, then
++   // resumes walking as a pair as soon as the other is free.
++   delete pair.progress;
++   pair.until=s.time+18;
++   for(const [i,n] of units.entries())if(free[i]&&distance(n,i?q.right:q.left)>.39)
++    walk(s,n,i?q.right:q.left,.5,2.55);
++   continue;
++  }
++  let gaps=units.map((n,i)=>distance(n,i?q.right:q.left));
++  let progress=pair.progress,total=gaps[0]+gaps[1];
++  if(!progress||progress.leg!==pair.leg||total<progress.total-.3){
++   progress=pair.progress={leg:pair.leg,total,retry:s.time+6};
++  }
++  if(gaps.every(d=>d<.58)||s.time>=progress.retry||s.time>=pair.until){
++   pair.leg=(pair.leg+1)%points.length;pair.until=s.time+18;
++   q=points[pair.leg];gaps=units.map((n,i)=>distance(n,i?q.right:q.left));
++   delete pair.progress;
++  }
+   for(const [i,n] of units.entries())if(gaps[i]>.27){
+-   const pace=gaps[1-i]-gaps[i]>1.7?1.32:2.65;
++   const pace=gaps[1-i]-gaps[i]>1.55?1.45:2.75;
+    walk(s,n,i?q.right:q.left,.5,pace);
+   }
+  }
+@@ -9924,6 +10197,10 @@
+  for(const t of towns){
+   if(t.expeditionBand&&!mixedCampArrival(s,d,t))continue;
+   const hostile=t.kind==='warcamp',live=t.roster.map(id=>s.foes[id]??s.people[id]).filter(n=>alive(n)&&!n.child),flag=s.buildings[t.flag];
++  if(hostile){
++   if(realmWildHostiles(s))t.warKind??=clanKin[t.faction];
++   if(t.stage!=='cleared')repairMixedCampRoles(s,t,live);
++  }
+   const timber=timberCamp(t);
+   if(hostile&&unableToClaim(s,t)&&!flag&&!t.foundingRetired){retireTimberFounding(s,d,t,live);continue;}
+   if(timber&&!t.flag&&!t.foundingRetired&&(t.stage==='cleared'||!live.length||
+@@ -9947,7 +10224,6 @@
+    continue;
+   }
+   if(!live.length||t.stage==='cleared')continue;
+-  if(hostile&&realmWildHostiles(s))t.warKind??=clanKin[t.faction];
+   if(t.warKind==='Orc'&&t.orcSociety!==1){
+    t.orcSociety=1;
+    const chief=s.foes[t.leader];
+@@ -9986,6 +10262,7 @@
+   if(!hands.length)continue;
+   t.basket??={};
+   const depot=flag&&buildingsOf(s,'store',t.flag)[0],stock=depot?.stock??t.basket;
++  const crew=timber&&t.goblinWorkforce?{taken:new Set(hands.map(n=>n.laborTarget?.key).filter(Boolean))}:null;
+   if(!flag){
+    if(t.warKind==='Orc'&&!orcChief(s,t)&&!(timber&&orcChief(s,d.towns[t.parent]))){t.stage='cleared';for(const n of live){n.campDuty=null;n.camp=null;n.flag=null;}continue;}
+    if(sector(s,t.x,t.y)||s.time>(t.started??s.time)+350){
+@@ -10021,11 +10298,17 @@
+    if(timber){
+     const targets=campClearingTargets(s,t,t,3.3,true);
+     if(targets.length){
+-     if(t.goblinWorkforce&&targets.length<hands.length){
+-      const occupied=new Set(targets.map(q=>q.key));
+-      const outside=campClearingTargets(s,t,t,5.35,true).filter(q=>!occupied.has(q.key)&&q.kind!=='spring');
+-      workCampClearing(s,hands.slice(0,targets.length),targets,dt);
+-      workCampClearing(s,hands.slice(targets.length),outside.length?outside:targets,dt);
++     if(crew){
++      const working=workCampClearing(s,hands,targets,dt,t);
++      const spare=hands.filter(n=>!working.has(n)&&!attackInProgress(n,s.time)&&foeDrivenAt.get(n)!==s.time&&
++       !nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5));
++      for(const n of spare){
++       const need=(campLaborSeed(n.id)&1)?['food','water']:['water','food'];
++       if((stock.wood??0)<(realmCost(s,campTimber.flag,'constructionCost').wood??0))need.unshift('wood');
++       const item=count(n.pack)>=2?null:n.laborTarget?.item??need.find(k=>!(n.campResourceMissing?.[k]>s.time));
++       fieldGather(s,t,n,stock,item,dt,timber,crew);
++       if(!n.laborTarget&&!count(n.pack))campWorkCircuit(s,t,n,dt);
++      }
+      }else workCampClearing(s,hands,targets,dt);
+      continue;
+     }
+@@ -10076,10 +10359,12 @@
+    if(plot)t.project={id:'frontier:'+t.id,flag:t.flag,materials:{},x:plot.x,y:plot.y,facing:plot.facing,angle:plot.angle,type,started:s.time,...(timber?{timber:true}:{})};
+   }
+   const available=n=>!n.task&&(!(timber||t.goblinWorkforce)||!attackInProgress(n,s.time)&&foeDrivenAt.get(n)!==s.time);
+-  const builder=t.project&&(hands.find(n=>n.id===t.project.haul?.courier&&available(n))??hands.find(available));
++  const suppliesReady=!crew||!t.project||t.project.haul||Object.keys(costs).some(k=>
++   (t.project.materials?.[k]??0)<costs[k]&&(stock[k]??0)>0)||siteReady(t.project,costs);
++  const builder=t.project&&suppliesReady&&(hands.find(n=>n.id===t.project.haul?.courier&&available(n))??hands.find(available));
+   const plot=t.project,lotWork=timber&&flag&&t.goblinWorkforce&&plot?
+    campClearingTargets(s,t,plot,townBody(s,type)*1.09+.85,true):[];
+-  const lotHands=lotWork.length?workCampClearing(s,hands.filter(n=>available(n)&&n.id!==plot.haul?.courier),lotWork,dt):null;
++  const lotHands=lotWork.length?workCampClearing(s,hands.filter(n=>available(n)&&n.id!==plot.haul?.courier),lotWork,dt,crew?t:null):null;
+   if(builder&&t.project.type===type&&(s.retribution||has(stock,costs))){
+    const b=t.project;b.materials??={};b.flag??=t.flag;
+    if(s.retribution&&!siteReady(b,costs)&&!lotHands?.has(builder)){
+@@ -10097,7 +10382,7 @@
+    }
+    const pending=s.retribution&&!siteReady(b,costs);
+    const plotNodes=timber&&!lotWork.length&&!pending&&campClearingTargets(s,t,b,townBody(s,type)*1.09+.85,true);
+-   const tending=plotNodes?.length?workCampClearing(s,[builder],plotNodes,dt):null;
++   const tending=plotNodes?.length?workCampClearing(s,[builder],plotNodes,dt,crew?t:null):null;
+    const result=pending||lotWork.length||tending?.size?0:prepareLot(s,t,builder,b,dt,type==='flag'?3:8);
+    if(result===1){
+     const built=townHouse(s,t,type,b.x,b.y,type==='store'?t.basket:{},b.facing,b.angle);
+@@ -10121,7 +10406,7 @@
+   const trim=timber&&flag&&!lotWork.length&&hands.length>=3&&hands.find(n=>n!==builder&&!n.task&&!count(n.pack)&&
+    (n.job===depot?.id||!n.job));
+   const trimming=trim&&campClearingTargets(s,t,t,4.7).filter(q=>!['spring','bush'].includes(q.kind));
+-  const yardHands=trimming?.length?workCampClearing(s,[trim],trimming,dt):null;
++  const yardHands=trimming?.length?workCampClearing(s,[trim],trimming,dt,crew?t:null):null;
+   for(const n of hands){
+    n.campDuty='labor';if(n===builder||lotHands?.has(n)||yardHands?.has(n))continue;
+    if(hostile&&nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5))continue;
+@@ -10152,8 +10437,11 @@
+     items=[...new Set([...first.filter(k=>items.includes(k)),...items])].filter(k=>!(n.campResourceMissing?.[k]>s.time));
+    }
+    const reserved=new Set(hands.filter(a=>a!==n).map(a=>a.laborTarget?.item));
+-   fieldGather(s,t,n,stock,timber&&count(n.pack)>=2?n.laborTarget?.item??null:items.find(k=>!reserved.has(k))??items[0],dt,timber);
++   const choice=items.find(k=>!reserved.has(k))??items[0];
++   const assigned=crew&&items.includes(n.laborTarget?.item)?n.laborTarget.item:choice;
++   fieldGather(s,t,n,stock,timber&&count(n.pack)>=2?n.laborTarget?.item??null:assigned,dt,timber,crew);
+    if(timber&&n.home&&isNight(s)&&!items.length&&!count(n.pack))walk(s,n,s.buildings[n.home],dt,2.45);
++   else if(crew&&!n.laborTarget&&!count(n.pack))campWorkCircuit(s,t,n,dt);
+   }
+   if(hostile&&depot&&hasType('tent')&&option(s,'raidFrequency')){
+    const housing=all.filter(b=>HOUSING.includes(b.type)).length,limit=Math.min(12,5+housing);
+--- a/host/worker/realm-server.mjs
++++ b/host/worker/realm-server.mjs
+@@ -18,7 +18,7 @@
+ const realmMapFields=new Set(['bodyCarts','players','buildings','claims','nodes','roads','roadTypes','roadLinks','roadBridges','roadLines','walls','footpaths','grassFlood','lineages','roadJobs','construction','drops','people','foes','markets','known','formations','ballistae','earth','tileEarth','terrainGrade','riverBeds','waters','voxelWater','voxelStrata','waterFeeds','snowWater','waterMotion','sedimentBed']);
+ const realmDirectorFields=['reports','towns','catalog','hub','journal','events','wars','alliances','jobs','messengers','disembodied','radioMode','weatherFront'];
+ const omitNpcState=(field,row)=>field==='people'||field==='foes'?Object.fromEntries(Object.entries(row).map(([k,n])=>{
+- const {nav,tread,frontierNeed,nextMeal,nextNeedSearch,battleRally,nextBattleCry,nextBandJoin,watchRecruit,battleRetreat,warKinBalance,hostileBirth,hostileKills,nextEliteSurvey,familyFavor,familyVisit,familyVisitDay,sharedNight,lastFamilyNight,lastBirthDay,familyEscape,tryChildDay,tryChildAccepted,goblinDrift,goblinFear,...publicActor}=n;
++ const {nav,tread,campTravel,campPostProgress,campClearRoute,campAvoidClear,campAvoidLabor,campLastLabor,campLaborTurn,campWorkErrand,campWorkTurn,frontierNeed,nextMeal,nextNeedSearch,battleRally,nextBattleCry,nextBandJoin,watchRecruit,battleRetreat,warKinBalance,hostileBirth,hostileKills,nextEliteSurvey,familyFavor,familyVisit,familyVisitDay,sharedNight,lastFamilyNight,lastBirthDay,familyEscape,tryChildDay,tryChildAccepted,goblinDrift,goblinFear,...publicActor}=n;
+  // Needs tick at full precision on the server. Do not resend every actor
+  // every frame just because their water fell by a fraction of a percent.
+  if(field==='foes'||n.child)for(const need of ['food','water'])if(Number.isFinite(publicActor[need]))publicActor[need]=Math.ceil(publicActor[need]);

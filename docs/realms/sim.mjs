@@ -1076,20 +1076,24 @@ function depositDrop(s,p,pack,flag,offset=0){
 function dropBag(s,p){const d=depositDrop(s,p,p.pack,p.flag);if(d){d.qualities={...p.quality};p.pack={};p.quality={};}return d;}
 const wagonWaterBarrier=(s,x,y)=>(waterTile(terrain(s,x,y))||looseWaterAt(s,x,y)>=4)&&!roadBridgeAt(s,x,y)?.deck;
 const waypointCache=new WeakMap();
-// Town/camp decisions run at an intentionally coarse rate. Hostile
-// footsteps don't: carry the planned leg into ordinary simulation ticks.
-// Scratch movement ownership must never be serialized into a realm save.
+// Decisions run at a coarse rate; footsteps run in ordinary substeps.
+// Hosted realms reload their serialized state between requests. Persist a
+// single current leg per actor, not the scratch movement arbitration.
 const campWalkPlans=new WeakMap(),foeDrivenAt=new WeakMap(),campaignWalkPass=new WeakSet();
 function campDecisionPass(s,d,dt){
- const plan={planning:usesDuels(s),legs:new WeakMap()};
+ const plan={planning:usesDuels(s),issued:s.time,actors:new WeakSet()};
  campWalkPlans.set(s,plan);
  try{advanceOrcRivalries(s,d,dt);livingFactionWork(s,d,dt);}
  finally{plan.planning=false;}
 }
 function campStep(s,n,dt){
- const plan=campWalkPlans.get(s),leg=plan?.legs.get(n);
- if(!leg||n.event||!n.camp)return false;
- if(walk(s,n,leg.to,dt,leg.speed,leg.wagon,leg.jamb))plan.legs.delete(n);
+ const leg=n.campTravel;
+ if(!leg)return false;
+ if(n.event||!n.camp||leg.camp!==n.camp||leg.issued!==s.director?.lastCampLabor||
+    !Number.isFinite(leg.to?.x)||!Number.isFinite(leg.to?.y)||!Number.isFinite(leg.speed)){
+  delete n.campTravel;return false;
+ }
+ if(walk(s,n,leg.to,dt,leg.speed,leg.wagon,leg.jamb))delete n.campTravel;
  return true;
 }
 
@@ -1170,7 +1174,9 @@ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false){
   if(plan?.planning){
    if(reached())return true;
    // A worker cannot run a second errand before reaching the first.
-   if(!plan.legs.has(p))plan.legs.set(p,{to:{x:d.x,y:d.y},speed,wagon,jamb});
+   if(p.camp&&!plan.actors.has(p)){
+    plan.actors.add(p);p.campTravel={to:{x:d.x,y:d.y},speed,wagon,jamb,camp:p.camp,issued:plan.issued};
+   }
    return false;
   }
   // Combat/needs have already driven this particular actor this step.
@@ -4683,7 +4689,15 @@ function duelFoes(s,dt){
    const seen=nearCombat(s,e.x,e.y,15).filter(n=>alive(n)&&!n.bed&&!n.offline&&!n.ghost&&isEnemyOf(s,e,n)&&seenWarEnemy(s,e,n));
    wildEliteScout(s,e,seen);
   }
-  let danger=nearest(nearby.filter(p=>isEnemyOf(s,e,p)&&distance(p,e)<reach&&!p.bed&&inSameSpace(s,e,p)),e);
+  const settledCamp=e.camp&&s.director?.towns[e.camp]?.goblinWorkforce;
+  let danger=null;
+  for(const p of nearby){
+   const gap=distance(p,e);
+   if(gap>=reach||p.bed||!inSameSpace(s,e,p)||!isEnemyOf(s,e,p)||danger&&gap>=danger.gap||
+      settledCamp&&!seenWarEnemy(s,e,p))continue;
+   danger={p,gap};
+  }
+  danger=danger?.p??null;
   if(danger&&kin)warnWarband(s,e,danger,true);
   if(goblinCaution(s,e,nearby,dt,danger)){foeDrivenAt.set(e,s.time);continue;}
   const harass=s.goblinBands===1&&kin==='Goblin'?s.hostileBands?.[e.bandId]?.harass:null;
@@ -4713,7 +4727,7 @@ function duelFoes(s,dt){
    if(campStep(s,e,dt))continue;
    if(sustained&&hostileBandWalk(s,e,dt,blocked,walk))continue;
    if(beast){wildIdle(s,e,dt,blocked,walk);continue;}
-   if(!e.bandId&&distance(e,{x:e.x0,y:e.y0})>.6&&!e.event&&!e.campDuty)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);
+   if(!e.bandId&&!e.camp&&distance(e,{x:e.x0,y:e.y0})>.6&&!e.event&&!e.campDuty)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);
    continue;
   }
   foeDrivenAt.set(e,s.time);
@@ -7909,7 +7923,7 @@ function carryPlateSurface(s,d,g,mutate,f=null){
    if(o.civicStall)point(o.civicStall);
    const old=point({x:o.x0,y:o.y0});
    if(old)old.write=r=>{o.x0=r.x+r.dx;o.y0=r.y+r.dy;};
-   point(o.goal);point(o.dest);point(o.campDuty?.target);point(o.den);point(o.wanderGoal);
+   point(o.goal);point(o.dest);point(o.campDuty?.target);point(o.campTravel?.to);point(o.campWorkErrand);point(o.campClearRoute?.at);point(o.laborTarget?.at);point(o.den);point(o.wanderGoal);
    for(const q of Object.values(o.quests??{}))if(q.state==='active')point(q.target);
   }
  }
@@ -9423,10 +9437,118 @@ function prepareLot(s,t,n,b,dt,seconds,hands=1){
  b.worked=Math.min(seconds,(b.worked??0)+dt*option(s,'workSpeed')*hands);
  return b.worked>=seconds?1:0;
 }
-function fieldGather(s,t,n,stock,item,dt,timber=false){
+// The work target is a resource tile; workers walk to dry, reachable
+// standing space beside it rather than into a trunk or the water itself.
+function campWorkStance(s,t,n,x,y,prior=null,object={x:x+.5,y:y+.5}){
+ const center={x:x+.5,y:y+.5};
+ const land=q=>{
+  const owner=sector(s,q.x,q.y);
+  return (!owner||owner===t.flag)&&sameRealmLand(s,n,q)&&!blocked(s,q.x,q.y)&&
+   !wetPlacementTile(s,q.x,q.y)&&!roomAt(s,q.x,q.y)&&distance(q,center)<=1.52&&distance(q,object)<=1.52;
+ };
+ if(prior&&land(prior))return prior;
+ const candidates=[];
+ for(const radius of [1,.73])for(const [dx,dy] of NAV_EDGES){
+  const q={x:x+.5+dx*radius,y:y+.5+dy*radius};
+  if(land(q))candidates.push(q);
+ }
+ return nearest(candidates,n);
+}
+const campResourceField=new WeakMap(),campOffsets=new Map();
+function campFieldCandidates(s,t,item){
+ let fields=campResourceField.get(t);
+ if(!fields){fields=new Map();campResourceField.set(t,fields);}
+ const old=fields.get(item),baseX=Math.floor(t.x),baseY=Math.floor(t.y);
+ if(old?.until>s.time&&old.x===baseX&&old.y===baseY&&old.flag===t.flag)return old.sources;
+ const r=item==='water'?32:22,kind={food:'bush',water:'water',wood:'tree',fiber:'grass',stone:'stone'}[item];
+ let orders=campOffsets.get(r);
+ if(!orders){
+  orders=Array.from({length:8},()=>[]);
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+   const d=Math.hypot(dx,dy);
+   if(d<=r)orders[(Math.floor((Math.atan2(dy,dx)+Math.PI)/(Math.PI/4))+8)%8].push({dx,dy,d});
+  }
+  for(const points of orders)points.sort((a,b)=>a.d-b.d);
+  campOffsets.set(r,orders);
+ }
+ const sources=[];
+ for(const points of orders){
+  let found=0;
+  for(const {dx,dy} of points){
+   const x=baseX+dx,y=baseY+dy,owner=sector(s,x,y);
+   if(owner&&owner!==t.flag||!sameRealmLand(s,t,{x:x+.5,y:y+.5}))continue;
+   if(kind==='water'){
+    const key=cellKey(x,y);
+    if(s.waterFeeds&&!s.waterFeeds[key]&&!s.voxelWater?.[key]||!drinkablePool(s,x,y))continue;
+   }else{
+    const node=nodeAt(s,x,y);
+    if(node!==kind&&!(item==='fiber'&&node==='bush'))continue;
+    const stock=resourceNodeAt(s,x,y);
+    if(s.settlementGen>=3&&(!(stock?.amount>0)||item==='food'&&!(stock.food>0)||item==='fiber'&&node==='bush'&&!(stock.fiber>0)))continue;
+   }
+   const node=kind==='water'?null:resourceNodeAt(s,x,y,{raw:true});
+   const object=Number.isFinite(node?.x+node?.y)?{x:node.x,y:node.y}:{x:x+.5,y:y+.5};
+   sources.push({x:x+.5,y:y+.5,object,key:cellKey(x,y)});
+   if(++found===4)break;
+  }
+ }
+ fields.set(item,{x:baseX,y:baseY,flag:t.flag,sources,until:s.time+(sources.length?8:13)});
+ return sources;
+}
+// Track actual progress, not just elapsed time: legitimate detours can
+// temporarily increase the distance to an errand.
+function campErrandMoves(s,n,route){
+ if(route.markAt==null||distance(n,{x:route.markX,y:route.markY})>.34){
+  route.markAt=s.time;route.markX=n.x;route.markY=n.y;
+ }
+ return s.time-route.markAt<8;
+}
+const campLaborSeed=id=>{let v=0;for(const c of String(id))v=(Math.imul(v,31)+c.charCodeAt(0))|0;return v;};
+function chooseCampLabor(s,t,n,item,crew){
+ const taken=crew?.taken;
+ const seed=realmLocalCoordinates(s,t.x,t.y).seed,turn=n.campLaborTurn??0;
+ const id=campLaborSeed(n.id);
+ const sources=campFieldCandidates(s,t,item).filter(q=>!taken?.has(q.key)&&
+  !(n.campAvoidLabor?.key===q.key&&n.campAvoidLabor.until>s.time));
+ const score=q=>distance(n,q)*.42+Math.max(0,3-distance(t,q))*1.9+
+  hash(seed,id,campLaborSeed(q.key),5310+turn)*7+(n.campLastLabor===q.key?6:0);
+ sources.sort((a,b)=>score(a)-score(b));
+ for(const q of sources){
+  const at=campWorkStance(s,t,n,Math.floor(q.x),Math.floor(q.y),null,q.object);
+  if(!at)continue;
+  n.campLaborTurn=turn+1;
+  return {...q,at,item,expires:s.time+55};
+ }
+ return null;
+}
+// Once the stores are stocked, check work stations and the nearby
+// paths in small alternating loops instead of clustering at the banner.
+function campWorkCircuit(s,t,n,dt){
+ let q=n.campWorkErrand;
+ if(q&&q.camp===t.id&&q.until>s.time&&campErrandMoves(s,n,q)){
+  if(distance(n,q)>.55)walk(s,n,q,dt,2.35);
+  else q.until=Math.min(q.until,s.time+1);
+  return;
+ }
+ const sid=campLaborSeed(n.id),turn=(n.campWorkTurn??0)+1,base=s.buildings[n.job]??t;
+ n.campWorkTurn=turn;
+ for(let k=0;k<8;k++){
+  const angle=hash(s.seed,sid,k,5331+turn)*Math.PI*2,span=3+hash(s.seed,sid,k,5341+turn)*3.4;
+  const x=base.x+Math.cos(angle)*span,y=base.y+Math.sin(angle)*span,owner=sector(s,x,y);
+  if(owner&&owner!==t.flag||distance(n,{x,y})<1.5||!sameRealmLand(s,t,{x,y})||
+   blocked(s,x,y)||wetPlacementTile(s,x,y)||roomAt(s,x,y))continue;
+  q=n.campWorkErrand={x,y,camp:t.id,until:s.time+15};
+  campErrandMoves(s,n,q);walk(s,n,q,dt,2.35);return;
+ }
+ n.campWorkErrand={x:n.x,y:n.y,camp:t.id,until:s.time+6};
+}
+function fieldGather(s,t,n,stock,item,dt,timber=false,crew=null){
  if(!item&&!count(n.pack)){n.laborTarget=null;return;}
  if(!item||(n.pack[item]??0)>=2||count(n.pack)>=8){
-  const depot=buildingsOf(s,'store',t.flag||'unfounded')[0],at=depot?atBuilding(depot):t;
+  if(crew)n.laborTarget=null;
+  const depot=buildingsOf(s,'store',t.flag||'unfounded')[0],door=depot?atBuilding(depot):t;
+  const at=crew&&(blocked(s,door.x,door.y)||wetPlacementTile(s,door.x,door.y))?
+   campWorkStance(s,t,n,Math.floor(door.x),Math.floor(door.y))??door:door;
   if(distance(n,at)<1.15||walk(s,n,at,dt,2.55)){
    for(const [k,v] of things(n.pack))shift(n.pack,stock,k,v);
    n.laborTarget=null;
@@ -9434,6 +9556,37 @@ function fieldGather(s,t,n,stock,item,dt,timber=false){
   return;
  }
  let task=n.laborTarget;
+ if(crew){
+  if(task&&(!task.key||task.item!==item||task.expires<s.time||!campErrandMoves(s,n,task))){
+   if(task.item===item&&task.key)n.campAvoidLabor={key:task.key,until:s.time+19};
+   n.laborTarget=task=null;
+  }
+  if(!task){
+   if((n.searchLaborAt??0)>s.time)return;
+   n.searchLaborAt=s.time+2+hash(s.seed,campLaborSeed(n.id),Math.floor(s.time),5301)*1.5;
+   n.laborTarget=task=chooseCampLabor(s,t,n,item,crew);
+   if(!task){(n.campResourceMissing??={})[item]=s.time+8;return;}
+   crew.taken.add(task.key);
+  }
+  if(distance(n,task)>1.54||distance(n,task.object??task)>1.54){
+   task.at=campWorkStance(s,t,n,Math.floor(task.x),Math.floor(task.y),task.at,task.object);
+   if(task.at)walk(s,n,task.at,dt,2.8);
+   else {n.campAvoidLabor={key:task.key,until:s.time+19};n.laborTarget=null;}
+   return;
+  }
+  if((n.campGatherAt??0)>s.time)return;
+  n.campGatherAt=s.time+rate(s,1.5,'workSpeed');
+  const pre=n.pack[item]??0,error=harvest(s,n,task.key,item==='water'?'scoop':item==='wood'?'cut':item);
+  if(error||(n.pack[item]??0)===pre){
+   // A cached fiber bush can lose its fiber or still have berries.
+   // Physically harvested berries are kept when returning to the depot.
+   n.campAvoidLabor={key:task.key,until:s.time+19};n.laborTarget=null;
+  }else{
+   n.campLastLabor=task.key;
+   eventPoint(s,'gather',n.x,n.y,task.x,task.y,n,'gather',false,item==='water'?'water':item==='stone'?'stone':'foliage');
+  }
+  return;
+ }
  if(!task||task.item!==item||task.expires<s.time){
   if((n.searchLaborAt??0)>s.time)return;
   const tag={food:'bush',water:'water',wood:'tree',fiber:'grass',stone:'stone'}[item];
@@ -9484,6 +9637,31 @@ function mixedCampRole(n){
  n.orcJob=n.militia?n.bandJob==='scout'?'scout':'warrior':'laborer';
  n.campDuty=n.militia?null:'labor';
 }
+function repairMixedCampRoles(s,t,live){
+ // Older holds did not persist the mixed-workforce marker or sometimes
+ // inherited the old all-species militia assignments from an outpost.
+ if(t.warKind!=='Orc'||t.kind!=='warcamp')return;
+ if(!t.goblinWorkforce){
+  if(!live.some(n=>n.camp===t.id&&smartHostileKin(n)==='Goblin'))return;
+  t.goblinWorkforce=true;
+ }
+ for(const n of live){
+  const kin=smartHostileKin(n);
+  if(n.camp!==t.id||n.arriving||n.event||n.orcChallenge||!kin)continue;
+  if(kin==='Goblin'){
+   if(n.militia||n.orcJob!=='laborer'||!n.campDuty)mixedCampRole(n);
+  }else if(!n.chieftain&&(!n.militia||n.orcJob==='laborer'||['labor','founding'].includes(n.campDuty))){
+   // Preserve physical cargo: a foreman will recover any former courier's
+   // load at their last position instead of deleting it or duplicating it.
+   if(n.task?.kind==='road'){
+    const j=s.roadJobs[n.task.id];
+    if(j?.worker===n.id&&pendingHaul(s,j,j.tiles?.[j.i]??n)){j.worker=null;n.task=null;}
+   }
+   n.home=null;n.job=null;
+   mixedCampRole(n);
+  }
+ }
+}
 function orcFoundFromBand(s,d,camps){
  if((d.nextOrcFounding??0)>s.time)return false;
  d.nextOrcFounding=s.time+12;
@@ -9523,9 +9701,11 @@ function mixedCampArrival(s,d,t){
   return false;
  }
  t.leader=chief.id;
- if(band.clash||chief.frontierNeed||attackInProgress(chief,s.time)||distance(chief,t)>1.8)return false;
- if(builders.filter(n=>distance(n,t)<=5.5&&!attackInProgress(n,s.time)&&!n.frontierNeed).length<Math.min(4,builders.length))return false;
- if(nearCombat(s,chief.x,chief.y,8).some(n=>distance(chief,n)<7&&!n.bed&&isEnemyOf(s,chief,n)&&inSameSpace(s,chief,n)))return false;
+ if(band.clash||chief.frontierNeed||attackInProgress(chief,s.time)||distance(chief,t)>2.4)return false;
+ // The party found the site physically. Two nearby workers are enough
+ // to begin clearing; the others keep walking to their own assignments.
+ if(builders.filter(n=>distance(n,t)<=6.5&&sameRealmLand(s,t,n)&&!attackInProgress(n,s.time)).length<2)return false;
+ if(nearCombat(s,chief.x,chief.y,7).some(n=>distance(chief,n)<7&&!n.bed&&isEnemyOf(s,chief,n)&&seenWarEnemy(s,chief,n)))return false;
  t.roster=members.map(n=>n.id);t.stage='founding';t.met=true;t.foundAt=s.time;t.foundingBand=band.id;
  for(const n of members){
   Object.assign(n,{camp:t.id,flag:null,leader:n===chief,task:null,arriving:smartHostileKin(n)!=='Goblin'&&distance(n,t)>6.5,arrivalLimit:s.time+115});
@@ -9681,22 +9861,39 @@ function campClearingTargets(s,t,lot,reach,raw=false){
  }
  return out;
 }
-function workCampClearing(s,hands,targets,dt){
+function workCampClearing(s,hands,targets,dt,t=null){
  const tasked=new Set(),claimed=new Set();
  for(const n of hands){
   if(attackInProgress(n,s.time)||foeDrivenAt.get(n)===s.time||
      nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5))continue;
   if(!targets.length){delete n.campClear;continue;}
-  const open=targets.filter(q=>!claimed.has(q.key));
-  const pool=open.length?open:targets;
+  if(t&&count(n.pack)>=8)continue;
+  const open=targets.filter(q=>!claimed.has(q.key)&&!(t&&n.campAvoidClear?.key===q.key&&n.campAvoidClear.until>s.time));
+  const pool=open.length?open:t?[]:targets;
+  if(t&&n.campClearRoute&&!campErrandMoves(s,n,n.campClearRoute)){
+   n.campAvoidClear={key:n.campClear,until:s.time+9};delete n.campClear;delete n.campClearRoute;continue;
+  }
   const q=pool.find(q=>q.key===n.campClear)??nearest(pool,n);
+  if(!q){delete n.campClear;delete n.campClearRoute;continue;}
+  if(t&&q.key!==n.campClear)delete n.campClearRoute;
   claimed.add(q.key);tasked.add(n);n.campClear=q.key;
-  if(distance(n,q)<=1.58){
+  const nodeCenter={x:q.xTile+.5,y:q.yTile+.5};
+  if(distance(n,q)<=1.58&&(!t||distance(n,nodeCenter)<=1.58)){
+   if(t)delete n.campClearRoute;
    if((n.campClearAt??0)<=s.time){
     // Another Goblin may have just finished the same node in this pass.
     if(resourceAt(s,q.xTile,q.yTile)===q.kind&&!harvest(s,n,q.key,clearMode[q.kind],true))
      eventPoint(s,'gather',n.x,n.y,q.x,q.y,n,'gather',false,q.kind==='stone'?'stone':'foliage');
     n.campClearAt=s.time+rate(s,1.1,'workSpeed');
+   }
+   continue;
+  }
+  if(t){
+   const route=n.campClearRoute??={};
+   const at=route.at=campWorkStance(s,t,n,q.xTile,q.yTile,route.at,q);
+   if(at){campErrandMoves(s,n,route);walk(s,n,at,dt,2.8);}
+   else{
+    n.campAvoidClear={key:q.key,until:s.time+9};delete n.campClear;delete n.campClearRoute;tasked.delete(n);
    }
    continue;
   }
@@ -9726,65 +9923,141 @@ function campWatchPoint(s,t,p){
   !blocked(s,p.x,p.y)&&!buildingAt(s,p.x,p.y,.12);
 }
 function campWatchRoute(s,t,phase,buildings){
- const radius=phase==='camp'?Math.min(12,Math.max(6,...buildings.map(b=>distance(t,b)+b.radius+1.8))):6.2;
- const key=[phase,radius,s.mapRevision,s.geology?.revision,t.x,t.y,t.flag].join(':');
+ const radius=phase==='camp'?Math.min(15,Math.max(7,...buildings.map(b=>distance(t,b)+b.radius+1.5))):6.2;
+ const base=[phase,radius,t.x,t.y,t.flag].join(':'),key=[base,s.mapRevision,s.geology?.revision].join(':');
  const cached=campWatchGeometry.get(t);
- if(cached?.key===key)return cached.points;
- const start=hash(s.seed,Math.floor(t.x),Math.floor(t.y),2647)*Math.PI*2,points=[];
- for(let i=0;i<8;i++){
-  const angle=start+i*Math.PI/4;
-  for(const [dr,da] of [[0,0],[-.8,.12],[.7,-.14],[-1.6,0],[1.35,.20]]){
-   const x=t.x+Math.cos(angle+da)*(radius+dr),y=t.y+Math.sin(angle+da)*(radius+dr);
-   const dx=-Math.sin(angle+da)*.44,dy=Math.cos(angle+da)*.44;
-   const point={x,y},left={x:x+dx,y:y+dy},right={x:x-dx,y:y-dy};
-   if(campWatchPoint(s,t,point)&&campWatchPoint(s,t,left)&&campWatchPoint(s,t,right)){
+ if(cached?.key===key||cached?.base===base&&cached.until>s.time)return cached;
+ const start=hash(s.seed,Math.floor(t.x),Math.floor(t.y),2647)*Math.PI*2,points=[],posts=[];
+ const at=(angle,r)=>({x:t.x+Math.cos(angle)*r,y:t.y+Math.sin(angle)*r});
+ // Sample an ordered perimeter. On rugged coasts search inward/outward
+ // for two adjacent dry positions instead of giving that arc no patrol at all.
+ for(let i=0;i<10;i++){
+  const angle=start+i*Math.PI/5;
+  for(const [dr,da] of [[0,0],[-.8,.12],[.7,-.14],[-1.6,0],[1.35,.20],[-2.4,-.13],[2.2,-.16],[-3.1,.10],[3.2,.15]]){
+   const theta=angle+da,point=at(theta,radius+dr);
+   if(!campWatchPoint(s,t,point))continue;
+   const dx=-Math.sin(theta)*.43,dy=Math.cos(theta)*.43;
+   const left={x:point.x+dx,y:point.y+dy},right={x:point.x-dx,y:point.y-dy};
+   if(campWatchPoint(s,t,left)&&campWatchPoint(s,t,right)){
     points.push({point,left,right});break;
    }
   }
  }
- campWatchGeometry.set(t,{key,points});
- return points;
+ // Posted troops get their own (seeded) irregular positions, not the
+ // patrol's exact stops. Posts are deterministic across multiplayer/reload.
+ for(let i=0;i<16;i++){
+  const u=Math.floor(t.x),v=Math.floor(t.y);
+  const a=start+(i+(hash(s.seed,u+i,v,2657)-.5)*.6)*Math.PI/8;
+  const r=radius-1.25+hash(s.seed,u,v+i,2659)*2.8;
+  for(const delta of [0,-1.4,1.5,-2.85,3.1]){
+   const q=at(a,Math.max(2.8,r+delta));
+   if(campWatchPoint(s,t,q)){posts.push(q);break;}
+  }
+ }
+ const geometry={key,base,until:s.time+2.5,points,posts:posts.length?posts:points.map(q=>q.point)};
+ campWatchGeometry.set(t,geometry);
+ return geometry;
 }
 function campWatchFree(s,n){
- return !n.frontierNeed&&!n.orcChallenge&&!n.battleRetreat&&!n.battleRally?.target&&!attackInProgress(n,s.time)&&
+ return !n.event&&!n.arriving&&!n.frontierNeed&&!n.orcChallenge&&!n.battleRetreat&&!(n.battleRally?.until>s.time)&&!attackInProgress(n,s.time)&&
   !(n.guardUntil>s.time)&&foeDrivenAt.get(n)!==s.time;
 }
 function orcCampWatch(s,t,live,flag){
+ // Legacy saves may have a mixed camp roster but no goblinWorkforce tag.
+ if(t.warKind!=='Orc'||!(t.goblinWorkforce||live.some(n=>smartHostileKin(n)==='Goblin')))return;
  const chief=orcChief(s,t);
- if(!chief||!t.goblinWorkforce||t.warKind!=='Orc')return;
- const watch=live.filter(n=>n!==chief&&n.camp===t.id&&!n.arriving&&!n.event&&smartHostileKin(n)==='Orc')
+ const watch=[...new Set(live)].filter(n=>n.camp===t.id&&!n.arriving&&!n.event&&smartHostileKin(n)==='Orc')
   .sort((a,b)=>a.id.localeCompare(b.id));
+ const melee=watch.filter(n=>enemyStyle(n).line==='melee'),patrols=Math.floor(melee.length/2);
+ // Archers and spellcasters (including a chief not busy elsewhere) hold
+ // positions. A leftover melee warrior also keeps a post until paired.
+ const patrol=melee.slice(0,patrols*2),sentries=watch.filter(n=>!patrol.includes(n));
  const buildings=flag?.hp?buildingsOf(s,null,t.flag):[];
  const phase=buildings.some(b=>b.type==='store')&&buildings.some(b=>HOUSING.includes(b.type))?'camp':'founding';
- const patrols=watch.length<2?0:Math.max(1,Math.floor((watch.length-1)/3)),sentries=watch.slice(patrols*2);
- // A small band can still pair its two warriors: the chief keeps watch
- // until there are enough warriors to staff both assignments.
- if(!sentries.length&&!chief.event)sentries.push(chief);
- const signature=JSON.stringify([phase,sentries.map(n=>n.id),watch.slice(0,patrols*2).map(n=>n.id)]);
+ const {points,posts}=campWatchRoute(s,t,phase,buildings);
+ const signature=JSON.stringify([2,phase,sentries.map(n=>n.id),patrol.map(n=>n.id)]);
  if(t.campWatch?.signature!==signature){
-  t.campWatch={phase,signature,posts:sentries.map(n=>n.id),pairs:Array.from({length:patrols},(_,i)=>({
-   ids:[watch[i*2].id,watch[i*2+1].id],leg:i*3,until:s.time+30
-  }))};
- }
- const points=campWatchRoute(s,t,phase,buildings);
- if(!points.length)return;
- for(const [i,n] of sentries.entries()){
-  if(!campWatchFree(s,n)||n.id===t.recruiting?.worker||n===chief&&t.claiming)continue;
-  const q=points[Math.floor(i*points.length/sentries.length)].point;
-  if(distance(n,q)>.42)walk(s,n,q,.5,2.5);
-  else aimToward(n,q.x-t.x,q.y-t.y);
- }
- for(const pair of t.campWatch.pairs){
-  const units=pair.ids.map(id=>s.foes[id]);
-  if(units.some(n=>!campWatchFree(s,n)||n.id===t.recruiting?.worker)){pair.until=s.time+30;continue;}
-  let q=points[pair.leg%points.length];
-  if(units.every((n,i)=>distance(n,i?q.right:q.left)<.72)||s.time>=pair.until){
-   pair.leg=(pair.leg+1)%points.length;pair.until=s.time+30;
-   q=points[pair.leg];
+  const old=t.campWatch;
+  const pairs=[],taken=new Set();
+  for(let i=0;i<patrols;i++){
+   const left=patrol[i*2],right=patrol[i*2+1],ids=[left.id,right.id];
+   let pair=old?.phase===phase&&old.pairs?.find(p=>p.ids[0]===ids[0]&&p.ids[1]===ids[1]);
+   if(!pair){
+    const options=points.map((q,leg)=>({leg,gap:distance(q.left,left)+distance(q.right,right)+(taken.has(leg)?100:0)}));
+    options.sort((a,b)=>a.gap-b.gap);
+    pair={ids,leg:options[0]?.leg??0,until:s.time+18};
+   }
+   pairs.push(pair);taken.add(pair.leg);
   }
-  const gaps=units.map((n,i)=>distance(n,i?q.right:q.left));
+  t.campWatch={phase,signature,posts:sentries.map(n=>n.id),pairs,stations:old?.phase===phase&&Array.isArray(old.stations)?old.stations:[]};
+ }
+ const canWalk=n=>campWatchFree(s,n)&&n.id!==t.recruiting?.worker&&!(n===chief&&t.claiming);
+ // Keep the assigned offsets while the posts are still legal. A tree
+ // felled elsewhere (or a save/reload) must not move an idle sentry.
+ const previous=t.campWatch.stations??[],chosen=[],stations=[];
+ for(const n of sentries){
+  if(!posts.length)break;
+  const saved=previous.find(p=>p.id===n.id),holding=saved&&{x:t.x+saved.dx,y:t.y+saved.dy};
+  const free=canWalk(n),oldProgress=n.campPostProgress;
+  let best=null,avoid=null;
+  if(holding&&campWatchPoint(s,t,holding)){
+   const gap=distance(n,holding);
+   if(free&&gap>.48&&oldProgress?.dx===saved.dx&&oldProgress?.dy===saved.dy&&
+      gap>oldProgress.gap-.24&&oldProgress.until<s.time)avoid=holding;
+   else best=holding;
+  }
+  if(!best){
+   let h=53;for(const c of n.id)h=Math.imul(h,31)+c.charCodeAt(0)|0;
+   let score=-Infinity;
+   for(const [i,q] of posts.entries()){
+    if(avoid&&distance(avoid,q)<.85||!campWatchPoint(s,t,q))continue;
+    const separation=chosen.reduce((d,p)=>Math.min(d,distance(p,q)),5);
+    if(separation<.9)continue;
+    const scoreAt=separation+hash(s.seed,h,i,2965)*2.6;
+    if(scoreAt>score){best=q;score=scoreAt;}
+   }
+  }
+  if(!best)continue;
+  const dx=best.x-t.x,dy=best.y-t.y;
+  chosen.push(best);stations.push({id:n.id,dx,dy});
+  if(!free){delete n.campPostProgress;continue;}
+  const gap=distance(n,best);
+  if(gap>.39){
+   if(!oldProgress||oldProgress.dx!==dx||oldProgress.dy!==dy||gap<oldProgress.gap-.24)
+    n.campPostProgress={dx,dy,gap,until:s.time+7};
+   walk(s,n,best,.5,2.5);
+  }else{
+   delete n.campPostProgress;
+   aimToward(n,best.x-t.x,best.y-t.y);
+  }
+ }
+ t.campWatch.stations=stations;
+ if(!points.length)return;
+ for(const pair of t.campWatch.pairs){
+  const units=pair.ids.map(id=>s.foes[id]),free=units.map(canWalk);
+  let q=points[pair.leg%points.length]??points[0];
+  if(!free.every(Boolean)){
+   // Don't drag an archer's guard duty or an ongoing fight out of place.
+   // The available partner still defends the current waypoint, then
+   // resumes walking as a pair as soon as the other is free.
+   delete pair.progress;
+   pair.until=s.time+18;
+   for(const [i,n] of units.entries())if(free[i]&&distance(n,i?q.right:q.left)>.39)
+    walk(s,n,i?q.right:q.left,.5,2.55);
+   continue;
+  }
+  let gaps=units.map((n,i)=>distance(n,i?q.right:q.left));
+  let progress=pair.progress,total=gaps[0]+gaps[1];
+  if(!progress||progress.leg!==pair.leg||total<progress.total-.3){
+   progress=pair.progress={leg:pair.leg,total,retry:s.time+6};
+  }
+  if(gaps.every(d=>d<.58)||s.time>=progress.retry||s.time>=pair.until){
+   pair.leg=(pair.leg+1)%points.length;pair.until=s.time+18;
+   q=points[pair.leg];gaps=units.map((n,i)=>distance(n,i?q.right:q.left));
+   delete pair.progress;
+  }
   for(const [i,n] of units.entries())if(gaps[i]>.27){
-   const pace=gaps[1-i]-gaps[i]>1.7?1.32:2.65;
+   const pace=gaps[1-i]-gaps[i]>1.55?1.45:2.75;
    walk(s,n,i?q.right:q.left,.5,pace);
   }
  }
@@ -9794,6 +10067,10 @@ function livingFactionWork(s,d,dt){
  for(const t of towns){
   if(t.expeditionBand&&!mixedCampArrival(s,d,t))continue;
   const hostile=t.kind==='warcamp',live=t.roster.map(id=>s.foes[id]??s.people[id]).filter(n=>alive(n)&&!n.child),flag=s.buildings[t.flag];
+  if(hostile){
+   if(realmWildHostiles(s))t.warKind??=clanKin[t.faction];
+   if(t.stage!=='cleared')repairMixedCampRoles(s,t,live);
+  }
   const timber=timberCamp(t);
   if(hostile&&unableToClaim(s,t)&&!flag&&!t.foundingRetired){retireTimberFounding(s,d,t,live);continue;}
   if(timber&&!t.flag&&!t.foundingRetired&&(t.stage==='cleared'||!live.length||
@@ -9817,7 +10094,6 @@ function livingFactionWork(s,d,dt){
    continue;
   }
   if(!live.length||t.stage==='cleared')continue;
-  if(hostile&&realmWildHostiles(s))t.warKind??=clanKin[t.faction];
   if(t.warKind==='Orc'&&t.orcSociety!==1){
    t.orcSociety=1;
    const chief=s.foes[t.leader];
@@ -9856,6 +10132,7 @@ function livingFactionWork(s,d,dt){
   if(!hands.length)continue;
   t.basket??={};
   const depot=flag&&buildingsOf(s,'store',t.flag)[0],stock=depot?.stock??t.basket;
+  const crew=timber&&t.goblinWorkforce?{taken:new Set(hands.map(n=>n.laborTarget?.key).filter(Boolean))}:null;
   if(!flag){
    if(t.warKind==='Orc'&&!orcChief(s,t)&&!(timber&&orcChief(s,d.towns[t.parent]))){t.stage='cleared';for(const n of live){n.campDuty=null;n.camp=null;n.flag=null;}continue;}
    if(sector(s,t.x,t.y)||s.time>(t.started??s.time)+350){
@@ -9891,11 +10168,17 @@ function livingFactionWork(s,d,dt){
    if(timber){
     const targets=campClearingTargets(s,t,t,3.3,true);
     if(targets.length){
-     if(t.goblinWorkforce&&targets.length<hands.length){
-      const occupied=new Set(targets.map(q=>q.key));
-      const outside=campClearingTargets(s,t,t,5.35,true).filter(q=>!occupied.has(q.key)&&q.kind!=='spring');
-      workCampClearing(s,hands.slice(0,targets.length),targets,dt);
-      workCampClearing(s,hands.slice(targets.length),outside.length?outside:targets,dt);
+     if(crew){
+      const working=workCampClearing(s,hands,targets,dt,t);
+      const spare=hands.filter(n=>!working.has(n)&&!attackInProgress(n,s.time)&&foeDrivenAt.get(n)!==s.time&&
+       !nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5));
+      for(const n of spare){
+       const need=(campLaborSeed(n.id)&1)?['food','water']:['water','food'];
+       if((stock.wood??0)<(realmCost(s,campTimber.flag,'constructionCost').wood??0))need.unshift('wood');
+       const item=count(n.pack)>=2?null:n.laborTarget?.item??need.find(k=>!(n.campResourceMissing?.[k]>s.time));
+       fieldGather(s,t,n,stock,item,dt,timber,crew);
+       if(!n.laborTarget&&!count(n.pack))campWorkCircuit(s,t,n,dt);
+      }
      }else workCampClearing(s,hands,targets,dt);
      continue;
     }
@@ -9946,10 +10229,12 @@ function livingFactionWork(s,d,dt){
    if(plot)t.project={id:'frontier:'+t.id,flag:t.flag,materials:{},x:plot.x,y:plot.y,facing:plot.facing,angle:plot.angle,type,started:s.time,...(timber?{timber:true}:{})};
   }
   const available=n=>!n.task&&(!(timber||t.goblinWorkforce)||!attackInProgress(n,s.time)&&foeDrivenAt.get(n)!==s.time);
-  const builder=t.project&&(hands.find(n=>n.id===t.project.haul?.courier&&available(n))??hands.find(available));
+  const suppliesReady=!crew||!t.project||t.project.haul||Object.keys(costs).some(k=>
+   (t.project.materials?.[k]??0)<costs[k]&&(stock[k]??0)>0)||siteReady(t.project,costs);
+  const builder=t.project&&suppliesReady&&(hands.find(n=>n.id===t.project.haul?.courier&&available(n))??hands.find(available));
   const plot=t.project,lotWork=timber&&flag&&t.goblinWorkforce&&plot?
    campClearingTargets(s,t,plot,townBody(s,type)*1.09+.85,true):[];
-  const lotHands=lotWork.length?workCampClearing(s,hands.filter(n=>available(n)&&n.id!==plot.haul?.courier),lotWork,dt):null;
+  const lotHands=lotWork.length?workCampClearing(s,hands.filter(n=>available(n)&&n.id!==plot.haul?.courier),lotWork,dt,crew?t:null):null;
   if(builder&&t.project.type===type&&(s.retribution||has(stock,costs))){
    const b=t.project;b.materials??={};b.flag??=t.flag;
    if(s.retribution&&!siteReady(b,costs)&&!lotHands?.has(builder)){
@@ -9967,7 +10252,7 @@ function livingFactionWork(s,d,dt){
    }
    const pending=s.retribution&&!siteReady(b,costs);
    const plotNodes=timber&&!lotWork.length&&!pending&&campClearingTargets(s,t,b,townBody(s,type)*1.09+.85,true);
-   const tending=plotNodes?.length?workCampClearing(s,[builder],plotNodes,dt):null;
+   const tending=plotNodes?.length?workCampClearing(s,[builder],plotNodes,dt,crew?t:null):null;
    const result=pending||lotWork.length||tending?.size?0:prepareLot(s,t,builder,b,dt,type==='flag'?3:8);
    if(result===1){
     const built=townHouse(s,t,type,b.x,b.y,type==='store'?t.basket:{},b.facing,b.angle);
@@ -9991,7 +10276,7 @@ function livingFactionWork(s,d,dt){
   const trim=timber&&flag&&!lotWork.length&&hands.length>=3&&hands.find(n=>n!==builder&&!n.task&&!count(n.pack)&&
    (n.job===depot?.id||!n.job));
   const trimming=trim&&campClearingTargets(s,t,t,4.7).filter(q=>!['spring','bush'].includes(q.kind));
-  const yardHands=trimming?.length?workCampClearing(s,[trim],trimming,dt):null;
+  const yardHands=trimming?.length?workCampClearing(s,[trim],trimming,dt,crew?t:null):null;
   for(const n of hands){
    n.campDuty='labor';if(n===builder||lotHands?.has(n)||yardHands?.has(n))continue;
    if(hostile&&nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5))continue;
@@ -10022,8 +10307,11 @@ function livingFactionWork(s,d,dt){
     items=[...new Set([...first.filter(k=>items.includes(k)),...items])].filter(k=>!(n.campResourceMissing?.[k]>s.time));
    }
    const reserved=new Set(hands.filter(a=>a!==n).map(a=>a.laborTarget?.item));
-   fieldGather(s,t,n,stock,timber&&count(n.pack)>=2?n.laborTarget?.item??null:items.find(k=>!reserved.has(k))??items[0],dt,timber);
+   const choice=items.find(k=>!reserved.has(k))??items[0];
+   const assigned=crew&&items.includes(n.laborTarget?.item)?n.laborTarget.item:choice;
+   fieldGather(s,t,n,stock,timber&&count(n.pack)>=2?n.laborTarget?.item??null:assigned,dt,timber,crew);
    if(timber&&n.home&&isNight(s)&&!items.length&&!count(n.pack))walk(s,n,s.buildings[n.home],dt,2.45);
+   else if(crew&&!n.laborTarget&&!count(n.pack))campWorkCircuit(s,t,n,dt);
   }
   if(hostile&&depot&&hasType('tent')&&option(s,'raidFrequency')){
    const housing=all.filter(b=>HOUSING.includes(b.type)).length,limit=Math.min(12,5+housing);
