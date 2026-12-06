@@ -1427,11 +1427,12 @@ export function wallContactAt(s,x,y,tolerance=.20){
  // A displaced segment keeps its ID but uses its real endpoints for cover.
  const index=wallOffsets(s);
  for(const w of index?.get(cellKey(Math.floor(x/4),Math.floor(y/4)))??[]){
+  if(w.gate?.open)continue;
   const dx=w.b.x-w.a.x,dy=w.b.y-w.a.y;
   const t=Math.max(0,Math.min(1,((x-w.a.x)*dx+(y-w.a.y)*dy)/Math.max(.0001,dx*dx+dy*dy)));
   if(Math.hypot(x-w.a.x-dx*t,y-w.a.y-dy*t)<=tolerance)return w;
  }
- const staticWall=id=>{const w=s.walls[id];return w&&!w.shifted?w:null;};
+ const staticWall=id=>{const w=s.walls[id];return w&&!w.shifted&&!w.gate?.open?w:null;};
  let gx=Math.round(x/WALL_STEP)*WALL_STEP,gy=Math.round(y/WALL_STEP)*WALL_STEP;
  if(Math.abs(y-gy)<=tolerance){
   const u=Math.floor(x/WALL_STEP)*WALL_STEP;

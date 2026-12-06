@@ -1,0 +1,57 @@
+/* The captain's score: ruled rows, movable in the realm's shared sheet. */
+.war-editor {--war-rule:var(--line,#a58b5e56);--war-gold:var(--gold,#e6c586);display:grid;gap:.75rem;min-width:0;color:var(--ink,#eee8dc);}
+.war-top {display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,250px);align-items:start;gap:1rem}
+.war-top:not(:has(.war-map)){grid-template-columns:1fr}
+.war-status {margin:.1rem 0 .5rem;color:var(--war-gold)!important;font:650 .76rem/1.25 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.105em}
+.war-editor .war-instructions {margin:.45rem 0;font-size:.88rem;line-height:1.35}
+.war-editor .war-error {border-left:2px solid #d3816e;padding:.45rem .7rem;color:#ffd3c8!important;background:#76433533;margin:0}
+.war-editor .war-btn {white-space:normal;min-height:39px;font-size:.82rem;line-height:1.2}
+.war-editor .war-btn[aria-pressed=true] {background:#59472f;color:#ffe3a9;border-color:#d8ac6e}
+.war-editor .war-danger {color:#ffae9c;border-color:#b7695a90}
+.war-map {margin:0;display:grid;grid-template-columns:minmax(0,145px) minmax(70px,1fr);gap:.65rem;align-items:center}
+.war-map svg {display:block;width:100%;max-height:132px;aspect-ratio:1;border:1px solid var(--war-rule);background:#27324f;border-radius:3px}
+.war-map figcaption {display:grid;gap:.2rem;color:#efddbe;font-size:.66rem}
+.war-map figcaption span {display:flex;align-items:baseline;gap:.28rem}
+.war-map figcaption span::before {content:'';width:.47rem;height:.47rem;flex:none;background:var(--pin);clip-path:polygon(0 0,100% 30%,0 70%,0 100%)}
+.war-sheet {position:relative;width:75%;margin-inline:auto;min-height:58px;max-height:clamp(105px,32dvh,330px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-color:#896c43 #28211a;border-block:1px solid var(--war-rule);background:#19171280}
+.war-row {position:relative;display:grid;grid-template-columns:41px minmax(0,1fr);align-items:start;gap:.28rem;border-bottom:1px solid var(--war-rule);padding:.26rem .45rem .5rem .12rem}
+.war-row.is-current {background:#ba8e3f19;box-shadow:inset 2px 0 var(--war-gold)}
+.war-row .war-radio,.war-ordinal {min-width:37px;min-height:40px;display:grid;place-items:center;font-size:1.2rem;color:var(--war-gold);background:transparent}
+.war-ordinal {font-size:.9rem}
+.war-row-title {display:flex;flex-wrap:wrap;min-width:0;min-height:31px;align-items:center;gap:.45rem;justify-content:space-between;color:var(--war-gold);font-size:.83rem}
+.war-row-title>.war-subtle {padding:.15rem .32rem;min-height:30px;font-size:.69rem;background:transparent}
+.war-row-orders,.war-roster {display:flex;gap:.5rem;align-items:stretch;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-color:#896c43 #28211a}
+.war-row-orders>p,.war-roster>p {font-size:.8rem;margin:.3rem .15rem}
+.war-order-card {display:block;flex:0 0 clamp(165px,23vw,230px);padding:.45rem .54rem;margin-bottom:.26rem;border:1px solid var(--war-rule);background:#252018;border-radius:3px}
+.minimal-shell .war-order-card header {background:transparent;display:flex;gap:.15rem;min-height:24px;justify-content:space-between;position:static;padding:0;border:0}
+.minimal-shell .war-order-card header .war-btn {width:28px;min-height:30px;padding:0}
+.war-order-card strong {font-size:.84rem;overflow-wrap:anywhere}
+.war-order-card small {font-size:.7rem;color:#cbbda4}
+.war-card-grid {display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,.65fr);gap:.2rem .4rem;margin:.45rem 0;line-height:1.15;font-size:.71rem}
+.war-card-grid b {font-size:.6rem;color:var(--war-gold);letter-spacing:.02em}
+.war-card-grid span,.war-card-grid b {overflow-wrap:anywhere;}
+.war-order-card .war-movement {font-size:.72rem;border-top:1px solid var(--war-rule);margin:.25rem 0 0;padding-top:.25rem}
+.war-add {display:grid;place-items:center;padding:.35rem}
+.war-editor .war-add-button {font-size:1.45rem;width:43px;min-height:43px;padding:0}
+.war-palette {display:grid;gap:.35rem;min-width:0}
+.minimal-shell #body .war-palette h3 {margin:.15rem 0}
+.war-palette .war-instructions {margin:0 0 .22rem}
+.war-roster {padding:.2rem 2px .45rem}
+.war-roster .war-btn {flex:0 0 auto;max-width:min(210px,70vw);padding:.35rem .6rem}
+.war-editor .war-roster-summary {margin:0;padding:.25rem .45rem;border-inline-start:2px solid var(--war-gold);font-size:.75rem}
+.war-grid {display:grid;gap:.42rem;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr)}
+.war-grid-column {display:grid;grid-template-rows:auto repeat(5,minmax(39px,1fr));gap:.23rem;min-width:0}
+.war-grid-column>b,.war-maneuvers>b,.war-gates>b {font-size:.68rem;text-transform:uppercase;color:var(--war-gold);font-weight:700;letter-spacing:.045em}
+.war-grid-column .war-btn {padding:.23rem .3rem;overflow-wrap:anywhere}
+.war-maneuvers,.war-gates {display:grid;gap:.22rem;margin-top:.18rem}
+.war-maneuvers>div,.war-gates>div {display:flex;flex-wrap:wrap;gap:.26rem}
+.war-maneuvers .war-btn {flex:1 1 76px}
+.war-footer {display:flex;justify-content:space-between;align-items:end;gap:.6rem;padding-top:.65rem;border-top:1px solid var(--war-rule)}
+.war-footer>.war-btn {max-width:45%}
+.war-confirm {display:grid;gap:.55rem;width:100%;background:#ad803119;padding:.6rem .8rem;border:1px solid var(--war-rule)}
+.war-confirm strong {font-size:.95rem}
+.war-confirm>div:last-child {display:flex;gap:.4rem;justify-content:flex-end}
+.war-break-stamp {position:sticky;bottom:26%;display:grid;place-items:center;pointer-events:none;color:#ff8c80;font-weight:850;text-shadow:0 2px 3px #200904;background:#692218b3;font-size:clamp(.85rem,2.4vw,1.45rem);border-block:3px solid #eb7164;transform:rotate(-9deg);padding:.15rem .25rem;white-space:nowrap}
+@media (max-width:670px){.war-sheet{width:100%}.war-top{grid-template-columns:minmax(0,1fr) minmax(105px,160px);gap:.6rem}.war-map{grid-template-columns:minmax(0,1fr);gap:.2rem}.war-map svg{max-height:110px}.war-map figcaption{display:flex;flex-wrap:wrap;gap:.16rem .3rem}}
+@media (pointer:coarse){.war-editor .war-btn {min-height:44px}.war-row .war-radio {width:39px}.war-grid-column {grid-template-rows:auto repeat(5,minmax(44px,1fr))}}
+@media (max-width:390px){.war-editor .war-btn{font-size:.77rem}.war-top{grid-template-columns:1fr}.war-map{grid-template-columns:minmax(0,110px) 1fr}}

@@ -4,6 +4,7 @@ import {pathToFileURL} from 'node:url';
 const load=name=>import(pathToFileURL(resolve(process.argv[2],name+'.mjs')));
 const {createRealm,realmGuest,enableRetribution,enableDirector,applyRealm,houseLevel,heroBed,advanceRealm,furnitureUseOptions,furnitureFixtureState,furnitureStateBlocksPacking,furnitureStateView,syncRealmRescues,realmRescueOptions}=await load('sim');
 const {FURNITURE_ITEMS,YARD_FURNITURE}=await load('architecture');
+const {WAR_SIEGE_KITS}=await load('war-camp');
 const s=createRealm(678123,6);enableDirector(s,{combat:true});s.localDialogue=true;enableRetribution(s);
 Object.assign(s,{buildings:{},claims:{},outdoorFurniture:{},people:{},foes:{},drops:{},construction:{},roadJobs:{},roads:{},roadTypes:{},roadLinks:{},nodes:{},walls:{},waters:{},voxelWater:{}});
 for(let y=6;y<=33;y++)for(let x=6;x<=33;x++)s.nodes[x+','+y]={kind:'clear'};
@@ -76,7 +77,7 @@ for(const [item,def] of Object.entries(FURNITURE_ITEMS)){
  yes(applyRealm(s,2,{action:'wake'}));assert(!p.rest);
 }
 for(const [kind,def] of Object.entries(YARD_FURNITURE)){
- if(kind==='handcart')continue;
+ if(kind==='handcart'||Object.hasOwn(WAR_SIEGE_KITS,def.item))continue; // Dedicated crew and placement tests cover field kits.
  const site=outdoor(def.item);assert(covered(furnitureUseOptions(s,p,null,site.id)),def.item+' outdoors has no functional interface');
 }
 {

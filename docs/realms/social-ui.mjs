@@ -14,6 +14,15 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
  const label=i=>i===role?'You':name(i);
  const incoming=view.incoming.filter(o=>kinds[o.kind]&&valid(o.from)&&(!detail||o.from===target));
  const outgoing=view.outgoing.filter(o=>kinds[o.kind]&&valid(o.to)&&(!detail||o.to===target));
+ const office=(i,edit)=>{
+  if(!view.warMembers||!edit)return view.warOffice?.flag&&i===role?' · Settlement ruler ('+esc(view.warOffice.rank)+')':'';
+  const o=view.warMembers[i]??{rank:'member'},label={rank:'Faction rank',flag:'Assigned settlement',regiment:'Assigned regiment'};
+  const select=(key,choices)=>'<label>'+label[key]+' <select data-war-office="'+key+'" data-faction-seat="'+i+'">'+
+   choices.map(([id,name])=>'<option value="'+esc(id)+'"'+((o[key]??'')===id?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>';
+  return '<div class="faction-permissions">'+select('rank',[['member','Member'],['recruit','Recruit'],['captain','Captain']])+
+   select('flag',[['','No settlement'],...(view.warSettlements??[]).map(q=>[q.id,q.name])])+
+   (o.rank==='captain'&&o.flag?select('regiment',[['','No regiment'],...(view.warRegiments??[]).filter(r=>r.flag===o.flag).map(r=>[r.id,r.name])]):'')+'</div>';
+ };
  const describe=i=>esc(name(i))+' · '+(peers?.[i]?.online?'Online':'Offline');
  let out=detail?'<p class="dim">'+describe(target)+'</p>':'<p class="dim">Your friends, invitations and memberships in this realm. Location is shown by map region, not exact coordinates.</p>';
  if(incoming.length)out+='<h3>Incoming offers</h3><ul class="social-list">'+incoming.map(o=>'<li><b>'+kinds[o.kind]+' from '+esc(name(o.from))+'</b><p>'+help[o.kind]+'</p>'+
@@ -55,13 +64,13 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
     const remove=edit?button('Remove',{act:'socialKick',kind,target:i}):'';
     if(kind!=='faction'||!edit){
      const yours=kind==='faction'&&i===role&&g.owner!==role?(g.permissions?.[i]??[]).filter(k=>Object.hasOwn(perms,k)).map(k=>perms[k][0]):null;
-     return '<li>'+esc(label(i))+(yours?' · '+(yours.join(', ')||'No permissions'):'')+' '+remove+'</li>';
+     return '<li>'+esc(label(i))+(yours?' · '+(yours.join(', ')||'No permissions'):'')+office(i,false)+' '+remove+'</li>';
     }
     const ids=g.permissions?.[i]??[];
     return '<li><details data-faction-member="'+i+'"'+(memberTabs[i]?' open':'')+'><summary>'+esc(label(i))+
      ' · '+ids.length+' / '+Object.keys(perms).length+' permissions</summary><div class="faction-permissions">'+
      Object.entries(perms).map(([key,[caption,detail]])=>'<label><input type="checkbox" data-faction-seat="'+i+'" data-faction-permission="'+key+'"'+(ids.includes(key)?' checked':'')+'><span><b>'+caption+'</b><small>'+detail+'</small></span></label>').join('')+
-     '</div>'+remove+'</details></li>';
+     '</div>'+office(i,true)+remove+'</details></li>';
    }).join('')+'</ul>'+(g.owner!==role?button('Leave '+kind,{act:'socialLeave',kind}):'');
  }
  if(valid(view.spouse))out+='<h3>Spouse</h3><p>'+esc(name(view.spouse))+'</p><p class="dim">'+help.marriage+'</p>';

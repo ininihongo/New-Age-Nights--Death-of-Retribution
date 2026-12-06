@@ -1,3 +1,7 @@
+import {enableWarPlanning,realmWarControls,realmWarPostView,realmWarCommandSpeech,realmWarSpeechView} from './sim.mjs';
+import {createBattlePlanUI} from './battle-plan-ui.mjs';
+import {warPostPanel,warPostCaptainMarkup,installWarPostUI} from './war-post-ui.mjs';
+import {warNearestGate,WAR_SIEGE_KITS} from './war-camp.mjs';
 import {realmArmoryStatus,enableRealmArmory,realmSneaking,realmSneakVisible,realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
 import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,architectureOutline,furniturePreview,lightingItem} from './architecture.mjs';
@@ -137,6 +141,25 @@ function updatePlacementTurn(dt){
 }
 const interpolated=new Map(),cam={x:0,y:0,w:800,h:530,f:.64,scale:24};
 const me=()=>s.players[role];
+const warControls=()=>mode==='solo'?realmWarControls(s,me()):s.warControls;
+const warPostData=()=>mode==='solo'?realmWarPostView(s,me()):s.posthouse;
+const battlePlanner=createBattlePlanUI({submit:a=>warAction({...a,confirm:true}),close:()=> $('dialog').close()});
+async function warAction(a){
+ let result;await action(a,false,r=>{result=r;});return result??{ok:false,message:'The realm could not accept the order.'};
+}
+async function openWarPlan(paper=null){
+ const r=await warAction(paper?{action:'warPlanPaper',id:paper}:{action:'warPlanRead'});
+ if(r.ok&&r.warPlan)open('battlePlan',r.warPlan);
+}
+async function warField(a){
+ interactiveMenu(false,true);
+ if(a==='read')return openWarPlan();
+ if(a==='post')return open('posthouse');
+ if(a==='camp')return open('warCamp');
+ if(a==='talk'){talkVoice='shout';return openTalk();}
+ if(a==='warPlanNext'||a==='warPlanPrevious')return action({action:'warPlanSelect',delta:a==='warPlanNext'?1:-1});
+ return action({action:a});
+}
 const overheadSpeech=createRealmSpeechOverlay($('speechLayer'));
 const heardSpeech=createRealmHearingLog();
 let talkVoice='talk';
@@ -155,7 +178,7 @@ function renderHeardNearby(now=performance.now()){
 }
 function receiveNearbySpeech(payload,now=performance.now()){
  overheadSpeech.receive(payload,now);
- heardSpeech.receive(payload,now,me().id,id=>Object.values(s.players).find(p=>p.id===id)?.name);
+ heardSpeech.receive(payload,now,me().id,id=>Object.values(s.players).find(p=>p.id===id)?.name??s.people[id]?.name);
  renderHeardNearby(now);
 }
 function clearTalkDraft(){
@@ -170,7 +193,7 @@ function drawPlayerSpeech(t){
  if(!mode||!overheadSpeech.active())return;
  const self=me(),ox=canvas.offsetLeft,oy=canvas.offsetTop;
  overheadSpeech.frame(t,id=>{
-  const p=Object.values(s.players).find(p=>p.id===id);
+  const p=Object.values(s.players).find(p=>p.id===id)??s.people[id];
   if(!p||p.offline||p.ghost&&p!==self)return null;
   const eye={...self,...interpolated.get(self.id)},who={...p,...interpolated.get(p.id)};
   if(p!==self&&((eye.inside??null)!==(who.inside??null)||!matchingHouseFloor(eye,who)||
@@ -403,7 +426,7 @@ function presentNewLife(){
  guardInputs.clear();guardKey=false;$('block').setAttribute('aria-pressed','false');
  cam.x=p.x;cam.y=p.y;if(drawingRelief)cam.h3=reliefCenter(s,cam,p);
 }
-function action(a,quiet=false){
+function action(a,quiet=false,capture=null){
  if(!mode){if(!quiet)hint('Start or continue a realm first.');return Promise.resolve(false);}
  return (async()=>{
   let feedback=null,strike=null;
@@ -441,6 +464,7 @@ function action(a,quiet=false){
     const v=await net?.send(a,true);if(!v?.ok){combatPresentation.settle(feedback,false);return false;}res=v.result??{ok:true};
     combatPresentation.settle(feedback,res.ok,me().combatCue);
    }
+   capture?.(res);
    if(!quiet&&res?.message){
     hint(res.message);
     if(scripted()&&dialogContext){dialogContext.line=res.message;dialogContext.error=!res.ok;body();}
@@ -582,7 +606,7 @@ if(!OFFLINE)setInterval(fetchCatalog,180000);
 function begin(){
  impacts.reset(s.impactSerial??0);contactUntil=0;
  enableDirector(s,{combat:true});
- if(mode==='solo'){sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableSlowerClock(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableRealmArmory(s);enableBountifulResources(s);enableCargoLimits(s);reveal(s,me());}
+ if(mode==='solo'){sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableSlowerClock(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableRealmArmory(s);enableWarPlanning(s);enableBountifulResources(s);enableCargoLimits(s);reveal(s,me());}
  if(SELF&&mode==='solo')setTimeout(fetchCatalog,850);
  if(innerWidth<=720&&cam.f<.75)cam.f=.75;
  releaseTouchFacing();setTouchSprint(false);padOwnsCursor=false;padSprint=false;padCursorMode=false;padCursor=null;$('lobby').hidden=true;playLayout();interpolated.clear();footSplashes.clear();history=[];arrival=0;averageArrival=SELF?90:145;worldPlayback.reset();travel.reset();combatPresentation.clear();inputClock=performance.now();clickPrediction=null;localPose={...me()};correction=null;strideX=strideY=0;lastVisualStride=null;pan=false;pointer=null;localAim=null;gatherPending=false;guardInputs.clear();guardKey=false;$('block').setAttribute('aria-pressed','false');
@@ -781,13 +805,13 @@ $('close').onclick=()=>$('dialog').close();
 $('dialog').addEventListener('cancel',e=>{if(layoutEditor.active()){e.preventDefault();layoutEditor.lock();}else if(dialogContext?.which==='fallen')e.preventDefault();});
 $('dialog').addEventListener('close',()=>{if($('dialog').open)return;clearTalkDraft();endTalk();dialogContext=null;canvas.focus({preventScroll:true});});
 function commands(){
- for(const el of document.querySelectorAll('[data-kind]'))el.setAttribute('aria-pressed',el.dataset.kind===army?'true':'false');
- for(const el of document.querySelectorAll('[data-order]'))el.disabled=!army;
+ const info=$('warFieldState');if(!info)return;
+ const w=warControls(),state=w?.status,labels={muster:'Mustering',prepared:'Prepared',march:'Marching',returning:'Returning',rest:'At ease',dispatch:'Briefing'};
+ $('warField').hidden=!mode||s.warPlanning!==1;
+ info.textContent=state?((labels[state.phase]??display(state.phase??'waiting'))+
+  (state.rows?' · Row '+(Number(state.selected??0)+1)+' / '+state.rows:'')+(state.pending?' · Relaying order':'')):'No battle plan in progress.';
 }
-function chooseArmy(k){if(mode){army=k===army?null:k;commands();}}
-async function order(o){if(!army)return;const k=army;army=null;commands();if(await action({action:'order',kind:k,order:o}))hint(display(k)+': '+o+'.');}
-for(const b of document.querySelectorAll('[data-kind]'))b.onclick=()=>chooseArmy(b.dataset.kind);
-for(const b of document.querySelectorAll('[data-order]'))b.onclick=()=>order(b.dataset.order);
+for(const b of document.querySelectorAll('[data-war-field]'))b.onclick=()=>void warField(b.dataset.warField);
 $('help').onclick=()=>open('radio');
 const releaseNotices=installReleaseNotices({onOpen:()=>open('releaseNotes')});
 $('recentChanges').onclick=()=>open('releaseNotes');
@@ -1461,6 +1485,13 @@ async function interact(){
   return;
  }
  if(placing)return;
+ const w=warControls();
+ if(w?.camp?.nearTable)return openWarPlan();
+ if(w?.camp?.nearBell)return open('warCamp');
+ const gate=warNearestGate(s,me());
+ if(gate&&me().hp>0)return action({action:'warCampGate',id:gate.id});
+ const office=s.buildings[me().inside];
+ if(s.warPlanning===1&&office?.type==='posthouse'&&canUseFactionService(s,me(),office))return open('posthouse',office.id);
  const manual=targetNow(),{eye,aim}=lookingAround();
  const a=manual&&(keyboardInteraction.has(manual.sel)||manual.sel==='building'&&canReachWell(s,eye,s.buildings[manual.id]))&&distance(eye,manual)<=interactionReach[manual.sel]?manual:interactionTarget(eye,aim);
  const bed=s.retribution&&heroBed(s,eye);
@@ -1472,6 +1503,8 @@ async function interact(){
 }
 function useSelected(){
  if(placing)return;
+ const w=warControls();
+ if(w?.camp?.nearTable||w?.camp?.nearBell||warNearestGate(s,me()))return interact();
  const a=targetNow();
  if(!a){const room=visualRoom();if(room)return open('building',room.id);hint('Click something to use it, or press E to talk or open a door.');return;}
  if(a.sel==='ground')return open('terrain',a);
@@ -1509,6 +1542,7 @@ async function useTarget(a){
   if(!q||q.hp<=0||q.ghost||q.offline||distance(p,q)>1.85||(p.inside??null)!==(q.inside??null)||!matchingHouseFloor(p,q)){
    hint('Stand beside the other player to interact.');return;
   }
+  if(s.warPlanning===1)await action({action:'warContact',target:Number(a.role)},true);
   open('social',a.role);return;
  }
  if(a.sel==='bodyCart')open('bodyCart',a.id);
@@ -1733,7 +1767,7 @@ function furnitureUsePanel(context){
  const p=me(),b=context?.inside?s.buildings[context.inside]:null,id=context?.id;
  const result=furnitureUseOptions(s,p,b,id),f=result?.fixture;
  if(!f)return '<p class="dim">'+esc(result?.reason??'This furnishing is no longer here.')+'</p>';
- const link={id,building:b?.id??''},act=(label,mode,extra={})=>button(label,{act:'furnitureUse',...link,mode,...extra});
+ const link={id,building:b?.id??''},act=(label,mode,extra={})=>button(label,{act:mode==='inspectCampaignMap'?'warInspectMap':'furnitureUse',...link,mode,...extra});
  const use=(result.actions??[]).map(a=>a.disabled?'<button type="button" disabled>'+esc(a.label)+'</button>':
   act(a.label,a.mode,{...(a.item?{item:a.item}:{}),...(a.qty?{qty:a.qty}:{})})).join(' ');
  let out='<p><strong>'+esc(display(f.item))+'</strong></p>'+
@@ -1769,6 +1803,36 @@ function furnitureUsePanel(context){
  return out;
 }
 
+function warCampPanel(){
+ const w=warControls(),c=w?.camp;
+ if(!w?.canCommand)return '<p>Only a settlement ruler or appointed captain can establish a siege camp.</p>';
+ if(!c)return '<p>Stand outdoors on clear dry land with room for a camp. Have an equipped Trapper within 46 tiles.</p>'+button('Set up the siege camp',{act:'warCampSetup'});
+ const gaps=Object.entries(c.work?.missing??{}).map(([k,n])=>n+' '+display(k)).join(', ');
+ return '<p>Camp at '+Math.floor(c.x)+', '+Math.floor(c.y)+' · '+esc(display(c.status))+'</p>'+
+  '<p>'+Number(c.work?.done??0)+' / '+Number(c.work?.total??0)+' works complete'+(c.work?.next?' · Next: '+esc(display(c.work.next)):'')+'</p>'+
+  (gaps?'<p>Current materials needed: '+esc(gaps)+'</p>':'')+
+  (distance(me(),c.supplyAt??c)<3?'<div class="replyChoices">'+['wood','fiber','stone','ore','food','water'].filter(k=>me().pack?.[k]>0).map(k=>button('Supply '+display(k),{act:'warCampSupply',item:k,quantity:Math.min(10,me().pack[k])})).join(' ')+'</div>':'<p>Visit the supply marker beside the command tent to contribute supplies.</p>')+
+  (c.nearTable?button('Open battle plan',{act:'warOpenPlan'}):'<p>Use the table inside the command tent to plan (E or Shift+G).</p>')+
+  (c.nearBell?button('Ring Muster bell',{act:'warPlanMuster'}):'<p>Stand beside the finished Muster bell to summon your regiments.</p>')+
+  (w.status?'<p>Army: '+esc(display(w.status.phase??'waiting'))+'</p>':'')+
+  '<p>Shout Forward march, Hold march, Reverse march, Prepare for battle, At ease, or Mass retreat in Talk.</p>';
+}
+function warGateOptions(){
+ const p=me(),walls=Object.values(s.walls??{}).filter(o=>!o.gate&&distance(o,p)<4.5&&
+  (o.owner===role||ownsProperty(s,p,s.buildings[o.flag]))).sort((a,b)=>distance(a,p)-distance(b,p));
+ const w=walls[0];
+ return w?'<p>Replace the nearest wall section at '+Math.floor(w.x)+', '+Math.floor(w.y)+': '+
+  button('Single gate · 3 wood',{act:'warCampReplaceGate',id:w.id,span:'single'})+' '+
+  button('Double gatehouse · 7 wood',{act:'warCampReplaceGate',id:w.id,span:'double'})+'</p>':'<p class="dim">Stand beside your wall to replace a section with a gate.</p>';
+}
+function warCaptainOptions(actor){
+ const company=actor&&warControls()?.status?.regiments?.find(r=>r.captain===actor||r.lieutenant===actor);
+ return company?'<div class="replyChoices">'+button('Go Home',{act:'warPlanHome',id:company.id})+'</div>':warPostCaptainMarkup(warPostData(),actor);
+}
+function warPaperInventory(p){
+ return p.warPlanPapers?.length?'<details open><summary>Sealed battle plans</summary>'+
+  p.warPlanPapers.map((id,i)=>'<p>Dispatch '+(i+1)+' '+button('Read',{act:'warOpenPlan',id})+' '+button('Drop',{act:'warPlanDrop',id})+'</p>').join('')+'</details>':'';
+}
 function buildingPane(b){
  if(!b)return '<p>This structure no longer exists.</p>';
  const n=Object.values(s.people).filter(n=>n.job===b.id||n.home===b.id||n.unit?.base===b.id);
@@ -1777,6 +1841,7 @@ function buildingPane(b){
  let top='<p class="dim">Health '+Math.ceil(b.hp)+' · '+n.length+' assigned or resident</p>'+propertyStaffing(b,n)+furnishingPanel(b);
  if(!mayUse&&!['flag','tavern','school','well'].includes(b.type)&&!HOUSING.includes(b.type))
   return top+'<p>This faction has not given you Interaction permission.</p>';
+ if(b.type==='posthouse'&&s.warPlanning===1)return top+button('Open the Posthouse',{act:'warOpenPost',id:b.id});
  if(b.type==='flag'){
   const style=factionVisuals(s).banner(b.id);
   if(style)top+='<p><span style="color:'+style.color+'">&#9670;</span> <b>'+esc(style.name)+'</b></p>';
@@ -1788,10 +1853,7 @@ function buildingPane(b){
     (guards?guards+' hostile '+(guards===1?'defender remains.':'defenders remain.'):'The banner is undefended. Claim it to retain the surviving buildings and stock.')+'</p>'+
     (!guards?button('Claim camp',{act:'captureCamp',id:b.id}):'');
   }
-  const f=Object.values(s.formations).filter(f=>f.flag===b.id);
-  return top+'<p>'+Object.values(s.claims).filter(x=>x===b.id).length+' chunks claimed.</p>'+(ownsProperty(s,me(),b)?button('Muster army',{act:'muster',id:b.id}):'')+
-   (f.some(f=>f.role===role)?' '+button('Form up behind me',{act:'marchAll'}):'')+
-   '<p class="dim">'+f.length+' formations. 1 / 2 / 3 select companies; C / G / F give orders.</p>'+
+  return top+'<p>'+Object.values(s.claims).filter(x=>x===b.id).length+' chunks claimed.</p>'+(ownsProperty(s,me(),b)?button('War party & siege camp',{act:'warOpenCamp'}):'')+
    (mayBuild?(s.localDialogue?button(b.marketZone?'Redraw market zone':'Define market zone',{act:'zoning',id:b.id}):'')+'<h3>Road orders</h3>'+
    '<p class="dim">Pick a green starting tile, then check the route for red obstacles. Faint numbers show terrain height. Major roads carry trade; home lanes reach doorways.</p>'+
    ['major','town','home'].map(t=>'<div class="row"><span>'+display(t)+' road</span><span>'+
@@ -1840,12 +1902,12 @@ function buildingPane(b){
    storage(b)+Object.entries(GEAR).map(([k,g])=>'<div class="row"><span>'+esc(g.name)+'<small>'+esc(showQty(realmCost(s,g.cost,'gearCost')))+'</small></span>'+
     button('Forge yourself',{act:'forge',id:b.id,item:k,self:1})+button('Commission (pack)',{act:'forge',id:b.id,item:k,source:'pack'})+button('Commission (town)',{act:'forge',id:b.id,item:k,source:'town'})+'</div>').join('');
  }
- if(MILITARY[b.type]){
-  const m=MILITARY[b.type],people=Object.values(s.people).filter(x=>x.flag===b.flag&&x.settled&&!x.party&&!x.unit&&x.hp>0);
+ if(MILITARY[b.type]||b.type==='trapperYard'){
+  const m=MILITARY[b.type]??MILITARY.barracks,people=Object.values(s.people).filter(x=>x.flag===b.flag&&x.settled&&!x.party&&!x.unit&&x.hp>0);
   const kits=s.armory===1?realmArmoryStatus(s,b.flag).ready[m.line]??0:null;
   const description=kits===null?'Recruits collect '+m.arms.map(display).join(' / ')+' and '+m.armor.map(display).join(' / ')+' from the storehouse.':
    'Complete '+m.line+' kits ready: '+kits+'. Each new recruit needs a matching weapon and '+display({melee:'armor',ranged:'leathers',magic:'robes'}[m.line])+'.'+(kits?'':' Ask your advisor or blacksmith to commission the missing gear.');
-  return top+'<p>'+esc(description)+'</p>'+
+  return top+'<p>'+esc(description)+'</p>'+(b.type==='trapperYard'?'<p>Trappers clear campgrounds, build tents and walls, and assemble and crew siege equipment.</p>':'')+
    people.map(n=>'<div class="row"><span>'+esc(n.name)+'</span>'+button('Recruit',{act:'recruit',id:b.id,person:n.id})+'</div>').join('');
  }
  if(b.type==='builder')return top+'<p>Assign residents here as Builders. They pick up supplies from your Storehouse and walk them to staked buildings, roads, bridges and walls before working.</p>'+
@@ -2066,7 +2128,7 @@ function localResident(n,qs,p){
  const title=n.royalCrown||n.royalTitle?'King':n.royalDeputy?'Stand-in king':isCivicCaptain(n)?'Captain':null;
  const b=(s.royalRealms===1&&n.settled?'<p class="dim">Level '+civicRankLevel(n)+(title?' · '+esc(title):'')+'</p>':'')+
   '<blockquote class="rpg-voice">'+esc(n.persona?.voice??'Good to see you.')+'</blockquote>';
- const govern=town&&!town.generated&&(town.owner??2)===p.role,jobAccess=canManageFactionJobs(s,p,town);
+ const govern=town&&!town.generated&&ownsProperty(s,p,town),jobAccess=canManageFactionJobs(s,p,town);
  const counsel=n.advisor&&govern?n.counsel:null;
  const favor=n.royalFavor?.offered&&n.royalFavor.role===p.role&&n.royalFavor.expiry>s.time?n.royalFavor:null;
  const back='';
@@ -2114,12 +2176,12 @@ function localResident(n,qs,p){
   n.party?'':readiness.ok?button('Invite to party',{act:'party',id:n.id}):
   '<button type="button" disabled>Invite to party</button><small>'+esc(readiness.reason??'They are not ready to leave.')+'</small>';
  
- const services={tavern:'See the tavern menu',smith:'Craft me something',market:'Let’s trade',bank:'Use the bank',store:'Open the storehouse',barracks:'See recruits',range:'See recruits',university:'See recruits'};
+ const services={tavern:'See the tavern menu',smith:'Craft me something',market:'Let’s trade',bank:'Use the bank',store:'Open the storehouse',barracks:'See recruits',range:'See recruits',university:'See recruits',posthouse:'Open the Posthouse'};
  const royal=(n.adventurer?'<p class="dim">Signed on with a tavern company.</p>':'')+(counsel?'<h3>Morning town report</h3>'+(counsel.sections?.length?
   counsel.sections.map(q=>'<p><strong>'+esc(q.label)+'</strong> · '+esc(q.text)+'</p>').join(''):'<p>'+esc(counsel.text)+'</p>'):'')+
   (favor?'<h3>A petition for the crown</h3><p>'+esc(favor.why??'I could use your help.')+' · '+esc(favor.qty+' '+display(favor.item))+'</p><p>'+
    [choice('Tell me what you need',n.id,'royalFavor'),choice('Grant the request',n.id,'royalFavorHelp'),choice('Decline the request',n.id,'royalFavorDecline')].join(' ')+'</p>':'');
- return b+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+residentTalents(n)+careerHint+careerButton+royal+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
+ return b+warCaptainOptions(n.id)+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+residentTalents(n)+careerHint+careerButton+royal+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
   (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id})+' ':'')+
   (canOpenRequisition(s,p,n)?button(n.advisor?'Requisition from our blacksmith':'Commission arms',{act:'openRequisition',id:n.id})+' ':'')+
   button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
@@ -2273,6 +2335,12 @@ function showFallen(p){
 function body(){
  if(!dialogContext)return;
  const {which,context}=dialogContext,p=me(),b=s.buildings[context],h=$('body');
+ if(which==='battlePlan'){
+  $('title').textContent=context?.readOnly?'Battle plan · sealed copy':'Battle plan';
+  $('sheetSection').textContent='Command tent';
+  $('dialog').dataset.sheet=which;$('dialog').classList.add('wide-workshop');
+  battlePlanner.render(h,context,dialogContext);return;
+ }
  if(which==='releaseNotes'){
   const shell=$('dialog');
   $('title').textContent='Recent changes';$('sheetSection').textContent='New Age Nights';
@@ -2287,7 +2355,7 @@ function body(){
   releaseNotices.render(panel);return;
  }
  const corpse=which==='corpse'?s.drops[context]:null;
- const title=which==='corpse'?(corpse?.corpse?.name??'Remains')+' · loot':b&&which==='building'?display(b.type):({requisition:'Requisition',bodyCart:'Handcart',social:context!=null?'Player interaction':'Friends',fallen:'Game over',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'Connections & saves',room:'Realm',display:'Display settings',build:'Build a settlement',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',pack:'Your pack',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',radio:'Field Guide',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
+ const title=which==='corpse'?(corpse?.corpse?.name??'Remains')+' · loot':b&&which==='building'?display(b.type):({posthouse:'Posthouse',warCamp:'War party & siege camp',requisition:'Requisition',bodyCart:'Handcart',social:context!=null?'Player interaction':'Friends',fallen:'Game over',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'Connections & saves',room:'Realm',display:'Display settings',build:'Build a settlement',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',pack:'Your pack',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',radio:'Field Guide',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
  $('title').textContent=which==='pack'?'Inventory':title;
  const sections={social:'Relationships',fallen:'Succession',familyTree:'Household',pack:'Character',spellbook:'Character',special:'Character',quests:'Journal',chronicle:'Journal',ledger:'Settlement',
   build:'Settlement',construction:'Settlement',requisition:'Settlement',building:'Interior',furniture:'Interior',resident:'Conversation',parley:'Diplomacy',site:'Travel',
@@ -2299,11 +2367,13 @@ function body(){
  shell.classList.toggle('wide-workshop',['pack','spellbook','quests','site','build','ledger','party','fallen','familyTree'].includes(which)||
   which==='building'&&['market','smith'].includes(b?.type));
  let out='';
+ if(which==='posthouse')out=warPostPanel(warPostData(),context,dialogContext);
+ if(which==='warCamp')out=warCampPanel();
  if(which==='social'){
   const q=s.players[context],near=q&&!q.ghost&&!q.offline&&q.hp>0&&active.includes(Number(context))&&distance(p,q)<=1.85&&
    (p.inside??null)===(q.inside??null)&&matchingHouseFloor(p,q);
   const peers=q&&!q.ghost?{...socialPeers,[context]:{name:q.name??'Wayfarer',online:active.includes(Number(context)),...socialPeers[context]}}:socialPeers;
-  out=socialPane({role,target:context,view:s.socialView,peers,near,button,esc,memberTabs:dialogContext.factionMemberTabs});
+  out=socialPane({role,target:context,view:s.socialView,peers,near,button,esc,memberTabs:dialogContext.factionMemberTabs})+(context?warCaptainOptions(q?.id):'');
  }
  if(which==='corpse'){
   const c=corpse?.corpse;
@@ -2345,7 +2415,7 @@ function body(){
    (status?'Current render: '+status.join(' × ')+'. ':'')+'</p>'+
    '<button class="prim" type="submit">Apply display settings</button><p id="displayResult" role="status"></p></form>';
  }
- if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>Left Ctrl</kbd> to toggle Sneak (or choose Sneak in the Field Menu). Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd>, the wheel, or the zoom buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target. Use <kbd>E</kbd> for nearby people and doors. <kbd>Shift</kbd>-click inspects the ground, <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Hold right-click, <kbd>Q</kbd>, or Block to guard. <kbd>X</kbd> opens the Spellbook; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Select a company with <kbd>1–3</kbd>; <kbd>Shift</kbd>+<kbd>C</kbd> charges, <kbd>G</kbd> holds, <kbd>F</kbd> follows.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
+ if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>Left Ctrl</kbd> to toggle Sneak (or choose Sneak in the Field Menu). Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd>, the wheel, or the zoom buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target. Use <kbd>E</kbd> for nearby people and doors. <kbd>Shift</kbd>-click inspects the ground, <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Hold right-click, <kbd>Q</kbd>, or Block to guard. <kbd>X</kbd> opens the Spellbook; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Visit the command table and press <kbd>Shift</kbd> + <kbd>G</kbd> to edit. After Prepare for battle, <kbd>Z</kbd> / <kbd>Shift</kbd> + <kbd>Z</kbd> select a row, <kbd>F</kbd> swaps it with the front row, and <kbd>G</kbd> issues its orders.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
 
  if(which==='room')out=SELF&&mode==='live'?'<p>Seed '+s.seed+' · Hosted by a player’s PC. This game uses preset conversations and doesn’t require a GPT account.</p>'+
   (party.host?button('Export hero transfer',{act:'localExport',kind:'player'})+' '+button('Export charted world transfer',{act:'localExport',kind:'world'})+' <p class="dim">Export only if you trust the receiving host. The other host stages your signed file and sends back a transfer code.</p>':'')+
@@ -2406,8 +2476,8 @@ function body(){
  }
  if(which==='build'){
   const groups={settlement:'Settlement',housing:'Housing',workshops:'Workshops',defense:'Defense'};
-  const listGroup=k=>HOUSING.includes(k)?'housing':['barracks','range','university','tower'].includes(k)?'defense':k==='smith'||industryStation(k)?'workshops':'settlement';
-  const tab=dialogContext.buildTab??'settlement',entries=Object.entries(BUILD).filter(([k])=>listGroup(k)===tab).map(([k,v])=>
+  const listGroup=k=>HOUSING.includes(k)?'housing':['barracks','range','university','tower','trapperYard'].includes(k)?'defense':k==='smith'||industryStation(k)?'workshops':'settlement';
+  const tab=dialogContext.buildTab??'settlement',entries=Object.entries(BUILD).filter(([k])=>!['warTent','warCommand'].includes(k)&&(!['trapperYard','posthouse'].includes(k)||s.warPlanning===1)&&listGroup(k)===tab).map(([k,v])=>
    ({id:k,name:v[0],icon:'build',label:groups[tab],
      info:[['Materials',showQty(realmCost(s,v[1],'constructionCost'))],...(usesConstruction(s)?[['Labor',structureLabor(k)+' s']]:[])],
      desc:'Choose a green footprint after selecting this structure.',actions:[rpgButton('Place structure','placement',{type:k},true)]}));
@@ -2421,14 +2491,14 @@ function body(){
   out='<div class="teardown-tools" aria-label="Teardown orders">'+button(teardownLabels.building,{act:'teardownMode',kind:'building'})+' '+
    button(teardownLabels.road,{act:'teardownMode',kind:'road'})+' '+button('Craft furniture & town props',{act:'furnitureCatalog'})+' '+button('Craft lights',{act:'furnitureCatalog',filter:'lighting'})+'</div>'+
    (active.length?'<details><summary>Nearby teardown orders</summary><ul>'+active.join('')+'</ul></details>':'')+
-   rpgTabs(groups,tab,'buildTab','Construction categories')+
+   rpgTabs(groups,tab,'buildTab','Construction categories')+(tab==='defense'&&s.warPlanning===1?warGateOptions(): '')+
    renderRpgDossier(entries,dialogContext.rpgFocus?.build,{section:'build',name:'Structures'})+
    '<details><summary>Placement and materials</summary><p>Level the footprint first. Stake the site, then supply it from your pack or assign Builders. Red ground is blocked or uneven. Dirt roads need labor; timber and stone roads also need materials.</p></details>';
  }
  if(which==='saves')out=((get(LIVE+'-guest')??[]).map((r,i)=>'<div class="row"><span>Guest of realm '+esc(r.seed)+'</span>'+button('Rejoin',{act:'rejoinGuest',index:i})+'</div>').join('')+(get(ARCHIVE)??[]).map((r,i)=>'<div class="row"><span>'+esc(r.seed?'Realm '+r.seed:'Earlier cloud realm')+(r.gen>=3?' · Continental frontier':r.gen===2?' · Wide frontier':' · Original geography')+'</span>'+button('Continue',{act:'loadEarlier',index:i})+'</div>').join(''))||'<p>No earlier cloud worlds are stored in this browser.</p>';
  if(which==='pack'){
   const held=corpseOnActor(s,p);
-  out=(held?'<p>Carrying '+esc(held.corpse.name)+'. '+button('Put down body',{act:'dropCorpse'})+'</p>':'')+inventory(p);
+  out=(held?'<p>Carrying '+esc(held.corpse.name)+'. '+button('Put down body',{act:'dropCorpse'})+'</p>':'')+warPaperInventory(p)+inventory(p);
  }
  if(which==='spellbook')out=realmSpellbook(p);
  if(which==='special')out=renderSpecialTree(p,dialogContext.specialTab);
@@ -2490,6 +2560,7 @@ function body(){
  if(which==='ballista')out='<p>Stand beside it, face the target, toggle aim, and press Space. Uses bolts.</p>'+button('Toggle aim',{act:'ballista',id:context})+' '+button('Pack up',{act:'ballista',id:context,mode:'pack'});
  if(which==='furniture')out=furnitureUsePanel(context);
  if(which==='radio')out=realmGameplayGuide(!!mode);
+ if(which==='corpse'&&corpse?.warPlanPapers?.length)out+=corpse.warPlanPapers.map(id=>button('Recover sealed battle plan',{act:'warPlanLoot',id,pile:corpse.id})).join(' ');
  html(h,out+(dialogContext.line?'<p class="dialog-result'+(dialogContext.error?' error':'')+'" role="status">'+esc(dialogContext.line)+'</p>':''));
  if(which==='help')updatePerformanceReadout();
  if(which==='gameOptions'&&dialogContext.ruleFilter)filterGameOptions();
@@ -2518,6 +2589,16 @@ $('body').addEventListener('toggle',e=>{
  }
 },true);
 $('body').addEventListener('change',async e=>{
+ const office=e.target.closest('select[data-war-office]');
+ if(office&&dialogContext?.which==='social'){
+  const here=dialogContext;
+  const target=Number(office.dataset.factionSeat),key=office.dataset.warOffice,value=office.value;
+  (here.factionMemberTabs??={})[target]=true;
+  office.disabled=true;
+  try{await action({action:'warFactionOffice',target,[key]:value||null});}
+  finally{if(office.isConnected)office.disabled=false;if(here===dialogContext)body();}
+  return;
+ }
  const box=e.target.closest('input[data-faction-seat][data-faction-permission]');
  if(!box||dialogContext?.which!=='social'||dialogContext.factionBusy)return;
  const here=dialogContext;
@@ -2528,11 +2609,30 @@ $('body').addEventListener('change',async e=>{
   if(!ok&&box.isConnected)box.checked=!enabled;
  }finally{here.factionBusy=false;for(const c of controls)if(c.isConnected)c.disabled=false;if(dialogContext===here)body();}
 });
+installWarPostUI($('body'),{context:()=>dialogContext,action,rerender:body});
 installRealmShop($('body'),{getSession:()=>dialogContext?.shop,redraw:body,checkout:a=>action(a)});
 $('body').addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const {act,...a}=b.dataset;
- if(['rescueHeal','rescueGive','rescueCarry','rescueDrop','rescueBed'].includes(act)){
+ if(act==='warOpenPost')return open('posthouse',a.id??null);
+ if(act==='warOpenCamp')return open('warCamp');
+ if(act==='warOpenPlan')return openWarPlan(a.id??null);
+ if(act==='warInspectMap'){
+  const r=await warAction({action:'furnitureUse',id:a.id,building:a.building||undefined,mode:'inspectCampaignMap'});
+  if(r.warPlan)open('battlePlan',r.warPlan);
+  return;
+ }
+ if(act==='warPostRead'||act==='warPostCaptain'){
+  const ok=await action({action:act,id:a.id,...(act==='warPostRead'?{accept:a.mode==='accept'||a.accept==='true'||a.accept==='yes'}:{mode:a.mode})});if(ok)body();return;
+ }
+ if(act.startsWith('war')){
+  const payload={action:act,...a};
+  if(a.quantity)payload.quantity=Number(a.quantity);
+  const ok=await action(payload);
+  if(ok&&['warPlanMuster','warCampSetup'].includes(act))$('dialog').close();else if(ok&&dialogContext)body();
+  return;
+ }
+ if(['rescueHeal' ,'rescueGive','rescueCarry','rescueDrop','rescueBed'].includes(act)){
   const here=dialogContext,seat=Number(a.target),peer=s.players[seat];
   if(act==='rescueHeal'&&!peer?.rescue)return;
   const payload=act==='rescueHeal'?{action:'spell',spell:'heal',target:peer.id}:
@@ -2806,10 +2906,6 @@ $('body').addEventListener('click',async e=>{
  if(act==='copy'){try{await navigator.clipboard.writeText(invite);hint('Invite copied.');}catch{$('invite').select();}return;}
  if(act==='view')return open('building',a.id);
  if(act==='clearSpell'){if(await action({action:'readySpell',spell:null}))body();return;}
- if(act==='marchAll'){
-  if(await action({action:'order',kind:'all',order:'follow'})){$('dialog').close();hint('Your companies are forming up behind the banner.');}
-  return;
- }
  if(act==='viewConstruction')return open('construction',a.id);
  if(act==='openBed')return open('bed');
  if(act==='sleep'){
@@ -2987,11 +3083,12 @@ $('body').addEventListener('submit',async e=>{
    if(me().hp<=0||me().ghost||me().rest||me().bed)result={ok:false,message:'You cannot speak while downed, asleep, or in ghost mode.'};
    else{
     result=soloSpeech.say(soloSpeechRoom,me().id,message,now,null,voice);
-    if(result.ok)alertRealmSpeech(s,me(),voice);
+    if(result.ok){alertRealmSpeech(s,me(),voice);const war=realmWarCommandSpeech(s,me(),message,voice);if(war?.message&&war.ok===false)hint(war.message);}
    }
-   overheadSpeech.receive(soloSpeech.view(soloSpeechRoom,now),now);
+   receiveNearbySpeech([...soloSpeech.view(soloSpeechRoom,now),...realmWarSpeechView(s,me())],now);
   }else{
    const v=await net?.send({action:'realmSay',text:message,voice},true);
+   if(v?.warCommand?.message)hint(v.warCommand.message);
    result=v?.result??{ok:false,message:'Could not send. Try again.'};
   }
   if(dialogContext!==scope||!form.isConnected)return;
@@ -3056,10 +3153,14 @@ function keydown(e){
   if(k==='r')action({action:'spell',spell:'shield'});
  }
  if(k==='escape'){if(me().rest){void action({action:'wake'},true);return;}if(placing?.type==='marketZone'&&placing.pending)return;placing=null;army=null;selected=null;pan=false;}
- if(/^[123]$/.test(k))chooseArmy({1:'melee',2:'ranged',3:'magic'}[k]);
  if(k==='x'&&!placing&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();open('spellbook');return;}
- if(k==='c'&&e.shiftKey){order('charge');return;}
- if(k==='g'||k==='f')order(k==='g'?'hold':'follow');
+ if(s.warPlanning===1&&['z','f','g'].includes(k)&&!placing){
+  e.preventDefault();
+  if(k==='g'&&e.shiftKey)return void openWarPlan();
+  if(k==='z')return void action({action:'warPlanSelect',delta:e.shiftKey?-1:1});
+  if(k==='f')return void action({action:'warPlanSwap'});
+  return void action({action:'warPlanAdvance'});
+ }
 }
 const touchControls=attachTouchControls({
  canvas,canPlay:()=>!!mode&&!layoutEditor.active()&&$('gameMenu').hidden&&!$('dialog').open&&!cam.fp&&me().hp>0&&!me().rescue,
@@ -3590,6 +3691,8 @@ function frame(t){
   maxFrameMs=Math.max(frameMs,maxFrameMs*.997,performance.now()-frameStart);
  }
  if(t-lastHud>230){
+  if(mode==='solo'&&s.warPlanning===1)receiveNearbySpeech([...soloSpeech.view(soloSpeechRoom,t),...realmWarSpeechView(s,me())],t);
+  if(mode&&s.warPlanning===1)commands();
   if(mode&&!placing&&!$('dialog').open){
    const r=nearbyResidentReport();
    if(r){seenLetters.add(r.id);open('resident',r.person);}

@@ -835,9 +835,9 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0){
   box(0,0,1.12,1.10,.075,.09,'#976b46');box(0,0,.39,.024,.025,.76,'#ba9f68');
   box(0,0,.32,.16,.17,.14,'#795334');return;
  }
- if(type==='tent'){
+ if(type==='tent'||type==='warTent'||type==='warCommand'){
   const c=Math.cos(a),z=Math.sin(a),vtx=(u,v,t)=>[b.x+u*c-v*z,b.y+u*z+v*c,h+t];
-  const tall=1.28,cloth=mixColor(['#c6a777','#ab8b73','#bca175','#a9a28b'][v]??'#c6a777','#e8e6dc',snow*.42);
+  const tall=type==='warCommand'?1.53:1.28,cloth=mixColor(type==='warCommand'?'#7d8468':type==='warTent'?'#9d865c':(['#c6a777','#ab8b73','#bca175','#a9a28b'][v]??'#c6a777'),'#e8e6dc',snow*.42);
   // A single A-frame canvas, stitched ridge, two support poles and guy lines.
   box(0,0,.012,w*1.85,d*1.90,.024,'#9a7650');
   for(const end of [-1,1]){
@@ -921,6 +921,50 @@ export function addYardProp(mesh,o,h){
   for(const i of [-1,1])for(const j of [-1,1])box(u+i*.36,w+j*.14,0,.07,.068,.76,wood);
   for(const z of [.18,.44,.68])box(u,w,z,.85,.38,.048,shade(wood,.16));
  };
+ if(kind==='warSite'||Number.isFinite(o.progress)&&o.progress<o.labor){
+  const r=o.radius??.72,f=o.progress<=0?0.12:o.progress/Math.max(o.labor,1);
+  for(const u of [-r*.63,r*.63])for(const w of [-r*.53,r*.53])box(u,w,0,.065,.07,.28,'#ba895e');
+  for(const w of [-.16,0,.16])box(0,w,.022,.56*f,.08,.065,'#907152');
+  return;
+ }
+ if(kind==='musterBell'){
+  for(const u of [-.38,.38])box(u,0,0,.09,.11,1.18,wood);
+  box(0,0,1.10,.90,.15,.15,'#6f503c');
+  box(0,0,.73,.038,.038,.43,iron);
+  prism(mesh,x,y,h+.62,.19,.16,.11,.085,.24,'#a47733',9,a,'#774f25');
+  prism(mesh,x,y,h+.605,.205,.18,.205,.18,.045,'#c39446',9,a,'#73532c');
+  return;
+ }
+ if(kind==='warFire'){
+  for(let i=0;i<6;i++){
+   const th=i*Math.PI/3;box(.33*Math.cos(th),.33*Math.sin(th),0,.15,.15,.105,'#79776e',th);
+  }
+  for(const w of [-.07,.07])box(0,w,.041,.58,.075,.07,'#78543c',w*14);
+  prism(mesh,x,y,h+.1,.21,.20,.047,.053,.31,'#db763b',7,0,'#f5b34b');
+  prism(mesh,x+.04,y-.03,h+.12,.13,.10,.011,.017,.34,'#f6a849',7,.31,'#f7cf73');return;
+ }
+ if(['warRam','warCatapult','warTrebuchet'].includes(kind)){
+  const ram=kind==='warRam',large=kind==='warTrebuchet',depth=large?.61:ram?.44:.51,l=large?1.95:1.72;
+  for(const w of [-depth,depth]){
+   box(0,w,.16,l,.11,.15,wood);box(0,w,.36,l*.83,.075,.085,shade(wood,.15));
+   for(const u of [-l*.40,l*.40]){box(u,w,.07,.28,.087,.30,iron);box(u*.88,w*.88,.23,.12,.12,ram?.72:large?1.30:.84,wood);}
+  }
+  for(const u of [-l*.28,l*.28])box(u,0,.12,.11,depth*2,.10,wood);
+  if(ram){
+   for(const w of [-.30,.30])box(0,w,.93,l*.96,.46,.09,'#927755',w*.19);
+   box(.16,0,.46,l*1.03,.20,.19,'#795739');box(l*.57,0,.47,.17,.225,.21,iron);
+   for(const u of [-.36,.32])box(u,0,.62,.035,.035,.25,'#b59b6b');
+  }else{
+   const top=large?1.53:1.17;
+   box(.06,0,top-.22,.14,depth*2.23,.14,iron);
+   const p0=point(-.64,-.08,top+.30),p1=point(.74,-.08,top-.52),p2=point(.74,.08,top-.57),p3=point(-.64,.08,top+.27);
+   mesh.quad(p0,p1,p2,p3,shade(wood,.25));
+   mesh.quad(p0,p1,point(.74,-.08,top-.64),point(-.64,-.08,top+.16),shade(wood,.07));
+   if(large)box(.66,0,top-.69,.43,.37,.30,'#6e6d63');
+   else{box(-.66,0,top+.27,.31,.36,.10,iron);vessel(-.65,0,top+.31,.105,'#7b7869',false);}
+  }
+  return;
+ }
  if(kind==='handcart'){
   // A low planked body astride a single axle, a pair of large spoked
   // wheels and hand-pulled twin shafts (not a four-wheel horse wagon).
@@ -987,7 +1031,24 @@ export function drawYardProp(ctx,o,x,y,z){
  const disc=(x,y,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();};
  const pot=(x,y,r,color)=>{disc(x,y,r,'#42372e');disc(x,y,r*.85,color);disc(x,y,r*.61,'#5d4b3a');};
  ctx.fillStyle='#302b2837';ctx.beginPath();ctx.ellipse(.03,.059,.64,.314,0,0,Math.PI*2);ctx.fill();
- if(o.kind==='handcart'){
+ if(o.kind==='warSite'||Number.isFinite(o.progress)&&o.progress<o.labor){
+  const r=o.radius??.72;for(const u of [-r*.63,r*.63])for(const w of [-r*.53,r*.53])rect(u,w,.08,.09,'#c7925d');
+  rect(0,0,.51*Math.max(.19,o.progress/Math.max(o.labor,1)),.46,'#9c7951');
+ }else if(o.kind==='musterBell'){
+  rect(-.35,0,.12,.34,wood);rect(.35,0,.12,.34,wood);rect(0,0,.87,.105,wood);disc(0,0,.18,'#c09546');disc(0,0,.10,'#9b6e35');
+ }else if(o.kind==='warFire'){
+  for(let i=0;i<6;i++){const a=i*Math.PI/3;disc(.32*Math.cos(a),.32*Math.sin(a),.086,'#858177');}
+  disc(0,0,.21,'#bf6335');disc(-.033,0,.115,'#f7b552');disc(.05,-.03,.078,'#f8d986');
+ }else if(['warRam','warCatapult','warTrebuchet'].includes(o.kind)){
+  const ram=o.kind==='warRam',large=o.kind==='warTrebuchet',d=large?.56:ram?.40:.49;
+  for(const w of [-d,d]){
+   rect(0,w,large?1.93:1.72,.13,wood);
+   for(const u of [-.63,.63])rect(u,w,.29,.12,iron);
+  }
+  for(const u of [-.49,.51])rect(u,0,.13,2*d,wood);
+  if(ram){rect(0,0,1.43,.79,'#a08766');rect(.20,0,1.81,.25,'#91724a');rect(1.03,0,.15,.28,iron);}
+  else{rect(0,0,1.47,.18,'#c19b66');if(large)rect(.68,0,.36,.40,'#777164');else pot(-.70,0,.17,'#7e7769');}
+ }else if(o.kind==='handcart'){
   for(const w of [-.35,.35]){
    rect(0,w,.56,.094,iron);for(const u of [-.22,0,.22])rect(u,w,.023,.098,'#be9a60');
    rect(.46,w*.67,.93,.068,wood);
@@ -1019,6 +1080,18 @@ export function addWorldProp(mesh,kind,o,h){
   const yaw=Math.atan2(b.y-a.y,b.x-a.x),length=Math.hypot(b.x-a.x,b.y-a.y);
   if(length<=.01)return;
   const stone=o.kind==='stone',col=stone?'#999083':'#94684a',width=stone?.25:.19,box=localBoxes(mesh,(a.x+b.x)/2,(a.y+b.y)/2,h,yaw);
+  if(o.gate){
+   const side=length*.5-.07;
+   for(const x of [-side,side])box(x,0,0,.16,.22,1.25,'#684a36');
+   box(0,0,1.14,length,.18,.12,'#85593c');
+   if(o.gate.open){
+    for(const x of [-side,side])box(x,.37,.05,.13,.75,.99,'#9e7350');
+   }else{
+    for(let i=0;i<8;i++)box((i-3.5)*length/9,0,.04,length/9-.01,.14,1.08,i%2?'#9e7350':'#8a603f');
+    for(const z of [.34,.78])box(0,-.11,z,length*.85,.05,.075,'#54493e');
+   }
+   return;
+  }
   const n=Math.max(1,Math.ceil(length/(stone?.47:.24)));
   for(let i=0;i<n;i++){
    const x=(i+.5)/n*length-length/2,w=length/n-.02;

@@ -4,6 +4,7 @@ import {pathToFileURL} from 'node:url';
 const load=f=>import(pathToFileURL(resolve(process.argv[2],f+'.mjs')));
 const {FURNITURE_ITEMS,YARD_FURNITURE,furniturePreview}=await load('architecture');
 const {COMMODITIES}=await load('rules');
+const {WAR_SIEGE_KITS}=await load('war-camp');
 const {applyRealm,createRealm,enableDirector,enableRetribution,enableCargoLimits,realmGuest,inspectFurniturePlacement,
  bodyCartViews,canPackBodyCart,replayRealmMotion,npcYardFixture,npcYardFixtures}=await load('sim');
 const {setRealmOptions}=await load('world');
@@ -11,7 +12,7 @@ const expected={
  handcart:{wood:3,fiber:1},timber:{wood:2},baskets:{wood:1,fiber:1},cookware:{wood:1,stone:1},
  toolrack:{wood:2,ore:1},wares:{wood:2,fiber:1},ceramics:{wood:1,stone:2},firewood:{wood:1}
 };
-assert.deepEqual(Object.fromEntries(Object.entries(YARD_FURNITURE).map(([kind,q])=>[kind,q.cost])),expected);
+assert.deepEqual(Object.fromEntries(Object.entries(YARD_FURNITURE).filter(([,q])=>!Object.hasOwn(WAR_SIEGE_KITS,q.item)).map(([kind,q])=>[kind,q.cost])),expected);
 const world=createRealm(1234,5);enableDirector(world,{combat:true});enableRetribution(world);enableCargoLimits(world);
 Object.assign(world,{time:60,people:{},foes:{},drops:{},buildings:{},claims:{},roads:{},roadTypes:{},roadLinks:{},roadJobs:{},walls:{}});
 assert(setRealmOptions(world,{foundationTilt:.6,hazards:0,weatherIntensity:0,voxelDynamics:0}).ok);
@@ -21,6 +22,7 @@ const act=(s,action,data={},role=2)=>applyRealm(s,role,{action,...data});
 const okay=r=>{assert(r.ok,r.message);return r;};
 const no=r=>assert.equal(r.ok,false,r.message);
 for(const [kind,def] of Object.entries(YARD_FURNITURE)){
+ if(Object.hasOwn(WAR_SIEGE_KITS,def.item))continue; // Checked by the war camp crew test.
  const item='furn_yard_'+kind;
  assert.equal(def.outdoorOnly,true);
  assert.equal(FURNITURE_ITEMS[item],def);assert(COMMODITIES.includes(item));

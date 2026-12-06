@@ -1,3 +1,4 @@
+import {warCampObjects} from './war-camp.mjs';
 import {REALM_LIGHT_LIMIT,effectiveRealmDarkness,realmLightAmbient,realmSkyColor,realmLights,realmLightAt,paintRealmLightMap} from './realm-lighting.mjs';
 import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
@@ -1098,7 +1099,7 @@ export function createRealm3d(canvas){
     if(prior.yardStamp!==mark){prior.yardStamp=mark;prior.yardModel=new RealmMesh();addYardProp(prior.yardModel,yard,ground);}
     scene.append(prior.yardModel);
    }
-   if(cam.fp&&story!==null&&b.type!=='tent'){
+   if(cam.fp&&story!==null&&!['tent','warTent','warCommand'].includes(b.type)){
     // The orthographic cutaway removes the ceiling. Restore it above the
     // occupied floor in first person, leaving the actual stairwell open.
     const plane=h+((story+1)*ROOM_HEIGHT);
@@ -1116,6 +1117,8 @@ export function createRealm3d(canvas){
    const d=Math.hypot(o.b.x-o.a.x,o.b.y-o.a.y),x=(o.a.x+o.b.x)*.5,y=(o.a.y+o.b.y)*.5;
    if(visible({x,y}))addWorldProp(scene,'wall',o,reliefHeight(s,x,y));
   }
+  if(z>=8||cam.fp)for(const prop of warCampObjects(s))if(visible(prop)&&distance(eye,prop)<105)
+   addYardProp(scene,prop,reliefHeight(s,prop.x,prop.y));
   for(const id of buildingModels.keys()){
    const b=s.buildings[id];
    if(!b||Math.max(Math.abs(b.x-region.x),Math.abs(b.y-region.y))>region.r+2*SIDE)buildingModels.delete(id);
@@ -1291,14 +1294,14 @@ export function createRealm3d(canvas){
   for(const {o,h} of wards){const q=reliefProject(cam,o.x,o.y,h+.52);if(!q.behind)ring(ctx,q,Math.max(5,z*.46),'#b5a5fcb8');}
   const drawMissile=(o,vx=0,vy=0,magic=false,spit=o.w?.spit??o.spit)=>{
    if(!visible(o))return;
-   const h=realmVisualHeight(s,o,spit?.32:.58),q=reliefProject(cam,o.x,o.y,h);if(q.behind)return;
+   const h=realmVisualHeight(s,o,o.siegeHeight??(spit?.32:.58)),q=reliefProject(cam,o.x,o.y,h);if(q.behind)return;
    const slime=spit==='blue'?'#76ceff':spit==='orange'?'#ff9d48':null,ink=magic?spellProjectileInk(o.w?.spellVisual??o.spellVisual):null;
    if(vx||vy){
     const size=slime?.34:magic?.65:.43,tail=reliefProject(cam,o.x-vx*size,o.y-vy*size,h);
     if(!tail.behind){ctx.strokeStyle=slime??ink?.[0]??'#f5db9d';ctx.lineWidth=Math.max(1.4,z*((magic||slime)?.085:.046));
     ctx.beginPath();ctx.moveTo(tail.x,tail.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
    }
-   ctx.fillStyle=slime??ink?.[1]??'#eddfa3';ctx.beginPath();ctx.arc(q.x,q.y,Math.max(1.5,z*(slime?.112:magic?.09:.035)),0,Math.PI*2);ctx.fill();
+   ctx.fillStyle=slime??ink?.[1]??(o.siege?'#d4c8a7':'#eddfa3');ctx.beginPath();ctx.arc(q.x,q.y,Math.max(1.5,z*(o.siege?.090:slime?.112:magic?.09:.035)),0,Math.PI*2);ctx.fill();
   };
   for(const shot of s.shots??[]){
    if(!same(shot))continue;
@@ -1322,7 +1325,7 @@ export function createRealm3d(canvas){
     if(same(f)&&combatTime>=f.born&&combatTime<=f.t+.055){
      const dx=f.tx-f.x,dy=f.ty-f.y,dist=Math.max(.01,Math.hypot(dx,dy));
      const u=Math.max(0,Math.min(1,(combatTime-f.born)/Math.max(.09,f.t-f.born)));
-     drawMissile({...f,x:f.x+dx*u,y:f.y+dy*u},dx/dist,dy/dist,f.line==='magic');
+     drawMissile({...f,x:f.x+dx*u,y:f.y+dy*u,...(f.siege?{siegeHeight:.16+4*u*(1-u)*(f.arc??.8)}:{})},dx/dist,dy/dist,f.line==='magic');
     }
     continue;
    }

@@ -23,6 +23,15 @@ if(mode==='test'){
  if(sum!==c.sha256)throw Error('Source archive checksum does not match.');
  execFileSync('unzip',['-q',zip,'-d',temp],{stdio:'inherit'});
  execFileSync(process.execPath,[join(app,'worker','local-host.mjs'),'--validate-release'],{cwd:app,stdio:'inherit',timeout:15000});
+ if(c.sequence>=117){
+  const dir=join(root,'on-going work','116-king-war-party');
+  for(const realm of [join(root,'docs','realms'),join(app,'public','realms')])
+   for(const test of ['test-war-ranks.mjs','test-battle-plans.mjs','test-war-muster-live.mjs','test-war-camps.mjs','test-war-camp-live.mjs','test-war-post.mjs','test-war-post-integration.mjs'])
+    execFileSync(process.execPath,[join(dir,test),realm],{cwd:app,stdio:'inherit',timeout:60000});
+  for(const test of ['test-hosted-war-plan.mjs','test-hosted-war-post.mjs','test-hosted-battle-plan-revisions.mjs'])
+   execFileSync(process.execPath,[join(dir,test),app],{cwd:app,stdio:'inherit',timeout:60000});
+  execFileSync(process.execPath,[join(dir,'test-war-offline-assets.mjs'),join(root,'docs')],{cwd:app,stdio:'inherit',timeout:15000});
+ }
  if(c.sequence>=116){
   const dir=join(root,'on-going work','115-arms-and-party-pings');
   for(const realm of [join(root,'docs','realms'),join(app,'public','realms')])

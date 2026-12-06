@@ -6,7 +6,8 @@ export const ARMORY_ROLES={
  magic:{weapons:['wand','spellstaff','book'],armor:'robes'}
 };
 export const ARMORY_TOOLS=['hatchet','pick','shovel'];
-const armsKinds=[...new Set(Object.values(ARMORY_ROLES).flatMap(t=>[...t.weapons,t.armor])),'ballista','arrows','bolts',...ARMORY_TOOLS];
+export const ARMORY_AMMO=['arrows','bolts'];
+const armsKinds=[...new Set(Object.values(ARMORY_ROLES).flatMap(t=>[...t.weapons,t.armor])),'ballista',...ARMORY_AMMO,...ARMORY_TOOLS];
 const armsLive=o=>!!o&&o.hp>0&&!o.dead&&!o.buried;
 const armsAmount=n=>Number.isFinite(n)&&n>0?Math.floor(n):0;
 
@@ -46,15 +47,18 @@ export function realmArmoryOverview(stores,residents,free,flag=null){
   deployed[kind]=0;
  }
  for(const k of ARMORY_TOOLS){tools[k]=stock[k];holders[k]=0;}
+ const rangedUsers=Object.fromEntries(ARMORY_AMMO.map(k=>[k,0]));
  let defense=0;
  for(const n of residents)if(armsLive(n)&&n.settled&&!n.child&&!n.party){
   for(const k of ARMORY_TOOLS)if(n.pack?.[k]>0||n.gearItems?.[n.gearEquipped?.[k]]?.durability>0)holders[k]++;
   const role=n.unit?.kind??n.watch?.kind,weapon=n.weapon??n.watch?.issued;
   if(!Object.hasOwn(deployed,role)||!Object.hasOwn(WEAPONS,weapon)||!n.watch&&!n.armor)continue;
   deployed[role]++;
+  const ammo=WEAPONS[weapon].ammo;
+  if(role==='ranged'&&Object.hasOwn(rangedUsers,ammo))rangedUsers[ammo]++;
   const def=Object.hasOwn(GEAR,n.armor)?GEAR[n.armor].defense??0:0;
   if(!flag||Math.hypot(n.x-flag.x,n.y-flag.y)<=36)defense+=Math.max(1,1+Math.floor((WEAPONS[weapon].damage+def)/7));
  }
  const rating=defense===0?'Unprotected':defense<8?'Light watch':defense<19?'Defended':'Fortified';
- return {stock,tools,holders,ready,deployed,defense,rating};
+ return {stock,tools,holders,ready,deployed,rangedUsers,defense,rating};
 }

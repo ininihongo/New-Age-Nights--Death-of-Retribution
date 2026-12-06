@@ -53,3 +53,43 @@ assert(draft?.order.quarterstaff===1&&draft.order.armor===1);
 assert.deepEqual(copy.buildings.store.stock,before,'a real order does not mint gear or consume uncollected supplies');
 reviewNpcArmOrders(copy,copy.director,api);assert.equal(npcFlag.requisitions.length,1);
 console.log('PASS: stores and reserve kits, actual hostile sightings only, armed defense and tool status, private once-only morning completion, funded NPC king commission and no duplicate order.');
+
+const ammoTown=()=>{
+ const a=structuredClone(copy),flag=a.buildings.capital;
+ delete flag.crownArmReview;delete flag.requisitions;
+ delete a.director.armOrderReviewAt;delete a.director.armOrderCursor;
+ for(const id of ['barracks','tower'])delete a.buildings[id];
+ a.buildings.range={id:'range',type:'range',flag:flag.id,hp:100,x:12,y:14,stock:{}};
+ a.buildings.store.stock={food:30,water:30,wood:50,fiber:50,ore:50,bow:0,leathers:1};
+ return a;
+};
+const stockedCrossbow=ammoTown();
+Object.assign(stockedCrossbow.buildings.store.stock,{crossbow:1,arrows:80});
+reviewNpcArmOrders(stockedCrossbow,stockedCrossbow.director,api);
+assert.deepEqual(commissionSummary(stockedCrossbow,stockedCrossbow.buildings.capital).active?.order,{bolts:1},
+ 'a reserve crossbow calls for bolts even with abundant arrows');
+const fieldedBow=ammoTown(),bowFlag=fieldedBow.buildings.capital;
+Object.assign(fieldedBow.buildings.store.stock,{bow:1,arrows:30,bolts:30});
+fieldedBow.people.archer=worker('archer',{weapon:'bow',armor:'leathers',unit:{kind:'ranged'}});
+fieldedBow.markets={trade:{reserves:{store:{arrows:30,bolts:20}}}};
+const bowSummary=townDefenseBrief(fieldedBow,fieldedBow.people.counsel,bowFlag,api);
+assert.match(bowSummary.sections.find(o=>o.label==='Ranged supplies')?.text,/0 arrows .*1 equipped.*10 bolts.*No spare arrows/);
+const readinessBefore=realmArmoryStatus(fieldedBow,bowFlag);
+assert.equal(readinessBefore.ready.ranged,1);
+assert.equal(readinessBefore.deployed.ranged,1);
+reviewNpcArmOrders(fieldedBow,fieldedBow.director,api);
+assert.deepEqual(commissionSummary(fieldedBow,bowFlag).active?.order,{arrows:1},
+ 'fielded troops with enough kits still restock their own ammunition');
+assert.deepEqual(realmArmoryStatus(fieldedBow,bowFlag),readinessBefore,'ordering does not create ammo or alter defense scoring');
+
+const mixed=ammoTown();
+Object.assign(mixed.buildings.store.stock,{arrows:8,bolts:0,bow:1});
+mixed.people.archer=worker('archer',{watch:{kind:'ranged',issued:'bow'}});
+mixed.people.crossbowman=worker('crossbowman',{watch:{kind:'ranged',issued:'crossbow'}});
+reviewNpcArmOrders(mixed,mixed.director,api);
+assert.deepEqual(commissionSummary(mixed,mixed.buildings.capital).active?.order,{bolts:1});
+const noArms=ammoTown();
+delete noArms.buildings.range;
+reviewNpcArmOrders(noArms,noArms.director,api);
+assert(!commissionSummary(noArms,noArms.buildings.capital).active,'a town without a range or ranged troops does not commission ammunition');
+console.log('PASS: crossbow reserve uses bolts, fully armed longbow troops replenish arrows, and the advisor reports separate spendable pools excluding caravan commitments.');

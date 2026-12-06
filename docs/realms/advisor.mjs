@@ -1,5 +1,6 @@
 import {DAY,realmCalendarTime,realmDayLength,distance,hash} from './world.mjs';
-import {BUILD,HOUSING,JOBS,MILITARY,display} from './rules.mjs';
+import {BUILD,HOUSING,JOBS,MILITARY,WEAPONS,display} from './rules.mjs';
+import {ARMORY_AMMO,ARMORY_ROLES} from './armory.mjs';
 
 const adLive=n=>n&&n.hp>0&&!n.dead;
 const adWorkers=n=>adLive(n)&&!n.child&&!n.sheltering&&!n.familyDefense&&!n.leader&&!n.royalDuty&&!n.royalDeployment&&!n.royalTitle&&!n.royalDeputy&&!n.event&&!n.party&&!n.messenger&&!n.campDuty&&!n.construction;
@@ -174,6 +175,11 @@ export function townDefenseBrief(s,n,f,api){
   section.push(['Defense',String(arms.rating??'Unrated')+' ('+(arms.defense??0)+' readiness points). Equipped troops: '+byLane(arms.deployed)+'. '+towers+' towers, '+barriers+' wall sections.']);
   const stocked=adGoods(Object.fromEntries(['quarterstaff','axe','sword','gauntlet','bow','crossbow','wand','spellstaff','book','armor','leathers','robes'].map(k=>[k,adArmsCount(arms.stock,k)])));
   section.push(['Reserve arms','Unissued complete kits: '+byLane(arms.ready)+'. '+(stocked?'Stores hold '+stocked+'.':'No loose weapons or armor in storage.')]);
+  if(have.has('range')||adArmsCount(arms.deployed,'ranged')||adArmsCount(arms.ready,'ranged')){
+   const needs=ARMORY_AMMO.filter(k=>adArmsCount(arms.rangedUsers,k)>0&&!adArmsCount(arms.stock,k));
+   const descriptions=ARMORY_AMMO.map(k=>adArmsCount(arms.stock,k)+' '+k+' ('+adArmsCount(arms.rangedUsers,k)+' equipped)');
+   section.push(['Ranged supplies','Available to issue: '+descriptions.join(', ')+'.'+(needs.length?' No spare '+needs.join(' or ')+' for resupply.':'')]);
+  }
   const held=arms.holders&&Object.values(arms.holders).reduce((total,n)=>total+(Number(n)||0),0);
   section.push(['Worker tools','Unissued: '+adArmsCount(arms.tools,'hatchet')+' hatchets, '+adArmsCount(arms.tools,'pick')+' picks, '+adArmsCount(arms.tools,'shovel')+' shovels.'+(Number.isFinite(held)?' Tools issued to '+held+' workers.':'')]);
  }
@@ -224,14 +230,33 @@ export function reviewNpcArmOrders(s,d,api){
  const dwellers=Object.values(s.people).filter(n=>n.flag===f.id&&adLive(n)&&n.settled);
  if(!stores.length||!smiths.some(b=>dwellers.some(n=>n.job===b.id)))return;
  const kit=api.armoryStatus(s,f),drafts=[];
+ const planned=new Set();
  const laneChoices={melee:['quarterstaff','armor'],ranged:['bow','leathers'],magic:['wand','robes']};
  for(const [hall,v] of Object.entries(MILITARY))if(byType.has(hall)&&(!kit.ready?.[v.line]||adArmsCount(kit.deployed,v.line)<Math.floor(dwellers.length/9))){
   const [weapon,armor]=laneChoices[v.line],items={};
   if(!v.arms.some(k=>adArmsCount(kit.stock,k)>0))items[weapon]=1;
   if(!adArmsCount(kit.stock,armor))items[armor]=1;
-  if(v.line==='ranged'&&!stores.some(b=>(b.stock?.arrows??0)+(b.stock?.bolts??0)>0))items.arrows=4;
+  if(v.line==='ranged'&&items[weapon])planned.add(weapon);
   if(Object.keys(items).length)drafts.push(items);
  }
+ // Each ranged weapon has its own reserve. Check equipped units even
+ // without vacancies, using spendable stock rather than caravan cargo.
+ const reservedAmmo=new Set(ARMORY_ROLES.ranged.weapons.filter(k=>planned.has(k)||
+  byType.has('range')&&adArmsCount(kit.stock,k)>0).map(k=>WEAPONS[k].ammo));
+ const ammoDrafts=[];
+ for(const ammo of ARMORY_AMMO){
+  const users=adArmsCount(kit.rangedUsers,ammo);
+  const target=Math.min(32,Math.max(users*8,reservedAmmo.has(ammo)?8:0));
+  const deficit=target-adArmsCount(kit.stock,ammo);
+  if(deficit<=0)continue;
+  const batch=api.quoteRealmRequisition(s,{[ammo]:1})?.goods?.[ammo];
+  if(batch>0)ammoDrafts.push({item:ammo,batches:Math.min(4,Math.ceil(deficit/batch)),priority:users>0?1:0});
+ }
+ ammoDrafts.sort((a,b)=>b.priority-a.priority);
+ for(const {item,batches,priority} of ammoDrafts.filter(x=>x.priority).reverse())
+  drafts.unshift(...Array.from({length:batches},(_,i)=>({[item]:batches-i})));
+ for(const {item,batches} of ammoDrafts.filter(x=>!x.priority))
+  drafts.push(...Array.from({length:batches},(_,i)=>({[item]:batches-i})));
  for(const [job,tool] of [['lumber','hatchet'],['mine','pick'],['farmstead','shovel']]){
   if(!adArmsCount(kit.tools,tool)&&!adArmsCount(kit.holders,tool)&&dwellers.some(n=>s.buildings[n.job]?.type===job))drafts.push({[tool]:1});
  }

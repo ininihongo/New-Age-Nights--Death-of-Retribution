@@ -4,6 +4,9 @@
 const architectureStyles=Object.freeze({
  flag:['Claim flag','banner',0,'#806144','#aa7256'],
  tent:['Tent','canvas',0,'#a68562','#ccb78e'],
+ warTent:['War tent','canvas',0,'#807053','#ad9b75'],
+ warCommand:['Command tent','canvas',0,'#80664c','#817f62'],
+ trapperYard:['Trappers yard','shed',.16,'#907352','#775843'],
  hovel:['Hovel','thatch',0,'#be9c72','#a4874f'],
  house:['House','gable',0,'#d2b897','#9e5848'],
  home:['Home','jetty',0,'#c8ac85','#854941'],
@@ -80,7 +83,7 @@ export function entranceSign(b){
  const label=style[0],a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2;
  const {w,h,cut}=architectureBounds(b),u=w+.12,v=Math.min(h*(1-cut)-.095,.51);
  return {label,u,v,x:b.x+u*Math.cos(a)-v*Math.sin(a),y:b.y+u*Math.sin(a)+v*Math.cos(a),
-  z:b.type==='tent'?.84:1.28,width:Math.max(.38,Math.min(.66,label.length*.053))};
+  z:b.type==='tent'||b.type==='warTent'?.84:1.28,width:Math.max(.38,Math.min(.66,label.length*.053))};
 }
 
 const residenceFurniture=[
@@ -92,7 +95,7 @@ const residenceFurniture=[
 const campFurnishings=[['cot',-.47,.38],['sack',-.45,-.47],['chest',-.18,-.45]];
 
 export function residenceLayout(b,story,plan){
- if(b.type==='tent')return campFurnishings;
+ if(b.type==='tent'||b.type==='warTent')return campFurnishings;
  if(!plan)return null;
  const variant=plan.variant??0,layout=(residenceFurniture[variant]??residenceFurniture[0])[Math.min(2,story)];
  if(plan.stories>1&&story===0){
@@ -124,6 +127,8 @@ export function architectureBed(b,story,plan){
 // Relief. The door and center axis stay clear. Housing stairs have reserved
 // landing strips and a separate room plan.
 const furnishingSets=Object.freeze({
+ warCommand:[['table',0,0],['campaignMap',0,0,.36],['stool',-.59,-.57],['chest',-.51,.60]],
+ trapperYard:[['bench',-.55,-.55],['logs',-.48,.53],['rack',.17,-.58],['crate',.33,.52]],
  gatherer:[['basket',-.67,-.48],['basket',-.40,-.55],['barrel',-.11,-.65],['shelf',-.58,.60],['bowl',.43,.66]],
  lumber:[['bench',-.52,-.57],['logs',-.58,.55],['rack',.16,-.68],['log',.41,.63]],
  mine:[['mine',-.58,.02],['cart',-.05,-.47],['ore',.42,-.58],['rack',.20,.53]],
@@ -157,7 +162,7 @@ const furnitureArt={
  crate:[.30,.28,.27,'#95704d','#bd976d'],sack:[.21,.20,.27,'#b59d7b','#d6bf98'],counter:[.56,.30,.48,'#845b42','#be9163'],
  scales:[.22,.14,.22,'#716450','#d1b575'],chest:[.34,.25,.26,'#795642','#a5a09f'],table:[.43,.32,.36,'#896548','#b58d63'],ledger:[.17,.11,.032,'#e0caae','#b58568'],
  forge:[.48,.33,.55,'#66616a','#e2855d'],anvil:[.24,.22,.31,'#775940','#989ba5'],cot:[.51,.30,.21,'#84624c','#7f8574'],
- target:[.18,.21,.55,'#8b705b','#d7b471'],books:[.40,.20,.76,'#694a3e','#9c7270'],lectern:[.27,.25,.56,'#815940','#b58c62'],
+ campaignMap:[.35,.25,.018,'#8c945f','#cfbd8a'],target:[.18,.21,.55,'#8b705b','#d7b471'],books:[.40,.20,.76,'#694a3e','#9c7270'],lectern:[.27,.25,.56,'#815940','#b58c62'],
  crib:[.48,.28,.43,'#90724a','#c2aa68'],stool:[.20,.18,.23,'#876448','#a88b63'],brazier:[.22,.21,.24,'#666162','#e59459'],kiln:[.43,.38,.66,'#886b60','#e18a60'],
  vat:[.41,.32,.30,'#83705d','#798b6e'],loom:[.33,.24,.64,'#79573d','#ac8895'],wheel:[.29,.26,.33,'#8f7457','#b19a87'],
  jar:[.17,.16,.30,'#a88876','#c5a49b'],millstone:[.43,.38,.26,'#888785','#aba9a3'],loaf:[.15,.09,.09,'#c09555','#d9b277']
@@ -179,7 +184,7 @@ export const PORTABLE_LIGHTS=Object.freeze({
  lantern:Object.freeze({item:'furn_lantern',radius:7.1,height:.73,tint:[255,204,117],fuel:'charcoal',duration:270})
 });
 const furnitureRecipes=Object.freeze({
- basket:['Wicker basket',{fiber:3}],barrel:['Coopered barrel',{wood:3}],shelf:['Wall shelf',{wood:3}],bowl:['Carved bowl',{wood:1}],
+ campaignMap:['Campaign relief map',{wood:2,fiber:1}],basket:['Wicker basket',{fiber:3}],barrel:['Coopered barrel',{wood:3}],shelf:['Wall shelf',{wood:3}],bowl:['Carved bowl',{wood:1}],
  slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Wooden bench',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
  mine:['Mine grate',{wood:2,ore:1}],cart:['Workshop trolley',{wood:4}],ore:['Ore display',{ore:2}],crate:['Wooden crate',{wood:2}],sack:['Burlap sack',{fiber:3}],counter:['Shop counter',{wood:4}],
  scales:['Merchant scales',{wood:1,ore:1}],chest:['Wooden chest',{wood:3,ore:1}],table:['Wooden table',{wood:4}],ledger:['Ledger',{fiber:3}],
@@ -194,6 +199,10 @@ const furnitureRecipes=Object.freeze({
 // Shared recipes and real model footprints for both resident work orders
 // and player-built yard equipment. The cart includes wheels and shafts.
 const yardFurnitureRecipes={
+ warRam:['Battering ram kit',{plank:4,ironFittings:2,wood:4},2.24,1.05,1.32],
+ warCatapult:['Catapult kit',{plank:6,ironFittings:2,fiber:3},2.20,1.45,1.65],
+ warTrebuchet:['Trebuchet kit',{plank:8,ironFittings:3,fiber:5,stone:4},2.35,1.65,2.15],
+ musterBell:['Muster bell kit',{plank:2,ironFittings:2},.75,.55,1.15],
  handcart:['Handcart',{wood:3,fiber:1},1.94,.75,.61],
  timber:['Timber stack',{wood:2},1.18,.62,.42],
  baskets:['Gathering baskets',{wood:1,fiber:1},.89,.71,.32],

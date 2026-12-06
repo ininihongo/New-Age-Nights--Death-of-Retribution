@@ -98,3 +98,23 @@ const advance=(s,elapsed)=>advanceRealm(s,elapsed,[]);
  assert.equal(store.stock.hatchet,1);
 }
 console.log('PASS requisitions: validated quotes and multiplayer authority, physical advisor delivery and report, material waits, smith hauling, saved cargo/resume, reassignment/refund, real stock, NPC orders.');
+
+{
+ const {realmArmoryStatus,buildingsOf,enableRealmArmory}=await load('sim');
+ const {reviewNpcArmOrders}=await load('advisor');
+ const {s,flag,store,advisor}=fixture();
+ enableRealmArmory(s);flag.generated=true;
+ s.director.towns={capital:{id:'capital',flag:flag.id,generated:true,kind:'town',faction:'crown:capital',leader:advisor.id}};
+ s.buildings.range={id:'range',type:'range',flag:flag.id,hp:100,x:8,y:11,stock:{}};
+ Object.assign(store.stock,{crossbow:1,leathers:1,arrows:20});
+ const api={buildingsOf,armoryStatus:realmArmoryStatus,commissionSummary,quoteRealmRequisition,createNpcArmsOrder};
+ reviewNpcArmOrders(s,s.director,api);
+ const job=commissionSummary(s,flag).active;
+ assert.deepEqual(job?.order,{bolts:1});
+ assert.equal(store.stock.bolts,undefined,'reserve does not appear before the smith finishes');
+ const copy=JSON.parse(JSON.stringify(s));advance(copy,150);
+ assert.equal(copy.buildings.flag.requisitions[0].status,'done');
+ assert.equal(copy.buildings.store.stock.bolts,job.goods.bolts);
+ assert.equal(copy.buildings.store.stock.arrows,20);
+ console.log('PASS: autonomous crossbow resupply makes and deposits real bolts after save and reload.');
+}

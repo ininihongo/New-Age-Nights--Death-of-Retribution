@@ -1,3 +1,4 @@
+import {warCampObjects} from './war-camp.mjs';
 import {explored,houseLevel,listFurniture,visiblePortableLight,realmSneakVisible} from './sim.mjs';
 import {LIGHT_FIXTURES} from './architecture.mjs';
 import {fogShown} from './distance-fog.mjs';
@@ -39,6 +40,7 @@ export function realmLights(s,p,eye,cam,units,time,dark){
    if(visual)range(f,visual,1,b.id+'/'+f.id);
   }
  }else{
+  for(const f of warCampObjects(s))if(f.kind==='warFire'&&eligible(f,null,0))range(f,fire,.85,f.id);
   for(const f of Object.values(s.outdoorFurniture??{})){
    if(!(f.state?.litUntil>s.time)||!eligible(f,null,0))continue;
    const visual=LIGHT_FIXTURES[f.kind]??(['brazier','hearth'].includes(f.kind)?fire:null);

@@ -1,3 +1,4 @@
+import {warCampObjects} from './war-camp.mjs';
 import {effectiveRealmDarkness,realmLights,paintRealmLightMap} from './realm-lighting.mjs';
 import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
@@ -330,8 +331,8 @@ function building(ctx,b,x,y,z){
   stroke(ctx,x-r*.63,y-r*.65,x+r*.63,y-r*.65,'#aa8253',Math.max(1,r*.17));
   stroke(ctx,x,y-r*.64,x,y+r*.12,'#c7af86',Math.max(.7,r*.06));return;
  }
- if(b.type==='tent'){
-  shape(ctx,[[x-r*.82,y+r*.40],[x,y-r*.65],[x+r*.82,y+r*.42]],'#cbb381');
+ if(['tent','warTent','warCommand'].includes(b.type)){
+  shape(ctx,[[x-r*.82,y+r*.40],[x,y-r*.65],[x+r*.82,y+r*.42]],b.type==='warCommand'?'#8e9173':b.type==='warTent'?'#b7a07b':'#cbb381');
   shape(ctx,[[x-r*.28,y+r*.42],[x,y-r*.17],[x+r*.24,y+r*.42]],'#423937');return;
  }
  ctx.fillStyle='#3c3e3b';ctx.fillRect(x-r*.75,y-r*.14,r*1.5,r*.61);
@@ -1020,11 +1021,24 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
  }
  for(const m of Object.values(s.walls??{}))if(visible(m)){
   const x=X(m.a.x),y=Y(m.a.y),u=X(m.b.x),v=Y(m.b.y),width=Math.max(2,z*(m.kind==='stone'?.35:.26));
+  if(m.gate){
+   const dx=m.b.x-m.a.x,dy=m.b.y-m.a.y,d=Math.hypot(dx,dy)||1,ox=-dy/d*z*.69,oy=dx/d*z*.69;
+   if(m.gate.open){
+    stroke(ctx,x,y,x+ox,y+oy,'#a77950',width);
+    stroke(ctx,u,v,u+ox,v+oy,'#a77950',width);
+   }else{
+    stroke(ctx,x,y,u,v,'#c6925e',width+z*.11);
+    stroke(ctx,x-ox*.18,y-oy*.18,u-ox*.18,v-oy*.18,'#69472f',Math.max(1,z*.075));
+   }
+   dot(ctx,x,y,width*.65,'#684b38');dot(ctx,u,v,width*.65,'#684b38');
+   continue;
+  }
   stroke(ctx,x+z*.08,y+z*.10,u+z*.08,v+z*.10,'#151b188c',width+z*.14);
   stroke(ctx,x,y,u,v,m.kind==='stone'?'#555756':'#553a27',width+z*.10);
   stroke(ctx,x,y,u,v,m.kind==='stone'?'#a7a99c':'#af8151',width);
   if(z>9)for(const q of [0,.5,1])dot(ctx,x+(u-x)*q,y+(v-y)*q,width*.58,m.kind==='stone'?'#bdbaaa':'#795033');
  }
+ if(z>=8)for(const prop of warCampObjects(s))if(visible(prop)&&distance(eye,prop)<105)drawYardProp(ctx,prop,X(prop.x),Y(prop.y),z);
  if(z>=8)for(const b of Object.values(s.buildings))if(b.hp>0&&!b.buried&&b.yardClutter&&b.yardClutter.kind!=='handcart'){
   const p=yardPropAt(b);if(visible(p)&&distance(eye,p)<105&&!roadAt(s,Math.floor(p.x),Math.floor(p.y)))drawYardProp(ctx,p,X(p.x),Y(p.y),z);
  }
@@ -1061,11 +1075,11 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   if(z>=16&&distance(a,b)<20){const sign=entranceSign(b);if(sign)entranceLabels.push(sign);}
   if(spec){
    const story=houseView(b,eye,z);stories.set(b.id,story);
-   if(story===null){if(b.type==='tent')building(ctx,b,x,y,z);else houseRoof(ctx,b,x,y,z,c.snowCover,spec);}
+   if(story===null){if(['tent','warTent','warCommand'].includes(b.type))building(ctx,b,x,y,z);else houseRoof(ctx,b,x,y,z,c.snowCover,spec);}
    else floorPlan(ctx,b,x,y,z,time,spec,story);
   }else if(z<7)dot(ctx,x,y,Math.max(2,z*.36),(b.type==='flag'?heraldry.banner(b.id)?.color:null)??roofs[b.type]??architectureStyle(b).tiles);
   else if(s.directed&&b.type!=='flag'&&b.type!=='well'&&b.hp>0){
-   if(show)floorPlan(ctx,b,x,y,z,time);else houseRoof(ctx,b,x,y,z,c.snowCover,null);
+   if(show)floorPlan(ctx,b,x,y,z,time);else if(['warTent','warCommand'].includes(b.type))building(ctx,b,x,y,z);else houseRoof(ctx,b,x,y,z,c.snowCover,null);
   }else building(ctx,b.type==='flag'?{...b,factionColor:heraldry.banner(b.id)?.color}:b,x,y,z);
  }
  for(const sign of entranceLabels)drawEntrancePlaque(ctx,sign,X(sign.x),Y(sign.y),z,-z*.20);
@@ -1185,7 +1199,14 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   if(f.k==='trace'){
    if(combatTime>=f.born&&combatTime<=f.t+.065){
     const n=Math.max(.01,Math.hypot(f.tx-f.x,f.ty-f.y)),t=Math.max(0,Math.min(1,(combatTime-f.born)/Math.max(.13,f.t-f.born)));
-    drawMissile(f.x+(f.tx-f.x)*t,f.y+(f.ty-f.y)*t,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit,f.spellVisual);
+    const x=f.x+(f.tx-f.x)*t,y=f.y+(f.ty-f.y)*t;
+    if(f.siege){
+     if(visible({x,y})){
+      const lift=4*t*(1-t)*(f.arc??.8)*z*.63;
+      ellipse(ctx,X(x),Y(y),z*.11,z*.065,'#241c18a2');
+      dot(ctx,X(x),Y(y)-lift,Math.max(2,z*.09), '#d4c8a7');
+     }
+    }else drawMissile(x,y,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit,f.spellVisual);
    }
    continue;
   }

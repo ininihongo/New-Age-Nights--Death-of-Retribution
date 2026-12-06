@@ -1,4 +1,8 @@
-import {realmHearingClarity,REALM_ALERT_CLARITY} from './speech.mjs';
+import {battlePlanAction,battlePlanView,battlePlanStatus,battlePlanShout,advanceBattlePlans,battlePlanManages,battleRegimentAttached,battlePlanPaper,moveBattlePlanPapers} from './battle-plan.mjs';
+import {WAR_SIEGE_KITS,startWarCamp,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,toggleWarGate,replaceWarGate} from './war-camp.mjs';
+import {rememberWarPostContact,rememberWarPostVisit,warPostSnapshot,applyWarPost,advanceWarPost,warPostWorkerBusy,warPostArmyRegiments,clearWarPostRegiment} from './war-post.mjs';
+import {warOffice,warGoverns,warPlayerRegiment,warRankView,applyWarOffice,revokeWarOffice} from './war-ranks.mjs';
+import {realmHearingClarity,REALM_ALERT_CLARITY,maskRealmSpeech} from './speech.mjs';
 import {SPECIAL_MAX,SPECIAL_TREES,specialRank,legacySpecialRank,specialNode,specialBuff,ownsSpecial,chooseSpecial,assignSpecialSlot,naturalTalentSeed,validNaturalTalent,talentFactor,signatureValues} from './special-tree.mjs';
 import {advanceCivicLife,awardCivicCombat,civicRankSpecial,isCivicCaptain} from './civic-ranks.mjs';
 import {advanceRoyalRegiments,royalRegimentMemberBusy,royalEscortDelaysTrade,royalRegimentCandidates,assignRoyalRegiment} from './royal-regiments.mjs';
@@ -54,7 +58,7 @@ function shift(from,to,k,n){n=Math.min(from[k]??0,n);if(n>0){add(from,k,-n);add(
 // Physical units share space; currency is kept in a separate purse.
 export const PLAYER_CARGO=100,CART_CARGO=PLAYER_CARGO*3,STOREHOUSE_CARGO=1000;
 export const cargoWeight=pack=>things(pack??{}).reduce((n,[k,q])=>n+(k==='gold'?0:q),0);
-export const playerCargo=p=>cargoWeight(p.pack)+Object.keys(p.gearItems??{}).length+Object.keys(p.gearParts??{}).length+count(p.gearRunes??{});
+export const playerCargo=p=>cargoWeight(p.pack)+(p.warPlanPapers?.length??0)+Object.keys(p.gearItems??{}).length+Object.keys(p.gearParts??{}).length+count(p.gearRunes??{});
 export function enableCargoLimits(s){
  if(s.cargoCapacityVersion===1)return false;
  s.cargoCapacityVersion=1;return true;
@@ -367,13 +371,13 @@ function propertyOwner(s,b){
  return b.owner??(b.flag===b.id?2:null);
 }
 export function canBuildProperty(s,p,b){
- return !!(b&&b.hp>0&&sharedProperty(s,p,propertyOwner(s,b),'build'));
+ return !!(b&&b.hp>0&&(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'build')));
 }
 export function canInteractProperty(s,p,b){
- return !!(b&&b.hp>0&&sharedProperty(s,p,propertyOwner(s,b),'interact'));
+ return !!(b&&b.hp>0&&(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'interact')));
 }
 export function canManageFactionJobs(s,p,flag){
- return !!(flag?.type==='flag'&&flag.hp>0&&sharedProperty(s,p,propertyOwner(s,flag),'jobs'));
+ return !!(flag?.type==='flag'&&flag.hp>0&&(warGoverns(s,p,flag)||sharedProperty(s,p,propertyOwner(s,flag),'jobs')));
 }
 export function canUseFactionService(s,p,b){
  return propertyOwner(s,b)==null||canInteractProperty(s,p,b);
@@ -410,7 +414,7 @@ function occupiedPrivateHome(s,p,b){
 }
 export function propertyClaimStatus(s,p,b){
  const kind=claimKind(s,b);if(!kind||!belongsToPropertyFaction(s,p,b))return null;
- const access=sharedProperty(s,p,propertyOwner(s,b),'claim'),near=nearPrivateProperty(s,p,b);
+ const access=warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'claim'),near=nearPrivateProperty(s,p,b);
  const proprietor=b.claimedBy??(kind==='home'?b.reservedHome:undefined);
  const yours=proprietor===p.role;
  const other=proprietor!=null&&!yours;
@@ -450,7 +454,7 @@ function changePropertyClaim(s,p,b,release){
 }
 export function canManagePropertyStaff(s,p,b){
  return claimKind(s,b)==='business'&&b.claimedBy===p?.role&&
-  belongsToPropertyFaction(s,p,b)&&sharedProperty(s,p,propertyOwner(s,b),'claim');
+  belongsToPropertyFaction(s,p,b)&&(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'claim'));
 }
 // Furnishing rights belong to the active property claimant; a general
 // Build/Interaction/Jobs grant never permits altering someone else's home.
@@ -532,7 +536,7 @@ export function canUseOutdoorFurniture(s,p,row,mode='interact'){
  // owner's rights are never replaced by unrelated incoming seat numbers.
  const liveFlag=s.buildings[sector(s,row.x,row.y)];
  if(liveFlag?.hp>0&&(!row.flag||liveFlag.id!==row.flag)&&
-    !sharedProperty(s,p,propertyOwner(s,liveFlag),mode))return false;
+    !warGoverns(s,p,liveFlag)&&!sharedProperty(s,p,propertyOwner(s,liveFlag),mode))return false;
  if(p.role===row.ownerRole&&Number.isSafeInteger(row.ownerRole))return true;
  const b=s.buildings[row.flag];
  if(b?.hp>0)return mode==='build'?canBuildProperty(s,p,b):canInteractProperty(s,p,b);
@@ -616,6 +620,7 @@ function inspectOutdoorFurniturePlacement(s,p,item,x,y,angle){
 }
 
 export function inspectFurniturePlacement(s,p,item,x,y,angle){
+ if(s.warPlanning===1&&Object.hasOwn(WAR_SIEGE_KITS,item))return inspectWarSiegePlacement(s,p,{item,x,y,angle},warCampApi);
  const def=furnitureItem(item),b=record(s.buildings,p?.inside),floor=houseLevel(p);
  if(!def||def.portableOnly)return furnitureFailure('Choose a crafted placeable furnishing from your pack.');
  if(!p?.inside){
@@ -788,6 +793,10 @@ export function furnitureUseOptions(s,p,b,id){
  const capacity=pocket?fixtureStorage[kind]:0;const actions=[];
  const make=(mode,label,disabled=false,item)=>actions.push({mode,label,disabled,...(item!=null?{item}:{})});
  const metas=[];
+ if(kind==='campaignMap'){
+  make('inspectCampaignMap','Survey the local campaign map');
+  metas.push('Shows charted settlements nearby. The command tent’s table can also display and edit its battle plan.');
+ }
  const bench=kind==='bench'||kind==='stool';
  if(bench){make('breathe','Take a breather',(p.fixtureUses?.breath??0)>s.time);metas.push('Recover stamina by taking a short break.');}
  if(kind==='cot'){
@@ -893,6 +902,13 @@ function furnitureUseAction(s,p,a){
   if(kind!=='cot')return blocked();
   const err=startHeroRest(s,p,mode==='restHour'?'hour':'dawn',fixtureBed(s,b,f));
   return err?blocked(err):msg(true,'Resting. In multiplayer, time speeds up when everyone is asleep.');
+ }
+ if(mode==='inspectCampaignMap'&&kind==='campaignMap'){
+  const plan=s.warPlanning===1&&b?.type==='warCommand'?battlePlanView(s,p,warBattleApi):null;
+  if(plan)return {ok:true,message:'The camp’s marked campaign map is open.',warPlan:plan};
+  const towns=Object.values(s.director?.towns??{}).filter(t=>distance(p,t)<42&&explored(p,t.x,t.y)).slice(0,8)
+   .map(t=>(t.name??'Settlement')+' ('+Math.floor(t.x)+', '+Math.floor(t.y)+')');
+  return msg(true,towns.length?'Charted settlements: '+towns.join('; ')+'.':'No charted settlements are marked within 42 tiles.');
  }
  if(mode==='breathe'&&(kind==='bench'||kind==='stool')){
   if(!fixtureCooldown(s,p,'breath',24))return blocked('Wait a little before taking another breather.');
@@ -1100,7 +1116,7 @@ export function realmSocialView(s,role){
  const canTrySharedChild=!!(sharedHome&&familyAvailable(s,p)&&familyAvailable(s,spouse)&&
   (p.children?.length??0)<FAMILY_MAX_CHILDREN&&(spouse.children?.length??0)<FAMILY_MAX_CHILDREN);
  return {incoming:offers.filter(o=>o.to===role).map(packOffer),outgoing:offers.filter(o=>o.from===role).map(packOffer),
-  party,faction,grants:{pickup,build,interact,jobs,claim},friends:Object.keys(s.players).map(Number)
+  party,faction,...(s.warPlanning===1?warRankView(s,p,faction):{}),grants:{pickup,build,interact,jobs,claim},friends:Object.keys(s.players).map(Number)
    .filter(other=>other!==role&&other>=2&&socialFriend(raw,role,other)),
   spouse:married?spouse.role:null,rescueSpouse:spouse?.role>=2&&familyBond(p,spouse)?spouse.role:null,sharedHome,canTrySharedChild};
 }
@@ -1153,12 +1169,12 @@ function socialAction(s,p,a,type){
   if(t==='friend'){
    raw.friends[Math.min(p.role,leader.role)+':'+Math.max(p.role,leader.role)]=true;
   }else if(t==='marriage')familyMarry(s,leader,p);
-  else{raw[t][p.role]=leader.role;if(t==='faction')delete raw.factionAccess[p.role];}
+  else{raw[t][p.role]=leader.role;if(t==='faction'){delete raw.factionAccess[p.role];revokeWarOffice(s,p.role);}}
   return msg(true,t==='marriage'?'You are married. Share a private bed at night if you both want to try for a child.':'Accepted the '+socialKinds[t]+' offer.');
  }
  if(type==='socialKick'){
   if(!['party','faction'].includes(kind)||!q||record(raw[kind],String(q.role))!==p.role)return msg(false,'Only the group leader can remove that member.');
-  delete raw[kind][q.role];if(kind==='faction'){delete raw.factionAccess[q.role];releaseDepartingClaims(s,p.role,q.role);}
+  delete raw[kind][q.role];if(kind==='faction'){delete raw.factionAccess[q.role];revokeWarOffice(s,q.role);releaseDepartingClaims(s,p.role,q.role);}
   raw.offers=offers.filter(o=>o.kind!==kind||o.from!==p.role||o.to!==q.role);
   return msg(true,'Player removed from your '+kind+'.');
  }
@@ -1169,17 +1185,17 @@ function socialAction(s,p,a,type){
   if(!['party','faction'].includes(kind))return msg(false,'Choose a party or faction to leave.');
   const group=socialGroup(s,p.role,kind);if(!group)return msg(false,'You are not in that '+kind+'.');
   if(group.owner===p.role){
-   for(const member of group.members){delete raw[kind][member];if(kind==='faction'){delete raw.factionAccess[member];if(member!==p.role)releaseDepartingClaims(s,p.role,member);}}
+   for(const member of group.members){delete raw[kind][member];if(kind==='faction'){delete raw.factionAccess[member];revokeWarOffice(s,member);if(member!==p.role)releaseDepartingClaims(s,p.role,member);}}
    raw.offers=offers.filter(o=>o.kind!==kind||o.from!==p.role);
    return msg(true,'Your '+kind+' group disbanded. Its territory was not transferred.');
   }
-  delete raw[kind][p.role];if(kind==='faction'){delete raw.factionAccess[p.role];releaseDepartingClaims(s,group.owner,p.role);}return msg(true,'Left the '+kind+'.');
+  delete raw[kind][p.role];if(kind==='faction'){delete raw.factionAccess[p.role];revokeWarOffice(s,p.role);releaseDepartingClaims(s,group.owner,p.role);}return msg(true,'Left the '+kind+'.');
  }
  return msg(false,'Unknown social action.');
 }
 // A banner grants authority over stock; housing allocated to residents is private.
 export function ownsProperty(s,p,b){
- return !!p?.role&&propertyOwner(s,b)===p.role;
+ return !!p?.role&&(propertyOwner(s,b)===p.role||warGoverns(s,p,b));
 }
 export function canUseBed(s,p,bed=heroBed(s,p)){
  if(bed?.outdoor)return canUseOutdoorFurniture(s,{...p,rest:null},record(s.outdoorFurniture??{},bed.outdoor));
@@ -1577,8 +1593,8 @@ function updateDoors(s){
  }
 }
 
-function depositDrop(s,p,pack,flag,offset=0){
- if(!count(pack))return null;
+function depositDrop(s,p,pack,flag,offset=0,paper=false){
+ if(!paper&&!count(pack))return null;
  let x=p.x+(houseLevel(p)?0:offset),y=p.y;
  if(!houseLevel(p)&&wetPlacementTile(s,x,y)){
   // An automatic spill or delivery can strand cargo on the closest
@@ -2450,6 +2466,15 @@ function chooseWork(s,n){
 function reservedAt(s,b,k){
  return Object.values(s.markets).reduce((n,o)=>n+(o.abort?0:o.reserves?.[b.id]?.[k]??0),0);
 }
+export function enableWarPlanning(s){
+ if(s.warPlanning===1)return false;
+ s.warPlanning=1;
+ for(const [id,f] of Object.entries(s.formations??{}))if(f.role>=2){
+  for(const n of f.members??[])if(s.people[n]?.unit?.camp===id)s.people[n].unit.camp=null;
+  delete s.formations[id];
+ }
+ return true;
+}
 export function enableRealmArmory(s){
  if(s.armory===1)return false;
  s.armory=1;
@@ -2602,7 +2627,7 @@ function hauler(s,n,b,dt,isBank){
  d.reserved=n.id;n.task={kind:'haul',drop:d.id};
  if(!walk(s,n,d,dt))return;
  for(const [k,c] of things(d.pack))if(isBank?k==='gold':k!=='gold'){shift(d.pack,n.pack,k,c);if(d.qualities?.[k])n.quality[k]=d.qualities[k];}
- if(!count(d.pack))delete s.drops[d.id];else d.reserved=null;
+ if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];else d.reserved=null;
  n.task=null;
 }
 const carcassSighting=new WeakMap();
@@ -4195,7 +4220,7 @@ function leaveHostileBody(s,target,hunted){
  target.corpseId=id;s.drops[id]=body;
 }
 export const corpseOnGround=d=>!d?.carriedByRole&&!d?.carriedByPerson&&!d?.cartId;
-const cargoNonempty=d=>!!d?.corpse&&((d.corpse.meat??0)>0||count(d.pack??{})>0);
+const cargoNonempty=d=>!!d?.corpse&&((d.corpse.meat??0)>0||(d.warPlanPapers?.length??0)>0||count(d.pack??{})>0);
 const cartCapacity=3;
 function removeSpentCorpse(s,d){
  if(d?.corpse&&!cargoNonempty(d))delete s.drops[d.id];
@@ -4387,7 +4412,7 @@ function settleOldCorpses(s){
   }
   if(d.cartId&&!s.bodyCarts?.[d.cartId])putDownBody(s,d,d);
   if(corpseOnGround(d)&&d.corpse.fadesAt<=now){
-   if(count(d.pack))delete d.corpse;else delete s.drops[id];
+   if(count(d.pack)||d.warPlanPapers?.length)delete d.corpse;else delete s.drops[id];
   }
  }
  for(const c of Object.values(s.bodyCarts??{})){
@@ -4408,6 +4433,13 @@ function towerHit(s,tower,force){
   for(const n of Object.values(s.people))if(n.inside===tower.id)n.inside=null;
   log(s,'A watchtower has fallen.');
  }
+}
+function leaveWarPlanBody(s,n){
+ if(!n.warPlanPapers?.length||!Number.isFinite(n.x+n.y))return;
+ const id=next(s,'d'),body={id,x:n.x,y:n.y,flag:null,reserved:null,unclaimed:true,pack:{},
+  corpse:{name:n.name??'Fallen captain',wild:null,shape:'person',color:'#7e6352',meat:0,angle:Math.atan2(n.aimY??0,n.aimX??1),fadesAt:realmCalendarTime(s)+DAY*4}};
+ if(n.inside&&s.buildings[n.inside]?.hp>0)Object.assign(body,{inside:n.inside,houseHeight:houseLevel(n)});
+ moveBattlePlanPapers(s,n,body);s.drops[id]=body;
 }
 function loseSoldier(s,target){
  if(target.unit&&target.hp<=0){dropBag(s,target);target.inside=null;}
@@ -4538,6 +4570,8 @@ function isEnemyOf(s,a,b){
   return !!(x&&y&&x.faction!==y.faction&&x.flag&&y.flag&&
    s.director.wars?.[warKey(x.flag,y.flag)]?.state==='active');
  }
+ if((a.warPlan&&b.flag&&warHostileBuilding(s,warParticipantOwner(s,a),s.buildings[b.flag]??{}))||
+    (b.warPlan&&a.flag&&warHostileBuilding(s,warParticipantOwner(s,b),s.buildings[a.flag]??{})))return true;
  if(a.flag&&b.role&&heroAtWar(s,b,a.flag)||b.flag&&a.role&&heroAtWar(s,a,b.flag))return true;
  if(a.flag&&b.flag&&a.flag!==b.flag&&(a.unit||a.watch||a.event||a.familyDefense||a.sheltering)&&(b.unit||b.watch||b.event||b.familyDefense||b.sheltering)&&
     s.director?.wars?.[warKey(a.flag,b.flag)]?.state==='active')return true;
@@ -4743,6 +4777,7 @@ function closeInArc(s,from,to,v,range,cos=.55){
 }
 function duelHit(s,a,b,w,k,mult,incoming=null,sound=true){
  if(b.hp<=0)return;
+ if(b.warPlan&&isEnemyOf(s,a,b))b.warLastHostileHit=s.time;
  if((b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time)){
   // Incoming direction points toward the source of the contact, which may no longer be where the shooter stands.
   const v=aimVector(b),dx=incoming?.x??a.x-b.x,dy=incoming?.y??a.y-b.y,l=Math.hypot(dx,dy);
@@ -6227,7 +6262,10 @@ function peopleTick(s,dt){
    }
   }
   if(n.hp<=0&&n.bodyCarry)releaseDeadBodyLoad(s,n);
+  if(n.hp<=0&&n.warPlanPapers?.length)leaveWarPlanBody(s,n);
   if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
+  if(s.warPlanning===1&&(battlePlanManages(s,n)||warPostWorkerBusy(s,n)))continue;
+  if(s.warPlanning===1&&n.unit?.kind==='trapper'&&tickWarTrapper(s,n,dt,warCampApi))continue;
   if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
   if(s.construction?.[n.construction]||teardownWorkers.get(s)?.has(n.id))continue;
   if(rescues?.has(n.id)&&answerPlayerRescue(s,n,rescues.get(n.id),dt))continue;
@@ -6316,6 +6354,7 @@ function peopleTick(s,dt){
    }
    if(b.type==='lumber')forester(s,n,b,dt);
    else if(b.type==='mine')miner(s,n,b,dt);
+   else if(b.type==='posthouse')walkToWork(s,n,b,dt);
    else if(b.type==='gatherer')provisioner(s,n,b,dt);
    else if(b.type==='store'||b.type==='bank')hauler(s,n,b,dt,b.type==='bank');
    else if(b.type==='market')marketWorker(s,n,b,dt);
@@ -6357,7 +6396,7 @@ function hostileCorpse(s,e,r){
 function eatCarcass(s,e,d){
  if(meatLeft(d)<=0)return false;
  if(d.corpse){d.corpse.meat--;removeSpentCorpse(s,d);}else{
-  add(d.pack,'food',-1);if(!count(d.pack))delete s.drops[d.id];
+  add(d.pack,'food',-1);if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];
  }
  e.food=Math.min(100,e.food+32);e.nextMeal=s.time+1.5;return true;
 }
@@ -6588,6 +6627,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
     if(p.task){const result=applyRealm(s,i,p.task);if(!result.ok)log(s,result.message);p.task=null;}
    }
    if(p.hp>0){
+    if(s.warPlanning===1&&(p.warVisitAt??0)<=s.time){p.warVisitAt=s.time+1.5;const b=s.buildings[s.claims[cellKey(...chunkAt(p.x,p.y))]];if(b?.type==='flag'&&distance(p,b)<6)rememberWarPostVisit(s,p,b,warPostApi);}
     if(p.x!==strideX||p.y!==strideY)noteRealmStride(s,p,false);
     recoverRealmStamina(s,p,start,dt);
     const company=(specialBuff(p,'companyRegen')||specialBuff(p,'companyMend'))&&treeCompany(s,p,6).length>0;
@@ -6610,6 +6650,12 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   }
 
   tickRealmRescues(s,start,dt,active,wallRate);
+  if(s.warPlanning===1){
+   for(const n of Object.values(s.players))if(n.hp<=0&&!n.rescue&&n.warPlanPapers?.length)leaveWarPlanBody(s,n);
+   campaignWalkPass.add(s);
+   try{tickWarSiegeShots(s,warCampApi);advanceWarPost(s,dt,warPostApi);advanceBattlePlans(s,dt,warBattleApi);}
+   finally{campaignWalkPass.delete(s);}
+  }
   constructionTick(s,dt,active);yardClutterTick(s,dt);teardownTick(s,dt);peopleTick(s,dt);foesTick(s,dt);
   updateMeadowGrass(s);
   if(duels)combatStamina(s,dt,f.actors);else projectiles(s,dt);
@@ -7529,7 +7575,7 @@ export function canStartFreshAfterBleedout(s,p){
 }
 function continueAfterDeath(s,p,a){
  if(p.rescue)return msg(false,'This character can still be rescued.');
- if(p.hp<=0)releaseDeadBodyLoad(s,p);
+ if(p.hp<=0){releaseDeadBodyLoad(s,p);if(p.warPlanPapers?.length)leaveWarPlanBody(s,p);}
  if(p.hp>0)return msg(false,'Your current character is still alive.');
  const fresh=a.choice==='new'&&canStartFreshAfterBleedout(s,p);
  if(s.dynasty===1&&!fresh&&(p.runEnded||a.choice!=='heir'))return msg(false,'Only a living heir can continue this run.');
@@ -7630,6 +7676,7 @@ export function applyRealm(s,role,a){
 function applyRealmAction(s,role,a){
  if(!a||typeof a!=='object'||!s.players[role])return msg(false,'Invalid action.');
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
+ if(s.warPlanning===1&&type==='warFactionOffice')return applyWarOffice(s,p,a);
  if(type==='sneak'){
   if(p.runEnded||!usePlayerSneak(s,p,a.enabled))return msg(false,'You cannot crouch while resting, fighting, or hauling.');
   p.goal=null;
@@ -7651,6 +7698,41 @@ function applyRealmAction(s,role,a){
  if(type==='guard'&&a.held===false){p.guardHeld=false;return msg(true,'');}
  if(p.ghost&&['attack','guard','spell','ability','specialMove'].includes(type))return msg(false,'Turn off ghost mode before fighting.');
  if(p.hp<=0)return msg(false,p.rescue?'This character is incapacitated and needs help.':'This character has fallen. Choose who will continue.');
+ if(s.warPlanning===1&&type.startsWith('warPlan')){
+  if(p.ghost||p.offline)return msg(false,'Return to the field before commanding.');
+  if(type==='warPlanPaper'){
+   const view=battlePlanPaper(s,p,a.id);return view?{ok:true,warPlan:view}:msg(false,'This battle plan is not in your pack.');
+  }
+  if(type==='warPlanLoot'){
+   const pile=record(s.drops,a.pile);
+   if(!pile||!pile.warPlanPapers?.includes(a.id)||(pile.corpse?!canReachCorpse(s,p,pile):!canReachDrop(s,p,pile)||!canTakeDrop(s,p,pile)))
+    return msg(false,'Stand beside the paper to recover it.');
+   if(!packRoom(s,p,'battlePlan'))return packFull();
+   const prior=pile.warPlanPapers.length;moveBattlePlanPapers(s,pile,p,a.id);
+   if(prior===(pile.warPlanPapers?.length??0))return msg(false,'You cannot carry another copy of that battle plan.');
+   if(pile.corpse)removeSpentCorpse(s,pile);else if(!count(pile.pack)&&!pile.warPlanPapers?.length)delete s.drops[pile.id];
+   return msg(true,'Recovered the battle plan.');
+  }
+  if(type==='warPlanDrop'){
+   if(!p.warPlanPapers?.includes(a.id))return msg(false,'This paper is not in your pack.');
+   const d=depositDrop(s,p,{},null,.24,true);
+   if(!d)return msg(false,'Find a clear spot to put the paper down.');
+   d.unclaimed=true;delete d.ownerRole;
+   moveBattlePlanPapers(s,p,d,a.id);return msg(true,'Battle plan dropped.');
+  }
+  return battlePlanAction(s,p,a,warBattleApi);
+ }
+ if(s.warPlanning===1&&type.startsWith('warPost')&&!p.ghost)return applyWarPost(s,p,a,warPostApi);
+ if(s.warPlanning===1&&type==='warContact'){
+  const other=socialSeat(s,a.target);
+  if(!socialNear(s,p,other)||!realmCanDetectSneak(s,p,other))return msg(false,'Stand beside them to talk.');
+  rememberWarPostContact(s,p,other,warPostApi);return msg(true,'');
+ }
+ if(s.warPlanning===1&&type==='warCampSetup')return startWarCamp(s,p,warCampApi);
+ if(s.warPlanning===1&&type==='warCampGate')return toggleWarGate(s,p,a,warCampApi);
+ if(s.warPlanning===1&&type==='warCampSupply')return supplyWarCamp(s,p,a,warCampApi);
+ if(s.warPlanning===1&&type==='warCampReplaceGate')return replaceWarGate(s,p,a,warCampApi);
+ if(s.warPlanning===1&&type==='furniturePlace'&&Object.hasOwn(WAR_SIEGE_KITS,a.item))return placeWarSiege(s,p,a,warCampApi);
  if(['rescueGive','rescueCarry','rescueDrop','rescueBed'].includes(type))return rescueAction(s,p,a,type);
  let dialogue=null;
  const near=(r=2)=>b&&b.hp>0&&(s.directed&&b.type!=='flag'?p.inside===b.id:!houseLevel(p)&&distance(p,b)<b.radius+r);
@@ -7870,8 +7952,11 @@ function applyRealmAction(s,role,a){
    const moved=shift(d.pack,p.pack,k,Math.min(n,packRoom(s,p,k)));picked+=moved;
    if(moved&&d.qualities?.[k])p.quality[k]=Math.max(p.quality[k]??0,d.qualities[k]);
   }
+  if(d.warPlanPapers?.length&&packRoom(s,p,'battlePlan')>0){
+   const before=d.warPlanPapers.length;moveBattlePlanPapers(s,d,p,d.warPlanPapers[0]);picked+=before-(d.warPlanPapers?.length??0);
+  }
   if(!picked)return packFull();
-  if(!count(d.pack))delete s.drops[d.id];
+  if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];
   else dialogue=msg(true,'Picked up '+picked+'; the rest stays here.');
   break;
  }
@@ -8051,14 +8136,19 @@ function applyRealmAction(s,role,a){
   if(!p.pack[item]&&p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
   break;
  }
- case 'recruit':if(!near()||!ownsProperty(s,p,b))err='Walk to the military building.';else err=recruit(s,p,b,a.person);break;
+ case 'recruit':
+  if(!near()||!ownsProperty(s,p,b))err='Walk to the military building.';
+  else if(s.warPlanning===1&&b.type==='trapperYard'){const why=recruitWarTrapper(s,p,b,a.person,warCampApi);return msg(!why,why??'The new Trapper is ready.');}
+  else err=recruit(s,p,b,a.person);
+  break;
  case 'commissionRegiment':{
   const cap=s.people[a.id],flag=cap&&s.buildings[cap.flag];
   if(s.royalRealms!==1||!alive(cap)||distance(p,cap)>2.5||!inSameSpace(s,p,cap)||!alive(flag)||flag.generated||!ownsProperty(s,p,flag))return msg(false,'Speak to a Captain from your own settlement.');
   return assignRoyalRegiment(s,p,flag.id,cap.id,null,royalRegimentApi);
  }
- case 'muster':if(!near()||!ownsProperty(s,p,b))err='Walk to the flag.';else err=muster(s,p,b);break;
+ case 'muster':if(s.warPlanning===1)return msg(false,'Use the siege camp’s Muster bell.');if(!near()||!ownsProperty(s,p,b))err='Walk to the flag.';else err=muster(s,p,b);break;
  case 'order':
+  if(s.warPlanning===1)return msg(false,'Use your battle plan or a captain’s conversation to issue orders.');
   if(!['melee','ranged','magic','all'].includes(a.kind)||!['charge','hold','follow'].includes(a.order)){err='Choose a formation and order.';break;}
   for(const f of Object.values(s.formations))if((a.kind==='all'||f.kind===a.kind)&&(!s.directed||f.role===role)){
    if(a.order==='hold'){
@@ -9348,6 +9438,7 @@ function populateRegionalTowns(s,d,players){
 // Royal actors share the ordinary movement, contact, settlement, and cargo
 // systems, but get exactly one movement owner while under orders.
 const royalRegimentApi={
+ reserved:(s,r)=>s.warPlanning===1&&battleRegimentAttached(s,r),
  buildingsOf,atBuilding,walk,blocked,sameRealmLand,isEnemyOf,engage,campaignFightProgress,
  freeAt,depositDrop,noteWorld,pushReport,isNight,isCaptain:(s,n)=>isCivicCaptain(n),marchTownCompany,
  nearCombat,battleVisible,friendlyTrade,
@@ -9355,6 +9446,211 @@ const royalRegimentApi={
   Boolean(s.crowns?.[knownBannerTown(s,f.id)?.faction]?.king===p.id&&!p.child),
  campChanged:s=>{bumpMap(s);resetBuildingQueries(s);}
 };
+function warKing(s,p){
+ if(!p||p.role<2||p.runEnded||!alive(p)&&!p.rescue)return false;
+ // Temporary absence, ghost visibility or a rescue wait are not loss of office.
+ const ruler=p.rescue||p.ghost?{...p,hp:Math.max(1,p.hp),ghost:false}:p;
+ return Object.values(s.buildings).some(f=>f.type==='flag'&&!f.generated&&alive(f)&&ownsProperty(s,ruler,f));
+}
+function warCanCommand(s,p){return warKing(s,p)||warOffice(s,p)?.rank==='captain';}
+function warGround(s,p,x,y,r){
+ if(!Number.isFinite(x+y+r)||r<0)return false;
+ const base=groundHeight(s,x,y);
+ for(const [u,v] of [[x,y],[x+r,y],[x-r,y],[x,y+r],[x,y-r]]){
+  const flag=s.buildings[s.claims[cellKey(...chunkAt(u,v))]];
+  if(alive(flag)&&!ownsProperty(s,p,flag)||wetPlacementTile(s,u,v)||roadAt(s,Math.floor(u),Math.floor(v))||
+     wallBlocks(s,u,v,.2)||Math.abs(groundHeight(s,u,v)-base)>.35)return false;
+ }
+ return !nearbyBuildings(s,x,y,r+4).some(b=>alive(b)&&distance(b,{x,y})<(b.radius??.7)+r+.22);
+}
+function warSpeech(s,n,text,voice){
+ if(!alive(n)||typeof text!=='string'||!text)return;
+ const id=-(s.warSpeechSerial=(s.warSpeechSerial??0)+1),lines=s.warSpeech??=[];
+ while(lines.length&&lines[0].until<=s.time)lines.shift();
+ lines.push({id,speaker:n.id,text:text.slice(0,170),voice,until:s.time+REALM_PLAY_RATE*4});
+ if(lines.length>70)lines.splice(0,lines.length-70);
+ s.warSpeech=lines;
+ if(voice==='shout')alertRealmSpeech(s,n,voice);
+}
+export function realmWarSpeechView(s,eye){
+ if(!eye||s.warPlanning!==1)return [];
+ return (s.warSpeech??[]).flatMap(o=>{
+  const n=s.people[o.speaker]??Object.values(s.players).find(p=>p.id===o.speaker);
+  if(!alive(n)||n.ghost||n.offline||o.until<=s.time||!inSameSpace(s,eye,n)||!realmCanDetectSneak(s,eye,n))return [];
+  const clarity=realmHearingClarity(distance(eye,n),o.voice);
+  if(clarity==null)return [];
+  const end=(o.until-s.time)/REALM_PLAY_RATE*1000;
+  return [{id:o.id,speaker:o.speaker,text:maskRealmSpeech(o.text,o.id,clarity),voice:o.voice,clarity,end,hold:Math.max(0,end-330)}];
+ });
+}
+function warHostileBuilding(s,p,b){
+ if(!alive(p))return false;
+ const flag=s.buildings[b.flag??b.id];
+ if(!alive(flag)||ownsProperty(s,p,flag))return false;
+ const t=knownBannerTown(s,flag.id);
+ if(t?.kind==='warcamp')return (t.relation??0)<=-20;
+ return heroAtWar(s,p,flag.id);
+}
+function warParticipantOwner(s,n){
+ const role=n.warPlan?.role??n.warPlanRole??n.warBattleRole;
+ return s.players[role]??s.players[s.buildings[n.flag]?.owner??2];
+}
+function warRaze(s,n,dt,point){
+ const p=warParticipantOwner(s,n);
+ if(!alive(p))return false;
+ const b=nearest(nearbyBuildings(s,n.x,n.y,4.1).filter(b=>alive(b)&&b.type!=='flag'&&warHostileBuilding(s,p,b)&&
+  (!point||distance(b,point)<12)),n);
+ if(!b)return false;
+ const {w}=battleKit(n),reach=(b.radius??1)+1.2;
+ if(distance(n,b)>reach){walk(s,n,doorPoint(b),dt,3.15);return true;}
+ if((n.warRazeAt??0)>s.time)return true;
+ aimToward(n,b.x-n.x,b.y-n.y);
+ n.warRazeAt=s.time+.65;
+ b.hp=Math.max(0,b.hp-Math.max(1,w.damage*.45*damageScale(s,w)));
+ eventPoint(s,'strike',n.x,n.y,b.x,b.y,n,'wall',true,'wood');
+ if(!b.hp){for(const a of [...Object.values(s.players),...Object.values(s.people)])if(a.inside===b.id)a.inside=null;bumpMap(s);}
+ return true;
+}
+function warPlunder(s,n,dt,point){
+ const p=warParticipantOwner(s,n);
+ if(!alive(p)||cargoWeight(n.pack??{})>=24)return false;
+ const targets=[];
+ const close=o=>distance(o,n)<5.5&&(!point||distance(o,point)<12);
+ for(const b of nearbyBuildings(s,n.x,n.y,5.5))if(alive(b)&&close(b)&&warHostileBuilding(s,p,b)){
+  if(Object.keys(b.stock??{}).some(k=>freeAt(s,b,k)>0))targets.push({point:atBuilding(b),room:null,bag:b.stock,limit:k=>freeAt(s,b,k)});
+  if(b.fixtureState)for(const fixture of listFurniture(s,b,0)){
+   const bag=b.fixtureState[fixture.id]?.stock;
+   if(bag&&count(bag))targets.push({point:{...fixture,inside:b.id},room:b.id,bag,limit:k=>bag[k]??0});
+  }
+ }
+ for(const o of Object.values(s.outdoorFurniture??{}))if(close(o)&&warHostileBuilding(s,p,{flag:o.flag})&&count(o.state?.stock??{}))
+  targets.push({point:o,room:null,bag:o.state.stock,limit:k=>o.state.stock[k]??0});
+ for(const c of Object.values(s.bodyCarts??{}))if(!c.driverRole&&distance(n,c)<5.5&&
+   warHostileBuilding(s,p,s.buildings[c.flag]??{flag:sector(s,c.x,c.y)})&&count(c.cargo??{}))
+  targets.push({point:c,bag:c.cargo,limit:k=>c.cargo[k]??0});
+ const dest=targets.sort((a,b)=>distance(n,a.point)-distance(n,b.point))[0];
+ if(!dest)return false;
+ if(distance(n,dest.point)>1||dest.room&&n.inside!==dest.room){walk(s,n,dest.point,dt,3.1);return true;}
+ if((n.warPlunderAt??0)>s.time)return true;
+ const item=Object.keys(dest.bag).find(k=>dest.limit(k)>0);
+ if(item){n.pack??={};shift(dest.bag,n.pack,item,Math.min(2,dest.limit(item)));n.warPlunderAt=s.time+.65;}
+ return !!item;
+}
+function warStrike(s,n,foe){
+ const {w,k}=battleKit(n),guard=n.guardUntil;
+ if(n.warPlan&&n.warGuardAt===s.time&&guard>s.time){
+  n.guardUntil=0;try{return aimNPC(s,n,foe,w,k);}finally{n.guardUntil=Math.max(guard,n.guardUntil??0);}
+ }
+ return aimNPC(s,n,foe,w,k);
+}
+function warFight(s,n,foe,dt){
+ if(!foe||!alive(foe))return false;
+ if(realmCanDetectSneak(s,n,foe)&&!warStrike(s,n,foe)&&!attackInProgress(n,s.time))walk(s,n,foe,dt,3.45);
+ return true;
+}
+function warGroupRoster(s,p){
+ const camp=warCampForActor(s,p,warCampApi),post=new Set(warPostArmyRegiments(s,p).map(r=>r.id)),out=[];
+ const assigned=new Map(Object.values(s.players).map(c=>[warPlayerRegiment(s,c)?.id,c]).filter(([id])=>id));
+ for(const r of Object.values(s.director?.royalRegiments??{})){
+  const cap=s.people[r.captain],f=s.buildings[r.flag],direct=warPlayerRegiment(s,p)?.id===r.id;
+  if(!alive(cap)||!alive(f)||!post.has(r.id)&&!direct&&(!ownsProperty(s,p,f)||!camp||distance(cap,camp)>58)&&!battleRegimentAttached(s,r))continue;
+  if(battleRegimentAttached(s,r)&&!ownsProperty(s,p,f)&&!post.has(r.id)&&!direct)continue;
+  const officer=assigned.get(r.id),hero=officer&&(ownsProperty(s,p,f)||direct||post.has(r.id));
+  const members=r.members.filter(id=>alive(s.people[id]));if(!members.length)continue;
+  const kind=['melee','ranged','magic'].map(k=>({k,n:members.filter(id=>(s.people[id].unit?.kind??s.people[id].watch?.kind)===k).length})).sort((a,b)=>b.n-a.n)[0].k;
+  out.push({id:r.id,flag:r.flag,captain:hero&&alive(officer)&&!officer.offline?officer.id:r.captain,
+   lieutenant:r.captain,kind,members,name:hero?officer.name:cap.name,busy:!!r.mission&&!post.has(r.id)&&!battleRegimentAttached(s,r)});
+ }
+ return out;
+}
+const warCampApi={
+ canCommand:warCanCommand,canGround:warGround,walk,harvest,bumpMap,noteWorld,atBuilding,blocked,freeAt,dropBag,releaseDuty,
+ canBuildProperty,canGovern:(s,p,f)=>ownsProperty(s,p,f),stockFor,selectRealmKit,issueRealmKit,buildingsOf,resetBuildingQueries,houseLevel,inRoom,nearCombat,isEnemyOf,hit,
+ canControl:(s,p,owner)=>!!(p?.role===owner||s.social?.faction?.[owner]===p?.role&&warOffice(s,s.players[owner])?.rank==='captain'),
+ armTrapper:(s,n,yard)=>{
+  if(s.armory!==1)return true;
+  const free=(d,k)=>freeAt(s,d,k),kit=selectRealmKit('melee',stockFor(s,yard),free);
+  return !!kit&&(!count(n.pack??{})||!!dropBag(s,n))&&issueRealmKit(kit,n,free);
+ },
+ clearForBuilding:(s,b)=>{const plan=constructionClearance(s,b);if(!plan)return false;applyConstructionClearance(s,plan);return true;},
+ findWarThreat:(s,n,r)=>nearest(nearCombat(s,n.x,n.y,r).filter(o=>battleVisible(s,n,o,r)),n),
+ warTrapperFight:(s,n,dt)=>localBattle(s,n,null,dt),
+ knownSettlement:(s,p,t,b)=>!explored(p,b.x,b.y)?null:warHostileBuilding(s,p,b)?'hostile':
+  ownsProperty(s,p,b)||Object.values(s.director?.towns??{}).some(h=>ownsProperty(s,p,s.buildings[h.flag])&&alliedTowns(s,s.director,h,t))?'friendly':null,
+ friendlyGuard:(s,p,n)=>ownsProperty(s,p,s.buildings[n.flag])&&!!(n.unit||n.watch),
+ siegeTarget:(s,q,r,order)=>{
+  const p=s.players[q.owner],f=order?.heading??{x:Math.cos(q.angle),y:Math.sin(q.angle)};
+  if(!alive(p))return null;
+  const within=o=>alive(o)&&distance(q,o)<=r&&o.inside==null&&((o.x-q.x)*f.x+(o.y-q.y)*f.y)>-.08&&sameRealmLand(s,q,o);
+  const actors=nearCombat(s,q.x,q.y,r).filter(o=>within(o)&&isEnemyOf(s,p,o)&&realmCanDetectSneak(s,p,o,r));
+  const buildings=nearbyBuildings(s,q.x,q.y,r+1).filter(b=>within(b)&&b.type!=='flag'&&warHostileBuilding(s,p,b));
+  const walls=Object.values(s.walls??{}).filter(w=>(w.hp??45)>0&&within({...w,hp:w.hp??45})&&warHostileBuilding(s,p,w));
+  return nearest(buildings.length||walls.length?[...buildings,...walls]:actors,q);
+ },
+ siegeHit:(s,q,target,impact)=>{
+  const p=s.players[q.owner];if(!alive(p)||!target)return false;
+  if(s.walls[target.id]===target){
+   if((target.hp??45)<=0||!warHostileBuilding(s,p,target))return false;
+   target.hp=Math.max(0,(target.hp??(target.kind==='stone'?85:45))-impact);
+   if(!target.hp){delete s.walls[target.id];bumpMap(s);}
+  }else if(s.buildings[target.id]===target){
+   if(!alive(target)||!warHostileBuilding(s,p,target))return false;
+   target.hp=Math.max(0,target.hp-impact);
+   if(!target.hp){for(const n of [...Object.values(s.players),...Object.values(s.people)])if(n.inside===target.id)n.inside=null;bumpMap(s);}
+  }else if(alive(target)&&isEnemyOf(s,p,target)){
+   hit(s,p,target,{damage:impact,line:'ranged',stat:'perception'},'ballista',1,false);
+  }else return false;
+  eventPoint(s,q.kind==='warRam'?'strike':'ranged',q.x,q.y,target.x,target.y,null,'siege',true,'stone');
+  return true;
+ },
+ fight:warFight,strike:warStrike,hostileBuilding:warHostileBuilding,
+ effect:(s,n,x,y,k)=>eventPoint(s,'strike',n.x,n.y,x,y,n,k)
+};
+const warPostApi={
+ buildingsOf,atBuilding,walk,walkToWork,inSameSpace,noteWorld,pushReport,sameRealmLand,marchTownCompany,nearCombat,isEnemyOf,engage,campaignFightProgress,
+ regimentHooks:royalRegimentApi,canGovern:(s,p,f)=>alive(f)&&ownsProperty(s,p,f),playerCaptain:warOffice,playerRegiment:warPlayerRegiment,
+ knownBannerTown,alliedTowns,heroAtWar,distance,packRoom,battleVisible,battleRegimentAttached,
+};
+const warBattleApi={
+ walk,nearCombat,isEnemyOf,strike:warStrike,fight:warFight,raze:warRaze,plunder:warPlunder,engage,atBuilding,doorPoint,knownBannerTown,explored,
+ speakNpc:warSpeech,face:aimToward,guard:(s,n)=>{if(!attackInProgress(n,s.time)&&(n.stamina??100)>0)n.guardUntil=Math.max(n.guardUntil??0,s.time+.23);n.warGuardAt=s.time;},
+ lastHostileHit:(s,n)=>n.warLastHostileHit,
+ upkeep:(s,n,dt)=>{if(n.mana!=null)n.mana=Math.min(100,n.mana+dt*3.5*option(s,'manaRegen'));},
+ armyRegiments:warGroupRoster,battleCamp:(s,p)=>warCampForActor(s,p,warCampApi),campStation:(s,p,kind)=>warCampStation(s,p,kind,warCampApi),halfBeat:REALM_PLAY_RATE/2,
+ battleSiege:(s,p)=>warSiegeView(s,p,warCampApi),clear:(s,x,y)=>!blocked(s,x,y)&&!wetPlacementTile(s,x,y),battleVisible,
+ canPlan:warKing,canCommandRegiment:(s,p,r)=>warGroupRoster(s,p).some(o=>o.id===r.id),
+ courierAtTable:(s,n,c)=>n.inside===c.command?.id,
+ sameRoom:inSameSpace,
+ openMusterGate:(s,c,gate)=>{const id=gate?.id??gate?.gate?.id;const w=s.walls[id];if(w?.gate&&!w.gate.open){w.gate.open=true;bumpMap(s);}},
+ musterBell:(s,p,c)=>eventPoint(s,'townBell',c.bell.x,c.bell.y,c.bell.x,c.bell.y,null,'muster'),
+ releaseRegiment:(s,p,r)=>{const source=s.director?.royalRegiments?.[r.id];if(source)clearWarPostRegiment(s,source);},
+ campView:(s,p)=>warCampView(s,p,warCampApi),siegeView:(s,p)=>warSiegeView(s,p,warCampApi),
+ orderSiege:(s,p,id,order)=>orderWarSiege(s,p,id,order,warCampApi),
+ isKing:warKing,near:(a,b)=>distance(a,b)<2.2,
+ removeWarPostRegiment:(s,r)=>clearWarPostRegiment(s,s.director?.royalRegiments?.[r.id]??r),
+ noteWorld,pushReport,
+};
+export function realmWarCommandSpeech(s,p,text,voice){
+ return s.warPlanning===1?battlePlanShout(s,p,text,voice,warBattleApi):null;
+}
+export function realmWarPostView(s,p){return s.warPlanning===1&&p?warPostSnapshot(s,p,warPostApi):null;}
+export function realmWarStatus(s,p){
+ const v=s.warPlanning===1&&p?battlePlanStatus(s,p):null;
+ if(!v)return null;
+ const units=s.battlePlans?.plans?.[p.role]?.units??{};
+ return {...v,regiments:Object.values(units).filter(r=>!r.goingHome).map(r=>({id:r.id,captain:r.captain,lieutenant:r.lieutenant}))};
+}
+export function realmWarMayReadPile(s,p,d){
+ return d?.corpse?canReachCorpse(s,p,d):canReachDrop(s,p,d)&&canTakeDrop(s,p,d);
+}
+export function realmWarCampObjects(s,p){
+ if(s.warPlanning!==1||!p)return [];
+ return warCampObjects(s).filter(o=>explored(p,o.x,o.y)).map(({id,x,y,angle,kind,progress,labor,hp,needCrew,lastFired,radius})=>({id,x,y,angle,kind,progress,labor,hp,needCrew,lastFired,radius}));
+}
+export function realmWarControls(s,p){
+ if(s.warPlanning!==1||!p)return null;
+ return {canCommand:warCanCommand(s,p),canKing:warKing(s,p),camp:warCampView(s,p,{...warCampApi,overview:true}),status:realmWarStatus(s,p)};
+}
 function royalCampaignFoes(s,crown,c,t){
  const flag=s.buildings[t?.flag]??t,king=s.people[crown.king];
  if(!king)return [];
@@ -9660,6 +9956,10 @@ function chooseDialogue(s,p,a){
  if(a.banner?(!flag?.generated||flag.type!=='flag'||flag.hp<=0||distance(p,flag)>2.4):
   !canSpeakToCitizen(s,p,n))return msg(false,a.banner?'Stand beside the foreign banner.':'Talk face to face or wait for someone to answer the door.');
  if(!a.banner)holdCitizenTalk(s,n,p,35);
+ if(s.warPlanning===1&&a.choice==='greet'){
+  rememberWarPostContact(s,p,n,warPostApi);
+  if(flag??s.buildings[n.flag])rememberWarPostVisit(s,p,flag??s.buildings[n.flag],warPostApi);
+ }
  if(!a.banner&&a.choice==='tryChild'&&s.dynasty===1)return dynastyTryChild(s,p,n);
  if(!a.banner&&a.choice==='career'&&s.dynasty===1)return dynastyCareer(s,p,n,a.job);
  if(!a.banner&&['childFollow','babysit','cancelBabysitting'].includes(a.choice))return childcareChoice(s,p,n,a);

@@ -447,6 +447,7 @@ function rrTickMission(s,r,m,dt,h){
 export function advanceRoyalRegiments(s,dt,h){
  const rows=Object.values(rrRec(s));
  for(const r of rows){
+  if(h.reserved?.(s,r))continue;
   if(r.mission){rrTickMission(s,r,r.mission,dt,h);continue;}
   if(rrDead(s.people[r.captain])){rrDisband(s,r,h,'Captain died; the soldiers returned to the settlement’s roster.');continue;}
   if(r.hold||s.time<(r.nextAt??0)||s.time<(r.reserveUntil??0)||h.isNight?.(s))continue;
