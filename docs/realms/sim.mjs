@@ -718,7 +718,15 @@ export function familyEligibleBed(s,p,bed=heroBed(s,p)){
  return !!bed&&bed.floor===0&&alive(spouse)&&familyBond(p,spouse)&&familyBed(s,p,spouse)?.id===bed.id&&
   (spouse.role?familyAvailable(s,p)&&familyAvailable(s,spouse)&&(p.children?.length??0)<FAMILY_MAX_CHILDREN&&(spouse.children?.length??0)<FAMILY_MAX_CHILDREN:dynastySpouseBed(s,p,spouse,h));
 }
-const RESCUE_SECONDS=10,RESCUE_REACH=1.75,RESCUE_NEED=25;
+export const RESCUE_SECONDS=180;
+const RESCUE_REACH=1.75,RESCUE_NEED=25;
+function rescueRemaining(r){
+ if(!Number.isFinite(r.remaining)||r.remaining<=0)return 0;
+ // Older saves never had a duration. Preserve the time already spent
+ // downed when upgrading an active ten-second countdown.
+ const previous=Number.isFinite(r.duration)&&r.duration>0?r.duration:r.remaining<=10?10:RESCUE_SECONDS;
+ return Math.max(0,Math.min(RESCUE_SECONDS,r.remaining+(RESCUE_SECONDS-previous)));
+}
 const rescueOccupied=(s,bed,except=null)=>Object.values(s.players).some(n=>n!==except&&n.rescue?.state==='resting'&&
  n.rescue.bedId===bed.id&&n.rescue.bedFloor===bed.floor&&n.rescue.bedFurniture===bed.furniture);
 function rescueAllied(s,helper,patient){
@@ -750,7 +758,7 @@ export function canStabilizeRealmPlayer(s,helper,patient,{sameSpace=true,reach=6
 export function stabilizeRealmPlayer(s,helper,patient,amount,{reach=6}={}){
  if(!Number.isFinite(amount)||amount<=0||!canStabilizeRealmPlayer(s,helper,patient,{reach}))return false;
  const r=patient.rescue;
- r.state='stabilized';delete r.remaining;delete r.fellAt;delete r.killer;
+ r.state='stabilized';delete r.remaining;delete r.duration;delete r.fellAt;delete r.killer;
  r.maxHealth=maxHealth(s,patient);r.health=Math.min(r.maxHealth*.55,amount);
  delete patient.deathCause;
  log(s,(patient.name??'A wayfarer')+' was stabilized and needs a bed, food and water.');
@@ -795,7 +803,7 @@ export function realmRescueOptions(s,actor,target){
 export function realmRescueView(s,viewer,patient){
  const r=patient.rescue;if(!r)return;
  const {killer,fellAt,...status}=r;
- if(r.state==='downed')status.remaining=Math.ceil(r.remaining*10)/10;
+ if(r.state==='downed'){status.duration=RESCUE_SECONDS;status.remaining=Math.ceil(rescueRemaining(r)*10)/10;}
  if(patient!==viewer&&rescueAllied(s,viewer,patient)){
   status.food=Math.ceil(patient.food);status.water=Math.ceil(patient.water);
  }
@@ -816,6 +824,7 @@ export function syncRealmRescues(s){
  for(const p of Object.values(s.players)){
   const r=p.rescue;
   if(!r)continue;
+  if(r.state==='downed'&&r.duration!==RESCUE_SECONDS){r.remaining=rescueRemaining(r);r.duration=RESCUE_SECONDS;}
   if(r.state==='carried'){
    const carrier=s.players[r.carrierRole];
    if(!carrier||carrier.carryingPlayerRole!==p.role){
@@ -842,9 +851,9 @@ function beginRescue(s,p,cause,killer=null){
  p.goal=null;p.task=null;p.combat=null;p.guardHeld=false;p.guardUntil=0;
  delete p.combatCue;delete p.wardHP;
  p.deathCause=cause;
- p.rescue={state:'downed',remaining:RESCUE_SECONDS,fellAt:s.time,health:0,maxHealth:maxHealth(s,p),...(killer?{killer}:{})};
+ p.rescue={state:'downed',remaining:RESCUE_SECONDS,duration:RESCUE_SECONDS,fellAt:s.time,health:0,maxHealth:maxHealth(s,p),...(killer?{killer}:{})};
  syncRealmRescues(s);
- log(s,(p.name??'A wayfarer')+' is down! A friendly healer has 10 seconds to help.');
+ log(s,(p.name??'A wayfarer')+' is down! A friendly healer has three minutes to help.');
  return true;
 }
 function tickRealmRescues(s,start,dt,active,wallRate){

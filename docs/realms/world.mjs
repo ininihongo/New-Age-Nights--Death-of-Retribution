@@ -731,12 +731,97 @@ export function updateMeadowGrass(s){
  }
  if(changed)s.mapRevision=(s.mapRevision??0)+1;
 }
+// The base geology and seed choose persistent loose-rock clusters on the
+// lower shoulders, not on the peaks. Assess the untouched local coordinates
+// so surveying, loading chunks, and annex offsets cannot reroll the deposit.
+const foothillDirections=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+const foothillPristine={drift:0,faults:[]},foothillFaults={grid:new Map()};
+const foothillChunks=new Map();
+function foothillSample(seed,x,y,gen,layer,read){
+ const cx=Math.floor(x/SIDE),cy=Math.floor(y/SIDE),key=seed+'/'+gen+'/'+layer+'/'+cx+'/'+cy;
+ let cells=foothillChunks.get(key);
+ if(!cells){
+  if(foothillChunks.size>=256)foothillChunks.delete(foothillChunks.keys().next().value);
+  foothillChunks.set(key,cells=new Array(SIDE*SIDE));
+ }
+ const i=(y-cy*SIDE)*SIDE+x-cx*SIDE;
+ return cells[i]??(cells[i]=read());
+}
+const foothillGround=(kind)=>kind==='hill'||kind==='grass'||kind==='forest';
+function foothillRelief(seed,x,y,gen,plates,basins){
+ const z=elevation(seed,x+.5,y+.5,gen,basins);
+ if(!plates||z<=.29||x*x+y*y<68**2)return z;
+ return foothillSample(seed,x,y,gen,'relief-'+Number(basins===1),()=>{
+  const u=x+.5,v=y+.5,inland=terrainFade((Math.hypot(u,v)-68)/62);
+  return z+plateOffset(foothillPristine,seed,u,v,u,v,foothillFaults,z,inland,gen)[2];
+ });
+}
+function seededFoothill(seed,x,y,gen,plates,basins){
+ if(gen<3||x*x+y*y<66**2||hash(seed,x,y,9412)<.52||
+    hash(seed,Math.floor(x/4),Math.floor(y/4),9411)<.33)return false;
+ return foothillSample(seed,x,y,gen,'stone-'+Number(plates)+'-'+Number(basins===1),()=>{
+  if(!foothillGround(terrain(seed,x,y,gen)))return false;
+  const site=sitesFor(seed,...chunkAt(x,y),gen);
+  if(site&&distance(site,{x:x+.5,y:y+.5})<4)return false;
+  const height=foothillRelief(seed,x,y,gen,plates,basins);
+  if(height<.32||height>2.65)return false;
+  // Nearby tiles share the same coarse probe lattice. Local grade
+  // and the exact height difference still gate each individual deposit.
+  const cx=Math.floor(x/4)*4+2,cy=Math.floor(y/4)*4+2;
+  for(const r of [4,8,12])for(const [dx,dy] of foothillDirections){
+   const u=cx+dx*r,v=cy+dy*r,kind=terrain(seed,u,v,gen);
+   if(waterTile(kind)||kind==='sand')continue;
+   const above=foothillRelief(seed,u,v,gen,plates,basins);
+   if(above-height>=.60&&(kind==='peak'||above>=3.18))return true;
+  }
+  return false;
+ });
+}
+function foothillStoneAt(s,x,y,point){
+ if(s.settlementGen<3||!Number.isInteger(x)||!Number.isInteger(y)||x*x+y*y<66**2&&!s.atlas?.length)return false;
+ const a=atlasHere(s,point[0],point[1]);
+ if(a&&atlasDepth(a,point[0],point[1])<ATLAS_COAST+2)return false;
+ const here=realmLocalCoordinates(s,...point),gen=(a?a.gen:s.settlementGen)??1,basins=(a?a.basinRelief:s.basinRelief)??0;
+ if(!seededFoothill(here.seed,here.x,here.y,gen,!!geologyAt(s,x+.5,y+.5),basins))return false;
+ const key=cellKey(x,y),centre={x:x+.5,y:y+.5};
+ // New deposits never replace a road, structure, open foundation, worked
+ // earth, or previously depleted resource. Claims themselves aren't moved.
+ if(!foothillGround(terrain(s,x,y))||wetPlacementTile(s,x,y)||s.tileEarth?.[key]||s.terrainGrade?.[key]||
+    s.roadLines?.[key]||s.walls?.[key]||s.footpaths?.[key]||roadAt(s,x,y)||resourceSetback(s,x,y)||
+    wallBlocks(s,centre.x,centre.y)||Object.values(s.construction??{}).some(q=>
+     Number.isFinite(q?.radius)&&distance(q,centre)<q.radius+.85))return false;
+ const z=groundHeight(s,centre.x,centre.y);
+ if(z<.26||z>2.85)return false;
+ // Leave a reachable ledge on the downhill side instead of placing blobs
+ // halfway up a sheer cliff. Avoid building doors and tree trunks as stands.
+ return foothillDirections.some(([dx,dy])=>{
+  const u=x+dx,v=y+dy,p={x:u+.5,y:v+.5};
+  if(!sameRealmLand(s,centre,p)||!foothillGround(terrain(s,u,v))||wetPlacementTile(s,u,v))return false;
+  const step=groundHeight(s,p.x,p.y)-z;
+  const saved=s.nodes?.[cellKey(u,v)];
+  if(step>.10||step<-.32||(saved?saved.kind==='tree':baseNode(s,u,v)==='tree')||
+     resourceSetback(s,u,v)||wallBlocks(s,(centre.x+p.x)/2,(centre.y+p.y)/2))return false;
+  // From one tile center to its neighbor the relief diamonds meet at
+  // a single corner (diagonal) or the midpoint of a shared edge. This
+  // exact two-segment grade check avoids invoking the full bridge-aware
+  // path walker for every procedural resource query.
+  if(!s.retribution)return true;
+  const a=x+Number(dx>0),b=y+Number(dy>0),edge=groundCornerHeight(s,a,b);
+  const middle=dx&&dy?edge:(edge+groundCornerHeight(s,a+Number(!dx),b+Number(!dy)))*.5;
+  const limit=.255*Math.hypot(dx,dy);
+  return Math.abs(middle-z)<=limit&&Math.abs(middle-z-step)<=limit;
+ });
+}
+function wildResourceKind(s,x,y,point){
+ return baseNode(s,...point)??(meadowGrassAt(s,x,y,point)?'grass':foothillStoneAt(s,x,y,point)?'foothill-stone':null);
+}
 export function resourceAt(s,x,y){
  const changed=s.nodes?.[cellKey(x,y)];
  if(changed)return resourceMature(s,changed)?'tree':changed.kind;
  const source=plateSource(s,x,y);
  const point=source?(Number.isFinite(source[0])?source:null):[x,y];
- return point?(baseNode(s,...point)??(meadowGrassAt(s,x,y,point)?'grass':null)):null;
+ const native=point&&wildResourceKind(s,x,y,point);
+ return native==='foothill-stone'?'stone':native||null;
 }
 // Effective stock is evaluated from its saved clock; fog, render watches and
 // travel do not advance it, and unharvested terrain takes no save space.
@@ -754,7 +839,8 @@ export function resourceNodeAt(s,x,y,{raw=false}={}){
  const saved=s.nodes?.[cellKey(x,y)];
  const point=saved?[x,y]:resourceNaturalPoint(s,x,y);
  if(!point)return null;
- const kind=saved?(resourceMature(s,saved)?'tree':saved.kind):(baseNode(s,...point)??(meadowGrassAt(s,x,y,point)?'grass':null));
+ const native=saved?null:wildResourceKind(s,x,y,point),foothill=native==='foothill-stone';
+ const kind=saved?(resourceMature(s,saved)?'tree':saved.kind):foothill?'stone':native;
  if(!kind||kind==='clear')return null;
  const position=meadowPosition(s,x,y,saved,point);
  if(kind==='grass'){
@@ -767,7 +853,7 @@ export function resourceNodeAt(s,x,y,{raw=false}={}){
 
  if(!raw&&(resourceSetback(s,x,y)||kind==='tree'&&roadAt(s,x,y)))return null;
  const here=realmLocalCoordinates(s,...point),variety=hash(here.seed,here.x,here.y,459);
- const species=floraFor(s,...point,kind,saved),plant=species?{species}:{};
+ const species=floraFor(s,...point,kind,saved),plant=species?{species}:foothill?{deposit:'stone'}:{};
  const stamped=Number.isSafeInteger(saved?.cap)&&saved.cap>0;
  const legacyCap=stamped?saved.cap:kind==='tree'?4+Math.floor(variety*5):
   kind==='bush'?3+Math.floor(variety*4):kind==='stone'?2+Math.floor(variety*9):0;

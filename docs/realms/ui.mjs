@@ -1315,8 +1315,12 @@ async function talkTo(id,banner=false){
 function rescueLabel(care){
  return care?.state==='downed'?'Downed':care?.state==='resting'?'Recovering in bed':care?.state==='carried'?'Being carried':'Stabilized';
 }
+function rescueClockText(remaining){
+ const sec=Math.max(0,Math.ceil(Number(remaining)||0));
+ return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+}
 function rescueStatus(p){
- if(p.rescue?.state==='downed')return 'Downed · '+Math.max(0,Math.ceil(p.rescue.remaining??0))+'s to be healed';
+ if(p.rescue?.state==='downed')return 'Downed · '+rescueClockText(p.rescue.remaining)+' to be healed';
  if(p.rescue?.state==='resting')return 'Recovering in bed · '+Math.floor(p.rescue.health??0)+' / '+Math.ceil(p.rescue.maxHealth??realmOption(s,'heroHealth'))+' health · Keep Food and Water above 25';
  if(p.rescue?.state==='carried')return 'Being carried · Wait for a friendly to reach a bed';
  if(p.rescue)return 'Stabilized · A friendly can give you Food and Water and carry you to a bed';
@@ -1336,7 +1340,7 @@ function rescuePane(target){
  if(options.drop)actions.push(button('Set down',{act:'rescueDrop'}));
  if(options.bed)actions.push(button('Lay in bed',{act:'rescueBed'}));
  return '<p><strong>'+esc(q.name??'Player')+'</strong> · '+esc(rescueLabel(care))+
-  (care.state==='downed'?' · <span data-rescue-timer>'+Math.max(0,Math.ceil(care.remaining??0))+'</span>s left':'')+'</p>'+
+  (care.state==='downed'?' · <span data-rescue-timer>'+rescueClockText(care.remaining)+'</span> left':'')+'</p>'+
   (care.state!=='downed'?'<p class="dim">Food '+Math.floor(care.food??q.food??0)+' · Water '+Math.floor(care.water??q.water??0)+'</p>':'')+
   (actions.length?'<div class="replyChoices">'+actions.join(' ')+'</div>':'')+
   '<p class="dim">'+(care.state==='downed'?'A friendly Heal must reach them before time runs out.':
@@ -2975,7 +2979,7 @@ function frame(t){
   const mark=JSON.stringify([dialogContext.context,care?.state,care?.food,care?.water,care&&realmRescueOptions(s,me(),target)]);
   if(mark!==rescuePanelMark){rescuePanelMark=mark;body();}
   const count=$('body').querySelector('[data-rescue-timer]');
-  if(count)count.textContent=String(Math.max(0,Math.ceil(care?.remaining??0)));
+  if(count)count.textContent=rescueClockText(care?.remaining);
  }
  if(mode&&me().hp<=0&&!me().rescue&&dialogContext?.which!=='fallen'){
   if(mode==='solo')put(KEY,s);

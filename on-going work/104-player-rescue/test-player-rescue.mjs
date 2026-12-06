@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 
 const root=resolve(process.argv[2]??'docs/realms'),load=part=>import(pathToFileURL(resolve(root,part+'.mjs')));
 const {createRealm,realmGuest,enableDirector,enableRetribution,enableDynasty,advanceRealm,advanceRestingRealm,applyRealm,
- heroBed,inspectFurniturePacking,syncRealmRescues,realmRescueOptions,realmRescueView,dynastyFallSnapshots,replayRealmMotion,predictRealmStep}=await load('sim');
+ RESCUE_SECONDS,heroBed,inspectFurniturePacking,syncRealmRescues,realmRescueOptions,realmRescueView,dynastyFallSnapshots,replayRealmMotion,predictRealmStep}=await load('sim');
 const {setRealmOptions}=await load('world');
 
 function fixture(){
@@ -38,7 +38,8 @@ function fixture(){
  tick(.2);
  assert.equal(patient.hp,0);assert.equal(patient.rescue.state,'downed');
  assert.equal(patient.deathCause,'starvation');
- assert.equal(patient.rescue.remaining,10);
+ assert.equal(patient.rescue.remaining,RESCUE_SECONDS);
+ assert.equal(patient.rescue.duration,RESCUE_SECONDS);
  no(applyRealm(s,3,{action:'endRun'}));no(applyRealm(s,3,{action:'succession',choice:'new'}));
  assert(!patient.runEnded);assert.deepEqual(dynastyFallSnapshots(s),{});
  const xy=[patient.x,patient.y];
@@ -50,7 +51,7 @@ function fixture(){
  medic.inside='fake-floor';medic.houseHeight=1;
  no(heal());assert.equal(medic.mana,100,'cannot heal across floors');
  medic.inside=null;medic.houseHeight=0;
- tick(9.9);assert(patient.rescue.remaining>0&&patient.rescue.remaining<.11);
+ tick(RESCUE_SECONDS-.1);assert(patient.rescue.remaining>0&&patient.rescue.remaining<.11);
  yes(heal());assert.equal(patient.rescue.state,'stabilized');
  assert(medic.mana<100&&patient.rescue.health>0);
  assert(!patient.runEnded);assert.deepEqual(dynastyFallSnapshots(s),{});
@@ -113,7 +114,7 @@ function fixture(){
  assert.equal(patient.rescue.state,'downed');
  // Host privilege does not imply healing; the healer needs magic or an actual ally-healing ability.
  medic.weapon='quarterstaff';no(heal());assert.equal(medic.mana,100);
- assert(!patient.runEnded);tick(10.01);assert(!patient.rescue);assert(patient.runEnded);
+ assert(!patient.runEnded);tick(RESCUE_SECONDS+.01);assert(!patient.rescue);assert(patient.runEnded);
  assert.equal(patient.deathCause,'bled out');assert.equal(dynastyFallSnapshots(s)[3].players[3].runEnded,true);
  assert.equal(dynastyFallSnapshots(s)[3].players[3].deathCause,'bled out');
  medic.weapon='wand';no(heal());assert.equal(medic.mana,100);
@@ -139,4 +140,19 @@ function fixture(){
  assert.equal(patient.rescue?.state,'downed');assert.equal(patient.deathCause,'combat');
  assert(!patient.runEnded);
 }
-console.log('PASS: real 10-second combat/needs rescue, safe expiry and old age, authorized healing and supplies, body carry and offline recovery, bed gating and complete continuity.');
+{
+ const {s,tick,patient,medic}=fixture();
+ tick(.2);
+ patient.rescue.remaining=7.4;delete patient.rescue.duration;
+ const saved=JSON.parse(JSON.stringify(s)),legacy=saved.players[3];
+ assert.equal(realmRescueView(saved,saved.players[2],legacy).duration,RESCUE_SECONDS);
+ assert.equal(realmRescueView(saved,saved.players[2],legacy).remaining,177.4);
+ syncRealmRescues(saved);
+ assert.equal(legacy.rescue.duration,180);
+ assert(Math.abs(legacy.rescue.remaining-177.4)<1e-8);
+ advanceRestingRealm(saved,50,[2,3]);
+ assert(Math.abs(legacy.rescue.remaining-127.4)<1e-7,'a reload preserves age and the extended duration');
+ assert.equal(patient.rescue.remaining,7.4,'upgrading a loaded copy does not modify the source');
+ assert(medic.hp>0);
+}
+console.log('PASS: real-time combat/needs rescue, safe expiry and old age, authorized healing and supplies, body carry and offline recovery, bed gating and complete continuity.');

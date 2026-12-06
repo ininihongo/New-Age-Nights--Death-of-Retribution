@@ -8,8 +8,8 @@ import {fogShown,fogStamp,fogRectangle,tintFog} from './distance-fog.mjs';
 import {entranceSign} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodeAt,terrain,tidalCell,waterTile,voxelType,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,realmClimate,realmNightShade,tideLevel,hash,distance} from './world.mjs';
-import {explored,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
-import {houseView,drawSky,drawRallyCall,makeGroundShading} from './render.mjs';
+import {explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
+import {houseView,drawSky,drawRallyCall,makeGroundShading,downedCountdown,drawDownedCountdown} from './render.mjs';
 import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,drawEntrancePlaque} from './assets3d.mjs';
 import {ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
 
@@ -1032,7 +1032,7 @@ export function createRealm3d(canvas){
    version=key;
   }
   waterCache.update(s,p,t,cam);
-  const carriers=constructionCarriers(s),scene=new RealmMesh(),floors=new Map(),labels=[],advisors=[],wards=[],entranceLabels=[],z=cam.fp?22:cam.scale;
+  const carriers=constructionCarriers(s),scene=new RealmMesh(),floors=new Map(),labels=[],advisors=[],wards=[],entranceLabels=[],rescueLabels=[],z=cam.fp?22:cam.scale;
   const visible=o=>{
    if(!fogShown(cam.mist,o.x,o.y,2)||!explored(p,o.x,o.y)||!frame.loaded(Math.floor(o.x),Math.floor(o.y)))return false;
    if(cam.fp)return Math.hypot(o.x-cam.x,o.y-cam.y)<region.r-4;
@@ -1125,9 +1125,13 @@ export function createRealm3d(canvas){
     const h=realmVisualHeight(s,o),field=heraldry.actor(o),detail=actorMeshDetail(cam,o,eye.id,h,actorLens);
     addActorModel(scene,field?{...o,factionColor:field.color}:o,h,t,combatTime,s.seed,detail);
     if(!hudless&&o.rescue&&z>=8&&o.rescue.state!=='carried'){
-     const shade=o.rescue.state==='downed'?'#ed8277':'#9ed8b5';
-     scene.box(o.x,o.y,h+.82,.074,.074,.21,shade);
-     scene.box(o.x,o.y,h+.89,.20,.066,.065,shade);
+     const timer=downedCountdown(o,eye);
+     if(timer){if(!o.bridgeUnder)rescueLabels.push({o,h,timer});}
+     else{
+      const shade=o.rescue.state==='downed'?'#ed8277':'#9ed8b5';
+      scene.box(o.x,o.y,h+.82,.074,.074,.21,shade);
+      scene.box(o.x,o.y,h+.89,.20,.066,.065,shade);
+     }
     }
     if(o.hp>0&&z>=9&&isWildPackAlpha(s,o))for(let i=0;i<4;i++){
      const spin=t*2+i*Math.PI/2;
@@ -1181,6 +1185,26 @@ export function createRealm3d(canvas){
    if(v.behind||cam.fp&&v.forward>17)continue;
    ctx.strokeStyle='#1a262bcc';ctx.lineWidth=3;ctx.strokeText(text,v.x,v.y);
    ctx.fillStyle=o.creature?'#f0ad97':o.id===eye.id?'#ffe0a9':'#a2dfc3';ctx.fillText(text,v.x,v.y);
+  }
+  for(const {o,h,timer} of rescueLabels){
+   const yaw=Math.atan2(o.aimY??0,o.aimX??o.face??1)+.35;
+   const x=o.x+.34*Math.cos(yaw),y=o.y+.34*Math.sin(yaw),height=h+1.13*actorVisualHeight(o,s.seed);
+   const q=reliefProject(cam,x,y,height);
+   if(q.behind||q.x<0||q.x>cam.w||q.y<0||q.y>cam.h||cam.fp&&q.forward>17)continue;
+   // Unlike a model, a screen label has no depth buffer. Do not paint it
+   // through solid walls/terrain while using the first-person camera.
+   if(cam.fp){
+    const dx=x-cam.x,dy=y-cam.y,gap=Math.hypot(dx,dy),steps=Math.ceil(gap/.18);
+    let covered=false;
+    for(let i=2;i<steps-1;i++){
+     const u=i/steps,wx=cam.x+dx*u,wy=cam.y+dy*u;
+     if(blocked(s,wx,wy)||reliefHeight(s,wx,wy)>cam.h3+(height-cam.h3)*u){
+      covered=true;break;
+     }
+    }
+    if(covered)continue;
+   }
+   drawDownedCountdown(ctx,q.x,q.y-10,q.pixelScale??z,timer);
   }
   for(const {o,h} of advisors){
    const a=reliefProject(cam,o.x,o.y,h+1.53*actorVisualHeight(o,s.seed));if(a.behind)continue;

@@ -10,7 +10,7 @@ import {architectureStyle,architectureOutline,entranceSign} from './architecture
 import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,drawYardProp,drawEntrancePlaque} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
-import {explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
+import {explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
 import {tileElevation,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
 const seasonGround=[
@@ -105,6 +105,27 @@ function shape(ctx,points,col){ctx.fillStyle=col;ctx.beginPath();for(let i=0;i<p
 function label(ctx,msg,x,y,font=12,col='#eee3c9',alignment='center'){
  ctx.textAlign=alignment;ctx.font='600 '+font+'px system-ui';ctx.lineWidth=3;ctx.strokeStyle='#111d20e1';
  ctx.strokeText(msg,x,y);ctx.fillStyle=col;ctx.fillText(msg,x,y);
+}
+// The server reports remaining rescue time in real seconds. It is not
+// tied to the rendering clock, speed settings, or a local death prediction.
+export function downedCountdown(o,eye){
+ const r=o?.rescue;
+ if(!o||!eye||!(o.role>=2)||o.id===eye.id||o.role===eye.role||o.dead||o.ghost||
+    r?.state!=='downed'||!Number.isFinite(r.remaining)||r.remaining<=0)return null;
+ const duration=Number.isFinite(r.duration)&&r.duration>0?r.duration:RESCUE_SECONDS;
+ const left=Math.min(r.remaining,duration),seconds=Math.ceil(left);
+ return {fraction:left/duration,seconds,text:Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')};
+}
+export function drawDownedCountdown(ctx,x,y,scale,q){
+ const width=Math.max(43,Math.min(76,scale*1.68)),height=Math.max(5,Math.min(7,scale*.22));
+ const sx=Math.round(x-width/2),sy=Math.round(y);
+ ctx.save();
+ ctx.fillStyle='#171319';ctx.fillRect(sx-1,sy-1,width+2,height+2);
+ ctx.fillStyle='#53333e';ctx.fillRect(sx,sy,width,height);
+ ctx.fillStyle=q.seconds<=30?'#ff756f':q.seconds<=60?'#ffc078':'#f4cc8f';
+ ctx.fillRect(sx,sy,Math.max(1,width*q.fraction),height);
+ label(ctx,q.text,x,sy-4,Math.max(10,Math.min(13,scale*.44)),'#fff3de');
+ ctx.restore();
 }
 function classicHumanFace(ctx,look,ink,armor,x,y,r,facing){
  const [jaw,brow,length,cheek]=humanHeadShape(look),fx=r*ink.face;
@@ -1062,7 +1083,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
  for(const g of Object.values(s.ballistae))if(visible(g)){
   const x=X(g.x),y=Y(g.y);stroke(ctx,x-z*.26,y,x+z*.26,y,'#402c25',Math.max(2,z*.12));stroke(ctx,x,y-z*.33,x,y+z*.27,'#c39052',Math.max(2,z*.10));
  }
- const carriers=constructionCarriers(s);
+ const carriers=constructionCarriers(s),rescueLabels=[];
  const ents=[...Object.values(s.people),...Object.values(s.foes).filter(n=>!n.dead),...Object.values(s.players)].filter(o=>fogShown(cam.mist,o.x,o.y,4)).map(o=>({...o,...units.get(o.id)}))
  .filter(o=>visible(o)&&(o.id===p.id||visibleActor(o))).sort((a,b)=>a.y-b.y);
  for(const o of ents){
@@ -1077,8 +1098,11 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   }
   if(z>=10&&o.hp>0&&carriers.has(o.id)){ctx.fillStyle='#c59b61';ctx.fillRect(x-z*.12,y-z*.02,z*.24,z*.15);}
   if(o.ghost)ctx.globalAlpha=1;
-  if(!hudless&&o.rescue&&z>=8&&o.rescue.state!=='carried')
-   label(ctx,o.rescue.state==='downed'?'✚':'+',x,y-z*.58,Math.max(12,Math.min(18,z*.62)),o.rescue.state==='downed'?'#f1887e':'#a2e1bc');
+  if(!hudless&&o.rescue&&z>=8&&o.rescue.state!=='carried'){
+   const timer=downedCountdown(o,eye);
+   if(timer)rescueLabels.push({x:x-(o.face??1)*z*.24,y:y-Math.max(19,z*.89),timer});
+   else label(ctx,o.rescue.state==='downed'?'✚':'+',x,y-z*.58,Math.max(12,Math.min(18,z*.62)),o.rescue.state==='downed'?'#f1887e':'#a2e1bc');
+  }
   if(o.hp>0&&z>=8&&isWildPackAlpha(s,o))for(let i=0;i<4;i++){
    const spin=time*2+i*Math.PI/2;
    dot(ctx,x+Math.cos(spin)*z*.46,y-z*(.40+(1+Math.sin(spin*1.5))*.16),Math.max(1,z*.053),i%2?'#edc47e':'#fff0ad');
@@ -1090,6 +1114,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   }
  }
  drawSky(ctx,s,c,cam,time,!!eye.inside);
+ for(const {x,y,timer} of rescueLabels)drawDownedCountdown(ctx,x,y,z,timer);
  if(!eye.inside)for(const a of marchBanners(s,units))if(visible(a))drawMarchPennant(ctx,X(a.x),Y(a.y),z);
  if(!hudless&&selection?.x!=null&&visible(selection)){
   const x=X(selection.x),y=Y(selection.y);
