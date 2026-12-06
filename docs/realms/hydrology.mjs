@@ -7,6 +7,8 @@ const hydroOffsets=Array.from({length:HYDRO_SIDE*HYDRO_SIDE},(_,i)=>[i%HYDRO_SID
 const hydroBearing=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
 const hydroNearRadii=[8,16,24,36,52,76,108,150,210,300,420,600,850,1200,1700,2400];
 const hydroEps=1e-7;
+// Liquid fronts deposit one third of the old rate; snowfall keeps its own budget.
+const HYDRO_LIQUID_RATE=.55,HYDRO_SNOW_RATE=1.65;
 const hydroFarRadii=[...hydroNearRadii,3400,4800,6800,9600,13600,19200,27200,38400];
 const riverSurveyAt=new WeakMap(),dryMainland=new Set(), RIVER_CHART_LIMIT=4096;
 export const riverStreaming=s=>!!s.waterCycle&&s.localDialogue&&s.settlementGen>=3;
@@ -414,18 +416,22 @@ export function advanceOceanCycle(s,active,c){
   hydroDeliver(s,r);
   const rain=Math.max(0,c.rain??0),snow=Math.max(0,c.snow??0),hail=Math.max(0,c.hail??0);
   const amount=rain+snow+hail;
-  const chance=amount>.025?amount*realmOption(s,'rainfall'):0;
+  const snowRate=snow*HYDRO_SNOW_RATE,wetRate=snowRate+(rain+hail)*HYDRO_LIQUID_RATE;
+  const chance=amount>.025?wetRate*realmOption(s,'rainfall'):0;
   if(chance<=0){
    if(r.cloud)returnOceanWater(s,r.cloud);
    r.cloud=0;r.wetCarry=0;continue;
   }
-  r.wetCarry=Math.min(4,r.wetCarry+chance*1.65);
+  // Keep fractional drizzle, but don't bank many missed deposits and dump them
+  // at once when vapor arrives or the catchment has room again.
+  const backlog=rain+hail>0?Math.min(4,1+chance):4;
+  r.wetCarry=Math.min(backlog,r.wetCarry+chance);
   const quota=Math.floor(r.wetCarry);
   if(!quota)continue;
   for(let i=0;i<quota&&r.cloud;i++){
-   const serial=state.tick*19+i,rainOnSnow=hash(s.seed,r.west,r.north,serial+907)<snow/amount;
+   const serial=state.tick*19+i,fallsAsSnow=hash(s.seed,r.west,r.north,serial+907)<snowRate/wetRate;
    const target=hydroUpland(s,r,serial);
-   const done=target&&(rainOnSnow?hydroSnow(s,r,target.x,target.y,1):placeLooseWater(s,target.x,target.y,1));
+   const done=target&&(fallsAsSnow?hydroSnow(s,r,target.x,target.y,1):placeLooseWater(s,target.x,target.y,1));
    if(done){r.cloud--;r.wetCarry--;state.precipitated++;}
   }
   // No direct groundwater or channel refill: every new terrestrial unit
