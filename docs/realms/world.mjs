@@ -1199,12 +1199,14 @@ function nativeRoad(s,x,y){
 }
 export function roadAt(s,x,y){
  const k=cellKey(x,y),built=s.roads[k];if(built)return built;
+ if(s.removedRoads?.[k])return null;
  const row=nativeRoad(s,x,y);return row?.roads.get(row.key)??null;
 }
 export const STREET_WIDTH=Object.freeze({major:.82,town:.53,home:.28,foot:.12});
 export function roadTier(s,x,y){
  const k=cellKey(x,y),own=s.roadTypes?.[k];if(own)return own;
  if(s.roads[k])return 'town';
+ if(s.removedRoads?.[k])return s.footpaths?.[k]?'foot':null;
  const row=nativeRoad(s,x,y);
  return (row&&roadTierCache.get(row.roads)?.get(row.key))??(s.footpaths?.[k]?'foot':null);
 }
@@ -1222,9 +1224,25 @@ export function addRoadLink(s,a,b){
  map[x]=beforeX|bit;map[y]=beforeY|linkBit(a.x-b.x,a.y-b.y);
  if(map[x]!==beforeX||map[y]!==beforeY)roadTopology.set(s,(roadTopology.get(s)??0)+1);
 }
+// Keep procedural surfaces, bridge collision, and cached road edges in sync.
+export function eraseRealmRoad(s,x,y){
+ const k=cellKey(x,y),native=nativeRoad(s,x,y);
+ if(native?.roads.has(native.key))(s.removedRoads??={})[k]=true;
+ for(const field of ['roads','roadTypes','roadLinks','roadBridges','roadLines','roadOwners','footpaths','treads'])
+  if(s[field])delete s[field][k];
+ for(const [dx,dy] of roadSteps){
+  const adj=cellKey(x+dx,y+dy);
+  if(!s.roadLinks?.[adj])continue;
+  const remain=s.roadLinks[adj]&~linkBit(-dx,-dy);
+  if(remain)s.roadLinks[adj]=remain;else delete s.roadLinks[adj];
+ }
+ s.roadEditRevision=(s.roadEditRevision??0)+1;
+ s.mapRevision=(s.mapRevision??0)+1;
+}
 export function roadLinked(s,x,y,u,v){
  const a=cellKey(x,y),b=cellKey(u,v),dx=u-x,dy=v-y,bit=linkBit(dx,dy),opp=linkBit(-dx,-dy);
  if(!bit)return false;
+ if((s.removedRoads?.[a]&&!roadTier(s,x,y))||(s.removedRoads?.[b]&&!roadTier(s,u,v)))return false;
  if(s.footpaths?.[a]||s.footpaths?.[b])return !dx||!dy;
  if((s.roadLinks?.[a]??0)&bit||(s.roadLinks?.[b]??0)&opp)return true;
  // Support player-laid dirt from older saves without accidentally connecting parallel, planned streets.
@@ -1235,7 +1253,7 @@ export function roadLinked(s,x,y,u,v){
  return !!((roadLinkCache.get(row.roads)?.get(row.key)??0)&linkBit(target[0]-row.x,target[1]-row.y));
 }
 const planRoadAlignment=createRoadAlignment({
- version:s=>[s.settlementGen,s.seed,s.geology?.revision??0,s.atlas?.length??0,roadTopology.get(s)??0,!s.directed?s.mapRevision:0].join('/'),
+ version:s=>[s.settlementGen,s.seed,s.geology?.revision??0,s.atlas?.length??0,roadTopology.get(s)??0,s.roadEditRevision??0,!s.directed?s.mapRevision:0].join('/'),
  neighbours:(s,x,y)=>{
   if(!roadTier(s,x,y)||roadTier(s,x,y)==='foot')return [];
   const result=[];

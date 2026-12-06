@@ -83,7 +83,7 @@ export function attachTouchControls({canvas,canPlay,canDouble=()=>true,move,tap,
  layer.innerHTML='<div class="touch-pad" hidden aria-hidden="true"><i></i></div>';
  const pad=layer.firstElementChild;
  const gestures=createMapTapGesture({single:e=>{if(canPlay())tap(e);},
-  double:e=>{if(canPlay()&&canDouble())doubleTap(e);}});
+  double:e=>{if(canPlay()&&canDouble(e))doubleTap(e);}});
  root.append(layer);
  let finger=null,touchSeen=false,sprintFinger=null,lastSprintTap=-Infinity;
  const secondary=new Map(),contacts=new Map();
@@ -205,13 +205,13 @@ export function attachTouchControls({canvas,canPlay,canDouble=()=>true,move,tap,
   if(event.type!=='pointerup'&&(other||finger?.id===event.pointerId))gestures.clear();
   if(other){
    secondary.delete(event.pointerId);
-   if(event.type==='pointerup'&&!other.dragged&&canPlay())gestures.tap(event,'secondary',canDouble());
+   if(event.type==='pointerup'&&!other.dragged&&canPlay())gestures.tap(event,'secondary',canDouble(event));
    return;
   }
   if(!finger||event.pointerId!==finger.id)return;
   const isTap=event.type==='pointerup'&&!finger.dragged&&!finger.usedForChord;
   clearStick();
-  if(isTap&&canPlay())gestures.tap(event,'primary',canDouble());
+  if(isTap&&canPlay())gestures.tap(event,'primary',canDouble(event));
  }
  canvas.addEventListener('pointerdown',start,{passive:false});
  canvas.addEventListener('pointermove',onMove);

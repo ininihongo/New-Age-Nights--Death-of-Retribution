@@ -17,7 +17,7 @@ import {advanceWeatherEvents} from './weather.mjs';
 import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_FOOD,REALM_FORAGE,industryStation,industryRecipes,INDUSTRY_RECIPES} from './industry.mjs';
 import {checkoutRealmShop} from './shop.mjs';
 import {radioContext,radioScript,radioMutation} from './radio.mjs';
-import {updateMeadowGrass,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarTime,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,resourceAt,resourceNodeAt,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,addRoadLink,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,plateDisplacement,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
+import {updateMeadowGrass,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarTime,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,resourceAt,resourceNodeAt,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,plateDisplacement,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
 import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,REPORT_RANGE} from './campaign.mjs';
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,COMMODITIES,BUILD,structureLabor,HOUSING,JOBS,MILITARY,display,itemPrice} from './rules.mjs';
@@ -1523,8 +1523,15 @@ export function workSite(s,id){
  const b=s.construction?.[id];if(b)return {id,x:b.x,y:b.y,flag:b.flag,kind:'building',label:display(b.type),...(Number.isFinite(b.angle)?{angle:b.angle,facing:b.facing}:{}),autonomous:!!b.autonomous,need:b.need,materials:b.materials,required:b.required,work:b.work,labor:b.labor,state:b.state};
  const r=s.roadJobs?.[id],point=r&&r.phase!=='complete'&&draftRoad(s,r);if(!point)return null;
  const tile=r.tiles[r.i],bridge=Number.isFinite(tile.bridgeZ)||r.kind!=='dirt'&&wetPlacementTile(s,point.x,point.y);
+ // A save can have a stale pre-fix warning even after a road or a player
+ // has cleared the obstruction. The ledger must describe the terrain now.
+ let state=r.phase,blocker=null;
+ if(state==='Clear nearby resources before building'||state?.startsWith('Clear the nearby ')){
+  blocker=roadVergeResource(s,r,tile);
+  state=blocker?roadVergeMessage(blocker):'Ready · stand at the site to build';
+ }
  return {id,...point,flag:r.flag,kind:'road',label:display(r.kind)+(r.project==='wall'?' wall':bridge?' bridge':' road'),
-  materials:r.material,required:roadNeed(r),work:r.work??0,labor:r.kind==='stone'?4:2.5,state:r.phase,index:r.i,total:r.tiles.length};
+  materials:r.material,required:roadNeed(r),work:r.work??0,labor:r.kind==='stone'?4:2.5,state,index:r.i,total:r.tiles.length,...(blocker?{blocker}:{})};
 }
 export function constructionCarriers(s){
  if(!s.retribution)return new Set();
@@ -1740,7 +1747,7 @@ function plot(s,p,type,x,y,project=null,choice=null){
  if(usesConstruction(s)&&!project)return stakeConstruction(s,p,{x,y,type,flag:flag??null,radius:def[2],...direction,...(heraldry?.faction?{heraldry:heraldry.faction}:{})},price);
  const payment=project?[]:constructionPayment(s,p,flag,{x,y},price);
  if(!payment)return 'Not enough materials in the settlement storehouses and your pack.';
- const id=next(s,'b'),b={id,x,y,type,flag:flag??id,owner:flag?propertyOwner(s,s.buildings[flag])??p.role:p.role,radius:def[2],hp:type==='tower'?160:100,stock:{},qualities:{},queue:[],...direction};
+ const id=next(s,'b'),b={id,x,y,type,flag:flag??id,owner:flag?propertyOwner(s,s.buildings[flag])??p.role:p.role,radius:def[2],hp:type==='tower'?160:100,stock:{},qualities:{},queue:[],builtCost:{...(project?.required??price)},...direction};
  const clearing=constructionClearance(s,b);if(!clearing)return 'Clear a safe space beside the foundation before finishing.';
  s.buildings[id]=b;resetBuildingQueries(s);
  if(heraldry?.faction&&!playerFactionStyle(s,p.role))(s.factionStyles??={})[playerFactionKey(p.role)]=heraldry.faction;
@@ -2050,7 +2057,7 @@ function setStreet(s,x,y,kind,tier,force=false){
  const k=cellKey(x,y),old=roadTier(s,x,y);
  if(!force&&streetRank(old)>streetRank(tier))return;
  if(s.roads[k]===kind&&s.roadTypes[k]===tier)return;
- s.roads[k]=kind;s.roadTypes[k]=tier;
+ s.roads[k]=kind;s.roadTypes[k]=tier;if(s.removedRoads)delete s.removedRoads[k];
  if(s.footpaths)delete s.footpaths[k];if(s.treads)delete s.treads[k];
  bumpMap(s);
 }
@@ -2253,6 +2260,7 @@ function constructionWaterPause(s,j){
  return false;
 }
 function upgradeStructure(s,p,b,project=null){
+ if(s.teardowns?.['building:'+b?.id]||b?.teardownProgress)return 'Finish dismantling this building before replacing it.';
  if(!canBuildProperty(s,p,b))
   return 'Only your settlement’s housing can be upgraded.';
  const t=HOUSING[HOUSING.indexOf(b.type)+1],def=BUILD[t];
@@ -2272,26 +2280,28 @@ function upgradeStructure(s,p,b,project=null){
  const clearing=constructionClearance(s,{...b,type:t,radius:def[2]});
  if(!clearing)return 'Clear a safe space beside the foundation before finishing the upgrade.';
  commitConstructionPayment(payment);
- b.type=t;b.radius=def[2];applyConstructionClearance(s,clearing);resetBuildingQueries(s);if(s.directed)attachStreet(s,b,{keep:true});claim(s,b,1);grant(s,p,10);return null;
+ const paid={...originalStructureCost(s,b)};
+ for(const [item,n] of things(project?.required??cost))add(paid,item,n);
+ b.builtCost=paid;b.type=t;b.radius=def[2];applyConstructionClearance(s,clearing);resetBuildingQueries(s);if(s.directed)attachStreet(s,b,{keep:true});claim(s,b,1);grant(s,p,10);return null;
 }
-function demolishStructure(s,p,b){
- if(!canBuildProperty(s,p,b)||b.type==='flag')return msg(false,'Building permission is required. Claim flags cannot be demolished.');
- if(b.claimedBy!=null&&b.claimedBy!==p.role)return msg(false,'The proprietor must release their claim first.');
- if(p.inside||houseLevel(p)||distance(p,b)>b.radius+1.35||!sameRealmLand(s,p,b))
-  return msg(false,'Stand outside beside the building to demolish it.');
- if([...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].some(q=>alive(q)&&
+function teardownBuildingBlocker(s,b){
+ if([...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].some(q=>(alive(q)||q.rescue)&&
     (q.inside===b.id||inRoom(b,q.x,q.y)||b.type==='well'&&distance(q,b)<b.radius*.72)))
-  return msg(false,'Wait for everyone to leave the building.');
+  return 'Wait for everyone to leave the building.';
  if(Object.values(s.construction??{}).some(j=>j.target===b.id)||
     (b.queue?.length??0)>0||Object.keys(b.gearOrders??{}).length||Object.keys(b.legacyOrders??{}).length||
     Object.keys(b.civicGear??{}).length||
     Object.values(s.markets??{}).some(o=>o.market===b.id&&!['done','cancelled'].includes(o.phase))||
     Object.values(s.people).some(n=>n.job===b.id&&(n.civicStall||n.civicErrand||n.bodyCarry||n.industryCargo))||
     Object.values(s.yardWorks??{}).some(j=>j.id==='yard:'+b.id))
-  return msg(false,'Finish or claim the building’s active work and orders before demolishing it.');
+  return 'Finish or claim the building’s active work and orders before demolishing it.';
  if(things(b.stock??{}).some(([k,n])=>freeAt(s,b,k)<n))
-  return msg(false,'This stock is reserved by another job or trade. Finish the reservation first.');
- const stock=b.stock??{},owner=propertyOwner(s,b);
+  return 'This stock is reserved by another job or trade. Finish the reservation first.';
+ return null;
+}
+function finishTeardownBuilding(s,p,b){
+ const stock={...b.stock},owner=b.claimedBy??propertyOwner(s,b);
+ for(const f of b.furniture?.placed??[])if(furnitureItem(f.item))add(stock,f.item,1);
  if(count(stock)){
   const {w}=roomBounds(b),spots=[{x:p.x,y:p.y},doorPoint(b,.80),...clearanceDirections.map(([dx,dy])=>
    ({x:b.x+dx*(b.radius+.55),y:b.y+dy*(b.radius+.55)}))];
@@ -2305,7 +2315,11 @@ function demolishStructure(s,p,b){
  // A parked handcart and its cargo are separate possessions, not rubble.
  const cart=bodyCartViews(s).find(q=>q.id===b.id);
  if(cart&&!(s.bodyCarts??={})[b.id])s.bodyCarts[b.id]={...cart};
- b.hp=0;resetBuildingQueries(s);bumpMap(s);
+ b.hp=0;delete b.furniture;
+ for(const d of Object.values(s.drops))if(d.inside===b.id&&!d.carriedByRole&&!d.cartId){
+  d.x=p.x;d.y=p.y;delete d.inside;delete d.houseHeight;
+ }
+ resetBuildingQueries(s);bumpMap(s);
  for(const n of Object.values(s.people)){
   if(n.job===b.id){releaseDuty(s,n);n.job=null;}
   if(n.home===b.id){delete n.home;delete n.bed;}
@@ -2313,6 +2327,186 @@ function demolishStructure(s,p,b){
  for(const hero of Object.values(s.players))if(hero.home===b.id)delete hero.home;
  noteWorld(s,'structure.demolished',{id:b.id,town:b.flag,role:p.role});
  return msg(true,'Building demolished. Any stored goods were left outside for the owner.');
+}
+const teardownWorkers=new WeakMap();
+function originalStructureCost(s,b){
+ // Current recipes estimate what was paid only on old saves with no ledger.
+ return b.builtCost??realmCost(s,BUILD[b.type]?.[1]??{},'constructionCost');
+}
+const teardownKey=(kind,id)=>kind+':'+id;
+const teardownRoadKey=(x,y)=>cellKey(Math.floor(x),Math.floor(y));
+function teardownRoadFlag(s,x,y){
+ const k=cellKey(x,y),claim=sector(s,x+.5,y+.5);
+ if(claim)return s.buildings[claim];
+ const owned=record(s.roadOwners??{},k);
+ if(owned)return s.buildings[owned];
+ // Older realms did not record a sponsor per tile. Read past finished
+ // manual orders for road outside the claimed part of their town.
+ if(!s.roads[k])return null;
+ return s.buildings[Object.values(s.roadJobs??{}).find(r=>r.project!=='wall'&&
+  s.buildings[r.flag]?.hp>0&&!s.buildings[r.flag]?.generated&&
+  r.tiles?.some((t,i)=>i<r.i&&t.x===x&&t.y===y))?.flag]??null;
+}
+function teardownSubject(s,a){
+ if(a.kind==='building'){
+  const b=record(s.buildings,a.id);
+  return alive(b)&&b.type!=='flag'&&BUILD[b.type]?{id:teardownKey(a.kind,b.id),x:b.x,y:b.y,
+   kind:a.kind,flag:b.flag,building:b.id,target:b}:null;
+ }
+ if(a.kind!=='road'||!Number.isFinite(a.x)||!Number.isFinite(a.y)||Math.abs(a.x)>1e8||Math.abs(a.y)>1e8)return null;
+ const x=Math.floor(a.x),y=Math.floor(a.y),k=teardownRoadKey(x,y);
+ if(!roadAt(s,x,y)&&!roadTier(s,x,y))return null;
+ const flag=teardownRoadFlag(s,x,y);
+ return {id:teardownKey(a.kind,k),x:x+.5,y:y+.5,kind:a.kind,flag:flag?.id??null,target:{x:x+.5,y:y+.5,material:roadAt(s,x,y)??'dirt'}};
+}
+export function teardownAt(s,x,y,kind){
+ if(!s.teardowns||!Number.isFinite(x+y))return null;
+ if(kind!=='road')for(const j of Object.values(s.teardowns))if(j.kind==='building'){
+  const b=s.buildings[j.building];
+  if(alive(b)&&(inRoom(b,x,y)||distance(b,{x,y})<(b.type==='well'?b.radius:b.radius*.72)))return j;
+ }
+ return kind==='building'?null:s.teardowns[teardownKey('road',teardownRoadKey(x,y))]??null;
+}
+function roadHasPendingWork(s,j){
+ const x=Math.floor(j.x),y=Math.floor(j.y);
+ return Object.values(s.roadJobs??{}).some(r=>r.project!=='wall'&&r.phase!=='complete'&&
+  r.tiles?.some((t,i)=>i>=(r.i??0)&&t.x===x&&t.y===y));
+}
+export function inspectTeardown(s,p,a){
+ const q=teardownSubject(s,a);
+ if(!q)return {ok:false,reason:a.kind==='road'?'Choose a finished road tile.':'Choose a finished building. Claim flags cannot be removed here.'};
+ const {target}=q,job=s.teardowns?.[q.id];
+ const reject=reason=>({ok:false,reason,target,job});
+ if(!alive(p)||p.ghost||p.offline||p.rest||p.inside||houseLevel(p))
+  return reject('Step outside to plan or work on a teardown.');
+ if(distance(p,q)>Math.max(12,(target.radius??0)+3))return reject('Move closer to mark that location.');
+ const property=q.building?target:s.buildings[q.flag];
+ if(!canBuildProperty(s,p,property))return reject('You need building permission for this property.');
+ if(q.building&&(target.claimedBy!=null&&target.claimedBy!==p.role||
+                target.reservedHome!=null&&target.reservedHome!==p.role))
+  return reject('The proprietor must release their claim first.');
+ if(!q.building&&roadHasPendingWork(s,q))return reject('Finish or cancel road construction on this tile first.');
+ return {ok:true,reason:null,target,job,subject:q};
+}
+function closeTeardown(s,j){
+ delete s.teardowns[j.id];
+ bumpMap(s);
+}
+function teardownAccess(s,n,j,b){
+ if(!alive(n)||n.offline||n.ghost||n.rest||n.inside||houseLevel(n))return false;
+ if(b)return distance(n,b)<=b.radius+1.35&&!inRoom(b,n.x,n.y)&&sameRealmLand(s,n,b);
+ const bridge=roadBridgeAt(s,Math.floor(j.x),Math.floor(j.y))?.deck;
+ return distance(n,j)<=1.65&&(bridge||gradeAllows(s,n.x,n.y,j.x,j.y));
+}
+function teardownSalvage(j,i){
+ // Meter rewards across the whole job without rounding the total up.
+ const bag={};
+ for(const [item,n] of things(j.salvage??{})){
+  const gain=Math.floor(n*i/j.work)-Math.floor(n*j.done/j.work);
+  if(gain>0)bag[item]=gain;
+ }
+ return bag;
+}
+function workTeardown(s,j,n,principal){
+ const b=j.building?s.buildings[j.building]:null;
+ const q=teardownSubject(s,{kind:j.kind,id:j.building,x:j.x,y:j.y});
+ if(!q||!canBuildProperty(s,principal,b??s.buildings[q.flag])||
+   b&&(b.claimedBy!=null&&b.claimedBy!==principal.role||b.reservedHome!=null&&b.reservedHome!==principal.role))
+  return msg(false,'Building permission is required to work here.');
+ if(!teardownAccess(s,n,q,b))return msg(false,b?'Stand outside beside the building to salvage it.':'Stand beside the marked road tile to pull it up.');
+ if((n.teardownNext??0)>s.time)return msg(false,'Wait a moment before working again.');
+ const last=j.done+1>=j.work;
+ if(b&&last){
+  const reason=teardownBuildingBlocker(s,b);
+  if(reason){j.state=reason;return msg(false,reason);}
+  const result=finishTeardownBuilding(s,{...n,role:principal.role},b);
+  if(!result.ok){j.state=result.message;return result;}
+ }
+ if(!b){
+  if(roadHasPendingWork(s,q))return msg(false,'Finish or cancel road construction on this tile first.');
+  const x=Math.floor(j.x),y=Math.floor(j.y);
+  if(last&&roadBridgeAt(s,x,y)?.deck&&
+     [...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].some(o=>
+      (alive(o)||o.rescue)&&!o.ghost&&Math.floor(o.x)===x&&Math.floor(o.y)===y&&roadSurfaceHeight(s,o.x,o.y)!==null)){
+   j.state='Wait for everyone to step off this bridge tile.';return msg(false,j.state);
+  }
+  if(last)eraseRealmRoad(s,x,y);
+ }
+ const bag=teardownSalvage(j,j.done+1);
+ if(n.role){for(const [item,qty] of things(bag))add(n.pack,item,qty);}
+ else if(count(bag))recoverWorkCargo(s,{...j,role:propertyOwner(s,b??s.buildings[q.flag])},n,bag);
+ n.teardownNext=s.time+rate(s,.42,'workSpeed');
+ j.done++;j.state='Under way';
+ if(last){
+  closeTeardown(s,j);
+  if(!n.role)civicWork(s,n);
+  if(!b)noteWorld(s,'road.removed',{x:Math.floor(j.x),y:Math.floor(j.y),town:q.flag,role:principal.role});
+ }
+ const reward=things(bag).map(([k,n])=>n+' '+display(k)).join(', ');
+ return msg(true,(last?(b?'Building removed. The lot is clear.':'Road tile removed. No materials recovered.')
+  :b?'Deconstruction '+j.done+'/'+j.work+'.':'Road labor '+j.done+'/'+j.work+'.')+(reward?' Recovered '+reward+'.':''));
+}
+function teardownAction(s,p,a){
+ const fit=inspectTeardown(s,p,a);
+ if(!fit.ok)return msg(false,fit.reason);
+ const {job,subject:q,target}=fit;
+ if(a.action==='cancelTeardown'){
+  if(!job)return msg(false,'There is no teardown order here.');
+  // Keep partial dismantling non-repeatable: completed work and recovered
+  // materials remain against the building if an order is later resumed.
+  if(q.building&&job.done>0)target.teardownProgress={done:job.done,work:job.work,salvage:job.salvage};
+  closeTeardown(s,job);return msg(true,'Teardown paused.');
+ }
+ if(a.action==='workTeardown')return job?workTeardown(s,job,p,p):msg(false,'Mark this target from Build before working it.');
+ if(job)return msg(true,'Already marked. Stand beside it and click to work.');
+ if(q.building&&Object.values(s.construction??{}).some(j=>j.target===q.building))return msg(false,'Finish or cancel the queued upgrade first.');
+ const queue=s.teardowns??={};
+ if(Object.keys(queue).length>=32)return msg(false,'Finish or cancel a teardown order first.');
+ const {target:ignored,...point}=q;
+ const salvage=q.building?Object.fromEntries(things(originalStructureCost(s,target)).map(([k,n])=>[k,Math.floor(n*.5)]).filter(([,n])=>n>0)):{};
+ const work=q.building?Math.max(count(salvage),Math.ceil(structureLabor(target.type)*.5)):target.material==='stone'?4:3;
+ const progress=q.building?target.teardownProgress:null;
+ queue[q.id]={...point,role:p.role,work,done:0,salvage,...(progress??{}),state:'Marked for teardown'};
+ if(progress)delete target.teardownProgress;
+ bumpMap(s);
+ return msg(true,q.building?'Marked for deconstruction. Stand outside and click it to salvage.':'Road tile marked. Stand nearby and click it to work. No materials are returned.');
+}
+function teardownTick(s,dt){
+ const jobs=Object.values(s.teardowns??{});
+ if(!jobs.length||isNight(s)){teardownWorkers.delete(s);return;}
+ const occupied=new Set([...Object.values(s.construction??{}),...Object.values(s.roadJobs??{}).filter(r=>r.phase!=='complete')].map(j=>j.worker));
+ const active=new Set();teardownWorkers.set(s,active);
+ for(const j of jobs){
+  const b=j.building?s.buildings[j.building]:null;
+  if(j.building&&!alive(b)){closeTeardown(s,j);continue;}
+  if(b){j.x=b.x;j.y=b.y;}
+  const q=teardownSubject(s,{kind:j.kind,id:j.building,x:j.x,y:j.y});
+  if(!q){closeTeardown(s,j);continue;}
+  const principal=s.players[b?.claimedBy??b?.reservedHome??j.role];
+  if(!canBuildProperty(s,principal,b??s.buildings[q.flag]))continue;
+  if(b&&j.done+1>=j.work){
+   const reason=teardownBuildingBlocker(s,b);if(reason){j.state=reason;continue;}
+  }
+  if(!b&&roadHasPendingWork(s,q))continue;
+  const available=n=>canBuildHere(s,n,q.flag,true)&&!occupied.has(n.id)&&!active.has(n.id)&&!n.combat&&!n.familyDefense&&!n.sheltering;
+  let worker=s.people[j.worker];
+  if(!available(worker)){
+   j.worker=null;
+   if((j.seekAt??0)>s.time)continue;
+   worker=nearest(Object.values(s.people).filter(available),j);j.seekAt=s.time+2;
+   if(!worker)continue;
+   j.worker=worker.id;
+  }
+  active.add(worker.id);
+  if(teardownAccess(s,worker,q,b)){
+   if((worker.teardownNext??0)<=s.time)workTeardown(s,j,worker,principal);
+  }else{
+   const spots=b?[doorPoint(b,.78),...clearanceDirections.map(([dx,dy])=>({x:b.x+dx*(b.radius+.78),y:b.y+dy*(b.radius+.78)}))]:
+    clearanceCardinal.map(([dx,dy])=>({x:j.x+dx,y:j.y+dy}));
+   const at=nearest(spots.filter(a=>clearSurface(s,a)&&teardownAccess(s,{...worker,...a,inside:null,houseHeight:0},q,b)),worker);
+   if(at)walk(s,worker,at,dt,2.55);
+  }
+ }
 }
 function pendingHaul(s,j,point){
  if(!j.haul)return true;
@@ -2842,6 +3036,21 @@ function planRoad(s,p,a){
  const jobTiles=tiles.map(t=>stands.has(cellKey(t.x,t.y))?{...t,bridgeZ:stands.get(cellKey(t.x,t.y))}:t);
  const id=next(s,'r');s.roadJobs[id]={id,flag:b.id,tiles:jobTiles,route:s.directed?route:null,kind:a.kind,tier,i:0,worker:null,phase:'waiting',material:{},due:null};return null;
 }
+// Roadways already suppress nodes beneath their surface and verge. A
+// procedural node hidden there is not an obstacle the player can clear.
+function roadVergeResource(s,r,tile){
+ const tx=Math.floor(tile.x),ty=Math.floor(tile.y),isWall=r.project==='wall';
+ const modern=s.settlementGen>=3,verge=modern&&!isWall?RESOURCE_VERGE:[[0,0]];
+ for(const [dx,dy] of verge){
+  const x=tx+dx,y=ty+dy,kind=modern&&isWall?resourceAt(s,x,y):nodeAt(s,x,y);
+  if(modern?Object.hasOwn(clearMode,kind):kind==='tree'||kind==='stump')return {x,y,kind};
+ }
+ return null;
+}
+function roadVergeMessage(q){
+ const name=q.kind==='stone'?'stone deposit':q.kind;
+ return 'Clear the nearby '+name+' at '+q.x+', '+q.y+' before building.';
+}
 function roadWork(s,n,r,dt,helper=null){
  const tile=r.tiles[r.i];if(!tile){n.task=null;r.worker=null;return;}
  const isWall=r.project==='wall',tx=Math.floor(tile.x),ty=Math.floor(tile.y);
@@ -2864,12 +3073,9 @@ function roadWork(s,n,r,dt,helper=null){
   if(walk(s,n,atBuilding(source),dt))shift(source.stock,r.material,req,1);
   return;
  }
- const verge=s.settlementGen>=3&&!isWall?RESOURCE_VERGE:[[0,0]];
- const obstruction=verge.map(([dx,dy])=>({x:tx+dx,y:ty+dy}))
-  .map(q=>({...q,kind:s.settlementGen>=3?resourceAt(s,q.x,q.y):nodeAt(s,q.x,q.y)}))
-  .find(q=>s.settlementGen>=3?Object.hasOwn(clearMode,q.kind):q.kind==='tree'||q.kind==='stump');
+ const obstruction=roadVergeResource(s,r,tile);
  if(obstruction){
-  if(delivered&&n.role){r.phase='Clear nearby resources before building';return;}
+  if(delivered&&n.role){r.phase=roadVergeMessage(obstruction);return;}
   const {x,y,kind}=obstruction,target={x:x+.5,y:y+.5};
   if(distance(n,target)>1.35){walk(s,n,target,dt);return;}
   if(r.phase!=='clearing'){r.due=s.time+rate(s,3,'workSpeed');r.phase='clearing';return;}
@@ -2907,10 +3113,11 @@ function roadWork(s,n,r,dt,helper=null){
    (s.roadBridges??={})[k]=Math.min(64,Math.max(.39,(tile.bridgeZ??h)-h,(surface??h)-h+.18));
   }
   setStreet(s,tx,ty,r.kind,r.tier??'town');
+  if(s.buildings[r.flag]&&!s.buildings[r.flag].generated)(s.roadOwners??={})[k]=r.flag;
   const route=r.route??r.tiles,i=route.findIndex(t=>t.x===tx&&t.y===ty);
   for(const adj of [route[i-1],route[i+1]])if(adj&&roadAt(s,adj.x,adj.y))addRoadLink(s,tile,adj);
  }
- else{s.roads[k]=r.kind;bumpMap(s);}
+ else{s.roads[k]=r.kind;if(s.buildings[r.flag]&&!s.buildings[r.flag].generated)(s.roadOwners??={})[k]=r.flag;bumpMap(s);}
  r.i++;r.due=null;r.work=0;if(!n.role&&(!delivered||workerAtSite))civicWork(s,n,1);
  if(delivered||r.i>=r.tiles.length)clearWorkHand(s,r);
  if(r.i>=r.tiles.length){
@@ -5274,7 +5481,7 @@ function peopleTick(s,dt){
   if(n.hp<=0&&n.bodyCarry)releaseDeadBodyLoad(s,n);
   if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
   if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
-  if(s.construction?.[n.construction])continue;
+  if(s.construction?.[n.construction]||teardownWorkers.get(s)?.has(n.id))continue;
   if(rescues?.has(n.id)&&answerPlayerRescue(s,n,rescues.get(n.id),dt))continue;
   if(citizenTalking(s,n))continue;
   if(n.answerDoor&&tickDoorAnswer(s,n,dt))continue;
@@ -5647,7 +5854,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   }
 
   tickRealmRescues(s,start,dt,active,wallRate);
-  constructionTick(s,dt,active);yardClutterTick(s,dt);peopleTick(s,dt);foesTick(s,dt);
+  constructionTick(s,dt,active);yardClutterTick(s,dt);teardownTick(s,dt);peopleTick(s,dt);foesTick(s,dt);
   updateMeadowGrass(s);
   if(duels)combatStamina(s,dt,f.actors);else projectiles(s,dt);
   if(s.directed){
@@ -6806,7 +7013,8 @@ function applyRealmAction(s,role,a){
  case 'stop':p.goal=null;p.task=null;break;
  case 'build':err=a.angle!==undefined&&!Number.isFinite(a.angle)?'Choose a valid building rotation.':plot(s,p,a.type,Number(a.x),Number(a.y),null,{angle:a.angle,...(a.type==='flag'?{name:a.factionName,color:a.factionColor}:{})});if(!err&&usesConstruction(s))dialogue=msg(true,s.retribution?'Site staked for free. Deliver supplies or assign a Builder at a Construction Hut.':'Site staked. Stand nearby to work, or let a resident builder finish it.');break;
  case 'deliverConstruction':err=depositBuildingMaterials(s,p,a.id);if(!err)dialogue=msg(true,'Materials unloaded at the site.');break;
- case 'demolish':return demolishStructure(s,p,b);
+ case 'demolish':return teardownAction(s,p,{kind:'building',id:a.id,action:'scheduleTeardown'});
+ case 'scheduleTeardown':case 'workTeardown':case 'cancelTeardown':return teardownAction(s,p,a);
  case 'upgrade':{
   const beside=b&&!p.inside&&!houseLevel(p)&&sameRealmLand(s,p,b)&&distance(p,doorPoint(b))<=1.35;
   if(!b||(!near()&&!beside)||b.generated||!HOUSING.includes(b.type)||b.type==='home'){err='Choose nearby upgradeable housing.';break;}
@@ -6983,7 +7191,7 @@ function applyRealmAction(s,role,a){
  case 'readySpell':{
   if(a.spell!==null&&!learnsRealmSpell(p,a.spell))return msg(false,'Learn this spell first.');
   if(a.spell===null)delete p.readySpell;else p.readySpell=a.spell;
-  return msg(true,a.spell===null?'Primary attack restored.':REALM_SPELLS[a.spell].name+' ready on left click.');
+  return msg(true,a.spell===null?'Primary attack restored.':REALM_SPELLS[a.spell].name+' ready on your primary attack.');
  }
  case 'spell':err=usesDuels(s)?playerSpell(s,p,a.spell,a.target):'Combat spells are not available.';break;
  case 'revive':

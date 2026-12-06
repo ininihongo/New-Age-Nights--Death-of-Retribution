@@ -1,7 +1,7 @@
 import {realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
 import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,architectureOutline,furniturePreview} from './architecture.mjs';
-import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,roomBounds} from './sim.mjs';
+import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,roomBounds,inRoom,inspectTeardown,teardownAt} from './sim.mjs';
 import {createFootSplashes} from './foot-splash.mjs';
 import {renderSpecialTree} from './special-panel.mjs';
 import {equippedSpecial,naturalTalents} from './special-tree.mjs';
@@ -33,7 +33,7 @@ import {renderRpgPack,renderRpgDossier,rpgTabs,rpgButton} from './rpg-menu.mjs';
 import {partyPanel,readPartyInvite} from './party-ui.mjs';
 import {ASHEN_REPOSITORY} from './radio.mjs';
 import {hubQuestOffers,validateHubQuests} from './campaign.mjs';
-import {enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,cellKey,distance,wallRun,roadTier,STREET_WIDTH,groundHeight,foundationFootprint,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
+import {enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,cellKey,distance,wallRun,roadAt,roadTier,STREET_WIDTH,groundHeight,foundationFootprint,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
 import {STATS,GEAR,WEAPONS,REALM_SPELLS,BUILD,structureLabor,JOBS,MILITARY,HOUSING,COMMODITIES,display} from './rules.mjs';
 import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
 import {drawRealm,drawFurnitureGhost} from './render.mjs';
@@ -43,7 +43,7 @@ import {reliefHeight,reliefProject,reliefUnproject,screenShift3d,keyboardWorldAx
 import {createDisplay} from './display.mjs';
 import {realmMotionVector,realmTravelOffset,realmTravelFrame,motionBuffer,createRealmTransport,realmPeerDelay,realmActorAtPair,realmActorSamples,createRealmPlayback,createCombatPresentation} from './motion.mjs';
 const $=id=>document.getElementById(id),canvas=$('map'),ctx=canvas.getContext('2d',{alpha:false});
-canvas.setAttribute('aria-label','Explorable map. WASD moves. Left-click attacks or gathers ahead. Hold right-click to block. E opens doors or talks. Middle-drag pans. Use arrow keys to zoom.');
+canvas.setAttribute('aria-label','Explorable map. WASD moves. Left-click selects or gathers ahead. Press Space to attack. Hold right-click to block. E opens doors or talks. Middle-drag pans. Use arrow keys to zoom.');
 const landscape3d=createRealm3d(canvas),characterCreator=createCharacterCreator({drawPreview:drawHeroPreview});
 const OFFLINE=document.documentElement.dataset.edition==='local', SELF=document.documentElement.dataset.edition==='self-hosted';
 const scripted=()=>true;
@@ -771,7 +771,14 @@ $('nearbyHeights').onclick=()=>{
 $('rotatePlacement').onclick=()=>{turnPlacement(placing,Math.PI/12);canvas.focus({preventScroll:true});};
 $('reversePlacement').onclick=()=>{turnPlacement(placing,-Math.PI/12);canvas.focus({preventScroll:true});};
 $('interact').onclick=()=>me().carryingPlayerRole||placing?.type==='marketZone'||!selected?interact():useSelected();
-$('attack').onclick=()=>{interactiveMenu();attack();};
+$('attack').onclick=e=>{
+ interactiveMenu(false,true);
+ // Keep the explicit button for touch and controller accessibility.
+ // A physical desktop pointer should never trigger a contextual strike.
+ if(e.pointerType==='mouse'||e.pointerType==='pen'||!e.pointerType&&e.detail>0&&
+    !e.sourceCapabilities?.firesTouchEvents&&!matchMedia('(any-pointer: coarse)').matches)return hint('Press Space to attack.');
+ attack();
+};
 $('interior').onclick=()=>{const b=visualRoom();if(b)open('building',b.id);};
 function requestLookLock(){
  if(document.pointerLockElement===canvas)return;
@@ -833,6 +840,102 @@ function screen(e){
  return {x:(px-cam.w/2)/cam.scale+cam.x,y:(py-cam.h/2)/cam.scale+cam.y};}
 function mapPoint(x,y,rise=.045){
  return drawingRelief?reliefProject(cam,x,y,reliefHeight(s,x,y)+rise):{x:(x-cam.x)*cam.scale+cam.w/2,y:(y-cam.y)*cam.scale+cam.h/2};
+}
+const teardownLabels={building:'Deconstruct Building',road:'Pull Up Road'};
+const teardownPercent=q=>Math.max(0,Math.min(100,Math.floor(100*(q.done??0)/Math.max(1e-6,q.work??1))));
+const teardownJobText=q=>teardownPercent(q)+'%'+(q.state?' · '+q.state:'');
+const teardownPoint=(kind,o)=>kind==='building'?{kind,id:o.id}:{kind,x:Math.floor(o.x),y:Math.floor(o.y)};
+function teardownVisible(p,o){
+ return !!o&&fogShown(cam.mist,o.x,o.y,2)&&explored(p,o.x,o.y);
+}
+function teardownBuildingHit(pt,onlyMarked){
+ const p=me(),pool=onlyMarked?Object.values(s.teardowns??{}).filter(j=>j.kind==='building')
+  .map(j=>s.buildings[j.building??j.target]):Object.values(s.buildings);
+ let hit=null,front=-Infinity;
+ for(const b of pool){
+  if(!b||b.hp<=0||b.type==='flag'||b.buried||!teardownVisible(p,b))continue;
+  const test=(x,y)=>inRoom(b,x,y)||distance({x,y},doorPoint(b))<.32||
+   b.type==='well'&&distance({x,y},b)<.60;
+  if(!drawingRelief||!Number.isFinite(pt.px+pt.py)){
+   if(test(pt.x,pt.y))return b;
+   continue;
+  }
+  if(!cam.fp&&distance(b,pt)>(b.radius??1)+9)continue;
+  const base=reliefHeight(s,b.x,b.y),peak=b.type==='tent'?1.42:b.type==='well'?1.21:
+   2*(houseSpec(s,b)?.stories??(b.type==='tower'?2:1))+.48;
+  const middle=reliefProject(cam,b.x,b.y,base+peak*.5);
+  if(middle.behind||Math.abs(pt.px-middle.x)>(middle.pixelScale??cam.scale)*((b.radius??1)+.9))continue;
+  for(let i=0;i<=Math.ceil(peak/.25);i++){
+   const height=base+Math.max(0,peak-i*.25),q=reliefUnproject(s,cam,pt.px,pt.py,height);
+   if(!Number.isFinite(q.x+q.y)||!test(q.x,q.y))continue;
+   const face=reliefProject(cam,q.x,q.y,height);
+   if(!face.behind&&face.depth>front){front=face.depth;hit=b;}
+   // The first height that hits is the near face in orthographic view.
+   if(!cam.fp)break;
+  }
+ }
+ return hit;
+}
+function teardownTarget(pt,kind=null){
+ const p=me();
+ if(p.inside||houseLevel(p)||!pt||!Number.isFinite(pt.x+pt.y))return null;
+ if(kind!=='road'){
+  const b=teardownBuildingHit(pt,kind==null);
+  if(b){
+   const job=teardownAt(s,b.x,b.y,'building');
+   if(job||kind)return {...teardownPoint('building',b),site:b,job,label:display(b.type)};
+  }
+ }
+ if(kind!=='building'){
+  const x=Math.floor(pt.x),y=Math.floor(pt.y),tile={x:x+.5,y:y+.5};
+  if(teardownVisible(p,tile)){
+   const job=teardownAt(s,x,y,'road'),tier=roadTier(s,x,y);
+   if(job||kind&&(tier||roadAt(s,x,y))){
+    return {kind:'road',x,y,site:tile,job,label:tier==='foot'?'Footpath':tier?display(tier)+' road':'Road'};
+   }
+  }
+ }
+ return null;
+}
+function teardownPayload(action,site){
+ return site.kind==='building'?{action,kind:site.kind,id:site.id}:{action,kind:site.kind,x:Math.floor(site.x),y:Math.floor(site.y)};
+}
+function teardownSelected(site){
+ return {sel:'teardown',kind:site.kind,id:site.id,x:site.site.x,y:site.site.y,label:site.label};
+}
+let teardownPending=false;
+async function workTeardown(site){
+ if(teardownPending||guardKey||me().hp<=0||me().rest)return;
+ teardownPending=true;selected=teardownSelected(site);hud();
+ try{
+  if(!await action(teardownPayload('workTeardown',site)))return;
+  const q=teardownAt(s,site.site.x,site.site.y,site.kind);
+  if(!q&&selected?.sel==='teardown'&&selected.x===site.site.x&&selected.y===site.site.y)selected=null;
+  if(mode==='solo')put(KEY,s);
+  hud();
+ }finally{teardownPending=false;}
+}
+function clickTeardown(pt,plan){
+ const site=teardownTarget(pt,plan?.kind);
+ if(!plan){
+  if(!site?.job)return false;
+  void workTeardown(site);return true;
+ }
+ if(plan.pending)return true;
+ if(me().inside||houseLevel(me())){hint('Step outside before marking a teardown.');return true;}
+ if(!site){hint(plan.kind==='building'?'Choose a building on the map.':'Choose a road tile on the map.');return true;}
+ if(site.job){placing=null;selected=teardownSelected(site);hint('Already marked. Click or tap it from nearby to work.');hud();return true;}
+ const order=teardownPayload('scheduleTeardown',site),info=inspectTeardown(s,me(),order);
+ if(!info.ok){hint(info.reason);return true;}
+ plan.pending=true;
+ void action(order).then(ok=>{
+  if(!ok||placing!==plan)return;
+  placing=null;selected=teardownSelected(site);
+  if(mode==='solo')put(KEY,s);
+  hint(site.kind==='building'?'Building marked. Click or tap it from nearby to salvage materials.':'Road tile marked. Click or tap it from nearby to pull it up.');
+  hud();
+ }).finally(()=>{plan.pending=false;});
+ return true;
 }
 function targetAt(pt){
  const x=Math.floor(pt.x),y=Math.floor(pt.y);
@@ -934,14 +1037,7 @@ function mapPress(e,isPointer=false){
  drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,travel:false,button:e.button,touch:e.pointerType==='touch'};
  if(e.button===1)e.preventDefault();
  if(isPointer)canvas.setPointerCapture(e.pointerId);
- // A plain mouse/pen press can swing immediately. Leave selection,
- // building, gathering and touch gestures on their existing release path.
- if(e.button===0&&!e.sourceCapabilities?.firesTouchEvents&&!drag.touch&&!placing&&!touchInspect&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&s.combatRules===2){
-  const picked=targetAt(screen(e));
-  if(!['building','drop','corpse','bodyCart','ballista','site','project','bed','furniture','door','person','partner','rescue'].includes(picked?.sel)&&primaryAction(picked,true)){
-   drag.didAttack=true;selected=picked;canvas.focus({preventScroll:true});hud(true);
-  }
- }
+
 }
 canvas.addEventListener('mousedown',e=>{
  if(layoutEditor.active()){e.preventDefault();return;}
@@ -1044,43 +1140,41 @@ function dropBodyWithAttack(){
  }
  return true;
 }
-function primaryCombat(aim,meleeOnly=false){
+function primaryCombat(aim){
  if(dropBodyWithAttack())return true;
  const spell=me().readySpell;
  const readied=typeof spell==='string'&&Object.hasOwn(REALM_SPELLS,spell)&&me().learnedSpells?.includes(spell);
- if(meleeOnly&&(readied||previewCombatCue(s,me(),{action:'attack'})?.kind!=='melee'))return false;
  return action(readied?{action:'spell',spell,aim}:{action:'attack',aim});
 }
-function primaryAction(picked,meleeOnly=false){
- if(me().hp<=0)return;
- if((meleeOnly&&picked?.sel==='node')||me().rest)return false;
- if(picked?.sel!=='node'&&dropBodyWithAttack())return true;
+function primaryAction(picked,allowCombat=true){
+ if(me().hp<=0||me().rest||!allowCombat&&picked?.sel==='enemy')return false;
+ if(allowCombat&&picked?.sel!=='node'&&dropBodyWithAttack())return true;
  if(guardKey)return;
  const {eye,aim}=lookingAround(),foe=frontActor(eye,aim);
  if(picked?.sel==='node'){
   const d=distance(eye,picked);
   if(!eye.inside&&!houseLevel(eye)&&d<=1.7){
-   if(meleeOnly)return false;
    if(!canGather(picked.kind,Math.floor(picked.x),Math.floor(picked.y))){hint('Nothing to gather from that tile right now.');return;}
    // A crown or boulder can be drawn above its root tile in Relief.
    // Use the root bearing for authoritative reach/facing checks.
    return gatherClick(picked,d>.06?[(picked.x-eye.x)/d,(picked.y-eye.y)/d]:aim);
   }
  }
- if(picked?.sel==='enemy'&&foe&&s.combatRules===2)return primaryCombat(aim,meleeOnly);
+ if(picked?.sel==='enemy'&&foe&&s.combatRules===2)return primaryCombat(aim);
  const node=nearbyResources(eye,aim).filter(q=>!(foe&&q.kind==='grass')).sort((a,b)=>a.d-b.d)[0];
- if(node&&(!foe||node.d<foe.d))return meleeOnly?false:gatherClick(node,aim);
- if(s.combatRules===2)return primaryCombat(aim,meleeOnly);
- if(foe&&!meleeOnly)return action({action:'attack',target:foe.id,aim});
+ if(node&&(!foe||node.d<foe.d))return gatherClick(node,aim);
+ if(!allowCombat)return false;
+ if(s.combatRules===2)return primaryCombat(aim);
+ if(foe)return action({action:'attack',target:foe.id,aim});
 }
 function mapRelease(e){
  if(layoutEditor.active()||!drag||!mode||e.button!==drag.button)return;
  const press=drag;drag=null;
- if(press.didAttack)return;
  const rect=canvas.getBoundingClientRect();
  if(cam.fp?!press.gamepad&&document.pointerLockElement!==canvas:press.travel||press.button===1||e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)return;
  if(press.directTap)pointer={x:e.clientX,y:e.clientY};else if(!press.touch)updateMouseAim(e);
  canvas.focus({preventScroll:true});
+ if(placing?.type==='teardown'){clickTeardown(screen(e),placing);return;}
  if(placing){
   const pt=screen(e);
   if(cam.fp&&!pt.hit){hint('Look at the ground to place the project.');return;}
@@ -1120,6 +1214,8 @@ function mapRelease(e){
   });
   return;
  }
+ // Marked worksites share the normal click, tap and pad-confirm paths.
+ if(!touchInspect&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&Object.keys(s.teardowns??{}).length&&clickTeardown(screen(e)))return;
  if(press.directTap){
   const point=screen(e),x=Math.floor(point.x),y=Math.floor(point.y);
   if(!fogShown(cam.mist,x+.5,y+.5,2)||!explored(me(),x,y)){
@@ -1166,7 +1262,8 @@ function mapRelease(e){
  const picked=targetAt(screen(e));
  selected=picked?.sel==='node'?null:picked;hud(true);
  if(['building','drop','corpse','bodyCart','ballista','site','project','bed','furniture','rescue'].includes(picked?.sel)||picked?.sel==='door'&&s.buildings[picked.id]?.door?.locked)void useSelected();
- else if(!['door','person','partner'].includes(picked?.sel))void primaryAction(picked);
+ // Mouse/pen selection may gather nearby materials, never swing or cast.
+ else if(!['door','person','partner'].includes(picked?.sel))void primaryAction(picked,false);
 }
 window.addEventListener('mouseup',e=>{if(e.button===2)blockInput('mouse',false);else mapRelease(e);});
 canvas.addEventListener('pointerup',e=>{if(e.pointerType==='pen')mapRelease(e);});
@@ -1180,6 +1277,11 @@ blockButton.addEventListener('pointerdown',e=>{
 for(const type of ['pointerup','pointercancel','lostpointercapture'])blockButton.addEventListener(type,()=>blockInput('button',false));
 function targetNow(){
  if(!selected)return null;
+ if(selected.sel==='teardown'){
+  const q=selected.kind==='building'?s.buildings[selected.id]:selected;
+  const job=q&&teardownAt(s,q.x,q.y,selected.kind);
+  return job?{...selected,x:q.x,y:q.y,job,site:q}:null;
+ }
  if(selected.sel==='furniture'){
   const b=s.buildings[selected.inside],hero=me();
   const f=b&&hero.inside===b.id&&canFurnishRoom(s,hero,b)&&listFurniture(s,b,houseLevel(hero)).find(o=>o.id===selected.id);
@@ -1205,7 +1307,13 @@ function nearbyDoor(){
 async function attack(){
  if(layoutEditor.active()||dropBodyWithAttack())return;
  const a=targetNow(),door=a?.sel==='door'?s.buildings[a.id]:!a&&!s.combatRules?nearbyDoor():null;
- if(s.combatRules===2)return action({action:'attack',...(door?{door:door.id}:{})});
+ if(s.combatRules===2){
+  if(door)return action({action:'attack',door:door.id});
+  const p=me(),eye=mode==='live'&&localPose?localPose:p;
+  const aimedGun=Object.values(s.ballistae).some(b=>b.role===p.role&&b.aim&&distance(eye,b)<1.4);
+  if(!aimedGun&&WEAPONS[p.weapon]?.line==='magic')return primaryCombat();
+  return action({action:'attack'});
+ }
  if(door)return action({action:'door',id:door.id,mode:'strike'});
  if(a?.sel==='enemy')await action({action:'attack',target:a.id});else hint('Select a hostile creature or door first.');
 }
@@ -1264,6 +1372,7 @@ function useSelected(){
  const a=targetNow();
  if(!a){const room=visualRoom();if(room)return open('building',room.id);hint('Click something to use it, or press E to talk or open a door.');return;}
  if(a.sel==='ground')return open('terrain',a);
+ if(a.sel==='teardown')return workTeardown(a);
  const {eye}=lookingAround();
  if(distance(eye,a)>(interactionReach[a.sel]??0)){hint('Move closer to use '+a.label.toLowerCase()+'.');return;}
  return useTarget(a);
@@ -1287,7 +1396,7 @@ async function useTarget(a){
   if(!canReachCorpse(s,me(),s.drops[a.id]))return hint('Stand within reach of the remains on the same floor.');
   return open('corpse',a.id);
  }
- if(a.sel==='enemy'){if(s.combatRules===2){hint('Left-click to attack, or press Space.');return;}return attack();}
+ if(a.sel==='enemy')return hint('Press Space to attack, or use your touch/controller attack control.');
  if(a.sel==='site'){if(await action({action:'visit',id:a.id}))open('site',a);}
  if(a.sel==='drop'){if(!canTakeDrop(s,me(),s.drops[a.id]))return hint('These belongings are not yours.');if(await action({action:'pickup',id:a.id}))selected=null;}
  if(a.sel==='person')await talkTo(a.id);
@@ -1380,17 +1489,20 @@ function hud(force=false){
  $('rotatePlacement').hidden=!orient;
  $('reversePlacement').hidden=!orient;
  const turnHelp=' · Hold R / Shift+R to rotate';
- const taskHint=placing?.type==='furniture'?display(placing.item)+' · '+(placing.previewReason||'Click or tap to place')+turnHelp+' · Esc cancels':
+ const taskHint=placing?.type==='teardown'?teardownLabels[placing.kind]+' · '+(placing.previewReason||'Choose a '+(placing.kind==='building'?'building':'road tile'))+' · Esc cancels':
+  placing?.type==='furniture'?display(placing.item)+' · '+(placing.previewReason||'Click or tap to place')+turnHelp+' · Esc cancels':
   placing?.type==='marketZone'?'Market zone · '+placing.points.length+'/12 flags · L-click add / R-click undo / E finish / Esc cancel':
   placing?(['road','wall'].includes(placing.type)?(placing.start?'Choose the '+placing.type+' endpoint':'Choose the '+placing.type+' start'):'Choose a site on the map')+
    (placing.previewReason?' · '+placing.previewReason:' · Green is buildable')+(cam.scale<12&&placing.type!=='wall'?' · Zoom in for heights':'')+(orient?turnHelp:'')+' · Esc cancels':null;
  const aidStatus=rescueStatus(p);
- $('focus').textContent=aidStatus||(taskHint??(selected?selected.label+' · '+nice(distance(p,targetNow()??p))+' tiles':p.hp<=0?(canStartFreshAfterBleedout(s,p)?'Fallen · start a new character':p.runEnded?'Game over · no surviving heir':'Game over · choose an heir'):''));
+ const work=selected?.sel==='teardown'?targetNow():null;
+ if(selected?.sel==='teardown'&&!work)selected=null;
+ $('focus').textContent=aidStatus||(taskHint??(work?work.label+' · '+teardownJobText(work.job):selected?selected.label+' · '+nice(distance(p,targetNow()??p))+' tiles':p.hp<=0?(canStartFreshAfterBleedout(s,p)?'Fallen · start a new character':p.runEnded?'Game over · no surviving heir':'Game over · choose an heir'):''));
 
  $('attack').disabled=mode==null||!!p.rescue||!p.bodyCarry&&!p.carryingPlayerRole&&(s.combatRules!==2&&(!['enemy','door'].includes(selected?.sel)&&!nearbyDoor()));
  $('block').disabled=!mode||s.combatRules!==2||p.hp<=0;
  $('interact').disabled=!mode||p.hp<=0;
- const useLabel=p.carryingPlayerRole?'Use bed or nearby target':placing?.type==='marketZone'?'Finish zone':selected?'Use target':'Interact';
+ const useLabel=p.carryingPlayerRole?'Use bed or nearby target':placing?.type==='marketZone'?'Finish zone':work?'Work teardown':selected?'Use target':'Interact';
  if($('interact').textContent!==useLabel)$('interact').textContent=useLabel;
  commands();
  if(force&&dialogContext)body();
@@ -1415,7 +1527,7 @@ function realmSpellbook(p){
   actions:p.readySpell===k?[rpgButton('Clear readied spell','clearSpell')]:[rpgButton('Ready spell','readySpell',{spell:k},true)]}));
  return renderRpgDossier(entries,dialogContext.rpgFocus?.spellbook,{section:'spellbook',name:'Learned spells',
   empty:'No learned spells. Buy a scroll at a market, then choose Learn spell in your pack.'})+
-  (known.length?'<p class="rpg-footnote">Equip a magical weapon. The readied spell goes on your primary attack; gathering and Space are unchanged.</p>':'');
+  (known.length?'<p class="rpg-footnote">Equip a magical weapon. Your readied spell replaces your primary attack. Press Space on desktop; left-click still gathers.</p>':'');
 }
 
 function storage(b){
@@ -1986,7 +2098,7 @@ function body(){
    (status?'Current render: '+status.join(' × ')+'. ':'')+'</p>'+
    '<button class="prim" type="submit">Apply display settings</button><p id="displayResult" role="status"></p></form>';
  }
- if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd>, the wheel, or the zoom buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target. Use <kbd>E</kbd> for nearby people and doors. <kbd>Shift</kbd>-click inspects the ground, <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p>Primary click or <kbd>Space</kbd> attacks. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Hold right-click, <kbd>Q</kbd>, or Block to guard. <kbd>X</kbd> opens the Spellbook; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Select a company with <kbd>1–3</kbd>; <kbd>Shift</kbd>+<kbd>C</kbd> charges, <kbd>G</kbd> holds, <kbd>F</kbd> follows.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
+ if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd>, the wheel, or the zoom buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target. Use <kbd>E</kbd> for nearby people and doors. <kbd>Shift</kbd>-click inspects the ground, <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Hold right-click, <kbd>Q</kbd>, or Block to guard. <kbd>X</kbd> opens the Spellbook; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Select a company with <kbd>1–3</kbd>; <kbd>Shift</kbd>+<kbd>C</kbd> charges, <kbd>G</kbd> holds, <kbd>F</kbd> follows.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
 
  if(which==='room')out=SELF&&mode==='live'?'<p>Seed '+s.seed+' · Hosted by a player’s PC. This game uses preset conversations and doesn’t require a GPT account.</p>'+
   (party.host?button('Export hero transfer',{act:'localExport',kind:'player'})+' '+button('Export charted world transfer',{act:'localExport',kind:'world'})+' <p class="dim">Export only if you trust the receiving host. The other host stages your signed file and sends back a transfer code.</p>':'')+
@@ -2052,7 +2164,17 @@ function body(){
    ({id:k,name:v[0],icon:'build',label:groups[tab],
      info:[['Materials',showQty(realmCost(s,v[1],'constructionCost'))],...(usesConstruction(s)?[['Labor',structureLabor(k)+' s']]:[])],
      desc:'Choose a green footprint after selecting this structure.',actions:[rpgButton('Place structure','placement',{type:k},true)]}));
-  out=rpgTabs(groups,tab,'buildTab','Construction categories')+
+  const orders=Object.values(s.teardowns??{}).filter(q=>teardownVisible(p,q)).sort((a,b)=>distance(p,a)-distance(p,b)).slice(0,12);
+  const active=orders.map(q=>{
+   const b=q.kind==='building'?s.buildings[q.building??q.target]:null;
+   if(q.kind==='building'&&(!b||!canBuildProperty(s,p,b)))return '';
+   return '<li>'+esc((b?display(b.type):'Road tile')+' · '+teardownJobText(q))+' '+
+    button('Cancel order',{act:'cancelTeardown',kind:q.kind,...(b?{id:b.id}:{x:Math.floor(q.x),y:Math.floor(q.y)})})+'</li>';
+  }).filter(Boolean);
+  out='<div class="teardown-tools" aria-label="Teardown orders">'+button(teardownLabels.building,{act:'teardownMode',kind:'building'})+' '+
+   button(teardownLabels.road,{act:'teardownMode',kind:'road'})+'</div>'+
+   (active.length?'<details><summary>Nearby teardown orders</summary><ul>'+active.join('')+'</ul></details>':'')+
+   rpgTabs(groups,tab,'buildTab','Construction categories')+
    renderRpgDossier(entries,dialogContext.rpgFocus?.build,{section:'build',name:'Structures'})+
    '<details><summary>Placement and materials</summary><p>Level the footprint first. Stake the site, then supply it from your pack or assign Builders. Red ground is blocked or uneven. Dirt roads need labor; timber and stone roads also need materials.</p></details>';
  }
@@ -2082,7 +2204,7 @@ function body(){
   const people=inside?Object.values(s.people).filter(n=>n.inside===b.id&&n.hp>0&&matchingHouseFloor(p,n)):[];
   out=(inside?'<h3>Inside '+esc(display(b.type))+'</h3>'+
    people.map(n=>button('Talk to '+n.name,{act:'converse',id:n.id})).join(' ')+
-   (s.retribution&&heroBed(s,p)?' '+button('Rest in bed',{act:'openBed'}):'')+'<hr>':'')+buildingPane(b)+(canBuildProperty(s,p,b)&&b.type!=='flag'&&(b.claimedBy==null||b.claimedBy===p.role)?'<p>'+button('Demolish building',{act:'demolish',id:b.id})+'</p>':'');
+   (s.retribution&&heroBed(s,p)?' '+button('Rest in bed',{act:'openBed'}):'')+'<hr>':'')+buildingPane(b);
  }
  if(which==='terrain'){
   const x=Math.floor(context.x),y=Math.floor(context.y),tier=roadTier(s,x,y),material=voxelType(s,x,y),water=waterAt(s,x,y);
@@ -2302,10 +2424,20 @@ $('body').addEventListener('click',async e=>{
   if(await action({action:'hubOffer',id:a.id,quest:a.quest})&&dialogContext===previous){previous.line='Quest added as an offer. Accept it below to begin.';previous.error=false;body();}
   return;
  }
- if(act==='demolish'){
-  if(!confirm('Demolish this building? Its stock will be left outside for the faction owner. This cannot be undone.'))return;
-  const here=dialogContext;
-  if(await action({action:'demolish',id:a.id})&&here===dialogContext)$('dialog').close();
+ if(act==='teardownMode'&&Object.hasOwn(teardownLabels,a.kind)){
+  if(me().inside||houseLevel(me())){dialogContext.line='Step outside before marking a teardown.';dialogContext.error=true;body();return;}
+  cursor=null;placementPreview=null;selected=null;rotatingPlacement=null;touchInspect=false;
+  placing={type:'teardown',kind:a.kind};blockInput('mouse',false);
+  $('dialog').close();canvas.focus({preventScroll:true});
+  hint(a.kind==='building'?'Choose a building to mark for deconstruction.':'Choose a road tile to mark for removal.');hud();
+  return;
+ }
+ if(act==='cancelTeardown'&&Object.hasOwn(teardownLabels,a.kind)){
+  const here=dialogContext;b.disabled=true;
+  try{
+   const order={action:'cancelTeardown',kind:a.kind,...(a.kind==='building'?{id:a.id}:{x:Number(a.x),y:Number(a.y)})};
+   if(await action(order)&&dialogContext===here)body();
+  }finally{if(b.isConnected)b.disabled=false;}
   return;
  }
  if(act==='reserveHome'){await action({action:'reserveHome',id:a.id,reserve:a.reserve==='yes'});return;}
@@ -2636,7 +2768,7 @@ function keydown(e){
 }
 const touchControls=attachTouchControls({
  canvas,canPlay:()=>!!mode&&!layoutEditor.active()&&$('gameMenu').hidden&&!$('dialog').open&&!cam.fp&&me().hp>0&&!me().rescue,
- canDouble:()=>!placing&&!touchInspect,
+ canDouble:e=>!placing&&!touchInspect&&(!s.teardowns||!Object.keys(s.teardowns).length||!teardownTarget(screen(e))?.job),
  pinchZoom(logRatio){
   // cam.f is logarithmic: match the scale change to the distance between fingers.
   const range=zoomRange();
@@ -2883,7 +3015,17 @@ function drawPlacement(plan,pt){
   }
  };
  ctx.save();
- if(plan.type==='furniture'){
+ if(plan.type==='teardown'){
+  const t=teardownTarget(pt,plan.kind);
+  const info=t&&inspectTeardown(s,p,teardownPayload('scheduleTeardown',t));
+  plan.previewReason=t?(t.job?'Already marked · '+teardownJobText(t.job):info.ok?t.label:info.reason):null;
+  if(t){
+   const palette=t.job?['#e8ad3922','#f2c571']:info.ok?previewPalette.okHover:previewPalette.badHover;
+   ctx.lineWidth=2;
+   if(t.kind==='road')paint(t.x,t.y,palette);
+   else drawConstructionHeading({...t.site,angle:t.site.angle??(t.site.facing??0)*Math.PI/2},palette);
+  }
+ }else if(plan.type==='furniture'){
   const target=pt??p,info=inspectFurniturePlacement(s,p,plan.item,target.x,target.y,plan.angle??0);
   plan.previewReason=info.reason;
   const b=s.buildings[p.inside];
@@ -2948,6 +3090,26 @@ function drawPlacement(plan,pt){
  ctx.restore();
 }
 
+function drawTeardownMarkers(){
+ if(!s.teardowns||cam.scale<7&&!cam.fp)return;
+ const jobs=Object.values(s.teardowns);
+ if(!jobs.length)return;
+ const p=me();
+ ctx.save();
+ for(const q of jobs){
+  if(!teardownVisible(p,q)||distance(q,cam)>cam.w/Math.max(6,cam.scale)+8)continue;
+  const b=q.kind==='building'?s.buildings[q.building??q.target]:null;
+  if(q.kind==='building'&&!b)continue;
+  const rise=b?(b.type==='tent'?1.56:b.type==='well'?1.36:2*(houseSpec(s,b)?.stories??(b.type==='tower'?2:1))+.70):.14;
+  const point=b&&drawingRelief?reliefProject(cam,q.x,q.y,reliefHeight(s,q.x,q.y)+rise):mapPoint(q.x,q.y,rise);
+  if(point.behind||point.x<0||point.x>cam.w||point.y<0||point.y>cam.h)continue;
+  const y=point.y-(drawingRelief?9:7);
+  ctx.fillStyle='#21180ee8';ctx.fillRect(point.x-29,y-11,58,13);
+  ctx.fillStyle='#ffd58b';ctx.font='700 9px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('WORK '+teardownPercent(q)+'%',point.x,y-4);
+ }
+ ctx.restore();
+}
 function nearbyResidentReport(){
  const p=me();
  return s.director?.reports?.findLast(r=>{
@@ -3108,6 +3270,7 @@ function frame(t){
   }
   if(!drawingRelief)drawRealm(canvas,ctx,s,p,cam,worldSelection,interpolated,visualTime,combatClock,cleanFrame,footsteps);
   if(cleanFrame)screenshots.capture();
+  else if(mode)drawTeardownMarkers();
   drawPlayerSpeech(t);
   const displayView=cam.fp?'first-person':drawingRelief?'3d':'2d';if(canvas.dataset.renderer!==displayView)canvas.dataset.renderer=displayView;
   if(cam.fp&&placing)cursor=screen({});
