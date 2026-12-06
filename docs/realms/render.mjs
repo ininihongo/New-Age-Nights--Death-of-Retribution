@@ -11,7 +11,7 @@ import {architectureStyle,architectureOutline,entranceSign} from './architecture
 import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
-import {visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
+import {realmSneaking,realmSneakVisible,visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
 import {tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
 const seasonGround=[
@@ -165,6 +165,7 @@ function classicHumanFace(ctx,look,ink,armor,x,y,r,facing){
 }
 export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  if(o.child)z*=.66;
+ if(o.sneaking||o.sneakUntil>combatTime)z*=.80;
  const beast=wildType(o);
  if(beast){
   const a=Math.atan2(o.aimY??0,o.aimX??1),r=z*.29*(beast.shape==='ooze'?oozeMass(o):1);
@@ -1105,8 +1106,9 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
  }
  const carriers=constructionCarriers(s),rescueLabels=[];
  const ents=[...Object.values(s.people),...Object.values(s.foes).filter(n=>!n.dead),...Object.values(s.players)].filter(o=>fogShown(cam.mist,o.x,o.y,4)).map(o=>({...o,...units.get(o.id)}))
- .filter(o=>visible(o)&&(o.id===p.id||visibleActor(o))).sort((a,b)=>a.y-b.y);
+ .filter(o=>visible(o)&&(o.id===p.id||visibleActor(o)&&realmSneakVisible(s,eye,o))).sort((a,b)=>a.y-b.y);
  for(const o of ents){
+  o.sneaking=realmSneaking(s,o);
   if(o.bridgeUnder&&roadSurfaceHeight(s,o.x,o.y)!==null)continue;
   const x=X(o.x),y=Y(o.y), color=o.creature?'#ad554c':o===p||o.role===p.role?'#f2c47d':o.role||o.party?'#7ed3bd':o.unit||o.watch?'#8caccd':'#bc9c86';
   if(o.ghost)ctx.globalAlpha=.42;

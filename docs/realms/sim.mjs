@@ -1129,7 +1129,7 @@ function socialAction(s,p,a,type){
   return msg(true,'Faction permissions updated.');
  }
  if(type==='socialOffer'){
-  if(!kind||!socialNear(s,p,q))return msg(false,'Stand next to the other player on the same floor.');
+  if(!kind||!socialNear(s,p,q)||!realmCanDetectSneak(s,p,q))return msg(false,'Stand next to the other player on the same floor.');
   const reason=socialInviteReason(s,p,q,kind);if(reason)return msg(false,reason);
   if(offers.some(o=>o.from===p.role&&o.to===q.role&&o.kind===kind))return msg(false,'That player already has your offer.');
   if(offers.length>=socialOffersMax||offers.filter(o=>o.from===p.role).length>=12)return msg(false,'Wait for some pending offers to be answered.');
@@ -1440,6 +1440,7 @@ function startHeroRest(s,p,mode,bed=heroBed(s,p)){
  const now=realmCalendarTime(s),today=Math.floor(now/DAY)*DAY,firstLight=today+17;
  const until=mode==='hour'?now+DAY/24:firstLight<=now+.04?firstLight+DAY:firstLight;
  p.goal=null;p.task=null;p.guardHeld=false;stopRealmStride(p);
+ breakRealmSneak(s,p);
  p.rest={house:bed.id,floor:bed.floor,furniture:bed.furniture,until,mode,settled:false,...(bed.outdoor?{outdoor:bed.outdoor}:bed.fixture?{fixture:true}:{})};
  return null;
 }
@@ -1521,7 +1522,7 @@ function doorAudience(s,p,n){
   n.inside===b.id&&!houseLevel(n)&&distance(n,doorPoint(b))<=.72);
 }
 export function canSpeakToCitizen(s,p,n){
- return Boolean(n&&alive(n)&&distance(p,n)<=2.2&&
+ return Boolean(n&&alive(n)&&distance(p,n)<=2.2&&(realmCanDetectSneak(s,p,n)||doorAudience(s,p,n))&&
   (((p.inside??null)===(n.inside??null)&&matchingHouseFloor(p,n))||doorAudience(s,p,n)));
 }
 function knockOnDoor(s,p,b){
@@ -1712,8 +1713,9 @@ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false){
  const room=!s.directed&&buildingAt(s,p.x,p.y,0);
  if(room&&distance(room,d)>room.radius+.12){
   const door=atBuilding(room),dx=door.x-p.x,dy=door.y-p.y,gap=Math.hypot(dx,dy);
-  const step=Math.min(gap,speed*dt);
+  const before={x:p.x,y:p.y},step=Math.min(gap,speed*dt*(realmSneaking(s,p)?REALM_SNEAK_PACE:1));
   if(gap>0&&step>0){p.x+=dx/gap*step;p.y+=dy/gap*step;if(p.role)rememberMarchBearing(p,dx,dy);if(!p.mouseFacing)aimToward(p,dx,dy);}
+  footstepSneak(s,p,before.x,before.y);
   if(distance(p,room)>=room.radius&&p.role!==2&&p.inside===room.id)p.inside=null;
   waypointCache.delete(p);return distance(p,d)<.18;
  }
@@ -1731,7 +1733,7 @@ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false){
   if(p.stats?.agility>=4)rate*=1.10;
   if(p.role)rate*=specialFootPace(s,p,rd);
   else if(p.buffs?.treeSlow>s.time)rate*=.75;
-  const m=Math.min(dd,rate*tm),nx=p.x+dx/dd*m,ny=p.y+dy/dd*m;
+  const m=Math.min(dd,rate*tm*(realmSneaking(s,p)?REALM_SNEAK_PACE:1)),nx=p.x+dx/dd*m,ny=p.y+dy/dd*m;
   const surface=jamb||p.inside?0:!p.role&&!wagon?npcBridgeStep(s,p.x,p.y,nx,ny,p.bridgeUnder):gradeAllows(s,p.x,p.y,nx,ny)?0:-1;
   if(surface>=0&&!(wagon&&wagonWaterBarrier(s,Math.floor(nx),Math.floor(ny)))&&
      (!blocked(s,nx,ny)&&(!s.directed||m<=.16||!blocked(s,(p.x+nx)/2,(p.y+ny)/2)&&
@@ -1742,6 +1744,7 @@ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false){
    p.x=housePos.x;p.y=housePos.y;if(surface===1)p.bridgeUnder=true;else if(p.bridgeUnder)delete p.bridgeUnder;if(p.role)rememberMarchBearing(p,movedX,movedY);
    if(!p.mouseFacing)aimToward(p,movedX,movedY);
    if(s.directed){if(p.role)syncHouseRoom(s,p);else p.inside=roomAt(s,p.x,p.y)?.id??null;if(!p.role&&!p.creature&&!p.inside)recordTraffic(s,p);}
+   footstepSneak(s,p,p.x-movedX,p.y-movedY);
   }
  };
  if(plan?.key===key&&!plan.path.length&&s.time<plan.retry)return false;
@@ -1787,6 +1790,81 @@ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false){
  return distance(p,d)<.18;
 }
 export const REALM_MOTION_MS=4000;
+// A stance is not an admin ghost: the same actor remains in the world,
+// can be heard, can collide with attacks, and is only hidden per observer.
+export const REALM_SNEAK_PACE=.59;
+export function realmSneaking(s,a){
+ return !!(a&&a.hp>0&&!a.ghost&&!a.dead&&!a.offline&&!a.rest&&!a.bed&&!a.rescue&&
+  (a.role?a.sneaking===true:a.sneaking===true||(a.sneakUntil??0)>s.time));
+}
+function realmSneakSkill(a){
+ const agility=clamp((a.stats?.agility??1)-1,0,40);
+ return agility*talentFactor(a,'agility');
+}
+export function realmSneakRanges(s,eye,target,range=null){
+ const skill=realmSneakSkill(target),perception=clamp((eye.stats?.perception??1)-1,0,40)*talentFactor(eye,'perception');
+ const sight=range??(isNight(s)?9:13);
+ return {
+  sight:sight*(1+Math.min(.32,perception*.008))*.5*(1-Math.min(.46,skill*.015)),
+  steps:(2.7+Math.min(.8,perception*.024))*(1-Math.min(.71,skill*.021))
+ };
+}
+function footstepSneak(s,a,x,y){
+ if(!realmSneaking(s,a)||Math.hypot(a.x-x,a.y-y)<1e-6)return;
+ // Use the actual travelled route, not movement input while blocked.
+ const prev=a.sneakStep;
+ if(prev&&prev.until>s.time&&prev.inside===(a.inside??null)&&houseLevel(a)===prev.floor&&distance(a,prev)<.18)return;
+ a.sneakStep={x:a.x,y:a.y,inside:a.inside??null,floor:houseLevel(a),until:s.time+.34};
+}
+function breakRealmSneak(s,a){
+ if(realmSneaking(s,a))a.sneakRecover=s.time+.75;
+ delete a.sneaking;delete a.sneakUntil;delete a.sneakStep;
+}
+function usePlayerSneak(s,a,on){
+ if(typeof on!=='boolean'||!a.role)return false;
+ if(!on){delete a.sneaking;delete a.sneakStep;return true;}
+ if(a.hp<=0||a.ghost||a.rest||a.bed||a.rescue||a.bodyCart||a.bodyCarry||a.carryingPlayerRole||
+    attackInProgress(a,s.time)||(a.sneakRecover??0)>s.time)return false;
+ a.sneaking=true;stopRealmStride(a);return true;
+}
+function useNpcSneak(s,n){
+ if(!n.role&&!n.child&&!n.bed&&!n.rest&&!n.ghost&&!attackInProgress(n,s.time)&&(n.sneakRecover??0)<=s.time)
+  n.sneakUntil=s.time+.45;
+}
+function sameSneakRoom(a,b){
+ return (a.inside??null)===(b.inside??null)&&matchingHouseFloor(a,b);
+}
+function sneakRay(s,eye,x,y,sound=false){
+ const dx=x-eye.x,dy=y-eye.y,n=Math.hypot(dx,dy);
+ if(n<.14)return true;
+ if(!sameRealmLand(s,eye,{x,y})||firstCover(s,eye.x,eye.y,dx/n,dy/n,n-.14))return false;
+ if(!eye.inside&&!sound&&n>.8){
+  const a=groundHeight(s,eye.x,eye.y)+.24,b=groundHeight(s,x,y)+.14,nodes=Math.ceil(n*1.6);
+  for(let i=1;i<nodes;i++){
+   const f=i/nodes;
+   if(groundHeight(s,eye.x+dx*f,eye.y+dy*f)>a+(b-a)*f+.04)return false;
+  }
+ }
+ return true;
+}
+export function realmHearsSneak(s,eye,target){
+ const q=target?.sneakStep;
+ if(!q||q.until<=s.time||distance(target,q)>.48||(eye.inside??null)!==q.inside||houseLevel(eye)!==q.floor)return false;
+ // Do not use the target's future position as a noise source.
+ return distance(eye,q)<=realmSneakRanges(s,eye,target).steps&&sneakRay(s,eye,q.x,q.y,true);
+}
+export function realmCanDetectSneak(s,eye,target,range=null){
+ if(!realmSneaking(s,target)||eye===target||eye?.id&&eye.id===target?.id)return true;
+ if(!eye||eye.hp<=0||eye.offline||eye.bed||eye.rest||!sameSneakRoom(eye,target))return false;
+ if(realmHearsSneak(s,eye,target))return true;
+ const dx=target.x-eye.x,dy=target.y-eye.y,d=Math.hypot(dx,dy);
+ if(d>realmSneakRanges(s,eye,target,range).sight)return false;
+ const v=aimVector(eye);
+ return (d<=.73||(dx*v.x+dy*v.y)>=d*.48)&&sneakRay(s,eye,target.x,target.y);
+}
+// Hosted snapshots already exclude hidden actors and do not ship private
+// step samples. Solo uses the exact same observer logic on its local state.
+export const realmSneakVisible=(s,eye,target)=>!!s.sneakServerView||realmCanDetectSneak(s,eye,target);
 const SPRINT_DRAIN=26,SPRINT_READY=20,AUTO_SPRINT_READY=25,REALM_STEP_LEASE=.12;
 export function stopRealmStride(p){delete p.strideLease;delete p.sprinting;delete p.autoSprintActive;}
 function noteRealmStride(s,p,sprinting){
@@ -1816,12 +1894,16 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  const stamina=Number.isFinite(p.stamina)?p.stamina:100;
  // A touch request is a persistent intent, not permission to bypass the
  // stamina gate. Both host and client replay this same start/finish rule.
- const auto=sprint==='auto',canRun=!guarding&&!p.ghost&&!p.bodyCart&&!p.bodyCarry;
+ const wantsSneak=sprint==='sneak';
+ if(wantsSneak&&!realmSneaking(s,p))usePlayerSneak(s,p,true);
+ else if(!wantsSneak&&p.sneaking)usePlayerSneak(s,p,false);
+ const sneaking=realmSneaking(s,p);
+ const auto=sprint==='auto',canRun=!sneaking&&!guarding&&!p.ghost&&!p.bodyCart&&!p.bodyCarry;
  if(!auto||!canRun||stamina<=0)delete p.autoSprintActive;
  const ready=auto?(p.autoSprintActive||stamina>=AUTO_SPRINT_READY):sprint===true&&!p.sprintExhausted;
  const drain=SPRINT_DRAIN*(1-specialBuff(p,'sprintEffort'))*(p.buffs?.treeMarch>s.time?.55:1);
  const running=ready&&canRun?Math.min(dt,Math.max(0,stamina)/drain):0;
- const stride=dt*rate*(p.bodyCart ? .71 : p.bodyCarry ? .82 : 1)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
+ const stride=dt*rate*(sneaking?REALM_SNEAK_PACE:1)*(p.bodyCart ? .71 : p.bodyCarry ? .82 : 1)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
  let remaining=(pace===1?Math.min(.22,stride):stride)*(1+(dt>0?running/dt*(1+(stamina>=80?specialBuff(p,'runFull')*2:0)+(!p.armor&&!gearEquippedItem(p,'armor')?specialBuff(p,'lightSprint')*2:0)):0));
  while(remaining>1e-6){
   const step=Math.min(.22,remaining),mx=dx/length*step,my=dy/length*step;remaining-=step;
@@ -1848,6 +1930,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
    else if(auto)p.autoSprintActive=true;
   }else if(sprint===true&&stamina<=0)p.sprintExhausted=true;
   noteRealmStride(s,p,running>0&&p.stamina>0);
+  footstepSneak(s,p,oldX,oldY);
  }
  if(p.role>=2&&(p.x!==oldX||p.y!==oldY))observeQuestTravel(s,p,{x:oldX,y:oldY});
  rememberMarchBearing(p,p.x-oldX,p.y-oldY);
@@ -4479,6 +4562,7 @@ function playerSpell(s,n,spell,target){
  return err;
 }
 function supportTurn(s,n,spell){
+ breakRealmSneak(s,n);
  n.nextHit=s.time+1.6*option(s,'attackRecovery')*(1-specialBuff(n,'magicTempo'));
  n.combatCue={kind:spell,start:s.time,impact:s.time+.15,end:s.time+.75,...aimVector(n)};
 }
@@ -4547,6 +4631,7 @@ function startDuelAttack(s,n,k,w,options={}){
  if(w.ammo&&!options.unlimited&&ammo)add(n.pack,w.ammo,-ammo);
  if(mana)n.mana-=mana;
  if(w.line==='melee')n.stamina=(n.stamina??100)-treeSwingCost(s,n);
+ breakRealmSneak(s,n);
  const {cooldown}=strikeTiming(s,w,n),cue=attackCue(s,n,k,w,s.time),v={x:cue.x,y:cue.y};
  const strong=options.strong??false,crit=(n.buffs?.fortune??0)>s.time||consumeLoadedDice(s,n);
  const arcane=w.line==='magic'&&(n.buffs?.arcane??0)>s.time;
@@ -4756,7 +4841,7 @@ function aimNPC(s,n,target,w,k,bonus=1){
    supportTurn(s,n,'shield');return true;
   }
  }
- if(!target||distance(n,target)>w.range*bonus+.15||!inSameSpace(s,n,target))return false;
+ if(!target||distance(n,target)>w.range*bonus+.15||!inSameSpace(s,n,target)||!realmCanDetectSneak(s,n,target))return false;
  aimToward(n,target.x-n.x,target.y-n.y);const v=aimVector(n);
  if(w.line!=='melee'&&allies.some(o=>rayCircle(n.x,n.y,v.x,v.y,Math.min(w.range*bonus,distance(n,target)),o,.43)<Infinity))return false;
  if(w.line==='magic'){
@@ -4801,7 +4886,7 @@ function battleAllies(s,n,o){
  return battleGroup(n)===battleGroup(o);
 }
 function battleVisible(s,n,o,r){
- return alive(o)&&!o.bed&&!o.ghost&&!o.offline&&distance(n,o)<=r&&inSameSpace(s,n,o)&&isEnemyOf(s,n,o);
+ return alive(o)&&!o.bed&&!o.ghost&&!o.offline&&distance(n,o)<=r&&inSameSpace(s,n,o)&&isEnemyOf(s,n,o)&&realmCanDetectSneak(s,n,o,r);
 }
 function battleStep(s,n,to,dt,pace){
  if(distance(n,to)>.16)walk(s,n,to,dt,pace);
@@ -4914,7 +4999,7 @@ function buildBattleLine(s,army,targets){
  return out;
 }
 function executeBattleOrder(s,n,order,dt){
- if(!order||!alive(order.target)||!isEnemyOf(s,n,order.target))return false;
+ if(!order||!alive(order.target)||!isEnemyOf(s,n,order.target)||!realmCanDetectSneak(s,n,order.target))return false;
  const {target,axis,side,point,reserve,volley}=order,{w,k}=battleKit(n);
  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return true;
  if(w.line==='magic'&&aimNPC(s,n,null,w,k))return true;
@@ -4959,7 +5044,7 @@ function localBattle(s,n,mark,dt,retreatOnly=false){
  let rank=f.orders.get(n);
  if(!rank&&seen.length){
   const allies=[n,...pool.filter(o=>o!==n&&battleGroup(o)===group&&distance(n,o)<=8&&inSameSpace(s,n,o)&&
-    !f.orders.has(o)&&!isEnemyOf(s,n,o)&&seen.some(target=>distance(o,target)<=view+.05))].slice(0,20);
+    !f.orders.has(o)&&!isEnemyOf(s,n,o)&&seen.some(target=>distance(o,target)<=view+.05&&realmCanDetectSneak(s,o,target,view)))].slice(0,20);
   // Only share contacts an ally could actually observe. Nearby cells
   // do not let a regiment look through the next building.
   const contacts=seen.sort((a,b)=>distance(n,a)-distance(n,b)||a.id.localeCompare(b.id)).slice(0,20);
@@ -5170,7 +5255,7 @@ function warbandAllies(s,n,peer){
 }
 function seenWarEnemy(s,n,enemy){
  const dx=enemy.x-n.x,dy=enemy.y-n.y,len=Math.hypot(dx,dy);
- return inSameSpace(s,n,enemy)&&(len<.15||!firstCover(s,n.x,n.y,dx/len,dy/len,len-.15));
+ return realmCanDetectSneak(s,n,enemy)&&inSameSpace(s,n,enemy)&&(len<.15||!firstCover(s,n.x,n.y,dx/len,dy/len,len-.15));
 }
 function warnWarband(s,n,enemy,sighting=false){
  const kin=smartHostileKin(n);
@@ -5477,7 +5562,7 @@ function investigateRealmVoice(s,e,dt){
  if(q.until<=s.time||(e.inside??null)!==q.inside||houseLevel(e)!==q.floor){
   delete e.heardVoice;return false;
  }
- if(distance(e,q)>.65){walk(s,e,q,dt,wildType(e)?.speed??2.65);return true;}
+ if(distance(e,q)>.65){if(smartHostileKin(e))useNpcSneak(s,e);walk(s,e,q,dt,wildType(e)?.speed??2.65);return true;}
  // Listen briefly on arrival before going back to ordinary camp/wildlife duties.
  q.until=Math.min(q.until,s.time+2);
  return true;
@@ -5515,13 +5600,14 @@ function duelFoes(s,dt){
   for(const p of nearby){
    const gap=distance(p,e);
    if(gap>=reach||p.bed||!inSameSpace(s,e,p)||!isEnemyOf(s,e,p)||danger&&gap>=danger.gap||
-      settledCamp&&!seenWarEnemy(s,e,p))continue;
+      !realmCanDetectSneak(s,e,p,reach)||settledCamp&&!seenWarEnemy(s,e,p))continue;
    danger={p,gap};
   }
   danger=danger?.p??null;
-  if(danger&&kin)warnWarband(s,e,danger,true);
+  if(danger&&kin){if(distance(e,danger)>2.3&&(!e.event||kin==='Goblin'))useNpcSneak(s,e);warnWarband(s,e,danger,true);}
   if(goblinCaution(s,e,nearby,dt,danger)){foeDrivenAt.set(e,s.time);continue;}
   const harass=s.goblinBands===1&&kin==='Goblin'?s.hostileBands?.[e.bandId]?.harass:null;
+  if(harass?.phase==='approach'&&!danger)useNpcSneak(s,e);
   if(harass&&(harass.phase==='withdraw'||danger&&distance(danger,harass.point)>(harass.phase==='approach'?9:7))){
    if(hostileBandWalk(s,e,dt,blocked,walk)){foeDrivenAt.set(e,s.time);continue;}
   }
@@ -5783,7 +5869,7 @@ function townPatrolPairs(s,npcs){
 }
 function securityFoe(s,n,q,f,r){
  return alive(q)&&q!==n&&!q.offline&&!q.bed&&!q.ghost&&distance(n,q)<=r&&distance(f,q)<=SECURITY_THREAT_RADIUS&&
-  inSameSpace(s,n,q)&&isEnemyOf(s,n,q);
+  inSameSpace(s,n,q)&&isEnemyOf(s,n,q)&&realmCanDetectSneak(s,n,q,r);
 }
 function securityFoeAt(s,id){
  return record(s.foes,id)??record(s.people,id)??Object.values(s.players).find(p=>p.id===id);
@@ -5835,7 +5921,7 @@ function answerSecurityCall(s,n,dt){
  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return true;
  const q=securityFoeAt(s,order.target);
  if(order.until<=s.time||distance(n,order)<.85||!alive(q)||!isEnemyOf(s,n,q)){delete memory.orders[n.id];return false;}
- walk(s,n,order,dt,2.9);return true;
+ useNpcSneak(s,n);walk(s,n,order,dt,2.9);return true;
 }
 function watchPatrol(s,n,f,dt,watch){
  const w=WEAPONS[n.weapon??n.watch.issued]??bareHand,k=n.weapon??n.watch.issued??'fist';
@@ -6066,6 +6152,7 @@ function peopleTick(s,dt){
   if(n.party){
    const p=s.players[n.party];
    if(!p||p.offline)continue;
+   if(realmSneaking(s,p))useNpcSneak(s,n);
    const i=npcs.filter(a=>a.party===n.party&&alive(a)).indexOf(n),d={x:p.x-(i%3)*.62-1.2,y:p.y+Math.floor(i/3)*.6+.5};
    if(usesDuels(s)&&localBattle(s,n,null,dt))continue;
    if(distance(n,d)>1.15)walk(s,n,d,dt,3.6);npcAttack(s,n);continue;
@@ -6315,7 +6402,7 @@ function foesTick(s,dt){
  for(const e of Object.values(s.foes)){
   if(e.dead)continue;
   if(e.event&&stewardData(s).events[e.event]?.stage!=='resolve')continue;
-  const target=nearest([...Object.values(s.players),...Object.values(s.people).filter(n=>n.unit||n.party)].filter(p=>p.hp>0&&!p.bed&&(!p.role||!p.inside)&&distance(p,e)<5.8),e);
+  const target=nearest([...Object.values(s.players),...Object.values(s.people).filter(n=>n.unit||n.party)].filter(p=>p.hp>0&&!p.bed&&(!p.role||!p.inside)&&distance(p,e)<5.8&&realmCanDetectSneak(s,e,p,5.8)),e);
   if(!target){if(!investigateRealmVoice(s,e,dt)&&distance(e,{x:e.x0,y:e.y0})>.6)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);continue;}
   const tower=s.buildings[target.inside],d=tower?.type==='tower'&&tower.hp>0?tower:target;
   const style=e.tier===1?'melee':e.tier===2?'ranged':'magic';
@@ -7038,13 +7125,14 @@ function familyPersonTick(s,n,dt){
   return true;
  }
  const young=n.children?.some(id=>alive(s.people[id])&&s.people[id].child);
- const near=young&&(bell||n.sheltering||n.familyDefense)?nearCombat(s,n.x,n.y,9).filter(e=>alive(e)&&isEnemyOf(s,{...n,familyDefense:true},e)&&inSameSpace(s,n,e)):null;
- const danger=young&&realmGender(s,n)==='female'&&(bell||near?.length||(!n.event&&!n.messenger&&nearCombat(s,n.x,n.y,5).some(e=>alive(e)&&isEnemyOf(s,n,e)&&inSameSpace(s,n,e))));
+ const near=young&&(bell||n.sheltering||n.familyDefense)?nearCombat(s,n.x,n.y,9).filter(e=>alive(e)&&isEnemyOf(s,{...n,familyDefense:true},e)&&inSameSpace(s,n,e)&&realmCanDetectSneak(s,n,e)):null;
+ const danger=young&&realmGender(s,n)==='female'&&(bell||near?.length||(!n.event&&!n.messenger&&nearCombat(s,n.x,n.y,5).some(e=>alive(e)&&isEnemyOf(s,n,e)&&inSameSpace(s,n,e)&&realmCanDetectSneak(s,n,e,5))));
  if(danger&&alive(home)&&n.settled){
   n.sheltering=true;n.bed=false;delete n.sharedNight;
   const children=n.children.map(id=>s.people[id]).filter(c=>alive(c)&&c.child);
   const shelter=familyBedPointSafe(s,n,home);
   if(walk(s,n,shelter,dt,5.25)&&n.inside===home.id){
+   useNpcSneak(s,n);
    const door=home.door??={hp:45,open:false,locked:false};
    if(door.hp>0&&children.every(c=>c.inside===home.id)&&![n,...children].some(c=>inJamb(home,c))){
     home.familyShelterUntil=s.time+2;door.open=false;door.locked=true;delete door.closeAt;
@@ -7453,6 +7541,11 @@ export function applyRealm(s,role,a){
 function applyRealmAction(s,role,a){
  if(!a||typeof a!=='object'||!s.players[role])return msg(false,'Invalid action.');
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
+ if(type==='sneak'){
+  if(p.runEnded||!usePlayerSneak(s,p,a.enabled))return msg(false,'You cannot crouch while resting, fighting, or hauling.');
+  p.goal=null;
+  return msg(true,a.enabled?'Sneaking.':'Standing.');
+ }
  if(['socialOffer','socialReply','socialKick','socialLeave','socialFactionPermission'].includes(type))return socialAction(s,p,a,type);
  if(type==='endRun'&&s.dynasty===1){
   if(alive(p)||p.rescue||realmHeirs(s,p).length)return msg(false,'This campaign can still continue.');
@@ -9176,7 +9269,7 @@ function royalCampaignFoes(s,crown,c,t){
   if(alive(n)&&distance(n,flag)<=48)unique.set(n.id,n);
  const ids=[...(Array.isArray(c.threats)?c.threats:[c.threat].filter(Boolean)),...(s.director.events?.[c.threat]?.plan?.participants??[])];
  for(const id of ids){const n=s.foes[id]??s.people[id];if(alive(n))unique.set(n.id,n);}
- for(const n of nearCombat(s,king.x,king.y,18))if(isEnemyOf(s,king,n)&&alive(n))unique.set(n.id,n);
+ for(const n of nearCombat(s,king.x,king.y,18))if(isEnemyOf(s,king,n)&&alive(n)&&realmCanDetectSneak(s,king,n,18))unique.set(n.id,n);
  return [...unique.values()].filter(n=>alive(n)&&!n.ghost&&!n.offline&&(!n.bed||n.royalTitle));
 }
 function royalCaptureTown(s,crown,c,origin,dst,army=[]){
@@ -11659,7 +11752,7 @@ function orcColumnSkirmish(s,e,roster,dt){
  const lead=roster.find(n=>!n.frontierNeed);
  if(!lead)return false;
  if(!e.columnFight&&s.time<(e.columnFightAfter??0))return false;
- const targets=nearCombat(s,lead.x,lead.y,9).filter(n=>alive(n)&&!n.bed&&!n.offline&&!n.ghost&&distance(lead,n)<=8&&isEnemyOf(s,lead,n)&&inSameSpace(s,lead,n));
+ const targets=nearCombat(s,lead.x,lead.y,9).filter(n=>alive(n)&&!n.bed&&!n.offline&&!n.ghost&&distance(lead,n)<=8&&isEnemyOf(s,lead,n)&&inSameSpace(s,lead,n)&&realmCanDetectSneak(s,lead,n,8));
  if(!targets.length||e.columnFight?.until<s.time){
   if(e.columnFight){delete e.columnFight;e.columnFightAfter=s.time+14;}
   return false;

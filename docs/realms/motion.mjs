@@ -41,7 +41,7 @@ export function motionBuffer(){
   [dx,dy]=dir;
   const n=Math.min(ms,REALM_MOTION_MS*3-spent);
   if(n<.001)return 0;
-  const last=pending.at(-1);sprint=sprint==='auto'?'auto':sprint===true;
+  const last=pending.at(-1);sprint=sprint==='auto'||sprint==='sneak'?sprint:sprint===true;
   if(last&&last[0]===dx&&last[1]===dy&&(last[3]??false)===sprint)last[2]+=n;
   else if(pending.length<144)pending.push(sprint?[dx,dy,n,sprint]:[dx,dy,n]);
   else return 0;

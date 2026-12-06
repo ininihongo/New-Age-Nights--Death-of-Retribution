@@ -1,4 +1,4 @@
-import {explored,houseLevel,listFurniture,visiblePortableLight} from './sim.mjs';
+import {explored,houseLevel,listFurniture,visiblePortableLight,realmSneakVisible} from './sim.mjs';
 import {LIGHT_FIXTURES} from './architecture.mjs';
 import {fogShown} from './distance-fog.mjs';
 import {reliefProject,reliefHeight,reliefTravelHeight,ROOM_HEIGHT} from './terrain3d.mjs';
@@ -48,7 +48,7 @@ export function realmLights(s,p,eye,cam,units,time,dark){
  for(const raw of Object.values(s.players??{})){
   if(raw.hp<=0||raw.dead||raw.ghost||raw.offline)continue;
   const view=raw.id===p.id?eye:{...raw,...units?.get(raw.id)},visual=visiblePortableLight(s,{...view,portableLight:raw.portableLight});
-  if(!visual||raw.id!==p.id&&!eligible(view,view.inside??null,view.inside?houseLevel(view):0))continue;
+  if(!visual||raw.id!==p.id&&(!eligible(view,view.inside??null,view.inside?houseLevel(view):0)||!realmSneakVisible(s,eye,view)))continue;
   range(view,visual,1,raw.id,true);
   if(raw.id===p.id)output[output.length-1].rank=-100;
  }

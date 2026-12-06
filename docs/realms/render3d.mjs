@@ -9,7 +9,7 @@ import {fogShown,fogStamp,fogRectangle,tintFog,fogOpacity,FOG_RGB} from './dista
 import {entranceSign} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodeAt,terrain,tidalCell,waterTile,voxelType,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,realmClimate,realmNightShade,tideLevel,hash,distance} from './world.mjs';
-import {visiblePortableLight,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
+import {realmSneaking,realmSneakVisible,visiblePortableLight,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
 import {houseView,drawSky,drawRallyCall,makeGroundShading,downedCountdown,drawDownedCountdown} from './render.mjs';
 import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,addFurnitureModel,drawEntrancePlaque,addPortableLightModel} from './assets3d.mjs';
 import {ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
@@ -1020,7 +1020,7 @@ export function createRealm3d(canvas){
  return {available:ready,draw(ctx,s,p,cam,selection,units,t,combatTime=s.time,hudless=false,footsteps=[]){
   if(!ready())return false;
   const eye={...p,...units.get(p.id)},c=realmClimate(s),heraldry=factionVisuals(s);
-  cam.h3=cam.fp?realmVisualHeight(s,eye,.80):reliefCenter(s,cam,eye);
+  cam.h3=cam.fp?realmVisualHeight(s,eye,realmSneaking(s,eye)?.61:.80):reliefCenter(s,cam,eye);
   const width=canvas.width,height=canvas.height;
   if(backend.kind==='webgl'){if(surface.width!==width)surface.width=width;if(surface.height!==height)surface.height=height;}
   const rx=Math.floor(cam.x/8)*8+4,ry=Math.floor(cam.y/8)*8+4;
@@ -1167,6 +1167,8 @@ export function createRealm3d(canvas){
   for(const item of [...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)]){
    if(!fogShown(cam.mist,item.x,item.y,4))continue;
    const o={...item,...units.get(item.id)};
+   if(!realmSneakVisible(s,eye,o))continue;
+   o.sneaking=realmSneaking(s,o);
    if(cam.fp&&o.id===eye.id){
     const torch=visiblePortableLight(s,o),view=actorLens??perspectiveBasis(cam);
     if(torch?.mode==='hand'){

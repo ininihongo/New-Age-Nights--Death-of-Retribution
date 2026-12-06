@@ -341,7 +341,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const ogre=monster&&(orc||!o.warKind&&(o.tier>=3||/ogre/i.test(o.creature??''))),wight=monster&&!ogre&&!o.warKind&&(o.tier===2||/wight/i.test(o.creature??''));
  const {look,visual}=!monster?humanVisual(o,seed):{};
  const skinColor=visual?.skin??skin[num%skin.length];
- const goblin=monster&&!ogre&&!wight,scale=(o.child?.66:orc?1.16:ogre?1.37:hob?1.04:goblin?.79:1)*(visual?.height??1);
+ const goblin=monster&&!ogre&&!wight,scale=(o.child?.66:orc?1.16:ogre?1.37:hob?1.04:goblin?.79:1)*(visual?.height??1)*(o.sneaking?.69:1);
  const build=visual?(o.child?.75:1)*visual.shoulder:(o.child?.75:ogre?1.23:hob?1.08:goblin?.94:.89+(num%7)*.035);
  const waist=visual?visual.waist/visual.shoulder:1,hips=waist*(look?.gender==='female'?1.06:1);
  const leather=o.armor==='leathers',robe=o.armor==='robes',plate=o.armor==='armor';

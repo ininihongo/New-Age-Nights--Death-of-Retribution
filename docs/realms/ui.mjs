@@ -1,4 +1,4 @@
-import {realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
+import {realmSneaking,realmSneakVisible,realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
 import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,architectureOutline,furniturePreview,lightingItem} from './architecture.mjs';
 import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,furnitureUseOptions,outdoorFurnitureAt,outdoorFurnitureView,npcYardFixture,npcYardFixtures,canPackBodyCart,roomBounds,inRoom,inspectTeardown,teardownAt} from './sim.mjs';
@@ -305,6 +305,7 @@ function setTouchSprint(on){
  $('touchSprint').setAttribute('aria-pressed',String(on));
 }
 const shiftKeys=new Set();
+let sneakIntent=null;
  const movingInput=()=>keys.size||touchX!==0||touchY!==0||padX!==0||padY!==0;
  let resetTouch=()=>{},touchInspect=false;
  function sample(now){
@@ -318,7 +319,7 @@ const shiftKeys=new Set();
  const [x,y]=touchDirection?[touchDirection.x,touchDirection.y]:cam.fp?perspectiveAxes(u,v,cam.fp.yaw):keyboardWorldAxes(u,v,drawingRelief);
  const direction=realmMotionVector(x,y);if(!direction)return;
  const travelMs=analog?ms*Math.min(1,Math.hypot(u,v)):ms;
- const run=analog?((onTouch?touchSprint:padSprint)&&(mode==='solo'||s.autoSprintVersion===1)?'auto':false):shiftKeys.size>0&&(mode==='solo'||s.sprintVersion===1);
+ const run=(sneakIntent??realmSneaking(s,me()))?'sneak':analog?((onTouch?touchSprint:padSprint)&&(mode==='solo'||s.autoSprintVersion===1)?'auto':false):shiftKeys.size>0&&(mode==='solo'||s.sprintVersion===1);
  if(mode==='solo'){
   const p=me(),ox=p.x,oy=p.y;p.goal=null;replayRealmMotion(s,p,[[...direction,travelMs,run]]);
   if(onTouch)touchHeading=touchTravelBearing(touchHeading,p.x-ox,p.y-oy);
@@ -389,7 +390,7 @@ function stopMotion(){
  blockInput('key',false);blockInput('mouse',false);blockInput('button',false);blockInput('gamepad',false);drag=null;
 }
 function presentNewLife(){
- releaseTouchFacing();
+ sneakIntent=null; releaseTouchFacing();
  setTouchSprint(false);padOwnsCursor=false;padSprint=false;padCursorMode=false;padCursor=null;
  const p=me();
  localPose={...p};correction=null;strideX=strideY=0;lastVisualStride=null;clickPrediction=null;pan=false;drag=null;
@@ -680,6 +681,27 @@ $('menuClose').onclick=()=>interactiveMenu(false,true);
   try{if(await action({action:'unstuck'}))interactiveMenu(false,true);}
   finally{b.disabled=false;}
  };
+const sneakButton=document.createElement('button');
+sneakButton.type='button';sneakButton.id='toggleSneak';sneakButton.textContent='Sneak';sneakButton.setAttribute('aria-pressed','false');
+$('unstuck').before(sneakButton);
+function syncSneakControl(){
+ if(!mode)return;
+ const on=sneakIntent??realmSneaking(s,me());
+ sneakButton.textContent=on?'Stand up':'Sneak';
+ sneakButton.setAttribute('aria-pressed',String(on));
+ canvas.dataset.sneaking=String(on);
+}
+async function toggleSneak(){
+ if(!mode||sneakIntent!==null||layoutEditor.active()||me().hp<=0||me().rest||me().rescue)return false;
+ sample(performance.now());const on=!realmSneaking(s,me());sneakIntent=on;
+ if(localPose)localPose.sneaking=on;
+ syncSneakControl();
+ const ok=await action({action:'sneak',enabled:on});
+ sneakIntent=null;
+ if(localPose)localPose.sneaking=!!me().sneaking;
+ syncSneakControl();return ok;
+}
+sneakButton.onclick=async()=>{if(await toggleSneak())interactiveMenu(false,true);};
 $('friendsMenu').onclick=()=>{if(mode==='live')open('social');};
 // Keep the family view available on keyboard, touch, and the existing gamepad menu.
 const carryMenu=document.createElement('button');
@@ -942,7 +964,7 @@ function targetAt(pt){
  if(!fogShown(cam.mist,x+.5,y+.5,2))return null;
  const eye={...me(),...interpolated.get(me().id)},authed=x=>{
   const house=x.inside&&s.buildings[x.inside];
-  return matchingHouseFloor(eye,x)&&(!houseSpec(s,house)||eye.inside===house.id||distance(eye,house)<=house.radius+1.15&&cam.scale>=12);
+  return realmSneakVisible(s,eye,x)&&matchingHouseFloor(eye,x)&&(!houseSpec(s,house)||eye.inside===house.id||distance(eye,house)<=house.radius+1.15&&cam.scale>=12);
  };
  const bed=s.retribution?heroBed(s,eye):null;
  const room=eye.inside?s.buildings[eye.inside]:null;
@@ -1325,7 +1347,7 @@ function interactionTarget(eye,aim){
 
  let best=null;
  const consider=(o,sel,reach,extra={})=>{
-  if(!o)return;
+  if(!o||!realmSneakVisible(s,eye,o))return;
   const d=inFront(eye,aim,o.x,o.y,reach);
   if(Number.isFinite(d)&&(!best||d<best.d))best={...o,sel,...extra,d};
  };
@@ -1333,6 +1355,7 @@ function interactionTarget(eye,aim){
  let adjacent=null;
  for(const q of Object.values(s.players))if(q.role!==role&&(q.hp>0||q.rescue)&&!q.ghost&&(!q.offline||q.rescue)&&
   (eye.inside??null)===(q.inside??null)&&matchingHouseFloor(eye,q)){
+  if(!realmSneakVisible(s,eye,q))continue;
   const sel=q.rescue?'rescue':'partner';
   consider(q,sel,1.8);
   const d=distance(eye,q);if(d<=1.8&&(!adjacent||d<adjacent.d))adjacent={...q,sel,d};
@@ -1466,6 +1489,7 @@ function rescuePane(target){
    'Give them Food and Water, then carry them to an accessible bed and press E.')+'</p>';
 }
 function hud(force=false){
+ if(mode)syncSneakControl();
  const p=me();
  touchControls.refreshSprint();
  carryMenu.hidden=!corpseOnActor(s,p);
@@ -2108,7 +2132,12 @@ function body(){
   $('title').textContent='Recent changes';$('sheetSection').textContent='New Age Nights';
   shell.dataset.sheet=which;shell.classList.remove('wide-workshop');
   let panel=h.querySelector('.release-notes-panel');
-  if(!panel){panel=document.createElement('div');panel.className='lobby-history release-notes-panel';h.replaceChildren(panel);}
+  if(!panel){
+   panel=document.createElement('div');panel.className='lobby-history release-notes-panel';
+   // This sheet bypasses html(); its cached markup no longer describes the shared body.
+   delete h.dataset.rendered;
+   h.replaceChildren(panel);
+  }
   releaseNotices.render(panel);return;
  }
  const corpse=which==='corpse'?s.drops[context]:null;
@@ -2170,7 +2199,7 @@ function body(){
    (status?'Current render: '+status.join(' × ')+'. ':'')+'</p>'+
    '<button class="prim" type="submit">Apply display settings</button><p id="displayResult" role="status"></p></form>';
  }
- if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd>, the wheel, or the zoom buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target. Use <kbd>E</kbd> for nearby people and doors. <kbd>Shift</kbd>-click inspects the ground, <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Hold right-click, <kbd>Q</kbd>, or Block to guard. <kbd>X</kbd> opens the Spellbook; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Select a company with <kbd>1–3</kbd>; <kbd>Shift</kbd>+<kbd>C</kbd> charges, <kbd>G</kbd> holds, <kbd>F</kbd> follows.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
+ if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>Left Ctrl</kbd> to toggle Sneak (or choose Sneak in the Field Menu). Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd>, the wheel, or the zoom buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target. Use <kbd>E</kbd> for nearby people and doors. <kbd>Shift</kbd>-click inspects the ground, <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Hold right-click, <kbd>Q</kbd>, or Block to guard. <kbd>X</kbd> opens the Spellbook; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Select a company with <kbd>1–3</kbd>; <kbd>Shift</kbd>+<kbd>C</kbd> charges, <kbd>G</kbd> holds, <kbd>F</kbd> follows.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
 
  if(which==='room')out=SELF&&mode==='live'?'<p>Seed '+s.seed+' · Hosted by a player’s PC. This game uses preset conversations and doesn’t require a GPT account.</p>'+
   (party.host?button('Export hero transfer',{act:'localExport',kind:'player'})+' '+button('Export charted world transfer',{act:'localExport',kind:'world'})+' <p class="dim">Export only if you trust the receiving host. The other host stages your signed file and sends back a transfer code.</p>':'')+
@@ -2847,6 +2876,9 @@ function keydown(e){
  const panel=['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||$('dialog').open;
  if(!mode||panel||me().rescue){revealFirst.reset();return;}
  if(revealFirst.key(e,true)){e.preventDefault();return;}
+ if(e.code==='ControlLeft'&&!e.metaKey&&!e.altKey){
+  e.preventDefault();if(!e.repeat)void toggleSneak();return;
+ }
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();
  if(k==='r'&&placing){

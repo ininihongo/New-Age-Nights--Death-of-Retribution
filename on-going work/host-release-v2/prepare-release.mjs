@@ -23,6 +23,12 @@ if(mode==='test'){
  if(sum!==c.sha256)throw Error('Source archive checksum does not match.');
  execFileSync('unzip',['-q',zip,'-d',temp],{stdio:'inherit'});
  execFileSync(process.execPath,[join(app,'worker','local-host.mjs'),'--validate-release'],{cwd:app,stdio:'inherit',timeout:15000});
+ if(c.sequence>=115){
+  const dir=join(root,'on-going work','114-sneaking');
+  for(const realm of [join(root,'docs','realms'),join(app,'public','realms')])
+   execFileSync(process.execPath,[join(dir,'test-sneaking.mjs'),realm],{cwd:app,stdio:'inherit',timeout:45000});
+  execFileSync(process.execPath,[join(dir,'test-hosted-sneaking.mjs'),app],{cwd:app,stdio:'inherit',timeout:50000});
+ }
  if(c.sequence>=114){
   const dir=join(root,'on-going work','113-lanterns-and-quests');
   for(const realm of [join(root,'docs','realms'),join(app,'public','realms')])

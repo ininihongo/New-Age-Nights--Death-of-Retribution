@@ -85,7 +85,9 @@ try{
  const both=[await host({action:'status'}),await guest({action:'status'})];
  for(const v of both){
   assert(v.ok,v.error);
-  for(const k of troops)assert(!Object.hasOwn(v.world.foes[k],'campTravel'),'private navigation does not enter the snapshot');
+  const shown=troops.map(k=>v.world.foes[k]).filter(Boolean);
+  assert(shown.length>0,'each observer sees some of the camp');
+  for(const n of shown)assert(!Object.hasOwn(n,'campTravel'),'private navigation does not enter the snapshot');
  }
  console.log('PASS: real two-seat host preserves small physical Orc patrol and Goblin work steps across serialized requests, on an old mixed camp before its flag.');
 }finally{
