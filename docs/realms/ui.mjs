@@ -1,4 +1,4 @@
-import {realmSneaking,realmSneakVisible,realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
+import {realmArmoryStatus,enableRealmArmory,realmSneaking,realmSneakVisible,realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
 import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,architectureOutline,furniturePreview,lightingItem} from './architecture.mjs';
 import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,furnitureUseOptions,outdoorFurnitureAt,outdoorFurnitureView,npcYardFixture,npcYardFixtures,canPackBodyCart,roomBounds,inRoom,inspectTeardown,teardownAt} from './sim.mjs';
@@ -29,6 +29,7 @@ import {industryStation,INDUSTRY_FOOD,REALM_FORAGE} from './industry.mjs';
 import {enableOceanCycle,enableFullerWater,enableDoubledWater} from './hydrology.mjs';
 import {renderRealmShop,installRealmShop} from './shop-ui.mjs';
 import {renderRealmForge} from './gear-ui.mjs';
+import {canOpenRequisition,commissionSummary,quoteRealmRequisition,realmRequisitionRecipe,describeRequisitionBag,describeRequisitionTime,REQUISITION_CATALOG,REQUISITION_ITEM_LIMIT} from './requisition.mjs';
 import {renderRpgPack,renderRpgDossier,rpgTabs,rpgButton} from './rpg-menu.mjs';
 import {partyPanel,readPartyInvite} from './party-ui.mjs';
 import {ASHEN_REPOSITORY} from './radio.mjs';
@@ -36,6 +37,7 @@ import {hubQuestOffers,validateHubQuests} from './campaign.mjs';
 import {enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,cellKey,distance,wallRun,roadAt,roadTier,STREET_WIDTH,groundHeight,foundationFootprint,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
 import {STATS,GEAR,WEAPONS,REALM_SPELLS,BUILD,structureLabor,JOBS,MILITARY,HOUSING,COMMODITIES,display} from './rules.mjs';
 import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,npcQuestDetails,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
+import {PARTY_PING_MS,partyPingPoint,createPartyPingStore,partyPingPose,drawPartyPing} from './party-ping.mjs';
 import {drawRealm,drawFurnitureGhost} from './render.mjs';
 import {createRealm3d,realmVisualHeight,drawHeroPreview} from './render3d.mjs';
 import {createCharacterCreator} from './character-create.mjs';
@@ -265,6 +267,7 @@ function receive(v,a={}){
   }
  }
  if(dialogContext?.which==='gameOptions'&&sightRuleWasVisible!==maySeeSightRule())body();
+ if(Array.isArray(v.pings))receivePartyPings(v.pings,performance.now(),Math.min(600,rtt*.5));
  if(Array.isArray(v.speech))receiveNearbySpeech(v.speech);
  if(v.socialView){
   s.socialView=v.socialView;socialPeers=v.socialPeers??{};
@@ -579,7 +582,7 @@ if(!OFFLINE)setInterval(fetchCatalog,180000);
 function begin(){
  impacts.reset(s.impactSerial??0);contactUntil=0;
  enableDirector(s,{combat:true});
- if(mode==='solo'){sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableSlowerClock(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableBountifulResources(s);enableCargoLimits(s);reveal(s,me());}
+ if(mode==='solo'){sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableSlowerClock(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableRealmArmory(s);enableBountifulResources(s);enableCargoLimits(s);reveal(s,me());}
  if(SELF&&mode==='solo')setTimeout(fetchCatalog,850);
  if(innerWidth<=720&&cam.f<.75)cam.f=.75;
  releaseTouchFacing();setTouchSprint(false);padOwnsCursor=false;padSprint=false;padCursorMode=false;padCursor=null;$('lobby').hidden=true;playLayout();interpolated.clear();footSplashes.clear();history=[];arrival=0;averageArrival=SELF?90:145;worldPlayback.reset();travel.reset();combatPresentation.clear();inputClock=performance.now();clickPrediction=null;localPose={...me()};correction=null;strideX=strideY=0;lastVisualStride=null;pan=false;pointer=null;localAim=null;gatherPending=false;guardInputs.clear();guardKey=false;$('block').setAttribute('aria-pressed','false');
@@ -669,6 +672,7 @@ function interactiveMenu(open=false,focus=false){
 }
 function playLayout(){
  document.body.dataset.playing=String(!!mode);layoutEditor.sync();
+ visiblePartyPings.clear();soloPings=createPartyPingStore();
  overheadSpeech.clear();heardSpeech.clear();if(mode==='solo')soloSpeechRoom++;
  if(mode!=='live')$('friendsMenu').hidden=true;else $('friendsMenu').hidden=!s.socialView;
  if(!mode){layoutEditor.lock();interactiveMenu();}
@@ -683,6 +687,16 @@ $('menuClose').onclick=()=>interactiveMenu(false,true);
  };
 const sneakButton=document.createElement('button');
 sneakButton.type='button';sneakButton.id='toggleSneak';sneakButton.textContent='Sneak';sneakButton.setAttribute('aria-pressed','false');
+const pingButton=document.createElement('button');
+pingButton.id='partyPing';pingButton.type='button';pingButton.textContent='Party Ping';
+$('unstuck').before(pingButton);
+pingButton.onclick=()=>{
+ if(placing?.type==='partyPing'){placing=null;cursor=null;interactiveMenu(false);hint('Ping cancelled.');return;}
+ if(!mode||layoutEditor.active()||me().hp<=0||me().ghost||me().rest||me().rescue)return;
+ if(placing){hint('Finish or cancel the current placement before pinging.');return;}
+ placing={type:'partyPing'};cursor=null;touchInspect=false;interactiveMenu(false);canvas.focus({preventScroll:true});
+ hint('Click or tap explored ground to ping. Only you and your party can see it.');
+};
 $('unstuck').before(sneakButton);
 function syncSneakControl(){
  if(!mode)return;
@@ -862,6 +876,63 @@ function screen(e){
  return {x:(px-cam.w/2)/cam.scale+cam.x,y:(py-cam.h/2)/cam.scale+cam.y};}
 function mapPoint(x,y,rise=.045){
  return drawingRelief?reliefProject(cam,x,y,reliefHeight(s,x,y)+rise):{x:(x-cam.x)*cam.scale+cam.w/2,y:(y-cam.y)*cam.scale+cam.h/2};
+}
+let soloPings=createPartyPingStore(),pingSequence=0;
+const visiblePartyPings=new Map();
+function receivePartyPings(list,now,latency){
+ const keep=new Set();
+ for(const p of list){
+  if(typeof p.id!=='string'||!Number.isFinite(p.x+p.y+p.left)||p.left<=latency||p.left>PARTY_PING_MS)continue;
+  const prior=visiblePartyPings.get(p.id);keep.add(p.id);
+  visiblePartyPings.set(p.id,{...p,end:Math.min(prior?.end??Infinity,now+p.left-latency)});
+ }
+ for(const id of visiblePartyPings.keys())if(!keep.has(id))visiblePartyPings.delete(id);
+}
+function localPingPoint(pt){
+ const p=me();
+ if(cam.fp&&!pt.hit)return {ok:false,message:'Look at nearby ground to place a ping.'};
+ if(!fogShown(cam.mist,pt.x,pt.y,0))return {ok:false,message:'Choose ground you can see.'};
+ return partyPingPoint(p,pt,(x,y)=>explored(p,x,y),(id,x,y)=>!!s.buildings[id]&&inRoom(s.buildings[id],x,y));
+}
+function placePartyPing(pt){
+ const plan=placing;
+ if(plan?.type!=='partyPing'||plan.pending)return;
+ const spot=localPingPoint(pt);
+ if(!spot.ok){hint(spot.message);return;}
+ const nonce='ping-'+Date.now().toString(36)+'-'+(++pingSequence).toString(36);
+ if(mode==='solo'){
+  const t=performance.now(),result=soloPings.put('local',role,null,spot,t,nonce);
+  if(result.ok){placing=null;cursor=null;}hint(result.message);return;
+ }
+ plan.pending=true;
+ void action({action:'partyPing',x:spot.x,y:spot.y,nonce}).then(ok=>{
+  if(ok&&placing===plan){placing=null;cursor=null;}
+ }).finally(()=>{plan.pending=false;});
+}
+function paintPartyPings(t){
+ const self=me(),visible=(x,y)=>explored(self,x,y)&&fogShown(cam.mist,x,y,0);
+ const pings=mode==='solo'?soloPings.view('local',self,null,t,visible,()=>false):visiblePartyPings.values();
+ const draw=(p,pose,preview=false)=>{
+  if((self.inside??null)!==p.inside||houseLevel(self)!==p.houseHeight||!visible(p.x,p.y))return;
+  const project=height=>drawingRelief?reliefProject(cam,p.x,p.y,realmVisualHeight(s,p,height)):
+   {x:(p.x-cam.x)*cam.scale+cam.w*.5,y:(p.y-cam.y)*cam.scale+cam.h*.5-height*Math.max(15,Math.min(42,cam.scale*.64))};
+  const q=project(.035);
+  if(q.behind||q.x<-40||q.y<-50||q.x>cam.w+40||q.y>cam.h+50)return;
+  drawPartyPing(ctx,q,project(.035+pose.lift*.85),(q.pixelScale??cam.scale)*.33,pose,preview);
+ };
+ for(const ping of pings){
+  const left=ping.left===undefined?ping.end-t:ping.left;
+  if(left<=0){if(mode!=='solo')visiblePartyPings.delete(ping.id);continue;}
+  // A live snapshot includes both original remaining time and the local
+  // deadline; the animation must advance between network snapshots.
+  const remaining=ping.end===undefined?left:ping.end-t;
+  if(remaining<=0){visiblePartyPings.delete(ping.id);continue;}
+  draw(ping,partyPingPose(remaining));
+ }
+ if(placing?.type==='partyPing'&&!placing.pending){
+  const pt=cam.fp?screen({}):pointer?screen({clientX:pointer.x,clientY:pointer.y}):cursor;
+  if(pt){const spot=localPingPoint(pt);if(spot.ok)draw(spot,{lift:0,impact:null,alpha:1},true);}
+ }
 }
 const teardownLabels={building:'Deconstruct Building',road:'Pull Up Road'};
 const teardownPercent=q=>Math.max(0,Math.min(100,Math.floor(100*(q.done??0)/Math.max(1e-6,q.work??1))));
@@ -1197,6 +1268,7 @@ function mapRelease(e){
  if(cam.fp?!press.gamepad&&document.pointerLockElement!==canvas:press.travel||press.button===1||e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)return;
  if(press.directTap)pointer={x:e.clientX,y:e.clientY};else if(!press.touch)updateMouseAim(e);
  canvas.focus({preventScroll:true});
+ if(placing?.type==='partyPing'){placePartyPing(screen(e));return;}
  if(placing?.type==='teardown'){clickTeardown(screen(e),placing);return;}
  if(placing){
   const pt=screen(e);
@@ -1489,6 +1561,7 @@ function rescuePane(target){
    'Give them Food and Water, then carry them to an accessible bed and press E.')+'</p>';
 }
 function hud(force=false){
+ refreshRequisitionPanel();
  if(mode)syncSneakControl();
  const p=me();
  touchControls.refreshSprint();
@@ -1576,11 +1649,13 @@ function storage(b){
 }
 function localForge(b){
  const old=(b.queue??[]).filter(o=>!o.modular),legacy=Object.entries(b.stock??{}).some(([key,n])=>n>0&&GEAR[key]);
- return renderRealmForge(s,me(),b,dialogContext??{})+
-  ((old.length||legacy||!b.generated)?'<details class="workshop-record"><summary>Settlement and older forge orders</summary>'+
+ const smith=s.armory===1?Object.values(s.people).find(n=>n.job===b.id&&canOpenRequisition(s,me(),n)):null;
+ const commissions=smith?'<p>'+button('Commission arms',{act:'openRequisition',id:smith.id})+'</p>':'';
+ return commissions+renderRealmForge(s,me(),b,dialogContext??{})+
+  ((old.length||legacy||!b.generated&&s.armory!==1)?'<details class="workshop-record"><summary>Settlement and older forge orders</summary>'+
    (old.length?'<p class="dim">'+old.length+' other order(s) in progress.</p>':'')+
    (legacy?storage(b):'')+
-   (!b.generated?'<p class="dim">Order standard supplies for workers and recruits from town stock.</p><div class="loot-grid">'+Object.entries(GEAR).map(([k,v])=>'<article class="loot-card"><strong>'+esc(v.name)+'</strong><small>'+esc(showQty(realmCost(s,v.cost,'gearCost')))+'</small>'+button('Order for town',{act:'forge',id:b.id,item:k,source:'town'})+'</article>').join('')+'</div>':'')+'</details>':'');
+   (!b.generated&&s.armory!==1?'<p class="dim">Order standard supplies for workers and recruits from town stock.</p><div class="loot-grid">'+Object.entries(GEAR).map(([k,v])=>'<article class="loot-card"><strong>'+esc(v.name)+'</strong><small>'+esc(showQty(realmCost(s,v.cost,'gearCost')))+'</small>'+button('Order for town',{act:'forge',id:b.id,item:k,source:'town'})+'</article>').join('')+'</div>':'')+'</details>':'');
 }
 function localCounter(t){
  return renderRealmShop(s,me(),t,dialogContext,realmTradePrice);
@@ -1767,7 +1842,10 @@ function buildingPane(b){
  }
  if(MILITARY[b.type]){
   const m=MILITARY[b.type],people=Object.values(s.people).filter(x=>x.flag===b.flag&&x.settled&&!x.party&&!x.unit&&x.hp>0);
-  return top+'<p>Recruits collect '+esc(m.arms.map(display).join(' / '))+' and '+esc(m.armor.map(display).join(' / '))+' from the storehouse.</p>'+
+  const kits=s.armory===1?realmArmoryStatus(s,b.flag).ready[m.line]??0:null;
+  const description=kits===null?'Recruits collect '+m.arms.map(display).join(' / ')+' and '+m.armor.map(display).join(' / ')+' from the storehouse.':
+   'Complete '+m.line+' kits ready: '+kits+'. Each new recruit needs a matching weapon and '+display({melee:'armor',ranged:'leathers',magic:'robes'}[m.line])+'.'+(kits?'':' Ask your advisor or blacksmith to commission the missing gear.');
+  return top+'<p>'+esc(description)+'</p>'+
    people.map(n=>'<div class="row"><span>'+esc(n.name)+'</span>'+button('Recruit',{act:'recruit',id:b.id,person:n.id})+'</div>').join('');
  }
  if(b.type==='builder')return top+'<p>Assign residents here as Builders. They pick up supplies from your Storehouse and walk them to staked buildings, roads, bridges and walls before working.</p>'+
@@ -1913,6 +1991,72 @@ function questJournalEntry(p,q,id){
  return {id,icon:'journal',name:q.name,label:status,desc,
   info:view.giver?[['Quest giver',view.giver],...(view.dispatch&&view.contactName?[['Recipient',view.contactName]]:[])]:[],actions};
 }
+const requisitionStage={
+ delivering:'Advisor carrying the request to the forge',returning:'Advisor returning with the smith’s quote',
+ waiting:'Awaiting materials or an available blacksmith',collecting:'Smith hauling materials from the storehouse',
+ working:'Blacksmith forging the order',refunding:'Waiting to recover salvaged supplies',depositing:'Smith delivering goods to the storehouse',done:'Delivered to the town storehouse',cancelled:'Cancelled'
+};
+function requisitionQuoteLine(q,empty='Choose an item to see the total.'){
+ return !q.ok?q.message:!q.total?empty:
+  'Delivers: '+describeRequisitionBag(q.goods)+'. Materials: '+describeRequisitionBag(q.requirements)+
+  '. Forge time: about '+describeRequisitionTime(s,q.seconds)+' of work, plus travel and rest.';
+}
+function requisitionPanel(n,p){
+ if(!canOpenRequisition(s,p,n))return '<p>Your ruler must speak to the town’s advisor or blacksmith to place a requisition.</p>';
+ const town=s.buildings[n.flag],{active,latest}=commissionSummary(s,town);
+ const status=o=>'<p><b>'+esc(requisitionStage[o.status]??'Order placed')+'</b></p><p>'+esc('Order: '+describeRequisitionBag(o.goods)+
+  (o.status==='delivering'?'':'. Required materials: '+describeRequisitionBag(o.requirements)))+'.</p>'+
+  (o.status==='waiting'&&Object.keys(o.missing??{}).length?'<p>'+esc('Still needed: '+describeRequisitionBag(o.missing))+'.</p>':'')+
+  (o.status==='working'?'<progress max="100" value="'+Math.floor(100*o.progress/Math.max(1,o.seconds))+'" aria-label="Forge progress"></progress>':'')+
+  (o.status==='depositing'?'<p>'+esc('Still to deliver: '+describeRequisitionBag(o.output))+'. The smith may need more room in the storehouse.</p>':'')+
+  (o.reason?'<p>'+esc(o.reason)+'</p>':'');
+ if(active)return status(active)+'<p>Check back here for progress and the advisor’s morning report.</p>';
+ const draft=dialogContext.armsDraft??{},q=quoteRealmRequisition(s,draft),groups=new Map();
+ for(const recipe of REQUISITION_CATALOG){if(!groups.has(recipe.category))groups.set(recipe.category,[]);groups.get(recipe.category).push(recipe);}
+ const options=[...groups].map(([group,recipes])=>'<details data-arms-group="'+esc(group)+'"'+
+  ((dialogContext.armsGroups??['Melee']).includes(group)?' open':'')+'><summary>'+esc(group)+'</summary>'+
+  recipes.map(({item})=>{const rec=realmRequisitionRecipe(s,item);return '<label class="rule-field"><span><b>'+esc(rec.name)+
+   (rec.count>1?' · '+rec.count+' per batch':'')+'</b><small>'+esc(describeRequisitionBag(rec.inputs))+'</small></span>'+
+   '<input type="number" name="'+esc(item)+'" min="0" max="'+REQUISITION_ITEM_LIMIT+'" step="1" inputmode="numeric" value="'+(draft[item]??0)+'" aria-label="'+esc(rec.name)+' quantity"></label>';}).join('')+'</details>').join('');
+ return (latest?'<details><summary>Previous requisition</summary>'+status(latest)+'</details>':'')+
+  '<p>Use your town’s supplies to commission arms, armor, tools, or smithwork. Quantities are batches; missing materials hold the order until your storehouse is ready.'+
+  (n.advisor?' Your advisor takes the request to the blacksmith on foot.':'')+'</p>'+
+  '<form id="armsRequisitionForm">'+options+'<p id="armsQuote" aria-live="polite">'+esc(requisitionQuoteLine(q))+'</p>'+
+  '<button class="primary" type="submit"'+(q.ok&&q.total?'':' disabled')+'>Finalize requisition</button></form>';
+}
+function refreshRequisitionPanel(){
+ const pane=dialogContext;
+ if(pane?.which!=='requisition')return;
+ const {active:o,latest}=commissionSummary(s,s.buildings[s.people[pane.context]?.flag]);
+ const status=JSON.stringify(o?[o.id,o.status,o.missing,o.output]:[null,latest?.id]);
+ if(status!==pane.armsStatus){pane.armsStatus=status;if(!pane.armsBusy)body();return;}
+ const bar=$('body').querySelector('progress[aria-label="Forge progress"]');
+ if(bar&&o?.status==='working')bar.value=Math.floor(100*o.progress/Math.max(1,o.seconds));
+}
+function readRequisitionDraft(form){
+ return Object.fromEntries([...form.elements].filter(el=>el.name&&el.validity.valid&&el.value!=='').map(el=>[el.name,Number(el.value)]));
+}
+$('body').addEventListener('input',e=>{
+ const form=e.target.form,here=dialogContext;if(form?.id!=='armsRequisitionForm'||here?.which!=='requisition')return;
+ here.armsDraft=readRequisitionDraft(form);
+ const q=quoteRealmRequisition(s,here.armsDraft),valid=form.checkValidity();
+ $('armsQuote').textContent=valid?requisitionQuoteLine(q):'Choose a whole number from 0 to '+REQUISITION_ITEM_LIMIT+' for each item.';
+ form.querySelector('[type=submit]').disabled=!valid||!q.ok||!q.total;
+});
+$('body').addEventListener('toggle',e=>{
+ if(dialogContext?.which==='requisition'&&e.target.dataset.armsGroup&&e.target.isConnected)
+  dialogContext.armsGroups=[...$('body').querySelectorAll('[data-arms-group][open]')].map(el=>el.dataset.armsGroup);
+},true);
+$('body').addEventListener('submit',async e=>{
+ const form=e.target,here=dialogContext;if(form.id!=='armsRequisitionForm'||here?.which!=='requisition')return;
+ e.preventDefault();if(here.armsBusy||!form.checkValidity())return;
+ const submit=form.querySelector('[type=submit]');here.armsBusy=true;submit.disabled=true;
+ try{
+  if(await action({action:'armsRequisition',id:here.context,order:readRequisitionDraft(form)})&&here===dialogContext){
+   here.armsDraft={};body();
+  }
+ }finally{here.armsBusy=false;if(submit.isConnected)submit.disabled=false;}
+});
 function localResident(n,qs,p){
  if(!n)return '<p>This resident has moved on.</p>';
  const town=s.buildings[n.flag],work=s.buildings[n.job],mission=s.director?.messengers?.[n.messenger];
@@ -1971,14 +2115,16 @@ function localResident(n,qs,p){
   '<button type="button" disabled>Invite to party</button><small>'+esc(readiness.reason??'They are not ready to leave.')+'</small>';
  
  const services={tavern:'See the tavern menu',smith:'Craft me something',market:'Let’s trade',bank:'Use the bank',store:'Open the storehouse',barracks:'See recruits',range:'See recruits',university:'See recruits'};
- const royal=(n.adventurer?'<p class="dim">Signed on with a tavern company.</p>':'')+(counsel?'<h3>Morning counsel</h3><p>'+esc(counsel.text)+'</p>':'')+
+ const royal=(n.adventurer?'<p class="dim">Signed on with a tavern company.</p>':'')+(counsel?'<h3>Morning town report</h3>'+(counsel.sections?.length?
+  counsel.sections.map(q=>'<p><strong>'+esc(q.label)+'</strong> · '+esc(q.text)+'</p>').join(''):'<p>'+esc(counsel.text)+'</p>'):'')+
   (favor?'<h3>A petition for the crown</h3><p>'+esc(favor.why??'I could use your help.')+' · '+esc(favor.qty+' '+display(favor.item))+'</p><p>'+
    [choice('Tell me what you need',n.id,'royalFavor'),choice('Grant the request',n.id,'royalFavorHelp'),choice('Decline the request',n.id,'royalFavorDecline')].join(' ')+'</p>':'');
  return b+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+residentTalents(n)+careerHint+careerButton+royal+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
   (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id})+' ':'')+
+  (canOpenRequisition(s,p,n)?button(n.advisor?'Requisition from our blacksmith':'Commission arms',{act:'openRequisition',id:n.id})+' ':'')+
   button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
   (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+hires+' '+
-  (n.advisor&&govern?choice('What should I build next?',n.id,'royalCounsel')+' ':'')+
+  (n.advisor&&govern?choice('Give me a town report',n.id,'royalCounsel')+' ':'')+
   (sitter?.children?.length?button('Ask about babysitting',{act:'talkPage',kind:'babysitting'})+' ':'')+
   invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+' '+
   (n.party===p.role?button('Give supplies or gear',{act:'talkPage',kind:'give'})+' ':'')+back+'</div>';
@@ -2141,10 +2287,10 @@ function body(){
   releaseNotices.render(panel);return;
  }
  const corpse=which==='corpse'?s.drops[context]:null;
- const title=which==='corpse'?(corpse?.corpse?.name??'Remains')+' · loot':b&&which==='building'?display(b.type):({bodyCart:'Handcart',social:context!=null?'Player interaction':'Friends',fallen:'Game over',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'Connections & saves',room:'Realm',display:'Display settings',build:'Build a settlement',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',pack:'Your pack',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',radio:'Field Guide',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
+ const title=which==='corpse'?(corpse?.corpse?.name??'Remains')+' · loot':b&&which==='building'?display(b.type):({requisition:'Requisition',bodyCart:'Handcart',social:context!=null?'Player interaction':'Friends',fallen:'Game over',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'Connections & saves',room:'Realm',display:'Display settings',build:'Build a settlement',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',pack:'Your pack',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',radio:'Field Guide',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
  $('title').textContent=which==='pack'?'Inventory':title;
  const sections={social:'Relationships',fallen:'Succession',familyTree:'Household',pack:'Character',spellbook:'Character',special:'Character',quests:'Journal',chronicle:'Journal',ledger:'Settlement',
-  build:'Settlement',construction:'Settlement',building:'Interior',furniture:'Interior',resident:'Conversation',parley:'Diplomacy',site:'Travel',
+  build:'Settlement',construction:'Settlement',requisition:'Settlement',building:'Interior',furniture:'Interior',resident:'Conversation',parley:'Diplomacy',site:'Travel',
   lockedDoor:'Interaction',bed:'Interaction',corpse:'Scavenging',bodyCart:'Hauling',node:'Field notes',terrain:'Field notes',ballista:'Interaction',radio:'Field guide',
   party:'Campaign',room:'Campaign',saves:'Campaign',talk:'Nearby speech',connections:'Settings',settings:'System',
   gameOptions:'Settings',display:'Settings',sound:'Settings',help:'System'};
@@ -2318,6 +2464,7 @@ function body(){
   const t=Object.values(s.director?.towns??{}).find(x=>x.flag===context);
   out=localTown(context,t);
  }
+ if(which==='requisition')out=requisitionPanel(s.people[context],p);
  if(which==='resident'){
   const n=s.people[context],qs=Object.values(p.quests).filter(q=>q.person===context);
   out=localResident(n,qs,p);
@@ -2603,6 +2750,7 @@ $('body').addEventListener('click',async e=>{
   return;
  }
  if(act==='talkPage'){dialogContext.page=a.kind;dialogContext.line='';body();return;}
+ if(act==='openRequisition'){open('requisition',a.id);return;}
  if(act==='residentService'){
   const n=s.people[a.person],work=s.buildings[a.id];
   if(n&&work&&work.hp>0&&distance(n,me())<=2.2&&n.inside===work.id&&me().inside===work.id)return open('building',work.id);
@@ -2895,6 +3043,7 @@ function keydown(e){
  }
  if(k==='i'&&!e.repeat){e.preventDefault();open('pack');return;}
  if(k==='v'&&firstUnlocked&&viewStyle==='relief'&&!e.repeat){e.preventDefault();changePerspective(!cam.fp);return;}
+ if(k==='escape'&&placing?.type==='partyPing'){e.preventDefault();placing=null;cursor=null;hint('Ping cancelled.');return;}
  if(k==='escape'&&!me().rest&&cam.fp&&document.pointerLockElement===canvas){document.exitPointerLock?.();return;}
  if(['arrowup','arrowdown','w','a','s','d','e','b','q','h','r',' ','1','2','3','c','g','f','escape'].includes(k))e.preventDefault();
  if(k==='arrowup'||k==='arrowdown')zoom(k==='arrowup'?1:-1);
@@ -3422,11 +3571,11 @@ function frame(t){
   }
   if(!drawingRelief)drawRealm(canvas,ctx,s,p,cam,worldSelection,interpolated,visualTime,combatClock,cleanFrame,footsteps);
   if(cleanFrame)screenshots.capture();
-  else if(mode)drawTeardownMarkers();
+  else if(mode){drawTeardownMarkers();paintPartyPings(t);}
   drawPlayerSpeech(t);
   const displayView=cam.fp?'first-person':drawingRelief?'3d':'2d';if(canvas.dataset.renderer!==displayView)canvas.dataset.renderer=displayView;
   if(cam.fp&&placing)cursor=screen({});
-  if(placing)drawPlacement(placing,cam.fp?screen({}):pointer?screen({clientX:pointer.x,clientY:pointer.y}):cursor);
+  if(placing&&placing.type!=='partyPing')drawPlacement(placing,cam.fp?screen({}):pointer?screen({clientX:pointer.x,clientY:pointer.y}):cursor);
   else if(mode&&p.hp>0&&terrainHeightsOn&&!cleanFrame)drawPlacement(terrainHeightPlan,null);
   if(cam.fp&&document.pointerLockElement===canvas){
    ctx.fillStyle='#ffe8ba';ctx.fillRect(cam.w*.5-1,cam.h*.5-1,3,3);

@@ -61,7 +61,8 @@ function adClassify(s,n,f,api){
  const population=people.filter(a=>a.settled).length;
  const troop=people.filter(a=>a.unit||a.watch).length;
  const civil=available.filter(a=>!a.unit&&!a.watch&&a.settled&&s.buildings[a.home]?.hp);
- const equipped=api.buildingsOf(s,null,f.id).filter(b=>Object.hasOwn(MILITARY,b.type));
+ const armory=s.armory===1?api.armoryStatus?.(s,f):null;
+ const equipped=api.buildingsOf(s,null,f.id).filter(b=>Object.hasOwn(MILITARY,b.type)&&(!armory||armory.ready[MILITARY[b.type].line]>0));
  // Leave at least three civilians to keep a small town supplied, and
  // never dismantle an army currently mustered or marching.
  const target=Math.min(8,Math.max(0,population-3),(war||threat?Math.ceil(population/3):Math.floor(population/5)));
@@ -136,29 +137,109 @@ function adFollowForTalk(s,n,target,dt,api){
  api.walk(s,n,target,dt,2.9);
  return adTalkRange(n,target,api,s);
 }
-export function royalCounsel(s,n,f,api){
+const adArmLanes=['melee','ranged','magic'];
+const adArmsCount=(bank,k)=>Math.max(0,Math.floor(bank?.[k]??0));
+const adGoods=values=>Object.entries(values??{}).filter(([,n])=>n>0).map(([k,n])=>n+' '+display(k).toLowerCase()).join(', ');
+const adLiveOrder=o=>o&&o.status!=='done'&&o.status!=='cancelled';
+function adOrderRead(s,f,api){
+ return api.commissionSummary?.(s,f)??{active:(f.requisitions??[]).find(adLiveOrder),latest:(f.requisitions??[]).at(-1)};
+}
+// Only record actually witnessed contacts. Keep a few recent local sightings
+// across the night so the next morning's report is not merely a live radar.
+export function advisorRecordThreat(s,f,witness,hostile,count=1){
+ if(!f?.hp||!adLive(hostile)||!Number.isFinite(hostile.x+hostile.y)||distance(f,hostile)>36)return;
+ const now=realmCalendarTime(s),id=String(hostile.id??'hostile');
+ const entries=(f.advisorSight??[]).filter(q=>q.at>=now-DAY&&q.id!==id);
+ const current=(f.advisorSight??[]).find(q=>q.id===id);
+ if(current&&now-current.at<.80&&Math.hypot(hostile.x-current.x,hostile.y-current.y)<2&&current.count===count)return;
+ const x=Math.floor(hostile.x),y=Math.floor(hostile.y);
+ f.advisorSight=[{id,x,y,at:now,count:Math.max(1,Math.min(30,count)),kind:String(hostile.warKind??hostile.creature??'hostile').slice(0,38),by:String(witness?.id??'')},...entries.filter(o=>Math.hypot(x-o.x,y-o.y)>2)].slice(0,5);
+}
+export function townDefenseBrief(s,n,f,api){
  if(!n?.advisor||n.flag!==f?.id)return null;
  const houses=api.buildingsOf(s,null,f.id),have=new Set(houses.map(b=>b.type));
  const pending=new Set(Object.values(s.construction??{}).filter(q=>q.flag===f.id).map(q=>q.type));
  const missing=type=>!have.has(type)&&!pending.has(type);
- const residents=Object.values(s.people).filter(a=>a.flag===f.id&&adLive(a));
+ const residents=Object.values(s.people).filter(a=>a.flag===f.id&&adLive(a)&&a.settled);
  const beds=houses.filter(b=>HOUSING.includes(b.type)).reduce((sum,b)=>sum+(BUILD[b.type][3]??0),0);
- const store=houses.filter(b=>b.type==='store').map(b=>b.stock);
- const sum=k=>store.reduce((total,p)=>total+(p?.[k]??0),0);
+ const stores=houses.filter(b=>b.type==='store'),sum=k=>stores.reduce((total,b)=>total+(b.stock?.[k]??0),0);
+ const arms=api.armoryStatus?.(s,f),orders=adOrderRead(s,f,api),current=orders.active;
+ const due=(f.requisitions??[]).filter(o=>o.status==='done'&&o.reportedDay==null);
+ const fresh=realmCalendarTime(s)-DAY*.78,contacts=(f.advisorSight??[]).filter(o=>o.at>=fresh).slice(0,3);
+ const section=[];
+ section.push(['People and stores',residents.length+' residents, '+beds+' beds; '+sum('food')+' food, '+sum('water')+' water, '+sum('wood')+' wood, and '+sum('stone')+' stone in storage.']);
+ if(arms){
+  const byLane=values=>adArmLanes.map(k=>adArmsCount(values,k)+' '+k).join(', ');
+  const towers=houses.filter(b=>b.type==='tower').length,barriers=Object.values(s.walls??{}).filter(w=>(w.flag??w.owner)===f.id&&w.hp!==0).length;
+  section.push(['Defense',String(arms.rating??'Unrated')+' ('+(arms.defense??0)+' readiness points). Equipped troops: '+byLane(arms.deployed)+'. '+towers+' towers, '+barriers+' wall sections.']);
+  const stocked=adGoods(Object.fromEntries(['quarterstaff','axe','sword','gauntlet','bow','crossbow','wand','spellstaff','book','armor','leathers','robes'].map(k=>[k,adArmsCount(arms.stock,k)])));
+  section.push(['Reserve arms','Unissued complete kits: '+byLane(arms.ready)+'. '+(stocked?'Stores hold '+stocked+'.':'No loose weapons or armor in storage.')]);
+  const held=arms.holders&&Object.values(arms.holders).reduce((total,n)=>total+(Number(n)||0),0);
+  section.push(['Worker tools','Unissued: '+adArmsCount(arms.tools,'hatchet')+' hatchets, '+adArmsCount(arms.tools,'pick')+' picks, '+adArmsCount(arms.tools,'shovel')+' shovels.'+(Number.isFinite(held)?' Tools issued to '+held+' workers.':'')]);
+ }
+ if(due.length)for(const o of due.slice(0,3))
+  section.push(['Requisition finished',adGoods(o.goods??o.order)+' delivered to storage.']);
+ if(current){
+  const verb={delivering:'The requisition is on its way to the smith.',returning:'The advisor is bringing the quote back.',waiting:'The smith is waiting for materials.',collecting:'The smith is collecting materials.',working:'The smith is working on the order.',depositing:'The smith is delivering the finished order.'}[current.status]??'A requisition is underway.';
+  const short=adGoods(current.missing);
+  section.push(['Smith',verb+(short?' Still needed: '+short+'.':'')]);
+ }else section.push(['Smith',have.has('smith')?'No open requisitions.':'No smithy in town.']);
+ section.push(['Hostile sightings',contacts.length?contacts.map(o=>o.count+' '+o.kind+(o.count===1?'':' contacts')+' at '+o.x+', '+o.y).join('; ')+'.':'No recent sightings reported by our residents or guards.']);
+ const shortArms=arms&&Object.entries(MILITARY).filter(([k,v])=>have.has(k)&&!adArmsCount(arms.ready,v.line)).map(([,v])=>v.line);
  const needs=[
-  [beds<=residents.length&&!pending.has('tent')&&!pending.has('house'),
-   'Put up more housing. Without a spare bed, I’ll have to turn away the next arrival.'],
-  [missing('store'),'Build a storehouse so our workers can put materials toward the next project.'],
-  [missing('gatherer')&&(sum('food')<residents.length*2||sum('water')<residents.length*2),
-   'Build a gatherer’s hut. We need more food and water before the settlement grows.'],
-  [missing('bank'),'Build a bank. Our workers need a place to collect their pay.'],
-  [missing('market')&&!f.marketZone,
-   'Mark out a market zone so residents have somewhere to spend their wages on supplies.'],
-  [missing('lumber'),'A lumberyard would keep us in timber for building and firewood.'],
-  [missing('smith'),'Build a blacksmith so we can buy and replace worn tools and arms.'],
-  [missing('barracks'),'Build a barracks so I can send recruits somewhere to train.']
+  [sum('food')<Math.max(2,residents.length)&&!missing('gatherer'),'Build up a reserve of food in the storehouse.'],
+  [beds<=residents.length&&!pending.has('tent')&&!pending.has('house'),'Put up more housing for new arrivals.'],
+  [missing('store'),'Build a storehouse so our workers can stock materials.'],
+  [missing('gatherer')&&(sum('food')<residents.length*2||sum('water')<residents.length*2),'Build a gatherer’s hut to bring in food and water.'],
+  [missing('smith'),'Build and staff a blacksmith to make tools and arms.'],
+  [shortArms?.length&&!current&&have.has('smith'),'Requisition '+(shortArms??[]).join(', ')+' kits before recruiting.'],
+  [missing('lumber'),'A lumberyard would keep us in timber for work and hearths.'],
+  [missing('bank'),'Build a bank so residents can collect their pay.'],
+  [missing('market')&&!f.marketZone,'Set out a market zone for residents to buy supplies.'],
+  [missing('barracks'),'Build a barracks to train our first melee troops.']
  ];
- return needs.find(([needed])=>needed)?.[1]??'There’s no immediate need for another building. Stock the bank and storehouse before we expand again.';
+ const suggestions=needs.filter(([v])=>v).slice(0,3).map(([,text])=>text);
+ section.push(['Recommendations',suggestions.join(' ')||'Stock the bank and storehouse before expanding again.']);
+ return {sections:section.map(([label,text])=>({label,text})),reported:due.slice(0,3).map(o=>o.id),
+  text:section.map(([label,text])=>label+': '+text).join(' ')};
+}
+export function royalCounsel(s,n,f,api){
+ return townDefenseBrief(s,n,f,api)?.text??null;
+}
+// Crown-led settlements place small, funded supply orders on their own.
+// Stagger review and cap volume; a remote city never teleports gear into stores.
+export function reviewNpcArmOrders(s,d,api){
+ if(s.armory!==1||!api.createNpcArmsOrder||!api.quoteRealmRequisition||!api.armoryStatus||(d.armOrderReviewAt??0)>s.time)return;
+ d.armOrderReviewAt=s.time+3.6;
+ const towns=Object.values(d.towns??{}).filter(t=>t.generated&&t.kind!=='warcamp'&&!t.lost&&s.buildings[t.flag]?.hp>0);
+ if(!towns.length)return;
+ const cursor=(d.armOrderCursor??0)%towns.length;d.armOrderCursor=(cursor+1)%towns.length;
+ const town=towns[cursor],f=s.buildings[town.flag],cal=realmCalendarTime(s);
+ if((f.crownArmReview??0)>cal)return;
+ f.crownArmReview=cal+DAY*.42;
+ const monarch=s.people[s.crowns?.[town.faction]?.king??town.leader];
+ if(!adLive(monarch)||monarch.child||adOrderRead(s,f,api).active)return;
+ const buildings=api.buildingsOf(s,null,f.id),byType=new Set(buildings.map(b=>b.type));
+ const stores=buildings.filter(b=>b.type==='store'),smiths=buildings.filter(b=>b.type==='smith');
+ const dwellers=Object.values(s.people).filter(n=>n.flag===f.id&&adLive(n)&&n.settled);
+ if(!stores.length||!smiths.some(b=>dwellers.some(n=>n.job===b.id)))return;
+ const kit=api.armoryStatus(s,f),drafts=[];
+ const laneChoices={melee:['quarterstaff','armor'],ranged:['bow','leathers'],magic:['wand','robes']};
+ for(const [hall,v] of Object.entries(MILITARY))if(byType.has(hall)&&(!kit.ready?.[v.line]||adArmsCount(kit.deployed,v.line)<Math.floor(dwellers.length/9))){
+  const [weapon,armor]=laneChoices[v.line],items={};
+  if(!v.arms.some(k=>adArmsCount(kit.stock,k)>0))items[weapon]=1;
+  if(!adArmsCount(kit.stock,armor))items[armor]=1;
+  if(v.line==='ranged'&&!stores.some(b=>(b.stock?.arrows??0)+(b.stock?.bolts??0)>0))items.arrows=4;
+  if(Object.keys(items).length)drafts.push(items);
+ }
+ for(const [job,tool] of [['lumber','hatchet'],['mine','pick'],['farmstead','shovel']]){
+  if(!adArmsCount(kit.tools,tool)&&!adArmsCount(kit.holders,tool)&&dwellers.some(n=>s.buildings[n.job]?.type===job))drafts.push({[tool]:1});
+ }
+ for(const items of drafts){
+  const quote=api.quoteRealmRequisition(s,items);
+  if(!quote||!quote.ok||!quote.requirements||Object.entries(quote.requirements).some(([item,n])=>stores.reduce((v,b)=>v+(b.stock?.[item]??0),0)<n+1))continue;
+  if(api.createNpcArmsOrder(s,f,items)?.ok)break;
+ }
 }
 function adCompleteWork(s,n,f,task,subject,api){
  if(!adWorkers(subject)||subject.flag!==f.id||subject.advisor)return false;
@@ -262,8 +343,10 @@ export function advisorTick(s,n,f,dt,api){
    delete a.endBrief;a.retryBrief=s.time+5;
   }else if(adFollowForTalk(s,n,p,dt,api)){
    api.talk?.(s,n,p,1);
-   const counsel=royalCounsel(s,n,f,api);n.counsel={day,text:counsel};a.briefedDay=day;
-   api.pushReport(s,n.name,counsel,'counsel',{person:n.id,town:f.id,privateTo:p.role});
+   const briefing=townDefenseBrief(s,n,f,api);
+   n.counsel={day,text:briefing.text,sections:briefing.sections};a.briefedDay=day;
+   for(const o of f.requisitions??[])if(briefing.reported.includes(o.id))o.reportedDay=day;
+   api.pushReport(s,n.name,briefing.text,'counsel',{person:n.id,town:f.id,privateTo:p.role});
    api.noteWorld(s,'advisor.briefed',{person:n.id,town:f.id,role:p.role,day});
    delete a.endBrief;a.retryBrief=0;a.audienceUntil=s.time+6;return true;
   }else return true;

@@ -206,7 +206,7 @@ export function createRealmTransport({request,apply,motion,canPoll=()=>true,inCo
     const attempts=gameplay?2:1;
     for(let i=0;i<attempts;i++){
      if(!running)return null;
-     const packet=a.action==='realmSay'?null:motion.take();
+     const packet=['realmSay','partyPing'].includes(a.action)?null:motion.take();
      try{
       const aim=a.aim??getAim();
       const body={key,...a,...(aim?{aim}:{}),...(nonce?{nonce}:{}),...(packet?{motion:packet}:{})};
