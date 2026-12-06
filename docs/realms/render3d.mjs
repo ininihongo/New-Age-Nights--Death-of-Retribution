@@ -8,9 +8,9 @@ import {fogShown,fogStamp,fogRectangle,tintFog} from './distance-fog.mjs';
 import {entranceSign} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodeAt,terrain,tidalCell,waterTile,voxelType,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,realmClimate,realmNightShade,tideLevel,hash,distance} from './world.mjs';
-import {explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
+import {explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
 import {houseView,drawSky,drawRallyCall,makeGroundShading,downedCountdown,drawDownedCountdown} from './render.mjs';
-import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,drawEntrancePlaque} from './assets3d.mjs';
+import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,addFurnitureModel,drawEntrancePlaque} from './assets3d.mjs';
 import {ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
 
 const rgbCache=new Map();
@@ -966,7 +966,7 @@ function groupRelief(active,old,outer){
 }
 export function createRealm3d(canvas){
  let surface=null,backend=null,version=null,waterCache=null,falls=[];
- const bodyCartModels=new Map(),buildingModels=new Map(),schedule=createReliefSchedule(),groups=new Map(),blank=new RealmMesh();
+ const bodyCartModels=new Map(),outdoorFurnitureModels=new Map(),buildingModels=new Map(),schedule=createReliefSchedule(),groups=new Map(),blank=new RealmMesh();
  const ready=()=>{
   if(!backend){
    try{
@@ -1112,6 +1112,19 @@ export function createRealm3d(canvas){
      scene.box(c.x-Math.sin(a)*offset,c.y+Math.cos(a)*offset,h+.39,.44,.14,.13,d.corpse.color??'#665c4b',a);
     }
    }
+  }
+  for(const id of outdoorFurnitureModels.keys())if(!Object.hasOwn(s.outdoorFurniture??{},id))outdoorFurnitureModels.delete(id);
+  for(const row of Object.values(s.outdoorFurniture??{}))if((z>=8||cam.fp)&&visible(row)){
+   const ground=reliefHeight(s,row.x,row.y),stamp=[row.item,row.x,row.y,row.angle,row.variant,ground].join('/');
+   let saved=outdoorFurnitureModels.get(row.id);
+   if(saved?.stamp!==stamp){
+    const prop=outdoorFurnitureView(row);if(!prop)continue;
+    const mesh=new RealmMesh();
+    if(prop.yardKind)addYardProp(mesh,{...prop,kind:prop.yardKind},ground);else addFurnitureModel(mesh,prop,ground);
+    if(outdoorFurnitureModels.size>=180)outdoorFurnitureModels.clear();
+    outdoorFurnitureModels.set(row.id,saved={stamp,mesh});
+   }
+   scene.append(saved.mesh);
   }
   for(const o of Object.values(s.drops))if(corpseOnGround(o)&&same(o)&&visible(o))addWorldProp(scene,o.corpse?'corpse':'drop',o,realmVisualHeight(s,o));
   for(const o of Object.values(s.ballistae))if(same(o)&&visible(o))addWorldProp(scene,'ballista',o,realmVisualHeight(s,o));

@@ -7,10 +7,10 @@ import {paintWorldPrecipitation} from './precipitation.mjs';
 import {fogShown,fogStamp} from './distance-fog.mjs';
 import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wildlife.mjs';
 import {architectureStyle,architectureOutline,entranceSign} from './architecture.mjs';
-import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,drawYardProp,drawEntrancePlaque} from './assets3d.mjs';
+import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
-import {explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
+import {explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
 import {tileElevation,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
 const seasonGround=[
@@ -829,7 +829,13 @@ export function drawFurnitureGhost(ctx,s,cam,preview,relief=false){
   ctx.fillStyle=preview.valid?'#4dcf99':'#df6254';polygon(outline);ctx.fill();
   if(relief){
    const faces=[];
-   addFurnitureModel({box(x,y,z,w,d,h,color,a=0){
+   const keepFace=(poly,color,alpha)=>{
+    if(poly.some(q=>q.behind))return;
+    faces.push({q:poly,alpha,color,depth:poly.reduce((n,q)=>n+q.depth,0)/poly.length});
+   };
+   const mesh={tri(a,b,c,ink){keepFace([a,b,c].map(q=>project(...q)),ink,.62);},
+    quad(a,b,c,d,ink){keepFace([a,b,c,d].map(q=>project(...q)),ink,.48);},
+    box(x,y,z,w,d,h,color,a=0){
     const c=Math.cos(a),s=Math.sin(a);
     const a0=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]],rim=(rise)=>a0.map(([u,v])=>project(x+u*c-v*s,y+u*s+v*c,z+rise));
     const base=rim(0),top=rim(h),keep=(q,alpha)=>{
@@ -842,12 +848,15 @@ export function drawFurnitureGhost(ctx,s,cam,preview,relief=false){
      const a=base[i],b=base[n],c=top[i];
      if((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)<0)keep([a,b,top[n],c],.43);
     }
-   }},preview,ground);
+   }};
+   if(preview.yardKind)addYardProp(mesh,{...preview,kind:preview.yardKind},ground);
+   else addFurnitureModel(mesh,preview,ground);
    faces.sort((a,b)=>a.depth-b.depth);
    for(const f of faces){ctx.fillStyle=f.color;ctx.globalAlpha=f.alpha;polygon(f.q);ctx.fill();}
   }else{
    ctx.translate(center.x,center.y);ctx.globalAlpha=.67;
-   paintFurnitureFlat(ctx,{...preview,x:0,y:0},cam.scale);
+   if(preview.yardKind)drawYardProp(ctx,{...preview,kind:preview.yardKind},0,0,cam.scale);
+   else paintFurnitureFlat(ctx,{...preview,x:0,y:0},cam.scale);
    ctx.translate(-center.x,-center.y);
   }
   ctx.globalAlpha=.91;ctx.lineWidth=1.6;ctx.strokeStyle=preview.valid?'#a6f3c6':'#ff9b91';
@@ -1014,6 +1023,14 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
  }
  if(z>=8)for(const b of Object.values(s.buildings))if(b.hp>0&&!b.buried&&b.yardClutter&&b.yardClutter.kind!=='handcart'){
   const p=yardPropAt(b);if(visible(p)&&distance(eye,p)<105&&!roadAt(s,Math.floor(p.x),Math.floor(p.y)))drawYardProp(ctx,p,X(p.x),Y(p.y),z);
+ }
+ if(z>=8)for(const row of Object.values(s.outdoorFurniture??{}))if(visible(row)){
+  const prop=outdoorFurnitureView(row);
+  if(!prop)continue;
+  if(prop.yardKind)drawYardProp(ctx,{...prop,kind:prop.yardKind},X(prop.x),Y(prop.y),z);
+  else{
+   ctx.save();ctx.translate(X(prop.x),Y(prop.y));paintFurnitureFlat(ctx,{...prop,x:0,y:0},z);ctx.restore();
+  }
  }
  if(z>=8)for(const cart of bodyCartViews(s,units))if(visible(cart)&&distance(eye,cart)<105){
   drawYardProp(ctx,cart,X(cart.x),Y(cart.y),z);

@@ -58,7 +58,7 @@ export function packEntries(p,tab,filter='all'){
   put({id:'stack:'+k,name:display(k),icon:g?itemIcon(k):group==='provisions'?'food':group==='scrolls'?'scroll':'pack',
    label:g?group:materialNames[group],tag:'×'+n,marked:!!g&&((g.slot==='weapon'&&p.weapon===k&&!p.gearEquipped?.weapon)||(g.slot==='armor'&&p.armor===k&&!p.gearEquipped?.armor)),
    info,desc:own(scrolls,k)?learned?'You already know this spell.':REALM_SPELLS[scrolls[k]].description:
-    furniture?'Place this in a building you have claimed. Hold R to rotate, or Shift+R to turn the other way.':
+    furniture?(furniture.outdoorOnly?'Place outdoors on clear ground. ':'Place outdoors or in a building you have claimed. ')+'Hold R to rotate, or Shift+R to turn the other way.':
     own(REALM_FORAGE,k)?'Pack this forage into provisions you can eat.':g?.slot==='tool'?'Used automatically for suitable work while carried.':'',actions});
  }
  if(tab==='equipment')for(const g of Object.values(p.gearItems??{})){
@@ -105,7 +105,7 @@ export function renderRpgPack(p,state){
 }
 
 function furnitureCraftPane(p,state){
- return '<details class="rpg-fieldcraft" data-craft-furniture'+(state.furnitureCraftOpen?' open':'')+'><summary>Craft furniture</summary>'+
+ return '<details class="rpg-fieldcraft" data-craft-furniture'+(state.furnitureCraftOpen?' open':'')+'><summary>Craft furniture &amp; town props</summary>'+
   Object.entries(FURNITURE_ITEMS).filter(([,def])=>def.cost&&def.name).map(([item,def])=>{
    const cost=Object.entries(def.cost),enough=cost.every(([k,n])=>(p.pack?.[k]??0)>=n);
    return '<div class="row"><span><strong>'+rpgEsc(def.name)+'</strong><small>'+cost.map(([k,n])=>rpgEsc(n+' '+display(k))).join(' · ')+'</small></span>'+

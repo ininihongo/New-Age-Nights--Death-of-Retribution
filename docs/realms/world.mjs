@@ -1,5 +1,7 @@
 import {naturalTalentSeed,validNaturalTalent} from './special-tree.mjs';
 import {COMMODITIES} from './rules.mjs';
+import {furnitureItem} from './architecture.mjs';
+import {INDUSTRY_RECIPES} from './industry.mjs';
 import {createRoadAlignment} from './road-alignment.mjs';
 import {weatherFrontForSlot} from './weather.mjs';
 export const SIDE=16, DAY=180, CURRENT_REALM_GEN=6;
@@ -1960,7 +1962,7 @@ const atlasCoords=/^(-?\d+),(-?\d+)$/;
 const atlasWall=/^([hv]):(-?\d+),(-?\d+)$/;
 const atlasTileMaps=['nodes','roads','roadTypes','roadLinks','roadBridges','footpaths','plateTileOffsets','waters','tileEarth','terrainGrade','riverBeds','voxelWater','voxelStrata','waterFeeds','snowWater','sedimentBed','sedimentLoad'];
 const atlasChunkMaps=['claims','earth','riverChart'];
-const atlasObjectMaps=['buildings','drops','people','foes','known','formations','ballistae','roadJobs','bodyCarts'];
+const atlasObjectMaps=['buildings','drops','people','foes','known','formations','ballistae','roadJobs','bodyCarts','outdoorFurniture'];
 const mapRows=(s,k)=>Object.entries(s[k]??{});
 function chartWorld(s){
  const bounds={l:Infinity,r:-Infinity,t:Infinity,b:-Infinity};let count=0;
@@ -2012,6 +2014,8 @@ export function annexWorld(host,source){
  if((host.atlas?.length??0)>=ATLAS_LIMIT)return atlasFailure('This campaign already has the maximum of eight annexes.');
  if(source.atlas?.length)return atlasFailure('Import the original realms separately; an atlas with existing annexes cannot be nested.');
  if(host.atlas?.some(a=>a.seed===source.seed))return atlasFailure('This realm seed already has an annex in the campaign.');
+ if(Object.keys(host.outdoorFurniture??{}).length+Object.keys(source.outdoorFurniture??{}).length>512)
+  return atlasFailure('Pack up some outdoor furnishings before joining these realms (maximum 512 across the combined world).');
  if(Object.values(source.markets??{}).some(o=>!['done','cancelled'].includes(o.phase))||
     Object.values(source.director?.events??{}).some(o=>!o.finished)||Object.values(source.director?.wars??{}).some(o=>o.state==='active')||
     Object.values(source.director?.messengers??{}).some(o=>!['done','lost'].includes(o.phase))||source.director?.wave||
@@ -2060,6 +2064,30 @@ export function annexWorld(host,source){
  const move=(v,key)=>{if(v[key])at(v[key]);};
  const idFields=(obj,fields)=>{for(const k of fields)if(Object.hasOwn(obj,k))obj[k]=name(obj[k]);};
  const stow=(field,key,value)=>{if(Object.hasOwn(host[field]??{},key)||Object.hasOwn(staged[field],key))throw Error('The new annex would overlap existing records. No changes were made.');staged[field][key]=value;};
+ const recoverFixture=(raw,pos,pile)=>{
+  if(raw==null)return null;
+  if(typeof raw!=='object'||Array.isArray(raw))throw Error('A saved furnishing state is invalid.');
+  const o={};
+  if(raw.stock!=null){
+   if(typeof raw.stock!=='object'||Array.isArray(raw.stock))throw Error('A saved furnishing stockpile is invalid.');
+   const entries=Object.entries(raw.stock);
+   if(entries.some(([k,n])=>!COMMODITIES.includes(k)||!Number.isSafeInteger(n)||n<0)||entries.reduce((n,[,m])=>n+m,0)>512)
+    throw Error('A saved furnishing stockpile is invalid.');
+   if(entries.some(([,n])=>n>0))o.stock=Object.fromEntries(entries.filter(([,n])=>n>0));
+  }
+  if(o.stock&&raw.quality&&typeof raw.quality==='object')o.quality=Object.fromEntries(Object.keys(o.stock).filter(k=>Number.isFinite(raw.quality[k])).map(k=>[k,raw.quality[k]]));
+  if(typeof raw.text==='string')o.text=raw.text.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,240);
+  if(Number.isFinite(raw.litUntil)&&raw.litUntil>source.time)o.litUntil=raw.litUntil+timeDelta;
+  // Like construction reservations, a locally paid fixture batch is
+  // settled physically during annexing, not assigned to an unrelated seat.
+  if(raw.batch){
+   const recipe=typeof raw.batch.item==='string'&&Object.hasOwn(INDUSTRY_RECIPES,raw.batch.item)?INDUSTRY_RECIPES[raw.batch.item]:null;
+   if(!recipe||!Number.isFinite(raw.batch.ready))throw Error('A saved furnishing batch is invalid.');
+   const pack=source.time>=raw.batch.ready?{[recipe.item]:recipe.count}:{...recipe.inputs};
+   stow('drops',pile,{...pos,id:pile,pack,reserved:null});
+  }
+  return Object.keys(o).length?o:null;
+ };
  try{
   for(const field of atlasObjectMaps)for(const [k] of mapRows(source,field)){
    if(field==='known'){names[k]=coord(k,SIDE);continue;}
@@ -2115,6 +2143,34 @@ export function annexWorld(host,source){
     delete v.claimedBy;
     // Existing paid orders finish into local cargo, never into a host player's pack.
     for(const q of v.queue??[])q.role=null;
+    if(v.fixtureState){
+     if(typeof v.fixtureState!=='object'||Array.isArray(v.fixtureState)||Object.keys(v.fixtureState).length>256)
+      throw Error('A building’s saved furnishings are invalid.');
+     const rows=new Map((v.furniture?.placed??[]).map(f=>[f.id,f.floor]));
+     const clean=[];
+     for(const [id,state] of Object.entries(v.fixtureState)){
+      const floor=rows.get(id)??Number(/^default:[a-z]+:(\d+):\d+$/.exec(id)?.[1]??0);
+      if(!Number.isInteger(floor)||floor<0||floor>5)throw Error('A saved furnishing floor is invalid.');
+      const fit=recoverFixture(state,{x:v.x,y:v.y,flag:v.flag,inside:v.id,...(floor?{houseHeight:floor}:{})},v.id+':fixture:'+id);
+      if(fit)clean.push([id,fit]);
+     }
+     if(clean.length)v.fixtureState=Object.fromEntries(clean);else delete v.fixtureState;
+    }
+    if(v.yardClutter?.state){
+     const yard=v.yardClutter,a=v.angle??(v.facing??0)*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+     if(!Number.isFinite(yard.u+yard.v))throw Error('A saved yard furnishing is invalid.');
+     const fit=recoverFixture(yard.state,{x:v.x+yard.u*c-yard.v*s,y:v.y+yard.u*s+yard.v*c,flag:v.flag},v.id+':yard-fixture');
+     if(fit)yard.state=fit;else delete yard.state;
+    }
+   }
+   if(field==='outdoorFurniture'){
+    const def=furnitureItem(v.item);
+    if(!def||def.yardKind==='handcart'||![v.x,v.y,v.angle].every(Number.isFinite))
+     throw Error('A saved outdoor furnishing is invalid.');
+    v.kind=def.kind;v.yardKind=def.yardKind;v.angle=((v.angle%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+    delete v.ownerRole;
+    const fit=recoverFixture(v.state,{x:v.x,y:v.y,flag:v.flag},v.id+':fixture');
+    if(fit)v.state=fit;else delete v.state;
    }
    if(field==='roadJobs'){
     idFields(v,['worker','source']);clock(v,['due']);

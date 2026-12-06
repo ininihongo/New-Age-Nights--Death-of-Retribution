@@ -54,7 +54,7 @@ export function renderModularPack(p,tab){
 
 export function renderRealmForge(s,p,b,state){
  const tab=state.gearTab??'parts';
- const tabs=forgeTabs({parts:'Craft parts',assembly:'Assemble gear',runes:'Runes & repairs',orders:'Smith orders'},tab,'gearForgeTab');
+ const tabs=forgeTabs({parts:'Craft parts',assembly:'Assemble gear',runes:'Runes & repairs',...(!state.fixtureForge?{orders:'Smith orders'}:{})},tab,'gearForgeTab');
  const hint='<p class="dim">Craft each component separately. Practice improves that part’s rarity rolls. Different parts make different equipment.</p>';
  if(tab==='parts'){
   const filter=state.gearPartFilter??'';

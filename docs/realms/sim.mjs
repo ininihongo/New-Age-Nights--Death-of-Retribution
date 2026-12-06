@@ -8,13 +8,13 @@ import {humanAppearance,validateHumanAppearance} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
 import {hostilePower,hostileVeteran,growHostileRank,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,hostileBandWalk,oozeType,oozeMass,oozeStrength} from './wildlife.mjs';
 import {architectureBounds,architectureContains,architectureWallAt,architectureBed,schoolRoomPoint} from './architecture.mjs';
-import {architectureFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem} from './architecture.mjs';
+import {YARD_FURNITURE,architectureFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem} from './architecture.mjs';
 import {TAVERN_MENU,sweepCivicResidents,civicWork,tickCivicResident,defineMarketZone,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,royalCounsel,resolveRoyalFavor} from './advisor.mjs';
 import {rememberMarchBearing,marchPosition,marchPace,marchHeading} from './march.mjs';
 import {advanceOceanCycle,prepareRiverChunk,riverStreaming} from './hydrology.mjs';
 import {advanceWeatherEvents} from './weather.mjs';
-import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_FOOD,REALM_FORAGE,industryStation,industryRecipes,INDUSTRY_RECIPES} from './industry.mjs';
+import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_FOOD,REALM_FORAGE,industryStation,industryRecipes,INDUSTRY_RECIPES,lockpickCraftReady,LOCKPICK_SKILL_TEXT} from './industry.mjs';
 import {checkoutRealmShop} from './shop.mjs';
 import {radioContext,radioScript,radioMutation} from './radio.mjs';
 import {updateMeadowGrass,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarTime,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,resourceAt,resourceNodeAt,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,plateDisplacement,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
@@ -313,13 +313,17 @@ function bedPoint(s,n,b){
  return roomWorld(b,-w*.55+Math.floor(Math.max(0,i)/3)*.45,-h*.63+(Math.max(0,i)%3)*h*.60);
 }
 export function heroBed(s,p){
+ if(p?.rest?.outdoor&&!p.inside&&!houseLevel(p)){
+  const fixture=record(s.outdoorFurniture??{},p.rest.outdoor);
+  return fixture?.kind==='cot'?fixtureBed(s,null,fixture):null;
+ }
  const b=s.buildings[p?.inside];if(!b?.hp||!inRoom(b,p.x,p.y)||p.houseRamp!=null)return null;
  const floor=houseLevel(p),plan=houseSpec(s,b);
- if(!plan&&b.type!=='tavern')return null;
+ if(!plan&&b.type!=='tavern'&&!p.rest?.fixture)return null;
  const cots=listFurniture(s,b,floor).filter(o=>o.kind==='cot');
  const cot=p.rest?.house===b.id&&p.rest.furniture?cots.find(o=>o.id===p.rest.furniture):nearest(cots,p);
  if(!cot)return null;
- return {x:cot.x,y:cot.y,floor,id:b.id,furniture:cot.id};
+ return {x:cot.x,y:cot.y,floor,id:b.id,furniture:cot.id,...(p.rest?.fixture?{fixture:true}:{})};
 }
 const restUnsafe=(s,p)=>p.hp<=0||p.ghost||p.offline||p.combat||Object.values(s.foes).some(n=>alive(n)&&inSameSpace(s,p,n)&&distance(p,n)<4.5);
 // Social permissions are scoped to authenticated seats in this realm. An
@@ -482,9 +486,110 @@ function validFurnitureFootprint(b,plan,floor,prop){
  return null;
 }
 const furnitureFailure=(reason,more={})=>({ok:false,reason,...more});
+export function outdoorFurnitureView(row){
+ if(!row)return null;
+ const fit=furniturePreview(null,row.item,row.x,row.y,row.angle,row.id);
+ return fit?{...row,...fit,variant:row.variant??.47}:null;
+}
+function outdoorFurnitureActor(p){
+ return alive(p)&&!p.inside&&!houseLevel(p)&&p.houseRamp==null&&!p.offline&&!p.rest&&!p.ghost;
+}
+export function outdoorFurnitureAt(s,p,x,y){
+ if(!p||p.inside||houseLevel(p)||!Number.isFinite(x)||!Number.isFinite(y))return null;
+ let best=null,dist=Infinity;
+ for(const row of Object.values(s.outdoorFurniture??{})){
+  const d=Math.hypot(row.x-x,row.y-y);
+  if(d>2||d>=dist)continue;
+  const prop=outdoorFurnitureView(row);
+  if(prop&&furnitureContains(prop,x,y,.09)){best=prop;dist=d;}
+ }
+ return best;
+}
+export function canUseOutdoorFurniture(s,p,row,mode='interact'){
+ if(!outdoorFurnitureActor(p)||!row)return false;
+ // The current claim protects annexed/moved property as well. The place
+ // owner's rights are never replaced by unrelated incoming seat numbers.
+ const liveFlag=s.buildings[sector(s,row.x,row.y)];
+ if(liveFlag?.hp>0&&(!row.flag||liveFlag.id!==row.flag)&&
+    !sharedProperty(s,p,propertyOwner(s,liveFlag),mode))return false;
+ if(p.role===row.ownerRole&&Number.isSafeInteger(row.ownerRole))return true;
+ const b=s.buildings[row.flag];
+ if(b?.hp>0)return mode==='build'?canBuildProperty(s,p,b):canInteractProperty(s,p,b);
+ return !row.ownerRole&&mode==='interact';
+}
+function outdoorSamples(prop,pad=0){
+ const ps=furnitureCorners(prop,pad),samples=ps.slice();
+ samples.push({x:prop.x,y:prop.y});
+ for(let i=0;i<4;i++){
+  const a=ps[i],b=ps[(i+1)%4],n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.20);
+  for(let k=1;k<n;k++)samples.push([(a[0]*(n-k)+b[0]*k)/n,(a[1]*(n-k)+b[1]*k)/n]);
+ }
+ return samples.map(a=>Array.isArray(a)?{x:a[0],y:a[1]}:a);
+}
+function outdoorFurnitureLotOverlap(s,x,y,radius){
+ for(const row of Object.values(s.outdoorFurniture??{})){
+  if(Math.abs(x-row.x)>radius+2||Math.abs(y-row.y)>radius+2)continue;
+  const prop=outdoorFurnitureView(row);
+  if(prop&&furnitureContains(prop,x,y,radius+.08))return true;
+ }
+ return false;
+}
+function inspectOutdoorFurniturePlacement(s,p,item,x,y,angle){
+ if(![x,y,angle].every(Number.isFinite)||Math.abs(x)>1e8||Math.abs(y)>1e8)return furnitureFailure('Choose a valid outdoor spot.');
+ const yaw=((angle%(Math.PI*2))+Math.PI*2)%(Math.PI*2),prop=furniturePreview(null,item,x,y,yaw);
+ const more={fixture:prop,building:null,floor:0,worldAngle:yaw,outdoor:true};
+ const no=why=>furnitureFailure(why,more);
+ if(!prop)return no('Choose a crafted furnishing from your pack.');
+ if(!outdoorFurnitureActor(p))return no('Stand outdoors to place it.');
+ if(distance(p,{x,y})>3.25)return no('Choose a nearby outdoor spot.');
+ if(!(p.pack?.[item]>0))return no('You do not have that furnishing in your pack.');
+ if(Object.keys(s.outdoorFurniture??{}).length>=512)return no('There are already 512 outdoor furnishings in this realm.');
+ const flag=sector(s,x,y)??null,samples=outdoorSamples(prop,.07);
+ if(samples.some(q=>(sector(s,q.x,q.y)??null)!==flag))return no('Keep the whole piece on one side of the claim boundary.');
+ if(flag&&!canBuildProperty(s,p,s.buildings[flag]))return no('You need building permission to place furniture on this claim.');
+ const r=Math.hypot(prop.w,prop.d)*.5;
+ const neighbours=nearbyBuildings(s,x,y,r+1.6);
+ for(const b of neighbours)if(b.hp>0&&b.type!=='flag'&&!b.buried){
+  if(samples.some(q=>inRoom(b,q.x,q.y))||distance(b,prop)<b.radius*.98+r)
+   return no('Keep outdoor furniture clear of buildings.');
+  if(b.type!=='well'&&[.12,.49,.85,1.2].some(g=>{
+   const d=doorPoint(b,g);return furnitureContains(prop,d.x,d.y,.38);
+  }))return no('Keep building entrances clear.');
+ }
+ if(neighbours.some(b=>b.type==='flag'&&b.hp>0&&distance(b,prop)<b.radius+r+.12))return no('Leave space around the claim flag.');
+ if(samples.some(q=>wallBlocks(s,q.x,q.y,.16)))return no('Keep outdoor furniture clear of walls.');
+ if(Object.values(s.construction??{}).some(j=>distance(j,prop)<j.radius+r+.28))return no('Keep outdoor furniture clear of construction sites.');
+ for(const row of Object.values(s.outdoorFurniture??{})){
+  if(distance(prop,row)>r+1.8)continue;
+  const other=outdoorFurnitureView(row);if(other&&furnitureOverlap(prop,other,.035))return no('Furniture cannot overlap another furnishing.');
+ }
+ for(const b of neighbours)if(b.hp>0&&!b.buried&&b.yardClutter?.kind!=='handcart'){
+  const q=yardPropAt(b);
+  const def=q&&YARD_FURNITURE[q.kind];
+  if(def&&furnitureOverlap(prop,{...q,w:def.w,d:def.d},.04))return no('Keep clear of the town’s yard props.');
+ }
+ if(Object.values(s.yardWorks??{}).some(j=>j.point&&distance(j.point,prop)<r+.72))return no('Keep clear of the yard work site.');
+ if(bodyCartViews(s).some(q=>distance(prop,q)<r+1.2&&furnitureOverlap(prop,{...q,w:YARD_FURNITURE.handcart.w,d:YARD_FURNITURE.handcart.d},.04)))
+  return no('Keep clear of the handcart.');
+ const ps=furnitureCorners(prop,.07),xs=ps.map(q=>q[0]),ys=ps.map(q=>q[1]);
+ for(let j=Math.floor(Math.min(...ys));j<=Math.floor(Math.max(...ys));j++)
+ for(let i=Math.floor(Math.min(...xs));i<=Math.floor(Math.max(...xs));i++){
+  if(!furnitureOverlap(prop,{x:i+.5,y:j+.5,w:1,d:1,angle:0},.042))continue;
+  if(roadAt(s,i,j)||roadTier(s,i,j)==='foot'||s.roadBridges?.[cellKey(i,j)])return no('Keep roads, paths, and bridges clear.');
+  if(foundationWaterAt(s,i,j)||waterTile(terrain(s,i,j))||terrain(s,i,j)==='peak')return no('Choose dry, solid ground.');
+  if(['tree','stump','sapling','bush','stone','spring'].includes(nodeAt(s,i,j)))return no('Clear the resource node before placing furniture.');
+ }
+ const heights=samples.map(q=>groundHeight(s,q.x,q.y));
+ if(Math.max(...heights)-Math.min(...heights)>Math.max(.18,option(s,'foundationTilt')))return no('Level the ground under this furnishing.');
+ if(!sameRealmLand(s,p,prop)||!clearanceLane(s,p,prop))return no('Choose a spot you can reach without a wall or water in the way.');
+ return {ok:true,reason:null,...more,flag};
+}
+
 export function inspectFurniturePlacement(s,p,item,x,y,angle){
  const def=furnitureItem(item),b=record(s.buildings,p?.inside),floor=houseLevel(p);
  if(!def)return furnitureFailure('Choose a crafted furnishing from your pack.');
+ if(!p?.inside)return inspectOutdoorFurniturePlacement(s,p,item,x,y,angle);
+ if(def.outdoorOnly)return furnitureFailure('This town prop can only be placed outdoors.');
  if(!b||!furnitureRoomAccess(s,p,b,floor))return furnitureFailure('Enter a building you have claimed and stand on its floor.');
  const plan=houseSpec(s,b);
  if(floor>=(plan?.stories??1)||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(angle))
@@ -499,6 +604,15 @@ export function inspectFurniturePlacement(s,p,item,x,y,angle){
  return {ok:true,reason:null,...more};
 }
 export function inspectFurniturePacking(s,p,b,id){
+ if(!b&&!p?.inside){
+  const raw=record(s.outdoorFurniture??{},id),fixture=outdoorFurnitureView(raw);
+  if(!fixture||!canUseOutdoorFurniture(s,p,raw,'build'))return furnitureFailure('This outdoor furnishing is not yours to pack up.');
+  if(distance(p,fixture)>2.2||!sameRealmLand(s,p,fixture)||!clearanceLane(s,p,fixture))
+   return furnitureFailure('Stand beside the outdoor furnishing to pack it up.',{fixture});
+  if(furnitureStateBlocksPacking(s,null,id))return furnitureFailure('Empty the furnishing and make sure no one is using it first.',{fixture});
+  if(!packRoom(s,p,fixture.item))return furnitureFailure('Your pack cannot hold this furnishing.',{fixture});
+  return {ok:true,fixture,outdoor:true};
+ }
  const floor=houseLevel(p);
  if(!b||!furnitureRoomAccess(s,p,b,floor))return furnitureFailure('Enter a building you have claimed and stand on the same floor.');
  const fixture=listFurniture(s,b,floor).find(f=>f.id===id);
@@ -515,10 +629,298 @@ export function inspectFurniturePacking(s,p,b,id){
   if(floor===0&&Object.values(s.people).some(n=>n.familyPlan?.home===b.id))
    return furnitureFailure('That cot is reserved for a family tonight.',{fixture});
  }
+ if(furnitureStateBlocksPacking(s,b,id))return furnitureFailure('Empty the furnishing and make sure no one is using it first.',{fixture});
  if(!packRoom(s,p,fixture.item))return furnitureFailure('Your pack cannot hold this furnishing.',{fixture});
  return {ok:true,fixture};
 }
 export const canPackFurniture=(s,p,b,id)=>inspectFurniturePacking(s,p,b,id).ok;
+const fixtureStorage=Object.freeze({
+ basket:16,barrel:38,shelf:24,bowl:6,logs:24,rack:20,cart:36,ore:12,crate:32,sack:20,chest:45,jar:10,loaf:6,
+ timber:32,firewood:26,toolrack:20,baskets:24,wares:32,ceramics:18
+});
+const fixtureStations=Object.freeze({
+  log:['bark','plank'],bench:['bark','plank','barrel','wheel'],table:['dough'],forge:['ironBar','ironFittings','horseshoes','lockpick'],
+  anvil:['ironBar','ironFittings','horseshoes','lockpick'],kiln:['ash','charcoal','ironBloom','brick','pot','glass','bottle','bread'],
+  vat:['tannin','leather','dye','dyedCloth','fullcloth'],loom:['yarn','cloth','canvas'],wheel:['pot'],
+  millstone:['flour','meal'],hearth:['bread','stew'],cookware:['stew']
+});
+const fixtureNotes=new Set(['slate','desk','ledger','books','lectern']);
+const fixtureFire=new Set(['brazier','hearth']);
+const fixtureMeals=new Set(['counter','table','bowl','cookware']);
+const rawOutsideFixture=(s,id)=>record(s.outdoorFurniture??{},id)??(typeof npcYardFixture==='function'?npcYardFixture(s,id):null);
+const outsideFixtureStateOwner=(s,id)=>record(s.outdoorFurniture??{},id)??(typeof npcYardFixtureRecord==='function'?npcYardFixtureRecord(s,id):null);
+function canVisitFixtureOutside(s,p,raw){
+ // Resident-built props are public to visitors only in independent towns.
+ return !!raw&&(raw.npcYard&&s.buildings[raw.flag]?.generated||canUseOutdoorFurniture(s,p,raw));
+}
+function fixtureMayStore(kind,item){
+ if(!COMMODITIES.includes(item))return false;
+ if(['logs','timber','firewood'].includes(kind))return item==='wood'||item==='charcoal';
+ if(kind==='ore')return ['stone','ore','crystal','ironBloom','ironBar'].includes(item);
+ if(['rack','toolrack'].includes(kind))return own(GEAR,item)||['arrows','bolts'].includes(item);
+ if(kind==='loaf')return item==='bread';
+ if(kind==='bowl')return ['food','water'].includes(item)||own(INDUSTRY_FOOD,item);
+ if(kind==='barrel'||kind==='jar'||kind==='ceramics')return item==='water'||item==='dye'||item==='tannin'||item==='food'||own(INDUSTRY_FOOD,item);
+ return true;
+}
+export function furnitureFixtureState(s,b,id,create=false){
+ if(typeof id!=='string'||!id||id.length>150)return null;
+ if(b){
+  if(!create)return record(b.fixtureState??{},id);
+  if(!b.fixtureState)b.fixtureState=Object.create(null);
+  if(!own(b.fixtureState,id))Object.defineProperty(b.fixtureState,id,{value:{},writable:true,enumerable:true,configurable:true});
+  return b.fixtureState[id];
+ }
+ const o=outsideFixtureStateOwner(s,id);
+ return o?(create?(o.state??={}):o.state??null):null;
+}
+function furniturePocketAccess(s,p,b,o){
+ if(!p||p.role<2||p.ghost)return false;
+ if(!b){
+  if(!o)return false;
+  const flag=s.buildings[o.flag],current=s.buildings[sector(s,o.x,o.y)];
+  if(current?.hp>0&&current.id!==flag?.id&&!canInteractProperty(s,p,current))return false;
+  return p.role===o.ownerRole||canInteractProperty(s,p,flag);
+ }
+ const proprietary=b.claimedBy??b.reservedHome;
+ if(proprietary!=null)return p.role===proprietary||(sharedHeroHome(s,p,b)&&!p.offline);
+ return canInteractProperty(s,p,b);
+}
+function ownFixtureBatch(p,batch){return !!batch&&!!p&&batch.owner===familyIdentity(p);}
+export function furnitureStateView(s,p,b,state,id){
+ if(!state)return state;
+ const obj=b?null:rawOutsideFixture(s,id);
+ const pub={};
+ if(Number.isFinite(state.litUntil)&&state.litUntil>s.time)pub.litUntil=state.litUntil;
+ if(state.batch)pub.busy=true;
+ if(ownFixtureBatch(p,state.batch))pub.batch=state.batch;
+ if(furniturePocketAccess(s,p,b,obj)){
+  if(state.stock)pub.stock=state.stock;
+  if(state.quality)pub.quality=state.quality;
+  if(typeof state.text==='string')pub.text=state.text;
+ }
+ return Object.keys(pub).length?pub:null;
+}
+export function furnitureStateBlocksPacking(s,b,id){
+ const state=furnitureFixtureState(s,b,id),fixture=b?null:record(s.outdoorFurniture??{},id);
+ if(state&&(state.batch||state.busy||count(state.stock??{})||state.litUntil>s.time||state.text))return true;
+ if(!b&&fixture?.kind==='cot')return Object.values(s.players).some(p=>
+  !p.offline&&alive(p)&&p.rest?.outdoor===id||p.rescue?.outdoor===id);
+ return false;
+}
+function usableFixture(s,p,b,id){
+ if(!alive(p)||p.offline||p.ghost||p.rest||p.houseRamp!=null)return {fixture:null,reason:'You cannot use furniture right now.'};
+ let fixture;
+ if(b){
+  if(!alive(b)||b.buried||p.inside!==b.id||!inRoom(b,p.x,p.y))return {fixture:null,reason:'Enter the room to use its furnishings.'};
+  fixture=listFurniture(s,b,houseLevel(p)).find(o=>o.id===id);
+  if(!fixture)return {fixture:null,reason:'That furnishing is not on this floor.'};
+  const locked=b.claimedBy??b.reservedHome;
+  if(locked!=null&&!furniturePocketAccess(s,p,b))return {fixture,reason:'This furnishing belongs to a private building.'};
+  if(!canUseFactionService(s,p,b)&&!furniturePocketAccess(s,p,b))return {fixture,reason:'This faction has not granted Interaction permission.'};
+ }else{
+  const raw=rawOutsideFixture(s,id);
+  if(!raw||p.inside||houseLevel(p))return {fixture:null,reason:'Stand outdoors beside the furnishing.'};
+  fixture=raw.npcYard?raw:outdoorFurnitureView(raw);
+  if(!fixture||!canVisitFixtureOutside(s,p,raw))return {fixture,reason:'This furnishing is private.'};
+ }
+ return distance(p,fixture)>2.2?{fixture,reason:'Stand closer to the furnishing.'}:{fixture,reason:null};
+}
+function fixtureBed(s,b,fixture){
+ return fixture.kind!=='cot'?null:b?{x:fixture.x,y:fixture.y,floor:fixture.floor,id:b.id,furniture:fixture.id,fixture:true}:
+  {x:fixture.x,y:fixture.y,floor:0,id:fixture.id,furniture:fixture.id,outdoor:fixture.id};
+}
+function fixtureChild(s,p,fixture){
+ return nearest(Object.values(s.people).filter(child=>childcareParent(p,child)&&
+  childcareNear(p,child,1.8)&&distance(child,fixture)<1.55),fixture);
+}
+function availableFixtureMeals(p,fixtureKind,state){
+ const food=fixtureKind==='loaf'?['bread']:['stew','bread','food',...Object.keys(INDUSTRY_FOOD).filter(k=>!['stew','bread'].includes(k)),'water'];
+ return food.flatMap(item=>[
+  ...(fixtureKind!=='loaf'&&p.pack[item]>0?[{mode:'eat',label:'Use '+display(item)+' from your pack',item}]:[]),
+  ...(state?.stock?.[item]>0?[{mode:'serve',label:'Serve '+display(item),item}]:[])
+ ]);
+}
+export function furnitureUseOptions(s,p,b,id){
+ const {fixture,reason}=usableFixture(s,p,b,id);
+ if(reason)return {fixture,reason,actions:[],recipes:[],description:reason};
+ const {kind}=fixture,state=furnitureFixtureState(s,b,id)??{};
+ const pocket=furniturePocketAccess(s,p,b,b?null:rawOutsideFixture(s,id));
+ const capacity=pocket?fixtureStorage[kind]:0;const actions=[];
+ const make=(mode,label,disabled=false,item)=>actions.push({mode,label,disabled,...(item!=null?{item}:{})});
+ const metas=[];
+ const bench=kind==='bench'||kind==='stool';
+ if(bench){make('breathe','Take a breather',(p.fixtureUses?.breath??0)>s.time);metas.push('Recover stamina by taking a short break.');}
+ if(kind==='cot'){
+  const bed=fixtureBed(s,b,fixture),busy=!canRestAt(s,p,bed)||restUnsafe(s,p);
+  make('restHour','Nap one hour',busy);make('restDawn','Sleep until dawn',busy);
+  metas.push(busy?'This bed is occupied, private, unsafe or out of reach.':'Rest here as you would at a regular bed.');
+ }
+ if(kind==='target'){make('practice','Practice a strike',(p.fixtureUses?.practice??0)>s.time);metas.push('Spend stamina to train and earn a little experience.');}
+ if(kind==='scales'||kind==='counter'){make('weigh','Weigh your pack');metas.push('Check the weight and contents of your pack.');}
+ if(kind==='mine'){make('prospect','Survey nearby stone and ore');metas.push('Survey real nearby mineral deposits without disturbing them.');}
+ if(kind==='crib'){
+  const child=fixtureChild(s,p,fixture);make('comfort',child?'Comfort '+(child.name??'your child'):'Comfort your child nearby',!child||(child.cribComfortUntil??0)>s.time);
+  metas.push('A parent can comfort their own child here and help them recover a little health.');
+ }
+ if(fixtureFire.has(kind)){
+  const lit=state.litUntil>s.time;make('fuel',lit?'Add firewood':'Light with firewood',p.pack.wood<1||state.litUntil>s.time+190);
+  make('warm','Warm up by the fire',!lit||(p.fixtureUses?.warm??0)>s.time);
+  metas.push(lit?'Fire lit for another '+Math.ceil((state.litUntil-s.time)/REALM_PLAY_RATE)+' seconds.':'Add one wood to light the fire.');
+ }
+ if(fixtureNotes.has(kind)){
+  make('study','Read and study',(p.fixtureUses?.study??0)>s.time);
+  metas.push('Study to recover mana and earn a little experience.');
+ }
+ if(fixtureMeals.has(kind)||kind==='loaf'){
+  for(const a of availableFixtureMeals(p,kind,pocket?state:null))actions.push(a);
+  metas.push(kind==='loaf'?'Stock with baked bread to serve a slice.':'Eat or drink provisions at this fixture.');
+ }
+ if(capacity)metas.push('Holds up to '+capacity+' items.');
+ else if(fixtureStorage[kind]){make('inspectStorage','Inspect the container');metas.push('Only authorized owners can use this storage.');}
+ const batch=ownFixtureBatch(p,state.batch)?state.batch:null;
+ if(!batch&&(state.batch||state.busy))metas.push('Another worker has a batch here.');
+ const kinds=fixtureStations[kind]??[];
+ // Keep a real kiln's workshop identity; standalone fixtures can use
+ // the combined kiln recipes, with the same ingredients and work time.
+ const recipes=kinds.map(k=>INDUSTRY_RECIPES[k]).filter(r=>r&&
+  (kind!=='kiln'||!industryStation(b?.type)||b.type===r.station))
+  .map(({item,name,inputs,count,seconds})=>({item,name,inputs,count,seconds,disabled:!!(state.batch||state.busy)||!has(p.pack,inputs)}));
+ if(recipes.length)metas.push('Start a batch with the listed ingredients, then pick it up when it finishes.');
+ return {fixture,description:metas.join(' '),actions,recipes,reason:null,forge:kind==='forge'||kind==='anvil',
+  ...(batch?{batch:{item:batch.item,at:batch.ready,ready:s.time>=batch.ready}}:{}),...(fixtureNotes.has(kind)?{canWrite:pocket,text:pocket?state.text??'':''}:{}),
+  ...(capacity?{storage:{capacity,used:count(state.stock??{}),contents:things(state.stock??{}).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty})),
+    pack:things(p.pack).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty}))}}:{})};
+}
+function fixtureCooldown(s,p,name,seconds){
+ const at=p.fixtureUses??={};
+ if(at[name]>s.time)return false;
+ at[name]=s.time+seconds;return true;
+}
+function fixtureApplyFood(s,p,item){
+ const nourish=own(INDUSTRY_FOOD,item)?INDUSTRY_FOOD[item]:null,need=item==='water'?'water':'food';
+ if(nourish==null&&!['water','food'].includes(item))return false;
+ p[need]=Math.min(option(s,'heroNeeds'),p[need]+(nourish??36)*option(s,need==='food'?'foodRestore':'waterRestore')*
+  (1+specialBuff(p,need==='food'?'foodValue':'waterValue')+(need==='water'?((p.stamina<40?specialBuff(p,'drinkTired'):0)+(p.buffs?.fortune>s.time?specialBuff(p,'luckyDrink'):0)):0)));
+ return true;
+}
+function furnitureUseAction(s,p,a){
+ const b=a.building==null?null:record(s.buildings,a.building);
+ if(a.building!=null&&!b)return msg(false,'That building no longer exists.');
+ const {fixture:f,reason}=usableFixture(s,p,b,a.id);
+ if(reason)return msg(false,reason);
+ const kind=f.kind,mode=a.mode,item=a.item;
+ const pocket=furniturePocketAccess(s,p,b,b?null:rawOutsideFixture(s,a.id));
+ const read=()=>furnitureFixtureState(s,b,a.id)??{},write=()=>furnitureFixtureState(s,b,a.id,true);
+ const blocked=(message='You cannot use this furnishing that way.')=>msg(false,message);
+ if(mode==='restHour'||mode==='restDawn'){
+  if(kind!=='cot')return blocked();
+  const err=startHeroRest(s,p,mode==='restHour'?'hour':'dawn',fixtureBed(s,b,f));
+  return err?blocked(err):msg(true,'Resting. In multiplayer, time speeds up when everyone is asleep.');
+ }
+ if(mode==='breathe'&&(kind==='bench'||kind==='stool')){
+  if(!fixtureCooldown(s,p,'breath',24))return blocked('Wait a little before taking another breather.');
+  p.stamina=Math.min(100,p.stamina+16);return msg(true,'You rest a moment and regain stamina.');
+ }
+ if(mode==='weigh'&&(kind==='scales'||kind==='counter')){
+  return msg(true,'Your pack holds '+playerCargo(p)+(cappedCargo(s)?' / '+PLAYER_CARGO:'')+' items, and '+(p.pack.gold??0)+' gold in your purse.');
+ }
+ if(mode==='study'&&fixtureNotes.has(kind)){
+  if(!fixtureCooldown(s,p,'study',60))return blocked('Give yourself time to absorb what you have just read.');
+  p.mana=Math.min(100,p.mana+12);grant(s,p,3);return msg(true,'You study awhile. Recovered mana and gained 3 experience.');
+ }
+ if(mode==='write'&&fixtureNotes.has(kind)){
+  if(!pocket||typeof a.text!=='string'||a.text.length>240)return blocked('Only an authorized owner may leave a short note of up to 240 characters.');
+  write().text=a.text.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,' ').trim();
+  return msg(true,'Note saved at the furnishing.');
+ }
+ if(mode==='prospect'&&kind==='mine'){
+  const rows=[];
+  for(let y=Math.floor(f.y)-3;y<=Math.floor(f.y)+3;y++)for(let x=Math.floor(f.x)-3;x<=Math.floor(f.x)+3;x++){
+   const q=resourceNodeAt(s,x,y);
+   if(q&&['stone','ore','crystal'].includes(q.kind))rows.push({x,y,kind:q.kind,gap:distance(f,{x:x+.5,y:y+.5})});
+  }
+  rows.sort((a,b)=>a.gap-b.gap);const rock=rows[0];
+  return msg(true,rock?'Closest deposit: '+display(rock.kind)+' at '+rock.x+', '+rock.y+'.':'No stone, ore or crystal deposits were found within three tiles.');
+ }
+ if(mode==='comfort'&&kind==='crib'){
+  const child=fixtureChild(s,p,f);
+  if(!child)return blocked('Bring your own child beside the crib first.');
+  if(child.cribComfortUntil>s.time)return blocked('Your child has just been comforted.');
+  child.cribComfortUntil=s.time+30;child.hp=Math.min(child.maxHp??100,child.hp+5);
+  return msg(true,(child.name??'Your child')+' calms down and recovers a little health.');
+ }
+ if(mode==='practice'&&kind==='target'){
+  if(p.stamina<5||p.combat||p.guardHeld)return blocked('Finish fighting and recover at least 5 stamina first.');
+  if(!fixtureCooldown(s,p,'practice',16))return blocked('Take a moment before trying another practice strike.');
+  p.stamina-=5;grant(s,p,3);eventPoint(s,'melee',p.x,p.y,f.x,f.y,p,'target',true,'wood');
+  return msg(true,'Practice strike landed. Gained 3 experience.');
+ }
+ if(fixtureFire.has(kind)&&(mode==='fuel'||mode==='warm')){
+  if(mode==='fuel'){
+   if(read().litUntil>s.time+190)return blocked('This fire already has enough fuel.');
+   if(!pay(p.pack,{wood:1}))return blocked('Bring one wood for the fire.');
+   const state=write();state.litUntil=Math.max(s.time,state.litUntil??0)+100;
+   return msg(true,'Added one wood to the fire.');
+  }
+  if(!(read().litUntil>s.time))return blocked('Light the fire first.');
+  if(!fixtureCooldown(s,p,'warm',28))return blocked('You have already warmed up recently.');
+  p.stamina=Math.min(100,p.stamina+12);p.mana=Math.min(100,p.mana+6);
+  return msg(true,'The fire restores a little stamina and mana.');
+ }
+ if(mode==='start'||mode==='claim'){
+  const rec=record(INDUSTRY_RECIPES,item);
+  const state=read();
+  if(mode==='claim'){
+   const batch=state.batch,ready=record(INDUSTRY_RECIPES,batch?.item);
+   if(!ownFixtureBatch(p,batch)||!ready||batch.ready>s.time)return blocked('Your batch has not finished here.');
+   if(packRoom(s,p,ready.item)<ready.count)return packFull();
+   add(p.pack,ready.item,ready.count);delete state.batch;grant(s,p,4);
+   return msg(true,'Collected '+ready.count+' '+ready.name.toLowerCase()+'.');
+  }
+  if(!rec||!fixtureStations[kind]?.includes(item)||kind==='kiln'&&industryStation(b?.type)&&b.type!==rec.station)
+   return blocked('This fixture does not make that product.');
+  if(state.batch)return blocked('Collect the current batch first.');
+  if(item==='lockpick'&&!lockpickCraftReady(p))return blocked(LOCKPICK_SKILL_TEXT);
+  if(!pay(p.pack,rec.inputs))return blocked('Bring the listed ingredients in your pack.');
+  write().batch={item,owner:familyIdentity(p),ready:s.time+rec.seconds};
+  return msg(true,rec.label+' begun. Come back for the finished batch.');
+ }
+ if((mode==='eat'||mode==='serve')&&(fixtureMeals.has(kind)||kind==='loaf')){
+  if(mode==='eat'&&kind==='loaf')return blocked();
+  if(mode==='serve'&&(!pocket||!fixtureMayStore(kind,item)))return blocked();
+  const pack=mode==='serve'?read().stock:p.pack;
+  if(!pack||!own(pack,item)||pack[item]<1||!fixtureApplyFood(s,p,item))return blocked('No serving of that provision is available.');
+  add(pack,item,-1);
+  const quality=mode==='serve'?read().quality:p.quality;
+  if(!pack[item]&&quality)delete quality[item];
+  return msg(true,(item==='water'?'Drank ':'Ate ')+display(item)+'.');
+ }
+ if(mode==='inspectStorage'&&fixtureStorage[kind])return msg(true,display(f.item)+' holds up to '+fixtureStorage[kind]+' items when you have access.');
+ if(mode==='deposit'||mode==='withdraw'){
+  const cap=pocket?fixtureStorage[kind]:0;
+  if(!cap||!fixtureMayStore(kind,item))return blocked('This fixture cannot store that item for you.');
+  const state=write(),stock=state.stock??={},quality=state.quality??={};
+  const qty=Number.isSafeInteger(a.qty)&&a.qty>0?Math.min(a.qty,cap):1;
+  const moved=mode==='deposit'?shift(p.pack,stock,item,Math.min(qty,Math.max(0,cap-count(stock)))):
+   shift(stock,p.pack,item,Math.min(qty,packRoom(s,p,item)));
+  if(!moved)return blocked(mode==='deposit'?'No room, or none of that item in your pack.':'No matching stock, or no room in your pack.');
+  if(mode==='deposit'){
+   if(p.quality?.[item]!=null)quality[item]=Math.max(quality[item]??0,p.quality[item]);
+   if(!p.pack[item]){
+    if(p.quality)delete p.quality[item];
+    if(p.weapon===item&&!gearEquippedItem(p,'weapon'))p.weapon=null;
+    if(p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
+   }
+  }else if(quality[item]!=null){
+   const q=p.quality??={};q[item]=Math.max(q[item]??0,quality[item]);
+   if(!stock[item])delete quality[item];
+  }
+  return msg(true,(mode==='deposit'?'Stored ':'Withdrew ')+moved+' '+display(item)+'.');
+ }
+ return blocked();
+}
+
 function furnitureAction(s,p,a){
  if(a.action==='furnitureCraft'){
   const def=furnitureItem(a.item);
@@ -530,8 +932,15 @@ function furnitureAction(s,p,a){
  if(a.action==='furniturePlace'){
   const plan=inspectFurniturePlacement(s,p,a.item,a.x,a.y,a.angle);
   if(!plan.ok)return msg(false,plan.reason);
-  const {building:b,fixture:q,floor}=plan,overrides=b.furniture??={placed:[],removed:{}};
-  const id=next(s,'furniture');
+  const {building:b,fixture:q,floor}=plan,id=next(s,'furniture');
+  if(plan.outdoor){
+   if(q.yardKind==='handcart')placeFurnitureHandcart(s,p,plan,id);
+   else (s.outdoorFurniture??={})[id]={id,item:q.item,kind:q.kind,x:q.x,y:q.y,angle:q.angle,flag:plan.flag,ownerRole:p.role,
+    ...(q.yardKind?{yardKind:q.yardKind,variant:hash(s.seed,Math.floor(q.x),Math.floor(q.y),1732)}:{})};
+   add(p.pack,q.item,-1);bumpMap(s);
+   return msg(true,furnitureItem(q.item).name+' placed outdoors.');
+  }
+  const overrides=b.furniture??={placed:[],removed:{}};
   (overrides.placed??=[]).push({id,item:q.item,floor,x:q.x,y:q.y,angle:q.angle});
   b.furnishingRevision=(b.furnishingRevision??0)+1;
   add(p.pack,q.item,-1);
@@ -539,9 +948,15 @@ function furnitureAction(s,p,a){
  }
  const b=record(s.buildings,a.building),fit=inspectFurniturePacking(s,p,b,a.id);
  if(!fit.ok)return msg(false,fit.reason);
- const {fixture}=fit,overrides=b.furniture??={placed:[],removed:{}};
+ const {fixture}=fit;
+ if(fit.outdoor){
+  delete s.outdoorFurniture[fixture.id];add(p.pack,fixture.item,1);bumpMap(s);
+  return msg(true,furnitureItem(fixture.item).name+' packed up.');
+ }
+ const overrides=b.furniture??={placed:[],removed:{}};
  if(fixture.id.startsWith('default:'))(overrides.removed??={})[fixture.id]=true;
  else overrides.placed=overrides.placed.filter(f=>f.id!==fixture.id);
+ if(b.fixtureState)delete b.fixtureState[fixture.id];
  b.furnishingRevision=(b.furnishingRevision??0)+1;
  add(p.pack,fixture.item,1);
  return msg(true,furnitureItem(fixture.item).name+' packed up.');
@@ -680,8 +1095,10 @@ export function ownsProperty(s,p,b){
  return !!p?.role&&propertyOwner(s,b)===p.role;
 }
 export function canUseBed(s,p,bed=heroBed(s,p)){
+ if(bed?.outdoor)return canUseOutdoorFurniture(s,{...p,rest:null},record(s.outdoorFurniture??{},bed.outdoor));
  const b=bed&&s.buildings[bed.id];
  if(!b||b.hp<=0)return false;
+ if(bed?.fixture&&!HOUSING.includes(b.type)&&b.type!=='tavern'&&furniturePocketAccess(s,p,b))return true;
  if(b.publicBeds===true||sharedHeroHome(s,p,b))return true;
  const spouse=familyMember(s,p.spouse);
  if(alive(spouse)&&familyBond(p,spouse)&&familyBed(s,p,spouse)===b&&(spouse.role||b.id===spouse.home))return true;
@@ -770,6 +1187,10 @@ function rescuePose(s,p,at){
  for(const k of ['houseHeight','houseRamp','bridgeUnder'])if(at[k]!=null)p[k]=at[k];else delete p[k];
 }
 function savedRescueBed(s,r){
+ if(r.outdoor){
+  const f=record(s.outdoorFurniture??{},r.outdoor);
+  return f?.kind==='cot'?fixtureBed(s,null,f):null;
+ }
  const b=s.buildings[r.bedId];if(!b||b.hp<=0)return null;
  if(r.bedFloor>=(houseSpec(s,b)?.stories??1))return null;
  const cot=listFurniture(s,b,r.bedFloor).find(o=>o.kind==='cot'&&o.id===r.bedFurniture);
@@ -777,10 +1198,15 @@ function savedRescueBed(s,r){
 }
 function rescueBedFor(s,helper,patient){
  if(patient?.rescue?.state!=='carried'||patient.rescue.carrierRole!==helper.role||helper.carryingPlayerRole!==patient.role)return null;
- const bed=heroBed(s,helper);
+ let bed=heroBed(s,helper);
+ if(!bed&&!helper.inside&&!houseLevel(helper)){
+  const cot=nearest(Object.values(s.outdoorFurniture??{}).filter(q=>q.kind==='cot'&&distance(helper,q)<=.83&&
+   (canUseBed(s,helper,fixtureBed(s,null,q))||furniturePocketAccess(s,patient,null,q))),helper);
+  if(cot)bed=fixtureBed(s,null,cot);
+ }
  if(!bed||distance(helper,bed)>.83||rescueOccupied(s,bed,patient)||
   Object.values(s.buildings[bed.id]?.tavernGuests??{}).some(t=>t>s.time)||
-  !canUseBed(s,helper,bed)&&!canUseBed(s,patient,bed))return null;
+  !canUseBed(s,helper,bed)&&!(bed.outdoor?furniturePocketAccess(s,patient,null,record(s.outdoorFurniture??{},bed.outdoor)):canUseBed(s,patient,bed)))return null;
  if(Object.values(s.players).some(n=>alive(n)&&n.rest?.house===bed.id&&n.rest.floor===bed.floor&&
   (n.rest.furniture==null||n.rest.furniture===bed.furniture))||Object.values(s.people).some(n=>alive(n)&&n.bed&&
   n.inside===bed.id&&houseLevel(n)===bed.floor&&distance(n,bed)<.65))return null;
@@ -811,7 +1237,7 @@ export function realmRescueView(s,viewer,patient){
  return status;
 }
 function rescueClearBed(r){
- delete r.bedId;delete r.bedFurniture;delete r.bedFloor;
+ delete r.bedId;delete r.bedFurniture;delete r.outdoor;delete r.bedFloor;
 }
 function rescueDrop(s,carrier,patient){
  if(!patient?.rescue||patient.rescue.carrierRole!==carrier.role){delete carrier.carryingPlayerRole;return false;}
@@ -834,7 +1260,7 @@ export function syncRealmRescues(s){
    else rescuePose(s,p,carrier);
   }else if(r.state==='resting'){
    const b=savedRescueBed(s,r);
-   if(b)rescuePose(s,p,{...b,inside:b.id,houseHeight:b.floor});
+   if(b)rescuePose(s,p,{...b,inside:b.outdoor?null:b.id,houseHeight:b.floor});
    else{r.state='stabilized';rescueClearBed(r);syncHouseRoom(s,p);}
   }
  }
@@ -904,12 +1330,12 @@ function rescueAction(s,p,a,type){
  if(type!=='rescueBed'||!can.bed)return msg(false,'Carry your ally to an unoccupied bed you or they can use.');
  const bed=rescueBedFor(s,p,target),r=target.rescue;
  r.state='resting';r.bedId=bed.id;r.bedFloor=bed.floor;r.bedFurniture=bed.furniture;
- delete r.carrierRole;delete p.carryingPlayerRole;rescuePose(s,target,{...bed,inside:bed.id,houseHeight:bed.floor});
+ if(bed.outdoor)r.outdoor=bed.outdoor;else delete r.outdoor;
+ delete r.carrierRole;delete p.carryingPlayerRole;rescuePose(s,target,{...bed,inside:bed.outdoor?null:bed.id,houseHeight:bed.floor});
  return msg(true,'Your ally is in bed. They recover gradually while food and water are both above 25.');
 }
 
-function startHeroRest(s,p,mode){
- const bed=heroBed(s,p);
+function startHeroRest(s,p,mode,bed=heroBed(s,p)){
  if(p.carryingPlayerRole)return 'Set your ally down or place them in a bed before resting.';
  if(!s.retribution||!['dawn','hour','family'].includes(mode))return 'Choose how long to sleep.';
  if(mode==='family'){
@@ -930,7 +1356,7 @@ function startHeroRest(s,p,mode){
  const now=realmCalendarTime(s),today=Math.floor(now/DAY)*DAY,firstLight=today+17;
  const until=mode==='hour'?now+DAY/24:firstLight<=now+.04?firstLight+DAY:firstLight;
  p.goal=null;p.task=null;p.guardHeld=false;stopRealmStride(p);
- p.rest={house:bed.id,floor:bed.floor,furniture:bed.furniture,until,mode,settled:false};
+ p.rest={house:bed.id,floor:bed.floor,furniture:bed.furniture,until,mode,settled:false,...(bed.outdoor?{outdoor:bed.outdoor}:bed.fixture?{fixture:true}:{})};
  return null;
 }
 function endFamilyRest(s,p){
@@ -1499,6 +1925,7 @@ function plant(s,p,x,y){
 const clearMode={tree:'cut',stump:'uproot',sapling:'uproot',bush:'cut',stone:'haul',spring:'cap'};
 const plotAdvice={tree:'Cut the trees, then uproot the stumps.',stump:'Uproot the stumps.',sapling:'Uproot the saplings.',bush:'Cut the bushes.',stone:'Haul away the stones.',spring:'Cap the springs.'};
 function buildObstruction(s,x,y,r,except=null){
+ if(outdoorFurnitureLotOverlap(s,x,y,Math.max(.2,r-.55)))return 'Pack up the outdoor furniture before building here.';
  for(let j=Math.floor(y-r);j<=Math.floor(y+r);j++)for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++){
   if(Math.hypot(i+.5-x,j+.5-y)>r)continue;
   const b=except&&s.buildings[except];
@@ -1585,6 +2012,7 @@ function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle){
  if(type==='flag'?flag||sitesFor(s,...chunkAt(x,y)):!flag)return type==='flag'?'Flags must stand on neutral, unclaimed land.':'Raise a flag to claim this chunk first.';
  if(s.directed&&wallNearLot(s,x,y,def[2]))return 'Keep building foundations clear of wall sections.';
  if(buildingAt(s,x,y,def[2]+.35))return 'Leave more room between buildings.';
+ if(outdoorFurnitureLotOverlap(s,x,y,def[2]+.22))return 'Pack up the outdoor furniture before building here.';
  if(Object.values(s.construction??{}).some(q=>q!==project&&distance(q,{x,y})<def[2]+q.radius+.35))return 'Leave more room between construction sites.';
  const checkTile=(i,j)=>{
   const territory=s.directed&&sector(s,i+.5,j+.5);
@@ -2062,7 +2490,7 @@ function setStreet(s,x,y,kind,tier,force=false){
  bumpMap(s);
 }
 function roadClear(s,x,y,except=null){
- return !buildingAt(s,x+.5,y+.5,.08,except)&&!wallBlocks(s,x+.5,y+.5,.68)&&!wetPlacementTile(s,x,y);
+ return !outdoorFurnitureLotOverlap(s,x+.5,y+.5,.52)&&!buildingAt(s,x+.5,y+.5,.08,except)&&!wallBlocks(s,x+.5,y+.5,.68)&&!wetPlacementTile(s,x,y);
 }
 function localStreet(s,path,kind='dirt',tier='town'){
  if(!path.length||path.some(t=>!roadClear(s,t.x,t.y)))return false;
@@ -2265,6 +2693,7 @@ function upgradeStructure(s,p,b,project=null){
   return 'Only your settlement’s housing can be upgraded.';
  const t=HOUSING[HOUSING.indexOf(b.type)+1],def=BUILD[t];
  if(!def||project&&t!==project.type)return 'This housing cannot take that upgrade.';
+ if(outdoorFurnitureLotOverlap(s,b.x,b.y,def[2]+.22))return 'Pack up the outdoor furniture before upgrading this building.';
  if(buildingAt(s,b.x,b.y,def[2]+.25,b.id)||Object.values(s.construction??{}).some(q=>q!==project&&q.target!==b.id&&distance(q,b)<def[2]+q.radius+.35))
   return 'Not enough space to expand.';
  if(s.directed){
@@ -2284,7 +2713,10 @@ function upgradeStructure(s,p,b,project=null){
  for(const [item,n] of things(project?.required??cost))add(paid,item,n);
  b.builtCost=paid;b.type=t;b.radius=def[2];applyConstructionClearance(s,clearing);resetBuildingQueries(s);if(s.directed)attachStreet(s,b,{keep:true});claim(s,b,1);grant(s,p,10);return null;
 }
+const structureFixtureStates=b=>[...Object.values(b.fixtureState??{}),b.yardClutter?.state].filter(Boolean);
 function teardownBuildingBlocker(s,b){
+ if(structureFixtureStates(b).some(q=>q.batch))return 'Claim the work in the building’s furnishings before demolishing it.';
+ if(structureFixtureStates(b).some(q=>q.text||q.litUntil>s.time))return 'Copy and clear any furnishing notes and wait for fixtures to cool before demolishing.';
  if([...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].some(q=>(alive(q)||q.rescue)&&
     (q.inside===b.id||inRoom(b,q.x,q.y)||b.type==='well'&&distance(q,b)<b.radius*.72)))
   return 'Wait for everyone to leave the building.';
@@ -2302,20 +2734,26 @@ function teardownBuildingBlocker(s,b){
 function finishTeardownBuilding(s,p,b){
  const stock={...b.stock},owner=b.claimedBy??propertyOwner(s,b);
  for(const f of b.furniture?.placed??[])if(furnitureItem(f.item))add(stock,f.item,1);
- if(count(stock)){
+ const fixtureCargo=structureFixtureStates(b).filter(q=>count(q.stock??{}));
+ if(count(stock)||fixtureCargo.length){
   const {w}=roomBounds(b),spots=[{x:p.x,y:p.y},doorPoint(b,.80),...clearanceDirections.map(([dx,dy])=>
    ({x:b.x+dx*(b.radius+.55),y:b.y+dy*(b.radius+.55)}))];
   const land=spots.find(q=>distance(q,b)>w+.20&&clearSurface(s,q)&&sameRealmLand(s,b,q)&&
    clearanceLane(s,p,q,{except:b.id}));
   if(!land)return msg(false,'Leave a clear, dry spot beside the building to recover its stock.');
-  const pile=depositDrop(s,{...land,role:owner},stock,b.flag);
-  if(!pile)return msg(false,'No dry ground is available for the building’s stock.');
-  pile.qualities={...b.qualities};b.stock={};b.qualities={};
+  for(const [goods,qualities] of [[stock,b.qualities],...fixtureCargo.map(q=>[q.stock,q.quality])]){
+   if(!count(goods))continue;
+   const pile=depositDrop(s,{...land,role:owner},goods,b.flag);
+   if(!pile)return msg(false,'No dry ground is available for the building’s stock.');
+   pile.qualities={...qualities};
+  }
+  b.stock={};b.qualities={};
  }
  // A parked handcart and its cargo are separate possessions, not rubble.
  const cart=bodyCartViews(s).find(q=>q.id===b.id);
  if(cart&&!(s.bodyCarts??={})[b.id])s.bodyCarts[b.id]={...cart};
- b.hp=0;delete b.furniture;
+ b.hp=0;delete b.furniture;delete b.fixtureState;
+ if(b.yardClutter)delete b.yardClutter.state;
  for(const d of Object.values(s.drops))if(d.inside===b.id&&!d.carriedByRole&&!d.cartId){
   d.x=p.x;d.y=p.y;delete d.inside;delete d.houseHeight;
  }
@@ -2564,14 +3002,11 @@ function deliverWork(s,n,j,need,materials,point,dt){
 }
 // Pocket-sized outdoor work orders. A building never conjures props: a
 // resident carries real stock from this claim and spends time assembling it.
-const YARD_PLANS={
- store:['handcart',{wood:3,fiber:1}],lumber:['timber',{wood:2}],builder:['handcart',{wood:3,fiber:1}],
- gatherer:['baskets',{wood:1,fiber:1}],farmstead:['handcart',{wood:3,fiber:1}],mine:['handcart',{wood:3,fiber:1}],
- tavern:['cookware',{wood:1,stone:1}],bakehouse:['cookware',{wood:1,stone:1}],smith:['toolrack',{wood:2,ore:1}],
- market:['wares',{wood:2,fiber:1}],pottery:['ceramics',{wood:1,stone:2}],joinery:['timber',{wood:2}],
- tannery:['wares',{wood:2,fiber:1}],loomhouse:['wares',{wood:2,fiber:1}],dyehouse:['ceramics',{wood:1,stone:2}],
- hovel:['firewood',{wood:1}],house:['firewood',{wood:1}],home:['firewood',{wood:1}]
-};
+const YARD_PLANS=Object.fromEntries(Object.entries({
+ store:'handcart',lumber:'timber',builder:'handcart',gatherer:'baskets',farmstead:'handcart',mine:'handcart',
+ tavern:'cookware',bakehouse:'cookware',smith:'toolrack',market:'wares',pottery:'ceramics',joinery:'timber',
+ tannery:'wares',loomhouse:'wares',dyehouse:'ceramics',hovel:'firewood',house:'firewood',home:'firewood'
+}).map(([building,kind])=>[building,[kind,YARD_FURNITURE[kind].cost]]));
 const yardRoad=(s,x,y)=>roadAt(s,Math.floor(x),Math.floor(y))||s.footpaths?.[cellKey(Math.floor(x),Math.floor(y))];
 function yardAllowed(s,b,p){
  if(buildingAt(s,p.x,p.y,.64,b.id)||inRoom(b,p.x,p.y)||yardRoad(s,p.x,p.y)||wetPlacementFootprint(s,p.x,p.y,.28)||
@@ -2583,6 +3018,34 @@ function yardAllowed(s,b,p){
 export function yardPropAt(b,p=b.yardClutter){
  if(!p)return null;
  return {...roomWorld(b,p.u,p.v),kind:p.kind,variant:p.variant,angle:buildingAngle(b)+p.turn};
+}
+const npcYardPrefix='town-yard:';
+function npcYardSource(s,id){
+ return typeof id==='string'&&id.startsWith(npcYardPrefix)&&id.length<=180?record(s.buildings,id.slice(npcYardPrefix.length)):null;
+}
+const hasUsableYard=b=>b?.hp>0&&!b.buried&&b.yardClutter?.kind!=='handcart'&&Object.hasOwn(YARD_FURNITURE,b.yardClutter?.kind);
+function npcYardFixtureRecord(s,id){
+ const b=npcYardSource(s,id);
+ return hasUsableYard(b)?b.yardClutter:null;
+}
+function fixtureFromYard(s,b){
+ const q=yardPropAt(b),def=YARD_FURNITURE[q.kind],id=npcYardPrefix+b.id;
+ return {...furniturePreview(null,def.item,q.x,q.y,q.angle,id),variant:q.variant,flag:b.flag,
+  ownerRole:propertyOwner(s,b),npcYard:true,sourceBuilding:b.id,state:b.yardClutter.state};
+}
+export function npcYardFixture(s,id){
+ const b=npcYardSource(s,id);
+ return hasUsableYard(b)?fixtureFromYard(s,b):null;
+}
+export function npcYardFixtures(s,near=null,r=3){
+ const local=!!near&&Number.isFinite(near.x+near.y);
+ const pool=local?nearbyBuildings(s,near.x,near.y,r+3):Object.values(s.buildings??{});
+ const out=[];
+ for(const b of pool){
+  if(!hasUsableYard(b)||local&&distance(near,b)>r+b.radius+1.5)continue;
+  const f=fixtureFromYard(s,b);if(!local||distance(near,f)<=r)out.push(f);
+ }
+ return out;
 }
 function surveyYard(s,b,kind,clear){
  const variant=hash(s.seed,b.x,b.y,1721),sign=variant<.5?-1:1,r=b.radius;
@@ -2642,6 +3105,8 @@ function yardClutterTick(s,dt){
   spots.get(key).push(p);
  };
  for(const b of buildings)if(b.yardClutter)register(yardPropAt(b));
+ for(const q of Object.values(s.outdoorFurniture??{}))register(q);
+ for(const q of bodyCartViews(s))register(q);
  for(const j of Object.values(jobs))register(j.point);
  const clear=p=>{
   const x=Math.floor(p.x/2),y=Math.floor(p.y/2);
@@ -2975,6 +3440,7 @@ function planWall(s,p,a){
  const id=next(s,'wall');s.roadJobs[id]={id,flag:b.id,tiles,kind:a.kind,project:'wall',i:0,worker:null,phase:'waiting',material:{},due:null};return null;
 }
 function roadSiteError(s,x,y,material){
+ if(outdoorFurnitureLotOverlap(s,x+.5,y+.5,.5))return 'Pack up outdoor furniture in the road’s path.';
  if(buildingAt(s,x+.5,y+.5)||s.directed&&wallBlocks(s,x+.5,y+.5,.63))return 'Route around buildings and walls; use a gap at the gate.';
  if(wetPlacementTile(s,x,y)&&material==='dirt')return 'Use wood or stone to bridge water. Dirt roads need dry ground.';
  return null;
@@ -3589,10 +4055,35 @@ function haltBodyCart(s,p){
  if(at&&!blocked(s,at.x,at.y)&&!wagonWaterBarrier(s,Math.floor(at.x),Math.floor(at.y)))Object.assign(c,{x:at.x,y:at.y,angle:at.angle});
  delete p.bodyCart;delete p.bodyCartX;delete p.bodyCartY;delete c.driverRole;
 }
+function placeFurnitureHandcart(s,p,fit,id){
+ const {x,y,angle}=fit.fixture;
+ (s.bodyCarts??={})[id]={id,x,y,angle,kind:'handcart',variant:hash(s.seed,x,y,1731),
+  flag:fit.flag??null,ownerRole:p.role,craftedItem:YARD_FURNITURE.handcart.item,bodyIds:[],cargo:{},cargoQualities:{}};
+ bumpMap(s);
+}
+function handcartPackingReason(s,p,c){
+ if(!c||c.craftedItem!==YARD_FURNITURE.handcart.item||!sharedProperty(s,p,c.ownerRole,'build'))
+  return 'Only a handcart you own or can build for can be packed.';
+ if(c.driverRole||Object.values(s.players).some(q=>q.bodyCart===c.id))
+  return 'Unhitch the handcart before packing it.';
+ if(!canReachBodyCart(s,p,c))return 'Stand beside the handcart you are allowed to handle.';
+ if((c.bodyIds?.length??0)>0||count(c.cargo??{})>0||Object.values(s.drops??{}).some(d=>d.cartId===c.id))
+  return 'Unload the handcart before packing it.';
+ if(!packRoom(s,p,c.craftedItem))return 'Your pack cannot hold the handcart.';
+ return null;
+}
+export function canPackBodyCart(s,p,c){
+ return handcartPackingReason(s,p,c)==null;
+}
 function looseBodyCart(s,p,a,type){
  if(p.carryingPlayerRole&&type==='hitchBodyCart')return msg(false,'Set your ally down before hitching a cart.');
  if(p.ghost)return msg(false,'Turn off ghost mode to handle a cart.');
  const c=bodyCartRecord(s,a.id);
+ if(type==='packBodyCart'){
+  const reason=handcartPackingReason(s,p,c);if(reason)return msg(false,reason);
+  delete s.bodyCarts[c.id];add(p.pack,c.craftedItem,1);bumpMap(s);
+  return msg(true,'Handcart packed up.');
+ }
  if(!canReachBodyCart(s,p,c))return msg(false,'Stand by a cart you are allowed to use.');
  if(!c.bodyIds)c.bodyIds=[];
  const parked=()=>(s.bodyCarts??={})[c.id]??=(c);
@@ -6984,6 +7475,7 @@ function applyRealmAction(s,role,a){
   else {if(a.mode==='claim')grant(s,p,4);dialogue=result;}
   break;
  }
+ case 'furnitureUse':return furnitureUseAction(s,p,a);
  case 'furnitureCraft':case 'furniturePlace':case 'furniturePack':return furnitureAction(s,p,a);
  case 'propertyClaim':return changePropertyClaim(s,p,b,a.release===true);
  case 'propertyStaff':{
@@ -7067,7 +7559,7 @@ function applyRealmAction(s,role,a){
   return msg(true,'Body carried. Press Attack to put it down, use the Field Menu, or bring it to a handcart.');
  }
  case 'dropCorpse':return dropHeldCorpse(s,p);
- case 'hitchBodyCart':case 'loadBodyCart':case 'unloadBodyCart':case 'cartStore':case 'cartTake':
+ case 'hitchBodyCart':case 'loadBodyCart':case 'unloadBodyCart':case 'cartStore':case 'cartTake':case 'packBodyCart':
   return looseBodyCart(s,p,a,type);
  case 'corpseLoot':case 'harvestCorpse':{
   const d=record(s.drops,a.id);
@@ -7132,6 +7624,16 @@ function applyRealmAction(s,role,a){
  case 'specialMove':err=useTreeMove(s,p,a.id);break;
  case 'ability':err=ability(s,p,a);break;
  case 'gearPart':case 'gearAssemble':case 'gearRune':case 'gearSocket':case 'gearRepair':case 'gearSalvage':case 'gearScrapPart':case 'gearCommission':case 'gearClaim':{
+  if(a.fixture!=null){
+   if(type==='gearCommission'||type==='gearClaim')return msg(false,'Visit a staffed smithy for commissions.');
+   const room=a.building==null?null:record(s.buildings,a.building);
+   if(a.building!=null&&!room)return msg(false,'That building no longer exists.');
+   const {fixture,reason}=usableFixture(s,p,room,a.fixture);
+   if(reason||!['forge','anvil'].includes(fixture?.kind))return msg(false,reason??'Use a forge or anvil.');
+   const result=gearForgeAction(s,p,room??fixture,a,net=>net<=packRoom(s,p,'gear'));
+   if(result.ok&&result.xp)grant(s,p,result.xp);
+   return result;
+  }
   if(!near()||b.type!=='smith'){err='Walk into the blacksmith’s shop.';break;}
   if(!canUseFactionService(s,p,b)&&type!=='gearClaim'){err='This faction has not given you Interaction permission.';break;}
   if(type==='gearCommission'&&!Object.values(s.people).some(n=>n.job===b.id&&n.hp>0&&n.settled)){
@@ -8173,7 +8675,7 @@ function carryPlateSurface(s,d,g,mutate,f=null){
   if(r){point(w.a);point(w.b);}
  }
  for(const o of Object.values(s.construction??{}))point(o,'site',seen.get(s.buildings[o.target]),true);
- const riders=[['actor',s.players],['actor',s.people],['actor',s.foes],['drop',s.drops],['ballista',s.ballistae]];
+ const riders=[['actor',s.players],['actor',s.people],['actor',s.foes],['drop',s.drops],['ballista',s.ballistae],['outdoorFurniture',s.outdoorFurniture]];
  for(const [kind,bank] of riders)for(const o of Object.values(bank??{})){
   if(kind==='drop'&&!corpseOnGround(o))continue;
   const b=s.buildings[o.inside],parent=b?.hp>0?seen.get(b):null;
@@ -8249,6 +8751,7 @@ function carryPlateSurface(s,d,g,mutate,f=null){
   else if(r.kind==='site'){if(!s.construction[o.id])return;clearConstruction(s,o);}
   else if(r.kind==='drop')delete s.drops[o.id];
   else if(r.kind==='ballista')delete s.ballistae[o.id];
+  else if(r.kind==='outdoorFurniture')delete s.outdoorFurniture[o.id];
   else if(r.kind==='actor'){
    if((!o.hp&&!o.rescue)||o.ghost)return;
    if(o.rescue)clearRescuePatient(s,o);

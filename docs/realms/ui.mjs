@@ -1,7 +1,7 @@
 import {realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
 import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,architectureOutline,furniturePreview} from './architecture.mjs';
-import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,roomBounds,inRoom,inspectTeardown,teardownAt} from './sim.mjs';
+import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,furnitureUseOptions,outdoorFurnitureAt,outdoorFurnitureView,npcYardFixture,npcYardFixtures,canPackBodyCart,roomBounds,inRoom,inspectTeardown,teardownAt} from './sim.mjs';
 import {createFootSplashes} from './foot-splash.mjs';
 import {renderSpecialTree} from './special-panel.mjs';
 import {equippedSpecial,naturalTalents} from './special-tree.mjs';
@@ -946,7 +946,8 @@ function targetAt(pt){
  };
  const bed=s.retribution?heroBed(s,eye):null;
  const room=eye.inside?s.buildings[eye.inside]:null;
- const fixtures=room&&canFurnishRoom(s,eye,room)?listFurniture(s,room,houseLevel(eye)):[];
+ const outdoor=room?null:outdoorFurnitureAt(s,eye,pt.x,pt.y)??npcYardFixtures(s,pt).find(q=>distance(q,pt)<=Math.max(.3,q.w*.58));
+ const fixtures=room?listFurniture(s,room,houseLevel(eye)):outdoor?[outdoor]:[];
  const candidates=[
   ...fixtures.map(f=>({...f,sel:'furniture',r:Math.max(.26,Math.hypot(f.w,f.d)*.53),label:display(f.item)})),
   ...(bed?[{...bed,sel:'bed',label:'Bed',r:.32}]:[]),
@@ -1284,7 +1285,8 @@ function targetNow(){
  }
  if(selected.sel==='furniture'){
   const b=s.buildings[selected.inside],hero=me();
-  const f=b&&hero.inside===b.id&&canFurnishRoom(s,hero,b)&&listFurniture(s,b,houseLevel(hero)).find(o=>o.id===selected.id);
+  const f=b&&hero.inside===b.id?listFurniture(s,b,houseLevel(hero)).find(o=>o.id===selected.id):
+   !hero.inside?outdoorFurnitureView(s.outdoorFurniture?.[selected.id])??npcYardFixture(s,selected.id):null;
   return f?{...selected,...f}:null;
  }
  if(selected.sel==='corpse'&&(!s.drops[selected.id]?.corpse||!corpseOnGround(s.drops[selected.id])))return null;
@@ -1337,6 +1339,12 @@ function interactionTarget(eye,aim){
  }
  for(const d of Object.values(s.drops))if(canReachCorpse(s,eye,d))consider(d,'corpse',1.7,{label:d.corpse.name+' · remains'});
  for(const c of bodyCartViews(s,interpolated))if(canReachBodyCart(s,eye,c))consider(c,'bodyCart',1.85,{label:'Handcart'});
+ const room=s.buildings[eye.inside];
+ if(room&&room.hp>0)for(const f of listFurniture(s,room,houseLevel(eye)))consider(f,'furniture',2.1,{label:display(f.item)});
+ else for(const row of Object.values(s.outdoorFurniture??{}))if(distance(eye,row)<2.6){
+  const f=outdoorFurnitureView(row);if(f&&explored(eye,f.x,f.y))consider(f,'furniture',2.1,{label:display(f.item)});
+ }
+ if(!room)for(const f of npcYardFixtures(s,eye))if(distance(eye,f)<2.6&&explored(eye,f.x,f.y))consider(f,'furniture',2.1,{label:display(f.item)});
  if(!houseLevel(eye)){
   for(const b of Object.values(s.buildings))if(b.hp>0&&b.type!=='flag'&&b.door?.hp!==0){
    if(b.type==='well'){if(canReachWell(s,eye,b))consider(b,'building',1.72,{label:'Well'});}
@@ -1364,7 +1372,7 @@ async function interact(){
  if(me().carryingPlayerRole&&bed&&distance(bed,eye)<=.83)return action({action:'rescueBed'});
  if(a?.sel==='rescue')return useTarget(a);
  if(bed&&distance(bed,eye)<=.83&&(familyEligibleBed(s,eye,bed)||!a||distance(bed,eye)<distance(a,eye)))return open('bed');
- if(!a){hint('Face a door, a person, remains, a handcart, or a well within reach, then press E.');return;}
+ if(!a){hint('Face a door, person, furnishing, cart, or well within reach, then press E.');return;}
  return useTarget(a);
 }
 function useSelected(){
@@ -1616,12 +1624,52 @@ function propertyStaffing(b,residents){
 }
 function furnishingPanel(b){
  const hero=me();
- if(hero.inside!==b.id||!canFurnishRoom(s,hero,b))return '';
+ if(hero.inside!==b.id)return '';
  const list=listFurniture(s,b,houseLevel(hero));
- return '<details data-furniture-panel'+(dialogContext.furnitureOpen?' open':'')+'><summary>Furniture · '+list.length+'</summary><p class="dim">Craft furniture, then choose Place from your inventory. Move beside an item on this floor to pack it up.</p>'+
+ return '<details data-furniture-panel'+(dialogContext.furnitureOpen?' open':'')+'><summary>Furniture · '+list.length+'</summary><p class="dim">Use a nearby furnishing, or pack it up if you own it. To place a new item, craft it and choose Place from Inventory.</p>'+
   (list.length?list.map(f=>'<div class="row"><span>'+esc(display(f.item))+'</span>'+
-   (canPackFurniture(s,hero,b,f.id)?button('Pack up',{act:'furniturePack',id:f.id,building:b.id}):'<small>Unavailable from here</small>')+'</div>').join(''):'<p>No furniture on this floor.</p>')+'</details>';
+   (distance(hero,f)<=2.3?button('Use',{act:'furnitureOpen',id:f.id,building:b.id}):'<small>Move closer</small>')+'</div>').join(''):'<p>No furniture on this floor.</p>')+'</details>';
 }
+function furnitureUsePanel(context){
+ const p=me(),b=context?.inside?s.buildings[context.inside]:null,id=context?.id;
+ const result=furnitureUseOptions(s,p,b,id),f=result?.fixture;
+ if(!f)return '<p class="dim">'+esc(result?.reason??'This furnishing is no longer here.')+'</p>';
+ const link={id,building:b?.id??''},act=(label,mode,extra={})=>button(label,{act:'furnitureUse',...link,mode,...extra});
+ const use=(result.actions??[]).map(a=>a.disabled?'<button type="button" disabled>'+esc(a.label)+'</button>':
+  act(a.label,a.mode,{...(a.item?{item:a.item}:{}),...(a.qty?{qty:a.qty}:{})})).join(' ');
+ let out='<p><strong>'+esc(display(f.item))+'</strong></p>'+
+  (result.description?'<p>'+esc(result.description)+'</p>':'')+
+  (result.reason?'<p class="dim">'+esc(result.reason)+'</p>':'')+
+  (use?'<div class="rpg-actions">'+use+'</div>':'');
+ const storage=result.storage;
+ if(storage){
+  const transfer=(list,verb,mode)=>list.length?list.map(({item,qty})=>'<div class="row"><span>'+esc(display(item)+' ×'+qty)+'</span>'+
+   act(verb+' 1',mode,{item,qty:1})+(qty>1?' '+act(verb+' up to '+Math.min(qty,99),mode,{item,qty:Math.min(qty,99)}):'')+'</div>').join(''):'<p class="dim">Empty.</p>';
+  out+='<details open><summary>Storage · '+esc(storage.used)+'/'+esc(storage.capacity)+'</summary>'+transfer(storage.contents??[],'Take','withdraw')+
+   '<details><summary>From your pack</summary>'+transfer(storage.pack??[],'Store','deposit')+'</details></details>';
+ }
+ if(result.recipes?.length){
+  out+='<details open><summary>Recipes</summary>'+result.recipes.map(q=>{
+   const cost=Object.entries(q.inputs??{}).map(([k,n])=>n+' '+display(k)).join(', ');
+   return '<div class="row"><span><strong>'+esc(q.name??display(q.item))+'</strong><small>'+esc(cost)+'</small></span>'+
+    (q.disabled?'<button type="button" disabled>Make</button>':act('Make','start',{item:q.item}))+'</div>';
+  }).join('')+'</details>';
+ }
+ if(result.batch){
+  const ready=typeof result.batch.ready==='number'?result.batch.ready<=s.time:!!result.batch.ready;
+  out+='<p class="dim" data-fixture-pending="'+String(!ready)+'">'+esc(ready?'Ready to collect: '+display(result.batch.item):display(result.batch.item)+' is being prepared.')+'</p>'+
+   (ready&&!(result.actions??[]).some(a=>a.mode==='claim')?act('Collect output','claim'):'');
+ }
+ if(typeof result.text==='string'){
+  out+='<p class="fixture-note">'+esc(result.text||'No notes yet.')+'</p>';
+  if(result.canWrite)out+='<form id="fixtureWrite"><label>Note <textarea name="note" maxlength="240" rows="3">'+esc(result.text)+'</textarea></label><button type="submit">Save note</button></form>';
+ }
+ if(result.forge)out+='<p>'+button(dialogContext.fixtureForge?'Back to furnishing':'Open forge',{act:'furnitureForge'})+'</p>';
+ if(result.forge&&dialogContext.fixtureForge)return out+renderRealmForge(s,p,{id,generated:true},dialogContext);
+ if(canPackFurniture(s,p,b,id))out+='<p>'+button('Pack up',{act:'furniturePack',...link})+'</p>';
+ return out;
+}
+
 function buildingPane(b){
  if(!b)return '<p>This structure no longer exists.</p>';
  const n=Object.values(s.people).filter(n=>n.job===b.id||n.home===b.id||n.unit?.base===b.id);
@@ -2078,7 +2126,7 @@ function body(){
    '<p>Body spaces: '+bodies.length+'/3. Hitch the handcart and walk to pull it outdoors.</p>'+
    (canReachBodyCart(s,p,c)?'<p>'+button(p.bodyCart===c.id?'Unhitch cart':'Hitch cart',{act:'hitchBodyCart',id:context})+
     (held&&bodies.length<3?' '+button('Load carried body',{act:'loadBodyCart',id:context}):'')+'</p>'+
-    cartCargoPanel(c,p)+bodies.map(d=>'<article class="loot-card"><strong>'+esc(d.corpse.name)+'</strong>'+button('Unload at your feet',{act:'unloadBodyCart',id:context,body:d.id})+'</article>').join(''):
+    cartCargoPanel(c,p)+(canPackBodyCart(s,p,c)?'<p>'+button('Pack up empty handcart',{act:'packBodyCart',id:context})+'</p>':'')+bodies.map(d=>'<article class="loot-card"><strong>'+esc(d.corpse.name)+'</strong>'+button('Unload at your feet',{act:'unloadBodyCart',id:context,body:d.id})+'</article>').join(''):
     '<p class="dim">Stand within reach of a handcart you are allowed to use.</p>');
  }
  if(which==='familyTree')out='<p class="dim">Follow parents and children across generations. A living heir can carry on your run after your death.</p>'+familyChart(p);
@@ -2172,7 +2220,7 @@ function body(){
     button('Cancel order',{act:'cancelTeardown',kind:q.kind,...(b?{id:b.id}:{x:Math.floor(q.x),y:Math.floor(q.y)})})+'</li>';
   }).filter(Boolean);
   out='<div class="teardown-tools" aria-label="Teardown orders">'+button(teardownLabels.building,{act:'teardownMode',kind:'building'})+' '+
-   button(teardownLabels.road,{act:'teardownMode',kind:'road'})+'</div>'+
+   button(teardownLabels.road,{act:'teardownMode',kind:'road'})+' '+button('Craft furniture & town props',{act:'furnitureCatalog'})+'</div>'+
    (active.length?'<details><summary>Nearby teardown orders</summary><ul>'+active.join('')+'</ul></details>':'')+
    rpgTabs(groups,tab,'buildTab','Construction categories')+
    renderRpgDossier(entries,dialogContext.rpgFocus?.build,{section:'build',name:'Structures'})+
@@ -2243,18 +2291,23 @@ function body(){
     button('Gather 1 seed',{act:'gather',target:context.id,mode:'seed'}):'');
  }
  if(which==='ballista')out='<p>Stand beside it, face the target, toggle aim, and press Space. Uses bolts.</p>'+button('Toggle aim',{act:'ballista',id:context})+' '+button('Pack up',{act:'ballista',id:context,mode:'pack'});
- if(which==='furniture'){
-  const here=s.buildings[context?.inside],hero=me();
-  const f=here&&hero.inside===here.id&&listFurniture(s,here,houseLevel(hero)).find(x=>x.id===context.id);
-  out=f?'<p>'+esc(display(f.item))+'</p>'+
-   (canPackFurniture(s,hero,here,f.id)?button('Pack up',{act:'furniturePack',id:f.id,building:here.id}):'<p class="dim">Move closer or check that you own the building claim and the furniture is not in use.</p>'):
-   '<p>This item is no longer on this floor.</p>';
- }
+ if(which==='furniture')out=furnitureUsePanel(context);
  if(which==='radio')out=realmGameplayGuide(!!mode);
  html(h,out+(dialogContext.line?'<p class="dialog-result'+(dialogContext.error?' error':'')+'" role="status">'+esc(dialogContext.line)+'</p>':''));
  if(which==='help')updatePerformanceReadout();
  if(which==='gameOptions'&&dialogContext.ruleFilter)filterGameOptions();
 }
+$('body').addEventListener('submit',async e=>{
+ if(e.target.id!=='fixtureWrite')return;
+ e.preventDefault();
+ const here=dialogContext;if(here?.which!=='furniture')return;
+ const form=e.target,draft=form.elements.note.value,submit=form.querySelector('button');
+ submit.disabled=true;
+ try{
+  const ok=await action({action:'furnitureUse',id:here.context.id,building:here.context.inside??undefined,mode:'write',text:draft});
+  if(ok&&dialogContext===here)body();
+ }finally{if(submit.isConnected)submit.disabled=false;}
+});
 $('body').addEventListener('toggle',e=>{
  if(e.target.hasAttribute?.('data-furniture-panel')&&dialogContext?.which==='building'&&e.target.isConnected)dialogContext.furnitureOpen=e.target.open;
  if(e.target.hasAttribute?.('data-craft-furniture')&&dialogContext?.which==='pack'&&e.target.isConnected)dialogContext.furnitureCraftOpen=e.target.open;
@@ -2300,9 +2353,31 @@ $('body').addEventListener('click',async e=>{
  if(act==='furnitureStart'){
   if(!mode||!(me().pack[a.item]>0)||!Object.hasOwn(FURNITURE_ITEMS,a.item))return;
   const room=s.buildings[me().inside];
-  if(!room||!canFurnishRoom(s,me(),room)){hint('Enter a building you have claimed to place furniture.');return;}
+  if(room&&!canFurnishRoom(s,me(),room)){hint('Claim this building before furnishing it, or step outdoors.');return;}
+  if(room&&FURNITURE_ITEMS[a.item]?.outdoorOnly){hint('Place that town prop outdoors.');return;}
   cursor=null;placementPreview=null;placing={type:'furniture',item:a.item,angle:0};rotatingPlacement=null;
   $('dialog').close();canvas.focus({preventScroll:true});hint('Choose a clear spot. Hold R or Shift+R to rotate.');return;
+ }
+ if(act==='furnitureOpen'){
+  return open('furniture',{id:a.id,inside:a.building||null});
+ }
+ if(act==='furnitureCatalog'){
+  open('pack');Object.assign(dialogContext,{packTab:'supplies',packFilter:'furniture',furnitureCraftOpen:true});body();return;
+ }
+ if(act==='furnitureForge'){dialogContext.fixtureForge=!dialogContext.fixtureForge;dialogContext.gearTab='parts';body();return;}
+ if(act==='packBodyCart'){
+  b.disabled=true;try{if(await action({action:act,id:a.id})){selected=null;$('dialog').close();}}
+  finally{if(b.isConnected)b.disabled=false;}return;
+ }
+ if(act==='furnitureUse'){
+  const here=dialogContext;
+  b.disabled=true;
+  try{
+   const ok=await action({action:'furnitureUse',id:a.id,building:a.building||undefined,mode:a.mode,
+    ...(a.item?{item:a.item}:{}),...(a.qty?{qty:Number(a.qty)}:{})});
+   if(ok&&dialogContext===here){if(me().rest){stopMotion();$('dialog').close();selected=null;hud(true);}else body();}
+  }finally{if(b.isConnected)b.disabled=false;}
+  return;
  }
  if(act==='furnitureCraft'||act==='furniturePack'){
   const here=dialogContext;b.disabled=true;
@@ -2563,6 +2638,9 @@ $('body').addEventListener('click',async e=>{
   const here=dialogContext,ok=await action({action:act,id:a.id,item:a.item,qty:Number(a.qty)||1,all:a.all==='yes',stack:a.stack==='yes'});
   if(ok&&dialogContext===here)body();return;
  }
+ if(dialogContext?.which==='furniture'&&dialogContext.fixtureForge&&['gearPart','gearRune','gearSocket','gearRepair','gearSalvage','gearScrapPart'].includes(act)){
+  a.fixture=dialogContext.context.id;a.building=dialogContext.context.inside??null;
+ }
  if(a.qty)a.qty=Number(a.qty);if(a.self)a.self=true;
  if(act==='ability')a.target=selected?.sel==='enemy'?selected.id:null;
  if(act==='plant'){a.x=me().x;a.y=me().y;}
@@ -2629,7 +2707,8 @@ $('body').addEventListener('submit',async e=>{
  if(e.target.id==='gearAssembleForm'){
   if(!e.target.reportValidity())return;
   const d=dialogContext,parts=new FormData(e.target).getAll('part');
-  if(await action({action:'gearAssemble',id:e.target.dataset.id,kind:e.target.dataset.kind,parts})&&dialogContext===d){d.gearParts={};body();}
+  const station=d?.which==='furniture'&&d.fixtureForge?{fixture:d.context.id,building:d.context.inside??null}:{};
+  if(await action({action:'gearAssemble',id:e.target.dataset.id,kind:e.target.dataset.kind,parts,...station})&&dialogContext===d){d.gearParts={};body();}
   return;
  }
  if(e.target.id==='realmOptionsForm'){
@@ -3030,9 +3109,9 @@ function drawPlacement(plan,pt){
   plan.previewReason=info.reason;
   const b=s.buildings[p.inside];
   const item=FURNITURE_ITEMS[plan.item];
-  if(b&&item&&explored(p,target.x,target.y)&&fogShown(cam.mist,target.x,target.y,2))
-   drawFurnitureGhost(ctx,s,cam,{...(info.fixture??furniturePreview(b,plan.item,0,0)),kind:item.kind,x:target.x,y:target.y,
-    angle:plan.angle??0,building:b.id,story:houseLevel(p),valid:info.ok},drawingRelief);
+  if(item&&explored(p,target.x,target.y)&&fogShown(cam.mist,target.x,target.y,2))
+   drawFurnitureGhost(ctx,s,cam,{...(info.fixture??(b?furniturePreview(b,plan.item,0,0):item)),kind:item.kind,x:target.x,y:target.y,
+    angle:plan.angle??0,building:b?.id,story:houseLevel(p),valid:info.ok},drawingRelief);
  }else if(plan.heightOnly){
   if(z>=12){
    const {visible}=placementCandidates(plan);ctx.lineWidth=.6;
@@ -3122,7 +3201,13 @@ function nearbyResidentReport(){
    });
 }
 let heardRefreshAt=0,wasRescue=false,rescuePanelMark='',rescuePanelAt=0;
+let nextFixturePanelCheck=0;
 function frame(t){
+ if(dialogContext?.which==='furniture'&&t>=nextFixturePanelCheck&&$('body').querySelector('[data-fixture-pending="true"]')){
+  nextFixturePanelCheck=t+350;
+  const q=dialogContext.context,info=furnitureUseOptions(s,me(),q?.inside?s.buildings[q.inside]:null,q?.id);
+  if(info?.batch&&(typeof info.batch.ready==='number'?info.batch.ready<=s.time:info.batch.ready))body();
+ }
  if(dialogContext?.which==='talk'&&t>=heardRefreshAt){heardRefreshAt=t+1000;renderHeardNearby(t);}
  const real=Math.max(0,t-prev),dt=Math.min(.05,real*.001);prev=t;updatePlacementTurn(Math.min(.16,real*.001));
  if(talkSession&&$('dialog').open&&!document.hidden&&t>=talkPingAfter){

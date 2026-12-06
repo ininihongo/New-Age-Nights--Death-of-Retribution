@@ -173,10 +173,30 @@ const furnitureRecipes=Object.freeze({
  kiln:['Kiln fixture',{stone:4,clay:2}],vat:['Wooden vat',{wood:4}],loom:['Loom fixture',{wood:4,fiber:2}],wheel:['Potter’s wheel',{wood:3}],jar:['Clay jar',{clay:2}],millstone:['Millstone fixture',{stone:4}],
  loaf:['Display bread',{flour:1}],hearth:['Stone hearth',{stone:3}]
 });
-export const FURNITURE_ITEMS=Object.freeze(Object.fromEntries(Object.entries(furnitureRecipes).map(([kind,[name,cost]])=>{
- const [w,d,t,ink,trim]=furnitureArt[kind],item='furn_'+kind;
- return [item,Object.freeze({item,kind,name,cost:Object.freeze(cost),price:Object.values(cost).reduce((a,n)=>a+n,2)*2,w,d,t,ink,trim})];
-})));
+// Shared recipes and real model footprints for both resident work orders
+// and player-built yard equipment. The cart includes wheels and shafts.
+const yardFurnitureRecipes={
+ handcart:['Handcart',{wood:3,fiber:1},1.94,.75,.61],
+ timber:['Timber stack',{wood:2},1.18,.62,.42],
+ baskets:['Gathering baskets',{wood:1,fiber:1},.89,.71,.32],
+ cookware:['Outdoor cookware',{wood:1,stone:1},.84,.74,.68],
+ toolrack:['Yard tool rack',{wood:2,ore:1},.89,.43,.79],
+ wares:['Market wares rack',{wood:2,fiber:1},.89,.43,.89],
+ ceramics:['Ceramics rack',{wood:1,stone:2},.89,.43,.89],
+ firewood:['Firewood stack',{wood:1},.73,.62,.24]
+};
+const makeFurnishing=(item,kind,name,cost,w,d,t,ink,trim,other={})=>Object.freeze({
+ item,kind,name,cost:Object.freeze(cost),price:Object.values(cost).reduce((a,n)=>a+n,2)*2,w,d,t,ink,trim,...other
+});
+export const YARD_FURNITURE=Object.freeze(Object.fromEntries(Object.entries(yardFurnitureRecipes).map(([kind,[name,cost,w,d,t]])=>
+ [kind,makeFurnishing('furn_yard_'+kind,kind,name,cost,w,d,t,'#8d6846','#be9a60',{yardKind:kind,outdoorOnly:true})])));
+export const FURNITURE_ITEMS=Object.freeze(Object.fromEntries([
+ ...Object.entries(furnitureRecipes).map(([kind,[name,cost]])=>{
+  const item='furn_'+kind;
+  return [item,makeFurnishing(item,kind,name,cost,...furnitureArt[kind])];
+ }),
+ ...Object.values(YARD_FURNITURE).map(row=>[row.item,row])
+]));
 export const furnitureItem=item=>typeof item==='string'&&Object.hasOwn(FURNITURE_ITEMS,item)?FURNITURE_ITEMS[item]:null;
 export const furnitureScale=b=>{
  const {w,h}=architectureBounds(b);
@@ -184,8 +204,8 @@ export const furnitureScale=b=>{
 };
 export function furniturePreview(b,item,x,y,angle=0,id=null){
  const o=furnitureItem(item);if(!o)return null;
- const {kind,w,d,t,ink,trim}=o,z=furnitureScale(b);
- return {id,item,kind,x,y,z:0,w:w*z,d:d*z,t,ink,trim,angle};
+ const {kind,w,d,t,ink,trim,yardKind}=o,z=b?furnitureScale(b):1;
+ return {id,item,kind,x,y,z:0,w:w*z,d:d*z,t,ink,trim,angle,...(yardKind?{yardKind}:{})};
 }
 // Only changed buildings persist an override. Procedural legacy fixtures
 // keep stable IDs and continue to use their existing artwork and layout.
