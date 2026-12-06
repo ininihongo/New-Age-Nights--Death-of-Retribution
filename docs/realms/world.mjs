@@ -1672,28 +1672,26 @@ export function waterCapacity(s,x,y){
  if(t==='sand'&&s.waterFeeds?.[cellKey(x,y)]>0)return (s.riverBeds?.[cellKey(x,y)]?(s.waterVolumeVersion===1?4:3):2)*multiple;
  return t==='river'?(s.waterVolumeVersion===1?42:35)*multiple:0;
 }
-// A mapped channel is protected even before its river water is surveyed.
-// Freshwater pools and low coastal shore also exclude ordinary placement.
+// Only mapped water and its estuary are a waterway. Loose or stored
+// inland water can cover the ground but does not turn it into a channel.
+export function mappedWaterway(s,x,y,kind=terrain(s,x,y)){
+ return waterTile(kind)||kind==='sand'&&!!s.riverBeds?.[cellKey(x,y)];
+}
 export function wetPlacementTile(s,x,y){
  x=Math.floor(x);y=Math.floor(y);
  const t=terrain(s,x,y);
- if(waterTile(t)||looseWaterAt(s,x,y)>0||(s.waterFeeds?.[cellKey(x,y)]??0)>0)return true;
- return t==='sand'&&tidalCell(s,x,y,t)&&groundHeight(s,x+.5,y+.5)<.10*realmOption(s,'tideStrength');
+ return mappedWaterway(s,x,y,t)||t==='sand'&&tidalCell(s,x,y,t)&&groundHeight(s,x+.5,y+.5)<.10*realmOption(s,'tideStrength');
 }
-// Surveyed channels and the intertidal band remain protected. For
-// inland surface water, use depth rather than the existence of one packet.
-// Thin runoff is all but invisible, and must not invalidate a dry-looking lot.
+export function plantWaterAt(s,x,y){
+ return wetPlacementTile(s,x,y)||looseWaterAt(s,x,y)>0||(s.waterFeeds?.[cellKey(Math.floor(x),Math.floor(y))]??0)>0;
+}
+// Protect real channels and tidal shores before a survey, not puddles on land.
 export function foundationWaterAt(s,x,y){
  x=Math.floor(x);y=Math.floor(y);
  const kind=terrain(s,x,y);
  if(kind==='ocean')return 'mapped ocean';
- if(kind==='river')return 'a mapped river channel';
- if(kind==='sand'&&tidalCell(s,x,y,kind)&&groundHeight(s,x+.5,y+.5)<.10*realmOption(s,'tideStrength'))return 'tidal shore';
- const key=cellKey(x,y),loose=looseWaterAt(s,x,y);
- if(loose*waterUnitHeight(s)<.05-1e-9&&!(s.waterFeeds?.[key]>0))return null;
- const bed=groundHeight(s,x+.5,y+.5);
- const depth=(waterSurfaceLevel(s,x,y,bed,kind,false)??bed)-bed;
- return depth>=.05-1e-9?'standing water ('+depth.toFixed(2)+' deep)':null;
+ if(mappedWaterway(s,x,y,kind))return 'a mapped river channel';
+ return wetPlacementTile(s,x,y)?'tidal shore':null;
 }
 export function wetPlacementFootprint(s,x,y,r){
  for(let v=Math.floor(y-r);v<=Math.floor(y+r);v++)for(let u=Math.floor(x-r);u<=Math.floor(x+r);u++){

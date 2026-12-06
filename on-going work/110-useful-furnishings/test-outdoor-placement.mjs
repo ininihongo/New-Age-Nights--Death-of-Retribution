@@ -32,7 +32,7 @@ s.roads[key]='dirt';s.roadTypes[key]='town';
 bad(inspect(at),/roads|paths/);
 delete s.roads[key];delete s.roadTypes[key];
 s.voxelWater[key]=80;
-bad(inspect(at),/dry|water/);
+good(inspect(at)); // Standing water does not reserve land. Mapped channels still do.
 delete s.voxelWater[key];
 s.nodes[key]={kind:'stone',ready:0};
 bad(inspect(at),/resource/);

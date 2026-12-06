@@ -59,9 +59,9 @@ const controls=()=>{
  const z=world(404);
  assert.equal(nodeAt(z,x,y),'stone');return z;
 };
-let z=controls();z.voxelWater={[tile]:7};assert.equal(resourceNodeAt(z,x,y,{raw:true}),null);
+let z=controls();z.voxelWater={[tile]:7};assert.equal(resourceNodeAt(z,x,y,{raw:true})?.kind,'stone','runoff does not erase a solid deposit');
 z=controls();z.roads[tile]='stone';assert.equal(resourceNodeAt(z,x,y,{raw:true}),null);
 z=controls();z.buildings.protect={type:'house',id:'protect',x:x+.5,y:y+.5,radius:1,hp:100};assert.equal(resourceNodeAt(z,x,y,{raw:true}),null);
 z=controls();z.construction={protect:{x:x+.5,y:y+.5,radius:1}};assert.equal(resourceNodeAt(z,x,y,{raw:true}),null);
 z=controls();z.nodes[tile]={kind:'clear',ready:0};assert.equal(resourceNodeAt(z,x,y,{raw:true}),null);
-console.log('PASS: many seed-stable, reachable, dry foothill deposits; mining yields real finite stone, reload preserves depletion, and roads, water, buildings, and construction have priority.');
+console.log('PASS: many seed-stable, reachable, dry foothill deposits; mining yields real finite stone, reload preserves depletion, and roads, buildings, and construction have priority.');

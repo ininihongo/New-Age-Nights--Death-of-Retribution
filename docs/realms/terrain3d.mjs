@@ -1,4 +1,4 @@
-import {groundHeight,cellKey,SIDE,terrain,hash,waterSurfaceLevel,roadBridgeAt,roadSurfaceHeight,roadTier,STREET_WIDTH,bridgeLaneWidth} from './world.mjs';
+import {groundHeight,cellKey,SIDE,terrain,hash,waterSurfaceLevel,mappedWaterway,marineWaterAt,roadBridgeAt,roadSurfaceHeight,roadTier,STREET_WIDTH,bridgeLaneWidth} from './world.mjs';
 
 export const CUBE_HEIGHT=1,ROOM_HEIGHT=2,QUAD_TILT=.72,RELIEF_VERTICAL=2;
 export const reliefVertical=s=>s.geology?.version===1?3.55:RELIEF_VERTICAL;
@@ -356,11 +356,16 @@ export function smoothWaterOpacity(depth){
 }
 export function smoothWaterColor(depth){return 'rgb('+smoothWaterRGB(depth).map(Math.round).join(',')+')';}
 
-export function waterRenderHead(s,x,y,bed=tileElevation(s,x,y),kind=terrain(s,x,y)){
- const base=waterSurfaceLevel(s,x,y,bed,kind);
+export const LAND_WATER_COVER=.065;
+const landWaterCover=(s,x,y,bed,kind)=>!mappedWaterway(s,x,y,kind)&&!marineWaterAt(s,x,y,kind,bed);
+export function waterRenderHead(s,x,y,bed=tileElevation(s,x,y),kind=terrain(s,x,y),marine=marineWaterAt(s,x,y,kind,bed),base=waterSurfaceLevel(s,x,y,bed,kind,marine)){
  // Motion is not a water source: only authoritative wet cells can render it.
  if(base===null)return null;
  const motion=s.waterMotion?.[cellKey(x,y)],crest=motion?.crest??0;
+ // Never draw inland runoff as a raised flood surface. Its bottom and
+ // corners follow the solid mesh, while the hydraulic head stays finite
+ // and independent so nothing is deleted from the world or the save.
+ if(!marine&&!mappedWaterway(s,x,y,kind))return bed+Math.min(LAND_WATER_COVER,Math.max(.002,base-bed+(Number.isFinite(crest)?crest*.12:0)));
  if(!Number.isFinite(crest))return base;
  // Represent the transferred volume directly; the dry bed cannot draw
  // a wave, and a smaller volume cannot push the surface below its bed.
@@ -372,7 +377,14 @@ export function waterDiamond(s,x,y,surface=null,corner=null){
  corner??=(u,v)=>joinedWaterCorner(s,u,v,surface);
  // No per-tile crown: only actual hydrodynamic changes deform the surface.
  const mid=head*reliefVertical(s);
- return [[x,y,corner(x,y)],[x+1,y,corner(x+1,y)],[x+1,y+1,corner(x+1,y+1)],[x,y+1,corner(x,y+1)],[x+.5,y+.5,mid]];
+ const bed=tileElevation(s,x,y),vertical=reliefVertical(s),kind=terrain(s,x,y);
+ const cover=landWaterCover(s,x,y,bed,kind);
+ const edge=cover?(u,v)=>{
+  const h=joinedCorner(s,u,v)*vertical;
+  // Cap neighboring channels at this tile's own floor and wet edges.
+  return Math.max(h,Math.min(h+Math.min(LAND_WATER_COVER,head-bed)*vertical,corner(u,v)));
+ }:corner;
+ return [[x,y,edge(x,y)],[x+1,y,edge(x+1,y)],[x+1,y+1,edge(x+1,y+1)],[x,y+1,edge(x,y+1)],[x+.5,y+.5,cover?Math.min(mid,(bed+LAND_WATER_COVER)*vertical):mid]];
 }
 // Three subtle, advecting surface streaks per wet river tile. The signed
 // velocity comes from real transferred water, not the camera or wind.
@@ -464,7 +476,7 @@ export function reliefWater(mesh,s,x,y,kind=undefined,surface=null,corner=null){
  if(!surface&&kind!==undefined)surface=(u,v)=>waterRenderHead(s,u,v,undefined,u===x&&v===y?kind:undefined);
  const water=waterDiamond(s,x,y,surface,corner);if(water===null)return 0;
  const ground=reliefDiamond(s,x,y);
- const bed=tileElevation(s,x,y),storedDepth=(waterSurfaceLevel(s,x,y,bed,kind)??bed)-bed;
+ const bed=tileElevation(s,x,y),storedDepth=(water[4][2]/reliefVertical(s))-bed;
  return waterFacets(mesh,x,y,water,ground,storedDepth,[],reliefVertical(s),true,0,true);
 }
 export function waterFacets(mesh,x,y,water,ground,storedDepth,_legacyBands=[],vertical=RELIEF_VERTICAL,feather=false,detail=0,smooth=false){

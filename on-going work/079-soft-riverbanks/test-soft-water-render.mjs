@@ -19,7 +19,11 @@ for(const root of roots){
   assert(color(b).every((n,i)=>n<=color(a)[i]),'deeper water does not lighten');
  }
  const s=createRealm(1234,5),p=s.players[2];
- const H=2.5,flat=waterDiamond(s,0,0,()=>H,()=>H*reliefVertical(s));
+ const {mappedWaterway}=await mod('world');
+ let open=null;
+ for(let y=-160;y<160&&!open;y++)for(let x=-160;x<160;x++)if(mappedWaterway(s,x,y)){open=[x,y];break;}
+ assert(open);
+ const H=2.5,flat=waterDiamond(s,...open,()=>H,()=>H*reliefVertical(s));
  assert(flat.every(q=>q[2]===H*reliefVertical(s)),'no fake per-voxel crown on a calm water plane');
  assert.equal(joinedWaterCorner(s,0,0,(_,y)=>y<0?H:null),H*reliefVertical(s),'uninterrupted shoreline has no downward per-corner penalty');
  const dry=[[0,0,.4],[1,0,.4],[1,1,-.3],[0,1,-.3],[.5,.5,-.1]],pool=dry.map(([x,y])=>[x,y,.15]);
@@ -37,7 +41,7 @@ for(const root of roots){
  Object.assign(p,{x:X+.5,y:Y+.5,vision:{},fogRevision:1});
  for(let y=-11;y<=-8;y++)for(let x=-6;x<=-3;x++)p.vision[x+','+y]=Array(16).fill(65535);
  Object.assign(s,{buildings:{},people:{},foes:{},drops:{},waterFeeds:{},voxelWater:{[key]:6},
-  waterMotion:{[key]:{crest:0,foam:0,flow:0,x:0,y:0}},waterRevision:1,waterMotionRevision:1});
+  waterPacking:80,waterMotion:{[key]:{crest:0,foam:0,flow:0,x:0,y:0}},waterRevision:1,waterMotionRevision:1});
  let uploads=0,shader='',vertices=[];
  const gl=new Proxy({
   DYNAMIC_DRAW:1,STATIC_DRAW:2,STREAM_DRAW:3,
@@ -49,6 +53,7 @@ for(const root of roots){
  },{get:(o,k)=>o[k]??noop});
  const canvas={width:500,height:300,dataset:{},ownerDocument:{createElement:()=>({getContext:()=>gl,addEventListener:noop})}};
  for(const fp of [null,{yaw:0,pitch:-.10,fov:1.1}]){
+ s.waterMotion[key].crest=0;s.waterMotionRevision++;
   const cam={x:p.x,y:p.y,w:500,h:300,scale:27,fp,mist:distanceFog('low',p.x,p.y,27,!!fp)};
   const view=createRealm3d(canvas),draw=(t)=>assert(view.draw(ctx,s,p,cam,null,new Map(),t,s.time));
   draw(1);

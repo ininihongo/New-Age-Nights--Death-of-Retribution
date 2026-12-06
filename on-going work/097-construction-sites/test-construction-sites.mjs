@@ -44,7 +44,7 @@ const stake=(s,at)=>{
  act(s,{action:'deliverConstruction',id:j.id});
  j.work=j.labor;
  s.voxelWater[key]=1; // 0.0125 high and effectively invisible
- assert(wetPlacementTile(s,at.x,at.y),'this reproduced the overly strict old test');
+ assert(!wetPlacementTile(s,at.x,at.y),'temporary wetness is not a mapped channel');
  advanceRealm(s,.2,[2]);
  assert(buildingsOf(s,'tent').length===1&&!s.construction[j.id],'old 100% construction recovers through a film');
  assert.equal(s.voxelWater[key],1,'construction does not remove water to pass validation');
@@ -54,13 +54,10 @@ const stake=(s,at)=>{
  act(s,{action:'deliverConstruction',id:j.id});
  j.work=j.labor*.7;
  s.voxelWater[key]=20;
- const wet=foundationWaterAt(s,at.x,at.y);assert.match(wet,/standing water \(0.25 deep\)/);
- advanceRealm(s,.2,[2]);
- assert.equal(j.work,j.labor*.7,'real flooding pauses progress before 100%');
- assert.match(j.state,new RegExp('standing water.*'+key.replace(',',', ')));
- assert(!buildingsOf(s,'tent').length);
- delete s.voxelWater[key];j.work=j.labor;advanceRealm(s,.2,[2]);
- assert(buildingsOf(s,'tent').length===1,'draining a real flood allows completion');
+ assert.equal(foundationWaterAt(s,at.x,at.y),null);
+ j.work=j.labor;advanceRealm(s,.2,[2]);
+ assert(buildingsOf(s,'tent').length===1,'concentrated runoff does not stop otherwise valid construction');
+ assert.equal(s.voxelWater[key],20,'finishing on damp land conserves runoff');
 }
 {
  const {s,p,at}=fixture(),j=stake(s,at);act(s,{action:'deliverConstruction',id:j.id});
@@ -86,4 +83,4 @@ const stake=(s,at)=>{
  }
  assert(known.length,'at least one mapped channel or ocean served as control');
 }
-console.log('PASS same-lot cancellation/re-staking, no missing or duplicate supplies, real inundation pauses construction, harmless runoff does not.');
+console.log('PASS same-lot cancellation/re-staking, no missing or duplicate supplies, mapped waterways remain protected, harmless runoff does not block construction.');

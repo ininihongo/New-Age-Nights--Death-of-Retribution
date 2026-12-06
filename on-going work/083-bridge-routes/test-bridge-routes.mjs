@@ -8,9 +8,10 @@ const {enableOceanCycle}=await load('hydrology.mjs');
 const {placeLooseWater}=await load('voxels.mjs');
 const {OOZE_PROFILES}=await load('wildlife.mjs');
 function fixture(bridge){
- const s=createRealm(123,3);enableDirector(s);enableRetribution(s);enableOceanCycle(s);enableSteadyWater(s,true,true,true,true,true);s.localDialogue=true;
+ const s=createRealm(123,3);enableDirector(s);enableRetribution(s);enableOceanCycle(s);enableSteadyWater(s,true,true,true,true,true);s.localDialogue=true;s.waterPacking=80;s.riverBeds={};
  for(let x=-17;x<=17;x++)for(let y=-7;y<=7;y++){
   const k=cellKey(x,y);
+  if(y>=-1&&y<=1)s.riverBeds[k]=1; // A surveyed channel, not a temporary puddle.
   (s.tileEarth??={})[k]=10*(-groundHeight(s,x+.5,y+.5));s.nodes[k]={kind:'clear'};
   if(y>=-1&&y<=1){assert(drawOceanWater(s,16));assert(placeLooseWater(s,x,y,16,false));}
  }
@@ -54,7 +55,7 @@ assert(crossing(fixture(false),citizen).wade>0,'NPCs can cross safely without a 
  const wet=initial(-2.5,.5,-1.7),dry=initial(-2.5,-5.5,-1.7);
  assert(dry>0&&Math.abs(wet/(dry*costTile(town,-3,-6))-2)<1e-8,'blue ooze moves at exactly 2× its unpenalized land speed');
  const otherWet=initial(-2.5,.5,-1.7,green),otherDry=initial(-2.5,-5.5,-1.7,green);
- assert(otherDry>0&&Math.abs(otherWet/otherDry-1)<1e-8,'other oozes do not receive a swim bonus');
+ assert(otherDry>0&&Math.abs(otherWet/otherDry*costTile(town,-3,0)/costTile(town,-3,-6)-1)<1e-8,'other oozes do not receive a swim bonus');
  function forward(actor,start,goal){
   const a={...actor,...start};walk(town,a,goal,.04,OOZE_PROFILES[actor.oozeColor].speed);
   return Math.hypot(a.x-start.x,a.y-start.y);

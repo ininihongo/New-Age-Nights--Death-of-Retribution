@@ -117,21 +117,16 @@ const corpse=(s,id,x,y,wild='wolf',pack={hide:2})=>s.drops[id]={id,x,y,pack,flag
  assert(!s.drops[d.id],'Gatherer fully processed the delivery');
  const stock=k=>Object.values(s.drops).reduce((n,d)=>n+(d.pack[k]??0),0)+(worker.pack[k]??0)+(depot.stock[k]??0);
  assert.equal(stock('meat'),2);assert.equal(stock('hide'),2);
- // A flood that blocks every nearby delivery tile cannot silently eat
- // held provisions or count the worker as paid for an absent drop.
+ // Runoff covering every nearby tile must still allow a real conserved delivery.
  assert(setRealmOptions(s,{voxelDynamics:0}).ok);
  g.x=x+.8;g.y=y;g.task={kind:'supply-return'};g.workAt=0;g.pack={food:4,water:5,fiber:1,hatchet:1};
  s.voxelWater={};
  for(let v=-5;v<=5;v++)for(let u=-5;u<=5;u++)s.voxelWater[Math.floor(g.x+u)+','+Math.floor(g.y+v)]=1;
  const paid=g.civic?.payDue??0;
- advanceRealm(s,.2,[]);
- assert.deepEqual(g.pack,{food:4,water:5,fiber:1,hatchet:1});
- assert.equal(g.civic?.payDue??0,paid);
- const restored=structuredClone(s);restored.voxelWater={};
- const worker2=restored.people.provisioner;
- for(let i=0;i<18;i++)advanceRealm(restored,.2,[]);
- assert.equal(worker2.civic.payDue,paid+10);
- assert.equal(worker2.pack.hatchet,1);
- assert(Object.values(restored.drops).some(d=>d.pack.food===4&&d.pack.water===5&&d.pack.fiber===1));
+ for(let i=0;i<18;i++)advanceRealm(s,.2,[]);
+ assert.equal(g.civic.payDue,paid+10);
+ assert.equal(g.pack.hatchet,1);
+ assert(Object.values(s.drops).some(d=>d.pack.food===4&&d.pack.water===5&&d.pack.fiber===1));
+ assert(Object.keys(s.voxelWater).length>100,'delivering cargo does not delete the standing water');
 }
 console.log('PASS corpse hauling: single hand load, authoritative reach and exhaustion, bounded cart cargo/physical pull, and real hauler-to-gatherer processing without stock loss.');

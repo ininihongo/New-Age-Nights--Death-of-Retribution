@@ -11,7 +11,7 @@ import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resou
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
 import {explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
-import {tileElevation,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
+import {tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
 const seasonGround=[
  {sand:'#b8aa83',grass:'#759258',forest:'#4a754c',hill:'#86815e',peak:'#92968a'},
@@ -666,11 +666,12 @@ function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
   for(const id of ids){
    const old=previous?.cells.get(id),[x,y]=old?.point??id.split(',').map(Number);
    if(!sight(x,y)||!fogShown(cam.mist,x+.5,y+.5,8,true))continue;
-   const m=s.waterMotion?.[id],bed=tileElevation(s,x,y),base=waterSurfaceLevel(s,x,y,bed);
-   const kind=base!==null?terrain(s,x,y):null;
-   const baked=kind!==null&&(marineWaterAt(s,x,y,kind,bed)&&(s.directed||kind==='ocean')||
+   const bed=tileElevation(s,x,y),kind=terrain(s,x,y),marine=marineWaterAt(s,x,y,kind,bed);
+   const base=waterSurfaceLevel(s,x,y,bed,kind,marine);
+   const baked=base!==null&&(marine&&(s.directed||kind==='ocean')||
      kind==='river'&&!s.waterFeeds&&!s.waters?.[id]&&!s.voxelWater?.[id]);
-   const to=base!==null&&first.has(id)?{depth:Math.max(0,base-bed+(m?.crest??0)),baked,crest:m?.crest??0,visible:1}:EMPTY_2D_WATER;
+   const head=waterRenderHead(s,x,y,bed,kind,marine,base);
+   const to=head!==null&&first.has(id)?{depth:Math.max(0,head-bed),baked,crest:head-(base??head),visible:1}:EMPTY_2D_WATER;
    if(old&&equalWaterStyle(old.to,to)){cells.set(id,old);continue;}
    const from=old?waterStyle(old.from,old.to,waterBlend(time,old.start,old.duration)):previous?.sight(x,y)?EMPTY_2D_WATER:to;
    if(!from.visible&&!to.visible)continue;

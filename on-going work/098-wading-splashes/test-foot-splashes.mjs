@@ -20,7 +20,7 @@ for(let y=-3;y<=5;y++){
  if(y>-3)addRoadLink(s,{x,y:y-1},{x,y});
 }
 const surface=splashSurface(s);
-assert(surface(.5,.6)?.depth>.2);assert.equal(surface(.5,-1),null);
+assert(surface(.5,.6)?.depth>.025&&surface(.5,.6).depth<.07);assert.equal(surface(.5,-1),null);
 assert.notEqual(roadSurfaceHeight(s,4.5,1),null);
 const a={id:'hero',hp:100,x:0,y:-1},b={id:'guest',hp:100,x:.6,y:.5};
 const visual=new Map(),fx=createFootSplashes();

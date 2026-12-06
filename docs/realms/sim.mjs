@@ -17,7 +17,7 @@ import {advanceWeatherEvents} from './weather.mjs';
 import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_FOOD,REALM_FORAGE,industryStation,industryRecipes,INDUSTRY_RECIPES,lockpickCraftReady,LOCKPICK_SKILL_TEXT} from './industry.mjs';
 import {checkoutRealmShop} from './shop.mjs';
 import {radioContext,radioScript,radioMutation} from './radio.mjs';
-import {updateMeadowGrass,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarTime,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,resourceAt,resourceNodeAt,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,plateDisplacement,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
+import {updateMeadowGrass,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarTime,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,resourceAt,resourceNodeAt,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,mappedWaterway,plantWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,plateDisplacement,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
 import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,REPORT_RANGE} from './campaign.mjs';
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,COMMODITIES,BUILD,structureLabor,HOUSING,JOBS,MILITARY,display,itemPrice} from './rules.mjs';
@@ -1510,7 +1510,7 @@ function depositDrop(s,p,pack,flag,offset=0){
  s.drops[d.id]=d;return d;
 }
 function dropBag(s,p){const d=depositDrop(s,p,p.pack,p.flag);if(d){d.qualities={...p.quality};p.pack={};p.quality={};}return d;}
-const wagonWaterBarrier=(s,x,y)=>(waterTile(terrain(s,x,y))||looseWaterAt(s,x,y)>=4)&&!roadBridgeAt(s,x,y)?.deck;
+const wagonWaterBarrier=(s,x,y)=>mappedWaterway(s,x,y)&&!roadBridgeAt(s,x,y)?.deck;
 const waypointCache=new WeakMap();
 // Decisions run at a coarse rate; footsteps run in ordinary substeps.
 // Hosted realms reload their serialized state between requests. Persist a
@@ -1543,10 +1543,10 @@ const NAV_PACE={major:.63,town:.78,home:.92,foot:1.03};
 const swimsFast=n=>!n.role&&n.wild==='slime'&&n.oozeColor==='blue';
 const NPC_WADE_COST=6.5;
 function navWet(s,x,y){
- const k=cellKey(x,y),kind=terrain(s,x,y);
- // Skip the surface/bed query for the overwhelmingly common dry tiles.
- if(!s.voxelWater?.[k]&&!s.waterFeeds?.[k]&&kind!=='ocean'&&kind!=='sand'&&kind!=='river')return false;
- return waterSurfaceLevel(s,x,y)!==null;
+ const kind=terrain(s,x,y);
+ // Routes may still prefer a bridge over a real channel. A puddle is
+ // not a terrain or movement penalty, no matter the simulated volume.
+ return (mappedWaterway(s,x,y,kind)||kind==='sand'&&wetPlacementTile(s,x,y))&&waterSurfaceLevel(s,x,y,undefined,kind)!==null;
 }
 const tileDeckAt=(s,x,y,under)=>!under&&roadSurfaceHeight(s,x,y)!==null;
 function legPath(s,start,target,wagon,max=950){
@@ -1918,7 +1918,7 @@ function harvest(s,p,k,mode,works=false){
  return 'Nothing to gather here.';
 }
 function plant(s,p,x,y){
- if(!p.pack.seed||wetPlacementTile(s,x,y)||distance(p,{x:x+.5,y:y+.5})>2||blocked(s,x+.5,y+.5)||roadAt(s,x,y)||resourceSetback(s,x,y)||!['grass','forest'].includes(terrain(s,x,y)))return false;
+ if(!p.pack.seed||plantWaterAt(s,x,y)||distance(p,{x:x+.5,y:y+.5})>2||blocked(s,x+.5,y+.5)||roadAt(s,x,y)||resourceSetback(s,x,y)||!['grass','forest'].includes(terrain(s,x,y)))return false;
  const n=nodeAt(s,x,y);if(n&&n!=='clear'&&(s.settlementGen>=3||n!=='stump'))return false;
  add(p.pack,'seed',-1);s.nodes[cellKey(x,y)]={kind:'sapling',ready:s.time+rate(s,40,'resourceRegrow')/realmPlantWeather(s).regrow};bumpMap(s);return true;
 }
@@ -3330,7 +3330,7 @@ function continentalLot(s,t,kind,anchor,prepare){
   if(!prepare)return choice;
   if(best&&best.projectScore<=choice.score)break;
   const foundation=foundationFootprint(s,x,y,r);
-  if(foundation.range>foundation.tolerance+.9||foundation.tiles.some(q=>waterAt(s,q.x,q.y)>0))continue;
+  if(foundation.range>foundation.tolerance+.9||foundation.tiles.some(q=>wetPlacementTile(s,q.x,q.y)))continue;
   const reach=r*1.09+.85;
   let work=0,foreign=false;
   for(let j=Math.floor(y-reach);j<=Math.floor(y+reach);j++)for(let i=Math.floor(x-reach);i<=Math.floor(x+reach);i++){
@@ -9031,49 +9031,9 @@ function advanceWave(s,d,dt){
   d.wave=null;return;
  }
  w.next=s.time+.42;
- const wet=advanceTidalWater(s,w);
- const depthAt=o=>{
-  const x=Math.floor(o.x),y=Math.floor(o.y),bed=groundHeight(s,x+.5,y+.5);
-  return Math.max(0,(waterSurfaceLevel(s,x,y,bed)??bed)-bed);
- };
- const hits=(o,pad)=>{
-  let hit=null;
-  for(const q of wet){
-   const x=q.x+.5,y=q.y+.5,dist=Math.hypot(o.x-x,o.y-y);
-   if(dist>pad||wallBlocks(s,(o.x+x)*.5,(o.y+y)*.5,.17))continue;
-   if(!hit||hit.energy*hit.units<q.energy*q.units)hit=q;
-  }
-  return hit;
- };
- let breached=false;
- for(const b of Object.values(s.buildings)){
-  if(b.hp<=0||distance(b,w)>31)continue;
-  const hit=hits(b,Math.max(.63,b.radius+.25)),depth=depthAt(b);
-  const strength=Math.max(hit?hit.energy*hit.units:0,depth>.54?(depth-.45)*.82:0);
-  if(strength<.10)continue;
-  const loss=strength*(b.type==='tent'||b.type==='flag'?44:36)*(b.type==='tower'||b.type==='bank'?.64:1);
-  b.hp=Math.max(0,b.hp-loss);w.damage++;
-  if(b.hp>0)continue;
-  b.flooded=true;w.lost++;breached=true;
-  for(const n of [...Object.values(s.players),...Object.values(s.people)])if(n.inside===b.id){n.inside=null;delete n.houseHeight;delete n.houseRamp;}
-  if(b.type==='flag')for(const [id,f] of Object.entries(s.claims))if(f===b.id)delete s.claims[id];
- }
- if(breached){bumpMap(s);resetBuildingQueries(s);}
- for(const [id,o] of Object.entries(s.drops)){
-  if(!corpseOnGround(o)||distance(o,w)>30)continue;
-  const hit=hits(o,.73);if(!hit)continue;
-  const strength=hit.energy*hit.units;
-  if(strength>.3){delete s.drops[id];w.lost++;}
-  else if(strength>.13){o.x+=hit.dx*.18;o.y+=hit.dy*.18;}
- }
- for(const [id,o] of Object.entries(s.ballistae)){
-  if(distance(o,w)>30)continue;
-  const hit=hits(o,.74);
-  if(hit&&hit.energy*hit.units>.44){delete s.ballistae[id];w.lost++;}
- }
- for(const p of Object.values(s.players))if(p.hp>1&&!p.ghost&&distance(p,w)<30){
-  const hit=hits(p,.68);if(hit)p.hp=Math.max(1,p.hp-hit.energy*hit.units*6);
- }
+ // Surges still transfer real water. Surface cover does not damage
+ // actors, structures or cargo; tectonic ground deformation still can.
+ advanceTidalWater(s,w);
 }
 const REGIONAL_TOWN_RADIUS=96,REGIONAL_TOWN_LIMIT=6,REGIONAL_DISTRICT_SPAN=SIDE*8;
 function populateRegionalTowns(s,d,players){
@@ -9547,7 +9507,7 @@ function plantingWork(s,n,dt){
   find:for(let r=1;r<=5;r++)for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){
    if(Math.max(Math.abs(x),Math.abs(y))!==r)continue;
    const u=Math.floor(tree.x)+x,v=Math.floor(tree.y)+y,cell=nodeAt(s,u,v);
-   if((cell&&cell!=='clear'&&cell!=='grass')||buildingAt(s,u+.5,v+.5,.28)||roadAt(s,u,v)||wetPlacementTile(s,u,v))continue;
+   if((cell&&cell!=='clear'&&cell!=='grass')||buildingAt(s,u+.5,v+.5,.28)||roadAt(s,u,v)||plantWaterAt(s,u,v))continue;
    if(s.claims[cellKey(...chunkAt(u,v))]!==n.flag)continue;
    dest={x:u+.5,y:v+.5};break find;
   }
@@ -9556,7 +9516,7 @@ function plantingWork(s,n,dt){
  }
  if(walk(s,n,dest,dt,2.9)){
   const k=cellKey(Math.floor(dest.x),Math.floor(dest.y)),node=nodeAt(s,Math.floor(dest.x),Math.floor(dest.y));
-  if((!node||node==='clear')&&!wetPlacementTile(s,dest.x,dest.y)){add(n.pack,'seed',-1);s.nodes[k]={kind:'sapling',ready:s.time+65};bumpMap(s);}
+  if((!node||node==='clear')&&!plantWaterAt(s,dest.x,dest.y)){add(n.pack,'seed',-1);s.nodes[k]={kind:'sapling',ready:s.time+65};bumpMap(s);}
   n.task=null;n.workAt=s.time+.8;
  }
 }
