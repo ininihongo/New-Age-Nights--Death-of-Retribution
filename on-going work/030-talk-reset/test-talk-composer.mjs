@@ -9,18 +9,18 @@ const handler=source.match(/\$\('body'\)\.addEventListener\('submit',(async e=>\
 assert(handler,'Talk submit handler is installed');
 function setup(mode,settings={}){
  const input={value:settings.value??'  Hello from camp  ',focusCalls:0,focus(){this.focusCalls++;}};
- const button={disabled:false},status={textContent:''},form={id:'talkForm',isConnected:true,elements:{message:input},querySelector:()=>button};
- const sent=[];
+ const button={disabled:false},status={textContent:''},form={id:'talkForm',isConnected:true,elements:{message:input,voice:{value:settings.voice??'talk'}},querySelector:()=>button};
+ const sent=[],orders=[];
  let scope={which:'talk'};
  let resolvePending,rejectPending;
  const immediate={ok:true};
  const net={send(data){sent.push(data.text);return settings.pending?new Promise((res,rej)=>{resolvePending=res;rejectPending=rej;}):
    Promise.resolve({result:settings.reject??immediate});}};
- const compile=new Function('$','mode','cleanRealmSpeech','SPEECH_LIMIT','getScope','me','realmVoice','alertRealmSpeech','s','net','soloSpeech','overheadSpeech','soloSpeechRoom',
+ const compile=new Function('$','mode','cleanRealmSpeech','SPEECH_LIMIT','getScope','me','realmVoice','alertRealmSpeech','s','net','soloSpeech','receiveNearbySpeech','soloSpeechRoom','realmWarCommandSpeech','realmWarSpeechView','hint',
    'return ('+handler.replaceAll('dialogContext','getScope()')+'\n});');
  const run=compile(()=>status,mode,cleanRealmSpeech,SPEECH_LIMIT,()=>scope,()=>({id:'p2',hp:100}),realmVoice??(()=> 'talk'),()=>{},null,net,
-   {say(_room,_id,text){sent.push(text);return settings.reject??immediate;},view(){return [];}},{receive(){}},0);
- return {form,input,button,status,sent,changeScope:()=>{scope={which:'inventory'};},
+   {say(_room,_id,text){sent.push(text);return settings.reject??immediate;},view(){return [];}},()=>{},0,(_s,_p,text,voice)=>{orders.push({text,voice});return null;},()=>[],()=>{});
+ return {form,input,button,status,sent,orders,changeScope:()=>{scope={which:'inventory'};},
    accept:()=>resolvePending({result:immediate}),fail:()=>rejectPending(Error('offline')),
    submit:()=>run({target:form,preventDefault(){}})};
 }
@@ -39,4 +39,5 @@ assert.equal(failure.input.value,'  Hello from camp  ');assert.match(failure.sta
 const changed=setup('live',{pending:true});const cancel=changed.submit();changed.changeScope();
 changed.accept();await cancel;assert.equal(changed.input.value,'  Hello from camp  ');assert(!changed.input.focusCalls);
 const bad=setup('solo',{value:'  '});await bad.submit();assert.equal(bad.sent.length,0);assert.match(bad.status.textContent,/Enter a message/);
+const royal=setup('solo',{value:'Forward march',voice:'shout'});await royal.submit();assert.deepEqual(royal.orders,[{text:'Forward march',voice:'shout'}]);assert.equal(royal.input.value,'');
 console.log('PASS: Talk resets after successful solo and hosted sends, preserves failures and newer drafts, and supports repeated messages.');
