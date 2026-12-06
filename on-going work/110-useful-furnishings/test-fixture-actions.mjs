@@ -28,7 +28,7 @@ const yes=result=>assert(result.ok,result.message);
 const no=result=>assert(!result.ok,result.message);
 const covered=f=>f.actions?.length||f.recipes?.length||f.storage||f.forge;
 for(const [item,def] of Object.entries(FURNITURE_ITEMS)){
- if(def.yardKind)continue;
+ if(def.yardKind||def.portableOnly||def.outdoorOnly)continue; // Placement-specific light fixtures have their own test.
  const site=indoor(def.kind);
  const info=furnitureUseOptions(s,p,b,site.id);
  assert(covered(info),item+' has no meaningful interface');

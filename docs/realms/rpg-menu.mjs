@@ -1,4 +1,4 @@
-import {FURNITURE_ITEMS} from './architecture.mjs';
+import {FURNITURE_ITEMS,PORTABLE_LIGHTS,lightingItem} from './architecture.mjs';
 import {GEAR,REALM_SPELLS,display} from './rules.mjs';
 import {INDUSTRY_FOOD,REALM_FORAGE} from './industry.mjs';
 import {GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearStats} from './gear.mjs';
@@ -24,8 +24,8 @@ const rpgQty=n=>Number.isFinite(n)?Math.round(n*10)/10:0;
 const grades=['','Plain','Fine','Superior','Masterwork','Legendary'];
 const scrolls=Object.fromEntries(Object.entries(REALM_SPELLS).map(([k,v])=>[v.scroll,k]));
 const foods=k=>k==='food'||k==='water'||own(INDUSTRY_FOOD,k);
-const materialGroup=k=>own(FURNITURE_ITEMS,k)?'furniture':foods(k)||own(REALM_FORAGE,k)?'provisions':own(scrolls,k)?'scrolls':['arrows','bolts','seed','gold','lockpick'].includes(k)?'field':'materials';
-const materialNames={provisions:'Provisions',field:'Field supplies',materials:'Materials',scrolls:'Scrolls',furniture:'Furniture'};
+const materialGroup=k=>lightingItem(k)?'lighting':own(FURNITURE_ITEMS,k)?'furniture':foods(k)||own(REALM_FORAGE,k)?'provisions':own(scrolls,k)?'scrolls':['arrows','bolts','seed','gold','lockpick'].includes(k)?'field':'materials';
+const materialNames={provisions:'Provisions',field:'Field supplies',materials:'Materials',scrolls:'Scrolls',furniture:'Furniture',lighting:'Lighting'};
 const rarityName=rank=>GEAR_RARITIES[rank]??'Common';
 const stat=(k,v)=>[k,String(v)];
 const itemIcon=k=>GEAR[k]?.slot==='armor'?'armor':'kit';
@@ -40,7 +40,13 @@ export function packEntries(p,tab,filter='all'){
   const group=g?(g.slot==='armor'?'Armor':g.slot==='tool'?'Tool':'Weapon'):materialGroup(k);
   if(!g&&filter!=='all'&&filter!==group)continue;
   const furniture=FURNITURE_ITEMS[k],actions=[];
-  if(furniture)actions.push(rpgButton('Place','furnitureStart',{item:k},true));
+  const light=furniture?.portableOnly?PORTABLE_LIGHTS[furniture.kind]:null;
+  if(light){
+   const equipped=p.portableLight?.kind===furniture.kind;
+   actions.push(rpgButton(equipped&&p.portableLight.mode==='hand'?'Keep in hand':'Hold in hand','portableLight',{item:k,mode:'hand'}),
+    rpgButton(equipped&&p.portableLight.mode==='belt'?'Keep on belt':'Attach to belt','portableLight',{item:k,mode:'belt'}));
+   if(equipped)actions.push(rpgButton('Extinguish & stow','portableLight',{item:k,mode:'stow'}));
+  }else if(furniture)actions.push(rpgButton('Place','furnitureStart',{item:k},true));
   if(foods(k))actions.push(rpgButton(k==='water'?'Drink':'Eat','eat',{item:k},true));
   if(g)actions.push(k==='ballista'?rpgButton('Deploy','deploy',{},true):g.slot!=='tool'?
    (p[g.slot]===k&&!p.gearEquipped?.[g.slot]?rpgButton('Unequip','gearUnequip',{slot:g.slot}):rpgButton('Equip','equip',{item:k},true)):'');
@@ -58,7 +64,9 @@ export function packEntries(p,tab,filter='all'){
   put({id:'stack:'+k,name:display(k),icon:g?itemIcon(k):group==='provisions'?'food':group==='scrolls'?'scroll':'pack',
    label:g?group:materialNames[group],tag:'×'+n,marked:!!g&&((g.slot==='weapon'&&p.weapon===k&&!p.gearEquipped?.weapon)||(g.slot==='armor'&&p.armor===k&&!p.gearEquipped?.armor)),
    info,desc:own(scrolls,k)?learned?'You already know this spell.':REALM_SPELLS[scrolls[k]].description:
-    furniture?(furniture.outdoorOnly?'Place outdoors on clear ground. ':'Place outdoors or in a building you have claimed. ')+'Hold R to rotate, or Shift+R to turn the other way.':
+    light?'Hold in your off hand for full light, or attach to your belt for a smaller radius. Uses one '+display(light.fuel).toLowerCase()+' when lit.':
+    furniture?furniture.wallOnly?'Place beside a substantial wall in a building you have claimed. The sconce aligns itself.':
+     (furniture.roadsideOnly?'Place beside a road on clear ground. ':furniture.outdoorOnly?'Place outdoors on clear ground. ':'Place outdoors or in a building you have claimed. ')+'Hold R to rotate, or Shift+R to turn the other way.':
     own(REALM_FORAGE,k)?'Pack this forage into provisions you can eat.':g?.slot==='tool'?'Used automatically for suitable work while carried.':'',actions});
  }
  if(tab==='equipment')for(const g of Object.values(p.gearItems??{})){
@@ -105,8 +113,8 @@ export function renderRpgPack(p,state){
 }
 
 function furnitureCraftPane(p,state){
- return '<details class="rpg-fieldcraft" data-craft-furniture'+(state.furnitureCraftOpen?' open':'')+'><summary>Craft furniture &amp; town props</summary>'+
-  Object.entries(FURNITURE_ITEMS).filter(([,def])=>def.cost&&def.name).map(([item,def])=>{
+ return '<details class="rpg-fieldcraft" data-craft-furniture'+(state.furnitureCraftOpen?' open':'')+'><summary>'+(state.packFilter==='lighting'?'Craft lights':'Craft furniture &amp; town props')+'</summary>'+
+  Object.entries(FURNITURE_ITEMS).filter(([item,def])=>def.cost&&def.name&&(state.packFilter!=='lighting'||lightingItem(item))).map(([item,def])=>{
    const cost=Object.entries(def.cost),enough=cost.every(([k,n])=>(p.pack?.[k]??0)>=n);
    return '<div class="row"><span><strong>'+rpgEsc(def.name)+'</strong><small>'+cost.map(([k,n])=>rpgEsc(n+' '+display(k))).join(' · ')+'</small></span>'+
     (enough?rpgButton('Craft','furnitureCraft',{item}):'<button type="button" disabled>Craft</button>')+'</div>';

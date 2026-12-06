@@ -7,8 +7,8 @@ import {royalActorFaction,recordRoyalFall,checkRoyalSuccession,royalAdoptTown,ad
 import {humanAppearance,validateHumanAppearance} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
 import {hostilePower,hostileVeteran,growHostileRank,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,hostileBandWalk,oozeType,oozeMass,oozeStrength} from './wildlife.mjs';
-import {architectureBounds,architectureContains,architectureWallAt,architectureBed,schoolRoomPoint} from './architecture.mjs';
-import {YARD_FURNITURE,architectureFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem} from './architecture.mjs';
+import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint} from './architecture.mjs';
+import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,architectureFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem} from './architecture.mjs';
 import {TAVERN_MENU,sweepCivicResidents,civicWork,tickCivicResident,defineMarketZone,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,royalCounsel,resolveRoyalFavor} from './advisor.mjs';
 import {rememberMarchBearing,marchPosition,marchPace,marchHeading} from './march.mjs';
@@ -19,7 +19,7 @@ import {checkoutRealmShop} from './shop.mjs';
 import {radioContext,radioScript,radioMutation} from './radio.mjs';
 import {updateMeadowGrass,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarTime,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,resourceAt,resourceNodeAt,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,mappedWaterway,plantWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,plateDisplacement,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
-import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,REPORT_RANGE} from './campaign.mjs';
+import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,localQuestContract,REPORT_RANGE} from './campaign.mjs';
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,COMMODITIES,BUILD,structureLabor,HOUSING,JOBS,MILITARY,display,itemPrice} from './rules.mjs';
 import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,restoreModularGear} from './gear.mjs';
 
@@ -471,6 +471,24 @@ export function furnitureAt(s,p,x,y){
  const rows=listFurniture(s,b,houseLevel(p)).filter(f=>furnitureContains(f,x,y,.025));
  return rows.sort((a,b)=>b.z-a.z||distance(a,{x,y})-distance(b,{x,y}))[0]??null;
 }
+// Wall fixtures attach to the nearest solid front, back, side or bevel.
+function sconceMount(b,u,v,w){
+ const outline=architectureOutline(b),{w:right,gap}=roomBounds(b);
+ let best=null;
+ for(let i=0;i<outline.length;i++){
+  const [x,y]=outline[i],[tx,ty]=outline[(i+1)%outline.length];
+  const dx=tx-x,dy=ty-y,len=Math.hypot(dx,dy);
+  if(len<.35)continue;
+  const f=Math.max(.22/len,Math.min(1-.22/len,((u-x)*dx+(v-y)*dy)/(len*len)));
+  const px=x+f*dx,py=y+f*dy,d=Math.hypot(u-px,v-py);
+  if(d>.51||best&&d>=best.d||Math.abs(px-right)<.08&&Math.abs(py)<gap+.18)continue;
+  let nx=-dy/len,ny=dx/len;
+  if(nx*px+ny*py>0){nx=-nx;ny=-ny;}
+  const inset=w*.5+.106;
+  best={u:px+inset*nx,v:py+inset*ny,angle:Math.atan2(ny,nx),d};
+ }
+ return best;
+}
 function validFurnitureFootprint(b,plan,floor,prop){
  const bounds=roomBounds(b),c=architectureContains;
  if(!furnitureCorners(prop,.085).every(([x,y])=>c(bounds,x,y)))return 'Keep the furniture clear of the walls.';
@@ -579,6 +597,15 @@ function inspectOutdoorFurniturePlacement(s,p,item,x,y,angle){
   if(foundationWaterAt(s,i,j)||waterTile(terrain(s,i,j))||terrain(s,i,j)==='peak')return no('Choose dry, solid ground.');
   if(['tree','stump','sapling','bush','stone','spring'].includes(nodeAt(s,i,j)))return no('Clear the resource node before placing furniture.');
  }
+ if(furnitureItem(item)?.roadsideOnly){
+  let close=false;
+  for(let v=Math.floor(y)-2;v<=Math.floor(y)+2&&!close;v++)
+  for(let u=Math.floor(x)-2;u<=Math.floor(x)+2&&!close;u++){
+   if(Math.hypot(x-u-.5,y-v-.5)<=2.05&&roadAt(s,u,v)&&roadTier(s,u,v)!=='foot')
+    close=true;
+  }
+  if(!close)return no('Place the lantern post on the verge within two tiles of a road.');
+ }
  const heights=samples.map(q=>groundHeight(s,q.x,q.y));
  if(Math.max(...heights)-Math.min(...heights)>Math.max(.18,option(s,'foundationTilt')))return no('Level the ground under this furnishing.');
  if(!sameRealmLand(s,p,prop)||!clearanceLane(s,p,prop))return no('Choose a spot you can reach without a wall or water in the way.');
@@ -587,16 +614,25 @@ function inspectOutdoorFurniturePlacement(s,p,item,x,y,angle){
 
 export function inspectFurniturePlacement(s,p,item,x,y,angle){
  const def=furnitureItem(item),b=record(s.buildings,p?.inside),floor=houseLevel(p);
- if(!def)return furnitureFailure('Choose a crafted furnishing from your pack.');
- if(!p?.inside)return inspectOutdoorFurniturePlacement(s,p,item,x,y,angle);
+ if(!def||def.portableOnly)return furnitureFailure('Choose a crafted placeable furnishing from your pack.');
+ if(!p?.inside){
+  if(def.wallOnly)return furnitureFailure('Claim a room and place this sconce beside an inside wall.');
+  return inspectOutdoorFurniturePlacement(s,p,item,x,y,angle);
+ }
  if(def.outdoorOnly)return furnitureFailure('This town prop can only be placed outdoors.');
  if(!b||!furnitureRoomAccess(s,p,b,floor))return furnitureFailure('Enter a building you have claimed and stand on its floor.');
  const plan=houseSpec(s,b);
  if(floor>=(plan?.stories??1)||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(angle))
   return furnitureFailure('Choose a valid spot on this floor.');
- const {u,v}=roomLocal(b,x,y),full=Math.PI*2,yaw=(angle-buildingAngle(b))%full,prop=furniturePreview(b,item,u,v,yaw);
- const more={fixture:prop,building:b,floor,worldAngle:yaw+buildingAngle(b)};
- if(!inRoom(b,x,y)||distance(p,{x,y})>2.2)return furnitureFailure('Choose a nearby spot inside this room.',more);
+ const {u,v}=roomLocal(b,x,y),full=Math.PI*2;
+ let yaw=(angle-buildingAngle(b))%full,prop=furniturePreview(b,item,u,v,yaw),mounted=null;
+ if(def.wallOnly){
+  const mount=sconceMount(b,u,v,prop.w);
+  if(!mount)return furnitureFailure('Choose a solid inside wall away from the doorway.',{fixture:prop,building:b,floor,worldAngle:angle});
+  yaw=mount.angle;prop=furniturePreview(b,item,mount.u,mount.v,yaw);mounted=roomWorld(b,mount.u,mount.v);
+ }
+ const more={fixture:prop,building:b,floor,worldAngle:yaw+buildingAngle(b),...(mounted?{mounted}:{})};
+ if(!inRoom(b,x,y)||distance(p,{x,y})>2.2||mounted&&distance(p,mounted)>2.2)return furnitureFailure('Choose a nearby spot inside this room.',more);
  if(!(p.pack?.[item]>0))return furnitureFailure('You do not have that furnishing in your pack.',more);
  if((b.furniture?.placed?.length??0)>=64)return furnitureFailure('This building already has 64 placed furnishings.',more);
  const blockedBy=validFurnitureFootprint(b,plan,floor,prop);
@@ -768,6 +804,12 @@ export function furnitureUseOptions(s,p,b,id){
   make('warm','Warm up by the fire',!lit||(p.fixtureUses?.warm??0)>s.time);
   metas.push(lit?'Fire lit for another '+Math.ceil((state.litUntil-s.time)/REALM_PLAY_RATE)+' seconds.':'Add one wood to light the fire.');
  }
+ if(Object.hasOwn(LIGHT_FIXTURES,kind)){
+  const lamp=LIGHT_FIXTURES[kind],lit=state.litUntil>s.time,material=display(lamp.fuel).toLowerCase();
+  make('lightFuel',lit?'Refuel with '+material:'Light with '+material,!(p.pack[lamp.fuel]>0)||state.litUntil>s.time+lamp.duration);
+  if(lit&&pocket)make('lightOut','Extinguish');
+  metas.push(lit?'Burning. Extinguish before packing it up.':'Requires one '+material+' to light.');
+ }
  if(fixtureNotes.has(kind)){
   make('study','Read and study',(p.fixtureUses?.study??0)>s.time);
   metas.push('Study to recover mana and earn a little experience.');
@@ -791,6 +833,37 @@ export function furnitureUseOptions(s,p,b,id){
   ...(batch?{batch:{item:batch.item,at:batch.ready,ready:s.time>=batch.ready}}:{}),...(fixtureNotes.has(kind)?{canWrite:pocket,text:pocket?state.text??'':''}:{}),
   ...(capacity?{storage:{capacity,used:count(state.stock??{}),contents:things(state.stock??{}).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty})),
     pack:things(p.pack).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty}))}}:{})};
+}
+// Carry one lit item in the off hand (full range) or on the belt. The
+// item remains in inventory and can still be traded or dropped normally.
+export function visiblePortableLight(s,p){
+ const a=p?.portableLight,def=typeof a?.kind==='string'&&Object.hasOwn(PORTABLE_LIGHTS,a.kind)?PORTABLE_LIGHTS[a.kind]:null;
+ if(!def||!p||p.hp<=0||p.dead||p.ghost||p.offline||p.rest||!['hand','belt'].includes(a.mode)||
+    !Number.isFinite(a.litUntil)||a.litUntil<=s.time||p.pack&&!(p.pack[def.item]>0))return null;
+ const hand=a.mode==='hand';
+ return {kind:a.kind,mode:a.mode,litUntil:a.litUntil,radius:def.radius*(hand?1:.58),
+  height:hand?def.height:.43,tint:def.tint};
+}
+export function portableLightView(s,p){
+ const a=visiblePortableLight(s,p);
+ return a?{kind:a.kind,mode:a.mode,litUntil:a.litUntil}:null;
+}
+function portableLightAction(s,p,a){
+ const item=furnitureItem(a.item),def=item?.portableOnly&&PORTABLE_LIGHTS[item.kind];
+ if(!def||!p.pack||!alive(p)||p.offline||p.ghost||p.rest)return msg(false,'Choose a torch or lantern in your pack.');
+ const active=visiblePortableLight(s,p);
+ if(a.mode==='stow'){
+  if(p.portableLight?.kind!==item.kind)return msg(false,'That light is not equipped.');
+  delete p.portableLight;return msg(true,item.name+' extinguished and stowed.');
+ }
+ if(!['hand','belt'].includes(a.mode)||!(p.pack[def.item]>0))return msg(false,'That light is not in your pack.');
+ if(active?.kind===item.kind){
+  p.portableLight.mode=a.mode;
+ }else{
+  if(!pay(p.pack,{[def.fuel]:1}))return msg(false,'Bring one '+display(def.fuel).toLowerCase()+' to light it.');
+  p.portableLight={kind:item.kind,mode:a.mode,litUntil:s.time+def.duration};
+ }
+ return msg(true,item.name+(a.mode==='hand'?' held in your hand.':' attached to your belt.'));
 }
 function fixtureCooldown(s,p,name,seconds){
  const at=p.fixtureUses??={};
@@ -867,6 +940,17 @@ function furnitureUseAction(s,p,a){
   if(!fixtureCooldown(s,p,'warm',28))return blocked('You have already warmed up recently.');
   p.stamina=Math.min(100,p.stamina+12);p.mana=Math.min(100,p.mana+6);
   return msg(true,'The fire restores a little stamina and mana.');
+ }
+ if(Object.hasOwn(LIGHT_FIXTURES,kind)&&(mode==='lightFuel'||mode==='lightOut')){
+  const lamp=LIGHT_FIXTURES[kind];
+  if(mode==='lightOut'){
+   if(!pocket||!(read().litUntil>s.time))return blocked('Only an authorized owner may extinguish this light.');
+   delete write().litUntil;return msg(true,'The light is extinguished.');
+  }
+  if(read().litUntil>s.time+lamp.duration)return blocked('This light already has enough fuel.');
+  if(!pay(p.pack,{[lamp.fuel]:1}))return blocked('Bring one '+display(lamp.fuel).toLowerCase()+' to light it.');
+  const state=write();state.litUntil=Math.max(s.time,state.litUntil??0)+lamp.duration;
+  return msg(true,'The light is burning.');
  }
  if(mode==='start'||mode==='claim'){
   const rec=record(INDUSTRY_RECIPES,item);
@@ -1765,6 +1849,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
   }else if(sprint===true&&stamina<=0)p.sprintExhausted=true;
   noteRealmStride(s,p,running>0&&p.stamina>0);
  }
+ if(p.role>=2&&(p.x!==oldX||p.y!==oldY))observeQuestTravel(s,p,{x:oldX,y:oldY});
  rememberMarchBearing(p,p.x-oldX,p.y-oldY);
  if(!p.mouseFacing){if(usesDuels(s))aimToward(p,dx,dy);else if(dx)p.face=Math.sign(dx);}
 }
@@ -3922,7 +4007,7 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
   if(realmWildHostiles(s)&&!target.dead&&target.bandId)wildBandDamage(s,attacker,target,target.hp===0,message=>log(s,message));
  }
  if(target.hp===0&&s.foes[target.id]){
-  if(target.dead)return;target.dead=true;
+  if(target.dead)return;target.dead=true;markQuestDefeat(s,target);
   if(oozeType(attacker)&&slime&&w.oozeBite&&oozeTouches(attacker,target)){
    const count=Math.min(8,(attacker.oozeAbsorbed??0)+1),gain=count>(attacker.oozeAbsorbed??0)?5:0;
    attacker.oozeAbsorbed=count;attacker.maxHp=(attacker.maxHp??oozeType(attacker).hp)+gain;
@@ -3951,6 +4036,7 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
 // container after it is looted, even when it was empty on death.
 const wildMeat={wolf:2,tusker:4,spider:1,manticore:3,raptor:2};
 function leaveHostileBody(s,target,hunted){
+ markQuestDefeat(s,target);
  if(target.corpseId)return;
  const beast=wildType(target),equipment=beast?{...beast.loot}:{
   gold:4+(target.tier??1)*2,...((target.tier??1)>1?{crystal:1}:{})
@@ -6249,14 +6335,16 @@ function refreshEntities(s,p){
   if(!realmWildHostiles(s)&&Math.abs(x)+Math.abs(y)>1&&!q&&roll>.52&&t!=='ocean'&&!sector(s,ex,ey)&&distance(p,{x:ex,y:ey})<23)enemy(s,id,ex,ey,roll>.93?3:roll>.72?2:1);
  }
  if(realmWildHostiles(s))scoutWildPacks(s,p,blocked,(id,q)=>enemy(s,id,q.x,q.y,1));
- const quests=Object.values(p.quests);
- let successors;
- for(const q of quests){
-  const flag=hubHandoffFlag(s,q);
-  // Only scan residents once, and only when a pending quest actually needs someone.
+ let successors,repaired=false;
+ for(const [id,q] of Object.entries(p.quests??{})){
+  if(s.directed&&q.site&&!q.person)adoptSiteQuest(s,q,id);
+  const flag=questHandoffFlag(s,q);
   if(flag&&!successors)successors=hubSuccessors(s);
-  refreshHubGiver(s,p,q,flag,successors);
-  if(q.state==='active'&&q.kind==='scout'&&!q.visited&&distance(p,q.target)<1.6){q.visited=true;log(s,'Survey recorded. Return to the quest giver.');}
+  refreshQuestGiver(s,p,q,flag,successors);
+  if(q.state==='active'&&q.kind==='hunt')refreshQuestHunt(s,p,q);
+  if(!repaired&&q.state==='active'&&!q.objectiveVersion&&!q.defeated&&!q.visited&&
+   ['hunt','scout'].includes(q.kind)&&q.person&&(q.routeReviewAfter??0)<=s.time)
+   repaired=reviewLegacyQuestRoute(s,p,q);
  }
 }
 // Consume each input segment exactly once, alongside substeps instead of after a full combat tick.
@@ -6317,7 +6405,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   }
   for(const i of active){
    const p=s.players[i];if(!p)continue;
-   const strideX=p.x,strideY=p.y;
+   const strideX=p.x,strideY=p.y,strideRoom=p.inside;
    if(p.rest)checkHeroRest(s,p,dt);
    if(!frameDriven&&p.hp>0&&!p.rest&&p.goal&&walk(s,p,p.goal,dt,5.2)){
     p.goal=null;
@@ -6340,6 +6428,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
     }
    }
    if(p.hp<=0){releaseDeadBodyLoad(s,p);p.goal=null;p.task=null;p.guardHeld=false;delete p.rest;continue;}
+   observeQuestTravel(s,p,strideRoom?null:{x:strideX,y:strideY});
    reveal(s,p);
    if((p.nextRefresh??0)<=s.time){refreshEntities(s,p);p.nextRefresh=s.time+1;}
   }
@@ -7340,11 +7429,17 @@ function dropHeldCorpse(s,p){
  delete p.bodyCarry;return msg(true,'Body placed at your feet.');
 }
 export function applyRealm(s,role,a){
- if(!cappedCargo(s)||!s.players[role]||!a||typeof a!=='object')return applyRealmAction(s,role,a);
+ if(!s.players[role]||!a||typeof a!=='object')return applyRealmAction(s,role,a);
+ if(!cappedCargo(s)){
+  const result=applyRealmAction(s,role,a),p=s.players[role];
+  if(p?.portableLight&&!p.pack?.[PORTABLE_LIGHTS[p.portableLight.kind]?.item])delete p.portableLight;
+  return result;
+ }
  const p=s.players[role],before={...p.pack},used=playerCargo(p);
  // Only actions that can change world stock need a complete census.
  const stock=['dialogue','npcQuest','quest','industry','forge','market','cancel','party','visit','barter','shopCheckout'].includes(a.action)?cargoStoreSnapshot(s):null;
  const result=applyRealmAction(s,role,a);
+ if(p.portableLight&&!p.pack?.[PORTABLE_LIGHTS[p.portableLight.kind]?.item])delete p.portableLight;
  cargoStoreFinish(s,stock);
  if(s.players[role]===p&&playerCargo(p)>Math.max(PLAYER_CARGO,used)){
   const overflow=cargoSplit(p.pack,before,playerCargo(p)-Math.max(PLAYER_CARGO,used));
@@ -7462,6 +7557,7 @@ function applyRealmAction(s,role,a){
   if(!err&&s.localDialogue){
    const gained=record(p.quests,a.id)?.favorGained??0;
    dialogue=msg(true,a.choice==='accept'?'Quest accepted. Check the journal for the objective.':
+    a.choice==='dispatch'?'Dispatch delivered. Report back to the quest giver.':
     'Quest completed.'+(gained?' Favor with the quest giver +'+gained+'.':''));
   }
   break;
@@ -7475,6 +7571,7 @@ function applyRealmAction(s,role,a){
   else {if(a.mode==='claim')grant(s,p,4);dialogue=result;}
   break;
  }
+ case 'portableLight':return portableLightAction(s,p,a);
  case 'furnitureUse':return furnitureUseAction(s,p,a);
  case 'furnitureCraft':case 'furniturePlace':case 'furniturePack':return furnitureAction(s,p,a);
  case 'propertyClaim':return changePropertyClaim(s,p,b,a.release===true);
@@ -8685,7 +8782,7 @@ function carryPlateSurface(s,d,g,mutate,f=null){
    const old=point({x:o.x0,y:o.y0});
    if(old)old.write=r=>{o.x0=r.x+r.dx;o.y0=r.y+r.dy;};
    point(o.goal);point(o.dest);point(o.campDuty?.target);point(o.campTravel?.to);point(o.campWorkErrand);point(o.campClearRoute?.at);point(o.laborTarget?.at);point(o.den);point(o.wanderGoal);
-   for(const q of Object.values(o.quests??{}))if(q.state==='active')point(q.target);
+   for(const q of Object.values(o.quests??{}))if(q.state==='active'){point(q.target);for(const stop of q.stops??[])point(stop);}
   }
  }
  for(const t of Object.values(d.towns??{})){
@@ -8755,7 +8852,7 @@ function carryPlateSurface(s,d,g,mutate,f=null){
   else if(r.kind==='actor'){
    if((!o.hp&&!o.rescue)||o.ghost)return;
    if(o.rescue)clearRescuePatient(s,o);
-   o.hp=0;if(!o.role)o.dead=true;else o.deathCause='crushed';
+   o.hp=0;if(!o.role){o.dead=true;if(s.foes[o.id]===o)markQuestDefeat(s,o);}else o.deathCause='crushed';
    o.goal=null;o.combat=null;o.guardHeld=false;o.inside=null;delete o.houseHeight;delete o.houseRamp;
    if(s.foes[o.id]===o)leaveHostileBody(s,o,false);
    if(o.role)log(s,'The shifting ground crushed an adventurer.');
@@ -9214,7 +9311,7 @@ export function applyAutomaticRadio(s,id,proposal=null,source='local'){
  if(quest)applyDirector(s,{action:'dmQuest',person:c.n.id,...quest});
  return true;
 }
-export function applyDirector(s,a){
+export function applyDirector(s,a,replyRole=2){
  const d=enableDirector(s);
  if(a.action==='status')return {ok:true};
  if(a.action==='dmExport'){
@@ -9266,16 +9363,19 @@ export function applyDirector(s,a){
   if(relation&&!report.banner&&!a.decision)return {ok:false,message:'Relations change from a banner parley or a messenger decision.'};
   if(mission&&a.decision){
    mission.relation=relation;mission.decision=a.decision;mission.phase='returning';
-   if(a.decision==='accepted'&&mission.kind&&t&&s.people[t.leader]){
-    const id='quest:'+mission.id,target={x:t.x+11,y:t.y+5};
-    s.players[2].quests[id]={id,person:t.leader,mission:mission.id,description:mission.text,state:'active',
-     name:mission.title,kind:mission.kind,item:'wood',qty:5,target,foe:id};
-    if(mission.kind==='hunt')enemy(s,id,target.x,target.y,1);
-    noteWorld(s,'quest.accepted',{quest:id,mission:mission.id,person:t.leader,town:t.id});
+   const requester=s.players[replyRole],giver=record(s.people,t?.leader)??(t?.flag?hubSuccessors(s).get(t.flag):null);
+   if(a.decision==='accepted'&&mission.kind&&t&&requester){
+    const id='quest:'+mission.id;
+    requester.quests[id]={id,person:giver?.id??t.leader,giverName:giver?.name,giverFlag:t.flag,
+     mission:mission.id,description:mission.text,state:'offered',name:mission.title,kind:mission.kind,item:'wood',qty:5};
+    // A mission remains in the recipient's journal if the leader is
+    // unavailable or the site needs a new objective when they arrive.
+    if(giver)advanceNpcQuest(s,requester,{id,choice:'accept'},true);
+    noteWorld(s,'quest.issued',{quest:id,mission:mission.id,person:giver?.id??null,town:t.id,hero:requester.id});
    }
   }
   else if(t&&report.banner&&relation){t.relation=Math.max(-100,Math.min(100,(t.relation??0)+relation));noteWorld(s,'relation.changed',{town:t.id,relation:t.relation,report:report.id});}
-  report.reply=pushReport(s,report.speaker,body,'reply',{for:report.id}).id;
+  report.reply=pushReport(s,report.speaker,body,'reply',{for:report.id,...(report.privateTo!=null?{privateTo:report.privateTo}:{})}).id;
   noteWorld(s,'conversation.answered',{report:report.id,person:report.person??null,town:report.town??null,decision:a.decision??null});
   return {ok:true};
  }
@@ -9286,7 +9386,7 @@ export function applyDirector(s,a){
   const id='dm'+(++d.serial);
   const title=String(a.title??'A request from '+n.name).trim().slice(0,80);
   const target={x:n.x+5,y:n.y-3};
-  s.players[2].quests[id]={id,person:n.id,state:'offered',name:title,description:body,kind:a.kind,item:'wood',qty:5,target,foe:id};
+  s.players[2].quests[id]={id,person:n.id,state:'offered',giverName:n.name,giverFlag:n.flag??d.towns[n.town]?.flag??null,name:title,description:body,kind:a.kind,item:'wood',qty:5,target,foe:id};
   noteWorld(s,'quest.authored',{id,title,person:n.id,kind:a.kind});
   pushReport(s,n.name,title+': '+body,'quest',{quest:id});
   return {ok:true};
@@ -9343,13 +9443,18 @@ function npcDialogue(s,p,n,a,banner=null){
  const profile=persona(s,n),d=stewardData(s);
  const id='npc:'+n.id, town=d.towns[n.town];
  if(!p.quests[id]&&!a.text&&!banner&&!n.messenger){
-  const range=7+Math.floor(hash(s.seed,n.id.length,Math.floor(n.x),77)*6);
-  const target={x:n.x+range,y:n.y+3};
-  p.quests[id]={id,person:n.id,state:'offered',name:profile.quest==='hunt'?'Trouble beyond '+(town?.name??'camp'):profile.quest==='scout'?'A place worth finding':'Supplies for '+n.name,kind:profile.quest,item:profile.trade,qty:4,target,foe:id};
+  const contract=localQuestContract(s,p,n,profile);
+  const name=contract.kind==='hunt'&&town?'Trouble beyond '+town.name:contract.name;
+  p.quests[id]={id,person:n.id,giverName:n.name,giverFlag:n.flag??town?.flag??null,state:'offered',...contract,name,
+   item:profile.trade,qty:4,localContract:1};
+ }
+ if(!a.text&&!banner)for(const quest of Object.values(p.quests??{})){
+  if(quest.state==='active'&&quest.kind==='dispatch'&&!quest.delivered&&dispatchRecipient(s,quest)?.id===n.id)
+   deliverDispatch(s,p,quest,n);
  }
  const q=p.quests[id],active=d.messengers?.[n.messenger];
  const text=typeof a.text==='string'?a.text.trim().slice(0,160):'';
- const scope={person:n.id,town:banner?.id??n.town??n.flag??null,banner:banner?.id??null,privateTo:2,...(active?{mission:active.id}:{})};
+ const scope={person:n.id,town:banner?.id??n.town??n.flag??null,banner:banner?.id??null,privateTo:p.role,...(active?{mission:active.id}:{})};
  if(!text){
   const local=active?active.text:n.leader?'I keep the settlement’s records.':n.customJob?'I work as a '+n.customJob+'.':n.job?'You’ll usually find me at the '+display(s.buildings[n.job]?.type??'workshop').toLowerCase()+'.':'I’m available for work.';
   pushReport(s,n.name,profile.voice+' '+local+(q?.state==='offered'?' I have a request, if you’re willing.':''),'dialogue',scope);return;
@@ -9387,9 +9492,9 @@ function chooseDialogue(s,p,a){
    negotiate:['negotiated',1,reply('letterNegotiate','I’ll return with your request for better terms. Nothing is promised yet.')]};
   const choice=record(options,a.choice);
   if(a.choice==='letter')return say(mission.text);
-  if(!choice||p!==s.players[2])return msg(false,'Choose a response to the messenger.');
-  const report=pushReport(s,n.name,choice[0],'question',scope);
-  const result=applyDirector(s,{action:'radioReply',report:report.id,text:choice[2],decision:choice[0],relation:choice[1]});
+  if(!choice)return msg(false,'Choose a response to the messenger.');
+  const report=pushReport(s,n.name,choice[0],'question',{...scope,privateTo:p.role});
+  const result=applyDirector(s,{action:'radioReply',report:report.id,text:choice[2],decision:choice[0],relation:choice[1]},p.role);
   return result.ok?say(choice[2]):result;
  }
  if(a.choice==='greet'){
@@ -9573,89 +9678,294 @@ function offerHubQuest(s,p,a){
  const q=hubQuestOffers(s,p,n).find(v=>v.id===a.quest);
  if(!q)return 'That Hub quest is not offered here.';
  const id='hub:'+q.id;
- let target=null;
- if(q.kind!=='supplies'){
-  const origin=s.buildings[n.flag],base=hash(s.seed,Math.floor(origin.x),Math.floor(origin.y),q.id.length+677)*Math.PI*2;
-  let best=null;
-  for(let i=0;i<18;i++){
-   const angle=base+i*Math.PI/9,x=Math.floor(origin.x+Math.cos(angle)*q.distance)+.5,y=Math.floor(origin.y+Math.sin(angle)*q.distance)+.5;
-   const candidate={x,y};
-   if(!sameRealmLand(s,origin,candidate)||blocked(s,x,y)||waterTile(surfaceAt(s,x,y)))continue;
-   if(!trail(origin,candidate).every(u=>terrain(s,u.x,u.y)!=='ocean'))continue;
-   if(!best)best=candidate;
-   if(distance(candidate,n)>6&&!sector(s,x,y)){best=candidate;break;}
-  }
-  if(!best)return 'There is no reachable objective nearby. Ask a resident in another settlement.';
-  target=best;
- }
- const objective=q.kind==='supplies'?'Bring '+q.quantity+' '+display(q.item).toLowerCase()+'.':q.kind==='scout'?'Walk to the surveyed location and return.':'Defeat the foe at the marked location and report back.';
- p.quests[id]={id,person:n.id,state:'offered',name:q.title,description:q.brief+' '+objective,kind:q.kind,
-  ...(target?{target,foe:'hub:'+p.id+':'+q.id}:{item:q.item,qty:q.quantity}),hubRevision:s.director.hub.pack.revision,hubFlag:n.flag};
+ p.quests[id]={id,person:n.id,giverName:n.name,giverFlag:n.flag,state:'offered',name:q.title,description:q.brief,kind:q.kind,
+  ...(q.kind==='supplies'?{item:q.item,qty:q.quantity}:{distance:q.distance}),hubRevision:s.director.hub.pack.revision,hubFlag:n.flag};
  noteWorld(s,'hub.quest_offered',{quest:id,person:n.id,hero:p.id,revision:s.director.hub.pack.revision});
  return null;
 }
-function pendingHubQuest(q){
- return q?.id?.startsWith('hub:')&&typeof q.hubRevision==='string'&&(q.state==='offered'||q.state==='active');
+function adoptSiteQuest(s,q,id){
+ const town=record(s.director?.towns??{},q.site),giver=record(s.people,town?.leader),flag=town?.flag;
+ if(!flag)return;
+ q.id??=id;q.giverFlag??=flag;
+ if(giver){q.person=giver.id;q.giverName=giver.name;}
 }
+const activeCitizenQuest=q=>!!(q?.person||q?.giverFlag||q?.hubFlag)&&(q.state==='offered'||q.state==='active');
+const isHubContract=q=>q.id?.startsWith('hub:')&&typeof q.hubRevision==='string';
 function hubResident(n,flag){
  return n?.hp>0&&n.settled&&n.flag===flag&&!n.party&&!n.messenger&&!n.unit&&n.mode!=='leaving';
 }
-function hubHandoffFlag(s,q){
- if(!pendingHubQuest(q))return null;
- const n=record(s.people,q.person),flag=q.hubFlag??n?.flag;
- return flag&&record(s.buildings,flag)?.hp>0&&!hubResident(n,flag)?flag:null;
+function questFlag(s,q,n){
+ return q.giverFlag??q.hubFlag??n?.flag??s.director?.towns?.[n?.town]?.flag??
+  s.director?.towns?.[s.director?.messengers?.[q.mission]?.town]?.flag??null;
+}
+function questGiverPresent(q,n,flag){
+ return alive(n)&&n.mode!=='leaving'&&(!flag||n.flag===flag)&&(!isHubContract(q)||hubResident(n,flag));
+}
+function questHandoffFlag(s,q){
+ if(!activeCitizenQuest(q))return null;
+ const n=record(s.people,q.person),flag=questFlag(s,q,n);
+ return flag&&record(s.buildings,flag)?.hp>0&&!questGiverPresent(q,n,flag)?flag:null;
 }
 function hubSuccessors(s){
  const byFlag=new Map();
  for(const n of Object.values(s.people)){
-  if(!n.flag||!hubResident(n,n.flag))continue;
+  if(n.child||!n.flag||!hubResident(n,n.flag))continue;
   const prior=byFlag.get(n.flag);
   if(!prior||Number(!!n.leader)>Number(!!prior.leader)||(!!n.leader===!!prior.leader&&n.id<prior.id))byFlag.set(n.flag,n);
  }
  return byFlag;
 }
-function refreshHubGiver(s,p,q,handoff,successors){
- if(!pendingHubQuest(q))return;
- const n=record(s.people,q.person),flag=q.hubFlag??n?.flag;
+function refreshQuestGiver(s,p,q,handoff,successors){
+ if(!activeCitizenQuest(q))return;
+ const n=record(s.people,q.person),flag=questFlag(s,q,n);
+ if(questGiverPresent(q,n,flag)&&(!isHubContract(q)||!flag||record(s.buildings,flag)?.hp>0)){
+  if(flag){q.giverFlag??=flag;if(isHubContract(q))q.hubFlag??=flag;}
+  q.giverName??=n.name;delete q.giverWaiting;delete q.hubWaiting;return;
+ }
+ const kind=isHubContract(q)?'hub.quest':'quest';
  if(flag&&record(s.buildings,flag)?.hp>0){
-  q.hubFlag??=flag; // Backfill older offers before a resident can leave the simulation.
-  if(!handoff){delete q.hubWaiting;return;}
-  const heir=successors.get(handoff);
-  if(!heir){q.hubWaiting=true;return;}
-  delete q.hubWaiting;
+  q.giverFlag??=flag;
+  const heir=successors?.get(handoff);
+  if(!heir){q.giverWaiting=true;if(isHubContract(q))q.hubWaiting=true;return;}
+  delete q.giverWaiting;delete q.hubWaiting;
   const previous=q.person;
-  q.person=heir.id;q.hubOutcome=heir.name+' took over this request.';
-  noteWorld(s,'hub.quest_reassigned',{quest:q.id,hero:p.id,flag,previous,person:heir.id});
+  q.person=heir.id;q.giverName=heir.name;q.handoffNote=heir.name+' took over this request.';
+  if(isHubContract(q))q.hubOutcome=q.handoffNote;
+  noteWorld(s,kind+'_reassigned',{quest:q.id,hero:p.id,flag,previous,person:heir.id});
   return;
  }
- // A surviving banner can appoint someone later; a lost banner cannot.
- q.state='failed';delete q.hubWaiting;
- q.hubOutcome=flag?'The original settlement was lost. No one can accept the turn-in.':'The original quest giver is gone and this old offer has no settlement record.';
- noteWorld(s,'hub.quest_failed',{quest:q.id,hero:p.id,person:q.person,flag:flag??null});
+ q.state='failed';delete q.giverWaiting;delete q.hubWaiting;
+ q.handoffNote=flag?'The original settlement was lost. No one can accept the turn-in.':'The quest giver is gone and there is no known settlement to take over.';
+ if(isHubContract(q))q.hubOutcome=q.handoffNote;
+ noteWorld(s,kind+'_failed',{quest:q.id,hero:p.id,person:q.person,flag});
 }
-function advanceNpcQuest(s,p,a){
- const q=record(p.quests,a.id);
- if(pendingHubQuest(q)){
-  const flag=hubHandoffFlag(s,q);
-  refreshHubGiver(s,p,q,flag,flag?hubSuccessors(s):null);
+const questFieldPoint=q=>q.kind==='surveyCircuit'?q.stops?.[q.reached??0]:q.target;
+function questDryPoint(s,origin,q){
+ if(!q||!Number.isFinite(q.x+q.y)||!sameRealmLand(s,origin,q))return false;
+ const x=Math.floor(q.x),y=Math.floor(q.y);
+ return !wetPlacementTile(s,x,y)&&terrain(s,x,y)!=='peak'&&!roomAt(s,q.x,q.y)&&!blocked(s,q.x,q.y);
+}
+function questPathClear(s,origin,target){
+ const len=distance(origin,target),n=Math.max(1,Math.ceil(len*2)),inside=roomAt(s,origin.x,origin.y);
+ let from=origin;
+ for(let i=1;i<=n;i++){
+  const q={x:origin.x+(target.x-origin.x)*i/n,y:origin.y+(target.y-origin.y)*i/n};
+  const room=inside&&roomAt(s,q.x,q.y)?.id===inside.id;
+  if(!room&&(!questDryPoint(s,origin,q)||!gradeAllows(s,from.x,from.y,q.x,q.y)))return false;
+  from=q;
  }
- if(q?.state==='failed'&&q.hubOutcome)return q.hubOutcome;
- if(q?.hubWaiting)return 'No one at the original settlement can take over yet.';
- const n=q&&record(s.people,q.person);
- if(!q||!canSpeakToCitizen(s,p,n))return 'Speak to the quest giver in person.';
+ return true;
+}
+function chooseQuestPoint(s,n,q,origin,prior=[],preferred=null){
+ const seed=[...String(q.id)].reduce((v,c)=>Math.imul(v,31)+c.charCodeAt(0)|0,1);
+ const base=hash(s.seed,seed,prior.length,676)*Math.PI*2,reach=q.distance??(q.kind==='surveyCircuit'?6:10);
+ const acceptable=v=>questDryPoint(s,origin,v)&&!prior.some(w=>distance(v,w)<3.2);
+ const choices=acceptable(preferred)?[preferred]:[];
+ for(const d of [reach,reach*.68,4.25,2.85])for(let i=0;i<12;i++){
+  const angle=base+i*Math.PI/6,x=Math.floor(origin.x+Math.cos(angle)*d)+.5,y=Math.floor(origin.y+Math.sin(angle)*d)+.5;
+  const v={x,y};
+  if(distance(v,n)<2.15||!acceptable(v))continue;
+  if(questPathClear(s,origin,v))return v;
+  if(choices.length<5)choices.push(v);
+ }
+ // Offset or constrained settlements may still have a short clear route
+ // around a wall or tree. Probe a few paths, never scan the realm.
+ for(const v of choices){
+  if(questPathClear(s,origin,v))return v;
+  if(legPath(s,{x:origin.x,y:origin.y,role:2},v,false,320).at(-1)===v)return v;
+ }
+ return null;
+}
+function questSpeakerPoint(s,n){
+ const b=record(s.buildings,n?.inside);
+ // From outdoors navigate to a door, not through a wall to an interior cell.
+ if(b?.hp>0){const q=doorPoint(b),[x,y]=dirOf(b);return {x:q.x+x*.7,y:q.y+y*.7};}
+ return n&&Number.isFinite(n.x+n.y)?{x:n.x,y:n.y}:null;
+}
+function activeDispatchResident(n,flag){
+ return alive(n)&&!n.child&&!n.messenger&&!n.unit&&!n.party&&n.mode!=='leaving'&&n.flag===flag;
+}
+function dispatchRecipient(s,q){
+ const n=record(s.people,q.recipient);
+ if(activeDispatchResident(n,q.recipientFlag))return n;
+ // The addressee's colleagues can receive a dispatch if they leave or die.
+ return Object.values(s.people).find(other=>other.id!==q.person&&activeDispatchResident(other,q.recipientFlag))??null;
+}
+function deliverDispatch(s,p,q,n){
+ if(q.delivered||!canSpeakToCitizen(s,p,n))return false;
+ q.delivered=true;q.deliveredTo=n.name;
+ log(s,'Dispatch delivered. Report back to the quest giver.');
+ return true;
+}
+function prepareQuestObjective(s,p,q,n){
+ if(q.kind==='supplies'||q.kind==='bundle')return true;
+ if(q.kind==='dispatch'){
+  const contacts=Object.values(s.people).filter(w=>w!==n&&activeDispatchResident(w,n.flag)&&distance(n,w)<=24&&sameRealmLand(s,n,w));
+  contacts.sort((a,b)=>distance(n,a)-distance(n,b)||a.id.localeCompare(b.id));
+  const recipient=n.flag&&contacts[0];
+  if(recipient){
+   q.recipient=recipient.id;q.recipientName=recipient.name;q.recipientFlag=n.flag;return true;
+  }
+  // Freshly founded or depopulated hamlets need other work, not a dispatch
+  // with no recipient. Make the substituted job clear on acceptance.
+  q.kind='surveyCircuit';q.name='Marks on the way out';
+  q.description='No runner is available. Check the trail markers instead.';
+ }
+ const origin=questSpeakerPoint(s,n)??n;
+ if(q.kind==='surveyCircuit'){
+  const stops=[];
+  for(let i=0;i<3;i++){
+   const next=chooseQuestPoint(s,n,q,stops.at(-1)??origin,stops);
+   if(!next)break;stops.push(next);
+  }
+  if(stops.length>=2){q.stops=stops;q.reached=0;q.objectiveVersion=1;return true;}
+  q.kind='scout';q.name='Survey the outskirts';q.description='The other trails are blocked. Check the accessible lookout and report back.';
+ }
+ if(q.kind==='hunt'||q.kind==='scout'){
+  if(questDryPoint(s,origin,q.target)&&questPathClear(s,origin,q.target)){q.objectiveVersion=1;return true;}
+  const target=chooseQuestPoint(s,n,q,origin,[],q.target);
+  if(!target)return false;
+  q.target=target;q.objectiveVersion=1;return true;
+ }
+ return false;
+}
+function reviewLegacyQuestRoute(s,p,q){
+ const giver=record(s.people,q.person);
+ if(!alive(giver)||distance(p,giver)>30)return false;
+ q.routeReviewAfter=s.time+18;
+ const origin=questSpeakerPoint(s,giver)??giver,target=q.target;
+ // Keep a surveyed waypoint that is still reachable, and a living foe
+ // already encountered. Never teleport an actor the players can see.
+ if(questDryPoint(s,origin,target)&&(questPathClear(s,origin,target)||legPath(s,{x:origin.x,y:origin.y,role:2},target,false,320).at(-1)===target)){
+  q.objectiveVersion=1;delete q.routeReviewAfter;return true;
+ }
+ const e=q.kind==='hunt'&&record(s.foes,q.foe);
+ if(alive(e)&&(e.hp<e.maxHp||distance(e,{x:e.x0,y:e.y0})>.8))return true;
+ if(!prepareQuestObjective(s,p,q,giver))return true;
+ delete q.routeReviewAfter;
+ if(q.kind==='hunt'){
+  q.foe='quest-hunt:'+p.id+':'+(p.life??0)+':'+q.id;
+  enemy(s,q.foe,q.target.x,q.target.y,1).questHunt=true;
+ }
+ q.routeUpdated=true;log(s,'Your journal now marks an accessible quest site.');
+ return true;
+}
+function observeQuestTravel(s,p,prior=null){
+ if(p.inside||p.ghost||p.hp<=0)return;
+ for(const q of Object.values(p.quests??{})){
+  if(q.state!=='active'||q.visited||!['scout','surveyCircuit'].includes(q.kind))continue;
+  const target=questFieldPoint(q);
+  if(!target||!sameRealmLand(s,p,target))continue;
+  if(distance(p,target)>=1.46){
+   if(!prior)continue;
+   const dx=p.x-prior.x,dy=p.y-prior.y,len=dx*dx+dy*dy;
+   if(len<1e-12||len>4)continue;
+   const f=clamp(((target.x-prior.x)*dx+(target.y-prior.y)*dy)/len,0,1);
+   if(distance(target,{x:prior.x+dx*f,y:prior.y+dy*f})>=1.46)continue;
+  }
+  if(q.kind==='surveyCircuit'){
+   q.reached=(q.reached??0)+1;
+   if(q.reached<q.stops.length){log(s,'Trail mark '+q.reached+' of '+q.stops.length+' recorded.');continue;}
+  }
+  q.visited=true;log(s,'Survey recorded. Return to the quest giver.');
+ }
+}
+function markQuestDefeat(s,e){
+ if(typeof e?.id!=='string'||!(e.questHunt||e.id.startsWith('npc:')||e.id.startsWith('hub:')||
+  e.id.startsWith('quest:')||e.id.startsWith('dm')))return;
+ for(const p of Object.values(s.players??{}))for(const q of Object.values(p.quests??{})){
+  if(q.state==='active'&&q.kind==='hunt'&&q.foe===e.id&&!q.defeated){q.defeated=true;q.defeatedAt=s.time;}
+ }
+}
+function refreshQuestHunt(s,p,q){
+ if(q.defeated)return;
+ const e=record(s.foes,q.foe);
+ if(e?.dead||e?.hp===0){q.defeated=true;q.defeatedAt=s.time;return;}
+ if(e||!q.foe||!q.target||distance(p,q.target)>22||!questDryPoint(s,p,q.target))return;
+ // Rehydrate an incomplete hunt, never one whose defeat was recorded. A missing
+ // actor was possible after transferring saves or during old world updates.
+ const restored=enemy(s,q.foe,q.target.x,q.target.y,1);restored.questHunt=true;
+}
+const questNeeds=q=>q.kind==='bundle'?q.needs:q.kind==='supplies'?{[q.item]:q.qty}:null;
+function questMissing(p,q){
+ const required=questNeeds(q);
+ if(!required)return [];
+ return Object.entries(required).filter(([k,n])=>(p.pack[k]??0)<n).map(([k,n])=>(n-(p.pack[k]??0))+' more '+display(k).toLowerCase());
+}
+const questGoods=q=>Object.entries(questNeeds(q)??{}).map(([k,n])=>n+' '+display(k).toLowerCase()).join(', ');
+function questReason(s,p,q){
+ if(q.state!=='active')return '';
+ if(q.kind==='supplies'||q.kind==='bundle'){
+  const missing=questMissing(p,q);
+  return missing.length?'Still needed: '+missing.join(', ')+'.':'';
+ }
+ if(q.kind==='hunt')return q.defeated||record(s.foes,q.foe)?.dead?'':'Defeat the marked foe before returning.';
+ if(q.kind==='scout'||q.kind==='surveyCircuit')return q.visited?'':q.kind==='scout'?'Visit the marked survey point.':'Survey all '+(q.stops?.length??3)+' trail marks.';
+ if(q.kind==='dispatch')return q.delivered?'':'Deliver the sealed dispatch to '+(dispatchRecipient(s,q)?.name??q.recipientName??'the recipient')+'.';
+ return 'This quest type is not available.';
+}
+export function npcQuestDetails(s,p,q){
+ const giver=record(s.people,q.person),named=questGiverPresent(q,giver,questFlag(s,q,giver))?giver:null,
+  receiver=q.kind==='dispatch'&&!q.delivered?dispatchRecipient(s,q):null;
+ const blocked=questReason(s,p,q);
+ const waiting=q.giverWaiting||q.hubWaiting;
+ const stage={supplies:'Bring '+questGoods(q)+'.',bundle:'Bring '+questGoods(q)+'.',
+  scout:q.visited?'Survey recorded.':'Visit the marked survey point.',
+  surveyCircuit:(q.reached??0)+' / '+(q.stops?.length??3)+' trail marks surveyed.',
+  hunt:!blocked&&q.state!=='offered'?'Marked foe defeated.':'Defeat the marked foe.',
+  dispatch:q.delivered?'Delivered to '+(q.deliveredTo??q.recipientName??'the recipient')+'.':
+   'Deliver a sealed dispatch'+(receiver?' to '+receiver.name:'.')
+ };
+ const target=q.state==='active'&&(q.kind==='scout'||q.kind==='surveyCircuit'||q.kind==='hunt')?questFieldPoint(q):null;
+ const hunt=q.kind==='hunt'&&target&&record(s.foes,q.foe);
+ const field=hunt&&!hunt.dead&&!hunt.inside&&explored(p,hunt.x,hunt.y)&&distance(p,hunt)<17?{x:hunt.x,y:hunt.y}:target;
+ const contact=receiver&&q.state==='active'?receiver:named;
+ const contactPoint=questSpeakerPoint(s,contact)??record(s.buildings,questFlag(s,q,giver))??record(s.known??{},q.site);
+ return {giver:named?.name??q.giverName??null,contact:contact?.id??null,contactName:contact?.name??null,
+  near:!!contact&&canSpeakToCitizen(s,p,contact),ready:q.state==='active'&&!blocked&&!waiting,why:blocked,
+  stage:stage[q.kind]??'',target:!blocked?null:field,
+  visit:contactPoint?{x:contactPoint.x,y:contactPoint.y}:null,dispatch:!!receiver,
+  handoff:q.handoffNote??q.hubOutcome??null,waiting};
+}
+function advanceNpcQuest(s,p,a,viaMessenger=false){
+ const q=record(p.quests,a.id);
+ if(!q)return 'This quest is not in your journal.';
+ if(s.directed&&q.site&&!q.person)adoptSiteQuest(s,q,a.id);
+ if(q.state==='complete')return 'This quest has already been completed.';
+ if(q.site&&!q.person&&!q.giverFlag)return 'Visit the original settlement to bring this old contract to a resident.';
+ const flag=questHandoffFlag(s,q);
+ refreshQuestGiver(s,p,q,flag,flag?hubSuccessors(s):null);
+ if(q.state==='failed')return q.handoffNote??q.hubOutcome??'This quest has ended.';
+ if(a.choice==='dispatch'&&q.state==='active'&&q.kind==='dispatch'){
+  if(q.delivered)return 'The dispatch has already been delivered.';
+  const receiver=dispatchRecipient(s,q);
+  if(!receiver)return 'Nobody is available to receive this dispatch yet.';
+  return deliverDispatch(s,p,q,receiver)?null:'Speak to '+receiver.name+' in person to deliver the dispatch.';
+ }
+ if(q.giverWaiting||q.hubWaiting)return 'No one at the original settlement can take over yet.';
+ const n=record(s.people,q.person);
+ if(!n||!viaMessenger&&!canSpeakToCitizen(s,p,n))return 'Speak to '+(n?.name??q.giverName??'the quest giver')+' in person, on the same floor or at an answered door.';
+ if(!viaMessenger)holdCitizenTalk(s,n,p,35);
  if(a.choice==='accept'&&q.state==='offered'){
+  if(!prepareQuestObjective(s,p,q,n))return 'There is no reachable quest site yet. Clear a path and try again.';
   q.state='active';
-  if(q.kind==='hunt')enemy(s,q.foe,q.target.x,q.target.y,1);
-  noteWorld(s,'quest.accepted',{quest:q.id,person:n.id});return null;
+  if(q.kind==='hunt'){
+   // One hero's grant cannot replay another hero's hunt or kill receipt.
+   q.foe='quest-hunt:'+p.id+':'+(p.life??0)+':'+q.id;
+   const e=enemy(s,q.foe,q.target.x,q.target.y,1);e.questHunt=true;
+  }
+  observeQuestTravel(s,p);
+  noteWorld(s,'quest.accepted',{quest:q.id,person:n.id,hero:p.id});return null;
  }
  if(a.choice==='finish'&&q.state==='active'){
-  if(q.kind==='supplies'&&!has(p.pack,{[q.item]:q.qty}))return 'Bring '+q.qty+' '+display(q.item).toLowerCase()+'.';
-  if(q.kind==='hunt'&&!s.foes[q.foe]?.dead)return 'The foe is still out there.';
-  if(q.kind==='scout'&&!q.visited)return 'Walk to the marked survey location.';
-  if(q.kind==='supplies')shift(p.pack,n.pack,q.item,q.qty);
+  observeQuestTravel(s,p);
+  if(q.kind==='hunt')refreshQuestHunt(s,p,q);
+  if(!q.objectiveVersion&&!q.defeated&&!q.visited&&['hunt','scout'].includes(q.kind)&&(q.routeReviewAfter??0)<=s.time)reviewLegacyQuestRoute(s,p,q);
+  const reason=questReason(s,p,q);if(reason)return reason;
+  for(const [k,nQty] of Object.entries(questNeeds(q)??{}))shift(p.pack,n.pack,k,nQty);
   const reward=Math.min(6,n.pack.gold??0);if(reward)shift(n.pack,p.pack,'gold',reward);
   const before=residentFavor(p,n);
-  grant(s,p,42);q.state='complete';noteWorld(s,'quest.completed',{quest:q.id,person:n.id});
+  q.state='complete';q.completedAt=s.time;grant(s,p,42);noteWorld(s,'quest.completed',{quest:q.id,person:n.id,hero:p.id});
   q.favorGained=awardResidentFavor(s,p,n,NPC_QUEST_FAVOR+specialBuff(p,'questFavor'),'quest')-before;return null;
  }
  return 'That quest is not ready for this action.';

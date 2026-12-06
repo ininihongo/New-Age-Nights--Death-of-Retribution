@@ -1980,7 +1980,7 @@ function chartWorld(s){
  for(const p of Object.values(s.players??{})){
   if(!p)continue;
   point(p,2);point(p.goal);
-  for(const q of Object.values(p.quests??{}))if(q.state==='active')point(q.target);
+  for(const q of Object.values(p.quests??{}))if(q.state==='active'){point(q.target);for(const stop of q.stops??[])point(stop);}
   const keys=Object.keys(p.vision??{});consume(keys.length);
   for(const key of keys)grid(key,SIDE);
  }
@@ -2163,7 +2163,7 @@ export function annexWorld(host,source){
    }
    if(field==='outdoorFurniture'){
     const def=furnitureItem(v.item);
-    if(!def||def.yardKind==='handcart'||![v.x,v.y,v.angle].every(Number.isFinite))
+    if(!def||def.portableOnly||def.wallOnly||def.yardKind==='handcart'||![v.x,v.y,v.angle].every(Number.isFinite))
      throw Error('A saved outdoor furnishing is invalid.');
     v.kind=def.kind;v.yardKind=def.yardKind;v.angle=((v.angle%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
     delete v.ownerRole;

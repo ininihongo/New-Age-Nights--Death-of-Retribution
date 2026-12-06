@@ -163,6 +163,21 @@ const furnitureArt={
  jar:[.17,.16,.30,'#a88876','#c5a49b'],millstone:[.43,.38,.26,'#888785','#aba9a3'],loaf:[.15,.09,.09,'#c09555','#d9b277']
 };
 furnitureArt.hearth=[.29,.24,.42,'#605457','#db8862'];
+Object.assign(furnitureArt,{
+ standingTorch:[.28,.25,1.0,'#744e2f','#756055'],wallSconce:[.20,.27,.98,'#4e4b42','#887761'],
+ lanternPost:[.32,.32,1.31,'#654b36','#696053'],
+ handTorch:[.13,.13,.44,'#714a32','#6b574b'],lantern:[.17,.17,.24,'#534b40','#a28758']
+});
+// Shared authoring data: local mesh height is independent of the light radius.
+export const LIGHT_FIXTURES=Object.freeze({
+ standingTorch:Object.freeze({radius:5.2,height:.97,tint:[255,157,73],fuel:'wood',duration:150}),
+ wallSconce:Object.freeze({radius:4.7,height:.98,tint:[255,157,73],fuel:'wood',duration:165}),
+ lanternPost:Object.freeze({radius:6.6,height:1.23,tint:[255,203,115],fuel:'charcoal',duration:340})
+});
+export const PORTABLE_LIGHTS=Object.freeze({
+ handTorch:Object.freeze({item:'furn_handTorch',radius:5.8,height:1.07,tint:[255,151,65],fuel:'wood',duration:110}),
+ lantern:Object.freeze({item:'furn_lantern',radius:7.1,height:.73,tint:[255,204,117],fuel:'charcoal',duration:270})
+});
 const furnitureRecipes=Object.freeze({
  basket:['Wicker basket',{fiber:3}],barrel:['Coopered barrel',{wood:3}],shelf:['Wall shelf',{wood:3}],bowl:['Carved bowl',{wood:1}],
  slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Wooden bench',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
@@ -171,7 +186,10 @@ const furnitureRecipes=Object.freeze({
  forge:['Forge fixture',{stone:4,ore:2}],anvil:['Anvil fixture',{ore:3}],cot:['Cot',{wood:3,fiber:3}],target:['Practice target',{wood:2,fiber:1}],
  books:['Bookcase',{wood:3,fiber:2}],lectern:['Reading lectern',{wood:3}],crib:['Crib',{wood:3,fiber:1}],stool:['Wooden stool',{wood:2}],brazier:['Brazier',{stone:2,ore:1}],
  kiln:['Kiln fixture',{stone:4,clay:2}],vat:['Wooden vat',{wood:4}],loom:['Loom fixture',{wood:4,fiber:2}],wheel:['Potter’s wheel',{wood:3}],jar:['Clay jar',{clay:2}],millstone:['Millstone fixture',{stone:4}],
- loaf:['Display bread',{flour:1}],hearth:['Stone hearth',{stone:3}]
+ loaf:['Display bread',{flour:1}],hearth:['Stone hearth',{stone:3}],
+ standingTorch:['Standing torch',{wood:2,stone:1,fiber:1}],wallSconce:['Wall torch sconce',{wood:1,ore:1,fiber:1}],
+ lanternPost:['Roadside lantern post',{wood:4,ore:2,glass:1}],
+ handTorch:['Hand torch',{wood:1,fiber:1}],lantern:['Hand lantern',{wood:1,ore:2,glass:1}]
 });
 // Shared recipes and real model footprints for both resident work orders
 // and player-built yard equipment. The cart includes wheels and shafts.
@@ -193,17 +211,20 @@ export const YARD_FURNITURE=Object.freeze(Object.fromEntries(Object.entries(yard
 export const FURNITURE_ITEMS=Object.freeze(Object.fromEntries([
  ...Object.entries(furnitureRecipes).map(([kind,[name,cost]])=>{
   const item='furn_'+kind;
-  return [item,makeFurnishing(item,kind,name,cost,...furnitureArt[kind])];
+  const restrictions=Object.hasOwn(PORTABLE_LIGHTS,kind)?{portableOnly:true}:kind==='wallSconce'?{wallOnly:true}:
+    kind==='lanternPost'?{outdoorOnly:true,roadsideOnly:true}:{};
+  return [item,makeFurnishing(item,kind,name,cost,...furnitureArt[kind],restrictions)];
  }),
  ...Object.values(YARD_FURNITURE).map(row=>[row.item,row])
 ]));
 export const furnitureItem=item=>typeof item==='string'&&Object.hasOwn(FURNITURE_ITEMS,item)?FURNITURE_ITEMS[item]:null;
+export const lightingItem=item=>{const o=furnitureItem(item);return !!o&&(!!o.portableOnly||Object.hasOwn(LIGHT_FIXTURES,o.kind));};
 export const furnitureScale=b=>{
  const {w,h}=architectureBounds(b);
  return Math.max(.44,Math.min(1.35,w,h*1.24));
 };
 export function furniturePreview(b,item,x,y,angle=0,id=null){
- const o=furnitureItem(item);if(!o)return null;
+ const o=furnitureItem(item);if(!o||o.portableOnly||b&&o.outdoorOnly||!b&&o.wallOnly)return null;
  const {kind,w,d,t,ink,trim,yardKind}=o,z=b?furnitureScale(b):1;
  return {id,item,kind,x,y,z:0,w:w*z,d:d*z,t,ink,trim,angle,...(yardKind?{yardKind}:{})};
 }

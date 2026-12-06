@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const load=f=>import(pathToFileURL(resolve(process.argv[2],f+'.mjs')));
+const {createRealm,enableDirector,listFurniture}=await load('sim');
+const {realmClimate,groundHeight,cellKey,realmNightShade}=await load('world');
+const {REALM_LIGHT_LIMIT,effectiveRealmDarkness,realmLightAmbient,realmLightAt,realmLights}=await load('realm-lighting');
+const {makeGroundShading}=await load('render');
+const {LIGHT_FIXTURES,PORTABLE_LIGHTS}=await load('architecture');
+const s=createRealm(123,3);enableDirector(s);
+const p=s.players[2];
+s.time=155;Object.assign(p,{x:.5,y:.5,vision:{'0,0':Array(16).fill(255)},inside:null});
+const cam={x:.5,y:.5,w:900,h:660,scale:26};
+assert(realmNightShade(s)>.95,'test has sundown');
+assert(effectiveRealmDarkness(1,cam,false)===1&&effectiveRealmDarkness(0,cam,true)>.7);
+assert(effectiveRealmDarkness(1,{...cam,scale:4},false)<.3,'the strategic map remains readable');
+const ambient=realmLightAmbient(1);assert(Math.max(...ambient)<.24);assert(Math.min(...realmLightAmbient(0))===1);
+const expiry=s.time+50,post=(i,x,y,more={})=>({id:i,kind:'lanternPost',x,y,angle:0,state:{litUntil:expiry},...more});
+s.outdoorFurniture={inRange:post('inRange',2.5,1),dark:post('dark',3,3,{state:{litUntil:s.time}}),hidden:post('hidden',8.7,1)};
+p.pack[PORTABLE_LIGHTS.lantern.item]=1;p.portableLight={kind:'lantern',mode:'hand',litUntil:expiry};
+const peer={id:'visible-peer',role:3,x:1.4,y:1.5,hp:100,portableLight:{kind:'handTorch',mode:'belt',litUntil:expiry}};
+const ghost={...peer,id:'ghost',x:1,y:1,ghost:true};
+const upstairs={...peer,id:'upstairs',inside:'inn',houseHeight:1};
+s.players[3]=peer;s.players[4]=ghost;s.players[5]=upstairs;
+let list=realmLights(s,p,p,cam,new Map(),2,1);
+assert.deepEqual(list.map(q=>q.id).sort(),['inRange',p.id,'visible-peer'].sort());
+const carry=list.find(q=>q.id===p.id),pole=list.find(q=>q.id==='inRange');
+assert(carry.radius>pole.radius&&pole.radius===LIGHT_FIXTURES.lanternPost.radius);
+p.portableLight.mode='belt';list=realmLights(s,p,p,cam,new Map(),2,1);
+const belted=list.find(q=>q.id===p.id);assert(belted.radius<carry.radius*.7);
+const moved=realmLights(s,p,p,cam,new Map([[peer.id,{x:4.25,y:3.5}]]),2,1).find(q=>q.id===peer.id);
+assert.equal(moved.x,4.25,'the public pool follows the animated remote peer');
+const now=realmLightAt(ambient,[pole],pole.x+1,pole.y,pole.z);
+assert(now[0]>.75&&now[0]>now[2],'a warm nearby pool illuminates the world');
+assert.deepEqual(realmLightAt(ambient,[pole],pole.x+pole.radius,pole.y,pole.z),ambient);
+for(let i=0;i<18;i++)s.outdoorFurniture['lamp'+i]=post('lamp'+i,1+i*.18,2.5);
+list=realmLights(s,p,p,cam,new Map(),2,1);assert.equal(list.length,REALM_LIGHT_LIMIT);assert.equal(list[0].id,p.id);
+const inn={id:'inn',type:'house',hp:100,x:4.5,y:5.5,radius:2,variant:0,fixtureState:{}};
+s.buildings.inn=inn;p.inside='inn';p.houseHeight=0;
+assert(!realmLights(s,p,p,cam,new Map(),2,1).some(q=>q.id===upstairs.id||q.id==='inRange'));
+const installed=listFurniture(s,inn,0).find(q=>q.kind==='hearth'||q.kind==='brazier');
+if(installed){inn.fixtureState[installed.id]={litUntil:expiry};assert(realmLights(s,p,p,cam,new Map(),2,1).some(q=>q.id===inn.id+'/'+installed.id))}
+p.inside=null;delete p.pack[PORTABLE_LIGHTS.lantern.item];
+assert(!realmLights(s,p,p,cam,new Map(),2,1).some(q=>q.id===p.id));
+
+function slope(sign){
+ const w=createRealm(444,3);w.tileEarth={};
+ for(let y=-5;y<=5;y++)for(let x=-5;x<=5;x++)w.tileEarth[cellKey(x,y)]=10*(1.1+x*sign*.4-groundHeight(w,x+.5,y+.5));
+ w.mapRevision++;
+ return makeGroundShading(w,realmClimate(w))(.5,.5).reduce((a,b)=>a+b,0);
+}
+assert(slope(1)>slope(-1)*1.28,'a slope facing away reads substantially darker at the same altitude');
+console.log('PASS: stronger directional relief, dark nighttime/covered ambient and warm range falloff, steady map readability, expired/unseen/ghost/other-floor light suppression, attachment radius, remote interpolation and per-frame light budget.');

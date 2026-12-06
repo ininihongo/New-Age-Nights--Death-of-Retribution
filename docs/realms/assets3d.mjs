@@ -555,9 +555,77 @@ export function drawEntrancePlaque(ctx,sign,x,y,zoom,offset=0){
 }
 
 export {architectureFurnishings};
+// Wrought cage: the panes are warm only while the lantern is lit.
+function lanternHardware(box,x,y,z,w,d,t,warm=false){
+ const iron='#554d42',glass=warm?'#ffe2a0':'#6f817a';
+ box(x,y,z,w,d,t*.16,iron,Math.PI/4);
+ box(x,y,z+t*.16,w*.63,d*.63,t*.64,glass,Math.PI/4);
+ for(const a of [-1,1])for(const b of [-1,1])
+  box(x+a*w*.32,y+b*d*.32,z+t*.10,w*.16,d*.16,t*.71,iron);
+ box(x,y,z+t*.80,w,d,t*.13,iron,Math.PI/4);
+ box(x,y,z+t*.93,w*.66,d*.66,t*.16,'#7a664c',Math.PI/4);
+}
+function torchHardware(box,x,y,z,w,d,t,warm=false){
+ box(x,y,z,w*.33,d*.35,t*.89,'#75513a');
+ box(x,y,z+t*.77,w*.62,d*.66,t*.14,'#82705f',Math.PI/4);
+ box(x,y,z+t*.88,w*.65,d*.67,t*.11,warm?'#f8ae59':'#382b27',Math.PI/4);
+}
+export function addPortableLightModel(mesh,o,h,light){
+ if(!light||!Number.isFinite(o.x+o.y+h))return false;
+ const hand=light.mode==='hand',belt=!hand,angle=actorForward(o);
+ const box=localBoxes(mesh,o.x,o.y,h,angle);
+ if(light.kind==='handTorch'){
+  const z=belt?.27:.66;
+  torchHardware(box,hand?.22:-.06,hand?-.28:-.22,z,.17,.16,belt?.24:.44,true);
+ }else if(light.kind==='lantern'){
+  const x=hand?.24:-.04,y=hand?-.29:-.24,z=belt?.25:.53;
+  lanternHardware(box,x,y,z,.16,.16,.22,true);
+  box(x,y,z+.25,.09,.036,.041,'#765a3d');
+ }else return false;
+ return true;
+}
+export function drawPortableLightModel(ctx,o,x,y,scale,light){
+ if(!light||!Number.isFinite(x+y+scale))return false;
+ const a=actorForward(o),u=light.mode==='hand'?.25:-.055,v=light.mode==='hand'?-.31:-.235;
+ const cx=x+(u*Math.cos(a)-v*Math.sin(a))*scale,cy=y+(u*Math.sin(a)+v*Math.cos(a))*scale;
+ const width=Math.max(1.8,scale*.12);
+ ctx.save();ctx.translate(cx,cy);ctx.rotate(a);
+ ctx.fillStyle='#3d3126';ctx.fillRect(-width*.5,-width*.56,width,width*1.23);
+ ctx.fillStyle=light.kind==='lantern'?'#ffe6a1':'#ff9f49';
+ ctx.fillRect(-width*.24,-width*.30,width*.53,width*.57);
+ ctx.restore();return true;
+}
+export function drawPlacedLightModelFlat(ctx,entry,scale){
+ const {kind,w,d,ink,trim}=entry;
+ if(!['standingTorch','wallSconce','lanternPost'].includes(kind))return false;
+ const W=Math.max(w*scale,2.6),D=Math.max(d*scale,2.6);
+ ctx.fillStyle=trim;ctx.fillRect(-W*.5,-D*.5,W,D);
+ ctx.fillStyle=ink;ctx.fillRect(-W*.23,-D*.33,W*.46,D*.66);
+ if(kind==='wallSconce'){
+  ctx.fillStyle='#745d4a';ctx.fillRect(-W*.73,-D*.31,W*.29,D*.62);
+ }else if(kind==='lanternPost'){
+  ctx.strokeStyle='#a18c62';ctx.lineWidth=Math.max(1,scale*.04);ctx.strokeRect(-W*.31,-D*.31,W*.62,D*.62);
+ }
+ return true;
+}
+
 function drawFixture(box,o){
  const {x,y,z,w,d,t,ink,trim,kind}=o;
- if(['vat','millstone','jar','wheel','barrel','basket','sack','bowl','brazier','kiln'].includes(kind)){
+ if(kind==='standingTorch'){
+  box(x,y,z,w,d,.085,'#6a645b',Math.PI/4);
+  torchHardware(box,x,y,z+.055,w,d,t*.96);
+ }else if(kind==='wallSconce'){
+  box(x-w*.70,y,z+.66,w*.35,d,.21,'#5b554a');
+  box(x-w*.36,y,z+.73,w*.84,d*.22,.072,trim);
+  box(x,y,z+.74,w*.44,d*.43,.19,ink);
+  box(x,y,z+.90,w*.67,d*.64,.075,'#817164',Math.PI/4);
+  box(x,y,z+.95,w*.51,d*.50,.041,'#332924',Math.PI/4);
+ }else if(kind==='lanternPost'){
+  box(x,y,z,w,d,.10,'#6b6355',Math.PI/4);
+  box(x,y,z+.09,w*.28,d*.26,1.12,ink);
+  box(x,y,z+.97,w*.56,d*.56,.062,trim,Math.PI/4);
+  lanternHardware(box,x,y,z+1.02,w*.91,d*.91,.253);
+ }else if(['vat','millstone','jar','wheel','barrel','basket','sack','bowl','brazier','kiln'].includes(kind)){
   // Build faceted contents in the building's local frame; the darker mouth
   // of a vat and the rim of a millstone are visible from either camera.
   const top=t*(kind==='sack'?.78:kind==='kiln'?.73:1);

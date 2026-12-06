@@ -1,3 +1,4 @@
+import {effectiveRealmDarkness,realmLights,paintRealmLightMap} from './realm-lighting.mjs';
 import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
 import {roadFinish,classicRoadStroke,classicRoadJoint} from './road-surfaces.mjs';
@@ -7,10 +8,10 @@ import {paintWorldPrecipitation} from './precipitation.mjs';
 import {fogShown,fogStamp} from './distance-fog.mjs';
 import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wildlife.mjs';
 import {architectureStyle,architectureOutline,entranceSign} from './architecture.mjs';
-import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque} from './assets3d.mjs';
+import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
-import {explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
+import {visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
 import {tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
 const seasonGround=[
@@ -63,7 +64,7 @@ export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12
   const detail=groundField(s,x,y,3,812)-.5;
   const cut=t.reduce((n,q)=>n+Math.max(0,-q.depth),0)/t.length;
   const coast=(1-smooth(.10,.43,h))*smooth(-.30,-.01,h);
-  const high=smooth(.95,2.16,h),alpine=smooth(1.59,2.78,h);
+  const high=smooth(.68,1.92,h),alpine=smooth(1.42,2.63,h);
   const rock=Math.max(.78*avg('material','stone'),.68*alpine+.26*smooth(.18,1.15,slope));
   let rgb=blendVector(p.grass,p.forest,moisture);
  if(s.biomeEcology===1){
@@ -83,8 +84,12 @@ export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12
   rgb=blendVector(rgb,soilTints.rubble,avg('material','rubble')*.83);
   rgb=blendVector(rgb,soilTints.seabed,(1-smooth(-.47,.09,h))*.93);
   rgb=blendVector(rgb,soilTints.snow,snow*smooth(-.02,.58,h)*(.65+.24*alpine-.16*forest));
-  const len=Math.hypot(dx*2,dy*2,1),facing=light?(.815+.78*dx+.86*dy)/len:.815;
-  const grade=1+Math.max(-.29,Math.min(.14,(facing-.815)*.42))+detail*.055;
+  // Directional relief distinguishes slopes facing opposite directions.
+  // The local curvature keeps a cut bank shaded even at its flatter foot.
+  const curvature=mid?(tile(i-1,j).height+tile(i+1,j).height+tile(i,j-1).height+tile(i,j+1).height)*.25-h:0;
+  const len=Math.hypot(dx*2.55,dy*2.55,1),facing=(.73+1.18*dx+1.30*dy)/len;
+  const grade=light?1+Math.max(-.48,Math.min(.24,(facing-.73)*.77))+
+   Math.max(-.21,Math.min(.10,-curvature*.46))+detail*.075:1+detail*.045;
   color=rgb.map(v=>clampColor(v*grade));vertices.set(key,color);
   return color;
  };
@@ -361,8 +366,8 @@ function classicGround(ctx,s,p,owner,cam,shade,x0,y0,x1,y1){
     if(first!==null){ctx.rect(ox+(first-x0)*scale,oy+(y-y0)*scale,(x-first)*scale,scale);first=null;}continue;
    }
    first??=x;
-   const corners=[shade(x,y,false),shade(x+1,y,false),shade(x+1,y+1,false),shade(x,y+1,false)];
-   const center=shade(x+.5,y+.5,false),start=4*((y-y0)*n*w+(x-x0)*n);
+   const corners=[shade(x,y),shade(x+1,y),shade(x+1,y+1),shade(x,y+1)];
+   const center=shade(x+.5,y+.5),start=4*((y-y0)*n*w+(x-x0)*n);
    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const [edge,a,b,c]=weights[j*n+i],u=corners[edge],v=corners[(edge+1)%4],k=start+4*(j*w+i);
     for(let d=0;d<3;d++)data[k+d]=(u[d]*a+v[d]*b+center[d]*c)*255;
@@ -404,7 +409,7 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
     const t=raw==='river'?'sand':s.directed?surfaceAt(s,x,y):raw;
     const marineDepth=t==='ocean'?Math.max(0,tideLevel(s)-tileElevation(s,x,y)):null;
     if(marineDepth!==null||!shaded){
-     ctx.fillStyle=groundCss(...shade(x+.5,y+.5,false));
+     ctx.fillStyle=groundCss(...shade(x+.5,y+.5));
      // Water joins its neighboring tile by half a pixel; ground is sampled
      // continuously under the built surfaces rather than painted as squares.
      ctx.fillRect(tx,ty,z+(z>=1?.42:0),z+(z>=1?.42:0));
@@ -619,16 +624,14 @@ function exploredPath(p,cam){
  }
  return path;
 }
-function drawClassicMist(ctx,cam,atlas,time){
+function drawClassicMist(ctx,cam,atlas,time,darkness=0){
  const f=cam.mist;if(!f||!atlas?.mistMask)return;
  const z=cam.scale,x=(f.x-cam.x)*z+cam.w/2,y=(f.y-cam.y)*z+cam.h/2;
  const ox=(atlas.x-cam.x)*z-atlas.pad,oy=(atlas.y-cam.y)*z-atlas.pad;
  const roll=.65*Math.sin(time*.34);
  const gradient=ctx.createRadialGradient(x,y,(f.inner+roll)*z,x,y,f.outer*z);
- gradient.addColorStop(0,'rgba(110,135,140,0)');
- gradient.addColorStop(.30,'rgba(110,135,140,.17)');
- gradient.addColorStop(.68,'rgba(110,135,140,.79)');
- gradient.addColorStop(1,'rgba(110,135,140,.96)');
+ const ink=[110*(1-.875*darkness),135*(1-.849*darkness),140*(1-.775*darkness)].map(Math.round).join(',');
+ for(const [t,a] of [[0,0],[.30,.17],[.68,.79],[1,.96]])gradient.addColorStop(t,'rgba('+ink+','+a+')');
  ctx.save();ctx.translate(ox,oy);ctx.clip(atlas.mistMask);ctx.translate(-ox,-oy);
  ctx.fillStyle=gradient;ctx.fillRect(0,0,cam.w,cam.h);ctx.restore();
 }
@@ -795,6 +798,7 @@ function houseRoof(ctx,b,x,y,z,snow,spec){
 function paintFurnitureFlat(ctx,entry,z){
  const {kind,x,y,w,d,ink,trim}=entry;
  ctx.save();ctx.translate(x*z,y*z);if(entry.angle)ctx.rotate(entry.angle);
+ if(drawPlacedLightModelFlat(ctx,entry,z)){ctx.restore();return;}
  if(['vat','millstone','jar','wheel','barrel','basket','sack','bowl','brazier','kiln','target'].includes(kind)){
   ellipse(ctx,0,0,w*z*.53,d*z*.53,ink);ellipse(ctx,0,-z*.025,w*z*.36,d*z*.35,trim);
  }else{
@@ -905,10 +909,10 @@ function floorPlan(ctx,b,x,y,z,tm,spec=null,story=0){
  }else if(groundFloor)stroke(ctx,r,dy,r+z*.37,dy-z*.19,'#8d6550',Math.max(2,z*.09));
  ctx.restore();
 }
-export function drawSky(ctx,s,c,cam,time,sheltered,relief=false){
+export function drawSky(ctx,s,c,cam,time,sheltered,relief=false,night=0){
  const w=cam.w,h=cam.h,z=cam.scale;
  if(sheltered&&(cam.fp||z>9))return;
- const alpha=Math.min(.20,c.cloud*.115),fog=Math.min(.32,c.fog*.36),q=Math.floor(time*.69);
+ const alpha=Math.min(.20,c.cloud*.115),fog=Math.min(.32,c.fog*.36)*(1-night*.8),q=Math.floor(time*.69);
  if(alpha>0){ctx.fillStyle='rgba(35,48,73,'+alpha+')';ctx.fillRect(0,0,w,h);}
  if(fog>0){
   const g=ctx.createLinearGradient(0,0,0,h);
@@ -975,8 +979,6 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   });
  }
  drawClassicSites(ctx,s,p,cam,atlas,hudless);
- const darkness=realmNightShade(s,combatTime);
- if(darkness>0){ctx.fillStyle='rgba(16,27,61,'+(darkness*.27)+')';ctx.fillRect(0,0,width,height);}
  // Pending projects are shown as surveyed stakes, not usable roads.
  if(z>7){
   ctx.fillStyle='#ddab6a87';
@@ -1109,6 +1111,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   const x=X(o.x),y=Y(o.y), color=o.creature?'#ad554c':o===p||o.role===p.role?'#f2c47d':o.role||o.party?'#7ed3bd':o.unit||o.watch?'#8caccd':'#bc9c86';
   if(o.ghost)ctx.globalAlpha=.42;
   const uniform=heraldry.actor(o)?.color??color;if(z>=10)drawClassicActor(ctx,uniform!==color?{...o,factionColor:uniform}:o,x,y,z,uniform,combatTime,s.seed);else dot(ctx,x,y,Math.max(o.role?3:2,z*.26),uniform);
+  const torch=visiblePortableLight(s,o);if(torch&&z>=8&&!o.ghost)drawPortableLightModel(ctx,o,x,y,z,torch);
   const held=corpseOnActor(s,o);
   if(held&&z>=8){
    const d=corpseCarryPose(held,o);
@@ -1132,6 +1135,14 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   }
  }
  drawSky(ctx,s,c,cam,time,!!eye.inside);
+ const darkness=effectiveRealmDarkness(realmNightShade(s,combatTime),cam,!!eye.inside);
+ const lights=realmLights(s,p,eye,cam,units,time,darkness);
+ if(darkness>.02)paintRealmLightMap(ctx,canvas.ownerDocument??globalThis.document,cam,darkness,lights);
+ if(z>=8)for(const q of lights){
+  // The small hot core sits on the fixture, above the diffuse light map.
+  const tint=q.rgb.map(v=>Math.round(v*255));
+  dot(ctx,X(q.x),Y(q.y),Math.max(1.2,z*.066),'rgb('+tint.join(',')+')');
+ }
  for(const {x,y,timer} of rescueLabels)drawDownedCountdown(ctx,x,y,z,timer);
  if(!eye.inside)for(const a of marchBanners(s,units))if(visible(a))drawMarchPennant(ctx,X(a.x),Y(a.y),z);
  if(!hudless&&selection?.x!=null&&visible(selection)){
@@ -1188,5 +1199,5 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
    ctx.beginPath();ctx.arc(X(f.tx),Y(f.ty),Math.max(2,z*(.2+life*(f.k==='burst'?1.0:.48))),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
   }else stroke(ctx,X(f.x),Y(f.y),X(f.tx),Y(f.ty),f.k==='magic'?'#83f9df':f.k==='ranged'?'#f1d088':'#f6a493',Math.max(1,z*.05));
  }
- drawClassicMist(ctx,cam,atlas,time);
+ drawClassicMist(ctx,cam,atlas,time,darkness);
 }

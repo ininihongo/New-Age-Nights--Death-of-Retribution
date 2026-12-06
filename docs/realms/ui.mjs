@@ -1,6 +1,6 @@
 import {realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
 import {childcareOptions,babysitterOptions} from './sim.mjs';
-import {FURNITURE_ITEMS,architectureOutline,furniturePreview} from './architecture.mjs';
+import {FURNITURE_ITEMS,architectureOutline,furniturePreview,lightingItem} from './architecture.mjs';
 import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,furnitureUseOptions,outdoorFurnitureAt,outdoorFurnitureView,npcYardFixture,npcYardFixtures,canPackBodyCart,roomBounds,inRoom,inspectTeardown,teardownAt} from './sim.mjs';
 import {createFootSplashes} from './foot-splash.mjs';
 import {renderSpecialTree} from './special-panel.mjs';
@@ -35,7 +35,7 @@ import {ASHEN_REPOSITORY} from './radio.mjs';
 import {hubQuestOffers,validateHubQuests} from './campaign.mjs';
 import {enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,cellKey,distance,wallRun,roadAt,roadTier,STREET_WIDTH,groundHeight,foundationFootprint,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
 import {STATS,GEAR,WEAPONS,REALM_SPELLS,BUILD,structureLabor,JOBS,MILITARY,HOUSING,COMMODITIES,display} from './rules.mjs';
-import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
+import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,npcQuestDetails,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
 import {drawRealm,drawFurnitureGhost} from './render.mjs';
 import {createRealm3d,realmVisualHeight,drawHeroPreview} from './render3d.mjs';
 import {createCharacterCreator} from './character-create.mjs';
@@ -1864,6 +1864,31 @@ function residentTalents(n){
  return entries.length?'<details class="resident-talents"><summary>Natural talents</summary><p class="dim">'+
   entries.map(([k,value])=>esc((STATS[k]?.[0]??k)+' '+(value>0?'+':'')+value+'%')).join(' · ')+'</p></details>':'';
 }
+function questPanelRow(q,p){
+ const view=npcQuestDetails(s,p,q);
+ const action=q.state==='offered'?button('Accept quest',{act:'npcQuest',id:q.id,choice:'accept'}):
+  q.state==='active'&&view.ready?button('Turn in quest',{act:'npcQuest',id:q.id,choice:'finish'}):'';
+ return '<div class="row"><span>'+esc(q.name)+'<small>'+esc([q.description,view.stage,view.why,view.handoff].filter(Boolean).join(' '))+'</small></span>'+
+  (action||esc(q.state==='active'?'In progress':display(q.state)))+'</div>';
+}
+function questJournalEntry(p,q,id){
+ const view=npcQuestDetails(s,p,q),actions=[];
+ const active=q.state==='active',offered=q.state==='offered';
+ const pending=active||offered;
+ if(pending&&q.person!=null&&!view.waiting){
+  if(offered&&view.near)actions.push(rpgButton('Accept quest','npcQuest',{id,choice:'accept'},true));
+  if(active&&view.dispatch&&view.near)actions.push(rpgButton('Deliver dispatch','npcQuest',{id,choice:'dispatch'},true));
+  if(active&&view.ready&&view.near)actions.push(rpgButton('Turn in quest','npcQuest',{id,choice:'finish'},true));
+  if(active&&view.target)actions.push(rpgButton('Go to objective','goto',{x:view.target.x,y:view.target.y},true));
+  if(view.visit&&!view.near)actions.push(rpgButton(view.dispatch?'Find recipient':'Find quest giver','goto',view.visit,!view.target));
+ }else if(s.directed&&pending&&q.site&&view.visit&&!view.waiting)actions.push(rpgButton('Find original settlement','goto',view.visit,true));
+ else if(!s.directed&&active&&view.target)actions.push(rpgButton('Go to objective','goto',view.target,true));
+ const status=view.waiting?'Awaiting successor':active&&view.ready?'Ready to turn in':display(q.state);
+ const desc=[q.description,view.stage,view.why,view.handoff,view.waiting?'The original settlement has not appointed a successor yet.':null]
+  .filter((v,i,a)=>v&&a.indexOf(v)===i).join(' ');
+ return {id,icon:'journal',name:q.name,label:status,desc,
+  info:view.giver?[['Quest giver',view.giver],...(view.dispatch&&view.contactName?[['Recipient',view.contactName]]:[])]:[],actions};
+}
 function localResident(n,qs,p){
  if(!n)return '<p>This resident has moved on.</p>';
  const town=s.buildings[n.flag],work=s.buildings[n.job],mission=s.director?.messengers?.[n.messenger];
@@ -1896,8 +1921,7 @@ function localResident(n,qs,p){
    Object.entries(types).filter(([k])=>['advisor','civicMerchant'].includes(k)||buildingsOf(s,k==='planter'?'store':k,n.flag).some(b=>!b.claimedBy||canManagePropertyStaff(s,p,b))) .map(([k,label])=>k==='civicMerchant'?button(label,{act:'civicMerchant',id:n.id}):choice(label,n.id,'job',{job:k})).join(' ')+
    '<p>'+button('Back to conversation',{act:'talkPage',kind:''})+'</p>';
  }
- if(scope.page==='quests')return hubResidentChoices(n,p,scope)+(qs.map(q=>'<div class="row"><span>'+esc(q.name)+'<small>'+esc(q.description??(q.kind==='supplies'?'Bring '+q.qty+' '+display(q.item):q.kind==='hunt'?'Defeat the foe near the marked objective':'Visit the marked survey point'))+'</small></span>'+
-  (q.state==='offered'?button('Accept quest',{act:'npcQuest',id:q.id,choice:'accept'}):q.state==='active'?button('Turn in quest',{act:'npcQuest',id:q.id,choice:'finish'}):q.state==='failed'?'Failed':'Complete')+'</div>').join('')||'<p>They have no work for you right now.</p>')+
+ if(scope.page==='quests')return hubResidentChoices(n,p,scope)+(qs.map(q=>questPanelRow(q,p)).join('')||'<p>They have no work for you right now.</p>')+
   button('Back to conversation',{act:'talkPage',kind:''});
  if(scope.page==='give')return Object.keys(p.pack).filter(k=>COMMODITIES.includes(k)).map(k=>'<div class="row"><span>'+esc(display(k))+' · '+p.pack[k]+'</span>'+button('Give one',{act:'give',id:n.id,item:k})+'</div>').join('')+button('Back to conversation',{act:'talkPage',kind:''});
  if(scope.page==='gift'){
@@ -2220,7 +2244,7 @@ function body(){
     button('Cancel order',{act:'cancelTeardown',kind:q.kind,...(b?{id:b.id}:{x:Math.floor(q.x),y:Math.floor(q.y)})})+'</li>';
   }).filter(Boolean);
   out='<div class="teardown-tools" aria-label="Teardown orders">'+button(teardownLabels.building,{act:'teardownMode',kind:'building'})+' '+
-   button(teardownLabels.road,{act:'teardownMode',kind:'road'})+' '+button('Craft furniture & town props',{act:'furnitureCatalog'})+'</div>'+
+   button(teardownLabels.road,{act:'teardownMode',kind:'road'})+' '+button('Craft furniture & town props',{act:'furnitureCatalog'})+' '+button('Craft lights',{act:'furnitureCatalog',filter:'lighting'})+'</div>'+
    (active.length?'<details><summary>Nearby teardown orders</summary><ul>'+active.join('')+'</ul></details>':'')+
    rpgTabs(groups,tab,'buildTab','Construction categories')+
    renderRpgDossier(entries,dialogContext.rpgFocus?.build,{section:'build',name:'Structures'})+
@@ -2234,14 +2258,11 @@ function body(){
  if(which==='spellbook')out=realmSpellbook(p);
  if(which==='special')out=renderSpecialTree(p,dialogContext.specialTab);
  if(which==='quests'){
-  const quests=Object.values(p.quests),view=dialogContext.questTab??'journal';
+  const quests=Object.entries(p.quests??{}).sort(([,a],[,b])=>({active:0,offered:1,complete:2,failed:3}[a.state]??4)-({active:0,offered:1,complete:2,failed:3}[b.state]??4)),view=dialogContext.questTab??'journal';
   const entries=view==='leads'?nearSites(s,p.x,p.y,s.settlementGen>=3?190:28,s.settlementGen).slice(0,4).map((q,i)=>({
    id:'lead-'+i,icon:'journal',name:q.name,label:display(q.kind),info:[['Distance',Math.round(distance(p,q))+' tiles']],
    desc:'Follow a road or set a walking goal. Fog clears as you travel.',actions:[rpgButton('Walk there','goto',{x:q.x,y:q.y},true)]
-  })):quests.map(q=>({id:q.id,icon:'journal',name:q.name,label:display(q.state),
-   desc:q.hubWaiting?'Awaiting a successor at the original settlement.':q.hubOutcome??q.description??
-    (q.kind==='supplies'?'Bring '+q.qty+' '+display(q.item)+'.':q.kind==='hunt'?'Defeat the foe near the marked objective.':'Visit the marked survey point.'),
-   actions:q.state==='active'&&q.kind!=='supplies'&&q.target?[rpgButton('Go to objective','goto',{x:q.target.x,y:q.target.y},true)]:[]}));
+  })):quests.map(([id,q])=>questJournalEntry(p,q,id));
   out=((s.frontier||s.settlementGen>=2)?rpgTabs({journal:'Journal',leads:'Travel leads'},view,'questTab','Quest sections'):'')+
    renderRpgDossier(entries,dialogContext.rpgFocus?.quests,{section:'quests',name:'Quests',
     empty:view==='leads'?'No nearby settlements are marked.':'Visit a farm, village, town, or city and speak to a resident to find a quest.'});
@@ -2350,19 +2371,27 @@ $('body').addEventListener('click',async e=>{
   }finally{if(b.isConnected)b.disabled=false;}
   return;
  }
+ if(act==='portableLight'){
+  const here=dialogContext;b.disabled=true;
+  try{if(await action({action:act,item:a.item,mode:a.mode})&&dialogContext===here)body();}
+  finally{if(b.isConnected)b.disabled=false;}
+  return;
+ }
  if(act==='furnitureStart'){
   if(!mode||!(me().pack[a.item]>0)||!Object.hasOwn(FURNITURE_ITEMS,a.item))return;
   const room=s.buildings[me().inside];
   if(room&&!canFurnishRoom(s,me(),room)){hint('Claim this building before furnishing it, or step outdoors.');return;}
+  if(FURNITURE_ITEMS[a.item].portableOnly)return;
+  if(!room&&FURNITURE_ITEMS[a.item].wallOnly){hint('Step into a claimed room to mount this sconce.');return;}
   if(room&&FURNITURE_ITEMS[a.item]?.outdoorOnly){hint('Place that town prop outdoors.');return;}
   cursor=null;placementPreview=null;placing={type:'furniture',item:a.item,angle:0};rotatingPlacement=null;
-  $('dialog').close();canvas.focus({preventScroll:true});hint('Choose a clear spot. Hold R or Shift+R to rotate.');return;
+  $('dialog').close();canvas.focus({preventScroll:true});hint(FURNITURE_ITEMS[a.item].wallOnly?'Choose a solid wall away from the doorway.':'Choose a clear spot. Hold R or Shift+R to rotate.');return;
  }
  if(act==='furnitureOpen'){
   return open('furniture',{id:a.id,inside:a.building||null});
  }
  if(act==='furnitureCatalog'){
-  open('pack');Object.assign(dialogContext,{packTab:'supplies',packFilter:'furniture',furnitureCraftOpen:true});body();return;
+  open('pack');Object.assign(dialogContext,{packTab:'supplies',packFilter:a.filter==='lighting'?'lighting':'furniture',furnitureCraftOpen:true});body();return;
  }
  if(act==='furnitureForge'){dialogContext.fixtureForge=!dialogContext.fixtureForge;dialogContext.gearTab='parts';body();return;}
  if(act==='packBodyCart'){
@@ -2387,7 +2416,7 @@ $('body').addEventListener('click',async e=>{
     if(here.which==='furniture'){selected=null;$('dialog').close();}
     else{
      if(act==='furnitureCraft'){
-      here.packFilter='furniture';(here.rpgFocus??={}).inventory='stack:'+a.item;here.furnitureCraftOpen=true;
+      here.packFilter=lightingItem(a.item)?'lighting':'furniture';(here.rpgFocus??={}).inventory='stack:'+a.item;here.furnitureCraftOpen=true;
      }
      body();
     }
@@ -2494,6 +2523,12 @@ $('body').addEventListener('click',async e=>{
  if(act==='hubSetting'){await hubPreference(a.enabled==='yes');return;}
  if(act==='hubSync'){await fetchHub(true);return;}
  if(act==='hubPage'){dialogContext.hubPage=Number(a.page);body();return;}
+ if(act==='npcQuest'){
+  const here=dialogContext;b.disabled=true;
+  try{await action({action:'npcQuest',id:a.id,choice:a.choice});if(dialogContext===here)body();}
+  finally{if(b.isConnected)b.disabled=false;}
+  return;
+ }
  if(act==='hubOffer'){
   const previous=dialogContext;
   if(await action({action:'hubOffer',id:a.id,quest:a.quest})&&dialogContext===previous){previous.line='Quest added as an offer. Accept it below to begin.';previous.error=false;body();}
@@ -3110,8 +3145,8 @@ function drawPlacement(plan,pt){
   const b=s.buildings[p.inside];
   const item=FURNITURE_ITEMS[plan.item];
   if(item&&explored(p,target.x,target.y)&&fogShown(cam.mist,target.x,target.y,2))
-   drawFurnitureGhost(ctx,s,cam,{...(info.fixture??(b?furniturePreview(b,plan.item,0,0):item)),kind:item.kind,x:target.x,y:target.y,
-    angle:plan.angle??0,building:b?.id,story:houseLevel(p),valid:info.ok},drawingRelief);
+   drawFurnitureGhost(ctx,s,cam,{...(info.fixture??(b?furniturePreview(b,plan.item,0,0):item)),kind:item.kind,x:info.mounted?.x??target.x,y:info.mounted?.y??target.y,
+    angle:info.mounted?info.worldAngle:plan.angle??0,building:b?.id,story:houseLevel(p),valid:info.ok},drawingRelief);
  }else if(plan.heightOnly){
   if(z>=12){
    const {visible}=placementCandidates(plan);ctx.lineWidth=.6;

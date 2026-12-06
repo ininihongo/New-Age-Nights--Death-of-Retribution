@@ -107,6 +107,27 @@ export function jobFromWords(d,text){
  return null;
 }
 
+// A small authored pool; choices are deterministic per character and resident.
+// The actual contracts are copied to the hero, so subsequent catalog changes
+// don't change what they accepted.
+const localContractPool=[
+ ['supplies','A practical request',null,'A resident needs supplies for their household.'],
+ ['scout','Signs on the frontier',null,'Survey a nearby spot and return with news.'],
+ ['hunt','Trouble beyond the road',null,'Find what has been threatening travelers.'],
+ ['surveyCircuit','Three trail marks',null,'Check three landmarks on the outskirts, then report back.'],
+ ['dispatch','A sealed dispatch',null,'Speak to the named resident to deliver a sealed message, then report back.'],
+ ['bundle','A well-stocked waystation',{food:2,water:2,fiber:2},'Bring supplies for the next party traveling through.'],
+ ['bundle','Repairs before the storm',{wood:3,stone:2},'Bring timber and stone to repair the settlement’s worn fixtures.']
+];
+export function localQuestContract(s,p,n,profile){
+ const salt=[...String(n.id)].reduce((v,c)=>Math.imul(v,31)+c.charCodeAt(0)|0,1);
+ const roll=hash(s.seed,salt,p.role??2,1174);
+ const selected=roll<.39?localContractPool.find(x=>x[0]===profile.quest):
+  localContractPool[3+Math.min(3,Math.floor((roll-.39)/.61*4))];
+ const [kind,name,needs,description]=selected??localContractPool[0];
+ return {kind,name,description,...(needs?{needs:{...needs}}:{})};
+}
+
 const hubKinds=new Set(['supplies','scout','hunt']);
 const hubGivers=new Set(['leader','resident','any']);
 const hubItems=new Set(['wood','stone','ore','crystal','fiber','food','water','seed']);
