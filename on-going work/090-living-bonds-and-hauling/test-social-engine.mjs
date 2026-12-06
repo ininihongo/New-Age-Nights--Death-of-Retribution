@@ -38,7 +38,7 @@ function marry(s){
 {
  const {s,p,q,r,f}=setup();
  const actor=(id)=>s.players[id];
- assert.deepEqual(realmSocialView(s,2),{incoming:[],outgoing:[],party:null,faction:null,grants:{pickup:[],build:[],interact:[],jobs:[],claim:[]},friends:[],spouse:null,sharedHome:null,canTrySharedChild:false});
+ assert.deepEqual(realmSocialView(s,2),{incoming:[],outgoing:[],party:null,faction:null,grants:{pickup:[],build:[],interact:[],jobs:[],claim:[]},friends:[],spouse:null,rescueSpouse:null,sharedHome:null,canTrySharedChild:false});
  r.offline=true;assert(!offer(s,2,4,'friend').ok);r.offline=false;
  r.ghost=true;assert(!offer(s,2,4,'friend').ok);r.ghost=false;
  r.x=100;assert(!offer(s,2,4,'friend').ok);r.x=5.9;
