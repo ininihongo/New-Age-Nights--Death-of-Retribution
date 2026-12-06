@@ -303,7 +303,12 @@ function walkToWork(s,n,b,dt,speed=2.85){
 function bedPoint(s,n,b){
  const {w,h}=roomBounds(b);
  const i=Object.values(s.people).filter(a=>a.home===b.id&&alive(a)).findIndex(a=>a.id===n.id);
- if(b.furniture){const cots=listFurniture(s,b,0).filter(f=>f.kind==='cot');if(cots.length)return cots[Math.max(0,i)%cots.length];}
+ const patients=Object.values(s.players).filter(p=>p.rescue?.state==='resting'&&p.rescue.bedId===b.id&&p.rescue.bedFloor===0);
+ if(b.furniture||patients.length){
+  const cots=listFurniture(s,b,0).filter(f=>f.kind==='cot'&&!patients.some(p=>p.rescue.bedFurniture===f.id));
+  if(cots.length)return cots[Math.max(0,i)%cots.length];
+  if(patients.length)return roomWorld(b,-w*.38,0);
+ }
  return roomWorld(b,-w*.55+Math.floor(Math.max(0,i)/3)*.45,-h*.63+(Math.max(0,i)%3)*h*.60);
 }
 export function heroBed(s,p){
@@ -393,7 +398,7 @@ function nearPrivateProperty(s,p,b){
 function occupiedPrivateHome(s,p,b){
  return b.publicBeds||b.reservedHome!=null&&b.reservedHome!==p.role||
   Object.values(s.people).some(n=>alive(n)&&n.home===b.id)||
-  Object.values(s.players).some(n=>n!==p&&alive(n)&&(n.home===b.id||n.rest?.house===b.id));
+  Object.values(s.players).some(n=>n!==p&&(n.rescue?.bedId===b.id||alive(n)&&(n.home===b.id||n.rest?.house===b.id)));
 }
 export function propertyClaimStatus(s,p,b){
  const kind=claimKind(s,b);if(!kind||!belongsToPropertyFaction(s,p,b))return null;
@@ -501,7 +506,7 @@ export function inspectFurniturePacking(s,p,b,id){
  if(fixture.kind==='cot'){
   const acts=[...Object.values(s.players),...Object.values(s.people)];
   if(b.type==='tavern'&&Object.values(b.tavernGuests??{}).some(until=>until>s.time)||
-     acts.some(n=>alive(n)&&(n.rest?.house===b.id&&n.rest.floor===floor&&(n.rest.furniture==null||n.rest.furniture===id)||
+     rescueOccupied(s,{id:b.id,floor,furniture:id})||acts.some(n=>alive(n)&&(n.rest?.house===b.id&&n.rest.floor===floor&&(n.rest.furniture==null||n.rest.furniture===id)||
         n.bed&&n.inside===b.id&&houseLevel(n)===floor&&distance(n,fixture)<.6)))
    return furnitureFailure('Wait until the bed is unoccupied and no guest is expected.',{fixture});
   // A planned family rest refers to the current cot even before the actors
@@ -594,7 +599,7 @@ export function realmSocialView(s,role){
  return {incoming:offers.filter(o=>o.to===role).map(packOffer),outgoing:offers.filter(o=>o.from===role).map(packOffer),
   party,faction,grants:{pickup,build,interact,jobs,claim},friends:Object.keys(s.players).map(Number)
    .filter(other=>other!==role&&other>=2&&socialFriend(raw,role,other)),
-  spouse:married?spouse.role:null,sharedHome,canTrySharedChild};
+  spouse:married?spouse.role:null,rescueSpouse:spouse?.role>=2&&familyBond(p,spouse)?spouse.role:null,sharedHome,canTrySharedChild};
 }
 function socialMarriagePossible(s,p,q){
  return familyLocal(s,true)&&familyAdults(s,p,q)&&realmAge(s,p)>=18&&realmAge(s,q)>=18&&
@@ -699,7 +704,7 @@ function canReachDrop(s,p,d){
  return Boolean(room&&passableDoor(room)&&distance(p,doorPoint(room))<=1.2&&distance(d,doorPoint(room))<=1.2);
 }
 function canRestAt(s,p,bed,mode=p.rest?.mode){
- return bed&&canUseBed(s,p,bed)&&distance(p,bed)<=.83&&!Object.values(s.people).some(n=>alive(n)&&n.bed&&n.inside===bed.id&&houseLevel(n)===bed.floor&&distance(n,bed)<.65&&!familyBond(p,n))
+ return bed&&!rescueOccupied(s,bed,p)&&canUseBed(s,p,bed)&&distance(p,bed)<=.83&&!Object.values(s.people).some(n=>alive(n)&&n.bed&&n.inside===bed.id&&houseLevel(n)===bed.floor&&distance(n,bed)<.65&&!familyBond(p,n))
   &&!Object.values(s.players).some(n=>n!==p&&n.rest?.house===bed.id&&n.rest.floor===bed.floor&&(n.rest.furniture==null||bed.furniture==null||n.rest.furniture===bed.furniture)&&!n.offline&&n.hp>0&&
    !(mode==='family'&&n.rest.mode==='family'&&familyBond(p,n)&&familyBed(s,p,n)?.id===bed.id));
 }
@@ -713,8 +718,189 @@ export function familyEligibleBed(s,p,bed=heroBed(s,p)){
  return !!bed&&bed.floor===0&&alive(spouse)&&familyBond(p,spouse)&&familyBed(s,p,spouse)?.id===bed.id&&
   (spouse.role?familyAvailable(s,p)&&familyAvailable(s,spouse)&&(p.children?.length??0)<FAMILY_MAX_CHILDREN&&(spouse.children?.length??0)<FAMILY_MAX_CHILDREN:dynastySpouseBed(s,p,spouse,h));
 }
+const RESCUE_SECONDS=10,RESCUE_REACH=1.75,RESCUE_NEED=25;
+const rescueOccupied=(s,bed,except=null)=>Object.values(s.players).some(n=>n!==except&&n.rescue?.state==='resting'&&
+ n.rescue.bedId===bed.id&&n.rescue.bedFloor===bed.floor&&n.rescue.bedFurniture===bed.furniture);
+function rescueAllied(s,helper,patient){
+ if(!helper||!patient||helper===patient||helper.creature||helper.role===1||isEnemyOf(s,helper,patient))return false;
+ if(familyBond(helper,patient))return true;
+ if(helper.role>=2){
+  if(!s.social&&s.socialView){
+   const v=s.socialView;
+   return v.friends?.includes(patient.role)||v.rescueSpouse===patient.role||v.party?.members?.includes(patient.role)||v.faction?.members?.includes(patient.role);
+  }
+  return socialFriend(s.social,helper.role,patient.role)||['party','faction'].some(k=>socialGroup(s,helper.role,k)?.members.includes(patient.role));
+ }
+ if(helper.party===patient.role)return true;
+ const flag=s.buildings[helper.flag],town=helper.flag&&knownBannerTown(s,helper.flag);
+ const faction=royalActorFaction(s,patient);
+ const allied=town&&Object.values(s.director?.towns??{}).some(t=>t.faction===faction&&alliedTowns(s,s.director,t,town));
+ return !!(flag&&!flag.generated&&(flag.owner??2)===patient.role||town&&(faction&&town.faction===faction||allied||(town.relation??0)>=25));
+}
+function rescueReach(s,a,b,max){
+ if((a.inside??null)!==(b.inside??null)||!matchingHouseFloor(a,b))return false;
+ const dx=b.x-a.x,dy=b.y-a.y,gap=Math.hypot(dx,dy);
+ return gap<=max&&(gap<.2||!firstCover(s,a.x,a.y,dx/gap,dy/gap,gap-.12,null,a));
+}
+export function canStabilizeRealmPlayer(s,helper,patient,{sameSpace=true,reach=6}={}){
+ return !!(patient?.role>=2&&patient.rescue?.state==='downed'&&patient.rescue.remaining>0&&!patient.ghost&&
+  !patient.runEnded&&patient.hp===0&&alive(helper)&&!helper.ghost&&!helper.offline&&!helper.rest&&
+  rescueAllied(s,helper,patient)&&(!sameSpace||rescueReach(s,helper,patient,reach)));
+}
+export function stabilizeRealmPlayer(s,helper,patient,amount,{reach=6}={}){
+ if(!Number.isFinite(amount)||amount<=0||!canStabilizeRealmPlayer(s,helper,patient,{reach}))return false;
+ const r=patient.rescue;
+ r.state='stabilized';delete r.remaining;delete r.fellAt;delete r.killer;
+ r.maxHealth=maxHealth(s,patient);r.health=Math.min(r.maxHealth*.55,amount);
+ delete patient.deathCause;
+ log(s,(patient.name??'A wayfarer')+' was stabilized and needs a bed, food and water.');
+ return true;
+}
+function rescuePose(s,p,at){
+ p.x=at.x;p.y=at.y;p.inside=at.inside??null;
+ for(const k of ['houseHeight','houseRamp','bridgeUnder'])if(at[k]!=null)p[k]=at[k];else delete p[k];
+}
+function savedRescueBed(s,r){
+ const b=s.buildings[r.bedId];if(!b||b.hp<=0)return null;
+ if(r.bedFloor>=(houseSpec(s,b)?.stories??1))return null;
+ const cot=listFurniture(s,b,r.bedFloor).find(o=>o.kind==='cot'&&o.id===r.bedFurniture);
+ return cot&&{x:cot.x,y:cot.y,floor:r.bedFloor,id:b.id,furniture:cot.id};
+}
+function rescueBedFor(s,helper,patient){
+ if(patient?.rescue?.state!=='carried'||patient.rescue.carrierRole!==helper.role||helper.carryingPlayerRole!==patient.role)return null;
+ const bed=heroBed(s,helper);
+ if(!bed||distance(helper,bed)>.83||rescueOccupied(s,bed,patient)||
+  Object.values(s.buildings[bed.id]?.tavernGuests??{}).some(t=>t>s.time)||
+  !canUseBed(s,helper,bed)&&!canUseBed(s,patient,bed))return null;
+ if(Object.values(s.players).some(n=>alive(n)&&n.rest?.house===bed.id&&n.rest.floor===bed.floor&&
+  (n.rest.furniture==null||n.rest.furniture===bed.furniture))||Object.values(s.people).some(n=>alive(n)&&n.bed&&
+  n.inside===bed.id&&houseLevel(n)===bed.floor&&distance(n,bed)<.65))return null;
+ return bed;
+}
+export function realmRescueOptions(s,actor,target){
+ const out={heal:false,feedFood:false,feedWater:false,carry:false,drop:false,bed:false};
+ if(!(actor?.role>=2)||!alive(actor)||actor.ghost||actor.offline||actor.rest||!target?.rescue||target.ghost||target.hp!==0)return out;
+ const r=target.rescue,carrying=actor.carryingPlayerRole===target.role&&r.state==='carried'&&r.carrierRole===actor.role;
+ out.drop=carrying;
+ if(!rescueAllied(s,actor,target))return out;
+ out.bed=carrying&&!!rescueBedFor(s,actor,target);
+ if(r.state==='downed'){out.heal=canStabilizeRealmPlayer(s,actor,target);return out;}
+ const at=r.state==='carried'?s.players[r.carrierRole]??target:target;
+ if(!rescueReach(s,actor,at,RESCUE_REACH))return out;
+ out.carry=!actor.carryingPlayerRole&&!actor.bodyCarry&&!actor.bodyCart&&['stabilized','resting'].includes(r.state);
+ out.feedFood=(actor.pack?.food??0)>0&&(target.food??r.food??0)<option(s,'heroNeeds');
+ out.feedWater=(actor.pack?.water??0)>0&&(target.water??r.water??0)<option(s,'heroNeeds');
+ return out;
+}
+export function realmRescueView(s,viewer,patient){
+ const r=patient.rescue;if(!r)return;
+ const {killer,fellAt,...status}=r;
+ if(r.state==='downed')status.remaining=Math.ceil(r.remaining*10)/10;
+ if(patient!==viewer&&rescueAllied(s,viewer,patient)){
+  status.food=Math.ceil(patient.food);status.water=Math.ceil(patient.water);
+ }
+ return status;
+}
+function rescueClearBed(r){
+ delete r.bedId;delete r.bedFurniture;delete r.bedFloor;
+}
+function rescueDrop(s,carrier,patient){
+ if(!patient?.rescue||patient.rescue.carrierRole!==carrier.role){delete carrier.carryingPlayerRole;return false;}
+ rescuePose(s,patient,carrier);
+ patient.rescue.state='stabilized';delete patient.rescue.carrierRole;delete carrier.carryingPlayerRole;
+ return true;
+}
+// The person stays at the real carrier's position even across floors/doors.
+// Joining or leaving doesn't clone bodies or change the character's life.
+export function syncRealmRescues(s){
+ for(const p of Object.values(s.players)){
+  const r=p.rescue;
+  if(!r)continue;
+  if(r.state==='carried'){
+   const carrier=s.players[r.carrierRole];
+   if(!carrier||carrier.carryingPlayerRole!==p.role){
+    r.state='stabilized';delete r.carrierRole;
+   }else if(!alive(carrier)||carrier.ghost||carrier.offline||!rescueAllied(s,carrier,p))rescueDrop(s,carrier,p);
+   else rescuePose(s,p,carrier);
+  }else if(r.state==='resting'){
+   const b=savedRescueBed(s,r);
+   if(b)rescuePose(s,p,{...b,inside:b.id,houseHeight:b.floor});
+   else{r.state='stabilized';rescueClearBed(r);syncHouseRoom(s,p);}
+  }
+ }
+ for(const p of Object.values(s.players))
+  if(p.carryingPlayerRole&&s.players[p.carryingPlayerRole]?.rescue?.carrierRole!==p.role)delete p.carryingPlayerRole;
+}
+function clearRescuePatient(s,p){
+ const carrier=s.players[p.rescue?.carrierRole];
+ if(carrier?.carryingPlayerRole===p.role)delete carrier.carryingPlayerRole;
+ delete p.rescue;
+}
+function beginRescue(s,p,cause,killer=null){
+ if(!(p?.role>=2)||p.hp!==0||p.rescue||p.runEnded||p.ghost||p.deathCause==='old age')return false;
+ releaseDeadBodyLoad(s,p);stopRealmRest(s,p);stopRealmStride(p);
+ p.goal=null;p.task=null;p.combat=null;p.guardHeld=false;p.guardUntil=0;
+ delete p.combatCue;delete p.wardHP;
+ p.deathCause=cause;
+ p.rescue={state:'downed',remaining:RESCUE_SECONDS,fellAt:s.time,health:0,maxHealth:maxHealth(s,p),...(killer?{killer}:{})};
+ syncRealmRescues(s);
+ log(s,(p.name??'A wayfarer')+' is down! A friendly healer has 10 seconds to help.');
+ return true;
+}
+function tickRealmRescues(s,start,dt,active,wallRate){
+ syncRealmRescues(s);
+ for(const p of Object.values(s.players)){
+  const r=p.rescue;if(!r)continue;
+  if(r.state==='downed'){
+   r.remaining=Math.max(0,r.remaining-Math.max(0,s.time-Math.max(start,r.fellAt??start))/wallRate);
+   if(r.remaining>1e-7)continue;
+   const hostile=record(s.foes,r.killer);
+   if(hostile)creditHostileVictory(s,hostile);
+   clearRescuePatient(s,p);
+   p.deathCause='bled out';
+   dynastyRemember(s,p);
+   log(s,(p.name??'A wayfarer')+' bled out before help could arrive.');
+   continue;
+  }
+  if(r.state!=='resting'||p.offline||!active.includes(p.role)||!(p.food>RESCUE_NEED&&p.water>RESCUE_NEED))continue;
+  const max=maxHealth(s,p);
+  r.maxHealth=max;
+  r.health=Math.min(max,r.health+dt*5*option(s,'healingPower')*(1+specialBuff(p,'bedHeal')));
+  const elapsed=dt/realmClockPace(s);
+  p.food=Math.max(0,p.food-elapsed*.053*option(s,'hunger'));
+  p.water=Math.max(0,p.water-elapsed*.077*option(s,'thirst'));
+  if(r.health<max)continue;
+  clearRescuePatient(s,p);p.hp=max;delete p.deathCause;dynastyRemember(s,p);
+  log(s,(p.name??'A wayfarer')+' made a full recovery.');
+ }
+}
+function rescueAction(s,p,a,type){
+ const target=type==='rescueDrop'||type==='rescueBed'?socialSeat(s,p.carryingPlayerRole):socialSeat(s,a.targetRole);
+ const can=realmRescueOptions(s,p,target);
+ if(type==='rescueGive'){
+  const k=a.item;
+  if(k!=='food'&&k!=='water')return msg(false,'Give a ration or drinking water.');
+  if(!(k==='food'?can.feedFood:can.feedWater))return msg(false,'Stand by a stabilized ally who needs this and bring it in your pack.');
+  add(p.pack,k,-1);
+  target[k]=Math.min(option(s,'heroNeeds'),target[k]+36*option(s,k==='food'?'foodRestore':'waterRestore')*(1+specialBuff(target,k==='food'?'foodValue':'waterValue')));
+  return msg(true,k==='food'?'Fed your ally one ration.':'Gave your ally drinking water.');
+ }
+ if(type==='rescueCarry'){
+  if(!can.carry)return msg(false,'Stand near a stabilized ally with both hands free.');
+  const r=target.rescue;r.state='carried';rescueClearBed(r);r.carrierRole=p.role;p.carryingPlayerRole=target.role;
+  rescuePose(s,target,p);return msg(true,'Carrying your ally. Bring them to an available bed, or press Attack to set them down.');
+ }
+ if(type==='rescueDrop')return can.drop&&rescueDrop(s,p,target)?msg(true,'Set your ally down.') : msg(false,'You are not carrying an ally.');
+ if(type!=='rescueBed'||!can.bed)return msg(false,'Carry your ally to an unoccupied bed you or they can use.');
+ const bed=rescueBedFor(s,p,target),r=target.rescue;
+ r.state='resting';r.bedId=bed.id;r.bedFloor=bed.floor;r.bedFurniture=bed.furniture;
+ delete r.carrierRole;delete p.carryingPlayerRole;rescuePose(s,target,{...bed,inside:bed.id,houseHeight:bed.floor});
+ return msg(true,'Your ally is in bed. They recover gradually while food and water are both above 25.');
+}
+
 function startHeroRest(s,p,mode){
  const bed=heroBed(s,p);
+ if(p.carryingPlayerRole)return 'Set your ally down or place them in a bed before resting.';
  if(!s.retribution||!['dawn','hour','family'].includes(mode))return 'Choose how long to sleep.';
  if(mode==='family'){
   const spouse=familyMember(s,p.spouse);
@@ -763,11 +949,12 @@ export const REALM_PLAY_RATE=.3;
 export function advanceRestingRealm(s,wallSeconds,active=[2],frameDriven=false){
  const seconds=wallSeconds*REALM_PLAY_RATE;
  const who=s.retribution?active.map(id=>s.players[id]).filter(p=>alive(p)&&!p.offline&&!p.ghost):[];
- const boost=who.length&&who.every(p=>checkHeroRest(s,p));
+ // An active bleed-out is measured against real play time, never fast sleep.
+ const boost=who.length&&!Object.values(s.players).some(p=>p.rescue?.state==='downed')&&who.every(p=>checkHeroRest(s,p));
  if(!boost)return advanceRealm(s,seconds,active,frameDriven);
  const toWake=(Math.min(...who.map(p=>p.rest.until))-realmCalendarTime(s))*realmClockPace(s);
  const faster=Math.min(4,Math.max(0,seconds)*12,Math.max(0,toWake));
- return advanceRealm(s,faster,active,frameDriven);
+ return advanceRealm(s,faster,active,frameDriven,null,Math.max(REALM_PLAY_RATE,faster/Math.max(wallSeconds,1e-8)));
 }
 function indoorWalk(s,p,d,dt,speed){
  const from=roomAt(s,p.x,p.y),to=roomAt(s,d.x,d.y);
@@ -1092,7 +1279,7 @@ function recoverRealmStamina(s,p,start,dt){
 }
 export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  const length=Math.hypot(dx,dy);if(!length)return;
- if(p.rest)return;
+ if(p.rest||p.hp<=0||p.rescue)return;
  const oldX=p.x,oldY=p.y;
  const x=Math.floor(p.x),y=Math.floor(p.y),road=roadAt(s,x,y);
  const haste=(p.buffs?.fleet??0)>s.time||(p.buffs?.rally??0)>s.time;
@@ -1139,7 +1326,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  if(!p.mouseFacing){if(usesDuels(s))aimToward(p,dx,dy);else if(dx)p.face=Math.sign(dx);}
 }
 export function replayRealmMotion(s,p,path,budget=Infinity){
- if(p.rest)return 0;
+ if(p.rest||p.hp<=0||p.rescue)return 0;
  let used=0;
  for(const [dx,dy,ms,sprint] of path){
   let rest=Math.min(ms,budget-used);if(rest<=0)break;
@@ -3030,15 +3217,16 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
  target.hp=Math.max(0,target.hp-force);
  if(force>0&&target.role)target.lastHurt=s.time;
  if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;abilityVisual(s,'impact:borrow',target);}
+ const downed=target.hp===0&&hpBefore>0&&target.role>=2&&beginRescue(s,target,'combat',earned?hostileSource.id:null);
  if(s.royalRealms===1&&wasAlive&&hpBefore>target.hp){
   const resident=s.people[attacker.id];
   if(resident&&isEnemyOf(s,resident,target)){
-   const gain=awardCivicCombat(s,resident,{damage:hpBefore-target.hp,defeated:target.hp<=0,stat:w.stat});
+   const gain=awardCivicCombat(s,resident,{damage:hpBefore-target.hp,defeated:target.hp<=0&&!downed,stat:w.stat});
    if(gain?.promoted)noteWorld(s,'crown.captain_promoted',{person:resident.id,town:resident.town??resident.flag});
   }
-  if(target.hp<=0&&(target.royalTitle||target.royalCrown))recordRoyalFall(s,target,attacker);
+  if(target.hp<=0&&!downed&&(target.royalTitle||target.royalCrown))recordRoyalFall(s,target,attacker);
  }
- if(earned&&target.hp===0)creditHostileVictory(s,hostileSource);
+ if(earned&&target.hp===0&&!downed)creditHostileVictory(s,hostileSource);
  if(force>0){
   gearWear(armorItem);if(target.rest)delete target.rest;warnWarband(s,target,attacker);
   if(realmWildHostiles(s)&&!target.dead&&target.bandId)wildBandDamage(s,attacker,target,target.hp===0,message=>log(s,message));
@@ -3178,6 +3366,7 @@ function haltBodyCart(s,p){
  delete p.bodyCart;delete p.bodyCartX;delete p.bodyCartY;delete c.driverRole;
 }
 function looseBodyCart(s,p,a,type){
+ if(p.carryingPlayerRole&&type==='hitchBodyCart')return msg(false,'Set your ally down before hitching a cart.');
  if(p.ghost)return msg(false,'Turn off ghost mode to handle a cart.');
  const c=bodyCartRecord(s,a.id);
  if(!canReachBodyCart(s,p,c))return msg(false,'Stand by a cart you are allowed to use.');
@@ -3439,8 +3628,14 @@ function abilityVisual(s,visual,at,source=at,ending=at,dir=null){
 function healSpell(s,n,target){
  const cost=manaCost(s,17,n);if((n.mana??0)<cost)return 'Healing needs '+cost+' mana.';
  const max=maxHealth(s,target);
- if(target.hp<=0||target.hp>=max)return 'That ally does not need healing.';
- n.mana-=cost;target.hp=Math.min(max,target.hp+(27+legacySpecialRank(n,'intelligence')*2)*option(s,'healingPower')*(1+specialBuff(n,n===target?'healSelf':'healOther')));
+ const amount=(27+legacySpecialRank(n,'intelligence')*2)*option(s,'healingPower')*(1+specialBuff(n,n===target?'healSelf':'healOther'));
+ if(target.rescue){
+  if(!stabilizeRealmPlayer(s,n,target,amount))return 'That patient needs a friendly healer before they bleed out, or bed rest if already stabilized.';
+ }else{
+  if(target.hp<=0||target.hp>=max)return 'That ally does not need healing.';
+  target.hp=Math.min(max,target.hp+amount);
+ }
+ n.mana-=cost;
  eventPoint(s,'heal',n.x,n.y,target.x,target.y,target);abilityVisual(s,'spell:heal',target,n,n);return null;
 }
 function shieldSpell(s,n){
@@ -3516,7 +3711,7 @@ function attackCue(s,n,k,w,at){
  return {kind:w.line,start:at,impact,contactEnd,...(contact?{hitAt:impact+contact*.5}:{}),end:at+duration,x:v.x,y:v.y,range:w.range};
 }
 export function previewCombatCue(s,p,a,at=s.time){
- if(!usesDuels(s)||p.hp<=0||p.guardHeld||attackInProgress(p,at)||(p.nextHit??0)>at+.035)return null;
+ if(!usesDuels(s)||p.hp<=0||a.action==='attack'&&p.carryingPlayerRole||p.guardHeld||attackInProgress(p,at)||(p.nextHit??0)>at+.035)return null;
  const spell=a.action==='spell'?a.spell:null;
  const meleeAbility=a.action==='ability'&&a.stat==='strength';
  if(a.action!=='attack'&&!meleeAbility&&!spell)return null;
@@ -4107,7 +4302,9 @@ function useTreeMove(s,p,id){
  case 'stone':buff(p,'treeStone');pulse('ward');break;
  case 'march':buff(p,'treeMarch');break;
  case 'banner':for(const b of [p,...treeCompany(s,p,6)])buff(b,'treeBanner');break;
- case 'mercy':for(const b of [p,...treeCompany(s,p,v.reach)])heal(b,v.heal);pulse('heal');break;
+ case 'mercy':for(const b of [p,...treeCompany(s,p,v.reach)])heal(b,v.heal);
+  for(const b of Object.values(s.players))if(distance(p,b)<=v.reach)stabilizeRealmPlayer(s,p,b,v.heal*option(s,'healingPower'),{reach:v.reach});
+  pulse('heal');break;
  case 'rally':for(const b of [p,...treeCompany(s,p,6)]){stamina(b,v.stamina);buff(b,'rally',Math.max(b.buffs?.rally??0,end));}pulse();break;
  case 'spring':p.mana=Math.min(100,p.mana+v.mana);buff(p,'treeSpring');pulse('heal');break;
  case 'aegis':for(const b of [p,...treeCompany(s,p,v.reach)])b.wardHP=Math.max(b.wardHP??0,v.ward);pulse('ward');break;
@@ -4136,7 +4333,10 @@ function ability(s,p,a){
  else if(k==='endurance'){p.hp=Math.min(maxHealth(s,p),p.hp+30*option(s,'healingPower'));p.stamina=Math.min(100,p.stamina+40);p.buffs.guard=s.time+10;}
  else if(k==='charisma'){
   for(const n of Object.values(s.people))if(n.party===p.role&&distance(n,p)<10){n.hp=Math.min(maxHealth(s,n),n.hp+40*option(s,'healingPower'));n.buffs.rally=s.time+20+specialBuff(p,'rallyTime');}
-  for(const n of Object.values(s.players))if(n!==p&&distance(n,p)<8&&n.hp>0){n.hp=Math.min(maxHealth(s,n),n.hp+15*option(s,'healingPower'));n.buffs.rally=s.time+12+specialBuff(p,'rallyTime');}
+  for(const n of Object.values(s.players))if(n!==p&&distance(n,p)<8){
+   if(n.rescue)stabilizeRealmPlayer(s,p,n,15*option(s,'healingPower'),{reach:8});
+   else if(n.hp>0){n.hp=Math.min(maxHealth(s,n),n.hp+15*option(s,'healingPower'));n.buffs.rally=s.time+12+specialBuff(p,'rallyTime');}
+  }
  }else if(k==='intelligence'){p.mana=Math.min(100,p.mana+40);p.buffs.arcane=s.time+25;}
  else if(k==='agility')p.buffs.fleet=s.time+18+specialBuff(p,'fleetTime');
  else if(k==='luck')p.buffs.fortune=s.time+35+specialBuff(p,'fortuneTime');
@@ -4898,6 +5098,71 @@ function settlementSecurityCompanies(s,d){
 
 const advisorApi={canManageFactionJobs,walk,chooseHousing,chooseWork,feed,recruit,releaseDuty,dropBag,buildingsOf,atBuilding,noteWorld,pushReport,isNight,matchingHouseFloor,civicWork,civicEat,talk:citizenExchange};
 const civicApi={walk,atBuilding,workPoint,walkToWork,freeAt,price:realmTradePrice,note:noteWorld,talk:citizenExchange};
+// A downed player's rescue temporarily preempts normal NPC movement. The
+// patient stays out of the combat grid, so this does not retarget attacks.
+const NPC_RESCUE_RADIUS=11;
+const rescueApproach=new WeakMap();
+function nearbyRescueAssignments(s,npcs,care){
+ if(option(s,'healingPower')<=0)return null;
+ const patients=Object.values(s.players).filter(p=>p.rescue?.state==='downed'&&!p.ghost);
+ if(!patients.length)return null;
+ const plans=new Map();
+ for(const p of patients){
+  let best=null,score=Infinity;
+  const nearby=battleFields.has(s)?nearCombat(s,p.x,p.y,NPC_RESCUE_RADIUS):npcs;
+  for(const n of nearby){
+   const dx=n.x-p.x,dy=n.y-p.y,d2=dx*dx+dy*dy;
+   if(n.role||s.people[n.id]!==n||d2>NPC_RESCUE_RADIUS**2||plans.has(n.id)||!alive(n)||n.creature||n.child||n.offline||n.ghost||
+      n.event||n.messenger||n.campDuty||n.arriving||n.royalDuty||n.royalDeputy||
+      care.children.has(n.id)||care.sitters.has(n.id)||n.sheltering||n.familyDefense||
+      s.construction?.[n.construction])continue;
+   if(battleKit(n).w.line!=='magic'||(n.mana??100)<manaCost(s,17,n)||
+      royalRegimentMemberBusy(s,n)||!canStabilizeRealmPlayer(s,n,p,{sameSpace:false}))continue;
+   // Ordinary NPC navigation uses the ground-floor door. Do not send a
+   // ground-floor caster toward a patient they cannot reach upstairs.
+   if(!matchingHouseFloor(n,p))continue;
+   const room=s.buildings[p.inside];
+   if(n.inside!==p.inside&&room?.door?.hp>0&&room.door.locked&&n.home!==room.id)continue;
+   const readyAt=Math.max(n.nextHit??0,n.guardUntil??0,attackInProgress(n,s.time)?n.combat.contactEnd??n.combat.impact:0);
+   const gap=Math.sqrt(d2),clear=gap<=6&&canStabilizeRealmPlayer(s,n,p);
+   const prior=rescueApproach.get(n);
+   if(!clear&&prior?.target===p.id&&prior.skipUntil>s.time)continue;
+   // Favor an available line of sight over a shorter path around a wall.
+   const estimate=(clear?0:.4+Math.max(0,gap-5.8)/Math.max(.3,4.25*option(s,'npcSpeed')))+Math.max(0,readyAt-s.time);
+   if(estimate<score||estimate===score&&(!best||gap<distance(p,best)||gap===distance(p,best)&&n.id<best.id)){
+    best=n;score=estimate;
+   }
+  }
+  if(best)plans.set(best.id,p);
+ }
+ return plans;
+}
+function answerPlayerRescue(s,n,p,dt){
+ if(!p||!canStabilizeRealmPlayer(s,n,p,{sameSpace:false}))return false;
+ // Old guards and companions may never have had a mana field. Only an
+ // equipped caster gets this initial reserve, and explicit zero is kept.
+ n.mana??=100;
+ if((n.mana??0)<manaCost(s,17,n))return false;
+ n.bed=false;
+ if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return true;
+ if(canStabilizeRealmPlayer(s,n,p)){
+  if((n.nextHit??0)>s.time)return true;
+  aimToward(n,p.x-n.x,p.y-n.y);
+  if(!healSpell(s,n,p)){
+   supportTurn(s,n,'heal');rescueApproach.delete(n);return true;
+  }
+  return false;
+ }
+ const old=rescueApproach.get(n),x=n.x,y=n.y;
+ walk(s,n,p,dt,4.25);
+ if(Math.hypot(n.x-x,n.y-y)>.006)rescueApproach.delete(n);
+ else{
+  const stuck=old?.target===p.id?old.stuck+dt:dt;
+  rescueApproach.set(n,{target:p.id,stuck,skipUntil:stuck>=.4?s.time+.65:0});
+ }
+ return true;
+}
+
 function peopleTick(s,dt){
  sweepCivicResidents(s,depositDrop);
  if(usesDuels(s))watchAssignments(s);
@@ -4906,6 +5171,7 @@ function peopleTick(s,dt){
  if(security&&!Number.isFinite(security.firstSight))security.firstSight=s.time;
  familyChronicle(s,npcs,dt);
  const care=runChildcare(s,dt,npcs);
+ const rescues=nearbyRescueAssignments(s,npcs,care);
  const watch=usesDuels(s)?townPatrolPairs(s,npcs):null;
  let townsByFlag=null,roadsByFlag=null,residentsByFlag=null;
  const townFor=flag=>{
@@ -4956,6 +5222,7 @@ function peopleTick(s,dt){
   if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
   if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
   if(s.construction?.[n.construction])continue;
+  if(rescues?.has(n.id)&&answerPlayerRescue(s,n,rescues.get(n.id),dt))continue;
   if(citizenTalking(s,n))continue;
   if(n.answerDoor&&tickDoorAnswer(s,n,dt))continue;
   if(n.mana!=null)n.mana=Math.min(100,n.mana+dt*3.5*option(s,'manaRegen'));
@@ -5260,9 +5527,9 @@ export function advanceRealmCombatMotion(s,seconds,active,role,path,budget){
  const p=s.players[role],moves=moveDuringBattle(s,p,p.rest?[]:path,budget);
  advanceRealm(s,seconds*REALM_PLAY_RATE,active,false,moves);
  if(p.hp>0)moves.next(budget-moves.used);
- return moves.used;
+ syncRealmRescues(s);return moves.used;
 }
-export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null){
+export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null,wallRate=REALM_PLAY_RATE){
  if(s.goblinBands===1)registerGoblinBandEvents(s,(kind,details)=>goblinBandJournal(s,kind,details));
  const cargoBefore=cargoStoreSnapshot(s);
  beginBuildingQueries(s);
@@ -5316,13 +5583,17 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
     const elapsed=dt/realmClockPace(s);
     const hunger=option(s,'hunger'),thirst=option(s,'thirst');
     p.food=Math.max(0,p.food-elapsed*.053*need*hunger*(1-specialBuff(p,'hunger')-(p.food<30?specialBuff(p,'lowFood'):0)));p.water=Math.max(0,p.water-elapsed*.077*need*thirst*(1-specialBuff(p,'thirst')-(p.water<30?specialBuff(p,'lowWater'):0)-(p.sprinting?specialBuff(p,'runThirst'):0)));
-    if(!p.food&&hunger>0||!p.water&&thirst>0)p.hp=Math.max(0,p.hp-elapsed*.35*option(s,'starvationDamage')*(1-specialBuff(p,'starvation')));
+    if(!p.food&&hunger>0||!p.water&&thirst>0){
+     p.hp=Math.max(0,p.hp-elapsed*.35*option(s,'starvationDamage')*(1-specialBuff(p,'starvation')));
+     if(p.hp===0)beginRescue(s,p,!p.water&&thirst>0?'thirst':'starvation');
+    }
    }
    if(p.hp<=0){releaseDeadBodyLoad(s,p);p.goal=null;p.task=null;p.guardHeld=false;delete p.rest;continue;}
    reveal(s,p);
    if((p.nextRefresh??0)<=s.time){refreshEntities(s,p);p.nextRefresh=s.time+1;}
   }
 
+  tickRealmRescues(s,start,dt,active,wallRate);
   constructionTick(s,dt,active);yardClutterTick(s,dt);peopleTick(s,dt);foesTick(s,dt);
   updateMeadowGrass(s);
   if(duels)combatStamina(s,dt,f.actors);else projectiles(s,dt);
@@ -5336,6 +5607,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    }
    directedTick(s,dt,active);
   }
+  syncRealmRescues(s);
   dynastyFinishFalls(s);
   if(s.fx.length)s.fx=s.fx.filter(e=>e.t+1>s.time);
   if(duels)battleFields.delete(s);
@@ -5741,7 +6013,8 @@ export function sharedHeroHome(s,p,b){
  return !!(b?.hp&&p?.role>=2&&partner?.role>=2&&alive(partner)&&familyBond(p,partner)&&familyBed(s,p,partner)?.id===b.id);
 }
 function familyBedPoint(s,h){
- const cot=architectureBed(h,0,houseSpec(s,h));return cot?roomWorld(h,cot.x,cot.y):null;
+ const cot=architectureBed(h,0,houseSpec(s,h));
+ return cot&&!rescueOccupied(s,{id:h.id,floor:0,furniture:cot.id})?roomWorld(h,cot.x,cot.y):null;
 }
 function familyMarry(s,a,b){
  const h=familyBed(s,a,b);
@@ -5989,8 +6262,7 @@ function familyPersonTick(s,n,dt){
  return true;
 }
 function familyBedPointSafe(s,n,h){
- const spec=houseSpec(s,h);
- return spec&&architectureBed(h,0,spec)?familyBedPoint(s,h):bedPoint(s,n,h);
+ return familyBedPoint(s,h)??bedPoint(s,n,h);
 }
 export function realmHeirs(s,p){
  if(s.dynasty===1)return familyTree(s,p).filter(n=>n.eligible).map(n=>s.people[n.id]).filter(alive);
@@ -6042,16 +6314,16 @@ export function enableDynasty(s){
 function dynastyRemember(s,n){
  if(s.dynasty!==1||!n)return;
  const id=familyIdentity(n),keys=s.lineages??={};
- const prior=record(keys,id);
+ const prior=record(keys,id),living=alive(n)||!!n.rescue;
  keys[id]={id,name:n.name??n.creature??'Wayfarer',gender:realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,
-  parents:[...(n.parents??[])],spouse:n.spouse??null,talentSeed:n.talentSeed??prior?.talentSeed,alive:alive(n),...(alive(n)?{}:{ageAtDeath:prior?.ageAtDeath??realmAge(s,n),cause:n.deathCause??prior?.cause??'fallen'})};
+  parents:[...(n.parents??[])],spouse:n.spouse??null,talentSeed:n.talentSeed??prior?.talentSeed,alive:living,...(living?{}:{ageAtDeath:prior?.ageAtDeath??realmAge(s,n),cause:n.deathCause??prior?.cause??'fallen'})};
 }
 function dynastyRecords(s){
  const ledger=new Map(Object.entries(s.lineages??{}));
  for(const n of [...Object.values(s.players),...Object.values(s.people)])if(n.role||n.parents||n.children||n.spouse){
   const id=familyIdentity(n),prior=ledger.get(id);
   ledger.set(id,{id,name:n.name??prior?.name??'Wayfarer',parents:n.parents??[],spouse:n.spouse??null,
-   gender:realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,talentSeed:n.talentSeed??prior?.talentSeed,alive:alive(n),actor:n,
+   gender:realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,talentSeed:n.talentSeed??prior?.talentSeed,alive:alive(n)||!!n.rescue,actor:n,
    ageAtDeath:prior?.ageAtDeath});
  }
  return ledger;
@@ -6177,9 +6449,9 @@ function dynastySpouseBed(s,p,n,h){
 const dynastyTerminalFrames=new WeakMap();
 export function dynastyFallSnapshots(s){return dynastyTerminalFrames.get(s)??{};}
 function dynastyFinishFalls(s){
- if(s.dynasty!==1||!Object.values(s.players).some(p=>p.role!==1&&p.hp<=0&&!p.runEnded))return;
+ if(s.dynasty!==1||!Object.values(s.players).some(p=>p.role!==1&&p.hp<=0&&!p.rescue&&!p.runEnded))return;
  for(const p of Object.values(s.players)){
-  if(alive(p)||p.runEnded||p.role===1||realmHeirs(s,p).length)continue;
+  if(alive(p)||p.rescue||p.runEnded||p.role===1||realmHeirs(s,p).length)continue;
   dynastyRemember(s,p);p.runEnded=true;
   p.fallDay=familyDay(s);p.fallYear=dynastyYear(s);
   noteWorld(s,'family.line_ended',{hero:familyIdentity(p),role:p.role,day:p.fallDay,cause:p.deathCause??'fallen'});
@@ -6194,7 +6466,7 @@ function dynastyAging(s){
  const year=dynastyYear(s);
  for(const n of [...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)]){
   dynastyMarkAge(s,n,year);
-  if(!alive(n)){if(record(s.lineages??{},familyIdentity(n))?.alive)dynastyRemember(s,n);continue;}
+  if(!alive(n)&&!n.rescue){if(record(s.lineages??{},familyIdentity(n))?.alive)dynastyRemember(s,n);continue;}
   if(n.child&&year-n.ageOrigin>=18-1e-8){
    delete n.child;delete n.schooling;delete n.school;
    if(!n.role){n.mode='resident';n.workAt=0;n.careerPending=true;}
@@ -6202,7 +6474,9 @@ function dynastyAging(s){
    noteWorld(s,'family.adulthood',{child:familyIdentity(n),home:n.home});
   }
   if(first||year-n.ageOrigin<dynastyMaxAge(s,n))continue;
+  if(n.rescue)clearRescuePatient(s,n);
   n.hp=0;n.combat=null;n.guardHeld=false;n.goal=null;n.task=null;n.deathCause='old age';
+  if(n.role)syncRealmRescues(s);
   if(n.creature){n.dead=true;n.wildFellDay=day;leaveHostileBody(s,n,false);}
   if(n.role){endFamilyRest(s,n);delete n.rest;}
   if(n.parents||n.children||n.spouse||n.role)dynastyRemember(s,n);
@@ -6234,6 +6508,7 @@ function freshArrival(s,role){
  return dryFallback;
 }
 function continueAfterDeath(s,p,a){
+ if(p.rescue)return msg(false,'This character can still be rescued.');
  if(p.hp<=0)releaseDeadBodyLoad(s,p);
  if(p.hp>0)return msg(false,'Your current character is still alive.');
  if(s.dynasty===1&&(p.runEnded||a.choice!=='heir'))return msg(false,'Only a living heir can continue this run.');
@@ -6321,19 +6596,21 @@ function applyRealmAction(s,role,a){
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
  if(['socialOffer','socialReply','socialKick','socialLeave','socialFactionPermission'].includes(type))return socialAction(s,p,a,type);
  if(type==='endRun'&&s.dynasty===1){
-  if(alive(p)||realmHeirs(s,p).length)return msg(false,'This campaign can still continue.');
+  if(alive(p)||p.rescue||realmHeirs(s,p).length)return msg(false,'This campaign can still continue.');
   dynastyFinishFalls(s);return msg(true,'Your line has ended. The final world has been archived.');
  }
  if(p.runEnded)return msg(false,'Your line has ended. This campaign snapshot cannot be resumed.');
  if(type==='succession')return continueAfterDeath(s,p,a);
  if(p.rest&&type==='guard'&&a.held===false){p.guardHeld=false;return msg(true,'');}
  if(p.rest&&!['wake','stop','keepSpeak','endSpeak'].includes(type))return msg(false,'Select Wake before moving or doing anything else.');
+ if(type==='attack'&&p.carryingPlayerRole&&p.hp>0)return rescueAction(s,p,a,'rescueDrop');
  if(type==='attack'&&p.bodyCarry&&p.hp>0)return dropHeldCorpse(s,p);
  if(['familyGender','appearance','setAppearance','changeAppearance'].includes(type))
   return msg(false,'A character’s base appearance and gender are permanent.');
  if(type==='guard'&&a.held===false){p.guardHeld=false;return msg(true,'');}
  if(p.ghost&&['attack','guard','spell','ability','specialMove'].includes(type))return msg(false,'Turn off ghost mode before fighting.');
- if(p.hp<=0)return msg(false,'This character has fallen. Choose who will continue.');
+ if(p.hp<=0)return msg(false,p.rescue?'This character is incapacitated and needs help.':'This character has fallen. Choose who will continue.');
+ if(['rescueGive','rescueCarry','rescueDrop','rescueBed'].includes(type))return rescueAction(s,p,a,type);
  let dialogue=null;
  const near=(r=2)=>b&&b.hp>0&&(s.directed&&b.type!=='flag'?p.inside===b.id:!houseLevel(p)&&distance(p,b)<b.radius+r);
  const item=COMMODITIES.includes(a.item)?a.item:null;
@@ -6508,6 +6785,7 @@ function applyRealmAction(s,role,a){
   break;
  }
  case 'carryCorpse':{
+  if(p.carryingPlayerRole)return msg(false,'Set your ally down before carrying a body.');
   const d=record(s.drops,a.id);
   if(!canReachCorpse(s,p,d))return msg(false,'Stand within reach of an unreserved body you are allowed to move.');
   if(p.bodyCart)return msg(false,'Unhitch the cart before carrying a body.');
@@ -7137,7 +7415,7 @@ function expeditionTavern(s,d,e,t,roster,dt){
   e.tavernRetry=s.time+6;
   const inns=buildingsOf(s,'tavern').filter(b=>b.flag!==t.flag&&distance(roster[0],b)<14&&sameRealmLand(s,roster[0],b)&&
    !Object.values(b.tavernGuests??{}).some(v=>v>s.time)&&
-   listFurniture(s,b,0).filter(o=>o.kind==='cot').length>=roster.length&&
+   listFurniture(s,b,0).filter(o=>o.kind==='cot'&&!rescueOccupied(s,{id:b.id,floor:0,furniture:o.id})).length>=roster.length&&
    !Object.values(d.towns).some(other=>other.kind==='warcamp'&&other.flag===b.flag)&&
    b.stock.water>=roster.length&&Math.max(0,b.stock.food??0)+Math.max(0,b.stock.bread??0)+Math.max(0,b.stock.stew??0)>=roster.length&&
    Object.values(s.people).some(n=>alive(n)&&n.job===b.id&&!n.event&&!n.party&&!n.unit));
@@ -7180,7 +7458,7 @@ function expeditionTavern(s,d,e,t,roster,dt){
    }
    stop.guests[n.id]='fed';
   }
-  const slot=listFurniture(s,inn,0).filter(o=>o.kind==='cot')[stop.slots.indexOf(n.id)];
+  const slot=listFurniture(s,inn,0).filter(o=>o.kind==='cot'&&!rescueOccupied(s,{id:inn.id,floor:0,furniture:o.id}))[stop.slots.indexOf(n.id)];
   if(!slot){stop.guests[n.id]='left';continue;}
   const bed=slot;
   if(walk(s,n,bed,dt,2.5)){n.bed=true;stop.guests[n.id]='resting';}
@@ -7698,8 +7976,9 @@ function carryPlateSurface(s,d,g,mutate,f=null){
   else if(r.kind==='drop')delete s.drops[o.id];
   else if(r.kind==='ballista')delete s.ballistae[o.id];
   else if(r.kind==='actor'){
-   if(!o.hp||o.ghost)return;
-   o.hp=0;if(!o.role)o.dead=true;
+   if((!o.hp&&!o.rescue)||o.ghost)return;
+   if(o.rescue)clearRescuePatient(s,o);
+   o.hp=0;if(!o.role)o.dead=true;else o.deathCause='crushed';
    o.goal=null;o.combat=null;o.guardHeld=false;o.inside=null;delete o.houseHeight;delete o.houseRamp;
    if(s.foes[o.id]===o)leaveHostileBody(s,o,false);
    if(o.role)log(s,'The shifting ground crushed an adventurer.');

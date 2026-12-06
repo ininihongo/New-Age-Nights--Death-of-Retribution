@@ -1124,6 +1124,11 @@ export function createRealm3d(canvas){
    if(!o.dead&&!o.bed&&visible(o)&&(same(o)||o.id===eye.id)){
     const h=realmVisualHeight(s,o),field=heraldry.actor(o),detail=actorMeshDetail(cam,o,eye.id,h,actorLens);
     addActorModel(scene,field?{...o,factionColor:field.color}:o,h,t,combatTime,s.seed,detail);
+    if(!hudless&&o.rescue&&z>=8&&o.rescue.state!=='carried'){
+     const shade=o.rescue.state==='downed'?'#ed8277':'#9ed8b5';
+     scene.box(o.x,o.y,h+.82,.074,.074,.21,shade);
+     scene.box(o.x,o.y,h+.89,.20,.066,.065,shade);
+    }
     if(o.hp>0&&z>=9&&isWildPackAlpha(s,o))for(let i=0;i<4;i++){
      const spin=t*2+i*Math.PI/2;
      scene.box(o.x+Math.cos(spin)*.47,o.y+Math.sin(spin)*.47,h+.67+(1+Math.sin(spin*1.5))*.19,.071,.071,.071,i%2?'#edc47e':'#fff0ad');

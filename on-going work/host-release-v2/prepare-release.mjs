@@ -23,6 +23,17 @@ if(mode==='test'){
  if(sum!==c.sha256)throw Error('Source archive checksum does not match.');
  execFileSync('unzip',['-q',zip,'-d',temp],{stdio:'inherit'});
  execFileSync(process.execPath,[join(app,'worker','local-host.mjs'),'--validate-release'],{cwd:app,stdio:'inherit',timeout:15000});
+ if(c.sequence>=105){
+  const dir=join(root,'on-going work','104-player-rescue');
+  for(const realm of [join(root,'docs','realms'),join(app,'public','realms')]){
+   const ui=readFileSync(join(realm,'ui.mjs'),'utf8');
+   for(const required of ["action:'rescueBed'", "if(which==='rescue')", "me().hp<=0&&!me().rescue", "me().hp>0||me().rescue"])
+    if(!ui.includes(required))throw Error('Rescue is not fully wired in '+realm+': '+required);
+   for(const name of ['test-player-rescue.mjs','test-npc-rescue.mjs'])
+    execFileSync(process.execPath,[join(dir,name),realm],{cwd:app,stdio:'inherit',timeout:30000});
+  }
+  execFileSync(process.execPath,[join(dir,'test-hosted-rescue.mjs'),app],{cwd:app,stdio:'inherit',timeout:45000});
+ }
  if(c.sequence>=104){
   const dir=join(root,'on-going work','103-talents-and-childcare');
   const realms=[join(root,'docs','realms'),join(app,'public','realms')];

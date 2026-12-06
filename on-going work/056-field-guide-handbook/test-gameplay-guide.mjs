@@ -5,10 +5,10 @@ import {pathToFileURL} from 'node:url';
 const root=resolve(process.argv[2]),document=resolve(process.argv[3]);
 const {realmGameplayGuide}=await import(pathToFileURL(resolve(root,'gameplay-guide.mjs')));
 const playing=realmGameplayGuide(true),lobby=realmGameplayGuide(false);
-const sequence=Number(process.argv[4]??56),hasCrowns=sequence>=81,hasChildcare=sequence>=104;
-assert.equal((playing.match(/<details(?: open)?>/g)??[]).length,7+Number(hasCrowns)+Number(hasChildcare));
+const sequence=Number(process.argv[4]??56),hasCrowns=sequence>=81,hasChildcare=sequence>=104,hasRescue=sequence>=105;
+assert.equal((playing.match(/<details(?: open)?>/g)??[]).length,7+Number(hasCrowns)+Number(hasChildcare)+Number(hasRescue));
 assert.deepEqual([...playing.matchAll(/<summary>(.*?)<\/summary>/g)].map(m=>m[1]),[
- 'Start here','Explore and survive','Fight and develop your character','Talk, quest, and recruit',
+ 'Start here','Explore and survive','Fight and develop your character',...(hasRescue?['Rescue a downed player']:[]),'Talk, quest, and recruit',
  ...(hasChildcare?['Natural talents and childcare']:[]),'Build and run a settlement','Defend, negotiate, or go to war',...(hasCrowns?['Captains and royal campaigns']:[]),'Controls, saves, and co-op'
 ]);
 assert.match(playing,/<details open><summary>Start here/);

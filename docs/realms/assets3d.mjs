@@ -350,6 +350,15 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const p=(a,b,z)=>[sx(a,b),sy(a,b),h+z*scale];
  const box=(a,b,z,w,d,t,color,turn=0)=>mesh.box(sx(a,b),sy(a,b),h+z*scale,d,w*build,t*scale,color,yaw+turn);
  const joint=(a,b,z,rx,ry,rx2,ry2,t,color,n=6)=>prism(mesh,sx(a,b),sy(a,b),h+z*scale,rx,ry*build,rx2,ry2*build,t*scale,color,n,yaw);
+ if(o.rescue){
+  const carried=o.rescue.state==='carried',resting=o.rescue.state==='resting';
+  const z=carried?.58:resting?.22:.04,turn=carried?Math.PI/2:.35;
+  const color=resting?'#577d70':o.rescue.state==='downed'?shade(hue,-.15):'#aa8960';
+  mesh.box(x,y,h+z,.65,.31,.11,color,yaw+turn);
+  const off=.34,ax=yaw+turn;
+  jewel(mesh,x+Math.cos(ax)*off,y+Math.sin(ax)*off,h+z+.04,.093,.093,.13,skinColor,6,ax);
+  return;
+ }
  if(o.rest?.settled&&o.hp>0){
   box(0,0,.21,.30,.59,.105,'#866f65');
   jewel(mesh,sx(0,-.30),sy(0,-.30),h+.24,.093,.093,.13,skinColor,6,yaw);

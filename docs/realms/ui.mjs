@@ -1,3 +1,4 @@
+import {realmRescueOptions} from './sim.mjs';
 import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,architectureOutline,furniturePreview} from './architecture.mjs';
 import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,roomBounds} from './sim.mjs';
@@ -768,7 +769,7 @@ $('nearbyHeights').onclick=()=>{
 };
 $('rotatePlacement').onclick=()=>{turnPlacement(placing,Math.PI/12);canvas.focus({preventScroll:true});};
 $('reversePlacement').onclick=()=>{turnPlacement(placing,-Math.PI/12);canvas.focus({preventScroll:true});};
-$('interact').onclick=()=>placing?.type==='marketZone'||!selected?interact():useSelected();
+$('interact').onclick=()=>me().carryingPlayerRole||placing?.type==='marketZone'||!selected?interact():useSelected();
 $('attack').onclick=()=>{interactiveMenu();attack();};
 $('interior').onclick=()=>{const b=visualRoom();if(b)open('building',b.id);};
 function requestLookLock(){
@@ -845,7 +846,7 @@ function targetAt(pt){
  const candidates=[
   ...fixtures.map(f=>({...f,sel:'furniture',r:Math.max(.26,Math.hypot(f.w,f.d)*.53),label:display(f.item)})),
   ...(bed?[{...bed,sel:'bed',label:'Bed',r:.32}]:[]),
-  ...Object.values(s.players).filter(x=>x.role!==role&&!x.ghost&&!x.offline&&authed(x)).map(x=>({...x,sel:'partner',label:x.name??'Host',r:.47})),
+  ...Object.values(s.players).filter(x=>x.role!==role&&!x.ghost&&(!x.offline||x.rescue)&&authed(x)).map(x=>({...x,sel:x.rescue?'rescue':'partner',label:x.rescue?(x.name??'Player')+' · '+rescueLabel(x.rescue):x.name??'Host',r:x.rescue?.state==='carried'?.32:.47})),
   ...Object.values(s.foes).filter(x=>!x.dead&&authed(x)).map(x=>({...x,sel:'enemy',label:x.creature,r:.56})),
   ...Object.values(s.people).filter(x=>!x.bed&&x.hp>0&&authed(x)).map(x=>({...x,sel:'person',label:x.name,r:.47})),
   ...Object.values(s.drops).filter(x=>corpseOnGround(x)&&authed(x)).map(x=>({...x,sel:x.corpse?'corpse':'drop',label:x.corpse?x.corpse.name+' · remains':'Dropped supplies',r:x.corpse?(x.corpse.shape==='ooze'?.48:.68):.4})),
@@ -896,7 +897,7 @@ function targetAt(pt){
     if(d<=1||o.base)hits.push({o,d:d<=1?d:1,depth:v.depth});
     continue;
    }
-   const center=realmVisualHeight(s,o,['enemy','partner','person'].includes(o.sel)?.56:['door','building'].includes(o.sel)?.35:o.sel==='furniture'?Math.max(.13,(o.t??.4)*.50):.14);
+   const center=realmVisualHeight(s,o,['enemy','partner','person'].includes(o.sel)?.56:['door','building'].includes(o.sel)?.35:o.sel==='rescue'?(o.rescue?.state==='carried'?.60:.14):o.sel==='furniture'?Math.max(.13,(o.t??.4)*.50):.14);
    const q=reliefProject(cam,o.x,o.y,center);
    if(q.behind||cam.fp&&pt.hit&&q.forward>pt.forward+o.r)continue;
    const r=Math.max(9,(q.pixelScale??cam.scale)*o.r),d=Math.hypot(pt.px-q.x,pt.py-q.y)/r;
@@ -936,7 +937,7 @@ function mapPress(e,isPointer=false){
  // building, gathering and touch gestures on their existing release path.
  if(e.button===0&&!e.sourceCapabilities?.firesTouchEvents&&!drag.touch&&!placing&&!touchInspect&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&s.combatRules===2){
   const picked=targetAt(screen(e));
-  if(!['building','drop','corpse','bodyCart','ballista','site','project','bed','furniture','door','person','partner'].includes(picked?.sel)&&primaryAction(picked,true)){
+  if(!['building','drop','corpse','bodyCart','ballista','site','project','bed','furniture','door','person','partner','rescue'].includes(picked?.sel)&&primaryAction(picked,true)){
    drag.didAttack=true;selected=picked;canvas.focus({preventScroll:true});hud(true);
   }
  }
@@ -1035,10 +1036,10 @@ async function gatherClick(node,aim){
 }
 let corpseDropPending=false;
 function dropBodyWithAttack(){
- if(!me().bodyCarry)return false;
+ if(!me().bodyCarry&&!me().carryingPlayerRole)return false;
  if(!corpseDropPending){
   corpseDropPending=true;
-  void action({action:'dropCorpse'}).finally(()=>{corpseDropPending=false;});
+  void action({action:me().carryingPlayerRole?'rescueDrop':'dropCorpse'}).finally(()=>{corpseDropPending=false;});
  }
  return true;
 }
@@ -1163,7 +1164,7 @@ function mapRelease(e){
  if(guardKey)return;
  const picked=targetAt(screen(e));
  selected=picked?.sel==='node'?null:picked;hud(true);
- if(['building','drop','corpse','bodyCart','ballista','site','project','bed','furniture'].includes(picked?.sel)||picked?.sel==='door'&&s.buildings[picked.id]?.door?.locked)void useSelected();
+ if(['building','drop','corpse','bodyCart','ballista','site','project','bed','furniture','rescue'].includes(picked?.sel)||picked?.sel==='door'&&s.buildings[picked.id]?.door?.locked)void useSelected();
  else if(!['door','person','partner'].includes(picked?.sel))void primaryAction(picked);
 }
 window.addEventListener('mouseup',e=>{if(e.button===2)blockInput('mouse',false);else mapRelease(e);});
@@ -1189,6 +1190,7 @@ function targetNow(){
  }
  if(selected.sel==='project'&&s.retribution){const j=workSite(s,selected.id);return j?{...selected,...j}:null;}
  if(selected.sel==='door'){const b=s.buildings[selected.id];return b&&!houseLevel({...me(),...interpolated.get(me().id)})?{...selected,...doorPoint(b),door:b.door}:null;}
+ if(selected.sel==='rescue'){const q=s.players[selected.role];return q?.rescue&&matchingHouseFloor({...me(),...interpolated.get(me().id)},q)?{...selected,...q}:null;}
  if(selected.sel==='partner'){const q=Object.values(s.players).find(v=>v.id===selected.id);return q&&matchingHouseFloor({...me(),...interpolated.get(me().id)},q)?{...selected,...q}:null;}
  const d={enemy:s.foes,building:s.buildings,drop:s.drops,corpse:s.drops,person:s.people,ballista:s.ballistae}[selected.sel]?.[selected.id];
  return d?matchingHouseFloor({...me(),...interpolated.get(me().id)},d)?{...selected,...d}:null:selected;
@@ -1206,8 +1208,8 @@ async function attack(){
  if(door)return action({action:'door',id:door.id,mode:'strike'});
  if(a?.sel==='enemy')await action({action:'attack',target:a.id});else hint('Select a hostile creature or door first.');
 }
-const interactionReach={furniture:2.3,bed:.83,project:2.75,door:1.2,building:2.4,drop:1.7,corpse:1.7,bodyCart:1.85,person:2.2,partner:1.8,ballista:1.4,node:1.7,site:2.4,enemy:2};
-const keyboardInteraction=new Set(['door','person','partner','bed','corpse','bodyCart','furniture']);
+const interactionReach={rescue:2.2,furniture:2.3,bed:.83,project:2.75,door:1.2,building:2.4,drop:1.7,corpse:1.7,bodyCart:1.85,person:2.2,partner:1.8,ballista:1.4,node:1.7,site:2.4,enemy:2};
+const keyboardInteraction=new Set(['door','person','partner','bed','corpse','bodyCart','furniture','rescue']);
 function interactionTarget(eye,aim){
 
  let best=null;
@@ -1218,10 +1220,11 @@ function interactionTarget(eye,aim){
  };
  for(const n of Object.values(s.people))if(n.hp>0&&!n.bed&&(eye.inside??null)===(n.inside??null)&&matchingHouseFloor(eye,n))consider(n,'person',2.2);
  let adjacent=null;
- for(const q of Object.values(s.players))if(q.role!==role&&q.hp>0&&!q.ghost&&!q.offline&&
+ for(const q of Object.values(s.players))if(q.role!==role&&(q.hp>0||q.rescue)&&!q.ghost&&(!q.offline||q.rescue)&&
   (eye.inside??null)===(q.inside??null)&&matchingHouseFloor(eye,q)){
-  consider(q,'partner',1.8);
-  const d=distance(eye,q);if(d<=1.8&&(!adjacent||d<adjacent.d))adjacent={...q,sel:'partner',d};
+  const sel=q.rescue?'rescue':'partner';
+  consider(q,sel,1.8);
+  const d=distance(eye,q);if(d<=1.8&&(!adjacent||d<adjacent.d))adjacent={...q,sel,d};
  }
  for(const d of Object.values(s.drops))if(canReachCorpse(s,eye,d))consider(d,'corpse',1.7,{label:d.corpse.name+' · remains'});
  for(const c of bodyCartViews(s,interpolated))if(canReachBodyCart(s,eye,c))consider(c,'bodyCart',1.85,{label:'Handcart'});
@@ -1234,7 +1237,7 @@ function interactionTarget(eye,aim){
  return best??adjacent;
 }
 async function interact(){
- if(layoutEditor.active())return;
+ if(layoutEditor.active()||me().rescue)return;
  if(placing?.type==='marketZone'){
   const plan=placing;
   if(plan.pending)return;
@@ -1249,6 +1252,8 @@ async function interact(){
  const manual=targetNow(),{eye,aim}=lookingAround();
  const a=manual&&(keyboardInteraction.has(manual.sel)||manual.sel==='building'&&canReachWell(s,eye,s.buildings[manual.id]))&&distance(eye,manual)<=interactionReach[manual.sel]?manual:interactionTarget(eye,aim);
  const bed=s.retribution&&heroBed(s,eye);
+ if(me().carryingPlayerRole&&bed&&distance(bed,eye)<=.83)return action({action:'rescueBed'});
+ if(a?.sel==='rescue')return useTarget(a);
  if(bed&&distance(bed,eye)<=.83&&(familyEligibleBed(s,eye,bed)||!a||distance(bed,eye)<distance(a,eye)))return open('bed');
  if(!a){hint('Face a door, a person, remains, a handcart, or a well within reach, then press E.');return;}
  return useTarget(a);
@@ -1276,7 +1281,7 @@ async function useTarget(a){
  }
  if(a.sel==='project')return open('construction',a.id);
  if(a.sel==='furniture')return open('furniture',a);
- if(a.sel==='bed')return open('bed');
+ if(a.sel==='bed')return me().carryingPlayerRole?action({action:'rescueBed'}):open('bed');
  if(a.sel==='corpse'){
   if(!canReachCorpse(s,me(),s.drops[a.id]))return hint('Stand within reach of the remains on the same floor.');
   return open('corpse',a.id);
@@ -1285,6 +1290,7 @@ async function useTarget(a){
  if(a.sel==='site'){if(await action({action:'visit',id:a.id}))open('site',a);}
  if(a.sel==='drop'){if(!canTakeDrop(s,me(),s.drops[a.id]))return hint('These belongings are not yours.');if(await action({action:'pickup',id:a.id}))selected=null;}
  if(a.sel==='person')await talkTo(a.id);
+ if(a.sel==='rescue')return open('rescue',Number(a.role));
  if(a.sel==='partner'){
   const q=s.players[a.role],p=me();
   if(!q||q.hp<=0||q.ghost||q.offline||distance(p,q)>1.85||(p.inside??null)!==(q.inside??null)||!matchingHouseFloor(p,q)){
@@ -1305,6 +1311,37 @@ async function talkTo(id,banner=false){
  open(banner?'parley':'resident',id);
  if(prior?.which==='building')dialogContext.back=prior.context;
  body();
+}
+function rescueLabel(care){
+ return care?.state==='downed'?'Downed':care?.state==='resting'?'Recovering in bed':care?.state==='carried'?'Being carried':'Stabilized';
+}
+function rescueStatus(p){
+ if(p.rescue?.state==='downed')return 'Downed · '+Math.max(0,Math.ceil(p.rescue.remaining??0))+'s to be healed';
+ if(p.rescue?.state==='resting')return 'Recovering in bed · '+Math.floor(p.rescue.health??0)+' / '+Math.ceil(p.rescue.maxHealth??realmOption(s,'heroHealth'))+' health · Keep Food and Water above 25';
+ if(p.rescue?.state==='carried')return 'Being carried · Wait for a friendly to reach a bed';
+ if(p.rescue)return 'Stabilized · A friendly can give you Food and Water and carry you to a bed';
+ if(p.carryingPlayerRole)return 'Carrying '+(s.players[p.carryingPlayerRole]?.name??'a player')+' · E at a bed to lay them down · Attack to set them down';
+ return '';
+}
+function rescuePane(target){
+ const actor=me(),q=s.players[target];
+ if(!q?.rescue)return '<p>This player no longer needs rescue.</p>';
+ const options=realmRescueOptions(s,actor,q)??{};
+ const care=q.rescue,actions=[];
+ if(care.state==='downed'&&(options.heal??options.stabilize??true))
+  actions.push(button('Cast Heal to stabilize',{act:'rescueHeal',target}));
+ if(options.feedFood)actions.push(button('Give 1 Food',{act:'rescueGive',target,item:'food'}));
+ if(options.feedWater)actions.push(button('Give 1 Water',{act:'rescueGive',target,item:'water'}));
+ if(options.carry)actions.push(button('Carry player',{act:'rescueCarry',target}));
+ if(options.drop)actions.push(button('Set down',{act:'rescueDrop'}));
+ if(options.bed)actions.push(button('Lay in bed',{act:'rescueBed'}));
+ return '<p><strong>'+esc(q.name??'Player')+'</strong> · '+esc(rescueLabel(care))+
+  (care.state==='downed'?' · <span data-rescue-timer>'+Math.max(0,Math.ceil(care.remaining??0))+'</span>s left':'')+'</p>'+
+  (care.state!=='downed'?'<p class="dim">Food '+Math.floor(care.food??q.food??0)+' · Water '+Math.floor(care.water??q.water??0)+'</p>':'')+
+  (actions.length?'<div class="replyChoices">'+actions.join(' ')+'</div>':'')+
+  '<p class="dim">'+(care.state==='downed'?'A friendly Heal must reach them before time runs out.':
+   care.state==='resting'?'They recover while Food and Water are both above 25. Recovery ends at full health.':
+   'Give them Food and Water, then carry them to an accessible bed and press E.')+'</p>';
 }
 function hud(force=false){
  const p=me();
@@ -1327,7 +1364,8 @@ function hud(force=false){
  const room=visualRoom(),plan=room&&houseSpec(s,room),pose=interpolated.get(p.id)??p;
  $('interior').hidden=!room;
  $('interior').textContent=plan?.stories>1?'Use room · Floor '+(houseLevel(pose)+1)+' / '+plan.stories:'Use room';
- html($('meters'),metersHTML(p,realmOption(s,'heroHealth'),realmOption(s,'heroNeeds')));
+ const meters=p.rescue?.state==='resting'?{...p,hp:p.rescue.health??0}:p;
+ html($('meters'),metersHTML(meters,p.rescue?.maxHealth??realmOption(s,'heroHealth'),realmOption(s,'heroNeeds')));
  presentAbilities($('abilityBar'),p,s.time);
  $('undoFlag').hidden=placing?.type!=='marketZone'||!placing.points.length;
  $('cancelAction').hidden=!placing&&!p.rest&&!touchInspect;
@@ -1341,12 +1379,13 @@ function hud(force=false){
   placing?.type==='marketZone'?'Market zone · '+placing.points.length+'/12 flags · L-click add / R-click undo / E finish / Esc cancel':
   placing?(['road','wall'].includes(placing.type)?(placing.start?'Choose the '+placing.type+' endpoint':'Choose the '+placing.type+' start'):'Choose a site on the map')+
    (placing.previewReason?' · '+placing.previewReason:' · Green is buildable')+(cam.scale<12&&placing.type!=='wall'?' · Zoom in for heights':'')+(orient?turnHelp:'')+' · Esc cancels':null;
- $('focus').textContent=taskHint??(selected?selected.label+' · '+nice(distance(p,targetNow()??p))+' tiles':p.hp<=0?(p.runEnded?'Game over · no surviving heir':'Game over · choose an heir'):'');
+ const aidStatus=rescueStatus(p);
+ $('focus').textContent=aidStatus||(taskHint??(selected?selected.label+' · '+nice(distance(p,targetNow()??p))+' tiles':p.hp<=0?(p.runEnded?'Game over · no surviving heir':'Game over · choose an heir'):''));
 
- $('attack').disabled=mode==null||!p.bodyCarry&&(s.combatRules!==2&&(!['enemy','door'].includes(selected?.sel)&&!nearbyDoor()));
+ $('attack').disabled=mode==null||!!p.rescue||!p.bodyCarry&&!p.carryingPlayerRole&&(s.combatRules!==2&&(!['enemy','door'].includes(selected?.sel)&&!nearbyDoor()));
  $('block').disabled=!mode||s.combatRules!==2||p.hp<=0;
  $('interact').disabled=!mode||p.hp<=0;
- const useLabel=placing?.type==='marketZone'?'Finish zone':selected?'Use target':'Interact';
+ const useLabel=p.carryingPlayerRole?'Use bed or nearby target':placing?.type==='marketZone'?'Finish zone':selected?'Use target':'Interact';
  if($('interact').textContent!==useLabel)$('interact').textContent=useLabel;
  commands();
  if(force&&dialogContext)body();
@@ -1882,7 +1921,7 @@ function body(){
   releaseNotices.render(panel);return;
  }
  const corpse=which==='corpse'?s.drops[context]:null;
- const title=which==='corpse'?(corpse?.corpse?.name??'Remains')+' · loot':b&&which==='building'?display(b.type):({bodyCart:'Handcart',social:context!=null?'Player interaction':'Friends',fallen:'Game over',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'Connections & saves',room:'Realm',display:'Display settings',build:'Build a settlement',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',pack:'Your pack',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',radio:'Field Guide',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
+ const title=which==='corpse'?(corpse?.corpse?.name??'Remains')+' · loot':b&&which==='building'?display(b.type):({bodyCart:'Handcart',social:context!=null?'Player interaction':'Friends',fallen:'Game over',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'Connections & saves',room:'Realm',display:'Display settings',build:'Build a settlement',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',pack:'Your pack',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',radio:'Field Guide',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
  $('title').textContent=which==='pack'?'Inventory':title;
  const sections={social:'Relationships',fallen:'Succession',familyTree:'Household',pack:'Character',spellbook:'Character',special:'Character',quests:'Journal',chronicle:'Journal',ledger:'Settlement',
   build:'Settlement',construction:'Settlement',building:'Interior',furniture:'Interior',resident:'Conversation',parley:'Diplomacy',site:'Travel',
@@ -1925,6 +1964,7 @@ function body(){
  }
  if(which==='familyTree')out='<p class="dim">Follow parents and children across generations. A living heir can carry on your run after your death.</p>'+familyChart(p);
  if(which==='fallen')out=showFallen(p);
+ if(which==='rescue')out=rescuePane(context);
  if(which==='display'){
   const d=screenSettings.current(),pick=(value,label,current)=>'<option value="'+value+'"'+(value===current?' selected':'')+'>'+label+'</option>';
   const status=screenSettings.status();
@@ -2113,6 +2153,21 @@ installRealmShop($('body'),{getSession:()=>dialogContext?.shop,redraw:body,check
 $('body').addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const {act,...a}=b.dataset;
+ if(['rescueHeal','rescueGive','rescueCarry','rescueDrop','rescueBed'].includes(act)){
+  const here=dialogContext,seat=Number(a.target),peer=s.players[seat];
+  if(act==='rescueHeal'&&!peer?.rescue)return;
+  const payload=act==='rescueHeal'?{action:'spell',spell:'heal',target:peer.id}:
+   {action:act,...(a.target?{targetRole:seat}:{}),...(a.item?{item:a.item}:{})};
+  b.disabled=true;
+  try{
+   const ok=await action(payload);
+   if(ok&&here===dialogContext){
+    if(act==='rescueCarry'||act==='rescueBed'||act==='rescueDrop'){$('dialog').close();selected=null;hud();}
+    else body();
+   }
+  }finally{if(b.isConnected)b.disabled=false;}
+  return;
+ }
  if(act==='furnitureStart'){
   if(!mode||!(me().pack[a.item]>0)||!Object.hasOwn(FURNITURE_ITEMS,a.item))return;
   const room=s.buildings[me().inside];
@@ -2526,7 +2581,7 @@ function keydown(e){
  if(e.key==='Escape'&&!$('gameMenu').hidden){e.preventDefault();interactiveMenu(false,true);return;}
  if(!$('gameMenu').hidden&&!e.synthetic)return;
  const panel=['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||$('dialog').open;
- if(!mode||panel){revealFirst.reset();return;}
+ if(!mode||panel||me().rescue){revealFirst.reset();return;}
  if(revealFirst.key(e,true)){e.preventDefault();return;}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();
@@ -2552,7 +2607,7 @@ function keydown(e){
  if(k==='e')interact();if(k===' '&&!placing)attack();if(k==='b')open('build');
  if(s.combatRules===2){
   if(k==='q')blockInput('key',true);
-  if(k==='h')action({action:'spell',spell:'heal',...(selected?.sel==='person'?{target:selected.id}:{})});
+  if(k==='h')action({action:'spell',spell:'heal',...(['person','rescue'].includes(selected?.sel)?{target:selected.id}:{})});
   if(k==='r')action({action:'spell',spell:'shield'});
  }
  if(k==='escape'){if(me().rest){void action({action:'wake'},true);return;}if(placing?.type==='marketZone'&&placing.pending)return;placing=null;army=null;selected=null;pan=false;}
@@ -2562,7 +2617,7 @@ function keydown(e){
  if(k==='g'||k==='f')order(k==='g'?'hold':'follow');
 }
 const touchControls=attachTouchControls({
- canvas,canPlay:()=>!!mode&&!layoutEditor.active()&&$('gameMenu').hidden&&!$('dialog').open&&!cam.fp&&me().hp>0,
+ canvas,canPlay:()=>!!mode&&!layoutEditor.active()&&$('gameMenu').hidden&&!$('dialog').open&&!cam.fp&&me().hp>0&&!me().rescue,
  canDouble:()=>!placing&&!touchInspect,
  pinchZoom(logRatio){
   // cam.f is logarithmic: match the scale change to the distance between fingers.
@@ -2571,7 +2626,7 @@ const touchControls=attachTouchControls({
  },
  panCamera:panByScreen,
  sprintButton:$('touchSprint'),
- canSprint:()=>!!mode&&!layoutEditor.active()&&$('gameMenu').hidden&&!$('dialog').open&&!cam.fp&&me().hp>0&&(mode==='solo'||s.autoSprintVersion===1),
+ canSprint:()=>!!mode&&!layoutEditor.active()&&$('gameMenu').hidden&&!$('dialog').open&&!cam.fp&&me().hp>0&&!me().rescue&&(mode==='solo'||s.autoSprintVersion===1),
  toggleSprint(){sample(performance.now());setTouchSprint(!touchSprint);},
  move(x,y){
   const held=touchX!==0||touchY!==0;
@@ -2672,7 +2727,7 @@ function pollRealmGamepad(now){
   padMenus.update(state,root);
   return;
  }
- if(!mode||me().hp<=0){clearPadInput(now);return;}
+ if(!mode||me().hp<=0||me().rescue){clearPadInput(now);return;}
  if(state.pushed(PAD.menu)){interactiveMenu(true);return;}
  if(state.pushed(PAD.back)){
   keydown({key:'Escape',target:canvas,synthetic:true,preventDefault(){}});
@@ -2886,7 +2941,7 @@ function nearbyResidentReport(){
     return r.kind==='counsel'&&!!n.advisor||r.kind==='favor'&&n.royalFavor?.offered&&n.royalFavor.role===role&&n.royalFavor.expiry>s.time;
    });
 }
-let heardRefreshAt=0;
+let heardRefreshAt=0,wasRescue=false,rescuePanelMark='',rescuePanelAt=0;
 function frame(t){
  if(dialogContext?.which==='talk'&&t>=heardRefreshAt){heardRefreshAt=t+1000;renderHeardNearby(t);}
  const real=Math.max(0,t-prev),dt=Math.min(.05,real*.001);prev=t;updatePlacementTurn(Math.min(.16,real*.001));
@@ -2894,11 +2949,11 @@ function frame(t){
   talkPingAfter=t+12000;void action({action:'keepSpeak',id:talkSession},true);
  }
  if(!document.hidden&&real>1&&real<400)fps+=.045*(1000/real-fps);
- if(mode==='solo'&&!document.hidden&&me().hp>0){
+ if(mode==='solo'&&!document.hidden&&(me().hp>0||me().rescue)){
   // Aim is input to the contact step, not only a renderer update afterwards.
   const hero=me();
-  setRealmFacing(hero,aimHero(interpolated.get(hero.id)??hero));
-  if(!movingInput())predictRealmGoal(s,hero,dt);
+  if(!hero.rescue){setRealmFacing(hero,aimHero(interpolated.get(hero.id)??hero));
+   if(!movingInput())predictRealmGoal(s,hero,dt);}
   spill=Math.min(.6,spill+Math.min(.25,real*.001));
   if(spill>=.075){
    const started=performance.now(),slice=Math.min(.13,spill);
@@ -2907,7 +2962,22 @@ function frame(t){
   }
   if(t-lastSave>4500){if(!put(KEY,s))hint('This browser is out of space for the solo save.');lastSave=t;}
  }
- if(mode&&me().hp<=0&&dialogContext?.which!=='fallen'){
+ const selfRescue=!!mode&&!!me().rescue;
+ if(selfRescue&&!wasRescue){
+  if($('dialog').open)$('dialog').close();
+  interactiveMenu(false);stopMotion();placing=null;selected=null;pan=false;
+ }
+ if(mode&&selfRescue!==wasRescue&&dialogContext?.which==='fallen'&&selfRescue)$('dialog').close();
+ wasRescue=selfRescue;
+ if(mode&&dialogContext?.which==='rescue'&&t>=rescuePanelAt){
+  rescuePanelAt=t+120;
+  const target=s.players[dialogContext.context],care=target?.rescue;
+  const mark=JSON.stringify([dialogContext.context,care?.state,care?.food,care?.water,care&&realmRescueOptions(s,me(),target)]);
+  if(mark!==rescuePanelMark){rescuePanelMark=mark;body();}
+  const count=$('body').querySelector('[data-rescue-timer]');
+  if(count)count.textContent=String(Math.max(0,Math.ceil(care?.remaining??0)));
+ }
+ if(mode&&me().hp<=0&&!me().rescue&&dialogContext?.which!=='fallen'){
   if(mode==='solo')put(KEY,s);
   pageTrail.length=0;open('fallen',null,true);
  }

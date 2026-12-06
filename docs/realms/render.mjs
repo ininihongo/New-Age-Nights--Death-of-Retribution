@@ -174,6 +174,14 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   ctx.strokeStyle='#a997f6';ctx.lineWidth=Math.max(1,z*.045);ctx.beginPath();ctx.arc(x,y,z*.57,0,Math.PI*2);ctx.stroke();
  }
  ellipse(ctx,x,y+r*.48,r*1.15,r*.55,'#13212288');
+ if(o.rescue){
+  const carried=o.rescue.state==='carried',resting=o.rescue.state==='resting';
+  const lift=carried?z*.48:0,palette=resting?'#527d69':o.rescue.state==='downed'?'#a26359':'#b58f5e';
+  if(carried)ellipse(ctx,x,y,r*1.25,r*.36,'#23211d55');
+  ellipse(ctx,x,y-lift,r*1.22,r*.51,palette);
+  dot(ctx,x-d*r*.85,y-lift,r*.32,ink?.skin??'#cda37b');
+  return;
+ }
  if(o.hp<=0){ellipse(ctx,x,y,r*1.2,r*.55,'#723b39');return;}
  if(o.rest?.settled){ellipse(ctx,x,y,r*1.15,r*.53,'#866f65');dot(ctx,x-d*r*.86,y,r*.30,ink?.skin??'#cda37b');return;}
  const stride=Math.sin(o.gait??0)*(o.stride??0)*r*.33,shoulder=ink?.shoulder??1,waist=ink?.waist??1;
@@ -1069,6 +1077,8 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   }
   if(z>=10&&o.hp>0&&carriers.has(o.id)){ctx.fillStyle='#c59b61';ctx.fillRect(x-z*.12,y-z*.02,z*.24,z*.15);}
   if(o.ghost)ctx.globalAlpha=1;
+  if(!hudless&&o.rescue&&z>=8&&o.rescue.state!=='carried')
+   label(ctx,o.rescue.state==='downed'?'✚':'+',x,y-z*.58,Math.max(12,Math.min(18,z*.62)),o.rescue.state==='downed'?'#f1887e':'#a2e1bc');
   if(o.hp>0&&z>=8&&isWildPackAlpha(s,o))for(let i=0;i<4;i++){
    const spin=time*2+i*Math.PI/2;
    dot(ctx,x+Math.cos(spin)*z*.46,y-z*(.40+(1+Math.sin(spin*1.5))*.16),Math.max(1,z*.053),i%2?'#edc47e':'#fff0ad');
