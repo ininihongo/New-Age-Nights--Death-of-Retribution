@@ -50,7 +50,7 @@ export function recruitWarTrapper(s,p,b,id,api){
 
 function campTile(s,owner,x,y,r,api){
  if(!campNum({x,y})||wetPlacementFootprint(s,x,y,Math.max(.18,r*.72)))return false;
- if(terrain(s,Math.floor(x),Math.floor(y))==='peak'||roadAt(s,Math.floor(x),Math.floor(y)))return false;
+ if(terrain(s,Math.floor(x),Math.floor(y))==='peak'||!api.allowRoad&&roadAt(s,Math.floor(x),Math.floor(y)))return false;
  if(api.canGround&&!api.canGround(s,owner,x,y,r))return false;
  return !Object.values(s.buildings??{}).some(b=>campLive(b)&&distance(b,{x,y})<b.radius+r+.18)&&
   !Object.values(s.construction??{}).some(b=>distance(b,{x,y})<b.radius+r+.18)&&
@@ -138,16 +138,19 @@ function campWorkSeed(s,p,r,layout){
  for(const q of layout.raw.filter(w=>!w.side))add({kind:'wall',...q,segment:q.id,cost:{wood:1},labor:1.6});
  return camp;
 }
-export function startWarCamp(s,p,api={}){
+export function startWarCamp(s,p,api={},size=null){
  if(!campHero(p)||p.inside||!campNum(p)||api.canCommand&&!api.canCommand(s,p))return campNo('Only an authorized ruler or captain can survey a camp outdoors.');
  const existing=warCampForActor(s,p,api);
  if(existing)return campNo('Your war party already has a siege camp.');
  const workers=Object.values(s.people??{}).filter(n=>campTrapper(n)&&campOwner(s,p,n.unit.trapperOwner,api)&&distance(n,p)<=46);
  if(!workers.length)return campNo('Bring at least one Trapper within 46 tiles of the campsite.');
  if(Object.values(s.warCamps??{}).some(c=>distance(c,p)<c.radius+13))return campNo('Leave room outside the other siege camp perimeter.');
- const desired=workers.length>=6?12:workers.length>=3?10:8;
+ const preferred=workers.length>=6?12:workers.length>=3?10:8;
+ const requested=typeof size==='string'?{small:8,medium:10,large:12}[size]:null;
+ if(requested&&requested>preferred)return campNo('Bring more Trappers to survey a camp of that size.');
+ const desired=requested??preferred;
  let camp;
- for(let r=desired;r>=8&&!camp;r-=2){
+ for(let r=desired;r>=(requested??8)&&!camp;r-=2){
   const layout=campPositions(s,p,r,api);if(layout)camp=campWorkSeed(s,p,r,layout);
  }
  if(!camp)return campNo('Survey room for a dry camp, fitted tents, and four accessible gates. Avoid roads, walls, and existing buildings.');
@@ -155,6 +158,20 @@ export function startWarCamp(s,p,api={}){
  for(const [i,n] of workers.entries()){n.warTrapper={camp:camp.id,clearance:i%2===0};n.goal=null;n.route=null;n.bed=false;}
  campNote(s,api,'war.camp_founded',{id:camp.id,owner:p.role,x:p.x,y:p.y,trappers:workers.length});
  return {...campOk('Trappers are clearing and building the siege camp.'),camp};
+}
+
+export function commandWarCrews(s,p,mode,api={}){
+ if(!campHero(p)||p.inside||!api.canCommand?.(s,p)||!['follow','dismiss'].includes(mode))
+  return campNo('Command crews outdoors as a ruler or captain.');
+ const hands=Object.values(s.people??{}).filter(n=>campTrapper(n)&&campOwner(s,p,n.unit.trapperOwner,api)&&
+   (mode==='dismiss'?n.warTrapper?.following===p.role:distance(p,n)<=46)&&!n.warTrapper?.supplyCarry);
+ if(!hands.length)return campNo('No available Trappers are within calling distance.');
+ for(const n of hands){
+  const t=n.warTrapper??={};
+  if(mode==='follow'&&!t.siege){t.following=p.role;n.goal=null;n.route=null;n.bed=false;}
+  else if(mode==='dismiss'&&t.following===p.role)delete t.following;
+ }
+ return campOk(mode==='follow'?'Available Trappers are following your party.':'Trappers resume camp duties.');
 }
 
 function campClaimsSite(s,camp,x,y,api){
@@ -493,7 +510,7 @@ export function placeWarSiege(s,p,a,api={}){
  }else{
   const id='siege'+(++s.serial);
   (s.warSiege??={})[id]={id,...at,owner:p.role,kind:spec.kind,item:a.item,name:spec.name,radius:spec.radius,hp:spec.hp,hpMax:spec.hp,
-   angle:Number.isFinite(a.angle)?a.angle%(2*Math.PI):0,labor:spec.labor,progress:0,crew:[],needCrew:spec.crew,order:null,placed:s.time};
+   angle:Number.isFinite(a.angle)?a.angle%(2*Math.PI):0,fieldPlan:api.siegeFieldPlan?.(s,p,at)??null,labor:spec.labor,progress:0,crew:[],needCrew:spec.crew,order:null,placed:s.time};
  }
  campDispose(p.pack,a.item,-1);campBump(s,api);
  return campOk(spec.name+' site staked. Trappers will assemble and man it.');
@@ -512,6 +529,8 @@ export function orderWarSiege(s,p,id,order,api={}){
  const heading=campNum(raw)?{x:raw.x/len,y:raw.y/len}:{x:1,y:0};
  q.order={maneuver:spec.maneuver,heading,origin:{x:q.x,y:q.y},king:p.role,at:s.time};
  if(typeof spec.behavior==='string')q.order.behavior=spec.behavior.slice(0,32);
+ if(campNum(spec.destination))q.order.destination={x:spec.destination.x,y:spec.destination.y};
+ if(typeof spec.fieldPlan==='string'&&q.fieldPlan===spec.fieldPlan)q.order.fieldPlan=spec.fieldPlan;
  return campOk('Siege order relayed.');
 }
 function campLaunchSiege(s,q,target,spec,api){
@@ -568,7 +587,10 @@ function campSiegeTick(s,n,dt,api){
  if(i!==0||q.crew.length<q.needCrew||q.crew.some((id,i)=>distance(s.people[id],campCrewAt(q,i))>1.13))return true;
  const order=q.order,spec=siegeKinds[q.kind];
  if(!order)return true;
- const maneuver=order.maneuver??order.order,mo=order.heading;
+ const maneuver=order.maneuver??order.order;
+ const destination=order.destination;
+ const gap=destination?distance(q,destination):Infinity;
+ const mo=gap>1.5&&destination?{x:destination.x-q.x,y:destination.y-q.y}:order.heading;
  const reverse=maneuver==='fallBack'||maneuver==='fall back'||maneuver==='retreat';
  if(mo&&Number.isFinite(mo.x+mo.y)&&Math.hypot(mo.x,mo.y)>.2&&!reverse&&maneuver!=='hold')q.angle=Math.atan2(mo.y,mo.x);
  const target=api.siegeTarget?.(s,q,spec.range,order);
@@ -579,10 +601,12 @@ function campSiegeTick(s,n,dt,api){
    return true;
   }
  }
- if(!mo||!['charge','march','retreat','fallBack','fall back'].includes(maneuver))return true;
+ if(!mo||!['charge','march','retreat','fallBack','fall back'].includes(maneuver)||gap<=1.5)return true;
+ if(target&&destination&&!reverse&&q.kind!=='warRam')return true;
  const pace=(maneuver==='charge'?1.11:maneuver==='march'?.76:.86)*Math.min(dt,.25),k=reverse?-1:1;
  const to={x:q.x+Math.cos(q.angle)*pace*k,y:q.y+Math.sin(q.angle)*pace*k};
- if(!campTile(s,s.players?.[q.owner],to.x,to.y,q.radius*.72,api)||wallBlocks(s,to.x,to.y,q.radius*.72)||
+ const rolling=order.fieldPlan?{...api,allowRoad:true,canGround:api.siegeRollGround}:api;
+ if(!campTile(s,s.players?.[q.owner],to.x,to.y,q.radius*.72,rolling)||wallBlocks(s,to.x,to.y,q.radius*.72)||
    campTilesNear(to,q.radius*.68).some(c=>['tree','stone'].includes(campResourceAt(s,c.x,c.y)))||
    Object.values(s.warSiege).some(o=>o!==q&&campLive(o)&&distance(o,to)<o.radius*.80+q.radius*.80))return true;
  q.x=to.x;q.y=to.y;
@@ -610,6 +634,16 @@ export function tickWarTrapper(s,n,dt,api){
   if(c.status==='building'&&!t.clearance&&campGatherTick(s,n,c,dt,api))return true;
  }
  if(campSiegeTick(s,n,dt,api))return true;
+ if(t.following){
+  const p=s.players?.[t.following];
+  if(campHero(p)&&campOwner(s,p,n.unit.trapperOwner,api)){
+   const a=(campSeed(s,n.id.length,n.id.split('').reduce((n,v,i)=>n+v.charCodeAt(0)*(i+1),0),9377)*2-1)*Math.PI;
+   const d=2.3+Math.abs(Math.sin(a*3))*2.1,at={x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d};
+   if(distance(n,at)>1.4)api.walk(s,n,at,dt,4.5);
+   return true;
+  }
+  delete t.following;
+ }
  if(c&&t.camp)campPatrol(s,n,c,dt,api);
  else{
   const home=s.buildings?.[n.unit.base];if(campLive(home))api.walk(s,n,api.atBuilding?.(home)??home,dt,2.18);

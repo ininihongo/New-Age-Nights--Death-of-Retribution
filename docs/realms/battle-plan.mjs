@@ -12,6 +12,7 @@ const bpKinds=['melee','ranged','magic','siege'];
 const bpSpacing={tight:.58,close:.76,normal:1,wide:1.32,far:1.78};
 const bpOrderNames={raze:'Raze',plunder:'Plunder',spread:'Spread out',stand:'Stand ground',captain:"Follow captain’s orders",fallback:'Fall back'};
 const bpCaps={rows:10,commanders:24,papers:8};
+const bpDefendSize={melee:3,ranged:2},bpDefendScan=2.4,bpDefendRange=315;
 const bpOwn=(o,k)=>typeof k==='string'&&o&&Object.hasOwn(o,k)?o[k]:null;
 const bpIsPoint=v=>!!v&&Number.isFinite(v.x)&&Number.isFinite(v.y);
 const bpPoint=v=>({x:v.x,y:v.y});
@@ -57,7 +58,7 @@ function bpSiege(s,p,c,h){
   .map(v=>[v.id,{id:v.id,kind:'siege',type:v.kind,name:String(v.name??v.kind??'Siege engine').slice(0,72),members:[...(v.crew??[])],health:Math.round(v.hp??100)}]));
 }
 function bpPlanHead(q){
- return q?{phase:q.phase,gate:q.gate,selected:bpRowIndex(q),front:q.slots?.[0]??0,revision:q.revision,ready:q.ready??0,pending:!!q.radio,rows:q.rows.length,delivered:Object.values(q.units).filter(v=>v.delivered===q.revision).length}:null;
+ return q?{phase:q.phase,gate:q.gate,selected:bpRowIndex(q),front:q.slots?.[0]??0,revision:q.revision,ready:q.ready??0,pending:!!q.radio,executing:q.rowRun?.row??null,completed:(q.completedRows??[]).length,siegeStarted:q.firstAdvanceAt!=null,defense:q.defense?{phase:q.defense.phase,name:q.defense.target.name}:null,rows:q.rows.length,delivered:Object.values(q.units).filter(v=>v.delivered===q.revision).length}:null;
 }
 export function battlePlanStatus(s,p){
  const q=bpFind(s,p);return q&&q.king===p?.id?{camp:q.camp,...bpPlanHead(q)}:null;
@@ -131,6 +132,10 @@ export function battleRegimentAttached(s,r){
  return !!s.battlePlans?.claimed?.[typeof r==='string'?r:r?.id];
 }
 export function battlePlanManages(s,n){
+ if(n?.warDefense){
+  const a=n.warDefense,q=s.battlePlans?.plans?.[a.role],d=q?.defense;
+  if(q?.id===a.plan&&d?.id===a.defense&&d.regiments?.[a.regiment]?.members.includes(n.id))return true;
+ }
  return !!n?.warPlan&&s.battlePlans?.plans?.[n.warPlan.role]?.id===n.warPlan.id&&
    s.battlePlans.plans[n.warPlan.role].units[n.warPlan.regiment]?.members.includes(n.id);
 }
@@ -218,6 +223,7 @@ function bpQueue(s,q,type,label,h,row=null){
 }
 function bpRowOrders(q,i){return q.rows[i]?.orders??[];}
 function bpStanding(r){return r&&!r.goingHome;}
+const bpRowKey=orders=>orders.map(o=>o.id).slice().sort().join('|');
 export function battlePlanAction(s,p,a,h={}){
  if(!bpHero(s,p)||!a||typeof a.action!=='string')return bpFail('Only a living player can use the battle plan.');
  if(a.action==='warPlanRead'){
@@ -241,6 +247,9 @@ export function battlePlanAction(s,p,a,h={}){
   Object.assign(q,{phase:'assembling',heading:gate.dir,anchor:gate.outer,march:0,ready:0,commands:{},radio:null,seen:false,capAsked:false});
   q.slots=q.rows.map((_,i)=>i);q.selected=0;
   q.anchor=bpChooseMusterAnchor(s,q,gate,h);
+  q.completedRows=[];q.siegeStarted={};q.firstAdvanceAt=null;q.rowRun=null;q.defenseSearchAt=0;
+  if(q.defense?.released)delete q.defense;
+  delete q.siegeVictory;
   for(const r of Object.values(q.units)){r.atGate=false;r.crossed=false;r.gathered=false;r.pendingJoin=false;}
   h.musterBell?.(s,p,c);
   return bpAnswer('The bell calls each regiment to assemble, then take position beyond the chosen gate.');
@@ -281,10 +290,32 @@ export function battlePlanAction(s,p,a,h={}){
  }
  if(a.action==='warPlanAdvance'){
   if(q.movingRows)return bpFail('Wait for the rows to finish exchanging positions.');
-  const row=bpRowIndex(q),orders=bpRowOrders(q,row);
+  if(q.radio)return bpFail('Wait for the captains and troops to finish repeating the last order.');
+  if(q.rowRun)return bpFail('Wait for the current battle row to complete its orders.');
+  const current=bpRowIndex(q),spent=q.completedRows??=[];
+  const contents=i=>bpRowOrders(q,i),key=i=>bpRowKey(contents(i));
+  let row=current;
+  if(spent.includes(key(row)))row=[...q.slots.slice(q.selected+1),...q.slots.slice(0,q.selected)].find(i=>!spent.includes(key(i))&&contents(i).some(o=>bpStanding(q.units[o.id])));
+  if(row==null)return bpFail('Every available battle row has completed its orders.');
+  const orders=contents(row);
   if(orders.some(o=>bpStanding(q.units[o.id])&&(q.units[o.id].delivered!==q.revision||q.units[o.id].pendingJoin)))return bpFail('That row is still assembling or waiting for its latest briefing.');
-  if(!orders.some(o=>bpStanding(q.units[o.id])||bpOwn(s.warSiege,o.id)))return bpFail('This row has no remaining forces.');
-  return bpQueue(s,q,'engage','Commence battle row '+(row+1),h,row);
+  if(!orders.some(o=>bpStanding(q.units[o.id])||q.firstAdvanceAt==null&&bpOwn(s.warSiege,o.id)))return bpFail('This row has no remaining forces.');
+  const result=bpQueue(s,q,'engage','Commence battle row '+(row+1),h,row);
+  if(result.ok){
+   q.selected=Math.max(0,q.slots.indexOf(row));
+   if(q.firstAdvanceAt==null){
+    q.firstAdvanceAt=s.time;q.siegeStarted={};
+    bpScanDefense(s,q,p,c,h,true);
+    for(const o of q.rows.flatMap(r=>r.orders)){
+     const engine=bpOwn(s.warSiege,o.id);
+     if(engine)bpActivateSiege(s,q,p,o,engine,h);
+    }
+    for(const id of h.startFieldSiege?.(s,p,q)??[]){
+     if(typeof id==='string')q.siegeStarted[id]=s.time||.00001;
+    }
+   }
+  }
+  return result;
  }
  return bpFail('Unknown battle command.');
 }
@@ -493,6 +524,17 @@ function bpOrderText(o){
  const cap=v=>v.charAt(0).toUpperCase()+v.slice(1);
  return (bpOrderNames[o.maneuver]??cap(o.maneuver))+'! '+cap(o.formation)+' formation. '+(bpOrderNames[o.tactic]??cap(o.tactic))+'! '+cap(o.spread)+' spread.';
 }
+function bpActivateSiege(s,q,p,o,engine,h){
+ if(q.siegeStarted?.[o.id]||!bpLive(engine))return;
+ const maneuver=o.maneuver==='fallback'?'fallBack':o.maneuver;
+ const heading=bpIsPoint(q.defense?.target)?bpDir(q.defense.target.x-engine.x,q.defense.target.y-engine.y,q.heading):{...q.heading};
+ const command={...o,maneuver,origin:bpPoint(engine),behavior:o.tactic,heading,...(bpIsPoint(q.defense?.target)?{target:bpPoint(q.defense.target)}:{})};
+ const result=h.orderSiege?.(s,p,o.id,command);
+ if(result===false||result?.ok===false)return;
+ (q.siegeStarted??={})[o.id]=s.time||.00001;
+ h.noteWorld?.(s,'war_plan.siege_activated',{camp:q.camp,king:q.king,engine:o.id,kind:engine.kind,command:maneuver,at:s.time});
+ h.onSiegeActivation?.(s,p,q,engine,command);
+}
 function bpRadioTick(s,q,p,h){
  const d=q.radio;if(!d)return;
  const orders=d.type==='engage'?bpRowOrders(q,d.row):[];
@@ -509,25 +551,31 @@ function bpRadioTick(s,q,p,h){
  switch(d.type){
   case 'forward':
   case 'reverse':
-   q.march=d.type==='forward'?1:-1;q.phase='mustered';q.commands={};break;
+   q.march=d.type==='forward'?1:-1;q.phase='mustered';q.commands={};q.rowRun=null;break;
   case 'hold':q.march=0;break;
   case 'prepare':
    q.march=0;q.phase=Object.keys(q.commands).length?'battle':'preparing';break;
   case 'rest':
   case 'return':
-   q.phase='falling';q.march=0;q.movingRows=false;q.commands={};
+   q.phase='falling';q.march=0;q.movingRows=false;q.commands={};q.rowRun=null;
    for(const r of active){r.crossed=false;r.gathered=false;}
-   for(const row of q.rows)for(const o of row.orders)if(bpOwn(s.warSiege,o.id))
-    h.orderSiege?.(s,p,o.id,{maneuver:d.type==='return'?'retreat':'hold',formation:o.formation,behavior:o.tactic,heading:q.heading});
+   h.stopFieldSiege?.(s,p,q,d.type);
+   for(const id of new Set([...Object.keys(q.siegeStarted??{}),...q.rows.flatMap(row=>row.orders.map(o=>o.id))]))if(bpOwn(s.warSiege,id))
+    h.orderSiege?.(s,p,id,{maneuver:d.type==='return'?'retreat':'hold',heading:bpOwn(s.warSiege,id).order?.heading??q.heading});
    break;
   case 'engage':{
    q.phase='battle';q.march=0;q.battleAt=s.time;q.lastContact=s.time;
+   q.rowRun={row:d.row,key:bpRowKey(orders),members:[],at:s.time};
    for(const o of orders){
     const r=q.units[o.id],cap=r&&bpCaptain(s,r),engine=bpOwn(s.warSiege,o.id);
     if(!bpStanding(r)&&!engine)continue;
     const start=bpPoint(cap??engine),heading={...q.heading};
-    if(engine){h.orderSiege?.(s,p,o.id,{...o,maneuver:o.maneuver==='fallback'?'fallBack':o.maneuver,origin:start,behavior:o.tactic,heading});continue;}
-    q.commands[r.id]={...o,origin:start,center:start,heading,at:s.time,seen:false};
+    if(engine){bpActivateSiege(s,q,p,o,engine,h);continue;}
+    const distanceToField=bpDistance(start,q.defense?.formationBase);
+    const range=Number.isFinite(distanceToField)?Math.min(340,distanceToField+12):0;
+    q.commands[r.id]={...o,origin:start,center:start,heading,at:s.time,seen:false,
+     limit:o.maneuver==='charge'?Math.max(58,range):o.maneuver==='march'?Math.max(32,range):o.maneuver==='retreat'?32:14};
+    q.rowRun.members.push(r.id);
    }
    break;
   }
@@ -619,6 +667,8 @@ function bpCombatTick(s,q,r,cmd,members,p,dt,h,courier){
  const lanes=battleFormationSlots(count,cmd.formation,cmd.spread),stamp=Math.floor(s.time/7);
  let contacts=0,atLeast=0,observed=null;
  const hold=cmd.maneuver==='hold'||cmd.maneuver==='march'||cmd.maneuver==='fallback';
+ const moved=bpDistance(cmd.center,cmd.origin),limit=cmd.limit??58;
+ const advancing=!cmd.resolvedAt&&moved<limit;
  cmd.health??={};
  const seen=members.map(n=>n.id===courier?[]:bpEnemyAt(s,n,h,r.kind==='melee'?9:13)
   .filter(o=>cmd.tactic!=='stand'||bpDistance(p,o)<8.5));
@@ -628,19 +678,19 @@ function bpCombatTick(s,q,r,cmd,members,p,dt,h,courier){
   if(n.hp<(cmd.health[n.id]??n.hp)||(h.lastHostileHit?.(s,n)??-1)>=cmd.at)cmd.blockBroken=true;
   cmd.health[n.id]=n.hp;
  }
- if(observed){cmd.seen=true;q.seen=true;q.lastContact=s.time;}
+ if(observed){cmd.seen=true;cmd.lastContact=s.time;q.seen=true;q.lastContact=s.time;}
  const opposition=new Set(seen.flatMap(a=>a.map(o=>o.id))).size;
  const avgHealth=members.reduce((sum,n)=>sum+n.hp/Math.max(1,n.maxHp??n.hp),0)/Math.max(1,count);
  const prudent=cmd.tactic==='captain'&&opposition>count*1.4&&avgHealth<.55;
  const tacticalBack=prudent&&observed?bpDir(cmd.center.x-observed.x,cmd.center.y-observed.y,{x:-rotation.x,y:-rotation.y}):null;
- if(tacticalBack)cmd.center=bpOffset(cmd.center,tacticalBack,pace*dt);
- else if(cmd.maneuver==='march'&&!cmd.blockBroken)cmd.center=bpOffset(cmd.center,rotation,pace*dt);
- else if(cmd.maneuver==='fallback')cmd.center=bpOffset(cmd.center,rotation,-pace*dt);
- else if(cmd.maneuver==='charge'&&!observed&&!cmd.seen&&bpDistance(cmd.center,cmd.origin)<58)
+ if(tacticalBack&&advancing)cmd.center=bpOffset(cmd.center,tacticalBack,pace*dt);
+ else if(cmd.maneuver==='march'&&advancing&&!cmd.blockBroken)cmd.center=bpOffset(cmd.center,rotation,pace*dt);
+ else if(cmd.maneuver==='fallback'&&advancing)cmd.center=bpOffset(cmd.center,rotation,-pace*dt);
+ else if(cmd.maneuver==='charge'&&advancing&&!observed&&!cmd.seen)
   cmd.center=bpOffset(cmd.center,rotation,pace*dt);
  else if(cmd.maneuver==='retreat'){
   const away=observed?bpDir(cmd.center.x-observed.x,cmd.center.y-observed.y,{x:-rotation.x,y:-rotation.y}):{x:-rotation.x,y:-rotation.y};
-  if(observed||bpDistance(cmd.center,cmd.origin)<32)cmd.center=bpOffset(cmd.center,away,pace*dt);
+  if(advancing)cmd.center=bpOffset(cmd.center,away,pace*dt);
  }
  for(const [i,n] of members.entries()){
   if(n.id===courier)continue;
@@ -670,7 +720,188 @@ function bpCombatTick(s,q,r,cmd,members,p,dt,h,courier){
   if(bpMove(s,n,slot,dt,h,speed,.53))atLeast++;
   bpFace(h,n,rotation);
  }
+ if(!cmd.resolvedAt&&s.time-cmd.at>=.75){
+  const quiet=s.time-(cmd.lastContact??cmd.at)>=2.1;
+  const settled=atLeast>=members.length-Number(!!courier);
+  const reached=bpDistance(cmd.center,cmd.origin)>=limit-.07;
+  const done=cmd.maneuver==='hold'?settled:
+   cmd.maneuver==='fallback'||cmd.maneuver==='retreat'?reached&&settled:
+   quiet&&(cmd.seen&&(cmd.maneuver==='charge'||cmd.blockBroken)||reached&&settled);
+  if(done)cmd.resolvedAt=s.time;
+ }
  return {contacts,atLeast,total:members.length};
+}
+function bpDefenseArmy(s,p,q,h){
+ const source=h.defenseForces?.(s,p,q)??[p,...Object.values(q.units).filter(bpStanding).flatMap(r=>bpMembers(s,r))];
+ return [...new Map(source.filter(bpLive).map(n=>[n.id,n])).values()];
+}
+function bpDefenseRoster(s,q,d,h){
+ const source=h.defenderRegiments?.(s,d.target,q)??Object.values(s.director?.royalRegiments??{}).filter(r=>r.flag===d.target.flag);
+ const used=new Set(Object.values(d.regiments).flatMap(r=>r.members));
+ let added=0;
+ for(const kind of ['melee','ranged']){
+  let taken=Object.values(d.regiments).filter(r=>r.kind===kind).length;
+  for(const r of source){
+   if(taken>=bpDefendSize[kind])break;
+   if(!r||!r.id||r.busy||r.mission||bpOwn(d.regiments,r.id)||battleRegimentAttached(s,r)||!Array.isArray(r.members))continue;
+   const captain=bpActor(s,r.captain);
+   if(!bpLive(captain)||captain.role||captain.warPlan||captain.warDefense||(r.kind??captain.unit?.kind??captain.watch?.kind)!==kind)continue;
+   const ids=[...new Set([r.captain,...r.members])].slice(0,20);
+   const members=ids.map(id=>bpActor(s,id)).filter(n=>bpLive(n)&&!n.role&&bpArmed(n)&&
+    !n.warPlan&&!n.warDefense&&!n.royalDuty&&!n.royalDeployment&&!n.event&&!n.party&&!used.has(n.id));
+   if(!members.includes(captain)||members.length<2)continue;
+   d.regiments[r.id]={id:r.id,flag:r.flag??d.target.flag,captain:r.captain,kind,members:members.map(n=>n.id),crossed:false,gathered:false};
+   s.battlePlans.claimed[r.id]=d.id;
+   for(const n of members){
+    n.warDefense={role:q.role,plan:q.id,defense:d.id,regiment:r.id};n.bed=false;used.add(n.id);
+   }
+   taken++;added++;
+  }
+ }
+ if(added){
+  const counts=Object.fromEntries(Object.keys(bpDefendSize).map(k=>[k,Object.values(d.regiments).filter(r=>r.kind===k).length]));
+  h.noteWorld?.(s,'war_plan.defenders_called',{camp:q.camp,town:d.target.id,flag:d.target.flag,...counts});
+  if(!d.bell){d.bell=true;h.onDefenseMuster?.(s,d.target,q,counts);}
+ }
+ return added;
+}
+function bpDefenseSlots(s,d){
+ const slots=new Map();
+ let depth=0;
+ for(const kind of ['melee','ranged']){
+  const lane=Object.values(d.regiments).filter(r=>r.kind===kind);
+  const widths=lane.map(r=>Math.max(3.3,Math.min(6,bpMembers(s,r).length)*.92+1.6));
+  let side=-widths.reduce((a,b)=>a+b,0)*.5;
+  for(const [i,r] of lane.entries()){
+   slots.set(r.id,bpOffset(d.formationBase,d.heading,-depth,side+widths[i]*.5));side+=widths[i];
+  }
+  if(lane.length)depth+=4.35;
+ }
+ return slots;
+}
+function bpDefenseGate(s,target,approach,h){
+ const gate=h.defenseGate?.(s,target,approach),toward=bpDir(approach.x-target.x,approach.y-target.y);
+ const facing=gate&&Number.isFinite(gate.dx+gate.dy)?bpDir(gate.dx,gate.dy,toward):toward;
+ const outside=bpIsPoint(gate)?bpPoint(gate):bpOffset(target,facing,Math.max(4,Math.min(35,target.radius??8)));
+ return {gate:bpIsPoint(gate)?gate:null,heading:facing,outer:bpOffset(outside,facing,2),inner:bpOffset(outside,facing,-2),formationBase:bpOffset(outside,facing,9.2)};
+}
+function bpScanDefense(s,q,p,c,h,force=false){
+ if(!h.defensiveTarget||!['assembling','mustered','preparing','battle'].includes(q.phase)||!bpLive(p))return;
+ if(!force&&(q.defenseSearchAt??0)>s.time)return;
+ q.defenseSearchAt=s.time+bpDefendScan;
+ if(q.defense?.released&&q.defense.finishedAt<s.time-.1&&q.firstAdvanceAt==null)delete q.defense;
+ const d=q.defense;
+ if(d){
+  if(!d.outcome&&['assembling','holding'].includes(d.phase)&&bpDefenseRoster(s,q,d,h)&&d.phase==='holding')d.phase='assembling';
+  return;
+ }
+ const t=h.defensiveTarget(s,p,q,c);
+ if(!bpIsPoint(t)||typeof t.flag!=='string'||typeof t.id!=='string')return;
+ const army=bpDefenseArmy(s,p,q,h),approach=q.anchor??p;
+ if(Math.min(bpDistance(t,approach),bpDistance(t,p),...army.map(n=>bpDistance(t,n)))>bpDefendRange)return;
+ const target={id:t.id,flag:t.flag,name:String(t.name??'Settlement').slice(0,72),radius:t.radius,x:t.x,y:t.y};
+ const route=bpDefenseGate(s,target,approach,h);
+ const plan={id:q.id+':defense:'+target.id,target,...route,regiments:{},phase:'assembling',raisedAt:s.time};
+ q.defense=plan;bpDefenseRoster(s,q,plan,h);
+}
+function bpClearDefender(s,d,r){
+ for(const id of r.members){
+  const n=bpActor(s,id);if(n?.warDefense?.defense===d.id){delete n.warDefense;delete n.marchFacing;}
+ }
+ if(s.battlePlans.claimed[r.id]===d.id)delete s.battlePlans.claimed[r.id];
+}
+function bpDefenseDone(s,q,d,h,result){
+ if(d.outcome)return;
+ d.outcome=result;d.finishedAt=s.time;d.phase=result==='defenders-broken'?'broken':'returning';
+ if(result==='defenders-broken'&&d.everMustered&&d.engagedAt!=null)
+  q.siegeVictory={flag:d.target.flag,at:s.time};
+ h.noteWorld?.(s,'war_plan.defense_outcome',{camp:q.camp,king:q.king,town:d.target.id,flag:d.target.flag,outcome:result});
+ h.onDefenseOutcome?.(s,d.target,q,result);
+}
+function bpDefenseTick(s,q,p,dt,h){
+ const d=q.defense;if(!d||d.released)return;
+ const defenders=Object.values(d.regiments),army=bpDefenseArmy(s,p,q,h);
+ if(!d.outcome&&(['falling','resting','disbanding'].includes(q.phase)||!army.length||s.buildings?.[d.target.flag]?.hp===0))
+  bpDefenseDone(s,q,d,h,'attackers-withdrew');
+ if(d.outcome){
+  let all=true;
+  for(const r of defenders){
+   const members=bpMembers(s,r);
+   if(!members.length){bpClearDefender(s,d,r);continue;}
+   if(d.phase==='returning'){
+    if(d.gate)h.openDefenseGate?.(s,d.target,d.gate);
+    const destination=d.inner;
+    const moved=bpGroupWalk(s,r,members,destination,d.heading,{formation:'column',spread:'close'},dt,h,3.2,null,false);
+    if(moved.ready<moved.total){all=false;continue;}
+   }
+   bpClearDefender(s,d,r);
+  }
+  if(all)d.released=true;
+  return;
+ }
+ // Holding troops do not initiate a confrontation when spotted. The attacking
+ // army's first accepted G or a real hit releases their defensive posture.
+ const wounded=defenders.some(r=>r.members.some(id=>{
+  const n=bpActor(s,id);
+  return n&&(n.hp<(d.hp?.[n.id]??n.hp)||(h.lastHostileHit?.(s,n)??-1)>=d.raisedAt);
+ }));
+ if(wounded){d.engagedAt??=s.time;d.lastContact=s.time;}
+ const canEngage=q.firstAdvanceAt!=null||wounded;
+ if(canEngage&&!d.attackAuthorized){d.attackAuthorized=true;d.authorizedAt=s.time;}
+ d.hp??={};
+ const slots=bpDefenseSlots(s,d);
+ let ready=0,total=0,live=0;
+ let contacts=0;
+ for(const r of defenders){
+  const members=bpMembers(s,r),slot=slots.get(r.id);
+  live+=members.length;
+  for(const n of members){d.hp[n.id]=n.hp;h.upkeep?.(s,n,dt);}
+  if(!members.length)continue;
+  total+=members.length;
+  if(!r.crossed&&d.gate){
+   h.openDefenseGate?.(s,d.target,d.gate);
+   let crossed=0;
+   for(const n of members){
+    const outside=(n.x-d.gate.x)*d.heading.x+(n.y-d.gate.y)*d.heading.y>.85;
+    if(outside)crossed++;
+    else bpMove(s,n,d.outer,dt,h,3.45,.48);
+   }
+   r.crossed=crossed===members.length;
+   if(!r.crossed)continue;
+  }
+  if(d.attackAuthorized&&r.gathered){
+   const foes=army.filter(o=>members.some(n=>bpDistance(n,o)<=22&&
+    (!h.isEnemyOf||h.isEnemyOf(s,n,o))&&(!h.battleVisible||h.battleVisible(s,n,o,22))));
+   if(foes.length){
+    contacts+=foes.length;d.engagedAt??=s.time;d.lastContact=s.time;d.phase='engaged';
+    if(h.engage)h.engage(s,members,foes,slot,dt);
+    else for(const n of members){
+     const ranked=foes.slice().sort((a,b)=>bpDistance(n,a)-bpDistance(n,b));
+     if(!h.fight?.(s,n,ranked[0],dt))bpMove(s,n,slot,dt,h,3);
+    }
+    continue;
+   }
+  }
+  const moved=bpGroupWalk(s,r,members,slot,d.heading,{formation:'line',spread:'normal'},dt,h,3.25,null,r.gathered);
+  ready+=moved.ready;
+  if(moved.ready===moved.total)r.gathered=true;
+ }
+ d.ready=ready;d.live=live;
+ if(total&&ready===total&&d.musteredCount!==defenders.length){
+  d.everMustered=true;d.musteredCount=defenders.length;if(d.phase!=='engaged')d.phase='holding';
+  h.noteWorld?.(s,'war_plan.defenders_mustered',{camp:q.camp,town:d.target.id,flag:d.target.flag,regiments:defenders.length,soldiers:live});
+ }
+ if(!contacts&&d.phase==='engaged'&&s.time-(d.lastContact??s.time)>3.6)d.phase='holding';
+ const realClash=d.engagedAt!=null;
+ const unfinished=q.rows.some(row=>!(q.completedRows??[]).includes(bpRowKey(row.orders))&&row.orders.some(o=>bpStanding(q.units[o.id])));
+ if(live&&q.phase==='battle'&&!q.rowRun&&!q.radio&&!unfinished&&!contacts&&s.time-(d.lastContact??q.battleAt??s.time)>8){
+  bpDefenseDone(s,q,d,h,'attackers-withdrew');q.phase='falling';q.march=0;
+  for(const r of Object.values(q.units)){r.crossed=false;r.gathered=false;}
+ }
+ if(!live&&realClash){
+  d.zeroAt??=s.time;
+  if(s.time-d.zeroAt>=1.2&&army.some(n=>bpDistance(n,d.formationBase)<35))bpDefenseDone(s,q,d,h,'defenders-broken');
+ }else delete d.zeroAt;
 }
 function bpPaperSweep(s,b){
  if((b.sweepAt??0)>s.time)return;
@@ -693,7 +924,9 @@ export function advanceBattlePlans(s,dt,h={}){
    q.phase='disbanding';q.radio=null;
    for(const r of Object.values(q.units)){r.dispatch=null;r.goingHome=true;}
   }
+  if(valid&&p?.id===q.king)bpScanDefense(s,q,p,c,h);
   if(q.radio&&valid&&p?.id===q.king)bpRadioTick(s,q,p,h);
+  bpDefenseTick(s,q,p,dt,h);
   if(q.anchor&&q.march&&q.phase==='mustered'&&(q.lastGap??0)<3.25)
    q.anchor=bpOffset(q.anchor,q.heading,dt*1.45*q.march);
   const {map}=q.anchor?bpMusterSlots(s,q):{map:new Map()};
@@ -729,7 +962,12 @@ export function advanceBattlePlans(s,dt,h={}){
    total+=move.total+(courier?1:0);ready+=move.ready;maxGap=Math.max(maxGap,move.gap);
   }
   q.ready=ready;q.lastGap=maxGap;
-  if(q.phase==='disbanding'&&!Object.keys(q.units).length){
+  if(q.rowRun&&q.rowRun.members.every(id=>!bpStanding(q.units[id])||q.commands[id]?.resolvedAt)){
+   const complete=q.rowRun;
+   if(!(q.completedRows??=[]).includes(complete.key))q.completedRows.push(complete.key);
+   q.rowRun=null;h.noteWorld?.(s,'war_plan.row_completed',{camp:q.camp,king:q.king,row:complete.row});
+  }
+  if(q.phase==='disbanding'&&!Object.keys(q.units).length&&(!q.defense||q.defense.released)){
    delete b.plans[role];continue;
   }
   if(q.phase==='assembling'&&ready===total&&total>0&&Object.values(q.units).filter(bpStanding).every(r=>r.delivered===q.revision)){
@@ -738,8 +976,11 @@ export function advanceBattlePlans(s,dt,h={}){
   }
   if(q.phase==='falling'&&atRest)q.phase='resting';
   if(q.movingRows&&ready===total)q.movingRows=false;
-  if(q.phase==='battle'&&q.seen&&!detected&&s.time-(q.lastContact??s.time)>3.6&&!q.radio){
+  if(q.phase==='battle'&&q.seen&&!detected&&s.time-(q.lastContact??s.time)>3.6&&!q.radio&&!q.rowRun&&
+    (!q.defense||!!q.defense.outcome)&&q.rows.every(r=>(q.completedRows??[]).includes(bpRowKey(r.orders))||!r.orders.some(o=>bpStanding(q.units[o.id]))||q.defense?.outcome==='defenders-broken')){
    q.phase='falling';q.march=0;q.commands={};
+   for(const id of Object.keys(q.siegeStarted??{}))if(bpOwn(s.warSiege,id))
+    h.orderSiege?.(s,p,id,{maneuver:'hold',heading:q.heading});
    for(const r of Object.values(q.units)){r.crossed=false;r.gathered=false;}
   }
  }

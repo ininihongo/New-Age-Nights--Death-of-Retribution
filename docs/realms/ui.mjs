@@ -1522,7 +1522,7 @@ async function useTarget(a){
  }
  if(a.sel==='building'){
   if(['tavern','well','school'].includes(s.buildings[a.id]?.type))return open('building',a.id);
-  if(a.generated){if(Object.values(s.director?.towns??{}).some(t=>t.flag===a.id&&t.kind==='warcamp'))return open('building',a.id);await talkTo(a.id,true);return;}
+  if(a.generated){if(warControls()?.status?.capturable===a.id||Object.values(s.director?.towns??{}).some(t=>t.flag===a.id&&t.kind==='warcamp'))return open('building',a.id);await talkTo(a.id,true);return;}
   return open('building',a.id);
  }
  if(a.sel==='project')return open('construction',a.id);
@@ -1806,7 +1806,9 @@ function furnitureUsePanel(context){
 function warCampPanel(){
  const w=warControls(),c=w?.camp;
  if(!w?.canCommand)return '<p>Only a settlement ruler or appointed captain can establish a siege camp.</p>';
- if(!c)return '<p>Stand outdoors on clear dry land with room for a camp. Have an equipped Trapper within 46 tiles.</p>'+button('Set up the siege camp',{act:'warCampSetup'});
+ const crews='<div class="replyChoices">'+button('Call Trappers to follow',{act:'warCampCrew',mode:'follow'})+' '+button('Dismiss Trapper escort',{act:'warCampCrew',mode:'dismiss'})+'</div>';
+ if(!c)return '<p>Stand outdoors on dry, unclaimed land with room for the camp. Medium requires three Trappers; large requires six.</p>'+crews+
+  '<div class="replyChoices">'+['small','medium','large'].map(size=>button('Set up '+size+' siege camp',{act:'warCampSetup',size})).join(' ')+'</div>';
  const gaps=Object.entries(c.work?.missing??{}).map(([k,n])=>n+' '+display(k)).join(', ');
  return '<p>Camp at '+Math.floor(c.x)+', '+Math.floor(c.y)+' · '+esc(display(c.status))+'</p>'+
   '<p>'+Number(c.work?.done??0)+' / '+Number(c.work?.total??0)+' works complete'+(c.work?.next?' · Next: '+esc(display(c.work.next)):'')+'</p>'+
@@ -1815,6 +1817,8 @@ function warCampPanel(){
   (c.nearTable?button('Open battle plan',{act:'warOpenPlan'}):'<p>Use the table inside the command tent to plan (E or Shift+G).</p>')+
   (c.nearBell?button('Ring Muster bell',{act:'warPlanMuster'}):'<p>Stand beside the finished Muster bell to summon your regiments.</p>')+
   (w.status?'<p>Army: '+esc(display(w.status.phase??'waiting'))+'</p>':'')+
+  (w.status?.defense?'<p>Settlement defense: '+esc(display(w.status.defense.phase))+'</p>':'')+crews+
+  '<p>After Prepare for battle, assemble and crew field siege kits toward the enemy settlement. They deploy with the first battle row.</p>'+
   '<p>Shout Forward march, Hold march, Reverse march, Prepare for battle, At ease, or Mass retreat in Talk.</p>';
 }
 function warGateOptions(){
@@ -1845,7 +1849,13 @@ function buildingPane(b){
  if(b.type==='flag'){
   const style=factionVisuals(s).banner(b.id);
   if(style)top+='<p><span style="color:'+style.color+'">&#9670;</span> <b>'+esc(style.name)+'</b></p>';
-  const camp=Object.values(s.director?.towns??{}).find(t=>t.kind==='warcamp'&&t.flag===b.id);
+  const w=warControls(),town=Object.values(s.director?.towns??{}).find(t=>t.flag===b.id),camp=town?.kind==='warcamp'?town:null;
+  if(w?.status?.capturable===b.id)return top+'<p>The opposing army broke. Take the banner to claim the settlement.</p>'+button('Claim settlement',{act:'warCaptureTown',id:b.id});
+  if(town?.occupation&&w?.canKing&&ownsProperty(s,me(),b)){
+   const ruler=s.people[town.regent];
+   top+='<h3>Stand-in king</h3>'+(ruler?'<p>'+esc(ruler.name)+'</p>':'<p>Appoint a surviving captain to govern here.</p>')+
+    '<div class="replyChoices">'+(w.status?.regiments??[]).map(r=>s.people[r.lieutenant]).filter(n=>n?.hp>0&&(n.id!==ruler?.id)).map(n=>button('Appoint '+n.name,{act:'warAppointGovernor',id:b.id,person:n.id})).join(' ')+'</div>';
+  }
   if(camp){
    const guards=Object.values(s.foes).filter(n=>n.hp>0&&!n.dead&&
     (s.claims[cellKey(...chunkAt(n.x,n.y))]===b.id||distance(n,b)<6)).length;

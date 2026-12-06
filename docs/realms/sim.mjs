@@ -1,5 +1,5 @@
 import {battlePlanAction,battlePlanView,battlePlanStatus,battlePlanShout,advanceBattlePlans,battlePlanManages,battleRegimentAttached,battlePlanPaper,moveBattlePlanPapers} from './battle-plan.mjs';
-import {WAR_SIEGE_KITS,startWarCamp,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,toggleWarGate,replaceWarGate} from './war-camp.mjs';
+import {WAR_SIEGE_KITS,startWarCamp,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,commandWarCrews,toggleWarGate,replaceWarGate} from './war-camp.mjs';
 import {rememberWarPostContact,rememberWarPostVisit,warPostSnapshot,applyWarPost,advanceWarPost,warPostWorkerBusy,warPostArmyRegiments,clearWarPostRegiment} from './war-post.mjs';
 import {warOffice,warGoverns,warPlayerRegiment,warRankView,applyWarOffice,revokeWarOffice} from './war-ranks.mjs';
 import {realmHearingClarity,REALM_ALERT_CLARITY,maskRealmSpeech} from './speech.mjs';
@@ -4777,7 +4777,7 @@ function closeInArc(s,from,to,v,range,cos=.55){
 }
 function duelHit(s,a,b,w,k,mult,incoming=null,sound=true){
  if(b.hp<=0)return;
- if(b.warPlan&&isEnemyOf(s,a,b))b.warLastHostileHit=s.time;
+ if((b.warPlan||b.warDefense)&&isEnemyOf(s,a,b))b.warLastHostileHit=s.time;
  if((b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time)){
   // Incoming direction points toward the source of the contact, which may no longer be where the shooter stands.
   const v=aimVector(b),dx=incoming?.x??a.x-b.x,dy=incoming?.y??a.y-b.y,l=Math.hypot(dx,dy);
@@ -6265,6 +6265,23 @@ function peopleTick(s,dt){
   if(n.hp<=0&&n.warPlanPapers?.length)leaveWarPlanBody(s,n);
   if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
   if(s.warPlanning===1&&(battlePlanManages(s,n)||warPostWorkerBusy(s,n)))continue;
+  if(s.warPlanning===1&&n.warGovernor){
+   const t=s.director.towns[n.warGovernor],f=t&&s.buildings[t.flag];
+   if(!alive(f)||t.regent!==n.id||t.occupation?.by!==t.faction){delete n.warGovernor;n.leader=false;}
+   else{
+    if(n.flag!==f.id||distance(n,f)>3){
+     if(localBattle(s,n,null,dt)||!walk(s,n,atBuilding(f),dt,2.7))continue;
+     n.flag=f.id;n.town=t.id;n.job=null;n.royalDeputy=t.id;
+     const r=s.director.royalRegiments?.[n.royalRegiment];
+     if(r?.captain===n.id&&!r.mission&&!battleRegimentAttached(s,r)){
+      for(const id of r.members)if(s.people[id]?.royalRegiment===r.id)delete s.people[id].royalRegiment;
+      delete s.director.royalRegiments[r.id];
+     }
+     noteWorld(s,'crown.governor_arrived',{town:t.id,captain:n.id,faction:t.faction});
+    }
+    continue;
+   }
+  }
   if(s.warPlanning===1&&n.unit?.kind==='trapper'&&tickWarTrapper(s,n,dt,warCampApi))continue;
   if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
   if(s.construction?.[n.construction]||teardownWorkers.get(s)?.has(n.id))continue;
@@ -7728,7 +7745,10 @@ function applyRealmAction(s,role,a){
   if(!socialNear(s,p,other)||!realmCanDetectSneak(s,p,other))return msg(false,'Stand beside them to talk.');
   rememberWarPostContact(s,p,other,warPostApi);return msg(true,'');
  }
- if(s.warPlanning===1&&type==='warCampSetup')return startWarCamp(s,p,warCampApi);
+ if(s.warPlanning===1&&type==='warCampSetup')return startWarCamp(s,p,warCampApi,a.size);
+ if(s.warPlanning===1&&type==='warCampCrew')return commandWarCrews(s,p,a.mode,warCampApi);
+ if(s.warPlanning===1&&type==='warCaptureTown')return warCaptureTown(s,p,b);
+ if(s.warPlanning===1&&type==='warAppointGovernor')return warAppointGovernor(s,p,b,a.person);
  if(s.warPlanning===1&&type==='warCampGate')return toggleWarGate(s,p,a,warCampApi);
  if(s.warPlanning===1&&type==='warCampSupply')return supplyWarCamp(s,p,a,warCampApi);
  if(s.warPlanning===1&&type==='warCampReplaceGate')return replaceWarGate(s,p,a,warCampApi);
@@ -9563,8 +9583,86 @@ function warGroupRoster(s,p){
  }
  return out;
 }
+function warDefensiveTarget(s,p,q){
+ const anchor=q.anchor,heading=q.heading;
+ if(!anchor||!heading)return null;
+ return Object.values(s.director?.towns??{}).flatMap(t=>{
+  const b=s.buildings[t.flag];if(!alive(b)||!t.generated||!warHostileBuilding(s,p,b)||!sameRealmLand(s,anchor,b))return [];
+  const gap=distance(anchor,b),forward=(b.x-anchor.x)*heading.x+(b.y-anchor.y)*heading.y;
+  if(gap>315||forward<Math.max(3,gap*.78))return [];
+  return [{id:t.id,flag:b.id,name:explored(p,b.x,b.y)?t.name:'Hostile settlement',x:b.x,y:b.y,radius:18,gap}];
+ }).sort((a,b)=>a.gap-b.gap||a.id.localeCompare(b.id))[0]??null;
+}
+function warDefenderRegiments(s,target){
+ const t=s.director.towns[target.id];
+ if(!t)return [];
+ const found=Object.values(s.director.royalRegiments??{}).flatMap(r=>{
+  const c=s.people[r.captain],f=s.buildings[r.flag];
+  if(r.flag!==target.flag||!alive(f)||!alive(c)||c.warPlan||c.warDefense||r.mission||distance(c,f)>52)return [];
+  const members=r.members.filter(id=>{const n=s.people[id];return alive(n)&&!n.child&&!n.warPlan&&!n.warDefense&&(n.unit||n.watch)&&distance(n,f)<66;});
+  if(members.length<2||!members.includes(c.id))return [];
+  const kind=c.unit?.kind??c.watch?.kind??'melee';
+  return [{id:r.id,captain:c.id,flag:r.flag,kind,members}];
+ });
+ const out=[];
+ for(const [kind,max] of [['melee',3],['ranged',2]])out.push(...found.filter(x=>x.kind===kind).slice(0,max));
+ return out;
+}
+function warDefensiveGate(s,target,approach){
+ return Object.values(s.walls??{}).filter(w=>w.gate&&w.flag===target.flag&&(w.hp??1)>0).sort((a,b)=>distance(a,approach)-distance(b,approach))[0]??null;
+}
+function warFieldPlan(s,p,at){
+ const q=s.battlePlans?.plans?.[p.role],target=q?.defense?.target??(q&&warDefensiveTarget(s,p,q));
+ if(q?.king!==p.id||q.phase!=='preparing'||!target||distance(at,target)>325)return null;
+ return q.id;
+}
+function warStartFieldSiege(s,p,q){
+ const target=q.defense?.target??warDefensiveTarget(s,p,q);
+ if(!target)return [];
+ const started=[],named=new Set(q.rows.flatMap(r=>r.orders.map(o=>o.id)));
+ for(const m of Object.values(s.warSiege??{})){
+  if(m.owner!==p.role||m.fieldPlan!==q.id||named.has(m.id)||m.crew.length<m.needCrew)continue;
+  const facing={x:target.x-m.x,y:target.y-m.y},axis=Math.atan2(facing.y,facing.x),c=Math.cos(axis),d=Math.sin(axis);
+  const range={warRam:1.3,warCatapult:13,warTrebuchet:22}[m.kind];if(!range)continue;
+  const wall=warDefensiveGate(s,target,m)??target;
+  const heading={x:c,y:d};
+  // Advance each artillery carriage along its own lane; the ram closes on the gate.
+  const depth=distance(m,wall)-range;
+  const destination=m.kind==='warRam'?{x:wall.x-c*range,y:wall.y-d*range}:{x:m.x+c*Math.max(0,depth),y:m.y+d*Math.max(0,depth)};
+  if(orderWarSiege(s,p,m.id,{maneuver:'charge',heading,destination,fieldPlan:q.id},warCampApi).ok){
+   started.push(m.id);noteWorld(s,'war_plan.siege_activated',{camp:q.camp,king:p.id,engine:m.id,kind:m.kind,command:'charge',at:s.time});
+  }
+ }
+ return started;
+}
+function warCaptureTown(s,p,b){
+ const q=s.battlePlans?.plans?.[p.role],t=b&&knownBannerTown(s,b.id);
+ if(!warKing(s,p)||!t?.generated||q?.king!==p.id||q.siegeVictory?.flag!==b.id||p.ghost||p.inside||distance(p,b)>2.4||!warHostileBuilding(s,p,b))
+  return msg(false,'A king must stand at a defeated hostile settlement’s banner.');
+ if(territorialDefenders(s,t).some(n=>alive(n)&&distance(n,b)<=48))
+  return msg(false,'There are still defenders near this settlement.');
+ if(!royalAdoptTown(s,t,'hero:'+p.role,royalWorldApi))return msg(false,'The banner cannot be claimed.');
+ b.captured=true;
+ for(const w of Object.values(s.walls??{}))if(w.flag===b.id){w.owner=p.role;w.generated=false;}
+ delete q.siegeVictory;
+ reconcileRoyalTerritory(s,new Set([t.id]),t.faction);
+ return msg(true,t.name+' is yours. You can appoint a surviving Captain at the banner.');
+}
+function warAppointGovernor(s,p,b,id){
+ const t=b&&knownBannerTown(s,b.id),n=record(s.people,id),r=n&&s.director?.royalRegiments?.[n.royalRegiment];
+ if(!warKing(s,p)||!t?.occupation||!ownsProperty(s,p,b)||p.ghost||p.inside||distance(p,b)>2.4||!alive(n)||r?.captain!==id||
+  !ownsProperty(s,p,s.buildings[r.flag]))return msg(false,'Choose a surviving Captain of your army at an occupied settlement’s banner.');
+ if(t.regent&&s.people[t.regent]?.warGovernor===t.id){delete s.people[t.regent].warGovernor;s.people[t.regent].leader=false;}
+ t.regent=n.id;t.leader=n.id;n.warGovernor=t.id;n.leader=true;
+ noteWorld(s,'war_plan.governor',{town:t.id,captain:n.id,king:p.id});
+ return msg(true,n.name+' now governs '+t.name+' as its stand-in king.');
+}
 const warCampApi={
  canCommand:warCanCommand,canGround:warGround,walk,harvest,bumpMap,noteWorld,atBuilding,blocked,freeAt,dropBag,releaseDuty,
+ siegeFieldPlan:warFieldPlan,siegeRollGround:(s,p,x,y,r)=>{
+  const a=groundHeight(s,x,y);
+  return [[1,0],[0,1],[-1,0],[0,-1]].every(([i,j])=>Math.abs(a-groundHeight(s,x+i*r,y+j*r))<=.38);
+ },
  canBuildProperty,canGovern:(s,p,f)=>ownsProperty(s,p,f),stockFor,selectRealmKit,issueRealmKit,buildingsOf,resetBuildingQueries,houseLevel,inRoom,nearCombat,isEnemyOf,hit,
  canControl:(s,p,owner)=>!!(p?.role===owner||s.social?.faction?.[owner]===p?.role&&warOffice(s,s.players[owner])?.rank==='captain'),
  armTrapper:(s,n,yard)=>{
@@ -9612,6 +9710,10 @@ const warPostApi={
  knownBannerTown,alliedTowns,heroAtWar,distance,packRoom,battleVisible,battleRegimentAttached,
 };
 const warBattleApi={
+ defensiveTarget:warDefensiveTarget,defenderRegiments:warDefenderRegiments,defenseGate:warDefensiveGate,
+ startFieldSiege:warStartFieldSiege,
+ openDefenseGate:(s,target,gate)=>{const w=s.walls[gate.id];if(w?.gate&&w.flag===target.flag&&!w.gate.open){w.gate.open=true;bumpMap(s);}},
+ onDefenseMuster:(s,target,q)=>eventPoint(s,'townBell',target.x,target.y,target.x,target.y,null,'muster'),
  walk,nearCombat,isEnemyOf,strike:warStrike,fight:warFight,raze:warRaze,plunder:warPlunder,engage,atBuilding,doorPoint,knownBannerTown,explored,
  speakNpc:warSpeech,face:aimToward,guard:(s,n)=>{if(!attackInProgress(n,s.time)&&(n.stamina??100)>0)n.guardUntil=Math.max(n.guardUntil??0,s.time+.23);n.warGuardAt=s.time;},
  lastHostileHit:(s,n)=>n.warLastHostileHit,
@@ -9638,7 +9740,7 @@ export function realmWarStatus(s,p){
  const v=s.warPlanning===1&&p?battlePlanStatus(s,p):null;
  if(!v)return null;
  const units=s.battlePlans?.plans?.[p.role]?.units??{};
- return {...v,regiments:Object.values(units).filter(r=>!r.goingHome).map(r=>({id:r.id,captain:r.captain,lieutenant:r.lieutenant}))};
+ return {...v,capturable:s.battlePlans?.plans?.[p.role]?.siegeVictory?.flag??null,regiments:Object.values(units).filter(r=>!r.goingHome).map(r=>({id:r.id,captain:r.captain,lieutenant:r.lieutenant}))};
 }
 export function realmWarMayReadPile(s,p,d){
  return d?.corpse?canReachCorpse(s,p,d):canReachDrop(s,p,d)&&canTakeDrop(s,p,d);
@@ -9759,6 +9861,17 @@ function directedTick(s,dt,active=[2]){
   if(towns.length){
    const i=(d.wildSurveyCursor??0)%towns.length;d.wildSurveyCursor=i+1;
    scoutWildPacks(s,towns[i],blocked,(id,q)=>enemy(s,id,q.x,q.y,1));
+  }
+ }
+ if(s.warPlanning===1)for(const t of Object.values(d.towns)){
+  if(t.generated||!t.occupation||!t.faction?.startsWith('hero:')||t.occupation.by!==t.faction||(t.occupation.next??0)>s.time)continue;
+  const f=s.buildings[t.flag];if(!alive(f))continue;
+  t.occupation.next=s.time+8;
+  if(t.regent&&!alive(s.people[t.regent])){delete t.regent;t.leader='p'+f.owner;}
+  if(!alive(s.people[f.advisor])){
+   const n=Object.values(s.people).find(n=>n.flag===f.id&&alive(n)&&n.settled&&!n.child&&!n.unit&&!n.watch&&!n.royalTitle&&!n.warGovernor);
+   if(n){releaseDuty(s,n);n.advisor={next:s.time,briefedDay:null};f.advisor=t.advisor=n.id;
+    noteWorld(s,'crown.advisor_appointed',{town:t.id,advisor:n.id,faction:t.faction});}
   }
  }
  if(s.royalRealms===1&&usesDuels(s)){
@@ -11874,8 +11987,11 @@ function foundingLane(s,t,flag){
 }
 function heroAtWar(s,p,flag){
  const d=s.director;if(!d?.wars)return false;
- return Object.values(d.wars).some(w=>w.state==='active'&&[w.origin,w.target].some(id=>d.towns[id]?.flag===flag)&&
-  [w.origin,w.target].some(id=>d.towns[id]?.faction==='hero:'+p.role));
+ const faction='hero:'+p.role,t=knownBannerTown(s,flag);
+ if(!t||t.faction===faction)return false;
+ return Object.values(d.wars).some(w=>w.state==='active'&&(
+  d.towns[w.origin]?.flag===flag&&d.towns[w.target]?.faction===faction||
+  d.towns[w.target]?.flag===flag&&d.towns[w.origin]?.faction===faction));
 }
 function friendlyTrade(s,d,a,b){
  if(!a?.flag||!b?.flag||a===b||a.stage==='cleared'||b.stage==='cleared')return false;

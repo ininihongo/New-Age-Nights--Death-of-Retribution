@@ -1,0 +1,1576 @@
+diff --git a/docs/index.html b/docs/index.html
+index 128bf08..971a04d 100644
+--- a/docs/index.html
++++ b/docs/index.html
+@@ -27,7 +27,9 @@
+ <aside class="lobby-history" aria-labelledby="lobbyHistoryTitle">
+ <div class="lobby-history-heading"><p class="rpg-kicker">The realm evolves</p><h2 id="lobbyHistoryTitle">Recent changes</h2></div>
+ <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
+-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 116">116</span><span>War Parties and Posthouses</span></summary>
++<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 117">117</span><span>Defending Muster and Field Siege Crews</span></summary>
++<ul><li>A threatened settlement calls its available captains into a defensive muster, with up to three melee regiments in front and two ranged regiments behind. They wait for the attacking army to make the first move.</li><li>Set up small, medium, or large siege camps and call Trappers to follow. Crewed field engines placed after Prepare for battle deploy on the first G, alongside any siege engines already named in the plan. Later rows wait for the previous row.</li><li>After defeating the defenders, claim their banner in person and appoint a surviving Captain. The remaining regiments return to camp and can be sent home from the command table.</li><li>Corrected wartime allegiances so an active war against a foreign settlement no longer makes your own garrison hostile to you.</li></ul></details>
++<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 116">116</span><span>War Parties and Posthouses</span></summary>
+ <ul><li>Plan a war party at the command tent. Build battle rows, assign Captains or siege equipment, choose formations, spacing, tactics and maneuvers, then pick a gate and confirm. Runners deliver sealed orders. Captured plans remain readable as inventory items.</li><li>The Muster bell gathers regiments at camp. Use Talk in Shout volume for army-wide orders. Z and Shift+Z select a row, F swaps it with the front, G gives its orders, and Shift+G edits at the command table. Retreat to camp or send individual regiments home.</li><li>Train Trappers, clear a site, and raise a fortified camp with war tents, fires, a command table, gates and a muster bell. Assemble and crew rams, catapults and trebuchets.</li><li>Open the Posthouse to write letters, request aid, or summon a war party. Messengers carry orders physically. Faction owners can appoint player captains and delegate one settlement without transferring its banner.</li><li>NPC towns replenish arrows and bolts separately, and advisors now show how much of each ammunition type is available.</li></ul></details>
+ <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 115">115</span><span>Armory Requisitions and Party Pings</span></summary>
+ <ul><li>Use the requisition menu with your advisor or blacksmith. Choose quantities, review materials and forge time, and finalize. The advisor can deliver the request and bring back the quote; the smith collects materials and delivers real goods to town storage.</li><li>New recruits need full kits: melee with mail, ranged with leathers, and mages with robes. Proper tools improve work without making tools a requirement.</li><li>The advisor’s morning report covers supplies, defense, reserved kits, tools, recent hostile sightings and recommended expansion. Funded NPC towns can place their own stock orders.</li><li>Choose Party ping in the Field Menu, then mark a spot. It bounces and sends up a small ripple for ten seconds, visible only to you and your in-game party.</li></ul></details>
+diff --git a/docs/patch-history.json b/docs/patch-history.json
+index 999ede9..955a986 100644
+--- a/docs/patch-history.json
++++ b/docs/patch-history.json
+@@ -1 +1 @@
+-{"version":116,"patches":[{"version":116,"title":"War Parties and Posthouses","bullets":["Plan a war party at the command tent. Build battle rows, assign Captains or siege equipment, choose formations, spacing, tactics and maneuvers, then pick a gate and confirm. Runners deliver sealed orders. Captured plans remain readable as inventory items.","The Muster bell gathers regiments at camp. Use Talk in Shout volume for army-wide orders. Z and Shift+Z select a row, F swaps it with the front, G gives its orders, and Shift+G edits at the command table. Retreat to camp or send individual regiments home.","Train Trappers, clear a site, and raise a fortified camp with war tents, fires, a command table, gates and a muster bell. Assemble and crew rams, catapults and trebuchets.","Open the Posthouse to write letters, request aid, or summon a war party. Messengers carry orders physically. Faction owners can appoint player captains and delegate one settlement without transferring its banner.","NPC towns replenish arrows and bolts separately, and advisors now show how much of each ammunition type is available."]},{"version":115,"title":"Armory Requisitions and Party Pings","bullets":["Use the requisition menu with your advisor or blacksmith. Choose quantities, review materials and forge time, and finalize. The advisor can deliver the request and bring back the quote; the smith collects materials and delivers real goods to town storage.","New recruits need full kits: melee with mail, ranged with leathers, and mages with robes. Proper tools improve work without making tools a requirement.","The advisor’s morning report covers supplies, defense, reserved kits, tools, recent hostile sightings and recommended expansion. Funded NPC towns can place their own stock orders.","Choose Party ping in the Field Menu, then mark a spot. It bounces and sends up a small ripple for ten seconds, visible only to you and your in-game party."]},{"version":114,"title":"Sneaking and Talk Fix","bullets":["Tap Left Ctrl or choose Sneak in the Field Menu to crouch. Crouching cuts visibility range by half, and Agility makes you harder to see and hear.","Detection is individual. Someone in your line of approach may spot or hear you while others still cannot. Town scouts, followers and smart hostiles can also sneak.","Fixed Talk getting stuck on the Recent Changes panel. Close Recent Changes and reopen Talk to get a clean, focused message box."]},{"version":113,"title":"Lanterns and Quest Turn-ins","bullets":["Nights and interiors are darker, with stronger shading on hills, banks and cuts. The zoomed-out map stays readable.","Build standing torches, wall sconces and roadside lantern posts. Carry a torch or lantern in hand for full light, or wear it on your belt.","Guests can accept and turn in their own quests. The journal shows the next objective and the person who can take the turn-in.","New local jobs include survey circuits, sealed dispatches and mixed-supply orders. Existing quests can recover if a giver leaves or dies and another resident can take over."]},{"version":112,"title":"Passable Runoff","bullets":["Pooled water on land now hugs the ground instead of rising into walls. Players, NPCs and carts cross it normally.","Runoff can still soak grass and prevent planting, but it no longer blocks construction or damages characters, buildings or cargo. Rivers, oceans, bridges, and solid terrain retain their normal behavior."]},{"version":111,"title":"Lighter Rainwater Buildup","bullets":["Rain now deposits about one-third as much water. Light rain can still collect and storms still leave more water than a drizzle.","Weather visuals, snowfall, and existing rivers and oceans are unchanged."]},{"version":110,"title":"Useful Furnishings and Town Props","bullets":["Use furniture for storage, rest, meals, warmth, notes, practice, and crafting. Click or tap a furnishing, or face it and press E.","Craft and place cots, chests, workshops, and other furniture on clear ground outdoors or in claimed rooms. Rotate during placement and pack up empty, unused pieces.","Craft all eight NPC town props, including working handcarts, timber and firewood stacks, baskets, cookware, tool racks, market wares, and ceramics."]},{"version":109,"title":"Teardown Orders and Road Repairs","bullets":["Mark a building for deconstruction from outside in the Build menu. Work the marked site yourself or let a free builder salvage it. The footprint opens when work is finished.","Pull Up Road marks a road tile for labor. It gives no materials back. Existing roads no longer block construction because of hidden resources; real blockers are named.","Space is the attack key on desktop. Left-click still gathers or selects; touch and controller combat are unchanged."]},{"version":108,"title":"Whisper, Talk, Shout","bullets":["Choose Whisper, Talk, or Shout in the Talk menu. Whisper carries the least, Talk keeps its original range, and Shout carries farthest.","Overhead speech and Recently heard still get muffled with distance. Hostiles investigate where they heard you if your words were at least 25% clear; oozes still react only on contact."]},{"version":107,"title":"A New Life in the Same Realm","bullets":["If you bleed out with no living heir, choose Start a new character on the fallen screen and create a new hero in the same realm.","Your new hero starts with starter gear, base stats and fresh progression. The world, other players and the fallen life’s archived snapshot stay intact.","Living heirs still use normal succession. Old-age death retains its existing rules."]},{"version":106,"title":"Rescue Clock and Foothill Stone","bullets":["The rescue window is now three real minutes of active play instead of ten seconds. Old-age death stays permanent.","Visible downed players have an overhead bar that counts down to bleed-out in Classic 2D and 3D. Stabilizing a patient stops and removes the countdown.","Mine natural stone deposits on suitable ground at the foot of mountains. Existing buildings, roads, and harvested tiles are preserved."]},{"version":105,"title":"Camp Roles and Routes","bullets":["Before the flag goes up, melee Orcs patrol in pairs while archers and spellcasters take separate sentry posts. They continue to guard as the camp grows.","Goblin workers split up to clear the site, forage from separate nearby areas and carry supplies back.","Hosted camps keep walking between small game updates. Older mixed camps regain the correct military and worker roles without starting a new realm."]},{"version":104,"title":"Player Rescue","bullets":["Combat injuries, starvation and thirst can knock a player down. Friendly Heal saves them from bleeding out within 10 seconds; death from old age stays permanent.","Give a stabilized player Food and Water, carry them to a bed, and press E or Interact to settle them. They can play again at full health without changing character.","Nearby friendly healers with mana can respond. Bed recovery only progresses when Food and Water are both above 25."]},{"version":103,"title":"Natural Talents and Childcare","bullets":["Characters are born with their own lasting SPECIAL strengths and weaknesses. Their intensity varies from character to character and changes what perks do, not what they cost.","Tell your child which parent to follow after school, or hire a trusted resident for 10 gold a day to handle school runs and stay with them until night.","Children use food and water from their responsible parent’s pack. Check their needs and care status in conversation or the Family tree."]},{"version":102,"title":"Furnishing and Rotation","bullets":["Craft furniture in your inventory or at a Joinery. Claim a building, enter it, and choose Place on a crafted item to preview and place it.","Use furniture in a claimed room to pack it back into your inventory, including furnishings that came with the building. Doorways, stairs, occupied beds, and other furnishings stay protected.","Hold R to rotate furniture or a building plan clockwise; hold Shift+R to rotate counterclockwise. Placement also offers on-screen rotation buttons."]},{"version":101,"title":"Shared Construction","bullets":["Players can deliver materials and work on construction even when a builder is assigned. If both are on site, both contribute.","If a player finishes first, the builder is free to find another task. Unneeded supplies stay recoverable near their carrier."]},{"version":100,"title":"Spell Effects and Property Claims","bullets":["Spells and SPECIAL abilities now show distinct effects in Classic and 3D views.","Faction leaders can grant Claim permission. Claimed houses and workplaces have a proprietor, and workplace proprietors can hire and dismiss workers."]},{"version":99,"title":"Sight Distance Permissions","bullets":["Base sight distance is hidden from regular multiplayer guests, including in the Game Rules search. Guests with developer permissions can see it; hosts and solo players can still adjust it."]},{"version":98,"title":"Wading Splashes","bullets":["Walking or sprinting through water creates ripples and droplets at each footstep in Classic and Relief views.","Footstep splashes stay where you stepped and fade on their own. Standing still and walking over a bridge deck do not produce splashes."]},{"version":97,"title":"Construction Sites and Goblin Morale","bullets":["Cancelled construction releases the lot immediately and preserves delivered and in-transit materials, even if the site flooded.","Thin runoff does not block foundations. Real flooding pauses work and the warning identifies the tile.","Goblin foragers in larger groups hold their ground through early losses and retreat as their numbers dwindle."]},{"version":96,"title":"Cargo and Carrying Limits","bullets":["Handcarts carry 300 item units in addition to three bodies. Interact with a cart to load or take items.","Packs hold 100 items and storehouses start at 1,000. Gold does not take item space.","Existing stock is preserved. Full storehouses leave excess deliveries in a recoverable pile."]},{"version":95,"title":"Recently Heard","bullets":["Talk opens empty and discards unsent drafts on close.","Recently heard keeps the nearby speech you actually heard, even after the overhead bubble fades.","Nearby speech fades into symbols with distance. Moving closer while a bubble is active makes its words clearer."]},{"version":94,"title":"Grass Clearing & Terrain Work","bullets":["Gathering the last fiber clears the clump. Partially cut grass still regrows.","Toggle Nearby terrain height in the Field Menu to see the construction-style labels without placing a building. Zoom in to read the labels.","Digging, filling, and pouring share a short cooldown. Flatten ground rounds the selected tile to the nearest tenth."]},{"version":93,"title":"Bed Rest, Body Drop & Fuller Water","bullets":["Walking, sprinting and queued multiplayer movement no longer wake or move a sleeping hero. Select Wake or press Escape to get up early.","Attack puts down a carried body instead of striking. Works with Space, combat clicks, mobile taps and the controller attack trigger. The menu button remains.","Double water volume in rivers, pools and oceans. Existing saves convert once; bucket yield and the tide line stay the same."]},{"version":92,"title":"Faction Permissions","bullets":["Faction owners can grant Building, Interaction and Jobs separately under Friends → Faction. Membership alone grants no access.","Authorized builders can cancel work or demolish empty buildings. Stored goods remain with the faction owner."]},{"version":91,"title":"Clear Construction","bullets":["Completed buildings and upgrades clear people and movable objects from the footprint before the new hitbox takes effect.","Use Field Menu → Unstuck to check whether your character can walk. It only moves a trapped character to a safe nearby space."]},{"version":90,"title":"Living Bonds & Hauling","bullets":["Use Interact beside another player for party, faction, friendship and marriage offers. Review invitations and friends from the Field Menu.","Carry remains by hand or use a handcart. Haulers bring harvested animals back to the Gatherer."]},{"version":89,"title":"Movable Interface","bullets":["Unlock the HUD and game menus with F8 or the Move interface button. Arrange panels with a mouse, touch, or a controller.","Each menu remembers its position in this browser. Lock the layout to play normally."]},{"version":88,"title":"River Intake Flow","bullets":["Nearby river water flows into a draw immediately when a gatherer, well, or player collects it. Existing dips even out faster without generating extra water."]},{"version":87,"title":"Deeper SPECIAL","bullets":["The seven SPECIAL trees now have 3, 5, 7 and 3 choices by tier: 126 upgrades in all.","Higher passive tiers generally grant stronger, more situational buffs. The last three choices in each tree are still major moves.","Previously learned perks and equipped moves are retained; the first signature move is still reachable at rank 20."]},{"version":86,"title":"SPECIAL Mastery","bullets":["All seven SPECIAL letters now have twelve unique upgrades split over four tiers. Every five ranks grants a sub-point to that letter.","Learn one upgrade per row to reveal the next. The first three rows grant small passive buffs; the last has three signature moves.","Equip up to three signature moves on the action bar. Existing characters keep their stats, saves, and original rank-4 moves."]},{"version":85,"title":"Feedback Pause","bullets":["In-game bug reports and recommendations are paused. Post bug reports on the game’s itch.io project page for now."]},{"version":84,"title":"Guarded Camps","bullets":["Orcs spread out on guard duty and patrol in pairs as their camp goes up. Once tents and storage are ready, patrols cover the camp perimeter.","Goblins start clearing when the party arrives and tackle new building plots together.","Natural bodies of water hold about 20% more water. Each bucket still draws the same amount."]},{"version":83,"title":"Bridge Routes","bullets":["NPCs favor bridge decks over wading when crossing water. They can still use underpasses and ford a crossing when needed.","Blue oozes can take the water route and swim at twice their base speed."]},{"version":82,"title":"Finer Water","bullets":["The same amount of water takes up half as much height. A vertical tile holds 80 units instead of 40.","Rivers keep their widened banks. Natural beds adjust to keep the shallows and main channel connected; ocean tides and bucket yields are unchanged."]},{"version":81,"title":"Captains and Crowns","bullets":["Settlement residents earn levels from life, work, and combat. Soldiers who reach level 10 become Captains and can lead regiments.","Regiments escort caravans, hunt nearby threats, and build guarded field camps. Kings muster every regiment before marching and wait for the siege line before ordering a charge.","Living heirs inherit a fallen king’s realm. A rival faction can take the lands and troops if there is no heir. Captured towns can be governed by Captains and advisors."]},{"version":80,"title":"Wider Rivers, Lower Water","bullets":["Each vertical tile now holds 40 units of water instead of 20. The same amount of water sits half as high.","Wider rivers gain shallow banks. Existing earthworks, structures and roads stay intact. Sea level and how much water you gather per draw are unchanged."]},{"version":79,"title":"Soft Riverbanks","bullets":["Riverbeds are about half as deep and ease into the shoreline.","Each air tile can hold 20 tenths of water instead of 10, so the same amount sits lower without losing water.","Water stays translucent and darkens with depth. Surface lines are gone, and the edges blend softly into the shore."]},{"version":78,"title":"Character Creation","bullets":["Create a hero before entering a new realm. Customize six appearance categories with a rotating model preview.","Base appearance and gender stay with each hero. Armor changes the outfit without replacing the character underneath.","Human residents use the same appearance options. Existing saves and transferred heroes continue without rebuilding a character."]},{"version":77,"title":"Deep Rivers and Clear Water","bullets":["Riverbeds now have deep centers and shallow shores under a shared, gently sloping water surface.","Water is smooth and translucent instead of diamond-patterned, and darkens naturally as the column gets deeper.","The signed host update also includes the existing 076 river-mouth repair and player feedback forms."]},{"version":76,"title":"Smooth, Faster Water","bullets":["Wave peaks glide between positions instead of stopping at each update.","Water flow and waves run twice as fast. Weather, tides and the world clock keep their previous pace.","Fixed river mouths drying into disconnected pools during normal flow.","Added Bug report and Recommendation forms under Menu → Feedback."]},{"version":75,"title":"Steady Water Flow","bullets":["Moving water takes another open outlet before reversing through its recent inlet.","Small staggered work batches spread out liquid updates while water levels still balance and flood spillways remain immediate."]},{"version":74,"title":"Quarter-Size Water Voxels","bullets":["Nearby 3D water now shows four diamond facets across each terrain tile, with no seams between tiles.","Fine detail fades out at a distance. Water depth, shoreline flow and existing saves are unchanged."]},{"version":73,"title":"Goblin Warbands","bullets":["Goblins roam on individual routes, close enough to regroup. They stay faster than Orcs, even in a mixed company.","Independent bands challenge smaller or evenly matched rivals. Wounded Goblins flee, and a band that suffers enough real losses can surrender and join the winner.","Goblin bands harass settlements and withdraw instead of claiming land. An Orc chieftain who settles can turn Goblin followers into a working camp crew."]},{"version":72,"title":"Downstream Spillways","bullets":["Once water clears a river bank, it can spill across a chain of lower tiles without stopping at shallow rims.","Water still has to rise high enough to cross real banks and dams. Spreading water does not add to the realm’s total supply."]},{"version":71,"title":"River Bank Overflow","bullets":["Built-up river water shares with neighboring water and terrain below its surface. A slightly higher riverbank no longer traps a stack that already stands above it.","Downstream current keeps flowing, but excess can spill sideways. Walls and high banks still hold. Existing pools continue to level out in the fog without losing water."]},{"version":70,"title":"Dynasties & Schools","bullets":["Ask your spouse to try for a child. If they agree, they walk to your shared bed. They are less likely to agree with each child already born.","Follow the family tree across generations. Everyone ages, and living descendants may inherit part of the fallen character's stats. With no heirs, the run ends and the world is archived.","Build schools. Children attend in the morning, return to their mothers after class, and take up a local profession at age 18. Older family can guide their choice. When the town bell rings, mothers bring children home."]},{"version":69,"title":"Heirs & Households","bullets":["Residents build favor through visits and gifts, can court, and can choose to marry. The player can earn favor with gifts and quests. Oozes remain genderless.","A full night in a shared private bed can bring a child at dawn. Children follow their mother, grow up, and are available as heirs while alive.","Major assaults ring the town bell. Mothers take children to shelter and fathers rally for temporary defense, then return to work. The regular watch still handles small incidents."]},{"version":68,"title":"Wells & River Currents","bullets":["Draw one bucket at a time. Each draw removes 0.1 from its tile, and the Field Guide shows the remaining supply.","Build an outdoor Well near connected fresh water. Gatherers prefer a working settlement well and fall back to surface sources if it dries up.","Rivers carry water downstream along their beds. Bed resistance slows shallow runoff, and visible currents follow the transferred water."]},{"version":67,"title":"Elite Hostiles","bullets":["Hostiles level through kills and survival to level 10. Health, damage, and movement scale gradually, capped at 1.5 times base.","Veteran Orcs can take charge of leaderless parties. Elites under a chief lead scouting and raiding regiments. Wild alphas have gold sparks and can recruit or fight rival packs of their own kind.","Click or tap a fallen hostile to loot its belongings. Harvest finite portions of Meat from hunted wildlife."]},{"version":66,"title":"Timber Camps","bullets":["At a new faction site, Goblins clear resources together before raising the wooden claim flag. The Orcs remain the fighting force.","Goblin settlements build tents and basic wooden structures, assign jobs and claim open tents as they grow. They do not build stone structures or upgrade housing.","If founding fails, the warband packs up and resumes scouting instead of staying frozen at an empty camp."]},{"version":65,"title":"Mobile Control Clearance","bullets":["Sprint, Block, Use Target, and zoom sit higher in mobile fullscreen to give edge gestures more room.","The fullscreen buttons have full-size tap targets. The combat and zoom groups stay separate even when extra actions appear."]},{"version":64,"title":"Release Notices","bullets":["The game shows a five-second notice when it hears about an update. Open it to see your version and the newer patches.","Open Recent changes from the Field Menu any time without leaving your realm."]},{"version":63,"title":"Two-Finger Camera Drag","bullets":["Hold two fingers on the map briefly, then drag them together to move the camera without moving the hero.","Pinch or spread to zoom. Start walking to bring the camera back to your hero."]},{"version":62,"title":"Mobile Facing & Patch History","bullets":["On mobile, the hero faces the direction of travel. Attack in a different direction without changing where you are moving.","Browse recent patch notes beside the main menu. Open a preview to see what changed."]},{"version":61,"title":"Banner Reputation","bullets":["Smaller roaming Goblin and Orc bands without a chief can sometimes join a much larger chieftain without fighting.","Recruits walk to the new party. Rival chieftains still challenge each other."]},{"version":60,"title":"Goblin Morale","bullets":["Roaming Goblins can surrender to the nearby Orc chieftain after losing two bandmates in the same clash, even if they still outnumber the Orcs.","Only losses to that warband count toward this early surrender. Camp diplomacy and succession are unchanged."]},{"version":59,"title":"Lived-in Roads","bullets":["Road edges follow the ground and blend into the terrain in Classic and 3D views.","Town workers build handcarts, baskets, shelves, cooking gear and other props with supplies they haul from the local Storehouse."]},{"version":58,"title":"Controller, Mouse & Touch Handoff","bullets":["An idle connected controller no longer takes over placement.","Switch between a controller, mouse and touch without unplugging the controller."]},{"version":57,"title":"Browser Gamepad Controls","bullets":["Standard Xbox and PlayStation controllers can move, aim, sprint, fight, interact and place structures in compatible browsers.","Use a controller to navigate menus and enter text. See Field Guide → Controls for the bindings."]},{"version":56,"title":"Field Guide Handbook","bullets":["The Field Guide now has expandable chapters on survival, combat, quests, trade, settlements and controls.","Includes shortcuts to the Quest Journal, Town Ledger and detailed controls. Works offline once cached."]},{"version":55,"title":"Steady Sprint & Screenshots","bullets":["Late multiplayer updates no longer pull the hero backward while a valid sprint step is advancing.","Use the camera button for a HUD-free PNG. The owner can also save captures to the hosting PC."]},{"version":54,"title":"Camp to Citizen","bullets":["Release a companion near your own town to make them a resident instead of sending them home.","New residents take a free bed if available and can work even if housing is full."]},{"version":53,"title":"Touch Zoom","bullets":["Pinch in or spread two fingers to zoom the map in Classic and Orthographic 3D.","A finished pinch will not accidentally move or attack when one finger lifts first."]},{"version":52,"title":"Roaming Founders","bullets":["Distant terrain loads in small visual batches while the realm continues to simulate. The Field Guide opens after one second of steady hover.","Orc chieftains cast spells. Their traveling parties forage, and a chief with enough Goblin followers can found a defended camp."]},{"version":51,"title":"Field Guide","bullets":["Hover over items, creatures, structures, abilities or terrain for details. Build cards show costs and estimated work time.","Detailed scenery and dropped items stay visible from farther away in the hosted 3D views."]},{"version":50,"title":"Meadow Fiber & Chieftain Rivalries","bullets":["Harvest grass for fiber. Clumps regrow on dry ground but die after a prolonged flood. Roads stay clear.","Independent Orc and Goblin bands can fight over a chieftain. Survivors can yield, or a new Orc can take command."]},{"version":49,"title":"Battle Lines","bullets":["Melee fighters spread across the front instead of crowding one target. Bowmen form lines and coordinate shots.","Wounded fighters may withdraw to recover or seek healing from a nearby friendly mage."]},{"version":48,"title":"Watch and Banners","bullets":["Guards patrol in pairs and call for backup. Captains muster larger responses while some guards stay on patrol.","Towns build and recruit as supplies allow. Choose your faction color and name when placing your first flag.","New worlds have more room between settlements. Finished buildings can claim adjacent neutral land, including diagonals."]},{"version":47,"title":"Deep Groves and Warbands","bullets":["Forests are denser. Trees, bushes and mineral deposits vary in size and hold more resources.","Orcs are slower and tougher. Goblins are faster and gather in larger groups. Nearby allies can answer a rally call.","Reed raptors are weaker individually, but their packs can be larger."]}]}
++{"version":117,"patches":[{"version":117,"title":"Defending Muster and Field Siege Crews","bullets":["A threatened settlement calls its available captains into a defensive muster, with up to three melee regiments in front and two ranged regiments behind. They wait for the attacking army to make the first move.","Set up small, medium, or large siege camps and call Trappers to follow. Crewed field engines placed after Prepare for battle deploy on the first G, alongside any siege engines already named in the plan. Later rows wait for the previous row.","After defeating the defenders, claim their banner in person and appoint a surviving Captain. The remaining regiments return to camp and can be sent home from the command table.","Corrected wartime allegiances so an active war against a foreign settlement no longer makes your own garrison hostile to you."]},{"version":116,"title":"War Parties and Posthouses","bullets":["Plan a war party at the command tent. Build battle rows, assign Captains or siege equipment, choose formations, spacing, tactics and maneuvers, then pick a gate and confirm. Runners deliver sealed orders. Captured plans remain readable as inventory items.","The Muster bell gathers regiments at camp. Use Talk in Shout volume for army-wide orders. Z and Shift+Z select a row, F swaps it with the front, G gives its orders, and Shift+G edits at the command table. Retreat to camp or send individual regiments home.","Train Trappers, clear a site, and raise a fortified camp with war tents, fires, a command table, gates and a muster bell. Assemble and crew rams, catapults and trebuchets.","Open the Posthouse to write letters, request aid, or summon a war party. Messengers carry orders physically. Faction owners can appoint player captains and delegate one settlement without transferring its banner.","NPC towns replenish arrows and bolts separately, and advisors now show how much of each ammunition type is available."]},{"version":115,"title":"Armory Requisitions and Party Pings","bullets":["Use the requisition menu with your advisor or blacksmith. Choose quantities, review materials and forge time, and finalize. The advisor can deliver the request and bring back the quote; the smith collects materials and delivers real goods to town storage.","New recruits need full kits: melee with mail, ranged with leathers, and mages with robes. Proper tools improve work without making tools a requirement.","The advisor’s morning report covers supplies, defense, reserved kits, tools, recent hostile sightings and recommended expansion. Funded NPC towns can place their own stock orders.","Choose Party ping in the Field Menu, then mark a spot. It bounces and sends up a small ripple for ten seconds, visible only to you and your in-game party."]},{"version":114,"title":"Sneaking and Talk Fix","bullets":["Tap Left Ctrl or choose Sneak in the Field Menu to crouch. Crouching cuts visibility range by half, and Agility makes you harder to see and hear.","Detection is individual. Someone in your line of approach may spot or hear you while others still cannot. Town scouts, followers and smart hostiles can also sneak.","Fixed Talk getting stuck on the Recent Changes panel. Close Recent Changes and reopen Talk to get a clean, focused message box."]},{"version":113,"title":"Lanterns and Quest Turn-ins","bullets":["Nights and interiors are darker, with stronger shading on hills, banks and cuts. The zoomed-out map stays readable.","Build standing torches, wall sconces and roadside lantern posts. Carry a torch or lantern in hand for full light, or wear it on your belt.","Guests can accept and turn in their own quests. The journal shows the next objective and the person who can take the turn-in.","New local jobs include survey circuits, sealed dispatches and mixed-supply orders. Existing quests can recover if a giver leaves or dies and another resident can take over."]},{"version":112,"title":"Passable Runoff","bullets":["Pooled water on land now hugs the ground instead of rising into walls. Players, NPCs and carts cross it normally.","Runoff can still soak grass and prevent planting, but it no longer blocks construction or damages characters, buildings or cargo. Rivers, oceans, bridges, and solid terrain retain their normal behavior."]},{"version":111,"title":"Lighter Rainwater Buildup","bullets":["Rain now deposits about one-third as much water. Light rain can still collect and storms still leave more water than a drizzle.","Weather visuals, snowfall, and existing rivers and oceans are unchanged."]},{"version":110,"title":"Useful Furnishings and Town Props","bullets":["Use furniture for storage, rest, meals, warmth, notes, practice, and crafting. Click or tap a furnishing, or face it and press E.","Craft and place cots, chests, workshops, and other furniture on clear ground outdoors or in claimed rooms. Rotate during placement and pack up empty, unused pieces.","Craft all eight NPC town props, including working handcarts, timber and firewood stacks, baskets, cookware, tool racks, market wares, and ceramics."]},{"version":109,"title":"Teardown Orders and Road Repairs","bullets":["Mark a building for deconstruction from outside in the Build menu. Work the marked site yourself or let a free builder salvage it. The footprint opens when work is finished.","Pull Up Road marks a road tile for labor. It gives no materials back. Existing roads no longer block construction because of hidden resources; real blockers are named.","Space is the attack key on desktop. Left-click still gathers or selects; touch and controller combat are unchanged."]},{"version":108,"title":"Whisper, Talk, Shout","bullets":["Choose Whisper, Talk, or Shout in the Talk menu. Whisper carries the least, Talk keeps its original range, and Shout carries farthest.","Overhead speech and Recently heard still get muffled with distance. Hostiles investigate where they heard you if your words were at least 25% clear; oozes still react only on contact."]},{"version":107,"title":"A New Life in the Same Realm","bullets":["If you bleed out with no living heir, choose Start a new character on the fallen screen and create a new hero in the same realm.","Your new hero starts with starter gear, base stats and fresh progression. The world, other players and the fallen life’s archived snapshot stay intact.","Living heirs still use normal succession. Old-age death retains its existing rules."]},{"version":106,"title":"Rescue Clock and Foothill Stone","bullets":["The rescue window is now three real minutes of active play instead of ten seconds. Old-age death stays permanent.","Visible downed players have an overhead bar that counts down to bleed-out in Classic 2D and 3D. Stabilizing a patient stops and removes the countdown.","Mine natural stone deposits on suitable ground at the foot of mountains. Existing buildings, roads, and harvested tiles are preserved."]},{"version":105,"title":"Camp Roles and Routes","bullets":["Before the flag goes up, melee Orcs patrol in pairs while archers and spellcasters take separate sentry posts. They continue to guard as the camp grows.","Goblin workers split up to clear the site, forage from separate nearby areas and carry supplies back.","Hosted camps keep walking between small game updates. Older mixed camps regain the correct military and worker roles without starting a new realm."]},{"version":104,"title":"Player Rescue","bullets":["Combat injuries, starvation and thirst can knock a player down. Friendly Heal saves them from bleeding out within 10 seconds; death from old age stays permanent.","Give a stabilized player Food and Water, carry them to a bed, and press E or Interact to settle them. They can play again at full health without changing character.","Nearby friendly healers with mana can respond. Bed recovery only progresses when Food and Water are both above 25."]},{"version":103,"title":"Natural Talents and Childcare","bullets":["Characters are born with their own lasting SPECIAL strengths and weaknesses. Their intensity varies from character to character and changes what perks do, not what they cost.","Tell your child which parent to follow after school, or hire a trusted resident for 10 gold a day to handle school runs and stay with them until night.","Children use food and water from their responsible parent’s pack. Check their needs and care status in conversation or the Family tree."]},{"version":102,"title":"Furnishing and Rotation","bullets":["Craft furniture in your inventory or at a Joinery. Claim a building, enter it, and choose Place on a crafted item to preview and place it.","Use furniture in a claimed room to pack it back into your inventory, including furnishings that came with the building. Doorways, stairs, occupied beds, and other furnishings stay protected.","Hold R to rotate furniture or a building plan clockwise; hold Shift+R to rotate counterclockwise. Placement also offers on-screen rotation buttons."]},{"version":101,"title":"Shared Construction","bullets":["Players can deliver materials and work on construction even when a builder is assigned. If both are on site, both contribute.","If a player finishes first, the builder is free to find another task. Unneeded supplies stay recoverable near their carrier."]},{"version":100,"title":"Spell Effects and Property Claims","bullets":["Spells and SPECIAL abilities now show distinct effects in Classic and 3D views.","Faction leaders can grant Claim permission. Claimed houses and workplaces have a proprietor, and workplace proprietors can hire and dismiss workers."]},{"version":99,"title":"Sight Distance Permissions","bullets":["Base sight distance is hidden from regular multiplayer guests, including in the Game Rules search. Guests with developer permissions can see it; hosts and solo players can still adjust it."]},{"version":98,"title":"Wading Splashes","bullets":["Walking or sprinting through water creates ripples and droplets at each footstep in Classic and Relief views.","Footstep splashes stay where you stepped and fade on their own. Standing still and walking over a bridge deck do not produce splashes."]},{"version":97,"title":"Construction Sites and Goblin Morale","bullets":["Cancelled construction releases the lot immediately and preserves delivered and in-transit materials, even if the site flooded.","Thin runoff does not block foundations. Real flooding pauses work and the warning identifies the tile.","Goblin foragers in larger groups hold their ground through early losses and retreat as their numbers dwindle."]},{"version":96,"title":"Cargo and Carrying Limits","bullets":["Handcarts carry 300 item units in addition to three bodies. Interact with a cart to load or take items.","Packs hold 100 items and storehouses start at 1,000. Gold does not take item space.","Existing stock is preserved. Full storehouses leave excess deliveries in a recoverable pile."]},{"version":95,"title":"Recently Heard","bullets":["Talk opens empty and discards unsent drafts on close.","Recently heard keeps the nearby speech you actually heard, even after the overhead bubble fades.","Nearby speech fades into symbols with distance. Moving closer while a bubble is active makes its words clearer."]},{"version":94,"title":"Grass Clearing & Terrain Work","bullets":["Gathering the last fiber clears the clump. Partially cut grass still regrows.","Toggle Nearby terrain height in the Field Menu to see the construction-style labels without placing a building. Zoom in to read the labels.","Digging, filling, and pouring share a short cooldown. Flatten ground rounds the selected tile to the nearest tenth."]},{"version":93,"title":"Bed Rest, Body Drop & Fuller Water","bullets":["Walking, sprinting and queued multiplayer movement no longer wake or move a sleeping hero. Select Wake or press Escape to get up early.","Attack puts down a carried body instead of striking. Works with Space, combat clicks, mobile taps and the controller attack trigger. The menu button remains.","Double water volume in rivers, pools and oceans. Existing saves convert once; bucket yield and the tide line stay the same."]},{"version":92,"title":"Faction Permissions","bullets":["Faction owners can grant Building, Interaction and Jobs separately under Friends → Faction. Membership alone grants no access.","Authorized builders can cancel work or demolish empty buildings. Stored goods remain with the faction owner."]},{"version":91,"title":"Clear Construction","bullets":["Completed buildings and upgrades clear people and movable objects from the footprint before the new hitbox takes effect.","Use Field Menu → Unstuck to check whether your character can walk. It only moves a trapped character to a safe nearby space."]},{"version":90,"title":"Living Bonds & Hauling","bullets":["Use Interact beside another player for party, faction, friendship and marriage offers. Review invitations and friends from the Field Menu.","Carry remains by hand or use a handcart. Haulers bring harvested animals back to the Gatherer."]},{"version":89,"title":"Movable Interface","bullets":["Unlock the HUD and game menus with F8 or the Move interface button. Arrange panels with a mouse, touch, or a controller.","Each menu remembers its position in this browser. Lock the layout to play normally."]},{"version":88,"title":"River Intake Flow","bullets":["Nearby river water flows into a draw immediately when a gatherer, well, or player collects it. Existing dips even out faster without generating extra water."]},{"version":87,"title":"Deeper SPECIAL","bullets":["The seven SPECIAL trees now have 3, 5, 7 and 3 choices by tier: 126 upgrades in all.","Higher passive tiers generally grant stronger, more situational buffs. The last three choices in each tree are still major moves.","Previously learned perks and equipped moves are retained; the first signature move is still reachable at rank 20."]},{"version":86,"title":"SPECIAL Mastery","bullets":["All seven SPECIAL letters now have twelve unique upgrades split over four tiers. Every five ranks grants a sub-point to that letter.","Learn one upgrade per row to reveal the next. The first three rows grant small passive buffs; the last has three signature moves.","Equip up to three signature moves on the action bar. Existing characters keep their stats, saves, and original rank-4 moves."]},{"version":85,"title":"Feedback Pause","bullets":["In-game bug reports and recommendations are paused. Post bug reports on the game’s itch.io project page for now."]},{"version":84,"title":"Guarded Camps","bullets":["Orcs spread out on guard duty and patrol in pairs as their camp goes up. Once tents and storage are ready, patrols cover the camp perimeter.","Goblins start clearing when the party arrives and tackle new building plots together.","Natural bodies of water hold about 20% more water. Each bucket still draws the same amount."]},{"version":83,"title":"Bridge Routes","bullets":["NPCs favor bridge decks over wading when crossing water. They can still use underpasses and ford a crossing when needed.","Blue oozes can take the water route and swim at twice their base speed."]},{"version":82,"title":"Finer Water","bullets":["The same amount of water takes up half as much height. A vertical tile holds 80 units instead of 40.","Rivers keep their widened banks. Natural beds adjust to keep the shallows and main channel connected; ocean tides and bucket yields are unchanged."]},{"version":81,"title":"Captains and Crowns","bullets":["Settlement residents earn levels from life, work, and combat. Soldiers who reach level 10 become Captains and can lead regiments.","Regiments escort caravans, hunt nearby threats, and build guarded field camps. Kings muster every regiment before marching and wait for the siege line before ordering a charge.","Living heirs inherit a fallen king’s realm. A rival faction can take the lands and troops if there is no heir. Captured towns can be governed by Captains and advisors."]},{"version":80,"title":"Wider Rivers, Lower Water","bullets":["Each vertical tile now holds 40 units of water instead of 20. The same amount of water sits half as high.","Wider rivers gain shallow banks. Existing earthworks, structures and roads stay intact. Sea level and how much water you gather per draw are unchanged."]},{"version":79,"title":"Soft Riverbanks","bullets":["Riverbeds are about half as deep and ease into the shoreline.","Each air tile can hold 20 tenths of water instead of 10, so the same amount sits lower without losing water.","Water stays translucent and darkens with depth. Surface lines are gone, and the edges blend softly into the shore."]},{"version":78,"title":"Character Creation","bullets":["Create a hero before entering a new realm. Customize six appearance categories with a rotating model preview.","Base appearance and gender stay with each hero. Armor changes the outfit without replacing the character underneath.","Human residents use the same appearance options. Existing saves and transferred heroes continue without rebuilding a character."]},{"version":77,"title":"Deep Rivers and Clear Water","bullets":["Riverbeds now have deep centers and shallow shores under a shared, gently sloping water surface.","Water is smooth and translucent instead of diamond-patterned, and darkens naturally as the column gets deeper.","The signed host update also includes the existing 076 river-mouth repair and player feedback forms."]},{"version":76,"title":"Smooth, Faster Water","bullets":["Wave peaks glide between positions instead of stopping at each update.","Water flow and waves run twice as fast. Weather, tides and the world clock keep their previous pace.","Fixed river mouths drying into disconnected pools during normal flow.","Added Bug report and Recommendation forms under Menu → Feedback."]},{"version":75,"title":"Steady Water Flow","bullets":["Moving water takes another open outlet before reversing through its recent inlet.","Small staggered work batches spread out liquid updates while water levels still balance and flood spillways remain immediate."]},{"version":74,"title":"Quarter-Size Water Voxels","bullets":["Nearby 3D water now shows four diamond facets across each terrain tile, with no seams between tiles.","Fine detail fades out at a distance. Water depth, shoreline flow and existing saves are unchanged."]},{"version":73,"title":"Goblin Warbands","bullets":["Goblins roam on individual routes, close enough to regroup. They stay faster than Orcs, even in a mixed company.","Independent bands challenge smaller or evenly matched rivals. Wounded Goblins flee, and a band that suffers enough real losses can surrender and join the winner.","Goblin bands harass settlements and withdraw instead of claiming land. An Orc chieftain who settles can turn Goblin followers into a working camp crew."]},{"version":72,"title":"Downstream Spillways","bullets":["Once water clears a river bank, it can spill across a chain of lower tiles without stopping at shallow rims.","Water still has to rise high enough to cross real banks and dams. Spreading water does not add to the realm’s total supply."]},{"version":71,"title":"River Bank Overflow","bullets":["Built-up river water shares with neighboring water and terrain below its surface. A slightly higher riverbank no longer traps a stack that already stands above it.","Downstream current keeps flowing, but excess can spill sideways. Walls and high banks still hold. Existing pools continue to level out in the fog without losing water."]},{"version":70,"title":"Dynasties & Schools","bullets":["Ask your spouse to try for a child. If they agree, they walk to your shared bed. They are less likely to agree with each child already born.","Follow the family tree across generations. Everyone ages, and living descendants may inherit part of the fallen character's stats. With no heirs, the run ends and the world is archived.","Build schools. Children attend in the morning, return to their mothers after class, and take up a local profession at age 18. Older family can guide their choice. When the town bell rings, mothers bring children home."]},{"version":69,"title":"Heirs & Households","bullets":["Residents build favor through visits and gifts, can court, and can choose to marry. The player can earn favor with gifts and quests. Oozes remain genderless.","A full night in a shared private bed can bring a child at dawn. Children follow their mother, grow up, and are available as heirs while alive.","Major assaults ring the town bell. Mothers take children to shelter and fathers rally for temporary defense, then return to work. The regular watch still handles small incidents."]},{"version":68,"title":"Wells & River Currents","bullets":["Draw one bucket at a time. Each draw removes 0.1 from its tile, and the Field Guide shows the remaining supply.","Build an outdoor Well near connected fresh water. Gatherers prefer a working settlement well and fall back to surface sources if it dries up.","Rivers carry water downstream along their beds. Bed resistance slows shallow runoff, and visible currents follow the transferred water."]},{"version":67,"title":"Elite Hostiles","bullets":["Hostiles level through kills and survival to level 10. Health, damage, and movement scale gradually, capped at 1.5 times base.","Veteran Orcs can take charge of leaderless parties. Elites under a chief lead scouting and raiding regiments. Wild alphas have gold sparks and can recruit or fight rival packs of their own kind.","Click or tap a fallen hostile to loot its belongings. Harvest finite portions of Meat from hunted wildlife."]},{"version":66,"title":"Timber Camps","bullets":["At a new faction site, Goblins clear resources together before raising the wooden claim flag. The Orcs remain the fighting force.","Goblin settlements build tents and basic wooden structures, assign jobs and claim open tents as they grow. They do not build stone structures or upgrade housing.","If founding fails, the warband packs up and resumes scouting instead of staying frozen at an empty camp."]},{"version":65,"title":"Mobile Control Clearance","bullets":["Sprint, Block, Use Target, and zoom sit higher in mobile fullscreen to give edge gestures more room.","The fullscreen buttons have full-size tap targets. The combat and zoom groups stay separate even when extra actions appear."]},{"version":64,"title":"Release Notices","bullets":["The game shows a five-second notice when it hears about an update. Open it to see your version and the newer patches.","Open Recent changes from the Field Menu any time without leaving your realm."]},{"version":63,"title":"Two-Finger Camera Drag","bullets":["Hold two fingers on the map briefly, then drag them together to move the camera without moving the hero.","Pinch or spread to zoom. Start walking to bring the camera back to your hero."]},{"version":62,"title":"Mobile Facing & Patch History","bullets":["On mobile, the hero faces the direction of travel. Attack in a different direction without changing where you are moving.","Browse recent patch notes beside the main menu. Open a preview to see what changed."]},{"version":61,"title":"Banner Reputation","bullets":["Smaller roaming Goblin and Orc bands without a chief can sometimes join a much larger chieftain without fighting.","Recruits walk to the new party. Rival chieftains still challenge each other."]},{"version":60,"title":"Goblin Morale","bullets":["Roaming Goblins can surrender to the nearby Orc chieftain after losing two bandmates in the same clash, even if they still outnumber the Orcs.","Only losses to that warband count toward this early surrender. Camp diplomacy and succession are unchanged."]},{"version":59,"title":"Lived-in Roads","bullets":["Road edges follow the ground and blend into the terrain in Classic and 3D views.","Town workers build handcarts, baskets, shelves, cooking gear and other props with supplies they haul from the local Storehouse."]},{"version":58,"title":"Controller, Mouse & Touch Handoff","bullets":["An idle connected controller no longer takes over placement.","Switch between a controller, mouse and touch without unplugging the controller."]},{"version":57,"title":"Browser Gamepad Controls","bullets":["Standard Xbox and PlayStation controllers can move, aim, sprint, fight, interact and place structures in compatible browsers.","Use a controller to navigate menus and enter text. See Field Guide → Controls for the bindings."]},{"version":56,"title":"Field Guide Handbook","bullets":["The Field Guide now has expandable chapters on survival, combat, quests, trade, settlements and controls.","Includes shortcuts to the Quest Journal, Town Ledger and detailed controls. Works offline once cached."]},{"version":55,"title":"Steady Sprint & Screenshots","bullets":["Late multiplayer updates no longer pull the hero backward while a valid sprint step is advancing.","Use the camera button for a HUD-free PNG. The owner can also save captures to the hosting PC."]},{"version":54,"title":"Camp to Citizen","bullets":["Release a companion near your own town to make them a resident instead of sending them home.","New residents take a free bed if available and can work even if housing is full."]},{"version":53,"title":"Touch Zoom","bullets":["Pinch in or spread two fingers to zoom the map in Classic and Orthographic 3D.","A finished pinch will not accidentally move or attack when one finger lifts first."]},{"version":52,"title":"Roaming Founders","bullets":["Distant terrain loads in small visual batches while the realm continues to simulate. The Field Guide opens after one second of steady hover.","Orc chieftains cast spells. Their traveling parties forage, and a chief with enough Goblin followers can found a defended camp."]},{"version":51,"title":"Field Guide","bullets":["Hover over items, creatures, structures, abilities or terrain for details. Build cards show costs and estimated work time.","Detailed scenery and dropped items stay visible from farther away in the hosted 3D views."]},{"version":50,"title":"Meadow Fiber & Chieftain Rivalries","bullets":["Harvest grass for fiber. Clumps regrow on dry ground but die after a prolonged flood. Roads stay clear.","Independent Orc and Goblin bands can fight over a chieftain. Survivors can yield, or a new Orc can take command."]},{"version":49,"title":"Battle Lines","bullets":["Melee fighters spread across the front instead of crowding one target. Bowmen form lines and coordinate shots.","Wounded fighters may withdraw to recover or seek healing from a nearby friendly mage."]},{"version":48,"title":"Watch and Banners","bullets":["Guards patrol in pairs and call for backup. Captains muster larger responses while some guards stay on patrol.","Towns build and recruit as supplies allow. Choose your faction color and name when placing your first flag.","New worlds have more room between settlements. Finished buildings can claim adjacent neutral land, including diagonals."]},{"version":47,"title":"Deep Groves and Warbands","bullets":["Forests are denser. Trees, bushes and mineral deposits vary in size and hold more resources.","Orcs are slower and tougher. Goblins are faster and gather in larger groups. Nearby allies can answer a rally call.","Reed raptors are weaker individually, but their packs can be larger."]}]}
+diff --git a/docs/realms/battle-plan.mjs b/docs/realms/battle-plan.mjs
+index 7dfb02f..d3c6366 100644
+--- a/docs/realms/battle-plan.mjs
++++ b/docs/realms/battle-plan.mjs
+@@ -12,6 +12,7 @@ const bpKinds=['melee','ranged','magic','siege'];
+ const bpSpacing={tight:.58,close:.76,normal:1,wide:1.32,far:1.78};
+ const bpOrderNames={raze:'Raze',plunder:'Plunder',spread:'Spread out',stand:'Stand ground',captain:"Follow captain’s orders",fallback:'Fall back'};
+ const bpCaps={rows:10,commanders:24,papers:8};
++const bpDefendSize={melee:3,ranged:2},bpDefendScan=2.4,bpDefendRange=315;
+ const bpOwn=(o,k)=>typeof k==='string'&&o&&Object.hasOwn(o,k)?o[k]:null;
+ const bpIsPoint=v=>!!v&&Number.isFinite(v.x)&&Number.isFinite(v.y);
+ const bpPoint=v=>({x:v.x,y:v.y});
+@@ -57,7 +58,7 @@ function bpSiege(s,p,c,h){
+   .map(v=>[v.id,{id:v.id,kind:'siege',type:v.kind,name:String(v.name??v.kind??'Siege engine').slice(0,72),members:[...(v.crew??[])],health:Math.round(v.hp??100)}]));
+ }
+ function bpPlanHead(q){
+- return q?{phase:q.phase,gate:q.gate,selected:bpRowIndex(q),front:q.slots?.[0]??0,revision:q.revision,ready:q.ready??0,pending:!!q.radio,rows:q.rows.length,delivered:Object.values(q.units).filter(v=>v.delivered===q.revision).length}:null;
++ return q?{phase:q.phase,gate:q.gate,selected:bpRowIndex(q),front:q.slots?.[0]??0,revision:q.revision,ready:q.ready??0,pending:!!q.radio,executing:q.rowRun?.row??null,completed:(q.completedRows??[]).length,siegeStarted:q.firstAdvanceAt!=null,defense:q.defense?{phase:q.defense.phase,name:q.defense.target.name}:null,rows:q.rows.length,delivered:Object.values(q.units).filter(v=>v.delivered===q.revision).length}:null;
+ }
+ export function battlePlanStatus(s,p){
+  const q=bpFind(s,p);return q&&q.king===p?.id?{camp:q.camp,...bpPlanHead(q)}:null;
+@@ -131,6 +132,10 @@ export function battleRegimentAttached(s,r){
+  return !!s.battlePlans?.claimed?.[typeof r==='string'?r:r?.id];
+ }
+ export function battlePlanManages(s,n){
++ if(n?.warDefense){
++  const a=n.warDefense,q=s.battlePlans?.plans?.[a.role],d=q?.defense;
++  if(q?.id===a.plan&&d?.id===a.defense&&d.regiments?.[a.regiment]?.members.includes(n.id))return true;
++ }
+  return !!n?.warPlan&&s.battlePlans?.plans?.[n.warPlan.role]?.id===n.warPlan.id&&
+    s.battlePlans.plans[n.warPlan.role].units[n.warPlan.regiment]?.members.includes(n.id);
+ }
+@@ -218,6 +223,7 @@ function bpQueue(s,q,type,label,h,row=null){
+ }
+ function bpRowOrders(q,i){return q.rows[i]?.orders??[];}
+ function bpStanding(r){return r&&!r.goingHome;}
++const bpRowKey=orders=>orders.map(o=>o.id).slice().sort().join('|');
+ export function battlePlanAction(s,p,a,h={}){
+  if(!bpHero(s,p)||!a||typeof a.action!=='string')return bpFail('Only a living player can use the battle plan.');
+  if(a.action==='warPlanRead'){
+@@ -241,6 +247,9 @@ export function battlePlanAction(s,p,a,h={}){
+   Object.assign(q,{phase:'assembling',heading:gate.dir,anchor:gate.outer,march:0,ready:0,commands:{},radio:null,seen:false,capAsked:false});
+   q.slots=q.rows.map((_,i)=>i);q.selected=0;
+   q.anchor=bpChooseMusterAnchor(s,q,gate,h);
++  q.completedRows=[];q.siegeStarted={};q.firstAdvanceAt=null;q.rowRun=null;q.defenseSearchAt=0;
++  if(q.defense?.released)delete q.defense;
++  delete q.siegeVictory;
+   for(const r of Object.values(q.units)){r.atGate=false;r.crossed=false;r.gathered=false;r.pendingJoin=false;}
+   h.musterBell?.(s,p,c);
+   return bpAnswer('The bell calls each regiment to assemble, then take position beyond the chosen gate.');
+@@ -281,10 +290,32 @@ export function battlePlanAction(s,p,a,h={}){
+  }
+  if(a.action==='warPlanAdvance'){
+   if(q.movingRows)return bpFail('Wait for the rows to finish exchanging positions.');
+-  const row=bpRowIndex(q),orders=bpRowOrders(q,row);
++  if(q.radio)return bpFail('Wait for the captains and troops to finish repeating the last order.');
++  if(q.rowRun)return bpFail('Wait for the current battle row to complete its orders.');
++  const current=bpRowIndex(q),spent=q.completedRows??=[];
++  const contents=i=>bpRowOrders(q,i),key=i=>bpRowKey(contents(i));
++  let row=current;
++  if(spent.includes(key(row)))row=[...q.slots.slice(q.selected+1),...q.slots.slice(0,q.selected)].find(i=>!spent.includes(key(i))&&contents(i).some(o=>bpStanding(q.units[o.id])));
++  if(row==null)return bpFail('Every available battle row has completed its orders.');
++  const orders=contents(row);
+   if(orders.some(o=>bpStanding(q.units[o.id])&&(q.units[o.id].delivered!==q.revision||q.units[o.id].pendingJoin)))return bpFail('That row is still assembling or waiting for its latest briefing.');
+-  if(!orders.some(o=>bpStanding(q.units[o.id])||bpOwn(s.warSiege,o.id)))return bpFail('This row has no remaining forces.');
+-  return bpQueue(s,q,'engage','Commence battle row '+(row+1),h,row);
++  if(!orders.some(o=>bpStanding(q.units[o.id])||q.firstAdvanceAt==null&&bpOwn(s.warSiege,o.id)))return bpFail('This row has no remaining forces.');
++  const result=bpQueue(s,q,'engage','Commence battle row '+(row+1),h,row);
++  if(result.ok){
++   q.selected=Math.max(0,q.slots.indexOf(row));
++   if(q.firstAdvanceAt==null){
++    q.firstAdvanceAt=s.time;q.siegeStarted={};
++    bpScanDefense(s,q,p,c,h,true);
++    for(const o of q.rows.flatMap(r=>r.orders)){
++     const engine=bpOwn(s.warSiege,o.id);
++     if(engine)bpActivateSiege(s,q,p,o,engine,h);
++    }
++    for(const id of h.startFieldSiege?.(s,p,q)??[]){
++     if(typeof id==='string')q.siegeStarted[id]=s.time||.00001;
++    }
++   }
++  }
++  return result;
+  }
+  return bpFail('Unknown battle command.');
+ }
+@@ -493,6 +524,17 @@ function bpOrderText(o){
+  const cap=v=>v.charAt(0).toUpperCase()+v.slice(1);
+  return (bpOrderNames[o.maneuver]??cap(o.maneuver))+'! '+cap(o.formation)+' formation. '+(bpOrderNames[o.tactic]??cap(o.tactic))+'! '+cap(o.spread)+' spread.';
+ }
++function bpActivateSiege(s,q,p,o,engine,h){
++ if(q.siegeStarted?.[o.id]||!bpLive(engine))return;
++ const maneuver=o.maneuver==='fallback'?'fallBack':o.maneuver;
++ const heading=bpIsPoint(q.defense?.target)?bpDir(q.defense.target.x-engine.x,q.defense.target.y-engine.y,q.heading):{...q.heading};
++ const command={...o,maneuver,origin:bpPoint(engine),behavior:o.tactic,heading,...(bpIsPoint(q.defense?.target)?{target:bpPoint(q.defense.target)}:{})};
++ const result=h.orderSiege?.(s,p,o.id,command);
++ if(result===false||result?.ok===false)return;
++ (q.siegeStarted??={})[o.id]=s.time||.00001;
++ h.noteWorld?.(s,'war_plan.siege_activated',{camp:q.camp,king:q.king,engine:o.id,kind:engine.kind,command:maneuver,at:s.time});
++ h.onSiegeActivation?.(s,p,q,engine,command);
++}
+ function bpRadioTick(s,q,p,h){
+  const d=q.radio;if(!d)return;
+  const orders=d.type==='engage'?bpRowOrders(q,d.row):[];
+@@ -509,25 +551,31 @@ function bpRadioTick(s,q,p,h){
+  switch(d.type){
+   case 'forward':
+   case 'reverse':
+-   q.march=d.type==='forward'?1:-1;q.phase='mustered';q.commands={};break;
++   q.march=d.type==='forward'?1:-1;q.phase='mustered';q.commands={};q.rowRun=null;break;
+   case 'hold':q.march=0;break;
+   case 'prepare':
+    q.march=0;q.phase=Object.keys(q.commands).length?'battle':'preparing';break;
+   case 'rest':
+   case 'return':
+-   q.phase='falling';q.march=0;q.movingRows=false;q.commands={};
++   q.phase='falling';q.march=0;q.movingRows=false;q.commands={};q.rowRun=null;
+    for(const r of active){r.crossed=false;r.gathered=false;}
+-   for(const row of q.rows)for(const o of row.orders)if(bpOwn(s.warSiege,o.id))
+-    h.orderSiege?.(s,p,o.id,{maneuver:d.type==='return'?'retreat':'hold',formation:o.formation,behavior:o.tactic,heading:q.heading});
++   h.stopFieldSiege?.(s,p,q,d.type);
++   for(const id of new Set([...Object.keys(q.siegeStarted??{}),...q.rows.flatMap(row=>row.orders.map(o=>o.id))]))if(bpOwn(s.warSiege,id))
++    h.orderSiege?.(s,p,id,{maneuver:d.type==='return'?'retreat':'hold',heading:bpOwn(s.warSiege,id).order?.heading??q.heading});
+    break;
+   case 'engage':{
+    q.phase='battle';q.march=0;q.battleAt=s.time;q.lastContact=s.time;
++   q.rowRun={row:d.row,key:bpRowKey(orders),members:[],at:s.time};
+    for(const o of orders){
+     const r=q.units[o.id],cap=r&&bpCaptain(s,r),engine=bpOwn(s.warSiege,o.id);
+     if(!bpStanding(r)&&!engine)continue;
+     const start=bpPoint(cap??engine),heading={...q.heading};
+-    if(engine){h.orderSiege?.(s,p,o.id,{...o,maneuver:o.maneuver==='fallback'?'fallBack':o.maneuver,origin:start,behavior:o.tactic,heading});continue;}
+-    q.commands[r.id]={...o,origin:start,center:start,heading,at:s.time,seen:false};
++    if(engine){bpActivateSiege(s,q,p,o,engine,h);continue;}
++    const distanceToField=bpDistance(start,q.defense?.formationBase);
++    const range=Number.isFinite(distanceToField)?Math.min(340,distanceToField+12):0;
++    q.commands[r.id]={...o,origin:start,center:start,heading,at:s.time,seen:false,
++     limit:o.maneuver==='charge'?Math.max(58,range):o.maneuver==='march'?Math.max(32,range):o.maneuver==='retreat'?32:14};
++    q.rowRun.members.push(r.id);
+    }
+    break;
+   }
+@@ -619,6 +667,8 @@ function bpCombatTick(s,q,r,cmd,members,p,dt,h,courier){
+  const lanes=battleFormationSlots(count,cmd.formation,cmd.spread),stamp=Math.floor(s.time/7);
+  let contacts=0,atLeast=0,observed=null;
+  const hold=cmd.maneuver==='hold'||cmd.maneuver==='march'||cmd.maneuver==='fallback';
++ const moved=bpDistance(cmd.center,cmd.origin),limit=cmd.limit??58;
++ const advancing=!cmd.resolvedAt&&moved<limit;
+  cmd.health??={};
+  const seen=members.map(n=>n.id===courier?[]:bpEnemyAt(s,n,h,r.kind==='melee'?9:13)
+   .filter(o=>cmd.tactic!=='stand'||bpDistance(p,o)<8.5));
+@@ -628,19 +678,19 @@ function bpCombatTick(s,q,r,cmd,members,p,dt,h,courier){
+   if(n.hp<(cmd.health[n.id]??n.hp)||(h.lastHostileHit?.(s,n)??-1)>=cmd.at)cmd.blockBroken=true;
+   cmd.health[n.id]=n.hp;
+  }
+- if(observed){cmd.seen=true;q.seen=true;q.lastContact=s.time;}
++ if(observed){cmd.seen=true;cmd.lastContact=s.time;q.seen=true;q.lastContact=s.time;}
+  const opposition=new Set(seen.flatMap(a=>a.map(o=>o.id))).size;
+  const avgHealth=members.reduce((sum,n)=>sum+n.hp/Math.max(1,n.maxHp??n.hp),0)/Math.max(1,count);
+  const prudent=cmd.tactic==='captain'&&opposition>count*1.4&&avgHealth<.55;
+  const tacticalBack=prudent&&observed?bpDir(cmd.center.x-observed.x,cmd.center.y-observed.y,{x:-rotation.x,y:-rotation.y}):null;
+- if(tacticalBack)cmd.center=bpOffset(cmd.center,tacticalBack,pace*dt);
+- else if(cmd.maneuver==='march'&&!cmd.blockBroken)cmd.center=bpOffset(cmd.center,rotation,pace*dt);
+- else if(cmd.maneuver==='fallback')cmd.center=bpOffset(cmd.center,rotation,-pace*dt);
+- else if(cmd.maneuver==='charge'&&!observed&&!cmd.seen&&bpDistance(cmd.center,cmd.origin)<58)
++ if(tacticalBack&&advancing)cmd.center=bpOffset(cmd.center,tacticalBack,pace*dt);
++ else if(cmd.maneuver==='march'&&advancing&&!cmd.blockBroken)cmd.center=bpOffset(cmd.center,rotation,pace*dt);
++ else if(cmd.maneuver==='fallback'&&advancing)cmd.center=bpOffset(cmd.center,rotation,-pace*dt);
++ else if(cmd.maneuver==='charge'&&advancing&&!observed&&!cmd.seen)
+   cmd.center=bpOffset(cmd.center,rotation,pace*dt);
+  else if(cmd.maneuver==='retreat'){
+   const away=observed?bpDir(cmd.center.x-observed.x,cmd.center.y-observed.y,{x:-rotation.x,y:-rotation.y}):{x:-rotation.x,y:-rotation.y};
+-  if(observed||bpDistance(cmd.center,cmd.origin)<32)cmd.center=bpOffset(cmd.center,away,pace*dt);
++  if(advancing)cmd.center=bpOffset(cmd.center,away,pace*dt);
+  }
+  for(const [i,n] of members.entries()){
+   if(n.id===courier)continue;
+@@ -670,8 +720,189 @@ function bpCombatTick(s,q,r,cmd,members,p,dt,h,courier){
+   if(bpMove(s,n,slot,dt,h,speed,.53))atLeast++;
+   bpFace(h,n,rotation);
+  }
++ if(!cmd.resolvedAt&&s.time-cmd.at>=.75){
++  const quiet=s.time-(cmd.lastContact??cmd.at)>=2.1;
++  const settled=atLeast>=members.length-Number(!!courier);
++  const reached=bpDistance(cmd.center,cmd.origin)>=limit-.07;
++  const done=cmd.maneuver==='hold'?settled:
++   cmd.maneuver==='fallback'||cmd.maneuver==='retreat'?reached&&settled:
++   quiet&&(cmd.seen&&(cmd.maneuver==='charge'||cmd.blockBroken)||reached&&settled);
++  if(done)cmd.resolvedAt=s.time;
++ }
+  return {contacts,atLeast,total:members.length};
+ }
++function bpDefenseArmy(s,p,q,h){
++ const source=h.defenseForces?.(s,p,q)??[p,...Object.values(q.units).filter(bpStanding).flatMap(r=>bpMembers(s,r))];
++ return [...new Map(source.filter(bpLive).map(n=>[n.id,n])).values()];
++}
++function bpDefenseRoster(s,q,d,h){
++ const source=h.defenderRegiments?.(s,d.target,q)??Object.values(s.director?.royalRegiments??{}).filter(r=>r.flag===d.target.flag);
++ const used=new Set(Object.values(d.regiments).flatMap(r=>r.members));
++ let added=0;
++ for(const kind of ['melee','ranged']){
++  let taken=Object.values(d.regiments).filter(r=>r.kind===kind).length;
++  for(const r of source){
++   if(taken>=bpDefendSize[kind])break;
++   if(!r||!r.id||r.busy||r.mission||bpOwn(d.regiments,r.id)||battleRegimentAttached(s,r)||!Array.isArray(r.members))continue;
++   const captain=bpActor(s,r.captain);
++   if(!bpLive(captain)||captain.role||captain.warPlan||captain.warDefense||(r.kind??captain.unit?.kind??captain.watch?.kind)!==kind)continue;
++   const ids=[...new Set([r.captain,...r.members])].slice(0,20);
++   const members=ids.map(id=>bpActor(s,id)).filter(n=>bpLive(n)&&!n.role&&bpArmed(n)&&
++    !n.warPlan&&!n.warDefense&&!n.royalDuty&&!n.royalDeployment&&!n.event&&!n.party&&!used.has(n.id));
++   if(!members.includes(captain)||members.length<2)continue;
++   d.regiments[r.id]={id:r.id,flag:r.flag??d.target.flag,captain:r.captain,kind,members:members.map(n=>n.id),crossed:false,gathered:false};
++   s.battlePlans.claimed[r.id]=d.id;
++   for(const n of members){
++    n.warDefense={role:q.role,plan:q.id,defense:d.id,regiment:r.id};n.bed=false;used.add(n.id);
++   }
++   taken++;added++;
++  }
++ }
++ if(added){
++  const counts=Object.fromEntries(Object.keys(bpDefendSize).map(k=>[k,Object.values(d.regiments).filter(r=>r.kind===k).length]));
++  h.noteWorld?.(s,'war_plan.defenders_called',{camp:q.camp,town:d.target.id,flag:d.target.flag,...counts});
++  if(!d.bell){d.bell=true;h.onDefenseMuster?.(s,d.target,q,counts);}
++ }
++ return added;
++}
++function bpDefenseSlots(s,d){
++ const slots=new Map();
++ let depth=0;
++ for(const kind of ['melee','ranged']){
++  const lane=Object.values(d.regiments).filter(r=>r.kind===kind);
++  const widths=lane.map(r=>Math.max(3.3,Math.min(6,bpMembers(s,r).length)*.92+1.6));
++  let side=-widths.reduce((a,b)=>a+b,0)*.5;
++  for(const [i,r] of lane.entries()){
++   slots.set(r.id,bpOffset(d.formationBase,d.heading,-depth,side+widths[i]*.5));side+=widths[i];
++  }
++  if(lane.length)depth+=4.35;
++ }
++ return slots;
++}
++function bpDefenseGate(s,target,approach,h){
++ const gate=h.defenseGate?.(s,target,approach),toward=bpDir(approach.x-target.x,approach.y-target.y);
++ const facing=gate&&Number.isFinite(gate.dx+gate.dy)?bpDir(gate.dx,gate.dy,toward):toward;
++ const outside=bpIsPoint(gate)?bpPoint(gate):bpOffset(target,facing,Math.max(4,Math.min(35,target.radius??8)));
++ return {gate:bpIsPoint(gate)?gate:null,heading:facing,outer:bpOffset(outside,facing,2),inner:bpOffset(outside,facing,-2),formationBase:bpOffset(outside,facing,9.2)};
++}
++function bpScanDefense(s,q,p,c,h,force=false){
++ if(!h.defensiveTarget||!['assembling','mustered','preparing','battle'].includes(q.phase)||!bpLive(p))return;
++ if(!force&&(q.defenseSearchAt??0)>s.time)return;
++ q.defenseSearchAt=s.time+bpDefendScan;
++ if(q.defense?.released&&q.defense.finishedAt<s.time-.1&&q.firstAdvanceAt==null)delete q.defense;
++ const d=q.defense;
++ if(d){
++  if(!d.outcome&&['assembling','holding'].includes(d.phase)&&bpDefenseRoster(s,q,d,h)&&d.phase==='holding')d.phase='assembling';
++  return;
++ }
++ const t=h.defensiveTarget(s,p,q,c);
++ if(!bpIsPoint(t)||typeof t.flag!=='string'||typeof t.id!=='string')return;
++ const army=bpDefenseArmy(s,p,q,h),approach=q.anchor??p;
++ if(Math.min(bpDistance(t,approach),bpDistance(t,p),...army.map(n=>bpDistance(t,n)))>bpDefendRange)return;
++ const target={id:t.id,flag:t.flag,name:String(t.name??'Settlement').slice(0,72),radius:t.radius,x:t.x,y:t.y};
++ const route=bpDefenseGate(s,target,approach,h);
++ const plan={id:q.id+':defense:'+target.id,target,...route,regiments:{},phase:'assembling',raisedAt:s.time};
++ q.defense=plan;bpDefenseRoster(s,q,plan,h);
++}
++function bpClearDefender(s,d,r){
++ for(const id of r.members){
++  const n=bpActor(s,id);if(n?.warDefense?.defense===d.id){delete n.warDefense;delete n.marchFacing;}
++ }
++ if(s.battlePlans.claimed[r.id]===d.id)delete s.battlePlans.claimed[r.id];
++}
++function bpDefenseDone(s,q,d,h,result){
++ if(d.outcome)return;
++ d.outcome=result;d.finishedAt=s.time;d.phase=result==='defenders-broken'?'broken':'returning';
++ if(result==='defenders-broken'&&d.everMustered&&d.engagedAt!=null)
++  q.siegeVictory={flag:d.target.flag,at:s.time};
++ h.noteWorld?.(s,'war_plan.defense_outcome',{camp:q.camp,king:q.king,town:d.target.id,flag:d.target.flag,outcome:result});
++ h.onDefenseOutcome?.(s,d.target,q,result);
++}
++function bpDefenseTick(s,q,p,dt,h){
++ const d=q.defense;if(!d||d.released)return;
++ const defenders=Object.values(d.regiments),army=bpDefenseArmy(s,p,q,h);
++ if(!d.outcome&&(['falling','resting','disbanding'].includes(q.phase)||!army.length||s.buildings?.[d.target.flag]?.hp===0))
++  bpDefenseDone(s,q,d,h,'attackers-withdrew');
++ if(d.outcome){
++  let all=true;
++  for(const r of defenders){
++   const members=bpMembers(s,r);
++   if(!members.length){bpClearDefender(s,d,r);continue;}
++   if(d.phase==='returning'){
++    if(d.gate)h.openDefenseGate?.(s,d.target,d.gate);
++    const destination=d.inner;
++    const moved=bpGroupWalk(s,r,members,destination,d.heading,{formation:'column',spread:'close'},dt,h,3.2,null,false);
++    if(moved.ready<moved.total){all=false;continue;}
++   }
++   bpClearDefender(s,d,r);
++  }
++  if(all)d.released=true;
++  return;
++ }
++ // Holding troops do not initiate a confrontation when spotted. The attacking
++ // army's first accepted G or a real hit releases their defensive posture.
++ const wounded=defenders.some(r=>r.members.some(id=>{
++  const n=bpActor(s,id);
++  return n&&(n.hp<(d.hp?.[n.id]??n.hp)||(h.lastHostileHit?.(s,n)??-1)>=d.raisedAt);
++ }));
++ if(wounded){d.engagedAt??=s.time;d.lastContact=s.time;}
++ const canEngage=q.firstAdvanceAt!=null||wounded;
++ if(canEngage&&!d.attackAuthorized){d.attackAuthorized=true;d.authorizedAt=s.time;}
++ d.hp??={};
++ const slots=bpDefenseSlots(s,d);
++ let ready=0,total=0,live=0;
++ let contacts=0;
++ for(const r of defenders){
++  const members=bpMembers(s,r),slot=slots.get(r.id);
++  live+=members.length;
++  for(const n of members){d.hp[n.id]=n.hp;h.upkeep?.(s,n,dt);}
++  if(!members.length)continue;
++  total+=members.length;
++  if(!r.crossed&&d.gate){
++   h.openDefenseGate?.(s,d.target,d.gate);
++   let crossed=0;
++   for(const n of members){
++    const outside=(n.x-d.gate.x)*d.heading.x+(n.y-d.gate.y)*d.heading.y>.85;
++    if(outside)crossed++;
++    else bpMove(s,n,d.outer,dt,h,3.45,.48);
++   }
++   r.crossed=crossed===members.length;
++   if(!r.crossed)continue;
++  }
++  if(d.attackAuthorized&&r.gathered){
++   const foes=army.filter(o=>members.some(n=>bpDistance(n,o)<=22&&
++    (!h.isEnemyOf||h.isEnemyOf(s,n,o))&&(!h.battleVisible||h.battleVisible(s,n,o,22))));
++   if(foes.length){
++    contacts+=foes.length;d.engagedAt??=s.time;d.lastContact=s.time;d.phase='engaged';
++    if(h.engage)h.engage(s,members,foes,slot,dt);
++    else for(const n of members){
++     const ranked=foes.slice().sort((a,b)=>bpDistance(n,a)-bpDistance(n,b));
++     if(!h.fight?.(s,n,ranked[0],dt))bpMove(s,n,slot,dt,h,3);
++    }
++    continue;
++   }
++  }
++  const moved=bpGroupWalk(s,r,members,slot,d.heading,{formation:'line',spread:'normal'},dt,h,3.25,null,r.gathered);
++  ready+=moved.ready;
++  if(moved.ready===moved.total)r.gathered=true;
++ }
++ d.ready=ready;d.live=live;
++ if(total&&ready===total&&d.musteredCount!==defenders.length){
++  d.everMustered=true;d.musteredCount=defenders.length;if(d.phase!=='engaged')d.phase='holding';
++  h.noteWorld?.(s,'war_plan.defenders_mustered',{camp:q.camp,town:d.target.id,flag:d.target.flag,regiments:defenders.length,soldiers:live});
++ }
++ if(!contacts&&d.phase==='engaged'&&s.time-(d.lastContact??s.time)>3.6)d.phase='holding';
++ const realClash=d.engagedAt!=null;
++ const unfinished=q.rows.some(row=>!(q.completedRows??[]).includes(bpRowKey(row.orders))&&row.orders.some(o=>bpStanding(q.units[o.id])));
++ if(live&&q.phase==='battle'&&!q.rowRun&&!q.radio&&!unfinished&&!contacts&&s.time-(d.lastContact??q.battleAt??s.time)>8){
++  bpDefenseDone(s,q,d,h,'attackers-withdrew');q.phase='falling';q.march=0;
++  for(const r of Object.values(q.units)){r.crossed=false;r.gathered=false;}
++ }
++ if(!live&&realClash){
++  d.zeroAt??=s.time;
++  if(s.time-d.zeroAt>=1.2&&army.some(n=>bpDistance(n,d.formationBase)<35))bpDefenseDone(s,q,d,h,'defenders-broken');
++ }else delete d.zeroAt;
++}
+ function bpPaperSweep(s,b){
+  if((b.sweepAt??0)>s.time)return;
+  b.sweepAt=s.time+30;
+@@ -693,7 +924,9 @@ export function advanceBattlePlans(s,dt,h={}){
+    q.phase='disbanding';q.radio=null;
+    for(const r of Object.values(q.units)){r.dispatch=null;r.goingHome=true;}
+   }
++  if(valid&&p?.id===q.king)bpScanDefense(s,q,p,c,h);
+   if(q.radio&&valid&&p?.id===q.king)bpRadioTick(s,q,p,h);
++  bpDefenseTick(s,q,p,dt,h);
+   if(q.anchor&&q.march&&q.phase==='mustered'&&(q.lastGap??0)<3.25)
+    q.anchor=bpOffset(q.anchor,q.heading,dt*1.45*q.march);
+   const {map}=q.anchor?bpMusterSlots(s,q):{map:new Map()};
+@@ -729,7 +962,12 @@ export function advanceBattlePlans(s,dt,h={}){
+    total+=move.total+(courier?1:0);ready+=move.ready;maxGap=Math.max(maxGap,move.gap);
+   }
+   q.ready=ready;q.lastGap=maxGap;
+-  if(q.phase==='disbanding'&&!Object.keys(q.units).length){
++  if(q.rowRun&&q.rowRun.members.every(id=>!bpStanding(q.units[id])||q.commands[id]?.resolvedAt)){
++   const complete=q.rowRun;
++   if(!(q.completedRows??=[]).includes(complete.key))q.completedRows.push(complete.key);
++   q.rowRun=null;h.noteWorld?.(s,'war_plan.row_completed',{camp:q.camp,king:q.king,row:complete.row});
++  }
++  if(q.phase==='disbanding'&&!Object.keys(q.units).length&&(!q.defense||q.defense.released)){
+    delete b.plans[role];continue;
+   }
+   if(q.phase==='assembling'&&ready===total&&total>0&&Object.values(q.units).filter(bpStanding).every(r=>r.delivered===q.revision)){
+@@ -738,8 +976,11 @@ export function advanceBattlePlans(s,dt,h={}){
+   }
+   if(q.phase==='falling'&&atRest)q.phase='resting';
+   if(q.movingRows&&ready===total)q.movingRows=false;
+-  if(q.phase==='battle'&&q.seen&&!detected&&s.time-(q.lastContact??s.time)>3.6&&!q.radio){
++  if(q.phase==='battle'&&q.seen&&!detected&&s.time-(q.lastContact??s.time)>3.6&&!q.radio&&!q.rowRun&&
++    (!q.defense||!!q.defense.outcome)&&q.rows.every(r=>(q.completedRows??[]).includes(bpRowKey(r.orders))||!r.orders.some(o=>bpStanding(q.units[o.id]))||q.defense?.outcome==='defenders-broken')){
+    q.phase='falling';q.march=0;q.commands={};
++   for(const id of Object.keys(q.siegeStarted??{}))if(bpOwn(s.warSiege,id))
++    h.orderSiege?.(s,p,id,{maneuver:'hold',heading:q.heading});
+    for(const r of Object.values(q.units)){r.crossed=false;r.gathered=false;}
+   }
+  }
+diff --git a/docs/realms/sim.mjs b/docs/realms/sim.mjs
+index 23064bb..a381eba 100644
+--- a/docs/realms/sim.mjs
++++ b/docs/realms/sim.mjs
+@@ -1,5 +1,5 @@
+ import {battlePlanAction,battlePlanView,battlePlanStatus,battlePlanShout,advanceBattlePlans,battlePlanManages,battleRegimentAttached,battlePlanPaper,moveBattlePlanPapers} from './battle-plan.mjs';
+-import {WAR_SIEGE_KITS,startWarCamp,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,toggleWarGate,replaceWarGate} from './war-camp.mjs';
++import {WAR_SIEGE_KITS,startWarCamp,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,commandWarCrews,toggleWarGate,replaceWarGate} from './war-camp.mjs';
+ import {rememberWarPostContact,rememberWarPostVisit,warPostSnapshot,applyWarPost,advanceWarPost,warPostWorkerBusy,warPostArmyRegiments,clearWarPostRegiment} from './war-post.mjs';
+ import {warOffice,warGoverns,warPlayerRegiment,warRankView,applyWarOffice,revokeWarOffice} from './war-ranks.mjs';
+ import {realmHearingClarity,REALM_ALERT_CLARITY,maskRealmSpeech} from './speech.mjs';
+@@ -4777,7 +4777,7 @@ function closeInArc(s,from,to,v,range,cos=.55){
+ }
+ function duelHit(s,a,b,w,k,mult,incoming=null,sound=true){
+  if(b.hp<=0)return;
+- if(b.warPlan&&isEnemyOf(s,a,b))b.warLastHostileHit=s.time;
++ if((b.warPlan||b.warDefense)&&isEnemyOf(s,a,b))b.warLastHostileHit=s.time;
+  if((b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time)){
+   // Incoming direction points toward the source of the contact, which may no longer be where the shooter stands.
+   const v=aimVector(b),dx=incoming?.x??a.x-b.x,dy=incoming?.y??a.y-b.y,l=Math.hypot(dx,dy);
+@@ -6265,6 +6265,23 @@ function peopleTick(s,dt){
+   if(n.hp<=0&&n.warPlanPapers?.length)leaveWarPlanBody(s,n);
+   if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
+   if(s.warPlanning===1&&(battlePlanManages(s,n)||warPostWorkerBusy(s,n)))continue;
++  if(s.warPlanning===1&&n.warGovernor){
++   const t=s.director.towns[n.warGovernor],f=t&&s.buildings[t.flag];
++   if(!alive(f)||t.regent!==n.id||t.occupation?.by!==t.faction){delete n.warGovernor;n.leader=false;}
++   else{
++    if(n.flag!==f.id||distance(n,f)>3){
++     if(localBattle(s,n,null,dt)||!walk(s,n,atBuilding(f),dt,2.7))continue;
++     n.flag=f.id;n.town=t.id;n.job=null;n.royalDeputy=t.id;
++     const r=s.director.royalRegiments?.[n.royalRegiment];
++     if(r?.captain===n.id&&!r.mission&&!battleRegimentAttached(s,r)){
++      for(const id of r.members)if(s.people[id]?.royalRegiment===r.id)delete s.people[id].royalRegiment;
++      delete s.director.royalRegiments[r.id];
++     }
++     noteWorld(s,'crown.governor_arrived',{town:t.id,captain:n.id,faction:t.faction});
++    }
++    continue;
++   }
++  }
+   if(s.warPlanning===1&&n.unit?.kind==='trapper'&&tickWarTrapper(s,n,dt,warCampApi))continue;
+   if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
+   if(s.construction?.[n.construction]||teardownWorkers.get(s)?.has(n.id))continue;
+@@ -7728,7 +7745,10 @@ function applyRealmAction(s,role,a){
+   if(!socialNear(s,p,other)||!realmCanDetectSneak(s,p,other))return msg(false,'Stand beside them to talk.');
+   rememberWarPostContact(s,p,other,warPostApi);return msg(true,'');
+  }
+- if(s.warPlanning===1&&type==='warCampSetup')return startWarCamp(s,p,warCampApi);
++ if(s.warPlanning===1&&type==='warCampSetup')return startWarCamp(s,p,warCampApi,a.size);
++ if(s.warPlanning===1&&type==='warCampCrew')return commandWarCrews(s,p,a.mode,warCampApi);
++ if(s.warPlanning===1&&type==='warCaptureTown')return warCaptureTown(s,p,b);
++ if(s.warPlanning===1&&type==='warAppointGovernor')return warAppointGovernor(s,p,b,a.person);
+  if(s.warPlanning===1&&type==='warCampGate')return toggleWarGate(s,p,a,warCampApi);
+  if(s.warPlanning===1&&type==='warCampSupply')return supplyWarCamp(s,p,a,warCampApi);
+  if(s.warPlanning===1&&type==='warCampReplaceGate')return replaceWarGate(s,p,a,warCampApi);
+@@ -9563,8 +9583,86 @@ function warGroupRoster(s,p){
+  }
+  return out;
+ }
++function warDefensiveTarget(s,p,q){
++ const anchor=q.anchor,heading=q.heading;
++ if(!anchor||!heading)return null;
++ return Object.values(s.director?.towns??{}).flatMap(t=>{
++  const b=s.buildings[t.flag];if(!alive(b)||!t.generated||!warHostileBuilding(s,p,b)||!sameRealmLand(s,anchor,b))return [];
++  const gap=distance(anchor,b),forward=(b.x-anchor.x)*heading.x+(b.y-anchor.y)*heading.y;
++  if(gap>315||forward<Math.max(3,gap*.78))return [];
++  return [{id:t.id,flag:b.id,name:explored(p,b.x,b.y)?t.name:'Hostile settlement',x:b.x,y:b.y,radius:18,gap}];
++ }).sort((a,b)=>a.gap-b.gap||a.id.localeCompare(b.id))[0]??null;
++}
++function warDefenderRegiments(s,target){
++ const t=s.director.towns[target.id];
++ if(!t)return [];
++ const found=Object.values(s.director.royalRegiments??{}).flatMap(r=>{
++  const c=s.people[r.captain],f=s.buildings[r.flag];
++  if(r.flag!==target.flag||!alive(f)||!alive(c)||c.warPlan||c.warDefense||r.mission||distance(c,f)>52)return [];
++  const members=r.members.filter(id=>{const n=s.people[id];return alive(n)&&!n.child&&!n.warPlan&&!n.warDefense&&(n.unit||n.watch)&&distance(n,f)<66;});
++  if(members.length<2||!members.includes(c.id))return [];
++  const kind=c.unit?.kind??c.watch?.kind??'melee';
++  return [{id:r.id,captain:c.id,flag:r.flag,kind,members}];
++ });
++ const out=[];
++ for(const [kind,max] of [['melee',3],['ranged',2]])out.push(...found.filter(x=>x.kind===kind).slice(0,max));
++ return out;
++}
++function warDefensiveGate(s,target,approach){
++ return Object.values(s.walls??{}).filter(w=>w.gate&&w.flag===target.flag&&(w.hp??1)>0).sort((a,b)=>distance(a,approach)-distance(b,approach))[0]??null;
++}
++function warFieldPlan(s,p,at){
++ const q=s.battlePlans?.plans?.[p.role],target=q?.defense?.target??(q&&warDefensiveTarget(s,p,q));
++ if(q?.king!==p.id||q.phase!=='preparing'||!target||distance(at,target)>325)return null;
++ return q.id;
++}
++function warStartFieldSiege(s,p,q){
++ const target=q.defense?.target??warDefensiveTarget(s,p,q);
++ if(!target)return [];
++ const started=[],named=new Set(q.rows.flatMap(r=>r.orders.map(o=>o.id)));
++ for(const m of Object.values(s.warSiege??{})){
++  if(m.owner!==p.role||m.fieldPlan!==q.id||named.has(m.id)||m.crew.length<m.needCrew)continue;
++  const facing={x:target.x-m.x,y:target.y-m.y},axis=Math.atan2(facing.y,facing.x),c=Math.cos(axis),d=Math.sin(axis);
++  const range={warRam:1.3,warCatapult:13,warTrebuchet:22}[m.kind];if(!range)continue;
++  const wall=warDefensiveGate(s,target,m)??target;
++  const heading={x:c,y:d};
++  // Advance each artillery carriage along its own lane; the ram closes on the gate.
++  const depth=distance(m,wall)-range;
++  const destination=m.kind==='warRam'?{x:wall.x-c*range,y:wall.y-d*range}:{x:m.x+c*Math.max(0,depth),y:m.y+d*Math.max(0,depth)};
++  if(orderWarSiege(s,p,m.id,{maneuver:'charge',heading,destination,fieldPlan:q.id},warCampApi).ok){
++   started.push(m.id);noteWorld(s,'war_plan.siege_activated',{camp:q.camp,king:p.id,engine:m.id,kind:m.kind,command:'charge',at:s.time});
++  }
++ }
++ return started;
++}
++function warCaptureTown(s,p,b){
++ const q=s.battlePlans?.plans?.[p.role],t=b&&knownBannerTown(s,b.id);
++ if(!warKing(s,p)||!t?.generated||q?.king!==p.id||q.siegeVictory?.flag!==b.id||p.ghost||p.inside||distance(p,b)>2.4||!warHostileBuilding(s,p,b))
++  return msg(false,'A king must stand at a defeated hostile settlement’s banner.');
++ if(territorialDefenders(s,t).some(n=>alive(n)&&distance(n,b)<=48))
++  return msg(false,'There are still defenders near this settlement.');
++ if(!royalAdoptTown(s,t,'hero:'+p.role,royalWorldApi))return msg(false,'The banner cannot be claimed.');
++ b.captured=true;
++ for(const w of Object.values(s.walls??{}))if(w.flag===b.id){w.owner=p.role;w.generated=false;}
++ delete q.siegeVictory;
++ reconcileRoyalTerritory(s,new Set([t.id]),t.faction);
++ return msg(true,t.name+' is yours. You can appoint a surviving Captain at the banner.');
++}
++function warAppointGovernor(s,p,b,id){
++ const t=b&&knownBannerTown(s,b.id),n=record(s.people,id),r=n&&s.director?.royalRegiments?.[n.royalRegiment];
++ if(!warKing(s,p)||!t?.occupation||!ownsProperty(s,p,b)||p.ghost||p.inside||distance(p,b)>2.4||!alive(n)||r?.captain!==id||
++  !ownsProperty(s,p,s.buildings[r.flag]))return msg(false,'Choose a surviving Captain of your army at an occupied settlement’s banner.');
++ if(t.regent&&s.people[t.regent]?.warGovernor===t.id){delete s.people[t.regent].warGovernor;s.people[t.regent].leader=false;}
++ t.regent=n.id;t.leader=n.id;n.warGovernor=t.id;n.leader=true;
++ noteWorld(s,'war_plan.governor',{town:t.id,captain:n.id,king:p.id});
++ return msg(true,n.name+' now governs '+t.name+' as its stand-in king.');
++}
+ const warCampApi={
+  canCommand:warCanCommand,canGround:warGround,walk,harvest,bumpMap,noteWorld,atBuilding,blocked,freeAt,dropBag,releaseDuty,
++ siegeFieldPlan:warFieldPlan,siegeRollGround:(s,p,x,y,r)=>{
++  const a=groundHeight(s,x,y);
++  return [[1,0],[0,1],[-1,0],[0,-1]].every(([i,j])=>Math.abs(a-groundHeight(s,x+i*r,y+j*r))<=.38);
++ },
+  canBuildProperty,canGovern:(s,p,f)=>ownsProperty(s,p,f),stockFor,selectRealmKit,issueRealmKit,buildingsOf,resetBuildingQueries,houseLevel,inRoom,nearCombat,isEnemyOf,hit,
+  canControl:(s,p,owner)=>!!(p?.role===owner||s.social?.faction?.[owner]===p?.role&&warOffice(s,s.players[owner])?.rank==='captain'),
+  armTrapper:(s,n,yard)=>{
+@@ -9612,6 +9710,10 @@ const warPostApi={
+  knownBannerTown,alliedTowns,heroAtWar,distance,packRoom,battleVisible,battleRegimentAttached,
+ };
+ const warBattleApi={
++ defensiveTarget:warDefensiveTarget,defenderRegiments:warDefenderRegiments,defenseGate:warDefensiveGate,
++ startFieldSiege:warStartFieldSiege,
++ openDefenseGate:(s,target,gate)=>{const w=s.walls[gate.id];if(w?.gate&&w.flag===target.flag&&!w.gate.open){w.gate.open=true;bumpMap(s);}},
++ onDefenseMuster:(s,target,q)=>eventPoint(s,'townBell',target.x,target.y,target.x,target.y,null,'muster'),
+  walk,nearCombat,isEnemyOf,strike:warStrike,fight:warFight,raze:warRaze,plunder:warPlunder,engage,atBuilding,doorPoint,knownBannerTown,explored,
+  speakNpc:warSpeech,face:aimToward,guard:(s,n)=>{if(!attackInProgress(n,s.time)&&(n.stamina??100)>0)n.guardUntil=Math.max(n.guardUntil??0,s.time+.23);n.warGuardAt=s.time;},
+  lastHostileHit:(s,n)=>n.warLastHostileHit,
+@@ -9638,7 +9740,7 @@ export function realmWarStatus(s,p){
+  const v=s.warPlanning===1&&p?battlePlanStatus(s,p):null;
+  if(!v)return null;
+  const units=s.battlePlans?.plans?.[p.role]?.units??{};
+- return {...v,regiments:Object.values(units).filter(r=>!r.goingHome).map(r=>({id:r.id,captain:r.captain,lieutenant:r.lieutenant}))};
++ return {...v,capturable:s.battlePlans?.plans?.[p.role]?.siegeVictory?.flag??null,regiments:Object.values(units).filter(r=>!r.goingHome).map(r=>({id:r.id,captain:r.captain,lieutenant:r.lieutenant}))};
+ }
+ export function realmWarMayReadPile(s,p,d){
+  return d?.corpse?canReachCorpse(s,p,d):canReachDrop(s,p,d)&&canTakeDrop(s,p,d);
+@@ -9761,6 +9863,17 @@ function directedTick(s,dt,active=[2]){
+    scoutWildPacks(s,towns[i],blocked,(id,q)=>enemy(s,id,q.x,q.y,1));
+   }
+  }
++ if(s.warPlanning===1)for(const t of Object.values(d.towns)){
++  if(t.generated||!t.occupation||!t.faction?.startsWith('hero:')||t.occupation.by!==t.faction||(t.occupation.next??0)>s.time)continue;
++  const f=s.buildings[t.flag];if(!alive(f))continue;
++  t.occupation.next=s.time+8;
++  if(t.regent&&!alive(s.people[t.regent])){delete t.regent;t.leader='p'+f.owner;}
++  if(!alive(s.people[f.advisor])){
++   const n=Object.values(s.people).find(n=>n.flag===f.id&&alive(n)&&n.settled&&!n.child&&!n.unit&&!n.watch&&!n.royalTitle&&!n.warGovernor);
++   if(n){releaseDuty(s,n);n.advisor={next:s.time,briefedDay:null};f.advisor=t.advisor=n.id;
++    noteWorld(s,'crown.advisor_appointed',{town:t.id,advisor:n.id,faction:t.faction});}
++  }
++ }
+  if(s.royalRealms===1&&usesDuels(s)){
+   checkRoyalSuccession(s,royalWorldApi);
+   campaignWalkPass.add(s);
+@@ -11874,8 +11987,11 @@ function foundingLane(s,t,flag){
+ }
+ function heroAtWar(s,p,flag){
+  const d=s.director;if(!d?.wars)return false;
+- return Object.values(d.wars).some(w=>w.state==='active'&&[w.origin,w.target].some(id=>d.towns[id]?.flag===flag)&&
+-  [w.origin,w.target].some(id=>d.towns[id]?.faction==='hero:'+p.role));
++ const faction='hero:'+p.role,t=knownBannerTown(s,flag);
++ if(!t||t.faction===faction)return false;
++ return Object.values(d.wars).some(w=>w.state==='active'&&(
++  d.towns[w.origin]?.flag===flag&&d.towns[w.target]?.faction===faction||
++  d.towns[w.target]?.flag===flag&&d.towns[w.origin]?.faction===faction));
+ }
+ function friendlyTrade(s,d,a,b){
+  if(!a?.flag||!b?.flag||a===b||a.stage==='cleared'||b.stage==='cleared')return false;
+diff --git a/docs/realms/ui.mjs b/docs/realms/ui.mjs
+index 3956724..dcc2547 100644
+--- a/docs/realms/ui.mjs
++++ b/docs/realms/ui.mjs
+@@ -1522,7 +1522,7 @@ async function useTarget(a){
+  }
+  if(a.sel==='building'){
+   if(['tavern','well','school'].includes(s.buildings[a.id]?.type))return open('building',a.id);
+-  if(a.generated){if(Object.values(s.director?.towns??{}).some(t=>t.flag===a.id&&t.kind==='warcamp'))return open('building',a.id);await talkTo(a.id,true);return;}
++  if(a.generated){if(warControls()?.status?.capturable===a.id||Object.values(s.director?.towns??{}).some(t=>t.flag===a.id&&t.kind==='warcamp'))return open('building',a.id);await talkTo(a.id,true);return;}
+   return open('building',a.id);
+  }
+  if(a.sel==='project')return open('construction',a.id);
+@@ -1806,7 +1806,9 @@ function furnitureUsePanel(context){
+ function warCampPanel(){
+  const w=warControls(),c=w?.camp;
+  if(!w?.canCommand)return '<p>Only a settlement ruler or appointed captain can establish a siege camp.</p>';
+- if(!c)return '<p>Stand outdoors on clear dry land with room for a camp. Have an equipped Trapper within 46 tiles.</p>'+button('Set up the siege camp',{act:'warCampSetup'});
++ const crews='<div class="replyChoices">'+button('Call Trappers to follow',{act:'warCampCrew',mode:'follow'})+' '+button('Dismiss Trapper escort',{act:'warCampCrew',mode:'dismiss'})+'</div>';
++ if(!c)return '<p>Stand outdoors on dry, unclaimed land with room for the camp. Medium requires three Trappers; large requires six.</p>'+crews+
++  '<div class="replyChoices">'+['small','medium','large'].map(size=>button('Set up '+size+' siege camp',{act:'warCampSetup',size})).join(' ')+'</div>';
+  const gaps=Object.entries(c.work?.missing??{}).map(([k,n])=>n+' '+display(k)).join(', ');
+  return '<p>Camp at '+Math.floor(c.x)+', '+Math.floor(c.y)+' · '+esc(display(c.status))+'</p>'+
+   '<p>'+Number(c.work?.done??0)+' / '+Number(c.work?.total??0)+' works complete'+(c.work?.next?' · Next: '+esc(display(c.work.next)):'')+'</p>'+
+@@ -1815,6 +1817,8 @@ function warCampPanel(){
+   (c.nearTable?button('Open battle plan',{act:'warOpenPlan'}):'<p>Use the table inside the command tent to plan (E or Shift+G).</p>')+
+   (c.nearBell?button('Ring Muster bell',{act:'warPlanMuster'}):'<p>Stand beside the finished Muster bell to summon your regiments.</p>')+
+   (w.status?'<p>Army: '+esc(display(w.status.phase??'waiting'))+'</p>':'')+
++  (w.status?.defense?'<p>Settlement defense: '+esc(display(w.status.defense.phase))+'</p>':'')+crews+
++  '<p>After Prepare for battle, assemble and crew field siege kits toward the enemy settlement. They deploy with the first battle row.</p>'+
+   '<p>Shout Forward march, Hold march, Reverse march, Prepare for battle, At ease, or Mass retreat in Talk.</p>';
+ }
+ function warGateOptions(){
+@@ -1845,7 +1849,13 @@ function buildingPane(b){
+  if(b.type==='flag'){
+   const style=factionVisuals(s).banner(b.id);
+   if(style)top+='<p><span style="color:'+style.color+'">&#9670;</span> <b>'+esc(style.name)+'</b></p>';
+-  const camp=Object.values(s.director?.towns??{}).find(t=>t.kind==='warcamp'&&t.flag===b.id);
++  const w=warControls(),town=Object.values(s.director?.towns??{}).find(t=>t.flag===b.id),camp=town?.kind==='warcamp'?town:null;
++  if(w?.status?.capturable===b.id)return top+'<p>The opposing army broke. Take the banner to claim the settlement.</p>'+button('Claim settlement',{act:'warCaptureTown',id:b.id});
++  if(town?.occupation&&w?.canKing&&ownsProperty(s,me(),b)){
++   const ruler=s.people[town.regent];
++   top+='<h3>Stand-in king</h3>'+(ruler?'<p>'+esc(ruler.name)+'</p>':'<p>Appoint a surviving captain to govern here.</p>')+
++    '<div class="replyChoices">'+(w.status?.regiments??[]).map(r=>s.people[r.lieutenant]).filter(n=>n?.hp>0&&(n.id!==ruler?.id)).map(n=>button('Appoint '+n.name,{act:'warAppointGovernor',id:b.id,person:n.id})).join(' ')+'</div>';
++  }
+   if(camp){
+    const guards=Object.values(s.foes).filter(n=>n.hp>0&&!n.dead&&
+     (s.claims[cellKey(...chunkAt(n.x,n.y))]===b.id||distance(n,b)<6)).length;
+diff --git a/docs/realms/war-camp.mjs b/docs/realms/war-camp.mjs
+index 6fcb798..66664e8 100644
+--- a/docs/realms/war-camp.mjs
++++ b/docs/realms/war-camp.mjs
+@@ -50,7 +50,7 @@ export function recruitWarTrapper(s,p,b,id,api){
+ 
+ function campTile(s,owner,x,y,r,api){
+  if(!campNum({x,y})||wetPlacementFootprint(s,x,y,Math.max(.18,r*.72)))return false;
+- if(terrain(s,Math.floor(x),Math.floor(y))==='peak'||roadAt(s,Math.floor(x),Math.floor(y)))return false;
++ if(terrain(s,Math.floor(x),Math.floor(y))==='peak'||!api.allowRoad&&roadAt(s,Math.floor(x),Math.floor(y)))return false;
+  if(api.canGround&&!api.canGround(s,owner,x,y,r))return false;
+  return !Object.values(s.buildings??{}).some(b=>campLive(b)&&distance(b,{x,y})<b.radius+r+.18)&&
+   !Object.values(s.construction??{}).some(b=>distance(b,{x,y})<b.radius+r+.18)&&
+@@ -138,16 +138,19 @@ function campWorkSeed(s,p,r,layout){
+  for(const q of layout.raw.filter(w=>!w.side))add({kind:'wall',...q,segment:q.id,cost:{wood:1},labor:1.6});
+  return camp;
+ }
+-export function startWarCamp(s,p,api={}){
++export function startWarCamp(s,p,api={},size=null){
+  if(!campHero(p)||p.inside||!campNum(p)||api.canCommand&&!api.canCommand(s,p))return campNo('Only an authorized ruler or captain can survey a camp outdoors.');
+  const existing=warCampForActor(s,p,api);
+  if(existing)return campNo('Your war party already has a siege camp.');
+  const workers=Object.values(s.people??{}).filter(n=>campTrapper(n)&&campOwner(s,p,n.unit.trapperOwner,api)&&distance(n,p)<=46);
+  if(!workers.length)return campNo('Bring at least one Trapper within 46 tiles of the campsite.');
+  if(Object.values(s.warCamps??{}).some(c=>distance(c,p)<c.radius+13))return campNo('Leave room outside the other siege camp perimeter.');
+- const desired=workers.length>=6?12:workers.length>=3?10:8;
++ const preferred=workers.length>=6?12:workers.length>=3?10:8;
++ const requested=typeof size==='string'?{small:8,medium:10,large:12}[size]:null;
++ if(requested&&requested>preferred)return campNo('Bring more Trappers to survey a camp of that size.');
++ const desired=requested??preferred;
+  let camp;
+- for(let r=desired;r>=8&&!camp;r-=2){
++ for(let r=desired;r>=(requested??8)&&!camp;r-=2){
+   const layout=campPositions(s,p,r,api);if(layout)camp=campWorkSeed(s,p,r,layout);
+  }
+  if(!camp)return campNo('Survey room for a dry camp, fitted tents, and four accessible gates. Avoid roads, walls, and existing buildings.');
+@@ -157,6 +160,20 @@ export function startWarCamp(s,p,api={}){
+  return {...campOk('Trappers are clearing and building the siege camp.'),camp};
+ }
+ 
++export function commandWarCrews(s,p,mode,api={}){
++ if(!campHero(p)||p.inside||!api.canCommand?.(s,p)||!['follow','dismiss'].includes(mode))
++  return campNo('Command crews outdoors as a ruler or captain.');
++ const hands=Object.values(s.people??{}).filter(n=>campTrapper(n)&&campOwner(s,p,n.unit.trapperOwner,api)&&
++   (mode==='dismiss'?n.warTrapper?.following===p.role:distance(p,n)<=46)&&!n.warTrapper?.supplyCarry);
++ if(!hands.length)return campNo('No available Trappers are within calling distance.');
++ for(const n of hands){
++  const t=n.warTrapper??={};
++  if(mode==='follow'&&!t.siege){t.following=p.role;n.goal=null;n.route=null;n.bed=false;}
++  else if(mode==='dismiss'&&t.following===p.role)delete t.following;
++ }
++ return campOk(mode==='follow'?'Available Trappers are following your party.':'Trappers resume camp duties.');
++}
++
+ function campClaimsSite(s,camp,x,y,api){
+  const p=s.players?.[camp.owner];
+  return (!api.canGround||api.canGround(s,p,x,y,.1))&&!roadAt(s,x,y)&&!wetPlacementFootprint(s,x+.5,y+.5,.16);
+@@ -493,7 +510,7 @@ export function placeWarSiege(s,p,a,api={}){
+  }else{
+   const id='siege'+(++s.serial);
+   (s.warSiege??={})[id]={id,...at,owner:p.role,kind:spec.kind,item:a.item,name:spec.name,radius:spec.radius,hp:spec.hp,hpMax:spec.hp,
+-   angle:Number.isFinite(a.angle)?a.angle%(2*Math.PI):0,labor:spec.labor,progress:0,crew:[],needCrew:spec.crew,order:null,placed:s.time};
++   angle:Number.isFinite(a.angle)?a.angle%(2*Math.PI):0,fieldPlan:api.siegeFieldPlan?.(s,p,at)??null,labor:spec.labor,progress:0,crew:[],needCrew:spec.crew,order:null,placed:s.time};
+  }
+  campDispose(p.pack,a.item,-1);campBump(s,api);
+  return campOk(spec.name+' site staked. Trappers will assemble and man it.');
+@@ -512,6 +529,8 @@ export function orderWarSiege(s,p,id,order,api={}){
+  const heading=campNum(raw)?{x:raw.x/len,y:raw.y/len}:{x:1,y:0};
+  q.order={maneuver:spec.maneuver,heading,origin:{x:q.x,y:q.y},king:p.role,at:s.time};
+  if(typeof spec.behavior==='string')q.order.behavior=spec.behavior.slice(0,32);
++ if(campNum(spec.destination))q.order.destination={x:spec.destination.x,y:spec.destination.y};
++ if(typeof spec.fieldPlan==='string'&&q.fieldPlan===spec.fieldPlan)q.order.fieldPlan=spec.fieldPlan;
+  return campOk('Siege order relayed.');
+ }
+ function campLaunchSiege(s,q,target,spec,api){
+@@ -568,7 +587,10 @@ function campSiegeTick(s,n,dt,api){
+  if(i!==0||q.crew.length<q.needCrew||q.crew.some((id,i)=>distance(s.people[id],campCrewAt(q,i))>1.13))return true;
+  const order=q.order,spec=siegeKinds[q.kind];
+  if(!order)return true;
+- const maneuver=order.maneuver??order.order,mo=order.heading;
++ const maneuver=order.maneuver??order.order;
++ const destination=order.destination;
++ const gap=destination?distance(q,destination):Infinity;
++ const mo=gap>1.5&&destination?{x:destination.x-q.x,y:destination.y-q.y}:order.heading;
+  const reverse=maneuver==='fallBack'||maneuver==='fall back'||maneuver==='retreat';
+  if(mo&&Number.isFinite(mo.x+mo.y)&&Math.hypot(mo.x,mo.y)>.2&&!reverse&&maneuver!=='hold')q.angle=Math.atan2(mo.y,mo.x);
+  const target=api.siegeTarget?.(s,q,spec.range,order);
+@@ -579,10 +601,12 @@ function campSiegeTick(s,n,dt,api){
+    return true;
+   }
+  }
+- if(!mo||!['charge','march','retreat','fallBack','fall back'].includes(maneuver))return true;
++ if(!mo||!['charge','march','retreat','fallBack','fall back'].includes(maneuver)||gap<=1.5)return true;
++ if(target&&destination&&!reverse&&q.kind!=='warRam')return true;
+  const pace=(maneuver==='charge'?1.11:maneuver==='march'?.76:.86)*Math.min(dt,.25),k=reverse?-1:1;
+  const to={x:q.x+Math.cos(q.angle)*pace*k,y:q.y+Math.sin(q.angle)*pace*k};
+- if(!campTile(s,s.players?.[q.owner],to.x,to.y,q.radius*.72,api)||wallBlocks(s,to.x,to.y,q.radius*.72)||
++ const rolling=order.fieldPlan?{...api,allowRoad:true,canGround:api.siegeRollGround}:api;
++ if(!campTile(s,s.players?.[q.owner],to.x,to.y,q.radius*.72,rolling)||wallBlocks(s,to.x,to.y,q.radius*.72)||
+    campTilesNear(to,q.radius*.68).some(c=>['tree','stone'].includes(campResourceAt(s,c.x,c.y)))||
+    Object.values(s.warSiege).some(o=>o!==q&&campLive(o)&&distance(o,to)<o.radius*.80+q.radius*.80))return true;
+  q.x=to.x;q.y=to.y;
+@@ -610,6 +634,16 @@ export function tickWarTrapper(s,n,dt,api){
+   if(c.status==='building'&&!t.clearance&&campGatherTick(s,n,c,dt,api))return true;
+  }
+  if(campSiegeTick(s,n,dt,api))return true;
++ if(t.following){
++  const p=s.players?.[t.following];
++  if(campHero(p)&&campOwner(s,p,n.unit.trapperOwner,api)){
++   const a=(campSeed(s,n.id.length,n.id.split('').reduce((n,v,i)=>n+v.charCodeAt(0)*(i+1),0),9377)*2-1)*Math.PI;
++   const d=2.3+Math.abs(Math.sin(a*3))*2.1,at={x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d};
++   if(distance(n,at)>1.4)api.walk(s,n,at,dt,4.5);
++   return true;
++  }
++  delete t.following;
++ }
+  if(c&&t.camp)campPatrol(s,n,c,dt,api);
+  else{
+   const home=s.buildings?.[n.unit.base];if(campLive(home))api.walk(s,n,api.atBuilding?.(home)??home,dt,2.18);
+diff --git a/docs/sw.js b/docs/sw.js
+index b906a66..cb30a8b 100644
+--- a/docs/sw.js
++++ b/docs/sw.js
+@@ -1,6 +1,6 @@
+ /* Generated manifest includes SHA-256 of every file. Never mix builds. */
+-const CACHE="4f9fcfa9af1682884521";
+-const FILES=[["browser.mjs","4f820ce294e86bee36a22c28790a8105a33f9045ae13bcc026bf5c407a291f18"],["index.html","734015218add6aa151d5734147a1129bd468faa36907e08228622ad2717ad542"],["realms/advisor.mjs","7044d9ddcf7263aa433e3cf96ee838d477b78757fe7c007aa419becbee166b0f"],["realms/architecture.mjs","c0b1b7cfd7d00e24e60a2a1484d37058469259ca06db46a61fae4322fc32e55a"],["realms/assets3d.mjs","967e83ae6d232d01a8e507d798bd4d822c6ec255a604d3acb5122433a12c134c"],["realms/campaign.mjs","05d6524d40257d43748b7f6aa0e0442ca4db3b02333fd257b2ffc821fcdb178d"],["realms/civic-economy.mjs","d65ede187af9bf50cf7ceac48c50e94093c5e1915808f7f5acde491c5bbc0360"],["realms/detail-water.mjs","d46ed5d314b214c670f59a7f43ef30fee6d7a58144bc0b3f83ebd003f02c9b00"],["realms/display.mjs","6f8833bb4c4f570abf01bbfb166c91a0ebf35d382f3a605cc3f75f325a6d5d44"],["realms/distance-fog.mjs","6782b1e15c51c2e47d52b6ec2aa6799f6b94d99b6e40730050d0b2962f7efb74"],["realms/gear-ui.mjs","d46cb6625e84d91942accb59ef637f083ff706b35fa5319573ee488eb7f42ee2"],["realms/gear.mjs","f7fe0edab7e895100ba98c9fecb8e1e165ce7168328424b30144bce063dd5161"],["realms/hud-ui.mjs","6636db53c245855db143a8372d416cdd8d780944506e467e8f44f335dab57a98"],["realms/hydrology.mjs","6a4f2309f7a8d7988f7d16565405a15042546ef44ca3e46111417e3dc6111680"],["realms/impact-audio.mjs","6ac6f15f5b652d8262841667d5f5af176115bcbc2a72e598dca967f408be7fee"],["realms/industry-ui.mjs","8a20ce999a5c54e28655785ab8c0ed27d7211b3486341bf624dc59b3c16a3008"],["realms/industry.mjs","2e899924fe9142ebeda3cf38cd9560ab2b4c554966efe56765f7c78d85267a60"],["realms/march.mjs","32e781870e6af5321bd1c7d8a89649315fcb8f77c9600e308e1329355da33d8c"],["realms/motion.mjs","37ca5a76b04cc980c21e51bfabaa26b8af31855dae03ad81af14db5f17252575"],["realms/ocean-swell.mjs","03f8b4352d3a1b1ad8a45c9a9e8f9bcc48d5aa2f539ec77276777be26d321364"],["realms/party-ui.mjs","11470eb9b7512f16da685c3dd8304a917c5c3ad714392fd14ee1f44afb523757"],["realms/radio.mjs","1d57fdeb47f66e2db3c373e9976f0d389a64165753cd93d76903fef673a04eea"],["realms/render.mjs","ec0b2e1c86d1c1189417fafea4564f4b4e2612f9cd89f40b29facc55ccfd897d"],["realms/render3d.mjs","7f555d399c8d74a3198f2dc3a40b016c782d9d4c640640fdf4a3a1cef85abbda"],["realms/road-alignment.mjs","eddbd049949033666f32a2007146c8b5b64603788ccc2daf58ee60f592b1d65f"],["realms/rpg-menu.css","deefeda73dca6e9189e4071e189b45d88dfaaca5bcf46bcaece06b9f5b627f11"],["realms/rpg-menu.mjs","ded2d7bbe86392e1e04d1ea75a842654a321bf72994f7df0950f9248e466ac1d"],["realms/rules.mjs","eb80d6c7f0246ed9368ecdc4b5aeb9b7f834e3f7cceee0e3c060f50ced915e55"],["realms/shop-ui.mjs","7b17c6f8c782de3719e1a5f8120cbad810371cae89b3cef1e58c7e058b554b23"],["realms/shop.mjs","2619633e66f847e252d71f77b53e1065f9b0d3cc870f8491d01d97d2f1220870"],["realms/sim.mjs","3ca6c7f0c2576efc969ee6576155d25bfba6998067b6a05f731ce66f93a517f7"],["realms/speech.mjs","eb30f0a4a3d8b43ce8315f4845f9d518ffd7dd20ddc2b2d086c9047b7e0335a7"],["realms/terrain3d.mjs","53fc1933b189518deea643cdfaca6c12e3f804dc41411952ec85fd3ca15f4a90"],["realms/touch.mjs","62e35e5c3c071c07f2186054b0a3cd0716f1131fe047abab31475a9fb1b168a0"],["realms/ui.mjs","2fd256fe337d142d699221b5c96723f1641fa4163a1df567597f60f9da8482df"],["realms/view.css","3775b1a9c63e314c44569a8e4dd4dc7e545d9fc73aeaadb8966091cc435c9cb8"],["realms/voxels.mjs","83336a68372764d5bf7d9efb9a91bdfabe681d58e0519e48f6de78c149f0cbe5"],["realms/waves.mjs","0a18280b9fc2720a3bd030ceb23f8af3770e75b12fdbef62b4a07b0dc6b35859"],["realms/weather.mjs","18fc456eb1cde0a3f31bad3eba38c273b4fff6d06dec996f373594f0aeea815c"],["realms/wildlife.mjs","0c79e8124dcd7e38788118b4e95e6a39ad1731f1c75b0f31cea24ecf27644637"],["realms/world.mjs","a118c3d4e462cf2c99db02736155f6c2056dd531dc2882d8cafdcefe15dbe1de"],["touch.css","92c3b8cccdb3b65094296081867f2c243bde516534d4a908b74552bcb2554c3b"],["realms/precipitation.mjs","d530b559198bd282ad139b5b2ddc9ef395fb68a9a0ebac085858de76736010e9"],["realms/factions.mjs","9f85f450b69a541529b3ae4a00fabac8525b0e3e508e4438a4bf0ae4a575ca87"],["realms/hover-card.mjs","3a500a7ac36d834060252f9c8a2588443ba7e0ae803e7b6b01e9684de482a0c3"],["realms/field-guide.mjs","afc8aa475d703260560287c923c563ebb47d4af938648747739574cea3baa5b0"],["realms/field-items.mjs","e63a3ddcdf33169db7ff3aaa4be23a9fcd58f937c650b70d8f1dc3a55e16e062"],["realms/field-buildings.mjs","9a770693d07582cd71825eb1d5e48f60fa4892c5fab859a4b1eedeccf8dbc7bf"],["realms/screenshot.mjs","70d64ad1a4a6a4f0478bd2cb812f8423455a94c578cea1b32b636fb8c8a340e1"],["realms/gameplay-guide.mjs","acaa703c18e04ccd040a2c6f7d44156ba562b165853dd494a3b04123ea15e058"],["realms/gamepad.mjs","405f7ad203d9e67d012a142ccc61178714271f0b58fd0ce0c05fda7315c41ec8"],["realms/road-surfaces.mjs","cc3d809e3a7c1611d9ab372a870356e89f17e361f853c057f5e25774f3d98345"],["realms/release-notices.mjs","af87679876c42e971530ac5e41e6b30a67361b7ed03d5cab8405a17ccea97524"],["patch-history.json","c36a89d956dea0b3a2217458041bf4c42b2fd3783c3f2700d72b5c9e8ee6420d"],["realms/dynasty-saves.mjs","45e2e7b3652d9550bf0d93183b5013c554d3d296498ae1b1a53ba0b0014a42bf"],["realms/appearance.mjs","352b8f1915785e6d0d28071ce63484e3e8faa947d551c9aae8dd37dc8391bac9"],["realms/character-create.mjs","9fb2d638e1859fe58fdd286d8e32fcaae2e1380644a02939df6b0bb3e53f889e"],["realms/civic-ranks.mjs","8763fa5345e85d8ba9f01682d5d78cb5e0716e97450353bfcf460f5928d76b78"],["realms/royal-regiments.mjs","242b3702eb9bdabc5af04de6492b4d4c35ca2e1097affcb6fbf94f2494ef5421"],["realms/royal-campaigns.mjs","e995fff61a0eb831eeb5ef9ef12490bfda17b2d9a1628510f61afe43744bc10e"],["realms/royal-succession.mjs","770dbf774a9055add5a3f3a65b89d20e3ac57902e5e56700f52b8f90a0ccfb55"],["realms/special-tree.mjs","4df3380b6149c5e520588c5469af39bd3af8d47ca9ee6453751f03f3589f4d3e"],["realms/special-panel.mjs","584efabfde5bbececabcb8eb4081f7bcdd074de1c6081c0f7fb893f4736373a5"],["realms/layout-editor.mjs","39612056fcf97bcd159948af2b9f585a6b2f00bf3b3e9bb24de7b778a0169a26"],["realms/social-ui.mjs","86c81e9851d21fcf327eb438b79215efaa5aaddac2fb1c8600e515044430b053"],["realms/foot-splash.mjs","5b1626c6151d224223e02d3382d150b0cbb695505a087e49a25c3fb7049cfb4d"],["realms/ability-fx.mjs","aa09937e0d0f95b85b84cda8b663f4abb1c282e74566645cd62c97bbf69cca1b"],["realms/realm-lighting.mjs","ef48f5aaa05fc4df18d04aa3e7756d33b0efb19eaed9d94ae972143beb0be65e"],["realms/armory.mjs","85c9f9a254b585422448e46074af602ffdc385e4e6b759aadc3b55b55bfcd2fc"],["realms/party-ping.mjs","07cd4970711fa3ab2290edd1d78a48695df267a449cd8c2f67ccd563ac35f4d9"],["realms/requisition.mjs","2ab7e9f1b8916313365674ad41cb4ee3eae5947f59915efd3a8fce263800de56"],["realms/battle-plan-ui.css","1e72e0e20288d0f9131f33cabacaddc05c711c550c15e5d1254eb54ea70bf213"],["realms/battle-plan-ui.mjs","2e4060f067ecc269d8b673c344e09883729aca3db1e47658528f87428aa2c0eb"],["realms/battle-plan.mjs","bd1a4a0a1b13975a393319eae1acb3a9cf38b154b335dba5a4c8650c77d9ef4e"],["realms/war-camp.mjs","af58d4a063b8e0cbfbaa0b66531a595395aed0a06104590fa15c3cd558a9c2f9"],["realms/war-post-ui.mjs","3cf656d02681bcdcfc523bcf3165a3d9496f9a2b79fd1a59d6f27c132356f1fb"],["realms/war-post.mjs","1f0fc1434a16aaf2ee3851203e42fd13f2e03baefdcefaeea94795b32192c07c"],["realms/war-ranks.mjs","2db73adc4b002e0c3343fca22f0ee8198c581edb0db640fe180fd2e666be49db"]];
++const CACHE="211dac763cc488c00a26";
++const FILES=[["browser.mjs","4f820ce294e86bee36a22c28790a8105a33f9045ae13bcc026bf5c407a291f18"],["index.html","2e597fa7902e55141e7ab21be7b74cd218fe925b34c5432de23ba4a664fd484e"],["realms/advisor.mjs","7044d9ddcf7263aa433e3cf96ee838d477b78757fe7c007aa419becbee166b0f"],["realms/architecture.mjs","c0b1b7cfd7d00e24e60a2a1484d37058469259ca06db46a61fae4322fc32e55a"],["realms/assets3d.mjs","967e83ae6d232d01a8e507d798bd4d822c6ec255a604d3acb5122433a12c134c"],["realms/campaign.mjs","05d6524d40257d43748b7f6aa0e0442ca4db3b02333fd257b2ffc821fcdb178d"],["realms/civic-economy.mjs","d65ede187af9bf50cf7ceac48c50e94093c5e1915808f7f5acde491c5bbc0360"],["realms/detail-water.mjs","d46ed5d314b214c670f59a7f43ef30fee6d7a58144bc0b3f83ebd003f02c9b00"],["realms/display.mjs","6f8833bb4c4f570abf01bbfb166c91a0ebf35d382f3a605cc3f75f325a6d5d44"],["realms/distance-fog.mjs","6782b1e15c51c2e47d52b6ec2aa6799f6b94d99b6e40730050d0b2962f7efb74"],["realms/gear-ui.mjs","d46cb6625e84d91942accb59ef637f083ff706b35fa5319573ee488eb7f42ee2"],["realms/gear.mjs","f7fe0edab7e895100ba98c9fecb8e1e165ce7168328424b30144bce063dd5161"],["realms/hud-ui.mjs","6636db53c245855db143a8372d416cdd8d780944506e467e8f44f335dab57a98"],["realms/hydrology.mjs","6a4f2309f7a8d7988f7d16565405a15042546ef44ca3e46111417e3dc6111680"],["realms/impact-audio.mjs","6ac6f15f5b652d8262841667d5f5af176115bcbc2a72e598dca967f408be7fee"],["realms/industry-ui.mjs","8a20ce999a5c54e28655785ab8c0ed27d7211b3486341bf624dc59b3c16a3008"],["realms/industry.mjs","2e899924fe9142ebeda3cf38cd9560ab2b4c554966efe56765f7c78d85267a60"],["realms/march.mjs","32e781870e6af5321bd1c7d8a89649315fcb8f77c9600e308e1329355da33d8c"],["realms/motion.mjs","37ca5a76b04cc980c21e51bfabaa26b8af31855dae03ad81af14db5f17252575"],["realms/ocean-swell.mjs","03f8b4352d3a1b1ad8a45c9a9e8f9bcc48d5aa2f539ec77276777be26d321364"],["realms/party-ui.mjs","11470eb9b7512f16da685c3dd8304a917c5c3ad714392fd14ee1f44afb523757"],["realms/radio.mjs","1d57fdeb47f66e2db3c373e9976f0d389a64165753cd93d76903fef673a04eea"],["realms/render.mjs","ec0b2e1c86d1c1189417fafea4564f4b4e2612f9cd89f40b29facc55ccfd897d"],["realms/render3d.mjs","7f555d399c8d74a3198f2dc3a40b016c782d9d4c640640fdf4a3a1cef85abbda"],["realms/road-alignment.mjs","eddbd049949033666f32a2007146c8b5b64603788ccc2daf58ee60f592b1d65f"],["realms/rpg-menu.css","deefeda73dca6e9189e4071e189b45d88dfaaca5bcf46bcaece06b9f5b627f11"],["realms/rpg-menu.mjs","ded2d7bbe86392e1e04d1ea75a842654a321bf72994f7df0950f9248e466ac1d"],["realms/rules.mjs","eb80d6c7f0246ed9368ecdc4b5aeb9b7f834e3f7cceee0e3c060f50ced915e55"],["realms/shop-ui.mjs","7b17c6f8c782de3719e1a5f8120cbad810371cae89b3cef1e58c7e058b554b23"],["realms/shop.mjs","2619633e66f847e252d71f77b53e1065f9b0d3cc870f8491d01d97d2f1220870"],["realms/sim.mjs","5481ea6d9224cc4991dc06e82f09cf53177b70fb3724c9cdce7d92afe64364e8"],["realms/speech.mjs","eb30f0a4a3d8b43ce8315f4845f9d518ffd7dd20ddc2b2d086c9047b7e0335a7"],["realms/terrain3d.mjs","53fc1933b189518deea643cdfaca6c12e3f804dc41411952ec85fd3ca15f4a90"],["realms/touch.mjs","62e35e5c3c071c07f2186054b0a3cd0716f1131fe047abab31475a9fb1b168a0"],["realms/ui.mjs","e3ef21d7d5420be13f819451eb8530895462c9fe11c7a97f1a39a22111596090"],["realms/view.css","3775b1a9c63e314c44569a8e4dd4dc7e545d9fc73aeaadb8966091cc435c9cb8"],["realms/voxels.mjs","83336a68372764d5bf7d9efb9a91bdfabe681d58e0519e48f6de78c149f0cbe5"],["realms/waves.mjs","0a18280b9fc2720a3bd030ceb23f8af3770e75b12fdbef62b4a07b0dc6b35859"],["realms/weather.mjs","18fc456eb1cde0a3f31bad3eba38c273b4fff6d06dec996f373594f0aeea815c"],["realms/wildlife.mjs","0c79e8124dcd7e38788118b4e95e6a39ad1731f1c75b0f31cea24ecf27644637"],["realms/world.mjs","a118c3d4e462cf2c99db02736155f6c2056dd531dc2882d8cafdcefe15dbe1de"],["touch.css","92c3b8cccdb3b65094296081867f2c243bde516534d4a908b74552bcb2554c3b"],["realms/precipitation.mjs","d530b559198bd282ad139b5b2ddc9ef395fb68a9a0ebac085858de76736010e9"],["realms/factions.mjs","9f85f450b69a541529b3ae4a00fabac8525b0e3e508e4438a4bf0ae4a575ca87"],["realms/hover-card.mjs","3a500a7ac36d834060252f9c8a2588443ba7e0ae803e7b6b01e9684de482a0c3"],["realms/field-guide.mjs","afc8aa475d703260560287c923c563ebb47d4af938648747739574cea3baa5b0"],["realms/field-items.mjs","e63a3ddcdf33169db7ff3aaa4be23a9fcd58f937c650b70d8f1dc3a55e16e062"],["realms/field-buildings.mjs","9a770693d07582cd71825eb1d5e48f60fa4892c5fab859a4b1eedeccf8dbc7bf"],["realms/screenshot.mjs","70d64ad1a4a6a4f0478bd2cb812f8423455a94c578cea1b32b636fb8c8a340e1"],["realms/gameplay-guide.mjs","acaa703c18e04ccd040a2c6f7d44156ba562b165853dd494a3b04123ea15e058"],["realms/gamepad.mjs","405f7ad203d9e67d012a142ccc61178714271f0b58fd0ce0c05fda7315c41ec8"],["realms/road-surfaces.mjs","cc3d809e3a7c1611d9ab372a870356e89f17e361f853c057f5e25774f3d98345"],["realms/release-notices.mjs","af87679876c42e971530ac5e41e6b30a67361b7ed03d5cab8405a17ccea97524"],["patch-history.json","19eeff2de1485ac87a93790e1cbc081cb7836873ca493b53bc74a29d957638c0"],["realms/dynasty-saves.mjs","45e2e7b3652d9550bf0d93183b5013c554d3d296498ae1b1a53ba0b0014a42bf"],["realms/appearance.mjs","352b8f1915785e6d0d28071ce63484e3e8faa947d551c9aae8dd37dc8391bac9"],["realms/character-create.mjs","9fb2d638e1859fe58fdd286d8e32fcaae2e1380644a02939df6b0bb3e53f889e"],["realms/civic-ranks.mjs","8763fa5345e85d8ba9f01682d5d78cb5e0716e97450353bfcf460f5928d76b78"],["realms/royal-regiments.mjs","242b3702eb9bdabc5af04de6492b4d4c35ca2e1097affcb6fbf94f2494ef5421"],["realms/royal-campaigns.mjs","e995fff61a0eb831eeb5ef9ef12490bfda17b2d9a1628510f61afe43744bc10e"],["realms/royal-succession.mjs","770dbf774a9055add5a3f3a65b89d20e3ac57902e5e56700f52b8f90a0ccfb55"],["realms/special-tree.mjs","4df3380b6149c5e520588c5469af39bd3af8d47ca9ee6453751f03f3589f4d3e"],["realms/special-panel.mjs","584efabfde5bbececabcb8eb4081f7bcdd074de1c6081c0f7fb893f4736373a5"],["realms/layout-editor.mjs","39612056fcf97bcd159948af2b9f585a6b2f00bf3b3e9bb24de7b778a0169a26"],["realms/social-ui.mjs","86c81e9851d21fcf327eb438b79215efaa5aaddac2fb1c8600e515044430b053"],["realms/foot-splash.mjs","5b1626c6151d224223e02d3382d150b0cbb695505a087e49a25c3fb7049cfb4d"],["realms/ability-fx.mjs","aa09937e0d0f95b85b84cda8b663f4abb1c282e74566645cd62c97bbf69cca1b"],["realms/realm-lighting.mjs","ef48f5aaa05fc4df18d04aa3e7756d33b0efb19eaed9d94ae972143beb0be65e"],["realms/armory.mjs","85c9f9a254b585422448e46074af602ffdc385e4e6b759aadc3b55b55bfcd2fc"],["realms/party-ping.mjs","07cd4970711fa3ab2290edd1d78a48695df267a449cd8c2f67ccd563ac35f4d9"],["realms/requisition.mjs","2ab7e9f1b8916313365674ad41cb4ee3eae5947f59915efd3a8fce263800de56"],["realms/battle-plan-ui.css","1e72e0e20288d0f9131f33cabacaddc05c711c550c15e5d1254eb54ea70bf213"],["realms/battle-plan-ui.mjs","2e4060f067ecc269d8b673c344e09883729aca3db1e47658528f87428aa2c0eb"],["realms/battle-plan.mjs","7a293b73dce093bb2a391e218a7b67ce67254280fe6fe53d93a01afcab3eb947"],["realms/war-camp.mjs","c0d65df5c3a5d28bd85941940e6e048e4e77e49a78cacdc311b24dc0ded5bab9"],["realms/war-post-ui.mjs","3cf656d02681bcdcfc523bcf3165a3d9496f9a2b79fd1a59d6f27c132356f1fb"],["realms/war-post.mjs","1f0fc1434a16aaf2ee3851203e42fd13f2e03baefdcefaeea94795b32192c07c"],["realms/war-ranks.mjs","2db73adc4b002e0c3343fca22f0ee8198c581edb0db640fe180fd2e666be49db"]];
+ const SCOPE=self.registration.scope;
+ const PREFIX='nan-browser-preview:'+SCOPE+':';
+ const url=path=>new URL(path,SCOPE).href;
+diff --git a/host/public/realms/battle-plan.mjs b/host/public/realms/battle-plan.mjs
+--- a/host/public/realms/battle-plan.mjs
++++ b/host/public/realms/battle-plan.mjs
+@@ -12,6 +12,7 @@
+ const bpSpacing={tight:.58,close:.76,normal:1,wide:1.32,far:1.78};
+ const bpOrderNames={raze:'Raze',plunder:'Plunder',spread:'Spread out',stand:'Stand ground',captain:"Follow captain’s orders",fallback:'Fall back'};
+ const bpCaps={rows:10,commanders:24,papers:8};
++const bpDefendSize={melee:3,ranged:2},bpDefendScan=2.4,bpDefendRange=315;
+ const bpOwn=(o,k)=>typeof k==='string'&&o&&Object.hasOwn(o,k)?o[k]:null;
+ const bpIsPoint=v=>!!v&&Number.isFinite(v.x)&&Number.isFinite(v.y);
+ const bpPoint=v=>({x:v.x,y:v.y});
+@@ -57,7 +58,7 @@
+   .map(v=>[v.id,{id:v.id,kind:'siege',type:v.kind,name:String(v.name??v.kind??'Siege engine').slice(0,72),members:[...(v.crew??[])],health:Math.round(v.hp??100)}]));
+ }
+ function bpPlanHead(q){
+- return q?{phase:q.phase,gate:q.gate,selected:bpRowIndex(q),front:q.slots?.[0]??0,revision:q.revision,ready:q.ready??0,pending:!!q.radio,rows:q.rows.length,delivered:Object.values(q.units).filter(v=>v.delivered===q.revision).length}:null;
++ return q?{phase:q.phase,gate:q.gate,selected:bpRowIndex(q),front:q.slots?.[0]??0,revision:q.revision,ready:q.ready??0,pending:!!q.radio,executing:q.rowRun?.row??null,completed:(q.completedRows??[]).length,siegeStarted:q.firstAdvanceAt!=null,defense:q.defense?{phase:q.defense.phase,name:q.defense.target.name}:null,rows:q.rows.length,delivered:Object.values(q.units).filter(v=>v.delivered===q.revision).length}:null;
+ }
+ export function battlePlanStatus(s,p){
+  const q=bpFind(s,p);return q&&q.king===p?.id?{camp:q.camp,...bpPlanHead(q)}:null;
+@@ -131,6 +132,10 @@
+  return !!s.battlePlans?.claimed?.[typeof r==='string'?r:r?.id];
+ }
+ export function battlePlanManages(s,n){
++ if(n?.warDefense){
++  const a=n.warDefense,q=s.battlePlans?.plans?.[a.role],d=q?.defense;
++  if(q?.id===a.plan&&d?.id===a.defense&&d.regiments?.[a.regiment]?.members.includes(n.id))return true;
++ }
+  return !!n?.warPlan&&s.battlePlans?.plans?.[n.warPlan.role]?.id===n.warPlan.id&&
+    s.battlePlans.plans[n.warPlan.role].units[n.warPlan.regiment]?.members.includes(n.id);
+ }
+@@ -218,6 +223,7 @@
+ }
+ function bpRowOrders(q,i){return q.rows[i]?.orders??[];}
+ function bpStanding(r){return r&&!r.goingHome;}
++const bpRowKey=orders=>orders.map(o=>o.id).slice().sort().join('|');
+ export function battlePlanAction(s,p,a,h={}){
+  if(!bpHero(s,p)||!a||typeof a.action!=='string')return bpFail('Only a living player can use the battle plan.');
+  if(a.action==='warPlanRead'){
+@@ -241,6 +247,9 @@
+   Object.assign(q,{phase:'assembling',heading:gate.dir,anchor:gate.outer,march:0,ready:0,commands:{},radio:null,seen:false,capAsked:false});
+   q.slots=q.rows.map((_,i)=>i);q.selected=0;
+   q.anchor=bpChooseMusterAnchor(s,q,gate,h);
++  q.completedRows=[];q.siegeStarted={};q.firstAdvanceAt=null;q.rowRun=null;q.defenseSearchAt=0;
++  if(q.defense?.released)delete q.defense;
++  delete q.siegeVictory;
+   for(const r of Object.values(q.units)){r.atGate=false;r.crossed=false;r.gathered=false;r.pendingJoin=false;}
+   h.musterBell?.(s,p,c);
+   return bpAnswer('The bell calls each regiment to assemble, then take position beyond the chosen gate.');
+@@ -281,10 +290,32 @@
+  }
+  if(a.action==='warPlanAdvance'){
+   if(q.movingRows)return bpFail('Wait for the rows to finish exchanging positions.');
+-  const row=bpRowIndex(q),orders=bpRowOrders(q,row);
++  if(q.radio)return bpFail('Wait for the captains and troops to finish repeating the last order.');
++  if(q.rowRun)return bpFail('Wait for the current battle row to complete its orders.');
++  const current=bpRowIndex(q),spent=q.completedRows??=[];
++  const contents=i=>bpRowOrders(q,i),key=i=>bpRowKey(contents(i));
++  let row=current;
++  if(spent.includes(key(row)))row=[...q.slots.slice(q.selected+1),...q.slots.slice(0,q.selected)].find(i=>!spent.includes(key(i))&&contents(i).some(o=>bpStanding(q.units[o.id])));
++  if(row==null)return bpFail('Every available battle row has completed its orders.');
++  const orders=contents(row);
+   if(orders.some(o=>bpStanding(q.units[o.id])&&(q.units[o.id].delivered!==q.revision||q.units[o.id].pendingJoin)))return bpFail('That row is still assembling or waiting for its latest briefing.');
+-  if(!orders.some(o=>bpStanding(q.units[o.id])||bpOwn(s.warSiege,o.id)))return bpFail('This row has no remaining forces.');
+-  return bpQueue(s,q,'engage','Commence battle row '+(row+1),h,row);
++  if(!orders.some(o=>bpStanding(q.units[o.id])||q.firstAdvanceAt==null&&bpOwn(s.warSiege,o.id)))return bpFail('This row has no remaining forces.');
++  const result=bpQueue(s,q,'engage','Commence battle row '+(row+1),h,row);
++  if(result.ok){
++   q.selected=Math.max(0,q.slots.indexOf(row));
++   if(q.firstAdvanceAt==null){
++    q.firstAdvanceAt=s.time;q.siegeStarted={};
++    bpScanDefense(s,q,p,c,h,true);
++    for(const o of q.rows.flatMap(r=>r.orders)){
++     const engine=bpOwn(s.warSiege,o.id);
++     if(engine)bpActivateSiege(s,q,p,o,engine,h);
++    }
++    for(const id of h.startFieldSiege?.(s,p,q)??[]){
++     if(typeof id==='string')q.siegeStarted[id]=s.time||.00001;
++    }
++   }
++  }
++  return result;
+  }
+  return bpFail('Unknown battle command.');
+ }
+@@ -493,6 +524,17 @@
+  const cap=v=>v.charAt(0).toUpperCase()+v.slice(1);
+  return (bpOrderNames[o.maneuver]??cap(o.maneuver))+'! '+cap(o.formation)+' formation. '+(bpOrderNames[o.tactic]??cap(o.tactic))+'! '+cap(o.spread)+' spread.';
+ }
++function bpActivateSiege(s,q,p,o,engine,h){
++ if(q.siegeStarted?.[o.id]||!bpLive(engine))return;
++ const maneuver=o.maneuver==='fallback'?'fallBack':o.maneuver;
++ const heading=bpIsPoint(q.defense?.target)?bpDir(q.defense.target.x-engine.x,q.defense.target.y-engine.y,q.heading):{...q.heading};
++ const command={...o,maneuver,origin:bpPoint(engine),behavior:o.tactic,heading,...(bpIsPoint(q.defense?.target)?{target:bpPoint(q.defense.target)}:{})};
++ const result=h.orderSiege?.(s,p,o.id,command);
++ if(result===false||result?.ok===false)return;
++ (q.siegeStarted??={})[o.id]=s.time||.00001;
++ h.noteWorld?.(s,'war_plan.siege_activated',{camp:q.camp,king:q.king,engine:o.id,kind:engine.kind,command:maneuver,at:s.time});
++ h.onSiegeActivation?.(s,p,q,engine,command);
++}
+ function bpRadioTick(s,q,p,h){
+  const d=q.radio;if(!d)return;
+  const orders=d.type==='engage'?bpRowOrders(q,d.row):[];
+@@ -509,25 +551,31 @@
+  switch(d.type){
+   case 'forward':
+   case 'reverse':
+-   q.march=d.type==='forward'?1:-1;q.phase='mustered';q.commands={};break;
++   q.march=d.type==='forward'?1:-1;q.phase='mustered';q.commands={};q.rowRun=null;break;
+   case 'hold':q.march=0;break;
+   case 'prepare':
+    q.march=0;q.phase=Object.keys(q.commands).length?'battle':'preparing';break;
+   case 'rest':
+   case 'return':
+-   q.phase='falling';q.march=0;q.movingRows=false;q.commands={};
++   q.phase='falling';q.march=0;q.movingRows=false;q.commands={};q.rowRun=null;
+    for(const r of active){r.crossed=false;r.gathered=false;}
+-   for(const row of q.rows)for(const o of row.orders)if(bpOwn(s.warSiege,o.id))
+-    h.orderSiege?.(s,p,o.id,{maneuver:d.type==='return'?'retreat':'hold',formation:o.formation,behavior:o.tactic,heading:q.heading});
++   h.stopFieldSiege?.(s,p,q,d.type);
++   for(const id of new Set([...Object.keys(q.siegeStarted??{}),...q.rows.flatMap(row=>row.orders.map(o=>o.id))]))if(bpOwn(s.warSiege,id))
++    h.orderSiege?.(s,p,id,{maneuver:d.type==='return'?'retreat':'hold',heading:bpOwn(s.warSiege,id).order?.heading??q.heading});
+    break;
+   case 'engage':{
+    q.phase='battle';q.march=0;q.battleAt=s.time;q.lastContact=s.time;
++   q.rowRun={row:d.row,key:bpRowKey(orders),members:[],at:s.time};
+    for(const o of orders){
+     const r=q.units[o.id],cap=r&&bpCaptain(s,r),engine=bpOwn(s.warSiege,o.id);
+     if(!bpStanding(r)&&!engine)continue;
+     const start=bpPoint(cap??engine),heading={...q.heading};
+-    if(engine){h.orderSiege?.(s,p,o.id,{...o,maneuver:o.maneuver==='fallback'?'fallBack':o.maneuver,origin:start,behavior:o.tactic,heading});continue;}
+-    q.commands[r.id]={...o,origin:start,center:start,heading,at:s.time,seen:false};
++    if(engine){bpActivateSiege(s,q,p,o,engine,h);continue;}
++    const distanceToField=bpDistance(start,q.defense?.formationBase);
++    const range=Number.isFinite(distanceToField)?Math.min(340,distanceToField+12):0;
++    q.commands[r.id]={...o,origin:start,center:start,heading,at:s.time,seen:false,
++     limit:o.maneuver==='charge'?Math.max(58,range):o.maneuver==='march'?Math.max(32,range):o.maneuver==='retreat'?32:14};
++    q.rowRun.members.push(r.id);
+    }
+    break;
+   }
+@@ -619,6 +667,8 @@
+  const lanes=battleFormationSlots(count,cmd.formation,cmd.spread),stamp=Math.floor(s.time/7);
+  let contacts=0,atLeast=0,observed=null;
+  const hold=cmd.maneuver==='hold'||cmd.maneuver==='march'||cmd.maneuver==='fallback';
++ const moved=bpDistance(cmd.center,cmd.origin),limit=cmd.limit??58;
++ const advancing=!cmd.resolvedAt&&moved<limit;
+  cmd.health??={};
+  const seen=members.map(n=>n.id===courier?[]:bpEnemyAt(s,n,h,r.kind==='melee'?9:13)
+   .filter(o=>cmd.tactic!=='stand'||bpDistance(p,o)<8.5));
+@@ -628,19 +678,19 @@
+   if(n.hp<(cmd.health[n.id]??n.hp)||(h.lastHostileHit?.(s,n)??-1)>=cmd.at)cmd.blockBroken=true;
+   cmd.health[n.id]=n.hp;
+  }
+- if(observed){cmd.seen=true;q.seen=true;q.lastContact=s.time;}
++ if(observed){cmd.seen=true;cmd.lastContact=s.time;q.seen=true;q.lastContact=s.time;}
+  const opposition=new Set(seen.flatMap(a=>a.map(o=>o.id))).size;
+  const avgHealth=members.reduce((sum,n)=>sum+n.hp/Math.max(1,n.maxHp??n.hp),0)/Math.max(1,count);
+  const prudent=cmd.tactic==='captain'&&opposition>count*1.4&&avgHealth<.55;
+  const tacticalBack=prudent&&observed?bpDir(cmd.center.x-observed.x,cmd.center.y-observed.y,{x:-rotation.x,y:-rotation.y}):null;
+- if(tacticalBack)cmd.center=bpOffset(cmd.center,tacticalBack,pace*dt);
+- else if(cmd.maneuver==='march'&&!cmd.blockBroken)cmd.center=bpOffset(cmd.center,rotation,pace*dt);
+- else if(cmd.maneuver==='fallback')cmd.center=bpOffset(cmd.center,rotation,-pace*dt);
+- else if(cmd.maneuver==='charge'&&!observed&&!cmd.seen&&bpDistance(cmd.center,cmd.origin)<58)
++ if(tacticalBack&&advancing)cmd.center=bpOffset(cmd.center,tacticalBack,pace*dt);
++ else if(cmd.maneuver==='march'&&advancing&&!cmd.blockBroken)cmd.center=bpOffset(cmd.center,rotation,pace*dt);
++ else if(cmd.maneuver==='fallback'&&advancing)cmd.center=bpOffset(cmd.center,rotation,-pace*dt);
++ else if(cmd.maneuver==='charge'&&advancing&&!observed&&!cmd.seen)
+   cmd.center=bpOffset(cmd.center,rotation,pace*dt);
+  else if(cmd.maneuver==='retreat'){
+   const away=observed?bpDir(cmd.center.x-observed.x,cmd.center.y-observed.y,{x:-rotation.x,y:-rotation.y}):{x:-rotation.x,y:-rotation.y};
+-  if(observed||bpDistance(cmd.center,cmd.origin)<32)cmd.center=bpOffset(cmd.center,away,pace*dt);
++  if(advancing)cmd.center=bpOffset(cmd.center,away,pace*dt);
+  }
+  for(const [i,n] of members.entries()){
+   if(n.id===courier)continue;
+@@ -670,7 +720,188 @@
+   if(bpMove(s,n,slot,dt,h,speed,.53))atLeast++;
+   bpFace(h,n,rotation);
+  }
++ if(!cmd.resolvedAt&&s.time-cmd.at>=.75){
++  const quiet=s.time-(cmd.lastContact??cmd.at)>=2.1;
++  const settled=atLeast>=members.length-Number(!!courier);
++  const reached=bpDistance(cmd.center,cmd.origin)>=limit-.07;
++  const done=cmd.maneuver==='hold'?settled:
++   cmd.maneuver==='fallback'||cmd.maneuver==='retreat'?reached&&settled:
++   quiet&&(cmd.seen&&(cmd.maneuver==='charge'||cmd.blockBroken)||reached&&settled);
++  if(done)cmd.resolvedAt=s.time;
++ }
+  return {contacts,atLeast,total:members.length};
++}
++function bpDefenseArmy(s,p,q,h){
++ const source=h.defenseForces?.(s,p,q)??[p,...Object.values(q.units).filter(bpStanding).flatMap(r=>bpMembers(s,r))];
++ return [...new Map(source.filter(bpLive).map(n=>[n.id,n])).values()];
++}
++function bpDefenseRoster(s,q,d,h){
++ const source=h.defenderRegiments?.(s,d.target,q)??Object.values(s.director?.royalRegiments??{}).filter(r=>r.flag===d.target.flag);
++ const used=new Set(Object.values(d.regiments).flatMap(r=>r.members));
++ let added=0;
++ for(const kind of ['melee','ranged']){
++  let taken=Object.values(d.regiments).filter(r=>r.kind===kind).length;
++  for(const r of source){
++   if(taken>=bpDefendSize[kind])break;
++   if(!r||!r.id||r.busy||r.mission||bpOwn(d.regiments,r.id)||battleRegimentAttached(s,r)||!Array.isArray(r.members))continue;
++   const captain=bpActor(s,r.captain);
++   if(!bpLive(captain)||captain.role||captain.warPlan||captain.warDefense||(r.kind??captain.unit?.kind??captain.watch?.kind)!==kind)continue;
++   const ids=[...new Set([r.captain,...r.members])].slice(0,20);
++   const members=ids.map(id=>bpActor(s,id)).filter(n=>bpLive(n)&&!n.role&&bpArmed(n)&&
++    !n.warPlan&&!n.warDefense&&!n.royalDuty&&!n.royalDeployment&&!n.event&&!n.party&&!used.has(n.id));
++   if(!members.includes(captain)||members.length<2)continue;
++   d.regiments[r.id]={id:r.id,flag:r.flag??d.target.flag,captain:r.captain,kind,members:members.map(n=>n.id),crossed:false,gathered:false};
++   s.battlePlans.claimed[r.id]=d.id;
++   for(const n of members){
++    n.warDefense={role:q.role,plan:q.id,defense:d.id,regiment:r.id};n.bed=false;used.add(n.id);
++   }
++   taken++;added++;
++  }
++ }
++ if(added){
++  const counts=Object.fromEntries(Object.keys(bpDefendSize).map(k=>[k,Object.values(d.regiments).filter(r=>r.kind===k).length]));
++  h.noteWorld?.(s,'war_plan.defenders_called',{camp:q.camp,town:d.target.id,flag:d.target.flag,...counts});
++  if(!d.bell){d.bell=true;h.onDefenseMuster?.(s,d.target,q,counts);}
++ }
++ return added;
++}
++function bpDefenseSlots(s,d){
++ const slots=new Map();
++ let depth=0;
++ for(const kind of ['melee','ranged']){
++  const lane=Object.values(d.regiments).filter(r=>r.kind===kind);
++  const widths=lane.map(r=>Math.max(3.3,Math.min(6,bpMembers(s,r).length)*.92+1.6));
++  let side=-widths.reduce((a,b)=>a+b,0)*.5;
++  for(const [i,r] of lane.entries()){
++   slots.set(r.id,bpOffset(d.formationBase,d.heading,-depth,side+widths[i]*.5));side+=widths[i];
++  }
++  if(lane.length)depth+=4.35;
++ }
++ return slots;
++}
++function bpDefenseGate(s,target,approach,h){
++ const gate=h.defenseGate?.(s,target,approach),toward=bpDir(approach.x-target.x,approach.y-target.y);
++ const facing=gate&&Number.isFinite(gate.dx+gate.dy)?bpDir(gate.dx,gate.dy,toward):toward;
++ const outside=bpIsPoint(gate)?bpPoint(gate):bpOffset(target,facing,Math.max(4,Math.min(35,target.radius??8)));
++ return {gate:bpIsPoint(gate)?gate:null,heading:facing,outer:bpOffset(outside,facing,2),inner:bpOffset(outside,facing,-2),formationBase:bpOffset(outside,facing,9.2)};
++}
++function bpScanDefense(s,q,p,c,h,force=false){
++ if(!h.defensiveTarget||!['assembling','mustered','preparing','battle'].includes(q.phase)||!bpLive(p))return;
++ if(!force&&(q.defenseSearchAt??0)>s.time)return;
++ q.defenseSearchAt=s.time+bpDefendScan;
++ if(q.defense?.released&&q.defense.finishedAt<s.time-.1&&q.firstAdvanceAt==null)delete q.defense;
++ const d=q.defense;
++ if(d){
++  if(!d.outcome&&['assembling','holding'].includes(d.phase)&&bpDefenseRoster(s,q,d,h)&&d.phase==='holding')d.phase='assembling';
++  return;
++ }
++ const t=h.defensiveTarget(s,p,q,c);
++ if(!bpIsPoint(t)||typeof t.flag!=='string'||typeof t.id!=='string')return;
++ const army=bpDefenseArmy(s,p,q,h),approach=q.anchor??p;
++ if(Math.min(bpDistance(t,approach),bpDistance(t,p),...army.map(n=>bpDistance(t,n)))>bpDefendRange)return;
++ const target={id:t.id,flag:t.flag,name:String(t.name??'Settlement').slice(0,72),radius:t.radius,x:t.x,y:t.y};
++ const route=bpDefenseGate(s,target,approach,h);
++ const plan={id:q.id+':defense:'+target.id,target,...route,regiments:{},phase:'assembling',raisedAt:s.time};
++ q.defense=plan;bpDefenseRoster(s,q,plan,h);
++}
++function bpClearDefender(s,d,r){
++ for(const id of r.members){
++  const n=bpActor(s,id);if(n?.warDefense?.defense===d.id){delete n.warDefense;delete n.marchFacing;}
++ }
++ if(s.battlePlans.claimed[r.id]===d.id)delete s.battlePlans.claimed[r.id];
++}
++function bpDefenseDone(s,q,d,h,result){
++ if(d.outcome)return;
++ d.outcome=result;d.finishedAt=s.time;d.phase=result==='defenders-broken'?'broken':'returning';
++ if(result==='defenders-broken'&&d.everMustered&&d.engagedAt!=null)
++  q.siegeVictory={flag:d.target.flag,at:s.time};
++ h.noteWorld?.(s,'war_plan.defense_outcome',{camp:q.camp,king:q.king,town:d.target.id,flag:d.target.flag,outcome:result});
++ h.onDefenseOutcome?.(s,d.target,q,result);
++}
++function bpDefenseTick(s,q,p,dt,h){
++ const d=q.defense;if(!d||d.released)return;
++ const defenders=Object.values(d.regiments),army=bpDefenseArmy(s,p,q,h);
++ if(!d.outcome&&(['falling','resting','disbanding'].includes(q.phase)||!army.length||s.buildings?.[d.target.flag]?.hp===0))
++  bpDefenseDone(s,q,d,h,'attackers-withdrew');
++ if(d.outcome){
++  let all=true;
++  for(const r of defenders){
++   const members=bpMembers(s,r);
++   if(!members.length){bpClearDefender(s,d,r);continue;}
++   if(d.phase==='returning'){
++    if(d.gate)h.openDefenseGate?.(s,d.target,d.gate);
++    const destination=d.inner;
++    const moved=bpGroupWalk(s,r,members,destination,d.heading,{formation:'column',spread:'close'},dt,h,3.2,null,false);
++    if(moved.ready<moved.total){all=false;continue;}
++   }
++   bpClearDefender(s,d,r);
++  }
++  if(all)d.released=true;
++  return;
++ }
++ // Holding troops do not initiate a confrontation when spotted. The attacking
++ // army's first accepted G or a real hit releases their defensive posture.
++ const wounded=defenders.some(r=>r.members.some(id=>{
++  const n=bpActor(s,id);
++  return n&&(n.hp<(d.hp?.[n.id]??n.hp)||(h.lastHostileHit?.(s,n)??-1)>=d.raisedAt);
++ }));
++ if(wounded){d.engagedAt??=s.time;d.lastContact=s.time;}
++ const canEngage=q.firstAdvanceAt!=null||wounded;
++ if(canEngage&&!d.attackAuthorized){d.attackAuthorized=true;d.authorizedAt=s.time;}
++ d.hp??={};
++ const slots=bpDefenseSlots(s,d);
++ let ready=0,total=0,live=0;
++ let contacts=0;
++ for(const r of defenders){
++  const members=bpMembers(s,r),slot=slots.get(r.id);
++  live+=members.length;
++  for(const n of members){d.hp[n.id]=n.hp;h.upkeep?.(s,n,dt);}
++  if(!members.length)continue;
++  total+=members.length;
++  if(!r.crossed&&d.gate){
++   h.openDefenseGate?.(s,d.target,d.gate);
++   let crossed=0;
++   for(const n of members){
++    const outside=(n.x-d.gate.x)*d.heading.x+(n.y-d.gate.y)*d.heading.y>.85;
++    if(outside)crossed++;
++    else bpMove(s,n,d.outer,dt,h,3.45,.48);
++   }
++   r.crossed=crossed===members.length;
++   if(!r.crossed)continue;
++  }
++  if(d.attackAuthorized&&r.gathered){
++   const foes=army.filter(o=>members.some(n=>bpDistance(n,o)<=22&&
++    (!h.isEnemyOf||h.isEnemyOf(s,n,o))&&(!h.battleVisible||h.battleVisible(s,n,o,22))));
++   if(foes.length){
++    contacts+=foes.length;d.engagedAt??=s.time;d.lastContact=s.time;d.phase='engaged';
++    if(h.engage)h.engage(s,members,foes,slot,dt);
++    else for(const n of members){
++     const ranked=foes.slice().sort((a,b)=>bpDistance(n,a)-bpDistance(n,b));
++     if(!h.fight?.(s,n,ranked[0],dt))bpMove(s,n,slot,dt,h,3);
++    }
++    continue;
++   }
++  }
++  const moved=bpGroupWalk(s,r,members,slot,d.heading,{formation:'line',spread:'normal'},dt,h,3.25,null,r.gathered);
++  ready+=moved.ready;
++  if(moved.ready===moved.total)r.gathered=true;
++ }
++ d.ready=ready;d.live=live;
++ if(total&&ready===total&&d.musteredCount!==defenders.length){
++  d.everMustered=true;d.musteredCount=defenders.length;if(d.phase!=='engaged')d.phase='holding';
++  h.noteWorld?.(s,'war_plan.defenders_mustered',{camp:q.camp,town:d.target.id,flag:d.target.flag,regiments:defenders.length,soldiers:live});
++ }
++ if(!contacts&&d.phase==='engaged'&&s.time-(d.lastContact??s.time)>3.6)d.phase='holding';
++ const realClash=d.engagedAt!=null;
++ const unfinished=q.rows.some(row=>!(q.completedRows??[]).includes(bpRowKey(row.orders))&&row.orders.some(o=>bpStanding(q.units[o.id])));
++ if(live&&q.phase==='battle'&&!q.rowRun&&!q.radio&&!unfinished&&!contacts&&s.time-(d.lastContact??q.battleAt??s.time)>8){
++  bpDefenseDone(s,q,d,h,'attackers-withdrew');q.phase='falling';q.march=0;
++  for(const r of Object.values(q.units)){r.crossed=false;r.gathered=false;}
++ }
++ if(!live&&realClash){
++  d.zeroAt??=s.time;
++  if(s.time-d.zeroAt>=1.2&&army.some(n=>bpDistance(n,d.formationBase)<35))bpDefenseDone(s,q,d,h,'defenders-broken');
++ }else delete d.zeroAt;
+ }
+ function bpPaperSweep(s,b){
+  if((b.sweepAt??0)>s.time)return;
+@@ -693,7 +924,9 @@
+    q.phase='disbanding';q.radio=null;
+    for(const r of Object.values(q.units)){r.dispatch=null;r.goingHome=true;}
+   }
++  if(valid&&p?.id===q.king)bpScanDefense(s,q,p,c,h);
+   if(q.radio&&valid&&p?.id===q.king)bpRadioTick(s,q,p,h);
++  bpDefenseTick(s,q,p,dt,h);
+   if(q.anchor&&q.march&&q.phase==='mustered'&&(q.lastGap??0)<3.25)
+    q.anchor=bpOffset(q.anchor,q.heading,dt*1.45*q.march);
+   const {map}=q.anchor?bpMusterSlots(s,q):{map:new Map()};
+@@ -729,7 +962,12 @@
+    total+=move.total+(courier?1:0);ready+=move.ready;maxGap=Math.max(maxGap,move.gap);
+   }
+   q.ready=ready;q.lastGap=maxGap;
+-  if(q.phase==='disbanding'&&!Object.keys(q.units).length){
++  if(q.rowRun&&q.rowRun.members.every(id=>!bpStanding(q.units[id])||q.commands[id]?.resolvedAt)){
++   const complete=q.rowRun;
++   if(!(q.completedRows??=[]).includes(complete.key))q.completedRows.push(complete.key);
++   q.rowRun=null;h.noteWorld?.(s,'war_plan.row_completed',{camp:q.camp,king:q.king,row:complete.row});
++  }
++  if(q.phase==='disbanding'&&!Object.keys(q.units).length&&(!q.defense||q.defense.released)){
+    delete b.plans[role];continue;
+   }
+   if(q.phase==='assembling'&&ready===total&&total>0&&Object.values(q.units).filter(bpStanding).every(r=>r.delivered===q.revision)){
+@@ -738,8 +976,11 @@
+   }
+   if(q.phase==='falling'&&atRest)q.phase='resting';
+   if(q.movingRows&&ready===total)q.movingRows=false;
+-  if(q.phase==='battle'&&q.seen&&!detected&&s.time-(q.lastContact??s.time)>3.6&&!q.radio){
++  if(q.phase==='battle'&&q.seen&&!detected&&s.time-(q.lastContact??s.time)>3.6&&!q.radio&&!q.rowRun&&
++    (!q.defense||!!q.defense.outcome)&&q.rows.every(r=>(q.completedRows??[]).includes(bpRowKey(r.orders))||!r.orders.some(o=>bpStanding(q.units[o.id]))||q.defense?.outcome==='defenders-broken')){
+    q.phase='falling';q.march=0;q.commands={};
++   for(const id of Object.keys(q.siegeStarted??{}))if(bpOwn(s.warSiege,id))
++    h.orderSiege?.(s,p,id,{maneuver:'hold',heading:q.heading});
+    for(const r of Object.values(q.units)){r.crossed=false;r.gathered=false;}
+   }
+  }
+diff --git a/host/public/realms/index.html b/host/public/realms/index.html
+--- a/host/public/realms/index.html
++++ b/host/public/realms/index.html
+@@ -27,7 +27,9 @@
+ <aside class="lobby-history" aria-labelledby="lobbyHistoryTitle">
+ <div class="lobby-history-heading"><p class="rpg-kicker">The realm evolves</p><h2 id="lobbyHistoryTitle">Recent changes</h2></div>
+ <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
+-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 116">116</span><span>War Parties and Posthouses</span></summary>
++<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 117">117</span><span>Defending Muster and Field Siege Crews</span></summary>
++<ul><li>A threatened settlement calls its available captains into a defensive muster, with up to three melee regiments in front and two ranged regiments behind. They wait for the attacking army to make the first move.</li><li>Set up small, medium, or large siege camps and call Trappers to follow. Crewed field engines placed after Prepare for battle deploy on the first G, alongside any siege engines already named in the plan. Later rows wait for the previous row.</li><li>After defeating the defenders, claim their banner in person and appoint a surviving Captain. The remaining regiments return to camp and can be sent home from the command table.</li><li>Corrected wartime allegiances so an active war against a foreign settlement no longer makes your own garrison hostile to you.</li></ul></details>
++<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 116">116</span><span>War Parties and Posthouses</span></summary>
+ <ul><li>Plan a war party at the command tent. Build battle rows, assign Captains or siege equipment, choose formations, spacing, tactics and maneuvers, then pick a gate and confirm. Runners deliver sealed orders. Captured plans remain readable as inventory items.</li><li>The Muster bell gathers regiments at camp. Use Talk in Shout volume for army-wide orders. Z and Shift+Z select a row, F swaps it with the front, G gives its orders, and Shift+G edits at the command table. Retreat to camp or send individual regiments home.</li><li>Train Trappers, clear a site, and raise a fortified camp with war tents, fires, a command table, gates and a muster bell. Assemble and crew rams, catapults and trebuchets.</li><li>Open the Posthouse to write letters, request aid, or summon a war party. Messengers carry orders physically. Faction owners can appoint player captains and delegate one settlement without transferring its banner.</li><li>NPC towns replenish arrows and bolts separately, and advisors now show how much of each ammunition type is available.</li></ul></details>
+ <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 115">115</span><span>Armory Requisitions and Party Pings</span></summary>
+ <ul><li>Use the requisition menu with your advisor or blacksmith. Choose quantities, review materials and forge time, and finalize. The advisor can deliver the request and bring back the quote; the smith collects materials and delivers real goods to town storage.</li><li>New recruits need full kits: melee with mail, ranged with leathers, and mages with robes. Proper tools improve work without making tools a requirement.</li><li>The advisor’s morning report covers supplies, defense, reserved kits, tools, recent hostile sightings and recommended expansion. Funded NPC towns can place their own stock orders.</li><li>Choose Party ping in the Field Menu, then mark a spot. It bounces and sends up a small ripple for ten seconds, visible only to you and your in-game party.</li></ul></details>
+diff --git a/host/public/realms/sim.mjs b/host/public/realms/sim.mjs
+--- a/host/public/realms/sim.mjs
++++ b/host/public/realms/sim.mjs
+@@ -1,5 +1,5 @@
+ import {battlePlanAction,battlePlanView,battlePlanStatus,battlePlanShout,advanceBattlePlans,battlePlanManages,battleRegimentAttached,battlePlanPaper,moveBattlePlanPapers} from './battle-plan.mjs';
+-import {WAR_SIEGE_KITS,startWarCamp,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,toggleWarGate,replaceWarGate} from './war-camp.mjs';
++import {WAR_SIEGE_KITS,startWarCamp,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,commandWarCrews,toggleWarGate,replaceWarGate} from './war-camp.mjs';
+ import {rememberWarPostContact,rememberWarPostVisit,warPostSnapshot,applyWarPost,advanceWarPost,warPostWorkerBusy,warPostArmyRegiments,clearWarPostRegiment} from './war-post.mjs';
+ import {warOffice,warGoverns,warPlayerRegiment,warRankView,applyWarOffice,revokeWarOffice} from './war-ranks.mjs';
+ import {realmHearingClarity,REALM_ALERT_CLARITY,maskRealmSpeech} from './speech.mjs';
+@@ -4900,7 +4900,7 @@
+ }
+ function duelHit(s,a,b,w,k,mult,incoming=null,sound=true){
+  if(b.hp<=0)return;
+- if(b.warPlan&&isEnemyOf(s,a,b))b.warLastHostileHit=s.time;
++ if((b.warPlan||b.warDefense)&&isEnemyOf(s,a,b))b.warLastHostileHit=s.time;
+  if((b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time)){
+   // Incoming direction points toward the source of the contact, which may no longer be where the shooter stands.
+   const v=aimVector(b),dx=incoming?.x??a.x-b.x,dy=incoming?.y??a.y-b.y,l=Math.hypot(dx,dy);
+@@ -6387,6 +6387,23 @@
+   if(n.hp<=0&&n.warPlanPapers?.length)leaveWarPlanBody(s,n);
+   if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
+   if(s.warPlanning===1&&(battlePlanManages(s,n)||warPostWorkerBusy(s,n)))continue;
++  if(s.warPlanning===1&&n.warGovernor){
++   const t=s.director.towns[n.warGovernor],f=t&&s.buildings[t.flag];
++   if(!alive(f)||t.regent!==n.id||t.occupation?.by!==t.faction){delete n.warGovernor;n.leader=false;}
++   else{
++    if(n.flag!==f.id||distance(n,f)>3){
++     if(localBattle(s,n,null,dt)||!walk(s,n,atBuilding(f),dt,2.7))continue;
++     n.flag=f.id;n.town=t.id;n.job=null;n.royalDeputy=t.id;
++     const r=s.director.royalRegiments?.[n.royalRegiment];
++     if(r?.captain===n.id&&!r.mission&&!battleRegimentAttached(s,r)){
++      for(const id of r.members)if(s.people[id]?.royalRegiment===r.id)delete s.people[id].royalRegiment;
++      delete s.director.royalRegiments[r.id];
++     }
++     noteWorld(s,'crown.governor_arrived',{town:t.id,captain:n.id,faction:t.faction});
++    }
++    continue;
++   }
++  }
+   if(s.warPlanning===1&&n.unit?.kind==='trapper'&&tickWarTrapper(s,n,dt,warCampApi))continue;
+   if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
+   if(s.construction?.[n.construction]||teardownWorkers.get(s)?.has(n.id))continue;
+@@ -7850,7 +7867,10 @@
+   if(!socialNear(s,p,other)||!realmCanDetectSneak(s,p,other))return msg(false,'Stand beside them to talk.');
+   rememberWarPostContact(s,p,other,warPostApi);return msg(true,'');
+  }
+- if(s.warPlanning===1&&type==='warCampSetup')return startWarCamp(s,p,warCampApi);
++ if(s.warPlanning===1&&type==='warCampSetup')return startWarCamp(s,p,warCampApi,a.size);
++ if(s.warPlanning===1&&type==='warCampCrew')return commandWarCrews(s,p,a.mode,warCampApi);
++ if(s.warPlanning===1&&type==='warCaptureTown')return warCaptureTown(s,p,b);
++ if(s.warPlanning===1&&type==='warAppointGovernor')return warAppointGovernor(s,p,b,a.person);
+  if(s.warPlanning===1&&type==='warCampGate')return toggleWarGate(s,p,a,warCampApi);
+  if(s.warPlanning===1&&type==='warCampSupply')return supplyWarCamp(s,p,a,warCampApi);
+  if(s.warPlanning===1&&type==='warCampReplaceGate')return replaceWarGate(s,p,a,warCampApi);
+@@ -9691,8 +9711,86 @@
+  }
+  return out;
+ }
++function warDefensiveTarget(s,p,q){
++ const anchor=q.anchor,heading=q.heading;
++ if(!anchor||!heading)return null;
++ return Object.values(s.director?.towns??{}).flatMap(t=>{
++  const b=s.buildings[t.flag];if(!alive(b)||!t.generated||!warHostileBuilding(s,p,b)||!sameRealmLand(s,anchor,b))return [];
++  const gap=distance(anchor,b),forward=(b.x-anchor.x)*heading.x+(b.y-anchor.y)*heading.y;
++  if(gap>315||forward<Math.max(3,gap*.78))return [];
++  return [{id:t.id,flag:b.id,name:explored(p,b.x,b.y)?t.name:'Hostile settlement',x:b.x,y:b.y,radius:18,gap}];
++ }).sort((a,b)=>a.gap-b.gap||a.id.localeCompare(b.id))[0]??null;
++}
++function warDefenderRegiments(s,target){
++ const t=s.director.towns[target.id];
++ if(!t)return [];
++ const found=Object.values(s.director.royalRegiments??{}).flatMap(r=>{
++  const c=s.people[r.captain],f=s.buildings[r.flag];
++  if(r.flag!==target.flag||!alive(f)||!alive(c)||c.warPlan||c.warDefense||r.mission||distance(c,f)>52)return [];
++  const members=r.members.filter(id=>{const n=s.people[id];return alive(n)&&!n.child&&!n.warPlan&&!n.warDefense&&(n.unit||n.watch)&&distance(n,f)<66;});
++  if(members.length<2||!members.includes(c.id))return [];
++  const kind=c.unit?.kind??c.watch?.kind??'melee';
++  return [{id:r.id,captain:c.id,flag:r.flag,kind,members}];
++ });
++ const out=[];
++ for(const [kind,max] of [['melee',3],['ranged',2]])out.push(...found.filter(x=>x.kind===kind).slice(0,max));
++ return out;
++}
++function warDefensiveGate(s,target,approach){
++ return Object.values(s.walls??{}).filter(w=>w.gate&&w.flag===target.flag&&(w.hp??1)>0).sort((a,b)=>distance(a,approach)-distance(b,approach))[0]??null;
++}
++function warFieldPlan(s,p,at){
++ const q=s.battlePlans?.plans?.[p.role],target=q?.defense?.target??(q&&warDefensiveTarget(s,p,q));
++ if(q?.king!==p.id||q.phase!=='preparing'||!target||distance(at,target)>325)return null;
++ return q.id;
++}
++function warStartFieldSiege(s,p,q){
++ const target=q.defense?.target??warDefensiveTarget(s,p,q);
++ if(!target)return [];
++ const started=[],named=new Set(q.rows.flatMap(r=>r.orders.map(o=>o.id)));
++ for(const m of Object.values(s.warSiege??{})){
++  if(m.owner!==p.role||m.fieldPlan!==q.id||named.has(m.id)||m.crew.length<m.needCrew)continue;
++  const facing={x:target.x-m.x,y:target.y-m.y},axis=Math.atan2(facing.y,facing.x),c=Math.cos(axis),d=Math.sin(axis);
++  const range={warRam:1.3,warCatapult:13,warTrebuchet:22}[m.kind];if(!range)continue;
++  const wall=warDefensiveGate(s,target,m)??target;
++  const heading={x:c,y:d};
++  // Advance each artillery carriage along its own lane; the ram closes on the gate.
++  const depth=distance(m,wall)-range;
++  const destination=m.kind==='warRam'?{x:wall.x-c*range,y:wall.y-d*range}:{x:m.x+c*Math.max(0,depth),y:m.y+d*Math.max(0,depth)};
++  if(orderWarSiege(s,p,m.id,{maneuver:'charge',heading,destination,fieldPlan:q.id},warCampApi).ok){
++   started.push(m.id);noteWorld(s,'war_plan.siege_activated',{camp:q.camp,king:p.id,engine:m.id,kind:m.kind,command:'charge',at:s.time});
++  }
++ }
++ return started;
++}
++function warCaptureTown(s,p,b){
++ const q=s.battlePlans?.plans?.[p.role],t=b&&knownBannerTown(s,b.id);
++ if(!warKing(s,p)||!t?.generated||q?.king!==p.id||q.siegeVictory?.flag!==b.id||p.ghost||p.inside||distance(p,b)>2.4||!warHostileBuilding(s,p,b))
++  return msg(false,'A king must stand at a defeated hostile settlement’s banner.');
++ if(territorialDefenders(s,t).some(n=>alive(n)&&distance(n,b)<=48))
++  return msg(false,'There are still defenders near this settlement.');
++ if(!royalAdoptTown(s,t,'hero:'+p.role,royalWorldApi))return msg(false,'The banner cannot be claimed.');
++ b.captured=true;
++ for(const w of Object.values(s.walls??{}))if(w.flag===b.id){w.owner=p.role;w.generated=false;}
++ delete q.siegeVictory;
++ reconcileRoyalTerritory(s,new Set([t.id]),t.faction);
++ return msg(true,t.name+' is yours. You can appoint a surviving Captain at the banner.');
++}
++function warAppointGovernor(s,p,b,id){
++ const t=b&&knownBannerTown(s,b.id),n=record(s.people,id),r=n&&s.director?.royalRegiments?.[n.royalRegiment];
++ if(!warKing(s,p)||!t?.occupation||!ownsProperty(s,p,b)||p.ghost||p.inside||distance(p,b)>2.4||!alive(n)||r?.captain!==id||
++  !ownsProperty(s,p,s.buildings[r.flag]))return msg(false,'Choose a surviving Captain of your army at an occupied settlement’s banner.');
++ if(t.regent&&s.people[t.regent]?.warGovernor===t.id){delete s.people[t.regent].warGovernor;s.people[t.regent].leader=false;}
++ t.regent=n.id;t.leader=n.id;n.warGovernor=t.id;n.leader=true;
++ noteWorld(s,'war_plan.governor',{town:t.id,captain:n.id,king:p.id});
++ return msg(true,n.name+' now governs '+t.name+' as its stand-in king.');
++}
+ const warCampApi={
+  canCommand:warCanCommand,canGround:warGround,walk,harvest,bumpMap,noteWorld,atBuilding,blocked,freeAt,dropBag,releaseDuty,
++ siegeFieldPlan:warFieldPlan,siegeRollGround:(s,p,x,y,r)=>{
++  const a=groundHeight(s,x,y);
++  return [[1,0],[0,1],[-1,0],[0,-1]].every(([i,j])=>Math.abs(a-groundHeight(s,x+i*r,y+j*r))<=.38);
++ },
+  canBuildProperty,canGovern:(s,p,f)=>ownsProperty(s,p,f),stockFor,selectRealmKit,issueRealmKit,buildingsOf,resetBuildingQueries,houseLevel,inRoom,nearCombat,isEnemyOf,hit,
+  canControl:(s,p,owner)=>!!(p?.role===owner||s.social?.faction?.[owner]===p?.role&&warOffice(s,s.players[owner])?.rank==='captain'),
+  armTrapper:(s,n,yard)=>{
+@@ -9740,6 +9838,10 @@
+  knownBannerTown,alliedTowns,heroAtWar,distance,packRoom,battleVisible,battleRegimentAttached,
+ };
+ const warBattleApi={
++ defensiveTarget:warDefensiveTarget,defenderRegiments:warDefenderRegiments,defenseGate:warDefensiveGate,
++ startFieldSiege:warStartFieldSiege,
++ openDefenseGate:(s,target,gate)=>{const w=s.walls[gate.id];if(w?.gate&&w.flag===target.flag&&!w.gate.open){w.gate.open=true;bumpMap(s);}},
++ onDefenseMuster:(s,target,q)=>eventPoint(s,'townBell',target.x,target.y,target.x,target.y,null,'muster'),
+  walk,nearCombat,isEnemyOf,strike:warStrike,fight:warFight,raze:warRaze,plunder:warPlunder,engage,atBuilding,doorPoint,knownBannerTown,explored,
+  speakNpc:warSpeech,face:aimToward,guard:(s,n)=>{if(!attackInProgress(n,s.time)&&(n.stamina??100)>0)n.guardUntil=Math.max(n.guardUntil??0,s.time+.23);n.warGuardAt=s.time;},
+  lastHostileHit:(s,n)=>n.warLastHostileHit,
+@@ -9766,7 +9868,7 @@
+  const v=s.warPlanning===1&&p?battlePlanStatus(s,p):null;
+  if(!v)return null;
+  const units=s.battlePlans?.plans?.[p.role]?.units??{};
+- return {...v,regiments:Object.values(units).filter(r=>!r.goingHome).map(r=>({id:r.id,captain:r.captain,lieutenant:r.lieutenant}))};
++ return {...v,capturable:s.battlePlans?.plans?.[p.role]?.siegeVictory?.flag??null,regiments:Object.values(units).filter(r=>!r.goingHome).map(r=>({id:r.id,captain:r.captain,lieutenant:r.lieutenant}))};
+ }
+ export function realmWarMayReadPile(s,p,d){
+  return d?.corpse?canReachCorpse(s,p,d):canReachDrop(s,p,d)&&canTakeDrop(s,p,d);
+@@ -9887,6 +9989,17 @@
+   if(towns.length){
+    const i=(d.wildSurveyCursor??0)%towns.length;d.wildSurveyCursor=i+1;
+    scoutWildPacks(s,towns[i],blocked,(id,q)=>enemy(s,id,q.x,q.y,1));
++  }
++ }
++ if(s.warPlanning===1)for(const t of Object.values(d.towns)){
++  if(t.generated||!t.occupation||!t.faction?.startsWith('hero:')||t.occupation.by!==t.faction||(t.occupation.next??0)>s.time)continue;
++  const f=s.buildings[t.flag];if(!alive(f))continue;
++  t.occupation.next=s.time+8;
++  if(t.regent&&!alive(s.people[t.regent])){delete t.regent;t.leader='p'+f.owner;}
++  if(!alive(s.people[f.advisor])){
++   const n=Object.values(s.people).find(n=>n.flag===f.id&&alive(n)&&n.settled&&!n.child&&!n.unit&&!n.watch&&!n.royalTitle&&!n.warGovernor);
++   if(n){releaseDuty(s,n);n.advisor={next:s.time,briefedDay:null};f.advisor=t.advisor=n.id;
++    noteWorld(s,'crown.advisor_appointed',{town:t.id,advisor:n.id,faction:t.faction});}
+   }
+  }
+  if(s.royalRealms===1&&usesDuels(s)){
+@@ -12005,8 +12118,11 @@
+ }
+ function heroAtWar(s,p,flag){
+  const d=s.director;if(!d?.wars)return false;
+- return Object.values(d.wars).some(w=>w.state==='active'&&[w.origin,w.target].some(id=>d.towns[id]?.flag===flag)&&
+-  [w.origin,w.target].some(id=>d.towns[id]?.faction==='hero:'+p.role));
++ const faction='hero:'+p.role,t=knownBannerTown(s,flag);
++ if(!t||t.faction===faction)return false;
++ return Object.values(d.wars).some(w=>w.state==='active'&&(
++  d.towns[w.origin]?.flag===flag&&d.towns[w.target]?.faction===faction||
++  d.towns[w.target]?.flag===flag&&d.towns[w.origin]?.faction===faction));
+ }
+ function friendlyTrade(s,d,a,b){
+  if(!a?.flag||!b?.flag||a===b||a.stage==='cleared'||b.stage==='cleared')return false;
+diff --git a/host/public/realms/ui.mjs b/host/public/realms/ui.mjs
+--- a/host/public/realms/ui.mjs
++++ b/host/public/realms/ui.mjs
+@@ -1617,7 +1617,7 @@
+  }
+  if(a.sel==='building'){
+   if(['tavern','well','school'].includes(s.buildings[a.id]?.type))return open('building',a.id);
+-  if(a.generated){if(Object.values(s.director?.towns??{}).some(t=>t.flag===a.id&&t.kind==='warcamp'))return open('building',a.id);await talkTo(a.id,true);return;}
++  if(a.generated){if(warControls()?.status?.capturable===a.id||Object.values(s.director?.towns??{}).some(t=>t.flag===a.id&&t.kind==='warcamp'))return open('building',a.id);await talkTo(a.id,true);return;}
+   return open('building',a.id);
+  }
+  if(a.sel==='project')return open('construction',a.id);
+@@ -1901,7 +1901,9 @@
+ function warCampPanel(){
+  const w=warControls(),c=w?.camp;
+  if(!w?.canCommand)return '<p>Only a settlement ruler or appointed captain can establish a siege camp.</p>';
+- if(!c)return '<p>Stand outdoors on clear dry land with room for a camp. Have an equipped Trapper within 46 tiles.</p>'+button('Set up the siege camp',{act:'warCampSetup'});
++ const crews='<div class="replyChoices">'+button('Call Trappers to follow',{act:'warCampCrew',mode:'follow'})+' '+button('Dismiss Trapper escort',{act:'warCampCrew',mode:'dismiss'})+'</div>';
++ if(!c)return '<p>Stand outdoors on dry, unclaimed land with room for the camp. Medium requires three Trappers; large requires six.</p>'+crews+
++  '<div class="replyChoices">'+['small','medium','large'].map(size=>button('Set up '+size+' siege camp',{act:'warCampSetup',size})).join(' ')+'</div>';
+  const gaps=Object.entries(c.work?.missing??{}).map(([k,n])=>n+' '+display(k)).join(', ');
+  return '<p>Camp at '+Math.floor(c.x)+', '+Math.floor(c.y)+' · '+esc(display(c.status))+'</p>'+
+   '<p>'+Number(c.work?.done??0)+' / '+Number(c.work?.total??0)+' works complete'+(c.work?.next?' · Next: '+esc(display(c.work.next)):'')+'</p>'+
+@@ -1910,6 +1912,8 @@
+   (c.nearTable?button('Open battle plan',{act:'warOpenPlan'}):'<p>Use the table inside the command tent to plan (E or Shift+G).</p>')+
+   (c.nearBell?button('Ring Muster bell',{act:'warPlanMuster'}):'<p>Stand beside the finished Muster bell to summon your regiments.</p>')+
+   (w.status?'<p>Army: '+esc(display(w.status.phase??'waiting'))+'</p>':'')+
++  (w.status?.defense?'<p>Settlement defense: '+esc(display(w.status.defense.phase))+'</p>':'')+crews+
++  '<p>After Prepare for battle, assemble and crew field siege kits toward the enemy settlement. They deploy with the first battle row.</p>'+
+   '<p>Shout Forward march, Hold march, Reverse march, Prepare for battle, At ease, or Mass retreat in Talk.</p>';
+ }
+ function warGateOptions(){
+@@ -1940,7 +1944,13 @@
+  if(b.type==='flag'){
+   const style=factionVisuals(s).banner(b.id);
+   if(style)top+='<p><span style="color:'+style.color+'">&#9670;</span> <b>'+esc(style.name)+'</b></p>';
+-  const camp=Object.values(s.director?.towns??{}).find(t=>t.kind==='warcamp'&&t.flag===b.id);
++  const w=warControls(),town=Object.values(s.director?.towns??{}).find(t=>t.flag===b.id),camp=town?.kind==='warcamp'?town:null;
++  if(w?.status?.capturable===b.id)return top+'<p>The opposing army broke. Take the banner to claim the settlement.</p>'+button('Claim settlement',{act:'warCaptureTown',id:b.id});
++  if(town?.occupation&&w?.canKing&&ownsProperty(s,me(),b)){
++   const ruler=s.people[town.regent];
++   top+='<h3>Stand-in king</h3>'+(ruler?'<p>'+esc(ruler.name)+'</p>':'<p>Appoint a surviving captain to govern here.</p>')+
++    '<div class="replyChoices">'+(w.status?.regiments??[]).map(r=>s.people[r.lieutenant]).filter(n=>n?.hp>0&&(n.id!==ruler?.id)).map(n=>button('Appoint '+n.name,{act:'warAppointGovernor',id:b.id,person:n.id})).join(' ')+'</div>';
++  }
+   if(camp){
+    const guards=Object.values(s.foes).filter(n=>n.hp>0&&!n.dead&&
+     (s.claims[cellKey(...chunkAt(n.x,n.y))]===b.id||distance(n,b)<6)).length;
+diff --git a/host/public/realms/war-camp.mjs b/host/public/realms/war-camp.mjs
+--- a/host/public/realms/war-camp.mjs
++++ b/host/public/realms/war-camp.mjs
+@@ -50,7 +50,7 @@
+ 
+ function campTile(s,owner,x,y,r,api){
+  if(!campNum({x,y})||wetPlacementFootprint(s,x,y,Math.max(.18,r*.72)))return false;
+- if(terrain(s,Math.floor(x),Math.floor(y))==='peak'||roadAt(s,Math.floor(x),Math.floor(y)))return false;
++ if(terrain(s,Math.floor(x),Math.floor(y))==='peak'||!api.allowRoad&&roadAt(s,Math.floor(x),Math.floor(y)))return false;
+  if(api.canGround&&!api.canGround(s,owner,x,y,r))return false;
+  return !Object.values(s.buildings??{}).some(b=>campLive(b)&&distance(b,{x,y})<b.radius+r+.18)&&
+   !Object.values(s.construction??{}).some(b=>distance(b,{x,y})<b.radius+r+.18)&&
+@@ -138,16 +138,19 @@
+  for(const q of layout.raw.filter(w=>!w.side))add({kind:'wall',...q,segment:q.id,cost:{wood:1},labor:1.6});
+  return camp;
+ }
+-export function startWarCamp(s,p,api={}){
++export function startWarCamp(s,p,api={},size=null){
+  if(!campHero(p)||p.inside||!campNum(p)||api.canCommand&&!api.canCommand(s,p))return campNo('Only an authorized ruler or captain can survey a camp outdoors.');
+  const existing=warCampForActor(s,p,api);
+  if(existing)return campNo('Your war party already has a siege camp.');
+  const workers=Object.values(s.people??{}).filter(n=>campTrapper(n)&&campOwner(s,p,n.unit.trapperOwner,api)&&distance(n,p)<=46);
+  if(!workers.length)return campNo('Bring at least one Trapper within 46 tiles of the campsite.');
+  if(Object.values(s.warCamps??{}).some(c=>distance(c,p)<c.radius+13))return campNo('Leave room outside the other siege camp perimeter.');
+- const desired=workers.length>=6?12:workers.length>=3?10:8;
++ const preferred=workers.length>=6?12:workers.length>=3?10:8;
++ const requested=typeof size==='string'?{small:8,medium:10,large:12}[size]:null;
++ if(requested&&requested>preferred)return campNo('Bring more Trappers to survey a camp of that size.');
++ const desired=requested??preferred;
+  let camp;
+- for(let r=desired;r>=8&&!camp;r-=2){
++ for(let r=desired;r>=(requested??8)&&!camp;r-=2){
+   const layout=campPositions(s,p,r,api);if(layout)camp=campWorkSeed(s,p,r,layout);
+  }
+  if(!camp)return campNo('Survey room for a dry camp, fitted tents, and four accessible gates. Avoid roads, walls, and existing buildings.');
+@@ -155,6 +158,20 @@
+  for(const [i,n] of workers.entries()){n.warTrapper={camp:camp.id,clearance:i%2===0};n.goal=null;n.route=null;n.bed=false;}
+  campNote(s,api,'war.camp_founded',{id:camp.id,owner:p.role,x:p.x,y:p.y,trappers:workers.length});
+  return {...campOk('Trappers are clearing and building the siege camp.'),camp};
++}
++
++export function commandWarCrews(s,p,mode,api={}){
++ if(!campHero(p)||p.inside||!api.canCommand?.(s,p)||!['follow','dismiss'].includes(mode))
++  return campNo('Command crews outdoors as a ruler or captain.');
++ const hands=Object.values(s.people??{}).filter(n=>campTrapper(n)&&campOwner(s,p,n.unit.trapperOwner,api)&&
++   (mode==='dismiss'?n.warTrapper?.following===p.role:distance(p,n)<=46)&&!n.warTrapper?.supplyCarry);
++ if(!hands.length)return campNo('No available Trappers are within calling distance.');
++ for(const n of hands){
++  const t=n.warTrapper??={};
++  if(mode==='follow'&&!t.siege){t.following=p.role;n.goal=null;n.route=null;n.bed=false;}
++  else if(mode==='dismiss'&&t.following===p.role)delete t.following;
++ }
++ return campOk(mode==='follow'?'Available Trappers are following your party.':'Trappers resume camp duties.');
+ }
+ 
+ function campClaimsSite(s,camp,x,y,api){
+@@ -493,7 +510,7 @@
+  }else{
+   const id='siege'+(++s.serial);
+   (s.warSiege??={})[id]={id,...at,owner:p.role,kind:spec.kind,item:a.item,name:spec.name,radius:spec.radius,hp:spec.hp,hpMax:spec.hp,
+-   angle:Number.isFinite(a.angle)?a.angle%(2*Math.PI):0,labor:spec.labor,progress:0,crew:[],needCrew:spec.crew,order:null,placed:s.time};
++   angle:Number.isFinite(a.angle)?a.angle%(2*Math.PI):0,fieldPlan:api.siegeFieldPlan?.(s,p,at)??null,labor:spec.labor,progress:0,crew:[],needCrew:spec.crew,order:null,placed:s.time};
+  }
+  campDispose(p.pack,a.item,-1);campBump(s,api);
+  return campOk(spec.name+' site staked. Trappers will assemble and man it.');
+@@ -512,6 +529,8 @@
+  const heading=campNum(raw)?{x:raw.x/len,y:raw.y/len}:{x:1,y:0};
+  q.order={maneuver:spec.maneuver,heading,origin:{x:q.x,y:q.y},king:p.role,at:s.time};
+  if(typeof spec.behavior==='string')q.order.behavior=spec.behavior.slice(0,32);
++ if(campNum(spec.destination))q.order.destination={x:spec.destination.x,y:spec.destination.y};
++ if(typeof spec.fieldPlan==='string'&&q.fieldPlan===spec.fieldPlan)q.order.fieldPlan=spec.fieldPlan;
+  return campOk('Siege order relayed.');
+ }
+ function campLaunchSiege(s,q,target,spec,api){
+@@ -568,7 +587,10 @@
+  if(i!==0||q.crew.length<q.needCrew||q.crew.some((id,i)=>distance(s.people[id],campCrewAt(q,i))>1.13))return true;
+  const order=q.order,spec=siegeKinds[q.kind];
+  if(!order)return true;
+- const maneuver=order.maneuver??order.order,mo=order.heading;
++ const maneuver=order.maneuver??order.order;
++ const destination=order.destination;
++ const gap=destination?distance(q,destination):Infinity;
++ const mo=gap>1.5&&destination?{x:destination.x-q.x,y:destination.y-q.y}:order.heading;
+  const reverse=maneuver==='fallBack'||maneuver==='fall back'||maneuver==='retreat';
+  if(mo&&Number.isFinite(mo.x+mo.y)&&Math.hypot(mo.x,mo.y)>.2&&!reverse&&maneuver!=='hold')q.angle=Math.atan2(mo.y,mo.x);
+  const target=api.siegeTarget?.(s,q,spec.range,order);
+@@ -579,10 +601,12 @@
+    return true;
+   }
+  }
+- if(!mo||!['charge','march','retreat','fallBack','fall back'].includes(maneuver))return true;
++ if(!mo||!['charge','march','retreat','fallBack','fall back'].includes(maneuver)||gap<=1.5)return true;
++ if(target&&destination&&!reverse&&q.kind!=='warRam')return true;
+  const pace=(maneuver==='charge'?1.11:maneuver==='march'?.76:.86)*Math.min(dt,.25),k=reverse?-1:1;
+  const to={x:q.x+Math.cos(q.angle)*pace*k,y:q.y+Math.sin(q.angle)*pace*k};
+- if(!campTile(s,s.players?.[q.owner],to.x,to.y,q.radius*.72,api)||wallBlocks(s,to.x,to.y,q.radius*.72)||
++ const rolling=order.fieldPlan?{...api,allowRoad:true,canGround:api.siegeRollGround}:api;
++ if(!campTile(s,s.players?.[q.owner],to.x,to.y,q.radius*.72,rolling)||wallBlocks(s,to.x,to.y,q.radius*.72)||
+    campTilesNear(to,q.radius*.68).some(c=>['tree','stone'].includes(campResourceAt(s,c.x,c.y)))||
+    Object.values(s.warSiege).some(o=>o!==q&&campLive(o)&&distance(o,to)<o.radius*.80+q.radius*.80))return true;
+  q.x=to.x;q.y=to.y;
+@@ -610,6 +634,16 @@
+   if(c.status==='building'&&!t.clearance&&campGatherTick(s,n,c,dt,api))return true;
+  }
+  if(campSiegeTick(s,n,dt,api))return true;
++ if(t.following){
++  const p=s.players?.[t.following];
++  if(campHero(p)&&campOwner(s,p,n.unit.trapperOwner,api)){
++   const a=(campSeed(s,n.id.length,n.id.split('').reduce((n,v,i)=>n+v.charCodeAt(0)*(i+1),0),9377)*2-1)*Math.PI;
++   const d=2.3+Math.abs(Math.sin(a*3))*2.1,at={x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d};
++   if(distance(n,at)>1.4)api.walk(s,n,at,dt,4.5);
++   return true;
++  }
++  delete t.following;
++ }
+  if(c&&t.camp)campPatrol(s,n,c,dt,api);
+  else{
+   const home=s.buildings?.[n.unit.base];if(campLive(home))api.walk(s,n,api.atBuilding?.(home)??home,dt,2.18);
