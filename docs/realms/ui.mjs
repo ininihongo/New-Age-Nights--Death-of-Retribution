@@ -1890,7 +1890,7 @@ function body(){
     (q.kind==='road'?'<p>Segment '+(q.index+1)+' of '+q.total+'</p>':'')+
     '<p>Required: '+esc(showQty(q.required??q.materials))+'<br>Delivered: '+esc(showQty(q.materials))+'</p>'+
     (q.autonomous?'<p>The town crew brings these supplies and builds on site.'+(q.need?' '+esc(q.need)+'.':'')+'</p>':
-     '<p>Unload only from your pack. When the site is supplied, stay beside it to work, or let a Builder do it.</p>')+
+     '<p>Unload from your pack. Once supplied, stand beside the site to work, even if a Builder is assigned.</p>')+
     (canBuildSite(s,p,context)&&Object.keys(q.required??q.materials).length?button('Unload from my pack',{act:'deliverConstruction',id:context})+' ':'')+
     (canBuildSite(s,p,context)?button(q.kind==='road'?'Cancel remaining segments':'Cancel site',{act:q.kind==='road'?'cancelRoad':'cancelConstruction',id:context}):''):
     '<p>No pending work remains at this site.</p>';

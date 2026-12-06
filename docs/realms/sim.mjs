@@ -1867,30 +1867,41 @@ function stakeConstruction(s,p,job,cost){
  bumpMap(s);noteWorld(s,'construction.staked',{site:id,town:job.flag,type:job.type,upgrade:job.target??null});
  return null;
 }
-function clearConstruction(s,job){
- const n=s.people[job.worker];
+function clearWorkHand(s,job,worker=job.worker){
+ const n=s.people[worker];
  if(n?.construction===job.id)delete n.construction;
- if(n?.workApproachId===job.id){delete n.workApproach;delete n.workApproachId;delete n.workApproachAt;}
+ if(n?.task?.kind==='road'&&n.task.id===job.id)n.task=null;
+ if(n?.workApproachId===job.id){
+  delete n.workApproach;delete n.workApproachId;delete n.workApproachAt;
+ }
+}
+function clearConstruction(s,job){
+ clearWorkHand(s,job);
  delete s.construction[job.id];bumpMap(s);
 }
+function recoverWorkCargo(s,j,where,cargo){
+ if(!count(cargo))return false;
+ const flag=j.flag,role=j.role??propertyOwner(s,s.buildings[flag]);
+ if(!depositDrop(s,{...where,role},cargo,flag)){
+  // Preserve the real supplies near their carrier even if the ground
+  // has flooded, with the original faction's pickup permissions.
+  const id=next(s,'d');
+  s.drops[id]={id,x:where.x,y:where.y,pack:bags(cargo),flag,reserved:null,...(role?{ownerRole:role}:{}),
+   ...(where.inside?{inside:where.inside,...(houseLevel(where)?{houseHeight:houseLevel(where)}:{})}:{})};
+ }
+ return true;
+}
+function releaseWorkCargo(s,j,point=j){
+ const haul=j.haul;if(!haul)return false;
+ const found=recoverWorkCargo(s,j,s.people[haul.courier]??s.foes[haul.courier]??point,haul.bag??{});
+ delete j.haul;
+ if(haul.courier!==j.worker)clearWorkHand(s,j,haul.courier);
+ return found;
+}
 function cancelBuildingSite(s,j){
- // Cancellation releases the lot regardless of the weather. Recover exactly
- // the delivered and in-transit cargo, never the unfilled order.
- const recover=(where,cargo,flag)=>{
-  if(!count(cargo))return false;
-  const owner={...where,role:j.role};
-  if(!depositDrop(s,owner,cargo,flag)){
-   // No dry landing is reachable. Keep a sealed pile where the cargo
-   // already was. It remains retrievable, even while the area is wet.
-   const id=next(s,'d');
-   s.drops[id]={id,x:where.x,y:where.y,pack:bags(cargo),flag,reserved:null,ownerRole:j.role,
-    ...(where.inside?{inside:where.inside,...(houseLevel(where)?{houseHeight:houseLevel(where)}:{})}:{})};
-  }
-  return true;
- };
- const onSite=recover(j,j.materials??{},j.flag);
- const carrier=j.haul&&(s.people[j.haul.courier]??s.foes[j.haul.courier]??j);
- const inTransit=carrier&&recover(carrier,j.haul.bag??{},j.flag);
+ // Cancellation releases the lot without consuming any supplies.
+ const onSite=recoverWorkCargo(s,j,j,j.materials??{});
+ const inTransit=releaseWorkCargo(s,j);
  clearConstruction(s,j);noteWorld(s,'construction.cancelled',{site:j.id,town:j.flag,type:j.type});
  return inTransit?'Construction cancelled. Recover the materials near the site or their carrier.':onSite?'Construction cancelled. Recover the materials near the site.':'Construction cancelled. The site is clear.';
 }
@@ -2153,7 +2164,8 @@ function deliveryConstructionTick(s,dt,active){
   // Open projects from earlier releases already paid for their materials.
   j.required??={...j.materials};
   if(s.people[j.worker]?.construction===j.id)delete s.people[j.worker].construction;
-  if(j.haul&&!alive(s.people[j.haul.courier]))pendingHaul(s,j,j);
+  if(j.haul&&siteReady(j,j.required))releaseWorkCargo(s,j);
+  else if(j.haul&&!alive(s.people[j.haul.courier]))pendingHaul(s,j,j);
   const n=j.flag?assign(j,j):null;
   const lead=n&&deliverWork(s,n,j,j.required,j.materials,j,dt);
   if(!siteReady(j,j.required)){
@@ -2165,7 +2177,7 @@ function deliveryConstructionTick(s,dt,active){
   const worker=n&&moveWorkHand(s,n,j,j,dt);
   if((hero||worker||j.work>=j.labor)&&constructionWaterPause(s,j))continue;
   j.state=hero||worker?'Building':n?'Builder on the way':'Ready · stand at the site to build';
-  if(hero||worker)j.work=Math.min(j.labor,j.work+dt*option(s,'workSpeed'));
+  if(hero||worker)j.work=Math.min(j.labor,j.work+dt*option(s,'workSpeed')*(Number(!!hero)+Number(!!worker)));
   if(j.work<j.labor)continue;
   if(j.blockedAt===(s.mapRevision??0)&&(j.retryAt??0)>s.time){j.state=j.blockReason;continue;}
   const error=j.target?upgradeStructure(s,p,s.buildings[j.target],j):plot(s,p,j.type,j.x,j.y,j);
@@ -2174,10 +2186,11 @@ function deliveryConstructionTick(s,dt,active){
  }
  for(const r of roads){
   const point=draftRoad(s,r);if(!point)continue;
-  if(r.haul&&!alive(s.people[r.haul.courier]))pendingHaul(s,r,point);
+  if(r.haul&&siteReady(r,roadNeed(r)))releaseWorkCargo(s,r,point);
+  else if(r.haul&&!alive(s.people[r.haul.courier]))pendingHaul(s,r,point);
   const n=assign(r,point);
   const hero=heroes.find(p=>canBuildSite(s,p,r.id)&&nearSiteWork(s,p,{...point,waterWork:r.kind!=='dirt'&&wetPlacementTile(s,point.x,point.y)}));
-  if(n||hero)roadWork(s,n??hero,r,dt);
+  if(n||hero)roadWork(s,n??hero,r,dt,hero);
   if(n&&r.phase==='Awaiting storehouse supplies'&&!r.haul){busy.delete(n.id);r.worker=null;}
  }
 }
@@ -2195,8 +2208,10 @@ function depositBuildingMaterials(s,p,id){
  if(!nearSiteWork(s,p,site,work.kind==='building'?Math.max(2,j.radius+.55):1.7))return 'Stand beside the active construction stakes to unload.';
  const bank=j.materials??j.material,need=work.required??bank;
  let delivered=0;
- for(const [k,n] of things(need))delivered+=shift(p.pack,bank,k,Math.max(0,n-(bank[k]??0)-(j.haul?.bag[k]??0)));
- if(!delivered)return has(bank,need)?'All materials are already on site. Stand nearby to work.':'Bring missing materials in your pack; a builder may already be carrying some.';
+ // A courier's reservation does not prevent the hero supplying the actual gap.
+ for(const [k,n] of things(need))delivered+=shift(p.pack,bank,k,Math.max(0,n-(bank[k]??0)));
+ if(!delivered)return has(bank,need)?'All materials are already on site. Stand nearby to work.':'Bring missing materials in your pack.';
+ if(siteReady(j,need))releaseWorkCargo(s,j,site);
  noteWorld(s,'construction.materials_delivered',{site:id,town:j.flag,units:delivered});
  return null;
 }
@@ -2223,7 +2238,7 @@ function constructionTick(s,dt,active){
    n=nearest(Object.values(s.people).filter(a=>alive(a)&&!a.child&&!a.sheltering&&!a.familyDefense&&a.flag===job.flag&&a.settled&&!a.job&&!a.task&&!a.event&&!a.construction&&!a.unit&&!a.party&&!a.watch&&!a.leader&&!a.messenger&&!a.advisor&&!a.civicVocation&&!a.civicStall),job);
    if(n){n.construction=job.id;job.worker=n.id;}job.seekAt=s.time+3;
   }
-  if(n&&citizenTalking(s,n))continue;
+  if(n&&citizenTalking(s,n))n=null;
   if(n&&distance(n,job)>1.55)walk(s,n,job,dt,2.55);
   const resident=n&&distance(n,job)<=1.55;
   if((hero||resident||job.work>=job.labor)&&constructionWaterPause(s,job))continue;
@@ -2485,12 +2500,12 @@ function planRoad(s,p,a){
  const jobTiles=tiles.map(t=>stands.has(cellKey(t.x,t.y))?{...t,bridgeZ:stands.get(cellKey(t.x,t.y))}:t);
  const id=next(s,'r');s.roadJobs[id]={id,flag:b.id,tiles:jobTiles,route:s.directed?route:null,kind:a.kind,tier,i:0,worker:null,phase:'waiting',material:{},due:null};return null;
 }
-function roadWork(s,n,r,dt){
+function roadWork(s,n,r,dt,helper=null){
  const tile=r.tiles[r.i];if(!tile){n.task=null;r.worker=null;return;}
  const isWall=r.project==='wall',tx=Math.floor(tile.x),ty=Math.floor(tile.y);
  const k=cellKey(tx,ty),point=isWall?{x:tile.x,y:tile.y}:{x:tx+.5,y:ty+.5},req=r.kind==='dirt'?null:r.kind;
  if(isWall?!clearWall(s,tile):!!roadSiteError(s,tx,ty,r.kind)){r.phase='blocked';return;}
- const delivered=s.retribution===1;
+ const delivered=s.retribution===1;let workerAtSite=false;
  if(delivered){
   point.waterWork=!isWall&&r.kind!=='dirt'&&wetPlacementTile(s,tx,ty);
   if(n.role){
@@ -2526,9 +2541,11 @@ function roadWork(s,n,r,dt){
   workPoint={x:point.x+(h?0:.63*sign),y:point.y+(h?.63*sign:0)};
  }
  if(delivered){
-  if(n.role?!nearSiteWork(s,n,point):!moveWorkHand(s,n,r,point,dt)){r.phase='Walking to the site';return;}
+  workerAtSite=!n.role&&moveWorkHand(s,n,r,point,dt);
+  const heroAtSite=!!(helper??(n.role?n:null))&&nearSiteWork(s,helper??n,point);
+  if(!heroAtSite&&!workerAtSite){r.phase='Walking to the site';return;}
   const limit=r.kind==='stone'?4:2.5;
-  r.work=Math.min(limit,(r.work??0)+dt*option(s,'workSpeed'));
+  r.work=Math.min(limit,(r.work??0)+dt*option(s,'workSpeed')*(Number(heroAtSite)+Number(workerAtSite)));
   r.phase='Building '+(isWall?'wall':point.waterWork?'bridge':'road');
   if(r.work<limit)return;
  }else{
@@ -2552,7 +2569,8 @@ function roadWork(s,n,r,dt){
   for(const adj of [route[i-1],route[i+1]])if(adj&&roadAt(s,adj.x,adj.y))addRoadLink(s,tile,adj);
  }
  else{s.roads[k]=r.kind;bumpMap(s);}
- r.i++;r.due=null;r.work=0;if(!n.role)civicWork(s,n,1);
+ r.i++;r.due=null;r.work=0;if(!n.role&&(!delivered||workerAtSite))civicWork(s,n,1);
+ if(delivered||r.i>=r.tiles.length)clearWorkHand(s,r);
  if(r.i>=r.tiles.length){
   r.phase='complete';r.worker=null;if(!n.role){n.task=null;if(!delivered)dropBag(s,n);}log(s,display(r.kind)+(isWall?' wall completed.':' road completed.'));
  }
