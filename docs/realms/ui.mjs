@@ -38,9 +38,9 @@ import {renderRpgPack,renderRpgDossier,rpgTabs,rpgButton} from './rpg-menu.mjs';
 import {partyPanel,readPartyInvite} from './party-ui.mjs';
 import {ASHEN_REPOSITORY} from './radio.mjs';
 import {hubQuestOffers,validateHubQuests} from './campaign.mjs';
-import {enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,cellKey,distance,wallRun,roadAt,roadTier,STREET_WIDTH,groundHeight,foundationFootprint,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
+import {enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,cellKey,distance,placementWallRun,roadAt,roadTier,STREET_WIDTH,groundHeight,foundationFootprint,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
 import {STATS,GEAR,WEAPONS,REALM_SPELLS,BUILD,structureLabor,JOBS,MILITARY,HOUSING,COMMODITIES,display} from './rules.mjs';
-import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,npcQuestDetails,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
+import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,npcQuestDetails,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadStart,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
 import {PARTY_PING_MS,partyPingPoint,createPartyPingStore,partyPingPose,drawPartyPing} from './party-ping.mjs';
 import {drawRealm,drawFurnitureGhost} from './render.mjs';
 import {createRealm3d,realmVisualHeight,drawHeroPreview} from './render3d.mjs';
@@ -1324,7 +1324,7 @@ function mapRelease(e){
   }
   if(['road','wall'].includes(plan.type)&&!plan.start){plan.start=pt;placementPreview=null;hint('Choose the '+plan.type+' endpoint.');hud();return;}
   plan.pending=true;
-  const order=['road','wall'].includes(plan.type)?{action:plan.type,...roadChoice(plan,pt)}:{action:'build',type:plan.type,x,y,...(Number.isFinite(plan.angle)?{angle:plan.angle}:{}),...(plan.factionName?{factionName:plan.factionName,factionColor:plan.factionColor}:{})};
+  const order=['road','wall'].includes(plan.type)?{action:plan.type,...roadChoice(plan,pt)}:{action:'build',type:plan.type,x:pt.x,y:pt.y,...(Number.isFinite(plan.angle)?{angle:plan.angle}:{}),...(plan.factionName?{factionName:plan.factionName,factionColor:plan.factionColor}:{})};
   action(order).then(ok=>{
    plan.pending=false;
    if(!ok||placing!==plan)return;
@@ -1865,10 +1865,10 @@ function buildingPane(b){
   }
   return top+'<p>'+Object.values(s.claims).filter(x=>x===b.id).length+' chunks claimed.</p>'+(ownsProperty(s,me(),b)?button('War party & siege camp',{act:'warOpenCamp'}):'')+
    (mayBuild?(s.localDialogue?button(b.marketZone?'Redraw market zone':'Define market zone',{act:'zoning',id:b.id}):'')+'<h3>Road orders</h3>'+
-   '<p class="dim">Pick a green starting tile, then check the route for red obstacles. Faint numbers show terrain height. Major roads carry trade; home lanes reach doorways.</p>'+
+   '<p class="dim">Pick an exact starting point, then choose the other end. Red marks obstacles. Faint numbers show terrain height. Major roads carry trade; home lanes reach doorways.</p>'+
    ['major','town','home'].map(t=>'<div class="row"><span>'+display(t)+' road</span><span>'+
     ['dirt','wood','stone'].map(k=>button(display(k),{act:'roadmode',id:b.id,kind:k,tier:t})).join(' ')+'</span></div>').join('')+
-   '<h3>Wall orders</h3><p class="dim">Pick two points along one axis. Sections snap every 2 tiles; keep streets open. Each section costs 1 wood or stone plus labor.</p>'+
+   '<h3>Wall orders</h3><p class="dim">Pick two points at any angle. Wall ends can join nearby wall ends; keep streets open. Each section costs 1 wood or stone plus labor.</p>'+
    ['wood','stone'].map(k=>button(display(k)+' wall',{act:'wallmode',id:b.id,kind:k})).join(' '):'')+
    Object.values(s.roadJobs).filter(r=>r.flag===b.id).map(r=>'<p>'+display(r.kind)+' '+(r.project==='wall'?'wall':display(r.tier??'town')+' road')+' · '+r.i+'/'+r.tiles.length+' · '+esc(r.phase)+(s.retribution&&r.phase!=='complete'?' '+button('View active segment',{act:'viewConstruction',id:r.id}):'')+'</p>').join('');
  }
@@ -3359,12 +3359,12 @@ function roadChoice(plan,pt){
  return {flag:plan.id,kind:plan.kind,tier:plan.tier,sx:plan.start?.x,sy:plan.start?.y,x:pt.x,y:pt.y};
 }
 function inspectPlacement(plan,pt){
- const p=me(),x=Math.floor(pt.x),y=Math.floor(pt.y);
+ const p=me();
  if(plan.type==='road'){
   if(plan.start)return inspectRoadPlacement(s,p,roadChoice(plan,pt));
-  return inspectRoadTile(s,p,roadChoice(plan,pt),x,y);
+  return inspectRoadStart(s,p,roadChoice(plan,pt));
  }
- return inspectStructurePlacement(s,p,plan.type,x+.5,y+.5,plan.angle);
+ return inspectStructurePlacement(s,p,plan.type,pt.x,pt.y,plan.angle);
 }
 function placementCandidates(plan){
  // Keep both render modes readable at a distance. The seven-tile building
@@ -3460,17 +3460,17 @@ function drawPlacement(plan,pt){
   const a=plan.start??pt??p;
   ctx.strokeStyle='#ffd28b';ctx.fillStyle='#ffd28b60';ctx.setLineDash([6,5]);ctx.lineWidth=2;
   if(pt&&plan.start&&distance(a,pt)<160){
-   for(const w of wallRun(a,pt)){
+   for(const w of placementWallRun(s,a,pt)){
     const A=xy(w.a.x,w.a.y),B=xy(w.b.x,w.b.y);
     ctx.lineWidth=Math.max(3,z*.22);ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.stroke();
     ctx.fillRect(A.x-3,A.y-3,6,6);ctx.fillRect(B.x-3,B.y-3,6,6);
    }
-  }else {const q=xy(Math.round(a.x/2)*2,Math.round(a.y/2)*2);ctx.strokeRect(q.x-5,q.y-5,10,10);}
+  }else {const q=xy(a.x,a.y);ctx.strokeRect(q.x-5,q.y-5,10,10);}
  }else{
   const grid=placementCandidates(plan),area=grid.visible;
   ctx.lineWidth=.6;
   for(const t of area)paint(t.x,t.y,previewPalette[t.ok?'ok':'bad']);
-  const target=pt??p,x=Math.floor(target.x),y=Math.floor(target.y),key=cellKey(x,y)+(Number.isFinite(plan.angle)?'/'+Math.round(plan.angle*48/TURN_TAU):'');
+  const target=pt??p,x=Math.floor(target.x),y=Math.floor(target.y),key=[target.x,target.y,plan.angle].join(',');
   if(grid.targetKey!==key){grid.targetKey=key;grid.info=inspectPlacement(plan,target);}
   const info=grid.info,palette=previewPalette[info.ok?'okHover':'badHover'];
   plan.previewReason=info.reason;
@@ -3479,17 +3479,28 @@ function drawPlacement(plan,pt){
    if(plan.start)for(const t of info.cells??[])if(explored(p,t.x,t.y))paint(t.x,t.y,previewPalette[t.ok?'okHover':'badHover']);
    if(explored(p,x,y))paint(x,y,palette,true);
    if(plan.start&&info.route?.length&&info.route.every(t=>explored(p,t.x,t.y))){
-    const a=xy(Math.floor(plan.start.x)+.5,Math.floor(plan.start.y)+.5),b=xy(x+.5,y+.5);
-    ctx.strokeStyle=info.ok?'#c2f6bb':'#ff98a0';ctx.lineWidth=2.1;
-    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+    const d=Math.hypot(target.x-plan.start.x,target.y-plan.start.y),n=Math.max(1,Math.ceil(d*3));
+    ctx.strokeStyle=info.ok?'#c2f6bb':'#ff98a0';ctx.lineWidth=2.1;ctx.beginPath();
+    for(let i=0;i<=n;i++){
+     const f=i/n,q=xy(plan.start.x+(target.x-plan.start.x)*f,plan.start.y+(target.y-plan.start.y)*f,.18);
+     if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);
+    }
+    ctx.stroke();
    }
-  }else{
-   const r=BUILD[plan.type][2],foot=foundationFootprint(s,x+.5,y+.5,r);
+   if(explored(p,x,y))marker(target,.72);
+  }else if(explored(p,x,y)){
+   const r=BUILD[plan.type][2],foot=foundationFootprint(s,target.x,target.y,r,true);
    for(const t of foot.tiles)if(explored(p,t.x,t.y))paint(t.x,t.y,palette,true);
    if(Number.isFinite(plan.angle)&&explored(p,x,y)){
-    const ghost={type:plan.type,x:x+.5,y:y+.5,radius:r,angle:plan.angle??plan.autoAngle??0};
+    const ghost={type:plan.type,x:target.x,y:target.y,radius:r,angle:plan.angle};
     drawConstructionHeading(ghost,palette);
    }
+   ctx.strokeStyle=palette[1];ctx.fillStyle=palette[0];ctx.beginPath();
+   for(let i=0;i<36;i++){
+    const a=i*Math.PI/18,q=xy(target.x+Math.cos(a)*r*1.09,target.y+Math.sin(a)*r*1.09,.12);
+    if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);
+   }
+   ctx.closePath();ctx.fill();ctx.stroke();marker(target,.62);
   }
   drawHeightLabels(area);
  }

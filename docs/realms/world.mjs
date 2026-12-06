@@ -2,7 +2,7 @@ import {naturalTalentSeed,validNaturalTalent} from './special-tree.mjs';
 import {COMMODITIES} from './rules.mjs';
 import {furnitureItem} from './architecture.mjs';
 import {INDUSTRY_RECIPES} from './industry.mjs';
-import {createRoadAlignment} from './road-alignment.mjs';
+import {createRoadAlignment,roadLinePoints,sameRoadLine,segmentGap} from './road-alignment.mjs';
 import {weatherFrontForSlot} from './weather.mjs';
 export const SIDE=16, DAY=180, CURRENT_REALM_GEN=6;
 // Local definitions are also rendered by the controller. All updates are
@@ -1266,6 +1266,13 @@ const planRoadAlignment=createRoadAlignment({
   return result;
  }
 });
+export function exactRoadAt(s,x,y){return s.roadLines?.[cellKey(x,y)]??null;}
+export function setExactRoad(s,x,y,line,legacy){
+ const k=cellKey(x,y),map=s.roadLines??={},row=map[k]??{legacy,lines:[]};
+ if(row.lines.some(a=>sameRoadLine(a,line)))return;
+ if(row.lines.length>=8)return;
+ map[k]={legacy:row.legacy,lines:[...row.lines,line]};
+}
 export function roadGeometryAt(s,x,y){
  const tier=roadTier(s,x,y);
  if(tier==='foot')return {x:x+.5,y:y+.5,edges:roadSteps.filter(([dx,dy])=>roadTier(s,x+dx,y+dy)&&roadLinked(s,x,y,x+dx,y+dy))
@@ -1273,10 +1280,19 @@ export function roadGeometryAt(s,x,y){
  return planRoadAlignment.at(s,x,y);
 }
 export function roadPace(s,x,y){
- const material=roadAt(s,x,y),tier=roadTier(s,x,y);
- if(!tier)return 0;
- const base={stone:1.28,wood:1.17,dirt:1.08}[material]??1.04;
- return base+({major:.22,town:.08,home:.01,foot:0}[tier]??0);
+ const tx=Math.floor(x),ty=Math.floor(y),at={x,y};
+ const pace=(material,tier)=>tier?({stone:1.28,wood:1.17,dirt:1.08}[material]??1.04)+
+  ({major:.22,town:.08,home:.01,foot:0}[tier]??0):0;
+ const exact=exactRoadAt(s,tx,ty);
+ let speed=!exact||exact.legacy?pace(roadAt(s,tx,ty),roadTier(s,tx,ty)):0;
+ if(!s.roadLines)return speed;
+ for(let j=Math.floor(y-.46);j<=Math.floor(y+.46);j++)for(let i=Math.floor(x-.46);i<=Math.floor(x+.46);i++){
+  const row=exactRoadAt(s,i,j);if(!row)continue;
+  const tier=roadTier(s,i,j),width=s.roadBridges?.[cellKey(i,j)]?bridgeLaneWidth(tier):STREET_WIDTH[tier];
+  if(width&&row.lines.some(line=>segmentGap(at,...roadLinePoints({x:i,y:j,line}))<=width*.5+.02))
+   speed=Math.max(speed,pace(roadAt(s,i,j),tier));
+ }
+ return speed;
 }
 // A crossing is one level walking surface, even where an old save has
 // different pier heights. Only the dry landing tiles carry an incline.
@@ -1344,9 +1360,32 @@ export function roadBridgeAt(s,x,y){
  if(!a)return done(null);
  const neighbours=bridgeNeighbours(s,memo,a),incoming=neighbours.find(q=>q.spot.deck);
  if(!a.deck&&!incoming)return done(null);
- const shape=roadGeometryAt(s,x,y);
+ let shape=roadGeometryAt(s,x,y);
+ const exact=exactRoadAt(s,x,y);
+ if(exact?.lines.length&&!exact.legacy){
+  const [from,to]=roadLinePoints({x,y,line:exact.lines[0]});
+  shape={x:(from.x+to.x)*.5,y:(from.y+to.y)*.5,edges:[]};
+  const remaining=[from,to];
+  // Two cells on either side of a crossing share an exact world position.
+  for(const n of neighbours){
+   const peer=exactRoadAt(s,x+n.dx,y+n.dy);
+   const at=peer?.lines.flatMap(line=>roadLinePoints({x:x+n.dx,y:y+n.dy,line}));
+   let i=remaining.findIndex(p=>at?.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<1e-6));
+   if(i<0&&!peer?.lines.length){
+    i=remaining.findIndex(p=>Math.floor(p.x+n.dx*1e-6)===x+n.dx&&Math.floor(p.y+n.dy*1e-6)===y+n.dy);
+   }
+   if(i>=0)shape.edges.push({...remaining.splice(i,1)[0],dx:n.dx,dy:n.dy});
+  }
+  for(const p of remaining)shape.edges.push({...p,dx:0,dy:0});
+ }
  const height=a.deck?levelBridgeSpan(s,memo,a):gradeGround(s,gradeSampler(s),shape.x,shape.y)+.026;
- const edges=neighbours.map(({dx,dy,spot:q})=>{
+ const edges=exact?.lines.length&&!exact.legacy?shape.edges.map(e=>{
+  const q=neighbours.find(n=>e.dx===n.dx&&e.dy===n.dy)?.spot;
+  return {...e,deck:a.deck||!!q?.deck,
+   height:a.deck?(q?.deck?(height+levelBridgeSpan(s,memo,q))*.5:height):
+    q?.deck?levelBridgeSpan(s,memo,q):gradeGround(s,gradeSampler(s),e.x,e.y)+.026};
+ }):neighbours.map(({dx,dy,spot:q})=>{
+
   const xy=shape.edges.find(o=>o.dx===dx&&o.dy===dy)??{x:(shape.x+x+.5+dx)*.5,y:(shape.y+y+.5+dy)*.5};
   return {dx,dy,x:xy.x,y:xy.y,deck:a.deck||q.deck,
    height:a.deck?(q.deck?(height+levelBridgeSpan(s,memo,q))*.5:height):
@@ -1407,6 +1446,34 @@ export function wallRun(a,b){
   out.push({id:wallKey(cur,n),a:cur,b:n,x:(cur.x+n.x)/2,y:(cur.y+n.y)/2});cur=n;
  }
  return out;
+}
+const WALL_ID_SCALE=1000000;
+function floatWallKey(a,b){
+ const A=[a.x,a.y],B=[b.x,b.y],ordered=A[0]<B[0]||A[0]===B[0]&&A[1]<=B[1]?[...A,...B]:[...B,...A];
+ return 'f:'+ordered.map(v=>Math.round(v*WALL_ID_SCALE)).join(',');
+}
+export function placementWallRun(s,a,b){
+ const span=Math.hypot(b.x-a.x,b.y-a.y);
+ if(!Number.isFinite(span)||span>96)return [];
+ let start=a,end=b,da=.27,db=.27;
+ function snap(w){
+  for(const q of [w.a,w.b]){
+   if(!q)continue;
+   const u=distance(a,q),v=distance(b,q);
+   if(u<da){start=q;da=u;}
+   if(v<db){end=q;db=v;}
+  }
+ }
+ for(const w of Object.values(s.walls??{}))snap(w);
+ for(const j of Object.values(s.roadJobs??{}))if(j.project==='wall'&&j.phase!=='complete')for(let i=j.i;i<j.tiles.length;i++)snap(j.tiles[i]);
+ const length=distance(start,end),count=Math.ceil(length/WALL_STEP);
+ if(length<.4||count>48)return [];
+ const point=i=>i===0?{x:start.x,y:start.y}:i===count?{x:end.x,y:end.y}:
+  {x:start.x+(end.x-start.x)*i/count,y:start.y+(end.y-start.y)*i/count};
+ return Array.from({length:count},(_,i)=>{
+  const a=point(i),b=point(i+1);
+  return {id:floatWallKey(a,b),a,b,x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,shifted:true};
+ });
 }
 const offsetWallMaps=new WeakMap();
 function wallOffsets(s){
@@ -1631,11 +1698,35 @@ export function npcBridgeStep(s,x,y,u,v,under=false){
  return hadCover?(last?1:0):-1;
 }
 export const FOUNDATION_GRADE=.15;
-export function foundationFootprint(s,x,y,r){
- let low=Infinity,high=-Infinity;
- const tiles=[],reach=r+.3;
+export function roadGroundGrade(s,a,b,width){
+ const m=gradeSampler(s),dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
+ if(length<1e-8)return true;
+ const count=Math.max(1,Math.ceil(length/.12)),step=length/count,half=width*.5;
+ const ux=-dy/length*half,uy=dx/length*half;
+ let previous=null;
+ for(let i=0;i<=count;i++){
+  const x=a.x+dx*i/count,y=a.y+dy*i/count;
+  const heights=[-1,0,1].map(k=>gradeGround(s,m,x+ux*k,y+uy*k));
+  if(Math.max(...heights)-Math.min(...heights)>width*.46+.004||
+     previous&&heights.some((z,j)=>Math.abs(z-previous[j])>step*.46+.004))return false;
+  previous=heights;
+ }
+ return true;
+}
+export function foundationTiles(x,y,reach){
+ const tiles=[];
  for(let j=Math.floor(y-reach);j<=Math.floor(y+reach);j++)for(let i=Math.floor(x-reach);i<=Math.floor(x+reach);i++){
-  if(Math.hypot(i+.5-x,j+.5-y)>reach)continue;
+  const dx=x-Math.max(i,Math.min(i+1,x)),dy=y-Math.max(j,Math.min(j+1,y));
+  if(dx*dx+dy*dy<=reach*reach+1e-9)tiles.push({x:i,y:j});
+ }
+ return tiles;
+}
+export function foundationFootprint(s,x,y,r,exact=false){
+ let low=Infinity,high=-Infinity;
+ const tiles=[],reach=exact?r*1.09+.05:r+.3;
+ for(let j=Math.floor(y-reach);j<=Math.floor(y+reach);j++)for(let i=Math.floor(x-reach);i<=Math.floor(x+reach);i++){
+  const dx=exact?x-Math.max(i,Math.min(i+1,x)):i+.5-x,dy=exact?y-Math.max(j,Math.min(j+1,y)):j+.5-y;
+  if(Math.hypot(dx,dy)>(exact?r*1.09+.05:reach))continue;
   const height=groundHeight(s,i+.5,j+.5);
   tiles.push({x:i,y:j,height});low=Math.min(low,height);high=Math.max(high,height);
  }
@@ -1959,7 +2050,7 @@ const ATLAS_LIMIT=8, ATLAS_SPAN=3072, ATLAS_ENTRIES=20_000;
 const atlasFailure=message=>({ok:false,message});
 const atlasCoords=/^(-?\d+),(-?\d+)$/;
 const atlasWall=/^([hv]):(-?\d+),(-?\d+)$/;
-const atlasTileMaps=['nodes','roads','roadTypes','roadLinks','roadBridges','footpaths','plateTileOffsets','waters','tileEarth','terrainGrade','riverBeds','voxelWater','voxelStrata','waterFeeds','snowWater','sedimentBed','sedimentLoad'];
+const atlasTileMaps=['nodes','roads','roadTypes','roadLinks','roadBridges','roadLines','footpaths','plateTileOffsets','waters','tileEarth','terrainGrade','riverBeds','voxelWater','voxelStrata','waterFeeds','snowWater','sedimentBed','sedimentLoad'];
 const atlasChunkMaps=['claims','earth','riverChart'];
 const atlasObjectMaps=['buildings','drops','people','foes','known','formations','ballistae','roadJobs','bodyCarts','outdoorFurniture'];
 const mapRows=(s,k)=>Object.entries(s[k]??{});
@@ -2052,6 +2143,12 @@ export function annexWorld(host,source){
   return cellKey(Number(z[1])+dx/m,Number(z[2])+dy/m);
  };
  const wallId=k=>{
+  const f=/^f:(-?\d+),(-?\d+),(-?\d+),(-?\d+)$/.exec(k);
+  if(f){
+   const [a,b,c,d]=f.slice(1).map(Number);
+   if(![a,b,c,d].every(Number.isSafeInteger))throw Error('A saved wall key is out of range.');
+   return 'f:'+ [a+dx*WALL_ID_SCALE,b+dy*WALL_ID_SCALE,c+dx*WALL_ID_SCALE,d+dy*WALL_ID_SCALE].join(',');
+  }
   const z=atlasWall.exec(k);
   if(!z)throw Error('A saved wall key cannot be shifted.');
   return z[1]+':'+cellKey(Number(z[2])+dx,Number(z[3])+dy);
@@ -2097,6 +2194,7 @@ export function annexWorld(host,source){
   for(const field of atlasTileMaps.concat(atlasChunkMaps))for(const [k,raw] of mapRows(source,field)){
    const value=field==='claims'?name(raw):structuredClone(field==='nodes'&&host.resourceRich===1&&source.resourceRich!==1?migrateResourceRecord(source,k,raw):raw);
    if(field==='riverChart'&&value!==1&&value!==2&&value!==3&&value!==4&&value!==5&&value!==6&&value!==7)throw Error('A saved river survey is invalid.');
+   if(field==='roadLines'&&(!value||typeof value.legacy!=='boolean'||!Array.isArray(value.lines)||value.lines.length>8||value.lines.some(l=>!Array.isArray(l)||l.length!==4||l.some(n=>!Number.isFinite(n)||n<0||n>1))))throw Error('A saved road line is invalid.');
    if(field==='roadBridges'&&(!Number.isFinite(value)||value<=0||value>64))throw Error('A saved bridge height is invalid.');
    if(field==='claims'&&!value)throw Error('A claim points to a missing settlement flag. Repair the source save before transferring.');
    if(field==='nodes'){

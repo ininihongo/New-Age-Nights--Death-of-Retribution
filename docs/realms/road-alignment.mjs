@@ -101,3 +101,33 @@ export function createRoadAlignment({version,neighbours}){
   return {...a,edges};
  }};
 }
+
+// Clip the actual line to the work grid, without ever snapping its endpoints.
+// Local coordinates survive atlas translations and tile displacement.
+export function clipRoad(a,b){
+ const dx=b.x-a.x,dy=b.y-a.y;
+ if(!Number.isFinite(dx+dy)||Math.hypot(dx,dy)<.075||Math.hypot(dx,dy)>201)return [];
+ const cuts=[0,1],axis=(p,d)=>{
+  if(!d)return;
+  for(let i=Math.floor(Math.min(p,p+d))+1;i<Math.max(p,p+d);i++){
+   const t=(i-p)/d;if(t>1e-9&&t<1-1e-9)cuts.push(t);
+  }
+ };
+ axis(a.x,dx);axis(a.y,dy);cuts.sort((u,v)=>u-v);
+ const result=[],local=(n,base)=>Math.max(0,Math.min(1,n-base));
+ for(let i=1;i<cuts.length;i++){
+  const t=cuts[i-1],u=cuts[i];
+  if(u-t<=1e-9)continue;
+  const m=(t+u)*.5,x=Math.floor(a.x+dx*m),y=Math.floor(a.y+dy*m);
+  result.push({x,y,line:[local(a.x+dx*t,x),local(a.y+dy*t,y),local(a.x+dx*u,x),local(a.y+dy*u,y)]});
+ }
+ return result;
+}
+export function roadLinePoints({x,y,line:[ax,ay,bx,by]}){
+ return [{x:x+ax,y:y+ay},{x:x+bx,y:y+by}];
+}
+export function sameRoadLine(a,b){
+ const near=(i,j)=>Math.abs(a[i]-b[j])<1e-7;
+ return a.every((_,i)=>near(i,i))||[2,3,0,1].every((j,i)=>near(i,j));
+}
+export function segmentGap(p,a,b){const q=slide(p,a,b);return Math.hypot(q.x-p.x,q.y-p.y);}

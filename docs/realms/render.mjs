@@ -3,6 +3,7 @@ import {effectiveRealmDarkness,realmLights,paintRealmLightMap} from './realm-lig
 import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
 import {roadFinish,classicRoadStroke,classicRoadJoint} from './road-surfaces.mjs';
+import {roadLinePoints} from './road-alignment.mjs';
 import {factionVisuals} from './factions.mjs';
 import {impactSpace} from "./impact-audio.mjs";
 import {paintWorldPrecipitation} from './precipitation.mjs';
@@ -11,7 +12,7 @@ import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wil
 import {architectureStyle,architectureOutline,entranceSign} from './architecture.mjs';
 import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
-import {DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
+import {exactRoadAt,DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
 import {realmSneaking,realmSneakVisible,visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
 import {tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
@@ -459,7 +460,9 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
   }
   const draw=(a,b,u,v,k)=>classicRoadStroke(ctx,a,b,u,v,k,finish,z,false);
   const detail=(a,b,u,v,k)=>classicRoadStroke(ctx,a,b,u,v,k,finish,z,true);
-  {
+
+  const exact=exactRoadAt(s,x,y);
+  if(!exact||exact.legacy){
    if(neighbors.length===2&&Math.abs((neighbors[0][0]-px)*(neighbors[1][1]-py)-(neighbors[0][1]-py)*(neighbors[1][0]-px))<1e-5){
     const [[a,b,aw],[u,v,bw]]=neighbors,k=Math.min(aw,bw);
     draw(a,b,u,v,k);detail(a,b,u,v,k);
@@ -467,6 +470,10 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
     classicRoadJoint(ctx,px,py,neighbors.length?Math.min(...neighbors.map(r=>r[2])):w,finish,z);
     for(const [u,v,k] of neighbors){draw(px,py,u,v,k);detail(px,py,u,v,k);}
    }
+  }
+  if(exact)for(const line of exact.lines){
+   const [a,b]=roadLinePoints({x,y,line}),ax=X(a.x),ay=Y(a.y),bx=X(b.x),by=Y(b.y);
+   draw(ax,ay,bx,by,w);detail(ax,ay,bx,by,w);
   }
   if(mask)ctx.restore();
  }

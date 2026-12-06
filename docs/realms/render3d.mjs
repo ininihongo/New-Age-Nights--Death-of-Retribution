@@ -4,12 +4,13 @@ import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
 import {hostileRankLabel,isWildPackAlpha} from './wildlife.mjs';
 import {createTerrainRoadPainter,roadFinish} from './road-surfaces.mjs';
+import {roadLinePoints} from './road-alignment.mjs';
 import {factionVisuals} from './factions.mjs';
 import {impactSpace} from "./impact-audio.mjs";
 import {fogShown,fogStamp,fogRectangle,tintFog,fogOpacity,FOG_RGB} from './distance-fog.mjs';
 import {entranceSign} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
-import {DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodeAt,terrain,tidalCell,waterTile,voxelType,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,realmClimate,realmNightShade,tideLevel,hash,distance} from './world.mjs';
+import {exactRoadAt,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodeAt,terrain,tidalCell,waterTile,voxelType,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,realmClimate,realmNightShade,tideLevel,hash,distance} from './world.mjs';
 import {realmSneaking,realmSneakVisible,visiblePortableLight,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
 import {houseView,drawSky,drawRallyCall,makeGroundShading,downedCountdown,drawDownedCountdown} from './render.mjs';
 import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,addFurnitureModel,drawEntrancePlaque,addPortableLightModel} from './assets3d.mjs';
@@ -554,9 +555,14 @@ function paintLand(s,p,cam,climate,region,cells,roadPainter){
   }
   else if(tier){
    const finish=roadFinish(roadAt(s,x,y),tier,Math.round(climate.snowCover*10)/10),shape=roadGeometryAt(s,x,y);
-   for(const edge of shape.edges){
+   const exact=exactRoadAt(s,x,y);
+   if(!exact||exact.legacy)for(const edge of shape.edges){
     const u=x+edge.dx,v=y+edge.dy,nt=roadTier(s,u,v);
     if(nt&&explored(p,u,v))roadPainter()(model,shape.x,shape.y,edge.x,edge.y,Math.min(STREET_WIDTH[tier],STREET_WIDTH[nt]),finish);
+   }
+   if(exact)for(const line of exact.lines){
+    const [a,b]=roadLinePoints({x,y,line});
+    roadPainter()(model,a.x,a.y,b.x,b.y,STREET_WIDTH[tier],finish);
    }
   }
   model.layer=2;
