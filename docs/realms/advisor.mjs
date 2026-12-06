@@ -106,7 +106,7 @@ function adTasks(s,n,f,api){
  const unhoused=adSoonest(q.available.filter(a=>!a.watch&&!a.unit&&!s.buildings[a.home]?.hp&&a.mode!=='leaving'&&
   distance(a,f)<=32&&api.chooseHousing(s,a)),n);
  if(unhoused)return {kind:'housing',person:unhoused.id};
- const candidates=q.civil.filter(a=>!adReservedWorker(s,a)&&!a.civicStall&&a.civicVocation!=='merchant');
+ const candidates=q.civil.filter(a=>!s.buildings[a.job]?.claimedBy&&!adReservedWorker(s,a)&&!a.civicStall&&a.civicVocation!=='merchant');
  // Recruit from the idle pool first. At war an established worker can
  // volunteer only if their workplace has a second living hand.
  if(q.equipped.length&&q.troop<q.target){
@@ -168,7 +168,7 @@ function adCompleteWork(s,n,f,task,subject,api){
   if(h&&!subject.unit&&!subject.watch&&(!subject.home||!s.buildings[subject.home]?.hp))adAssignResidence(s,subject,h,f,api);
   return false;
  }
- if(adReservedWorker(s,subject)||subject.civicStall)return false;
+ if(s.buildings[subject.job]?.claimedBy||adReservedWorker(s,subject)||subject.civicStall)return false;
  if(task.kind==='work'||task.kind==='reassign'){
   const place=adDesiredWork(s,subject,f,api);
   if(place&&!subject.unit&&!subject.watch&&s.buildings[subject.home]?.hp&&
@@ -184,7 +184,7 @@ function adCompleteWork(s,n,f,task,subject,api){
    subject.watch=null;subject.goal=null;subject.bed=false;subject.formerCivicJob=prior??null;
    api.noteWorld(s,'advisor.recruited',{person:subject.id,advisor:n.id,town:q.townId,hall:hall.id});ok=true;
   }else if(task.kind==='release'&&!q.war&&!q.threat&&q.troop>q.target&&(subject.unit||subject.watch)&&!s.formations?.[subject.unit?.camp]){
-   const old=s.buildings[subject.formerCivicJob],place=(old?.hp>0&&old.flag===f.id?old:null)??adDesiredWork(s,subject,f,api);
+   const old=s.buildings[subject.formerCivicJob],place=(old?.hp>0&&old.flag===f.id&&!old.claimedBy?old:null)??adDesiredWork(s,subject,f,api);
    if(!place)return false;
    subject.unit=null;subject.watch=null;subject.combat=null;subject.weapon=null;subject.armor=null;
    delete subject.formerCivicJob;

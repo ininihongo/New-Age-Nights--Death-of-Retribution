@@ -23,6 +23,16 @@ if(mode==='test'){
  if(sum!==c.sha256)throw Error('Source archive checksum does not match.');
  execFileSync('unzip',['-q',zip,'-d',temp],{stdio:'inherit'});
  execFileSync(process.execPath,[join(app,'worker','local-host.mjs'),'--validate-release'],{cwd:app,stdio:'inherit',timeout:15000});
+ if(c.sequence>=101){
+  const dir=join(root,'on-going work','100-effects-and-claims');
+  const bundle=readFileSync(join(app,'dist','server','index.js'),'utf8');
+  if(!bundle.includes('"/realms/ability-fx.mjs":{"content":'))throw Error('The host does not serve the ability effects module.');
+  if(!readFileSync(join(root,'docs','sw.js'),'utf8').includes('["realms/ability-fx.mjs",'))throw Error('The browser does not cache the ability effects module.');
+  for(const realm of [join(root,'docs','realms'),join(app,'public','realms')])
+   for(const name of ['test-property-claims.mjs','test-ability-effects.mjs'])
+    execFileSync(process.execPath,[join(dir,name),realm],{cwd:app,stdio:'inherit',timeout:20000});
+  execFileSync(process.execPath,[join(dir,'test-hosted-property.mjs'),app],{cwd:app,stdio:'inherit',timeout:45000});
+ }
  if(c.sequence>=100){
   const test=join(root,'on-going work','099-sight-rule-permissions','test-sight-rule.mjs');
   execFileSync(process.execPath,[test,join(root,'docs','realms'),join(app,'public','realms')],{cwd:app,stdio:'inherit',timeout:15000});

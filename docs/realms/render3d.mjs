@@ -1,3 +1,4 @@
+import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
 import {hostileRankLabel,isWildPackAlpha} from './wildlife.mjs';
 import {createTerrainRoadPainter,roadFinish} from './road-surfaces.mjs';
@@ -7,7 +8,7 @@ import {fogShown,fogStamp,fogRectangle,tintFog} from './distance-fog.mjs';
 import {entranceSign} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodeAt,terrain,tidalCell,waterTile,voxelType,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,realmClimate,realmNightShade,tideLevel,hash,distance} from './world.mjs';
-import {explored,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
+import {explored,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
 import {houseView,drawSky,drawRallyCall,makeGroundShading} from './render.mjs';
 import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,drawEntrancePlaque} from './assets3d.mjs';
 import {ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
@@ -1196,13 +1197,13 @@ export function createRealm3d(canvas){
   const drawMissile=(o,vx=0,vy=0,magic=false,spit=o.w?.spit??o.spit)=>{
    if(!visible(o))return;
    const h=realmVisualHeight(s,o,spit?.32:.58),q=reliefProject(cam,o.x,o.y,h);if(q.behind)return;
-   const slime=spit==='blue'?'#76ceff':spit==='orange'?'#ff9d48':null;
+   const slime=spit==='blue'?'#76ceff':spit==='orange'?'#ff9d48':null,ink=magic?spellProjectileInk(o.w?.spellVisual??o.spellVisual):null;
    if(vx||vy){
     const size=slime?.34:magic?.65:.43,tail=reliefProject(cam,o.x-vx*size,o.y-vy*size,h);
-    if(!tail.behind){ctx.strokeStyle=slime??(magic?'#ff9a5e':'#f5db9d');ctx.lineWidth=Math.max(1.4,z*((magic||slime)?.085:.046));
+    if(!tail.behind){ctx.strokeStyle=slime??ink?.[0]??'#f5db9d';ctx.lineWidth=Math.max(1.4,z*((magic||slime)?.085:.046));
     ctx.beginPath();ctx.moveTo(tail.x,tail.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
    }
-   ctx.fillStyle=slime??(magic?'#ffd09b':'#eddfa3');ctx.beginPath();ctx.arc(q.x,q.y,Math.max(1.5,z*(slime?.112:magic?.09:.035)),0,Math.PI*2);ctx.fill();
+   ctx.fillStyle=slime??ink?.[1]??'#eddfa3';ctx.beginPath();ctx.arc(q.x,q.y,Math.max(1.5,z*(slime?.112:magic?.09:.035)),0,Math.PI*2);ctx.fill();
   };
   for(const shot of s.shots??[]){
    if(!same(shot))continue;
@@ -1212,7 +1213,16 @@ export function createRealm3d(canvas){
    const dist=Math.min((combatTime-shot.born)*shot.speed,shown);
    drawMissile({...shot,x:shot.x0+shot.vx*dist,y:shot.y0+shot.vy*dist},shot.vx,shot.vy,shot.w.line==='magic');
   }
+  let castBudget=z>=8?12:0;
   for(const f of s.fx){
+   if(f.k==='abilityVisual'){
+    if(castBudget>0&&impactSpace(f,eye)&&(!f.ghostRole||f.ghostRole===p.role||p.role===2)&&same(f)&&visible(f)){
+     const anchor=realmVisualHeight(s,f,.04),room=f.inside?s.buildings[f.inside]:null;
+     if(drawAbilityFx(ctx,f,combatTime,(x,y,h)=>reliefProject(cam,x,y,anchor+h),
+       (x,y)=>(!room||inRoom(room,x,y))&&fogShown(cam.mist,x,y,2)&&explored(p,x,y)&&frame.loaded(Math.floor(x),Math.floor(y)),{low:cam.mist?.mode==='low'||z<17,scale:z}))castBudget--;
+    }
+    continue;
+   }
    if(f.k==='trace'){
     if(same(f)&&combatTime>=f.born&&combatTime<=f.t+.055){
      const dx=f.tx-f.x,dy=f.ty-f.y,dist=Math.max(.01,Math.hypot(dx,dy));

@@ -95,7 +95,7 @@ const at=(p,b)=>Object.assign(p,{x:b.x,y:b.y,inside:b.id,houseHeight:0});
  const button=(label)=>'<button>'+label+'</button>',esc=v=>String(v??'');
  const owner=socialPane({role:2,view:realmSocialView(s,2),button,esc,memberTabs:{3:true}});
  const guest=socialPane({role:3,view:realmSocialView(s,3),button,esc});
- assert.equal((owner.match(/type="checkbox"/g)??[]).length,3);
+ assert.equal((owner.match(/type="checkbox"/g)??[]).length,4);
  assert(!guest.includes('type="checkbox"'));
 }
 console.log('PASS owner-only faction checkboxes, no implicit rights, isolated building/stock/jobs, real cancellation and demolition with owner goods, and rejoin reset.');

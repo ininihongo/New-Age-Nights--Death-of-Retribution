@@ -2004,6 +2004,10 @@ export function annexWorld(host,source){
     if(v.door)clock(v.door,['closeAt']);
     clock(v,['nextVisitor','closesAt']);delete v.nextRoyalFavor;
     delete v.tavernGuests; // Annexes do not import active campaign trips.
+    // Private property titles use seats from the source realm. Those seats
+    // are not copied and must not be mistaken for host realm identities.
+    if(v.claimedBy!=null&&v.reservedHome===v.claimedBy)delete v.reservedHome;
+    delete v.claimedBy;
     // Existing paid orders finish into local cargo, never into a host player's pack.
     for(const q of v.queue??[])q.role=null;
    }

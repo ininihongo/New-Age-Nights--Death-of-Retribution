@@ -1,0 +1,1945 @@
+diff --git a/docs/index.html b/docs/index.html
+index 37ef9a4..bdde16b 100644
+--- a/docs/index.html
++++ b/docs/index.html
+@@ -25,7 +25,9 @@
+ <aside class="lobby-history" aria-labelledby="lobbyHistoryTitle">
+ <div class="lobby-history-heading"><p class="rpg-kicker">The realm evolves</p><h2 id="lobbyHistoryTitle">Recent changes</h2></div>
+ <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
+-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 099">099</span><span>Sight Distance Permissions</span></summary>
++<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 100">100</span><span>Spell Effects and Property Claims</span></summary>
++<ul><li>Spells and SPECIAL abilities now show distinct effects in Classic and 3D views.</li><li>Faction leaders can grant Claim permission. Claimed houses and workplaces have a proprietor, and workplace proprietors can hire and dismiss workers.</li></ul></details>
++<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 099">099</span><span>Sight Distance Permissions</span></summary>
+ <ul><li>Base sight distance is hidden from regular multiplayer guests, including in the Game Rules search. Guests with developer permissions can see it; hosts and solo players can still adjust it.</li></ul></details>
+ <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 098">098</span><span>Wading Splashes</span></summary>
+ <ul><li>Walking or sprinting through water creates ripples and droplets at each footstep in Classic and Relief views.</li><li>Footstep splashes stay where you stepped and fade on their own. Standing still and walking over a bridge deck do not produce splashes.</li></ul></details>
+diff --git a/docs/patch-history.json b/docs/patch-history.json
+index 2d0158a..2dc14aa 100644
+--- a/docs/patch-history.json
++++ b/docs/patch-history.json
+@@ -1 +1 @@
+-{"version":99,"patches":[{"version":99,"title":"Sight Distance Permissions","bullets":["Base sight distance is hidden from regular multiplayer guests, including in the Game Rules search. Guests with developer permissions can see it; hosts and solo players can still adjust it."]},{"version":98,"title":"Wading Splashes","bullets":["Walking or sprinting through water creates ripples and droplets at each footstep in Classic and Relief views.","Footstep splashes stay where you stepped and fade on their own. Standing still and walking over a bridge deck do not produce splashes."]},{"version":97,"title":"Construction Sites and Goblin Morale","bullets":["Cancelled construction releases the lot immediately and preserves delivered and in-transit materials, even if the site flooded.","Thin runoff does not block foundations. Real flooding pauses work and the warning identifies the tile.","Goblin foragers in larger groups hold their ground through early losses and retreat as their numbers dwindle."]},{"version":96,"title":"Cargo and Carrying Limits","bullets":["Handcarts carry 300 item units in addition to three bodies. Interact with a cart to load or take items.","Packs hold 100 items and storehouses start at 1,000. Gold does not take item space.","Existing stock is preserved. Full storehouses leave excess deliveries in a recoverable pile."]},{"version":95,"title":"Recently Heard","bullets":["Talk opens empty and discards unsent drafts on close.","Recently heard keeps the nearby speech you actually heard, even after the overhead bubble fades.","Nearby speech fades into symbols with distance. Moving closer while a bubble is active makes its words clearer."]},{"version":94,"title":"Grass Clearing & Terrain Work","bullets":["Gathering the last fiber clears the clump. Partially cut grass still regrows.","Toggle Nearby terrain height in the Field Menu to see the construction-style labels without placing a building. Zoom in to read the labels.","Digging, filling, and pouring share a short cooldown. Flatten ground rounds the selected tile to the nearest tenth."]},{"version":93,"title":"Bed Rest, Body Drop & Fuller Water","bullets":["Walking, sprinting and queued multiplayer movement no longer wake or move a sleeping hero. Select Wake or press Escape to get up early.","Attack puts down a carried body instead of striking. Works with Space, combat clicks, mobile taps and the controller attack trigger. The menu button remains.","Double water volume in rivers, pools and oceans. Existing saves convert once; bucket yield and the tide line stay the same."]},{"version":92,"title":"Faction Permissions","bullets":["Faction owners can grant Building, Interaction and Jobs separately under Friends → Faction. Membership alone grants no access.","Authorized builders can cancel work or demolish empty buildings. Stored goods remain with the faction owner."]},{"version":91,"title":"Clear Construction","bullets":["Completed buildings and upgrades clear people and movable objects from the footprint before the new hitbox takes effect.","Use Field Menu → Unstuck to check whether your character can walk. It only moves a trapped character to a safe nearby space."]},{"version":90,"title":"Living Bonds & Hauling","bullets":["Use Interact beside another player for party, faction, friendship and marriage offers. Review invitations and friends from the Field Menu.","Carry remains by hand or use a handcart. Haulers bring harvested animals back to the Gatherer."]},{"version":89,"title":"Movable Interface","bullets":["Unlock the HUD and game menus with F8 or the Move interface button. Arrange panels with a mouse, touch, or a controller.","Each menu remembers its position in this browser. Lock the layout to play normally."]},{"version":88,"title":"River Intake Flow","bullets":["Nearby river water flows into a draw immediately when a gatherer, well, or player collects it. Existing dips even out faster without generating extra water."]},{"version":87,"title":"Deeper SPECIAL","bullets":["The seven SPECIAL trees now have 3, 5, 7 and 3 choices by tier: 126 upgrades in all.","Higher passive tiers generally grant stronger, more situational buffs. The last three choices in each tree are still major moves.","Previously learned perks and equipped moves are retained; the first signature move is still reachable at rank 20."]},{"version":86,"title":"SPECIAL Mastery","bullets":["All seven SPECIAL letters now have twelve unique upgrades split over four tiers. Every five ranks grants a sub-point to that letter.","Learn one upgrade per row to reveal the next. The first three rows grant small passive buffs; the last has three signature moves.","Equip up to three signature moves on the action bar. Existing characters keep their stats, saves, and original rank-4 moves."]},{"version":85,"title":"Feedback Pause","bullets":["In-game bug reports and recommendations are paused. Post bug reports on the game’s itch.io project page for now."]},{"version":84,"title":"Guarded Camps","bullets":["Orcs spread out on guard duty and patrol in pairs as their camp goes up. Once tents and storage are ready, patrols cover the camp perimeter.","Goblins start clearing when the party arrives and tackle new building plots together.","Natural bodies of water hold about 20% more water. Each bucket still draws the same amount."]},{"version":83,"title":"Bridge Routes","bullets":["NPCs favor bridge decks over wading when crossing water. They can still use underpasses and ford a crossing when needed.","Blue oozes can take the water route and swim at twice their base speed."]},{"version":82,"title":"Finer Water","bullets":["The same amount of water takes up half as much height. A vertical tile holds 80 units instead of 40.","Rivers keep their widened banks. Natural beds adjust to keep the shallows and main channel connected; ocean tides and bucket yields are unchanged."]},{"version":81,"title":"Captains and Crowns","bullets":["Settlement residents earn levels from life, work, and combat. Soldiers who reach level 10 become Captains and can lead regiments.","Regiments escort caravans, hunt nearby threats, and build guarded field camps. Kings muster every regiment before marching and wait for the siege line before ordering a charge.","Living heirs inherit a fallen king’s realm. A rival faction can take the lands and troops if there is no heir. Captured towns can be governed by Captains and advisors."]},{"version":80,"title":"Wider Rivers, Lower Water","bullets":["Each vertical tile now holds 40 units of water instead of 20. The same amount of water sits half as high.","Wider rivers gain shallow banks. Existing earthworks, structures and roads stay intact. Sea level and how much water you gather per draw are unchanged."]},{"version":79,"title":"Soft Riverbanks","bullets":["Riverbeds are about half as deep and ease into the shoreline.","Each air tile can hold 20 tenths of water instead of 10, so the same amount sits lower without losing water.","Water stays translucent and darkens with depth. Surface lines are gone, and the edges blend softly into the shore."]},{"version":78,"title":"Character Creation","bullets":["Create a hero before entering a new realm. Customize six appearance categories with a rotating model preview.","Base appearance and gender stay with each hero. Armor changes the outfit without replacing the character underneath.","Human residents use the same appearance options. Existing saves and transferred heroes continue without rebuilding a character."]},{"version":77,"title":"Deep Rivers and Clear Water","bullets":["Riverbeds now have deep centers and shallow shores under a shared, gently sloping water surface.","Water is smooth and translucent instead of diamond-patterned, and darkens naturally as the column gets deeper.","The signed host update also includes the existing 076 river-mouth repair and player feedback forms."]},{"version":76,"title":"Smooth, Faster Water","bullets":["Wave peaks glide between positions instead of stopping at each update.","Water flow and waves run twice as fast. Weather, tides and the world clock keep their previous pace.","Fixed river mouths drying into disconnected pools during normal flow.","Added Bug report and Recommendation forms under Menu → Feedback."]},{"version":75,"title":"Steady Water Flow","bullets":["Moving water takes another open outlet before reversing through its recent inlet.","Small staggered work batches spread out liquid updates while water levels still balance and flood spillways remain immediate."]},{"version":74,"title":"Quarter-Size Water Voxels","bullets":["Nearby 3D water now shows four diamond facets across each terrain tile, with no seams between tiles.","Fine detail fades out at a distance. Water depth, shoreline flow and existing saves are unchanged."]},{"version":73,"title":"Goblin Warbands","bullets":["Goblins roam on individual routes, close enough to regroup. They stay faster than Orcs, even in a mixed company.","Independent bands challenge smaller or evenly matched rivals. Wounded Goblins flee, and a band that suffers enough real losses can surrender and join the winner.","Goblin bands harass settlements and withdraw instead of claiming land. An Orc chieftain who settles can turn Goblin followers into a working camp crew."]},{"version":72,"title":"Downstream Spillways","bullets":["Once water clears a river bank, it can spill across a chain of lower tiles without stopping at shallow rims.","Water still has to rise high enough to cross real banks and dams. Spreading water does not add to the realm’s total supply."]},{"version":71,"title":"River Bank Overflow","bullets":["Built-up river water shares with neighboring water and terrain below its surface. A slightly higher riverbank no longer traps a stack that already stands above it.","Downstream current keeps flowing, but excess can spill sideways. Walls and high banks still hold. Existing pools continue to level out in the fog without losing water."]},{"version":70,"title":"Dynasties & Schools","bullets":["Ask your spouse to try for a child. If they agree, they walk to your shared bed. They are less likely to agree with each child already born.","Follow the family tree across generations. Everyone ages, and living descendants may inherit part of the fallen character's stats. With no heirs, the run ends and the world is archived.","Build schools. Children attend in the morning, return to their mothers after class, and take up a local profession at age 18. Older family can guide their choice. When the town bell rings, mothers bring children home."]},{"version":69,"title":"Heirs & Households","bullets":["Residents build favor through visits and gifts, can court, and can choose to marry. The player can earn favor with gifts and quests. Oozes remain genderless.","A full night in a shared private bed can bring a child at dawn. Children follow their mother, grow up, and are available as heirs while alive.","Major assaults ring the town bell. Mothers take children to shelter and fathers rally for temporary defense, then return to work. The regular watch still handles small incidents."]},{"version":68,"title":"Wells & River Currents","bullets":["Draw one bucket at a time. Each draw removes 0.1 from its tile, and the Field Guide shows the remaining supply.","Build an outdoor Well near connected fresh water. Gatherers prefer a working settlement well and fall back to surface sources if it dries up.","Rivers carry water downstream along their beds. Bed resistance slows shallow runoff, and visible currents follow the transferred water."]},{"version":67,"title":"Elite Hostiles","bullets":["Hostiles level through kills and survival to level 10. Health, damage, and movement scale gradually, capped at 1.5 times base.","Veteran Orcs can take charge of leaderless parties. Elites under a chief lead scouting and raiding regiments. Wild alphas have gold sparks and can recruit or fight rival packs of their own kind.","Click or tap a fallen hostile to loot its belongings. Harvest finite portions of Meat from hunted wildlife."]},{"version":66,"title":"Timber Camps","bullets":["At a new faction site, Goblins clear resources together before raising the wooden claim flag. The Orcs remain the fighting force.","Goblin settlements build tents and basic wooden structures, assign jobs and claim open tents as they grow. They do not build stone structures or upgrade housing.","If founding fails, the warband packs up and resumes scouting instead of staying frozen at an empty camp."]},{"version":65,"title":"Mobile Control Clearance","bullets":["Sprint, Block, Use Target, and zoom sit higher in mobile fullscreen to give edge gestures more room.","The fullscreen buttons have full-size tap targets. The combat and zoom groups stay separate even when extra actions appear."]},{"version":64,"title":"Release Notices","bullets":["The game shows a five-second notice when it hears about an update. Open it to see your version and the newer patches.","Open Recent changes from the Field Menu any time without leaving your realm."]},{"version":63,"title":"Two-Finger Camera Drag","bullets":["Hold two fingers on the map briefly, then drag them together to move the camera without moving the hero.","Pinch or spread to zoom. Start walking to bring the camera back to your hero."]},{"version":62,"title":"Mobile Facing & Patch History","bullets":["On mobile, the hero faces the direction of travel. Attack in a different direction without changing where you are moving.","Browse recent patch notes beside the main menu. Open a preview to see what changed."]},{"version":61,"title":"Banner Reputation","bullets":["Smaller roaming Goblin and Orc bands without a chief can sometimes join a much larger chieftain without fighting.","Recruits walk to the new party. Rival chieftains still challenge each other."]},{"version":60,"title":"Goblin Morale","bullets":["Roaming Goblins can surrender to the nearby Orc chieftain after losing two bandmates in the same clash, even if they still outnumber the Orcs.","Only losses to that warband count toward this early surrender. Camp diplomacy and succession are unchanged."]},{"version":59,"title":"Lived-in Roads","bullets":["Road edges follow the ground and blend into the terrain in Classic and 3D views.","Town workers build handcarts, baskets, shelves, cooking gear and other props with supplies they haul from the local Storehouse."]},{"version":58,"title":"Controller, Mouse & Touch Handoff","bullets":["An idle connected controller no longer takes over placement.","Switch between a controller, mouse and touch without unplugging the controller."]},{"version":57,"title":"Browser Gamepad Controls","bullets":["Standard Xbox and PlayStation controllers can move, aim, sprint, fight, interact and place structures in compatible browsers.","Use a controller to navigate menus and enter text. See Field Guide → Controls for the bindings."]},{"version":56,"title":"Field Guide Handbook","bullets":["The Field Guide now has expandable chapters on survival, combat, quests, trade, settlements and controls.","Includes shortcuts to the Quest Journal, Town Ledger and detailed controls. Works offline once cached."]},{"version":55,"title":"Steady Sprint & Screenshots","bullets":["Late multiplayer updates no longer pull the hero backward while a valid sprint step is advancing.","Use the camera button for a HUD-free PNG. The owner can also save captures to the hosting PC."]},{"version":54,"title":"Camp to Citizen","bullets":["Release a companion near your own town to make them a resident instead of sending them home.","New residents take a free bed if available and can work even if housing is full."]},{"version":53,"title":"Touch Zoom","bullets":["Pinch in or spread two fingers to zoom the map in Classic and Orthographic 3D.","A finished pinch will not accidentally move or attack when one finger lifts first."]},{"version":52,"title":"Roaming Founders","bullets":["Distant terrain loads in small visual batches while the realm continues to simulate. The Field Guide opens after one second of steady hover.","Orc chieftains cast spells. Their traveling parties forage, and a chief with enough Goblin followers can found a defended camp."]},{"version":51,"title":"Field Guide","bullets":["Hover over items, creatures, structures, abilities or terrain for details. Build cards show costs and estimated work time.","Detailed scenery and dropped items stay visible from farther away in the hosted 3D views."]},{"version":50,"title":"Meadow Fiber & Chieftain Rivalries","bullets":["Harvest grass for fiber. Clumps regrow on dry ground but die after a prolonged flood. Roads stay clear.","Independent Orc and Goblin bands can fight over a chieftain. Survivors can yield, or a new Orc can take command."]},{"version":49,"title":"Battle Lines","bullets":["Melee fighters spread across the front instead of crowding one target. Bowmen form lines and coordinate shots.","Wounded fighters may withdraw to recover or seek healing from a nearby friendly mage."]},{"version":48,"title":"Watch and Banners","bullets":["Guards patrol in pairs and call for backup. Captains muster larger responses while some guards stay on patrol.","Towns build and recruit as supplies allow. Choose your faction color and name when placing your first flag.","New worlds have more room between settlements. Finished buildings can claim adjacent neutral land, including diagonals."]},{"version":47,"title":"Deep Groves and Warbands","bullets":["Forests are denser. Trees, bushes and mineral deposits vary in size and hold more resources.","Orcs are slower and tougher. Goblins are faster and gather in larger groups. Nearby allies can answer a rally call.","Reed raptors are weaker individually, but their packs can be larger."]}]}
++{"version":100,"patches":[{"version":100,"title":"Spell Effects and Property Claims","bullets":["Spells and SPECIAL abilities now show distinct effects in Classic and 3D views.","Faction leaders can grant Claim permission. Claimed houses and workplaces have a proprietor, and workplace proprietors can hire and dismiss workers."]},{"version":99,"title":"Sight Distance Permissions","bullets":["Base sight distance is hidden from regular multiplayer guests, including in the Game Rules search. Guests with developer permissions can see it; hosts and solo players can still adjust it."]},{"version":98,"title":"Wading Splashes","bullets":["Walking or sprinting through water creates ripples and droplets at each footstep in Classic and Relief views.","Footstep splashes stay where you stepped and fade on their own. Standing still and walking over a bridge deck do not produce splashes."]},{"version":97,"title":"Construction Sites and Goblin Morale","bullets":["Cancelled construction releases the lot immediately and preserves delivered and in-transit materials, even if the site flooded.","Thin runoff does not block foundations. Real flooding pauses work and the warning identifies the tile.","Goblin foragers in larger groups hold their ground through early losses and retreat as their numbers dwindle."]},{"version":96,"title":"Cargo and Carrying Limits","bullets":["Handcarts carry 300 item units in addition to three bodies. Interact with a cart to load or take items.","Packs hold 100 items and storehouses start at 1,000. Gold does not take item space.","Existing stock is preserved. Full storehouses leave excess deliveries in a recoverable pile."]},{"version":95,"title":"Recently Heard","bullets":["Talk opens empty and discards unsent drafts on close.","Recently heard keeps the nearby speech you actually heard, even after the overhead bubble fades.","Nearby speech fades into symbols with distance. Moving closer while a bubble is active makes its words clearer."]},{"version":94,"title":"Grass Clearing & Terrain Work","bullets":["Gathering the last fiber clears the clump. Partially cut grass still regrows.","Toggle Nearby terrain height in the Field Menu to see the construction-style labels without placing a building. Zoom in to read the labels.","Digging, filling, and pouring share a short cooldown. Flatten ground rounds the selected tile to the nearest tenth."]},{"version":93,"title":"Bed Rest, Body Drop & Fuller Water","bullets":["Walking, sprinting and queued multiplayer movement no longer wake or move a sleeping hero. Select Wake or press Escape to get up early.","Attack puts down a carried body instead of striking. Works with Space, combat clicks, mobile taps and the controller attack trigger. The menu button remains.","Double water volume in rivers, pools and oceans. Existing saves convert once; bucket yield and the tide line stay the same."]},{"version":92,"title":"Faction Permissions","bullets":["Faction owners can grant Building, Interaction and Jobs separately under Friends → Faction. Membership alone grants no access.","Authorized builders can cancel work or demolish empty buildings. Stored goods remain with the faction owner."]},{"version":91,"title":"Clear Construction","bullets":["Completed buildings and upgrades clear people and movable objects from the footprint before the new hitbox takes effect.","Use Field Menu → Unstuck to check whether your character can walk. It only moves a trapped character to a safe nearby space."]},{"version":90,"title":"Living Bonds & Hauling","bullets":["Use Interact beside another player for party, faction, friendship and marriage offers. Review invitations and friends from the Field Menu.","Carry remains by hand or use a handcart. Haulers bring harvested animals back to the Gatherer."]},{"version":89,"title":"Movable Interface","bullets":["Unlock the HUD and game menus with F8 or the Move interface button. Arrange panels with a mouse, touch, or a controller.","Each menu remembers its position in this browser. Lock the layout to play normally."]},{"version":88,"title":"River Intake Flow","bullets":["Nearby river water flows into a draw immediately when a gatherer, well, or player collects it. Existing dips even out faster without generating extra water."]},{"version":87,"title":"Deeper SPECIAL","bullets":["The seven SPECIAL trees now have 3, 5, 7 and 3 choices by tier: 126 upgrades in all.","Higher passive tiers generally grant stronger, more situational buffs. The last three choices in each tree are still major moves.","Previously learned perks and equipped moves are retained; the first signature move is still reachable at rank 20."]},{"version":86,"title":"SPECIAL Mastery","bullets":["All seven SPECIAL letters now have twelve unique upgrades split over four tiers. Every five ranks grants a sub-point to that letter.","Learn one upgrade per row to reveal the next. The first three rows grant small passive buffs; the last has three signature moves.","Equip up to three signature moves on the action bar. Existing characters keep their stats, saves, and original rank-4 moves."]},{"version":85,"title":"Feedback Pause","bullets":["In-game bug reports and recommendations are paused. Post bug reports on the game’s itch.io project page for now."]},{"version":84,"title":"Guarded Camps","bullets":["Orcs spread out on guard duty and patrol in pairs as their camp goes up. Once tents and storage are ready, patrols cover the camp perimeter.","Goblins start clearing when the party arrives and tackle new building plots together.","Natural bodies of water hold about 20% more water. Each bucket still draws the same amount."]},{"version":83,"title":"Bridge Routes","bullets":["NPCs favor bridge decks over wading when crossing water. They can still use underpasses and ford a crossing when needed.","Blue oozes can take the water route and swim at twice their base speed."]},{"version":82,"title":"Finer Water","bullets":["The same amount of water takes up half as much height. A vertical tile holds 80 units instead of 40.","Rivers keep their widened banks. Natural beds adjust to keep the shallows and main channel connected; ocean tides and bucket yields are unchanged."]},{"version":81,"title":"Captains and Crowns","bullets":["Settlement residents earn levels from life, work, and combat. Soldiers who reach level 10 become Captains and can lead regiments.","Regiments escort caravans, hunt nearby threats, and build guarded field camps. Kings muster every regiment before marching and wait for the siege line before ordering a charge.","Living heirs inherit a fallen king’s realm. A rival faction can take the lands and troops if there is no heir. Captured towns can be governed by Captains and advisors."]},{"version":80,"title":"Wider Rivers, Lower Water","bullets":["Each vertical tile now holds 40 units of water instead of 20. The same amount of water sits half as high.","Wider rivers gain shallow banks. Existing earthworks, structures and roads stay intact. Sea level and how much water you gather per draw are unchanged."]},{"version":79,"title":"Soft Riverbanks","bullets":["Riverbeds are about half as deep and ease into the shoreline.","Each air tile can hold 20 tenths of water instead of 10, so the same amount sits lower without losing water.","Water stays translucent and darkens with depth. Surface lines are gone, and the edges blend softly into the shore."]},{"version":78,"title":"Character Creation","bullets":["Create a hero before entering a new realm. Customize six appearance categories with a rotating model preview.","Base appearance and gender stay with each hero. Armor changes the outfit without replacing the character underneath.","Human residents use the same appearance options. Existing saves and transferred heroes continue without rebuilding a character."]},{"version":77,"title":"Deep Rivers and Clear Water","bullets":["Riverbeds now have deep centers and shallow shores under a shared, gently sloping water surface.","Water is smooth and translucent instead of diamond-patterned, and darkens naturally as the column gets deeper.","The signed host update also includes the existing 076 river-mouth repair and player feedback forms."]},{"version":76,"title":"Smooth, Faster Water","bullets":["Wave peaks glide between positions instead of stopping at each update.","Water flow and waves run twice as fast. Weather, tides and the world clock keep their previous pace.","Fixed river mouths drying into disconnected pools during normal flow.","Added Bug report and Recommendation forms under Menu → Feedback."]},{"version":75,"title":"Steady Water Flow","bullets":["Moving water takes another open outlet before reversing through its recent inlet.","Small staggered work batches spread out liquid updates while water levels still balance and flood spillways remain immediate."]},{"version":74,"title":"Quarter-Size Water Voxels","bullets":["Nearby 3D water now shows four diamond facets across each terrain tile, with no seams between tiles.","Fine detail fades out at a distance. Water depth, shoreline flow and existing saves are unchanged."]},{"version":73,"title":"Goblin Warbands","bullets":["Goblins roam on individual routes, close enough to regroup. They stay faster than Orcs, even in a mixed company.","Independent bands challenge smaller or evenly matched rivals. Wounded Goblins flee, and a band that suffers enough real losses can surrender and join the winner.","Goblin bands harass settlements and withdraw instead of claiming land. An Orc chieftain who settles can turn Goblin followers into a working camp crew."]},{"version":72,"title":"Downstream Spillways","bullets":["Once water clears a river bank, it can spill across a chain of lower tiles without stopping at shallow rims.","Water still has to rise high enough to cross real banks and dams. Spreading water does not add to the realm’s total supply."]},{"version":71,"title":"River Bank Overflow","bullets":["Built-up river water shares with neighboring water and terrain below its surface. A slightly higher riverbank no longer traps a stack that already stands above it.","Downstream current keeps flowing, but excess can spill sideways. Walls and high banks still hold. Existing pools continue to level out in the fog without losing water."]},{"version":70,"title":"Dynasties & Schools","bullets":["Ask your spouse to try for a child. If they agree, they walk to your shared bed. They are less likely to agree with each child already born.","Follow the family tree across generations. Everyone ages, and living descendants may inherit part of the fallen character's stats. With no heirs, the run ends and the world is archived.","Build schools. Children attend in the morning, return to their mothers after class, and take up a local profession at age 18. Older family can guide their choice. When the town bell rings, mothers bring children home."]},{"version":69,"title":"Heirs & Households","bullets":["Residents build favor through visits and gifts, can court, and can choose to marry. The player can earn favor with gifts and quests. Oozes remain genderless.","A full night in a shared private bed can bring a child at dawn. Children follow their mother, grow up, and are available as heirs while alive.","Major assaults ring the town bell. Mothers take children to shelter and fathers rally for temporary defense, then return to work. The regular watch still handles small incidents."]},{"version":68,"title":"Wells & River Currents","bullets":["Draw one bucket at a time. Each draw removes 0.1 from its tile, and the Field Guide shows the remaining supply.","Build an outdoor Well near connected fresh water. Gatherers prefer a working settlement well and fall back to surface sources if it dries up.","Rivers carry water downstream along their beds. Bed resistance slows shallow runoff, and visible currents follow the transferred water."]},{"version":67,"title":"Elite Hostiles","bullets":["Hostiles level through kills and survival to level 10. Health, damage, and movement scale gradually, capped at 1.5 times base.","Veteran Orcs can take charge of leaderless parties. Elites under a chief lead scouting and raiding regiments. Wild alphas have gold sparks and can recruit or fight rival packs of their own kind.","Click or tap a fallen hostile to loot its belongings. Harvest finite portions of Meat from hunted wildlife."]},{"version":66,"title":"Timber Camps","bullets":["At a new faction site, Goblins clear resources together before raising the wooden claim flag. The Orcs remain the fighting force.","Goblin settlements build tents and basic wooden structures, assign jobs and claim open tents as they grow. They do not build stone structures or upgrade housing.","If founding fails, the warband packs up and resumes scouting instead of staying frozen at an empty camp."]},{"version":65,"title":"Mobile Control Clearance","bullets":["Sprint, Block, Use Target, and zoom sit higher in mobile fullscreen to give edge gestures more room.","The fullscreen buttons have full-size tap targets. The combat and zoom groups stay separate even when extra actions appear."]},{"version":64,"title":"Release Notices","bullets":["The game shows a five-second notice when it hears about an update. Open it to see your version and the newer patches.","Open Recent changes from the Field Menu any time without leaving your realm."]},{"version":63,"title":"Two-Finger Camera Drag","bullets":["Hold two fingers on the map briefly, then drag them together to move the camera without moving the hero.","Pinch or spread to zoom. Start walking to bring the camera back to your hero."]},{"version":62,"title":"Mobile Facing & Patch History","bullets":["On mobile, the hero faces the direction of travel. Attack in a different direction without changing where you are moving.","Browse recent patch notes beside the main menu. Open a preview to see what changed."]},{"version":61,"title":"Banner Reputation","bullets":["Smaller roaming Goblin and Orc bands without a chief can sometimes join a much larger chieftain without fighting.","Recruits walk to the new party. Rival chieftains still challenge each other."]},{"version":60,"title":"Goblin Morale","bullets":["Roaming Goblins can surrender to the nearby Orc chieftain after losing two bandmates in the same clash, even if they still outnumber the Orcs.","Only losses to that warband count toward this early surrender. Camp diplomacy and succession are unchanged."]},{"version":59,"title":"Lived-in Roads","bullets":["Road edges follow the ground and blend into the terrain in Classic and 3D views.","Town workers build handcarts, baskets, shelves, cooking gear and other props with supplies they haul from the local Storehouse."]},{"version":58,"title":"Controller, Mouse & Touch Handoff","bullets":["An idle connected controller no longer takes over placement.","Switch between a controller, mouse and touch without unplugging the controller."]},{"version":57,"title":"Browser Gamepad Controls","bullets":["Standard Xbox and PlayStation controllers can move, aim, sprint, fight, interact and place structures in compatible browsers.","Use a controller to navigate menus and enter text. See Field Guide → Controls for the bindings."]},{"version":56,"title":"Field Guide Handbook","bullets":["The Field Guide now has expandable chapters on survival, combat, quests, trade, settlements and controls.","Includes shortcuts to the Quest Journal, Town Ledger and detailed controls. Works offline once cached."]},{"version":55,"title":"Steady Sprint & Screenshots","bullets":["Late multiplayer updates no longer pull the hero backward while a valid sprint step is advancing.","Use the camera button for a HUD-free PNG. The owner can also save captures to the hosting PC."]},{"version":54,"title":"Camp to Citizen","bullets":["Release a companion near your own town to make them a resident instead of sending them home.","New residents take a free bed if available and can work even if housing is full."]},{"version":53,"title":"Touch Zoom","bullets":["Pinch in or spread two fingers to zoom the map in Classic and Orthographic 3D.","A finished pinch will not accidentally move or attack when one finger lifts first."]},{"version":52,"title":"Roaming Founders","bullets":["Distant terrain loads in small visual batches while the realm continues to simulate. The Field Guide opens after one second of steady hover.","Orc chieftains cast spells. Their traveling parties forage, and a chief with enough Goblin followers can found a defended camp."]},{"version":51,"title":"Field Guide","bullets":["Hover over items, creatures, structures, abilities or terrain for details. Build cards show costs and estimated work time.","Detailed scenery and dropped items stay visible from farther away in the hosted 3D views."]},{"version":50,"title":"Meadow Fiber & Chieftain Rivalries","bullets":["Harvest grass for fiber. Clumps regrow on dry ground but die after a prolonged flood. Roads stay clear.","Independent Orc and Goblin bands can fight over a chieftain. Survivors can yield, or a new Orc can take command."]},{"version":49,"title":"Battle Lines","bullets":["Melee fighters spread across the front instead of crowding one target. Bowmen form lines and coordinate shots.","Wounded fighters may withdraw to recover or seek healing from a nearby friendly mage."]},{"version":48,"title":"Watch and Banners","bullets":["Guards patrol in pairs and call for backup. Captains muster larger responses while some guards stay on patrol.","Towns build and recruit as supplies allow. Choose your faction color and name when placing your first flag.","New worlds have more room between settlements. Finished buildings can claim adjacent neutral land, including diagonals."]},{"version":47,"title":"Deep Groves and Warbands","bullets":["Forests are denser. Trees, bushes and mineral deposits vary in size and hold more resources.","Orcs are slower and tougher. Goblins are faster and gather in larger groups. Nearby allies can answer a rally call.","Reed raptors are weaker individually, but their packs can be larger."]}]}
+diff --git a/docs/realms/advisor.mjs b/docs/realms/advisor.mjs
+index 46c0630..d4f4f0f 100644
+--- a/docs/realms/advisor.mjs
++++ b/docs/realms/advisor.mjs
+@@ -106,7 +106,7 @@ function adTasks(s,n,f,api){
+  const unhoused=adSoonest(q.available.filter(a=>!a.watch&&!a.unit&&!s.buildings[a.home]?.hp&&a.mode!=='leaving'&&
+   distance(a,f)<=32&&api.chooseHousing(s,a)),n);
+  if(unhoused)return {kind:'housing',person:unhoused.id};
+- const candidates=q.civil.filter(a=>!adReservedWorker(s,a)&&!a.civicStall&&a.civicVocation!=='merchant');
++ const candidates=q.civil.filter(a=>!s.buildings[a.job]?.claimedBy&&!adReservedWorker(s,a)&&!a.civicStall&&a.civicVocation!=='merchant');
+  // Recruit from the idle pool first. At war an established worker can
+  // volunteer only if their workplace has a second living hand.
+  if(q.equipped.length&&q.troop<q.target){
+@@ -168,7 +168,7 @@ function adCompleteWork(s,n,f,task,subject,api){
+   if(h&&!subject.unit&&!subject.watch&&(!subject.home||!s.buildings[subject.home]?.hp))adAssignResidence(s,subject,h,f,api);
+   return false;
+  }
+- if(adReservedWorker(s,subject)||subject.civicStall)return false;
++ if(s.buildings[subject.job]?.claimedBy||adReservedWorker(s,subject)||subject.civicStall)return false;
+  if(task.kind==='work'||task.kind==='reassign'){
+   const place=adDesiredWork(s,subject,f,api);
+   if(place&&!subject.unit&&!subject.watch&&s.buildings[subject.home]?.hp&&
+@@ -184,7 +184,7 @@ function adCompleteWork(s,n,f,task,subject,api){
+    subject.watch=null;subject.goal=null;subject.bed=false;subject.formerCivicJob=prior??null;
+    api.noteWorld(s,'advisor.recruited',{person:subject.id,advisor:n.id,town:q.townId,hall:hall.id});ok=true;
+   }else if(task.kind==='release'&&!q.war&&!q.threat&&q.troop>q.target&&(subject.unit||subject.watch)&&!s.formations?.[subject.unit?.camp]){
+-   const old=s.buildings[subject.formerCivicJob],place=(old?.hp>0&&old.flag===f.id?old:null)??adDesiredWork(s,subject,f,api);
++   const old=s.buildings[subject.formerCivicJob],place=(old?.hp>0&&old.flag===f.id&&!old.claimedBy?old:null)??adDesiredWork(s,subject,f,api);
+    if(!place)return false;
+    subject.unit=null;subject.watch=null;subject.combat=null;subject.weapon=null;subject.armor=null;
+    delete subject.formerCivicJob;
+diff --git a/docs/realms/render.mjs b/docs/realms/render.mjs
+index 323642b..42007c5 100644
+--- a/docs/realms/render.mjs
++++ b/docs/realms/render.mjs
+@@ -1,3 +1,4 @@
++import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
+ import {paintFootSplashes} from './foot-splash.mjs';
+ import {roadFinish,classicRoadStroke,classicRoadJoint} from './road-surfaces.mjs';
+ import {factionVisuals} from './factions.mjs';
+@@ -1027,16 +1028,16 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
+   const x=X(selection.x),y=Y(selection.y);
+   ctx.strokeStyle='#ffda94';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,Math.max(7,z*.63),0,Math.PI*2);ctx.stroke();
+  }
+- const drawMissile=(x,y,vx,vy,magic,spit)=>{
++ const drawMissile=(x,y,vx,vy,magic,spit,spellVisual)=>{
+   if(!visible({x,y}))return;
+-  const px=X(x),py=Y(y),shade=magic?'#ff9959':'#f5db9d';
++  const px=X(x),py=Y(y),ink=magic?spellProjectileInk(spellVisual):null,shade=ink?.[0]??'#f5db9d';
+   if(spit){
+    const c=spit==='blue'?'#76ceff':'#ff9d48';
+    stroke(ctx,px,py,px-z*vx*.34,py-z*vy*.34,c,Math.max(1.5,z*.078));
+    dot(ctx,px,py,Math.max(2,z*.12),c);dot(ctx,px-z*.035,py-z*.035,Math.max(1,z*.052),'#fff3ca');return;
+   }
+   stroke(ctx,px,py,px-z*vx*(magic?.72:.48),py-z*vy*(magic?.72:.48),shade,Math.max(1.4,z*(magic?.077:.044)));
+-  if(magic){dot(ctx,px,py,Math.max(2,z*.14),'#f17845ab');dot(ctx,px,py,Math.max(1.5,z*.08),'#ffdc9b');}
++  if(magic){dot(ctx,px,py,Math.max(2,z*(spellVisual==='lance'?.095:.14)),shade+'ab');dot(ctx,px,py,Math.max(1.5,z*.08),ink[1]);}
+  };
+  for(const shot of s.shots??[]){
+   if(!visibleActor(shot))continue;
+@@ -1044,15 +1045,24 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
+    if(combatTime<shot.born)continue;
+    const age=combatTime-shot.born,travel=age*shot.speed;
+    const max=Math.hypot(shot.x-shot.x0,shot.y-shot.y0)+Math.min(shot.left,shot.speed*.2),d=Math.min(travel,max);
+-   drawMissile(shot.x0+shot.vx*d,shot.y0+shot.vy*d,shot.vx,shot.vy,shot.w.line==='magic',shot.w.spit);
++   drawMissile(shot.x0+shot.vx*d,shot.y0+shot.vy*d,shot.vx,shot.vy,shot.w.line==='magic',shot.w.spit,shot.w.spellVisual);
+   }else if(visible(shot))dot(ctx,X(shot.x),Y(shot.y),Math.max(1.5,z*.085),shot.w.line==='magic'?'#a3fdf2':'#f5d88e');
+  }
++ let castBudget=z>=8?12:0;
+  for(const f of s.fx){
+   if(!visibleActor(f))continue;
++  if(f.k==='abilityVisual'){
++   if(castBudget>0&&impactSpace(f,eye)&&(!f.ghostRole||f.ghostRole===p.role||p.role===2)&&visible(f)){
++    const room=f.inside?s.buildings[f.inside]:null;
++    if(drawAbilityFx(ctx,f,combatTime,(x,y,h)=>({x:X(x),y:Y(y)-h*z*.68,pixelScale:z}),
++       (x,y)=>(!room||inRoom(room,x,y))&&visible({x,y}),{low:cam.mist?.mode==='low'||z<17,scale:z}))castBudget--;
++   }
++   continue;
++  }
+   if(f.k==='trace'){
+    if(combatTime>=f.born&&combatTime<=f.t+.065){
+     const n=Math.max(.01,Math.hypot(f.tx-f.x,f.ty-f.y)),t=Math.max(0,Math.min(1,(combatTime-f.born)/Math.max(.13,f.t-f.born)));
+-    drawMissile(f.x+(f.tx-f.x)*t,f.y+(f.ty-f.y)*t,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit);
++    drawMissile(f.x+(f.tx-f.x)*t,f.y+(f.ty-f.y)*t,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit,f.spellVisual);
+    }
+    continue;
+   }
+diff --git a/docs/realms/render3d.mjs b/docs/realms/render3d.mjs
+index 5fc54f1..7fa785c 100644
+--- a/docs/realms/render3d.mjs
++++ b/docs/realms/render3d.mjs
+@@ -1,3 +1,4 @@
++import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
+ import {paintFootSplashes} from './foot-splash.mjs';
+ import {hostileRankLabel,isWildPackAlpha} from './wildlife.mjs';
+ import {createTerrainRoadPainter,roadFinish} from './road-surfaces.mjs';
+@@ -7,7 +8,7 @@ import {fogShown,fogStamp,fogRectangle,tintFog} from './distance-fog.mjs';
+ import {entranceSign} from './architecture.mjs';
+ import {drawMarchPennant,marchBanners} from './march.mjs';
+ import {DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodeAt,terrain,tidalCell,waterTile,voxelType,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,realmClimate,realmNightShade,tideLevel,hash,distance} from './world.mjs';
+-import {explored,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
++import {explored,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
+ import {houseView,drawSky,drawRallyCall,makeGroundShading} from './render.mjs';
+ import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,drawEntrancePlaque} from './assets3d.mjs';
+ import {ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
+@@ -1196,13 +1197,13 @@ export function createRealm3d(canvas){
+   const drawMissile=(o,vx=0,vy=0,magic=false,spit=o.w?.spit??o.spit)=>{
+    if(!visible(o))return;
+    const h=realmVisualHeight(s,o,spit?.32:.58),q=reliefProject(cam,o.x,o.y,h);if(q.behind)return;
+-   const slime=spit==='blue'?'#76ceff':spit==='orange'?'#ff9d48':null;
++   const slime=spit==='blue'?'#76ceff':spit==='orange'?'#ff9d48':null,ink=magic?spellProjectileInk(o.w?.spellVisual??o.spellVisual):null;
+    if(vx||vy){
+     const size=slime?.34:magic?.65:.43,tail=reliefProject(cam,o.x-vx*size,o.y-vy*size,h);
+-    if(!tail.behind){ctx.strokeStyle=slime??(magic?'#ff9a5e':'#f5db9d');ctx.lineWidth=Math.max(1.4,z*((magic||slime)?.085:.046));
++    if(!tail.behind){ctx.strokeStyle=slime??ink?.[0]??'#f5db9d';ctx.lineWidth=Math.max(1.4,z*((magic||slime)?.085:.046));
+     ctx.beginPath();ctx.moveTo(tail.x,tail.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
+    }
+-   ctx.fillStyle=slime??(magic?'#ffd09b':'#eddfa3');ctx.beginPath();ctx.arc(q.x,q.y,Math.max(1.5,z*(slime?.112:magic?.09:.035)),0,Math.PI*2);ctx.fill();
++   ctx.fillStyle=slime??ink?.[1]??'#eddfa3';ctx.beginPath();ctx.arc(q.x,q.y,Math.max(1.5,z*(slime?.112:magic?.09:.035)),0,Math.PI*2);ctx.fill();
+   };
+   for(const shot of s.shots??[]){
+    if(!same(shot))continue;
+@@ -1212,7 +1213,16 @@ export function createRealm3d(canvas){
+    const dist=Math.min((combatTime-shot.born)*shot.speed,shown);
+    drawMissile({...shot,x:shot.x0+shot.vx*dist,y:shot.y0+shot.vy*dist},shot.vx,shot.vy,shot.w.line==='magic');
+   }
++  let castBudget=z>=8?12:0;
+   for(const f of s.fx){
++   if(f.k==='abilityVisual'){
++    if(castBudget>0&&impactSpace(f,eye)&&(!f.ghostRole||f.ghostRole===p.role||p.role===2)&&same(f)&&visible(f)){
++     const anchor=realmVisualHeight(s,f,.04),room=f.inside?s.buildings[f.inside]:null;
++     if(drawAbilityFx(ctx,f,combatTime,(x,y,h)=>reliefProject(cam,x,y,anchor+h),
++       (x,y)=>(!room||inRoom(room,x,y))&&fogShown(cam.mist,x,y,2)&&explored(p,x,y)&&frame.loaded(Math.floor(x),Math.floor(y)),{low:cam.mist?.mode==='low'||z<17,scale:z}))castBudget--;
++    }
++    continue;
++   }
+    if(f.k==='trace'){
+     if(same(f)&&combatTime>=f.born&&combatTime<=f.t+.055){
+      const dx=f.tx-f.x,dy=f.ty-f.y,dist=Math.max(.01,Math.hypot(dx,dy));
+diff --git a/docs/realms/sim.mjs b/docs/realms/sim.mjs
+index c39313a..6dc9225 100644
+--- a/docs/realms/sim.mjs
++++ b/docs/realms/sim.mjs
+@@ -307,10 +307,11 @@ const restUnsafe=(s,p)=>p.hp<=0||p.ghost||p.offline||p.combat||Object.values(s.f
+ // expedition invite is not a new login, admin role, or invitation to the host.
+ const socialKinds=Object.freeze({party:'party',faction:'faction',friend:'friendship',marriage:'marriage'});
+ const socialOffersMax=64,socialOfferDuration=108;
+-const factionPermissionBits=Object.freeze({build:1,interact:2,jobs:4});
++const factionPermissionBits=Object.freeze({build:1,interact:2,jobs:4,claim:8});
++const factionPermissionMask=15;
+ const factionPermissions=(raw,role)=>{
+  const mask=record(raw?.factionAccess??{},String(role));
+- return Number.isSafeInteger(mask)&&mask>=0&&mask<=7?mask:0;
++ return Number.isSafeInteger(mask)&&mask>=0&&mask<=factionPermissionMask?mask:0;
+ };
+ const factionPermissionOn=(raw,role,key)=>!!(factionPermissions(raw,role)&(factionPermissionBits[key]??0));
+ const socialSeat=(s,role)=>Number.isSafeInteger(role)&&role>=2?record(s.players,String(role))??null:null;
+@@ -352,13 +353,114 @@ export function canUseFactionService(s,p,b){
+  return propertyOwner(s,b)==null||canInteractProperty(s,p,b);
+ }
+ export function canOpenFactionDoor(s,p,b){
+- return !!b&&canInteractProperty(s,p,b)&&(!HOUSING.includes(b.type)||ownsProperty(s,p,b)&&b.reservedHome===p.role);
++ return !!b&&b.hp>0&&(HOUSING.includes(b.type)?b.reservedHome===p.role&&controlsHome(s,p,b):canInteractProperty(s,p,b));
++}
++// A proprietor is separate from a banner's owner. Claims never move territory
++// or change stock/deposit/withdraw, construction, or general Jobs permissions.
++function claimKind(s,b){
++ const banner=b&&record(s.buildings,b.flag);
++ if(!alive(b)||b.generated||b.fieldCamp||banner?.type!=='flag'||!alive(banner)||banner.generated)return null;
++ return HOUSING.includes(b.type)?'home':own(JOBS,b.type)?'business':null;
++}
++function belongsToPropertyFaction(s,p,b){
++ const owner=propertyOwner(s,b);
++ if(!Number.isSafeInteger(owner)||owner<2||!Number.isSafeInteger(p?.role)||p.role<2||p.ghost)return false;
++ if(owner===p.role)return true;
++ if(s.social)return record(s.social.faction??{},String(p.role))===owner;
++ return s.socialView?.faction?.owner===owner&&s.socialView.faction.members?.includes(p.role);
++}
++function controlsHome(s,p,b){
++ return ownsProperty(s,p,b)||p?.role>=2&&b?.claimedBy===p.role&&b.reservedHome===p.role&&belongsToPropertyFaction(s,p,b);
++}
++function nearPrivateProperty(s,p,b){
++ return alive(p)&&!p.rest&&!p.offline&&!p.ghost&&!houseLevel(p)&&p.houseRamp==null&&
++  (s.directed?p.inside===b.id&&inRoom(b,p.x,p.y)||!p.inside&&distance(p,doorPoint(b))<=1.35:
++   !p.inside&&distance(p,b)<(b.radius??1)+1.35);
++}
++function occupiedPrivateHome(s,p,b){
++ return b.publicBeds||b.reservedHome!=null&&b.reservedHome!==p.role||
++  Object.values(s.people).some(n=>alive(n)&&n.home===b.id)||
++  Object.values(s.players).some(n=>n!==p&&alive(n)&&(n.home===b.id||n.rest?.house===b.id));
++}
++export function propertyClaimStatus(s,p,b){
++ const kind=claimKind(s,b);if(!kind||!belongsToPropertyFaction(s,p,b))return null;
++ const access=sharedProperty(s,p,propertyOwner(s,b),'claim'),near=nearPrivateProperty(s,p,b);
++ const proprietor=b.claimedBy??(kind==='home'?b.reservedHome:undefined);
++ const yours=proprietor===p.role;
++ const other=proprietor!=null&&!yours;
++ const privateHome=kind==='home'&&occupiedPrivateHome(s,p,b);
++ const priorHome=kind==='home'&&Object.values(s.buildings).some(q=>q!==b&&alive(q)&&q.reservedHome===p.role);
++ return {kind,proprietor,yours,near,manage:kind==='business'&&yours&&access,canRelease:yours&&near,
++  canClaim:access&&!other&&!yours&&!privateHome&&!priorHome&&near,
++  reason:other?'Another player already claimed this property.':privateHome?'This housing is public or already belongs to its residents.':
++   priorHome?'Release your current home before claiming another.':!access?'This faction has not given you Claim permission.':
++   !near?'Stand beside the entrance or inside at street level.':null};
++}
++function releasePrivateProperty(s,b,role){
++ if(b.claimedBy===role)delete b.claimedBy;
++ if(HOUSING.includes(b.type)&&b.reservedHome===role){
++  delete b.reservedHome;
++  const p=s.players[role];if(p?.home===b.id)delete p.home;
++  // Free a reserved address without evicting family members or deleting beds.
++ }
++}
++function releaseDepartingClaims(s,owner,role){
++ for(const b of Object.values(s.buildings))if(b.claimedBy===role&&propertyOwner(s,b)===owner)
++  releasePrivateProperty(s,b,role);
++}
++function changePropertyClaim(s,p,b,release){
++ const status=propertyClaimStatus(s,p,b);if(!status)return msg(false,'Only houses and businesses within your faction can be claimed.');
++ if(release){
++  if(!status.canRelease)return msg(false,'Stand near property you have claimed.');
++  releasePrivateProperty(s,b,p.role);
++  noteWorld(s,'property.released',{actor:p.id,town:b.flag,building:b.id});
++  return msg(true,status.kind==='home'?'Released the home to the settlement.':'Returned the business to faction management.');
++ }
++ if(!status.canClaim)return msg(false,status.reason??'You already claimed this property.');
++ b.claimedBy=p.role;
++ if(status.kind==='home'){b.reservedHome=p.role;p.home=b.id;if(p.spouse)b.familyCot=true;}
++ noteWorld(s,'property.claimed',{actor:p.id,town:b.flag,building:b.id,kind:status.kind});
++ return msg(true,status.kind==='home'?'This is now your private home.':'Business claimed. Speak to an available resident to hire.');
++}
++export function canManagePropertyStaff(s,p,b){
++ return claimKind(s,b)==='business'&&b.claimedBy===p?.role&&
++  belongsToPropertyFaction(s,p,b)&&sharedProperty(s,p,propertyOwner(s,b),'claim');
++}
++function workerAvailable(s,n){
++ return alive(n)&&n.settled&&(n.home!=null||n.partySettler)&&!n.child&&!n.leader&&!n.unit&&!n.watch&&
++  !n.advisor&&!n.party&&!n.messenger&&!n.event&&!n.campDuty&&!n.royalRegiment&&!n.royalDuty&&n.mode!=='leaving';
++}
++export function claimedWorkplacesFor(s,p,n){
++ if(!workerAvailable(s,n)||n.job||n.customJob||n.civicVocation||!canSpeakToCitizen(s,p,n))return [];
++ return buildingsOf(s,null,n.flag).filter(b=>canManagePropertyStaff(s,p,b));
++}
++function canReassignClaimedWorker(s,p,n){
++ const work=record(s.buildings,n.job);
++ return !work?.claimedBy||canManagePropertyStaff(s,p,work);
++}
++function changePropertyStaff(s,p,b,n,hire){
++ if(!canManagePropertyStaff(s,p,b))return msg(false,'Only the active proprietor can manage this staff.');
++ if(!alive(n)||n.flag!==b.flag)return msg(false,'Choose a resident of this settlement.');
++ if(hire){
++  if(!workerAvailable(s,n))return msg(false,'Choose an available adult resident of this settlement.');
++  if(!canSpeakToCitizen(s,p,n)||n.job||n.customJob||n.civicVocation)return msg(false,'Speak to an unemployed resident on the same floor.');
++  const duty=residentDuty(s,n,null);if(duty)return msg(false,duty);
++  const error=assignJob(s,n,b.type,b);if(error)return msg(false,error);
++ }else{
++  if(!nearPrivateProperty(s,p,b)||n.job!==b.id)return msg(false,'Stand near the business and choose one of its staff.');
++  const duty=residentDuty(s,n,b);if(duty)return msg(false,duty);
++  if(count(n.pack??{})&&!dropBag(s,n))return msg(false,'Their supplies must be unloaded on dry ground before they can leave.');
++  delete n.goal;
++  releaseDuty(s,n);n.job=null;n.askedJob=false;
++  noteWorld(s,'job.dismissed',{actor:p.id,person:n.id,town:b.flag,workplace:b.id});
++ }
++ return msg(true,(n.name??'The resident')+(hire?' accepted the job.':' is no longer working here.'));
+ }
+ export function realmSocialView(s,role){
+  const p=socialSeat(s,role),raw=s.social;
+  const offers=(Array.isArray(raw?.offers)?raw.offers:[]).filter(o=>o?.until>s.time).slice(0,socialOffersMax);
+  const packOffer=({id,from,to,kind})=>({id,from,to,kind});
+- const party=socialGroup(s,role,'party'),faction=socialGroup(s,role,'faction'),build=[],pickup=[],interact=[],jobs=[];
++ const party=socialGroup(s,role,'party'),faction=socialGroup(s,role,'faction'),build=[],pickup=[],interact=[],jobs=[],claim=[];
+  if(faction){
+   const keys=faction.owner===role?faction.members.filter(i=>i!==role):[role];
+   faction.permissions=Object.fromEntries(keys.map(i=>[i,Object.keys(factionPermissionBits).filter(key=>factionPermissionOn(raw,i,key))]));
+@@ -366,6 +468,7 @@ export function realmSocialView(s,role){
+    if(factionPermissionOn(raw,role,'build'))build.push(faction.owner);
+    if(factionPermissionOn(raw,role,'interact')){interact.push(faction.owner);pickup.push(faction.owner);}
+    if(factionPermissionOn(raw,role,'jobs'))jobs.push(faction.owner);
++   if(factionPermissionOn(raw,role,'claim'))claim.push(faction.owner);
+   }
+  }
+  if(party&&party.owner!==role&&!pickup.includes(party.owner))pickup.push(party.owner);
+@@ -375,7 +478,7 @@ export function realmSocialView(s,role){
+  const canTrySharedChild=!!(sharedHome&&familyAvailable(s,p)&&familyAvailable(s,spouse)&&
+   (p.children?.length??0)<FAMILY_MAX_CHILDREN&&(spouse.children?.length??0)<FAMILY_MAX_CHILDREN);
+  return {incoming:offers.filter(o=>o.to===role).map(packOffer),outgoing:offers.filter(o=>o.from===role).map(packOffer),
+-  party,faction,grants:{pickup,build,interact,jobs},friends:Object.keys(s.players).map(Number)
++  party,faction,grants:{pickup,build,interact,jobs,claim},friends:Object.keys(s.players).map(Number)
+    .filter(other=>other!==role&&other>=2&&socialFriend(raw,role,other)),
+   spouse:married?spouse.role:null,sharedHome,canTrySharedChild};
+ }
+@@ -433,7 +536,7 @@ function socialAction(s,p,a,type){
+  }
+  if(type==='socialKick'){
+   if(!['party','faction'].includes(kind)||!q||record(raw[kind],String(q.role))!==p.role)return msg(false,'Only the group leader can remove that member.');
+-  delete raw[kind][q.role];if(kind==='faction')delete raw.factionAccess[q.role];
++  delete raw[kind][q.role];if(kind==='faction'){delete raw.factionAccess[q.role];releaseDepartingClaims(s,p.role,q.role);}
+   raw.offers=offers.filter(o=>o.kind!==kind||o.from!==p.role||o.to!==q.role);
+   return msg(true,'Player removed from your '+kind+'.');
+  }
+@@ -444,11 +547,11 @@ function socialAction(s,p,a,type){
+   if(!['party','faction'].includes(kind))return msg(false,'Choose a party or faction to leave.');
+   const group=socialGroup(s,p.role,kind);if(!group)return msg(false,'You are not in that '+kind+'.');
+   if(group.owner===p.role){
+-   for(const member of group.members){delete raw[kind][member];if(kind==='faction')delete raw.factionAccess[member];}
++   for(const member of group.members){delete raw[kind][member];if(kind==='faction'){delete raw.factionAccess[member];if(member!==p.role)releaseDepartingClaims(s,p.role,member);}}
+    raw.offers=offers.filter(o=>o.kind!==kind||o.from!==p.role);
+    return msg(true,'Your '+kind+' group disbanded. Its territory was not transferred.');
+   }
+-  delete raw[kind][p.role];if(kind==='faction')delete raw.factionAccess[p.role];return msg(true,'Left the '+kind+'.');
++  delete raw[kind][p.role];if(kind==='faction'){delete raw.factionAccess[p.role];releaseDepartingClaims(s,group.owner,p.role);}return msg(true,'Left the '+kind+'.');
+  }
+  return msg(false,'Unknown social action.');
+ }
+@@ -462,7 +565,7 @@ export function canUseBed(s,p,bed=heroBed(s,p)){
+  if(b.publicBeds===true||sharedHeroHome(s,p,b))return true;
+  const spouse=familyMember(s,p.spouse);
+  if(alive(spouse)&&familyBond(p,spouse)&&familyBed(s,p,spouse)===b&&(spouse.role||b.id===spouse.home))return true;
+- if(!ownsProperty(s,p,b)||b.reservedHome!=null&&b.reservedHome!==p.role)return false;
++ if(!controlsHome(s,p,b)||b.reservedHome!=null&&b.reservedHome!==p.role)return false;
+  return !Object.values(s.people).some(n=>alive(n)&&n.home===b.id);
+ }
+ export function canTakeDrop(s,p,d){
+@@ -510,7 +613,7 @@ function startHeroRest(s,p,mode){
+  if(mode==='family'){
+   const spouse=familyMember(s,p.spouse);
+   p.home=spouse.home=bed.id;
+-  if(ownsProperty(s,p,s.buildings[bed.id]))s.buildings[bed.id].reservedHome=p.role;
++  if(ownsProperty(s,p,s.buildings[bed.id]))s.buildings[bed.id].reservedHome??=p.role;
+  }
+  const now=realmCalendarTime(s),today=Math.floor(now/DAY)*DAY,firstLight=today+17;
+  const until=mode==='hour'?now+DAY/24:firstLight<=now+.04?firstLight+DAY:firstLight;
+@@ -1391,7 +1494,7 @@ function settleCompanion(s,p,n,f){
+  if(s.directed)noteWorld(s,'resident.settled_from_party',{person:n.id,hero:p.id,town:town?.id??f.id,home:n.home});
+ }
+ function chooseWork(s,n){
+- const work=buildingsOf(s,null,n.flag).filter(b=>own(JOBS,b.type));
++ const work=buildingsOf(s,null,n.flag).filter(b=>own(JOBS,b.type)&&!b.claimedBy);
+  return work.map(b=>[b,Object.values(s.people).filter(x=>x.job===b.id&&!x.party&&!x.unit&&x.hp>0).length])
+  .filter(([b,n])=>n<(b.type==='market'?3:b.type==='store'?4:b.type==='smith'?1:2))
+  .sort(([a,an],[b,bn])=>an-bn||distance(n,a)-distance(n,b))[0]?.[0];
+@@ -1820,6 +1923,7 @@ function upgradeStructure(s,p,b,project=null){
+ }
+ function demolishStructure(s,p,b){
+  if(!canBuildProperty(s,p,b)||b.type==='flag')return msg(false,'Building permission is required. Claim flags cannot be demolished.');
++ if(b.claimedBy!=null&&b.claimedBy!==p.role)return msg(false,'The proprietor must release their claim first.');
+  if(p.inside||houseLevel(p)||distance(p,b)>b.radius+1.35||!sameRealmLand(s,p,b))
+   return msg(false,'Stand outside beside the building to demolish it.');
+  if([...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].some(q=>alive(q)&&
+@@ -2628,6 +2732,7 @@ function smithWork(s,n,b,dt){
+ }
+ function recruit(s,p,b,id){
+  const n=record(s.people,id),m=MILITARY[b.type];
++ if(n&&record(s.buildings,n.job)?.claimedBy)return 'The business proprietor must release this worker first.';
+  if(!m||!n||n.flag!==b.flag||!n.settled||n.party||n.unit)return 'Choose a resident who is not already in service or in a party.';
+  if(n.civicStall)return 'Wait for the merchant to close their stall.';
+  if(s.markets[n.job]&&s.markets[n.job].runner===id)return 'Wait for the caravan to return.';
+@@ -2768,7 +2873,7 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
+  const hpBefore=target.hp;
+  target.hp=Math.max(0,target.hp-force);
+  if(force>0&&target.role)target.lastHurt=s.time;
+- if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;}
++ if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;abilityVisual(s,'impact:borrow',target);}
+  if(s.royalRealms===1&&wasAlive&&hpBefore>target.hp){
+   const resident=s.people[attacker.id];
+   if(resident&&isEnemyOf(s,resident,target)){
+@@ -3166,18 +3271,27 @@ function eventPoint(s,k,x,y,tx=x,ty=y,space=null,contact=null,sound=true,materia
+  s.fx.push({k,x,y,tx,ty,t:s.time,impactId:s.impactSerial,inside:space?.inside??null,houseHeight:space?.houseHeight??0,...(contact?{contact}:{}),...(!sound?{sound}:{}),...(material?{material}:{})});
+  if(s.fx.length>45)s.fx.shift();
+ }
++// Gameplay has already accepted this cast. Keep effects in the same bounded
++// authoritative stream as impacts, so peers never render a client-only fake.
++function abilityVisual(s,visual,at,source=at,ending=at,dir=null){
++ s.impactSerial=(s.impactSerial??0)+1;
++ s.fx.push({k:'abilityVisual',visual,x:at.x,y:at.y,tx:ending.x,ty:ending.y,t:s.time,impactId:s.impactSerial,
++  inside:at.inside??null,houseHeight:at.houseHeight??0,sound:false,
++  ...(source.ghost?{ghostRole:source.role}:{}),...(dir?{angle:Math.atan2(dir.y,dir.x)}:{})});
++ if(s.fx.length>45)s.fx.shift();
++}
+ function healSpell(s,n,target){
+  const cost=manaCost(s,17,n);if((n.mana??0)<cost)return 'Healing needs '+cost+' mana.';
+  const max=maxHealth(s,target);
+  if(target.hp<=0||target.hp>=max)return 'That ally does not need healing.';
+  n.mana-=cost;target.hp=Math.min(max,target.hp+(27+legacySpecialRank(n,'intelligence')*2)*option(s,'healingPower')*(1+specialBuff(n,n===target?'healSelf':'healOther')));
+- eventPoint(s,'heal',n.x,n.y,target.x,target.y,target);return null;
++ eventPoint(s,'heal',n.x,n.y,target.x,target.y,target);abilityVisual(s,'spell:heal',target,n,n);return null;
+ }
+ function shieldSpell(s,n){
+  const cost=manaCost(s,21,n);if((n.mana??0)<cost)return 'Shield needs '+cost+' mana.';
+  if((n.wardHP??0)>0)return 'Your ward is already active.';
+  n.mana-=cost;n.wardHP=(28+legacySpecialRank(n,'intelligence')*3)*option(s,'healingPower')*(1+specialBuff(n,'ward'));
+- eventPoint(s,'ward',n.x,n.y,n.x,n.y,n);return null;
++ eventPoint(s,'ward',n.x,n.y,n.x,n.y,n);abilityVisual(s,'spell:shield',n);return null;
+ }
+ function learnedRealmSpells(raw){
+  return Array.isArray(raw)?Object.keys(REALM_SPELLS).filter(k=>raw.includes(k)):[];
+@@ -3185,7 +3299,7 @@ function learnedRealmSpells(raw){
+ function learnsRealmSpell(n,k){return !!record(REALM_SPELLS,k)&&Array.isArray(n.learnedSpells)&&n.learnedSpells.includes(k);}
+ function projectileSpell(w,spec){
+  // Retain the casting implement's gear effects; spell identity sets delivery and base cost.
+- return {...w,mana:spec.mana,range:spec.range,spellId:spec===REALM_SPELLS.lance?'lance':null,damage:Math.max(1,w.damage+spec.damage-WEAPONS.wand.damage),time:spec.time,blast:spec.blast,speed:spec.speed,element:spec.element};
++ return {...w,mana:spec.mana,range:spec.range,spellId:spec===REALM_SPELLS.lance?'lance':null,spellVisual:spec===REALM_SPELLS.lance?'lance':'ember',damage:Math.max(1,w.damage+spec.damage-WEAPONS.wand.damage),time:spec.time,blast:spec.blast,speed:spec.speed,element:spec.element};
+ }
+ function playerSpell(s,n,spell,target){
+  const {w,modular}=heroWeapon(n,n.weapon);
+@@ -3286,7 +3400,9 @@ function startDuelAttack(s,n,k,w,options={}){
+  const arcane=w.line==='magic'&&(n.buffs?.arcane??0)>s.time;
+  if(crit)n.buffs.fortune=0;if(arcane)n.buffs.arcane=0;
+  n.nextHit=s.time+cooldown;
+- n.combat={w:{...w,range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null};
++ const spellVisual=w.line==='magic'&&!w.spit?(w.spellVisual??(['wand','spellstaff','book'].includes(k)?k:'ember')):null;
++ if(spellVisual&&n.role)abilityVisual(s,'spell:'+spellVisual,n,n,n,v);
++ n.combat={w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null};
+  n.combatCue=cue;
+  return null;
+ }
+@@ -3373,6 +3489,9 @@ function finishDuelAttacks(s,actors){
+     if(!hitIds.length&&n.role)eventPoint(s,'whiff',n.x,n.y,n.x+dir.x*a.w.range*.69,n.y+dir.y*a.w.range*.69,n);
+     n.combat=null;continue;
+    }
++   if(a.wide&&n.role&&!a.visualDone){
++    a.visualDone=true;abilityVisual(s,'strength',n,n,n,dir);
++   }
+    const door=a.door?record(s.buildings,a.door):null;
+    if(door?.door?.hp>0&&!hitIds.includes(door.id)){
+     const d=doorPoint(door),dist=distance(n,d);
+@@ -3409,7 +3528,7 @@ function finishDuelAttacks(s,actors){
+ }
+ function endShot(s,q,x,y){
+  // A short terminal trace allows the client to animate fast shots between cloud snapshots.
+- s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight});
++ s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.w.spellVisual?{spellVisual:q.w.spellVisual}:{}),...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight});
+  if(s.fx.length>45)s.fx.shift();
+ }
+ function freeShot(s,shot,dt){
+@@ -3436,6 +3555,7 @@ function freeShot(s,shot,dt){
+   if(target.wardHP>0){
+    target.wardHP=Math.max(0,target.wardHP-shot.w.damage*shot.mult*damageScale(s,shot.w));
+    eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield');
++   if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
+    endShot(s,shot,x+vx*range,y+vy*range);return false;
+   }
+   duelHit(s,n,target,shot.w,shot.k,shot.mult,{x:-vx,y:-vy},loud);
+@@ -3446,6 +3566,7 @@ function freeShot(s,shot,dt){
+   endShot(s,shot,shot.x,shot.y);return false;
+  }
+  endShot(s,shot,center.x,center.y);
++ if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
+  if(shot.w.line==='magic'&&blast>0){
+   eventPoint(s,'burst',center.x,center.y,center.x,center.y,target??shot,'magic');
+   for(const other of nearCombat(s,center.x,center.y,blast))if(other!==target&&other!==n&&(!n.warKind||isEnemyOf(s,n,other))&&other.hp>0&&inSameSpace(s,target??n,other)){
+@@ -3815,6 +3936,7 @@ function useTreeMove(s,p,id){
+     n.effect==='quake'?20:n.effect==='break'?29:n.effect==='pin'?16:25,n.effect==='burst'?'fire':undefined);
+    if(n.effect==='quake')b.nextHit=Math.max(b.nextHit??0,s.time+1.2);
+    if(n.effect==='pin')buff(b,'treeSlow',s.time+5);
++   if(n.effect==='break'||n.effect==='pin')abilityVisual(s,n.effect,b,p,p,aimVector(p));
+   }
+   break;
+  }
+@@ -3822,7 +3944,7 @@ function useTreeMove(s,p,id){
+  case 'survey':buff(p,'treeSurvey');reveal(s,p);pulse();break;
+  case 'mark':{
+   const b=opponents(n.amount,true)[0];if(!b)return 'Face a foe within 7 tiles to mark it.';
+-  buff(b,'treeMarked',s.time+9);eventPoint(s,'rally',b.x,b.y,b.x,b.y,b);break;
++  buff(b,'treeMarked',s.time+9);abilityVisual(s,'mark',b,p,p,aimVector(p));break;
+  }
+  case 'renew':heal(p,30);stamina(p,55);pulse('heal');break;
+  case 'stone':buff(p,'treeStone');pulse('ward');break;
+@@ -3841,6 +3963,7 @@ function useTreeMove(s,p,id){
+   heal(p,n.amount);for(const stat of Object.keys(STATS))delete (p.cooldowns??={})[stat];pulse('heal');break;
+  default:return 'That move is unavailable.';
+  }
++ if(n.effect!=='mark'&&n.effect!=='break'&&n.effect!=='pin')abilityVisual(s,n.effect,p,p,p,aimVector(p));
+  (p.cooldowns??={})[id]=s.time+n.cooldown;
+  return null;
+ }
+@@ -3860,6 +3983,7 @@ function ability(s,p,a){
+  }else if(k==='intelligence'){p.mana=Math.min(100,p.mana+40);p.buffs.arcane=s.time+25;}
+  else if(k==='agility')p.buffs.fleet=s.time+18+specialBuff(p,'fleetTime');
+  else if(k==='luck')p.buffs.fortune=s.time+35+specialBuff(p,'fortuneTime');
++ if(k!=='strength'||!usesDuels(s))abilityVisual(s,k,p,p,p,aimVector(p));
+  (p.cooldowns??={})[k]=s.time+35;return null;
+ }
+ const veteranRecovery=(n,w)=>hostilePower(n)===1?w:{...w,time:w.time/hostilePower(n)};
+@@ -5166,7 +5290,7 @@ function familyBed(s,a,b){
+   for(const id of new Set([a.home,b.home])){
+    const h=s.buildings[id];
+    if(!alive(h)||!HOUSING.includes(h.type)||h.publicBeds||!houseSpec(s,h)||
+-    !architectureBed({...h,familyCot:true},0,houseSpec(s,h))||(!ownsProperty(s,a,h)&&!ownsProperty(s,b,h))||
++    !architectureBed({...h,familyCot:true},0,houseSpec(s,h))||(!controlsHome(s,a,h)&&!controlsHome(s,b,h))||
+     (h.reservedHome!=null&&h.reservedHome!==a.role&&h.reservedHome!==b.role))continue;
+    if(Object.values(s.people).some(n=>!n.child&&alive(n)&&n.home===id))continue;
+    if(Object.values(s.players).some(n=>alive(n)&&n!==a&&n!==b&&(n.home===id||n.rest?.house===id)))continue;
+@@ -5178,7 +5302,7 @@ function familyBed(s,a,b){
+  const choices=[hero?.home,person.home,b.home];
+  for(const id of choices){
+   const h=s.buildings[id];if(!alive(h)||!HOUSING.includes(h.type)||!houseSpec(s,h)||!architectureBed({...h,familyCot:true},0,houseSpec(s,h)))continue;
+-  if(hero&&!ownsProperty(s,hero,h)&&person.home!==h.id)continue;
++  if(hero&&!controlsHome(s,hero,h)&&person.home!==h.id)continue;
+   if(!hero&&a.flag!==h.flag&&b.flag!==h.flag)continue;
+   if(Object.values(s.people).some(n=>!n.child&&alive(n)&&n!==a&&n!==b&&n.home===h.id))continue;
+   if(Object.values(s.players).some(n=>alive(n)&&n!==a&&n!==b&&(n.home===h.id||n.rest?.house===h.id)))continue;
+@@ -5199,7 +5323,7 @@ function familyMarry(s,a,b){
+  a.spouse=familyIdentity(b);b.spouse=familyIdentity(a);
+  for(const n of [a,b]){
+   if(n.court)delete n.court;
+-  if(h){h.familyCot=true;n.home=h.id;if(n.role&&ownsProperty(s,n,h))h.reservedHome=n.role;}
++  if(h){h.familyCot=true;n.home=h.id;if(n.role&&ownsProperty(s,n,h))h.reservedHome??=n.role;}
+  }
+  log(s,(a.name??'The wayfarer')+' and '+(b.name??'the wayfarer')+' were married.');
+  dynastyRemember(s,a);dynastyRemember(s,b);
+@@ -5874,14 +5998,19 @@ function applyRealmAction(s,role,a){
+   else {if(a.mode==='claim')grant(s,p,4);dialogue=result;}
+   break;
+  }
++ case 'propertyClaim':return changePropertyClaim(s,p,b,a.release===true);
++ case 'propertyStaff':{
++  if(a.mode!=='hire'&&a.mode!=='fire')return msg(false,'Choose Hire or Release.');
++  return changePropertyStaff(s,p,b,record(s.people,a.person),a.mode==='hire');
++ }
+  case 'reserveHome':{
+   if(!s.retribution||!b||b.hp<=0||!HOUSING.includes(b.type)||!ownsProperty(s,p,b)||p.ghost||houseLevel(p)||(!near()&&distance(p,doorPoint(b))>1.2))return msg(false,'Stand just inside or beside the door of housing you own.');
+   if(a.reserve===false){
+    if(b.reservedHome!==p.role)return msg(false,'You have not reserved this home.');
+-   delete b.reservedHome;if(p.home===b.id)delete p.home;return msg(true,'This home is available to residents again.');
++   releasePrivateProperty(s,b,p.role);return msg(true,'This home is available to residents again.');
+   }
+-  if(b.publicBeds||Object.values(s.people).some(n=>alive(n)&&n.home===b.id))return msg(false,'This home already belongs to its residents.');
+-  if(Object.values(s.buildings).some(q=>q!==b&&q.hp>0&&q.reservedHome===p.role&&ownsProperty(s,p,q)))return msg(false,'Release your current home before reserving another.');
++  if(occupiedPrivateHome(s,p,b))return msg(false,'This home already belongs to its residents.');
++  if(Object.values(s.buildings).some(q=>q!==b&&q.hp>0&&q.reservedHome===p.role))return msg(false,'Release your current home before reserving another.');
+   b.reservedHome=p.role;p.home=b.id;if(p.spouse)b.familyCot=true;return msg(true,'This is now your private home.');
+  }
+  case 'sleep':err=startHeroRest(s,p,a.mode);if(!err)dialogue=msg(true,a.mode==='family'&&familyMember(s,p.spouse)?.role?
+@@ -7819,6 +7948,7 @@ function chooseDialogue(s,p,a){
+   return result.ok?say(result.message):result;
+  }
+  if(a.choice==='civicMerchant'){
++  if(!canReassignClaimedWorker(s,p,n))return msg(false,'Ask the business proprietor to release this worker first.');
+   const result=assignCivicMerchant(s,p,n,canManageFactionJobs);return result.ok?say(result.message):result;
+  }
+  if(a.choice==='work')return say(n.advisor?'I serve as your advisor.':n.civicVocation==='merchant'?'I sell stock at our market zone.':n.leader?reply('leaderWork','I speak for the settlement.'):n.customJob?'My work is '+n.customJob+'.':work?'I work at the '+display(work.type).toLowerCase()+'.':n.party?'I’m travelling with your company.':reply('unassigned','I haven’t taken up a post yet.'));
+@@ -7859,6 +7989,7 @@ function chooseDialogue(s,p,a){
+  }
+  if(a.choice==='job'){
+   if(t||!canManageFactionJobs(s,p,home)||!own(JOBS,a.job)&&!['planter','advisor'].includes(a.job))return msg(false,'You can assign work to settled residents in your own town.');
++  if(!canReassignClaimedWorker(s,p,n))return msg(false,'Ask the business proprietor to release this worker first.');
+   if(a.job==='advisor'){
+    const result=designateAdvisor(s,p,n,advisorApi);return result.ok?say(result.message,true):result;
+   }
+@@ -7866,7 +7997,9 @@ function chooseDialogue(s,p,a){
+   if(a.job==='planter'&&!findCustomJob(s,'planter')){
+    (d.jobs??={}).planter={id:'planter',label:'Planter',steps:[...PLANT_LOOP],batch:4};registered=true;
+   }
+-  const error=assignJob(s,n,a.job);
++  const type=a.job==='planter'?'store':a.job;
++  const available=buildingsOf(s,type,n.flag).filter(b=>!b.claimedBy||canManagePropertyStaff(s,p,b));
++  const error=available.length?assignJob(s,n,a.job,nearest(available,n)):'That job needs an available workplace in their settlement.';
+   if(error){if(registered)delete d.jobs.planter;return msg(false,error);}
+   return say('I’ll get to work as '+(a.job==='planter'?'a planter':'the '+JOBS[a.job].toLowerCase())+'.',true);
+  }
+@@ -7895,8 +8028,8 @@ function chooseDialogue(s,p,a){
+ function findCustomJob(s,id){
+  const d=stewardData(s);return record(d.jobs??{},id)??d.catalog?.jobs?.find(j=>j.id===id)??null;
+ }
+-function assignJob(s,n,id){
+- const definition=findCustomJob(s,id),b=definition?buildingsOf(s,'store',n.flag)[0]:nearest(buildingsOf(s,id,n.flag),n);
++function assignJob(s,n,id,workplace=null){
++ const definition=findCustomJob(s,id),b=workplace??(definition?buildingsOf(s,'store',n.flag)[0]:nearest(buildingsOf(s,id,n.flag),n));
+  if(!id||!b)return 'That job needs a suitable workplace in their own settlement.';
+  if(n.civicStall)return 'Wait for the merchant to close their stall.';
+  if(n.event||n.party||n.unit||n.messenger||Object.values(s.markets).some(o=>o.runner===n.id&&!['done','cancelled'].includes(o.phase)||own(o.errands,n.id)))return 'They are already committed to another duty.';
+diff --git a/docs/realms/social-ui.mjs b/docs/realms/social-ui.mjs
+index d264965..4f1823f 100644
+--- a/docs/realms/social-ui.mjs
++++ b/docs/realms/social-ui.mjs
+@@ -3,7 +3,7 @@ const valid=role=>Number.isSafeInteger(role)&&role>=2&&role<=10;
+ const fresh=r=>r&&Array.isArray(r.incoming)&&Array.isArray(r.outgoing)&&Array.isArray(r.friends);
+ const help={
+  party:'Party members may pick up the leader’s belongings. They cannot build in the leader’s territory.',
+- faction:'Faction membership starts without access. The faction owner can grant Building, Interaction, or Jobs separately.',
++ faction:'Faction membership starts without access. The faction owner can grant Building, Interaction, Jobs, or Claim separately.',
+  friend:'Friends can see each other’s character, online status, reported ping and last known map region in this realm.',
+  marriage:'Both players must accept. An eligible adult couple of opposite genders can choose to try for a child at the same bed at night, up to three children together.'
+ };
+@@ -47,7 +47,7 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
+  for(const kind of ['party','faction']){
+   const g=view[kind];
+   if(!g)continue;
+-  const perms={build:['Building','Place, build, upgrade, demolish and cancel construction.'],interact:['Interaction','Use private building services, deposit and withdraw stock, and pick up loose belongings.'],jobs:['Jobs','Assign or change your settlement’s resident jobs.']};
++  const perms={build:['Building','Place, build, upgrade, demolish and cancel construction.'],interact:['Interaction','Use private building services, deposit and withdraw stock, and pick up loose belongings.'],jobs:['Jobs','Assign or change your settlement’s resident jobs.'],claim:['Claim','Claim a vacant home or an unclaimed business in this faction and manage that business’s staff.']};
+   out+='<h3>'+kinds[kind]+'</h3><p>Led by '+esc(label(g.owner))+'</p>'+
+    (kind==='faction'?'<p class="dim">'+help.faction+'</p>':'')+
+    '<ul class="social-list">'+(g.members??[]).filter(valid).map(i=>{
+@@ -59,7 +59,7 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
+     }
+     const ids=g.permissions?.[i]??[];
+     return '<li><details data-faction-member="'+i+'"'+(memberTabs[i]?' open':'')+'><summary>'+esc(label(i))+
+-     ' · '+ids.length+' / 3 permissions</summary><div class="faction-permissions">'+
++     ' · '+ids.length+' / '+Object.keys(perms).length+' permissions</summary><div class="faction-permissions">'+
+      Object.entries(perms).map(([key,[caption,detail]])=>'<label><input type="checkbox" data-faction-seat="'+i+'" data-faction-permission="'+key+'"'+(ids.includes(key)?' checked':'')+'><span><b>'+caption+'</b><small>'+detail+'</small></span></label>').join('')+
+      '</div>'+remove+'</details></li>';
+    }).join('')+'</ul>'+(g.owner!==role?button('Leave '+kind,{act:'socialLeave',kind}):'');
+diff --git a/docs/realms/ui.mjs b/docs/realms/ui.mjs
+index 7581efa..937ac6f 100644
+--- a/docs/realms/ui.mjs
++++ b/docs/realms/ui.mjs
+@@ -3,7 +3,7 @@ import {renderSpecialTree} from './special-panel.mjs';
+ import {equippedSpecial} from './special-tree.mjs';
+ import {civicRankLevel,isCivicCaptain} from './civic-ranks.mjs';
+ import {enableRoyalRealms,enableCargoLimits,PLAYER_CARGO,CART_CARGO,STOREHOUSE_CARGO,cargoWeight,playerCargo} from './sim.mjs';
+-import {canReachWell,wellWaterStatus} from './sim.mjs';
++import {canReachWell,wellWaterStatus,propertyClaimStatus,claimedWorkplacesFor,canManagePropertyStaff} from './sim.mjs';
+ import {archiveSoloFall,exportSoloFall} from './dynasty-saves.mjs';
+ import {installReleaseNotices} from './release-notices.mjs';
+ import {createRealmHover} from './hover-card.mjs';
+@@ -194,6 +194,7 @@ function receive(v,a={}){
+   return false;
+  }
+  const sightRuleWasVisible=maySeeSightRule();
++ const oldClaimGrant=JSON.stringify(s.socialView?.grants?.claim??[]);
+  if(v.party)party=v.party;
+  if(v.world||v.patch){
+   const wasResting=!!me().rest;
+@@ -248,6 +249,7 @@ function receive(v,a={}){
+  if(Array.isArray(v.speech))receiveNearbySpeech(v.speech);
+  if(v.socialView){
+   s.socialView=v.socialView;socialPeers=v.socialPeers??{};
++  if(['building','resident'].includes(dialogContext?.which)&&oldClaimGrant!==JSON.stringify(v.socialView.grants?.claim??[]))body();
+   const badge=$('friendsMenu'),count=v.socialView.incoming.length;
+   badge.textContent=count?'Friends ('+count+' new)':'Friends';badge.hidden=false;
+   const mark=JSON.stringify([v.socialView,socialPeers]);
+@@ -1397,12 +1399,26 @@ function civicMarketStock(n,p){
+   (goods.map(([k,qty])=>'<div class="row"><span>'+esc(display(k))+'<small>'+qty+' available</small></span>'+
+    button('Buy one · '+realmTradePrice(s,k,'buy')+'g',{act:'civicStallBuy',id:n.id,item:k})+'</div>').join('')||'<p>The merchant has no goods left.</p>');
+ }
++function propertyStaffing(b,residents){
++ const p=me(),claim=propertyClaimStatus(s,p,b);if(!claim)return '';
++ const owner=claim.proprietor;
++ const name=owner===p.role?'you':s.players[owner]?.name??socialPeers[owner]?.name??'another player';
++ const readout=owner!=null?'<p class="dim">Claimed by '+esc(name)+'.</p>':'';
++ if(claim.canClaim)return readout+button(claim.kind==='home'?'Claim this home':'Claim this business',{act:'propertyClaim',id:b.id});
++ const release=claim.canRelease?button(claim.kind==='home'?'Release my home':'Release business claim',{act:'propertyClaim',id:b.id,release:'yes'}):'';
++ if(claim.kind==='home'||!claim.manage)return readout+release+(claim.reason&&owner==null?'<p class="dim">'+esc(claim.reason)+'</p>':'');
++ const workers=residents.filter(n=>n.hp>0&&!n.dead&&n.job===b.id);
++ return '<section aria-label="Business staff">'+readout+release+'<h3>Staff</h3>'+
++  (workers.length?workers.map(n=>'<div class="row"><span>'+esc(n.name??'Resident')+'</span>'+
++   (claim.near?button('Fire '+(n.name??'worker'),{act:'propertyStaff',mode:'fire',id:b.id,person:n.id}):'')+'</div>').join(''):'<p>No workers hired.</p>')+
++  '<p class="dim">Talk to an unemployed resident of this settlement to hire them here. The faction keeps its existing stock permissions.</p></section>';
++}
+ function buildingPane(b){
+  if(!b)return '<p>This structure no longer exists.</p>';
+  const n=Object.values(s.people).filter(n=>n.job===b.id||n.home===b.id||n.unit?.base===b.id);
+  if(b.hp<=0)return '<p>This building has been demolished or destroyed.</p>';
+  const mayBuild=canBuildProperty(s,me(),b),mayUse=canUseFactionService(s,me(),b);
+- let top='<p class="dim">Health '+Math.ceil(b.hp)+' · '+n.length+' assigned or resident</p>';
++ let top='<p class="dim">Health '+Math.ceil(b.hp)+' · '+n.length+' assigned or resident</p>'+propertyStaffing(b,n);
+  if(!mayUse&&!['flag','tavern','school','well'].includes(b.type)&&!HOUSING.includes(b.type))
+   return top+'<p>This faction has not given you Interaction permission.</p>';
+  if(b.type==='flag'){
+@@ -1431,7 +1447,7 @@ function buildingPane(b){
+  if(b.type==='school'){
+   const pupils=Object.values(s.people).filter(n=>n.hp>0&&!n.dead&&n.child&&n.inside===b.id);
+   const teacher=n.find(job=>job.hp>0&&!job.dead&&job.job===b.id);
+-  return '<p>Children attend in the morning, then return to their families.</p><p>Teacher: '+
++  return top+'<p>Children attend in the morning, then return to their families.</p><p>Teacher: '+
+    (teacher?esc(teacher.name??'Assigned'):'Unassigned')+' · Pupils in class: '+pupils.length+'</p>';
+  }
+  if(b.type==='well'){
+@@ -1443,8 +1459,6 @@ function buildingPane(b){
+  if(HOUSING.includes(b.type)){
+   const t=HOUSING[HOUSING.indexOf(b.type)+1],project=Object.values(s.construction??{}).find(q=>q.target===b.id);
+   return top+'<p>Capacity '+BUILD[b.type][3]+'. Travellers inspect the town and only move in if food and water are stocked.</p>'+
+-   (b.reservedHome===role?'<p>Reserved as your home.</p>'+button('Release my home',{act:'reserveHome',id:b.id,reserve:'no'}):
+-    ownsProperty(s,me(),b)&&!n.some(v=>v.home===b.id&&v.hp>0)?button('Reserve as my home',{act:'reserveHome',id:b.id,reserve:'yes'}):'')+
+    (project?button('View upgrade',{act:'viewConstruction',id:project.id}):
+    t&&mayBuild?button('Upgrade to '+display(t)+' · '+showQty(realmCost(s,BUILD[t][1],'constructionCost'))+(usesConstruction(s)?' · '+structureLabor(t)+' s labor':''),{act:'upgrade',id:b.id}):'');
+  }
+@@ -1583,7 +1597,7 @@ function localResident(n,qs,p){
+   if(!jobAccess)return '<p>This faction has not given you Jobs permission.</p>'+button('Back to conversation',{act:'talkPage',kind:''});
+   const types={...JOBS,planter:'Planter',...(jobAccess?{advisor:'Advisor',...(town.marketZone?{civicMerchant:'Market stall vendor'}:{})}:{})};
+   return '<p>Choose a job. The resident walks to the workplace and carries out its normal duties.</p>'+
+-   Object.entries(types).filter(([k])=>['advisor','civicMerchant'].includes(k)||buildingsOf(s,k==='planter'?'store':k,n.flag).length) .map(([k,label])=>k==='civicMerchant'?button(label,{act:'civicMerchant',id:n.id}):choice(label,n.id,'job',{job:k})).join(' ')+
++   Object.entries(types).filter(([k])=>['advisor','civicMerchant'].includes(k)||buildingsOf(s,k==='planter'?'store':k,n.flag).some(b=>!b.claimedBy||canManagePropertyStaff(s,p,b))) .map(([k,label])=>k==='civicMerchant'?button(label,{act:'civicMerchant',id:n.id}):choice(label,n.id,'job',{job:k})).join(' ')+
+    '<p>'+button('Back to conversation',{act:'talkPage',kind:''})+'</p>';
+  }
+  if(scope.page==='quests')return hubResidentChoices(n,p,scope)+(qs.map(q=>'<div class="row"><span>'+esc(q.name)+'<small>'+esc(q.description??(q.kind==='supplies'?'Bring '+q.qty+' '+display(q.item):q.kind==='hunt'?'Defeat the foe near the marked objective':'Visit the marked survey point'))+'</small></span>'+
+@@ -1604,7 +1618,8 @@ function localResident(n,qs,p){
+   (family.attracted?(family.courting?choice('Propose marriage',n.id,'propose'):choice('Begin courtship',n.id,'court')):'')+
+   (joinSpouse?button('Join your spouse',{act:'sleep',mode:'family'}):family.married&&family.canAskChild!==false?choice('I’d like to try for a child',n.id,'tryChild'):'')+
+   '</div>':'';
+- const canAssign=(n.home||n.partySettler)&&n.settled&&!n.party&&!n.unit&&!n.leader&&!n.event&&!n.royalRegiment&&!n.royalDuty&&jobAccess;
++ const canAssign=(n.home||n.partySettler)&&n.settled&&!n.party&&!n.unit&&!n.leader&&!n.event&&!n.royalRegiment&&!n.royalDuty&&jobAccess&&(!work?.claimedBy||canManagePropertyStaff(s,p,work));
++ const hires=claimedWorkplacesFor(s,p,n).map(place=>button('Hire for '+display(place.type),{act:'propertyStaff',mode:'hire',id:place.id,person:n.id,title:'Workplace at '+Math.floor(place.x)+', '+Math.floor(place.y)})).join(' ');
+  const readiness=residentPartyReadiness(s,p,n);
+  const trust='<p class="dim">Personal favor: '+residentFavor(p,n)+' / 100. Complete their quests or offer gifts.</p>';
+  const invite=n.party===p.role?button('Release from party',{act:'party',id:n.id}):
+@@ -1618,7 +1633,7 @@ function localResident(n,qs,p){
+  return b+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+careerHint+careerButton+royal+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
+   (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id})+' ':'')+
+   button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
+-  (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+
++  (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+hires+' '+
+   (n.advisor&&govern?choice('What should I build next?',n.id,'royalCounsel')+' ':'')+
+   invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+' '+
+   (n.party===p.role?button('Give supplies or gear',{act:'talkPage',kind:'give'})+' ':'')+back+'</div>';
+@@ -1926,7 +1941,7 @@ function body(){
+   const people=inside?Object.values(s.people).filter(n=>n.inside===b.id&&n.hp>0&&matchingHouseFloor(p,n)):[];
+   out=(inside?'<h3>Inside '+esc(display(b.type))+'</h3>'+
+    people.map(n=>button('Talk to '+n.name,{act:'converse',id:n.id})).join(' ')+
+-   (s.retribution&&heroBed(s,p)?' '+button('Rest in bed',{act:'openBed'}):'')+'<hr>':'')+buildingPane(b)+(canBuildProperty(s,p,b)&&b.type!=='flag'?'<p>'+button('Demolish building',{act:'demolish',id:b.id})+'</p>':'');
++   (s.retribution&&heroBed(s,p)?' '+button('Rest in bed',{act:'openBed'}):'')+'<hr>':'')+buildingPane(b)+(canBuildProperty(s,p,b)&&b.type!=='flag'&&(b.claimedBy==null||b.claimedBy===p.role)?'<p>'+button('Demolish building',{act:'demolish',id:b.id})+'</p>':'');
+  }
+  if(which==='terrain'){
+   const x=Math.floor(context.x),y=Math.floor(context.y),tier=roadTier(s,x,y),material=voxelType(s,x,y),water=waterAt(s,x,y);
+@@ -2102,6 +2117,15 @@ $('body').addEventListener('click',async e=>{
+   return;
+  }
+  if(act==='reserveHome'){await action({action:'reserveHome',id:a.id,reserve:a.reserve==='yes'});return;}
++ if(act==='propertyClaim'){
++  const release=a.release==='yes';
++  if(release&&!confirm('Release this property back to your faction?'))return;
++  await action({action:'propertyClaim',id:a.id,release});return;
++ }
++ if(act==='propertyStaff'){
++  if(a.mode==='fire'&&!confirm('Dismiss this worker? They will keep their home and remain in the settlement.'))return;
++  await action({action:'propertyStaff',id:a.id,person:a.person,mode:a.mode});return;
++ }
+  if(act==='commissionRegiment'){await action({action:'commissionRegiment',id:a.id});return;}
+  if(act==='residentGift'){await action({action:'dialogue',id:a.id,choice:'gift',item:a.item});return;}
+  if(act==='doorChoice'){
+diff --git a/docs/realms/world.mjs b/docs/realms/world.mjs
+index 6b9c2c1..d514050 100644
+--- a/docs/realms/world.mjs
++++ b/docs/realms/world.mjs
+@@ -2004,6 +2004,10 @@ export function annexWorld(host,source){
+     if(v.door)clock(v.door,['closeAt']);
+     clock(v,['nextVisitor','closesAt']);delete v.nextRoyalFavor;
+     delete v.tavernGuests; // Annexes do not import active campaign trips.
++    // Private property titles use seats from the source realm. Those seats
++    // are not copied and must not be mistaken for host realm identities.
++    if(v.claimedBy!=null&&v.reservedHome===v.claimedBy)delete v.reservedHome;
++    delete v.claimedBy;
+     // Existing paid orders finish into local cargo, never into a host player's pack.
+     for(const q of v.queue??[])q.role=null;
+    }
+diff --git a/docs/sw.js b/docs/sw.js
+index 122392c..d612f85 100644
+--- a/docs/sw.js
++++ b/docs/sw.js
+@@ -1,6 +1,6 @@
+ /* Generated manifest includes SHA-256 of every file. Never mix builds. */
+-const CACHE="63833abdeef1e50f813d";
+-const FILES=[["browser.mjs","4f820ce294e86bee36a22c28790a8105a33f9045ae13bcc026bf5c407a291f18"],["index.html","c4b484f090fb72d34bfd0efec65e48d43add964ab6736aa16a79d03b8cd4e59d"],["realms/advisor.mjs","0a6d88a84b521e772bbe0c696db6f0487e14545809dfdf8efc18b1dc265a8d5e"],["realms/architecture.mjs","9b31007c53773ee9f474615c7a2cd4485c8e90861a708bb16c7ef4c2a2681b72"],["realms/assets3d.mjs","81548797d6d8001d9a25b279809381f8eee2a418ec691881d107478a028cca3a"],["realms/campaign.mjs","cbd10a015f6e5d4e93c84ed2c745ab0ccae0b6d3b3182e199144b24c6715ca49"],["realms/civic-economy.mjs","d65ede187af9bf50cf7ceac48c50e94093c5e1915808f7f5acde491c5bbc0360"],["realms/detail-water.mjs","d46ed5d314b214c670f59a7f43ef30fee6d7a58144bc0b3f83ebd003f02c9b00"],["realms/display.mjs","6f8833bb4c4f570abf01bbfb166c91a0ebf35d382f3a605cc3f75f325a6d5d44"],["realms/distance-fog.mjs","6782b1e15c51c2e47d52b6ec2aa6799f6b94d99b6e40730050d0b2962f7efb74"],["realms/gear-ui.mjs","285c6c03bbfd1d75356a02e4058fdd8ad6903ebe881ec45bafcb7f35b0b9f105"],["realms/gear.mjs","f7fe0edab7e895100ba98c9fecb8e1e165ce7168328424b30144bce063dd5161"],["realms/hud-ui.mjs","a56c11a6ebb2e0643be3b15fc9c96095b2da1043a6fff2de60fc84cdbec867d4"],["realms/hydrology.mjs","c3587265fe8527c1c6004f97c26c4b17600be12c6ece0e124b18611c83976460"],["realms/impact-audio.mjs","6ac6f15f5b652d8262841667d5f5af176115bcbc2a72e598dca967f408be7fee"],["realms/industry-ui.mjs","8a20ce999a5c54e28655785ab8c0ed27d7211b3486341bf624dc59b3c16a3008"],["realms/industry.mjs","e84ccf35564667fe2b51a898c7bad53e39be0dd7d49cffd4b925c2a29080744f"],["realms/march.mjs","32e781870e6af5321bd1c7d8a89649315fcb8f77c9600e308e1329355da33d8c"],["realms/motion.mjs","7faf5e18cfd6db6bacbc99dddb0841c8e0160e88dea14b71e5126193e8ef3035"],["realms/ocean-swell.mjs","03f8b4352d3a1b1ad8a45c9a9e8f9bcc48d5aa2f539ec77276777be26d321364"],["realms/party-ui.mjs","11470eb9b7512f16da685c3dd8304a917c5c3ad714392fd14ee1f44afb523757"],["realms/radio.mjs","1d57fdeb47f66e2db3c373e9976f0d389a64165753cd93d76903fef673a04eea"],["realms/render.mjs","1ca2af168311a7d9e9334b968ec0d0eebe40f7d014b06e3191de33e2dd9319f2"],["realms/render3d.mjs","4719f363ba66639b1d858b58f03a2957572c6ce106b980a03913c685df3c5025"],["realms/road-alignment.mjs","eddbd049949033666f32a2007146c8b5b64603788ccc2daf58ee60f592b1d65f"],["realms/rpg-menu.css","b77c6a9c2d6538a59cae18c060d35d086a98e4e442b512baf1660edeccab52ff"],["realms/rpg-menu.mjs","8fe90c5bf53009e539d612d42aa133d6eb7742dcae4c2f0faf5d793d2dba755f"],["realms/rules.mjs","eca502c578d4d1816de9cebbe408e80185d69c0620ce155d0635245057fd16db"],["realms/shop-ui.mjs","7b17c6f8c782de3719e1a5f8120cbad810371cae89b3cef1e58c7e058b554b23"],["realms/shop.mjs","2619633e66f847e252d71f77b53e1065f9b0d3cc870f8491d01d97d2f1220870"],["realms/sim.mjs","adbf3611f25e07ca3b3d22be8c4d371386002bb00fa48a4f2ebd485be2bc5b17"],["realms/speech.mjs","a2c7be05be0d7b1d05991114e35da0375d171c1566069093f7d989d011fbd24d"],["realms/terrain3d.mjs","9892926389f1cf311b880d8feafc7501dec1378f0abedf33584194f722a9346f"],["realms/touch.mjs","ea4135d353825b64e435e2010b740b6d847b9cc648a651063a9a06f6b1ca046e"],["realms/ui.mjs","161ee1595038145936657970731b6ca428de49996d523e6d4cd92ef22e5642ff"],["realms/view.css","18234b73c3af95510f5d32c7ad5da39913439c19a045ce48c968224e6b6c408d"],["realms/voxels.mjs","83336a68372764d5bf7d9efb9a91bdfabe681d58e0519e48f6de78c149f0cbe5"],["realms/waves.mjs","0a18280b9fc2720a3bd030ceb23f8af3770e75b12fdbef62b4a07b0dc6b35859"],["realms/weather.mjs","18fc456eb1cde0a3f31bad3eba38c273b4fff6d06dec996f373594f0aeea815c"],["realms/wildlife.mjs","0c79e8124dcd7e38788118b4e95e6a39ad1731f1c75b0f31cea24ecf27644637"],["realms/world.mjs","7104a7c259fc76bac19962325220d42241e34c8855a23253273e5a16bd679b91"],["touch.css","92c3b8cccdb3b65094296081867f2c243bde516534d4a908b74552bcb2554c3b"],["realms/precipitation.mjs","d530b559198bd282ad139b5b2ddc9ef395fb68a9a0ebac085858de76736010e9"],["realms/factions.mjs","9f85f450b69a541529b3ae4a00fabac8525b0e3e508e4438a4bf0ae4a575ca87"],["realms/hover-card.mjs","3a500a7ac36d834060252f9c8a2588443ba7e0ae803e7b6b01e9684de482a0c3"],["realms/field-guide.mjs","afc8aa475d703260560287c923c563ebb47d4af938648747739574cea3baa5b0"],["realms/field-items.mjs","e63a3ddcdf33169db7ff3aaa4be23a9fcd58f937c650b70d8f1dc3a55e16e062"],["realms/field-buildings.mjs","17de0b8beca412a62a3a012c33e8497f12c8246bd96fa805f450efafb5d04804"],["realms/screenshot.mjs","70d64ad1a4a6a4f0478bd2cb812f8423455a94c578cea1b32b636fb8c8a340e1"],["realms/gameplay-guide.mjs","5f90e48648120acfba2a49cedf43ad38b9dcc914191d9aed4641b8e121519a4f"],["realms/gamepad.mjs","405f7ad203d9e67d012a142ccc61178714271f0b58fd0ce0c05fda7315c41ec8"],["realms/road-surfaces.mjs","cc3d809e3a7c1611d9ab372a870356e89f17e361f853c057f5e25774f3d98345"],["realms/release-notices.mjs","af87679876c42e971530ac5e41e6b30a67361b7ed03d5cab8405a17ccea97524"],["patch-history.json","273f2ea1ba6b6a3c00d6c53f73a5218fd9aaef7627e432d24e7b876a161083ea"],["realms/dynasty-saves.mjs","66666b1986db77e3f4b2e956c4ae177bb301cf7cbdb50835545ebdee423419b7"],["realms/appearance.mjs","352b8f1915785e6d0d28071ce63484e3e8faa947d551c9aae8dd37dc8391bac9"],["realms/character-create.mjs","abfa8e9207ff33f8958af5ed3a30fac624bc9962905e8e7fdd4e9024291334ce"],["realms/civic-ranks.mjs","8763fa5345e85d8ba9f01682d5d78cb5e0716e97450353bfcf460f5928d76b78"],["realms/royal-regiments.mjs","3435d8308336a9732e217c0cb225fe8251f9e120d9030ee0caf9d260bc533380"],["realms/royal-campaigns.mjs","e995fff61a0eb831eeb5ef9ef12490bfda17b2d9a1628510f61afe43744bc10e"],["realms/royal-succession.mjs","770dbf774a9055add5a3f3a65b89d20e3ac57902e5e56700f52b8f90a0ccfb55"],["realms/special-tree.mjs","3da9c1e4c115a5b8864db67f20089e8d2293dee213472265e94e203c6f4299e9"],["realms/special-panel.mjs","f9989af4dce92d034dc7b602ceb9afd625aaaa607793d75f5dc3fbb7bfe76861"],["realms/layout-editor.mjs","39612056fcf97bcd159948af2b9f585a6b2f00bf3b3e9bb24de7b778a0169a26"],["realms/social-ui.mjs","28d17801047af50f6f14623318be5dd788d0ff4c1f0a386f3dfede99c47d5009"],["realms/foot-splash.mjs","5b1626c6151d224223e02d3382d150b0cbb695505a087e49a25c3fb7049cfb4d"]];
++const CACHE="06bff0bf5ceb9e31357c";
++const FILES=[["browser.mjs","4f820ce294e86bee36a22c28790a8105a33f9045ae13bcc026bf5c407a291f18"],["index.html","9f3dd10fb6880994151d05f32d808c84c3a6be04685a0eb42067838656b18737"],["realms/advisor.mjs","70df870e4b08548e4e6d420e61f025794e8c6031a629cf938765a7c208a064b3"],["realms/architecture.mjs","9b31007c53773ee9f474615c7a2cd4485c8e90861a708bb16c7ef4c2a2681b72"],["realms/assets3d.mjs","81548797d6d8001d9a25b279809381f8eee2a418ec691881d107478a028cca3a"],["realms/campaign.mjs","cbd10a015f6e5d4e93c84ed2c745ab0ccae0b6d3b3182e199144b24c6715ca49"],["realms/civic-economy.mjs","d65ede187af9bf50cf7ceac48c50e94093c5e1915808f7f5acde491c5bbc0360"],["realms/detail-water.mjs","d46ed5d314b214c670f59a7f43ef30fee6d7a58144bc0b3f83ebd003f02c9b00"],["realms/display.mjs","6f8833bb4c4f570abf01bbfb166c91a0ebf35d382f3a605cc3f75f325a6d5d44"],["realms/distance-fog.mjs","6782b1e15c51c2e47d52b6ec2aa6799f6b94d99b6e40730050d0b2962f7efb74"],["realms/gear-ui.mjs","285c6c03bbfd1d75356a02e4058fdd8ad6903ebe881ec45bafcb7f35b0b9f105"],["realms/gear.mjs","f7fe0edab7e895100ba98c9fecb8e1e165ce7168328424b30144bce063dd5161"],["realms/hud-ui.mjs","a56c11a6ebb2e0643be3b15fc9c96095b2da1043a6fff2de60fc84cdbec867d4"],["realms/hydrology.mjs","c3587265fe8527c1c6004f97c26c4b17600be12c6ece0e124b18611c83976460"],["realms/impact-audio.mjs","6ac6f15f5b652d8262841667d5f5af176115bcbc2a72e598dca967f408be7fee"],["realms/industry-ui.mjs","8a20ce999a5c54e28655785ab8c0ed27d7211b3486341bf624dc59b3c16a3008"],["realms/industry.mjs","e84ccf35564667fe2b51a898c7bad53e39be0dd7d49cffd4b925c2a29080744f"],["realms/march.mjs","32e781870e6af5321bd1c7d8a89649315fcb8f77c9600e308e1329355da33d8c"],["realms/motion.mjs","7faf5e18cfd6db6bacbc99dddb0841c8e0160e88dea14b71e5126193e8ef3035"],["realms/ocean-swell.mjs","03f8b4352d3a1b1ad8a45c9a9e8f9bcc48d5aa2f539ec77276777be26d321364"],["realms/party-ui.mjs","11470eb9b7512f16da685c3dd8304a917c5c3ad714392fd14ee1f44afb523757"],["realms/radio.mjs","1d57fdeb47f66e2db3c373e9976f0d389a64165753cd93d76903fef673a04eea"],["realms/render.mjs","dbe0f58aff288eef9a4abbaa074213e415e606a639539d6416d348f034ccf366"],["realms/render3d.mjs","c773b0c0ff8be3b36edff0cf5c46fb739dbc6a6db54e6212e48c57218d372111"],["realms/road-alignment.mjs","eddbd049949033666f32a2007146c8b5b64603788ccc2daf58ee60f592b1d65f"],["realms/rpg-menu.css","b77c6a9c2d6538a59cae18c060d35d086a98e4e442b512baf1660edeccab52ff"],["realms/rpg-menu.mjs","8fe90c5bf53009e539d612d42aa133d6eb7742dcae4c2f0faf5d793d2dba755f"],["realms/rules.mjs","eca502c578d4d1816de9cebbe408e80185d69c0620ce155d0635245057fd16db"],["realms/shop-ui.mjs","7b17c6f8c782de3719e1a5f8120cbad810371cae89b3cef1e58c7e058b554b23"],["realms/shop.mjs","2619633e66f847e252d71f77b53e1065f9b0d3cc870f8491d01d97d2f1220870"],["realms/sim.mjs","81ba7ed070f38309c12f9542513d2a7ac75e7802ec09c2415f26290213e27494"],["realms/speech.mjs","a2c7be05be0d7b1d05991114e35da0375d171c1566069093f7d989d011fbd24d"],["realms/terrain3d.mjs","9892926389f1cf311b880d8feafc7501dec1378f0abedf33584194f722a9346f"],["realms/touch.mjs","ea4135d353825b64e435e2010b740b6d847b9cc648a651063a9a06f6b1ca046e"],["realms/ui.mjs","523e377f2b455ddaea9834f4d12a9dc158b7dea959a8be2ac26c2ae7f7464393"],["realms/view.css","18234b73c3af95510f5d32c7ad5da39913439c19a045ce48c968224e6b6c408d"],["realms/voxels.mjs","83336a68372764d5bf7d9efb9a91bdfabe681d58e0519e48f6de78c149f0cbe5"],["realms/waves.mjs","0a18280b9fc2720a3bd030ceb23f8af3770e75b12fdbef62b4a07b0dc6b35859"],["realms/weather.mjs","18fc456eb1cde0a3f31bad3eba38c273b4fff6d06dec996f373594f0aeea815c"],["realms/wildlife.mjs","0c79e8124dcd7e38788118b4e95e6a39ad1731f1c75b0f31cea24ecf27644637"],["realms/world.mjs","216f86813f43042dd392e5a335e511b70d4a383db742f1a328fbd5eb9035acee"],["touch.css","92c3b8cccdb3b65094296081867f2c243bde516534d4a908b74552bcb2554c3b"],["realms/precipitation.mjs","d530b559198bd282ad139b5b2ddc9ef395fb68a9a0ebac085858de76736010e9"],["realms/factions.mjs","9f85f450b69a541529b3ae4a00fabac8525b0e3e508e4438a4bf0ae4a575ca87"],["realms/hover-card.mjs","3a500a7ac36d834060252f9c8a2588443ba7e0ae803e7b6b01e9684de482a0c3"],["realms/field-guide.mjs","afc8aa475d703260560287c923c563ebb47d4af938648747739574cea3baa5b0"],["realms/field-items.mjs","e63a3ddcdf33169db7ff3aaa4be23a9fcd58f937c650b70d8f1dc3a55e16e062"],["realms/field-buildings.mjs","17de0b8beca412a62a3a012c33e8497f12c8246bd96fa805f450efafb5d04804"],["realms/screenshot.mjs","70d64ad1a4a6a4f0478bd2cb812f8423455a94c578cea1b32b636fb8c8a340e1"],["realms/gameplay-guide.mjs","5f90e48648120acfba2a49cedf43ad38b9dcc914191d9aed4641b8e121519a4f"],["realms/gamepad.mjs","405f7ad203d9e67d012a142ccc61178714271f0b58fd0ce0c05fda7315c41ec8"],["realms/road-surfaces.mjs","cc3d809e3a7c1611d9ab372a870356e89f17e361f853c057f5e25774f3d98345"],["realms/release-notices.mjs","af87679876c42e971530ac5e41e6b30a67361b7ed03d5cab8405a17ccea97524"],["patch-history.json","29a2e8234d1e817bfe6e72a3523bcf7a488fa722d98893b3ca77e2b218ede70d"],["realms/dynasty-saves.mjs","66666b1986db77e3f4b2e956c4ae177bb301cf7cbdb50835545ebdee423419b7"],["realms/appearance.mjs","352b8f1915785e6d0d28071ce63484e3e8faa947d551c9aae8dd37dc8391bac9"],["realms/character-create.mjs","abfa8e9207ff33f8958af5ed3a30fac624bc9962905e8e7fdd4e9024291334ce"],["realms/civic-ranks.mjs","8763fa5345e85d8ba9f01682d5d78cb5e0716e97450353bfcf460f5928d76b78"],["realms/royal-regiments.mjs","3435d8308336a9732e217c0cb225fe8251f9e120d9030ee0caf9d260bc533380"],["realms/royal-campaigns.mjs","e995fff61a0eb831eeb5ef9ef12490bfda17b2d9a1628510f61afe43744bc10e"],["realms/royal-succession.mjs","770dbf774a9055add5a3f3a65b89d20e3ac57902e5e56700f52b8f90a0ccfb55"],["realms/special-tree.mjs","3da9c1e4c115a5b8864db67f20089e8d2293dee213472265e94e203c6f4299e9"],["realms/special-panel.mjs","f9989af4dce92d034dc7b602ceb9afd625aaaa607793d75f5dc3fbb7bfe76861"],["realms/layout-editor.mjs","39612056fcf97bcd159948af2b9f585a6b2f00bf3b3e9bb24de7b778a0169a26"],["realms/social-ui.mjs","8e72033082038a1bfde8d223caacc26856c9afe9a86a9c34134083e891847b06"],["realms/foot-splash.mjs","5b1626c6151d224223e02d3382d150b0cbb695505a087e49a25c3fb7049cfb4d"],["realms/ability-fx.mjs","aa09937e0d0f95b85b84cda8b663f4abb1c282e74566645cd62c97bbf69cca1b"]];
+ const SCOPE=self.registration.scope;
+ const PREFIX='nan-browser-preview:'+SCOPE+':';
+ const url=path=>new URL(path,SCOPE).href;
+--- /dev/null
++++ b/docs/realms/ability-fx.mjs
+@@ -0,0 +1,191 @@
++// Confirmed casts carry only a small preset key and world coordinates. Both
++// camera styles project these same shapes; no gameplay/particle state is saved.
++export const ABILITY_FX=Object.freeze({
++ strength:['arc','#ffb66b','#fff1c6',1.63,.42],
++ perception:['radar','#8cddff','#dcf7ff',2.8,.80],
++ endurance:['rise','#93e2a9','#f1ffd9',.92,.75],
++ charisma:['echo','#f5aa9b','#ffe0b9',3.4,.83],
++ intelligence:['glyph','#88b5ff','#d9deff',1.10,.78],
++ agility:['wind','#9de8d6','#e1fff0',1.41,.69],
++ luck:['stars','#f8c85f','#fff9bf',1.10,.74],
++ quake:['crack','#f1904e','#fff1be',2.52,.83],
++ fury:['flame','#ff5963','#ffc37b',1.04,.81],
++ break:['shard','#ff9d52','#fff6d3',1.04,.73],
++ survey:['radar','#9ccfff','#a4fff8',4.5,.96],
++ mark:['reticle','#ff7388','#ffe3df',.71,.90],
++ pin:['pin','#d1beff','#e8ffff',.83,.79],
++ renew:['rise','#59eab5','#fff5ae',1.27,.89],
++ stone:['shard','#a8abba','#e8e0c2',.92,.92],
++ march:['trail','#e3c07e','#fcfbe0',1.40,.79],
++ banner:['banner','#ffa967','#fff4a9',3.0,.94],
++ mercy:['bloom','#6fe9ac','#f5ffd3',3.2,.95],
++ rally:['echo','#e6a7ff','#fff2da',3.0,.89],
++ burst:['flame','#ff6a38','#ffe297',3.52,.78],
++ spring:['fountain','#7e93ff','#c4f9ff',1.15,.91],
++ aegis:['ward','#889fff','#f0daff',1.42,.97],
++ wind:['wind','#70efd5','#e9fffb',1.80,.76],
++ evade:['wind','#b9a3ff','#eff8ff',1.25,.86],
++ dance:['blades','#ddb4ff','#ffecf8',1.48,.78],
++ dice:['dice','#ffc969','#fff5bc',.99,.91],
++ borrow:['clock','#a4bdff','#f1ddff',1.22,.94],
++ reversal:['clock','#8aebae','#feffb9',1.22,.91],
++ 'spell:heal':['bloom','#78e7ad','#efffce',.80,.86],
++ 'spell:shield':['ward','#b294ff','#efe2ff',.83,.93],
++ 'spell:ember':['glyph','#ff8140','#ffe0a6',.72,.59],
++ 'spell:lance':['glyph','#81caff','#ecf8ff',.80,.59],
++ 'spell:wand':['glyph','#9ce1e9','#edfaff',.65,.61],
++ 'spell:spellstaff':['glyph','#b5a2ff','#e8d6ff',.76,.63],
++ 'spell:book':['glyph','#e4a0f3','#ffe7ff',.73,.63],
++ 'impact:ember':['flame','#ff7e44','#fff3a2',1.15,.76],
++ 'impact:lance':['shard','#74ccff','#effbff',.78,.63],
++ 'impact:wand':['shard','#86f0da','#edfaff',.71,.64],
++ 'impact:spellstaff':['shard','#bb98ff','#f4ebff',1.02,.78],
++ 'impact:book':['bloom','#eda8ff','#ffe9ff',.91,.77],
++ 'impact:borrow':['clock','#d6bdff','#fff4da',1.45,.85]
++});
++const PROJECTILE_PALETTES={
++ ember:['#ff9959','#ffdc9b'],lance:['#76c9ff','#e7fbff'],wand:['#84f2e2','#f1fff5'],
++ spellstaff:['#ad91ff','#f1ddff'],book:['#e2a4f8','#ffe4ff']
++};
++export const spellProjectileInk=key=>PROJECTILE_PALETTES[key]??PROJECTILE_PALETTES.ember;
++const TAU=Math.PI*2;
++const lerp=(a,b,t)=>a+(b-a)*t;
++const ease=t=>1-(1-t)**3;
++const paths=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
++export function drawAbilityFx(ctx,row,time,project,open,{low=false,scale=24}={}){
++ const preset=Object.hasOwn(ABILITY_FX,row.visual)?ABILITY_FX[row.visual]:null;
++ const elapsed=time-row.t;
++ if(!preset||!Number.isFinite(elapsed)||elapsed<0||elapsed>=preset[4]||!open(row.x,row.y))return false;
++ const [form,ink,shine,max,life]=preset,u=elapsed/life,v=ease(u),fade=(1-u)**.72;
++ const x=row.x,y=row.y,tx=row.tx??x,ty=row.ty??y,heading=row.angle??0;
++ const n=low?12:20,phase=(row.impactId??1)*2.39996;
++ const radius=(.19+v*.81)*max;
++ const near=(ox,oy,h=0)=>({x:x+ox,y:y+oy,h});
++ const polar=(r,a,h=0)=>near(Math.cos(a)*r,Math.sin(a)*r,h);
++ const px=p=>open(p.x,p.y)?project(p.x,p.y,p.h??0):null;
++ const path=(points,color=ink,alpha=1,width=1,close=false)=>{
++  ctx.lineWidth=Math.max(.9,Math.min(4,scale*.055*width));ctx.strokeStyle=color;
++  ctx.globalAlpha=fade*alpha;
++  ctx.beginPath();
++  let last=false,whole=true,drew=false;
++  for(const p of points){const q=px(p);if(!q||q.behind){whole=false;last=false;continue;}
++   if(last){ctx.lineTo(q.x,q.y);drew=true;}else ctx.moveTo(q.x,q.y);last=true;
++  }
++  if(close&&whole)ctx.closePath();
++  if(drew)ctx.stroke();
++ };
++ const wheel=(r,h=0,start=0,arc=TAU,m=n,color=ink,alpha=.92,width=1)=>
++  path(paths(m+1,i=>polar(r,start+i*arc/m,h)),color,alpha,width,arc===TAU);
++ const glow=(p,size,color=shine,alpha=.95)=>{
++  const q=px(p);if(!q||q.behind)return;
++  ctx.globalAlpha=fade*alpha;ctx.fillStyle=color;
++  const r=Math.max(1,Math.min(5,(q.pixelScale??scale)*size));ctx.beginPath();ctx.arc(q.x,q.y,r,0,TAU);ctx.fill();
++ };
++ const motes=(count,height=.85,spread=1.05)=>{
++  for(let i=0;i<(low?Math.ceil(count/2):count);i++){
++   const a=phase+i*2.39996+u*.6,r=radius*spread*(.56+(i%5)*.12);
++   glow(polar(r,a,.1+height*v*(.45+(i%3)*.28)),.11*(1-u)+.03,i%4?shine:ink,.91);
++  }
++ };
++ const rays=(count,h=0,inner=.52,outer=1.1)=>{
++  for(let i=0;i<(low?Math.ceil(count/2):count);i++){
++   const a=phase+i*TAU/(low?Math.ceil(count/2):count);
++   path([polar(radius*inner,a,h),polar(radius*outer,a,h+.10*u)],i%3?shine:ink,.9,1.2);
++  }
++ };
++ ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
++ switch(form){
++ case 'arc':{
++  const a=heading-.82+u*.23;
++  wheel(radius,.25,a,1.72,n,ink,1,2.35);wheel(radius*.76,.3,a-.08,1.86,n,shine,1,1.12);
++  glow(polar(radius,a+1.70,.27),.13);break;
++ }
++ case 'radar':
++  wheel(radius);wheel(radius*.74,.02,0,TAU,n,shine,.65);
++  wheel(radius,.05,phase+u*4,.97,n,shine,1,2);rays(8,.05,.82,1.04);break;
++ case 'rise':case 'fountain':
++  wheel(radius*.77,.03);wheel(radius*.63,v*.88,0,TAU,n,shine,.9);
++  motes(form==='fountain'?14:10,form==='fountain'?1.55:1.10,.93);break;
++ case 'echo':
++  wheel(radius,.10,0,TAU,n,ink,.92,1.7);wheel(radius*.68,.14,0,TAU,n,shine,.8,1);
++  rays(8,.13,.9,1.13);break;
++ case 'glyph': {
++  const a=phase+u*1.9;
++  wheel(radius,.17);wheel(radius*.72,.17,0,TAU,4,shine,.94,1.1);
++  wheel(radius,.19,a,TAU,3,ink,.75);rays(6,.21,.8,1.2);motes(8,.78,.83);break;
++ }
++ case 'stars':case 'dice':
++  wheel(radius*.86,.09,0,TAU,form==='dice'?6:12,ink,.83);
++  for(let i=0;i<(low?3:5);i++){
++   const a=phase+i*1.26+2*u,r=radius*.88,h=.20+v*.96;
++   const ox=Math.cos(a)*r,oy=Math.sin(a)*r,s=.055+.075*(1-u);
++   if(form==='dice'){
++    path([near(ox-s,oy,h),near(ox,oy+s,h+s),near(ox+s,oy,h),near(ox,oy-s,h-s)],shine,.95,1.25,true);
++    glow(near(ox,oy,h),.045,ink);
++   }else{
++    path([near(ox-s,oy,h),near(ox+s,oy,h)],shine,.95,1.3);
++    path([near(ox,oy,h-s*1.4),near(ox,oy,h+s*1.4)],shine,.95,1.3);
++   }
++  }
++  break;
++ case 'crack':
++  wheel(radius,.06,0,TAU,low?7:11,ink,.95,1.75);
++  for(let i=0;i<(low?5:9);i++){const a=phase+i*.70,zig=i%2?.16:-.16;
++   path([polar(radius*.14,a,.04),polar(radius*.47,a+zig,.05),polar(radius*.70,a-zig*.4,.06),polar(radius*1.09,a,.08)],i%3?shine:ink,1,1.36);
++  }motes(7,.53);break;
++ case 'flame':
++  wheel(radius,.10,0,TAU,n,ink,1,1.8);wheel(radius*.66,v*.30,0,TAU,n,shine,.95);
++  for(let i=0;i<(low?5:11);i++){const a=phase+i*.57,r=radius*(.7+(i%3)*.14);
++   path([polar(r,a,.06),polar(r*.92,a+.12,.18+u*.32),polar(r*.81,a-.08,.25+v*.83)],i%3?ink:shine,.96,1.4);
++  }motes(11,.92);break;
++ case 'shard':
++  wheel(radius*.68,.08,0,TAU,6,ink,.85);
++  for(let i=0;i<(low?4:8);i++){const a=phase+i*.79,r=radius*(.59+(i%3)*.21),h=.44+u*(.37+(i%3)*.2);
++   path([polar(r*.72,a-.11,.22),polar(r,a+.06,h),polar(r*.92,a+.13,.4)],i%3?ink:shine,1,1.47);
++  }motes(7);break;
++ case 'reticle':
++  for(let i=0;i<4;i++){const a=i*TAU/4+phase*.14;
++   wheel(radius,.54,a+.13,1.14,5,ink,1,1.6);
++   path([polar(radius*1.25,a,.54),polar(radius*.83,a,.54)],shine,1,1.4);}
++  glow(near(0,0,.91),.16);break;
++ case 'pin':
++  for(let j=0;j<3;j++){const a=heading+(j-1)*.37;
++   path([polar(radius*(.77+.55*u),a,.72),near(0,0,.1)],j%2?ink:shine,.94,1.1);
++   wheel(radius*.83,.04,phase+j*2.09,1.4,5,ink,.86);}
++  break;
++ case 'trail':case 'wind':case 'blades':
++  for(let i=0;i<(low?2:3);i++){
++   const a=heading+phase*(form==='blades'?.1:0)+i*2.09+u*(form==='blades'?5:2.6);
++   wheel(radius*(.67+i*.13),.12+i*.18,a,1.33,n,ink,1,form==='blades'?2.1:1.3);
++   wheel(radius*(.56+i*.13),.15+i*.18,a+.13,1.18,n,shine,.92);
++  }motes(7,.53,.71);break;
++ case 'banner':
++  wheel(radius,.05);wheel(radius*.84,.06,0,TAU,8,shine,.82);
++  for(let i=0;i<3;i++){const a=heading+i*2.09,r=radius*.54,h=.39+.83*v;
++   const bar=polar(r,a,.04),tip=polar(r,a,h),side=polar(r*.84,a+.38,h*.82);
++   path([bar,tip,side,polar(r,a,.62*h)],i%2?ink:shine,.97,1.2);}
++  break;
++ case 'bloom':
++  wheel(radius,.08);wheel(radius*.61,v*.49,0,TAU,n,shine,.88);
++  for(let i=0;i<(low?4:8);i++){
++   const a=phase+i*.79;
++   path([polar(radius*.39,a,.08),polar(radius*.77,a-.17,.15+u*.22),polar(radius,a,.21+v*.28),polar(radius*.77,a+.17,.15+u*.22),polar(radius*.39,a,.08)],i%3?ink:shine,.87);}
++  motes(8,.88,.71);break;
++ case 'ward':
++  wheel(radius,.07,0,TAU,n,ink,1,1.56);wheel(radius*.76,.56,0,TAU,6,shine,.94);
++  for(let i=0;i<6;i++){const a=i*TAU/6;path([polar(radius,a,.07),polar(radius*.76,a,.56),polar(radius*.37,a,.99)],ink,.9);}
++  glow(near(0,0,1.01),.13);break;
++ case 'clock':
++  wheel(radius,.24,0,TAU,n,ink,1,1.5);
++  const spin=row.visual==='reversal'?-u:u;
++  rays(12,.24,.87,1);path([polar(radius*.83,heading-spin*4,.24),near(0,0,.24),polar(radius*.53,heading+spin*3,.24)],shine,1,1.32);
++  wheel(radius*.75,.26,phase+u*3,1.2,8,shine,.7);break;
++ }
++ // Healing an ally or marking a distant target includes a short lived visible
++ // tether. Both endpoints and its individual segments must be in sight.
++ if(Math.hypot(tx-x,ty-y)>.18&&open(tx,ty)){
++  path(paths(low?5:10,i=>{const t=i/(low?4:9);return{x:lerp(x,tx,t),y:lerp(y,ty,t),h:.36+Math.sin(t*Math.PI)*.25};}),shine,.78);
++  glow({x:tx,y:ty,h:.58},.13);
++ }
++ ctx.restore();return true;
++}
+--- /dev/null
++++ b/host/public/realms/ability-fx.mjs
+@@ -0,0 +1,191 @@
++// Confirmed casts carry only a small preset key and world coordinates. Both
++// camera styles project these same shapes; no gameplay/particle state is saved.
++export const ABILITY_FX=Object.freeze({
++ strength:['arc','#ffb66b','#fff1c6',1.63,.42],
++ perception:['radar','#8cddff','#dcf7ff',2.8,.80],
++ endurance:['rise','#93e2a9','#f1ffd9',.92,.75],
++ charisma:['echo','#f5aa9b','#ffe0b9',3.4,.83],
++ intelligence:['glyph','#88b5ff','#d9deff',1.10,.78],
++ agility:['wind','#9de8d6','#e1fff0',1.41,.69],
++ luck:['stars','#f8c85f','#fff9bf',1.10,.74],
++ quake:['crack','#f1904e','#fff1be',2.52,.83],
++ fury:['flame','#ff5963','#ffc37b',1.04,.81],
++ break:['shard','#ff9d52','#fff6d3',1.04,.73],
++ survey:['radar','#9ccfff','#a4fff8',4.5,.96],
++ mark:['reticle','#ff7388','#ffe3df',.71,.90],
++ pin:['pin','#d1beff','#e8ffff',.83,.79],
++ renew:['rise','#59eab5','#fff5ae',1.27,.89],
++ stone:['shard','#a8abba','#e8e0c2',.92,.92],
++ march:['trail','#e3c07e','#fcfbe0',1.40,.79],
++ banner:['banner','#ffa967','#fff4a9',3.0,.94],
++ mercy:['bloom','#6fe9ac','#f5ffd3',3.2,.95],
++ rally:['echo','#e6a7ff','#fff2da',3.0,.89],
++ burst:['flame','#ff6a38','#ffe297',3.52,.78],
++ spring:['fountain','#7e93ff','#c4f9ff',1.15,.91],
++ aegis:['ward','#889fff','#f0daff',1.42,.97],
++ wind:['wind','#70efd5','#e9fffb',1.80,.76],
++ evade:['wind','#b9a3ff','#eff8ff',1.25,.86],
++ dance:['blades','#ddb4ff','#ffecf8',1.48,.78],
++ dice:['dice','#ffc969','#fff5bc',.99,.91],
++ borrow:['clock','#a4bdff','#f1ddff',1.22,.94],
++ reversal:['clock','#8aebae','#feffb9',1.22,.91],
++ 'spell:heal':['bloom','#78e7ad','#efffce',.80,.86],
++ 'spell:shield':['ward','#b294ff','#efe2ff',.83,.93],
++ 'spell:ember':['glyph','#ff8140','#ffe0a6',.72,.59],
++ 'spell:lance':['glyph','#81caff','#ecf8ff',.80,.59],
++ 'spell:wand':['glyph','#9ce1e9','#edfaff',.65,.61],
++ 'spell:spellstaff':['glyph','#b5a2ff','#e8d6ff',.76,.63],
++ 'spell:book':['glyph','#e4a0f3','#ffe7ff',.73,.63],
++ 'impact:ember':['flame','#ff7e44','#fff3a2',1.15,.76],
++ 'impact:lance':['shard','#74ccff','#effbff',.78,.63],
++ 'impact:wand':['shard','#86f0da','#edfaff',.71,.64],
++ 'impact:spellstaff':['shard','#bb98ff','#f4ebff',1.02,.78],
++ 'impact:book':['bloom','#eda8ff','#ffe9ff',.91,.77],
++ 'impact:borrow':['clock','#d6bdff','#fff4da',1.45,.85]
++});
++const PROJECTILE_PALETTES={
++ ember:['#ff9959','#ffdc9b'],lance:['#76c9ff','#e7fbff'],wand:['#84f2e2','#f1fff5'],
++ spellstaff:['#ad91ff','#f1ddff'],book:['#e2a4f8','#ffe4ff']
++};
++export const spellProjectileInk=key=>PROJECTILE_PALETTES[key]??PROJECTILE_PALETTES.ember;
++const TAU=Math.PI*2;
++const lerp=(a,b,t)=>a+(b-a)*t;
++const ease=t=>1-(1-t)**3;
++const paths=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
++export function drawAbilityFx(ctx,row,time,project,open,{low=false,scale=24}={}){
++ const preset=Object.hasOwn(ABILITY_FX,row.visual)?ABILITY_FX[row.visual]:null;
++ const elapsed=time-row.t;
++ if(!preset||!Number.isFinite(elapsed)||elapsed<0||elapsed>=preset[4]||!open(row.x,row.y))return false;
++ const [form,ink,shine,max,life]=preset,u=elapsed/life,v=ease(u),fade=(1-u)**.72;
++ const x=row.x,y=row.y,tx=row.tx??x,ty=row.ty??y,heading=row.angle??0;
++ const n=low?12:20,phase=(row.impactId??1)*2.39996;
++ const radius=(.19+v*.81)*max;
++ const near=(ox,oy,h=0)=>({x:x+ox,y:y+oy,h});
++ const polar=(r,a,h=0)=>near(Math.cos(a)*r,Math.sin(a)*r,h);
++ const px=p=>open(p.x,p.y)?project(p.x,p.y,p.h??0):null;
++ const path=(points,color=ink,alpha=1,width=1,close=false)=>{
++  ctx.lineWidth=Math.max(.9,Math.min(4,scale*.055*width));ctx.strokeStyle=color;
++  ctx.globalAlpha=fade*alpha;
++  ctx.beginPath();
++  let last=false,whole=true,drew=false;
++  for(const p of points){const q=px(p);if(!q||q.behind){whole=false;last=false;continue;}
++   if(last){ctx.lineTo(q.x,q.y);drew=true;}else ctx.moveTo(q.x,q.y);last=true;
++  }
++  if(close&&whole)ctx.closePath();
++  if(drew)ctx.stroke();
++ };
++ const wheel=(r,h=0,start=0,arc=TAU,m=n,color=ink,alpha=.92,width=1)=>
++  path(paths(m+1,i=>polar(r,start+i*arc/m,h)),color,alpha,width,arc===TAU);
++ const glow=(p,size,color=shine,alpha=.95)=>{
++  const q=px(p);if(!q||q.behind)return;
++  ctx.globalAlpha=fade*alpha;ctx.fillStyle=color;
++  const r=Math.max(1,Math.min(5,(q.pixelScale??scale)*size));ctx.beginPath();ctx.arc(q.x,q.y,r,0,TAU);ctx.fill();
++ };
++ const motes=(count,height=.85,spread=1.05)=>{
++  for(let i=0;i<(low?Math.ceil(count/2):count);i++){
++   const a=phase+i*2.39996+u*.6,r=radius*spread*(.56+(i%5)*.12);
++   glow(polar(r,a,.1+height*v*(.45+(i%3)*.28)),.11*(1-u)+.03,i%4?shine:ink,.91);
++  }
++ };
++ const rays=(count,h=0,inner=.52,outer=1.1)=>{
++  for(let i=0;i<(low?Math.ceil(count/2):count);i++){
++   const a=phase+i*TAU/(low?Math.ceil(count/2):count);
++   path([polar(radius*inner,a,h),polar(radius*outer,a,h+.10*u)],i%3?shine:ink,.9,1.2);
++  }
++ };
++ ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
++ switch(form){
++ case 'arc':{
++  const a=heading-.82+u*.23;
++  wheel(radius,.25,a,1.72,n,ink,1,2.35);wheel(radius*.76,.3,a-.08,1.86,n,shine,1,1.12);
++  glow(polar(radius,a+1.70,.27),.13);break;
++ }
++ case 'radar':
++  wheel(radius);wheel(radius*.74,.02,0,TAU,n,shine,.65);
++  wheel(radius,.05,phase+u*4,.97,n,shine,1,2);rays(8,.05,.82,1.04);break;
++ case 'rise':case 'fountain':
++  wheel(radius*.77,.03);wheel(radius*.63,v*.88,0,TAU,n,shine,.9);
++  motes(form==='fountain'?14:10,form==='fountain'?1.55:1.10,.93);break;
++ case 'echo':
++  wheel(radius,.10,0,TAU,n,ink,.92,1.7);wheel(radius*.68,.14,0,TAU,n,shine,.8,1);
++  rays(8,.13,.9,1.13);break;
++ case 'glyph': {
++  const a=phase+u*1.9;
++  wheel(radius,.17);wheel(radius*.72,.17,0,TAU,4,shine,.94,1.1);
++  wheel(radius,.19,a,TAU,3,ink,.75);rays(6,.21,.8,1.2);motes(8,.78,.83);break;
++ }
++ case 'stars':case 'dice':
++  wheel(radius*.86,.09,0,TAU,form==='dice'?6:12,ink,.83);
++  for(let i=0;i<(low?3:5);i++){
++   const a=phase+i*1.26+2*u,r=radius*.88,h=.20+v*.96;
++   const ox=Math.cos(a)*r,oy=Math.sin(a)*r,s=.055+.075*(1-u);
++   if(form==='dice'){
++    path([near(ox-s,oy,h),near(ox,oy+s,h+s),near(ox+s,oy,h),near(ox,oy-s,h-s)],shine,.95,1.25,true);
++    glow(near(ox,oy,h),.045,ink);
++   }else{
++    path([near(ox-s,oy,h),near(ox+s,oy,h)],shine,.95,1.3);
++    path([near(ox,oy,h-s*1.4),near(ox,oy,h+s*1.4)],shine,.95,1.3);
++   }
++  }
++  break;
++ case 'crack':
++  wheel(radius,.06,0,TAU,low?7:11,ink,.95,1.75);
++  for(let i=0;i<(low?5:9);i++){const a=phase+i*.70,zig=i%2?.16:-.16;
++   path([polar(radius*.14,a,.04),polar(radius*.47,a+zig,.05),polar(radius*.70,a-zig*.4,.06),polar(radius*1.09,a,.08)],i%3?shine:ink,1,1.36);
++  }motes(7,.53);break;
++ case 'flame':
++  wheel(radius,.10,0,TAU,n,ink,1,1.8);wheel(radius*.66,v*.30,0,TAU,n,shine,.95);
++  for(let i=0;i<(low?5:11);i++){const a=phase+i*.57,r=radius*(.7+(i%3)*.14);
++   path([polar(r,a,.06),polar(r*.92,a+.12,.18+u*.32),polar(r*.81,a-.08,.25+v*.83)],i%3?ink:shine,.96,1.4);
++  }motes(11,.92);break;
++ case 'shard':
++  wheel(radius*.68,.08,0,TAU,6,ink,.85);
++  for(let i=0;i<(low?4:8);i++){const a=phase+i*.79,r=radius*(.59+(i%3)*.21),h=.44+u*(.37+(i%3)*.2);
++   path([polar(r*.72,a-.11,.22),polar(r,a+.06,h),polar(r*.92,a+.13,.4)],i%3?ink:shine,1,1.47);
++  }motes(7);break;
++ case 'reticle':
++  for(let i=0;i<4;i++){const a=i*TAU/4+phase*.14;
++   wheel(radius,.54,a+.13,1.14,5,ink,1,1.6);
++   path([polar(radius*1.25,a,.54),polar(radius*.83,a,.54)],shine,1,1.4);}
++  glow(near(0,0,.91),.16);break;
++ case 'pin':
++  for(let j=0;j<3;j++){const a=heading+(j-1)*.37;
++   path([polar(radius*(.77+.55*u),a,.72),near(0,0,.1)],j%2?ink:shine,.94,1.1);
++   wheel(radius*.83,.04,phase+j*2.09,1.4,5,ink,.86);}
++  break;
++ case 'trail':case 'wind':case 'blades':
++  for(let i=0;i<(low?2:3);i++){
++   const a=heading+phase*(form==='blades'?.1:0)+i*2.09+u*(form==='blades'?5:2.6);
++   wheel(radius*(.67+i*.13),.12+i*.18,a,1.33,n,ink,1,form==='blades'?2.1:1.3);
++   wheel(radius*(.56+i*.13),.15+i*.18,a+.13,1.18,n,shine,.92);
++  }motes(7,.53,.71);break;
++ case 'banner':
++  wheel(radius,.05);wheel(radius*.84,.06,0,TAU,8,shine,.82);
++  for(let i=0;i<3;i++){const a=heading+i*2.09,r=radius*.54,h=.39+.83*v;
++   const bar=polar(r,a,.04),tip=polar(r,a,h),side=polar(r*.84,a+.38,h*.82);
++   path([bar,tip,side,polar(r,a,.62*h)],i%2?ink:shine,.97,1.2);}
++  break;
++ case 'bloom':
++  wheel(radius,.08);wheel(radius*.61,v*.49,0,TAU,n,shine,.88);
++  for(let i=0;i<(low?4:8);i++){
++   const a=phase+i*.79;
++   path([polar(radius*.39,a,.08),polar(radius*.77,a-.17,.15+u*.22),polar(radius,a,.21+v*.28),polar(radius*.77,a+.17,.15+u*.22),polar(radius*.39,a,.08)],i%3?ink:shine,.87);}
++  motes(8,.88,.71);break;
++ case 'ward':
++  wheel(radius,.07,0,TAU,n,ink,1,1.56);wheel(radius*.76,.56,0,TAU,6,shine,.94);
++  for(let i=0;i<6;i++){const a=i*TAU/6;path([polar(radius,a,.07),polar(radius*.76,a,.56),polar(radius*.37,a,.99)],ink,.9);}
++  glow(near(0,0,1.01),.13);break;
++ case 'clock':
++  wheel(radius,.24,0,TAU,n,ink,1,1.5);
++  const spin=row.visual==='reversal'?-u:u;
++  rays(12,.24,.87,1);path([polar(radius*.83,heading-spin*4,.24),near(0,0,.24),polar(radius*.53,heading+spin*3,.24)],shine,1,1.32);
++  wheel(radius*.75,.26,phase+u*3,1.2,8,shine,.7);break;
++ }
++ // Healing an ally or marking a distant target includes a short lived visible
++ // tether. Both endpoints and its individual segments must be in sight.
++ if(Math.hypot(tx-x,ty-y)>.18&&open(tx,ty)){
++  path(paths(low?5:10,i=>{const t=i/(low?4:9);return{x:lerp(x,tx,t),y:lerp(y,ty,t),h:.36+Math.sin(t*Math.PI)*.25};}),shine,.78);
++  glow({x:tx,y:ty,h:.58},.13);
++ }
++ ctx.restore();return true;
++}
+--- a/host/public/realms/advisor.mjs
++++ b/host/public/realms/advisor.mjs
+@@ -106,7 +106,7 @@
+  const unhoused=adSoonest(q.available.filter(a=>!a.watch&&!a.unit&&!s.buildings[a.home]?.hp&&a.mode!=='leaving'&&
+   distance(a,f)<=32&&api.chooseHousing(s,a)),n);
+  if(unhoused)return {kind:'housing',person:unhoused.id};
+- const candidates=q.civil.filter(a=>!adReservedWorker(s,a)&&!a.civicStall&&a.civicVocation!=='merchant');
++ const candidates=q.civil.filter(a=>!s.buildings[a.job]?.claimedBy&&!adReservedWorker(s,a)&&!a.civicStall&&a.civicVocation!=='merchant');
+  // Recruit from the idle pool first. At war an established worker can
+  // volunteer only if their workplace has a second living hand.
+  if(q.equipped.length&&q.troop<q.target){
+@@ -168,7 +168,7 @@
+   if(h&&!subject.unit&&!subject.watch&&(!subject.home||!s.buildings[subject.home]?.hp))adAssignResidence(s,subject,h,f,api);
+   return false;
+  }
+- if(adReservedWorker(s,subject)||subject.civicStall)return false;
++ if(s.buildings[subject.job]?.claimedBy||adReservedWorker(s,subject)||subject.civicStall)return false;
+  if(task.kind==='work'||task.kind==='reassign'){
+   const place=adDesiredWork(s,subject,f,api);
+   if(place&&!subject.unit&&!subject.watch&&s.buildings[subject.home]?.hp&&
+@@ -184,7 +184,7 @@
+    subject.watch=null;subject.goal=null;subject.bed=false;subject.formerCivicJob=prior??null;
+    api.noteWorld(s,'advisor.recruited',{person:subject.id,advisor:n.id,town:q.townId,hall:hall.id});ok=true;
+   }else if(task.kind==='release'&&!q.war&&!q.threat&&q.troop>q.target&&(subject.unit||subject.watch)&&!s.formations?.[subject.unit?.camp]){
+-   const old=s.buildings[subject.formerCivicJob],place=(old?.hp>0&&old.flag===f.id?old:null)??adDesiredWork(s,subject,f,api);
++   const old=s.buildings[subject.formerCivicJob],place=(old?.hp>0&&old.flag===f.id&&!old.claimedBy?old:null)??adDesiredWork(s,subject,f,api);
+    if(!place)return false;
+    subject.unit=null;subject.watch=null;subject.combat=null;subject.weapon=null;subject.armor=null;
+    delete subject.formerCivicJob;
+--- a/host/public/realms/index.html
++++ b/host/public/realms/index.html
+@@ -25,7 +25,9 @@
+ <aside class="lobby-history" aria-labelledby="lobbyHistoryTitle">
+ <div class="lobby-history-heading"><p class="rpg-kicker">The realm evolves</p><h2 id="lobbyHistoryTitle">Recent changes</h2></div>
+ <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
+-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 099">099</span><span>Sight Distance Permissions</span></summary>
++<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 100">100</span><span>Spell Effects and Property Claims</span></summary>
++<ul><li>Spells and SPECIAL abilities now show distinct effects in Classic and 3D views.</li><li>Faction leaders can grant Claim permission. Claimed houses and workplaces have a proprietor, and workplace proprietors can hire and dismiss workers.</li></ul></details>
++<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 099">099</span><span>Sight Distance Permissions</span></summary>
+ <ul><li>Base sight distance is hidden from regular multiplayer guests, including in the Game Rules search. Guests with developer permissions can see it; hosts and solo players can still adjust it.</li></ul></details>
+ <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 098">098</span><span>Wading Splashes</span></summary>
+ <ul><li>Walking or sprinting through water creates ripples and droplets at each footstep in Classic and Relief views.</li><li>Footstep splashes stay where you stepped and fade on their own. Standing still and walking over a bridge deck do not produce splashes.</li></ul></details>
+--- a/host/public/realms/render.mjs
++++ b/host/public/realms/render.mjs
+@@ -1,3 +1,4 @@
++import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
+ import {paintFootSplashes} from './foot-splash.mjs';
+ import {roadFinish,classicRoadStroke,classicRoadJoint} from './road-surfaces.mjs';
+ import {factionVisuals} from './factions.mjs';
+@@ -1059,16 +1060,16 @@
+   const x=X(selection.x),y=Y(selection.y);
+   ctx.strokeStyle='#ffda94';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,Math.max(7,z*.63),0,Math.PI*2);ctx.stroke();
+  }
+- const drawMissile=(x,y,vx,vy,magic,spit)=>{
++ const drawMissile=(x,y,vx,vy,magic,spit,spellVisual)=>{
+   if(!visible({x,y}))return;
+-  const px=X(x),py=Y(y),shade=magic?'#ff9959':'#f5db9d';
++  const px=X(x),py=Y(y),ink=magic?spellProjectileInk(spellVisual):null,shade=ink?.[0]??'#f5db9d';
+   if(spit){
+    const c=spit==='blue'?'#76ceff':'#ff9d48';
+    stroke(ctx,px,py,px-z*vx*.34,py-z*vy*.34,c,Math.max(1.5,z*.078));
+    dot(ctx,px,py,Math.max(2,z*.12),c);dot(ctx,px-z*.035,py-z*.035,Math.max(1,z*.052),'#fff3ca');return;
+   }
+   stroke(ctx,px,py,px-z*vx*(magic?.72:.48),py-z*vy*(magic?.72:.48),shade,Math.max(1.4,z*(magic?.077:.044)));
+-  if(magic){dot(ctx,px,py,Math.max(2,z*.14),'#f17845ab');dot(ctx,px,py,Math.max(1.5,z*.08),'#ffdc9b');}
++  if(magic){dot(ctx,px,py,Math.max(2,z*(spellVisual==='lance'?.095:.14)),shade+'ab');dot(ctx,px,py,Math.max(1.5,z*.08),ink[1]);}
+  };
+  for(const shot of s.shots??[]){
+   if(!visibleActor(shot))continue;
+@@ -1076,15 +1077,24 @@
+    if(combatTime<shot.born)continue;
+    const age=combatTime-shot.born,travel=age*shot.speed;
+    const max=Math.hypot(shot.x-shot.x0,shot.y-shot.y0)+Math.min(shot.left,shot.speed*.2),d=Math.min(travel,max);
+-   drawMissile(shot.x0+shot.vx*d,shot.y0+shot.vy*d,shot.vx,shot.vy,shot.w.line==='magic',shot.w.spit);
++   drawMissile(shot.x0+shot.vx*d,shot.y0+shot.vy*d,shot.vx,shot.vy,shot.w.line==='magic',shot.w.spit,shot.w.spellVisual);
+   }else if(visible(shot))dot(ctx,X(shot.x),Y(shot.y),Math.max(1.5,z*.085),shot.w.line==='magic'?'#a3fdf2':'#f5d88e');
+  }
++ let castBudget=z>=8?12:0;
+  for(const f of s.fx){
+   if(!visibleActor(f))continue;
++  if(f.k==='abilityVisual'){
++   if(castBudget>0&&impactSpace(f,eye)&&(!f.ghostRole||f.ghostRole===p.role||p.role===2)&&visible(f)){
++    const room=f.inside?s.buildings[f.inside]:null;
++    if(drawAbilityFx(ctx,f,combatTime,(x,y,h)=>({x:X(x),y:Y(y)-h*z*.68,pixelScale:z}),
++       (x,y)=>(!room||inRoom(room,x,y))&&visible({x,y}),{low:cam.mist?.mode==='low'||z<17,scale:z}))castBudget--;
++   }
++   continue;
++  }
+   if(f.k==='trace'){
+    if(combatTime>=f.born&&combatTime<=f.t+.065){
+     const n=Math.max(.01,Math.hypot(f.tx-f.x,f.ty-f.y)),t=Math.max(0,Math.min(1,(combatTime-f.born)/Math.max(.13,f.t-f.born)));
+-    drawMissile(f.x+(f.tx-f.x)*t,f.y+(f.ty-f.y)*t,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit);
++    drawMissile(f.x+(f.tx-f.x)*t,f.y+(f.ty-f.y)*t,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit,f.spellVisual);
+    }
+    continue;
+   }
+--- a/host/public/realms/render3d.mjs
++++ b/host/public/realms/render3d.mjs
+@@ -1,3 +1,4 @@
++import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
+ import {paintFootSplashes} from './foot-splash.mjs';
+ import {hostileRankLabel,isWildPackAlpha} from './wildlife.mjs';
+ import {createTerrainRoadPainter,roadFinish} from './road-surfaces.mjs';
+@@ -9,7 +10,7 @@
+ import {drawMarchPennant,marchBanners} from './march.mjs';
+ import {roadLinePoints} from './road-alignment.mjs';
+ import {exactRoadAt,REALM_FLORA,DAY,SIDE,realmCalendarTime,cellKey,resourceNodeAt,terrain,tidalCell,waterTile,voxelType,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,realmClimate,realmNightShade,tideLevel,waterAt,hash,distance} from './world.mjs';
+-import {explored,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
++import {explored,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
+ import {houseView,drawSky,drawRallyCall,makeGroundShading} from './render.mjs';
+ import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,drawEntrancePlaque} from './assets3d.mjs';
+ import {ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
+@@ -1285,13 +1286,13 @@
+   const drawMissile=(o,vx=0,vy=0,magic=false,spit=o.w?.spit??o.spit)=>{
+    if(!visible(o))return;
+    const h=realmVisualHeight(s,o,spit?.32:.58),q=reliefProject(cam,o.x,o.y,h);if(q.behind)return;
+-   const slime=spit==='blue'?'#76ceff':spit==='orange'?'#ff9d48':null;
++   const slime=spit==='blue'?'#76ceff':spit==='orange'?'#ff9d48':null,ink=magic?spellProjectileInk(o.w?.spellVisual??o.spellVisual):null;
+    if(vx||vy){
+     const size=slime?.34:magic?.65:.43,tail=reliefProject(cam,o.x-vx*size,o.y-vy*size,h);
+-    if(!tail.behind){ctx.strokeStyle=slime??(magic?'#ff9a5e':'#f5db9d');ctx.lineWidth=Math.max(1.4,z*((magic||slime)?.085:.046));
++    if(!tail.behind){ctx.strokeStyle=slime??ink?.[0]??'#f5db9d';ctx.lineWidth=Math.max(1.4,z*((magic||slime)?.085:.046));
+     ctx.beginPath();ctx.moveTo(tail.x,tail.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
+    }
+-   ctx.fillStyle=slime??(magic?'#ffd09b':'#eddfa3');ctx.beginPath();ctx.arc(q.x,q.y,Math.max(1.5,z*(slime?.112:magic?.09:.035)),0,Math.PI*2);ctx.fill();
++   ctx.fillStyle=slime??ink?.[1]??'#eddfa3';ctx.beginPath();ctx.arc(q.x,q.y,Math.max(1.5,z*(slime?.112:magic?.09:.035)),0,Math.PI*2);ctx.fill();
+   };
+   for(const shot of s.shots??[]){
+    if(!same(shot))continue;
+@@ -1301,7 +1302,16 @@
+    const dist=Math.min((combatTime-shot.born)*shot.speed,shown);
+    drawMissile({...shot,x:shot.x0+shot.vx*dist,y:shot.y0+shot.vy*dist},shot.vx,shot.vy,shot.w.line==='magic');
+   }
++  let castBudget=z>=8?12:0;
+   for(const f of s.fx){
++   if(f.k==='abilityVisual'){
++    if(castBudget>0&&impactSpace(f,eye)&&(!f.ghostRole||f.ghostRole===p.role||p.role===2)&&same(f)&&visible(f)){
++     const anchor=realmVisualHeight(s,f,.04),room=f.inside?s.buildings[f.inside]:null;
++     if(drawAbilityFx(ctx,f,combatTime,(x,y,h)=>reliefProject(cam,x,y,anchor+h),
++       (x,y)=>(!room||inRoom(room,x,y))&&fogShown(cam.mist,x,y,2)&&explored(p,x,y)&&frame.loaded(Math.floor(x),Math.floor(y)),{low:cam.mist?.mode==='low'||z<17,scale:z}))castBudget--;
++    }
++    continue;
++   }
+    if(f.k==='trace'){
+     if(same(f)&&combatTime>=f.born&&combatTime<=f.t+.055){
+      const dx=f.tx-f.x,dy=f.ty-f.y,dist=Math.max(.01,Math.hypot(dx,dy));
+--- a/host/public/realms/sim.mjs
++++ b/host/public/realms/sim.mjs
+@@ -305,10 +305,11 @@
+ // expedition invite is not a new login, admin role, or invitation to the host.
+ const socialKinds=Object.freeze({party:'party',faction:'faction',friend:'friendship',marriage:'marriage'});
+ const socialOffersMax=64,socialOfferDuration=108;
+-const factionPermissionBits=Object.freeze({build:1,interact:2,jobs:4});
++const factionPermissionBits=Object.freeze({build:1,interact:2,jobs:4,claim:8});
++const factionPermissionMask=15;
+ const factionPermissions=(raw,role)=>{
+  const mask=record(raw?.factionAccess??{},String(role));
+- return Number.isSafeInteger(mask)&&mask>=0&&mask<=7?mask:0;
++ return Number.isSafeInteger(mask)&&mask>=0&&mask<=factionPermissionMask?mask:0;
+ };
+ const factionPermissionOn=(raw,role,key)=>!!(factionPermissions(raw,role)&(factionPermissionBits[key]??0));
+ const socialSeat=(s,role)=>Number.isSafeInteger(role)&&role>=2?record(s.players,String(role))??null:null;
+@@ -350,13 +351,114 @@
+  return propertyOwner(s,b)==null||canInteractProperty(s,p,b);
+ }
+ export function canOpenFactionDoor(s,p,b){
+- return !!b&&canInteractProperty(s,p,b)&&(!HOUSING.includes(b.type)||ownsProperty(s,p,b)&&b.reservedHome===p.role);
++ return !!b&&b.hp>0&&(HOUSING.includes(b.type)?b.reservedHome===p.role&&controlsHome(s,p,b):canInteractProperty(s,p,b));
++}
++// A proprietor is separate from a banner's owner. Claims never move territory
++// or change stock/deposit/withdraw, construction, or general Jobs permissions.
++function claimKind(s,b){
++ const banner=b&&record(s.buildings,b.flag);
++ if(!alive(b)||b.generated||b.fieldCamp||banner?.type!=='flag'||!alive(banner)||banner.generated)return null;
++ return HOUSING.includes(b.type)?'home':own(JOBS,b.type)?'business':null;
++}
++function belongsToPropertyFaction(s,p,b){
++ const owner=propertyOwner(s,b);
++ if(!Number.isSafeInteger(owner)||owner<2||!Number.isSafeInteger(p?.role)||p.role<2||p.ghost)return false;
++ if(owner===p.role)return true;
++ if(s.social)return record(s.social.faction??{},String(p.role))===owner;
++ return s.socialView?.faction?.owner===owner&&s.socialView.faction.members?.includes(p.role);
++}
++function controlsHome(s,p,b){
++ return ownsProperty(s,p,b)||p?.role>=2&&b?.claimedBy===p.role&&b.reservedHome===p.role&&belongsToPropertyFaction(s,p,b);
++}
++function nearPrivateProperty(s,p,b){
++ return alive(p)&&!p.rest&&!p.offline&&!p.ghost&&!houseLevel(p)&&p.houseRamp==null&&
++  (s.directed?p.inside===b.id&&inRoom(b,p.x,p.y)||!p.inside&&distance(p,doorPoint(b))<=1.35:
++   !p.inside&&distance(p,b)<(b.radius??1)+1.35);
++}
++function occupiedPrivateHome(s,p,b){
++ return b.publicBeds||b.reservedHome!=null&&b.reservedHome!==p.role||
++  Object.values(s.people).some(n=>alive(n)&&n.home===b.id)||
++  Object.values(s.players).some(n=>n!==p&&alive(n)&&(n.home===b.id||n.rest?.house===b.id));
++}
++export function propertyClaimStatus(s,p,b){
++ const kind=claimKind(s,b);if(!kind||!belongsToPropertyFaction(s,p,b))return null;
++ const access=sharedProperty(s,p,propertyOwner(s,b),'claim'),near=nearPrivateProperty(s,p,b);
++ const proprietor=b.claimedBy??(kind==='home'?b.reservedHome:undefined);
++ const yours=proprietor===p.role;
++ const other=proprietor!=null&&!yours;
++ const privateHome=kind==='home'&&occupiedPrivateHome(s,p,b);
++ const priorHome=kind==='home'&&Object.values(s.buildings).some(q=>q!==b&&alive(q)&&q.reservedHome===p.role);
++ return {kind,proprietor,yours,near,manage:kind==='business'&&yours&&access,canRelease:yours&&near,
++  canClaim:access&&!other&&!yours&&!privateHome&&!priorHome&&near,
++  reason:other?'Another player already claimed this property.':privateHome?'This housing is public or already belongs to its residents.':
++   priorHome?'Release your current home before claiming another.':!access?'This faction has not given you Claim permission.':
++   !near?'Stand beside the entrance or inside at street level.':null};
++}
++function releasePrivateProperty(s,b,role){
++ if(b.claimedBy===role)delete b.claimedBy;
++ if(HOUSING.includes(b.type)&&b.reservedHome===role){
++  delete b.reservedHome;
++  const p=s.players[role];if(p?.home===b.id)delete p.home;
++  // Free a reserved address without evicting family members or deleting beds.
++ }
++}
++function releaseDepartingClaims(s,owner,role){
++ for(const b of Object.values(s.buildings))if(b.claimedBy===role&&propertyOwner(s,b)===owner)
++  releasePrivateProperty(s,b,role);
++}
++function changePropertyClaim(s,p,b,release){
++ const status=propertyClaimStatus(s,p,b);if(!status)return msg(false,'Only houses and businesses within your faction can be claimed.');
++ if(release){
++  if(!status.canRelease)return msg(false,'Stand near property you have claimed.');
++  releasePrivateProperty(s,b,p.role);
++  noteWorld(s,'property.released',{actor:p.id,town:b.flag,building:b.id});
++  return msg(true,status.kind==='home'?'Released the home to the settlement.':'Returned the business to faction management.');
++ }
++ if(!status.canClaim)return msg(false,status.reason??'You already claimed this property.');
++ b.claimedBy=p.role;
++ if(status.kind==='home'){b.reservedHome=p.role;p.home=b.id;if(p.spouse)b.familyCot=true;}
++ noteWorld(s,'property.claimed',{actor:p.id,town:b.flag,building:b.id,kind:status.kind});
++ return msg(true,status.kind==='home'?'This is now your private home.':'Business claimed. Speak to an available resident to hire.');
++}
++export function canManagePropertyStaff(s,p,b){
++ return claimKind(s,b)==='business'&&b.claimedBy===p?.role&&
++  belongsToPropertyFaction(s,p,b)&&sharedProperty(s,p,propertyOwner(s,b),'claim');
++}
++function workerAvailable(s,n){
++ return alive(n)&&n.settled&&(n.home!=null||n.partySettler)&&!n.child&&!n.leader&&!n.unit&&!n.watch&&
++  !n.advisor&&!n.party&&!n.messenger&&!n.event&&!n.campDuty&&!n.royalRegiment&&!n.royalDuty&&n.mode!=='leaving';
++}
++export function claimedWorkplacesFor(s,p,n){
++ if(!workerAvailable(s,n)||n.job||n.customJob||n.civicVocation||!canSpeakToCitizen(s,p,n))return [];
++ return buildingsOf(s,null,n.flag).filter(b=>canManagePropertyStaff(s,p,b));
++}
++function canReassignClaimedWorker(s,p,n){
++ const work=record(s.buildings,n.job);
++ return !work?.claimedBy||canManagePropertyStaff(s,p,work);
++}
++function changePropertyStaff(s,p,b,n,hire){
++ if(!canManagePropertyStaff(s,p,b))return msg(false,'Only the active proprietor can manage this staff.');
++ if(!alive(n)||n.flag!==b.flag)return msg(false,'Choose a resident of this settlement.');
++ if(hire){
++  if(!workerAvailable(s,n))return msg(false,'Choose an available adult resident of this settlement.');
++  if(!canSpeakToCitizen(s,p,n)||n.job||n.customJob||n.civicVocation)return msg(false,'Speak to an unemployed resident on the same floor.');
++  const duty=residentDuty(s,n,null);if(duty)return msg(false,duty);
++  const error=assignJob(s,n,b.type,b);if(error)return msg(false,error);
++ }else{
++  if(!nearPrivateProperty(s,p,b)||n.job!==b.id)return msg(false,'Stand near the business and choose one of its staff.');
++  const duty=residentDuty(s,n,b);if(duty)return msg(false,duty);
++  if(count(n.pack??{})&&!dropBag(s,n))return msg(false,'Their supplies must be unloaded on dry ground before they can leave.');
++  delete n.goal;
++  releaseDuty(s,n);n.job=null;n.askedJob=false;
++  noteWorld(s,'job.dismissed',{actor:p.id,person:n.id,town:b.flag,workplace:b.id});
++ }
++ return msg(true,(n.name??'The resident')+(hire?' accepted the job.':' is no longer working here.'));
+ }
+ export function realmSocialView(s,role){
+  const p=socialSeat(s,role),raw=s.social;
+  const offers=(Array.isArray(raw?.offers)?raw.offers:[]).filter(o=>o?.until>s.time).slice(0,socialOffersMax);
+  const packOffer=({id,from,to,kind})=>({id,from,to,kind});
+- const party=socialGroup(s,role,'party'),faction=socialGroup(s,role,'faction'),build=[],pickup=[],interact=[],jobs=[];
++ const party=socialGroup(s,role,'party'),faction=socialGroup(s,role,'faction'),build=[],pickup=[],interact=[],jobs=[],claim=[];
+  if(faction){
+   const keys=faction.owner===role?faction.members.filter(i=>i!==role):[role];
+   faction.permissions=Object.fromEntries(keys.map(i=>[i,Object.keys(factionPermissionBits).filter(key=>factionPermissionOn(raw,i,key))]));
+@@ -364,6 +466,7 @@
+    if(factionPermissionOn(raw,role,'build'))build.push(faction.owner);
+    if(factionPermissionOn(raw,role,'interact')){interact.push(faction.owner);pickup.push(faction.owner);}
+    if(factionPermissionOn(raw,role,'jobs'))jobs.push(faction.owner);
++   if(factionPermissionOn(raw,role,'claim'))claim.push(faction.owner);
+   }
+  }
+  if(party&&party.owner!==role&&!pickup.includes(party.owner))pickup.push(party.owner);
+@@ -373,7 +476,7 @@
+  const canTrySharedChild=!!(sharedHome&&familyAvailable(s,p)&&familyAvailable(s,spouse)&&
+   (p.children?.length??0)<FAMILY_MAX_CHILDREN&&(spouse.children?.length??0)<FAMILY_MAX_CHILDREN);
+  return {incoming:offers.filter(o=>o.to===role).map(packOffer),outgoing:offers.filter(o=>o.from===role).map(packOffer),
+-  party,faction,grants:{pickup,build,interact,jobs},friends:Object.keys(s.players).map(Number)
++  party,faction,grants:{pickup,build,interact,jobs,claim},friends:Object.keys(s.players).map(Number)
+    .filter(other=>other!==role&&other>=2&&socialFriend(raw,role,other)),
+   spouse:married?spouse.role:null,sharedHome,canTrySharedChild};
+ }
+@@ -431,7 +534,7 @@
+  }
+  if(type==='socialKick'){
+   if(!['party','faction'].includes(kind)||!q||record(raw[kind],String(q.role))!==p.role)return msg(false,'Only the group leader can remove that member.');
+-  delete raw[kind][q.role];if(kind==='faction')delete raw.factionAccess[q.role];
++  delete raw[kind][q.role];if(kind==='faction'){delete raw.factionAccess[q.role];releaseDepartingClaims(s,p.role,q.role);}
+   raw.offers=offers.filter(o=>o.kind!==kind||o.from!==p.role||o.to!==q.role);
+   return msg(true,'Player removed from your '+kind+'.');
+  }
+@@ -442,11 +545,11 @@
+   if(!['party','faction'].includes(kind))return msg(false,'Choose a party or faction to leave.');
+   const group=socialGroup(s,p.role,kind);if(!group)return msg(false,'You are not in that '+kind+'.');
+   if(group.owner===p.role){
+-   for(const member of group.members){delete raw[kind][member];if(kind==='faction')delete raw.factionAccess[member];}
++   for(const member of group.members){delete raw[kind][member];if(kind==='faction'){delete raw.factionAccess[member];if(member!==p.role)releaseDepartingClaims(s,p.role,member);}}
+    raw.offers=offers.filter(o=>o.kind!==kind||o.from!==p.role);
+    return msg(true,'Your '+kind+' group disbanded. Its territory was not transferred.');
+   }
+-  delete raw[kind][p.role];if(kind==='faction')delete raw.factionAccess[p.role];return msg(true,'Left the '+kind+'.');
++  delete raw[kind][p.role];if(kind==='faction'){delete raw.factionAccess[p.role];releaseDepartingClaims(s,group.owner,p.role);}return msg(true,'Left the '+kind+'.');
+  }
+  return msg(false,'Unknown social action.');
+ }
+@@ -460,7 +563,7 @@
+  if(b.publicBeds===true||sharedHeroHome(s,p,b))return true;
+  const spouse=familyMember(s,p.spouse);
+  if(alive(spouse)&&familyBond(p,spouse)&&familyBed(s,p,spouse)===b&&(spouse.role||b.id===spouse.home))return true;
+- if(!ownsProperty(s,p,b)||b.reservedHome!=null&&b.reservedHome!==p.role)return false;
++ if(!controlsHome(s,p,b)||b.reservedHome!=null&&b.reservedHome!==p.role)return false;
+  return !Object.values(s.people).some(n=>alive(n)&&n.home===b.id);
+ }
+ export function canTakeDrop(s,p,d){
+@@ -508,7 +611,7 @@
+  if(mode==='family'){
+   const spouse=familyMember(s,p.spouse);
+   p.home=spouse.home=bed.id;
+-  if(ownsProperty(s,p,s.buildings[bed.id]))s.buildings[bed.id].reservedHome=p.role;
++  if(ownsProperty(s,p,s.buildings[bed.id]))s.buildings[bed.id].reservedHome??=p.role;
+  }
+  const now=realmCalendarTime(s),today=Math.floor(now/DAY)*DAY,firstLight=today+17;
+  const until=mode==='hour'?now+DAY/24:firstLight<=now+.04?firstLight+DAY:firstLight;
+@@ -1481,7 +1584,7 @@
+  if(s.directed)noteWorld(s,'resident.settled_from_party',{person:n.id,hero:p.id,town:town?.id??f.id,home:n.home});
+ }
+ function chooseWork(s,n){
+- const work=buildingsOf(s,null,n.flag).filter(b=>own(JOBS,b.type));
++ const work=buildingsOf(s,null,n.flag).filter(b=>own(JOBS,b.type)&&!b.claimedBy);
+  return work.map(b=>[b,Object.values(s.people).filter(x=>x.job===b.id&&!x.party&&!x.unit&&x.hp>0).length])
+  .filter(([b,n])=>n<(b.type==='market'?3:b.type==='store'?4:b.type==='smith'?1:2))
+  .sort(([a,an],[b,bn])=>an-bn||distance(n,a)-distance(n,b))[0]?.[0];
+@@ -1910,6 +2013,7 @@
+ }
+ function demolishStructure(s,p,b){
+  if(!canBuildProperty(s,p,b)||b.type==='flag')return msg(false,'Building permission is required. Claim flags cannot be demolished.');
++ if(b.claimedBy!=null&&b.claimedBy!==p.role)return msg(false,'The proprietor must release their claim first.');
+  if(p.inside||houseLevel(p)||distance(p,b)>b.radius+1.35||!sameRealmLand(s,p,b))
+   return msg(false,'Stand outside beside the building to demolish it.');
+  if([...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].some(q=>alive(q)&&
+@@ -2749,6 +2853,7 @@
+ }
+ function recruit(s,p,b,id){
+  const n=record(s.people,id),m=MILITARY[b.type];
++ if(n&&record(s.buildings,n.job)?.claimedBy)return 'The business proprietor must release this worker first.';
+  if(!m||!n||n.flag!==b.flag||!n.settled||n.party||n.unit)return 'Choose a resident who is not already in service or in a party.';
+  if(n.civicStall)return 'Wait for the merchant to close their stall.';
+  if(s.markets[n.job]&&s.markets[n.job].runner===id)return 'Wait for the caravan to return.';
+@@ -2889,7 +2994,7 @@
+  const hpBefore=target.hp;
+  target.hp=Math.max(0,target.hp-force);
+  if(force>0&&target.role)target.lastHurt=s.time;
+- if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;}
++ if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;abilityVisual(s,'impact:borrow',target);}
+  if(s.royalRealms===1&&wasAlive&&hpBefore>target.hp){
+   const resident=s.people[attacker.id];
+   if(resident&&isEnemyOf(s,resident,target)){
+@@ -3288,18 +3393,27 @@
+  s.fx.push({k,x,y,tx,ty,t:s.time,impactId:s.impactSerial,inside:space?.inside??null,houseHeight:space?.houseHeight??0,...(contact?{contact}:{}),...(!sound?{sound}:{}),...(material?{material}:{})});
+  if(s.fx.length>45)s.fx.shift();
+ }
++// Gameplay has already accepted this cast. Keep effects in the same bounded
++// authoritative stream as impacts, so peers never render a client-only fake.
++function abilityVisual(s,visual,at,source=at,ending=at,dir=null){
++ s.impactSerial=(s.impactSerial??0)+1;
++ s.fx.push({k:'abilityVisual',visual,x:at.x,y:at.y,tx:ending.x,ty:ending.y,t:s.time,impactId:s.impactSerial,
++  inside:at.inside??null,houseHeight:at.houseHeight??0,sound:false,
++  ...(source.ghost?{ghostRole:source.role}:{}),...(dir?{angle:Math.atan2(dir.y,dir.x)}:{})});
++ if(s.fx.length>45)s.fx.shift();
++}
+ function healSpell(s,n,target){
+  const cost=manaCost(s,17,n);if((n.mana??0)<cost)return 'Healing needs '+cost+' mana.';
+  const max=maxHealth(s,target);
+  if(target.hp<=0||target.hp>=max)return 'That ally does not need healing.';
+  n.mana-=cost;target.hp=Math.min(max,target.hp+(27+legacySpecialRank(n,'intelligence')*2)*option(s,'healingPower')*(1+specialBuff(n,n===target?'healSelf':'healOther')));
+- eventPoint(s,'heal',n.x,n.y,target.x,target.y,target);return null;
++ eventPoint(s,'heal',n.x,n.y,target.x,target.y,target);abilityVisual(s,'spell:heal',target,n,n);return null;
+ }
+ function shieldSpell(s,n){
+  const cost=manaCost(s,21,n);if((n.mana??0)<cost)return 'Shield needs '+cost+' mana.';
+  if((n.wardHP??0)>0)return 'Your ward is already active.';
+  n.mana-=cost;n.wardHP=(28+legacySpecialRank(n,'intelligence')*3)*option(s,'healingPower')*(1+specialBuff(n,'ward'));
+- eventPoint(s,'ward',n.x,n.y,n.x,n.y,n);return null;
++ eventPoint(s,'ward',n.x,n.y,n.x,n.y,n);abilityVisual(s,'spell:shield',n);return null;
+ }
+ function learnedRealmSpells(raw){
+  return Array.isArray(raw)?Object.keys(REALM_SPELLS).filter(k=>raw.includes(k)):[];
+@@ -3307,7 +3421,7 @@
+ function learnsRealmSpell(n,k){return !!record(REALM_SPELLS,k)&&Array.isArray(n.learnedSpells)&&n.learnedSpells.includes(k);}
+ function projectileSpell(w,spec){
+  // Retain the casting implement's gear effects; spell identity sets delivery and base cost.
+- return {...w,mana:spec.mana,range:spec.range,spellId:spec===REALM_SPELLS.lance?'lance':null,damage:Math.max(1,w.damage+spec.damage-WEAPONS.wand.damage),time:spec.time,blast:spec.blast,speed:spec.speed,element:spec.element};
++ return {...w,mana:spec.mana,range:spec.range,spellId:spec===REALM_SPELLS.lance?'lance':null,spellVisual:spec===REALM_SPELLS.lance?'lance':'ember',damage:Math.max(1,w.damage+spec.damage-WEAPONS.wand.damage),time:spec.time,blast:spec.blast,speed:spec.speed,element:spec.element};
+ }
+ function playerSpell(s,n,spell,target){
+  const {w,modular}=heroWeapon(n,n.weapon);
+@@ -3408,7 +3522,9 @@
+  const arcane=w.line==='magic'&&(n.buffs?.arcane??0)>s.time;
+  if(crit)n.buffs.fortune=0;if(arcane)n.buffs.arcane=0;
+  n.nextHit=s.time+cooldown;
+- n.combat={w:{...w,range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null};
++ const spellVisual=w.line==='magic'&&!w.spit?(w.spellVisual??(['wand','spellstaff','book'].includes(k)?k:'ember')):null;
++ if(spellVisual&&n.role)abilityVisual(s,'spell:'+spellVisual,n,n,n,v);
++ n.combat={w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null};
+  n.combatCue=cue;
+  return null;
+ }
+@@ -3494,6 +3610,9 @@
+    if(s.time>end+1e-7){
+     if(!hitIds.length&&n.role)eventPoint(s,'whiff',n.x,n.y,n.x+dir.x*a.w.range*.69,n.y+dir.y*a.w.range*.69,n);
+     n.combat=null;continue;
++   }
++   if(a.wide&&n.role&&!a.visualDone){
++    a.visualDone=true;abilityVisual(s,'strength',n,n,n,dir);
+    }
+    const door=a.door?record(s.buildings,a.door):null;
+    if(door?.door?.hp>0&&!hitIds.includes(door.id)){
+@@ -3531,7 +3650,7 @@
+ }
+ function endShot(s,q,x,y){
+  // A short terminal trace allows the client to animate fast shots between cloud snapshots.
+- s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight});
++ s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.w.spellVisual?{spellVisual:q.w.spellVisual}:{}),...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight});
+  if(s.fx.length>45)s.fx.shift();
+ }
+ function freeShot(s,shot,dt){
+@@ -3558,6 +3677,7 @@
+   if(target.wardHP>0){
+    target.wardHP=Math.max(0,target.wardHP-shot.w.damage*shot.mult*damageScale(s,shot.w));
+    eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield');
++   if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
+    endShot(s,shot,x+vx*range,y+vy*range);return false;
+   }
+   duelHit(s,n,target,shot.w,shot.k,shot.mult,{x:-vx,y:-vy},loud);
+@@ -3568,6 +3688,7 @@
+   endShot(s,shot,shot.x,shot.y);return false;
+  }
+  endShot(s,shot,center.x,center.y);
++ if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
+  if(shot.w.line==='magic'&&blast>0){
+   eventPoint(s,'burst',center.x,center.y,center.x,center.y,target??shot,'magic');
+   for(const other of nearCombat(s,center.x,center.y,blast))if(other!==target&&other!==n&&(!n.warKind||isEnemyOf(s,n,other))&&other.hp>0&&inSameSpace(s,target??n,other)){
+@@ -3937,6 +4058,7 @@
+     n.effect==='quake'?20:n.effect==='break'?29:n.effect==='pin'?16:25,n.effect==='burst'?'fire':undefined);
+    if(n.effect==='quake')b.nextHit=Math.max(b.nextHit??0,s.time+1.2);
+    if(n.effect==='pin')buff(b,'treeSlow',s.time+5);
++   if(n.effect==='break'||n.effect==='pin')abilityVisual(s,n.effect,b,p,p,aimVector(p));
+   }
+   break;
+  }
+@@ -3944,7 +4066,7 @@
+  case 'survey':buff(p,'treeSurvey');reveal(s,p);pulse();break;
+  case 'mark':{
+   const b=opponents(n.amount,true)[0];if(!b)return 'Face a foe within 7 tiles to mark it.';
+-  buff(b,'treeMarked',s.time+9);eventPoint(s,'rally',b.x,b.y,b.x,b.y,b);break;
++  buff(b,'treeMarked',s.time+9);abilityVisual(s,'mark',b,p,p,aimVector(p));break;
+  }
+  case 'renew':heal(p,30);stamina(p,55);pulse('heal');break;
+  case 'stone':buff(p,'treeStone');pulse('ward');break;
+@@ -3963,6 +4085,7 @@
+   heal(p,n.amount);for(const stat of Object.keys(STATS))delete (p.cooldowns??={})[stat];pulse('heal');break;
+  default:return 'That move is unavailable.';
+  }
++ if(n.effect!=='mark'&&n.effect!=='break'&&n.effect!=='pin')abilityVisual(s,n.effect,p,p,p,aimVector(p));
+  (p.cooldowns??={})[id]=s.time+n.cooldown;
+  return null;
+ }
+@@ -3982,6 +4105,7 @@
+  }else if(k==='intelligence'){p.mana=Math.min(100,p.mana+40);p.buffs.arcane=s.time+25;}
+  else if(k==='agility')p.buffs.fleet=s.time+18+specialBuff(p,'fleetTime');
+  else if(k==='luck')p.buffs.fortune=s.time+35+specialBuff(p,'fortuneTime');
++ if(k!=='strength'||!usesDuels(s))abilityVisual(s,k,p,p,p,aimVector(p));
+  (p.cooldowns??={})[k]=s.time+35;return null;
+ }
+ const veteranRecovery=(n,w)=>hostilePower(n)===1?w:{...w,time:w.time/hostilePower(n)};
+@@ -5288,7 +5412,7 @@
+   for(const id of new Set([a.home,b.home])){
+    const h=s.buildings[id];
+    if(!alive(h)||!HOUSING.includes(h.type)||h.publicBeds||!houseSpec(s,h)||
+-    !architectureBed({...h,familyCot:true},0,houseSpec(s,h))||(!ownsProperty(s,a,h)&&!ownsProperty(s,b,h))||
++    !architectureBed({...h,familyCot:true},0,houseSpec(s,h))||(!controlsHome(s,a,h)&&!controlsHome(s,b,h))||
+     (h.reservedHome!=null&&h.reservedHome!==a.role&&h.reservedHome!==b.role))continue;
+    if(Object.values(s.people).some(n=>!n.child&&alive(n)&&n.home===id))continue;
+    if(Object.values(s.players).some(n=>alive(n)&&n!==a&&n!==b&&(n.home===id||n.rest?.house===id)))continue;
+@@ -5300,7 +5424,7 @@
+  const choices=[hero?.home,person.home,b.home];
+  for(const id of choices){
+   const h=s.buildings[id];if(!alive(h)||!HOUSING.includes(h.type)||!houseSpec(s,h)||!architectureBed({...h,familyCot:true},0,houseSpec(s,h)))continue;
+-  if(hero&&!ownsProperty(s,hero,h)&&person.home!==h.id)continue;
++  if(hero&&!controlsHome(s,hero,h)&&person.home!==h.id)continue;
+   if(!hero&&a.flag!==h.flag&&b.flag!==h.flag)continue;
+   if(Object.values(s.people).some(n=>!n.child&&alive(n)&&n!==a&&n!==b&&n.home===h.id))continue;
+   if(Object.values(s.players).some(n=>alive(n)&&n!==a&&n!==b&&(n.home===h.id||n.rest?.house===h.id)))continue;
+@@ -5321,7 +5445,7 @@
+  a.spouse=familyIdentity(b);b.spouse=familyIdentity(a);
+  for(const n of [a,b]){
+   if(n.court)delete n.court;
+-  if(h){h.familyCot=true;n.home=h.id;if(n.role&&ownsProperty(s,n,h))h.reservedHome=n.role;}
++  if(h){h.familyCot=true;n.home=h.id;if(n.role&&ownsProperty(s,n,h))h.reservedHome??=n.role;}
+  }
+  log(s,(a.name??'The wayfarer')+' and '+(b.name??'the wayfarer')+' were married.');
+  dynastyRemember(s,a);dynastyRemember(s,b);
+@@ -5996,14 +6120,19 @@
+   else {if(a.mode==='claim')grant(s,p,4);dialogue=result;}
+   break;
+  }
++ case 'propertyClaim':return changePropertyClaim(s,p,b,a.release===true);
++ case 'propertyStaff':{
++  if(a.mode!=='hire'&&a.mode!=='fire')return msg(false,'Choose Hire or Release.');
++  return changePropertyStaff(s,p,b,record(s.people,a.person),a.mode==='hire');
++ }
+  case 'reserveHome':{
+   if(!s.retribution||!b||b.hp<=0||!HOUSING.includes(b.type)||!ownsProperty(s,p,b)||p.ghost||houseLevel(p)||(!near()&&distance(p,doorPoint(b))>1.2))return msg(false,'Stand just inside or beside the door of housing you own.');
+   if(a.reserve===false){
+    if(b.reservedHome!==p.role)return msg(false,'You have not reserved this home.');
+-   delete b.reservedHome;if(p.home===b.id)delete p.home;return msg(true,'This home is available to residents again.');
+-  }
+-  if(b.publicBeds||Object.values(s.people).some(n=>alive(n)&&n.home===b.id))return msg(false,'This home already belongs to its residents.');
+-  if(Object.values(s.buildings).some(q=>q!==b&&q.hp>0&&q.reservedHome===p.role&&ownsProperty(s,p,q)))return msg(false,'Release your current home before reserving another.');
++   releasePrivateProperty(s,b,p.role);return msg(true,'This home is available to residents again.');
++  }
++  if(occupiedPrivateHome(s,p,b))return msg(false,'This home already belongs to its residents.');
++  if(Object.values(s.buildings).some(q=>q!==b&&q.hp>0&&q.reservedHome===p.role))return msg(false,'Release your current home before reserving another.');
+   b.reservedHome=p.role;p.home=b.id;if(p.spouse)b.familyCot=true;return msg(true,'This is now your private home.');
+  }
+  case 'sleep':err=startHeroRest(s,p,a.mode);if(!err)dialogue=msg(true,a.mode==='family'&&familyMember(s,p.spouse)?.role?
+@@ -7947,6 +8076,7 @@
+   return result.ok?say(result.message):result;
+  }
+  if(a.choice==='civicMerchant'){
++  if(!canReassignClaimedWorker(s,p,n))return msg(false,'Ask the business proprietor to release this worker first.');
+   const result=assignCivicMerchant(s,p,n,canManageFactionJobs);return result.ok?say(result.message):result;
+  }
+  if(a.choice==='work')return say(n.advisor?'I serve as your advisor.':n.civicVocation==='merchant'?'I sell stock at our market zone.':n.leader?reply('leaderWork','I speak for the settlement.'):n.customJob?'My work is '+n.customJob+'.':work?'I work at the '+display(work.type).toLowerCase()+'.':n.party?'I’m travelling with your company.':reply('unassigned','I haven’t taken up a post yet.'));
+@@ -7987,6 +8117,7 @@
+  }
+  if(a.choice==='job'){
+   if(t||!canManageFactionJobs(s,p,home)||!own(JOBS,a.job)&&!['planter','advisor'].includes(a.job))return msg(false,'You can assign work to settled residents in your own town.');
++  if(!canReassignClaimedWorker(s,p,n))return msg(false,'Ask the business proprietor to release this worker first.');
+   if(a.job==='advisor'){
+    const result=designateAdvisor(s,p,n,advisorApi);return result.ok?say(result.message,true):result;
+   }
+@@ -7994,7 +8125,9 @@
+   if(a.job==='planter'&&!findCustomJob(s,'planter')){
+    (d.jobs??={}).planter={id:'planter',label:'Planter',steps:[...PLANT_LOOP],batch:4};registered=true;
+   }
+-  const error=assignJob(s,n,a.job);
++  const type=a.job==='planter'?'store':a.job;
++  const available=buildingsOf(s,type,n.flag).filter(b=>!b.claimedBy||canManagePropertyStaff(s,p,b));
++  const error=available.length?assignJob(s,n,a.job,nearest(available,n)):'That job needs an available workplace in their settlement.';
+   if(error){if(registered)delete d.jobs.planter;return msg(false,error);}
+   return say('I’ll get to work as '+(a.job==='planter'?'a planter':'the '+JOBS[a.job].toLowerCase())+'.',true);
+  }
+@@ -8023,8 +8156,8 @@
+ function findCustomJob(s,id){
+  const d=stewardData(s);return record(d.jobs??{},id)??d.catalog?.jobs?.find(j=>j.id===id)??null;
+ }
+-function assignJob(s,n,id){
+- const definition=findCustomJob(s,id),b=definition?buildingsOf(s,'store',n.flag)[0]:nearest(buildingsOf(s,id,n.flag),n);
++function assignJob(s,n,id,workplace=null){
++ const definition=findCustomJob(s,id),b=workplace??(definition?buildingsOf(s,'store',n.flag)[0]:nearest(buildingsOf(s,id,n.flag),n));
+  if(!id||!b)return 'That job needs a suitable workplace in their own settlement.';
+  if(n.civicStall)return 'Wait for the merchant to close their stall.';
+  if(n.event||n.party||n.unit||n.messenger||Object.values(s.markets).some(o=>o.runner===n.id&&!['done','cancelled'].includes(o.phase)||own(o.errands,n.id)))return 'They are already committed to another duty.';
+--- a/host/public/realms/social-ui.mjs
++++ b/host/public/realms/social-ui.mjs
+@@ -3,7 +3,7 @@
+ const fresh=r=>r&&Array.isArray(r.incoming)&&Array.isArray(r.outgoing)&&Array.isArray(r.friends);
+ const help={
+  party:'Party members may pick up the leader’s belongings. They cannot build in the leader’s territory.',
+- faction:'Faction membership starts without access. The faction owner can grant Building, Interaction, or Jobs separately.',
++ faction:'Faction membership starts without access. The faction owner can grant Building, Interaction, Jobs, or Claim separately.',
+  friend:'Friends can see each other’s character, online status, reported ping and last known map region in this realm.',
+  marriage:'Both players must accept. An eligible adult couple of opposite genders can choose to try for a child at the same bed at night, up to three children together.'
+ };
+@@ -47,7 +47,7 @@
+  for(const kind of ['party','faction']){
+   const g=view[kind];
+   if(!g)continue;
+-  const perms={build:['Building','Place, build, upgrade, demolish and cancel construction.'],interact:['Interaction','Use private building services, deposit and withdraw stock, and pick up loose belongings.'],jobs:['Jobs','Assign or change your settlement’s resident jobs.']};
++  const perms={build:['Building','Place, build, upgrade, demolish and cancel construction.'],interact:['Interaction','Use private building services, deposit and withdraw stock, and pick up loose belongings.'],jobs:['Jobs','Assign or change your settlement’s resident jobs.'],claim:['Claim','Claim a vacant home or an unclaimed business in this faction and manage that business’s staff.']};
+   out+='<h3>'+kinds[kind]+'</h3><p>Led by '+esc(label(g.owner))+'</p>'+
+    (kind==='faction'?'<p class="dim">'+help.faction+'</p>':'')+
+    '<ul class="social-list">'+(g.members??[]).filter(valid).map(i=>{
+@@ -59,7 +59,7 @@
+     }
+     const ids=g.permissions?.[i]??[];
+     return '<li><details data-faction-member="'+i+'"'+(memberTabs[i]?' open':'')+'><summary>'+esc(label(i))+
+-     ' · '+ids.length+' / 3 permissions</summary><div class="faction-permissions">'+
++     ' · '+ids.length+' / '+Object.keys(perms).length+' permissions</summary><div class="faction-permissions">'+
+      Object.entries(perms).map(([key,[caption,detail]])=>'<label><input type="checkbox" data-faction-seat="'+i+'" data-faction-permission="'+key+'"'+(ids.includes(key)?' checked':'')+'><span><b>'+caption+'</b><small>'+detail+'</small></span></label>').join('')+
+      '</div>'+remove+'</details></li>';
+    }).join('')+'</ul>'+(g.owner!==role?button('Leave '+kind,{act:'socialLeave',kind}):'');
+--- a/host/public/realms/ui.mjs
++++ b/host/public/realms/ui.mjs
+@@ -3,7 +3,7 @@
+ import {equippedSpecial} from './special-tree.mjs';
+ import {civicRankLevel,isCivicCaptain} from './civic-ranks.mjs';
+ import {enableRoyalRealms,enableCargoLimits,PLAYER_CARGO,CART_CARGO,STOREHOUSE_CARGO,cargoWeight,playerCargo} from './sim.mjs';
+-import {canReachWell,wellWaterStatus} from './sim.mjs';
++import {canReachWell,wellWaterStatus,propertyClaimStatus,claimedWorkplacesFor,canManagePropertyStaff} from './sim.mjs';
+ import {archiveSoloFall,exportSoloFall} from './dynasty-saves.mjs';
+ import {installReleaseNotices} from './release-notices.mjs';
+ import {createRealmHover} from './hover-card.mjs';
+@@ -264,6 +264,7 @@
+   return false;
+  }
+  const sightRuleWasVisible=maySeeSightRule();
++ const oldClaimGrant=JSON.stringify(s.socialView?.grants?.claim??[]);
+  if(v.party)party=v.party;
+  if(v.world||v.patch){
+   const wasResting=!!me().rest;
+@@ -318,6 +319,7 @@
+  if(Array.isArray(v.speech))receiveNearbySpeech(v.speech);
+  if(v.socialView){
+   s.socialView=v.socialView;socialPeers=v.socialPeers??{};
++  if(['building','resident'].includes(dialogContext?.which)&&oldClaimGrant!==JSON.stringify(v.socialView.grants?.claim??[]))body();
+   const badge=$('friendsMenu'),count=v.socialView.incoming.length;
+   badge.textContent=count?'Friends ('+count+' new)':'Friends';badge.hidden=false;
+   const mark=JSON.stringify([v.socialView,socialPeers]);
+@@ -1492,12 +1494,26 @@
+   (goods.map(([k,qty])=>'<div class="row"><span>'+esc(display(k))+'<small>'+qty+' available</small></span>'+
+    button('Buy one · '+realmTradePrice(s,k,'buy')+'g',{act:'civicStallBuy',id:n.id,item:k})+'</div>').join('')||'<p>The merchant has no goods left.</p>');
+ }
++function propertyStaffing(b,residents){
++ const p=me(),claim=propertyClaimStatus(s,p,b);if(!claim)return '';
++ const owner=claim.proprietor;
++ const name=owner===p.role?'you':s.players[owner]?.name??socialPeers[owner]?.name??'another player';
++ const readout=owner!=null?'<p class="dim">Claimed by '+esc(name)+'.</p>':'';
++ if(claim.canClaim)return readout+button(claim.kind==='home'?'Claim this home':'Claim this business',{act:'propertyClaim',id:b.id});
++ const release=claim.canRelease?button(claim.kind==='home'?'Release my home':'Release business claim',{act:'propertyClaim',id:b.id,release:'yes'}):'';
++ if(claim.kind==='home'||!claim.manage)return readout+release+(claim.reason&&owner==null?'<p class="dim">'+esc(claim.reason)+'</p>':'');
++ const workers=residents.filter(n=>n.hp>0&&!n.dead&&n.job===b.id);
++ return '<section aria-label="Business staff">'+readout+release+'<h3>Staff</h3>'+
++  (workers.length?workers.map(n=>'<div class="row"><span>'+esc(n.name??'Resident')+'</span>'+
++   (claim.near?button('Fire '+(n.name??'worker'),{act:'propertyStaff',mode:'fire',id:b.id,person:n.id}):'')+'</div>').join(''):'<p>No workers hired.</p>')+
++  '<p class="dim">Talk to an unemployed resident of this settlement to hire them here. The faction keeps its existing stock permissions.</p></section>';
++}
+ function buildingPane(b){
+  if(!b)return '<p>This structure no longer exists.</p>';
+  const n=Object.values(s.people).filter(n=>n.job===b.id||n.home===b.id||n.unit?.base===b.id);
+  if(b.hp<=0)return '<p>This building has been demolished or destroyed.</p>';
+  const mayBuild=canBuildProperty(s,me(),b),mayUse=canUseFactionService(s,me(),b);
+- let top='<p class="dim">Health '+Math.ceil(b.hp)+' · '+n.length+' assigned or resident</p>';
++ let top='<p class="dim">Health '+Math.ceil(b.hp)+' · '+n.length+' assigned or resident</p>'+propertyStaffing(b,n);
+  if(!mayUse&&!['flag','tavern','school','well'].includes(b.type)&&!HOUSING.includes(b.type))
+   return top+'<p>This faction has not given you Interaction permission.</p>';
+  if(b.type==='flag'){
+@@ -1526,7 +1542,7 @@
+  if(b.type==='school'){
+   const pupils=Object.values(s.people).filter(n=>n.hp>0&&!n.dead&&n.child&&n.inside===b.id);
+   const teacher=n.find(job=>job.hp>0&&!job.dead&&job.job===b.id);
+-  return '<p>Children attend in the morning, then return to their families.</p><p>Teacher: '+
++  return top+'<p>Children attend in the morning, then return to their families.</p><p>Teacher: '+
+    (teacher?esc(teacher.name??'Assigned'):'Unassigned')+' · Pupils in class: '+pupils.length+'</p>';
+  }
+  if(b.type==='well'){
+@@ -1538,8 +1554,6 @@
+  if(HOUSING.includes(b.type)){
+   const t=HOUSING[HOUSING.indexOf(b.type)+1],project=Object.values(s.construction??{}).find(q=>q.target===b.id);
+   return top+'<p>Capacity '+BUILD[b.type][3]+'. Travellers inspect the town and only move in if food and water are stocked.</p>'+
+-   (b.reservedHome===role?'<p>Reserved as your home.</p>'+button('Release my home',{act:'reserveHome',id:b.id,reserve:'no'}):
+-    ownsProperty(s,me(),b)&&!n.some(v=>v.home===b.id&&v.hp>0)?button('Reserve as my home',{act:'reserveHome',id:b.id,reserve:'yes'}):'')+
+    (project?button('View upgrade',{act:'viewConstruction',id:project.id}):
+    t&&mayBuild?button('Upgrade to '+display(t)+' · '+showQty(realmCost(s,BUILD[t][1],'constructionCost'))+(usesConstruction(s)?' · '+structureLabor(t)+' s labor':''),{act:'upgrade',id:b.id}):'');
+  }
+@@ -1678,7 +1692,7 @@
+   if(!jobAccess)return '<p>This faction has not given you Jobs permission.</p>'+button('Back to conversation',{act:'talkPage',kind:''});
+   const types={...JOBS,planter:'Planter',...(jobAccess?{advisor:'Advisor',...(town.marketZone?{civicMerchant:'Market stall vendor'}:{})}:{})};
+   return '<p>Choose a job. The resident walks to the workplace and carries out its normal duties.</p>'+
+-   Object.entries(types).filter(([k])=>['advisor','civicMerchant'].includes(k)||buildingsOf(s,k==='planter'?'store':k,n.flag).length) .map(([k,label])=>k==='civicMerchant'?button(label,{act:'civicMerchant',id:n.id}):choice(label,n.id,'job',{job:k})).join(' ')+
++   Object.entries(types).filter(([k])=>['advisor','civicMerchant'].includes(k)||buildingsOf(s,k==='planter'?'store':k,n.flag).some(b=>!b.claimedBy||canManagePropertyStaff(s,p,b))) .map(([k,label])=>k==='civicMerchant'?button(label,{act:'civicMerchant',id:n.id}):choice(label,n.id,'job',{job:k})).join(' ')+
+    '<p>'+button('Back to conversation',{act:'talkPage',kind:''})+'</p>';
+  }
+  if(scope.page==='quests')return hubResidentChoices(n,p,scope)+(qs.map(q=>'<div class="row"><span>'+esc(q.name)+'<small>'+esc(q.description??(q.kind==='supplies'?'Bring '+q.qty+' '+display(q.item):q.kind==='hunt'?'Defeat the foe near the marked objective':'Visit the marked survey point'))+'</small></span>'+
+@@ -1699,7 +1713,8 @@
+   (family.attracted?(family.courting?choice('Propose marriage',n.id,'propose'):choice('Begin courtship',n.id,'court')):'')+
+   (joinSpouse?button('Join your spouse',{act:'sleep',mode:'family'}):family.married&&family.canAskChild!==false?choice('I’d like to try for a child',n.id,'tryChild'):'')+
+   '</div>':'';
+- const canAssign=(n.home||n.partySettler)&&n.settled&&!n.party&&!n.unit&&!n.leader&&!n.event&&!n.royalRegiment&&!n.royalDuty&&jobAccess;
++ const canAssign=(n.home||n.partySettler)&&n.settled&&!n.party&&!n.unit&&!n.leader&&!n.event&&!n.royalRegiment&&!n.royalDuty&&jobAccess&&(!work?.claimedBy||canManagePropertyStaff(s,p,work));
++ const hires=claimedWorkplacesFor(s,p,n).map(place=>button('Hire for '+display(place.type),{act:'propertyStaff',mode:'hire',id:place.id,person:n.id,title:'Workplace at '+Math.floor(place.x)+', '+Math.floor(place.y)})).join(' ');
+  const readiness=residentPartyReadiness(s,p,n);
+  const trust='<p class="dim">Personal favor: '+residentFavor(p,n)+' / 100. Complete their quests or offer gifts.</p>';
+  const invite=n.party===p.role?button('Release from party',{act:'party',id:n.id}):
+@@ -1713,7 +1728,7 @@
+  return b+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+careerHint+careerButton+royal+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
+   (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id})+' ':'')+
+   button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
+-  (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+
++  (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+hires+' '+
+   (n.advisor&&govern?choice('What should I build next?',n.id,'royalCounsel')+' ':'')+
+   invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+' '+
+   (n.party===p.role?button('Give supplies or gear',{act:'talkPage',kind:'give'})+' ':'')+back+'</div>';
+@@ -2022,7 +2037,7 @@
+   const people=inside?Object.values(s.people).filter(n=>n.inside===b.id&&n.hp>0&&matchingHouseFloor(p,n)):[];
+   out=(inside?'<h3>Inside '+esc(display(b.type))+'</h3>'+
+    people.map(n=>button('Talk to '+n.name,{act:'converse',id:n.id})).join(' ')+
+-   (s.retribution&&heroBed(s,p)?' '+button('Rest in bed',{act:'openBed'}):'')+'<hr>':'')+buildingPane(b)+(canBuildProperty(s,p,b)&&b.type!=='flag'?'<p>'+button('Demolish building',{act:'demolish',id:b.id})+'</p>':'');
++   (s.retribution&&heroBed(s,p)?' '+button('Rest in bed',{act:'openBed'}):'')+'<hr>':'')+buildingPane(b)+(canBuildProperty(s,p,b)&&b.type!=='flag'&&(b.claimedBy==null||b.claimedBy===p.role)?'<p>'+button('Demolish building',{act:'demolish',id:b.id})+'</p>':'');
+  }
+  if(which==='terrain'){
+   const x=Math.floor(context.x),y=Math.floor(context.y),tier=roadTier(s,x,y),material=voxelType(s,x,y),water=waterAt(s,x,y);
+@@ -2202,6 +2217,15 @@
+   return;
+  }
+  if(act==='reserveHome'){await action({action:'reserveHome',id:a.id,reserve:a.reserve==='yes'});return;}
++ if(act==='propertyClaim'){
++  const release=a.release==='yes';
++  if(release&&!confirm('Release this property back to your faction?'))return;
++  await action({action:'propertyClaim',id:a.id,release});return;
++ }
++ if(act==='propertyStaff'){
++  if(a.mode==='fire'&&!confirm('Dismiss this worker? They will keep their home and remain in the settlement.'))return;
++  await action({action:'propertyStaff',id:a.id,person:a.person,mode:a.mode});return;
++ }
+  if(act==='commissionRegiment'){await action({action:'commissionRegiment',id:a.id});return;}
+  if(act==='residentGift'){await action({action:'dialogue',id:a.id,choice:'gift',item:a.item});return;}
+  if(act==='doorChoice'){
+--- a/host/public/realms/world.mjs
++++ b/host/public/realms/world.mjs
+@@ -2260,6 +2260,10 @@
+     if(v.door)clock(v.door,['closeAt']);
+     clock(v,['nextVisitor','closesAt']);delete v.nextRoyalFavor;
+     delete v.tavernGuests; // Annexes do not import active campaign trips.
++    // Private property titles use seats from the source realm. Those seats
++    // are not copied and must not be mistaken for host realm identities.
++    if(v.claimedBy!=null&&v.reservedHome===v.claimedBy)delete v.reservedHome;
++    delete v.claimedBy;
+     // Existing paid orders finish into local cargo, never into a host player's pack.
+     for(const q of v.queue??[])q.role=null;
+    }
+--- a/host/worker/build.mjs
++++ b/host/worker/build.mjs
+@@ -2,7 +2,7 @@
+ const assets={};
+ const files=[['/','realms/index.html','text/html'],['/expedition','index.html','text/html'],['/style.css','style.css','text/css'],
+  ...['model','art','game','live'].map(s=>['/'+s+'.mjs',s+'.mjs','application/javascript']),
+- ...['social-ui.mjs','layout-editor.mjs','special-tree.mjs','special-panel.mjs','civic-ranks.mjs','royal-regiments.mjs','royal-campaigns.mjs','royal-succession.mjs','appearance.mjs','character-create.mjs','world.mjs','dynasty-saves.mjs','hover-card.mjs','field-guide.mjs','field-items.mjs','field-buildings.mjs','factions.mjs','resource-art.mjs','hud-ui.mjs','speech.mjs','rpg-menu.mjs','rpg-menu.css','wildlife.mjs','weather.mjs','hydrology.mjs','waves.mjs','ocean-swell.mjs','detail-water.mjs','rules.mjs','march.mjs','advisor.mjs','civic-economy.mjs','sim.mjs','voxels.mjs','campaign.mjs','radio.mjs','ui.mjs','render.mjs','terrain3d.mjs','render3d.mjs','assets3d.mjs','motion.mjs','screenshot.mjs','gameplay-guide.mjs','gamepad.mjs','gear.mjs','gear-ui.mjs','industry.mjs','industry-ui.mjs','architecture.mjs','shop.mjs','shop-ui.mjs','display.mjs','party-ui.mjs','impact-audio.mjs','precipitation.mjs','distance-fog.mjs','road-alignment.mjs','road-surfaces.mjs','release-notices.mjs','foot-splash.mjs','touch.mjs','touch.css','view.css'].map(s=>['/realms/'+s,'realms/'+s,s.endsWith('.css')?'text/css':'application/javascript'])];
++ ...['social-ui.mjs','layout-editor.mjs','special-tree.mjs','special-panel.mjs','civic-ranks.mjs','royal-regiments.mjs','royal-campaigns.mjs','royal-succession.mjs','appearance.mjs','character-create.mjs','world.mjs','dynasty-saves.mjs','hover-card.mjs','field-guide.mjs','field-items.mjs','field-buildings.mjs','factions.mjs','resource-art.mjs','hud-ui.mjs','speech.mjs','rpg-menu.mjs','rpg-menu.css','wildlife.mjs','weather.mjs','hydrology.mjs','waves.mjs','ocean-swell.mjs','detail-water.mjs','rules.mjs','march.mjs','advisor.mjs','civic-economy.mjs','sim.mjs','voxels.mjs','campaign.mjs','radio.mjs','ui.mjs','render.mjs','terrain3d.mjs','render3d.mjs','assets3d.mjs','motion.mjs','screenshot.mjs','gameplay-guide.mjs','gamepad.mjs','gear.mjs','gear-ui.mjs','industry.mjs','industry-ui.mjs','architecture.mjs','shop.mjs','shop-ui.mjs','display.mjs','party-ui.mjs','impact-audio.mjs','precipitation.mjs','distance-fog.mjs','road-alignment.mjs','road-surfaces.mjs','release-notices.mjs','foot-splash.mjs','ability-fx.mjs','touch.mjs','touch.css','view.css'].map(s=>['/realms/'+s,'realms/'+s,s.endsWith('.css')?'text/css':'application/javascript'])];
+ for(const [path,file,type] of files)assets[path]={content:readFileSync('public/'+file,'utf8'),type:type+'; charset=utf-8'};
+ const model=assets['/model.mjs'].content;
+ const realm=['appearance','factions','speech','weather','road-alignment','world','wildlife','industry','rules','architecture','gear','shop','campaign','radio','ocean-swell','detail-water','waves','voxels','hydrology','march','advisor','civic-ranks','civic-economy','royal-regiments','royal-campaigns','royal-succession','special-tree','sim'].map(s=>assets['/realms/'+s+'.mjs'].content.replace(/^import.+\n/gm,'').replace(/^export /gm,'')).join('\n');
+--- a/host/worker/realm-server.mjs
++++ b/host/worker/realm-server.mjs
+@@ -30,9 +30,14 @@
+  // A reinforcement call has no public cue until that player has charted
+  // the source location. The host still processes every call normally.
+  const campCue=f=>f.k==='rally'||f.k==='townAlarm'||f.k==='watchMuster'||f.k==='townBell';
+- if(view.fx?.some(campCue)){
++ if(view.fx?.some(f=>campCue(f)||f.k==='abilityVisual')){
+   const ear=s.players[role];
+-  view.fx=view.fx.filter(f=>!campCue(f)||ear&&Realms.explored(ear,f.x,f.y));
++  view.fx=view.fx.flatMap(f=>{
++   if(f.k!=='abilityVisual')return !campCue(f)||ear&&Realms.explored(ear,f.x,f.y)?[f]:[];
++   if(!ear||f.ghostRole&&f.ghostRole!==role&&role!==2||!Realms.explored(ear,f.x,f.y))return [];
++   // Do not disclose tether endpoints hidden by unexplored fog.
++   return [Realms.explored(ear,f.tx,f.ty)?f:{...f,tx:f.x,ty:f.y}];
++  });
+  }
+  if(internalWaterCycle)view.oceanStock=Realms.oceanWaterAvailable(s);
+  if(view.waterMotion){

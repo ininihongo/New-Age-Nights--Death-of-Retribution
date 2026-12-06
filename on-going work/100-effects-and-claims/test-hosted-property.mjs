@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {createServer} from 'node:net';
+import {DatabaseSync} from 'node:sqlite';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const app=resolve(process.argv[2]??'host');
+const {unwrapLocalState}=await import(pathToFileURL(resolve(app,'worker/local-transfer.mjs')));
+const {realmGuest,doorPoint}=await import(pathToFileURL(resolve(app,'public/realms/sim.mjs')));
+const dir=mkdtempSync(resolve('property-host-')),lease=createServer(),pause=ms=>new Promise(r=>setTimeout(r,ms));
+await new Promise(r=>lease.listen(0,'127.0.0.1',r));const port=lease.address().port,url='http://127.0.0.1:'+port;
+await new Promise(r=>lease.close(r));
+const server=spawn(process.execPath,['worker/local-host.mjs'],{cwd:app,env:{...process.env,ASHEN_DATA_DIR:dir,ASHEN_HOST_RELEASE:'101',ASHEN_PORT:String(port)},stdio:'inherit'});
+let db;
+const seat=async()=>{const r=await fetch(url);assert(r.ok);return r.headers.get('set-cookie').split(';')[0];};
+const call=async(body,cookie)=>(await fetch(url+'/api/realms',{method:'POST',headers:{Origin:url,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+const expect=(v,ok=true)=>{assert(v.ok,v.error);assert.equal(v.result?.ok,ok,v.result?.message??JSON.stringify(v));return v;};
+const appearance={hair:'braid',head:'round',body:'athletic',height:180,gender:'female',skin:'bronze'};
+try{
+ for(let i=0;i<90;i++){try{if((await fetch(url)).ok)break;}catch{}if(server.exitCode!=null)throw Error('Host exited');await pause(100);}
+ const own=await seat(),other=await seat();
+ const start=await call({action:'create',appearance},own);assert(start.ok,start.error);
+ const host=a=>call({...a,key:start.key},own);
+ const {room,token}=expect(await host({action:'partyInvite',kind:'player'})).result;
+ const guest=a=>call({...a,room},other);
+ const joined=await guest({action:'partyJoin',token,name:'Guest',appearance});assert(joined.ok,joined.error);
+ const role=joined.role,read=()=>unwrapLocalState(db.prepare('SELECT state FROM rooms WHERE id=?').get(room).state);
+ db=new DatabaseSync(dir+'/worlds.sqlite');
+ const edit=fn=>{const q=read();fn(q.world);db.prepare('UPDATE rooms SET revision=revision+1,state=? WHERE id=?').run(JSON.stringify(q),room);};
+ const heroAt=(s,seat,x,y)=>Object.assign(s.players[seat],{x,y,inside:null,houseHeight:0,houseRamp:null,goal:null});
+ edit(s=>{
+  const player=s.players[2],gx=player.x,gy=player.y;
+  const b={id:'claim-test-yard',type:'lumber',flag:'claim-test-flag',hp:100,owner:2,x:gx+4,y:gy+2,radius:1.1,stock:{wood:7},queue:[],qualities:{}};
+  s.buildings={[b.id]:b,[b.flag]:{...b,id:b.flag,type:'flag',x:gx+6,stock:{},nextVisitor:1e6}};
+  const w=realmGuest(s,9);
+  Object.assign(w,{id:'claim-test-worker',x:gx+1.65,y:gy+.2,name:'Alder',flag:b.flag,settled:true,partySettler:true,home:null,job:null,pack:{},goal:null,inside:null,mealUntil:s.time+100});
+  delete w.role;s.people={[w.id]:w};s.foes={};
+  heroAt(s,role,gx+.2,gy);
+ });
+ expect(await host({action:'socialOffer',kind:'faction',target:role}));
+ const invitation=(await guest({action:'status'})).socialView.incoming[0].id;
+ expect(await guest({action:'socialReply',id:invitation,accept:true}));
+ const id='claim-test-yard',person='claim-test-worker';
+ const enter=()=>edit(s=>{const q=doorPoint(s.buildings[id],.18);heroAt(s,role,q.x,q.y);});
+ const speak=()=>edit(s=>{const q=s.people[person];heroAt(s,role,q.x+.18,q.y);});
+ const permission=enabled=>host({action:'socialFactionPermission',target:role,permission:'claim',enabled});
+ enter();expect(await guest({action:'propertyClaim',id}),false);
+ expect(await permission(true));assert.deepEqual((await guest({action:'status'})).socialView.grants.claim,[2]);
+ enter();expect(await guest({action:'propertyClaim',id}));
+ assert.equal((await host({action:'status'})).world.buildings[id].claimedBy,role);
+ speak();expect(await guest({action:'propertyStaff',mode:'hire',id,person}));
+ assert.equal(read().world.people[person].job,id);
+ expect(await permission(false));
+ enter();expect(await guest({action:'propertyStaff',mode:'fire',id,person}),false);
+ assert.equal(read().world.people[person].job,id);
+ expect(await permission(true));enter();expect(await guest({action:'propertyStaff',mode:'fire',id,person}));
+ const save=read().world;assert.equal(save.people[person].job,null);assert.equal(save.buildings[id].stock.wood,7);
+ expect(await host({action:'socialKick',kind:'faction',target:role}));
+ assert.equal(read().world.buildings[id].claimedBy,undefined);
+ console.log('PASS: real hosted guest defaults denied, receives claim grant, claims, hires, loses access on revocation, fires after regrant; title clears on faction removal and stock is conserved.');
+}finally{
+ db?.close();const exited=new Promise(r=>server.once('exit',r));server.kill('SIGINT');await Promise.race([exited,pause(2000)]);
+ rmSync(dir,{recursive:true,force:true});
+}

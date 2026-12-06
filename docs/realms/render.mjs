@@ -1,3 +1,4 @@
+import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
 import {roadFinish,classicRoadStroke,classicRoadJoint} from './road-surfaces.mjs';
 import {factionVisuals} from './factions.mjs';
@@ -1027,16 +1028,16 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   const x=X(selection.x),y=Y(selection.y);
   ctx.strokeStyle='#ffda94';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,Math.max(7,z*.63),0,Math.PI*2);ctx.stroke();
  }
- const drawMissile=(x,y,vx,vy,magic,spit)=>{
+ const drawMissile=(x,y,vx,vy,magic,spit,spellVisual)=>{
   if(!visible({x,y}))return;
-  const px=X(x),py=Y(y),shade=magic?'#ff9959':'#f5db9d';
+  const px=X(x),py=Y(y),ink=magic?spellProjectileInk(spellVisual):null,shade=ink?.[0]??'#f5db9d';
   if(spit){
    const c=spit==='blue'?'#76ceff':'#ff9d48';
    stroke(ctx,px,py,px-z*vx*.34,py-z*vy*.34,c,Math.max(1.5,z*.078));
    dot(ctx,px,py,Math.max(2,z*.12),c);dot(ctx,px-z*.035,py-z*.035,Math.max(1,z*.052),'#fff3ca');return;
   }
   stroke(ctx,px,py,px-z*vx*(magic?.72:.48),py-z*vy*(magic?.72:.48),shade,Math.max(1.4,z*(magic?.077:.044)));
-  if(magic){dot(ctx,px,py,Math.max(2,z*.14),'#f17845ab');dot(ctx,px,py,Math.max(1.5,z*.08),'#ffdc9b');}
+  if(magic){dot(ctx,px,py,Math.max(2,z*(spellVisual==='lance'?.095:.14)),shade+'ab');dot(ctx,px,py,Math.max(1.5,z*.08),ink[1]);}
  };
  for(const shot of s.shots??[]){
   if(!visibleActor(shot))continue;
@@ -1044,15 +1045,24 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
    if(combatTime<shot.born)continue;
    const age=combatTime-shot.born,travel=age*shot.speed;
    const max=Math.hypot(shot.x-shot.x0,shot.y-shot.y0)+Math.min(shot.left,shot.speed*.2),d=Math.min(travel,max);
-   drawMissile(shot.x0+shot.vx*d,shot.y0+shot.vy*d,shot.vx,shot.vy,shot.w.line==='magic',shot.w.spit);
+   drawMissile(shot.x0+shot.vx*d,shot.y0+shot.vy*d,shot.vx,shot.vy,shot.w.line==='magic',shot.w.spit,shot.w.spellVisual);
   }else if(visible(shot))dot(ctx,X(shot.x),Y(shot.y),Math.max(1.5,z*.085),shot.w.line==='magic'?'#a3fdf2':'#f5d88e');
  }
+ let castBudget=z>=8?12:0;
  for(const f of s.fx){
   if(!visibleActor(f))continue;
+  if(f.k==='abilityVisual'){
+   if(castBudget>0&&impactSpace(f,eye)&&(!f.ghostRole||f.ghostRole===p.role||p.role===2)&&visible(f)){
+    const room=f.inside?s.buildings[f.inside]:null;
+    if(drawAbilityFx(ctx,f,combatTime,(x,y,h)=>({x:X(x),y:Y(y)-h*z*.68,pixelScale:z}),
+       (x,y)=>(!room||inRoom(room,x,y))&&visible({x,y}),{low:cam.mist?.mode==='low'||z<17,scale:z}))castBudget--;
+   }
+   continue;
+  }
   if(f.k==='trace'){
    if(combatTime>=f.born&&combatTime<=f.t+.065){
     const n=Math.max(.01,Math.hypot(f.tx-f.x,f.ty-f.y)),t=Math.max(0,Math.min(1,(combatTime-f.born)/Math.max(.13,f.t-f.born)));
-    drawMissile(f.x+(f.tx-f.x)*t,f.y+(f.ty-f.y)*t,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit);
+    drawMissile(f.x+(f.tx-f.x)*t,f.y+(f.ty-f.y)*t,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit,f.spellVisual);
    }
    continue;
   }

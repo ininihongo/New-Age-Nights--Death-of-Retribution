@@ -3,7 +3,7 @@ import {renderSpecialTree} from './special-panel.mjs';
 import {equippedSpecial} from './special-tree.mjs';
 import {civicRankLevel,isCivicCaptain} from './civic-ranks.mjs';
 import {enableRoyalRealms,enableCargoLimits,PLAYER_CARGO,CART_CARGO,STOREHOUSE_CARGO,cargoWeight,playerCargo} from './sim.mjs';
-import {canReachWell,wellWaterStatus} from './sim.mjs';
+import {canReachWell,wellWaterStatus,propertyClaimStatus,claimedWorkplacesFor,canManagePropertyStaff} from './sim.mjs';
 import {archiveSoloFall,exportSoloFall} from './dynasty-saves.mjs';
 import {installReleaseNotices} from './release-notices.mjs';
 import {createRealmHover} from './hover-card.mjs';
@@ -194,6 +194,7 @@ function receive(v,a={}){
   return false;
  }
  const sightRuleWasVisible=maySeeSightRule();
+ const oldClaimGrant=JSON.stringify(s.socialView?.grants?.claim??[]);
  if(v.party)party=v.party;
  if(v.world||v.patch){
   const wasResting=!!me().rest;
@@ -248,6 +249,7 @@ function receive(v,a={}){
  if(Array.isArray(v.speech))receiveNearbySpeech(v.speech);
  if(v.socialView){
   s.socialView=v.socialView;socialPeers=v.socialPeers??{};
+  if(['building','resident'].includes(dialogContext?.which)&&oldClaimGrant!==JSON.stringify(v.socialView.grants?.claim??[]))body();
   const badge=$('friendsMenu'),count=v.socialView.incoming.length;
   badge.textContent=count?'Friends ('+count+' new)':'Friends';badge.hidden=false;
   const mark=JSON.stringify([v.socialView,socialPeers]);
@@ -1397,12 +1399,26 @@ function civicMarketStock(n,p){
   (goods.map(([k,qty])=>'<div class="row"><span>'+esc(display(k))+'<small>'+qty+' available</small></span>'+
    button('Buy one · '+realmTradePrice(s,k,'buy')+'g',{act:'civicStallBuy',id:n.id,item:k})+'</div>').join('')||'<p>The merchant has no goods left.</p>');
 }
+function propertyStaffing(b,residents){
+ const p=me(),claim=propertyClaimStatus(s,p,b);if(!claim)return '';
+ const owner=claim.proprietor;
+ const name=owner===p.role?'you':s.players[owner]?.name??socialPeers[owner]?.name??'another player';
+ const readout=owner!=null?'<p class="dim">Claimed by '+esc(name)+'.</p>':'';
+ if(claim.canClaim)return readout+button(claim.kind==='home'?'Claim this home':'Claim this business',{act:'propertyClaim',id:b.id});
+ const release=claim.canRelease?button(claim.kind==='home'?'Release my home':'Release business claim',{act:'propertyClaim',id:b.id,release:'yes'}):'';
+ if(claim.kind==='home'||!claim.manage)return readout+release+(claim.reason&&owner==null?'<p class="dim">'+esc(claim.reason)+'</p>':'');
+ const workers=residents.filter(n=>n.hp>0&&!n.dead&&n.job===b.id);
+ return '<section aria-label="Business staff">'+readout+release+'<h3>Staff</h3>'+
+  (workers.length?workers.map(n=>'<div class="row"><span>'+esc(n.name??'Resident')+'</span>'+
+   (claim.near?button('Fire '+(n.name??'worker'),{act:'propertyStaff',mode:'fire',id:b.id,person:n.id}):'')+'</div>').join(''):'<p>No workers hired.</p>')+
+  '<p class="dim">Talk to an unemployed resident of this settlement to hire them here. The faction keeps its existing stock permissions.</p></section>';
+}
 function buildingPane(b){
  if(!b)return '<p>This structure no longer exists.</p>';
  const n=Object.values(s.people).filter(n=>n.job===b.id||n.home===b.id||n.unit?.base===b.id);
  if(b.hp<=0)return '<p>This building has been demolished or destroyed.</p>';
  const mayBuild=canBuildProperty(s,me(),b),mayUse=canUseFactionService(s,me(),b);
- let top='<p class="dim">Health '+Math.ceil(b.hp)+' · '+n.length+' assigned or resident</p>';
+ let top='<p class="dim">Health '+Math.ceil(b.hp)+' · '+n.length+' assigned or resident</p>'+propertyStaffing(b,n);
  if(!mayUse&&!['flag','tavern','school','well'].includes(b.type)&&!HOUSING.includes(b.type))
   return top+'<p>This faction has not given you Interaction permission.</p>';
  if(b.type==='flag'){
@@ -1431,7 +1447,7 @@ function buildingPane(b){
  if(b.type==='school'){
   const pupils=Object.values(s.people).filter(n=>n.hp>0&&!n.dead&&n.child&&n.inside===b.id);
   const teacher=n.find(job=>job.hp>0&&!job.dead&&job.job===b.id);
-  return '<p>Children attend in the morning, then return to their families.</p><p>Teacher: '+
+  return top+'<p>Children attend in the morning, then return to their families.</p><p>Teacher: '+
    (teacher?esc(teacher.name??'Assigned'):'Unassigned')+' · Pupils in class: '+pupils.length+'</p>';
  }
  if(b.type==='well'){
@@ -1443,8 +1459,6 @@ function buildingPane(b){
  if(HOUSING.includes(b.type)){
   const t=HOUSING[HOUSING.indexOf(b.type)+1],project=Object.values(s.construction??{}).find(q=>q.target===b.id);
   return top+'<p>Capacity '+BUILD[b.type][3]+'. Travellers inspect the town and only move in if food and water are stocked.</p>'+
-   (b.reservedHome===role?'<p>Reserved as your home.</p>'+button('Release my home',{act:'reserveHome',id:b.id,reserve:'no'}):
-    ownsProperty(s,me(),b)&&!n.some(v=>v.home===b.id&&v.hp>0)?button('Reserve as my home',{act:'reserveHome',id:b.id,reserve:'yes'}):'')+
    (project?button('View upgrade',{act:'viewConstruction',id:project.id}):
    t&&mayBuild?button('Upgrade to '+display(t)+' · '+showQty(realmCost(s,BUILD[t][1],'constructionCost'))+(usesConstruction(s)?' · '+structureLabor(t)+' s labor':''),{act:'upgrade',id:b.id}):'');
  }
@@ -1583,7 +1597,7 @@ function localResident(n,qs,p){
   if(!jobAccess)return '<p>This faction has not given you Jobs permission.</p>'+button('Back to conversation',{act:'talkPage',kind:''});
   const types={...JOBS,planter:'Planter',...(jobAccess?{advisor:'Advisor',...(town.marketZone?{civicMerchant:'Market stall vendor'}:{})}:{})};
   return '<p>Choose a job. The resident walks to the workplace and carries out its normal duties.</p>'+
-   Object.entries(types).filter(([k])=>['advisor','civicMerchant'].includes(k)||buildingsOf(s,k==='planter'?'store':k,n.flag).length) .map(([k,label])=>k==='civicMerchant'?button(label,{act:'civicMerchant',id:n.id}):choice(label,n.id,'job',{job:k})).join(' ')+
+   Object.entries(types).filter(([k])=>['advisor','civicMerchant'].includes(k)||buildingsOf(s,k==='planter'?'store':k,n.flag).some(b=>!b.claimedBy||canManagePropertyStaff(s,p,b))) .map(([k,label])=>k==='civicMerchant'?button(label,{act:'civicMerchant',id:n.id}):choice(label,n.id,'job',{job:k})).join(' ')+
    '<p>'+button('Back to conversation',{act:'talkPage',kind:''})+'</p>';
  }
  if(scope.page==='quests')return hubResidentChoices(n,p,scope)+(qs.map(q=>'<div class="row"><span>'+esc(q.name)+'<small>'+esc(q.description??(q.kind==='supplies'?'Bring '+q.qty+' '+display(q.item):q.kind==='hunt'?'Defeat the foe near the marked objective':'Visit the marked survey point'))+'</small></span>'+
@@ -1604,7 +1618,8 @@ function localResident(n,qs,p){
   (family.attracted?(family.courting?choice('Propose marriage',n.id,'propose'):choice('Begin courtship',n.id,'court')):'')+
   (joinSpouse?button('Join your spouse',{act:'sleep',mode:'family'}):family.married&&family.canAskChild!==false?choice('I’d like to try for a child',n.id,'tryChild'):'')+
   '</div>':'';
- const canAssign=(n.home||n.partySettler)&&n.settled&&!n.party&&!n.unit&&!n.leader&&!n.event&&!n.royalRegiment&&!n.royalDuty&&jobAccess;
+ const canAssign=(n.home||n.partySettler)&&n.settled&&!n.party&&!n.unit&&!n.leader&&!n.event&&!n.royalRegiment&&!n.royalDuty&&jobAccess&&(!work?.claimedBy||canManagePropertyStaff(s,p,work));
+ const hires=claimedWorkplacesFor(s,p,n).map(place=>button('Hire for '+display(place.type),{act:'propertyStaff',mode:'hire',id:place.id,person:n.id,title:'Workplace at '+Math.floor(place.x)+', '+Math.floor(place.y)})).join(' ');
  const readiness=residentPartyReadiness(s,p,n);
  const trust='<p class="dim">Personal favor: '+residentFavor(p,n)+' / 100. Complete their quests or offer gifts.</p>';
  const invite=n.party===p.role?button('Release from party',{act:'party',id:n.id}):
@@ -1618,7 +1633,7 @@ function localResident(n,qs,p){
  return b+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+careerHint+careerButton+royal+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
   (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id})+' ':'')+
   button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
-  (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+
+  (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+hires+' '+
   (n.advisor&&govern?choice('What should I build next?',n.id,'royalCounsel')+' ':'')+
   invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+' '+
   (n.party===p.role?button('Give supplies or gear',{act:'talkPage',kind:'give'})+' ':'')+back+'</div>';
@@ -1926,7 +1941,7 @@ function body(){
   const people=inside?Object.values(s.people).filter(n=>n.inside===b.id&&n.hp>0&&matchingHouseFloor(p,n)):[];
   out=(inside?'<h3>Inside '+esc(display(b.type))+'</h3>'+
    people.map(n=>button('Talk to '+n.name,{act:'converse',id:n.id})).join(' ')+
-   (s.retribution&&heroBed(s,p)?' '+button('Rest in bed',{act:'openBed'}):'')+'<hr>':'')+buildingPane(b)+(canBuildProperty(s,p,b)&&b.type!=='flag'?'<p>'+button('Demolish building',{act:'demolish',id:b.id})+'</p>':'');
+   (s.retribution&&heroBed(s,p)?' '+button('Rest in bed',{act:'openBed'}):'')+'<hr>':'')+buildingPane(b)+(canBuildProperty(s,p,b)&&b.type!=='flag'&&(b.claimedBy==null||b.claimedBy===p.role)?'<p>'+button('Demolish building',{act:'demolish',id:b.id})+'</p>':'');
  }
  if(which==='terrain'){
   const x=Math.floor(context.x),y=Math.floor(context.y),tier=roadTier(s,x,y),material=voxelType(s,x,y),water=waterAt(s,x,y);
@@ -2102,6 +2117,15 @@ $('body').addEventListener('click',async e=>{
   return;
  }
  if(act==='reserveHome'){await action({action:'reserveHome',id:a.id,reserve:a.reserve==='yes'});return;}
+ if(act==='propertyClaim'){
+  const release=a.release==='yes';
+  if(release&&!confirm('Release this property back to your faction?'))return;
+  await action({action:'propertyClaim',id:a.id,release});return;
+ }
+ if(act==='propertyStaff'){
+  if(a.mode==='fire'&&!confirm('Dismiss this worker? They will keep their home and remain in the settlement.'))return;
+  await action({action:'propertyStaff',id:a.id,person:a.person,mode:a.mode});return;
+ }
  if(act==='commissionRegiment'){await action({action:'commissionRegiment',id:a.id});return;}
  if(act==='residentGift'){await action({action:'dialogue',id:a.id,choice:'gift',item:a.item});return;}
  if(act==='doorChoice'){

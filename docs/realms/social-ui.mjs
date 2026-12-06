@@ -3,7 +3,7 @@ const valid=role=>Number.isSafeInteger(role)&&role>=2&&role<=10;
 const fresh=r=>r&&Array.isArray(r.incoming)&&Array.isArray(r.outgoing)&&Array.isArray(r.friends);
 const help={
  party:'Party members may pick up the leader’s belongings. They cannot build in the leader’s territory.',
- faction:'Faction membership starts without access. The faction owner can grant Building, Interaction, or Jobs separately.',
+ faction:'Faction membership starts without access. The faction owner can grant Building, Interaction, Jobs, or Claim separately.',
  friend:'Friends can see each other’s character, online status, reported ping and last known map region in this realm.',
  marriage:'Both players must accept. An eligible adult couple of opposite genders can choose to try for a child at the same bed at night, up to three children together.'
 };
@@ -47,7 +47,7 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
  for(const kind of ['party','faction']){
   const g=view[kind];
   if(!g)continue;
-  const perms={build:['Building','Place, build, upgrade, demolish and cancel construction.'],interact:['Interaction','Use private building services, deposit and withdraw stock, and pick up loose belongings.'],jobs:['Jobs','Assign or change your settlement’s resident jobs.']};
+  const perms={build:['Building','Place, build, upgrade, demolish and cancel construction.'],interact:['Interaction','Use private building services, deposit and withdraw stock, and pick up loose belongings.'],jobs:['Jobs','Assign or change your settlement’s resident jobs.'],claim:['Claim','Claim a vacant home or an unclaimed business in this faction and manage that business’s staff.']};
   out+='<h3>'+kinds[kind]+'</h3><p>Led by '+esc(label(g.owner))+'</p>'+
    (kind==='faction'?'<p class="dim">'+help.faction+'</p>':'')+
    '<ul class="social-list">'+(g.members??[]).filter(valid).map(i=>{
@@ -59,7 +59,7 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
     }
     const ids=g.permissions?.[i]??[];
     return '<li><details data-faction-member="'+i+'"'+(memberTabs[i]?' open':'')+'><summary>'+esc(label(i))+
-     ' · '+ids.length+' / 3 permissions</summary><div class="faction-permissions">'+
+     ' · '+ids.length+' / '+Object.keys(perms).length+' permissions</summary><div class="faction-permissions">'+
      Object.entries(perms).map(([key,[caption,detail]])=>'<label><input type="checkbox" data-faction-seat="'+i+'" data-faction-permission="'+key+'"'+(ids.includes(key)?' checked':'')+'><span><b>'+caption+'</b><small>'+detail+'</small></span></label>').join('')+
      '</div>'+remove+'</details></li>';
    }).join('')+'</ul>'+(g.owner!==role?button('Leave '+kind,{act:'socialLeave',kind}):'');

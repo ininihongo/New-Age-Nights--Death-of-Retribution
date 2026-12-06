@@ -307,10 +307,11 @@ const restUnsafe=(s,p)=>p.hp<=0||p.ghost||p.offline||p.combat||Object.values(s.f
 // expedition invite is not a new login, admin role, or invitation to the host.
 const socialKinds=Object.freeze({party:'party',faction:'faction',friend:'friendship',marriage:'marriage'});
 const socialOffersMax=64,socialOfferDuration=108;
-const factionPermissionBits=Object.freeze({build:1,interact:2,jobs:4});
+const factionPermissionBits=Object.freeze({build:1,interact:2,jobs:4,claim:8});
+const factionPermissionMask=15;
 const factionPermissions=(raw,role)=>{
  const mask=record(raw?.factionAccess??{},String(role));
- return Number.isSafeInteger(mask)&&mask>=0&&mask<=7?mask:0;
+ return Number.isSafeInteger(mask)&&mask>=0&&mask<=factionPermissionMask?mask:0;
 };
 const factionPermissionOn=(raw,role,key)=>!!(factionPermissions(raw,role)&(factionPermissionBits[key]??0));
 const socialSeat=(s,role)=>Number.isSafeInteger(role)&&role>=2?record(s.players,String(role))??null:null;
@@ -352,13 +353,114 @@ export function canUseFactionService(s,p,b){
  return propertyOwner(s,b)==null||canInteractProperty(s,p,b);
 }
 export function canOpenFactionDoor(s,p,b){
- return !!b&&canInteractProperty(s,p,b)&&(!HOUSING.includes(b.type)||ownsProperty(s,p,b)&&b.reservedHome===p.role);
+ return !!b&&b.hp>0&&(HOUSING.includes(b.type)?b.reservedHome===p.role&&controlsHome(s,p,b):canInteractProperty(s,p,b));
+}
+// A proprietor is separate from a banner's owner. Claims never move territory
+// or change stock/deposit/withdraw, construction, or general Jobs permissions.
+function claimKind(s,b){
+ const banner=b&&record(s.buildings,b.flag);
+ if(!alive(b)||b.generated||b.fieldCamp||banner?.type!=='flag'||!alive(banner)||banner.generated)return null;
+ return HOUSING.includes(b.type)?'home':own(JOBS,b.type)?'business':null;
+}
+function belongsToPropertyFaction(s,p,b){
+ const owner=propertyOwner(s,b);
+ if(!Number.isSafeInteger(owner)||owner<2||!Number.isSafeInteger(p?.role)||p.role<2||p.ghost)return false;
+ if(owner===p.role)return true;
+ if(s.social)return record(s.social.faction??{},String(p.role))===owner;
+ return s.socialView?.faction?.owner===owner&&s.socialView.faction.members?.includes(p.role);
+}
+function controlsHome(s,p,b){
+ return ownsProperty(s,p,b)||p?.role>=2&&b?.claimedBy===p.role&&b.reservedHome===p.role&&belongsToPropertyFaction(s,p,b);
+}
+function nearPrivateProperty(s,p,b){
+ return alive(p)&&!p.rest&&!p.offline&&!p.ghost&&!houseLevel(p)&&p.houseRamp==null&&
+  (s.directed?p.inside===b.id&&inRoom(b,p.x,p.y)||!p.inside&&distance(p,doorPoint(b))<=1.35:
+   !p.inside&&distance(p,b)<(b.radius??1)+1.35);
+}
+function occupiedPrivateHome(s,p,b){
+ return b.publicBeds||b.reservedHome!=null&&b.reservedHome!==p.role||
+  Object.values(s.people).some(n=>alive(n)&&n.home===b.id)||
+  Object.values(s.players).some(n=>n!==p&&alive(n)&&(n.home===b.id||n.rest?.house===b.id));
+}
+export function propertyClaimStatus(s,p,b){
+ const kind=claimKind(s,b);if(!kind||!belongsToPropertyFaction(s,p,b))return null;
+ const access=sharedProperty(s,p,propertyOwner(s,b),'claim'),near=nearPrivateProperty(s,p,b);
+ const proprietor=b.claimedBy??(kind==='home'?b.reservedHome:undefined);
+ const yours=proprietor===p.role;
+ const other=proprietor!=null&&!yours;
+ const privateHome=kind==='home'&&occupiedPrivateHome(s,p,b);
+ const priorHome=kind==='home'&&Object.values(s.buildings).some(q=>q!==b&&alive(q)&&q.reservedHome===p.role);
+ return {kind,proprietor,yours,near,manage:kind==='business'&&yours&&access,canRelease:yours&&near,
+  canClaim:access&&!other&&!yours&&!privateHome&&!priorHome&&near,
+  reason:other?'Another player already claimed this property.':privateHome?'This housing is public or already belongs to its residents.':
+   priorHome?'Release your current home before claiming another.':!access?'This faction has not given you Claim permission.':
+   !near?'Stand beside the entrance or inside at street level.':null};
+}
+function releasePrivateProperty(s,b,role){
+ if(b.claimedBy===role)delete b.claimedBy;
+ if(HOUSING.includes(b.type)&&b.reservedHome===role){
+  delete b.reservedHome;
+  const p=s.players[role];if(p?.home===b.id)delete p.home;
+  // Free a reserved address without evicting family members or deleting beds.
+ }
+}
+function releaseDepartingClaims(s,owner,role){
+ for(const b of Object.values(s.buildings))if(b.claimedBy===role&&propertyOwner(s,b)===owner)
+  releasePrivateProperty(s,b,role);
+}
+function changePropertyClaim(s,p,b,release){
+ const status=propertyClaimStatus(s,p,b);if(!status)return msg(false,'Only houses and businesses within your faction can be claimed.');
+ if(release){
+  if(!status.canRelease)return msg(false,'Stand near property you have claimed.');
+  releasePrivateProperty(s,b,p.role);
+  noteWorld(s,'property.released',{actor:p.id,town:b.flag,building:b.id});
+  return msg(true,status.kind==='home'?'Released the home to the settlement.':'Returned the business to faction management.');
+ }
+ if(!status.canClaim)return msg(false,status.reason??'You already claimed this property.');
+ b.claimedBy=p.role;
+ if(status.kind==='home'){b.reservedHome=p.role;p.home=b.id;if(p.spouse)b.familyCot=true;}
+ noteWorld(s,'property.claimed',{actor:p.id,town:b.flag,building:b.id,kind:status.kind});
+ return msg(true,status.kind==='home'?'This is now your private home.':'Business claimed. Speak to an available resident to hire.');
+}
+export function canManagePropertyStaff(s,p,b){
+ return claimKind(s,b)==='business'&&b.claimedBy===p?.role&&
+  belongsToPropertyFaction(s,p,b)&&sharedProperty(s,p,propertyOwner(s,b),'claim');
+}
+function workerAvailable(s,n){
+ return alive(n)&&n.settled&&(n.home!=null||n.partySettler)&&!n.child&&!n.leader&&!n.unit&&!n.watch&&
+  !n.advisor&&!n.party&&!n.messenger&&!n.event&&!n.campDuty&&!n.royalRegiment&&!n.royalDuty&&n.mode!=='leaving';
+}
+export function claimedWorkplacesFor(s,p,n){
+ if(!workerAvailable(s,n)||n.job||n.customJob||n.civicVocation||!canSpeakToCitizen(s,p,n))return [];
+ return buildingsOf(s,null,n.flag).filter(b=>canManagePropertyStaff(s,p,b));
+}
+function canReassignClaimedWorker(s,p,n){
+ const work=record(s.buildings,n.job);
+ return !work?.claimedBy||canManagePropertyStaff(s,p,work);
+}
+function changePropertyStaff(s,p,b,n,hire){
+ if(!canManagePropertyStaff(s,p,b))return msg(false,'Only the active proprietor can manage this staff.');
+ if(!alive(n)||n.flag!==b.flag)return msg(false,'Choose a resident of this settlement.');
+ if(hire){
+  if(!workerAvailable(s,n))return msg(false,'Choose an available adult resident of this settlement.');
+  if(!canSpeakToCitizen(s,p,n)||n.job||n.customJob||n.civicVocation)return msg(false,'Speak to an unemployed resident on the same floor.');
+  const duty=residentDuty(s,n,null);if(duty)return msg(false,duty);
+  const error=assignJob(s,n,b.type,b);if(error)return msg(false,error);
+ }else{
+  if(!nearPrivateProperty(s,p,b)||n.job!==b.id)return msg(false,'Stand near the business and choose one of its staff.');
+  const duty=residentDuty(s,n,b);if(duty)return msg(false,duty);
+  if(count(n.pack??{})&&!dropBag(s,n))return msg(false,'Their supplies must be unloaded on dry ground before they can leave.');
+  delete n.goal;
+  releaseDuty(s,n);n.job=null;n.askedJob=false;
+  noteWorld(s,'job.dismissed',{actor:p.id,person:n.id,town:b.flag,workplace:b.id});
+ }
+ return msg(true,(n.name??'The resident')+(hire?' accepted the job.':' is no longer working here.'));
 }
 export function realmSocialView(s,role){
  const p=socialSeat(s,role),raw=s.social;
  const offers=(Array.isArray(raw?.offers)?raw.offers:[]).filter(o=>o?.until>s.time).slice(0,socialOffersMax);
  const packOffer=({id,from,to,kind})=>({id,from,to,kind});
- const party=socialGroup(s,role,'party'),faction=socialGroup(s,role,'faction'),build=[],pickup=[],interact=[],jobs=[];
+ const party=socialGroup(s,role,'party'),faction=socialGroup(s,role,'faction'),build=[],pickup=[],interact=[],jobs=[],claim=[];
  if(faction){
   const keys=faction.owner===role?faction.members.filter(i=>i!==role):[role];
   faction.permissions=Object.fromEntries(keys.map(i=>[i,Object.keys(factionPermissionBits).filter(key=>factionPermissionOn(raw,i,key))]));
@@ -366,6 +468,7 @@ export function realmSocialView(s,role){
    if(factionPermissionOn(raw,role,'build'))build.push(faction.owner);
    if(factionPermissionOn(raw,role,'interact')){interact.push(faction.owner);pickup.push(faction.owner);}
    if(factionPermissionOn(raw,role,'jobs'))jobs.push(faction.owner);
+   if(factionPermissionOn(raw,role,'claim'))claim.push(faction.owner);
   }
  }
  if(party&&party.owner!==role&&!pickup.includes(party.owner))pickup.push(party.owner);
@@ -375,7 +478,7 @@ export function realmSocialView(s,role){
  const canTrySharedChild=!!(sharedHome&&familyAvailable(s,p)&&familyAvailable(s,spouse)&&
   (p.children?.length??0)<FAMILY_MAX_CHILDREN&&(spouse.children?.length??0)<FAMILY_MAX_CHILDREN);
  return {incoming:offers.filter(o=>o.to===role).map(packOffer),outgoing:offers.filter(o=>o.from===role).map(packOffer),
-  party,faction,grants:{pickup,build,interact,jobs},friends:Object.keys(s.players).map(Number)
+  party,faction,grants:{pickup,build,interact,jobs,claim},friends:Object.keys(s.players).map(Number)
    .filter(other=>other!==role&&other>=2&&socialFriend(raw,role,other)),
   spouse:married?spouse.role:null,sharedHome,canTrySharedChild};
 }
@@ -433,7 +536,7 @@ function socialAction(s,p,a,type){
  }
  if(type==='socialKick'){
   if(!['party','faction'].includes(kind)||!q||record(raw[kind],String(q.role))!==p.role)return msg(false,'Only the group leader can remove that member.');
-  delete raw[kind][q.role];if(kind==='faction')delete raw.factionAccess[q.role];
+  delete raw[kind][q.role];if(kind==='faction'){delete raw.factionAccess[q.role];releaseDepartingClaims(s,p.role,q.role);}
   raw.offers=offers.filter(o=>o.kind!==kind||o.from!==p.role||o.to!==q.role);
   return msg(true,'Player removed from your '+kind+'.');
  }
@@ -444,11 +547,11 @@ function socialAction(s,p,a,type){
   if(!['party','faction'].includes(kind))return msg(false,'Choose a party or faction to leave.');
   const group=socialGroup(s,p.role,kind);if(!group)return msg(false,'You are not in that '+kind+'.');
   if(group.owner===p.role){
-   for(const member of group.members){delete raw[kind][member];if(kind==='faction')delete raw.factionAccess[member];}
+   for(const member of group.members){delete raw[kind][member];if(kind==='faction'){delete raw.factionAccess[member];if(member!==p.role)releaseDepartingClaims(s,p.role,member);}}
    raw.offers=offers.filter(o=>o.kind!==kind||o.from!==p.role);
    return msg(true,'Your '+kind+' group disbanded. Its territory was not transferred.');
   }
-  delete raw[kind][p.role];if(kind==='faction')delete raw.factionAccess[p.role];return msg(true,'Left the '+kind+'.');
+  delete raw[kind][p.role];if(kind==='faction'){delete raw.factionAccess[p.role];releaseDepartingClaims(s,group.owner,p.role);}return msg(true,'Left the '+kind+'.');
  }
  return msg(false,'Unknown social action.');
 }
@@ -462,7 +565,7 @@ export function canUseBed(s,p,bed=heroBed(s,p)){
  if(b.publicBeds===true||sharedHeroHome(s,p,b))return true;
  const spouse=familyMember(s,p.spouse);
  if(alive(spouse)&&familyBond(p,spouse)&&familyBed(s,p,spouse)===b&&(spouse.role||b.id===spouse.home))return true;
- if(!ownsProperty(s,p,b)||b.reservedHome!=null&&b.reservedHome!==p.role)return false;
+ if(!controlsHome(s,p,b)||b.reservedHome!=null&&b.reservedHome!==p.role)return false;
  return !Object.values(s.people).some(n=>alive(n)&&n.home===b.id);
 }
 export function canTakeDrop(s,p,d){
@@ -510,7 +613,7 @@ function startHeroRest(s,p,mode){
  if(mode==='family'){
   const spouse=familyMember(s,p.spouse);
   p.home=spouse.home=bed.id;
-  if(ownsProperty(s,p,s.buildings[bed.id]))s.buildings[bed.id].reservedHome=p.role;
+  if(ownsProperty(s,p,s.buildings[bed.id]))s.buildings[bed.id].reservedHome??=p.role;
  }
  const now=realmCalendarTime(s),today=Math.floor(now/DAY)*DAY,firstLight=today+17;
  const until=mode==='hour'?now+DAY/24:firstLight<=now+.04?firstLight+DAY:firstLight;
@@ -1391,7 +1494,7 @@ function settleCompanion(s,p,n,f){
  if(s.directed)noteWorld(s,'resident.settled_from_party',{person:n.id,hero:p.id,town:town?.id??f.id,home:n.home});
 }
 function chooseWork(s,n){
- const work=buildingsOf(s,null,n.flag).filter(b=>own(JOBS,b.type));
+ const work=buildingsOf(s,null,n.flag).filter(b=>own(JOBS,b.type)&&!b.claimedBy);
  return work.map(b=>[b,Object.values(s.people).filter(x=>x.job===b.id&&!x.party&&!x.unit&&x.hp>0).length])
  .filter(([b,n])=>n<(b.type==='market'?3:b.type==='store'?4:b.type==='smith'?1:2))
  .sort(([a,an],[b,bn])=>an-bn||distance(n,a)-distance(n,b))[0]?.[0];
@@ -1820,6 +1923,7 @@ function upgradeStructure(s,p,b,project=null){
 }
 function demolishStructure(s,p,b){
  if(!canBuildProperty(s,p,b)||b.type==='flag')return msg(false,'Building permission is required. Claim flags cannot be demolished.');
+ if(b.claimedBy!=null&&b.claimedBy!==p.role)return msg(false,'The proprietor must release their claim first.');
  if(p.inside||houseLevel(p)||distance(p,b)>b.radius+1.35||!sameRealmLand(s,p,b))
   return msg(false,'Stand outside beside the building to demolish it.');
  if([...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].some(q=>alive(q)&&
@@ -2628,6 +2732,7 @@ function smithWork(s,n,b,dt){
 }
 function recruit(s,p,b,id){
  const n=record(s.people,id),m=MILITARY[b.type];
+ if(n&&record(s.buildings,n.job)?.claimedBy)return 'The business proprietor must release this worker first.';
  if(!m||!n||n.flag!==b.flag||!n.settled||n.party||n.unit)return 'Choose a resident who is not already in service or in a party.';
  if(n.civicStall)return 'Wait for the merchant to close their stall.';
  if(s.markets[n.job]&&s.markets[n.job].runner===id)return 'Wait for the caravan to return.';
@@ -2768,7 +2873,7 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
  const hpBefore=target.hp;
  target.hp=Math.max(0,target.hp-force);
  if(force>0&&target.role)target.lastHurt=s.time;
- if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;}
+ if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;abilityVisual(s,'impact:borrow',target);}
  if(s.royalRealms===1&&wasAlive&&hpBefore>target.hp){
   const resident=s.people[attacker.id];
   if(resident&&isEnemyOf(s,resident,target)){
@@ -3166,18 +3271,27 @@ function eventPoint(s,k,x,y,tx=x,ty=y,space=null,contact=null,sound=true,materia
  s.fx.push({k,x,y,tx,ty,t:s.time,impactId:s.impactSerial,inside:space?.inside??null,houseHeight:space?.houseHeight??0,...(contact?{contact}:{}),...(!sound?{sound}:{}),...(material?{material}:{})});
  if(s.fx.length>45)s.fx.shift();
 }
+// Gameplay has already accepted this cast. Keep effects in the same bounded
+// authoritative stream as impacts, so peers never render a client-only fake.
+function abilityVisual(s,visual,at,source=at,ending=at,dir=null){
+ s.impactSerial=(s.impactSerial??0)+1;
+ s.fx.push({k:'abilityVisual',visual,x:at.x,y:at.y,tx:ending.x,ty:ending.y,t:s.time,impactId:s.impactSerial,
+  inside:at.inside??null,houseHeight:at.houseHeight??0,sound:false,
+  ...(source.ghost?{ghostRole:source.role}:{}),...(dir?{angle:Math.atan2(dir.y,dir.x)}:{})});
+ if(s.fx.length>45)s.fx.shift();
+}
 function healSpell(s,n,target){
  const cost=manaCost(s,17,n);if((n.mana??0)<cost)return 'Healing needs '+cost+' mana.';
  const max=maxHealth(s,target);
  if(target.hp<=0||target.hp>=max)return 'That ally does not need healing.';
  n.mana-=cost;target.hp=Math.min(max,target.hp+(27+legacySpecialRank(n,'intelligence')*2)*option(s,'healingPower')*(1+specialBuff(n,n===target?'healSelf':'healOther')));
- eventPoint(s,'heal',n.x,n.y,target.x,target.y,target);return null;
+ eventPoint(s,'heal',n.x,n.y,target.x,target.y,target);abilityVisual(s,'spell:heal',target,n,n);return null;
 }
 function shieldSpell(s,n){
  const cost=manaCost(s,21,n);if((n.mana??0)<cost)return 'Shield needs '+cost+' mana.';
  if((n.wardHP??0)>0)return 'Your ward is already active.';
  n.mana-=cost;n.wardHP=(28+legacySpecialRank(n,'intelligence')*3)*option(s,'healingPower')*(1+specialBuff(n,'ward'));
- eventPoint(s,'ward',n.x,n.y,n.x,n.y,n);return null;
+ eventPoint(s,'ward',n.x,n.y,n.x,n.y,n);abilityVisual(s,'spell:shield',n);return null;
 }
 function learnedRealmSpells(raw){
  return Array.isArray(raw)?Object.keys(REALM_SPELLS).filter(k=>raw.includes(k)):[];
@@ -3185,7 +3299,7 @@ function learnedRealmSpells(raw){
 function learnsRealmSpell(n,k){return !!record(REALM_SPELLS,k)&&Array.isArray(n.learnedSpells)&&n.learnedSpells.includes(k);}
 function projectileSpell(w,spec){
  // Retain the casting implement's gear effects; spell identity sets delivery and base cost.
- return {...w,mana:spec.mana,range:spec.range,spellId:spec===REALM_SPELLS.lance?'lance':null,damage:Math.max(1,w.damage+spec.damage-WEAPONS.wand.damage),time:spec.time,blast:spec.blast,speed:spec.speed,element:spec.element};
+ return {...w,mana:spec.mana,range:spec.range,spellId:spec===REALM_SPELLS.lance?'lance':null,spellVisual:spec===REALM_SPELLS.lance?'lance':'ember',damage:Math.max(1,w.damage+spec.damage-WEAPONS.wand.damage),time:spec.time,blast:spec.blast,speed:spec.speed,element:spec.element};
 }
 function playerSpell(s,n,spell,target){
  const {w,modular}=heroWeapon(n,n.weapon);
@@ -3286,7 +3400,9 @@ function startDuelAttack(s,n,k,w,options={}){
  const arcane=w.line==='magic'&&(n.buffs?.arcane??0)>s.time;
  if(crit)n.buffs.fortune=0;if(arcane)n.buffs.arcane=0;
  n.nextHit=s.time+cooldown;
- n.combat={w:{...w,range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null};
+ const spellVisual=w.line==='magic'&&!w.spit?(w.spellVisual??(['wand','spellstaff','book'].includes(k)?k:'ember')):null;
+ if(spellVisual&&n.role)abilityVisual(s,'spell:'+spellVisual,n,n,n,v);
+ n.combat={w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null};
  n.combatCue=cue;
  return null;
 }
@@ -3373,6 +3489,9 @@ function finishDuelAttacks(s,actors){
     if(!hitIds.length&&n.role)eventPoint(s,'whiff',n.x,n.y,n.x+dir.x*a.w.range*.69,n.y+dir.y*a.w.range*.69,n);
     n.combat=null;continue;
    }
+   if(a.wide&&n.role&&!a.visualDone){
+    a.visualDone=true;abilityVisual(s,'strength',n,n,n,dir);
+   }
    const door=a.door?record(s.buildings,a.door):null;
    if(door?.door?.hp>0&&!hitIds.includes(door.id)){
     const d=doorPoint(door),dist=distance(n,d);
@@ -3409,7 +3528,7 @@ function finishDuelAttacks(s,actors){
 }
 function endShot(s,q,x,y){
  // A short terminal trace allows the client to animate fast shots between cloud snapshots.
- s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight});
+ s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.w.spellVisual?{spellVisual:q.w.spellVisual}:{}),...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight});
  if(s.fx.length>45)s.fx.shift();
 }
 function freeShot(s,shot,dt){
@@ -3436,6 +3555,7 @@ function freeShot(s,shot,dt){
   if(target.wardHP>0){
    target.wardHP=Math.max(0,target.wardHP-shot.w.damage*shot.mult*damageScale(s,shot.w));
    eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield');
+   if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
    endShot(s,shot,x+vx*range,y+vy*range);return false;
   }
   duelHit(s,n,target,shot.w,shot.k,shot.mult,{x:-vx,y:-vy},loud);
@@ -3446,6 +3566,7 @@ function freeShot(s,shot,dt){
   endShot(s,shot,shot.x,shot.y);return false;
  }
  endShot(s,shot,center.x,center.y);
+ if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
  if(shot.w.line==='magic'&&blast>0){
   eventPoint(s,'burst',center.x,center.y,center.x,center.y,target??shot,'magic');
   for(const other of nearCombat(s,center.x,center.y,blast))if(other!==target&&other!==n&&(!n.warKind||isEnemyOf(s,n,other))&&other.hp>0&&inSameSpace(s,target??n,other)){
@@ -3796,7 +3917,8 @@ function useTreeMove(s,p,id){
  const opponents=(r,front)=>nearCombat(s,p.x,p.y,r).filter(b=>b!==p&&alive(b)&&!b.ghost&&!b.offline&&
   isEnemyOf(s,p,b)&&inSameSpace(s,p,b)&&closeInArc(s,p,b,aimVector(p),r,front?.42:-1)).
   sort((a,b)=>distance(p,a)-distance(p,b)||a.id.localeCompare(b.id));
- const pulse=(k='rally')=>eventPoint(s,k,p.x,p.y,p.x,p.y,p);
+ // Spell accents stay audible without misleading Orc/Goblin rally captions.
+ const pulse=k=>{if(k)eventPoint(s,k,p.x,p.y,p.x,p.y,p);};
  const impact=(b,k,damage,element)=>duelHit(s,p,b,{line:k,damage,stat:n.stat,element},id,1);
  switch(n.effect){
  case 'quake':case 'break':case 'pin':case 'burst':{
@@ -3805,7 +3927,7 @@ function useTreeMove(s,p,id){
   const mana=n.effect==='burst'?manaCost(s,20,p):0;
   if(p.mana<mana)return 'Not enough mana for Arcane Burst.';
   p.mana-=mana;
-  pulse(n.effect==='burst'?'magic':'rally');
+  if(n.effect==='burst')pulse('magic');
   for(const b of targets){
    if(n.effect==='break'){
     b.stamina=Math.max(0,(b.stamina??100)-35);
@@ -3815,32 +3937,34 @@ function useTreeMove(s,p,id){
     n.effect==='quake'?20:n.effect==='break'?29:n.effect==='pin'?16:25,n.effect==='burst'?'fire':undefined);
    if(n.effect==='quake')b.nextHit=Math.max(b.nextHit??0,s.time+1.2);
    if(n.effect==='pin')buff(b,'treeSlow',s.time+5);
+   if(n.effect==='break'||n.effect==='pin')abilityVisual(s,n.effect,b,p,p,aimVector(p));
   }
   break;
  }
- case 'fury':buff(p,'treeFury');pulse();break;
- case 'survey':buff(p,'treeSurvey');reveal(s,p);pulse();break;
+ case 'fury':buff(p,'treeFury');break;
+ case 'survey':buff(p,'treeSurvey');reveal(s,p);break;
  case 'mark':{
   const b=opponents(n.amount,true)[0];if(!b)return 'Face a foe within 7 tiles to mark it.';
-  buff(b,'treeMarked',s.time+9);eventPoint(s,'rally',b.x,b.y,b.x,b.y,b);break;
+  buff(b,'treeMarked',s.time+9);abilityVisual(s,'mark',b,p,p,aimVector(p));break;
  }
  case 'renew':heal(p,30);stamina(p,55);pulse('heal');break;
  case 'stone':buff(p,'treeStone');pulse('ward');break;
- case 'march':buff(p,'treeMarch');pulse();break;
- case 'banner':for(const b of [p,...treeCompany(s,p,6)])buff(b,'treeBanner');pulse();break;
+ case 'march':buff(p,'treeMarch');break;
+ case 'banner':for(const b of [p,...treeCompany(s,p,6)])buff(b,'treeBanner');break;
  case 'mercy':for(const b of [p,...treeCompany(s,p,n.amount)])heal(b,25);pulse('heal');break;
  case 'rally':for(const b of [p,...treeCompany(s,p,6)]){stamina(b,35);buff(b,'rally',Math.max(b.buffs?.rally??0,end));}pulse();break;
  case 'spring':p.mana=Math.min(100,p.mana+25);buff(p,'treeSpring');pulse('heal');break;
  case 'aegis':for(const b of [p,...treeCompany(s,p,n.amount)])b.wardHP=Math.max(b.wardHP??0,45);pulse('ward');break;
- case 'wind':buff(p,'treeWind');pulse();break;
+ case 'wind':buff(p,'treeWind');break;
  case 'evade':buff(p,'treeEvade');pulse('ward');break;
- case 'dance':buff(p,'treeDance');pulse();break;
- case 'dice':buff(p,'treeDice');p.treeDiceLeft=3;pulse();break;
+ case 'dance':buff(p,'treeDance');break;
+ case 'dice':buff(p,'treeDice');p.treeDiceLeft=3;break;
  case 'borrow':buff(p,'treeBorrow');pulse('ward');break;
  case 'reversal':
   heal(p,n.amount);for(const stat of Object.keys(STATS))delete (p.cooldowns??={})[stat];pulse('heal');break;
  default:return 'That move is unavailable.';
  }
+ if(n.effect!=='mark'&&n.effect!=='break'&&n.effect!=='pin')abilityVisual(s,n.effect,p,p,p,aimVector(p));
  (p.cooldowns??={})[id]=s.time+n.cooldown;
  return null;
 }
@@ -3860,6 +3984,7 @@ function ability(s,p,a){
  }else if(k==='intelligence'){p.mana=Math.min(100,p.mana+40);p.buffs.arcane=s.time+25;}
  else if(k==='agility')p.buffs.fleet=s.time+18+specialBuff(p,'fleetTime');
  else if(k==='luck')p.buffs.fortune=s.time+35+specialBuff(p,'fortuneTime');
+ if(k!=='strength'||!usesDuels(s))abilityVisual(s,k,p,p,p,aimVector(p));
  (p.cooldowns??={})[k]=s.time+35;return null;
 }
 const veteranRecovery=(n,w)=>hostilePower(n)===1?w:{...w,time:w.time/hostilePower(n)};
@@ -5166,7 +5291,7 @@ function familyBed(s,a,b){
   for(const id of new Set([a.home,b.home])){
    const h=s.buildings[id];
    if(!alive(h)||!HOUSING.includes(h.type)||h.publicBeds||!houseSpec(s,h)||
-    !architectureBed({...h,familyCot:true},0,houseSpec(s,h))||(!ownsProperty(s,a,h)&&!ownsProperty(s,b,h))||
+    !architectureBed({...h,familyCot:true},0,houseSpec(s,h))||(!controlsHome(s,a,h)&&!controlsHome(s,b,h))||
     (h.reservedHome!=null&&h.reservedHome!==a.role&&h.reservedHome!==b.role))continue;
    if(Object.values(s.people).some(n=>!n.child&&alive(n)&&n.home===id))continue;
    if(Object.values(s.players).some(n=>alive(n)&&n!==a&&n!==b&&(n.home===id||n.rest?.house===id)))continue;
@@ -5178,7 +5303,7 @@ function familyBed(s,a,b){
  const choices=[hero?.home,person.home,b.home];
  for(const id of choices){
   const h=s.buildings[id];if(!alive(h)||!HOUSING.includes(h.type)||!houseSpec(s,h)||!architectureBed({...h,familyCot:true},0,houseSpec(s,h)))continue;
-  if(hero&&!ownsProperty(s,hero,h)&&person.home!==h.id)continue;
+  if(hero&&!controlsHome(s,hero,h)&&person.home!==h.id)continue;
   if(!hero&&a.flag!==h.flag&&b.flag!==h.flag)continue;
   if(Object.values(s.people).some(n=>!n.child&&alive(n)&&n!==a&&n!==b&&n.home===h.id))continue;
   if(Object.values(s.players).some(n=>alive(n)&&n!==a&&n!==b&&(n.home===h.id||n.rest?.house===h.id)))continue;
@@ -5199,7 +5324,7 @@ function familyMarry(s,a,b){
  a.spouse=familyIdentity(b);b.spouse=familyIdentity(a);
  for(const n of [a,b]){
   if(n.court)delete n.court;
-  if(h){h.familyCot=true;n.home=h.id;if(n.role&&ownsProperty(s,n,h))h.reservedHome=n.role;}
+  if(h){h.familyCot=true;n.home=h.id;if(n.role&&ownsProperty(s,n,h))h.reservedHome??=n.role;}
  }
  log(s,(a.name??'The wayfarer')+' and '+(b.name??'the wayfarer')+' were married.');
  dynastyRemember(s,a);dynastyRemember(s,b);
@@ -5874,14 +5999,19 @@ function applyRealmAction(s,role,a){
   else {if(a.mode==='claim')grant(s,p,4);dialogue=result;}
   break;
  }
+ case 'propertyClaim':return changePropertyClaim(s,p,b,a.release===true);
+ case 'propertyStaff':{
+  if(a.mode!=='hire'&&a.mode!=='fire')return msg(false,'Choose Hire or Release.');
+  return changePropertyStaff(s,p,b,record(s.people,a.person),a.mode==='hire');
+ }
  case 'reserveHome':{
   if(!s.retribution||!b||b.hp<=0||!HOUSING.includes(b.type)||!ownsProperty(s,p,b)||p.ghost||houseLevel(p)||(!near()&&distance(p,doorPoint(b))>1.2))return msg(false,'Stand just inside or beside the door of housing you own.');
   if(a.reserve===false){
    if(b.reservedHome!==p.role)return msg(false,'You have not reserved this home.');
-   delete b.reservedHome;if(p.home===b.id)delete p.home;return msg(true,'This home is available to residents again.');
+   releasePrivateProperty(s,b,p.role);return msg(true,'This home is available to residents again.');
   }
-  if(b.publicBeds||Object.values(s.people).some(n=>alive(n)&&n.home===b.id))return msg(false,'This home already belongs to its residents.');
-  if(Object.values(s.buildings).some(q=>q!==b&&q.hp>0&&q.reservedHome===p.role&&ownsProperty(s,p,q)))return msg(false,'Release your current home before reserving another.');
+  if(occupiedPrivateHome(s,p,b))return msg(false,'This home already belongs to its residents.');
+  if(Object.values(s.buildings).some(q=>q!==b&&q.hp>0&&q.reservedHome===p.role))return msg(false,'Release your current home before reserving another.');
   b.reservedHome=p.role;p.home=b.id;if(p.spouse)b.familyCot=true;return msg(true,'This is now your private home.');
  }
  case 'sleep':err=startHeroRest(s,p,a.mode);if(!err)dialogue=msg(true,a.mode==='family'&&familyMember(s,p.spouse)?.role?
@@ -7819,6 +7949,7 @@ function chooseDialogue(s,p,a){
   return result.ok?say(result.message):result;
  }
  if(a.choice==='civicMerchant'){
+  if(!canReassignClaimedWorker(s,p,n))return msg(false,'Ask the business proprietor to release this worker first.');
   const result=assignCivicMerchant(s,p,n,canManageFactionJobs);return result.ok?say(result.message):result;
  }
  if(a.choice==='work')return say(n.advisor?'I serve as your advisor.':n.civicVocation==='merchant'?'I sell stock at our market zone.':n.leader?reply('leaderWork','I speak for the settlement.'):n.customJob?'My work is '+n.customJob+'.':work?'I work at the '+display(work.type).toLowerCase()+'.':n.party?'I’m travelling with your company.':reply('unassigned','I haven’t taken up a post yet.'));
@@ -7859,6 +7990,7 @@ function chooseDialogue(s,p,a){
  }
  if(a.choice==='job'){
   if(t||!canManageFactionJobs(s,p,home)||!own(JOBS,a.job)&&!['planter','advisor'].includes(a.job))return msg(false,'You can assign work to settled residents in your own town.');
+  if(!canReassignClaimedWorker(s,p,n))return msg(false,'Ask the business proprietor to release this worker first.');
   if(a.job==='advisor'){
    const result=designateAdvisor(s,p,n,advisorApi);return result.ok?say(result.message,true):result;
   }
@@ -7866,7 +7998,9 @@ function chooseDialogue(s,p,a){
   if(a.job==='planter'&&!findCustomJob(s,'planter')){
    (d.jobs??={}).planter={id:'planter',label:'Planter',steps:[...PLANT_LOOP],batch:4};registered=true;
   }
-  const error=assignJob(s,n,a.job);
+  const type=a.job==='planter'?'store':a.job;
+  const available=buildingsOf(s,type,n.flag).filter(b=>!b.claimedBy||canManagePropertyStaff(s,p,b));
+  const error=available.length?assignJob(s,n,a.job,nearest(available,n)):'That job needs an available workplace in their settlement.';
   if(error){if(registered)delete d.jobs.planter;return msg(false,error);}
   return say('I’ll get to work as '+(a.job==='planter'?'a planter':'the '+JOBS[a.job].toLowerCase())+'.',true);
  }
@@ -7895,8 +8029,8 @@ function chooseDialogue(s,p,a){
 function findCustomJob(s,id){
  const d=stewardData(s);return record(d.jobs??{},id)??d.catalog?.jobs?.find(j=>j.id===id)??null;
 }
-function assignJob(s,n,id){
- const definition=findCustomJob(s,id),b=definition?buildingsOf(s,'store',n.flag)[0]:nearest(buildingsOf(s,id,n.flag),n);
+function assignJob(s,n,id,workplace=null){
+ const definition=findCustomJob(s,id),b=workplace??(definition?buildingsOf(s,'store',n.flag)[0]:nearest(buildingsOf(s,id,n.flag),n));
  if(!id||!b)return 'That job needs a suitable workplace in their own settlement.';
  if(n.civicStall)return 'Wait for the merchant to close their stall.';
  if(n.event||n.party||n.unit||n.messenger||Object.values(s.markets).some(o=>o.runner===n.id&&!['done','cancelled'].includes(o.phase)||own(o.errands,n.id)))return 'They are already committed to another duty.';
