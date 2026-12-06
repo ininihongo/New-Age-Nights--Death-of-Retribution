@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const root=resolve(process.argv[2]??'public/realms');
-const {cleanRealmSpeech,SPEECH_LIMIT}=await import(pathToFileURL(resolve(root,'speech.mjs')));
+const {cleanRealmSpeech,SPEECH_LIMIT,realmVoice}=await import(pathToFileURL(resolve(root,'speech.mjs')));
 const source=readFileSync(resolve(root,'ui.mjs'),'utf8');
 const handler=source.match(/\$\('body'\)\.addEventListener\('submit',(async e=>\{\s*if\(e\.target\.id!==\x27talkForm\x27\)return;[\s\S]*?)\n\}\);/)?.[1];
 assert(handler,'Talk submit handler is installed');
@@ -16,9 +16,9 @@ function setup(mode,settings={}){
  const immediate={ok:true};
  const net={send(data){sent.push(data.text);return settings.pending?new Promise((res,rej)=>{resolvePending=res;rejectPending=rej;}):
    Promise.resolve({result:settings.reject??immediate});}};
- const compile=new Function('$','mode','cleanRealmSpeech','SPEECH_LIMIT','getScope','getPlayer','net','soloSpeech','overheadSpeech','soloSpeechRoom',
-   'return ('+handler.replaceAll('dialogContext','getScope()').replace('me().id','getPlayer().id')+'\n});');
- const run=compile(()=>status,mode,cleanRealmSpeech,SPEECH_LIMIT,()=>scope,()=>({id:'p2'}),net,
+ const compile=new Function('$','mode','cleanRealmSpeech','SPEECH_LIMIT','getScope','me','realmVoice','alertRealmSpeech','s','net','soloSpeech','overheadSpeech','soloSpeechRoom',
+   'return ('+handler.replaceAll('dialogContext','getScope()')+'\n});');
+ const run=compile(()=>status,mode,cleanRealmSpeech,SPEECH_LIMIT,()=>scope,()=>({id:'p2',hp:100}),realmVoice??(()=> 'talk'),()=>{},null,net,
    {say(_room,_id,text){sent.push(text);return settings.reject??immediate;},view(){return [];}},{receive(){}},0);
  return {form,input,button,status,sent,changeScope:()=>{scope={which:'inventory'};},
    accept:()=>resolvePending({result:immediate}),fail:()=>rejectPending(Error('offline')),
