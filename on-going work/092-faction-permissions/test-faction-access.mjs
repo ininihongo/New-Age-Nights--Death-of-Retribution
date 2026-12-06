@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const load=k=>import(pathToFileURL(resolve(process.argv[2],k+'.mjs')));
-const {createRealm,realmGuest,enableDirector,enableRetribution,applyRealm,realmSocialView,inspectStructurePlacement,canBuildProperty,canInteractProperty,canManageFactionJobs,canTakeDrop,doorPoint}=await load('sim');
+const {createRealm,realmGuest,enableDirector,enableRetribution,applyRealm,realmSocialView,inspectStructurePlacement,canBuildProperty,canInteractProperty,canManageFactionJobs,canTakeDrop,doorPoint,inspectTeardown,teardownAt}=await load('sim');
 const {cellKey,setRealmOptions,wetPlacementTile}=await load('world');
 const {socialPane}=await load('social-ui');
 function fixture(){
@@ -82,9 +82,21 @@ const at=(p,b)=>Object.assign(p,{x:b.x,y:b.y,inside:b.id,houseHeight:0});
  assert(pile&&!canTakeDrop(s,q,pile),'cannot turn Building into stock withdrawal by canceling');
  Object.assign(q,doorPoint(gather,.65),{inside:null});
  worker.inside=gather.id;
- check(act(s,3,'demolish',{id:gather.id}),false);
- worker.inside=null;
- check(act(s,3,'demolish',{id:gather.id}),true);assert.equal(gather.hp,0);
+ if(typeof inspectTeardown==='function'){
+  const site={kind:'building',id:gather.id};
+  check(act(s,3,'scheduleTeardown',site),true);
+  const order=teardownAt(s,gather.x,gather.y,'building');assert(order);
+  for(let i=1;i<order.work;i++){s.time++;check(act(s,3,'workTeardown',site),true);}
+  s.time++;check(act(s,3,'workTeardown',site),false);assert(gather.hp>0);
+  worker.inside=null;
+  set(s,'build',false);check(act(s,3,'workTeardown',site),false);
+  set(s,'build');check(act(s,3,'workTeardown',site),true);
+ }else{
+  check(act(s,3,'demolish',{id:gather.id}),false);
+  worker.inside=null;
+  check(act(s,3,'demolish',{id:gather.id}),true);
+ }
+ assert.equal(gather.hp,0);
  const saved=Object.values(s.drops).find(d=>d.pack.food===5&&d.qualities?.food===3);
  assert(saved&&saved.ownerRole===2&&!canTakeDrop(s,q,saved));assert(s.claims['0,0']===flag.id);
  check(act(s,3,'demolish',{id:flag.id}),false);
