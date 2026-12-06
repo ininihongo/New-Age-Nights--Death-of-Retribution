@@ -1,3 +1,4 @@
+import {realmHearingClarity,REALM_ALERT_CLARITY} from './speech.mjs';
 import {SPECIAL_MAX,SPECIAL_TREES,specialRank,legacySpecialRank,specialNode,specialBuff,ownsSpecial,chooseSpecial,assignSpecialSlot,naturalTalentSeed,validNaturalTalent,talentFactor,signatureValues} from './special-tree.mjs';
 import {advanceCivicLife,awardCivicCombat,civicRankSpecial,isCivicCaptain} from './civic-ranks.mjs';
 import {advanceRoyalRegiments,royalRegimentMemberBusy,royalEscortDelaysTrade,royalRegimentCandidates,assignRoyalRegiment} from './royal-regiments.mjs';
@@ -4671,6 +4672,33 @@ function goblinRaidAudit(s){
  }
 }
 
+// A voice points listeners to where it was spoken, not to a moving
+// player's hidden coordinates. Normal sight/combat still picks targets.
+export function alertRealmSpeech(s,p,voice){
+ if(!alive(p)||p.offline||p.ghost||p.rest||p.bed)return 0;
+ let heard=0;
+ for(const e of Object.values(s.foes)){
+  if(!alive(e)||oozeType(e)||e.ghost||e.offline||!isEnemyOf(s,e,p)||
+   (e.inside??null)!==(p.inside??null)||!matchingHouseFloor(e,p))continue;
+  if(!(realmHearingClarity(distance(e,p),voice)>=REALM_ALERT_CLARITY))continue;
+  if(e.heardVoice?.until>s.time&&distance(e.heardVoice,p)<.4)continue;
+  e.heardVoice={x:p.x,y:p.y,until:s.time+20,inside:p.inside??null,floor:houseLevel(p)};
+  heard++;
+ }
+ return heard;
+}
+function investigateRealmVoice(s,e,dt){
+ const q=e.heardVoice;
+ if(!q)return false;
+ if(q.until<=s.time||(e.inside??null)!==q.inside||houseLevel(e)!==q.floor){
+  delete e.heardVoice;return false;
+ }
+ if(distance(e,q)>.65){walk(s,e,q,dt,wildType(e)?.speed??2.65);return true;}
+ // Listen briefly on arrival before going back to ordinary camp/wildlife duties.
+ q.until=Math.min(q.until,s.time+2);
+ return true;
+}
+
 function duelFoes(s,dt){
  for(const e of Object.values(s.foes)){
   if(e.dead||e.hp<=0)continue;
@@ -4683,7 +4711,7 @@ function duelFoes(s,dt){
   }
   const recovering=attackInProgress(e,s.time)||(e.guardUntil??0)>s.time;
   if(e.event&&stewardData(s).events[e.event]?.stage!=='resolve'){
-   if(recovering||realmWildHostiles(s)&&hostileNeeds(s,e,dt))foeDrivenAt.set(e,s.time);
+   if(recovering||realmWildHostiles(s)&&hostileNeeds(s,e,dt)||investigateRealmVoice(s,e,dt))foeDrivenAt.set(e,s.time);
    continue;
   }
   if(oozeType(e)){oozeTick(s,e,dt);continue;}
@@ -4733,6 +4761,7 @@ function duelFoes(s,dt){
    if(prey&&(!danger||distance(e,danger)>1.5))danger=prey;
   }
   if(!danger){
+   if(investigateRealmVoice(s,e,dt)){foeDrivenAt.set(e,s.time);continue;}
    if(campStep(s,e,dt))continue;
    if(sustained&&hostileBandWalk(s,e,dt,blocked,walk))continue;
    if(beast){wildIdle(s,e,dt,blocked,walk);continue;}
@@ -5503,7 +5532,7 @@ function foesTick(s,dt){
   if(e.dead)continue;
   if(e.event&&stewardData(s).events[e.event]?.stage!=='resolve')continue;
   const target=nearest([...Object.values(s.players),...Object.values(s.people).filter(n=>n.unit||n.party)].filter(p=>p.hp>0&&!p.bed&&(!p.role||!p.inside)&&distance(p,e)<5.8),e);
-  if(!target){if(distance(e,{x:e.x0,y:e.y0})>.6)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);continue;}
+  if(!target){if(!investigateRealmVoice(s,e,dt)&&distance(e,{x:e.x0,y:e.y0})>.6)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);continue;}
   const tower=s.buildings[target.inside],d=tower?.type==='tower'&&tower.hp>0?tower:target;
   const style=e.tier===1?'melee':e.tier===2?'ranged':'magic';
   const w={damage:5+e.tier*2,line:style,stat:'strength',range:e.tier===1?.85:e.tier===2?4.8:5.5};

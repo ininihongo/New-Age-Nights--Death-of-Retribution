@@ -13,7 +13,7 @@ import {installReleaseNotices} from './release-notices.mjs';
 import {createRealmHover} from './hover-card.mjs';
 import {realmControlCard,realmWorldCard} from './field-guide.mjs';
 import {factionVisuals,playerFactionStyle,playerFactionKey,cleanFactionName,cleanFactionColor} from './factions.mjs';
-import {SPEECH_LIMIT,cleanRealmSpeech,createRealmSpeechStore,createRealmSpeechOverlay,createRealmHearingLog} from './speech.mjs';
+import {SPEECH_LIMIT,REALM_VOICES,realmVoice,cleanRealmSpeech,createRealmSpeechStore,createRealmSpeechOverlay,createRealmHearingLog} from './speech.mjs';
 import {unlockedMoves,metersHTML,presentAbilities} from './hud-ui.mjs';
 import {distanceFog,fogShown} from './distance-fog.mjs';
 import {attachTouchControls,touchFacingBearing,touchTravelBearing} from './touch.mjs';
@@ -35,7 +35,7 @@ import {ASHEN_REPOSITORY} from './radio.mjs';
 import {hubQuestOffers,validateHubQuests} from './campaign.mjs';
 import {enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,cellKey,distance,wallRun,roadTier,STREET_WIDTH,groundHeight,foundationFootprint,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
 import {STATS,GEAR,WEAPONS,REALM_SPELLS,BUILD,structureLabor,JOBS,MILITARY,HOUSING,COMMODITIES,display} from './rules.mjs';
-import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
+import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
 import {drawRealm,drawFurnitureGhost} from './render.mjs';
 import {createRealm3d,realmVisualHeight,drawHeroPreview} from './render3d.mjs';
 import {createCharacterCreator} from './character-create.mjs';
@@ -137,6 +137,7 @@ const interpolated=new Map(),cam={x:0,y:0,w:800,h:530,f:.64,scale:24};
 const me=()=>s.players[role];
 const overheadSpeech=createRealmSpeechOverlay($('speechLayer'));
 const heardSpeech=createRealmHearingLog();
+let talkVoice='talk';
 function renderHeardNearby(now=performance.now()){
  const list=$('heardNearby');if(!list||dialogContext?.which!=='talk'||!$('dialog').open)return;
  const heard=heardSpeech.read(now);
@@ -144,7 +145,7 @@ function renderHeardNearby(now=performance.now()){
  list.dataset.version=String(heardSpeech.version);
  const doc=list.ownerDocument,rows=heard.map(q=>{
   const li=doc.createElement('li'),from=doc.createElement('strong'),line=doc.createElement('span');
-  from.textContent=q.name+(q.clarity===0?' · too far to make out':q.clarity<100?' · muffled':'');
+  from.textContent=q.name+(q.voice==='talk'?'':' · '+REALM_VOICES[q.voice])+(q.clarity===0?' · too far to make out':q.clarity<100?' · muffled':'');
   line.textContent=q.text;line.dir='auto';li.append(from,line);return li;
  });
  list.replaceChildren(...rows);
@@ -2000,8 +2001,8 @@ function body(){
  }
  if(which==='gameOptions')out=gameOptionsPanel();
  if(which==='connections')out=connectionsPanel();
- if(which==='talk')out='<form id="talkForm" class="talk-compose" autocomplete="off"><input id="talkInput" name="message" maxlength="360" enterkeyhint="send" aria-label="Message" placeholder="Say something…" required><button class="prim" type="submit">Send</button></form>'+
-  '<p id="talkStatus" class="talk-status dim" role="status"></p>'+
+ if(which==='talk')out='<form id="talkForm" class="talk-compose" autocomplete="off"><label class="talk-voice">Voice <select name="voice" aria-describedby="talkVoiceHint">'+Object.entries(REALM_VOICES).map(([id,name])=>'<option value="'+id+'"'+(id===talkVoice?' selected':'')+'>'+name+'</option>').join('')+'</select></label><input id="talkInput" name="message" maxlength="360" enterkeyhint="send" aria-label="Message" placeholder="Say something…" required><button class="prim" type="submit">Send</button></form>'+
+  '<p id="talkVoiceHint" class="dim">Whisper carries the least; Shout carries the farthest. Hostiles react at 25% clarity or higher.</p><p id="talkStatus" class="talk-status dim" role="status"></p>'+
   '<section class="heard-nearby" aria-labelledby="heardNearbyTitle"><h3 id="heardNearbyTitle">Recently heard</h3><p id="heardNearbyEmpty" class="dim">Nothing heard nearby yet.</p><ol id="heardNearby" tabindex="0" aria-label="Recent nearby speech"></ol></section>';
  if(which==='chronicle')out=s.log.length?'<ol class="chronicle-list">'+s.log.slice(-20).reverse().map(v=>'<li>'+esc(v.text)+'</li>').join('')+'</ol>':'<p>No events yet.</p>';
  if(which==='party')out=partyPanel(party,s,role,mode==='solo',false,true)+(SELF&&mode&&role===2?hubSettings():'')+(createdPartyLink?'<p>Invite link: <input aria-label="Generated invite" id="createdPartyLink" readonly value="'+esc(createdPartyLink)+'"></p>':'');
@@ -2544,12 +2545,15 @@ $('body').addEventListener('submit',e=>{
  put(AUDIO_PREF,audioPref);impactAudio.settings(audioPref);impactAudio.unlock();
  dialogContext.line='Sound settings saved.';body();
 });
+$('body').addEventListener('change',e=>{
+ if(e.target.name==='voice'&&e.target.form?.id==='talkForm')talkVoice=realmVoice(e.target.value);
+});
 $('body').addEventListener('submit',async e=>{
  if(e.target.id!=='talkForm')return;
  e.preventDefault();
  const form=e.target,input=form.elements.message,button=form.querySelector('button'),status=$('talkStatus');
  if(button.disabled||!mode)return;
- const submitted=input.value,message=cleanRealmSpeech(submitted);
+ const submitted=input.value,message=cleanRealmSpeech(submitted),voice=realmVoice(form.elements.voice?.value);
  if(!message){status.textContent='Enter a message of up to '+SPEECH_LIMIT+' characters.';return;}
  const current=mode,scope=dialogContext;
  button.disabled=true;status.textContent='';
@@ -2557,10 +2561,14 @@ $('body').addEventListener('submit',async e=>{
   let result;
   if(current==='solo'){
    const now=performance.now();
-   result=soloSpeech.say(soloSpeechRoom,me().id,message,now);
+   if(me().hp<=0||me().ghost||me().rest||me().bed)result={ok:false,message:'You cannot speak while downed, asleep, or in ghost mode.'};
+   else{
+    result=soloSpeech.say(soloSpeechRoom,me().id,message,now,null,voice);
+    if(result.ok)alertRealmSpeech(s,me(),voice);
+   }
    overheadSpeech.receive(soloSpeech.view(soloSpeechRoom,now),now);
   }else{
-   const v=await net?.send({action:'realmSay',text:message},true);
+   const v=await net?.send({action:'realmSay',text:message,voice},true);
    result=v?.result??{ok:false,message:'Could not send. Try again.'};
   }
   if(dialogContext!==scope||!form.isConnected)return;

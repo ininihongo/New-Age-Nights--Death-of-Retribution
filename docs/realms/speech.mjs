@@ -14,10 +14,15 @@ export function realmSpeechDuration(text){
  return Math.min(10_000,500*speechUnits(text.replace(/\s/gu,'')).length);
 }
 
+export const REALM_VOICES=Object.freeze({whisper:'Whisper',talk:'Talk',shout:'Shout'});
+export const realmVoice=v=>typeof v==='string'&&Object.hasOwn(REALM_VOICES,v)?v:'talk';
+export const REALM_ALERT_CLARITY=25;
+const realmVoiceScale={whisper:.4,talk:1,shout:1.75};
 const REALM_HEARING_MAX=24,REALM_HEARING_CLEAR=6,REALM_HEARING_MUFFLED=18;
 const HEARD_HISTORY_MS=5*60_000,HEARD_HISTORY_LIMIT=24;
 const muffledGlyphs='#*&@!$%^';
-export function realmHearingClarity(distance){
+export function realmHearingClarity(distance,voice='talk'){
+ distance/=realmVoiceScale[realmVoice(voice)];
  if(!Number.isFinite(distance)||distance>=REALM_HEARING_MAX)return null;
  if(distance<=REALM_HEARING_CLEAR)return 100;
  return Math.max(0,Math.floor(100*(REALM_HEARING_MUFFLED-distance)/(REALM_HEARING_MUFFLED-REALM_HEARING_CLEAR)));
@@ -55,7 +60,7 @@ export function createRealmHearingLog(){
     const prior=heard.get(q.id);
     if(prior&&clarity<=prior.clarity)continue;
     if(!prior&&heard.size>=HEARD_HISTORY_LIMIT)heard.delete(heard.keys().next().value);
-    heard.set(q.id,{id:q.id,text:q.text,clarity,at:prior?.at??now,name:prior?.name??nameFor(q.speaker)??'Unknown voice'});
+    heard.set(q.id,{id:q.id,text:q.text,clarity,at:prior?.at??now,voice:realmVoice(q.voice),name:prior?.name??nameFor(q.speaker)??'Unknown voice'});
     serial++;
    }
   }
@@ -71,7 +76,7 @@ export function createRealmSpeechStore(){
  }
  return {
   has:room=>rooms.has(room),
-  say(room,speaker,raw,now,nonce=null){
+  say(room,speaker,raw,now,nonce=null,voice='talk'){
    const text=cleanRealmSpeech(raw);
    if(!text)return {ok:false,message:'Write a message of up to '+SPEECH_LIMIT+' characters.'};
    let r=rooms.get(room);
@@ -81,7 +86,7 @@ export function createRealmSpeechStore(){
    }else{rooms.delete(room);rooms.set(room,r);}
    prune(r,now);
    const receipt=typeof nonce==='string'&&/^[a-z0-9-]{1,60}$/.test(nonce)?speaker+':'+nonce:null;
-   if(receipt&&r.receipts.has(receipt))return {ok:true};
+   if(receipt&&r.receipts.has(receipt))return {ok:true,duplicate:true};
    const recent=(r.rate.get(speaker)??[]).filter(at=>at>now-3000);
    if(recent.length>=5)return {ok:false,message:'Give the other players a moment before sending again.'};
    r.rate.set(speaker,[...recent,now]);
@@ -89,7 +94,7 @@ export function createRealmSpeechStore(){
    const id=++serial,hold=now+realmSpeechDuration(text);
    const mine=r.rows.filter(q=>q.speaker===speaker);
    if(mine.length>=6)r.rows.splice(r.rows.indexOf(mine[0]),1);
-   r.rows.push({id,speaker,text,hold,end:hold+SPEECH_FADE_MS});
+   r.rows.push({id,speaker,text,voice:realmVoice(voice),hold,end:hold+SPEECH_FADE_MS});
    if(r.rows.length>40)r.rows.shift();
    return {ok:true};
   },
@@ -97,10 +102,10 @@ export function createRealmSpeechStore(){
    const r=rooms.get(room);if(!r)return [];
    prune(r,now);
    return r.rows.flatMap(q=>{
-    const heard=visible(q.speaker);
+    const heard=visible(q.speaker,q.voice);
     if(heard===false||heard==null)return [];
     const clarity=typeof heard==='number'&&Number.isFinite(heard)?Math.max(0,Math.min(100,heard)):100;
-    return [{id:q.id,speaker:q.speaker,text:maskRealmSpeech(q.text,q.id,clarity),clarity,hold:q.hold-now,end:q.end-now}];
+    return [{id:q.id,speaker:q.speaker,voice:q.voice,text:maskRealmSpeech(q.text,q.id,clarity),clarity,hold:q.hold-now,end:q.end-now}];
    });
   }
  };
@@ -147,7 +152,7 @@ export function createRealmSpeechOverlay(layer){
     for(const q of list){
      let b=g.bubbles.get(q.id);
      if(!b){
-      b=layer.ownerDocument.createElement('div');b.className='speech-bubble';b.dir='auto';b.textContent=q.text;
+      b=layer.ownerDocument.createElement('div');b.className='speech-bubble speech-'+realmVoice(q.voice);b.dir='auto';b.textContent=q.text;
       g.stack.append(b);g.bubbles.set(q.id,b);
      }
      if(b.textContent!==q.text)b.textContent=q.text;

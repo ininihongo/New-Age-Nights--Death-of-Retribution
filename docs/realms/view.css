@@ -240,7 +240,11 @@ html[data-viewport-fit=true] .minimal-shell .viewport{border-radius:0}
 .minimal-shell .speech-stack.speech-self-fp{transform:translate(-50%,0)}
 .minimal-shell .speech-bubble{padding:5px 9px;background:#101719ef;color:#faf1d9;border:1px solid #d6b97887;border-radius:7px;box-shadow:0 3px 8px #01070980;text-align:center;font:600 13px/1.28 system-ui,sans-serif;overflow-wrap:anywhere;white-space:pre-wrap;unicode-bidi:plaintext;max-width:100%}
 .minimal-shell .talk-compose{display:flex;gap:7px;align-items:center}
+.minimal-shell .talk-compose{flex-wrap:wrap}
+.minimal-shell .talk-compose .talk-voice{display:flex;align-items:center;gap:.55rem;flex-basis:100%}
 .minimal-shell .talk-compose input{min-width:0;flex:1}
+.speech-bubble.speech-whisper{font-style:italic}
+.speech-bubble.speech-shout{font-weight:700}
 .minimal-shell .talk-status:empty{display:none}
 
 .realm-hover-card {
