@@ -9711,6 +9711,7 @@ const warPostApi={
 };
 const warBattleApi={
  defensiveTarget:warDefensiveTarget,defenderRegiments:warDefenderRegiments,defenseGate:warDefensiveGate,
+ defenseStillHostile:(s,p,t)=>{const b=s.buildings[t.flag];return alive(b)?warHostileBuilding(s,p,b):true;},
  startFieldSiege:warStartFieldSiege,
  openDefenseGate:(s,target,gate)=>{const w=s.walls[gate.id];if(w?.gate&&w.flag===target.flag&&!w.gate.open){w.gate.open=true;bumpMap(s);}},
  onDefenseMuster:(s,target,q)=>eventPoint(s,'townBell',target.x,target.y,target.x,target.y,null,'muster'),

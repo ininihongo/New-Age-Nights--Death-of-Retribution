@@ -821,6 +821,13 @@ function bpDefenseDone(s,q,d,h,result){
 function bpDefenseTick(s,q,p,dt,h){
  const d=q.defense;if(!d||d.released)return;
  const defenders=Object.values(d.regiments),army=bpDefenseArmy(s,p,q,h);
+ if(!d.outcome&&h.defenseStillHostile?.(s,p,d.target)===false){
+  bpDefenseDone(s,q,d,h,'hostilities-ended');
+  q.phase='falling';q.march=0;q.rowRun=null;q.commands={};q.radio=null;q.movingRows=false;
+  for(const r of Object.values(q.units)){r.crossed=false;r.gathered=false;}
+  for(const id of Object.keys(q.siegeStarted??{}))if(bpOwn(s.warSiege,id))
+   h.orderSiege?.(s,p,id,{maneuver:'hold',heading:q.heading});
+ }
  if(!d.outcome&&(['falling','resting','disbanding'].includes(q.phase)||!army.length||s.buildings?.[d.target.flag]?.hp===0))
   bpDefenseDone(s,q,d,h,'attackers-withdrew');
  if(d.outcome){

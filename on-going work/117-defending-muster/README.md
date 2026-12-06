@@ -5,4 +5,4 @@
 - After defeating the defenders, claim their banner in person and appoint a surviving Captain. The remaining regiments return to camp and can be sent home from the command table.
 - Corrected wartime allegiances so an active war against a foreign settlement no longer makes your own garrison hostile to you.
 
-Signed host sequence 118. Restart the existing Windows host launcher or refresh the browser. Existing saves are preserved.
+Signed host sequence 119. Restart the existing Windows host launcher or refresh the browser. Existing saves are preserved.

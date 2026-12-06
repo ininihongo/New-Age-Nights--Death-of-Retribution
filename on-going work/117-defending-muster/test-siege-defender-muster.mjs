@@ -52,6 +52,12 @@ assert(s.people['defenders-0-lead'].x<s.people['defenders-3-lead'].x-.8,'three m
 assert(Math.abs(s.people['defenders-0-lead'].y-s.people['defenders-2-lead'].y)>5&&Math.abs(s.people['defenders-1-lead'].y)<2);
 assert(battlePlanManages(s,s.people['defenders-0-lead']));
 assert(battleRegimentAttached(s,defenders[0]));
+const truce=JSON.parse(JSON.stringify(s)),tq=truce.battlePlans.plans[2],truceHooks={...h,defenseStillHostile:()=>false,noteWorld:()=>{}};
+truce.time+=.075;advanceBattlePlans(truce,.075,truceHooks);
+assert.equal(tq.defense.outcome,'hostilities-ended','a hereditary change or truce ends the defense without another attack');
+assert.equal(tq.phase,'falling');
+assert(!tq.siegeVictory,'peace does not grant a military claim to a banner');
+
 p.x=s.people['front-lead'].x;
 ok(battlePlanShout(s,p,'Prepare for battle','shout',h));assert(until(()=>q.phase==='preparing'));
 const quietBefore=s.time;
