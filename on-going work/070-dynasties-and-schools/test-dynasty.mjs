@@ -96,6 +96,7 @@ const ancestor=(s,n)=>n.role?n.familyIdentity??n.id+'@'+(n.life??0):n.id;
  assert(!heirCareerOptions(s,sibling,n).length,'older siblings cannot set careers');
  assert(dialogue(s,n.id,'career',{job:'lumber'}).ok);
  assert.equal(n.career,'lumber');
+ assert(applyRealm(s,2,{action:'endSpeak',id:n.id}).ok,'finish the career conversation before timing the school walk');
  tick(s,64);
  assert(n.inside==='school'&&n.schooling,'child walks into a real classroom, not a UI');
  setDay(s,0,90);tick(s,60);
