@@ -99,7 +99,7 @@ index ef55440..c27bb16 100644
       const spin=t*2+i*Math.PI/2;
       scene.box(o.x+Math.cos(spin)*.47,o.y+Math.sin(spin)*.47,h+.67+(1+Math.sin(spin*1.5))*.19,.071,.071,.071,i%2?'#edc47e':'#fff0ad');
 diff --git a/docs/realms/sim.mjs b/docs/realms/sim.mjs
-index e9d6e48..6dcb5da 100644
+index e9d6e48..a8f93cb 100644
 --- a/docs/realms/sim.mjs
 +++ b/docs/realms/sim.mjs
 @@ -303,7 +303,12 @@ function walkToWork(s,n,b,dt,speed=2.85){
@@ -357,7 +357,17 @@ index e9d6e48..6dcb5da 100644
  }
  function indoorWalk(s,p,d,dt,speed){
   const from=roomAt(s,p.x,p.y),to=roomAt(s,d.x,d.y);
-@@ -1092,7 +1279,7 @@ function recoverRealmStamina(s,p,start,dt){
+@@ -975,7 +1162,8 @@ function legPath(s,start,target,wagon,max=950){
+  path.reverse();if(best.x===tx&&best.y===ty)path.push(target);return path;
+ }
+ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false){
+- if(!d)return false;
++ // Persisted invalid waypoint coordinates can round-trip through JSON as null.
++ if(!d||!Number.isFinite(d.x)||!Number.isFinite(d.y))return false;
+  if(p.creature){
+   const plan=campWalkPlans.get(s);
+   const reached=()=>distance(p,d)<.18&&(!s.directed||roomAt(s,p.x,p.y)?.id===roomAt(s,d.x,d.y)?.id);
+@@ -1092,7 +1280,7 @@ function recoverRealmStamina(s,p,start,dt){
  }
  export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
   const length=Math.hypot(dx,dy);if(!length)return;
@@ -366,7 +376,7 @@ index e9d6e48..6dcb5da 100644
   const oldX=p.x,oldY=p.y;
   const x=Math.floor(p.x),y=Math.floor(p.y),road=roadAt(s,x,y);
   const haste=(p.buffs?.fleet??0)>s.time||(p.buffs?.rally??0)>s.time;
-@@ -1139,7 +1326,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
+@@ -1139,7 +1327,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
   if(!p.mouseFacing){if(usesDuels(s))aimToward(p,dx,dy);else if(dx)p.face=Math.sign(dx);}
  }
  export function replayRealmMotion(s,p,path,budget=Infinity){
@@ -375,7 +385,7 @@ index e9d6e48..6dcb5da 100644
   let used=0;
   for(const [dx,dy,ms,sprint] of path){
    let rest=Math.min(ms,budget-used);if(rest<=0)break;
-@@ -3030,15 +3217,16 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
+@@ -3030,15 +3218,16 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
   target.hp=Math.max(0,target.hp-force);
   if(force>0&&target.role)target.lastHurt=s.time;
   if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;abilityVisual(s,'impact:borrow',target);}
@@ -395,7 +405,7 @@ index e9d6e48..6dcb5da 100644
   if(force>0){
    gearWear(armorItem);if(target.rest)delete target.rest;warnWarband(s,target,attacker);
    if(realmWildHostiles(s)&&!target.dead&&target.bandId)wildBandDamage(s,attacker,target,target.hp===0,message=>log(s,message));
-@@ -3178,6 +3366,7 @@ function haltBodyCart(s,p){
+@@ -3178,6 +3367,7 @@ function haltBodyCart(s,p){
   delete p.bodyCart;delete p.bodyCartX;delete p.bodyCartY;delete c.driverRole;
  }
  function looseBodyCart(s,p,a,type){
@@ -403,7 +413,7 @@ index e9d6e48..6dcb5da 100644
   if(p.ghost)return msg(false,'Turn off ghost mode to handle a cart.');
   const c=bodyCartRecord(s,a.id);
   if(!canReachBodyCart(s,p,c))return msg(false,'Stand by a cart you are allowed to use.');
-@@ -3439,8 +3628,14 @@ function abilityVisual(s,visual,at,source=at,ending=at,dir=null){
+@@ -3439,8 +3629,14 @@ function abilityVisual(s,visual,at,source=at,ending=at,dir=null){
  function healSpell(s,n,target){
   const cost=manaCost(s,17,n);if((n.mana??0)<cost)return 'Healing needs '+cost+' mana.';
   const max=maxHealth(s,target);
@@ -420,7 +430,7 @@ index e9d6e48..6dcb5da 100644
   eventPoint(s,'heal',n.x,n.y,target.x,target.y,target);abilityVisual(s,'spell:heal',target,n,n);return null;
  }
  function shieldSpell(s,n){
-@@ -3516,7 +3711,7 @@ function attackCue(s,n,k,w,at){
+@@ -3516,7 +3712,7 @@ function attackCue(s,n,k,w,at){
   return {kind:w.line,start:at,impact,contactEnd,...(contact?{hitAt:impact+contact*.5}:{}),end:at+duration,x:v.x,y:v.y,range:w.range};
  }
  export function previewCombatCue(s,p,a,at=s.time){
@@ -429,7 +439,7 @@ index e9d6e48..6dcb5da 100644
   const spell=a.action==='spell'?a.spell:null;
   const meleeAbility=a.action==='ability'&&a.stat==='strength';
   if(a.action!=='attack'&&!meleeAbility&&!spell)return null;
-@@ -4107,7 +4302,9 @@ function useTreeMove(s,p,id){
+@@ -4107,7 +4303,9 @@ function useTreeMove(s,p,id){
   case 'stone':buff(p,'treeStone');pulse('ward');break;
   case 'march':buff(p,'treeMarch');break;
   case 'banner':for(const b of [p,...treeCompany(s,p,6)])buff(b,'treeBanner');break;
@@ -440,7 +450,7 @@ index e9d6e48..6dcb5da 100644
   case 'rally':for(const b of [p,...treeCompany(s,p,6)]){stamina(b,v.stamina);buff(b,'rally',Math.max(b.buffs?.rally??0,end));}pulse();break;
   case 'spring':p.mana=Math.min(100,p.mana+v.mana);buff(p,'treeSpring');pulse('heal');break;
   case 'aegis':for(const b of [p,...treeCompany(s,p,v.reach)])b.wardHP=Math.max(b.wardHP??0,v.ward);pulse('ward');break;
-@@ -4136,7 +4333,10 @@ function ability(s,p,a){
+@@ -4136,7 +4334,10 @@ function ability(s,p,a){
   else if(k==='endurance'){p.hp=Math.min(maxHealth(s,p),p.hp+30*option(s,'healingPower'));p.stamina=Math.min(100,p.stamina+40);p.buffs.guard=s.time+10;}
   else if(k==='charisma'){
    for(const n of Object.values(s.people))if(n.party===p.role&&distance(n,p)<10){n.hp=Math.min(maxHealth(s,n),n.hp+40*option(s,'healingPower'));n.buffs.rally=s.time+20+specialBuff(p,'rallyTime');}
@@ -452,7 +462,7 @@ index e9d6e48..6dcb5da 100644
   }else if(k==='intelligence'){p.mana=Math.min(100,p.mana+40);p.buffs.arcane=s.time+25;}
   else if(k==='agility')p.buffs.fleet=s.time+18+specialBuff(p,'fleetTime');
   else if(k==='luck')p.buffs.fortune=s.time+35+specialBuff(p,'fortuneTime');
-@@ -4898,6 +5098,71 @@ function settlementSecurityCompanies(s,d){
+@@ -4898,6 +5099,71 @@ function settlementSecurityCompanies(s,d){
  
  const advisorApi={canManageFactionJobs,walk,chooseHousing,chooseWork,feed,recruit,releaseDuty,dropBag,buildingsOf,atBuilding,noteWorld,pushReport,isNight,matchingHouseFloor,civicWork,civicEat,talk:citizenExchange};
  const civicApi={walk,atBuilding,workPoint,walkToWork,freeAt,price:realmTradePrice,note:noteWorld,talk:citizenExchange};
@@ -524,7 +534,7 @@ index e9d6e48..6dcb5da 100644
  function peopleTick(s,dt){
   sweepCivicResidents(s,depositDrop);
   if(usesDuels(s))watchAssignments(s);
-@@ -4906,6 +5171,7 @@ function peopleTick(s,dt){
+@@ -4906,6 +5172,7 @@ function peopleTick(s,dt){
   if(security&&!Number.isFinite(security.firstSight))security.firstSight=s.time;
   familyChronicle(s,npcs,dt);
   const care=runChildcare(s,dt,npcs);
@@ -532,7 +542,7 @@ index e9d6e48..6dcb5da 100644
   const watch=usesDuels(s)?townPatrolPairs(s,npcs):null;
   let townsByFlag=null,roadsByFlag=null,residentsByFlag=null;
   const townFor=flag=>{
-@@ -4956,6 +5222,7 @@ function peopleTick(s,dt){
+@@ -4956,6 +5223,7 @@ function peopleTick(s,dt){
    if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
    if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
    if(s.construction?.[n.construction])continue;
@@ -540,7 +550,7 @@ index e9d6e48..6dcb5da 100644
    if(citizenTalking(s,n))continue;
    if(n.answerDoor&&tickDoorAnswer(s,n,dt))continue;
    if(n.mana!=null)n.mana=Math.min(100,n.mana+dt*3.5*option(s,'manaRegen'));
-@@ -5260,9 +5527,9 @@ export function advanceRealmCombatMotion(s,seconds,active,role,path,budget){
+@@ -5260,9 +5528,9 @@ export function advanceRealmCombatMotion(s,seconds,active,role,path,budget){
   const p=s.players[role],moves=moveDuringBattle(s,p,p.rest?[]:path,budget);
   advanceRealm(s,seconds*REALM_PLAY_RATE,active,false,moves);
   if(p.hp>0)moves.next(budget-moves.used);
@@ -552,7 +562,7 @@ index e9d6e48..6dcb5da 100644
   if(s.goblinBands===1)registerGoblinBandEvents(s,(kind,details)=>goblinBandJournal(s,kind,details));
   const cargoBefore=cargoStoreSnapshot(s);
   beginBuildingQueries(s);
-@@ -5316,13 +5583,17 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
+@@ -5316,13 +5584,17 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
      const elapsed=dt/realmClockPace(s);
      const hunger=option(s,'hunger'),thirst=option(s,'thirst');
      p.food=Math.max(0,p.food-elapsed*.053*need*hunger*(1-specialBuff(p,'hunger')-(p.food<30?specialBuff(p,'lowFood'):0)));p.water=Math.max(0,p.water-elapsed*.077*need*thirst*(1-specialBuff(p,'thirst')-(p.water<30?specialBuff(p,'lowWater'):0)-(p.sprinting?specialBuff(p,'runThirst'):0)));
@@ -571,7 +581,7 @@ index e9d6e48..6dcb5da 100644
    constructionTick(s,dt,active);yardClutterTick(s,dt);peopleTick(s,dt);foesTick(s,dt);
    updateMeadowGrass(s);
    if(duels)combatStamina(s,dt,f.actors);else projectiles(s,dt);
-@@ -5336,6 +5607,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
+@@ -5336,6 +5608,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
     }
     directedTick(s,dt,active);
    }
@@ -579,7 +589,7 @@ index e9d6e48..6dcb5da 100644
    dynastyFinishFalls(s);
    if(s.fx.length)s.fx=s.fx.filter(e=>e.t+1>s.time);
    if(duels)battleFields.delete(s);
-@@ -5741,7 +6013,8 @@ export function sharedHeroHome(s,p,b){
+@@ -5741,7 +6014,8 @@ export function sharedHeroHome(s,p,b){
   return !!(b?.hp&&p?.role>=2&&partner?.role>=2&&alive(partner)&&familyBond(p,partner)&&familyBed(s,p,partner)?.id===b.id);
  }
  function familyBedPoint(s,h){
@@ -589,7 +599,7 @@ index e9d6e48..6dcb5da 100644
  }
  function familyMarry(s,a,b){
   const h=familyBed(s,a,b);
-@@ -5989,8 +6262,7 @@ function familyPersonTick(s,n,dt){
+@@ -5989,8 +6263,7 @@ function familyPersonTick(s,n,dt){
   return true;
  }
  function familyBedPointSafe(s,n,h){
@@ -599,7 +609,7 @@ index e9d6e48..6dcb5da 100644
  }
  export function realmHeirs(s,p){
   if(s.dynasty===1)return familyTree(s,p).filter(n=>n.eligible).map(n=>s.people[n.id]).filter(alive);
-@@ -6042,16 +6314,16 @@ export function enableDynasty(s){
+@@ -6042,16 +6315,16 @@ export function enableDynasty(s){
  function dynastyRemember(s,n){
   if(s.dynasty!==1||!n)return;
   const id=familyIdentity(n),keys=s.lineages??={};
@@ -619,7 +629,7 @@ index e9d6e48..6dcb5da 100644
     ageAtDeath:prior?.ageAtDeath});
   }
   return ledger;
-@@ -6177,9 +6449,9 @@ function dynastySpouseBed(s,p,n,h){
+@@ -6177,9 +6450,9 @@ function dynastySpouseBed(s,p,n,h){
  const dynastyTerminalFrames=new WeakMap();
  export function dynastyFallSnapshots(s){return dynastyTerminalFrames.get(s)??{};}
  function dynastyFinishFalls(s){
@@ -631,7 +641,7 @@ index e9d6e48..6dcb5da 100644
    dynastyRemember(s,p);p.runEnded=true;
    p.fallDay=familyDay(s);p.fallYear=dynastyYear(s);
    noteWorld(s,'family.line_ended',{hero:familyIdentity(p),role:p.role,day:p.fallDay,cause:p.deathCause??'fallen'});
-@@ -6194,7 +6466,7 @@ function dynastyAging(s){
+@@ -6194,7 +6467,7 @@ function dynastyAging(s){
   const year=dynastyYear(s);
   for(const n of [...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)]){
    dynastyMarkAge(s,n,year);
@@ -640,7 +650,7 @@ index e9d6e48..6dcb5da 100644
    if(n.child&&year-n.ageOrigin>=18-1e-8){
     delete n.child;delete n.schooling;delete n.school;
     if(!n.role){n.mode='resident';n.workAt=0;n.careerPending=true;}
-@@ -6202,7 +6474,9 @@ function dynastyAging(s){
+@@ -6202,7 +6475,9 @@ function dynastyAging(s){
     noteWorld(s,'family.adulthood',{child:familyIdentity(n),home:n.home});
    }
    if(first||year-n.ageOrigin<dynastyMaxAge(s,n))continue;
@@ -650,7 +660,7 @@ index e9d6e48..6dcb5da 100644
    if(n.creature){n.dead=true;n.wildFellDay=day;leaveHostileBody(s,n,false);}
    if(n.role){endFamilyRest(s,n);delete n.rest;}
    if(n.parents||n.children||n.spouse||n.role)dynastyRemember(s,n);
-@@ -6234,6 +6508,7 @@ function freshArrival(s,role){
+@@ -6234,6 +6509,7 @@ function freshArrival(s,role){
   return dryFallback;
  }
  function continueAfterDeath(s,p,a){
@@ -658,7 +668,7 @@ index e9d6e48..6dcb5da 100644
   if(p.hp<=0)releaseDeadBodyLoad(s,p);
   if(p.hp>0)return msg(false,'Your current character is still alive.');
   if(s.dynasty===1&&(p.runEnded||a.choice!=='heir'))return msg(false,'Only a living heir can continue this run.');
-@@ -6321,19 +6596,21 @@ function applyRealmAction(s,role,a){
+@@ -6321,19 +6597,21 @@ function applyRealmAction(s,role,a){
   const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
   if(['socialOffer','socialReply','socialKick','socialLeave','socialFactionPermission'].includes(type))return socialAction(s,p,a,type);
   if(type==='endRun'&&s.dynasty===1){
@@ -682,7 +692,7 @@ index e9d6e48..6dcb5da 100644
   let dialogue=null;
   const near=(r=2)=>b&&b.hp>0&&(s.directed&&b.type!=='flag'?p.inside===b.id:!houseLevel(p)&&distance(p,b)<b.radius+r);
   const item=COMMODITIES.includes(a.item)?a.item:null;
-@@ -6508,6 +6785,7 @@ function applyRealmAction(s,role,a){
+@@ -6508,6 +6786,7 @@ function applyRealmAction(s,role,a){
    break;
   }
   case 'carryCorpse':{
@@ -690,7 +700,7 @@ index e9d6e48..6dcb5da 100644
    const d=record(s.drops,a.id);
    if(!canReachCorpse(s,p,d))return msg(false,'Stand within reach of an unreserved body you are allowed to move.');
    if(p.bodyCart)return msg(false,'Unhitch the cart before carrying a body.');
-@@ -7137,7 +7415,7 @@ function expeditionTavern(s,d,e,t,roster,dt){
+@@ -7137,7 +7416,7 @@ function expeditionTavern(s,d,e,t,roster,dt){
    e.tavernRetry=s.time+6;
    const inns=buildingsOf(s,'tavern').filter(b=>b.flag!==t.flag&&distance(roster[0],b)<14&&sameRealmLand(s,roster[0],b)&&
     !Object.values(b.tavernGuests??{}).some(v=>v>s.time)&&
@@ -699,7 +709,7 @@ index e9d6e48..6dcb5da 100644
     !Object.values(d.towns).some(other=>other.kind==='warcamp'&&other.flag===b.flag)&&
     b.stock.water>=roster.length&&Math.max(0,b.stock.food??0)+Math.max(0,b.stock.bread??0)+Math.max(0,b.stock.stew??0)>=roster.length&&
     Object.values(s.people).some(n=>alive(n)&&n.job===b.id&&!n.event&&!n.party&&!n.unit));
-@@ -7180,7 +7458,7 @@ function expeditionTavern(s,d,e,t,roster,dt){
+@@ -7180,7 +7459,7 @@ function expeditionTavern(s,d,e,t,roster,dt){
     }
     stop.guests[n.id]='fed';
    }
@@ -708,7 +718,7 @@ index e9d6e48..6dcb5da 100644
    if(!slot){stop.guests[n.id]='left';continue;}
    const bed=slot;
    if(walk(s,n,bed,dt,2.5)){n.bed=true;stop.guests[n.id]='resting';}
-@@ -7698,8 +7976,9 @@ function carryPlateSurface(s,d,g,mutate,f=null){
+@@ -7698,8 +7977,9 @@ function carryPlateSurface(s,d,g,mutate,f=null){
    else if(r.kind==='drop')delete s.drops[o.id];
    else if(r.kind==='ballista')delete s.ballistae[o.id];
    else if(r.kind==='actor'){
@@ -1054,15 +1064,15 @@ index cc6b907..7be58fa 100644
    pageTrail.length=0;open('fallen',null,true);
   }
 diff --git a/docs/sw.js b/docs/sw.js
-index d0de3f1..4fa7a63 100644
+index d0de3f1..4a49542 100644
 --- a/docs/sw.js
 +++ b/docs/sw.js
 @@ -1,6 +1,6 @@
  /* Generated manifest includes SHA-256 of every file. Never mix builds. */
 -const CACHE="3a420a0f596a6e094568";
 -const FILES=[["browser.mjs","4f820ce294e86bee36a22c28790a8105a33f9045ae13bcc026bf5c407a291f18"],["index.html","ee5bf0b07393ca50cb9101ea9bb6ecc9a2fc8a2e5948c5866a3b29e16074438c"],["realms/advisor.mjs","70df870e4b08548e4e6d420e61f025794e8c6031a629cf938765a7c208a064b3"],["realms/architecture.mjs","0a8320fcc7089a7b630d18ff3b995acb1bbc04c2b408360cfbd4c1e8b1e14801"],["realms/assets3d.mjs","80aacabe80773291d0e46535fc6cb30a5f916e12b17736afa20399cd4866aaf0"],["realms/campaign.mjs","cbd10a015f6e5d4e93c84ed2c745ab0ccae0b6d3b3182e199144b24c6715ca49"],["realms/civic-economy.mjs","d65ede187af9bf50cf7ceac48c50e94093c5e1915808f7f5acde491c5bbc0360"],["realms/detail-water.mjs","d46ed5d314b214c670f59a7f43ef30fee6d7a58144bc0b3f83ebd003f02c9b00"],["realms/display.mjs","6f8833bb4c4f570abf01bbfb166c91a0ebf35d382f3a605cc3f75f325a6d5d44"],["realms/distance-fog.mjs","6782b1e15c51c2e47d52b6ec2aa6799f6b94d99b6e40730050d0b2962f7efb74"],["realms/gear-ui.mjs","285c6c03bbfd1d75356a02e4058fdd8ad6903ebe881ec45bafcb7f35b0b9f105"],["realms/gear.mjs","f7fe0edab7e895100ba98c9fecb8e1e165ce7168328424b30144bce063dd5161"],["realms/hud-ui.mjs","6636db53c245855db143a8372d416cdd8d780944506e467e8f44f335dab57a98"],["realms/hydrology.mjs","c3587265fe8527c1c6004f97c26c4b17600be12c6ece0e124b18611c83976460"],["realms/impact-audio.mjs","6ac6f15f5b652d8262841667d5f5af176115bcbc2a72e598dca967f408be7fee"],["realms/industry-ui.mjs","8a20ce999a5c54e28655785ab8c0ed27d7211b3486341bf624dc59b3c16a3008"],["realms/industry.mjs","2e899924fe9142ebeda3cf38cd9560ab2b4c554966efe56765f7c78d85267a60"],["realms/march.mjs","32e781870e6af5321bd1c7d8a89649315fcb8f77c9600e308e1329355da33d8c"],["realms/motion.mjs","7faf5e18cfd6db6bacbc99dddb0841c8e0160e88dea14b71e5126193e8ef3035"],["realms/ocean-swell.mjs","03f8b4352d3a1b1ad8a45c9a9e8f9bcc48d5aa2f539ec77276777be26d321364"],["realms/party-ui.mjs","11470eb9b7512f16da685c3dd8304a917c5c3ad714392fd14ee1f44afb523757"],["realms/radio.mjs","1d57fdeb47f66e2db3c373e9976f0d389a64165753cd93d76903fef673a04eea"],["realms/render.mjs","96edcae98dba4dbce2fda28618596f16d4686cd55a603591eae2b00a231ee878"],["realms/render3d.mjs","fb3acdddfaed5eb681ee366f46558dd6fb9c8c626168c32ba98f8f7a1bf679fe"],["realms/road-alignment.mjs","eddbd049949033666f32a2007146c8b5b64603788ccc2daf58ee60f592b1d65f"],["realms/rpg-menu.css","deefeda73dca6e9189e4071e189b45d88dfaaca5bcf46bcaece06b9f5b627f11"],["realms/rpg-menu.mjs","9223b457773ff06a7ec2749b65807e2260056eef26673933f55a71ef1a16cb0f"],["realms/rules.mjs","eca502c578d4d1816de9cebbe408e80185d69c0620ce155d0635245057fd16db"],["realms/shop-ui.mjs","7b17c6f8c782de3719e1a5f8120cbad810371cae89b3cef1e58c7e058b554b23"],["realms/shop.mjs","2619633e66f847e252d71f77b53e1065f9b0d3cc870f8491d01d97d2f1220870"],["realms/sim.mjs","93f509555d785cbd73c6ec30de4e844cf5e3e33e57dbefbb163a1168ef886124"],["realms/speech.mjs","a2c7be05be0d7b1d05991114e35da0375d171c1566069093f7d989d011fbd24d"],["realms/terrain3d.mjs","9892926389f1cf311b880d8feafc7501dec1378f0abedf33584194f722a9346f"],["realms/touch.mjs","ea4135d353825b64e435e2010b740b6d847b9cc648a651063a9a06f6b1ca046e"],["realms/ui.mjs","a2e89532b7c3a290352f4f03a0e6c05fe5fe829112759fa5d6869e8365e8ffa2"],["realms/view.css","18234b73c3af95510f5d32c7ad5da39913439c19a045ce48c968224e6b6c408d"],["realms/voxels.mjs","83336a68372764d5bf7d9efb9a91bdfabe681d58e0519e48f6de78c149f0cbe5"],["realms/waves.mjs","0a18280b9fc2720a3bd030ceb23f8af3770e75b12fdbef62b4a07b0dc6b35859"],["realms/weather.mjs","18fc456eb1cde0a3f31bad3eba38c273b4fff6d06dec996f373594f0aeea815c"],["realms/wildlife.mjs","0c79e8124dcd7e38788118b4e95e6a39ad1731f1c75b0f31cea24ecf27644637"],["realms/world.mjs","aee3482dc487ebaa04d05f2fee64eed75ed40a66fd55cd114a32a3d1e0d239d6"],["touch.css","92c3b8cccdb3b65094296081867f2c243bde516534d4a908b74552bcb2554c3b"],["realms/precipitation.mjs","d530b559198bd282ad139b5b2ddc9ef395fb68a9a0ebac085858de76736010e9"],["realms/factions.mjs","9f85f450b69a541529b3ae4a00fabac8525b0e3e508e4438a4bf0ae4a575ca87"],["realms/hover-card.mjs","3a500a7ac36d834060252f9c8a2588443ba7e0ae803e7b6b01e9684de482a0c3"],["realms/field-guide.mjs","afc8aa475d703260560287c923c563ebb47d4af938648747739574cea3baa5b0"],["realms/field-items.mjs","e63a3ddcdf33169db7ff3aaa4be23a9fcd58f937c650b70d8f1dc3a55e16e062"],["realms/field-buildings.mjs","17de0b8beca412a62a3a012c33e8497f12c8246bd96fa805f450efafb5d04804"],["realms/screenshot.mjs","70d64ad1a4a6a4f0478bd2cb812f8423455a94c578cea1b32b636fb8c8a340e1"],["realms/gameplay-guide.mjs","5ff85da43721104dd17f9cdec608863a05cad43ca26e032cd2fda1bc021b6640"],["realms/gamepad.mjs","405f7ad203d9e67d012a142ccc61178714271f0b58fd0ce0c05fda7315c41ec8"],["realms/road-surfaces.mjs","cc3d809e3a7c1611d9ab372a870356e89f17e361f853c057f5e25774f3d98345"],["realms/release-notices.mjs","af87679876c42e971530ac5e41e6b30a67361b7ed03d5cab8405a17ccea97524"],["patch-history.json","eab90a76d0b8caea29287dc54cf33eb0473c55466a715d9bc0c0b7afbdfa3863"],["realms/dynasty-saves.mjs","66666b1986db77e3f4b2e956c4ae177bb301cf7cbdb50835545ebdee423419b7"],["realms/appearance.mjs","352b8f1915785e6d0d28071ce63484e3e8faa947d551c9aae8dd37dc8391bac9"],["realms/character-create.mjs","abfa8e9207ff33f8958af5ed3a30fac624bc9962905e8e7fdd4e9024291334ce"],["realms/civic-ranks.mjs","8763fa5345e85d8ba9f01682d5d78cb5e0716e97450353bfcf460f5928d76b78"],["realms/royal-regiments.mjs","3435d8308336a9732e217c0cb225fe8251f9e120d9030ee0caf9d260bc533380"],["realms/royal-campaigns.mjs","e995fff61a0eb831eeb5ef9ef12490bfda17b2d9a1628510f61afe43744bc10e"],["realms/royal-succession.mjs","770dbf774a9055add5a3f3a65b89d20e3ac57902e5e56700f52b8f90a0ccfb55"],["realms/special-tree.mjs","4df3380b6149c5e520588c5469af39bd3af8d47ca9ee6453751f03f3589f4d3e"],["realms/special-panel.mjs","584efabfde5bbececabcb8eb4081f7bcdd074de1c6081c0f7fb893f4736373a5"],["realms/layout-editor.mjs","39612056fcf97bcd159948af2b9f585a6b2f00bf3b3e9bb24de7b778a0169a26"],["realms/social-ui.mjs","8e72033082038a1bfde8d223caacc26856c9afe9a86a9c34134083e891847b06"],["realms/foot-splash.mjs","5b1626c6151d224223e02d3382d150b0cbb695505a087e49a25c3fb7049cfb4d"],["realms/ability-fx.mjs","aa09937e0d0f95b85b84cda8b663f4abb1c282e74566645cd62c97bbf69cca1b"]];
-+const CACHE="9b0380a77d6104474b44";
-+const FILES=[["browser.mjs","4f820ce294e86bee36a22c28790a8105a33f9045ae13bcc026bf5c407a291f18"],["index.html","b25fda4d6761da0858bbbd28802668eb5d19bd1e382215e18481c0ac35073822"],["realms/advisor.mjs","70df870e4b08548e4e6d420e61f025794e8c6031a629cf938765a7c208a064b3"],["realms/architecture.mjs","0a8320fcc7089a7b630d18ff3b995acb1bbc04c2b408360cfbd4c1e8b1e14801"],["realms/assets3d.mjs","8fce9690c39322aaef85d881fea508caa953114be82d4c5cdc82f7ad880f7b4f"],["realms/campaign.mjs","cbd10a015f6e5d4e93c84ed2c745ab0ccae0b6d3b3182e199144b24c6715ca49"],["realms/civic-economy.mjs","d65ede187af9bf50cf7ceac48c50e94093c5e1915808f7f5acde491c5bbc0360"],["realms/detail-water.mjs","d46ed5d314b214c670f59a7f43ef30fee6d7a58144bc0b3f83ebd003f02c9b00"],["realms/display.mjs","6f8833bb4c4f570abf01bbfb166c91a0ebf35d382f3a605cc3f75f325a6d5d44"],["realms/distance-fog.mjs","6782b1e15c51c2e47d52b6ec2aa6799f6b94d99b6e40730050d0b2962f7efb74"],["realms/gear-ui.mjs","285c6c03bbfd1d75356a02e4058fdd8ad6903ebe881ec45bafcb7f35b0b9f105"],["realms/gear.mjs","f7fe0edab7e895100ba98c9fecb8e1e165ce7168328424b30144bce063dd5161"],["realms/hud-ui.mjs","6636db53c245855db143a8372d416cdd8d780944506e467e8f44f335dab57a98"],["realms/hydrology.mjs","c3587265fe8527c1c6004f97c26c4b17600be12c6ece0e124b18611c83976460"],["realms/impact-audio.mjs","6ac6f15f5b652d8262841667d5f5af176115bcbc2a72e598dca967f408be7fee"],["realms/industry-ui.mjs","8a20ce999a5c54e28655785ab8c0ed27d7211b3486341bf624dc59b3c16a3008"],["realms/industry.mjs","2e899924fe9142ebeda3cf38cd9560ab2b4c554966efe56765f7c78d85267a60"],["realms/march.mjs","32e781870e6af5321bd1c7d8a89649315fcb8f77c9600e308e1329355da33d8c"],["realms/motion.mjs","7faf5e18cfd6db6bacbc99dddb0841c8e0160e88dea14b71e5126193e8ef3035"],["realms/ocean-swell.mjs","03f8b4352d3a1b1ad8a45c9a9e8f9bcc48d5aa2f539ec77276777be26d321364"],["realms/party-ui.mjs","11470eb9b7512f16da685c3dd8304a917c5c3ad714392fd14ee1f44afb523757"],["realms/radio.mjs","1d57fdeb47f66e2db3c373e9976f0d389a64165753cd93d76903fef673a04eea"],["realms/render.mjs","9efabdc815f02a970c62fc949a2e13f74d26039f14faca5e9fdd93224e4b058b"],["realms/render3d.mjs","d8deba2db8ecd94d09c9ea80e8d5b18be60a7aa4843b4cc0d9674f875397f929"],["realms/road-alignment.mjs","eddbd049949033666f32a2007146c8b5b64603788ccc2daf58ee60f592b1d65f"],["realms/rpg-menu.css","deefeda73dca6e9189e4071e189b45d88dfaaca5bcf46bcaece06b9f5b627f11"],["realms/rpg-menu.mjs","9223b457773ff06a7ec2749b65807e2260056eef26673933f55a71ef1a16cb0f"],["realms/rules.mjs","eca502c578d4d1816de9cebbe408e80185d69c0620ce155d0635245057fd16db"],["realms/shop-ui.mjs","7b17c6f8c782de3719e1a5f8120cbad810371cae89b3cef1e58c7e058b554b23"],["realms/shop.mjs","2619633e66f847e252d71f77b53e1065f9b0d3cc870f8491d01d97d2f1220870"],["realms/sim.mjs","edb1bbe8e763d4337a66e3d49817f721a6ff4915e88caa3ed54355e9f509ad80"],["realms/speech.mjs","a2c7be05be0d7b1d05991114e35da0375d171c1566069093f7d989d011fbd24d"],["realms/terrain3d.mjs","9892926389f1cf311b880d8feafc7501dec1378f0abedf33584194f722a9346f"],["realms/touch.mjs","ea4135d353825b64e435e2010b740b6d847b9cc648a651063a9a06f6b1ca046e"],["realms/ui.mjs","69293b1bb899b14c007f060b31a7b058e1cba24f342861d32062975fdeb3a228"],["realms/view.css","18234b73c3af95510f5d32c7ad5da39913439c19a045ce48c968224e6b6c408d"],["realms/voxels.mjs","83336a68372764d5bf7d9efb9a91bdfabe681d58e0519e48f6de78c149f0cbe5"],["realms/waves.mjs","0a18280b9fc2720a3bd030ceb23f8af3770e75b12fdbef62b4a07b0dc6b35859"],["realms/weather.mjs","18fc456eb1cde0a3f31bad3eba38c273b4fff6d06dec996f373594f0aeea815c"],["realms/wildlife.mjs","0c79e8124dcd7e38788118b4e95e6a39ad1731f1c75b0f31cea24ecf27644637"],["realms/world.mjs","aee3482dc487ebaa04d05f2fee64eed75ed40a66fd55cd114a32a3d1e0d239d6"],["touch.css","92c3b8cccdb3b65094296081867f2c243bde516534d4a908b74552bcb2554c3b"],["realms/precipitation.mjs","d530b559198bd282ad139b5b2ddc9ef395fb68a9a0ebac085858de76736010e9"],["realms/factions.mjs","9f85f450b69a541529b3ae4a00fabac8525b0e3e508e4438a4bf0ae4a575ca87"],["realms/hover-card.mjs","3a500a7ac36d834060252f9c8a2588443ba7e0ae803e7b6b01e9684de482a0c3"],["realms/field-guide.mjs","afc8aa475d703260560287c923c563ebb47d4af938648747739574cea3baa5b0"],["realms/field-items.mjs","e63a3ddcdf33169db7ff3aaa4be23a9fcd58f937c650b70d8f1dc3a55e16e062"],["realms/field-buildings.mjs","17de0b8beca412a62a3a012c33e8497f12c8246bd96fa805f450efafb5d04804"],["realms/screenshot.mjs","70d64ad1a4a6a4f0478bd2cb812f8423455a94c578cea1b32b636fb8c8a340e1"],["realms/gameplay-guide.mjs","5f956f4ff927679a873ffaacdb1a7bcb66fc7650f08ea220be196058466710a7"],["realms/gamepad.mjs","405f7ad203d9e67d012a142ccc61178714271f0b58fd0ce0c05fda7315c41ec8"],["realms/road-surfaces.mjs","cc3d809e3a7c1611d9ab372a870356e89f17e361f853c057f5e25774f3d98345"],["realms/release-notices.mjs","af87679876c42e971530ac5e41e6b30a67361b7ed03d5cab8405a17ccea97524"],["patch-history.json","b0fc4911178d760cebb255a91ad819a01ee1731486b6a553e8cd4d745030c8e5"],["realms/dynasty-saves.mjs","66666b1986db77e3f4b2e956c4ae177bb301cf7cbdb50835545ebdee423419b7"],["realms/appearance.mjs","352b8f1915785e6d0d28071ce63484e3e8faa947d551c9aae8dd37dc8391bac9"],["realms/character-create.mjs","abfa8e9207ff33f8958af5ed3a30fac624bc9962905e8e7fdd4e9024291334ce"],["realms/civic-ranks.mjs","8763fa5345e85d8ba9f01682d5d78cb5e0716e97450353bfcf460f5928d76b78"],["realms/royal-regiments.mjs","3435d8308336a9732e217c0cb225fe8251f9e120d9030ee0caf9d260bc533380"],["realms/royal-campaigns.mjs","e995fff61a0eb831eeb5ef9ef12490bfda17b2d9a1628510f61afe43744bc10e"],["realms/royal-succession.mjs","770dbf774a9055add5a3f3a65b89d20e3ac57902e5e56700f52b8f90a0ccfb55"],["realms/special-tree.mjs","4df3380b6149c5e520588c5469af39bd3af8d47ca9ee6453751f03f3589f4d3e"],["realms/special-panel.mjs","584efabfde5bbececabcb8eb4081f7bcdd074de1c6081c0f7fb893f4736373a5"],["realms/layout-editor.mjs","39612056fcf97bcd159948af2b9f585a6b2f00bf3b3e9bb24de7b778a0169a26"],["realms/social-ui.mjs","8e72033082038a1bfde8d223caacc26856c9afe9a86a9c34134083e891847b06"],["realms/foot-splash.mjs","5b1626c6151d224223e02d3382d150b0cbb695505a087e49a25c3fb7049cfb4d"],["realms/ability-fx.mjs","aa09937e0d0f95b85b84cda8b663f4abb1c282e74566645cd62c97bbf69cca1b"]];
++const CACHE="be6384a6daf9bd81d26a";
++const FILES=[["browser.mjs","4f820ce294e86bee36a22c28790a8105a33f9045ae13bcc026bf5c407a291f18"],["index.html","b25fda4d6761da0858bbbd28802668eb5d19bd1e382215e18481c0ac35073822"],["realms/advisor.mjs","70df870e4b08548e4e6d420e61f025794e8c6031a629cf938765a7c208a064b3"],["realms/architecture.mjs","0a8320fcc7089a7b630d18ff3b995acb1bbc04c2b408360cfbd4c1e8b1e14801"],["realms/assets3d.mjs","8fce9690c39322aaef85d881fea508caa953114be82d4c5cdc82f7ad880f7b4f"],["realms/campaign.mjs","cbd10a015f6e5d4e93c84ed2c745ab0ccae0b6d3b3182e199144b24c6715ca49"],["realms/civic-economy.mjs","d65ede187af9bf50cf7ceac48c50e94093c5e1915808f7f5acde491c5bbc0360"],["realms/detail-water.mjs","d46ed5d314b214c670f59a7f43ef30fee6d7a58144bc0b3f83ebd003f02c9b00"],["realms/display.mjs","6f8833bb4c4f570abf01bbfb166c91a0ebf35d382f3a605cc3f75f325a6d5d44"],["realms/distance-fog.mjs","6782b1e15c51c2e47d52b6ec2aa6799f6b94d99b6e40730050d0b2962f7efb74"],["realms/gear-ui.mjs","285c6c03bbfd1d75356a02e4058fdd8ad6903ebe881ec45bafcb7f35b0b9f105"],["realms/gear.mjs","f7fe0edab7e895100ba98c9fecb8e1e165ce7168328424b30144bce063dd5161"],["realms/hud-ui.mjs","6636db53c245855db143a8372d416cdd8d780944506e467e8f44f335dab57a98"],["realms/hydrology.mjs","c3587265fe8527c1c6004f97c26c4b17600be12c6ece0e124b18611c83976460"],["realms/impact-audio.mjs","6ac6f15f5b652d8262841667d5f5af176115bcbc2a72e598dca967f408be7fee"],["realms/industry-ui.mjs","8a20ce999a5c54e28655785ab8c0ed27d7211b3486341bf624dc59b3c16a3008"],["realms/industry.mjs","2e899924fe9142ebeda3cf38cd9560ab2b4c554966efe56765f7c78d85267a60"],["realms/march.mjs","32e781870e6af5321bd1c7d8a89649315fcb8f77c9600e308e1329355da33d8c"],["realms/motion.mjs","7faf5e18cfd6db6bacbc99dddb0841c8e0160e88dea14b71e5126193e8ef3035"],["realms/ocean-swell.mjs","03f8b4352d3a1b1ad8a45c9a9e8f9bcc48d5aa2f539ec77276777be26d321364"],["realms/party-ui.mjs","11470eb9b7512f16da685c3dd8304a917c5c3ad714392fd14ee1f44afb523757"],["realms/radio.mjs","1d57fdeb47f66e2db3c373e9976f0d389a64165753cd93d76903fef673a04eea"],["realms/render.mjs","9efabdc815f02a970c62fc949a2e13f74d26039f14faca5e9fdd93224e4b058b"],["realms/render3d.mjs","d8deba2db8ecd94d09c9ea80e8d5b18be60a7aa4843b4cc0d9674f875397f929"],["realms/road-alignment.mjs","eddbd049949033666f32a2007146c8b5b64603788ccc2daf58ee60f592b1d65f"],["realms/rpg-menu.css","deefeda73dca6e9189e4071e189b45d88dfaaca5bcf46bcaece06b9f5b627f11"],["realms/rpg-menu.mjs","9223b457773ff06a7ec2749b65807e2260056eef26673933f55a71ef1a16cb0f"],["realms/rules.mjs","eca502c578d4d1816de9cebbe408e80185d69c0620ce155d0635245057fd16db"],["realms/shop-ui.mjs","7b17c6f8c782de3719e1a5f8120cbad810371cae89b3cef1e58c7e058b554b23"],["realms/shop.mjs","2619633e66f847e252d71f77b53e1065f9b0d3cc870f8491d01d97d2f1220870"],["realms/sim.mjs","21f1eea824f593e5b69172687d8c6c42874b3f547dafc14e8d16a80c4992fa7c"],["realms/speech.mjs","a2c7be05be0d7b1d05991114e35da0375d171c1566069093f7d989d011fbd24d"],["realms/terrain3d.mjs","9892926389f1cf311b880d8feafc7501dec1378f0abedf33584194f722a9346f"],["realms/touch.mjs","ea4135d353825b64e435e2010b740b6d847b9cc648a651063a9a06f6b1ca046e"],["realms/ui.mjs","69293b1bb899b14c007f060b31a7b058e1cba24f342861d32062975fdeb3a228"],["realms/view.css","18234b73c3af95510f5d32c7ad5da39913439c19a045ce48c968224e6b6c408d"],["realms/voxels.mjs","83336a68372764d5bf7d9efb9a91bdfabe681d58e0519e48f6de78c149f0cbe5"],["realms/waves.mjs","0a18280b9fc2720a3bd030ceb23f8af3770e75b12fdbef62b4a07b0dc6b35859"],["realms/weather.mjs","18fc456eb1cde0a3f31bad3eba38c273b4fff6d06dec996f373594f0aeea815c"],["realms/wildlife.mjs","0c79e8124dcd7e38788118b4e95e6a39ad1731f1c75b0f31cea24ecf27644637"],["realms/world.mjs","aee3482dc487ebaa04d05f2fee64eed75ed40a66fd55cd114a32a3d1e0d239d6"],["touch.css","92c3b8cccdb3b65094296081867f2c243bde516534d4a908b74552bcb2554c3b"],["realms/precipitation.mjs","d530b559198bd282ad139b5b2ddc9ef395fb68a9a0ebac085858de76736010e9"],["realms/factions.mjs","9f85f450b69a541529b3ae4a00fabac8525b0e3e508e4438a4bf0ae4a575ca87"],["realms/hover-card.mjs","3a500a7ac36d834060252f9c8a2588443ba7e0ae803e7b6b01e9684de482a0c3"],["realms/field-guide.mjs","afc8aa475d703260560287c923c563ebb47d4af938648747739574cea3baa5b0"],["realms/field-items.mjs","e63a3ddcdf33169db7ff3aaa4be23a9fcd58f937c650b70d8f1dc3a55e16e062"],["realms/field-buildings.mjs","17de0b8beca412a62a3a012c33e8497f12c8246bd96fa805f450efafb5d04804"],["realms/screenshot.mjs","70d64ad1a4a6a4f0478bd2cb812f8423455a94c578cea1b32b636fb8c8a340e1"],["realms/gameplay-guide.mjs","5f956f4ff927679a873ffaacdb1a7bcb66fc7650f08ea220be196058466710a7"],["realms/gamepad.mjs","405f7ad203d9e67d012a142ccc61178714271f0b58fd0ce0c05fda7315c41ec8"],["realms/road-surfaces.mjs","cc3d809e3a7c1611d9ab372a870356e89f17e361f853c057f5e25774f3d98345"],["realms/release-notices.mjs","af87679876c42e971530ac5e41e6b30a67361b7ed03d5cab8405a17ccea97524"],["patch-history.json","b0fc4911178d760cebb255a91ad819a01ee1731486b6a553e8cd4d745030c8e5"],["realms/dynasty-saves.mjs","66666b1986db77e3f4b2e956c4ae177bb301cf7cbdb50835545ebdee423419b7"],["realms/appearance.mjs","352b8f1915785e6d0d28071ce63484e3e8faa947d551c9aae8dd37dc8391bac9"],["realms/character-create.mjs","abfa8e9207ff33f8958af5ed3a30fac624bc9962905e8e7fdd4e9024291334ce"],["realms/civic-ranks.mjs","8763fa5345e85d8ba9f01682d5d78cb5e0716e97450353bfcf460f5928d76b78"],["realms/royal-regiments.mjs","3435d8308336a9732e217c0cb225fe8251f9e120d9030ee0caf9d260bc533380"],["realms/royal-campaigns.mjs","e995fff61a0eb831eeb5ef9ef12490bfda17b2d9a1628510f61afe43744bc10e"],["realms/royal-succession.mjs","770dbf774a9055add5a3f3a65b89d20e3ac57902e5e56700f52b8f90a0ccfb55"],["realms/special-tree.mjs","4df3380b6149c5e520588c5469af39bd3af8d47ca9ee6453751f03f3589f4d3e"],["realms/special-panel.mjs","584efabfde5bbececabcb8eb4081f7bcdd074de1c6081c0f7fb893f4736373a5"],["realms/layout-editor.mjs","39612056fcf97bcd159948af2b9f585a6b2f00bf3b3e9bb24de7b778a0169a26"],["realms/social-ui.mjs","8e72033082038a1bfde8d223caacc26856c9afe9a86a9c34134083e891847b06"],["realms/foot-splash.mjs","5b1626c6151d224223e02d3382d150b0cbb695505a087e49a25c3fb7049cfb4d"],["realms/ability-fx.mjs","aa09937e0d0f95b85b84cda8b663f4abb1c282e74566645cd62c97bbf69cca1b"]];
  const SCOPE=self.registration.scope;
  const PREFIX='nan-browser-preview:'+SCOPE+':';
  const url=path=>new URL(path,SCOPE).href;
@@ -1406,7 +1416,17 @@ index d0de3f1..4fa7a63 100644
  }
  function indoorWalk(s,p,d,dt,speed){
   const from=roomAt(s,p.x,p.y),to=roomAt(s,d.x,d.y);
-@@ -1107,7 +1294,7 @@
+@@ -990,7 +1177,8 @@
+  path.reverse();if(best.x===tx&&best.y===ty)path.push(target);return path;
+ }
+ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false){
+- if(!d)return false;
++ // Persisted invalid waypoint coordinates can round-trip through JSON as null.
++ if(!d||!Number.isFinite(d.x)||!Number.isFinite(d.y))return false;
+  if(p.creature){
+   const plan=campWalkPlans.get(s);
+   const reached=()=>distance(p,d)<.18&&(!s.directed||roomAt(s,p.x,p.y)?.id===roomAt(s,d.x,d.y)?.id);
+@@ -1107,7 +1295,7 @@
  }
  export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
   const length=Math.hypot(dx,dy);if(!length)return;
@@ -1415,7 +1435,7 @@ index d0de3f1..4fa7a63 100644
   const oldX=p.x,oldY=p.y;
   const x=Math.floor(p.x),y=Math.floor(p.y),road=roadAt(s,x,y);
   const haste=(p.buffs?.fleet??0)>s.time||(p.buffs?.rally??0)>s.time;
-@@ -1154,7 +1341,7 @@
+@@ -1154,7 +1342,7 @@
   if(!p.mouseFacing){if(usesDuels(s))aimToward(p,dx,dy);else if(dx)p.face=Math.sign(dx);}
  }
  export function replayRealmMotion(s,p,path,budget=Infinity){
@@ -1424,7 +1444,7 @@ index d0de3f1..4fa7a63 100644
   let used=0;
   for(const [dx,dy,ms,sprint] of path){
    let rest=Math.min(ms,budget-used);if(rest<=0)break;
-@@ -3151,15 +3338,16 @@
+@@ -3151,15 +3339,16 @@
   target.hp=Math.max(0,target.hp-force);
   if(force>0&&target.role)target.lastHurt=s.time;
   if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;abilityVisual(s,'impact:borrow',target);}
@@ -1445,7 +1465,7 @@ index d0de3f1..4fa7a63 100644
   if(force>0){
    gearWear(armorItem);if(target.rest)delete target.rest;warnWarband(s,target,attacker);
    if(realmWildHostiles(s)&&!target.dead&&target.bandId)wildBandDamage(s,attacker,target,target.hp===0,message=>log(s,message));
-@@ -3300,6 +3488,7 @@
+@@ -3300,6 +3489,7 @@
   delete p.bodyCart;delete p.bodyCartX;delete p.bodyCartY;delete c.driverRole;
  }
  function looseBodyCart(s,p,a,type){
@@ -1453,7 +1473,7 @@ index d0de3f1..4fa7a63 100644
   if(p.ghost)return msg(false,'Turn off ghost mode to handle a cart.');
   const c=bodyCartRecord(s,a.id);
   if(!canReachBodyCart(s,p,c))return msg(false,'Stand by a cart you are allowed to use.');
-@@ -3561,8 +3750,14 @@
+@@ -3561,8 +3751,14 @@
  function healSpell(s,n,target){
   const cost=manaCost(s,17,n);if((n.mana??0)<cost)return 'Healing needs '+cost+' mana.';
   const max=maxHealth(s,target);
@@ -1470,7 +1490,7 @@ index d0de3f1..4fa7a63 100644
   eventPoint(s,'heal',n.x,n.y,target.x,target.y,target);abilityVisual(s,'spell:heal',target,n,n);return null;
  }
  function shieldSpell(s,n){
-@@ -3638,7 +3833,7 @@
+@@ -3638,7 +3834,7 @@
   return {kind:w.line,start:at,impact,contactEnd,...(contact?{hitAt:impact+contact*.5}:{}),end:at+duration,x:v.x,y:v.y,range:w.range};
  }
  export function previewCombatCue(s,p,a,at=s.time){
@@ -1479,7 +1499,7 @@ index d0de3f1..4fa7a63 100644
   const spell=a.action==='spell'?a.spell:null;
   const meleeAbility=a.action==='ability'&&a.stat==='strength';
   if(a.action!=='attack'&&!meleeAbility&&!spell)return null;
-@@ -4228,7 +4423,9 @@
+@@ -4228,7 +4424,9 @@
   case 'stone':buff(p,'treeStone');pulse('ward');break;
   case 'march':buff(p,'treeMarch');pulse();break;
   case 'banner':for(const b of [p,...treeCompany(s,p,6)])buff(b,'treeBanner');pulse();break;
@@ -1490,7 +1510,7 @@ index d0de3f1..4fa7a63 100644
   case 'rally':for(const b of [p,...treeCompany(s,p,6)]){stamina(b,v.stamina);buff(b,'rally',Math.max(b.buffs?.rally??0,end));}pulse();break;
   case 'spring':p.mana=Math.min(100,p.mana+v.mana);buff(p,'treeSpring');pulse('heal');break;
   case 'aegis':for(const b of [p,...treeCompany(s,p,v.reach)])b.wardHP=Math.max(b.wardHP??0,v.ward);pulse('ward');break;
-@@ -4257,7 +4454,10 @@
+@@ -4257,7 +4455,10 @@
   else if(k==='endurance'){p.hp=Math.min(maxHealth(s,p),p.hp+30*option(s,'healingPower'));p.stamina=Math.min(100,p.stamina+40);p.buffs.guard=s.time+10;}
   else if(k==='charisma'){
    for(const n of Object.values(s.people))if(n.party===p.role&&distance(n,p)<10){n.hp=Math.min(maxHealth(s,n),n.hp+40*option(s,'healingPower'));n.buffs.rally=s.time+20+specialBuff(p,'rallyTime');}
@@ -1502,7 +1522,7 @@ index d0de3f1..4fa7a63 100644
   }else if(k==='intelligence'){p.mana=Math.min(100,p.mana+40);p.buffs.arcane=s.time+25;}
   else if(k==='agility')p.buffs.fleet=s.time+18+specialBuff(p,'fleetTime');
   else if(k==='luck')p.buffs.fortune=s.time+35+specialBuff(p,'fortuneTime');
-@@ -5019,6 +5219,71 @@
+@@ -5019,6 +5220,71 @@
  
  const advisorApi={canManageFactionJobs,walk,chooseHousing,chooseWork,feed,recruit,releaseDuty,dropBag,buildingsOf,atBuilding,noteWorld,pushReport,isNight,matchingHouseFloor,civicWork,civicEat,talk:citizenExchange};
  const civicApi={walk,atBuilding,workPoint,walkToWork,freeAt,price:realmTradePrice,note:noteWorld,talk:citizenExchange};
@@ -1574,7 +1594,7 @@ index d0de3f1..4fa7a63 100644
  function peopleTick(s,dt){
   sweepCivicResidents(s,depositDrop);
   if(usesDuels(s))watchAssignments(s);
-@@ -5027,6 +5292,7 @@
+@@ -5027,6 +5293,7 @@
   if(security&&!Number.isFinite(security.firstSight))security.firstSight=s.time;
   familyChronicle(s,npcs,dt);
   const care=runChildcare(s,dt,npcs);
@@ -1582,7 +1602,7 @@ index d0de3f1..4fa7a63 100644
   const watch=usesDuels(s)?townPatrolPairs(s,npcs):null;
   let townsByFlag=null,roadsByFlag=null,residentsByFlag=null;
   const townFor=flag=>{
-@@ -5077,6 +5343,7 @@
+@@ -5077,6 +5344,7 @@
    if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
    if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
    if(s.construction?.[n.construction])continue;
@@ -1590,7 +1610,7 @@ index d0de3f1..4fa7a63 100644
    if(citizenTalking(s,n))continue;
    if(n.answerDoor&&tickDoorAnswer(s,n,dt))continue;
    if(n.mana!=null)n.mana=Math.min(100,n.mana+dt*3.5*option(s,'manaRegen'));
-@@ -5381,9 +5648,9 @@
+@@ -5381,9 +5649,9 @@
   const p=s.players[role],moves=moveDuringBattle(s,p,p.rest?[]:path,budget);
   advanceRealm(s,seconds*REALM_PLAY_RATE,active,false,moves);
   if(p.hp>0)moves.next(budget-moves.used);
@@ -1603,7 +1623,7 @@ index d0de3f1..4fa7a63 100644
   if(s.goblinBands===1)registerGoblinBandEvents(s,(kind,details)=>goblinBandJournal(s,kind,details));
   const cargoBefore=cargoStoreSnapshot(s);
   beginBuildingQueries(s);
-@@ -5437,13 +5704,17 @@
+@@ -5437,13 +5705,17 @@
      const elapsed=dt/realmClockPace(s);
      const hunger=option(s,'hunger'),thirst=option(s,'thirst');
      p.food=Math.max(0,p.food-elapsed*.053*need*hunger*(1-specialBuff(p,'hunger')-(p.food<30?specialBuff(p,'lowFood'):0)));p.water=Math.max(0,p.water-elapsed*.077*need*thirst*(1-specialBuff(p,'thirst')-(p.water<30?specialBuff(p,'lowWater'):0)-(p.sprinting?specialBuff(p,'runThirst'):0)));
@@ -1622,7 +1642,7 @@ index d0de3f1..4fa7a63 100644
    constructionTick(s,dt,active);yardClutterTick(s,dt);peopleTick(s,dt);foesTick(s,dt);
    updateMeadowGrass(s);
    if(duels)combatStamina(s,dt,f.actors);else projectiles(s,dt);
-@@ -5457,6 +5728,7 @@
+@@ -5457,6 +5729,7 @@
     }
     directedTick(s,dt,active);
    }
@@ -1630,7 +1650,7 @@ index d0de3f1..4fa7a63 100644
    dynastyFinishFalls(s);
    if(s.fx.length)s.fx=s.fx.filter(e=>e.t+1>s.time);
    if(duels)battleFields.delete(s);
-@@ -5862,7 +6134,8 @@
+@@ -5862,7 +6135,8 @@
   return !!(b?.hp&&p?.role>=2&&partner?.role>=2&&alive(partner)&&familyBond(p,partner)&&familyBed(s,p,partner)?.id===b.id);
  }
  function familyBedPoint(s,h){
@@ -1640,7 +1660,7 @@ index d0de3f1..4fa7a63 100644
  }
  function familyMarry(s,a,b){
   const h=familyBed(s,a,b);
-@@ -6110,8 +6383,7 @@
+@@ -6110,8 +6384,7 @@
   return true;
  }
  function familyBedPointSafe(s,n,h){
@@ -1650,7 +1670,7 @@ index d0de3f1..4fa7a63 100644
  }
  export function realmHeirs(s,p){
   if(s.dynasty===1)return familyTree(s,p).filter(n=>n.eligible).map(n=>s.people[n.id]).filter(alive);
-@@ -6163,16 +6435,16 @@
+@@ -6163,16 +6436,16 @@
  function dynastyRemember(s,n){
   if(s.dynasty!==1||!n)return;
   const id=familyIdentity(n),keys=s.lineages??={};
@@ -1670,7 +1690,7 @@ index d0de3f1..4fa7a63 100644
     ageAtDeath:prior?.ageAtDeath});
   }
   return ledger;
-@@ -6298,9 +6570,9 @@
+@@ -6298,9 +6571,9 @@
  const dynastyTerminalFrames=new WeakMap();
  export function dynastyFallSnapshots(s){return dynastyTerminalFrames.get(s)??{};}
  function dynastyFinishFalls(s){
@@ -1682,7 +1702,7 @@ index d0de3f1..4fa7a63 100644
    dynastyRemember(s,p);p.runEnded=true;
    p.fallDay=familyDay(s);p.fallYear=dynastyYear(s);
    noteWorld(s,'family.line_ended',{hero:familyIdentity(p),role:p.role,day:p.fallDay,cause:p.deathCause??'fallen'});
-@@ -6315,7 +6587,7 @@
+@@ -6315,7 +6588,7 @@
   const year=dynastyYear(s);
   for(const n of [...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)]){
    dynastyMarkAge(s,n,year);
@@ -1691,7 +1711,7 @@ index d0de3f1..4fa7a63 100644
    if(n.child&&year-n.ageOrigin>=18-1e-8){
     delete n.child;delete n.schooling;delete n.school;
     if(!n.role){n.mode='resident';n.workAt=0;n.careerPending=true;}
-@@ -6323,7 +6595,9 @@
+@@ -6323,7 +6596,9 @@
     noteWorld(s,'family.adulthood',{child:familyIdentity(n),home:n.home});
    }
    if(first||year-n.ageOrigin<dynastyMaxAge(s,n))continue;
@@ -1701,7 +1721,7 @@ index d0de3f1..4fa7a63 100644
    if(n.creature){n.dead=true;n.wildFellDay=day;leaveHostileBody(s,n,false);}
    if(n.role){endFamilyRest(s,n);delete n.rest;}
    if(n.parents||n.children||n.spouse||n.role)dynastyRemember(s,n);
-@@ -6355,6 +6629,7 @@
+@@ -6355,6 +6630,7 @@
   return dryFallback;
  }
  function continueAfterDeath(s,p,a){
@@ -1709,7 +1729,7 @@ index d0de3f1..4fa7a63 100644
   if(p.hp<=0)releaseDeadBodyLoad(s,p);
   if(p.hp>0)return msg(false,'Your current character is still alive.');
   if(s.dynasty===1&&(p.runEnded||a.choice!=='heir'))return msg(false,'Only a living heir can continue this run.');
-@@ -6442,19 +6717,21 @@
+@@ -6442,19 +6718,21 @@
   const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
   if(['socialOffer','socialReply','socialKick','socialLeave','socialFactionPermission'].includes(type))return socialAction(s,p,a,type);
   if(type==='endRun'&&s.dynasty===1){
@@ -1733,7 +1753,7 @@ index d0de3f1..4fa7a63 100644
   let dialogue=null;
   const near=(r=2)=>b&&b.hp>0&&(s.directed&&b.type!=='flag'?p.inside===b.id:!houseLevel(p)&&distance(p,b)<b.radius+r);
   const item=COMMODITIES.includes(a.item)?a.item:null;
-@@ -6631,6 +6908,7 @@
+@@ -6631,6 +6909,7 @@
    break;
   }
   case 'carryCorpse':{
@@ -1741,7 +1761,7 @@ index d0de3f1..4fa7a63 100644
    const d=record(s.drops,a.id);
    if(!canReachCorpse(s,p,d))return msg(false,'Stand within reach of an unreserved body you are allowed to move.');
    if(p.bodyCart)return msg(false,'Unhitch the cart before carrying a body.');
-@@ -7264,7 +7542,7 @@
+@@ -7264,7 +7543,7 @@
    e.tavernRetry=s.time+6;
    const inns=buildingsOf(s,'tavern').filter(b=>b.flag!==t.flag&&distance(roster[0],b)<14&&sameRealmLand(s,roster[0],b)&&
     !Object.values(b.tavernGuests??{}).some(v=>v>s.time)&&
@@ -1750,7 +1770,7 @@ index d0de3f1..4fa7a63 100644
     !Object.values(d.towns).some(other=>other.kind==='warcamp'&&other.flag===b.flag)&&
     b.stock.water>=roster.length&&Math.max(0,b.stock.food??0)+Math.max(0,b.stock.bread??0)+Math.max(0,b.stock.stew??0)>=roster.length&&
     Object.values(s.people).some(n=>alive(n)&&n.job===b.id&&!n.event&&!n.party&&!n.unit));
-@@ -7307,7 +7585,7 @@
+@@ -7307,7 +7586,7 @@
     }
     stop.guests[n.id]='fed';
    }
@@ -1759,7 +1779,7 @@ index d0de3f1..4fa7a63 100644
    if(!slot){stop.guests[n.id]='left';continue;}
    const bed=slot;
    if(walk(s,n,bed,dt,2.5)){n.bed=true;stop.guests[n.id]='resting';}
-@@ -7825,8 +8103,9 @@
+@@ -7825,8 +8104,9 @@
    else if(r.kind==='drop')delete s.drops[o.id];
    else if(r.kind==='ballista')delete s.ballistae[o.id];
    else if(r.kind==='actor'){

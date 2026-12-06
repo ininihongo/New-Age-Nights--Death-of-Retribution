@@ -1162,7 +1162,8 @@ function legPath(s,start,target,wagon,max=950){
  path.reverse();if(best.x===tx&&best.y===ty)path.push(target);return path;
 }
 export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false){
- if(!d)return false;
+ // Persisted invalid waypoint coordinates can round-trip through JSON as null.
+ if(!d||!Number.isFinite(d.x)||!Number.isFinite(d.y))return false;
  if(p.creature){
   const plan=campWalkPlans.get(s);
   const reached=()=>distance(p,d)<.18&&(!s.directed||roomAt(s,p.x,p.y)?.id===roomAt(s,d.x,d.y)?.id);
