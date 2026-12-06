@@ -23,6 +23,17 @@ if(mode==='test'){
  if(sum!==c.sha256)throw Error('Source archive checksum does not match.');
  execFileSync('unzip',['-q',zip,'-d',temp],{stdio:'inherit'});
  execFileSync(process.execPath,[join(app,'worker','local-host.mjs'),'--validate-release'],{cwd:app,stdio:'inherit',timeout:15000});
+ if(c.sequence>=103){
+  const dir=join(root,'on-going work','102-furnishing');
+  for(const realm of [join(root,'docs','realms'),join(app,'public','realms')]){
+   const ui=readFileSync(join(realm,'ui.mjs'),'utf8');
+   for(const required of ["action:'furniturePlace'", "act==='furnitureStart'", "rotatePlacement", "angle:plan.angle", "inspectFurniturePlacement"])
+    if(!ui.includes(required))throw Error('Furniture action is missing from '+realm+': '+required);
+   for(const name of ['test-construction-rotation.mjs','test-furniture-engine.mjs','test-furniture-render.mjs'])
+    execFileSync(process.execPath,[join(dir,name),realm],{cwd:app,stdio:'inherit',timeout:30000});
+  }
+  execFileSync(process.execPath,[join(dir,'test-hosted-furniture.mjs'),app],{cwd:app,stdio:'inherit',timeout:45000});
+ }
  if(c.sequence>=102){
   const dir=join(root,'on-going work','101-shared-construction');
   for(const realm of [join(root,'docs','realms'),join(app,'public','realms')])

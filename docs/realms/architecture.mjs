@@ -116,7 +116,113 @@ export function schoolRoomPoint(b,index=0){
 }
 export const TAVERN_COTS=Object.freeze([[-.70,.58],[-.70,-.58],[-.30,.63],[-.30,-.64]].map(Object.freeze));
 export function architectureBed(b,story,plan){
- const layout=residenceLayout(b,story,plan),cot=layout?.find(row=>row[0]==='cot');if(!cot)return null;
- const {w,h}=architectureBounds(b),x=cot[1]*w,y=cot[2]*h,half=.15*Math.max(.44,Math.min(1.35,w,h*1.24));
- return plan?.ramps?.some(r=>(r.lower===story||r.lower+1===story)&&Math.abs(y-r.v)<r.half+half+.06)?null:{x,y};
+ const cot=architectureFurnishings(b,story,plan).find(row=>row.kind==='cot');
+ return cot?{x:cot.x,y:cot.y,id:cot.id}:null;
+}
+
+// Furnishing locations, proportions, and height are shared between Classic and
+// Relief. The door and center axis stay clear. Housing stairs have reserved
+// landing strips and a separate room plan.
+const furnishingSets=Object.freeze({
+ gatherer:[['basket',-.67,-.48],['basket',-.40,-.55],['barrel',-.11,-.65],['shelf',-.58,.60],['bowl',.43,.66]],
+ lumber:[['bench',-.52,-.57],['logs',-.58,.55],['rack',.16,-.68],['log',.41,.63]],
+ mine:[['mine',-.58,.02],['cart',-.05,-.47],['ore',.42,-.58],['rack',.20,.53]],
+ store:[['crate',-.61,-.57],['crate',-.50,.52],['sack',-.14,-.60],['sack',.15,-.60],['shelf',-.13,.67],['barrel',.52,.57]],
+ market:[['counter',-.59,-.51],['basket',-.52,.55],['basket',-.14,.62],['sack',.13,.62],['scales',-.58,-.48,.48]],
+ bank:[['counter',-.49,-.52],['scales',-.49,-.50,.48],['chest',-.60,.56],['table',.28,.59],['ledger',.29,.59,.36],['shelf',-.68,.04]],
+ school:[['slate',-.79,0],['shelf',-.67,-.58],['books',-.69,.58],['desk',-.19,-.55],['desk',-.19,.55],['desk',.21,-.55],['desk',.21,.55],['bench',.61,-.55],['bench',.61,.55]],
+ tavern:[['counter',.10,-.55],['barrel',.58,-.51],['hearth',-.66,0],['table',.21,.48],['bench',.57,.48],...TAVERN_COTS.map(([x,y])=>['cot',x,y])],
+ smith:[['forge',-.57,-.49],['anvil',-.17,.47],['barrel',.45,-.56],['rack',.19,.63],['bench',-.64,.52]],
+ builder:[['table',-.55,-.44],['ledger',-.55,-.44,.36],['cart',-.40,.48],['rack',.19,-.63],['crate',.28,.60]],
+ barracks:[['cot',-.55,-.52],['cot',-.55,.55],['rack',.38,-.67],['chest',-.56,.03],['table',.18,.55]],
+ range:[['target',-.74,-.35],['target',-.74,.35],['rack',.05,-.67],['bench',.30,.58],['crate',-.22,.59]],
+ university:[['books',-.57,-.50],['books',-.57,.53],['lectern',-.55,0],['table',.30,-.49],['ledger',.30,-.49,.36],['stool',.32,.55]],
+ tower:[['chest',-.44,-.42],['rack',-.36,.50],['brazier',.21,-.47]],
+ bloomery:[['kiln',-.56,-.47],['ore',-.27,.54],['brazier',.18,-.62],['barrel',.45,.52],['anvil',-.53,.52]],
+ joinery:[['bench',-.55,-.56],['logs',-.61,.48],['rack',.15,-.65],['crate',.40,.50],['stool',-.06,-.49]],
+ tannery:[['vat',-.52,-.41],['vat',-.50,.44],['rack',.20,.65],['bench',.19,-.53],['barrel',.50,-.49]],
+ dyehouse:[['vat',-.56,-.47],['vat',-.56,.47],['loom',.07,-.59],['rack',.33,.57],['bowl',.40,-.50]],
+ pottery:[['kiln',-.55,-.47],['wheel',-.34,.48],['shelf',.22,-.61],['jar',.28,.55],['jar',.50,.46]],
+ glassworks:[['kiln',-.55,-.43],['bench',-.31,.53],['shelf',.25,-.57],['jar',.29,.56],['brazier',-.13,-.51]],
+ gristmill:[['millstone',-.47,.03],['sack',-.11,-.54],['sack',-.17,.57],['chest',.20,-.46]],
+ bakehouse:[['kiln',-.55,-.49],['table',-.27,.50],['sack',.24,-.57],['loaf',-.29,.51,.36],['shelf',.40,.58]],
+ farmstead:[['crib',-.59,-.44],['sack',-.58,.56],['barrel',-.19,.53],['rack',.03,-.65],['basket',.24,.64],['bench',.36,-.50]],
+ loomhouse:[['loom',-.53,-.45],['loom',-.56,.53],['sack',.17,-.59],['rack',.32,.64],['stool',.48,-.53]]
+});
+const furnitureArt={
+ basket:[.24,.22,.18,'#ad8b53','#c5a668'],barrel:[.25,.25,.32,'#826144','#b4966f'],shelf:[.49,.19,.55,'#6c513b','#c49e71'],bowl:[.22,.20,.12,'#886c5b','#ab8847'],
+ slate:[.075,.68,.96,'#7f6941','#526568'],desk:[.31,.32,.38,'#82583c','#b29760'],
+ bench:[.54,.24,.34,'#886046','#c29a70'],logs:[.50,.32,.23,'#936643','#caab70'],log:[.34,.18,.15,'#7c5b43','#b78e64'],rack:[.40,.17,.58,'#775644','#aaa095'],
+ mine:[.52,.50,.11,'#2f2826','#9a8068'],cart:[.34,.21,.28,'#805e3f','#ac8863'],ore:[.24,.22,.21,'#706e75','#9f9397'],
+ crate:[.30,.28,.27,'#95704d','#bd976d'],sack:[.21,.20,.27,'#b59d7b','#d6bf98'],counter:[.56,.30,.48,'#845b42','#be9163'],
+ scales:[.22,.14,.22,'#716450','#d1b575'],chest:[.34,.25,.26,'#795642','#a5a09f'],table:[.43,.32,.36,'#896548','#b58d63'],ledger:[.17,.11,.032,'#e0caae','#b58568'],
+ forge:[.48,.33,.55,'#66616a','#e2855d'],anvil:[.24,.22,.31,'#775940','#989ba5'],cot:[.51,.30,.21,'#84624c','#7f8574'],
+ target:[.18,.21,.55,'#8b705b','#d7b471'],books:[.40,.20,.76,'#694a3e','#9c7270'],lectern:[.27,.25,.56,'#815940','#b58c62'],
+ crib:[.48,.28,.43,'#90724a','#c2aa68'],stool:[.20,.18,.23,'#876448','#a88b63'],brazier:[.22,.21,.24,'#666162','#e59459'],kiln:[.43,.38,.66,'#886b60','#e18a60'],
+ vat:[.41,.32,.30,'#83705d','#798b6e'],loom:[.33,.24,.64,'#79573d','#ac8895'],wheel:[.29,.26,.33,'#8f7457','#b19a87'],
+ jar:[.17,.16,.30,'#a88876','#c5a49b'],millstone:[.43,.38,.26,'#888785','#aba9a3'],loaf:[.15,.09,.09,'#c09555','#d9b277']
+};
+furnitureArt.hearth=[.29,.24,.42,'#605457','#db8862'];
+const furnitureRecipes=Object.freeze({
+ basket:['Wicker basket',{fiber:3}],barrel:['Coopered barrel',{wood:3}],shelf:['Wall shelf',{wood:3}],bowl:['Carved bowl',{wood:1}],
+ slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Wooden bench',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
+ mine:['Mine grate',{wood:2,ore:1}],cart:['Workshop trolley',{wood:4}],ore:['Ore display',{ore:2}],crate:['Wooden crate',{wood:2}],sack:['Burlap sack',{fiber:3}],counter:['Shop counter',{wood:4}],
+ scales:['Merchant scales',{wood:1,ore:1}],chest:['Wooden chest',{wood:3,ore:1}],table:['Wooden table',{wood:4}],ledger:['Ledger',{fiber:3}],
+ forge:['Forge fixture',{stone:4,ore:2}],anvil:['Anvil fixture',{ore:3}],cot:['Cot',{wood:3,fiber:3}],target:['Practice target',{wood:2,fiber:1}],
+ books:['Bookcase',{wood:3,fiber:2}],lectern:['Reading lectern',{wood:3}],crib:['Crib',{wood:3,fiber:1}],stool:['Wooden stool',{wood:2}],brazier:['Brazier',{stone:2,ore:1}],
+ kiln:['Kiln fixture',{stone:4,clay:2}],vat:['Wooden vat',{wood:4}],loom:['Loom fixture',{wood:4,fiber:2}],wheel:['Potter’s wheel',{wood:3}],jar:['Clay jar',{clay:2}],millstone:['Millstone fixture',{stone:4}],
+ loaf:['Display bread',{flour:1}],hearth:['Stone hearth',{stone:3}]
+});
+export const FURNITURE_ITEMS=Object.freeze(Object.fromEntries(Object.entries(furnitureRecipes).map(([kind,[name,cost]])=>{
+ const [w,d,t,ink,trim]=furnitureArt[kind],item='furn_'+kind;
+ return [item,Object.freeze({item,kind,name,cost:Object.freeze(cost),price:Object.values(cost).reduce((a,n)=>a+n,2)*2,w,d,t,ink,trim})];
+})));
+export const furnitureItem=item=>typeof item==='string'&&Object.hasOwn(FURNITURE_ITEMS,item)?FURNITURE_ITEMS[item]:null;
+export const furnitureScale=b=>{
+ const {w,h}=architectureBounds(b);
+ return Math.max(.44,Math.min(1.35,w,h*1.24));
+};
+export function furniturePreview(b,item,x,y,angle=0,id=null){
+ const o=furnitureItem(item);if(!o)return null;
+ const {kind,w,d,t,ink,trim}=o,z=furnitureScale(b);
+ return {id,item,kind,x,y,z:0,w:w*z,d:d*z,t,ink,trim,angle};
+}
+// Only changed buildings persist an override. Procedural legacy fixtures
+// keep stable IDs and continue to use their existing artwork and layout.
+export function architectureFurnishings(b,story=0,plan=null){
+ const {w,h}=architectureBounds(b),layout=residenceLayout(b,story,plan)??furnishingSets[b.type]??[];
+ const flight=plan?.ramps?.filter(r=>r.lower===story||r.lower+1===story)??[], overrides=b.furniture??{};
+ const rows=[];
+ for(let i=0;i<layout.length;i++){
+  const [kind,u,v,z=0]=layout[i],id='default:'+b.type+':'+story+':'+i;
+  if(overrides.removed?.[id]===true)continue;
+  const prop=furniturePreview(b,'furn_'+kind,u*w,v*h,0,id);
+  if(!prop||flight.some(r=>Math.abs(prop.y-r.v)<r.half+prop.d*.5+.06))continue;
+  rows.push({...prop,z:z>0&&!rows.some(q=>q.z===0&&furnitureOverlap(prop,q))?0:z});
+ }
+ for(const entry of overrides.placed??[]){
+  if(entry.floor!==story)continue;
+  const prop=furniturePreview(b,entry.item,entry.x,entry.y,entry.angle,entry.id);
+  if(prop)rows.push(prop);
+ }
+ return rows;
+}
+export function furnitureCorners(o,pad=0){
+ const c=Math.cos(o.angle??0),s=Math.sin(o.angle??0),w=o.w*.5+pad,d=o.d*.5+pad;
+ return [[-w,-d],[w,-d],[w,d],[-w,d]].map(([x,y])=>[o.x+x*c-y*s,o.y+x*s+y*c]);
+}
+export function furnitureContains(o,x,y,pad=0){
+ const c=Math.cos(o.angle??0),s=Math.sin(o.angle??0),a=x-o.x,b=y-o.y;
+ return Math.abs(a*c+b*s)<=o.w*.5+pad&&Math.abs(b*c-a*s)<=o.d*.5+pad;
+}
+export function furnitureOverlap(a,b,pad=0){
+ const left=furnitureCorners(a,pad),right=furnitureCorners(b);
+ for(const q of [a,b]){
+  const c=Math.cos(q.angle??0),s=Math.sin(q.angle??0);
+  for(const [x,y] of [[c,s],[-s,c]]){
+   const i=left.map(([u,v])=>u*x+v*y),j=right.map(([u,v])=>u*x+v*y);
+   if(Math.max(...i)<=Math.min(...j)+1e-8||Math.max(...j)<=Math.min(...i)+1e-8)return false;
+  }
+ }
+ return true;
 }

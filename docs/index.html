@@ -12,6 +12,8 @@
 <div class="action-wrap" data-in-play><div id="focus"></div><div id="abilityBar" aria-label="Unlocked SPECIAL moves" class="ability-bar" hidden></div></div>
 <div class="combat-tools" aria-label="Nearby actions" data-in-play>
  <button data-touch-action="undoFlag" id="undoFlag" hidden>Undo flag</button><button data-touch-action="escape" id="cancelAction" hidden>Cancel</button><button id="interior" hidden>Use room</button>
+ <button id="rotatePlacement" type="button" aria-label="Rotate clockwise" title="Rotate clockwise (R)" hidden>↻</button>
+ <button id="reversePlacement" type="button" aria-label="Rotate counterclockwise" title="Rotate counterclockwise (Shift+R)" hidden>↺</button>
  <button id="interact" title="Use the selected object or interact nearby">Interact</button>
  <button id="block" aria-pressed="false">Block</button>
  <button id="touchSprint" type="button" class="touch-sprint" aria-pressed="false" title="Automatically sprint while moving at 25 stamina or above" hidden>Sprint</button>
@@ -25,7 +27,9 @@
 <aside class="lobby-history" aria-labelledby="lobbyHistoryTitle">
 <div class="lobby-history-heading"><p class="rpg-kicker">The realm evolves</p><h2 id="lobbyHistoryTitle">Recent changes</h2></div>
 <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 101">101</span><span>Shared Construction</span></summary>
+<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 102">102</span><span>Furnishing and Rotation</span></summary>
+<ul><li>Craft furniture in your inventory or at a Joinery. Claim a building, enter it, and choose Place on a crafted item to preview and place it.</li><li>Use furniture in a claimed room to pack it back into your inventory, including furnishings that came with the building. Doorways, stairs, occupied beds, and other furnishings stay protected.</li><li>Hold R to rotate furniture or a building plan clockwise; hold Shift+R to rotate counterclockwise. Placement also offers on-screen rotation buttons.</li></ul></details>
+<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 101">101</span><span>Shared Construction</span></summary>
 <ul><li>Players can deliver materials and work on construction even when a builder is assigned. If both are on site, both contribute.</li><li>If a player finishes first, the builder is free to find another task. Unneeded supplies stay recoverable near their carrier.</li></ul></details>
 <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 100">100</span><span>Spell Effects and Property Claims</span></summary>
 <ul><li>Spells and SPECIAL abilities now show distinct effects in Classic and 3D views.</li><li>Faction leaders can grant Claim permission. Claimed houses and workplaces have a proprietor, and workplace proprietors can hire and dismiss workers.</li></ul></details>

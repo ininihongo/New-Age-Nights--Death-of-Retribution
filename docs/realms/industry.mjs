@@ -1,3 +1,4 @@
+import {FURNITURE_ITEMS} from './architecture.mjs';
 // Stock components shared by factories, stores, market baskets and wagon trade.
 export const REALM_FORAGE={
  blackberry:['Blackberries',3,35],salmonberry:['Salmonberries',3,34],
@@ -41,7 +42,8 @@ const industrialRecipes=[
  ['dough','Bread dough',3,'bakehouse','Mix and knead dough',{flour:2,water:1},3,6],
  ['bread','Bread',5,'bakehouse','Bake bread',{dough:3,wood:1},3,13],
  ['stew','Pottage',6,'bakehouse','Simmer pottage',{meal:2,food:1,water:2,wood:1},3,10],
- ['grain','Grain',2,'farmstead','Sow, water, and reap grain',{grain:1,water:2},5,65]
+ ['grain','Grain',2,'farmstead','Sow, water, and reap grain',{grain:1,water:2},5,65],
+ ...Object.values(FURNITURE_ITEMS).map(o=>[o.item,o.name,o.price,'joinery','Make '+o.name.toLowerCase(),o.cost,1,5])
 ];
 export const INDUSTRY_RECIPES=Object.fromEntries(industrialRecipes.map(([item,name,price,station,label,inputs,count,seconds])=>[item,{item,name,price,station,label,inputs,count,seconds}]));
 export const INDUSTRY_ITEMS={...INDUSTRY_RAW,...Object.fromEntries(industrialRecipes.map(([key,name,price])=>[key,[name,price]]))};
@@ -109,7 +111,7 @@ const industrialRegional={
  farm:['meal','flour','dough','bread','stew'],
  village:['plank','yarn','cloth','canvas','charcoal','tannin','leather','strap','brick','pot','flour','meal','dough','bread','stew'],
  town:['charcoal','ironBloom','ironBar','ironFittings','horseshoes','plank','barrel','wheel','tannin','leather','strap','yarn','cloth','canvas','dye','dyedCloth','fullcloth','brick','pot','flour','meal','dough','bread','stew'],
- city:industrialRecipes.map(r=>r[0]).filter(k=>k!=='grain'&&k!=='lockpick')
+ city:industrialRecipes.map(r=>r[0]).filter(k=>k!=='grain'&&k!=='lockpick'&&!k.startsWith('furn_'))
 };
 export const industryRawStock=kind=>industrialRawStock[kind]??{};
 export function produceMarketGoods(kind,stock,days=1){

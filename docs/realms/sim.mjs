@@ -7,7 +7,7 @@ import {humanAppearance,validateHumanAppearance} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
 import {hostilePower,hostileVeteran,growHostileRank,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,hostileBandWalk,oozeType,oozeMass,oozeStrength} from './wildlife.mjs';
 import {architectureBounds,architectureContains,architectureWallAt,architectureBed,schoolRoomPoint} from './architecture.mjs';
-import {TAVERN_COTS} from './architecture.mjs';
+import {architectureFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem} from './architecture.mjs';
 import {TAVERN_MENU,sweepCivicResidents,civicWork,tickCivicResident,defineMarketZone,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,royalCounsel,resolveRoyalFavor} from './advisor.mjs';
 import {rememberMarchBearing,marchPosition,marchPace,marchHeading} from './march.mjs';
@@ -294,13 +294,17 @@ function walkToWork(s,n,b,dt,speed=2.85){
 function bedPoint(s,n,b){
  const {w,h}=roomBounds(b);
  const i=Object.values(s.people).filter(a=>a.home===b.id&&alive(a)).findIndex(a=>a.id===n.id);
+ if(b.furniture){const cots=listFurniture(s,b,0).filter(f=>f.kind==='cot');if(cots.length)return cots[Math.max(0,i)%cots.length];}
  return roomWorld(b,-w*.55+Math.floor(Math.max(0,i)/3)*.45,-h*.63+(Math.max(0,i)%3)*h*.60);
 }
 export function heroBed(s,p){
  const b=s.buildings[p?.inside];if(!b?.hp||!inRoom(b,p.x,p.y)||p.houseRamp!=null)return null;
- const plan=houseSpec(s,b),floor=houseLevel(p),cot=plan&&architectureBed(b,floor,plan);
+ const floor=houseLevel(p),plan=houseSpec(s,b);
+ if(!plan&&b.type!=='tavern')return null;
+ const cots=listFurniture(s,b,floor).filter(o=>o.kind==='cot');
+ const cot=p.rest?.house===b.id&&p.rest.furniture?cots.find(o=>o.id===p.rest.furniture):nearest(cots,p);
  if(!cot)return null;
- return {...roomWorld(b,cot.x,cot.y),floor,id:b.id};
+ return {x:cot.x,y:cot.y,floor,id:b.id,furniture:cot.id};
 }
 const restUnsafe=(s,p)=>p.hp<=0||p.ghost||p.offline||p.combat||Object.values(s.foes).some(n=>alive(n)&&inSameSpace(s,p,n)&&distance(p,n)<4.5);
 // Social permissions are scoped to authenticated seats in this realm. An
@@ -418,13 +422,114 @@ function changePropertyClaim(s,p,b,release){
  }
  if(!status.canClaim)return msg(false,status.reason??'You already claimed this property.');
  b.claimedBy=p.role;
- if(status.kind==='home'){b.reservedHome=p.role;p.home=b.id;if(p.spouse)b.familyCot=true;}
+ if(status.kind==='home'){b.reservedHome=p.role;p.home=b.id;if(p.spouse&&!b.furniture)b.familyCot=true;}
  noteWorld(s,'property.claimed',{actor:p.id,town:b.flag,building:b.id,kind:status.kind});
  return msg(true,status.kind==='home'?'This is now your private home.':'Business claimed. Speak to an available resident to hire.');
 }
 export function canManagePropertyStaff(s,p,b){
  return claimKind(s,b)==='business'&&b.claimedBy===p?.role&&
   belongsToPropertyFaction(s,p,b)&&sharedProperty(s,p,propertyOwner(s,b),'claim');
+}
+// Furnishing rights belong to the active property claimant; a general
+// Build/Interaction/Jobs grant never permits altering someone else's home.
+export function canFurnishRoom(s,p,b){
+ return claimKind(s,b)!=null&&alive(p)&&!p.offline&&!p.rest&&!p.ghost&&belongsToPropertyFaction(s,p,b)&&
+  (b.claimedBy===p.role||HOUSING.includes(b.type)&&b.reservedHome===p.role&&controlsHome(s,p,b));
+}
+function furnitureRoomAccess(s,p,b,floor){
+ return canFurnishRoom(s,p,b)&&p.inside===b.id&&inRoom(b,p.x,p.y)&&p.houseRamp==null&&houseLevel(p)===floor;
+}
+export function listFurniture(s,b,level=0){
+ if(!alive(b)||b.type==='flag'||b.type==='well'||b.buried)return [];
+ const plan=houseSpec(s,b);
+ if(!Number.isInteger(level)||level<0||level>=(plan?.stories??(b.type==='tower'?2:1)))return [];
+ return architectureFurnishings(b,level,plan).map(f=>({...f,...roomWorld(b,f.x,f.y),
+  localX:f.x,localY:f.y,localAngle:f.angle,angle:buildingAngle(b)+f.angle,inside:b.id,houseHeight:level,floor:level}));
+}
+export function furnitureAt(s,p,x,y){
+ const b=record(s.buildings,p?.inside);
+ if(!b||!inRoom(b,x,y))return null;
+ const rows=listFurniture(s,b,houseLevel(p)).filter(f=>furnitureContains(f,x,y,.025));
+ return rows.sort((a,b)=>b.z-a.z||distance(a,{x,y})-distance(b,{x,y}))[0]??null;
+}
+function validFurnitureFootprint(b,plan,floor,prop){
+ const bounds=roomBounds(b),c=architectureContains;
+ if(!furnitureCorners(prop,.085).every(([x,y])=>c(bounds,x,y)))return 'Keep the furniture clear of the walls.';
+ const rect=(x,y,w,d)=>({x,y,w,d,angle:0}),over=q=>furnitureOverlap(prop,q,.018);
+ if(floor===0&&over(rect(bounds.w-.2,0,.56,bounds.gap*2+.08)))return 'Keep the doorway clear.';
+ if(plan?.screen){
+  const {u,v0,v1}=plan.screen;if(over(rect(u,(v0+v1)/2,.12,v1-v0)))return 'Keep the partition clear.';
+ }
+ for(const r of plan?.ramps??[]){
+  if((r.lower===floor||r.lower+1===floor)&&over(rect((r.from+r.to)/2,r.v,Math.abs(r.to-r.from)+.42,r.half*2+.14)))return 'Keep the stairs and their landings clear.';
+ }
+ if(architectureFurnishings(b,floor,plan).some(q=>over(q)))return 'Furniture cannot overlap another furnishing.';
+ return null;
+}
+const furnitureFailure=(reason,more={})=>({ok:false,reason,...more});
+export function inspectFurniturePlacement(s,p,item,x,y,angle){
+ const def=furnitureItem(item),b=record(s.buildings,p?.inside),floor=houseLevel(p);
+ if(!def)return furnitureFailure('Choose a crafted furnishing from your pack.');
+ if(!b||!furnitureRoomAccess(s,p,b,floor))return furnitureFailure('Enter a building you have claimed and stand on its floor.');
+ const plan=houseSpec(s,b);
+ if(floor>=(plan?.stories??1)||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(angle))
+  return furnitureFailure('Choose a valid spot on this floor.');
+ const {u,v}=roomLocal(b,x,y),full=Math.PI*2,yaw=(angle-buildingAngle(b))%full,prop=furniturePreview(b,item,u,v,yaw);
+ const more={fixture:prop,building:b,floor,worldAngle:yaw+buildingAngle(b)};
+ if(!inRoom(b,x,y)||distance(p,{x,y})>2.2)return furnitureFailure('Choose a nearby spot inside this room.',more);
+ if(!(p.pack?.[item]>0))return furnitureFailure('You do not have that furnishing in your pack.',more);
+ if((b.furniture?.placed?.length??0)>=64)return furnitureFailure('This building already has 64 placed furnishings.',more);
+ const blockedBy=validFurnitureFootprint(b,plan,floor,prop);
+ if(blockedBy)return furnitureFailure(blockedBy,more);
+ return {ok:true,reason:null,...more};
+}
+export function inspectFurniturePacking(s,p,b,id){
+ const floor=houseLevel(p);
+ if(!b||!furnitureRoomAccess(s,p,b,floor))return furnitureFailure('Enter a building you have claimed and stand on the same floor.');
+ const fixture=listFurniture(s,b,floor).find(f=>f.id===id);
+ if(!fixture)return furnitureFailure('That furnishing is no longer on this floor.');
+ if(distance(p,fixture)>2.2)return furnitureFailure('Stand closer to the furnishing.',{fixture});
+ if(fixture.kind==='cot'){
+  const acts=[...Object.values(s.players),...Object.values(s.people)];
+  if(b.type==='tavern'&&Object.values(b.tavernGuests??{}).some(until=>until>s.time)||
+     acts.some(n=>alive(n)&&(n.rest?.house===b.id&&n.rest.floor===floor&&(n.rest.furniture==null||n.rest.furniture===id)||
+        n.bed&&n.inside===b.id&&houseLevel(n)===floor&&distance(n,fixture)<.6)))
+   return furnitureFailure('Wait until the bed is unoccupied and no guest is expected.',{fixture});
+  // A planned family rest refers to the current cot even before the actors
+  // lie down. Do not let edits strand its prepared sequence.
+  if(floor===0&&Object.values(s.people).some(n=>n.familyPlan?.home===b.id))
+   return furnitureFailure('That cot is reserved for a family tonight.',{fixture});
+ }
+ if(!packRoom(s,p,fixture.item))return furnitureFailure('Your pack cannot hold this furnishing.',{fixture});
+ return {ok:true,fixture};
+}
+export const canPackFurniture=(s,p,b,id)=>inspectFurniturePacking(s,p,b,id).ok;
+function furnitureAction(s,p,a){
+ if(a.action==='furnitureCraft'){
+  const def=furnitureItem(a.item);
+  if(!def||!p.pack||!alive(p)||p.ghost||p.offline)return msg(false,'Choose a valid furniture recipe.');
+  if(!has(p.pack,def.cost))return msg(false,'Bring the listed supplies in your pack.');
+  for(const [key,n] of Object.entries(def.cost))add(p.pack,key,-n);
+  add(p.pack,def.item,1);return msg(true,def.name+' crafted.');
+ }
+ if(a.action==='furniturePlace'){
+  const plan=inspectFurniturePlacement(s,p,a.item,a.x,a.y,a.angle);
+  if(!plan.ok)return msg(false,plan.reason);
+  const {building:b,fixture:q,floor}=plan,overrides=b.furniture??={placed:[],removed:{}};
+  const id=next(s,'furniture');
+  (overrides.placed??=[]).push({id,item:q.item,floor,x:q.x,y:q.y,angle:q.angle});
+  b.furnishingRevision=(b.furnishingRevision??0)+1;
+  add(p.pack,q.item,-1);
+  return msg(true,furnitureItem(q.item).name+' placed.');
+ }
+ const b=record(s.buildings,a.building),fit=inspectFurniturePacking(s,p,b,a.id);
+ if(!fit.ok)return msg(false,fit.reason);
+ const {fixture}=fit,overrides=b.furniture??={placed:[],removed:{}};
+ if(fixture.id.startsWith('default:'))(overrides.removed??={})[fixture.id]=true;
+ else overrides.placed=overrides.placed.filter(f=>f.id!==fixture.id);
+ b.furnishingRevision=(b.furnishingRevision??0)+1;
+ add(p.pack,fixture.item,1);
+ return msg(true,furnitureItem(fixture.item).name+' packed up.');
 }
 function workerAvailable(s,n){
  return alive(n)&&n.settled&&(n.home!=null||n.partySettler)&&!n.child&&!n.leader&&!n.unit&&!n.watch&&
@@ -585,13 +690,15 @@ function canReachDrop(s,p,d){
  return Boolean(room&&passableDoor(room)&&distance(p,doorPoint(room))<=1.2&&distance(d,doorPoint(room))<=1.2);
 }
 function canRestAt(s,p,bed,mode=p.rest?.mode){
- return bed&&canUseBed(s,p,bed)&&distance(p,bed)<=.83&&!Object.values(s.people).some(n=>alive(n)&&n.bed&&n.inside===bed.id&&houseLevel(n)===bed.floor&&!familyBond(p,n))
-  &&!Object.values(s.players).some(n=>n!==p&&n.rest?.house===bed.id&&n.rest.floor===bed.floor&&!n.offline&&n.hp>0&&
+ return bed&&canUseBed(s,p,bed)&&distance(p,bed)<=.83&&!Object.values(s.people).some(n=>alive(n)&&n.bed&&n.inside===bed.id&&houseLevel(n)===bed.floor&&distance(n,bed)<.65&&!familyBond(p,n))
+  &&!Object.values(s.players).some(n=>n!==p&&n.rest?.house===bed.id&&n.rest.floor===bed.floor&&(n.rest.furniture==null||bed.furniture==null||n.rest.furniture===bed.furniture)&&!n.offline&&n.hp>0&&
    !(mode==='family'&&n.rest.mode==='family'&&familyBond(p,n)&&familyBed(s,p,n)?.id===bed.id));
 }
 export function familyEligibleBed(s,p,bed=heroBed(s,p)){
  const spouse=familyMember(s,p?.spouse);
  const h=bed&&s.buildings[bed.id];
+ const cot=h?.furniture&&architectureBed(h,0,houseSpec(s,h));
+ if(h?.furniture&&(!cot||cot.id!==bed?.furniture))return false;
  if(!s.social&&s.socialView?.spouse!=null)
   return !!(bed?.floor===0&&h?.hp&&s.socialView.sharedHome===bed.id&&s.socialView.canTrySharedChild);
  return !!bed&&bed.floor===0&&alive(spouse)&&familyBond(p,spouse)&&familyBed(s,p,spouse)?.id===bed.id&&
@@ -618,7 +725,7 @@ function startHeroRest(s,p,mode){
  const now=realmCalendarTime(s),today=Math.floor(now/DAY)*DAY,firstLight=today+17;
  const until=mode==='hour'?now+DAY/24:firstLight<=now+.04?firstLight+DAY:firstLight;
  p.goal=null;p.task=null;p.guardHeld=false;stopRealmStride(p);
- p.rest={house:bed.id,floor:bed.floor,until,mode,settled:false};
+ p.rest={house:bed.id,floor:bed.floor,furniture:bed.furniture,until,mode,settled:false};
  return null;
 }
 function endFamilyRest(s,p){
@@ -1200,7 +1307,7 @@ const siteReady=(j,need)=>has(j.materials??j.material??{},need);
 function draftRoad(s,r){const tile=r.tiles[r.i];return tile? r.project==='wall'?{x:tile.x,y:tile.y}:{x:Math.floor(tile.x)+.5,y:Math.floor(tile.y)+.5}:null;}
 const roadNeed=r=>r.kind==='dirt'?{}:{[r.kind]:1};
 export function workSite(s,id){
- const b=s.construction?.[id];if(b)return {id,x:b.x,y:b.y,flag:b.flag,kind:'building',label:display(b.type),autonomous:!!b.autonomous,need:b.need,materials:b.materials,required:b.required,work:b.work,labor:b.labor,state:b.state};
+ const b=s.construction?.[id];if(b)return {id,x:b.x,y:b.y,flag:b.flag,kind:'building',label:display(b.type),...(Number.isFinite(b.angle)?{angle:b.angle,facing:b.facing}:{}),autonomous:!!b.autonomous,need:b.need,materials:b.materials,required:b.required,work:b.work,labor:b.labor,state:b.state};
  const r=s.roadJobs?.[id],point=r&&r.phase!=='complete'&&draftRoad(s,r);if(!point)return null;
  const tile=r.tiles[r.i],bridge=Number.isFinite(tile.bridgeZ)||r.kind!=='dirt'&&wetPlacementTile(s,point.x,point.y);
  return {id,...point,flag:r.flag,kind:'road',label:display(r.kind)+(r.project==='wall'?' wall':bridge?' bridge':' road'),
@@ -1230,7 +1337,22 @@ function buildingWaterError(s,x,y,r){
  return null;
 }
 const wetBuildingFootprint=(s,x,y,r)=>!!buildingWaterError(s,x,y,r);
-function plotSiteError(s,p,type,x,y,project=null){
+const constructionTurn=Math.PI*2;
+const constructionAngle=angle=>(angle%constructionTurn+constructionTurn)%constructionTurn;
+const constructionFacing=angle=>Math.round(constructionAngle(angle)/(Math.PI/2))%4;
+function alignedEntranceError(s,b){
+ if(b.type==='flag'||b.type==='well')return null;
+ // The game uses a circular lot reserve. Orientation changes the door
+ // landing, not the reserved circle. Check the actual local approach
+ // instead of silently pivoting a manually rotated project to the road.
+ for(const offset of [.30,.71]){
+  const q=doorPoint(b,offset),x=Math.floor(q.x),y=Math.floor(q.y);
+  if(blocked(s,q.x,q.y,b.id)||terrain(s,x,y)==='peak'||(wetPlacementTile(s,x,y)&&roadSurfaceHeight(s,q.x,q.y)===null))
+   return 'The rotated entrance needs a clear, dry approach. Rotate the building or clear the doorway.';
+ }
+ return null;
+}
+function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle){
  const def=record(BUILD,type);
  if(!def||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||!project&&distance(p,{x,y})>7)return 'Choose a building site within seven tiles.';
  if(type!=='flag'&&HOUSING.indexOf(type)>0)return 'Build a tent first and upgrade it in place.';
@@ -1258,10 +1380,14 @@ function plotSiteError(s,p,type,x,y,project=null){
   const reason=checkTile(i,j);if(reason)return reason;
  }
  if(s.directed&&s.settlementGen>=3){const reason=buildObstruction(s,x,y,def[2]*1.09+.85);if(reason)return reason;}
+ if(angle!==undefined){
+  if(!Number.isFinite(angle))return 'Choose a valid building rotation.';
+  if(s.directed)return alignedEntranceError(s,{type,x,y,radius:def[2],angle:constructionAngle(angle)});
+ }
  return null;
 }
-export function inspectStructurePlacement(s,p,type,x,y){
- const reason=plotSiteError(s,p,type,x,y);
+export function inspectStructurePlacement(s,p,type,x,y,angle){
+ const reason=plotSiteError(s,p,type,x,y,null,angle);
  // Affordability never colours every patch of otherwise buildable ground
  // red. The HUD/action reports materials separately.
  return {ok:!reason,reason};
@@ -1390,19 +1516,22 @@ function unstuckHero(s,p){
 }
 
 function plot(s,p,type,x,y,project=null,choice=null){
- const reason=plotSiteError(s,p,type,x,y,project);if(reason)return reason;
+ const requested=project?.angle??choice?.angle;
+ const reason=plotSiteError(s,p,type,x,y,project,requested);if(reason)return reason;
+ const angle=requested===undefined?undefined:constructionAngle(requested);
+ const direction=angle===undefined?{}:{angle,facing:constructionFacing(angle)};
  const def=BUILD[type],flag=sector(s,x,y);
  const price=realmCost(s,def[1],'constructionCost');
  const heraldry=type==='flag'?validateFactionChoice(s,p.role,(project?.heraldry??choice)?.name,(project?.heraldry??choice)?.color):null;
  if(heraldry&&!heraldry.ok)return heraldry.error;
- if(usesConstruction(s)&&!project)return stakeConstruction(s,p,{x,y,type,flag:flag??null,radius:def[2],...(heraldry?.faction?{heraldry:heraldry.faction}:{})},price);
+ if(usesConstruction(s)&&!project)return stakeConstruction(s,p,{x,y,type,flag:flag??null,radius:def[2],...direction,...(heraldry?.faction?{heraldry:heraldry.faction}:{})},price);
  const payment=project?[]:constructionPayment(s,p,flag,{x,y},price);
  if(!payment)return 'Not enough materials in the settlement storehouses and your pack.';
- const id=next(s,'b'),b={id,x,y,type,flag:flag??id,owner:flag?propertyOwner(s,s.buildings[flag])??p.role:p.role,radius:def[2],hp:type==='tower'?160:100,stock:{},qualities:{},queue:[]};
+ const id=next(s,'b'),b={id,x,y,type,flag:flag??id,owner:flag?propertyOwner(s,s.buildings[flag])??p.role:p.role,radius:def[2],hp:type==='tower'?160:100,stock:{},qualities:{},queue:[],...direction};
  const clearing=constructionClearance(s,b);if(!clearing)return 'Clear a safe space beside the foundation before finishing.';
  s.buildings[id]=b;resetBuildingQueries(s);
  if(heraldry?.faction&&!playerFactionStyle(s,p.role))(s.factionStyles??={})[playerFactionKey(p.role)]=heraldry.faction;
- if(s.directed&&!attachStreet(s,b)){delete s.buildings[id];resetBuildingQueries(s);return 'No open route from this door to a town road. Leave clear ground for an entrance or lay a street first.';}
+ if(s.directed&&!attachStreet(s,b,{keep:angle!==undefined})&&angle===undefined){delete s.buildings[id];resetBuildingQueries(s);return 'No open route from this door to a town road. Leave clear ground for an entrance or lay a street first.';}
  applyConstructionClearance(s,clearing);commitConstructionPayment(payment);claim(s,b,1);if(s.directed&&b.type==='flag')participantTown(s,b);if(s.directed)noteWorld(s,'structure.placed',{id,type,town:b.flag,x,y});grant(s,p,10);log(s,display(type)+' built.');return null;
 }
 
@@ -1460,7 +1589,7 @@ function releaseDuty(s,n){
  n.task=null;n.dest=null;n.workAt=0;n.customJob=null;delete n.nav;waypointCache.delete(n);
 }
 function chooseHousing(s,n){
- return nearest(buildingsOf(s,null,n.flag).filter(b=>!b.fieldCamp&&HOUSING.includes(b.type)&&b.reservedHome==null&&Object.values(s.people).filter(p=>p.home===b.id&&alive(p)&&!p.child).length<BUILD[b.type][3]),n);
+ return nearest(buildingsOf(s,null,n.flag).filter(b=>!b.fieldCamp&&HOUSING.includes(b.type)&&b.reservedHome==null&&(!b.furniture||Array.from({length:houseSpec(s,b)?.stories??1},(_,floor)=>listFurniture(s,b,floor).some(f=>f.kind==='cot')).some(Boolean))&&Object.values(s.people).filter(p=>p.home===b.id&&alive(p)&&!p.child).length<BUILD[b.type][3]),n);
 }
 // An owned claim takes priority. Just outside town, use the closest
 // finished building or banner, not the position of the player who clicked.
@@ -1522,7 +1651,7 @@ function industryWorker(s,n,b,dt){
  let task=n.task?.kind==='industry'&&n.task.station===b.id?n.task:null;
  if(!task){
   if((n.industryRetry??0)>s.time){walkToWork(s,n,b,dt);return;}
-  const recipes=industryRecipes(b.type),stock=stockFor(s,b);
+  const recipes=industryRecipes(b.type).filter(r=>!furnitureItem(r.item)),stock=stockFor(s,b);
   for(let i=0;i<recipes.length;i++){
    const j=((n.industryTurn??0)+i)%recipes.length,r=recipes[j];
    if(stock.some(k=>(k.stock[r.item]??0)>=15))continue;
@@ -5309,7 +5438,7 @@ function familyBed(s,a,b){
   for(const id of new Set([a.home,b.home])){
    const h=s.buildings[id];
    if(!alive(h)||!HOUSING.includes(h.type)||h.publicBeds||!houseSpec(s,h)||
-    !architectureBed({...h,familyCot:true},0,houseSpec(s,h))||(!controlsHome(s,a,h)&&!controlsHome(s,b,h))||
+    !architectureBed(h.furniture?h:{...h,familyCot:true},0,houseSpec(s,h))||(!controlsHome(s,a,h)&&!controlsHome(s,b,h))||
     (h.reservedHome!=null&&h.reservedHome!==a.role&&h.reservedHome!==b.role))continue;
    if(Object.values(s.people).some(n=>!n.child&&alive(n)&&n.home===id))continue;
    if(Object.values(s.players).some(n=>alive(n)&&n!==a&&n!==b&&(n.home===id||n.rest?.house===id)))continue;
@@ -5320,7 +5449,7 @@ function familyBed(s,a,b){
  const hero=a.role?a:b.role?b:null,person=a.role?b:a;
  const choices=[hero?.home,person.home,b.home];
  for(const id of choices){
-  const h=s.buildings[id];if(!alive(h)||!HOUSING.includes(h.type)||!houseSpec(s,h)||!architectureBed({...h,familyCot:true},0,houseSpec(s,h)))continue;
+  const h=s.buildings[id];if(!alive(h)||!HOUSING.includes(h.type)||!houseSpec(s,h)||!architectureBed(h.furniture?h:{...h,familyCot:true},0,houseSpec(s,h)))continue;
   if(hero&&!controlsHome(s,hero,h)&&person.home!==h.id)continue;
   if(!hero&&a.flag!==h.flag&&b.flag!==h.flag)continue;
   if(Object.values(s.people).some(n=>!n.child&&alive(n)&&n!==a&&n!==b&&n.home===h.id))continue;
@@ -5335,14 +5464,14 @@ export function sharedHeroHome(s,p,b){
  return !!(b?.hp&&p?.role>=2&&partner?.role>=2&&alive(partner)&&familyBond(p,partner)&&familyBed(s,p,partner)?.id===b.id);
 }
 function familyBedPoint(s,h){
- const cot=architectureBed(h,0,houseSpec(s,h));return roomWorld(h,cot.x,cot.y);
+ const cot=architectureBed(h,0,houseSpec(s,h));return cot?roomWorld(h,cot.x,cot.y):null;
 }
 function familyMarry(s,a,b){
  const h=familyBed(s,a,b);
  a.spouse=familyIdentity(b);b.spouse=familyIdentity(a);
  for(const n of [a,b]){
   if(n.court)delete n.court;
-  if(h){h.familyCot=true;n.home=h.id;if(n.role&&ownsProperty(s,n,h))h.reservedHome??=n.role;}
+  if(h){if(!h.furniture)h.familyCot=true;n.home=h.id;if(n.role&&ownsProperty(s,n,h))h.reservedHome??=n.role;}
  }
  log(s,(a.name??'The wayfarer')+' and '+(b.name??'the wayfarer')+' were married.');
  dynastyRemember(s,a);dynastyRemember(s,b);
@@ -5381,7 +5510,8 @@ function familyHeirName(s,child){
  return names[familyHash(child.id+s.seed)%names.length];
 }
 function familyBirth(s,mother,father,h,day){
- const id=next(s,'child:'),bed=familyBedPoint(s,h),{u,v}=roomLocal(h,bed.x,bed.y),pt=roomWorld(h,u+.19,v+.33);
+ const bed=familyBedPoint(s,h);if(!bed)return;
+ const id=next(s,'child:'),{u,v}=roomLocal(h,bed.x,bed.y),pt=roomWorld(h,u+.19,v+.33);
  const n={...actor(id,pt.x,pt.y),flag:h.flag,town:mother.town??father.town,home:h.id,inside:h.id,houseHeight:0,
   child:true,bornDay:day,parents:[familyIdentity(mother),familyIdentity(father)],mother:familyIdentity(mother),
   settled:true,mode:'resident',mealUntil:s.time+40,gender:(familyHash(id+s.seed)&1)?'female':'male'};
@@ -5559,7 +5689,8 @@ function familyPersonTick(s,n,dt){
    const plan=n.familyPlan,guest=familyMember(s,plan.hero),bed=s.buildings[plan.home];
    if(bell||!alive(guest)||guest.offline||!alive(bed)||plan.day!==familyDay(s)&&!isNight(s))delete n.familyPlan;
    else if(familyBond(n,guest)&&(timeOf(s)>=114||timeOf(s)<17&&guest.rest?.mode==='family')&&familyAvailable(s,n)){
-    n.bed=walk(s,n,familyBedPoint(s,bed),dt,2.85)&&n.inside===bed.id;
+    const cot=familyBedPoint(s,bed);if(!cot){delete n.familyPlan;return false;}
+    n.bed=walk(s,n,cot,dt,2.85)&&n.inside===bed.id;
     return true;
    }
   }
@@ -5571,7 +5702,8 @@ function familyPersonTick(s,n,dt){
  if(!spouse||!familyBond(n,spouse)||!familyAvailable(s,spouse))return false;
  if(spouse.role&&spouse.rest?.mode!=='family')return false;
  const h=familyBed(s,n,spouse);if(!h||h!==home)return false;
- n.bed=walk(s,n,familyBedPoint(s,h),dt,2.8)&&n.inside===h.id;
+ const cot=familyBedPoint(s,h);if(!cot)return false;
+ n.bed=walk(s,n,cot,dt,2.8)&&n.inside===h.id;
  return true;
 }
 function familyBedPointSafe(s,n,h){
@@ -5750,15 +5882,15 @@ function dynastyTryChild(s,p,n){
  const count=Math.max(p.children?.length??0,n.children?.length??0),chance=[1,.70,.35,0][Math.min(3,count)];
  n.tryChildDay=day;n.tryChildAccepted=hash(s.seed,familyHash(familyIdentity(n)),day,6917)<chance;
  if(!n.tryChildAccepted)return msg(false,count>=3?'Our family is complete. I don’t want another child.':'I don’t want to try for a child tonight.');
- home.familyCot=true;p.home=n.home=home.id;
+ if(!home.furniture)home.familyCot=true;p.home=n.home=home.id;
  n.familyPlan={hero:familyIdentity(p),home:home.id,day};
  return msg(true,'I’d like that. I’ll go to our bed. Come join me there after nightfall.');
 }
 function dynastySpouseBed(s,p,n,h){
  if(s.dynasty!==1)return true;
- const plan=n?.familyPlan;
- return !!h&&plan?.hero===familyIdentity(p)&&plan.day===familyDay(s)&&plan.home===h.id&&n.inside===h.id&&
-  distance(n,familyBedPoint(s,h))<=.45&&!n.sheltering;
+ const plan=n?.familyPlan,cot=h&&familyBedPoint(s,h);
+ return !!cot&&plan?.hero===familyIdentity(p)&&plan.day===familyDay(s)&&plan.home===h.id&&n.inside===h.id&&
+  distance(n,cot)<=.45&&!n.sheltering;
 }
 const dynastyTerminalFrames=new WeakMap();
 export function dynastyFallSnapshots(s){return dynastyTerminalFrames.get(s)??{};}
@@ -6012,11 +6144,13 @@ function applyRealmAction(s,role,a){
  case 'earth':if(['dig','collectMaterial'].includes(a.mode)&&!packRoom(s,p,'dirt'))return packFull();err=alterGround(s,p,a);if(!err&&a.mode==='flatten')dialogue=msg(true,'Ground rounded to '+groundHeight(s,Math.floor(a.x)+.5,Math.floor(a.y)+.5).toFixed(1)+'.');break;
  case 'industry':{
   if(a.mode!=='recover'&&!canUseFactionService(s,p,b))return msg(false,'This faction has not given you Interaction permission.');
+  if(a.mode==='claim'&&furnitureItem(p.industryBatch?.item)&&!packRoom(s,p,p.industryBatch.item))return packFull();
   const result=workshopAction(s,p,b,a);
   if(!result.ok)err=result.message;
   else {if(a.mode==='claim')grant(s,p,4);dialogue=result;}
   break;
  }
+ case 'furnitureCraft':case 'furniturePlace':case 'furniturePack':return furnitureAction(s,p,a);
  case 'propertyClaim':return changePropertyClaim(s,p,b,a.release===true);
  case 'propertyStaff':{
   if(a.mode!=='hire'&&a.mode!=='fire')return msg(false,'Choose Hire or Release.');
@@ -6030,7 +6164,7 @@ function applyRealmAction(s,role,a){
   }
   if(occupiedPrivateHome(s,p,b))return msg(false,'This home already belongs to its residents.');
   if(Object.values(s.buildings).some(q=>q!==b&&q.hp>0&&q.reservedHome===p.role))return msg(false,'Release your current home before reserving another.');
-  b.reservedHome=p.role;p.home=b.id;if(p.spouse)b.familyCot=true;return msg(true,'This is now your private home.');
+  b.reservedHome=p.role;p.home=b.id;if(p.spouse&&!b.furniture)b.familyCot=true;return msg(true,'This is now your private home.');
  }
  case 'sleep':err=startHeroRest(s,p,a.mode);if(!err)dialogue=msg(true,a.mode==='family'&&familyMember(s,p.spouse)?.role?
   'Resting. Both spouses must share this bed through the night for a chance of a child.':'Resting. In multiplayer, time speeds up when everyone is asleep.');break;
@@ -6043,7 +6177,7 @@ function applyRealmAction(s,role,a){
   p.goal={x,y};p.task=null;break;
  }
  case 'stop':p.goal=null;p.task=null;break;
- case 'build':err=plot(s,p,a.type,Number(a.x),Number(a.y),null,a.type==='flag'?{name:a.factionName,color:a.factionColor}:null);if(!err&&usesConstruction(s))dialogue=msg(true,s.retribution?'Site staked for free. Deliver supplies or assign a Builder at a Construction Hut.':'Site staked. Stand nearby to work, or let a resident builder finish it.');break;
+ case 'build':err=a.angle!==undefined&&!Number.isFinite(a.angle)?'Choose a valid building rotation.':plot(s,p,a.type,Number(a.x),Number(a.y),null,{angle:a.angle,...(a.type==='flag'?{name:a.factionName,color:a.factionColor}:{})});if(!err&&usesConstruction(s))dialogue=msg(true,s.retribution?'Site staked for free. Deliver supplies or assign a Builder at a Construction Hut.':'Site staked. Stand nearby to work, or let a resident builder finish it.');break;
  case 'deliverConstruction':err=depositBuildingMaterials(s,p,a.id);if(!err)dialogue=msg(true,'Materials unloaded at the site.');break;
  case 'demolish':return demolishStructure(s,p,b);
  case 'upgrade':{
@@ -6719,6 +6853,7 @@ function expeditionTavern(s,d,e,t,roster,dt){
   e.tavernRetry=s.time+6;
   const inns=buildingsOf(s,'tavern').filter(b=>b.flag!==t.flag&&distance(roster[0],b)<14&&sameRealmLand(s,roster[0],b)&&
    !Object.values(b.tavernGuests??{}).some(v=>v>s.time)&&
+   listFurniture(s,b,0).filter(o=>o.kind==='cot').length>=roster.length&&
    !Object.values(d.towns).some(other=>other.kind==='warcamp'&&other.flag===b.flag)&&
    b.stock.water>=roster.length&&Math.max(0,b.stock.food??0)+Math.max(0,b.stock.bread??0)+Math.max(0,b.stock.stew??0)>=roster.length&&
    Object.values(s.people).some(n=>alive(n)&&n.job===b.id&&!n.event&&!n.party&&!n.unit));
@@ -6761,9 +6896,9 @@ function expeditionTavern(s,d,e,t,roster,dt){
    }
    stop.guests[n.id]='fed';
   }
-  const slot=TAVERN_COTS[stop.slots.indexOf(n.id)],{w,h}=roomBounds(inn);
+  const slot=listFurniture(s,inn,0).filter(o=>o.kind==='cot')[stop.slots.indexOf(n.id)];
   if(!slot){stop.guests[n.id]='left';continue;}
-  const bed=roomWorld(inn,w*slot[0],h*slot[1]);
+  const bed=slot;
   if(walk(s,n,bed,dt,2.5)){n.bed=true;stop.guests[n.id]='resting';}
   waiting=true;
  }

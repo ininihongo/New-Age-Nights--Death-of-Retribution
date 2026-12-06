@@ -7,11 +7,12 @@ import {paintWorldPrecipitation} from './precipitation.mjs';
 import {fogShown,fogStamp} from './distance-fog.mjs';
 import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wildlife.mjs';
 import {architectureStyle,architectureOutline,entranceSign} from './architecture.mjs';
-import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,drawYardProp,drawEntrancePlaque} from './assets3d.mjs';
+import {attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,drawYardProp,drawEntrancePlaque} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,roadGeometryAt,STREET_WIDTH,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
 import {explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
 import {tileElevation,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
+import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
 const seasonGround=[
  {sand:'#b8aa83',grass:'#759258',forest:'#4a754c',hill:'#86815e',peak:'#92968a'},
  {sand:'#c4ae7c',grass:'#858a52',forest:'#52734a',hill:'#93835c',peak:'#a09b83'},
@@ -761,20 +762,76 @@ function houseRoof(ctx,b,x,y,z,snow,spec){
  }
  ctx.restore();
 }
+function paintFurnitureFlat(ctx,entry,z){
+ const {kind,x,y,w,d,ink,trim}=entry;
+ ctx.save();ctx.translate(x*z,y*z);if(entry.angle)ctx.rotate(entry.angle);
+ if(['vat','millstone','jar','wheel','barrel','basket','sack','bowl','brazier','kiln','target'].includes(kind)){
+  ellipse(ctx,0,0,w*z*.53,d*z*.53,ink);ellipse(ctx,0,-z*.025,w*z*.36,d*z*.35,trim);
+ }else{
+  ctx.fillStyle=ink;ctx.fillRect(-w*z*.5,-d*z*.5,w*z,d*z);
+  ctx.fillStyle=trim;ctx.fillRect(-w*z*.42,-d*z*.38,w*z*.84,Math.max(1,d*z*.24));
+  if(z>=18&&kind==='cot'){ctx.fillStyle='#eee1c6';ctx.fillRect(-w*z*.42,-d*z*.32,w*z*.22,d*z*.64);}
+ }
+ ctx.restore();
+}
+// Draw a temporary ghost only; neither renderer adds it to the world. The
+// outline uses the full rotated placement footprint rather than a radius.
+export function drawFurnitureGhost(ctx,s,cam,preview,relief=false){
+ if(!preview)return false;
+ const {x,y,w,d}=preview;
+ if(![x,y,w,d].every(Number.isFinite)||w<=0||d<=0)return false;
+ const b=s.buildings?.[preview.building],worldAngle=Number.isFinite(preview.angle)?preview.angle:0;
+ const c=Math.cos(worldAngle),sn=Math.sin(worldAngle),story=Number.isInteger(preview.story)?preview.story:0;
+ const ground=relief?(b?reliefHeight(s,b.x,b.y):reliefHeight(s,x,y))+story*ROOM_HEIGHT+.055:0;
+ const project=(u,v,h)=>relief?reliefProject(cam,u,v,h):{x:(u-cam.x)*cam.scale+cam.w*.5,y:(v-cam.y)*cam.scale+cam.h*.5,depth:0};
+ const center=project(x,y,ground);
+ if(center.behind||center.x<-60||center.x>cam.w+60||center.y<-60||center.y>cam.h+60)return false;
+ const outline=[[-w*.5,-d*.5],[w*.5,-d*.5],[w*.5,d*.5],[-w*.5,d*.5]].map(([u,v])=>
+  project(x+u*c-v*sn,y+u*sn+v*c,ground));
+ if(outline.some(q=>q.behind))return false;
+ const polygon=q=>{
+  ctx.beginPath();ctx.moveTo(q[0].x,q[0].y);
+  for(let i=1;i<q.length;i++)ctx.lineTo(q[i].x,q[i].y);
+  ctx.closePath();
+ };
+ ctx.save();
+ try{
+  ctx.globalAlpha=.32;
+  ctx.fillStyle=preview.valid?'#4dcf99':'#df6254';polygon(outline);ctx.fill();
+  if(relief){
+   const faces=[];
+   addFurnitureModel({box(x,y,z,w,d,h,color,a=0){
+    const c=Math.cos(a),s=Math.sin(a);
+    const a0=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]],rim=(rise)=>a0.map(([u,v])=>project(x+u*c-v*s,y+u*s+v*c,z+rise));
+    const base=rim(0),top=rim(h),keep=(q,alpha)=>{
+     if(q.some(p=>p.behind))return;
+     faces.push({q,alpha,color,depth:q.reduce((t,p)=>t+p.depth,0)/q.length});
+    };
+    keep(top,.69);
+    for(let i=0;i<4;i++){
+     const n=(i+1)%4;
+     const a=base[i],b=base[n],c=top[i];
+     if((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)<0)keep([a,b,top[n],c],.43);
+    }
+   }},preview,ground);
+   faces.sort((a,b)=>a.depth-b.depth);
+   for(const f of faces){ctx.fillStyle=f.color;ctx.globalAlpha=f.alpha;polygon(f.q);ctx.fill();}
+  }else{
+   ctx.translate(center.x,center.y);ctx.globalAlpha=.67;
+   paintFurnitureFlat(ctx,{...preview,x:0,y:0},cam.scale);
+   ctx.translate(-center.x,-center.y);
+  }
+  ctx.globalAlpha=.91;ctx.lineWidth=1.6;ctx.strokeStyle=preview.valid?'#a6f3c6':'#ff9b91';
+  ctx.setLineDash([5,3]);polygon(outline);ctx.stroke();
+ }finally{ctx.restore();}
+ return true;
+}
 function floorPlan(ctx,b,x,y,z,tm,spec=null,story=0){
  ctx.save();ctx.translate(x,y);ctx.rotate(buildingAngle(b));
  const {w,gap}=roomBounds(b),r=w*z,poly=architectureOutline(b);
  const door=b.door??{},groundFloor=story===0;
  shape(ctx,poly.map(([u,v])=>[u*z,v*z]),story===2?'#5d5544':story===1?'#7e624b':'#715941');
- for(const entry of architectureFurnishings(b,story,spec)){
-  const {kind,x,y,w,d,ink,trim}=entry,a=x*z,c=y*z;
-  if(['vat','millstone','jar','wheel','barrel','basket','sack','bowl','brazier','kiln','target'].includes(kind)){
-   ellipse(ctx,a,c,w*z*.53,d*z*.53,ink);ellipse(ctx,a,c-z*.025,w*z*.36,d*z*.35,trim);
-  }else{
-   ctx.fillStyle=ink;ctx.fillRect(a-w*z*.5,c-d*z*.5,w*z,d*z);
-   ctx.fillStyle=trim;ctx.fillRect(a-w*z*.42,c-d*z*.38,w*z*.84,Math.max(1,d*z*.24));
-  }
- }
+ for(const entry of architectureFurnishings(b,story,spec))paintFurnitureFlat(ctx,entry,z);
  if(spec){
    if(spec.screen){
     const v=spec.screen;stroke(ctx,v.u*z,v.v0*z,v.u*z,v.v1*z,'#382d28',Math.max(1.2,z*.13));

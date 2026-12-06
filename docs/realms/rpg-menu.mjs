@@ -1,3 +1,4 @@
+import {FURNITURE_ITEMS} from './architecture.mjs';
 import {GEAR,REALM_SPELLS,display} from './rules.mjs';
 import {INDUSTRY_FOOD,REALM_FORAGE} from './industry.mjs';
 import {GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearStats} from './gear.mjs';
@@ -23,8 +24,8 @@ const rpgQty=n=>Number.isFinite(n)?Math.round(n*10)/10:0;
 const grades=['','Plain','Fine','Superior','Masterwork','Legendary'];
 const scrolls=Object.fromEntries(Object.entries(REALM_SPELLS).map(([k,v])=>[v.scroll,k]));
 const foods=k=>k==='food'||k==='water'||own(INDUSTRY_FOOD,k);
-const materialGroup=k=>foods(k)||own(REALM_FORAGE,k)?'provisions':own(scrolls,k)?'scrolls':['arrows','bolts','seed','gold','lockpick'].includes(k)?'field':'materials';
-const materialNames={provisions:'Provisions',field:'Field supplies',materials:'Materials',scrolls:'Scrolls'};
+const materialGroup=k=>own(FURNITURE_ITEMS,k)?'furniture':foods(k)||own(REALM_FORAGE,k)?'provisions':own(scrolls,k)?'scrolls':['arrows','bolts','seed','gold','lockpick'].includes(k)?'field':'materials';
+const materialNames={provisions:'Provisions',field:'Field supplies',materials:'Materials',scrolls:'Scrolls',furniture:'Furniture'};
 const rarityName=rank=>GEAR_RARITIES[rank]??'Common';
 const stat=(k,v)=>[k,String(v)];
 const itemIcon=k=>GEAR[k]?.slot==='armor'?'armor':'kit';
@@ -38,7 +39,8 @@ export function packEntries(p,tab,filter='all'){
   const learned=own(scrolls,k)&&p.learnedSpells?.includes(scrolls[k]);
   const group=g?(g.slot==='armor'?'Armor':g.slot==='tool'?'Tool':'Weapon'):materialGroup(k);
   if(!g&&filter!=='all'&&filter!==group)continue;
-  const actions=[];
+  const furniture=FURNITURE_ITEMS[k],actions=[];
+  if(furniture)actions.push(rpgButton('Place','furnitureStart',{item:k},true));
   if(foods(k))actions.push(rpgButton(k==='water'?'Drink':'Eat','eat',{item:k},true));
   if(g)actions.push(k==='ballista'?rpgButton('Deploy','deploy',{},true):g.slot!=='tool'?
    (p[g.slot]===k&&!p.gearEquipped?.[g.slot]?rpgButton('Unequip','gearUnequip',{slot:g.slot}):rpgButton('Equip','equip',{item:k},true)):'');
@@ -56,6 +58,7 @@ export function packEntries(p,tab,filter='all'){
   put({id:'stack:'+k,name:display(k),icon:g?itemIcon(k):group==='provisions'?'food':group==='scrolls'?'scroll':'pack',
    label:g?group:materialNames[group],tag:'×'+n,marked:!!g&&((g.slot==='weapon'&&p.weapon===k&&!p.gearEquipped?.weapon)||(g.slot==='armor'&&p.armor===k&&!p.gearEquipped?.armor)),
    info,desc:own(scrolls,k)?learned?'You already know this spell.':REALM_SPELLS[scrolls[k]].description:
+    furniture?'Place this in a building you have claimed. Hold R to rotate, or Shift+R to turn the other way.':
     own(REALM_FORAGE,k)?'Pack this forage into provisions you can eat.':g?.slot==='tool'?'Used automatically for suitable work while carried.':'',actions});
  }
  if(tab==='equipment')for(const g of Object.values(p.gearItems??{})){
@@ -98,5 +101,14 @@ export function renderRpgPack(p,state){
  return '<div class="rpg-inventory-bar">'+rpgTabs(tabs,t,'gearPackTab','Inventory sections')+'<span class="rpg-balance">'+rpgGlyph('coin')+' '+rpgEsc(p.pack?.gold??0)+' <small>gold</small></span></div>'+
   (t==='supplies'?rpgTabs({all:'All',...materialNames},filter,'packFilter','Supply types'):'')+
   renderRpgDossier(items,state.rpgFocus?.inventory,{section:'inventory',empty:filter==='all'?'Nothing in this part of your pack.':'No '+(materialNames[filter]??'matching supplies').toLowerCase()+' in your pack.',name:'Inventory items'})+
-  (t==='supplies'?'<details class="rpg-fieldcraft"><summary>Fieldcraft</summary><div class="rpg-actions">'+rpgButton('Make 8 arrows','ammo',{item:'arrows'})+rpgButton('Make 8 bolts','ammo',{item:'bolts'})+rpgButton('Plant tree seed','plant')+'</div></details>':'');
+  (t==='supplies'?'<details class="rpg-fieldcraft"><summary>Fieldcraft</summary><div class="rpg-actions">'+rpgButton('Make 8 arrows','ammo',{item:'arrows'})+rpgButton('Make 8 bolts','ammo',{item:'bolts'})+rpgButton('Plant tree seed','plant')+'</div></details>'+furnitureCraftPane(p,state):'');
+}
+
+function furnitureCraftPane(p,state){
+ return '<details class="rpg-fieldcraft" data-craft-furniture'+(state.furnitureCraftOpen?' open':'')+'><summary>Craft furniture</summary>'+
+  Object.entries(FURNITURE_ITEMS).filter(([,def])=>def.cost&&def.name).map(([item,def])=>{
+   const cost=Object.entries(def.cost),enough=cost.every(([k,n])=>(p.pack?.[k]??0)>=n);
+   return '<div class="row"><span><strong>'+rpgEsc(def.name)+'</strong><small>'+cost.map(([k,n])=>rpgEsc(n+' '+display(k))).join(' · ')+'</small></span>'+
+    (enough?rpgButton('Craft','furnitureCraft',{item}):'<button type="button" disabled>Craft</button>')+'</div>';
+  }).join('')+'</details>';
 }

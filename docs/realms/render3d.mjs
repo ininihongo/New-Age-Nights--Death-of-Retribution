@@ -1049,7 +1049,7 @@ export function createRealm3d(canvas){
     spec?houseView(b,eye,z):eye.inside===b.id||b.door?.open&&distance(eye,b)<4?0:null;
    floors.set(b.id,story);
    const h=reliefHeight(s,b.x,b.y),snow=Math.round(c.snowCover*10)/10,factionColor=b.type==='flag'?heraldry.banner(b.id)?.color:null;
-   const stamp=[s.seed,b.id,b.type,b.x,b.y,b.hp===0,b.radius,b.angle,b.facing,h,story,spec?.variant,spec?.stories,b.door?.open,b.door?.hp===0,snow,factionColor].join('/');
+   const stamp=[s.seed,b.id,b.type,b.x,b.y,b.hp===0,b.radius,b.angle,b.facing,h,story,spec?.variant,spec?.stories,story==null?null:b.furnishingRevision??0,b.door?.open,b.door?.hp===0,snow,factionColor].join('/');
    let prior=buildingModels.get(b.id);
    if(prior?.stamp!==stamp){
     const model=new RealmMesh();addBuildingModel(model,factionColor?{...b,factionColor}:b,h,story,spec,snow);prior={stamp,model};
