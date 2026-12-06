@@ -181,13 +181,13 @@ function chosenSpecial(p){
  let picks=specialCache.get(ids);
  if(!picks){
   const nodes=new Set(),effects={};
-  for(const id of ids.slice(0,126)){const n=specialNode(id);if(n&&!nodes.has(id)){nodes.add(id);if(!n.cooldown)effects[n.effect]=n.amount;}}
+  for(const id of ids.slice(0,126)){const n=specialNode(id);if(n&&!nodes.has(id)){nodes.add(id);if(!n.cooldown)effects[n.effect]=n;}}
   picks={nodes,effects};specialCache.set(ids,picks);
  }
  return picks;
 }
 export function ownsSpecial(p,id){return chosenSpecial(p).nodes?.has(id)??false;}
-export function specialBuff(p,key){return chosenSpecial(p).effects?.[key]??0;}
+export function specialBuff(p,key){const n=chosenSpecial(p).effects?.[key];return n?n.amount*talentFactor(p,n.stat):0;}
 export function specialBranch(p,stat){
  const nodes=Object.hasOwn(SPECIAL_TREES,stat)?SPECIAL_TREES[stat]:[],counts=[0,0,0,0];
  for(const n of nodes)if(ownsSpecial(p,n.id))counts[n.tier]++;
@@ -210,4 +210,86 @@ export function assignSpecialSlot(p,id,slot){
  if(!Number.isInteger(slot)||slot<0||slot>2)return 'Choose a move slot from 1 to 3.';
  if(id!==null&&(!specialNode(id)?.cooldown||!ownsSpecial(p,id)))return 'Learn that final-tier move before equipping it.';
  const slots=equippedSpecial(p).map(i=>i===id?null:i);slots[slot]=id;p.specialSlots=slots;return null;
+}
+
+// One compact seed travels with each born character instead of a mutable
+// array of percentages. The deterministic affinity roll is independent
+// of age, assigned job, stats, equipment, or the current world clock.
+const naturalBranches=Object.freeze(Object.keys(SPECIAL_TREES));
+const naturalProfiles=new Map(),emptyNatural=Object.freeze(Object.create(null));
+function talentMix(n){
+ n=Math.imul(n^(n>>>16),0x21f0aaad);n=Math.imul(n^(n>>>15),0x735a2d97);return (n^(n>>>15))>>>0;
+}
+export function validNaturalTalent(seed){return Number.isInteger(seed)&&seed>=0&&seed<=0xffffffff;}
+export function naturalTalentSeed(seed,identity){
+ const key=String(identity);
+ let n=(seed>>>0)^0x4ac5825b;
+ for(let i=0;i<key.length;i++)n=Math.imul(n^key.charCodeAt(i),16777619);
+ return talentMix(n);
+}
+export function naturalTalents(p){
+ const seed=p?.talentSeed;
+ if(!validNaturalTalent(seed))return emptyNatural;
+ let result=naturalProfiles.get(seed);
+ if(!result){
+  const keys=[...naturalBranches],perks=Object.create(null);
+  let roll=seed;const next=()=>{roll=talentMix((roll+0x9e3779b9)>>>0);return roll/4294967296;};
+  for(let j=keys.length-1;j>0;j--){const k=Math.floor(next()*(j+1));[keys[j],keys[k]]=[keys[k],keys[j]];}
+  const intensity=6+Math.floor(next()*20);
+  perks[keys[0]]=intensity;perks[keys[1]]=Math.max(3,Math.round(intensity*(.49+.32*next())));
+  perks[keys[2]]=-intensity;perks[keys[3]]=-Math.max(3,Math.round(intensity*(.49+.32*next())));
+  result=Object.freeze(perks);naturalProfiles.set(seed,result);
+  if(naturalProfiles.size>1024)naturalProfiles.delete(naturalProfiles.keys().next().value);
+ }
+ return result;
+}
+export const talentFactor=(p,stat)=>validNaturalTalent(p?.talentSeed)?1+(naturalTalents(p)[stat]??0)/100:1;
+
+// Active values live here so descriptions and simulation never disagree.
+// Discrete counts, resource costs and cooldowns do not change. Duration
+// moves scale duration while direct effects scale their reach and amount.
+export function signatureValues(p,n){
+ const scale=talentFactor(p,n.stat),value=n.amount*scale;
+ switch(n.effect){
+ case 'quake':return {reach:value,damage:20*scale,delay:1.2*scale};
+ case 'break':return {reach:value,damage:29*scale,drain:35*scale};
+ case 'pin':return {reach:value,damage:16*scale,duration:5*scale};
+ case 'burst':return {reach:value,damage:25*scale};
+ case 'survey':return {radius:value,duration:value};
+ case 'mark':return {reach:value,duration:9*scale};
+ case 'renew':return {heal:value,stamina:55*scale};
+ case 'mercy':return {reach:value,heal:25*scale};
+ case 'rally':return {duration:value,stamina:35*scale};
+ case 'spring':return {duration:value,mana:25*scale};
+ case 'aegis':return {reach:value,ward:45*scale};
+ case 'reversal':return {heal:value};
+ default:return {duration:value};
+ }
+}
+const talentNumber=v=>String(Math.round(v*1000)/1000);
+export function specialDescription(p,n){
+ if(talentFactor(p,n.stat)===1)return n.description;
+ if(!n.cooldown){
+  const v=n.amount*talentFactor(p,n.stat);
+  if(n.effect==='sight'||n.effect==='nightSight')return 'Reveal '+talentNumber(v)+' extra tiles of fog '+(n.effect==='nightSight'?'at night.':'around you.');
+  const sentence=n.description.replace(/(\d+(?:\.\d+)?)(%?)/,(total,base,sign)=>talentNumber(v*(sign?100:1))+sign);
+  // Some unmodified text spells out values rather than using digits.
+  return sentence===n.description&&!/\d/.test(n.description)?n.description+' Your bonus: '+talentNumber(v)+'.':sentence;
+ }
+ const v=signatureValues(p,n),f=talentNumber;
+ switch(n.effect){
+ case 'quake':return 'Deal '+f(v.damage)+' base damage to foes within '+f(v.reach)+' tiles and delay their next attacks by up to '+f(v.delay)+' seconds.';
+ case 'break':return 'Sunder the nearest foe within '+f(v.reach)+' tiles in front of you, dealing '+f(v.damage)+' base damage and draining up to '+f(v.drain)+' guard stamina.';
+ case 'survey':return 'Survey '+f(v.radius)+' extra tiles and retain the wider sight for '+f(v.duration)+' seconds.';
+ case 'mark':return 'Mark the nearest foe in front of you within '+f(v.reach)+' tiles. All attackers deal 20% more damage to it for '+f(v.duration)+' seconds.';
+ case 'pin':return 'Deal '+f(v.damage)+' base damage to up to three foes within '+f(v.reach)+' tiles in a forward cone and slow them for '+f(v.duration)+' seconds.';
+ case 'renew':return 'Immediately restore '+f(v.heal)+' health and '+f(v.stamina)+' stamina.';
+ case 'mercy':return 'Restore '+f(v.heal)+' health to yourself and injured allies within '+f(v.reach)+' tiles.';
+ case 'rally':return 'Restore '+f(v.stamina)+' stamina and speed up yourself and nearby allies for '+f(v.duration)+' seconds.';
+ case 'burst':return 'Spend 20 mana to deal '+f(v.damage)+' base fire damage to foes within '+f(v.reach)+' tiles.';
+ case 'spring':return 'Restore '+f(v.mana)+' mana now and triple mana regeneration for '+f(v.duration)+' seconds.';
+ case 'aegis':return 'Give yourself and allies within '+f(v.reach)+' tiles projectile wards worth at least '+f(v.ward)+' damage.';
+ case 'reversal':return 'Restore '+f(v.heal)+' health and reset all seven original SPECIAL move cooldowns.';
+ default:return n.description.replace(/\b\d+(?:\.\d+)?(?= seconds)/,f(v.duration));
+ }
 }

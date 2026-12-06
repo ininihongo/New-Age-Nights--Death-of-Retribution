@@ -301,3 +301,5 @@
 .minimal-shell .faction-permissions label {display:grid;grid-template-columns:auto 1fr;align-items:start;gap:10px;cursor:pointer;}
 .minimal-shell .faction-permissions input {width:19px;height:19px;min-height:0;accent-color:#cfa661;margin:2px 0;}
 .minimal-shell .faction-permissions small {display:block;color:var(--soft);}
+
+.special-tabs .talent-affinity{font-size:.66rem;line-height:1;font-variant-numeric:tabular-nums}.talent-affinity.positive{color:#a8dba5}.talent-affinity.negative{color:#f4a79d}

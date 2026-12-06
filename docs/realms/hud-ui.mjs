@@ -1,4 +1,4 @@
-import {equippedSpecial,specialNode} from './special-tree.mjs';
+import {equippedSpecial,specialNode,specialDescription} from './special-tree.mjs';
 import {STATS} from './rules.mjs';
 const escapes={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const safe=s=>String(s).replace(/[&<>"']/g,c=>escapes[c]);
@@ -20,7 +20,7 @@ export function unlockedMoves(p,time){
   return [{id:stat,stat,name,description,hotkey:i+1,seconds:Math.max(0,Math.ceil((p.cooldowns?.[stat]??0)-time))}];
  });
  return [...old,...equippedSpecial(p).flatMap((id,i)=>{
-  const n=specialNode(id);return n?[{id,stat:n.stat,tree:true,name:n.name,description:n.description,hotkey:[8,9,0][i],seconds:Math.max(0,Math.ceil((p.cooldowns?.[id]??0)-time))}]:[];
+  const n=specialNode(id);return n?[{id,stat:n.stat,tree:true,name:n.name,description:specialDescription(p,n),hotkey:[8,9,0][i],seconds:Math.max(0,Math.ceil((p.cooldowns?.[id]??0)-time))}]:[];
  })];
 }
 export function metersHTML(p,healthMax,needsMax){

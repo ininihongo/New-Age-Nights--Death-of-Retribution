@@ -5,6 +5,7 @@ const dir=resolve(process.argv[2]),load=name=>import(pathToFileURL(resolve(dir,n
 const {createRealm,enableDirector,enableRetribution,enableDynasty,realmGuest,applyRealm,advanceRealm,dynastyFallSnapshots,realmSocialView,canTakeDrop,canBuildProperty,canBuildSite,familyEligibleBed,realmHeirs,houseSpec,heroBed,sharedHeroHome,stopRealmRest,inspectStructurePlacement,inspectRoadPlacement,ownsProperty}=await load('sim');
 const {setRealmOptions,cellKey,chunkAt,DAY,hash}=await load('world');
 const {architectureBed}=await load('architecture');
+const {naturalTalentSeed,validNaturalTalent}=await load('special-tree');
 function setup(){
  const s=createRealm(404,6),d=enableDirector(s,{combat:true});s.localDialogue=true;enableRetribution(s);
  assert(setRealmOptions(s,{hunger:0,thirst:0,hazards:0,worldEvents:0,weatherIntensity:0,raidFrequency:0,
@@ -122,6 +123,9 @@ function marry(s){
  const heirs=realmHeirs(saved,a);assert.equal(heirs.length,1,JSON.stringify({p:a.rest,q:b.rest,t:saved.time,people:saved.people}));
  assert.equal(realmHeirs(saved,b)[0]?.id,heirs[0].id);
  assert.deepEqual(heirs[0].parents,['p3@0','p2@0']);
+ const bornTalent=heirs[0].talentSeed;
+ assert(validNaturalTalent(bornTalent)&&bornTalent===naturalTalentSeed(saved.seed,heirs[0].id));
+ assert.notEqual(bornTalent,a.talentSeed);assert.notEqual(bornTalent,b.talentSeed);
  a.children.push('seconddummy','thirddummy');b.children.push('seconddummy','thirddummy');
  saved.time=(day+2)*DAY+140.05;place(saved,h,a);place(saved,h,b);
  assert(!act(saved,2,'sleep',{mode:'family'}).ok&&!act(saved,3,'sleep',{mode:'family'}).ok,'three children is the cap');
@@ -129,6 +133,7 @@ function marry(s){
  assert(act(saved,2,'succession',{choice:'heir',id:heirs[0].id}).ok);
  assert(!act(saved,3,'succession',{choice:'heir',id:heirs[0].id}).ok,'two seats cannot possess the same heir');
  assert(!saved.people[heirs[0].id]);
+ assert.equal(saved.players[2].talentSeed,bornTalent,'possessing an heir keeps the child’s own talent roll');
 }
 for(const interrupt of ['declined','walk','offline','ghost']){
  const {s,p,q,h}=setup();p.home=h.id;h.familyCot=true;marry(s);

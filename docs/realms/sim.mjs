@@ -1,4 +1,4 @@
-import {SPECIAL_MAX,SPECIAL_TREES,specialRank,legacySpecialRank,specialNode,specialBuff,ownsSpecial,chooseSpecial,assignSpecialSlot} from './special-tree.mjs';
+import {SPECIAL_MAX,SPECIAL_TREES,specialRank,legacySpecialRank,specialNode,specialBuff,ownsSpecial,chooseSpecial,assignSpecialSlot,naturalTalentSeed,validNaturalTalent,talentFactor,signatureValues} from './special-tree.mjs';
 import {advanceCivicLife,awardCivicCombat,civicRankSpecial,isCivicCaptain} from './civic-ranks.mjs';
 import {advanceRoyalRegiments,royalRegimentMemberBusy,royalEscortDelaysTrade,royalRegimentCandidates,assignRoyalRegiment} from './royal-regiments.mjs';
 import {advanceRoyalCampaigns,requestRoyalCampaign,cancelRoyalCampaign,royalCampaignActive} from './royal-campaigns.mjs';
@@ -101,12 +101,13 @@ const stash=(s,k)=>s.buildings[k]?.stock;
 const next=(s,p)=>p+(++s.serial);
 function log(s,text){s.log.push({t:s.time,text});if(s.log.length>45)s.log.shift();}
 function grant(s,p,n,bonus=0){if(!p)return;const was=Math.floor(p.xp/50);p.xp+=Math.round(n*option(s,'experience'));if(bonus||specialBuff(p,'xp')){const extra=(p.specialXpCarry??0)+n*option(s,'experience')*(bonus+specialBuff(p,'xp'));p.xp+=Math.floor(extra);p.specialXpCarry=extra%1;}p.points+=Math.floor(p.xp/50)-was;}
-function actor(id,x,y,role){
- return {id,x,y,face:1,hp:100,mana:100,stamina:100,food:100,water:100,pack:{},quality:{},
+function actor(id,x,y,role,seed){
+ const identity=role?id+'@0':id;
+ return {id,x,y,talentSeed:naturalTalentSeed(seed,identity),face:1,hp:100,mana:100,stamina:100,food:100,water:100,pack:{},quality:{},
   weapon:null,armor:null,nextHit:0,buffs:{},role,goal:null,task:null};
 }
-function starterCharacter(role,x,y){
- const p=actor('p'+role,x,y,role);
+function starterCharacter(role,x,y,seed){
+ const p=actor('p'+role,x,y,role,seed);
  p.pack={wood:13,stone:7,fiber:3,food:5,water:5,gold:10,quarterstaff:1};
  p.weapon='quarterstaff';p.stats=Object.fromEntries(Object.keys(STATS).map(k=>[k,1]));
  p.points=8;p.xp=0;p.vision={};p.quests={};p.lastAbility=0;
@@ -128,17 +129,25 @@ export function sealRealmAppearances(s){
  return changed;
 }
 export function createRealm(seed,settlementGen=1,appearance=null){
- const p=starterCharacter(2,-.2,0),a=starterCharacter(1,1.4,0);
+ const p=starterCharacter(2,-.2,0,seed),a=starterCharacter(1,1.4,0,seed);
  if(appearance)finishHeroAppearance(p,appearance,seed);
- const s={v:1,seed:seed>>>0,settlementGen,...(settlementGen>=3?{combatRules:2}:{}),time:30,serial:0,players:{1:a,2:p},buildings:{},claims:{},nodes:{},roads:{},roadTypes:{},roadLinks:{},footpaths:{},walls:{},roadJobs:{},drops:{},people:{},foes:{},markets:{},known:{},formations:{},ballistae:{},shots:[],fx:[],log:[],lastVisit:0,mapRevision:0,earth:{},waters:{},founding:'Ashen Company'};
+ const s={v:1,seed:seed>>>0,naturalTalentsVersion:1,settlementGen,...(settlementGen>=3?{combatRules:2}:{}),time:30,serial:0,players:{1:a,2:p},buildings:{},claims:{},nodes:{},roads:{},roadTypes:{},roadLinks:{},footpaths:{},walls:{},roadJobs:{},drops:{},people:{},foes:{},markets:{},known:{},formations:{},ballistae:{},shots:[],fx:[],log:[],lastVisit:0,mapRevision:0,earth:{},waters:{},founding:'Ashen Company'};
  log(s,'The Ashen Company reaches the frontier. Raise a flag on neutral land to found your settlement.');
  // Both adventurers arrive with a locally surveyed starting clearing.
  reveal(s,p,8);reveal(s,a,8);return s;
 }
+export function sealRealmTalents(s){
+ if(!s||s.naturalTalentsVersion===1)return false;
+ for(const group of [s.players,s.people,s.foes])
+  for(const n of Object.values(group??{}))if(n&&typeof n==='object'&&!validNaturalTalent(n.talentSeed))
+   n.talentSeed=naturalTalentSeed(s.seed,familyIdentity(n));
+ s.naturalTalentsVersion=1;
+ return true;
+}
 export function reveal(s,p,chart=0){
  const perceptive=(p.stats?.perception??1)>=4;
  const r=s.directed||s.options?.fogRadius!=null?option(s,'fogRadius')+(perceptive?6:0):(perceptive?7:4);
- const rad=Math.max(chart,r+specialBuff(p,'sight')+(isNight(s)?specialBuff(p,'nightSight'):0)+(p.buffs?.eye>s.time?5:0)+(p.buffs?.treeSurvey>s.time?12:0));
+ const rad=Math.max(chart,r+specialBuff(p,'sight')+(isNight(s)?specialBuff(p,'nightSight'):0)+(p.buffs?.eye>s.time?5:0)+(p.buffs?.treeSurvey>s.time?12*talentFactor(p,'perception'):0));
  const px=Math.round(p.x*2)/2,py=Math.round(p.y*2)/2,key=px+','+py+':'+rad;
  const stream=riverStreaming(s),firstStream=stream&&p.riverSight!==1;
  if(p.fogAt===key&&!firstStream)return;p.fogAt=key;
@@ -780,7 +789,7 @@ function indoorWalk(s,p,d,dt,speed){
  }else if(distance(p,inside)>.19&&!(u>w-.45&&Math.abs(v)<.24)){step(inside);return false;}
  if(p.role){if(passableDoor(b))step(from?outside:inside);return false;}
  b.door??={hp:45,open:false,locked:false};
- if(!from&&b.door.locked&&p.home!==b.id)return false;
+ if(!from&&b.door.locked&&p.home!==b.id&&!childcareDoorAllowed(s,p,b))return false;
  if(b.door.hp>0){b.door.open=true;b.door.locked=false;b.door.closeAt=s.time+1.4;}
  step(from?outside:inside);return false;
 }
@@ -1578,7 +1587,7 @@ const noms=['Sable','Bryn','Aster','Fen','Torren','Rowan','Nia','Iona','Kit','Or
 function visitor(s,flag,town=null){
  const q=town?outskirts(s,flag,7,12,s.serial):nearSites(s,flag.x,flag.y,s.settlementGen>=3?165:s.settlementGen===2?18:3,s.settlementGen).find(q=>sameRealmLand(s,flag,q));
  if(!q)return;
- const id=next(s,'n'),name=noms[s.serial%noms.length],n=actor(id,q.x,q.y,null);
+ const id=next(s,'n'),name=noms[s.serial%noms.length],n=actor(id,q.x,q.y,null,s.seed);
  Object.assign(n,{name,flag:flag.id,...(town?{town:town.id}:{}),home:null,job:null,party:null,unit:null,mode:'visiting',welcome:0,settled:false,inside:null,bed:false,mealUntil:0,dest:null,workAt:0});
  s.people[id]=n;
 }
@@ -2188,7 +2197,7 @@ function surveyYard(s,b,kind,clear){
 }
 function yardHand(s,n,j){
  if(!(alive(n)&&n.settled&&!n.bed&&!n.event&&!n.messenger&&!n.unit&&!n.watch&&!n.party&&!n.advisor&&!n.campDuty&&!n.watchRecruit&&n.flag===j.flag&&!citizenTalking(s,n)))return false;
- if(n.bodyCarry||n.task?.kind==='seek-carcass'||n.construction||n.roadJob||n.answerDoor||n.civicStall?.phase==='open'||n.civicErrand)return false;
+ if((childcareDeclinesNewWork(s,n)&&j.worker!==n.id)||n.bodyCarry||n.task?.kind==='seek-carcass'||n.construction||n.roadJob||n.answerDoor||n.civicStall?.phase==='open'||n.civicErrand)return false;
  const order=s.markets?.[n.job];
  return !order||!(order.runner===n.id||Object.hasOwn(order.errands??{},n.id));
 }
@@ -2266,8 +2275,8 @@ function yardClutterTick(s,dt){
  }
 }
 
-function canBuildHere(s,n,flag){
- return alive(n)&&!n.event&&!n.unit&&!n.watch&&!n.party&&!n.messenger&&!n.advisor&&!n.bed&&!citizenTalking(s,n)&&n.flag===flag&&
+function canBuildHere(s,n,flag,continuing=false){
+ return alive(n)&&(!childcareDeclinesNewWork(s,n)||continuing)&&!n.event&&!n.unit&&!n.watch&&!n.party&&!n.messenger&&!n.advisor&&!n.bed&&!citizenTalking(s,n)&&n.flag===flag&&
   !Object.values(s.yardWorks??{}).some(j=>j.worker===n.id)&&
   s.buildings[n.job]?.type==='builder'&&s.buildings[n.job]?.hp>0&&s.buildings[n.job]?.flag===flag;
 }
@@ -2279,7 +2288,7 @@ function deliveryConstructionTick(s,dt,active){
  const assign=(j,point)=>{
   let n=s.people[j.worker];
   if(!day)return null;
-  if(!canBuildHere(s,n,j.flag)||busy.has(n.id)||carrying.has(n.id)&&carrying.get(n.id)!==j.id){
+  if(!canBuildHere(s,n,j.flag,true)||busy.has(n.id)||carrying.has(n.id)&&carrying.get(n.id)!==j.id){
    if(j.haul&&alive(s.people[j.haul.courier])&&s.people[j.haul.courier].job&&citizenTalking(s,s.people[j.haul.courier]))return null;
    if(!pendingHaul(s,j,point))return null;
    j.worker=null;n=null;
@@ -2981,7 +2990,7 @@ function muster(s,p,b){
 
 function enemy(s,key,x,y,tier=1){
  if(s.foes[key])return s.foes[key];
- const e=actor(key,x,y,null);
+ const e=actor(key,x,y,null,s.seed);
  Object.assign(e,{x0:x,y0:y,hp:27+tier*15,maxHp:27+tier*15,tier,creature:tier===1?'Briar goblin':tier===2?'Wight bowman':'Ogre hexer',dead:false});
  e.hostileBirth=realmCalendarTime(s);s.foes[key]=e;return e;
 }
@@ -3015,7 +3024,7 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
  const wasAlive=target.hp>0&&!target.dead;
  const hostileSource=s.foes[attacker.id],power=hostileSource?hostilePower(hostileSource):1;
  const author=attacker.role?s.players[attacker.role]??attacker:attacker;
- const tune=damageScale(s,w)*affinity*power,force=(tune===0?0:Math.max(1,(w.damage*mult+(w.modular?1:attacker.quality?.[k]??1)*2+(legacySpecialRank(attacker,w.stat)+(s.royalRealms===1?civicRankSpecial(s.people[attacker.id],w.stat):0))*1.2-armor-(guarded?8:0))*tune))*treeDamage(s,author,target,w,k);
+ const tune=damageScale(s,w)*affinity*power,force=(tune===0?0:Math.max(1,(w.damage*mult+(w.modular?1:attacker.quality?.[k]??1)*2+(legacySpecialRank(attacker,w.stat)+(s.royalRealms===1?civicRankSpecial(s.people[attacker.id],w.stat):0))*1.2*(attacker.role?1:talentFactor(attacker,w.stat))-armor-(guarded?8:0))*tune))*treeDamage(s,author,target,w,k);
  const earned=wasAlive&&!!hostileSource&&isEnemyOf(s,hostileSource,target);
  const hpBefore=target.hp;
  target.hp=Math.max(0,target.hp-force);
@@ -4059,7 +4068,7 @@ function useTreeMove(s,p,id){
  const n=specialNode(id);if(!n?.cooldown||!ownsSpecial(p,id))return 'Learn that final-tier move first.';
  if((p.cooldowns?.[id]??0)>s.time)return 'That move is recovering.';
  if(p.guardHeld||attackInProgress(p,s.time))return 'Finish your swing or lower your guard first.';
- const end=s.time+n.amount,heal=(b,h)=>b.hp=Math.min(maxHealth(s,b),b.hp+h*option(s,'healingPower')),
+ const v=signatureValues(p,n),end=s.time+(v.duration??n.amount),heal=(b,h)=>b.hp=Math.min(maxHealth(s,b),b.hp+h*option(s,'healingPower')),
   stamina=(b,h)=>b.stamina=Math.min(100,(b.stamina??100)+h),buff=(b,k,time=end)=>(b.buffs??={})[k]=time;
  const opponents=(r,front)=>nearCombat(s,p.x,p.y,r).filter(b=>b!==p&&alive(b)&&!b.ghost&&!b.offline&&
   isEnemyOf(s,p,b)&&inSameSpace(s,p,b)&&closeInArc(s,p,b,aimVector(p),r,front?.42:-1)).
@@ -4069,7 +4078,7 @@ function useTreeMove(s,p,id){
  const impact=(b,k,damage,element)=>duelHit(s,p,b,{line:k,damage,stat:n.stat,element},id,1);
  switch(n.effect){
  case 'quake':case 'break':case 'pin':case 'burst':{
-  const targets=opponents(n.amount,n.effect==='break'||n.effect==='pin').slice(0,n.effect==='break'?1:n.effect==='pin'?3:12);
+  const targets=opponents(v.reach,n.effect==='break'||n.effect==='pin').slice(0,n.effect==='break'?1:n.effect==='pin'?3:12);
   if(!targets.length)return 'There are no foes in reach of that move.';
   const mana=n.effect==='burst'?manaCost(s,20,p):0;
   if(p.mana<mana)return 'Not enough mana for Arcane Burst.';
@@ -4077,13 +4086,13 @@ function useTreeMove(s,p,id){
   if(n.effect==='burst')pulse('magic');
   for(const b of targets){
    if(n.effect==='break'){
-    b.stamina=Math.max(0,(b.stamina??100)-35);
+    b.stamina=Math.max(0,(b.stamina??100)-v.drain);
     if(!b.stamina){b.guardHeld=false;b.guardUntil=0;}
    }
    impact(b,n.effect==='pin'?'ranged':n.effect==='burst'?'magic':'melee',
-    n.effect==='quake'?20:n.effect==='break'?29:n.effect==='pin'?16:25,n.effect==='burst'?'fire':undefined);
-   if(n.effect==='quake')b.nextHit=Math.max(b.nextHit??0,s.time+1.2);
-   if(n.effect==='pin')buff(b,'treeSlow',s.time+5);
+    v.damage,n.effect==='burst'?'fire':undefined);
+   if(n.effect==='quake')b.nextHit=Math.max(b.nextHit??0,s.time+v.delay);
+   if(n.effect==='pin')buff(b,'treeSlow',end);
    if(n.effect==='break'||n.effect==='pin')abilityVisual(s,n.effect,b,p,p,aimVector(p));
   }
   break;
@@ -4091,24 +4100,24 @@ function useTreeMove(s,p,id){
  case 'fury':buff(p,'treeFury');break;
  case 'survey':buff(p,'treeSurvey');reveal(s,p);break;
  case 'mark':{
-  const b=opponents(n.amount,true)[0];if(!b)return 'Face a foe within 7 tiles to mark it.';
-  buff(b,'treeMarked',s.time+9);abilityVisual(s,'mark',b,p,p,aimVector(p));break;
+  const b=opponents(v.reach,true)[0];if(!b)return 'Face a foe within '+Math.round(v.reach*100)/100+' tiles to mark it.';
+  buff(b,'treeMarked');abilityVisual(s,'mark',b,p,p,aimVector(p));break;
  }
- case 'renew':heal(p,30);stamina(p,55);pulse('heal');break;
+ case 'renew':heal(p,v.heal);stamina(p,v.stamina);pulse('heal');break;
  case 'stone':buff(p,'treeStone');pulse('ward');break;
  case 'march':buff(p,'treeMarch');break;
  case 'banner':for(const b of [p,...treeCompany(s,p,6)])buff(b,'treeBanner');break;
- case 'mercy':for(const b of [p,...treeCompany(s,p,n.amount)])heal(b,25);pulse('heal');break;
- case 'rally':for(const b of [p,...treeCompany(s,p,6)]){stamina(b,35);buff(b,'rally',Math.max(b.buffs?.rally??0,end));}pulse();break;
- case 'spring':p.mana=Math.min(100,p.mana+25);buff(p,'treeSpring');pulse('heal');break;
- case 'aegis':for(const b of [p,...treeCompany(s,p,n.amount)])b.wardHP=Math.max(b.wardHP??0,45);pulse('ward');break;
+ case 'mercy':for(const b of [p,...treeCompany(s,p,v.reach)])heal(b,v.heal);pulse('heal');break;
+ case 'rally':for(const b of [p,...treeCompany(s,p,6)]){stamina(b,v.stamina);buff(b,'rally',Math.max(b.buffs?.rally??0,end));}pulse();break;
+ case 'spring':p.mana=Math.min(100,p.mana+v.mana);buff(p,'treeSpring');pulse('heal');break;
+ case 'aegis':for(const b of [p,...treeCompany(s,p,v.reach)])b.wardHP=Math.max(b.wardHP??0,v.ward);pulse('ward');break;
  case 'wind':buff(p,'treeWind');break;
  case 'evade':buff(p,'treeEvade');pulse('ward');break;
  case 'dance':buff(p,'treeDance');break;
  case 'dice':buff(p,'treeDice');p.treeDiceLeft=3;break;
  case 'borrow':buff(p,'treeBorrow');pulse('ward');break;
  case 'reversal':
-  heal(p,n.amount);for(const stat of Object.keys(STATS))delete (p.cooldowns??={})[stat];pulse('heal');break;
+  heal(p,v.heal);for(const stat of Object.keys(STATS))delete (p.cooldowns??={})[stat];pulse('heal');break;
  default:return 'That move is unavailable.';
  }
  if(n.effect!=='mark'&&n.effect!=='break'&&n.effect!=='pin')abilityVisual(s,n.effect,p,p,p,aimVector(p));
@@ -4896,6 +4905,7 @@ function peopleTick(s,dt){
  const yardHands=new Map(Object.values(s.yardWorks??{}).filter(j=>yardHand(s,s.people[j.worker],j)).map(j=>[j.worker,j]));
  if(security&&!Number.isFinite(security.firstSight))security.firstSight=s.time;
  familyChronicle(s,npcs,dt);
+ const care=runChildcare(s,dt,npcs);
  const watch=usesDuels(s)?townPatrolPairs(s,npcs):null;
  let townsByFlag=null,roadsByFlag=null,residentsByFlag=null;
  const townFor=flag=>{
@@ -4944,7 +4954,7 @@ function peopleTick(s,dt){
   }
   if(n.hp<=0&&n.bodyCarry)releaseDeadBodyLoad(s,n);
   if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
-  if(familyPersonTick(s,n,dt))continue;
+  if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
   if(s.construction?.[n.construction])continue;
   if(citizenTalking(s,n))continue;
   if(n.answerDoor&&tickDoorAnswer(s,n,dt))continue;
@@ -5432,6 +5442,273 @@ function familyBond(a,b){return !!a&&!!b&&a.spouse===familyIdentity(b)&&b.spouse
 function familyMember(s,id){
  return id&&(Object.values(s.players).find(p=>familyIdentity(p)===id)??s.people[id]);
 }
+// Attach childcare to the child's identity, not a multiplayer seat.
+const CHILDCARE_GOLD=10,CHILDCARE_FAVOR=40,CHILDCARE_OPEN=10,CHILDCARE_DISMISSAL=76,CHILDCARE_DUSK=140;
+const childcareNear=(a,b,r=1.35)=>Boolean(alive(a)&&alive(b)&&!a.ghost&&!b.ghost&&!a.offline&&!b.offline&&matchingHouseFloor(a,b)&&
+ (a.inside??null)===(b.inside??null)&&distance(a,b)<=r);
+const childcareParent=(p,n)=>!!(p?.role>=2&&alive(p)&&n?.child&&!n.role&&alive(n)&&n.parents?.includes(familyIdentity(p)));
+function childcareParents(s,n){return {mother:familyMember(s,n.mother),father:familyMember(s,n.parents?.find(id=>id!==n.mother))};}
+function childcareHome(s,n){
+ const b=record(s.buildings,n.birthHome??n.home);
+ if(!alive(b)||!HOUSING.includes(b.type)||b.generated||b.publicBeds===true)return null;
+ const claim=b.claimedBy??b.reservedHome;
+ // A later claim by an unrelated household never grants this sitter entry.
+ if(!n.parents?.some(id=>{const p=familyMember(s,id);return p?.role>=2&&(claim!=null?p.role===claim:controlsHome(s,p,b));}))return null;
+ return b;
+}
+function childcareSchool(s,n,home){
+ const flag=n.birthFlag??home?.flag??n.flag;
+ if(s.buildings[flag]?.familyBellUntil>s.time)return null;
+ const school=record(s.buildings,n.school);
+ return alive(school)&&school.type==='school'&&school.flag===flag?school:nearest(buildingsOf(s,'school',flag),home??n);
+}
+function childcareEligibleSitter(s,n){
+ return !!(alive(n)&&!n.role&&!n.child&&n.settled&&alive(record(s.buildings,n.home))&&
+  !n.ghost&&!n.offline&&!n.leader&&!n.advisor&&!n.royalTitle&&!n.unit&&!n.watch&&!n.watchRecruit&&!n.messenger&&!n.party&&
+  !n.event&&!n.campDuty&&!n.familyDefense&&!n.sheltering&&n.mode!=='leaving');
+}
+const childcareActionable=new Set(['pickup','escortSchool','collect','escortHome','homecare']);
+function childcareSitterOnDuty(s,n){
+ const child=record(s.people,n?.babysitsChild),c=child?.childcare;
+ return !!(alive(child)&&child.child&&c?.sitter===n?.id&&c.day===familyDay(s)&&childcareActionable.has(c.phase));
+}
+function childcareDoorAllowed(s,n,b){
+ return !(b.familyShelterUntil>s.time)&&childcareSitterOnDuty(s,n)&&childcareHome(s,record(s.people,n.babysitsChild))?.id===b.id;
+}
+function childcareDeclinesNewWork(s,n){
+ const child=record(s.people,n?.babysitsChild),c=child?.childcare,day=familyDay(s),clock=timeOf(s);
+ if(!alive(child)||!child.child||c?.sitter!==n?.id||day<(c.start??day)||!childcareHome(s,child))return false;
+ if(c.day!==day)return clock>=CHILDCARE_OPEN&&clock<CHILDCARE_DISMISSAL;
+ return childcareSitterOnDuty(s,n)||c.phase==='finishing'||c.phase==='class'&&clock>=CHILDCARE_DISMISSAL;
+}
+function childcareFinishWork(s,n){
+ if(Object.values(s.yardWorks??{}).some(j=>j.worker===n.id)||
+    [...Object.values(s.construction??{}),...Object.values(s.roadJobs??{})].some(j=>j.phase!=='complete'&&
+     (j.worker===n.id||j.haul?.courier===n.id)))return true;
+ if(n.combat||n.bodyCarry||n.task||n.construction||n.civicStall||n.civicErrand||n.industryCargo||n.answerDoor||
+    n.civic?.tavernCargo||count(n.civic?.bankCargo??{}))return true;
+ if(n.workAt>s.time&&n.inside===n.job&&s.buildings[n.job]?.type==='mine')return true;
+ return Object.values(s.markets??{}).some(o=>!['done','cancelled'].includes(o.phase)&&(o.runner===n.id||own(o.errands??{},n.id)));
+}
+const childcareStatus=Object.freeze({
+ planned:'Babysitting scheduled',pickup:'Babysitter is coming to the birth home',
+ escortSchool:'Walking to school with the babysitter',class:'At school; babysitter is doing regular work',
+ finishing:'Babysitter is finishing their current task',collect:'Babysitter is coming to collect the child',
+ escortHome:'Walking back to the birth home',homecare:'Babysitter is staying at the birth home until night',
+ night:'At the birth home for the night',funds:'Babysitting paused: needs 10 gold',
+ unavailable:'Babysitter unavailable',noHome:'Babysitting paused: no valid claimed birth home'
+});
+export function childcareOptions(s,p,n){
+ if(!childcareParent(p,n))return null;
+ const c=n.childcare??{},parents=childcareParents(s,n),follow=c.follow==='father'?'father':'mother',ready=a=>alive(a)&&!a.offline&&!a.ghost;
+ const sitter=record(s.people,c.sitter),sponsor=childcareSponsor(s,n,c);
+ return {follow,mayCancel:!!c.sitter&&c.payer===familyIdentity(p),suppliedBy:sponsor?.role===p.role?'your pack':sponsor?.name??null,mother:ready(parents.mother),father:ready(parents.father),sitter:c.sitter?(sitter?.name??'Assigned resident'):null,
+  status:c.sitter?(childcareStatus[c.phase]??childcareStatus.planned):n.schooling?'At school':(c.unattended?'Unattended · ':'')+(follow==='father'?'Father':'Mother')+' after school',
+  food:Math.ceil(n.food??100),water:Math.ceil(n.water??100)};
+}
+export function babysitterOptions(s,p,n){
+ if(!p?.role||!n||n.child||n.role||!n.settled||!alive(n))return null;
+ const children=(p.children??[]).map(id=>record(s.people,id)).filter(c=>childcareParent(p,c))
+  .flatMap(c=>{
+   const home=childcareHome(s,c);return home?.flag===n.flag&&!c.parents.includes(familyIdentity(n))?
+    [{id:c.id,name:c.name??'Child',active:!!c.childcare?.sitter,hasSchool:!!childcareSchool(s,c,home)}]:[];
+  });
+ return children.length?{favor:residentFavor(p,n),required:CHILDCARE_FAVOR,cost:CHILDCARE_GOLD,available:childcareEligibleSitter(s,n),children}:null;
+}
+function clearChildcareSitter(s,n,c,keepNight=false){
+ const sitter=record(s.people,c.sitter);
+ if(sitter?.babysitsChild===n.id)delete sitter.babysitsChild;
+ delete c.sitter;delete c.payer;delete c.start;delete c.school;
+ c.phase=keepNight?'night':'planned';
+}
+function childcareChoice(s,p,n,a){
+ if(p.ghost||p.offline||!alive(p))return msg(false,'A living parent must make the childcare arrangements.');
+ const id=familyIdentity(p);
+ if(a.choice==='childFollow'||a.choice==='cancelBabysitting'){
+  if(!childcareParent(p,n))return msg(false,'Only a parent can arrange this child’s care.');
+  const c=n.childcare??={};
+  if(a.choice==='cancelBabysitting'){
+   if(!c.sitter)return msg(false,'No babysitter is assigned.');
+   if(c.payer!==id)return msg(false,'The parent who hired the babysitter must cancel the arrangement.');
+   clearChildcareSitter(s,n,c,c.paidDay===familyDay(s)&&isNight(s));
+   noteWorld(s,'childcare.cancelled',{child:n.id,parent:p.id});
+   return msg(true,'Babysitting cancelled. The child will return to their parent’s care.');
+  }
+  if(a.parent!=='mother'&&a.parent!=='father')return msg(false,'Choose the child’s mother or father.');
+  const to=childcareParents(s,n)[a.parent];
+  if(!alive(to)||to.offline||to.ghost)return msg(false,'That parent isn’t available right now.');
+  c.follow=a.parent;
+  if(!c.sitter)c.sponsor=id;
+  noteWorld(s,'childcare.parent',{child:n.id,parent:a.parent,actor:p.id});
+  return msg(true,c.sitter?'I’ll go to my '+a.parent+' after school when the babysitter is not taking care of me.':'I’ll go to my '+a.parent+' after school.');
+ }
+ const child=record(s.people,a.child),home=child&&childcareHome(s,child);
+ if(!childcareParent(p,child)||!home||home.flag!==n.flag)return msg(false,'Choose your child with a claimed birth home in this settlement.');
+ if(!childcareEligibleSitter(s,n)||child.parents.includes(familyIdentity(n)))return msg(false,'This resident isn’t available to babysit.');
+ if(residentFavor(p,n)<CHILDCARE_FAVOR)return msg(false,'This resident needs at least '+CHILDCARE_FAVOR+' favor before they will babysit.');
+ if((p.pack?.gold??0)<CHILDCARE_GOLD)return msg(false,'Bring '+CHILDCARE_GOLD+' gold for the first day.');
+ const c=child.childcare??={};
+ if(c.sitter===n.id)return msg(false,'This resident already babysits that child.');
+ if(c.sitter)return msg(false,'Cancel the existing babysitter before hiring another.');
+ if(Object.values(s.people).some(k=>alive(k)&&k.child&&k.childcare?.sitter===n.id))return msg(false,'This resident already babysits another child.');
+ child.birthHome??=home.id;
+ Object.assign(c,{sitter:n.id,payer:id,sponsor:id,start:familyDay(s)+Number(timeOf(s)>=62||c.paidDay===familyDay(s)),phase:'planned'});
+ n.babysitsChild=child.id;
+ noteWorld(s,'childcare.hired',{child:child.id,sitter:n.id,parent:p.id,rate:CHILDCARE_GOLD});
+ return msg(true,childcareSchool(s,child,home)?'I’ll collect your child for school. I’m paid 10 gold per day at pickup.':'There’s no school here yet. I’ll care for your child at the birth home for 10 gold each day.');
+}
+function childcareSponsor(s,n,c){
+ if(c?.sponsor){
+  const p=familyMember(s,c.sponsor);
+  return p?.role>=2&&n.parents?.includes(c.sponsor)&&alive(p)&&!p.ghost?p:null;
+ }
+ for(const id of n.parents??[]){const p=familyMember(s,id);if(p?.role>=2&&alive(p)&&!p.ghost)return p;}
+ return null;
+}
+function childcareNeeds(s,n,dt,parents,supervised=false){
+ if(!n.childcare&&!Object.values(parents).some(p=>p?.role>=2)&&!(n.parents??[]).some(id=>/^p\d+@/.test(id)))return;
+ const c=n.childcare??={};
+ const atSchool=n.schooling&&n.inside===n.school&&s.buildings[n.school]?.hp>0&&
+  Object.values(s.people).some(p=>alive(p)&&p.job===n.school&&p.inside===n.school);
+ const attended=supervised||atSchool||Object.values(parents).some(p=>childcareNear(n,p,2.5));
+ if(c.unattended===attended||c.unattended==null)c.unattended=!attended;
+ const elapsed=dt*DAY/realmDayLength(s),payer=childcareSponsor(s,n,c);
+ for(const k of ['food','water']){
+  const drains=k==='food'?.14:.20,rate=attended?drains*.45:drains;
+  n[k]=Math.max(0,(Number.isFinite(n[k])?n[k]:100)-elapsed*rate);
+  if(n[k]<=34&&(payer?.pack?.[k]??0)>=1){add(payer.pack,k,-1);n[k]=Math.min(100,n[k]+(k==='food'?36:45));}
+ }
+ const deprivation=(n.food<=0?.13:0)+(n.water<=0?.21:0);
+ if(!deprivation)return;
+ n.hp=Math.max(0,n.hp-elapsed*deprivation);
+ if(n.hp===0){
+  n.deathCause=n.water<=0?'thirst':'hunger';
+  clearChildcareSitter(s,n,c);delete n.schooling;dynastyRemember(s,n);
+  log(s,(n.name??'A child')+' died of '+n.deathCause+'.');
+  noteWorld(s,'childcare.death',{child:n.id,cause:n.deathCause});
+ }
+}
+function childcareWalkHome(s,n,home,dt){
+ n.bed=false;delete n.schooling;
+ const dest=bedPoint(s,n,home);
+ if(n.inside!==home.id||distance(n,dest)>.3)walk(s,n,dest,dt,3.1);
+ return n.inside===home.id&&distance(n,dest)<.55;
+}
+function childcareConvoy(s,n,sitter,dest,dt){
+ const gap=distance(n,sitter),same=(n.inside??null)===(sitter.inside??null);
+ if(gap>.37||!same)walk(s,n,sitter,dt,3.30);
+ if(gap<1.15)walk(s,sitter,dest,dt,2.85);
+ return (n.inside??null)===(sitter.inside??null)&&distance(n,dest)<=.72&&distance(sitter,dest)<=.44;
+}
+function runChildcare(s,dt,npcs){
+ const children=new Set(),sitters=new Set(),day=familyDay(s),clock=timeOf(s);
+ for(const n of npcs){
+  const c=n.childcare;
+  if(!c)continue;
+  if(!alive(n)||!n.child){if(c.sitter)clearChildcareSitter(s,n,c);continue;}
+  if(!c.sitter&&c.phase!=='night')continue;
+  const home=childcareHome(s,n);
+  const countChild=(supervised=false)=>{
+   children.add(n.id);childcareNeeds(s,n,dt,childcareParents(s,n),supervised);
+  };
+  if(!c.sitter){
+   if(c.phase==='night'&&isNight(s)&&home){childcareWalkHome(s,n,home,dt);countChild();}
+   continue;
+  }
+  const sitter=record(s.people,c.sitter);
+  if(!alive(sitter)||sitter.babysitsChild&&sitter.babysitsChild!==n.id){clearChildcareSitter(s,n,c);continue;}
+  sitter.babysitsChild=n.id;
+  if(day<(c.start??day))continue;
+  if(!home){c.phase='noHome';continue;}
+  if(c.day!==day){
+   if(clock<CHILDCARE_OPEN){
+    if(c.phase!=='planned'){childcareWalkHome(s,n,home,dt);countChild();}
+    continue;
+   }
+   c.day=day;c.phase=clock<CHILDCARE_DISMISSAL?'pickup':'planned';c.school=null;
+  }
+  if(['planned','funds','noHome'].includes(c.phase))continue;
+  if(c.phase==='night'){childcareWalkHome(s,n,home,dt);countChild();continue;}
+  if(!childcareEligibleSitter(s,sitter)||sitter.flag!==home.flag||sitter.combat){
+   if(c.phase!=='night'){
+    c.phase='unavailable';
+    if(c.paidDay===day){childcareWalkHome(s,n,home,dt);countChild();}
+   }
+   continue;
+  }
+  if(c.phase==='unavailable')c.phase=c.paidDay===day?'collect':'pickup';
+  const alarm=s.buildings[home.flag]?.familyBellUntil>s.time;
+  // A child who stopped to speak should not leave before the reply button
+  // can be used. Emergency shelter orders still take priority.
+  if(!alarm&&citizenTalking(s,n)){
+   if(childcareActionable.has(c.phase))sitters.add(sitter.id);
+   countChild(childcareNear(n,sitter));continue;
+  }
+  const targetSchool=record(s.buildings,c.school);
+  const takeSitter=()=>{sitters.add(sitter.id);sitter.bed=false;};
+  const pay=()=>{
+   const payer=familyMember(s,c.payer);
+   if(c.paidDay===day)return true;
+   if(!childcareParent(payer,n)||payer.offline||payer.ghost||(payer.pack?.gold??0)<CHILDCARE_GOLD){c.phase='funds';return false;}
+   shift(payer.pack,((sitter.civic??={}).purse??={}), 'gold',CHILDCARE_GOLD);
+   c.paidDay=day;
+   noteWorld(s,'childcare.wages',{child:n.id,sitter:sitter.id,parent:payer.id,gold:CHILDCARE_GOLD});
+   return true;
+  };
+  if(c.phase==='pickup'){
+   if(clock>=CHILDCARE_DISMISSAL){c.phase='planned';continue;}
+   if(childcareFinishWork(s,sitter))continue;
+   takeSitter();
+   const ready=childcareWalkHome(s,n,home,dt);
+   if(n.inside===home.id&&!childcareNear(n,sitter,.60))walk(s,sitter,n,dt,2.9);
+   else if(n.inside!==home.id)walk(s,sitter,bedPoint(s,n,home),dt,2.9);
+   if(ready&&childcareNear(n,sitter,.62)&&pay()){
+    c.school=alarm?null:childcareSchool(s,n,home)?.id??null;
+    c.phase=c.school?'escortSchool':'homecare';
+   }
+   countChild(childcareNear(n,sitter));continue;
+  }
+  if(c.phase==='escortSchool'){
+   takeSitter();
+   if(!alive(targetSchool)||alarm||clock>=CHILDCARE_DISMISSAL){c.phase='escortHome';countChild(childcareNear(n,sitter));continue;}
+   const seat=schoolRoomPoint(targetSchool,familyHash(n.id)%8);
+   if(childcareConvoy(s,n,sitter,seat,dt)&&n.inside===targetSchool.id&&sitter.inside===targetSchool.id){
+    n.school=targetSchool.id;n.schooling=true;c.phase='class';
+   }
+   countChild(childcareNear(n,sitter));continue;
+  }
+  if(c.phase==='class'||c.phase==='finishing'){
+   if(alarm||!alive(targetSchool)){c.phase='collect';delete n.schooling;}
+   else {
+    if(clock>=CHILDCARE_DISMISSAL)c.phase='finishing';
+    if(c.phase==='class'||childcareFinishWork(s,sitter)){countChild();continue;}
+    c.phase='collect';
+   }
+  }
+  if(c.phase==='collect'){
+   if(childcareFinishWork(s,sitter)){countChild();continue;}
+   if(n.inside!==c.school&&!alive(targetSchool))childcareWalkHome(s,n,home,dt);
+   takeSitter();
+   if(!childcareNear(n,sitter,.65))walk(s,sitter,n,dt,2.95);
+   else {c.phase='escortHome';delete n.schooling;}
+   countChild(childcareNear(n,sitter));continue;
+  }
+  if(c.phase==='escortHome'){
+   takeSitter();
+   if(childcareConvoy(s,n,sitter,bedPoint(s,n,home),dt)&&n.inside===home.id&&sitter.inside===home.id)c.phase='homecare';
+   countChild(childcareNear(n,sitter));continue;
+  }
+  if(c.phase==='homecare'){
+   childcareWalkHome(s,n,home,dt);
+   if(c.phase==='homecare'&&clock<CHILDCARE_DUSK){
+    takeSitter();
+    if(sitter.inside!==home.id||!childcareNear(n,sitter,1.25))walk(s,sitter,n,dt,2.85);
+   }else c.phase='night';
+   countChild(c.phase==='homecare'&&childcareNear(n,sitter));
+  }
+ }
+ return {children,sitters};
+}
 function familyDay(s){return Math.floor(realmCalendarTime(s)/DAY);}
 function familyBed(s,a,b){
  if(a.role&&b.role){
@@ -5512,10 +5789,11 @@ function familyHeirName(s,child){
 function familyBirth(s,mother,father,h,day){
  const bed=familyBedPoint(s,h);if(!bed)return;
  const id=next(s,'child:'),{u,v}=roomLocal(h,bed.x,bed.y),pt=roomWorld(h,u+.19,v+.33);
- const n={...actor(id,pt.x,pt.y),flag:h.flag,town:mother.town??father.town,home:h.id,inside:h.id,houseHeight:0,
+ const n={...actor(id,pt.x,pt.y,null,s.seed),flag:h.flag,town:mother.town??father.town,home:h.id,inside:h.id,houseHeight:0,
   child:true,bornDay:day,parents:[familyIdentity(mother),familyIdentity(father)],mother:familyIdentity(mother),
   settled:true,mode:'resident',mealUntil:s.time+40,gender:(familyHash(id+s.seed)&1)?'female':'male'};
  n.name=familyHeirName(s,n);s.people[id]=n;
+ n.birthHome=h.id;
  if(s.dynasty===1){n.birthFlag=h.flag;n.ageOrigin=dynastyYear(s);dynastyRemember(s,n);}
  for(const p of [mother,father]){
   p.children=[...(p.children??[]),id];
@@ -5631,15 +5909,19 @@ function familyPersonTick(s,n,dt){
  if(!familyLocal(s,true))return false;
  const f=s.buildings[n.flag],home=s.buildings[n.home],bell=alive(f)&&f.familyBellUntil>s.time&&(f.familyBellTargets??[]).some(id=>{const e=securityFoeAt(s,id);return alive(e)&&distance(e,f)<SECURITY_THREAT_RADIUS;});
  if(n.child){
-  if(dynastySchool(s,n,dt))return true;
+  const parents=childcareParents(s,n),c=n.childcare;
+  if(!bell&&citizenTalking(s,n)){childcareNeeds(s,n,dt,parents);return true;}
+  if(dynastySchool(s,n,dt)){childcareNeeds(s,n,dt,parents);return true;}
   delete n.schooling;
-  const mother=familyMember(s,n.mother),father=familyMember(s,n.parents?.find(p=>p!==n.mother));
-  const parent=[mother,father].find(p=>alive(p)&&!p.offline&&!p.ghost);
+  const order=c?.follow==='father'?[parents.father,parents.mother]:[parents.mother,parents.father];
+  const parent=order.find(p=>alive(p)&&!p.offline&&!p.ghost);
   n.bed=false;
-  if(parent&&parent.inside===n.inside&&distance(n,parent)<=.58)return true;
-  const shelter=alive(home)&&(bell||!parent)?bedPoint(s,n,home):null;
-  const to=parent?{x:parent.x,y:parent.y}:shelter;
-  if(to)walk(s,n,to,dt,parent?.sheltering?4:3.3);
+  if(!childcareNear(n,parent,.58)||bell&&alive(home)&&n.inside!==home.id){
+   const shelter=alive(home)&&(bell||!parent)?bedPoint(s,n,home):null;
+   const to=bell&&shelter?shelter:parent??shelter;
+   if(to)walk(s,n,to,dt,parent?.sheltering?4:3.3);
+  }
+  childcareNeeds(s,n,dt,parents);
   return true;
  }
  const young=n.children?.some(id=>alive(s.people[id])&&s.people[id].child);
@@ -5762,14 +6044,14 @@ function dynastyRemember(s,n){
  const id=familyIdentity(n),keys=s.lineages??={};
  const prior=record(keys,id);
  keys[id]={id,name:n.name??n.creature??'Wayfarer',gender:realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,
-  parents:[...(n.parents??[])],spouse:n.spouse??null,alive:alive(n),...(alive(n)?{}:{ageAtDeath:prior?.ageAtDeath??realmAge(s,n),cause:n.deathCause??prior?.cause??'fallen'})};
+  parents:[...(n.parents??[])],spouse:n.spouse??null,talentSeed:n.talentSeed??prior?.talentSeed,alive:alive(n),...(alive(n)?{}:{ageAtDeath:prior?.ageAtDeath??realmAge(s,n),cause:n.deathCause??prior?.cause??'fallen'})};
 }
 function dynastyRecords(s){
  const ledger=new Map(Object.entries(s.lineages??{}));
  for(const n of [...Object.values(s.players),...Object.values(s.people)])if(n.role||n.parents||n.children||n.spouse){
   const id=familyIdentity(n),prior=ledger.get(id);
   ledger.set(id,{id,name:n.name??prior?.name??'Wayfarer',parents:n.parents??[],spouse:n.spouse??null,
-   gender:realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,alive:alive(n),actor:n,
+   gender:realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,talentSeed:n.talentSeed??prior?.talentSeed,alive:alive(n),actor:n,
    ageAtDeath:prior?.ageAtDeath});
  }
  return ledger;
@@ -5795,7 +6077,7 @@ export function familyTree(s,p){
   const actor=n.actor;
   const eligible=Boolean(id!==root&&id!==mine&&desc.has(id)&&alive(actor)&&!actor.role&&!actor.ghost);
   const relation=id===mine?'Current character':id===root?'Founder':desc.has(id)?desc.get(id)===1?'Child':desc.get(id)===2?'Grandchild':'Descendant':'Relative by marriage';
-  return [{id,name:n.name,gender:n.gender,parents:n.parents,spouse:n.spouse,alive:n.alive,eligible,relation,
+  return [{id,name:n.name,gender:n.gender,talentSeed:n.talentSeed,parents:n.parents,spouse:n.spouse,alive:n.alive,eligible,relation,
    age:n.ageAtDeath??(actor?realmAge(s,actor):Number.isFinite(n.ageOrigin)?Math.max(0,Math.floor(dynastyYear(s)-n.ageOrigin)):null)}];
  });
 }
@@ -5963,7 +6245,7 @@ function continueAfterDeath(s,p,a){
  if(!['advisor','heir','new'].includes(a.choice))return msg(false,'Choose a new character, an adult heir, or an available advisor.');
  const successor=heir??advisor,spawn=successor??freshArrival(s,role);
  if(!spawn)return msg(false,'No dry arrival point is available for a new character.');
- const replacement=starterCharacter(role,spawn.x,spawn.y);
+ const replacement=starterCharacter(role,spawn.x,spawn.y,s.seed);
  replacement.life=(p.life??0)+1;
  if(successor){
   const home=successor.flag;
@@ -5981,6 +6263,7 @@ function continueAfterDeath(s,p,a){
   replacement.points=0;replacement.vision=p.vision;replacement.fogRevision=(p.fogRevision??0)+1;
   replacement.succeededAdvisor=successor.id;
   replacement.familyIdentity=familyIdentity(successor);
+  replacement.talentSeed=validNaturalTalent(successor.talentSeed)?successor.talentSeed:naturalTalentSeed(s.seed,replacement.familyIdentity);
   finishHeroAppearance(replacement,humanAppearance(successor,s.seed),s.seed);
   if(s.dynasty===1){
    dynastyRemember(s,p);
@@ -5999,6 +6282,7 @@ function continueAfterDeath(s,p,a){
    town.roster=town.roster.filter(id=>id!==successor.id);
   delete s.people[successor.id];
  }else{
+  replacement.talentSeed=naturalTalentSeed(s.seed,familyIdentity(replacement));
   finishHeroAppearance(replacement,null,s.seed);
   replacement.hp=maxHealth(s,replacement);replacement.food=replacement.water=option(s,'heroNeeds');
   replacement.pack={...realmCost(s,{food:2,water:2},'startingSupplies'),quarterstaff:1};
@@ -6735,7 +7019,7 @@ function materializeTown(s,q,regional=false){
  for(let i=0;i<Math.max(1,Math.min(36,Math.round(count)));i++){
   const h=houses[i%houses.length]??flag,id='resident:'+q.id+':'+i;
   const name=noms[Math.floor(hash(s.seed,i,Math.floor(q.x)*61+Math.floor(q.y),118)*noms.length)]+' '+roleNames[i%roleNames.length];
-  const n=actor(id,h.x,h.y,null);
+  const n=actor(id,h.x,h.y,null,s.seed);
   Object.assign(n,{name,flag:t.flag,home:h===flag?null:h.id,job:i&&jobs.length?jobs[(i-1)%jobs.length].id:null,party:null,unit:null,mode:'resident',settled:true,mealUntil:s.time+realmDayLength(s),
    bed:false,inside:null,workAt:0,town:q.id,leader:i===0,socialAt:s.time+12+i*2});
   if(i===0)t.leader=id;
@@ -8070,6 +8354,7 @@ function chooseDialogue(s,p,a){
  if(!a.banner)holdCitizenTalk(s,n,p,35);
  if(!a.banner&&a.choice==='tryChild'&&s.dynasty===1)return dynastyTryChild(s,p,n);
  if(!a.banner&&a.choice==='career'&&s.dynasty===1)return dynastyCareer(s,p,n,a.job);
+ if(!a.banner&&['childFollow','babysit','cancelBabysitting'].includes(a.choice))return childcareChoice(s,p,n,a);
  if(!a.banner&&(a.choice==='court'||a.choice==='propose'))return familyPlayerChoice(s,p,n,a);
  if(!a.banner&&n.child)return ['greet','work'].includes(a.choice)?msg(true,'I’m staying with my family.'):msg(false,'Children do not take jobs or offer services.');
  const home=record(s.buildings,n.flag),work=record(s.buildings,n.job),town=t??d.towns[n.town];
@@ -8705,7 +8990,7 @@ function outskirts(s,center,min,max,salt){
 function newWanderer(s,t,order,loc,hostile){
  const id=next(s,hostile?'gob':'pioneer');
  if(hostile)enemy(s,id,loc.x,loc.y,1);
- const n=hostile?s.foes[id]:s.people[id]=actor(id,loc.x,loc.y,null);
+ const n=hostile?s.foes[id]:s.people[id]=actor(id,loc.x,loc.y,null,s.seed);
  if(hostile){
   const kind=smartCampLabel(t),role=order===0?'trail-chief':order===1&&t.warKind?'scout':'forager';
   n.creature=kind+' '+role;
@@ -10212,6 +10497,8 @@ export function realmGuest(s,role,profile,appearance=null,profileSeed=s.seed){
   if(spells.includes(profile.readySpell))p.readySpell=profile.readySpell;
  }
  p.id='p'+role;p.role=role;
+ p.talentSeed=profile?(validNaturalTalent(profile.talentSeed)?profile.talentSeed:naturalTalentSeed(profileSeed,familyIdentity(profile))):
+  naturalTalentSeed(s.seed,familyIdentity(p));
  finishHeroAppearance(p,profile?humanAppearance(profile,profileSeed):appearance,s.seed);
  p.hp=Math.min(p.hp,maxHealth(s,p));p.food=Math.min(p.food,option(s,'heroNeeds'));p.water=Math.min(p.water,option(s,'heroNeeds'));delete p.fogAt;delete p.riverSight;delete p.rest;p.vision={};p.fogRevision=0;reveal(s,p);return p;
 }

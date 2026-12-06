@@ -1,3 +1,4 @@
+import {naturalTalentSeed,validNaturalTalent} from './special-tree.mjs';
 import {COMMODITIES} from './rules.mjs';
 import {createRoadAlignment} from './road-alignment.mjs';
 import {weatherFrontForSlot} from './weather.mjs';
@@ -2045,8 +2046,11 @@ export function annexWorld(host,source){
     move(v,'base');v.anchored=Object.fromEntries(Object.entries(v.anchored??{}).flatMap(([key,pt])=>name(key)?[[name(key),at(pt)]]:[]));
    }
    if(field==='people'||field==='foes'){
+    if(!validNaturalTalent(v.talentSeed))v.talentSeed=naturalTalentSeed(source.seed,raw.familyIdentity??raw.id??k);
     if(field==='foes'){idFields(v,['corpseId']);clock(v,['absorbedAt']);}
-    idFields(v,['home','job','town','inside','formerCivicJob','adventurer','bodyCarry']);
+    idFields(v,['home','job','town','inside','formerCivicJob','adventurer','bodyCarry','birthHome']);
+    // Childcare wages and permission belong to identities in the source realm.
+    delete v.childcare;delete v.babysitsChild;
     if(v.advisor){delete v.advisor.target;delete v.advisor.audience;v.advisor.next=host.time;v.advisor.briefedDay=null;}
     delete v.counsel;delete v.royalFavor;delete v.talking;
     delete v.royalDuty;delete v.royalCrown;delete v.royalTitle;delete v.royalDeployment;delete v.royalRegiment;

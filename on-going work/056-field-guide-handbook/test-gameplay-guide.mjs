@@ -5,11 +5,11 @@ import {pathToFileURL} from 'node:url';
 const root=resolve(process.argv[2]),document=resolve(process.argv[3]);
 const {realmGameplayGuide}=await import(pathToFileURL(resolve(root,'gameplay-guide.mjs')));
 const playing=realmGameplayGuide(true),lobby=realmGameplayGuide(false);
-const hasCrowns=Number(process.argv[4]??56)>=81;
-assert.equal((playing.match(/<details(?: open)?>/g)??[]).length,hasCrowns?8:7);
+const sequence=Number(process.argv[4]??56),hasCrowns=sequence>=81,hasChildcare=sequence>=104;
+assert.equal((playing.match(/<details(?: open)?>/g)??[]).length,7+Number(hasCrowns)+Number(hasChildcare));
 assert.deepEqual([...playing.matchAll(/<summary>(.*?)<\/summary>/g)].map(m=>m[1]),[
  'Start here','Explore and survive','Fight and develop your character','Talk, quest, and recruit',
- 'Build and run a settlement','Defend, negotiate, or go to war',...(hasCrowns?['Captains and royal campaigns']:[]),'Controls, saves, and co-op'
+ ...(hasChildcare?['Natural talents and childcare']:[]),'Build and run a settlement','Defend, negotiate, or go to war',...(hasCrowns?['Captains and royal campaigns']:[]),'Controls, saves, and co-op'
 ]);
 assert.match(playing,/<details open><summary>Start here/);
 for(const text of ['Pack as provisions','Ember Orb','Release from party','Construction Hut','player + world invite','Download PNG','Quick controls by device'])assert(playing.includes(text),text);

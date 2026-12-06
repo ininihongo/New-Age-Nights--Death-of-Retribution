@@ -53,6 +53,7 @@ try{
  const k=transferKey(dir),payload=makeTransfer({players:{2:h}},'player',k);
  const profile=checkTransfer(JSON.stringify(payload),fingerprint(k)).data.players[2];
  assert.deepEqual(profile.specialPicks,h.specialPicks);
+ assert.equal(profile.talentSeed,h.talentSeed);
  assert.deepEqual(profile.specialSlots,h.specialSlots);
  assert.equal(profile.cooldowns,undefined);
 

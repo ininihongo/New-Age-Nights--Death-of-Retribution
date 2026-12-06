@@ -1,8 +1,9 @@
+import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,architectureOutline,furniturePreview} from './architecture.mjs';
 import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,roomBounds} from './sim.mjs';
 import {createFootSplashes} from './foot-splash.mjs';
 import {renderSpecialTree} from './special-panel.mjs';
-import {equippedSpecial} from './special-tree.mjs';
+import {equippedSpecial,naturalTalents} from './special-tree.mjs';
 import {civicRankLevel,isCivicCaptain} from './civic-ranks.mjs';
 import {enableRoyalRealms,enableCargoLimits,PLAYER_CARGO,CART_CARGO,STOREHOUSE_CARGO,cargoWeight,playerCargo} from './sim.mjs';
 import {canReachWell,wellWaterStatus,propertyClaimStatus,claimedWorkplacesFor,canManagePropertyStaff} from './sim.mjs';
@@ -33,7 +34,7 @@ import {ASHEN_REPOSITORY} from './radio.mjs';
 import {hubQuestOffers,validateHubQuests} from './campaign.mjs';
 import {enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,cellKey,distance,wallRun,roadTier,STREET_WIDTH,groundHeight,foundationFootprint,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
 import {STATS,GEAR,WEAPONS,REALM_SPELLS,BUILD,structureLabor,JOBS,MILITARY,HOUSING,COMMODITIES,display} from './rules.mjs';
-import {sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
+import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
 import {drawRealm,drawFurnitureGhost} from './render.mjs';
 import {createRealm3d,realmVisualHeight,drawHeroPreview} from './render3d.mjs';
 import {createCharacterCreator} from './character-create.mjs';
@@ -575,7 +576,7 @@ if(!OFFLINE)setInterval(fetchCatalog,180000);
 function begin(){
  impacts.reset(s.impactSerial??0);contactUntil=0;
  enableDirector(s,{combat:true});
- if(mode==='solo'){sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableSlowerClock(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableBountifulResources(s);enableCargoLimits(s);reveal(s,me());}
+ if(mode==='solo'){sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableSlowerClock(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableBountifulResources(s);enableCargoLimits(s);reveal(s,me());}
  if(SELF&&mode==='solo')setTimeout(fetchCatalog,850);
  if(innerWidth<=720&&cam.f<.75)cam.f=.75;
  releaseTouchFacing();setTouchSprint(false);padOwnsCursor=false;padSprint=false;padCursorMode=false;padCursor=null;$('lobby').hidden=true;playLayout();interpolated.clear();footSplashes.clear();history=[];arrival=0;averageArrival=SELF?90:145;worldPlayback.reset();travel.reset();combatPresentation.clear();inputClock=performance.now();clickPrediction=null;localPose={...me()};correction=null;strideX=strideY=0;lastVisualStride=null;pan=false;pointer=null;localAim=null;gatherPending=false;guardInputs.clear();guardKey=false;$('block').setAttribute('aria-pressed','false');
@@ -1622,10 +1623,49 @@ function hubResidentChoices(n,p,scope){
   (page>0?button('Previous requests',{act:'hubPage',page:page-1}):'')+
   (first+7<offers.length?button('More requests',{act:'hubPage',page:page+1}):'')+'<hr>';
 }
+function childCarePanel(p,n,summary=false){
+ const care=childcareOptions(s,p,n);
+ if(!care)return '';
+ const percent=v=>Math.max(0,Math.min(100,Math.round(Number(v)||0)));
+ const health='<p class="dim">Food '+percent(care.food)+'% · Water '+percent(care.water)+'%'+
+  (care.status?' · '+esc(care.status):'')+(care.suppliedBy?' · Supplies: '+esc(care.suppliedBy):'')+'</p>';
+ if(summary)return health;
+ const sitter=care.sitter??null;
+ const selection=care.follow==='father'?'father':'mother';
+ return '<section aria-label="Childcare"><h3>Childcare</h3>'+health+
+  '<p>After school: follow '+selection+(sitter?' when the babysitter is off duty.':'.')+'</p>'+
+  (sitter?'<p>Babysitter: '+esc(sitter)+'.</p>':'')+
+  '<div class="replyChoices">'+
+  (care.father?choice('Go see your father',n.id,'childFollow',{parent:'father'}):'')+
+  (care.mother?choice('Go see your mother',n.id,'childFollow',{parent:'mother'}):'')+
+  (sitter&&care.mayCancel!==false?choice('Cancel babysitting',n.id,'cancelBabysitting'):'')+'</div>'+
+  '<p class="dim">Keep food and water in your pack for your child. Going without either for too long puts their health at risk.</p></section>';
+}
+function sitterMenu(n,p,info){
+ if(!info?.children?.length)return '<p>You don’t have a child who can be cared for by this resident.</p>'+button('Back to conversation',{act:'talkPage',kind:''});
+ const trusted=info.favor>=info.required,enough=(p.pack?.gold??0)>=info.cost,available=info.available!==false;
+ return '<h3>Arrange babysitting</h3><p>'+esc(n.name)+' can walk your child to school, return to work during class, and take them back home after school. If there is no school, they care for your child at home instead. They stay until nightfall.</p>'+
+  '<p>Cost: <b>'+esc(info.cost)+' gold per day</b>, paid when the child is picked up. You can cancel future care by talking to your child.</p>'+
+  (!trusted?'<p class="dim">Needs '+esc(info.required)+' favor. Current favor: '+esc(info.favor)+'. Gifts and quests build favor.</p>':
+   !enough?'<p class="dim">Keep at least '+esc(info.cost)+' gold in your pack to hire.</p>':
+   !available?'<p class="dim">This resident isn’t available to take on childcare right now.</p>':'')+
+  '<div class="replyChoices">'+info.children.map(c=>
+    c.active?'<span class="dim">'+esc(c.name)+': care already arranged</span>':
+    trusted&&enough&&available?choice('Hire for '+c.name,n.id,'babysit',{child:c.id}):
+    '<button disabled type="button">'+esc('Hire for '+c.name)+'</button>').join(' ')+'</div>'+
+  '<p>'+button('Back to conversation',{act:'talkPage',kind:''})+'</p>';
+}
+function residentTalents(n){
+ const entries=Object.entries(naturalTalents(n)).sort(([,a],[,b])=>b-a);
+ return entries.length?'<details class="resident-talents"><summary>Natural talents</summary><p class="dim">'+
+  entries.map(([k,value])=>esc((STATS[k]?.[0]??k)+' '+(value>0?'+':'')+value+'%')).join(' · ')+'</p></details>':'';
+}
 function localResident(n,qs,p){
  if(!n)return '<p>This resident has moved on.</p>';
  const town=s.buildings[n.flag],work=s.buildings[n.job],mission=s.director?.messengers?.[n.messenger];
  const scope=dialogContext;
+ const sitter=n.child?null:babysitterOptions(s,p,n);
+ if(scope.page==='babysitting')return sitterMenu(n,p,sitter);
  const title=n.royalCrown||n.royalTitle?'King':n.royalDeputy?'Stand-in king':isCivicCaptain(n)?'Captain':null;
  const b=(s.royalRealms===1&&n.settled?'<p class="dim">Level '+civicRankLevel(n)+(title?' · '+esc(title):'')+'</p>':'')+
   '<blockquote class="rpg-voice">'+esc(n.persona?.voice??'Good to see you.')+'</blockquote>';
@@ -1664,7 +1704,7 @@ function localResident(n,qs,p){
    button('Back to conversation',{act:'talkPage',kind:''});
  }
  if(n.child)return '<p>'+esc(n.name)+' is growing up with their family.'+
-  (ageText(realmAge(s,n))?' Age: '+esc(ageText(realmAge(s,n)))+'.':'')+'</p>'+careerHint+careerButton+back;
+  (ageText(realmAge(s,n))?' Age: '+esc(ageText(realmAge(s,n)))+'.':'')+'</p>'+childCarePanel(p,n)+residentTalents(n)+careerHint+careerButton+back;
  const family=familyOptions(s,p,n),joinSpouse=family?.married&&familyEligibleBed(s,p);
  const household=family?'<div class="replyChoices"><small>'+esc((family.gender??'')+(family.married?' · Your spouse':family.partner?' · Married to '+family.partner:''))+'</small> '+
   (family.attracted?(family.courting?choice('Propose marriage',n.id,'propose'):choice('Begin courtship',n.id,'court')):'')+
@@ -1682,11 +1722,12 @@ function localResident(n,qs,p){
  const royal=(n.adventurer?'<p class="dim">Signed on with a tavern company.</p>':'')+(counsel?'<h3>Morning counsel</h3><p>'+esc(counsel.text)+'</p>':'')+
   (favor?'<h3>A petition for the crown</h3><p>'+esc(favor.why??'I could use your help.')+' · '+esc(favor.qty+' '+display(favor.item))+'</p><p>'+
    [choice('Tell me what you need',n.id,'royalFavor'),choice('Grant the request',n.id,'royalFavorHelp'),choice('Decline the request',n.id,'royalFavorDecline')].join(' ')+'</p>':'');
- return b+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+careerHint+careerButton+royal+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
+ return b+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+residentTalents(n)+careerHint+careerButton+royal+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
   (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id})+' ':'')+
   button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
   (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+hires+' '+
   (n.advisor&&govern?choice('What should I build next?',n.id,'royalCounsel')+' ':'')+
+  (sitter?.children?.length?button('Ask about babysitting',{act:'talkPage',kind:'babysitting'})+' ':'')+
   invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+' '+
   (n.party===p.role?button('Give supplies or gear',{act:'talkPage',kind:'give'})+' ':'')+back+'</div>';
 }
@@ -1784,6 +1825,7 @@ function familyChart(p,fallen=false){
    (parents.length?'<p><b>Parents:</b> '+esc(parents.map(name).join(', '))+'</p>':'')+
    (spouse?'<p><b>Spouse:</b> '+esc(spouse.name??'Unnamed')+'</p>':'')+
    (offspring.length?'<p><b>Children:</b> '+esc(offspring.map(name).join(', '))+'</p>':'')+
+   (!fallen&&r.alive&&s.people[r.id]?.child?childCarePanel(p,s.people[r.id],true)+residentTalents(r):'')+
    (fallen&&successor?'<small>Your heir inherits some base stats, but starts with a fresh SPECIAL perk tree.</small>'+button('Continue as '+(r.name??'this heir'),{act:'succession',choice:'heir',id:r.id}):'')+'</article>';
  };
  const groups=[...boards.entries()].sort(([a],[b])=>(a<0?Infinity:a)-(b<0?Infinity:b));
@@ -2219,7 +2261,7 @@ $('body').addEventListener('click',async e=>{
  }
  if(act==='localReply'){
   if(a.choice==='declareWar'&&!confirm('Declare war? This faction may send an army against your settlement.'))return;
-  const here=dialogContext,ok=await action({action:'dialogue',id:a.id,banner:a.banner==='yes',choice:a.choice,job:a.job});
+  const here=dialogContext,ok=await action({action:'dialogue',id:a.id,banner:a.banner==='yes',choice:a.choice,job:a.job,...(a.parent?{parent:a.parent}:{}),...(a.child?{child:a.child}:{})});
   if(ok&&here===dialogContext&&a.choice==='tryChild')$('dialog').close();
   return;
  }

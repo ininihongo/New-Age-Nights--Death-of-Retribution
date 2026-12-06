@@ -23,6 +23,15 @@ if(mode==='test'){
  if(sum!==c.sha256)throw Error('Source archive checksum does not match.');
  execFileSync('unzip',['-q',zip,'-d',temp],{stdio:'inherit'});
  execFileSync(process.execPath,[join(app,'worker','local-host.mjs'),'--validate-release'],{cwd:app,stdio:'inherit',timeout:15000});
+ if(c.sequence>=104){
+  const dir=join(root,'on-going work','103-talents-and-childcare');
+  const realms=[join(root,'docs','realms'),join(app,'public','realms')];
+  for(const realm of realms)
+   for(const name of ['test-natural-talents.mjs','test-childcare.mjs'])
+    execFileSync(process.execPath,[join(dir,name),realm],{cwd:app,stdio:'inherit',timeout:30000});
+  execFileSync(process.execPath,[join(dir,'test-childcare-ui.mjs'),...realms],{cwd:app,stdio:'inherit',timeout:15000});
+  execFileSync(process.execPath,[join(dir,'test-hosted-childcare.mjs'),app],{cwd:app,stdio:'inherit',timeout:45000});
+ }
  if(c.sequence>=103){
   const dir=join(root,'on-going work','102-furnishing');
   for(const realm of [join(root,'docs','realms'),join(app,'public','realms')]){

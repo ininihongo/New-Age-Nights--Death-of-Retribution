@@ -1,11 +1,20 @@
 import {STATS} from './rules.mjs';
-import {SPECIAL_MAX,specialBranch,specialRank,ownsSpecial,equippedSpecial} from './special-tree.mjs';
+import {SPECIAL_MAX,specialBranch,specialRank,ownsSpecial,equippedSpecial,naturalTalents,specialDescription} from './special-tree.mjs';
+
+export function renderNaturalTalentSummary(p){
+ const traits=naturalTalents(p),rows=Object.entries(STATS).filter(([k])=>traits[k]);
+ if(!rows.length)return '';
+ return '<p class="natural-talent-summary"><strong>Natural talents:</strong> '+rows.map(([k,[label]])=>
+  '<span class="talent-affinity '+(traits[k]>0?'positive':'negative')+'">'+label+' '+(traits[k]>0?'+':'')+traits[k]+'%</span>').join(' · ')+'</p>';
+}
 
 export function renderSpecialTree(p,selected='strength'){
  const stat=Object.hasOwn(STATS,selected)?selected:'strength';
  const [name,classic]=STATS[stat],rank=specialRank(p,stat),{nodes,counts,bank}=specialBranch(p,stat),slots=equippedSpecial(p);
+ const affinities=naturalTalents(p),percent=id=>(affinities[id]>0?'+':'')+(affinities[id]??0)+'%';
  const tabs=Object.entries(STATS).map(([id,[label]])=>'<button type="button" data-act="specialTab" data-stat="'+id+
-  '" aria-label="'+label+'" aria-pressed="'+(stat===id)+'"><b>'+label[0]+'</b><span>'+specialRank(p,id)+'</span></button>').join('');
+  '" aria-label="'+label+(affinities[id]?' talent '+percent(id):'')+'" aria-pressed="'+(stat===id)+'"><b>'+label[0]+'</b><span>'+specialRank(p,id)+'</span>'+
+  (affinities[id]?'<small class="talent-affinity '+(affinities[id]>0?'positive':'negative')+'">'+percent(id)+'</small>':'')+'</button>').join('');
  const rows=Array.from({length:4},(_,i)=>{
   const open=i===0||counts[i-1]>0;
   const tier=nodes.filter(n=>n.tier===i);
@@ -14,7 +23,7 @@ export function renderSpecialTree(p,selected='strength'){
    // including tooltips and accessibility labels.
    if(!open)return '<div class="special-card special-unknown" role="img" aria-label="Locked upgrade '+(j+1)+'">????</div>';
    const done=ownsSpecial(p,n.id);
-   const slot=slots.indexOf(n.id),note=n.description+(n.cooldown?' Cooldown: '+n.cooldown+' s.':'');
+   const slot=slots.indexOf(n.id),note=specialDescription(p,n)+(n.cooldown?' Cooldown: '+n.cooldown+' s.':'');
    return '<div class="special-card'+(done?' special-known':'')+'"><span class="special-title" tabindex="0" title="'+note+'">'+n.name+'</span>'+
     '<small class="special-description">'+note+'</small>'+
     (done?(n.cooldown?'<div class="special-card-actions"><button type="button" data-act="specialMove" data-id="'+n.id+'">Use</button>'+
@@ -25,7 +34,8 @@ export function renderSpecialTree(p,selected='strength'){
    (!open?'<p>Learn one upgrade in Tier '+i+' to reveal this row.</p>':'')+'<div class="special-grid" data-cols="'+tier.length+'">'+cards+'</div></section>';
  }).join('');
  return '<div class="special-tree"><p><strong>'+p.points+' SPECIAL points</strong> · Earn one sub-point per 5 ranks, usable only in that letter. Learn one upgrade in a row to reveal the next.</p>'+
-  '<div class="special-tabs" role="group" aria-label="SPECIAL attributes">'+tabs+'</div><div class="special-heading"><div><h2>'+name+' · '+rank+' / '+SPECIAL_MAX+'</h2>'+
+  renderNaturalTalentSummary(p)+'<div class="special-tabs" role="group" aria-label="SPECIAL attributes">'+tabs+'</div><div class="special-heading"><div><h2>'+name+' · '+rank+' / '+SPECIAL_MAX+'</h2>'+
+  '<p><strong>Natural talent: '+(affinities[stat]?percent(stat)+' to this tree’s effects':'Neutral in this attribute')+'</strong>. Your points, unlocks and cooldowns do not change.</p>'+
   '<p>'+bank+' available sub-point'+(bank===1?'':'s')+(rank<SPECIAL_MAX?' · Next at rank '+(Math.floor(rank/5)+1)*5:'')+'<br>'+classic+(rank>=4?' unlocked':' unlocks at rank 4')+'</p></div>'+
   '<button type="button" data-act="stat" data-stat="'+stat+'"'+(!p.points||rank>=SPECIAL_MAX?' disabled':'')+'>Raise '+name+'</button></div>'+rows+'</div>';
 }

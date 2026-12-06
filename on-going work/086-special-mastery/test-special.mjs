@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const file=id=>import(pathToFileURL(resolve(process.argv[2],id+'.mjs')));
 const {createRealm,applyRealm,realmGuest,advanceRealm,predictRealmStep,setRealmFacing}=await file('sim');
-const {SPECIAL_TREES,SPECIAL_MAX,specialBranch,specialBuff,ownsSpecial,equippedSpecial,specialNode}=await file('special-tree');
+const {SPECIAL_TREES,SPECIAL_MAX,specialBranch,specialBuff,ownsSpecial,equippedSpecial,specialNode,talentFactor,signatureValues}=await file('special-tree');
 const {renderSpecialTree}=await file('special-panel'),{unlockedMoves}=await file('hud-ui');
 const all=Object.values(SPECIAL_TREES).flat();
 const opts={hunger:0,thirst:0,worldEvents:0,hazards:0,visitorRate:0};
@@ -21,7 +21,7 @@ assert.equal(specialNode('__proto__'),null);
  assert(!u('strength-1').ok);assert(go(s,'stat',{stat:'strength'}).ok);
  assert.equal(specialBranch(p,'strength').bank,1);assert.equal(p.points,54);
  assert(!u('strength-4').ok);assert(!u('luck-1').ok);assert(u('strength-2').ok);
- assert(!u('strength-2').ok);assert(!u('strength-3').ok);assert.equal(specialBuff(p,'meleeEffort'),.06);
+ assert(!u('strength-2').ok);assert(!u('strength-3').ok);assert.equal(specialBuff(p,'meleeEffort'),.06*talentFactor(p,'strength'));
  assert(renderSpecialTree(p).includes('Hold Fast'));assert(!renderSpecialTree(p).includes('Earthshaker'));
  for(let i=5;i<20;i++)assert(go(s,'stat',{stat:'strength'}).ok);
  assert(!u('strength-10').ok);assert(u('strength-6').ok);assert(u('strength-9').ok);assert(u('strength-10').ok);
@@ -57,8 +57,8 @@ for(const list of Object.values(SPECIAL_TREES))for(const n of list.filter(x=>x.c
  if(n.effect==='mark')assert(foe.buffs.treeMarked>s.time);
  if(n.effect==='pin')assert(foe.buffs.treeSlow>s.time);
  if(n.effect==='mercy')assert(peer.hp>50);else assert.equal(peer.hp,50);
- if(n.effect==='aegis')assert.equal(peer.wardHP,45);
- if(n.effect==='rally')assert.equal(peer.stamina,45);
+ if(n.effect==='aegis')assert.equal(peer.wardHP,signatureValues(p,n).ward);
+ if(n.effect==='rally')assert.equal(peer.stamina,10+signatureValues(p,n).stamina);
  if(n.effect==='banner')assert(peer.buffs.treeBanner>s.time);
 }
 {
