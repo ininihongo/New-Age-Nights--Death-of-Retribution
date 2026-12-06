@@ -6,6 +6,7 @@ const contexts={
  solo:'Choose the wayfarer who will begin your solo realm.',
  host:'Choose the wayfarer who will host this campaign.',
  guest:'Choose the wayfarer who will enter this campaign.',
+ newLife:'Choose a new wayfarer to enter this same realm. Your previous character’s progress will not carry over.',
 };
 const node=(doc,tag,props={},text)=>{
  const element=doc.createElement(tag);

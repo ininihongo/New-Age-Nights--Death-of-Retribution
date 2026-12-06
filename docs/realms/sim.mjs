@@ -6531,11 +6531,17 @@ function freshArrival(s,role){
  }
  return dryFallback;
 }
+export function canStartFreshAfterBleedout(s,p){
+ return !!(s.dynasty===1&&p?.role>=2&&p.hp<=0&&!p.rescue&&p.deathCause==='bled out'&&!realmHeirs(s,p).length);
+}
 function continueAfterDeath(s,p,a){
  if(p.rescue)return msg(false,'This character can still be rescued.');
  if(p.hp<=0)releaseDeadBodyLoad(s,p);
  if(p.hp>0)return msg(false,'Your current character is still alive.');
- if(s.dynasty===1&&(p.runEnded||a.choice!=='heir'))return msg(false,'Only a living heir can continue this run.');
+ const fresh=a.choice==='new'&&canStartFreshAfterBleedout(s,p);
+ if(s.dynasty===1&&!fresh&&(p.runEnded||a.choice!=='heir'))return msg(false,'Only a living heir can continue this run.');
+ const look=fresh&&a.appearance!=null?validateHumanAppearance(a.appearance):null;
+ if(fresh&&a.appearance!=null&&!look)return msg(false,'Choose a valid appearance for your new character.');
  const role=p.role;
  const heir=a.choice==='heir'?realmHeirs(s,p).find(n=>n.id===a.id):null;
  const advisor=a.choice==='advisor'?successionAdvisors(s,p).find(n=>n.id===a.id):null;
@@ -6581,8 +6587,15 @@ function continueAfterDeath(s,p,a){
    town.roster=town.roster.filter(id=>id!==successor.id);
   delete s.people[successor.id];
  }else{
+  if(fresh){
+   // A new life doesn't overwrite the fallen record or reset the realm.
+   // Hosted invitations and realm ownership continue to belong to the seat.
+   dynastyFinishFalls(s);
+   dynastyMarkAge(s,replacement,dynastyYear(s));
+   for(const n of Object.values(s.people))if(n.party===role){n.party=null;releaseDuty(s,n);}
+  }
   replacement.talentSeed=naturalTalentSeed(s.seed,familyIdentity(replacement));
-  finishHeroAppearance(replacement,null,s.seed);
+  finishHeroAppearance(replacement,look,s.seed);
   replacement.hp=maxHealth(s,replacement);replacement.food=replacement.water=option(s,'heroNeeds');
   replacement.pack={...realmCost(s,{food:2,water:2},'startingSupplies'),quarterstaff:1};
  }
@@ -6623,8 +6636,8 @@ function applyRealmAction(s,role,a){
   if(alive(p)||p.rescue||realmHeirs(s,p).length)return msg(false,'This campaign can still continue.');
   dynastyFinishFalls(s);return msg(true,'Your line has ended. The final world has been archived.');
  }
- if(p.runEnded)return msg(false,'Your line has ended. This campaign snapshot cannot be resumed.');
  if(type==='succession')return continueAfterDeath(s,p,a);
+ if(p.runEnded)return msg(false,'Your line has ended. This campaign snapshot cannot be resumed.');
  if(p.rest&&type==='guard'&&a.held===false){p.guardHeld=false;return msg(true,'');}
  if(p.rest&&!['wake','stop','keepSpeak','endSpeak'].includes(type))return msg(false,'Select Wake before moving or doing anything else.');
  if(type==='attack'&&p.carryingPlayerRole&&p.hp>0)return rescueAction(s,p,a,'rescueDrop');

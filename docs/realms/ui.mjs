@@ -1,4 +1,4 @@
-import {realmRescueOptions} from './sim.mjs';
+import {realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
 import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,architectureOutline,furniturePreview} from './architecture.mjs';
 import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,roomBounds} from './sim.mjs';
@@ -413,7 +413,7 @@ function action(a,quiet=false){
     else if(a.action==='partyEvent'&&a.mode==='direct')res=realmCustomEvent(s,me(),a.kind,a.town,a.rival);
     else if(['chat','speak','parley','dmMode'].includes(a.action))res={ok:false,message:'Use the conversation choices in a local realm.'};
     else res=applyRealm(s,role,a);
-    if(a.action==='succession'&&res?.ok)presentNewLife();
+    if(a.action==='succession'&&res?.ok){presentNewLife();put(KEY,s);}
    }
    else{
     const mark=performance.now();
@@ -1384,7 +1384,7 @@ function hud(force=false){
   placing?(['road','wall'].includes(placing.type)?(placing.start?'Choose the '+placing.type+' endpoint':'Choose the '+placing.type+' start'):'Choose a site on the map')+
    (placing.previewReason?' · '+placing.previewReason:' · Green is buildable')+(cam.scale<12&&placing.type!=='wall'?' · Zoom in for heights':'')+(orient?turnHelp:'')+' · Esc cancels':null;
  const aidStatus=rescueStatus(p);
- $('focus').textContent=aidStatus||(taskHint??(selected?selected.label+' · '+nice(distance(p,targetNow()??p))+' tiles':p.hp<=0?(p.runEnded?'Game over · no surviving heir':'Game over · choose an heir'):''));
+ $('focus').textContent=aidStatus||(taskHint??(selected?selected.label+' · '+nice(distance(p,targetNow()??p))+' tiles':p.hp<=0?(canStartFreshAfterBleedout(s,p)?'Fallen · start a new character':p.runEnded?'Game over · no surviving heir':'Game over · choose an heir'):''));
 
  $('attack').disabled=mode==null||!!p.rescue||!p.bodyCarry&&!p.carryingPlayerRole&&(s.combatRules!==2&&(!['enemy','door'].includes(selected?.sel)&&!nearbyDoor()));
  $('block').disabled=!mode||s.combatRules!==2||p.hp<=0;
@@ -1883,10 +1883,10 @@ function familyChart(p,fallen=false){
 }
 const dynastyArchives=new WeakMap();
 function queueSoloFallArchive(p){
- if(mode!=='solo'||!p.runEnded||realmHeirs(s,p).length||dynastyArchives.has(s))return;
+ if(mode!=='solo'||!p.runEnded||realmHeirs(s,p).length||dynastyArchives.get(s)?.life===(p.life??0))return;
  const world=s,seat=role;
- const state={pending:true,error:false};dynastyArchives.set(world,state);
- Promise.resolve().then(()=>archiveSoloFall(world,seat)).then(ok=>{
+ const state={life:p.life??0,pending:true,error:false};dynastyArchives.set(world,state);
+ archiveSoloFall(world,seat).then(ok=>{
   state.error=ok===false;
  },()=>{state.error=true;}).finally(()=>{
   state.pending=false;
@@ -1901,15 +1901,17 @@ function showRealmLobby(message=''){
 function showFallen(p){
  const heirs=realmHeirs(s,p),terminal=Boolean(p.runEnded)||!heirs.length,ofAge=p.deathCause==='oldAge'||p.deathCause==='old age';
  if(terminal)queueSoloFallArchive(p);
- const archived=dynastyArchives.get(s);
+ const archived=dynastyArchives.get(s),fresh=canStartFreshAfterBleedout(s,p);
  const briefing='<p>'+esc(p.name??'Your wayfarer')+(ofAge?' has died of old age.':' has fallen.')+'</p>';
  if(!terminal)return briefing+'<p>Choose a living heir from your family tree. This life is over, but the realm and your family continue.</p>'+familyChart(p,true);
  const archiveLine=mode==='solo'?(archived?.pending?'Saving a final snapshot…':archived?.error?'The browser could not archive this world. You can still download a copy below.':
   p.runEnded?'A final snapshot of the world was saved.':'You can download the world as it stands.'):
   'The host keeps the final snapshot for this run.';
  const note='<p class="family-end-status" role="status">'+esc(archiveLine)+'</p>';
- return briefing+'<p>No living heir remains. Your run has ended.</p>'+note+
-  '<div class="family-end-actions">'+(mode==='solo'?button('Download final world snapshot',{act:'fallExport'})+' ':'')+
+ return briefing+(fresh?'<p>No living heir remains. Start a new character in this realm with starter gear and fresh stats. The world and other players keep their progress.</p>':
+  '<p>No living heir remains. Your run has ended.</p>')+note+
+  '<div class="family-end-actions">'+(fresh?button('Start a new character',{act:'succession',choice:'new'})+' ':'')+
+  (mode==='solo'?button('Download final world snapshot',{act:'fallExport'})+' ':'')+
   button('Return to the realm lobby',{act:'endRun'})+'</div>'+familyChart(p,false);
 }
 
@@ -2242,14 +2244,18 @@ $('body').addEventListener('click',async e=>{
   try{
    if(!await action({action:'endRun'}))return;
    if(mode==='solo')put(KEY,s);else await action({action:'leave'},true);
-   showRealmLobby('This run has ended. Start a new realm when you’re ready.');
+   showRealmLobby(canStartFreshAfterBleedout(s,me())?'Your character’s run has ended. Continue this realm to start a new character.':
+    'This run has ended. Start a new realm when you’re ready.');
   }finally{context.successionBusy=false;b.disabled=false;}
   return;
  }
  if(act==='succession'&&dialogContext?.which==='fallen'&&!dialogContext.successionBusy){
   const context=dialogContext;context.successionBusy=true;b.disabled=true;
-  try{if(await action({action:'succession',choice:a.choice,id:a.id}))$('dialog').close();}
-  finally{context.successionBusy=false;b.disabled=false;}
+  try{
+   const appearance=a.choice==='new'?await characterCreator.choose({kind:'newLife',trigger:b}):null;
+   if(a.choice==='new'&&(!appearance||context!==dialogContext))return;
+   if(await action({action:'succession',choice:a.choice,id:a.id,...(appearance?{appearance}:{})}))$('dialog').close();
+  }finally{context.successionBusy=false;b.disabled=false;}
   return;
  }
  if(act==='rpgFocus'&&['inventory','spellbook','build','quests','forgeParts','storage'].includes(a.section)){

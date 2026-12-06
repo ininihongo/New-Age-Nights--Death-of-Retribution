@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {createServer} from 'node:net';
+import {DatabaseSync} from 'node:sqlite';
+import {resolve,join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const hostRoot=resolve(process.argv[2]??'host');
+const load=p=>import(pathToFileURL(resolve(hostRoot,p)));
+const {unwrapLocalState}=await load('worker/local-transfer.mjs');
+const {setRealmOptions}=await load('public/realms/world.mjs');
+const temp=mkdtempSync(join(tmpdir(),'fresh-life-')),lease=createServer(),wait=ms=>new Promise(r=>setTimeout(r,ms));
+await new Promise(r=>lease.listen(0,'127.0.0.1',r));const port=lease.address().port,url='http://127.0.0.1:'+port;
+await new Promise(r=>lease.close(r));
+const proc=spawn(process.execPath,['worker/local-host.mjs'],{cwd:hostRoot,env:{...process.env,ASHEN_DATA_DIR:temp,ASHEN_HOST_RELEASE:'108',ASHEN_PORT:String(port)},stdio:'inherit'});
+let db;
+const post=async(body,cookie)=>(await fetch(url+'/api/realms',{method:'POST',headers:{Origin:url,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+const seat=async()=>{const r=await fetch(url);assert(r.ok);return r.headers.get('set-cookie').split(';')[0];};
+const ok=v=>{assert(v.ok,v.error);assert(v.result?.ok,v.result?.message??JSON.stringify(v.result));return v;};
+const denied=v=>{assert(v.ok,v.error);assert.equal(v.result?.ok,false);return v;};
+
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(url)).ok)break;}catch{}await wait(70);}
+ const hostCookie=await seat(),guestCookie=await seat();
+ const appearance={hair:'braid',head:'round',body:'athletic',height:180,gender:'female',skin:'bronze'};
+ const starting=await post({action:'create',appearance},hostCookie);assert(starting.ok,starting.error);
+ const host=a=>post({...a,key:starting.key},hostCookie);
+ const {room,token}=ok(await host({action:'partyInvite',kind:'player'})).result;
+ const guest=a=>post({...a,room},guestCookie);
+ const added=await guest({action:'partyJoin',token,name:'Alder',appearance});assert(added.ok,added.error);
+ const patientRole=added.role,patientId='p'+patientRole;assert(patientRole>=3);
+ db=new DatabaseSync(join(temp,'worlds.sqlite'));
+ const read=()=>unwrapLocalState(db.prepare('SELECT state FROM rooms WHERE id=?').get(room).state);
+ const edit=(fn,ms=0)=>{const g=read();fn(g.world,g);g.at=Date.now()-ms;db.prepare('UPDATE rooms SET revision=revision+1,state=? WHERE id=?').run(JSON.stringify(g),room);};
+ const archives=()=>db.prepare('SELECT role,life,state FROM dynasty_snapshots WHERE room=? ORDER BY role,life').all(room);
+ edit(s=>{
+  s.seed=404;
+  for(const k of ['lastSurvey','nextCampSeed','nextPioneers','nextEvent','nextWildSurvey','nextEvolution'])s.director[k]=1e6;
+  assert(setRealmOptions(s,{hazards:0,worldEvents:0,townGrowth:0,weatherIntensity:0,visitorRate:0,voxelDynamics:0}).ok);
+  s.people={};s.foes={};s.drops={};s.buildings={};s.waterCycle=null;
+  for(let y=-12;y<=20;y++)for(let x=-12;x<=20;x++)s.nodes[x+','+y]={kind:'clear'};
+  s.buildings.test={id:'test',type:'flag',flag:'test',owner:2,x:10.5,y:10.5,hp:100,stock:{wood:19},queue:[],qualities:{},nextVisitor:1e8};
+  Object.assign(s.players[2],{x:5.3,y:5.5,inside:null,hp:100,pack:{ore:44},xp:77,nextRefresh:1e8});
+  Object.assign(s.players[patientRole],{x:5.5,y:5.5,inside:null,hp:.001,food:0,water:12,pack:{gold:57},xp:321,points:5,nextRefresh:1e8});
+ },601);
+ const down=await guest({action:'status'});assert(down.ok,down.error);
+ assert(down.world.players[patientRole].rescue?.state==='downed');
+ denied(await guest({action:'succession',choice:'new'}));
+ assert.equal(archives().length,0);
+ edit(s=>s.players[patientRole].rescue.remaining=.05,400);
+ const fallen=await guest({action:'status'});assert(fallen.ok,fallen.error);
+ assert(fallen.world.players[patientRole].runEnded);
+ assert.equal(fallen.world.players[patientRole].deathCause,'bled out');
+ const initial=archives();assert.equal(initial.length,1);assert.equal(initial[0].role,patientRole);assert.equal(initial[0].life,0);
+ const last=unwrapLocalState(initial[0].state);
+ assert.equal(last.players[patientRole].xp,321);
+ assert.equal(last.buildings.test.stock.wood,19);
+ denied(await host({action:'succession',choice:'new',targetRole:patientRole}));
+ const looked={hair:'bun',head:'round',body:'athletic',height:180,gender:'female',skin:'bronze'};
+ const fresh=ok(await guest({action:'succession',choice:'new',appearance:looked,nonce:'fresh-character'}));
+ assert.equal(fresh.role,patientRole);
+ const hero=fresh.world.players[patientRole];
+ assert(hero.hp>0&&!hero.runEnded&&!hero.rescue);
+ assert.equal(hero.life,1);assert.equal(hero.xp,0);assert(!hero.pack.gold);
+ assert.deepEqual(hero.appearance,looked);
+ assert.deepEqual(fresh.world.buildings.test.stock,{wood:19});
+ assert.equal(read().world.players[2].pack.ore,44);
+ const other=await host({action:'status'});assert(other.ok,other.error);assert.equal(other.world.players[patientRole].life,1);
+ assert(other.world.players[patientRole].hp>0);
+ ok(await guest({action:'succession',choice:'new',appearance:looked,nonce:'fresh-character'}));
+ assert.equal(read().world.players[patientRole].life,1);
+ assert.deepEqual(archives(),initial,'starting a new character cannot alter the original archive');
+ console.log('PASS: actual hosted two-seat same-realm restart after bleed-out, guest-only permissions, who sees the new life, exact reset and immutable archive.');
+}finally{
+ db?.close();const end=new Promise(r=>proc.once('exit',r));proc.kill('SIGINT');await Promise.race([end,wait(2000)]);rmSync(temp,{recursive:true,force:true});
+}
