@@ -43,6 +43,7 @@ export function partyPanel(p,world,role,solo,hasCode=false,selfHosted=false){
   '</select></label> <label>Or town <select name="town"><option value="">None</option>'+opts+'</select></label> <label>Item <input name="item" required maxlength="28" placeholder="wood"></label> <label>Change <input name="amount" type="number" min="-999" max="999" required placeholder="+5 / −5"></label> <button>Apply</button></form>';
  if((!solo&&(p.host||can('kick')||can('ban')))||manageSouls){
   out+='<h3>Players</h3>';
+  if(p.host||solo)out+='<p class="dim">Choose Move on map by a connected player, then click or tap clear ground. You can zoom or pan to reach a distant spot.</p>';
   if(manageSouls){
    out+='<p class="dim">Vessels are empty bodies. Swapping transfers control of the body and its stats, not the account or its developer permissions.</p>';
    if(!solo)out+='<p>'+action(p.soulRoster?'Refresh soul roster':'Load soul roster','refreshSoulRoster')+'</p>';
@@ -56,6 +57,7 @@ export function partyPanel(p,world,role,solo,hasCode=false,selfHosted=false){
   ]:players;
   for(const v of rows){
    out+='<div class="row"><span>'+esc(v.name)+' <small>'+esc(v.hostRow?(solo?'Solo':'Host'):v.ownRow?'You':v.banned?'Banned':v.kicked?'Kicked':v.online?'Online':'Offline')+(v.developer?' · Developer':'')+'</small></span>';
+   if((p.host||solo)&&v.online&&!v.banned&&!v.kicked)out+=action('Move on map','partyMovePlayer',v.role);
    if(p.host&&(v.banned||v.kicked))out+=action('Restore access','partyRestore',v.role);
    if(!v.hostRow&&!v.ownRow&&!v.banned&&!v.kicked&&(p.host||!v.developer)){
     if(can('kick'))out+=action('Kick','partyKick',v.role);

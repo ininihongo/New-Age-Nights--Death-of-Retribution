@@ -93,7 +93,7 @@ import {furnitureFloorHeight,furnitureRayDepth,pointedFurnitureSurface} from './
 import {createRealm3d,realmVisualHeight,drawHeroPreview} from './render3d.mjs';
 import {createCharacterCreator} from './character-create.mjs';
 import {characterOriginFields,createOriginPicker} from './origin-picker.mjs';
-import {applyRealmOrigin} from './sim.mjs';
+import {applyRealmOrigin,realmHostMovePlayer} from './sim.mjs';
 import {excavationRay,fineSnowRayContact,reliefContactRay,reliefVertical,reliefHeight,reliefProject,reliefUnproject,screenShift3d,keyboardWorldAxes,pointerWorldAim,reliefCenter,reliefDiamond,hiddenPerspectiveKeys,perspectiveAxes} from './terrain3d.mjs';
 import {createDisplay} from './display.mjs';
 import {realmMotionVector,realmTravelOffset,realmTravelFrame,motionBuffer,createRealmTransport,realmPeerDelay,realmActorAtPair,realmActorSamples,createRealmPlayback,createCombatPresentation} from './motion.mjs';
@@ -418,6 +418,7 @@ const screenshots=createScreenshotControl({button:$('captureScreenshot'),downloa
 function html(el,value){if(el.dataset.rendered!==value){el.innerHTML=value;el.dataset.rendered=value;}}
 let socialPeers={},socialMark='',socialPingAt=0;
 async function request(a,gameplay=false){
+ if(mode==='live'&&a.motion)a={...a,motionClearance:me().clearanceMove??0};
  if(a.action==='status'&&s.socialView&&rtt>0&&performance.now()>=socialPingAt){
   socialPingAt=performance.now()+12_000;
   a={...a,socialPing:Math.round(rtt/10)*10};
@@ -448,6 +449,7 @@ function receive(v,a={}){
  if(v.world||v.patch){
   const wasResting=!!(me().rest||me().marketStallOpen);
   const t=s.time,lives=new Map(Object.values(s.players).map(p=>[p.id,{life:p.life??0,body:p.possessedBody,spirit:!!p.soulForm}]));
+  const formerDeveloperMove=me().developerMove;
   const clearances=new Map(Object.values(s.players).map(p=>[p.id,p.clearanceMove??0]));
   if(v.patch){
    if(v.from!==revision){revision=null;return false;}
@@ -468,6 +470,7 @@ function receive(v,a={}){
    if(p===me()){
     travel.reset();localPose={...p};correction=null;clickPrediction=null;strideX=strideY=0;lastVisualStride=null;pan=false;
     cancelBlockTap();guardEpoch++;guardInputs.clear();guardKey=false;$('block').setAttribute('aria-pressed','false');
+    if(p.developerMove>0&&p.developerMove!==formerDeveloperMove)snapDeveloperArrival(p);
    }
   }
   if(!history.length||history.at(-1).time<s.time){
@@ -662,11 +665,19 @@ function presentNewLife(){
  cancelBlockTap();guardEpoch++;guardInputs.clear();guardKey=false;$('block').setAttribute('aria-pressed','false');
  cam.x=p.x;cam.y=p.y;if(drawingRelief)cam.h3=reliefCenter(s,cam,p);
 }
+function snapDeveloperArrival(p){
+ heldAttack=null;earthPress=null;shiftKeys.clear();keys.clear();resetTouch();padX=padY=0;
+ padMovementNeedsCenter=true;inputClock=performance.now();
+ travel.reset();combatPresentation.clear();interpolated.delete(p.id);
+ localPose={...p};correction=null;clickPrediction=null;strideX=strideY=0;lastVisualStride=null;
+ selected=null;placing=null;cursor=null;placementPreview=null;rotatingPlacement=null;pan=false;drag=null;
+ cam.x=p.x;cam.y=p.y;if(drawingRelief)cam.h3=reliefCenter(s,cam,p);
+}
 function action(a,quiet=false,capture=null){
  const soulMark=mode?(me().clearanceMove??0):0;
  const noteOwner=mode?thoughtOwner(me()):null,fromMode=mode,fromKey=key,fromSession=thoughtSession,fromPane=dialogContext;
  if(!mode){if(!quiet)hint('Start or continue a realm first.');return Promise.resolve(false);}
- if(mode==='solo'&&!soloTools.unlocked()&&(/^(?:partySoul|partyStock$|partyGhost$|partyEvent$)/.test(a.action)||
+ if(mode==='solo'&&!soloTools.unlocked()&&(/^(?:partySoul|partyStock$|partyGhost$|partyEvent$|partyMovePlayer$)/.test(a.action)||
   a.action==='realmOptions'&&a.settings&&Object.hasOwn(a.settings,'fogRadius')))return Promise.resolve(false);
  if(a.action!=='interruptChannel'&&realmChannelActionAttempt(a.action,a)&&(realmActionChannel(me())||channelAbort)){
   interruptChannelFromInput();return Promise.resolve(false);
@@ -679,7 +690,10 @@ function action(a,quiet=false,capture=null){
    if(mode==='solo'){
     enableDirector(s);
     setRealmFacing(me(),a.aim??aimHero(me()));
-    if(a.action==='partyStock')res=realmEditStock(s,role,a);
+    if(a.action==='partyMovePlayer'){
+     res=realmHostMovePlayer(s,role,a.targetRole,a.x,a.y);
+     if(res.ok){snapDeveloperArrival(me());put(KEY,s);}
+    }else if(a.action==='partyStock')res=realmEditStock(s,role,a);
     else if(a.action==='realmOptions')res=setRealmOptions(s,a.settings);
     else if(a.action==='partyGhost'){
      if(me().rescue||me().soulForm||me().hp<=0)res={ok:false,message:'Return to a healthy body before using invisibility.'};
@@ -711,6 +725,7 @@ function action(a,quiet=false,capture=null){
      const visual=interpolated.get(me().id)??me();
      clickPrediction={...me(),...visual,x:visual.x,y:visual.y,goal:{x:a.x,y:a.y},confirmed:false};
     }
+    if(a.action==='move')a={...a,moveClearance:me().clearanceMove??0};
     const v=await net?.send(a,true);if(!v?.ok){combatPresentation.settle(feedback,false);return false;}res=v.result??{ok:true};
     combatPresentation.settle(feedback,res.ok,me().combatCue);
    }
@@ -949,6 +964,12 @@ function endTalk(){
 const pageTrail=[];
 const viewport=canvas.parentElement;
 const hudSheet=$('dialog');
+const cancelDeveloperMove=document.createElement('button');
+cancelDeveloperMove.id='cancelDeveloperMove';cancelDeveloperMove.type='button';
+cancelDeveloperMove.textContent='Cancel move';cancelDeveloperMove.hidden=true;
+cancelDeveloperMove.style.pointerEvents='auto';
+cancelDeveloperMove.onclick=()=>{if(placing?.type==='devPlayerMove')cancelPlacement();};
+$('focus').after(cancelDeveloperMove);
 const quickMenu=$('gameMenu');
 const quickOpen=()=>!quickMenu.hidden&&!quickMenu.hasAttribute('data-hud-minimized');
 const hudPanels=[
@@ -2265,6 +2286,15 @@ function mapRelease(e){
   if(cam.fp&&!pt.hit&&placing.type!=='furniture'){hint('Look at the ground to place the project.');return;}
   const plan=placing,x=Math.floor(pt.x)+.5,y=Math.floor(pt.y)+.5;
   if(plan.pending)return;
+  if(plan.type==='devPlayerMove'){
+   plan.pending=true;cancelDeveloperMove.disabled=true;
+   void action({action:'partyMovePlayer',targetRole:plan.targetRole,x:pt.x,y:pt.y}).then(ok=>{
+    plan.pending=false;
+    if(ok&&placing===plan){placing=null;cursor=null;placementPreview=null;}
+    hud();
+   });
+   return;
+  }
   if(plan.type==='soulVessel'){
    plan.pending=true;
    void action({action:'partySoulCreate',id:plan.id,targetRole:plan.targetRole,x:pt.x,y:pt.y,...(plan.profile?{profile:plan.profile,savedAt:plan.savedAt}:null)}).then(ok=>{
@@ -2726,8 +2756,10 @@ function hud(force=false){
   $('furnitureConfirm').disabled=!!placing.pending;
  }
 
+ cancelDeveloperMove.hidden=placing?.type!=='devPlayerMove';
+ cancelDeveloperMove.disabled=!!placing?.pending;
  const turnHelp=' · Hold R / Shift+R to rotate';
- const taskHint=placing?.type==='teardown'?teardownLabels[placing.kind]+' · '+(placing.previewReason||'Choose a '+(placing.kind==='building'?'building':'road tile'))+' · Esc cancels':
+ const taskHint=placing?.type==='devPlayerMove'?'Move '+placing.name+' · Choose clear ground · Esc cancels':placing?.type==='teardown'?teardownLabels[placing.kind]+' · '+(placing.previewReason||'Choose a '+(placing.kind==='building'?'building':'road tile'))+' · Esc cancels':
   placing?.type==='furniture'?display(placing.item)+' · '+(placing.previewReason||'Aim or tap to position, then Place')+
    (furnitureAxisEnabled(placing)&&Number.isFinite(placing.lastCandidate?.info.fixture?.z)?' · Z '+placing.lastCandidate.info.fixture.z.toFixed(3):'')+turnHelp+' · Esc cancels':
   placing?.type==='marketZone'?'Market zone · '+placing.points.length+'/12 flags · L-click add / R-click undo / E finish / Esc cancel':
@@ -4554,6 +4586,15 @@ $('body').addEventListener('click',async e=>{
  }
  if(act==='partyOpen'){if(mode!=='solo'||soloTools.unlocked()){open('party');void refreshSoulRoster();}return;}
  if(act==='refreshSoulRoster'){void refreshSoulRoster();return;}
+ if(act==='partyMovePlayer'){
+  if(!(mode==='solo'?soloTools.unlocked():mode==='live'&&role===2&&party.host))return;
+  const targetRole=Number(a.targetRole),target=targetRole===role?me():mode==='live'?party.players?.find(p=>p.role===targetRole&&p.online&&!p.banned&&!p.kicked):null;
+  if(!target)return hint('Choose a player who is still connected.');
+  stopMotion();if(cam.fp)changePerspective(false);
+  selected=null;cursor=null;placementPreview=null;rotatingPlacement=null;
+  placing={type:'devPlayerMove',targetRole,name:target.name??'player'};
+  $('dialog').close();hint('Choose clear, dry ground for '+placing.name+'. Escape cancels.');hud();return;
+ }
  if(act==='resumeCopy'){try{await navigator.clipboard.writeText(key);hint('Private resume code copied. Never share it.');}catch{hint('Clipboard access was blocked.');}return;}
  if(act==='rejoinGuest'){const row=(get(LIVE+'-guest')??[])[Number(a.index)];if(!mode&&row?.room){$('dialog').close();await live(null,false,{action:'status',room:row.room});}return;}
  if(act.startsWith('party')&&act!=='party'){
@@ -4892,9 +4933,9 @@ function cancelPlacement(){
  if(!placing)return false;
  // A submitted placement cannot be withdrawn before the server replies.
  if(placing.pending)return true;
- const ping=placing.type==='partyPing';
+ const kind=placing.type;
  placing=null;cursor=null;placementPreview=null;rotatingPlacement=null;drag=null;
- hint(ping?'Ping cancelled.':'Placement cancelled.');hud();return true;
+ hint(kind==='partyPing'?'Ping cancelled.':kind==='devPlayerMove'?'Player move cancelled.':'Placement cancelled.');hud();return true;
 }
 function escapeInRealm(){
  if(cam.fp&&document.pointerLockElement===canvas){document.exitPointerLock?.();return;}
@@ -5368,6 +5409,8 @@ function drawPlacement(plan,pt){
    if(t.kind==='road')paint(t.x,t.y,palette);
    else drawConstructionHeading({...t.site,angle:t.site.angle??(t.site.facing??0)*Math.PI/2},palette);
   }
+ }else if(plan.type==='devPlayerMove'){
+  if(pt&&Number.isFinite(pt.x+pt.y))marker(pt);
  }else if(plan.type==='soulVessel'){
   if(pt&&explored(p,pt.x,pt.y)&&fogShown(cam.mist,pt.x,pt.y,2)){
    const q=xy(pt.x,pt.y,.16),v=Math.max(5,z*.25);

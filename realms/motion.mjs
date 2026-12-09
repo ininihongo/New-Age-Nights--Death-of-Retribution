@@ -181,12 +181,13 @@ export function createRealmPlayback(pace=1){
    const wanted=Math.min(latest.time,latest.time+(Math.max(0,now-latest.now)/1000-delay)*rate);
    if(position===null)position=latest.time;
    if(readAt!==null){
-    const dt=Math.min(.1,Math.max(0,now-readAt)/1000);
-    // Correct against time-to-target, not a fixed one-second denominator.
-    // At .3 realm speed the old formula barely reacted to a shrinking
-    // buffer and frequently caught the latest snapshot and stood still.
+    const dt=Math.min(.5,Math.max(0,now-readAt)/1000);
     const correction=Math.max(.12,Math.min(1.30,1+(wanted-position)*2.7/Math.max(.1,rate)));
-    position=Math.min(latest.time,position+dt*rate*correction);
+    // Slow renders must not make time run slower than the realm. Preserve
+    // the jitter buffer, but skip obsolete poses if one long frame or a
+    // series of slow frames has left it more than 220 ms behind target.
+    const oldest=wanted-rate*.22;
+    position=Math.min(latest.time,Math.max(oldest,position+dt*rate*correction));
    }
    readAt=now;
    return position;

@@ -4360,6 +4360,31 @@ function applyConstructionClearance(s,plan){
   }else moveClearOccupant(s,p,target,{actor:kind==='actor'});
  }
 }
+// A developer move is an outdoor relocation, not a movement input.
+// Keep ownership, saved character identity and all carried inventories intact.
+export function realmHostMovePlayer(s,actorRole,targetRole,x,y){
+ if(actorRole!==2)return msg(false,'Only the realm host can move players.');
+ const p=s.players[targetRole];
+ if(!Number.isSafeInteger(targetRole)||targetRole<2||!alive(p)||p.ghost||p.offline||p.rescue||p.runEnded)
+  return msg(false,'Choose a connected, living player who is not invisible or being rescued.');
+ if(p.bodyCart||p.bodyCarry||p.carryIce||p.carryingPlayerRole||p.marketStallOpen)
+  return msg(false,'Ask that player to set down their load or close their stall first.');
+ if(!Number.isFinite(x)||!Number.isFinite(y)||Math.max(Math.abs(x),Math.abs(y))>131072)
+  return msg(false,'Choose a valid point on the realm map.');
+ const q={x,y},near=clearanceObjects(s,q,2,p);
+ const safe=t=>clearSurface(s,t)&&(!s.fineWaterVersion||fineWaterCell(s,...terrainHex(t.x,t.y)).depth<.12);
+ if(!safe(q)||near.some(o=>distance(o.p,q)<o.r+.34)||
+   Object.values(s.construction??{}).some(site=>site.type!=='flag'&&distance(site,q)<(site.radius??.7)+.3)||
+   !clearanceCardinal.some(([dx,dy])=>{const u={x:x+dx*.34,y:y+dy*.34};return safe(u)&&gradeAllows(s,x,y,u.x,u.y);}))
+  return msg(false,'That spot is blocked or unsafe. Choose clear, dry ground outside buildings.');
+ interruptRealmChannel(p);
+ moveClearOccupant(s,p,q,{actor:true});
+ delete p.excavationZ;delete p.fortWall;delete p.fortClimb;delete p.fogAt;
+ p.guardUntil=0;delete p.combat;delete p.combatCue;
+ p.developerMove=p.clearanceMove;
+ reveal(s,p);
+ return msg(true,(p.name??'Player')+' moved to the selected spot.');
+}
 function unstuckHero(s,p){
  if(!alive(p)||p.ghost)return msg(false,'Only a living character can use Unstuck.');
  // Probe the real walking rules on copies, including stairs, cliffs,
