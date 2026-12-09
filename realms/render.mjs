@@ -1,3 +1,4 @@
+import {constructionVisual,addConstructionArt,addLinearConstructionArt,siteArtStamp,linearArtStamp} from './construction-art.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
 import {createCameraClearance} from './camera-clearance.mjs';
 import {workedRoadHex} from './worked-road.mjs';
@@ -642,7 +643,7 @@ function building(ctx,b,x,y,z,spec=null){
  const hue=roofs[b.type]??'#aaa';
  shape(ctx,[[x-r*.9,y-r*.05],[x-r*.56,y-r*.58],[x+r*.56,y-r*.58],[x+r*.9,y-r*.05]],hue);
  stroke(ctx,x-r*.30,y-r*.51,x+r*.31,y-r*.51,'#f3dca77b',Math.max(1,r*.05));
- ctx.fillStyle='#e1bd70';ctx.fillRect(x+r*.39,y+r*.10,r*.14,r*.13);
+
  if(z>16)label(ctx,br[b.type]??'⌂',x,y+r*.19,Math.max(10,Math.min(r*.52,24)),'#ebddbc');
 }
 const mapAtlases=new WeakMap();
@@ -1402,8 +1403,8 @@ export function drawFurnitureGhost(ctx,s,cam,preview,relief=false){
 }
 function floorPlan(ctx,b,x,y,z,tm,spec=null,story=0,pulse=null,roomView=null){
  ctx.save();ctx.translate(x,y);ctx.rotate(buildingAngle(b));
- const {w,gap}=roomBounds(b),r=w*z,poly=architectureOutline(b);
- const door=b.door??{},groundFloor=story===0;
+ const {gap}=roomBounds(b),poly=architectureOutline(b);
+ const groundFloor=story===0;
  shape(ctx,poly.map(([u,v])=>[u*z,v*z]),roomView?story===2?'#51493c':story===1?'#715844':'#654f39':story===2?'#5d5544':story===1?'#7e624b':'#715941');
  for(const entry of architectureFurnishings(b,story,spec).sort((a,b)=>(a.z??0)-(b.z??0)))contactPaint(ctx,pulse?.sel==='bed'&&pulse.furniture===entry.id?{...pulse,sel:'furniture',id:entry.id}:pulse,entry,['furniture'],()=>paintFurnitureFlat(ctx,entry,z));
  if(spec){
@@ -1433,14 +1434,48 @@ function floorPlan(ctx,b,x,y,z,tm,spec=null,story=0,pulse=null,roomView=null){
    if(v>wing)stroke(ctx,x*z,dy,u*z,v*z,c,wall);
   }else stroke(ctx,x*z,y*z,u*z,v*z,c,wall);
  }
- if(groundFloor&&!architectureDoorless(b)&&door.hp!==0){
-  const prev=hinges.get(b.id)??{angle:door.open?1:0,t:tm};
-  prev.angle+=(Number(!!door.open)-prev.angle)*Math.min(1,Math.max(0,(tm-prev.t)*14));prev.t=tm;hinges.set(b.id,prev);
-  const q=prev.angle*Math.PI*.5,len=2*dy;
-  if(roomView?.mode==='inside')ctx.globalAlpha*=.23;
-  contactPaint(ctx,pulse,b,['door'],()=>stroke(ctx,r,dy,r+Math.sin(q)*len,dy-Math.cos(q)*len,door.locked?'#d47b5d':'#edba75',Math.max(2,z*.12)));
- }else if(groundFloor&&!architectureDoorless(b))stroke(ctx,r,dy,r+z*.37,dy-z*.19,'#8d6550',Math.max(2,z*.09));
  ctx.restore();
+}
+export function drawClassicBuildingDoor(ctx,b,x,y,z,tm,pulse=null){
+ if(!(b.hp>0)||b.buried||b.type==='flag'||b.type==='well'||architectureDoorless(b)||b.door?.hp===0)return false;
+ const door=b.door??{},poly=architectureOutline(b),{w,gap}=roomBounds(b);
+ const prev=hinges.get(b.id)??{angle:door.open?1:0,t:tm};
+ prev.angle+=(Number(!!door.open)-prev.angle)*Math.min(1,Math.max(0,(tm-prev.t)*14));prev.t=tm;hinges.set(b.id,prev);
+ const wing=Math.min(gap,Math.max(.10,poly[1][1]-.025))*z;
+ const q=prev.angle*Math.PI*.5,len=wing*2,r=w*z;
+ ctx.save();
+ ctx.globalAlpha=1;
+ ctx.translate(x,y);ctx.rotate(buildingAngle(b));
+ contactPaint(ctx,pulse,b,['door'],()=>stroke(ctx,r,wing,r+Math.sin(q)*len,wing-Math.cos(q)*len,door.locked?'#d47b5d':'#edba75',Math.max(2,z*.12)));
+ ctx.restore();
+ return true;
+}
+// Classic draws the same stage model with a shallow elevation offset; it
+// stays in the world pass rather than adding an always-on overlay or a hitbox.
+const classicSiteArt=new Map();
+export function drawClassicConstructionArt(ctx,X,Y,scale,paint,stamp=null){
+ let faces=stamp&&classicSiteArt.get(stamp);
+ if(!faces){
+  faces=[];
+  const face=(pts,ink)=>faces.push({pts,ink,depth:pts.reduce((v,p)=>v+p[1]+p[2]*.46,0)/pts.length});
+  paint({
+  tri(a,b,c,ink){face([a,b,c],ink);},
+  box(x,y,z,w,d,h,ink,angle=0){
+   if(!(h>0))return;
+   const c=Math.cos(angle),s=Math.sin(angle);
+   const lo=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([u,v])=>[x+u*c-v*s,y+u*s+v*c,z]);
+   const hi=lo.map(([x,y,z])=>[x,y,z+h]);
+   for(let i=0;i<4;i++){const j=(i+1)%4;face([lo[i],lo[j],hi[j],hi[i]],i%2?ink:seasonColor(ink,'#241d18',.22));}
+   face(hi,ink);
+  }
+  });
+  faces.sort((a,b)=>a.depth-b.depth);
+  if(stamp){
+   if(classicSiteArt.size>=192)classicSiteArt.delete(classicSiteArt.keys().next().value);
+   classicSiteArt.set(stamp,faces);
+  }
+ }
+ for(const {pts,ink} of faces)shape(ctx,pts.map(([x,y,z])=>[X(x),Y(y)-z*scale*.49]),ink);
 }
 export function drawSky(ctx,s,c,cam,time,sheltered,relief=false,night=0){
  const w=cam.w,h=cam.h,z=cam.scale;
@@ -1545,8 +1580,11 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   ctx.fillStyle='#ddab6a87';
   for(const job of Object.values(s.roadJobs))if(job.phase!=='complete'){
    for(const tile of job.tiles.slice(job.i))if(fogShown(cam.mist,tile.x,tile.y,2)&&explored(p,tile.x,tile.y)){
-    if(job.project==='wall'){ctx.setLineDash([z*.18,z*.12]);stroke(ctx,X(tile.a.x),Y(tile.a.y),X(tile.b.x),Y(tile.b.y),'#f0c48ba6',Math.max(1,z*.10));ctx.setLineDash([]);}
-    else if(s.retribution&&tile===job.tiles[job.i])dot(ctx,X(tile.x+.5),Y(tile.y+.5),Math.max(2,z*.16),'#ffe3a8');
+    if(tile===job.tiles[job.i]){
+     const phase=constructionVisual(job,s.time);
+     drawClassicConstructionArt(ctx,X,Y,z,mesh=>addLinearConstructionArt(mesh,job,tile,0,phase),linearArtStamp(job,tile,phase));
+    }
+    else if(job.project==='wall'){ctx.setLineDash([z*.18,z*.12]);stroke(ctx,X(tile.a.x),Y(tile.a.y),X(tile.b.x),Y(tile.b.y),'#f0c48ba6',Math.max(1,z*.10));ctx.setLineDash([]);}
     else ctx.fillRect(X(tile.x+.42),Y(tile.y+.42),z*.16,z*.16);
    }
   }
@@ -1568,9 +1606,10 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
  const fade=(group,objects,allow=seenAt)=>sight[group](sightKey,time/REALM_PLAY_RATE,objects.filter(o=>allow(o)),{instant:!sightOn});
  const showStructure=o=>realmShowsStructure(eye,o)&&inView(o);
  for(const job of Object.values(s.construction??{}))if(showStructure(job)){
-  const x=X(job.x),y=Y(job.y),r=job.radius*z*.75;
-  ctx.strokeStyle='#e2b880';ctx.lineWidth=Math.max(1,z*.055);ctx.setLineDash([z*.14,z*.15]);ctx.strokeRect(x-r,y-r,2*r,2*r);ctx.setLineDash([]);
-  for(const a of [-1,1])for(const b of [-1,1])dot(ctx,x+a*r,y+b*r,Math.max(2,z*.105),'#e2b880');
+  if(z<7){dot(ctx,X(job.x),Y(job.y),Math.max(1.5,z*.16),'#e2b880');continue;}
+  const phase=constructionVisual(job,s.time);
+  const existing=s.buildings[job.target],stamp=siteArtStamp(job,phase,existing);
+  contactPaint(ctx,pulse,job,['project'],()=>drawClassicConstructionArt(ctx,X,Y,z,mesh=>addConstructionArt(mesh,job,0,phase,existing),stamp));
  }
  ctx.globalAlpha=1;
  const visibleActor=o=>{
@@ -1697,6 +1736,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
    const mount=buildingSconceWorld(b,true);
    if(mount)paintFurnitureFlat(ctx,{...mount,x:X(mount.x)/z,y:Y(mount.y)/z},z);
   }
+  if(z>=7&&(stories.get(b.id)??0)===0)drawClassicBuildingDoor(ctx,b,x,y,z,time,pulse);
  }
  clearance.end();
  ctx.globalAlpha=1;

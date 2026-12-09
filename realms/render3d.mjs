@@ -1,3 +1,4 @@
+import {constructionVisual,addConstructionArt,addLinearConstructionArt,linearConstructionEndpoints,siteArtStamp,linearArtStamp} from './construction-art.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
 import {buildingBlocksCamera,terrainBlocksCamera,terrainCameraCoverage,createCameraClearance,CAMERA_CLEAR_RADIUS} from './camera-clearance.mjs';
 import {workedRoadHex} from './worked-road.mjs';
@@ -1547,7 +1548,7 @@ export function createRealm3d(canvas){
  const canPresentDirectly=!!canvas.parentElement?.insertBefore&&canvas.id==='map';
  const showSurface=show=>{if(direct&&surface.hidden===show)surface.hidden=!show;};
  let contactWorld=null,contactRoots=new Map(),contactThings=new Map(),contactBlockers=[];
- const bodyCartModels=new Map(),outdoorFurnitureModels=new Map(),buildingModels=new Map(),wallModels=new Map(),schedule=createReliefSchedule(),groups=new Map(),blank=new RealmMesh();
+ const bodyCartModels=new Map(),outdoorFurnitureModels=new Map(),buildingModels=new Map(),siteModels=new Map(),linearModels=new Map(),wallModels=new Map(),schedule=createReliefSchedule(),groups=new Map(),blank=new RealmMesh();
  const ready=()=>{
   if(!backend){
    try{
@@ -1725,8 +1726,17 @@ export function createRealm3d(canvas){
    if(seenAt(q))addFallingTreeModel(scene,q.node,q.x,q.y,reliefHeight(s,q.x,q.y),q.v,c,combatTime,q.detail);
    return true;
   });
-  for(const job of Object.values(s.construction??{}))if(showStructure(job))
-   contact(scene,job,['project'],()=>addWorldProp(scene,'construction',job,reliefHeight(s,job.x,job.y)));
+  for(const id of siteModels.keys())if(!s.construction?.[id])siteModels.delete(id);
+  for(const job of Object.values(s.construction??{}))if(showStructure(job)){
+   const h=reliefHeight(s,job.x,job.y),phase=constructionVisual(job,s.time),existing=s.buildings[job.target];
+   const stamp=siteArtStamp(job,phase,existing)+'/'+h;
+   let row=siteModels.get(job.id);
+   if(row?.stamp!==stamp){
+    const model=new RealmMesh();addConstructionArt(model,job,h,phase,existing);
+    row={stamp,model};siteModels.set(job.id,row);
+   }
+   contact(scene,job,['project'],()=>scene.append(row.model));
+  }
   let reliefArtBudget=1;
   for(const b of Object.values(s.buildings))if(!b.fortWall&&showStructure(b)){
    if(b.hp>0&&(z>=7||cam.fp))lightBuildings.push(b);
@@ -1736,14 +1746,14 @@ export function createRealm3d(canvas){
    floors.set(b.id,roomView?.mode==='facade'?0:story);
    const h=reliefHeight(s,b.x,b.y),snow=Math.round(c.snowCover*10)/10,factionColor=b.type==='flag'?heraldry.banner(b.id)?.color:null;
    const stamp=[s.seed,b.id,b.type,b.x,b.y,b.hp===0,b.radius,b.roomDesign,b.roomVariant,b.roomLayout,b.interiorVariant,b.angle,b.facing,h,story,roomView?.mode,spec?.variant,spec?.stories,
-    story==null&&!roomView?null:b.furnishingRevision??0,b.openTent,b.campTent?.kind,b.campTent?.race,b.campTent?.variant,b.campTent?.legacy,b.door?.open,b.door?.hp===0,snow,factionColor].join('/');
+    story==null&&!roomView?null:b.furnishingRevision??0,b.openTent,b.campTent?.kind,b.campTent?.race,b.campTent?.variant,b.campTent?.legacy,b.door?.open,b.door?.hp===0,b.door?.locked,snow,factionColor].join('/');
    let prior=buildingModels.get(b.id);
    const desired=b.hp>0&&(story!=null||cam.fp&&distance(eye,b)<12||
     z>=(prior?.detail?19:22)&&distance(eye,b)<(prior?.detail?17:14));
    if(prior?.stamp!==stamp||prior.detail!==desired&&reliefArtBudget>0){
     const detail=desired&&(story!=null||prior?.detail||reliefArtBudget-->0);
-    const model=new RealmMesh(),doorMesh=roomView?.mode==='inside'?new RealmMesh():null;
-    addBuildingModel(model,factionColor?{...b,factionColor}:b,h,story,spec,snow,!!detail,roomView&&{...roomView,doorMesh});
+    const model=new RealmMesh(),doorMesh=new RealmMesh();
+    addBuildingModel(model,factionColor?{...b,factionColor}:b,h,story,spec,snow,!!detail,roomView,doorMesh);
     prior={stamp,model,doorMesh,detail:!!detail};
     if(buildingModels.size>180&&!buildingModels.has(b.id))buildingModels.delete(buildingModels.keys().next().value);
     buildingModels.set(b.id,prior);
@@ -1767,11 +1777,14 @@ export function createRealm3d(canvas){
     }
    }
    if(prior.doorMesh?.values.length){
-    clearDoors++;
-    const model=prior.doorMesh,from=appendCovered(model,.23);
+    if(alpha<1||roomView?.mode==='inside')clearDoors++;
+    // Only the shell participates in cutaway coverage. The door is normal
+    // opaque scene geometry (including depth, lighting, fog and interaction).
+    const model=prior.doorMesh,from=scene.values.length;
+    scene.append(model);
     contactBlockers.push(prior.doorBounds??=renderedBounds(model));
     for(const part of model.contactParts??[])contactThings.set(part.sel+':'+part.id,{mesh:model,start:part.start,end:part.end});
-    if(contactMatches(pulse,b,'door'))brightenContact(cameraCover,from,pulse.ink);
+    if(contactMatches(pulse,b,'door'))brightenContact(scene,from,pulse.ink);
    }
    const yard=b.hp>0&&b.yardClutter&&b.yardClutter.kind!=='handcart'&&yardPropAt(b);
    if(yard&&(z>=8||cam.fp)&&seenAt(yard)&&distance(eye,yard)<105&&!roadAt(s,Math.floor(yard.x),Math.floor(yard.y))){
@@ -1916,11 +1929,24 @@ export function createRealm3d(canvas){
     if(o.task?.kind==='caravan')addWorldProp(scene,'caravan',{...o,x:o.x+.42,y:o.y+.28},h);
    }
   }
+  for(const id of linearModels.keys())if(!s.roadJobs?.[id]||s.roadJobs[id].phase==='complete')linearModels.delete(id);
   for(const job of Object.values(s.roadJobs??{})){
    if(job.phase==='complete')continue;
    for(const tile of job.tiles.slice(job.i,job.i+100)){
     const x=tile.x+(job.project==='wall'?0:.5),y=tile.y+(job.project==='wall'?0:.5);
-    if(visible({x,y}))addWorldProp(scene,s.retribution&&tile===job.tiles[job.i]?'construction':'stakes',{x,y,radius:.43},reliefHeight(s,x,y));
+    if(!visible({x,y}))continue;
+    if(tile===job.tiles[job.i]){
+     const [a,b]=linearConstructionEndpoints(job,tile);
+     const h=a&&b?reliefHeight(s,(a.x+b.x)*.5,(a.y+b.y)*.5):reliefHeight(s,x,y);
+     const phase=constructionVisual(job,s.time),stamp=linearArtStamp(job,tile,phase)+'/'+h;
+     let row=linearModels.get(job.id);
+     if(row?.stamp!==stamp){
+      const model=new RealmMesh();addLinearConstructionArt(model,job,tile,h,phase);
+      if(!row&&linearModels.size>=120)linearModels.delete(linearModels.keys().next().value);
+      row={stamp,model};linearModels.set(job.id,row);
+     }
+     scene.append(row.model);
+    }else addWorldProp(scene,'stakes',{x,y,radius:.43},reliefHeight(s,x,y));
    }
   }
   // World geometry keeps the spray behind nearer bodies and scenery.

@@ -24,7 +24,7 @@ const paths={
  paper:'M5 2h9l5 5v15H5Zm9 0v5h5M8 13h8m-8 4h8',
 };
 const sheetIcons={inGame:'field',settings:'settings',save:'save',load:'save',connections:'save',spellbook:'abilities',special:'abilities',build:'build',pack:'pack',resident:'chat',talk:'chat',social:'social',familyTree:'social',quests:'tutorial',chronicle:'tutorial',ledger:'tutorial',recentChanges:'patch',terrain:'world'};
-export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSheet,describeSheet,restoreOtherSheet,onMinimizeSheet=()=>{},onBeforeHide=()=>{},onChange=()=>{}}){
+export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSheet,describeSheet,restoreOtherSheet,canRestoreSheet=()=>true,onMinimizeSheet=()=>{},onBeforeHide=()=>{},onChange=()=>{}}){
  const doc=viewport.ownerDocument,enabled=new Set(targets.map(([id])=>id));
  let hidden;
  try{const p=JSON.parse(localStorage.getItem(HUD_KEY));hidden=new Set(Array.isArray(p)?p.filter(x=>enabled.has(x)):[]);}
@@ -77,6 +77,11 @@ export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSh
    label(el,'Restore '+record.label);icon(el,sheetIcons[record.which]);
    el.onclick=()=>{
     const menu=savedSheets.get(record.key);if(!menu)return;
+    if(!canRestoreSheet(menu.state)){
+     if(record.key===activeKey&&sheet.open)sheet.close();
+     else {forget(record.key);sync();}
+     return;
+    }
     if(record.key===activeKey&&changeSheet(false)){minimize.focus({preventScroll:true});return;}
     menu.button.remove();savedSheets.delete(record.key);restoreOtherSheet(menu);
    };
@@ -123,6 +128,15 @@ export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSh
  sheet.addEventListener('close',()=>{if(!sheet.open){forget(activeKey);activeKey=null;sheet.removeAttribute('data-sheet-minimized');sheet.removeAttribute('aria-hidden');sync();}});
  return {
   sheetVisible,minimizeSheet,sync,showSheet(){return changeSheet(false);},
+  pruneSheets(keep){
+   let changed=false;
+   for(const [key,row] of savedSheets){
+    if(keep(row.state))continue;
+    forget(key);if(activeKey===key)activeKey=null;
+    changed=true;
+   }
+   if(changed)sync();
+  },
   minimized:id=>hidden.has(id),
   reveal(id){setPart(id,false);},
   resetSheet(clear=false){

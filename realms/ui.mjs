@@ -67,7 +67,7 @@ import {PAD,createRealmGamepad,createRealmPadMenus} from './gamepad.mjs';
 import {installLayoutEditor} from './layout-editor.mjs';
 import {installHudDock,directHudInput} from './hud-dock.mjs';
 import {socialPane,inviteHudMarkup} from './social-ui.mjs';
-import {realmIncomingInvitations,realmNpcInviteKind,realmSocialView} from './sim.mjs';
+import {realmIncomingInvitations,realmNpcInviteKind,realmSocialView,canSpeakToCitizen} from './sim.mjs';
 import {createImpactAudio,createImpactReader,impactSettings} from './impact-audio.mjs';
 import {TAVERN_MENU,tavernPrice,civicRetailPrice,civicSmithPrice,civicStallQuantity,CIVIC_POLICY_FIELDS,civicTownPolicy,civicTaxBalance,civicTaxForBuilding} from './civic-economy.mjs';
 import {canManageCivicTown} from './sim.mjs';
@@ -80,7 +80,7 @@ import {enableOceanCycle,enableFullerWater,enableDoubledWater} from './hydrology
 import {renderRealmShop,installRealmShop,renderCaravanOrder,installCaravanOrder} from './shop-ui.mjs';
 import {renderRealmForge} from './gear-ui.mjs';
 import {canOpenRequisition,commissionSummary,quoteRealmRequisition,realmRequisitionRecipe,describeRequisitionBag,describeRequisitionTime,realmRequisitionCatalog,REQUISITION_ITEM_LIMIT} from './requisition.mjs';
-import {renderRpgPack,renderRpgDossier,rpgTabs,rpgButton,rpgQuantity} from './rpg-menu.mjs';
+import {renderRpgPack,renderRpgDossier,rpgTabs,rpgButton,rpgQuantity,rpgGlyph} from './rpg-menu.mjs';
 import {realmSoulRoster,recordSoulSave,realmSoulAdmin} from './sim.mjs';
 import {partyPanel,readPartyInvite} from './party-ui.mjs';
 import {ASHEN_REPOSITORY} from './radio.mjs';
@@ -1003,13 +1003,38 @@ const quickMenu=$('gameMenu');
 const quickOpen=()=>!quickMenu.hidden&&!quickMenu.hasAttribute('data-hud-minimized');
 const handStatus=document.createElement('section');
 handStatus.id='handStatus';handStatus.hidden=true;handStatus.dataset.inPlay='';
-handStatus.className='hand-status ui-surface';handStatus.setAttribute('aria-label','Items in your hands');
+handStatus.className='hand-status ui-surface';handStatus.setAttribute('aria-label','Hands and carrying weight');
 handStatus.innerHTML='<div data-hand-side="off"><span>Left hand</span><strong></strong></div><div data-hand-side="main"><span>Right hand</span><strong></strong></div><div data-hand-side="both" hidden><span>Both hands</span><strong></strong></div>';
 viewport.append(handStatus);
 const handRows=Object.fromEntries([...handStatus.children].map(el=>[el.dataset.handSide,[el,el.lastElementChild]]));
+const carryingSummary=document.createElement('button');
+carryingSummary.id='carryingSummary';carryingSummary.className='carrying-summary';carryingSummary.type='button';
+carryingSummary.hidden=true;carryingSummary.setAttribute('aria-controls','dialog');
+carryingSummary.innerHTML=rpgGlyph('pack')+'<span><small>Inventory</small><strong></strong></span>';
+handStatus.append(carryingSummary);
+const carryingValue=carryingSummary.querySelector('strong');
+carryingSummary.onclick=()=>{
+ if(mode&&!layoutEditor.active()&&!sheetBlocksMovement())toggleHudFromShortcut('pack');
+};
+function refreshCarryingSummary(p){
+ const active=!!(s.cargoCapacityVersion||s.carryPacksVersion);
+ if(carryingSummary.hidden===active)carryingSummary.hidden=!active;
+ if(!active)return;
+ const {used,capacity}=carryingTotals(p);
+ const value=cargoLabel(used,capacity),over=used>capacity;
+ carryingSummary.toggleAttribute('data-over-capacity',over);
+ if(carryingValue.textContent!==value){
+  carryingValue.textContent=value;
+  const unit=s.cargoMassVersion===1?'weight units':'items';
+  const description='Inventory: carrying '+formatMass(used)+' out of '+formatMass(capacity)+' '+unit+(over?', over capacity':'');
+  carryingSummary.setAttribute('aria-label',description);
+  carryingSummary.title=description+'. Open or close Inventory.';
+ }
+}
 function refreshHandStatus(p,spirit){
  handStatus.hidden=!mode||spirit||p.runEnded||!s.realmHandsVersion;
  if(handStatus.hidden)return;
+ refreshCarryingSummary(p);
  const state=realmHandStatus(p);
  for(const [side,[row,value]] of Object.entries(handRows)){
   const hide=side==='both'?!state.both:state.both;
@@ -1067,6 +1092,7 @@ const hudDock=installHudDock({
  viewport,sheet:hudSheet,canvas,live:()=>!!mode,
  canMinimizeSheet:()=>!criticalSheet()&&!dialogContext?.exiting,
  onMinimizeSheet:()=>{captureSheet();endTalk();},targets:hudPanels,
+ canRestoreSheet:state=>!tooFarFromWorldSheet(state),
  describeSheet(){
   if(!dialogContext)return null;
   const {which,context}=dialogContext,where=typeof context==='string'?context:'';
@@ -1257,9 +1283,110 @@ $('fullscreen').onclick=async()=>{
  screenSettings.resize(cam);
 };
 document.addEventListener('fullscreenchange',()=>$('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen'));
+// This affects menus only; realm actions still enforce their own range,
+// permissions and visibility. A small margin absorbs replication jitter.
+const SHEET_RANGE_MARGIN=.35;
+const spatialSheetActor=()=>mode==='live'?(localPose??me()):me();
+const liveSheetObject=b=>!!(b&&b.hp>0&&!b.dead&&!b.buried);
+function worldSheetState(which,context){
+ const state={which,context};
+ if(which==='bed')state.bedAnchor=heroBed(s,spatialSheetActor());
+ if(which==='warCamp')state.campAnchor=warControls()?.camp?.id;
+ return state;
+}
+function tooFarFromWorldSheet(scope,p=spatialSheetActor()){
+ if(!mode||!scope||!p)return false;
+ const {which,context}=scope;
+ const near=(o,r)=>!!(o&&Number.isFinite(o.x+o.y)&&distance(p,o)<=r+SHEET_RANGE_MARGIN);
+ const sameLevel=o=>matchingHouseFloor(p,o);
+ const sameRoom=o=>(p.inside??null)===(o.inside??null)&&sameLevel(o);
+ const underRoof=id=>id!=null&&p.inside===id;
+ switch(which){
+  case 'resident':case 'requisition':{
+   const n=s.people[context];
+   return !liveSheetObject(n)||n.ghost||!near(n,2.2)||!sameRoom(n)&&!canSpeakToCitizen(s,p,n);
+  }
+  case 'social':case 'rescue':{
+   if(which==='social'&&context==null)return false; // general Friends panel
+   const q=s.players[context];
+   return !q||q.ghost||which==='social'&&(q.hp<=0||q.offline)||which==='rescue'&&!q.rescue||
+    !sameRoom(q)||!near(q,which==='social'?1.85:2.2);
+  }
+  case 'building':case 'posthouse':{
+   if(which==='posthouse'&&context==null)return false; // general dispatch ledger
+   const b=s.buildings[context];if(!liveSheetObject(b))return true;
+   if(underRoof(b.id))return false;
+   if(p.inside||houseLevel(p)>0)return true;
+   if(b.type==='well')return !near(b,1.72);
+   if(b.type==='flag')return !near(b,2.4);
+   // A large building can be inspected from its wall or entrance.
+   return !near(b,(b.radius??1)+2.4)&&!near(doorPoint(b),2.4);
+  }
+  case 'lockedDoor':{
+   const b=s.buildings[context];
+   return !liveSheetObject(b)||!b.door||!near(doorPoint(b),1.6);
+  }
+  case 'parley':{
+   const flag=s.buildings[context];
+   return !liveSheetObject(flag)||!near(flag,2.4);
+  }
+  case 'site':return !near(s.known?.[context?.id]??context,4);
+  case 'bed':{
+   const bed=scope.bedAnchor;
+   return !bed||!(bed.outdoor?!p.inside:underRoof(bed.id))||houseLevel(p)!==(bed.floor??0)||!near(bed,.83);
+  }
+  case 'furniture':{
+   const id=context?.id;
+   if(context?.inside){
+    const room=s.buildings[context.inside];
+    if(!liveSheetObject(room)||!underRoof(room.id))return true;
+    return !near(listFurniture(s,room,houseLevel(p)).find(f=>f.id===id),2.2);
+   }
+   return !!p.inside||houseLevel(p)>0||!near(s.outdoorFurniture?.[id]??npcYardFixture(s,id),2.2);
+  }
+  case 'corpse':case 'groundPile':case 'physicalPack':{
+   if(which==='physicalPack'&&!context?.ground)return false; // worn pack travels with the hero
+   const d=s.drops[which==='physicalPack'?context.id:context];
+   if(!d||which==='corpse'&&!corpseOnGround(d)||which==='physicalPack'&&!d.carryPack)return true;
+   // Pickup authority also permits reaching through an open door.
+   return !sameLevel(d)||!near(d,1.7);
+  }
+  case 'bodyCart':{
+   const c=bodyCartViews(s,interpolated).find(q=>q.id===context);
+   return !!p.inside||houseLevel(p)>0||!near(c,1.85);
+  }
+  case 'ballista':return !near(s.ballistae?.[context],1.5);
+  case 'construction':{
+   const lot=s.construction?.[context],project=lot??workSite(s,context);
+   return !near(project,lot?(constructionLotRadius(lot)||0)+2.75:2.75);
+  }
+  case 'node':return !near(context,2);
+  case 'terrain':return !near(context,3);
+  case 'warCamp':{
+   const c=warControls()?.camp;
+   return !!p.inside||!c||c.id!==scope.campAnchor||!(near(c.supplyAt??c,3)||c.bell?.built&&near(c.bell,1.8));
+  }
+  case 'battlePlan':{
+   if(context?.readOnly)return false; // a sealed copy in Inventory
+   const c=warControls()?.camp;
+   return !c||c.id!==context?.camp?.id||!underRoof(c.command?.id)||!near(c.table,1.25);
+  }
+  default:return false;
+ }
+}
+function closeDistantWorldSheets(){
+ const p=spatialSheetActor(),distant=state=>tooFarFromWorldSheet(state,p);
+ if(hudSheet.open&&distant(dialogContext)){
+  captureSheet();
+  hudSheet.close(); // existing close handler releases dialogue and restores focus
+ }
+ hudDock.pruneSheets(state=>!distant(state));
+}
 $('menuBack').onclick=()=>{
+ while(pageTrail.length&&tooFarFromWorldSheet(pageTrail.at(-1)))pageTrail.pop();
  const previous=pageTrail.pop();if(previous==='menu'){$('dialog').close();interactiveMenu(true);return;}
  if(previous)open(previous.which,previous.context,true,previous);
+ else $('menuBack').hidden=true;
 };
 let lastClosedAudience=null;
 function releaseRoyalAudience(scope=dialogContext){
@@ -1272,6 +1399,8 @@ function releaseRoyalAudience(scope=dialogContext){
 function open(which,context=null,back=false,restore=null){
  if(which==='developerTools'&&!localDeveloperControls())return;
  if(which==='party'&&mode==='solo'&&!soloTools.unlocked())return;
+ const nextSheet=restore??worldSheetState(which,context);
+ if(tooFarFromWorldSheet(nextSheet)){hint('Move closer to use that.');return;}
  heldAttack=null;
  if(mode&&realmIsSoul(me())&&corporealPanels.has(which)){hint('You need a living body to do that.');return;}
  clearTouchBlock();
@@ -1287,7 +1416,7 @@ function open(which,context=null,back=false,restore=null){
  }
  captureSheet();
  closeTalkOverlay();interactiveMenu();
- dialogContext=restore??{which,context};
+ dialogContext=nextSheet;
  panelFrame={key:panelMemoryKey(which,dialogContext.context,(s?.realmId??s?.seed??'menu')+'/'+(mode??'title')),context:dialogContext,ready:false};
  panelMemory.hydrate(panelFrame.key,dialogContext);
  const blocking=criticalSheet(which);
@@ -1305,6 +1434,7 @@ function open(which,context=null,back=false,restore=null){
  if(hudSheet.open&&which==='familyTree')firstDay.mark('view-family-tree');
  if(which==='inGame')$('body').querySelector('[data-act=resumeGame]')?.focus({preventScroll:true});
  if(which==='connections')void refreshBackupStatus();
+ return true;
 }
 function toggleHudFromShortcut(which){
  if(hudSheet.open&&dialogContext?.which===which){
@@ -2702,7 +2832,7 @@ async function talkTo(id,banner=false){
  const ok=await action({action:'dialogue',id,banner,choice:'greet'});
  if(!ok)return;
  if(!banner){talkSession=id;talkPingAfter=performance.now()+12000;}
- open(banner?'parley':'resident',id);
+ if(!open(banner?'parley':'resident',id)){if(talkSession===id)endTalk();return;}
  if(prior?.which==='building')dialogContext.back=prior.context;
  body();
 }
@@ -2927,9 +3057,10 @@ function nearbyCraftSummary(p){
  const nearby=realmCraftInventory(s,p,{groundOnly:true}),items=Object.entries(nearby).filter(([,n])=>n>0);
  return items.length?'<p class="dim"><strong>In crafting reach:</strong> '+items.slice(0,8).map(([k,n])=>esc(n+' '+display(k))).join(' · ')+(items.length>8?' · and more':'')+'</p>':'';
 }
+const carryingTotals=p=>({used:playerCargo(p,s),capacity:packCarryCapacity(s,p)});
 function carryingBreakdown(p){
  if(!s.cargoCapacityVersion&&!s.carryPacksVersion)return '';
- const used=playerCargo(p,s),capacity=packCarryCapacity(s,p),rows=realmCargoBreakdown(s,p),part=k=>k.startsWith('part:')?display(k.slice(5)):display(k);
+ const {used,capacity}=carryingTotals(p),rows=realmCargoBreakdown(s,p),part=k=>k.startsWith('part:')?display(k.slice(5)):display(k);
  return '<section class="carry-breakdown" aria-label="Carrying weight"><p><b>Carrying '+esc(cargoLabel(used,capacity))+'</b>'+
   (used>capacity?' <strong class="carry-over">· Over capacity</strong>':'')+'</p>'+
   '<p class="dim">Equipment slots show what you’re wearing. This total is the stored load, including loose gear, components, runes and stowed packs. Coins and your hand load are separate.</p>'+
@@ -5856,6 +5987,7 @@ function frame(t){
   maxFrameMs=Math.max(frameMs,maxFrameMs*.997,performance.now()-frameStart);
  }
  if(t-lastHud>230){
+  if(mode)closeDistantWorldSheets();
   if(mode==='solo'&&s.localDialogue)receiveNearbySpeech([...soloSpeech.view(soloSpeechRoom,t),...realmWarSpeechView(s,me())],t);
   if(mode&&s.warPlanning===1)commands();
   if(mode&&!placing&&s.settlementAudiences)royalAudiencePanel();

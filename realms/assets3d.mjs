@@ -1382,7 +1382,7 @@ function buildingLandmark(mesh,at,box,b,w,d,style){
   case 'residence': if(style.variant%3===1)for(const t of [-1,1])box(w,t*front,1.12,.064,.19,.31,wood);break;
  }
 }
-export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=true,view=null){
+export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=true,view=null,doorLayer=null){
  if(!b||b.fortWall)return;
  const a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2,rad=b.radius??.85,{w,h:d}=architectureBounds(b);
  const type=b.type,style=architectureStyle(b,plan),stories=plan?.stories??(type==='tower'?2:1),v=plan?.variant??idNumber(type)%4;
@@ -1510,6 +1510,18 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
     if(detail)box(w+.085,side*(half+.10),.35,.037,.22,.06,'#c5ad78');
    }
   }
+  // Old realms may still contain a real canvas flap. The current doorless
+  // tent designs have none; an old one renders its leaf in the opaque pass.
+  if(!doorless&&b.door&&b.door.hp!==0){
+   const leaf=doorLayer??view?.doorMesh??mesh,start=leaf.values?.length;
+   const front=style.landmark==='bell'?(camp?poly:architectureOutline({type:'tower',radius:rad}))[0][0]:w;
+   const ink=shade(cloth,b.door.locked?-.30:-.13);
+   if(b.door.open){for(const side of [-1,1])
+    leaf.tri(vtx(front+.018,side*half,.09),vtx(front+.10,side*half*.72,.18),vtx(front+.018,side*half*.36,frontHeight),ink);}
+   else leaf.quad(vtx(front+.018,-half,.09),vtx(front+.018,half,.09),
+    vtx(front+.018,half*.45,frontHeight),vtx(front+.018,-half*.45,frontHeight),ink);
+   leaf.contactPart?.('door',b.id,start);
+  }
   addMountedSconce(box,b,true,!exterior);
   addSignHardware(box,b);
   return;
@@ -1546,7 +1558,7 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   interiorStuff(box,b,level,plan,mesh);
  }
  if(level===0&&b.door?.hp!==0){
-  const doorMesh=view?.doorMesh??mesh,doorBox=doorMesh===mesh?box:localBoxes(doorMesh,b.x,b.y,h,a);
+  const doorMesh=doorLayer??view?.doorMesh??mesh,doorBox=doorMesh===mesh?box:localBoxes(doorMesh,b.x,b.y,h,a);
   const start=doorMesh.values?.length,side=Math.min(.47,Math.max(.12,poly[1][1]-.025)),len=side*2,theta=b.door?.open?Math.PI/2:0;
   doorBox(w+.058+Math.sin(theta)*len*.5,side-Math.cos(theta)*len*.5,.042,.065,len,view?1.20:.81,b.door?.locked?'#90594b':'#986947',theta);
   doorBox(w+.09+Math.sin(theta)*len*.73,side-Math.cos(theta)*len*.73,.44,.048,.057,.053,'#c7a66b',theta);
@@ -1813,16 +1825,6 @@ export function addWorldProp(mesh,kind,o,h){
   return;
  }
  const x=o.x,y=o.y;if(!Number.isFinite(x)||!Number.isFinite(y))return;
- if(kind==='construction'){
-  const r=o.radius??.85;
-  for(const a of [-1,1])for(const b of [-1,1])mesh.box(x+a*r*.73,y+b*r*.73,h,.065,.065,.32,'#ad8055');
-  if(o.work>0){
-   const fill=Math.max(.1,Math.min(1,o.work/o.labor));
-   mesh.box(x-r*.24,y+r*.27,h,.48*fill,.30,.13,'#a88056');
-   mesh.box(x+r*.27,y-r*.16,h,.42,.26*fill,.14,'#939083');
-  }
-  return;
- }
  if(kind==='corpse'){
   const c=o.corpse;if(!c)return;
   const a=c.angle??0,box=localBoxes(mesh,x,y,h,a),col=c.color??'#806b59';

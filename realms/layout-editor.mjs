@@ -7,7 +7,7 @@ const validSize=n=>n===null||(Number.isFinite(n)&&n>0);
 const minimumSizes={
  hero:[156,128],world:[115,44],abilities:[100,82],zoom:[88,76],actions:[146,78],
  chat:[214,104],tutorial:[182,100],field:[225,110],notices:[140,38],patch:[150,46],
- dialog:[260,140],minimizedMenus:[56,43],hands:[124,44],invites:[210,110],marketStall:[220,96],
+ dialog:[260,140],minimizedMenus:[56,43],hands:[224,54],invites:[210,110],marketStall:[220,96],
 };
 export function readLayoutPositions(value){
  const clean=Object.create(null);
