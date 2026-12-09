@@ -1,4 +1,5 @@
 import {territoryAt} from './territory.mjs';
+import {civicTavernReserve} from './civic-growth.mjs';
 import {priceAnyMarket,recordMarketTrade} from './market-pricing.mjs';
 import {buildingLevel,buildingWorkRate} from './building-levels.mjs';
 import {awardCivicLabor} from './civic-ranks.mjs';
@@ -272,6 +273,13 @@ export function buyTavernServing(s,p,b,k,h={}){
  civSaleNote(s,h,'tavern.retail',{person:p.id,tavern:b.id,item:k,amount:cost,town:b.flag});
  return civicOk('Bought '+display(k).toLowerCase()+' for '+cost+' gold.');
 }
+const civTavernStockable=(s,b,st,k,h,m)=>{
+ const spendable=civSpendable(s,st,k,h);
+ if(!spendable||!s.buildings[b.flag]?.generated||!['food','water'].includes(k))return spendable;
+ const population=m.pop.filter(n=>n.settled&&!n.child&&!n.dead&&!n.ghost).length;
+ const available=m.stores.reduce((sum,bin)=>sum+civSpendable(s,bin,k,h),0);
+ return Math.min(spendable,Math.max(0,available-civicTavernReserve(population)));
+};
 function civTavernWork(s,n,b,dt,h,m){
  const c=civEnsure(n,'civic');
  if(c.tavernCargo&&c.tavernCargo.tavern!==b?.id){
@@ -292,14 +300,14 @@ function civTavernWork(s,n,b,dt,h,m){
  }
  if(civicShift(s)&&(c.tavernCheckAt??0)<=s.time){
   c.tavernCheckAt=s.time+3/buildingWorkRate(b);
-  c.tavernSource=civNearest(m.stores.filter(st=>st.hp>0&&civTavernItems.some(k=>civCoins(b.stock,k)<=3&&civSpendable(s,st,k,h)>0)),n)?.id??null;
+  c.tavernSource=civNearest(m.stores.filter(st=>st.hp>0&&civTavernItems.some(k=>civCoins(b.stock,k)<=3&&civTavernStockable(s,b,st,k,h,m)>0)),n)?.id??null;
  }
  const src=civicShift(s)&&s.buildings[c.tavernSource];
  if(src?.hp>0&&src.flag===b.flag){
   if(!civHandoff(s,n,src,dt,h))return true;
   const goods={},cargo={tavern:b.id,goods};
   bindMarketBag(src);bindMarketBag(cargo,goods);
-  for(const k of civTavernItems)civMove(src.stock,goods,k,Math.min(8-civCoins(b.stock,k),civSpendable(s,src,k,h)));
+  for(const k of civTavernItems)civMove(src.stock,goods,k,Math.min(8-civCoins(b.stock,k),civTavernStockable(s,b,src,k,h,m)));
   if(Object.keys(goods).length)c.tavernCargo=cargo;
   c.tavernSource=null;
   return true;

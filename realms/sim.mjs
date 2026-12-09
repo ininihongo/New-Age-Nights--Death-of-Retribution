@@ -1,5 +1,6 @@
+import {settlementHinterland,foundingTownDepot,seedTownHistoricalIndustry,stampTownWorkingLandscape} from './settlement-history.mjs';
 import {settlementBlueprint,civicParcelMask} from './settlement-plans.mjs';
-import {civicGrowthEnabled,civicGrowthTown,growthResident,rawExpansionGoods,constructionBalance,civicGrowthNeeds,civicGrowthAnchor,civicGrowthSite,civicSupplyPlan,chooseCivicSiteWork} from './civic-growth.mjs';
+import {civicGrowthEnabled,civicGrowthTown,growthResident,rawExpansionGoods,constructionBalance,civicGrowthNeeds,civicGrowthAnchor,civicGrowthSite,civicSupplyPlan,chooseCivicSiteWork,CIVIC_TAVERN_MIN_POPULATION,CIVIC_TAVERN_OPENING_SERVINGS,civicTavernReserve} from './civic-growth.mjs';
 import {townEmployment,townShift,townJobLabel,townJobCandidate,townStationGuide,newTownEmployment,townWorkSnapshot,noteTownWork,limitTownCargo} from './town-shifts.mjs';
 import {startNomadJourney,connectNomadHero,advanceNomadJourneys,joinNomadTribe,nomadTribeMember,nomadTribeHeroes,nomadReservedNodes,migrateNomadTribes,reconcileNomadTents,nomadSupplyDemand} from './nomad-travel.mjs';
 import {civicAssault,civicRetaliates,civicSelfDefense,civicCampWarn,advanceCivicCampDefense} from './civic-defense.mjs';
@@ -40,7 +41,7 @@ import {royalActorFaction,recordRoyalFall,checkRoyalSuccession,royalAdoptTown,ad
 import {humanAppearance,validateHumanAppearance} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
 import {hostileLevel,hostilePower,hostileVeteran,growHostileRank,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,hostileBandWalk,oozeType,oozeMass,oozeStrength} from './wildlife.mjs';
-import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity} from './architecture.mjs';
+import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
 import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap} from './architecture.mjs';
 import {tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {applyRealmRequisition,createRealmNpcRequisition,tickRequisitionTown,tickRequisitionWorker,quoteRealmRequisition,commissionSummary} from './requisition.mjs';
@@ -4476,7 +4477,7 @@ function chooseHousing(s,n){
  for(const a of [...Object.values(s.people),...Object.values(s.players)])
   if(a!==n&&a.home&&alive(a)&&!a.child&&!isSoul(a)&&(a.role==null||a.originBed))
    occupied.set(a.home,(occupied.get(a.home)??0)+1);
- return nearest(buildingsOf(s,null,n.flag).filter(b=>(occupied.get(b.id)??0)<settlementHousingCapacity(s,b)),n);
+ return nearest(buildingsOf(s,null,n.flag).filter(b=>!campTentProfile(b)&&(occupied.get(b.id)??0)<settlementHousingCapacity(s,b)),n);
 }
 // An owned claim takes priority. Just outside town, use the closest
 // finished building or banner, not the position of the player who clicked.
@@ -9216,6 +9217,7 @@ function gateWatchCandidate(s,n){
  return alive(n)&&n.settled&&!n.child&&!n.creature&&!n.advisor&&!n.leader&&!n.event&&!n.party&&!n.arriving&&
   !n.royalTitle&&!n.royalDeputy&&!n.royalDuty&&!n.royalDeployment&&!n.captainFor&&!n.warPlan&&!n.warDefense&&
   !n.tradeEscort&&!n.tradeRunner&&!n.tradeReceiving&&!n.messenger&&!n.campDuty&&!n.construction&&!n.watchRecruit&&
+  !['tavern','gatherer'].includes(s.buildings[n.job]?.type)&&
   !n.familyEscape&&!n.familyDefense&&!n.childcareDuty&&!n.answerDoor&&!n.rest&&!n.rescue&&!n.unit?.camp&&
   !n.civicVocation&&!n.civicStall&&!n.civicShift&&!n.civicBuild&&!n.civicSupply&&(!n.unit||!!n.weapon);
 }
@@ -12956,6 +12958,7 @@ function wellStand(s,n,b){
  }
  return null;
 }
+const CIVIC_BUSH_RANGE=15,CIVIC_WATER_RANGE=27;
 function provisioner(s,n,b,dt){
  if(gatheringBusy(s,n))return;
  const bag=(n.pack.food??0)+(n.pack.water??0),basket=YARD_FURNITURE.baskets.item;
@@ -12996,8 +12999,11 @@ function provisioner(s,n,b,dt){
     }
     if(goal)break;
    }
-   goal=nearNode(s,b,key,key==='water'?22:13,n.flag,null,key==='bush'?'food':null);
-   if(!goal&&key==='water')goal=nearNode(s,b,key,22,null,n.flag);
+   const nearbyCivic=s.buildings[n.flag]?.generated===true;
+   const reach=key==='water'?(nearbyCivic?CIVIC_WATER_RANGE:22):(nearbyCivic?CIVIC_BUSH_RANGE:13);
+   const item=key==='bush'?'food':null;
+   goal=nearNode(s,b,key,reach,n.flag,null,item);
+   if(!goal&&(key==='water'||nearbyCivic))goal=nearNode(s,b,key,reach,null,n.flag,item,(q)=>sameRealmLand(s,b,q));
    if(goal){kind=key;break;}
   }
  }
@@ -13035,11 +13041,13 @@ function townHouse(s,t,kind,x,y,stock={},facing=null,angle=null,project=null){
  if(unableToClaim(s,t)&&(kind==='flag'||!t.flag||sector(s,x,y)!==t.flag))return null;
  const r=project?.radius??townBody(s,kind);if(wetBuildingFootprint(s,x,y,r)||territoryConflicts(s,{x,y},{x,y},r+.12,id=>id!==t.flag))return null;
  const id='g'+t.id+':'+(++t.count);
- const b={id,type:kind,x,y,flag:t.flag??id,radius:r,...tentArchitecture(s,{type:kind}),hp:kind==='tower'?160:100,stock,qualities:{},queue:[],generated:true,...plannedRoom(s,{x,y,type:kind},project),...(s.roomArchitecture!==1&&HOUSING.includes(kind)?{furniture:{defaults:[]}}:{})};
+ const canvas=project?.campTent&&campTentProfile({type:kind,campTent:project.campTent});
+ const b={id,type:kind,x,y,flag:t.flag??id,radius:r,...tentArchitecture(s,{type:kind}),hp:kind==='tower'?160:100,stock,qualities:{},queue:[],generated:true,
+  ...plannedRoom(s,{x,y,type:kind},project),...(canvas?{campTent:{...project.campTent},openTent:true}:s.roomArchitecture!==1&&HOUSING.includes(kind)?{furniture:{defaults:[]}}:{})};
+ if(canvas||s.directed&&kind!=='flag'){if(facing!=null)b.facing=facing;if(Number.isFinite(angle))b.angle=angle;}
  const clearing=constructionClearance(s,b);if(!clearing)return null;
  s.buildings[id]=b;resetBuildingQueries(s);t.structures.push(id);if(kind==='flag'){t.flag=id;b.flag=id;b.nextVisitor=Infinity;}
- if(s.directed&&kind!=='flag'){
-  if(facing!=null)b.facing=facing;if(Number.isFinite(angle))b.angle=angle;
+ if(s.directed&&kind!=='flag'&&!canvas){
   if(!attachStreet(s,b,{keep:facing!=null})){delete s.buildings[id];resetBuildingQueries(s);t.structures.pop();return null;}
  }
  applyConstructionClearance(s,clearing);
@@ -13139,9 +13147,10 @@ export function materializeTown(s,q,regional=false,defer=false){
  if(s.hexTerritory!==1&&!s.claims[q.id])s.claims[q.id]=flag.id;
  if(s.settlementGen>=8&&s.roomArchitecture===1)t.urbanProfile=settlementBlueprint(s.seed,t);
  bumpMap(s);townLanes(s,flag,t.kind,t.urbanProfile);t.streetPlan=t.urbanProfile?3:2;
+ if(t.urbanProfile)t.hinterland??=settlementHinterland(s,t);
  const types=q.kind==='camp'?['tent','gatherer','tent','store']:
-  q.kind==='city'?['market','store','bank','smith','tavern','gatherer','home','home','house','barracks','range','university','tower']
-  :q.kind==='town'?['market','store','bank','smith','tavern','gatherer','home','house','barracks','tower']
+  q.kind==='city'?['market','store','bank','smith','gatherer','tavern','home','home','house','barracks','range','university','tower']
+  :q.kind==='town'?['market','store','bank','smith','gatherer','tavern','home','house','barracks','tower']
   :q.kind==='village'?['market','store','gatherer','home','house','smith','tower']
   :['market','store','gatherer','house','tent'];
  if(q.stage==='growing'&&q.kind==='town')types.splice(6);
@@ -13186,11 +13195,60 @@ function surveyTownPlot(s,t,kind){
  if(q.at<q.list.length)return undefined; // Pending, not a failed plot.
  townSurveySearch.delete(t);return null;
 }
+function townTavernReadiness(s,t,assets,depots,people=null,futurePopulation=null){
+ const population=futurePopulation??people?.filter(n=>!n.child).length??0;
+ if(population<CIVIC_TAVERN_MIN_POPULATION||!depots.length)return false;
+ const reserve=civicTavernReserve(population)+CIVIC_TAVERN_OPENING_SERVINGS;
+ if(['food','water'].some(k=>civicAvailable(s,depots,k)<reserve))return false;
+ const gatherers=assets.filter(b=>alive(b)&&b.type==='gatherer'&&!b.claimedBy);
+ if(!gatherers.length)return false;
+ if(people){
+  // A second civilian must be able to work the inn without taking the forager
+  // or conscripting the advisor or gate watch as its promised staff.
+  const gathererIds=new Set(gatherers.map(b=>b.id)),free=people.filter(n=>civicCrewFree(s,n,t.flag));
+  const seats=new Map();
+  for(const n of free)if(n.job)seats.set(n.job,(seats.get(n.job)??0)+1);
+  if(!free.some(n=>gathererIds.has(n.job))||
+     !free.some(n=>!n.job||!n.task&&(s.buildings[n.job]?.type==='builder'||(seats.get(n.job)??0)>1)))return false;
+ }
+ const wells=assets.filter(b=>b.type==='well');
+ const homeLand=(pos,q)=>sameRealmLand(s,pos,q);
+ return gatherers.some(b=>
+  nearNode(s,b,'bush',CIVIC_BUSH_RANGE,null,t.flag,'food',(q)=>homeLand(b,q))&&
+  (wells.some(w=>distance(w,b)<=22&&homeLand(b,w)&&wellWaterStatus(s,w))||
+   nearNode(s,b,'spring',CIVIC_WATER_RANGE,null,t.flag,null,(q,x,y)=>homeLand(b,q)&&
+    (waterAt(s,x,y)>=1||futurePopulation!=null&&waterCapacity(s,x,y)>=6))||
+   nearNode(s,b,'water',CIVIC_WATER_RANGE,null,t.flag,null,(q,x,y)=>homeLand(b,q)&&
+    terrain(s,x,y)!=='ocean'&&mappedWaterway(s,x,y)&&waterAt(s,x,y)>=1)||
+   futurePopulation!=null&&townFreshRiverNearby(s,b,t.flag)));
+}
+// An unvisited river may not have opened its live liquid ledger yet. Only
+// mapped freshwater, never random loose rainwater or ocean, counts here.
+function townFreshRiverNearby(s,b,flag){
+ const r=CIVIC_WATER_RANGE,cx=Math.floor(b.x),cy=Math.floor(b.y);
+ for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+  if(dx*dx+dy*dy>r*r||(dx+dy)%2!==0)continue;
+  const x=cx+dx,y=cy+dy;
+  if(terrain(s,x,y)!=='river')continue;
+  const q={x:x+.5,y:y+.5},owner=sector(s,q.x,q.y);
+  if((!owner||owner===flag)&&sameRealmLand(s,b,q)&&waterCapacity(s,x,y)>=6)return true;
+ }
+ return false;
+}
+function fillOpeningTavern(s,depots,inn){
+ for(const k of ['food','water']){
+  let left=CIVIC_TAVERN_OPENING_SERVINGS;
+  for(const depot of depots){const n=Math.min(left,freeAt(s,depot,k));if(n>0)shift(depot.stock,inn.stock,k,n);left-=n;if(left<=0)break;}
+ }
+}
 function finishTownSurvey(s,t,flag,q,regional,pending,budget){
  const {types}=pending;
  const houses=pending.houses.map(id=>s.buildings[id]).filter(Boolean);
  for(;pending.i<types.length&&budget>0;pending.i++,budget--){
   const i=pending.i,k=types[i];if(!own(BUILD,k))continue;
+  const tavernDepots=k==='tavern'?civicStores(s,t.flag):null;
+  if(tavernDepots&&!townTavernReadiness(s,t,t.structures.map(id=>s.buildings[id]).filter(Boolean),tavernDepots,null,
+    Math.round((t.urbanProfile?.pop??(['city','town'].includes(t.kind)?16:8))*option(s,'population'))))continue;
   const plot=t.regionalBuild&&s.settlementGen>=8?surveyTownPlot(s,t,k):findLot(s,t,k);
   if(plot===undefined){s.director.plotSurveyAt=s.time+.04;return t;}
   if(!plot)continue;
@@ -13201,20 +13259,25 @@ function finishTownSurvey(s,t,flag,q,regional,pending,budget){
     seedCivicGrowthSite(s,t,k,plot,{deposit:0,progress:stage});
    continue;
   }
-  const st=k==='store'?(q.kind==='camp'?{food:12,water:10,wood:6,stone:3}:{food:85,water:85,wood:26,stone:16,gold:4}):k==='bank'?{gold:95}:k==='market'&&!s.directed?{food:12,water:12,wood:10}:{};
-  if(t.urbanProfile&&k==='store'){
-   if(t.urbanProfile.size==='hamlet')Object.assign(st,{food:45,water:48,wood:20,stone:10,fiber:5,gold:2});
-   else Object.assign(st,{wood:Math.round(32*t.urbanProfile.stockScale),stone:Math.round(23*t.urbanProfile.stockScale),fiber:9});
-  }
-  if(s.directed&&k==='store'&&i===1&&q.kind==='village')Object.assign(st,{fiber:10,crystal:5});
+  const depotIndex=t.structures.reduce((n,id)=>n+Number(s.buildings[id]?.type==='store'),0);
+  const st=k==='store'?(t.urbanProfile?foundingTownDepot(s,t,t.hinterland??=settlementHinterland(s,t),depotIndex):
+   q.kind==='camp'?{food:12,water:10,wood:6,stone:3}:{food:85,water:85,wood:26,stone:16,gold:4}):
+   k==='bank'?{gold:t.urbanProfile?Math.max(5,Math.floor((t.urbanProfile.pop??8)*(t.hinterland?.roadAccess?1.1:.52)*t.urbanProfile.stockScale)):95}:
+   k==='market'&&!s.directed?{food:12,water:12,wood:10}:{};
+  if(!t.urbanProfile&&s.directed&&k==='store'&&i===1&&q.kind==='village')Object.assign(st,{fiber:10,crystal:5});
   const b=townHouse(s,t,k,x,y,st,facing,angle);
+  if(b&&tavernDepots)fillOpeningTavern(s,tavernDepots,b);
   if(b&&HOUSING.includes(k)){houses.push(b);pending.houses.push(b.id);}
  }
  if(pending.i<types.length)return t;
  delete t.regionalBuild;
  // Established settlements can have a small stock made before the world starts.
  // Never seed the market shelf, or give a new camp/empty town manufactured stock.
- if(s.localDialogue&&['town','city'].includes(q.kind)&&q.stage!=='founding'&&t.structures.some(id=>s.buildings[id]?.type==='smith')){
+ if(t.urbanProfile){
+  const buildings=t.structures.map(id=>s.buildings[id]).filter(Boolean);
+  seedTownHistoricalIndustry(s,t,buildings);
+  stampTownWorkingLandscape(s,t,buildings);
+ }else if(s.localDialogue&&['town','city'].includes(q.kind)&&q.stage!=='founding'&&t.structures.some(id=>s.buildings[id]?.type==='smith')){
   const depot=t.structures.map(id=>s.buildings[id]).find(v=>v?.type==='store');
   if(depot){
    Object.assign(depot.stock,{ore:4,fiber:q.kind==='city'?24:12,crystal:q.kind==='city'?16:9});
@@ -13225,16 +13288,29 @@ function finishTownSurvey(s,t,flag,q,regional,pending,budget){
  if(!houses.length){const lot=findLot(s,t,'tent');if(lot){const h=townHouse(s,t,'tent',lot.x,lot.y,{},lot.facing,lot.angle);if(h)houses.push(h);}}
  if(t.urbanProfile)civicTownBoundary(s,t);else ringWalls(s,t);
  const max=(q.stage==='growing'&&q.kind==='town'?7:q.stage==='flourishing'&&q.kind==='village'?11:q.stage==='flourishing'&&q.kind==='city'?22:({camp:3,farm:4,village:8,town:10,city:16}[q.kind]??4));
- const jobs=t.structures.map(x=>s.buildings[x]).filter(b=>own(JOBS,b.type));
+ const jobs=t.structures.map(x=>s.buildings[x]).filter(b=>b&&own(JOBS,b.type));
+ const firstJobs=t.urbanProfile?['gatherer','tavern','store','gatherer'].map((type,i)=>jobs.filter(b=>b.type===type)[i===3?1:0]).filter(Boolean):[];
  const roleNames=['Keeper','Warden','Merchant','Wayfinder','Craftsperson','Porter'];
  const count=(t.urbanProfile?.pop??(s.settlementGen>=3?Math.max(max,Math.round(t.structures.length*.95)):max))*option(s,'population');
  const slots=t.urbanProfile?houses.flatMap(b=>Array(settlementHousingCapacity(s,b)).fill(b)):null;
- for(let i=0;i<Math.max(1,Math.min(36,Math.round(count)));i++){
+ // Real beds limit starting population; leave some room for the first arrivals.
+ const householdLimit=slots?Math.max(1,slots.length-(slots.length>=8?Math.ceil(slots.length*.08):0)):36;
+ const headcount=Math.max(1,Math.min(52,householdLimit,Math.round(count)));
+ for(let i=0;i<headcount;i++){
   const h=(slots?slots[i]:houses[i%houses.length])??flag,id='resident:'+q.id+':'+i;
   const name=noms[Math.floor(hash(s.seed,i,Math.floor(q.x)*61+Math.floor(q.y),118)*noms.length)]+' '+roleNames[i%roleNames.length];
   const n=actor(id,h.x,h.y,null,s.seed);
-  Object.assign(n,{name,flag:t.flag,home:h===flag?null:h.id,job:i&&jobs.length?jobs.slice((i-1)%jobs.length).concat(jobs.slice(0,(i-1)%jobs.length)).find(b=>buildingHasVacancy(s,b,n))?.id??null:null,party:null,unit:null,mode:'resident',settled:true,mealUntil:s.time+realmDayLength(s),
+  const offset=i>0&&jobs.length?(i-1)%jobs.length:0,preferred=firstJobs[i-1];
+  const job=i&&jobs.length?[...(preferred?[preferred]:[]),...jobs.slice(offset),...jobs.slice(0,offset)]
+   .find(b=>buildingHasVacancy(s,b,n))?.id??null:null;
+  Object.assign(n,{name,flag:t.flag,home:h===flag?null:h.id,job,party:null,unit:null,mode:'resident',settled:true,mealUntil:s.time+realmDayLength(s),
    bed:false,inside:null,workAt:0,town:q.id,leader:i===0,socialAt:s.time+12+i*2});
+  if(t.urbanProfile&&s.buildings[job]?.type==='tavern'&&realmSunIsUp(s)){
+   // A settlement starts during an ordinary workday, not after every
+   // citizen has teleported home. The stocked inn can already serve.
+   const inn=s.buildings[job],position=workPoint(s,inn,i===2?0:1);
+   if(inRoom(inn,position.x,position.y))Object.assign(n,position,{inside:inn.id});
+  }
   if(i===0)t.leader=id;
   n.pack={gold:2+(i%3),food:1};
   persona(s,n);
@@ -13863,13 +13939,13 @@ function carryPlateSurface(s,d,g,mutate,f=null){
    if(o.civicStall)point(o.civicStall);
    const old=point({x:o.x0,y:o.y0});
    if(old)old.write=r=>{o.x0=r.x+r.dx;o.y0=r.y+r.dy;};
-   point(o.goal);point(o.dest);point(o.campDuty?.target);point(o.campTravel?.to);point(o.campWorkErrand);point(o.campClearRoute?.at);point(o.laborTarget?.at);point(o.den);point(o.wanderGoal);
+   point(o.goal);point(o.dest);point(o.campDuty?.target);point(o.campTravel?.to);point(o.campWorkErrand);point(o.campOrder);point(o.campClearRoute?.at);point(o.laborTarget?.at);point(o.den);point(o.wanderGoal);
    for(const q of Object.values(o.quests??{}))if(q.state==='active'){point(q.target);for(const stop of q.stops??[])point(stop);}
   }
  }
  for(const t of Object.values(d.towns??{})){
   point(t,'point',seen.get(s.buildings[t.flag]));
-  point(t.project);for(const waypoint of t.scoutStops??[])point(waypoint);
+  point(t.project);point(t.avoidCampPlot);for(const waypoint of t.scoutStops??[])point(waypoint);
  }
  for(const k of [s.known,s.frontier?.sites])for(const o of Object.values(k??{}))point(o);
  for(const e of Object.values(d.events??{}))if(!e.finished){point(e.site);point(e.plan?.destination);}
@@ -16492,7 +16568,7 @@ function civicTownAdvisor(s,t,f,people){
   !n.industryCargo&&!n.workCargo&&n.task?.kind!=='road'&&!settlementGateDuty(s,n,gateWatchCandidate));
  const advisor=pool.sort((a,b)=>Number(Boolean(a.job))-Number(Boolean(b.job))||
   // Keep the only depot worker, forager or forge worker on that job where possible.
-  Number(['store','gatherer','smith'].includes(s.buildings[a.job]?.type))-Number(['store','gatherer','smith'].includes(s.buildings[b.job]?.type))||
+  Number(['store','gatherer','smith','tavern'].includes(s.buildings[a.job]?.type))-Number(['store','gatherer','smith','tavern'].includes(s.buildings[b.job]?.type))||
   (b.stats?.charisma??0)-(a.stats?.charisma??0)||distance(a,f)-distance(b,f)||a.id.localeCompare(b.id))[0];
  if(!advisor)return null;
  releaseDuty(s,advisor);advisor.job=null;advisor.goal=null;advisor.bed=false;advisor.askedJob=false;
@@ -16529,7 +16605,8 @@ function civicReviewGrowth(s,d,npcs){
  // stalls. The advisor still matches the aptitude of the resident.
  f.civicEmploymentNeeds=Object.fromEntries([
   ...Object.keys(pressure.products).map(item=>[industryRecipe(item,s)?.station,1]).filter(([type])=>type),
-  ...Object.keys(pressure.raw).map(k=>[k==='wood'?'lumber':k==='stone'||k==='ore'?'mine':'gatherer',1])
+  ...Object.keys(pressure.raw).map(k=>[k==='wood'?'lumber':k==='stone'||k==='ore'?'mine':'gatherer',1]),
+  ...(assets.some(b=>b.type==='tavern'&&!b.claimedBy)?[['tavern',1],['gatherer',1]]:[])
  ]);
  const scarcity=Object.keys(pressure.raw).filter(k=>rawExpansionGoods.has(k));
  const workers=people.filter(n=>n.civicSupply?.flag===f.id&&growthResident(n));
@@ -16556,7 +16633,9 @@ function civicReviewGrowth(s,d,npcs){
  // One real project at a time; a failed forge supply chain can make its
  // upstream workshop the next plan. Existing plans stay on the map.
  if(chosen&&depots.length&&!pressure.stations.length)return;
- const plans=civicGrowthNeeds(s,t,assets,people,jobs,stock,residenceCapacity,{...pressure,
+ const tavernReady=!assets.some(b=>b.type==='tavern')&&!jobs.some(j=>j.type==='tavern')&&
+  townTavernReadiness(s,t,assets,depots,people);
+ const plans=civicGrowthNeeds(s,t,assets,people,jobs,stock,b=>settlementHousingCapacity(s,b),{...pressure,tavernReady,
   storage:depots.length>0&&depots.every(b=>cargoWeight(b.stock,s)>=realmStoreCapacity(b,s)*.92)});
  const hint=t.civicPlanHint??0;
  if(!plans.length){t.civicPlanAt=s.time+15;return;}
@@ -16773,7 +16852,7 @@ function growthNeeds(s,t,buildings,people,depot){
  if(!type('university')&&pop>=22&&['town','city'].includes(t.kind)&&type('range'))add('university','Train specialist defenders');
  if(!type('tower')&&pop>=15&&type('range'))add('tower','Give ranged defenders a lookout');
  if(unhoused>=2||beds<pop)add(pop>=10?'house':'tent','Residents need housing');
- if(!type('tavern')&&pop>=15&&type('market'))add('tavern','Support visiting companies');
+ if(!type('tavern')&&pop>=CIVIC_TAVERN_MIN_POPULATION&&townTavernReadiness(s,t,buildings,[depot],people))add('tavern','Support visiting companies');
  if(!type('bank')&&pop>=18&&type('market'))add('bank','Support a growing market');
  if(s.dynasty===1&&s.localDialogue&&!type('school')&&Object.values(s.people).some(n=>n.flag===t.flag&&n.child&&alive(n)))
   add('school','Children need a classroom');
@@ -16954,7 +17033,7 @@ function takeCamp(s,d,t,winner,role=null,army=[]){
  for(const n of Object.values(s.foes))if(alive(n)&&n.camp===t.id){
   // Away parties survive. They become displaced fighters and walk back toward the lost district.
   Object.assign(n,{camp:null,flag:null,campDuty:null,militia:false,event:null,task:null,x0:t.x,y0:t.y});
-  delete n.arriving;
+  delete n.arriving;delete n.campOrder;
  }
  t.basket={};t.project=null;t.roster=[];delete t.warbandOriginalSize;t.leader=null;t.capturedFrom=prior;t.stage='recovering';t.nextGrowth=s.time+45;
  t.faction=role?'hero:'+role:winner.faction;
@@ -17394,6 +17473,60 @@ function nextTimberCampProject(s,t,all,hasType,live){
  const residents=live.filter(n=>smartHostileKin(n)==='Goblin').length;
  return tents<Math.max(2,residents)?'tent':null;
 }
+// A camp workplace serves the chief's next real construction or provisions order.
+// Keep each hand's current order in the save, like a nomad's errand.
+const chiefWorkCamp=t=>t.warKind==='Orc'&&t.goblinWorkforce;
+function campDirective(s,t,n,kind,options={}){
+ if(!chiefWorkCamp(t)||smartHostileKin(n)!=='Goblin')return;
+ const prior=n.campOrder,leader=t.leader??null;
+ if(prior?.camp!==t.id||prior.chief!==leader||prior.kind!==kind||prior.item!==options.item||prior.site!==options.site)
+  n.campOrder={camp:t.id,chief:leader,kind,assignedAt:s.time,...options};
+ else Object.assign(prior,options);
+}
+function campTentLot(s,t,plan){
+ const r=townBody(s,plan.type);
+ const phase=hash(s.seed,campLaborSeed(t.id),t.count??0,5317)*Math.PI*2;
+ const candidates=[];
+ const limit=plan.campTent.kind==='home'?13.9:19.6;
+ survey:for(const d of [r+2.65,r+5.3,r+8.2,limit])for(let i=0;i<11;i++){
+  const a=phase+i*Math.PI*2/11,radial=d+hash(s.seed,i,Math.floor(d*12),14732)*1.2;
+  const q={x:t.x+Math.cos(a)*radial,y:t.y+Math.sin(a)*radial,angle:a+Math.PI,radius:r};
+  if(t.avoidCampPlot?.until>s.time&&distance(t.avoidCampPlot,q)<r+1||
+    !sameRealmLand(s,t,q)||!legalLot(s,q.x,q.y,r,true,t.flag)||
+    Object.values(s.construction??{}).some(b=>!b.civicGrowth&&Number.isFinite(b.x+b.y)&&distance(b,q)<r+(b.radius??1)+.4))continue;
+  candidates.push(q);
+  if(candidates.length>=8)break survey;
+ }
+ return candidates.map(q=>({...q,score:distance(q,t)*.45+
+   (foundationIsFlat(s,q.x,q.y,r)?0:10)+campClearingTargets(s,t,q,r*1.09+.85,true).length*1.3}))
+  .sort((a,b)=>a.score-b.score)[0]??null;
+}
+function campForageOrder(s,t,n,stock,need,dt,crew,site=null){
+ const role=s.buildings[n.job]?.type;
+ const first=role==='lumber'?'wood':role==='gatherer'?((campLaborSeed(n.id)&1)?'food':'water'):
+   role==='market'?'fiber':null;
+ const outstanding=k=>(need[k]??0)>(stock[k]??0)&&!(n.campResourceMissing?.[k]>s.time);
+ const valid=n.laborTarget?.item,held=hostileCargoCount(s,n),active=held>=8?null:valid&&outstanding(valid)?valid:null;
+ const work=Object.keys(need).filter(outstanding).sort((a,b)=>{
+  const priority=k=>((site?.required?.[k]??0)>(site?.materials?.[k]??0)+(site?.haul?.bag?.[k]??0)+(stock[k]??0)?5:0)+
+   (k===first?2:0)-(crew.errands.get(k)??0)*1.45;
+  return priority(b)-priority(a)||a.localeCompare(b);
+ });
+ const item=active??(held>=2?null:work[0]);
+ if(item)crew.errands.set(item,(crew.errands.get(item)??0)+1);
+ if(held>=8||held&&!item||item&&(n.pack[item]??0)>=2){
+  campDirective(s,t,n,'deposit',{x:t.x,y:t.y});
+ }else if(item)campDirective(s,t,n,'gather',{item,x:n.laborTarget?.x??t.x,y:n.laborTarget?.y??t.y});
+ fieldGather(s,t,n,stock,item,dt,true,crew);
+ if(n.laborTarget)campDirective(s,t,n,'gather',{item:n.laborTarget.item,x:n.laborTarget.x,y:n.laborTarget.y});
+ else if(!hostileCargoCount(s,n)){
+  if(n.home&&isNight(s)&&!work.length){
+   const home=s.buildings[n.home];if(home?.hp>0){campDirective(s,t,n,'rest',{site:home.id,x:home.x,y:home.y});walk(s,n,atBuilding(home),dt,2.45);return;}
+  }
+  campWorkCircuit(s,t,n,dt);
+  const q=n.campWorkErrand??t;campDirective(s,t,n,'survey',{x:q.x,y:q.y});
+ }
+}
 function recoverCampSupplies(t,stock){
  const b=t.project;
  if(!b)return;
@@ -17424,7 +17557,7 @@ function retireTimberFounding(s,d,t,live){
  for(const n of members){
   Object.assign(n,{camp:null,flag:null,campDuty:null,militia:false,task:null,home:null,job:null,arriving:false,
    laborTarget:null,nextOrcFounding:s.time+20,x0:n.x,y0:n.y});
-  delete n.campClear;delete n.campResourceMissing;
+  delete n.campClear;delete n.campResourceMissing;delete n.campOrder;
  }
  t.stage='cleared';t.foundingRetired=true;
  // Leave the historical event, not a phantom reservation masking this chunk.
@@ -17461,6 +17594,7 @@ function workCampClearing(s,hands,targets,dt,t=null){
   if(!q){delete n.campClear;delete n.campClearRoute;continue;}
   if(t&&q.key!==n.campClear)delete n.campClearRoute;
   claimed.add(q.key);tasked.add(n);n.campClear=q.key;
+  if(t)campDirective(s,t,n,'clear',{site:q.key,x:q.x,y:q.y});
   const nodeCenter={x:q.xTile+.5,y:q.yTile+.5};
   if(distance(n,q)<=1.58&&(!t||s.wildwoodVersion===1||distance(n,nodeCenter)<=1.58)){
    if(t)delete n.campClearRoute;
@@ -17489,15 +17623,74 @@ function workCampClearing(s,hands,targets,dt,t=null){
  }
  return tasked;
 }
-function timberCampRoles(s,live,all){
- const tents=all.filter(b=>b.type==='tent');
- const civilians=live.filter(n=>smartHostileKin(n)==='Goblin'&&!n.militia&&!n.arriving);
- const used=new Set();
- for(const n of civilians)if(tents.some(b=>b.id===n.home)&&!used.has(n.home))used.add(n.home);else n.home=null;
- for(const n of civilians)if(!n.home){
-  const room=nearest(tents.filter(b=>!used.has(b.id)),n);
-  if(room){n.home=room.id;used.add(room.id);}
+// Fixed per-role IDs let the work/trade simulation recognise canvas workshops.
+// Cycle shapes after the seeded starting offset instead of allowing all roofs in
+// the same camp to randomly become the same shape.
+const orcCanvasWork=['store','gatherer','lumber','barracks','market'];
+function orcCanvasDescriptor(s,t,type,race,ordinal=0){
+ const n=Math.floor(hash(s.seed,Math.floor(t.x),Math.floor(t.y),2841)*5);
+ const variant=(n+(race?(race==='Orc'?2:0)+ordinal:orcCanvasWork.indexOf(type)))%5;
+ return {kind:race?'home':'business',role:type,...(race?{race}:{}),variant};
+}
+function annotateLegacyCampTents(s,t,all,live){
+ // Only the camp's original, unclaimed canvas bedrooms qualify. Captured
+ // timber houses, stone businesses and player rooms retain their identity.
+ if(!t?.id)return;
+ for(const b of all){
+  if(b.type!=='tent'||b.campTent||!b.generated||b.fieldCamp||b.claimedBy!=null||b.reservedHome!=null||
+     !b.id?.startsWith('g'+t.id+':'))continue;
+  const race=smartHostileKin(live.find(n=>n.home===b.id))??(live.some(n=>smartHostileKin(n)==='Goblin')?'Goblin':'Orc');
+  b.campTent={...orcCanvasDescriptor(s,t,'tent',race,all.filter(q=>q.campTent?.race===race).length),legacy:true};
+  if(!b.furniture?.defaults?.length&&b.furniture?.defaults)delete b.furniture.defaults;
+  b.openTent=true;
  }
+}
+export function orcCampPlan(s,t,all,live){
+ if(!t.flag)return {type:'flag'};
+ annotateLegacyCampTents(s,t,all,live);
+ const business=type=>({type,campTent:orcCanvasDescriptor(s,t,type,null)});
+ const has=type=>all.some(b=>b.type===type);
+ if(!has('store'))return business('store');
+ const homes=['Goblin','Orc'].map(race=>{
+  const count=live.filter(n=>n.hp>0&&!n.arriving&&smartHostileKin(n)===race).length;
+  const tents=all.filter(b=>campTentProfile(b)?.race===race);
+  const housed=tents.reduce((sum,b)=>sum+orcCampCotIds(b).length,0);
+  return {race,count,deficit:count-housed,tents:tents.length};
+ }).filter(v=>v.deficit>0).sort((a,b)=>Number(a.tents>0)-Number(b.tents>0)||b.deficit-a.deficit);
+ const house=({race,tents})=>({type:'tent',campTent:orcCanvasDescriptor(s,t,'tent',race,tents)});
+ if(homes.length&&homes[0].tents===0)return house(homes[0]);
+ for(const type of orcCanvasWork.slice(1))if(!has(type))return business(type);
+ if(homes.length&&option(s,'townGrowth')&&all.length<20)return house(homes[0]);
+ return null;
+}
+const orcCampCotCache=new WeakMap();
+function orcCampCotIds(b){
+ const revision=b.furnishingRevision??0,profile=campTentProfile(b),memo=orcCampCotCache.get(b);
+ if(!profile?.capacity||b.fieldCamp||b.claimedBy!=null||b.reservedHome!=null)return [];
+ if(memo?.revision===revision&&memo.descriptor===b.campTent)return memo.ids;
+ const ids=architectureFurnishings(b).filter(f=>f.kind==='cot').slice(0,profile.capacity).map(f=>f.id);
+ orcCampCotCache.set(b,{revision,descriptor:b.campTent,ids});return ids;
+}
+export function timberCampRoles(s,live,all){
+ const residents=live.filter(n=>!n.arriving&&smartHostileKin(n));
+ if(!all.some(b=>b.campTent)&&residents[0]?.camp){
+  const t=s.director?.towns?.[residents[0].camp];
+  if(t)annotateLegacyCampTents(s,t,all,residents);
+ }
+ const tents=new Map(all.filter(b=>campTentProfile(b)?.kind==='home').map(b=>[b.id,{
+  ...b,race:b.campTent.race,slots:orcCampCotIds(b),used:new Set()
+ }]));
+ const shelterFor=(n,room)=>{
+  if(!room||room.race!==smartHostileKin(n))return false;
+  const valid=n.campBed&&room.slots.includes(n.campBed)&&!room.used.has(n.campBed)?n.campBed:room.slots.find(id=>!room.used.has(id));
+  if(!valid)return false;
+  n.home=room.id;n.campBed=valid;room.used.add(valid);return true;
+ };
+ // Reserve valid prior beds first, then find the closest spare cot of the
+ // right race. Going on orders does not lose a resident's bed.
+ for(const n of residents)if(!shelterFor(n,tents.get(n.home))){n.home=null;delete n.campBed;}
+ for(const n of residents)if(!n.home)shelterFor(n,nearest([...tents.values()].filter(b=>b.race===smartHostileKin(n)&&b.used.size<b.slots.length),n));
+ const civilians=residents.filter(n=>smartHostileKin(n)==='Goblin'&&!n.militia);
  const jobs=['gatherer','lumber','store','market'].map(type=>all.find(b=>b.type===type)).filter(Boolean);
  for(let i=0;i<civilians.length;i++)civilians[i].job=jobs.length?jobs[i%jobs.length].id:null;
 }
@@ -17720,7 +17913,9 @@ function livingFactionWork(s,d,dt){
   if(!hands.length)continue;
   t.basket??={};
   const depot=flag&&buildingsOf(s,'store',t.flag)[0],stock=depot?.stock??t.basket;
-  const crew=timber&&t.goblinWorkforce?{taken:new Set(hands.map(n=>n.laborTarget?.key).filter(Boolean))}:null;
+  const chiefPlan=timber&&chiefWorkCamp(t);
+  const crew=timber&&t.goblinWorkforce?{taken:new Set(hands.map(n=>n.laborTarget?.key).filter(Boolean)),errands:new Map()}:null;
+  if(chiefPlan)for(const n of live)if(n.campOrder&&!hands.includes(n)&&n.campOrder.camp===t.id)delete n.campOrder;
   if(!flag){
    if(t.warKind==='Orc'&&!orcChief(s,t)&&!(timber&&orcChief(s,d.towns[t.parent]))){t.stage='cleared';for(const n of live){n.campDuty=null;n.camp=null;n.flag=null;}continue;}
    if(sector(s,t.x,t.y)||s.time>(t.started??s.time)+350){
@@ -17748,7 +17943,10 @@ function livingFactionWork(s,d,dt){
     // not repeat the old shoulder-to-shoulder assembly waypoint.
     const assembling=!(t.goblinWorkforce&&orcChief(s,t)&&hands.some(n=>distance(n,t)<6.5));
     if(assembling){
-     for(const n of hands)if(distance(n,t)>=radius)walk(s,n,t,dt,2.7);
+     for(const n of hands)if(distance(n,t)>=radius){
+      if(chiefPlan)campDirective(s,t,n,'rally',{x:t.x,y:t.y});
+      walk(s,n,t,dt,2.7);
+     }
      if(s.time<(t.setupAt??0)||hands.filter(n=>distance(n,t)<radius).length<2)continue;
     }
     t.met=true;t.stage='founding';noteWorld(s,'faction.founders_met',{town:t.id,members:hands.map(n=>n.id)});
@@ -17761,11 +17959,19 @@ function livingFactionWork(s,d,dt){
       const spare=hands.filter(n=>!working.has(n)&&!attackInProgress(n,s.time)&&foeDrivenAt.get(n)!==s.time&&
        !nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5));
       for(const n of spare){
-       const need=(campLaborSeed(n.id)&1)?['food','water']:['water','food'];
-       if((stock.wood??0)<(realmCost(s,claimFlagBase(s,campTimber.flag),'constructionCost').wood??0))need.unshift('wood');
-       const item=hostileCargoCount(s,n)>=2?null:n.laborTarget?.item??need.find(k=>!(n.campResourceMissing?.[k]>s.time));
-       fieldGather(s,t,n,stock,item,dt,timber,crew);
-       if(!n.laborTarget&&!hostileCargoCount(s,n))campWorkCircuit(s,t,n,dt);
+       if(chiefPlan){
+        // Before the first claim, some hands clear the flag site while
+        // the others stock real materials for the first tents.
+        const firstSupplies=realmCost(s,campTimber.tent,'constructionCost');
+        const wood=Math.max(8,firstSupplies.wood??0);
+        campForageOrder(s,t,n,stock,{wood,fiber:Math.max(3,firstSupplies.fiber??0),food:5,water:5},dt,crew,{required:{wood}});
+       }else{
+        const need=(campLaborSeed(n.id)&1)?['food','water']:['water','food'];
+        if((stock.wood??0)<(realmCost(s,claimFlagBase(s,campTimber.flag),'constructionCost').wood??0))need.unshift('wood');
+        const item=hostileCargoCount(s,n)>=2?null:n.laborTarget?.item??need.find(k=>!(n.campResourceMissing?.[k]>s.time));
+        fieldGather(s,t,n,stock,item,dt,timber,crew);
+        if(!n.laborTarget&&!hostileCargoCount(s,n))campWorkCircuit(s,t,n,dt);
+       }
       }
      }else workCampClearing(s,hands,targets,dt);
      continue;
@@ -17774,7 +17980,10 @@ function livingFactionWork(s,d,dt){
     // The first builder may have done much of the felling.
     const drops=hands.filter(n=>(n.pack.wood??0)>0&&(!attackInProgress(n,s.time)));
     if(drops.length&&(stock.wood??0)<(realmCost(s,claimFlagBase(s,campTimber.flag),'constructionCost').wood??0)&&!t.project?.haul){
-     for(const n of drops)fieldGather(s,t,n,stock,null,dt);
+     for(const n of drops){
+      if(chiefPlan)campDirective(s,t,n,'deposit',{x:t.x,y:t.y});
+      fieldGather(s,t,n,stock,null,dt);
+     }
      if(drops.length===hands.length)continue;
     }
    }
@@ -17784,10 +17993,12 @@ function livingFactionWork(s,d,dt){
   const hasType=k=>all.some(b=>k==='tent'?HOUSING.includes(b.type):b.type===k);
   let type=flag?(!depot?'store':!hasType('tent')?'tent':!hasType('gatherer')?'gatherer':!hasType('lumber')?'lumber':hostile&&!hasType('barracks')?'barracks':
     hostile&&!hasType('market')?'market':hostile&&all.length<13&&option(s,'townGrowth')?townProject(s,t):null):'flag';
-  if(timber)type=nextTimberCampProject(s,t,all,hasType,live);
+  const planned=chiefPlan&&orcChief(s,t)?orcCampPlan(s,t,all,live):null;
+  if(t.project?.timber&&!t.project.campTent&&planned?.type===t.project.type&&planned?.campTent)t.project.campTent=planned.campTent;
+  if(timber)type=chiefPlan?(t.project?.timber?t.project.type:planned?.type??null):nextTimberCampProject(s,t,all,hasType,live);
   if(timber&&flag){
    timberCampRoles(s,live,all);
-   if(t.laneRetry!=null&&t.laneRetry<=s.time){
+   if(!chiefPlan&&t.laneRetry!=null&&t.laneRetry<=s.time){
     if(nearestRoad(s,flag,11)||foundingLane(s,t,flag))delete t.laneRetry;
     else t.laneRetry=s.time+14;
    }
@@ -17815,19 +18026,32 @@ function livingFactionWork(s,d,dt){
   const costs=t.project?(t.project.required??(type?realmCost(s,base,'constructionCost',true):{})):currentCosts;
   if(type&&(s.retribution||has(stock,costs))&&(!t.project&&(t.projectAt??0)<=s.time)){
    t.projectAt=s.time+10;
-   const plot=flag?findLot(s,t,type,t,true):t;
-   if(plot)t.project={id:'frontier:'+t.id,flag:t.flag,materials:{},x:plot.x,y:plot.y,facing:plot.facing,angle:plot.angle,type,started:s.time,...(s.constructionCostVersion===1?{required:{...currentCosts}}:{}),...(timber?{timber:true}:{})};
+   const plot=flag?planned?.campTent?campTentLot(s,t,planned):findLot(s,t,type,t,true):t;
+   if(plot){
+    t.project={id:'frontier:'+t.id,flag:t.flag,materials:{},x:plot.x,y:plot.y,facing:plot.facing,angle:plot.angle,type,started:s.time,
+     ...(s.constructionCostVersion===1?{required:{...currentCosts}}:{}),...(timber?{timber:true}:{}),
+     ...(planned?.campTent?{campTent:planned.campTent,radius:plot.radius}:{})};
+    if(chiefPlan)noteWorld(s,'orc.camp_work_planned',{town:t.id,chief:t.leader,structure:type,campTent:planned?.campTent??null,x:plot.x,y:plot.y});
+   }
   }
   const available=n=>!n.task&&(!(timber||t.goblinWorkforce)||!attackInProgress(n,s.time)&&foeDrivenAt.get(n)!==s.time);
   const suppliesReady=!crew||!t.project||t.project.haul||Object.keys(costs).some(k=>
    (t.project.materials?.[k]??0)<costs[k]&&(stock[k]??0)>0)||siteReady(t.project,costs);
-  const builder=t.project&&suppliesReady&&(hands.find(n=>n.id===t.project.haul?.courier&&available(n))??hands.find(available));
   const plot=t.project,lotWork=timber&&flag&&t.goblinWorkforce&&plot?
-   campClearingTargets(s,t,plot,townBody(s,type)*1.09+.85,true):[];
+   campClearingTargets(s,t,plot,(plot.radius??townBody(s,type))*1.09+.85,true):[];
+  const builder=plot&&suppliesReady&&(hands.find(n=>n.id===plot.haul?.courier&&available(n))??
+   (chiefPlan?hands.find(n=>n.id===plot.builder&&available(n))??nearest(hands.filter(available),plot):hands.find(available)));
+  if(chiefPlan&&builder)plot.builder=builder.id;
   const lotHands=lotWork.length?workCampClearing(s,hands.filter(n=>available(n)&&n.id!==plot.haul?.courier),lotWork,dt,crew?t:null):null;
+  const extraBuilders=new Set();
+  if(chiefPlan&&plot&&s.time-plot.started>145){
+   if(flag)t.avoidCampPlot={x:plot.x,y:plot.y,until:s.time+45};
+   recoverCampSupplies(t,stock);continue;
+  }
   if(builder&&t.project.type===type&&(s.retribution||has(stock,costs))){
    const b=t.project;b.materials??={};b.flag??=t.flag;
    if(s.retribution&&!siteReady(b,costs)&&!lotHands?.has(builder)){
+    if(chiefPlan)campDirective(s,t,builder,'haul',{site:b.id,x:b.x,y:b.y});
     if(depot)deliverWork(s,builder,b,costs,b.materials,b,dt);
     else{
      // A founding party has only its rally-point supply cache until a storehouse exists.
@@ -17846,9 +18070,23 @@ function livingFactionWork(s,d,dt){
    const pending=s.retribution&&!siteReady(b,costs);
    const plotNodes=timber&&!lotWork.length&&!pending&&campClearingTargets(s,t,b,townBody(s,type)*1.09+.85,true);
    const tending=plotNodes?.length?workCampClearing(s,[builder],plotNodes,dt,crew?t:null):null;
-   const result=pending||lotWork.length||tending?.size?0:prepareLot(s,t,builder,b,dt,type==='flag'?3:8);
+   if(chiefPlan&&!pending&&!lotWork.length&&!tending?.size){
+    campDirective(s,t,builder,'build',{site:b.id,x:b.x,y:b.y});
+    // Only hands that reach their own work spots can contribute labor.
+    const helpers=hands.filter(n=>n!==builder&&available(n)&&distance(n,b)<6&&
+     hostileCargoCount(s,n)<2&&!n.laborTarget).sort((a,c)=>a.id.localeCompare(c.id)).slice(0,2);
+    for(let i=0;i<helpers.length;i++){
+     const n=helpers[i],a=(b.angle??0)+(i===0?.95:-.95),r=b.radius??townBody(s,type);
+     const q={x:b.x+Math.cos(a)*(r+.4),y:b.y+Math.sin(a)*(r+.4)},owner=sector(s,q.x,q.y);
+     if(owner&&owner!==t.flag||blocked(s,q.x,q.y)||wetPlacementTile(s,q.x,q.y))continue;
+     campDirective(s,t,n,'build',{site:b.id,x:q.x,y:q.y});extraBuilders.add(n);
+     if(distance(n,q)>.6)walk(s,n,q,dt,2.65);else workLoopPose(s,n,'hammer',b);
+    }
+   }
+   const assisting=[...extraBuilders].filter(n=>distance(n,n.campOrder)<.65).length;
+   const result=pending||lotWork.length||tending?.size?0:prepareLot(s,t,builder,b,dt,type==='flag'?3:8,1+assisting);
    if(result===1){
-    const built=townHouse(s,t,type,b.x,b.y,type==='store'?t.basket:{},b.facing,b.angle);
+    const built=townHouse(s,t,type,b.x,b.y,type==='store'?t.basket:{},b.facing,b.angle,chiefPlan?b:null);
     t.project=null;
     if(built){
      built.builtCost={...costs};
@@ -17858,12 +18096,15 @@ function livingFactionWork(s,d,dt){
       for(const n of live){n.flag=built.id;n.x0=n.x;n.y0=n.y;}
       t.nextRecruit=s.time+42;t.nextOutpost=s.time+95;t.raidAt=s.time+50;
       // Founding lanes are queued, not painted in as finished streets.
-      if(!foundingLane(s,t,built)&&timber)t.laneRetry=s.time+8;
+      if(!chiefPlan&&!foundingLane(s,t,built)&&timber)t.laneRetry=s.time+8;
       noteWorld(s,hostile?'goblin.camp_founded':'town.founded',{town:t.id,x:t.x,y:t.y,parent:t.parent??null,members:live.length});
      }else noteWorld(s,'town.expanded',{town:t.id,building:built.id,structure:type,actorCount:1});
     }else if(s.retribution&&count(b.materials))depositDrop(s,b,b.materials,t.flag);
    }else if(result<0||s.time-b.started>145){
-    if(timber)recoverCampSupplies(t,stock);
+    if(timber){
+     if(chiefPlan&&flag)t.avoidCampPlot={x:b.x,y:b.y,until:s.time+45};
+     recoverCampSupplies(t,stock);
+    }
     else if(!s.retribution||pendingHaul(s,b,b)&&(!count(b.materials)||depositDrop(s,b,b.materials,t.flag)))t.project=null;
    }
   }
@@ -17872,15 +18113,19 @@ function livingFactionWork(s,d,dt){
   const trimming=trim&&campClearingTargets(s,t,t,4.7).filter(q=>!['spring','bush'].includes(q.kind));
   const yardHands=trimming?.length?workCampClearing(s,[trim],trimming,dt,crew?t:null):null;
   for(const n of hands){
-   n.campDuty='labor';if(n===builder||lotHands?.has(n)||yardHands?.has(n)||s.earnedRealmGearVersion===1&&n.fieldCraft)continue;
-   if(hostile&&nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5))continue;
+   n.campDuty='labor';
+   if(n===builder||lotHands?.has(n)||yardHands?.has(n)||extraBuilders.has(n))continue;
+   if(s.earnedRealmGearVersion===1&&n.fieldCraft){if(chiefPlan)campDirective(s,t,n,'craft',{x:n.x,y:n.y});continue;}
+   if(hostile&&nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5)){
+    if(chiefPlan)campDirective(s,t,n,'defend',{x:n.x,y:n.y});continue;
+   }
    const job=n.task?.kind==='road'?s.roadJobs[n.task.id]:null;
    if(job&&job.phase!=='complete'){
     if(job.phase==='blocked'){job.phase='complete';job.worker=null;n.task=null;noteWorld(s,'camp.road_blocked',{town:t.id,peer:job.peer??null});}
-    else{roadWork(s,n,job,dt);continue;}
+    else{if(chiefPlan)campDirective(s,t,n,'road',{site:job.id,x:n.x,y:n.y});roadWork(s,n,job,dt);continue;}
    }
    if(n.task?.kind==='road')n.task=null;
-   const open=flag&&Object.values(s.roadJobs).find(r=>r.flag===t.flag&&r.phase!=='complete'&&(!r.worker||!alive(s.foes[r.worker]??s.people[r.worker])));
+   const open=!chiefPlan&&flag&&Object.values(s.roadJobs).find(r=>r.flag===t.flag&&r.phase!=='complete'&&(!r.worker||!alive(s.foes[r.worker]??s.people[r.worker])));
    if(open&&n===hands[hands.length-1]){
     open.worker=n.id;n.task={kind:'road',id:open.id};roadWork(s,n,open,dt);continue;
    }
@@ -17892,6 +18137,7 @@ function livingFactionWork(s,d,dt){
    }
    const need={wood:flag?17:0,stone:flag&&!timber?11:0,food:flag?15:0,water:flag?15:0,fiber:flag?7:0};
    for(const [k,v] of things(costs))need[k]=Math.max(need[k]??0,timber?Math.max(0,v-(t.project?.materials?.[k]??0)-(t.project?.haul?.bag?.[k]??0)):v);
+   if(chiefPlan){campForageOrder(s,t,n,stock,need,dt,crew,t.project);continue;}
    let items=Object.keys(need).filter(k=>need[k]>(stock[k]??0));
    if(timber){
     // A barren source must not force the whole workforce to request the
@@ -17925,7 +18171,7 @@ function livingFactionWork(s,d,dt){
     if(s.earnedRealmGearVersion!==1)n.weapon=n.tier===3?'wand':n.tier===2?'bow':t.warKind==='Orc'?'greatclub':'axe';n.x0=n.x;n.y0=n.y;
     t.trainAt=s.time+39;noteWorld(s,'army.recruited',{town:t.id,member:n.id});
    }
-   if((t.roadAt??0)<s.time){t.roadAt=s.time+65;campRoad(s,d,t);}
+   if(!chiefPlan&&(t.roadAt??0)<s.time){t.roadAt=s.time+65;campRoad(s,d,t);}
   }
  }
 }
@@ -18232,6 +18478,39 @@ function defenseMission(s,d,t,camps){
  const sort=military.slice().sort((a,b)=>distance(a,target)-distance(b,target));
  return !!planEvent(s,t,kind,sort.slice(0,Math.min(military.length,kind==='adventure'?4:3)),{x:target.x,y:target.y,
   ...(danger?{foe:target.id}:{town:camp.id})});
+}
+// The chief keeps the camp and workers running while a provisioned
+// regiment takes a nearby banner. A claim is the result, not the order.
+function chieftainCaptureMission(s,d,t,neighbors,depot){
+ const chief=orcChief(s,t);
+ if(!chief||!chiefWorkCamp(t)||!['growing','established'].includes(t.stage)||
+    (t.raidAt??0)>s.time||(t.nextCaptureSurvey??0)>s.time||
+    !has(depot.stock,EVENT_PLANS.raid.goods)||livingEvent(d,p=>p.origin===t.id))return false;
+ t.nextCaptureSurvey=s.time+23;
+ const army=eliteRegiment(s,t,armedResidents(s,t).filter(n=>smartHostileKin(n)==='Orc'),depot,3);
+ if(army.length<3)return false;
+ const candidates=neighbors.filter(other=>other!==t&&other.generated&&other.kind!=='warcamp'&&
+  s.buildings[other.flag]?.hp>0&&other.stage!=='cleared'&&!other.faction?.startsWith('hero:')&&
+  distance(t,other)<245&&sameRealmLand(s,t,other)&&!alliedTowns(s,d,t,other)&&
+  !Object.values(d.wars??{}).some(w=>w.state==='active'&&[w.origin,w.target].includes(other.id))&&
+  (d.wars?.[warKey(t.flag,other.flag)]?.after??0)<=s.time&&
+  !livingEvent(d,p=>['raid','war'].includes(p.kind)&&p.destination.town===other.id))
+  .sort((a,b)=>distance(a,t)-distance(b,t));
+ for(const other of candidates.slice(0,4)){
+  const flag=s.buildings[other.flag],guard=territorialDefenders(s,other,t).filter(n=>distance(n,flag)<75);
+  if(guard.length>army.length+1)continue;
+  const approach=nearestRoad(s,flag,9)??flag,conflict=warKey(t.flag,other.flag);
+  const event=planCampRegiment(s,t,'raid',army,{x:approach.x,y:approach.y,town:other.id,conflict});
+  if(!event)continue;
+  event.plan.chieftainOrder={chief:chief.id,faction:t.faction};
+  event.plan.title='The Chieftain’s Banner Campaign';
+  (d.wars??={})[conflict]={origin:t.id,target:other.id,state:'active',event:event.plan.id,since:s.time};
+  t.raidAt=s.time+rate(s,realmDayLength(s)*.9*strategicPace(s),'raidFrequency');
+  noteWorld(s,'orc.chief_ordered_capture',{town:t.id,chief:chief.id,target:other.id,event:event.plan.id,members:army.map(n=>n.id)});
+  log(s,chief.name+' sent a regiment to claim '+other.name+' for '+t.name+'.');
+  return true;
+ }
+ return false;
 }
 function startRaid(s,target,r,origin=null){
  const d=stewardData(s);
@@ -18552,6 +18831,7 @@ function evolutionTick(s,d,dt){
   }
   const coalition=Object.values(d.orcPacts??{}).find(p=>p.until>s.time&&p.factions.includes(c.faction));
   if(coalition)continue;
+  if(chieftainCaptureMission(s,d,c,towns,depot))return;
   const targets=[...towns,...camps].filter(t=>t!==c&&t.flag&&!alliedTowns(s,d,t,c)&&distance(t,c)<88).sort((a,b)=>distance(a,c)-distance(b,c));
   for(const target of targets.slice(0,3))if(startRaid(s,target,.76,c))return;
   if(realmWildHostiles(s)){
@@ -18592,15 +18872,17 @@ function evolutionTick(s,d,dt){
  }
 }
 function orcFightForBanner(s,d,e,t,origin,flag,roster,dt){
- if(!t.generated||!flag?.hp){e.outcome='the coalition lacks a capturable banner';return;}
- const rivals=Object.values(s.people).filter(n=>alive(n)&&n.flag===t.flag&&(n.unit||n.watch)&&
+ const force=e.plan.chieftainOrder?'the chief’s regiment':'the coalition';
+ if(!t.generated||!flag?.hp){e.outcome=force+' lacks a capturable banner';return;}
+ const rivals=Object.values(s.people).filter(n=>alive(n)&&n.flag===t.flag&&(n.unit||n.watch||e.plan.chieftainOrder&&n.party===t.flag)&&
   // Armies abroad do not magically defend home, but all local watch
   // stations count, not just people already inside melee range.
   distance(n,flag)<=75);
- const volunteers=Object.values(s.players).filter(n=>alive(n)&&!n.ghost&&!n.offline&&distance(n,flag)<4.5);
+ const volunteers=Object.values(s.players).filter(n=>alive(n)&&!n.ghost&&!n.offline&&distance(n,flag)<4.5&&
+  (!e.plan.chieftainOrder||roster.some(a=>isEnemyOf(s,a,n))));
  const defenders=rivals.concat(volunteers);
  if(!campaignFightProgress(s,e.objectiveFight??={},roster,defenders.length?defenders:[flag])){
-  e.outcome='the coalition could not reach the defended banner';return;
+  e.outcome=force+' could not reach the defended banner';return;
  }
  if(defenders.length){
   e.bannerHold=0;engage(s,roster,defenders,flag,dt);
@@ -18611,7 +18893,15 @@ function orcFightForBanner(s,d,e,t,origin,flag,roster,dt){
  }
  e.bannerHold=(e.bannerHold??0)+dt;
  if(e.bannerHold<3)return;
- if(s.royalRealms===1)royalAdoptTown(s,t,origin.faction,royalWorldApi);else{t.faction=origin.faction;t.leader=roster[0].id;}e.occupied=true;e.outcome=origin.name+' captured '+t.name;
+ if(s.royalRealms===1){
+  if(!royalAdoptTown(s,t,origin.faction,royalWorldApi)){e.outcome=force+' could not claim the banner';return;}
+ }else{t.faction=origin.faction;t.leader=roster[0].id;}
+ e.occupied=true;e.outcome=origin.name+' captured '+t.name;
+ if(e.plan.chieftainOrder){
+  t.overchief=e.plan.chieftainOrder.chief;
+  t.orcGovernor={camp:origin.id,chief:t.overchief};
+  noteWorld(s,'orc.chief_held_banner',{town:t.id,camp:origin.id,chief:t.orcGovernor.chief,event:e.plan.id});
+ }
  noteWorld(s,'town.captured',{town:t.id,faction:t.faction,leader:t.leader,event:e.plan.id});
  bumpMap(s);log(s,e.outcome);orcRecordCapture(s,d,e,t);
 }
@@ -18622,6 +18912,9 @@ function fightRaid(s,d,e,roster,dt){
   if(!pact||orcPactState(pact)!=='campaign'||pact.target!==t?.id){e.outcome='the coalition moved on';return;}
  }
  if(!t||!origin||alliedTowns(s,d,t,origin)){e.outcome='the target is already allied';return;}
+ if(e.plan.chieftainOrder&&(orcChief(s,origin)?.id!==e.plan.chieftainOrder.chief||origin.faction!==e.plan.chieftainOrder.faction)){
+  e.outcome='the chieftain who ordered the campaign no longer leads the camp';return;
+ }
  const flag=s.buildings[t.flag];
  if(unableToClaim(s,origin,roster)){
   const threats=territorialDefenders(s,t,origin).filter(n=>roster.some(a=>distance(a,n)<7));
@@ -18641,7 +18934,7 @@ function fightRaid(s,d,e,roster,dt){
   if(!roster.some(n=>distance(n,flag)<2)){engage(s,roster,[],flag,dt);return;}
   if(takeCamp(s,d,t,origin,null,roster)){e.occupied=true;e.outcome=origin.name+' captured '+t.name;orcRecordCapture(s,d,e,t);}return;
  }
- if(e.plan.coalition){orcFightForBanner(s,d,e,t,origin,flag,roster,dt);return;}
+ if(e.plan.coalition||e.plan.chieftainOrder){orcFightForBanner(s,d,e,t,origin,flag,roster,dt);return;}
  const defenders=Object.values(s.people).filter(n=>n.hp>0&&(n.unit||n.party||n.watch)&&n.flag===t.flag);
  const hero=s.players[2],depot=buildingsOf(s,'store',t.flag)[0];
  for(const n of roster){

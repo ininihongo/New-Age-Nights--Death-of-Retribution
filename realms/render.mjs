@@ -31,7 +31,7 @@ import {impactSpace} from "./impact-audio.mjs";
 import {paintWorldPrecipitation} from './precipitation.mjs';
 import {fogShown,fogStamp} from './distance-fog.mjs';
 import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wildlife.mjs';
-import {architectureStyle,architectureOutline,architectureDoorless,entranceSign,buildingSconce,buildingSconceWorld} from './architecture.mjs';
+import {architectureStyle,architectureOutline,architectureDoorless,architectureTent,campTentProfile,entranceSign,buildingSconce,buildingSconceWorld} from './architecture.mjs';
 import {addEquipmentModel,actorEquipment,workUsesEquipment,attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {roadBodyCell,bridgeJointWidth,DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
@@ -612,20 +612,26 @@ function building(ctx,b,x,y,z,spec=null){
   stroke(ctx,x-r*.63,y-r*.65,x+r*.63,y-r*.65,'#aa8253',Math.max(1,r*.17));
   stroke(ctx,x,y-r*.64,x,y+r*.12,'#c7af86',Math.max(.7,r*.06));return;
  }
- if(['tent','warTent','warCommand'].includes(b.type)){
+ if(architectureTent(b)){
   const a=architectureStyle(b,spec),angle=buildingAngle(b),light=seasonColor(a.tiles,'#eed6a6',.28),dark=seasonColor(a.tiles,'#39302f',.32);
   ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-  const poly=(coords,col)=>shape(ctx,coords.map(([u,v])=>[u*r,v*r]),col);
-  if(a.landmark==='bell'){
+  const poly=(coords,col)=>shape(ctx,coords.map(([u,v])=>[u*r,v*r]),col),camp=campTentProfile(b);
+  if(camp&&a.landmark==='bell'){
+   const rim=architectureOutline(b).map(([u,v])=>[u/b.radius,v/b.radius]);
+   for(let i=0;i<rim.length;i++)poly([[0,0],rim[i],rim[(i+1)%rim.length]],i%3===0?light:i%3===1?dark:a.tiles);
+   dot(ctx,0,0,Math.max(.7,r*.057),light);
+  }else if(a.landmark==='bell'){
    for(let i=0;i<8;i++){
     const t=i*Math.PI/4,q=t+Math.PI/4;
     poly([[0,0],[.82*Math.cos(t),.76*Math.sin(t)],[.82*Math.cos(q),.76*Math.sin(q)]],a.variant===9?i%2?light:dark:i%3===0?light:i%3===1?dark:a.tiles);
    }
    dot(ctx,0,0,Math.max(.7,r*.057),light);
   }else{
-   const v=a.landmark==='wedge'?-.51:-.76,s=a.landmark==='bow'?.60:.74;
-   poly([[v,-s],[.68,-s],[.78,0],[v,0]],light);
-   poly([[v,0],[.78,0],[.68,s],[v,s]],a.tiles);
+   const {w:width,h:depth}=camp?roomBounds(b):{};
+   const v=camp?-width/b.radius:a.landmark==='wedge'?-.51:-.76;
+   const s=camp?depth/b.radius:a.landmark==='bow'?.60:.74,n=camp?width/b.radius:.78;
+   poly([[v,-s],[n*.87,-s],[n,0],[v,0]],light);
+   poly([[v,0],[n,0],[n*.87,s],[v,s]],a.tiles);
    if(!architectureDoorless(b))poly([[.66,-.23],[.96,0],[.66,.23]],dark);
    if(a.landmark==='awning')for(const k of [-1,1])poly([[-.57,k*.44],[.59,k*.44],[.74,k*.88],[-.45,k*.88]],dark);
    if(z>15)for(const q of [-.43,0,.42])stroke(ctx,q*r,-s*r,q*r,s*r,'#3c2c2746',Math.max(1,z*.019));
@@ -1680,11 +1686,11 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
    floorPlan(ctx,b,x,y,z,time,spec,roomView.story,roomView.mode==='inside'?pulse:null,roomView);
   }else if(spec){
    const story=s.roomArchitecture===1?null:houseView(b,eye,z);stories.set(b.id,story);
-   if(story===null){if(['tent','warTent','warCommand'].includes(b.type))building(ctx,b,x,y,z,spec);else houseRoof(ctx,b,x,y,z,c.snowCover,spec);}
+   if(story===null){if(architectureTent(b))building(ctx,b,x,y,z,spec);else houseRoof(ctx,b,x,y,z,c.snowCover,spec);}
    else floorPlan(ctx,b,x,y,z,time,spec,story,pulse);
   }else if(z<7)dot(ctx,x,y,Math.max(2,z*.36),(b.type==='flag'?heraldry.banner(b.id)?.color:null)??roofs[b.type]??architectureStyle(b).tiles);
   else if(s.directed&&b.type!=='flag'&&b.type!=='well'&&b.hp>0){
-   if(show)floorPlan(ctx,b,x,y,z,time,null,0,pulse);else if(['warTent','warCommand'].includes(b.type))building(ctx,b,x,y,z);else houseRoof(ctx,b,x,y,z,c.snowCover,null);
+   if(show)floorPlan(ctx,b,x,y,z,time,null,0,pulse);else if(architectureTent(b))building(ctx,b,x,y,z);else houseRoof(ctx,b,x,y,z,c.snowCover,null);
   }else contactPaint(ctx,pulse,b,['building'],()=>building(ctx,b.type==='flag'?{...b,factionColor:heraldry.banner(b.id)?.color}:b,x,y,z));
   if(z>=8&&b.hp>0){
    lightBuildings.push(b);

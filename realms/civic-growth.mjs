@@ -12,26 +12,38 @@ export const growthResident=n=>growthLive(n)&&n.settled&&!n.child&&!n.party&&!n.
 export const rawExpansionGoods=new Set(['wood','stone','fiber','food','water']);
 export const constructionBalance=(need={},supplied={},bag={})=>Object.fromEntries(Object.entries(need)
  .map(([k,n])=>[k,Math.max(0,n-(supplied[k]??0)-(bag[k]??0))]).filter(([,n])=>n>0));
-const capBySize={hamlet:12,village:22,town:37,city:54};
+const capBySize={hamlet:16,village:29,town:46,city:64};
+export const CIVIC_TAVERN_MIN_POPULATION=12;
+export const CIVIC_TAVERN_OPENING_SERVINGS=6;
+// The inn's opening stock is surplus: resident supplies stay in the public stores.
+export const civicTavernReserve=pop=>Math.max(8,Math.ceil(pop*.65));
 const newAsset=(id,x)=>({id,...x});
-const civicPlanLimit=(t,pop)=>Math.max(capBySize[t.urbanProfile?.size??t.kind]??12,Math.min(54,6+Math.floor(pop*1.12)));
+const civicPlanLimit=(t,pop)=>Math.max(capBySize[t.urbanProfile?.size??t.kind]??16,Math.min(64,6+Math.floor(pop*1.12)));
 
 export function civicGrowthNeeds(s,t,buildings,people,projects,stock,capacity,pressure={}){
  const pop=people.filter(n=>!n.child).length;
  if(buildings.length+projects.length>=civicPlanLimit(t,pop)||pop<2)return [];
  const have=type=>buildings.filter(b=>b.type===type).length+projects.filter(j=>j.type===type).length;
- const beds=buildings.filter(b=>HOUSING.includes(b.type)&&b.reservedHome==null&&b.claimedBy==null).reduce((n,b)=>n+capacity(b),0);
+ const homes=buildings.filter(b=>HOUSING.includes(b.type)&&b.reservedHome==null&&b.claimedBy==null);
+ const beds=homes.reduce((n,b)=>n+capacity(b),0);
  const unhoused=people.filter(p=>!p.child&&(!p.home||!s.buildings[p.home]?.hp)).length;
  const plans=[],add=(type,reason)=>{if(!plans.some(p=>p.type===type))plans.push({type,reason});};
  const adequate=Math.min(stock('food'),stock('water'))>=Math.max(2,Math.ceil(pop*.23));
  if(!have('store'))add('store','Supplies need a common depot');
  if(!have('gatherer')||!adequate&&have('gatherer')<Math.ceil(pop/9))add('gatherer','The town needs reliable food and water');
- if((beds<pop||unhoused>1)&&!projects.some(p=>HOUSING.includes(p.type)))add(pop>=11?'house':pop>=4?'hovel':'tent','Residents need spare beds');
+ const homeInProgress=projects.some(p=>HOUSING.includes(p.type));
+ const needBeds=beds<pop||unhoused>1&&beds<=pop;
+ const reserve=Math.max(2,Math.ceil(pop*.20));
+ const businesses=buildings.filter(b=>Object.hasOwn(JOBS,b.type)).length;
+ const keepBeds=beds<pop+reserve||homes.length<=businesses&&beds<pop+2*reserve;
+ if(!homeInProgress&&(needBeds||keepBeds))
+  add(pop>=20?'home':pop>=11?'house':pop>=4?'hovel':'tent',needBeds?'Residents need spare beds':'Make room for new households');
  if(!have('lumber')&&pop>=3)add('lumber','Construction needs a steady timber supply');
  if(!have('mine')&&pop>=5)add('mine','The town needs stone and ore close at hand');
- if(!adequate)return plans;
+ if(!adequate||needBeds&&!homeInProgress)return plans;
  if(!have('builder')&&pop>=4)add('builder','The town needs regular builders');
  if(!have('well')&&pop>=6&&stock('water')<pop)add('well','Gatherers need a closer water source');
+ if(!have('tavern')&&pressure.tavernReady===true)add('tavern','Set aside a stocked inn for travelers');
  if(!have('market')&&pop>=6)add('market','The town needs a place to trade');
  if(!have('smith')&&pop>=7&&have('mine'))add('smith','Workers and guards need an assigned blacksmith');
  for(const station of pressure.stations??[])if(!have(station)&&JOBS[station]&&pop>=7)add(station,'Make materials the forge is waiting on');
@@ -51,10 +63,8 @@ export function civicGrowthNeeds(s,t,buildings,people,projects,stock,capacity,pr
  if(!have('range')&&pop>=14&&have('barracks'))add('range','Train ranged defenders');
  if(!have('university')&&pop>=22&&have('range'))add('university','Train specialist defenders');
  if(!have('school')&&s.dynasty===1&&people.some(n=>n.child))add('school','Children need a classroom');
- if(!have('tavern')&&pop>=13&&have('market'))add('tavern','Support travelers and workers');
  if(!have('bank')&&pop>=18&&have('market'))add('bank','The market needs a place to keep its gold');
  if(pressure.storage&&have('store')<Math.max(2,Math.ceil(pop/11)))add('store','The original depot is full');
- if(!projects.some(p=>HOUSING.includes(p.type))&&beds<pop+Math.min(4,Math.ceil(pop*.13)))add(pop>=13?'house':pop>=6?'hovel':'tent','Make room for new residents');
  return plans;
 }
 

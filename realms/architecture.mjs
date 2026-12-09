@@ -90,7 +90,37 @@ export function exteriorVariant(b,plan){
  for(let i=0;i<identity.length;i++){n^=identity.charCodeAt(i);n=Math.imul(n,16777619);}
  return (n>>>0)%10;
 }
+// Canvas camps use canonical building IDs for work, stock and trade. The
+// persisted descriptor only overrides the shell and its residential capacity.
+const campTentShapes=[
+ ['ridge',.91,.60,.05,1.25],
+ ['bow',.79,.72,.24,1.42],
+ ['wedge',.93,.58,.04,1.35],
+ ['awning',.85,.66,.08,1.30],
+ ['bell',.80,.74,.59,1.45]
+];
+const campTentColors={
+ Orc:['Orc long tent','#776159','#472c30'],
+ Goblin:['Goblin sleeping tent','#817252','#515d3e'],
+ store:['Supply tent','#8c7356','#8d6546'],
+ gatherer:['Foragers’ tent','#777d54','#6c835a'],
+ lumber:['Timberwork tent','#8f7455','#a28254'],
+ barracks:['War tent','#744d50','#791f34'],
+ market:['Barter tent','#8c7053','#807355']
+};
+export function campTentProfile(b){
+ const p=b?.campTent,shape=campTentShapes[p?.variant];
+ if(!shape||!Number.isInteger(p.variant)||p.role!==b.type)return null;
+ const home=p.kind==='home'&&b.type==='tent'&&(p.race==='Orc'||p.race==='Goblin'),
+  business=p.kind==='business'&&['store','gatherer','lumber','barracks','market'].includes(b.type);
+ if(!home&&!business)return null;
+ const [landmark,w,h,cut,height]=shape,[name,wall,tiles]=campTentColors[home?p.race:b.type];
+ return {name,styleName:name,roof:'canvas',bevel:cut,w,h,cut,wall,tiles,variant:p.variant,
+  material:'cloth',landmark,covering:'cloth',kind:p.kind,race:home?p.race:null,
+  capacity:home?(p.race==='Orc'?4:6):0,height:height*(business?1.49:p.race==='Goblin'?.90:1)};
+}
 export function architectureStyle(b,plan){
+ const camp=campTentProfile(b);if(camp)return camp;
  const [name,oldRoof,bevel,wall,oldTiles]=architectureStyles[b.type]??architectureGenericStyle;
  const variant=exteriorVariant(b,plan),house=residentialExteriors[b.type]?.[variant];
  if(house){
@@ -130,7 +160,7 @@ export function expandedStyleIndex(b){
 }
 // Keep the footprint and exterior separate from the furniture arrangement.
 // Older buildings keep their saved floor plans and default fixture identifiers.
-export const residenceCapacity=b=>({tent:1,hovel:2,house:3,home:4}[b?.type]??0);
+export const residenceCapacity=b=>campTentProfile(b)?.capacity??({tent:1,hovel:2,house:3,home:4}[b?.type]??0);
 export function roomInteriorIndex(b){
  if(Number.isInteger(b?.interiorVariant)&&b.interiorVariant>=0&&b.interiorVariant<5)return b.interiorVariant;
  return expandedStyleIndex(b)%5;
@@ -148,10 +178,11 @@ function planPosition(b,u,v){
  }
 }
 // The space at the front of a canvas shelter is an entrance, never a leaf.
-export const architectureTent=b=>!!b&&['tent','warTent','warCommand'].includes(b.type);
-export const architectureDoorless=b=>architectureTent(b)&&b.openTent===true;
+export const architectureTent=b=>!!b&&(['tent','warTent','warCommand'].includes(b.type)||!!campTentProfile(b));
+export const architectureDoorless=b=>architectureTent(b)&&(b.openTent===true||!!campTentProfile(b));
 export function architectureBounds(b){
- const radius=b.radius??.85,cut=architectureStyles[b.type]?.[2]??0;
+ const radius=b.radius??.85,cut=architectureStyles[b.type]?.[2]??0,camp=campTentProfile(b);
+ if(camp&&!b.campTent.legacy)return {w:radius*camp.w,h:radius*camp.h,gap:camp.kind==='home'?.45:.60,cut:camp.cut};
  if(b.roomDesign===1&&b.type!=='flag'&&b.type!=='well'){
   const tier=homeTierAspect[b.type],base=homeAspects[expandedStyleIndex(b)];
   const [a,c,bevel]=tier?b.roomLayout===1?[.87,.67,b.type==='tent'?.05:.10]:base.map((v,i)=>v+tier[i]):roleRoomAspects[b.type]??[.85,.68,cut];
@@ -179,7 +210,7 @@ export function architectureWallAt(bounds,u,v,doorOpen){
  return s>0&&a>w-s-pad&&b>h-s-pad&&Math.abs(a+b-(w+h-s))<pad*Math.SQRT2;
 }
 export function architectureWindows(b){
- if(!b||b.type==='flag'||b.type==='well'||b.fortWall||['tent','warTent','warCommand'].includes(b.type))return [];
+ if(!b||b.type==='flag'||b.type==='well'||b.fortWall||architectureTent(b))return [];
  const bounds=architectureBounds(b),{w,h}=bounds,edge=w-architectureBevelInset(bounds);
  if(edge<.43)return [];
  const center=(expandedStyleIndex(b)%5-2)*.11*edge,half=Math.min(.36,edge*.30);
@@ -192,7 +223,7 @@ export function entranceSign(b){
  if(b?.type==='well'||b?.fortWall)return null;
  const style=architectureStyles[b.type];
  if(b.hp<=0||b.buried||b.noSign||b.type==='flag'||!style)return null;
- const label=style[0],a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2;
+ const label=campTentProfile(b)?.name??style[0],a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2;
  const {w,h,cut}=architectureBounds(b),u=w+.12,v=Math.min(h*(1-cut)-.095,.51);
  return {label,u,v,x:b.x+u*Math.cos(a)-v*Math.sin(a),y:b.y+u*Math.sin(a)+v*Math.cos(a),
   z:b.type==='tent'||b.type==='warTent'?.84:1.28,width:Math.max(.38,Math.min(.66,label.length*.053))};
@@ -203,7 +234,7 @@ export function entranceSign(b){
 export function buildingSconce(b,exterior){
  if(!(b?.hp>0)||b.buried||b.type==='well'||b.type==='flag'||b.fortWall)return null;
  const {w,h,gap,cut}=architectureBounds(b),front=h-architectureBevelInset({w,h,cut});
- const tent=['tent','warTent','warCommand'].includes(b.type);
+ const tent=architectureTent(b);
  const scale=Math.max(.48,Math.min(1,front/.72)),span=Math.max(.045,front-.09*scale);
  // Outside, right is relative to someone facing the entrance (local -Y).
  const v=exterior?-(tent?front*.31:Math.min(span,gap+.15)):h*(tent?.28:.36);
@@ -341,6 +372,14 @@ const furnishingSets=Object.freeze({
  farmstead:[['crib',-.59,-.44],['sack',-.58,.56],['barrel',-.19,.53],['rack',.03,-.65],['basket',.24,.64],['bench',.36,-.50]],
  loomhouse:[['loom',-.53,-.45],['loom',-.56,.53],['sack',.17,-.59],['rack',.32,.64],['stool',.48,-.53]]
 });
+// Work takes place along the canvas, with the middle left open for hauling.
+const campTentFixtures={
+ store:[['crate',-.61,-.45],['crate',-.29,-.45],['sack',-.64,.43],['sack',-.36,.43],['shelf',.23,.45],['barrel',.23,-.45]],
+ gatherer:[['shelf',-.56,-.44],['barrel',-.20,-.44],['basket',.15,-.44],['basket',-.52,.46],['bowl',.02,.44]],
+ lumber:[['bench',-.51,-.46],['rack',-.07,-.46],['logs',-.48,.46],['log',.08,.43]],
+ barracks:[['table',-.56,-.49],['shelf',.00,-.49],['rack',.36,-.48],['chest',-.55,.45],['bench',-.08,.45]],
+ market:[['counter',-.43,-.43],['scales',-.43,-.43,.48],['basket',.08,-.48],['sack',-.55,.45],['crate',-.12,.45]]
+};
 const furnitureArt={
  basket:[.24,.22,.18,'#ad8b53','#c5a668'],barrel:[.25,.25,.32,'#826144','#b4966f'],shelf:[.49,.19,.55,'#6c513b','#c49e71'],bowl:[.22,.20,.12,'#886c5b','#ab8847'],
  slate:[.075,.68,.96,'#7f6941','#526568'],desk:[.31,.32,.38,'#82583c','#b29760'],
@@ -481,7 +520,7 @@ function defaultResidenceFixtures(b,plan){
 // A saved defaults array, including an empty one for new residences, is
 // authoritative across saves. It never spawns a second set for a new type.
 export function architectureFurnishings(b,story=0,plan=null){
- const defaults=b.furniture?.defaults,overrides=b.furniture??{},rows=[];
+ const defaults=b.furniture?.defaults,overrides=b.furniture??{},rows=[],camp=campTentProfile(b);
  const addDefault=prop=>{
   rows.push({...prop,z:prop.z>0&&!rows.some(q=>q.z===0&&furnitureOverlap(prop,q))?0:prop.z});
  };
@@ -490,6 +529,25 @@ export function architectureFurnishings(b,story=0,plan=null){
    if(!entry||entry.floor!==story||overrides.removed?.[entry.id]===true)continue;
    const prop=furniturePreview(b,entry.item,entry.x,entry.y,entry.angle,entry.id,entry.scale);
    if(prop)addDefault({...prop,z:entry.z??0});
+  }
+ }else if(camp?.kind==='home'){
+  if(story===0){
+   const {w,h}=architectureBounds(b),slots=camp.capacity===6?[-.58,0,.58]:[-.49,.45];
+   // The two bedsides leave a central aisle aligned with the canvas entry.
+   for(let row=0;row<2;row++)for(let i=0;i<slots.length;i++){
+    const id='default:camp-bed:'+(row*slots.length+i);
+    if(overrides.removed?.[id]!==true)addDefault(furniturePreview(b,'furn_cot',slots[i]*w,(row===0?-1:1)*.52*h,0,id,camp.race==='Orc'?.94:.73));
+   }
+  }
+ }else if(camp?.kind==='business'){
+  if(story===0){
+   const {w,h}=architectureBounds(b),layout=campTentFixtures[b.type],flip=camp.variant%2?-1:1;
+   for(let i=0;i<layout.length;i++){
+    const [kind,u,v,z=0]=layout[i],id='default:camp-work:'+b.type+':'+i;
+    if(overrides.removed?.[id]===true)continue;
+    const prop=furniturePreview(b,'furn_'+kind,u*w,v*h*flip,0,id,.98);
+    addDefault({...prop,z});
+   }
   }
  }else if(b.roomLayout===1&&story===0&&residenceCapacity(b)){
   for(const prop of defaultResidenceFixtures(b,plan))if(overrides.removed?.[prop.id]!==true)addDefault(prop);
@@ -519,7 +577,7 @@ export function preserveResidenceFurnishings(b,plan){
   const defaults=[];
   for(let floor=0;floor<(plan?.stories??1);floor++){
    for(const {id,item,x,y,angle,z} of architectureFurnishings(b,floor,plan)){
-    if(id.startsWith('default:'))defaults.push({id,item,x,y,angle,z,floor,scale});
+    if(id.startsWith('default:'))defaults.push({id,item,x,y,angle,z,floor,scale:id.startsWith('default:camp-bed:')?(campTentProfile(b)?.race==='Orc'?.94:.73):id.startsWith('default:camp-work:')?.98:scale});
    }
   }
   overrides.defaults=defaults;
@@ -532,7 +590,7 @@ export function preserveResidenceFurnishings(b,plan){
 // for the new plan. Keep its added defaults addressable so packing a chair
 // does not cause a future upgrade to restore that chair.
 export function refreshRoomFurnishings(b,plan,{fromType=b.type,level=1}={}){
- if(b.claimedBy!=null||b.reservedHome!=null)return false;
+ if(b.claimedBy!=null||b.reservedHome!=null||campTentProfile(b))return false;
  const store=b.furniture??={};if(!Array.isArray(store.defaults))return false;
  const floors=plan?.stories??1,scale=furnitureScale(b);
  const capacity=residenceCapacity(b);

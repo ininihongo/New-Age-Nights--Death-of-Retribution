@@ -3244,6 +3244,7 @@ export function annexWorld(host,source){
     if(v.unit?.camp)v.unit.camp=name(v.unit.camp);
     if(v.unit?.hall)v.unit.hall=name(v.unit.hall);
     if(v.camp)v.camp=name(v.camp);
+    delete v.campOrder;
     if(v.packSite&&atlasCoords.test(v.packSite))v.packSite=coord(v.packSite,SIDE);
     move(v,'den');move(v,'wanderGoal');clock(v,['wanderAt','wanderLimit']);
     if(v.campDuty){move(v.campDuty,'target');clock(v.campDuty,['after']);}
@@ -3277,7 +3278,9 @@ export function annexWorld(host,source){
  for(const [k,raw] of mapRows(source.director??{},'towns')){
    const v=at(structuredClone(raw));v.id=name(k);if(Object.hasOwn(host.director?.towns??{},v.id))throw Error('This town would overlap an existing town.');
    if(atlasCoords.test(k))[v.cx,v.cy]=chunkAt(v.x,v.y);
-   idFields(v,['flag','leader','captain','origin','target','parent','regent','advisor']);delete v.security;
+   idFields(v,['flag','leader','captain','origin','target','parent','regent','advisor','overchief']);delete v.security;
+   delete v.avoidCampPlot;delete v.nextCaptureSurvey;
+   if(v.orcGovernor)idFields(v.orcGovernor,['camp','chief']);
    if(v.occupation){delete v.occupation.delegate;clock(v.occupation,['since','next','selectAt']);}v.structures=idList(v.structures);v.roster=idList(v.roster);
   if(v.regionalBuild){
    const q=v.regionalBuild;
@@ -3288,7 +3291,7 @@ export function annexWorld(host,source){
   }
    if(Array.isArray(v.scoutStops))for(const point of v.scoutStops)at(point);
    if(v.project){
-    move(v,'project');idFields(v.project,['flag','source']);
+    move(v,'project');idFields(v.project,['flag','source','builder']);
     if(v.project.haul)idFields(v.project.haul,['courier']);
     clock(v.project,['started','nextWork','sourceAt']);
    }

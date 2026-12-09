@@ -29,7 +29,7 @@ import {roadLinePoints} from './road-alignment.mjs';
 import {factionVisuals} from './factions.mjs';
 import {impactSpace} from "./impact-audio.mjs";
 import {fogShown,fogStamp,fogRectangle,tintFog,fogOpacity,FOG_RGB} from './distance-fog.mjs';
-import {entranceSign} from './architecture.mjs';
+import {entranceSign,architectureTent} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {roadBodyCell,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodeAt,terrain,tidalCell,waterAt,waterTile,voxelType,roadAt,roadTier,realmClimate,realmNightShade,tideLevel,hash,distance,withBuildingQueries} from './world.mjs';
 import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,realmSightStatus,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
@@ -1736,7 +1736,7 @@ export function createRealm3d(canvas){
    floors.set(b.id,roomView?.mode==='facade'?0:story);
    const h=reliefHeight(s,b.x,b.y),snow=Math.round(c.snowCover*10)/10,factionColor=b.type==='flag'?heraldry.banner(b.id)?.color:null;
    const stamp=[s.seed,b.id,b.type,b.x,b.y,b.hp===0,b.radius,b.roomDesign,b.roomVariant,b.roomLayout,b.interiorVariant,b.angle,b.facing,h,story,roomView?.mode,spec?.variant,spec?.stories,
-    story==null&&!roomView?null:b.furnishingRevision??0,b.openTent,b.door?.open,b.door?.hp===0,snow,factionColor].join('/');
+    story==null&&!roomView?null:b.furnishingRevision??0,b.openTent,b.campTent?.kind,b.campTent?.race,b.campTent?.variant,b.campTent?.legacy,b.door?.open,b.door?.hp===0,snow,factionColor].join('/');
    let prior=buildingModels.get(b.id);
    const desired=b.hp>0&&(story!=null||cam.fp&&distance(eye,b)<12||
     z>=(prior?.detail?19:22)&&distance(eye,b)<(prior?.detail?17:14));
@@ -1779,7 +1779,7 @@ export function createRealm3d(canvas){
     if(prior.yardStamp!==mark){prior.yardStamp=mark;prior.yardModel=new RealmMesh();addYardProp(prior.yardModel,yard,ground);}
     scene.append(prior.yardModel);
    }
-   if(cam.fp&&story!==null&&!['tent','warTent','warCommand'].includes(b.type)){
+   if(cam.fp&&story!==null&&!architectureTent(b)){
     // The orthographic cutaway removes the ceiling. Restore it above the
     // occupied floor in first person, leaving the actual stairwell open.
     const plane=h+((story+1)*ROOM_HEIGHT);

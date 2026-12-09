@@ -3,10 +3,10 @@
 import {hash,cellKey} from './world.mjs';
 
 const DECKS={
- hamlet:{civic:['store','gatherer','builder'],housing:['tent','house','tent','house'],trade:['lumber','loomhouse','farmstead'],width:9,pop:6},
- village:{civic:['store','gatherer','market','builder'],housing:['home','house','home','house','tent','house','house','home'],trade:['lumber','farmstead','joinery','loomhouse','gristmill','pottery','smith'],width:16,pop:11},
- town:{civic:['store','gatherer','market','builder','barracks','smith','tavern'],housing:['home','house','home','house','home','house','home','house','home','house','home','house'],trade:['lumber','bloomery','mine','joinery','bank','gristmill','bakehouse','dyehouse','tannery','range','farmstead','school'],width:24,pop:19},
- city:{civic:['store','gatherer','market','builder','barracks','smith','tavern','range','bank','store','market'],housing:['home','house','home','house','home','house','home','house','home','house','home','house','home','house','home','house','home','house'],trade:['lumber','bloomery','mine','joinery','glassworks','university','bank','gristmill','bakehouse','dyehouse','tannery','loomhouse','farmstead','school'],width:31,pop:28}
+ hamlet:{civic:['store','gatherer','builder'],housing:['tent','house','hovel','house','tent','hovel'],trade:['lumber','loomhouse','farmstead'],width:11,pop:9},
+ village:{civic:['store','gatherer','market','builder'],housing:['home','house','home','house','tent','house','house','home','hovel','house','home'],trade:['lumber','farmstead','joinery','loomhouse','gristmill','pottery','smith'],width:18,pop:16},
+ town:{civic:['store','gatherer','market','builder','barracks','smith','gatherer'],housing:['home','house','home','house','home','house','home','house','home','house','home','house','home','house','home','house','home'],trade:['lumber','bloomery','mine','joinery','bank','gristmill','bakehouse','dyehouse','tannery','range','farmstead','school'],width:27,pop:27},
+ city:{civic:['store','gatherer','market','builder','barracks','smith','gatherer','range','bank','store','market'],housing:[...Array.from({length:11},()=>['home','house']).flat(),'home'],trade:['lumber','bloomery','mine','joinery','glassworks','university','bank','gristmill','bakehouse','dyehouse','tannery','loomhouse','farmstead','school'],width:34,pop:40}
 };
 const named={
  timber:['lumber','joinery','loomhouse','tannery'],grain:['farmstead','gristmill','bakehouse','loomhouse'],
@@ -24,11 +24,13 @@ export function settlementBlueprint(seed,q){
   roll(1450+deck.trade.indexOf(a))-roll(1450+deck.trade.indexOf(b)));
  const tradeCount={hamlet:0,village:2,town:5,city:8}[size]+(size==='hamlet'?Number(roll(1445)<.32):Math.max(0,vary));
  const stockScale=.85+roll(1446)*.4,offset=Math.floor(roll(1447)*3);
+ // Homes and staples come first; tavern lots are only used if a real supply check passes.
  const types=[...deck.civic.slice(0,2),housing[0],...deck.civic.slice(2,4),...housing.slice(1,4)];
+ if(size!=='hamlet')types.push('tavern');
  const later=[...deck.civic.slice(4),...ranked.slice(0,tradeCount)];
  for(const [i,type] of housing.slice(4).entries()){types.push(type);if(later.length&&i%2===0)types.push(later.shift());}
  types.push(...later);
- const inProgress=({hamlet:['lumber','house','market'],village:['house','loomhouse','smith'],town:['house','bloomery','range'],city:['house','store','school']})[size];
+ const inProgress=({hamlet:['lumber','house','market'],village:['house','house','loomhouse'],town:['home','house','bloomery'],city:['home','house','school']})[size];
  const openingProjects=[...inProgress.slice(offset),...inProgress.slice(0,offset)].slice(0,size==='hamlet'&&q.stage==='founding'?2:1);
  return {version:1,size,plan,orientation,specialty,width:deck.width+vary,pop:deck.pop+vary,stockScale,types,openingProjects,
   fortified:size==='city'||size==='town'&&(q.stage!=='growing'||roll(1448)<.36)};

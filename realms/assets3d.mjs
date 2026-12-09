@@ -7,7 +7,7 @@ import {foundationBodyScale} from './character-foundations.mjs';
 import {humanAppearance,appearancePalette} from './appearance.mjs';
 import {REALM_FLORA} from './world.mjs';
 import {wildType,oozeMass,oozeTint} from './wildlife.mjs';
-import {architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts} from './architecture.mjs';
+import {architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,architectureTent,campTentProfile,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts} from './architecture.mjs';
 // Original, dependency-free low-poly meshes. X/Y are the terrain plane, H is up.
 const tau=Math.PI*2;
 const rings=Array.from({length:13},(_,n)=>Array.from({length:n},(_,i)=>[Math.cos(tau*i/n),Math.sin(tau*i/n)]));
@@ -1426,12 +1426,12 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   }
   return;
  }
- if(type==='tent'||type==='warTent'||type==='warCommand'){
+ if(architectureTent(b)){
   const c=Math.cos(a),z=Math.sin(a),vtx=(u,v,t)=>[b.x+u*c-v*z,b.y+u*z+v*c,h+t];
   const vari=style.variant,doorless=architectureDoorless(b);
-  const tall=type==='warCommand'?1.53:type==='warTent'?1.28:1.01+(vari%4)*.14,
+  const camp=campTentProfile(b),tall=camp?.height??(type==='warCommand'?1.53:type==='warTent'?1.28:1.01+(vari%4)*.14),
    cloth=mixColor(style.tiles,'#e8e6dc',snow*.42);
-  const backTop=type==='tent'&&style.landmark==='wedge'?tall*.43:tall;
+  const backTop=style.landmark==='wedge'?tall*.43:tall;
   const bow=style.landmark==='bow',aw=style.landmark==='awning';
   const half=Math.min(architectureBounds(b).gap,d-.035),frontHeight=tall*(1-.75*half/d);
   // A single A-frame canvas, stitched ridge, two support poles and guy lines.
@@ -1450,7 +1450,7 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   }
   if(exterior&&style.landmark==='bell'){
    // Bell tent with eight tension panels meeting at the central crown.
-   const corners=architectureOutline({type:'tower',radius:rad});
+   const corners=camp?poly:architectureOutline({type:'tower',radius:rad});
    const tip=vtx(0,0,tall+.18);
    for(let i=0;i<corners.length;i++){
     const [x,y]=corners[i],[u,k]=corners[(i+1)%corners.length],color=shade(cloth,vari===9?(i%2?.27:-.17):(i%3-1)*.096);
@@ -1502,6 +1502,14 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
    interiorStuff(box,b,0,plan,mesh);
   }
   if(exterior&&view?.furniture)interiorStuff(box,b,0,plan,mesh);
+  if(camp?.kind==='business'&&exterior){
+   // Dyed entrances tell different work tents apart at playing distance.
+   for(const side of [-1,1]){
+    const trim=shade(cloth,side===1?.32:.20);
+    box(w+.035,side*(half+.10),.08,.075,.11,frontHeight*.79,trim);
+    if(detail)box(w+.085,side*(half+.10),.35,.037,.22,.06,'#c5ad78');
+   }
+  }
   addMountedSconce(box,b,true,!exterior);
   addSignHardware(box,b);
   return;
