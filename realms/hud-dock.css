@@ -1,0 +1,85 @@
+/* Each real panel folds in place. The fixed screen toolbar is not a panel. */
+.minimal-shell .hud-fold,.minimal-shell .hud-sheet-icon{
+ display:grid;place-items:center;min-width:25px;min-height:24px;width:25px;height:24px;padding:0;
+ color:#e5d8af;background:#262923d9;border:1px solid #a7936577;border-radius:4px;
+ line-height:1;font-size:15px;pointer-events:auto;touch-action:manipulation;
+}
+.minimal-shell .hud-fold:hover,.minimal-shell .hud-sheet-icon:hover{border-color:var(--gold)}
+.minimal-shell .hud-fold{position:absolute;right:3px;top:3px;z-index:10}
+.minimal-shell .hud-fold svg,.minimal-shell .hud-sheet-icon svg{width:18px;height:18px}
+.minimal-shell .hero-hud:not([data-hud-minimized]) .hero-id{padding-right:25px}
+.minimal-shell .world-readout:not([data-hud-minimized]){padding-right:31px}
+.minimal-shell #nearbyChat:not([data-hud-minimized]) .nearby-chat-scroll{padding-top:25px}
+.minimal-shell #firstDayTutorial:not([data-hud-minimized]) header{padding-right:33px}
+.minimal-shell :is(.zoom-tools,.action-wrap,.combat-tools)>.hud-fold{top:auto;bottom:calc(100% + 2px);right:0}
+.minimal-shell .action-wrap:not([data-hud-minimized]):has(#abilityBar[hidden]):has(#focus:empty)>.hud-fold{display:none}
+.minimal-shell .touch-stance-controls .hud-fold{min-width:25px;min-height:24px}
+.minimal-shell .game-menu .menu-heading{justify-content:space-between;padding-right:30px}
+.minimal-shell #openInGame{min-height:35px;padding:2px 10px;font-size:.86rem;text-align:left}
+.minimal-shell #gameMenu:not([data-hud-minimized])>.hud-fold{right:8px;top:8px}
+.minimal-shell #gameMenu{z-index:17}
+
+/* Notifications have an independent wrapper so text changes never remove a control. */
+.minimal-shell .notice-panel,.minimal-shell .patch-panel{
+ position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:min(420px,90%);
+}
+.minimal-shell .notice-panel{z-index:7;bottom:clamp(109px,17vh,155px)}
+.minimal-shell .patch-panel{z-index:9;top:var(--safe-top)}
+.minimal-shell .notice-panel:not([data-hud-minimized]):has(#notice:empty),
+.minimal-shell .patch-panel:not([data-hud-minimized]):has(#patchNotice[hidden]){display:none}
+.minimal-shell .notice-panel #notice,.minimal-shell .patch-panel .patch-notice{
+ position:static;inset:auto;transform:none;max-width:100%;padding-right:32px;
+}
+@media(max-width:690px){.minimal-shell .patch-panel{top:calc(var(--safe-top) + 49px)}}
+
+/* A fold preserves the panel's own anchor and shows exactly its restore icon. */
+.minimal-shell [data-hud-part][data-hud-minimized]{
+ display:block!important;width:max-content;height:auto;min-height:0;min-width:0;max-height:none;
+ padding:0;border:0;background:none;box-shadow:none;overflow:visible;pointer-events:auto;
+}
+.minimal-shell [data-hud-part][data-hud-minimized]>:not(.hud-fold,.self-bleedout){
+ display:none!important;
+}
+.minimal-shell [data-hud-part][data-hud-minimized]>.hud-fold,
+.minimal-shell .hud-sheet-icon{min-width:38px;min-height:38px;width:38px;height:38px}
+.minimal-shell [data-hud-part][data-hud-minimized]>.hud-fold{position:static}
+.minimal-shell [data-hud-part][data-hud-minimized] :is(.hud-fold,.hud-sheet-icon) svg{width:20px;height:20px}
+.minimal-shell [data-hud-part][data-hud-minimized][hidden]{display:none!important}
+/* The player's own bleed-out timer must remain visible if their vitals are folded. */
+.minimal-shell #heroHud[data-hud-minimized] .self-bleedout:not([hidden]){margin-top:3px;min-width:120px}
+.minimal-shell #dialog[data-sheet-minimized]{display:none!important}
+.minimal-shell .minimized-sheets{
+ position:absolute;z-index:8;left:var(--safe-left);bottom:calc(var(--safe-bottom) + 78px);display:flex;align-items:center;
+ gap:5px;flex-wrap:wrap;max-width:min(320px,calc(100% - var(--safe-left) - var(--safe-right)));
+}
+.minimal-shell #dialog[data-modeless]{position:fixed;z-index:14;inset:0;margin:auto}
+.minimal-shell #dialog[data-modeless] #hudMinimizeSheet{border-color:transparent}
+.minimal-shell #dialog[data-modeless] #hudMinimizeSheet:hover{border-color:var(--gold)}
+
+.minimal-shell.layout-editing [data-layout-panel]:not([hidden]){
+ touch-action:none;user-select:none;pointer-events:auto;cursor:grab;outline:1px dashed #e8c67e;outline-offset:1px
+}
+.minimal-shell.layout-editing [data-layout-panel] :where(*){
+ touch-action:none!important;user-select:none;cursor:inherit
+}
+.minimal-shell.layout-editing [data-layout-selected=true]{outline:2px solid #ffd88d;outline-offset:2px}
+.minimal-shell.layout-editing :is(#layoutToggle,#layoutSheet,#layoutMenu,#layoutReset){cursor:pointer}
+.minimal-shell.layout-editing .shell-actions>:not(#layoutToggle){cursor:not-allowed}
+@media(pointer:coarse){
+ .minimal-shell .hud-fold{min-width:30px;min-height:30px;width:30px;height:30px}
+ .minimal-shell [data-hud-part][data-hud-minimized]>.hud-fold,.minimal-shell .hud-sheet-icon{min-width:42px;min-height:42px;width:42px;height:42px}
+ .minimal-shell .world-readout:not([data-hud-minimized]){padding-right:35px}
+ .minimal-shell #nearbyChat:not([data-hud-minimized]) .nearby-chat-scroll{padding-top:32px}
+ .minimal-shell #dialog[data-modeless]:not([data-layout-custom]){
+  inset:clamp(36px,8dvh,75px) 0 auto;max-height:68dvh
+ }
+}
+@media(max-width:420px){
+ .minimal-shell[data-playing=true] .shell-actions{display:grid;grid-template-columns:repeat(2,40px);gap:3px}
+ .minimal-shell[data-playing=true] .shell-actions :is(#fullscreen,#captureScreenshot,#layoutToggle,#openMenu){width:40px;min-width:40px}
+ .minimal-shell[data-playing=true] #fullscreen{grid-area:1/1}
+ .minimal-shell[data-playing=true] #openMenu{grid-area:1/2}
+ .minimal-shell[data-playing=true] #captureScreenshot{grid-area:2/1}
+ .minimal-shell[data-playing=true] #layoutToggle{grid-area:2/2}
+ .minimal-shell[data-playing=true] :is(#gameMenu,#firstDayTutorial){top:calc(var(--safe-top) + 90px)}
+}

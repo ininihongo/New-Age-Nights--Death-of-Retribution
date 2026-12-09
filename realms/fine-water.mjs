@@ -1,0 +1,678 @@
+import {depositSoilWater,soilWaterQuanta,SOIL_CAP} from './soil-moisture.mjs';
+import {terrainHex,hexKey,hexCenter,hexCorners,hexesOverRect,neighbors,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
+import {fineColumnHeight,fineGroundHeight,cellKey,terrain,sameRealmLand,wallBlocks,tideLevel,marineWaterAt,tidalCell,waterUnitHeight,mobileColumnLimit,nativeWaterAt,drawOceanWater,oceanWaterAvailable,returnOceanWater,realmOption,realmClimate,markWaterChanged,syncGrassWater,strataRiverProfile,fineGeologyGen,FINE_SNOW_VOXEL,FINE_SNOW_MAX,FINE_SNOW_PER_PACKET,fineSnowDepth,finePackedSnowUnits,compactableSnow,nearbyBuildings,roadSurfaceHeight,roadPace,mappedWaterway} from './world.mjs';
+import {voxelProperties} from './voxel-materials.mjs';
+
+// One inventory bucket is an exact, integral volume of the old square's
+// 0.1 resource units. Hydraulics works in smaller volume quanta, not rounded
+// display depths. Column depths account for physical horizontal area.
+export const FINE_WATER_BUCKET=128;
+const fwAREA=3*Math.sqrt(3)*TERRAIN_HEX_RADIUS*TERRAIN_HEX_RADIUS/2, fwLIMIT=80000, fwSTEP=.092, fwSLICE=24, fwEPS=1e-8;
+const fwProjectedUnit=s=>waterUnitHeight(s)/(FINE_WATER_BUCKET*fwAREA);
+const fwUse=s=>s.fineWaterVersion===1;
+const fwRuntime=new WeakMap(), fwParentCells=new Map(), fwSpillMemo=new Map();
+const fwPoint=(q,r)=>hexCenter(q,r,TERRAIN_HEX_RADIUS);
+const fwCoords=id=>id.split(',').map(Number);
+const fwOwned=(x,y)=>cellKey(Math.floor(x+1e-9),Math.floor(y+1e-9));
+export function fineWaterParentId(q,r){const p=fwPoint(q,r);return fwOwned(p.x,p.y);}
+export function fineWaterParentKeys(s){
+ const by=s.fineWater;if(!by)return [];
+ // This short-lived view index is never serialized or authoritative.
+ let m=fwSpillMemo.get(by);
+ if(m?.revision===(s.waterRevision??0))return m.keys;
+ if(fwSpillMemo.size>1)fwSpillMemo.clear();
+ const keys=[...new Set(Object.keys(by).map(id=>fineWaterParentId(...fwCoords(id))))];
+ fwSpillMemo.set(by,{revision:s.waterRevision??0,keys});return keys;
+}
+export function fineWaterParentCells(x,y){
+ const id=cellKey(x,y);
+ let cells=fwParentCells.get(id);
+ if(cells)return cells;
+ cells=[...hexesOverRect(x,y,x+1,y+1,TERRAIN_HEX_RADIUS)].filter(p=>fwOwned(p.x,p.y)===id).map(p=>({...p,id:hexKey(p.q,p.r),x0:x,y0:y}));
+ if(fwParentCells.size>=8192)fwParentCells.delete(fwParentCells.keys().next().value);
+ fwParentCells.set(id,cells);return cells;
+}
+function fwPhase(s,kind){
+ if(kind!=='water')return null;
+ return voxelProperties('water',{temperature:fwRuntime.get(s)?.temperature??15});
+}
+function fwMarine(s,c,bed=fineColumnHeight(s,c.q,c.r)){
+ const tile=terrain(s,c.x0,c.y0),tide=tideLevel(s);
+ if(bed+fwEPS>=tide||tile!=='ocean'&&tile!=='sand')return false;
+ if(tile==='ocean')return true;
+ // A fine-cell dike matters even if its old one-unit square still looks
+ // like shore. No connectivity through a wall or through an inland basin.
+ if(!tidalCell(s,c.x0,c.y0,tile))return false;
+ const queue=[c],seen=new Set([c.id]);
+ for(let i=0;i<queue.length&&i<90;i++){
+  const a=queue[i];if(Math.hypot(a.x-c.x,a.y-c.y)>1.62)continue;
+  for(const [dq,dr] of neighbors){
+   const b=fwMake(a.q+dq,a.r+dr);
+   if(seen.has(b.id))continue;seen.add(b.id);
+   const kind=terrain(s,b.x0,b.y0);
+   if(kind!=='ocean'&&kind!=='sand'||fineColumnHeight(s,b.q,b.r)>=tide||
+      wallBlocks(s,(a.x+b.x)/2,(a.y+b.y)/2)||fineGroundHeight(s,(a.x+b.x)/2,(a.y+b.y)/2)>=tide)continue;
+   if(kind==='ocean')return true;queue.push(b);
+  }
+ }
+ return false;
+}
+function fwMake(q,r){
+ const p=fwPoint(q,r);return {q,r,x:p.x,y:p.y,id:hexKey(q,r),x0:Math.floor(p.x+1e-9),y0:Math.floor(p.y+1e-9)};
+}
+export const fineWaterCoarseMass=(s,x,y)=>s.fineWater?fineWaterParentCells(Math.floor(x),Math.floor(y)).reduce((n,c)=>n+Math.abs(s.fineWater[c.id]??0),0):0;
+export const fineWaterFrozenCoarseMass=(s,x,y)=>s.fineWater?fineWaterParentCells(Math.floor(x),Math.floor(y)).reduce((n,c)=>n-Math.min(0,s.fineWater[c.id]??0),0):0;
+const fwLegacyLoose=(s,x,y)=>s.voxelWater?.[cellKey(x,y)]??0;
+function fwSourceStock(s,x,y){
+ const id=cellKey(x,y),loose=fwLegacyLoose(s,x,y);
+ if(s.waterFeeds&&!s.waterFeeds[id])return {loose,feed:0,sea:false};
+ const sea=marineWaterAt(s,x,y);
+ // Migrated finite sources keep positive residual or a zero as the
+ // historical marker (surveying never refills a harvested dry river).
+ return {loose,feed:sea?0:s.waterFeeds?.[id]??nativeWaterAt(s,x,y),sea};
+}
+const fwPreview=new WeakMap();
+// Lazily allocate an old square's water to its actual hex centers, keeping
+// the resulting water level as even as possible across the old stock's bed.
+function fwAllocation(s,x,y,stock){
+ const key=cellKey(x,y),total=(stock.loose+stock.feed)*FINE_WATER_BUCKET;
+ if(!total)return null;
+ let m=fwPreview.get(s),rev=s.mapRevision??0,geo=s.geology?.revision??0,unit=fwProjectedUnit(s);
+ if(!m||m.rev!==rev||m.geo!==geo||m.unit!==unit){m={rev,geo,unit,rows:new Map()};fwPreview.set(s,m);}
+ const known=m.rows.get(key);
+ if(known?.total===total)return known.mass;
+ const cells=fineWaterParentCells(x,y).map(c=>({id:c.id,z:fineColumnHeight(s,c.q,c.r)})).sort((a,b)=>a.z-b.z||a.id.localeCompare(b.id));
+ let level=cells[0].z,remaining=total*unit,count=1;
+ while(count<cells.length){
+  const above=(cells[count].z-level)*count;
+  if(above>remaining)break;
+  remaining-=above;level=cells[count++].z;
+ }
+ level+=remaining/count;
+ const mass=new Map();let leftover=total;
+ for(const c of cells){const n=Math.max(0,Math.min(leftover,Math.floor((level-c.z)/unit+fwEPS)));mass.set(c.id,n);leftover-=n;}
+ for(let i=0;leftover>0;i=(i+1)%count){const id=cells[i].id;mass.set(id,mass.get(id)+1);leftover--;}
+ if(m.rows.size>8192)m.rows.delete(m.rows.keys().next().value);
+ m.rows.set(key,{total,mass});return mass;
+}
+function fwState(s){
+ let m=fwRuntime.get(s);
+ if(!m||m.water!==s.fineWater){
+  const water=s.fineWater??=(Object.create(null));
+  m={water,n:Object.keys(water).length,queue:new Map(),next:s.time??0,scanAt:-Infinity,sourceTurns:0,temperature:15,climateAt:-Infinity};
+  fwRuntime.set(s,m);
+ }
+ return m;
+}
+function fwEnqueue(m,q,r,urgent=false){
+ const id=hexKey(q,r);
+ if(m.queue.has(id)){if(urgent&&m.priority!==id)m.priority=id;return;}
+ if(m.queue.size>=1536){if(!urgent)return;m.queue.delete(m.queue.keys().next().value);}
+ m.queue.set(id,[q,r]);if(urgent)m.priority=id;
+}
+function fwWakeFine(m,q,r,urgent=false){
+ fwEnqueue(m,q,r,urgent);
+ for(const [u,v] of neighbors)fwEnqueue(m,q+u,r+v);
+}
+export function wakeFineWater(s,x,y,urgent=false,coarse=false){
+ if(!fwUse(s))return;
+ const m=fwState(s);
+ if(coarse){
+  const i=Math.floor(x),j=Math.floor(y);
+  for(const [dx,dy] of [[0,0],[-1,0],[1,0],[0,-1],[0,1]]){
+   if(!(fineWaterCoarseMass(s,i+dx,j+dy)||fwLegacyLoose(s,i+dx,j+dy)||s.waterFeeds?.[cellKey(i+dx,j+dy)]>0))continue;
+   for(const c of fineWaterParentCells(i+dx,j+dy))fwWakeFine(m,c.q,c.r,urgent&&dx===0&&dy===0);
+  }
+ }else{
+  const [q,r]=terrainHex(x,y);fwWakeFine(m,q,r,urgent);
+ }
+}
+function fwWrite(m,c,n){
+ const before=m.water[c.id]??0;
+ if(!before&&n)m.n++;
+ if(before&&!n)m.n--;
+ if(n)m.water[c.id]=n;else delete m.water[c.id];
+}
+function fwCanImport(m,mass){
+ if(!mass)return true;
+ let count=m.n;
+ for(const [id,n] of mass)if(n&&!m.water[id]&&++count>fwLIMIT)return false;
+ return true;
+}
+function fwImportParent(s,m,x,y,stock=fwSourceStock(s,x,y)){
+ if(!stock.loose&&!stock.feed)return true;
+ const mass=fwAllocation(s,x,y,stock);
+ if(!fwCanImport(m,mass))return false;
+ const key=cellKey(x,y);
+ if(m.revisionAt!==s.time){markWaterChanged(s);m.revisionAt=s.time;}
+ if(stock.loose)delete s.voxelWater[key];
+ if(stock.feed){
+  if(s.waterFeeds)s.waterFeeds[key]=0;
+  else ((s.waters??={})[key]??={used:0}).used+=stock.feed;
+ }
+ for(const c of fineWaterParentCells(x,y)){
+  const n=mass.get(c.id);
+  if(!n)continue;
+  const previous=m.water[c.id]??0;fwWrite(m,c,(Math.abs(previous)+n)*(previous<0?-1:1));
+  fwEnqueue(m,c.q,c.r);
+ }
+ return true;
+}
+export function fineWaterCell(s,q,r,{legacy=true,sea=true}={}){
+ const c=fwMake(q,r),bed=fineColumnHeight(s,q,r),raw=s.fineWater?.[c.id]??0;
+ const additional=legacy?(fwAllocation(s,c.x0,c.y0,fwSourceStock(s,c.x0,c.y0))?.get(c.id)??0):0;
+ const mass=Math.abs(raw)+additional,marineWater=sea&&fwMarine(s,c,bed),ice=raw<0;
+ const depth=mass*fwProjectedUnit(s);
+ return {...c,bed,mass,ice,sea:marineWater&&!ice,oceanUnderIce:marineWater&&ice,amount:mass/FINE_WATER_BUCKET,
+  depth:marineWater&&!ice?Math.max(0,tideLevel(s)-bed):depth,head:marineWater&&!ice?tideLevel(s):mass?bed+depth:null};
+}
+export function returnFineOceanWater(s,n){
+ if(!s.waterCycle)return false;
+ const current=(s.fineOceanCarry??0)+n,whole=Math.floor(current/FINE_WATER_BUCKET);
+ if(whole&&!returnOceanWater(s,whole))return false;
+ s.fineOceanCarry=current%FINE_WATER_BUCKET;return true;
+}
+function fwPublish(s,changed){
+ if(!changed.size)return;
+ markWaterChanged(s);
+ for(const k of changed)syncGrassWater(s,...fwCoords(k));
+}
+function fwWriteBucket(s,m,c,packets){
+ if(!Number.isSafeInteger(packets)||packets===0)return false;
+ const raw=m.water[c.id]??0,v=Math.abs(raw)+packets*FINE_WATER_BUCKET;
+ if(v<0||v>FINE_WATER_BUCKET*mobileColumnLimit(s)||!raw&&m.n>=fwLIMIT)return false;
+ fwWrite(m,c,raw<0?-v:v);fwWakeFine(m,c.q,c.r,true);
+ return true;
+}
+export function pourFineWater(s,x,y,packets=1){
+ if(!fwUse(s)||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||!Number.isSafeInteger(packets)||!packets)return false;
+ const c=fwMake(...terrainHex(x,y)),m=fwState(s);
+ if(packets>0&&s.waterCycle&&fwMarine(s,c))return returnFineOceanWater(s,packets*FINE_WATER_BUCKET);
+ const can=fwImportParent(s,m,c.x0,c.y0);
+ if(!can||!fwWriteBucket(s,m,c,packets))return false;
+ fwPublish(s,new Set([cellKey(c.x0,c.y0)]));return true;
+}
+// Deliberate placement and rain enter ground pores before becoming surface water.
+export function canSoakSurface(s,c){
+ if(mappedWaterway(s,c.x0,c.y0)||s.fineWater?.[c.id]<0||fineSnowDepth(s,c.q,c.r)>0)return false;
+ return !wallBlocks(s,c.x,c.y,.09)&&!nearbyBuildings(s,c.x,c.y,.55)
+    .some(b=>b.hp>0&&b.type!=='flag'&&(b.x-c.x)**2+(b.y-c.y)**2<(b.radius??.65)**2);
+}
+function fwAddSurfaceQuanta(s,c,n){
+ const m=fwState(s);
+ if(s.waterCycle&&fwMarine(s,c))return returnFineOceanWater(s,n);
+ if(!fwImportParent(s,m,c.x0,c.y0))return false;
+ const prior=m.water[c.id]??0;
+ if(prior<0||prior+n>FINE_WATER_BUCKET*mobileColumnLimit(s)||!prior&&m.n>=fwLIMIT)return false;
+ fwWrite(m,c,prior+n);fwWakeFine(m,c.q,c.r,true);fwPublish(s,new Set([cellKey(c.x0,c.y0)]));
+ return true;
+}
+export function landFineWater(s,x,y,quanta=FINE_WATER_BUCKET){
+ if(!fwUse(s)||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||
+    !Number.isSafeInteger(quanta)||quanta<1)return false;
+ const c=fwMake(...terrainHex(x,y));
+ if(s.fineSoilVersion!==1||!canSoakSurface(s,c)||fwMarine(s,c))return fwAddSurfaceQuanta(s,c,quanta);
+ return depositSoilWater(s,c.q,c.r,quanta,n=>fwAddSurfaceQuanta(s,c,n));
+}
+// Once sunshine or neighboring soil takes moisture away, let standing
+// water re-enter its own bed instead of leaving a film on dry ground.
+export function refillSoilFromPond(s,q,r){
+ if(s.fineSoilVersion!==1||!fwUse(s))return;
+ const c=fwMake(q,r),m=fwState(s),old=m.water[c.id]??0;
+ if(old<=0||!canSoakSurface(s,c)||fwMarine(s,c))return;
+ const take=Math.min(old,SOIL_CAP-soilWaterQuanta(s,q,r));
+ if(take>0&&depositSoilWater(s,q,r,take)){
+  fwWrite(m,c,old-take);fwWakeFine(m,q,r);fwPublish(s,new Set([cellKey(c.x0,c.y0)]));
+ }
+}
+export function soilGroundCanReceive(s,c,q,r){
+ return canSoakSurface(s,{...c,q,r,id:hexKey(q,r),x0:Math.floor(c.x+1e-9),y0:Math.floor(c.y+1e-9)})&&!fwMarine(s,fwMake(q,r));
+}
+// Rain or a coarse legacy wave is mapped to one actual hex. Existing callers
+// that debit several buckets can draw enough quarter-column shares from the
+// same legacy square, not across a wall or from a second reservoir.
+export function changeFineWaterSquare(s,x,y,packets){
+ if(!fwUse(s)||!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||!Number.isSafeInteger(packets)||!packets)return false;
+ if(packets>0)return pourFineWater(s,x+.5,y+.5,packets);
+ const m=fwState(s);if(!fwImportParent(s,m,x,y))return false;
+ const cells=fineWaterParentCells(x,y),need=-packets*FINE_WATER_BUCKET;
+ let left=need;
+ if(cells.reduce((total,c)=>total+Math.max(0,m.water[c.id]??0),0)<need)return false;
+ for(const c of [...cells].sort((a,b)=>(m.water[b.id]??0)-(m.water[a.id]??0))){
+  const old=m.water[c.id]??0;
+  if(old<=0)continue;
+  const n=Math.min(old,left);
+  fwWrite(m,c,old-n);fwWakeFine(m,c.q,c.r,true);
+  left-=n;if(!left)break;
+ }
+ fwPublish(s,new Set([cellKey(x,y)]));return true;
+}
+export function gatherFineWater(s,x,y){
+ if(!fwUse(s)||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8)return false;
+ const c=fwMake(...terrainHex(x,y)),m=fwState(s);
+ if(fwMarine(s,c)&&!(m.water[c.id]<0))return !!s.waterCycle&&drawOceanWater(s,1);
+ // A bucket may reach adjacent hexes but it cannot scoop behind a wall,
+ // across an isthmus, over a dike, or from frozen cover.
+ const cols=[c,...neighbors.map(([q,r])=>fwMake(c.q+q,c.r+r))];
+ const changed=new Set(),support=fineColumnHeight(s,c.q,c.r),eligible=[];
+ for(const a of cols){
+  if(!fwImportParent(s,m,a.x0,a.y0))continue;
+  const n=m.water[a.id]??0;
+  if(n<=0)continue;
+  if(a!==c&&(!sameRealmLand(s,a,c)||wallBlocks(s,(a.x+c.x)*.5,(a.y+c.y)*.5)||
+    fineColumnHeight(s,a.q,a.r)+n*fwProjectedUnit(s)<Math.max(support,fineGroundHeight(s,(a.x+c.x)*.5,(a.y+c.y)*.5))))continue;
+  eligible.push({a,n});
+ }
+ if(!eligible.some(({a})=>a.id===c.id)||eligible.reduce((n,q)=>n+q.n,0)<FINE_WATER_BUCKET)return false;
+ let left=FINE_WATER_BUCKET;
+ for(const {a,n} of eligible){
+  const take=Math.min(n,left);
+  fwWrite(m,a,n-take);fwWakeFine(m,a.q,a.r,true);changed.add(cellKey(a.x0,a.y0));
+  left-=take;if(!left)break;
+ }
+ fwPublish(s,changed);return true;
+}
+export function gatherFineWaterSquare(s,x,y){
+ if(!fwUse(s))return false;
+ const c=fwMake(...terrainHex(x+.5,y+.5));
+ if(gatherFineWater(s,c.x,c.y))return true;
+ const samples=fineWaterParentCells(x,y).filter(a=>a.id!==c.id&&(s.fineWater?.[a.id]??0)>0)
+  .sort((a,b)=>(a.x-c.x)**2+(a.y-c.y)**2-(b.x-c.x)**2-(b.y-c.y)**2);
+ for(const a of samples)if(gatherFineWater(s,a.x,a.y))return true;
+ return false;
+}
+// One full layer on a fine hex, in the same integer quanta as the liquid
+// ledger. A shallower frozen tile can be lifted whole; deep ice can be cut
+// into blocks without touching underlying liquid or neighboring columns.
+export const fineIceBlockLimit=s=>Math.max(1,Math.floor(.1/fwProjectedUnit(s)+fwEPS));
+export function liftFineIce(s,x,y){
+ if(!fwUse(s)||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8)return 0;
+ const m=fwState(s),c=fwMake(...terrainHex(x,y)),raw=m.water[c.id]??0;
+ if(!Number.isSafeInteger(raw)||raw>=0||fineSnowDepth(s,c.q,c.r)>0)return 0;
+ const amount=Math.min(-raw,fineIceBlockLimit(s));
+ fwWrite(m,c,raw+amount);fwWakeFine(m,c.q,c.r,true);
+ fwPublish(s,new Set([cellKey(c.x0,c.y0)]));return amount;
+}
+export function placeFineIce(s,x,y,amount){
+ if(!fwUse(s)||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||
+     !Number.isSafeInteger(amount)||amount<=0||amount>FINE_WATER_BUCKET*mobileColumnLimit(s))return false;
+ const m=fwState(s),c=fwMake(...terrainHex(x,y)),raw=m.water[c.id]??0;
+ if(raw>0||(!raw&&m.n>=fwLIMIT)||-raw+amount>FINE_WATER_BUCKET*mobileColumnLimit(s))return false;
+ // Don't silently freeze an unconverted liquid stock at this location.
+ const pending=fwSourceStock(s,c.x0,c.y0);
+ if(fwAllocation(s,c.x0,c.y0,pending)?.get(c.id)>0)return false;
+ fwWrite(m,c,raw-amount);fwWakeFine(m,c.q,c.r,true);
+ fwPublish(s,new Set([cellKey(c.x0,c.y0)]));return true;
+}
+// A block floating on liquid thaws as mass, not rounded to whole buckets.
+export function meltLooseFineIce(s,x,y,amount){
+ if(!fwUse(s)||!Number.isFinite(x+y)||!Number.isSafeInteger(amount)||amount<=0)return false;
+ const m=fwState(s),c=fwMake(...terrainHex(x,y));
+ if(fwMarine(s,c)&&s.waterCycle)return returnFineOceanWater(s,amount);
+ if(!fwImportParent(s,m,c.x0,c.y0))return false;
+ const raw=m.water[c.id]??0;
+ if(raw<0||(!raw&&m.n>=fwLIMIT)||raw+amount>FINE_WATER_BUCKET*mobileColumnLimit(s))return false;
+ fwWrite(m,c,raw+amount);fwWakeFine(m,c.q,c.r,true);
+ fwPublish(s,new Set([cellKey(c.x0,c.y0)]));return true;
+}
+// The snow/sleet phase uses the same finite water account. The two sparse
+// banks keep solid coverage apart from slush absorbed by active liquid.
+const fwSnowMaps=new WeakMap(),fwSnowCells=24576;
+const fwSnowRatio=()=>FINE_WATER_BUCKET/FINE_SNOW_PER_PACKET;
+function fwSnowState(s){
+ const land=s.fineSnow??={},wet=s.fineSnowWet??={};
+ let state=fwSnowMaps.get(s);
+ if(!state||state.land!==land||state.wet!==wet){
+  state={land,wet,count:Object.keys(land).length+Object.keys(wet).length,queue:[],next:0,cursor:0};
+  fwSnowMaps.set(s,state);
+ }
+ return state;
+}
+function fwSnowWrite(s,state,key,bank,count){
+ const rows=state[bank],old=rows[key]??0;
+ if(old===count)return true;
+ if(!old&&count){
+  if(state.count>=fwSnowCells)return false;
+  state.count++;
+ }
+ if(bank==='land'&&s.snowDriftsVersion===1){
+  const packed=s.finePackedSnow??={},prior=Math.min(old,packed[key]??compactableSnow(old));
+  // Accumulate from below once three loose voxels are filled. Shoveling
+  // and thaw remove the overburden first; an exposed crust stays solid.
+  const next=count>old?prior+compactableSnow(count-prior):Math.min(prior,count);
+  if(next)packed[key]=next;else delete packed[key];
+ }
+ if(old&&!count){state.count--;delete rows[key];}
+ else rows[key]=count;
+ s.fineSnowRevision=(s.fineSnowRevision??0)+1;return true;
+}
+function fwSnowLand(s,state,c,n){
+ const now=state.land[c.id]??0,take=Math.min(n,FINE_SNOW_MAX-now);
+ return take>0&&fwSnowWrite(s,state,c.id,'land',now+take)?take:0;
+}
+export function enableFineSnow(s,drifts=false,connected=false){
+ const newTerrain=connected&&s.snowTerrainVersion!==1;
+ if(newTerrain)s.snowTerrainVersion=1;
+ const newDrifts=drifts&&s.snowDriftsVersion!==1;
+ if(newDrifts)s.snowDriftsVersion=1;
+ const legacy=s.snowWater??{},keys=Object.keys(legacy);
+ if(s.fineSnowVersion===1&&!keys.length)return newDrifts||newTerrain;
+ s.fineSnowVersion=1;s.fineWaterVersion=1;
+ const pack=fwSnowState(s);
+ for(const id of keys.sort()){
+  const coords=fwCoords(id);
+  if(!/^[-]?\d+,[-]?\d+$/.test(id)||!coords.every(Number.isSafeInteger))continue;
+  const cells=fineWaterParentCells(...coords),total=Math.max(0,Math.min(22,Math.trunc(legacy[id])||0))*FINE_SNOW_PER_PACKET;
+  if(!cells.length||!total)continue;
+  const step=Math.floor(total/cells.length);
+  let remaining=total;
+  for(let i=0;i<cells.length;i++)remaining-=fwSnowLand(s,pack,cells[i],step+Number(i<total%cells.length));
+  // Extremely full imported worlds still conserve any unmigrated fraction.
+  if(remaining&&s.waterCycle)returnFineOceanWater(s,remaining*fwSnowRatio());
+ }
+ s.snowWater={};
+ if(s.waterCycle)for(const r of Object.values(s.waterCycle.regions??{})){r.snow=[];r.snowCursor=0;}
+ return true;
+}
+// Freeze a column only once it has absorbed a full twenty snow units.
+// Natural cold still freezes other shallow, unimpacted water on its usual
+// timer. Marine ice draws a finite skin; it never duplicates the ocean.
+export function depositFineSnow(s,q,r,n){
+ if(s.fineSnowVersion!==1||!Number.isSafeInteger(q)||!Number.isSafeInteger(r)||
+    Math.abs(q)>2e6||Math.abs(r)>2e6||!Number.isSafeInteger(n)||n<1||n>FINE_SNOW_MAX)return 0;
+ const c=fwMake(q,r),pack=fwSnowState(s),m=fwState(s),old=pack.wet[c.id]??0;
+ const dry=roadSurfaceHeight(s,c.x,c.y)!==null||m.water[c.id]<0;
+ const w=dry?null:fineWaterCell(s,q,r);
+ if(!w||!w.sea&&!w.mass){
+  if(old&&fwSnowLand(s,pack,c,old)===old)fwSnowWrite(s,pack,c.id,'wet',0);
+  const count=fwSnowLand(s,pack,c,n);
+  if(count&&w)fwWakeFine(m,q,r,true);
+  return count;
+ }
+ if(old+n<FINE_SNOW_VOXEL)return fwSnowWrite(s,pack,c.id,'wet',old+n)?n:0;
+ if(!fwImportParent(s,m,c.x0,c.y0))return 0;
+ const raw=m.water[c.id]??0,absorbed=FINE_SNOW_VOXEL*fwSnowRatio(),limit=FINE_WATER_BUCKET*mobileColumnLimit(s);
+ const ocean=w.sea&&s.waterCycle?Math.max(0,Math.min(1,oceanWaterAvailable(s))):0;
+ if(raw<0)return fwSnowLand(s,pack,c,n);
+ if(!raw&&!ocean||!raw&&m.n>=fwLIMIT||raw+absorbed+ocean*FINE_WATER_BUCKET>Math.max(limit,raw+absorbed)){
+  // Keep the exact threshold poised until a finite surface can accept it.
+  const take=Math.max(0,Math.min(n,FINE_SNOW_VOXEL-1-old));
+  return take&&fwSnowWrite(s,pack,c.id,'wet',old+take)?take:0;
+ }
+ if(ocean&&!drawOceanWater(s,ocean))return 0;
+ fwWrite(m,c,-(raw+absorbed+ocean*FINE_WATER_BUCKET));
+ fwSnowWrite(s,pack,c.id,'wet',0);
+ const accepted=FINE_SNOW_VOXEL-old+fwSnowLand(s,pack,c,n-(FINE_SNOW_VOXEL-old));
+ fwWakeFine(m,q,r,true);fwPublish(s,new Set([cellKey(c.x0,c.y0)]));
+ return accepted;
+}
+export function clearFineSnow(s,q,r,n,{recover=false,allowPacked=true}={}){
+ if(s.fineSnowVersion!==1||!Number.isSafeInteger(n)||n<=0)return 0;
+ const m=fwSnowState(s),c=fwMake(q,r),original=m.land[c.id]??0,take=Math.min(original-(allowPacked?0:finePackedSnowUnits(s,q,r)),n);
+ if(!take)return 0;
+ if(recover){
+  fwSnowWrite(s,m,c.id,'land',original-take);
+  wakeFineWater(s,c.x,c.y,true);
+  return take;
+ }
+ // Plough from the road into a real neighbouring bank. If there is no
+ // usable shoulder, the cleared mass goes back to the finite water account.
+ let moved=0;
+ for(const [dq,dr] of neighbors){
+  const b=fwMake(q+dq,r+dr);
+  if(!sameRealmLand(s,c,b)||roadPace(s,b.x,b.y,true)||roadSurfaceHeight(s,b.x,b.y)!==null||
+     wallBlocks(s,b.x,b.y,.12)||nearbyBuildings(s,b.x,b.y,1).some(o=>o.hp>0&&(o.x-b.x)**2+(o.y-b.y)**2<(o.radius??.6)**2))continue;
+  const water=fineWaterCell(s,b.q,b.r);
+  if(water.sea||water.mass&&!water.ice)continue;
+  moved+=fwSnowLand(s,m,b,take-moved);
+  if(moved===take)break;
+ }
+ if(moved<take&&s.waterCycle&&returnFineOceanWater(s,(take-moved)*fwSnowRatio()))moved=take;
+ if(moved)fwSnowWrite(s,m,c.id,'land',original-moved);
+ if(moved)wakeFineWater(s,c.x,c.y,true);
+ return moved;
+}
+export function recycleFineSnow(s,n){return n>0&&returnFineOceanWater(s,n*fwSnowRatio());}
+export function thawFineSnow(s,t,budget=96){
+ if(s.fineSnowVersion!==1||!Number.isFinite(t)||t<=1)return 0;
+ const pack=fwSnowState(s);
+ if(!pack.queue.length||pack.next<=(s.time??0)){
+  pack.queue=[...Object.keys(pack.wet).map(id=>['wet',id]),...Object.keys(pack.land).map(id=>['land',id])];
+  pack.next=(s.time??0)+23;
+  pack.cursor%=Math.max(1,pack.queue.length);
+ }
+ const size=pack.queue.length;if(!size)return 0;
+ let melted=0;
+ for(let i=0;i<Math.min(budget,size);i++){
+  const [bank,id]=pack.queue[(pack.cursor++)%size],n=pack[bank][id]??0;
+  if(!n)continue;
+  const c=fwMake(...fwCoords(id)),take=Math.min(n,Math.max(1,Math.floor(t*.8)));
+  const drinks=s.fineSoilVersion===1&&(bank==='wet'||take===n)&&!s.fineWater?.[c.id]&&!fwMarine(s,c);
+  if(!(drinks&&depositSoilWater(s,c.q,c.r,take*fwSnowRatio())||meltLooseFineIce(s,c.x,c.y,take*fwSnowRatio())))continue;
+  fwSnowWrite(s,pack,id,bank,n-take);melted+=take;
+ }
+ pack.cursor%=size;return melted;
+}
+
+export function fineWaterCover(s,q,r,z){
+ const w=fineWaterCell(s,q,r),snow=s.fineSnowVersion===1?0:s.snowWater?.[cellKey(w.x0,w.y0)]??0;
+ if(z<=w.bed)return null;
+ if(w.head!==null&&z<=w.head)return w.ice?'ice':'water';
+ const atop=w.head??w.bed;
+ return snow>0&&z<=atop+Math.min(.10,snow*.011)?'snow':null;
+}
+// A surveyed new-generation reach owns the geometry already carved by
+// the terrain generator. Allocate exactly its area-integrated initial
+// water column out of the finite ocean ledger, once per legacy bookkeeping
+// chunk. No rectangular river-bed edits and no stock for dry shoulders.
+export function seedFineRiverChunk(s,cx,cy,side,level=8){
+ if(!fwUse(s)||!s.waterCycle||fineGeologyGen(s,cx*side+side*.5,cy*side+side*.5)<7)return null;
+ const chart=s.riverChart??={},id=cellKey(cx,cy);
+ if(chart[id]>=level)return false;
+ if(Object.keys(chart).length>=4096)return false;
+ const x0=cx*side,y0=cy*side,u=fwProjectedUnit(s),wet=[];
+ let total=0;
+ const m=fwState(s);
+ for(const a of hexesOverRect(x0,y0,x0+side,y0+side,TERRAIN_HEX_RADIUS)){
+  const c=fwMake(a.q,a.r);
+  if(c.x0<x0||c.x0>=x0+side||c.y0<y0||c.y0>=y0+side||m.water[c.id]||
+     Object.hasOwn(s.waterFeeds??{},cellKey(c.x0,c.y0))||s.fineEarth?.[c.id])continue;
+  const p=strataRiverProfile(s,c.x,c.y);if(!p?.wet)continue;
+  const z=fineColumnHeight(s,c.q,c.r);
+  if(fwMarine(s,c,z))continue;
+  const depth=Math.max(0,Math.min(p.depth,p.surface-z));
+  if(depth<.003)continue;
+  const exact=depth/u,base=Math.floor(exact);total+=base;wet.push({c,base});
+ }
+ if(!wet.length){chart[id]=level;return false;}
+ if(m.n+wet.length>fwLIMIT)return false;
+ const packets=Math.ceil(total/FINE_WATER_BUCKET),reserve=packets*FINE_WATER_BUCKET;
+ if(packets&&!drawOceanWater(s,packets))return false;
+ chart[id]=level;
+ // Round the old reservoir withdrawal to whole buckets. The remainder
+ // stays in its existing fractional credit, not in the river.
+ if(reserve>total)returnFineOceanWater(s,reserve-total);
+ const changed=new Set();
+ for(const a of wet){
+  if(!a.base)continue;fwWrite(m,a.c,a.base);
+  fwWakeFine(m,a.c.q,a.c.r);changed.add(cellKey(a.c.x0,a.c.y0));
+ }
+ fwPublish(s,changed);return !!changed.size;
+}
+// Scheduling chooses wet places from the world ledger, not the view. After
+// loading a save or going offline the same front resumes without a camera.
+export function scanFineWater(s,active,temperature=null){
+ if(!fwUse(s)||!realmOption(s,'voxelDynamics'))return;
+ const m=fwState(s),now=s.time;
+ if(now>=m.climateAt){
+  m.temperature=Number.isFinite(temperature)?temperature:realmClimate(s).temperature;
+  m.climateAt=now+.9;
+ }
+ if(now<m.scanAt)return;
+ m.scanAt=now+.65;
+ if(!m.rows||m.sourceTurns%8===0){
+  m.rows=[Object.keys(s.voxelWater??{}),Object.keys(s.waterFeeds??{}),Object.keys(m.water)];
+ }
+ m.sourceTurns++;
+ for(let b=0;b<m.rows.length;b++){
+  const ids=m.rows[b],n=ids.length;if(!n)continue;
+  const cursors=m.cursors??=[0,0,0],qty=Math.min(n,b===2?20:12);
+  for(let i=0;i<qty;i++){
+   const [x,y]=fwCoords(ids[(cursors[b]+i)%n]);
+   if(b===2){if(m.water[hexKey(x,y)])fwEnqueue(m,x,y);}
+   else if((b===0?fwLegacyLoose(s,x,y):s.waterFeeds?.[cellKey(x,y)])>0){
+    if(fwImportParent(s,m,x,y))for(const c of fineWaterParentCells(x,y))if(m.water[c.id])fwEnqueue(m,c.q,c.r);
+   }
+  }
+  cursors[b]=(cursors[b]+qty)%n;
+ }
+ // A bounded local probe keeps an uncharted legacy spring usable without
+ // materializing a map of infinite implicit dry or ocean cells.
+ if(!s.waterFeeds)for(const role of active.slice(0,4)){
+  const p=s.players?.[role];if(!p||p.offline||p.hp<=0)continue;
+  for(let i=0;i<7;i++){
+   const n=(m.sourceTurns*7+i)%49,x=Math.floor(p.x)+n%7-3,y=Math.floor(p.y)+Math.floor(n/7)-3;
+   const stock=fwSourceStock(s,x,y);if(stock.feed||stock.loose)fwImportParent(s,m,x,y,stock);
+  }
+ }
+}
+// A dissipative six-face shallow-water approximation. Rates are limited
+// by pressure head and free cross-section, never by prior motion direction.
+// At most 1/6 of the common head difference crosses any face per beat;
+// opposite banks therefore cannot slosh via numerical overshoot.
+export function fineWaterNextTime(s){
+ const m=fwUse(s)?fwState(s):null;
+ return m?.queue.size?m.next:Infinity;
+}
+export function tickFineWater(s,onFlow=null){
+ if(!fwUse(s)||!realmOption(s,'voxelDynamics'))return 0;
+ const m=fwState(s);
+ if(s.time+fwEPS<m.next)return 0;
+ m.next=s.time+fwSTEP/(s.waterFlowPace===2?1.6:1);
+ const selected=[],cache=new Map(),delta=new Map(),changed=new Set();
+ if(m.priority&&m.queue.has(m.priority)){selected.push(m.queue.get(m.priority));m.queue.delete(m.priority);}m.priority=null;
+ for(const [id,p] of m.queue){if(selected.length>=fwSLICE)break;selected.push(p);m.queue.delete(id);}
+ if(!selected.length)return 0;
+ const fluid=fwPhase(s,'water'),solidify=[],liquefy=[],unit=fwProjectedUnit(s),limit=FINE_WATER_BUCKET*mobileColumnLimit(s);
+ const fetch=(q,r)=>{
+  const id=hexKey(q,r);
+  if(!cache.has(id))cache.set(id,fineWaterCell(s,q,r,{legacy:false}));
+  return cache.get(id);
+ };
+ const imported=new Set();
+ const pending=c=>{
+  const key=cellKey(c.x0,c.y0);
+  if(imported.has(key))return true;
+  const stock=fwSourceStock(s,c.x0,c.y0);
+  if(!stock.loose&&!stock.feed)return false;
+  // Migrate neighbors outside the common snapshot before scheduling edges,
+  // or defer edges touching that square until the next pressure step.
+  if(fwImportParent(s,m,c.x0,c.y0,stock))imported.add(key);
+  return true;
+ };
+ const crossings=new Map(),incoming=new Map(),outgoing=new Map();
+ const add=(a,n)=>{delta.set(a.id,(delta.get(a.id)??0)+n);changed.add(cellKey(a.x0,a.y0));};
+ let ocean=0,edges=0,allocated=0;
+ const emit=(a,b,n,head)=>{
+  if(!onFlow||n<=0||a.x0===b.x0&&a.y0===b.y0)return;
+  const key=cellKey(a.x0,a.y0)+'/'+cellKey(b.x0,b.y0),v=crossings.get(key);
+  if(v){v.n+=n;v.energy=Math.max(v.energy,head);}
+  else crossings.set(key,{a,b,n,energy:head});
+ };
+ for(const [q,r] of selected){
+  const a=fetch(q,r),raw=m.water[a.id]??0;
+  if(raw<0){
+   if(voxelProperties('ice',{temperature:m.temperature}).phaseTarget==='water')liquefy.push(a);
+   continue;
+  }
+  if(!raw&&!a.sea)continue;
+  if(a.sea&&s.waterCycle&&raw){add(a,-raw);ocean+=raw;}
+  if(!a.sea&&fluid.phaseTarget==='ice'&&a.depth<.26&&!(s.fineSnowVersion===1&&s.fineSnowWet?.[a.id]>0)){
+   const cold=(m.cold??=new Map()),since=cold.get(a.id)??s.time;
+   if(cold.size<4096||cold.has(a.id))cold.set(a.id,since);
+   if(s.time-since>=5){solidify.push(a);continue;}
+  }else m.cold?.delete(a.id);
+  if(a.sea&&!s.waterCycle)continue;
+  if(pending(a))continue;
+  const aHead=a.sea?a.head:a.bed+raw*unit;
+  const targets=[];
+  for(const [dq,dr] of neighbors){
+   const b=fetch(q+dq,r+dr),midX=(a.x+b.x)*.5,midY=(a.y+b.y)*.5;
+   if(b.ice||a.sea&&b.sea||b.sea&&!s.waterCycle||
+      !sameRealmLand(s,a,b)&&!a.sea&&!b.sea||wallBlocks(s,midX,midY))continue;
+   if(pending(b)){fwEnqueue(m,q,r);continue;}
+   const cover=b.ice?0:fineSnowDepth(s,b.q,b.r);
+   const snowBed=cover&&roadSurfaceHeight(s,b.x,b.y)==null?cover:0;
+   const sill=Math.max(a.bed,b.bed+snowBed,fineGroundHeight(s,midX,midY));
+   const other=b.sea?b.head:b.bed+b.mass*unit;
+   const gap=aHead-other,opening=aHead-sill;
+   if(gap<unit*1.99||opening<unit)continue;
+   const under=Math.max(0,Math.min(aHead,other)-sill),fall=Math.max(0,sill-other);
+   const head=Math.min(gap,opening);
+   // Hydraulic discharge increases with open depth and pressure, with a
+   // shallow film limited by its wet cross-section instead of sticky
+   // "cohesion". Free drops use the over-sill head (weir flow).
+   const section=Math.min(.40,under+.70*head);
+   const rate=(section*Math.sqrt(head)*2.4+.09*head)*(fall>.012?1.25:1);
+   const floor=Math.min(head,rate);
+   const count=Math.min(Math.floor(gap/unit/8+fwEPS),Math.floor(opening/unit/3+fwEPS),Math.max(1,Math.floor(floor/unit)));
+   if(count>0)targets.push({b,count,head}); 
+   else if(gap>=unit*1.99&&opening>=unit&&Math.floor(gap/unit+fwEPS)>=2)targets.push({b,count:1,head,min:true});
+  }
+  // The last few integer quanta touch an edge only when there is a real
+  // two-quantum pressure gradient. Restrict these low-depth adjustments
+  // to one best face per donor to prevent one-quantum checkerboarding.
+  if(targets.some(t=>!t.min))targets.splice(0,targets.length,...targets.filter(t=>!t.min));
+  else if(targets.length>1)targets.splice(0,targets.length,targets.reduce((a,b)=>a.head>=b.head?a:b));
+  let left=a.sea?Infinity:Math.max(0,raw-(outgoing.get(a.id)??0));
+  for(const {b,count,head,min} of targets){
+   const inflow=incoming.get(b.id)??0;
+   const room=b.sea?Infinity:Math.max(0,limit-b.mass-inflow);
+   if(min&&inflow||!b.sea&&!m.water[b.id]&&!delta.has(b.id)&&m.n+allocated>=fwLIMIT)continue;
+   const continuous=a.sea?Math.max(0,ocean+oceanWaterAvailable(s)*FINE_WATER_BUCKET+(s.fineOceanCarry??0)):Infinity;
+   const n=Math.min(count,left,room,continuous);
+   if(n<1)continue;
+   if(a.sea)ocean-=n;else{add(a,-n);outgoing.set(a.id,(outgoing.get(a.id)??0)+n);}
+   if(b.sea)ocean+=n;
+   else{
+    if(!m.water[b.id]&&!delta.has(b.id))allocated++;
+    incoming.set(b.id,inflow+n);add(b,n);
+   }
+   left-=n;edges++;
+   emit(a,b,n,head);
+  }
+ }
+ if(ocean>=0){if(ocean)returnFineOceanWater(s,ocean);}
+ else{
+  // The ledger stores whole square buckets, plus a bounded credit for
+  // the remainder. Intake and discharge are netted in the same beat.
+  const credit=(s.fineOceanCarry??0)+ocean,withdraw=Math.max(0,Math.ceil(-credit/FINE_WATER_BUCKET));
+  if(withdraw&&!drawOceanWater(s,withdraw))return 0;
+  s.fineOceanCarry=credit+withdraw*FINE_WATER_BUCKET;
+ }
+ for(const [id,n] of delta){
+  if(!n)continue;
+  const [q,r]=fwCoords(id),c=fwMake(q,r),old=m.water[id]??0;
+  if(old<0)continue;
+  let raw=Math.max(0,old+n);
+  if(n>0&&s.fineSoilVersion===1&&canSoakSurface(s,c)){
+   const fill=Math.min(n,SOIL_CAP-soilWaterQuanta(s,q,r));
+   if(fill>0&&depositSoilWater(s,q,r,fill))raw-=fill;
+  }
+  fwWrite(m,c,raw);fwWakeFine(m,q,r);
+ }
+ for(const a of liquefy){
+  if((m.water[a.id]??0)>=0)continue;
+  const mass=-m.water[a.id];
+  if(a.oceanUnderIce&&s.waterCycle){returnFineOceanWater(s,mass);fwWrite(m,a,0);}
+  else fwWrite(m,a,mass);
+  fwWakeFine(m,a.q,a.r,true);changed.add(cellKey(a.x0,a.y0));
+ }
+ for(const a of solidify){
+  if(!(m.water[a.id]>0))continue;
+  fwWrite(m,a,-m.water[a.id]);changed.add(cellKey(a.x0,a.y0));
+ }
+ if(onFlow)for(const {a,b,n,energy} of crossings.values())onFlow(a,b,n/FINE_WATER_BUCKET,energy);
+ fwPublish(s,changed);
+ return edges;
+}

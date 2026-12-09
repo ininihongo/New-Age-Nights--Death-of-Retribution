@@ -1,0 +1,152 @@
+import {TUTORIAL_RESPAWN} from './tutorial-lessons.mjs';
+import {GEAR} from './rules.mjs';
+
+// The tutorial is opt-in. Its marks are earned in play, never changed by
+// clicking a box; references teach concepts that don't need a live attempt.
+export const TUTORIAL_KEY='nan-first-day-checklist-v1';
+export const FIRST_DAY=Object.freeze([
+ {id:'move',title:'Move and get your bearings',steps:[
+  ['walk','Move with WASD, drag the touch joystick, or use the controller’s left stick.'],
+  ['zoom','Zoom with the mouse wheel, two fingers, or the controller’s shoulder buttons.'],
+  ['meters','Watch the Food and Water meters in your character’s status panel.',false]
+ ]},
+ {id:'drink',title:'Find drinking water',steps:[
+  ['water','Go to the bank of a river or look for a spring. Stand close and face the water.',false],
+  ['draw','Click or tap the water to gather it. With a controller, aim at it and press the right trigger. Pause between draws.'],
+  ['drink','Open Inventory → Supplies → Provisions. Select Water and choose Drink. Keep a little for later.']
+ ]},
+ {id:'food',title:'Find something to eat',steps:[
+  ['bush','Walk up to a fruiting bush and gather from it. Look for a second bush if the first has run out of fruit.'],
+  ['pack','In Inventory → Supplies → Provisions, select the fruit and choose Pack as provisions. This makes a ration; it doesn’t feed you yet.'],
+  ['eat','Select Food and choose Eat. Refill your Food and Water meters before either runs out.']
+ ]},
+ {id:'first-sack',title:'Make and equip your first sack',steps:[
+  ['kit-start','Open Inventory with I or the Field Menu. Check On your body and Carry equipment. A fresh traveler usually has a lit belt torch and a quarterstaff on their back. Inhabitants keep the resident’s belongings, and Living Characters bring their own gear.'],
+  ['gather-wood','Click or tap nearby trees to collect 3 Wood. Wait between gathers. If the last log goes into your hands, use Inventory → Carry equipment → Put down hand load near your other supplies.'],
+  ['weight-basics','With empty pockets, 15 weight units fit 3 logs, 6 stones, or 150 Fiber. What you already carry takes up some of that capacity.',false],
+  ['craft-bench','In Inventory → Supplies, open Craft furniture &amp; town props and craft a Wooden bench for 3 Wood.'],
+  ['make-bench','Select the Wooden bench in Inventory → Supplies → Furniture and choose Place. Aim at clear, level ground nearby and click or tap to set it down.'],
+  ['stage-fiber','Gather 14 Fiber total. You can gather and weave in batches of 3, then gather the last 2 for the sack. To stage extra Fiber beside the bench, use Inventory → Carry equipment → Put down hand load.',false],
+  ['nearby-materials','Stand beside the bench and loose supplies you’re allowed to take. Crafting uses ingredients from your inventory and nearby piles; you don’t have to pick them all up.',false],
+  ['pack-recipes','Use the bench and open Make a pack. A usable workbench, workshop table, or loom also works.'],
+  ['weave-cloth','Choose Weave cloth four times (3 Fiber each). Keep the cloth in reach.'],
+  ['sew-sack','Choose Craft sack (4 Woven Cloth and 2 Fiber).'],
+  ['wear-sack','Open Inventory → Carry equipment. Choose Equip on hand for the Sack. It holds 60 weight units; choose Open to see what’s inside.'],
+  ['pack-identity','A pack keeps its own contents even when set down. A second empty sack won’t contain the first sack’s items.',false]
+ ]},
+ {id:'body-kit',title:'Wear gear and draw your weapon',steps:[
+  ['wear-gear','In Inventory, check On your body and Carry equipment. A sack fits one hand, a bag fits a hand or the body, and a backpack fits a hand or the back. Choose the matching Equip button.',false],
+  ['unpack-weapon','Free the hands you need: stow a hand sack or put a hand-held light on your belt. Under On your body, draw a weapon from its sling or loop, or select a weapon under Equipment and choose Equip. If you have no weapon, find or buy one first.'],
+  ['hands-free','The quarterstaff is a two-handed polearm. A bow also uses both hands. You can still gather into your pockets or pack, but occupied hands can’t haul loose items. If both hands and your storage are full, gathered items fall to the ground.',false],
+  ['stow-weapon','Use Stow on back or Stow on hip, whichever fits the weapon. You can draw straight from that slot even when your pockets are full.']
+ ]},
+ {id:'safety',title:'Stay out of trouble',steps:[
+  ['sneak','If you see hostiles, give them space. Tap C, use Sneak on touch, or press D-pad Down to crouch.'],
+  ['sprint','Save stamina for getting away. Hold Shift, toggle Sprint on touch, or press the left stick to sprint.']
+ ]},
+ {id:'town',title:'Spend the first night safely',steps:[
+  ['leads','If you’re lost, open Quests → Travel leads. Follow a road toward a settlement while it’s still light.'],
+  ['talk','Talk to a resident with E, a tap, or A/Cross. A staffed market or tavern may have supplies for sale.'],
+  ['rest','Once you’re somewhere safe, eat and drink if needed. If there’s a public bed available, interact with it and choose Sleep until dawn.']
+ ]},
+ ...TUTORIAL_RESPAWN
+]);
+const autoStep=(group,step)=>!group.reference&&step[2]!==false;
+const stepIds=new Set(FIRST_DAY.flatMap(group=>group.steps.filter(step=>autoStep(group,step)).map(([id])=>id)));
+const CHECK_SCHEMA=2;
+
+export function restoreTutorial(raw){
+ let value;
+ try{value=JSON.parse(raw);}catch{}
+ // Version 1 stored manual ticks; they are not evidence of gameplay.
+ const checks=value?.schema===CHECK_SCHEMA&&Array.isArray(value.checks)?value.checks.filter(id=>stepIds.has(id)):[];
+ return {enabled:value?.enabled===true,checks:new Set(checks)};
+}
+
+// Called only after a successful solo action or an acknowledged host action.
+export function tutorialActionSteps(command,reply,{gathered,supplies,equippedGearId}={}){
+ if(!reply?.ok)return [];
+ const {action,mode,item,kind,slot,choice,banner}=command;
+ const steps=[];
+ if(action==='gather'||action==='drawWell'){
+  if(gathered==='water'||mode==='scoop'||action==='drawWell')steps.push('draw');
+  if(gathered==='fruit')steps.push('bush');
+ }
+ if(supplies){
+  if(supplies.wood>=3)steps.push('gather-wood');
+  if(supplies.cloth>=4&&action==='carryPack'&&mode==='weaveCloth')steps.push('weave-cloth');
+ }
+ if(action==='eat')steps.push(item==='water'?'drink':'eat');
+ if(action==='packForage')steps.push('pack');
+ if(action==='furnitureCraft'&&item==='furn_bench')steps.push('craft-bench');
+ if(action==='furniturePlace'&&item==='furn_bench')steps.push('make-bench');
+ if(action==='carryPack'&&reply.pack?.kind==='sack'){
+  if(mode==='craft'&&kind==='sack')steps.push('sew-sack');
+  if(mode==='equip'&&slot==='hand')steps.push('wear-sack');
+ }
+ if((action==='backWeapon'&&mode==='draw')||(action==='equip'&&GEAR[item]?.slot==='weapon')||
+    (action==='gearEquip'&&typeof equippedGearId==='string'&&equippedGearId===command.gear))steps.push('unpack-weapon');
+ if(action==='backWeapon'&&mode==='stow')steps.push('stow-weapon');
+ if(action==='sneak'&&command.enabled===true)steps.push('sneak');
+ if(action==='dialogue'&&choice==='greet'&&!banner)steps.push('talk');
+ if(action==='sleep')steps.push('rest');
+ return steps;
+}
+
+export function tutorialMarkup(){
+ return FIRST_DAY.map((group,i)=>'<details data-tutorial-category="'+group.id+'"'+(!i?' open':'')+
+  '><summary><span>'+group.title+'</span><span class="tutorial-count" data-tutorial-count="'+group.id+'"></span></summary>'+
+  '<ol>'+group.steps.map((step)=>{
+   const [id,text]=step;
+   return '<li>'+ (autoStep(group,step)?
+    '<label><input type="checkbox" disabled data-tutorial-step="'+id+'"><span>'+text+'</span></label>':
+    '<p class="tutorial-reference">'+text+'</p>')+'</li>';
+  }).join('')+'</ol></details>').join('');
+}
+export function mountFirstDayTutorial(panel,toggle,{storage,onFocus=()=>{}}={}){
+ const categories=panel.querySelector('[data-tutorial-list]');
+ categories.innerHTML=tutorialMarkup();
+ const inputById=new Map([...categories.querySelectorAll('[data-tutorial-step]')].map(input=>[input.dataset.tutorialStep,input]));
+ const countById=new Map([...categories.querySelectorAll('[data-tutorial-count]')].map(count=>[count.dataset.tutorialCount,count]));
+ const summary=panel.querySelector('[data-tutorial-summary]');
+ const prefs=restoreTutorial(storage?.read());
+ let playing=false;
+ const persist=()=>{try{storage?.write(JSON.stringify({schema:CHECK_SCHEMA,enabled:prefs.enabled,checks:[...prefs.checks]}));}catch{}};
+ const refresh=()=>{
+  for(const [id,input] of inputById)input.checked=prefs.checks.has(id);
+  for(const group of FIRST_DAY){
+   const earned=group.steps.filter(step=>autoStep(group,step));
+   const total=earned.filter(([id])=>prefs.checks.has(id)).length;
+   countById.get(group.id).textContent=group.reference?'Read':total+'/'+earned.length;
+  }
+  summary.textContent=prefs.checks.size===stepIds.size?'Checklist complete. Make the realm your own.':
+   prefs.checks.size+' of '+stepIds.size+' earned · updated as you play';
+ };
+ refresh();
+ function sync(){
+  panel.hidden=!playing||!prefs.enabled;
+  toggle.textContent='First-day tutorial: '+(prefs.enabled?'On':'Off');
+  toggle.setAttribute('aria-pressed',String(prefs.enabled));
+ }
+ function focused(){return !panel.hidden&&panel.contains(panel.ownerDocument.activeElement);}
+ const needs=id=>playing&&prefs.enabled&&stepIds.has(id)&&!prefs.checks.has(id);
+ toggle.addEventListener('click',()=>{
+  if(playing)return; // No changes until the player returns to the lobby.
+  prefs.enabled=!prefs.enabled;
+  persist();sync();
+ });
+ sync();
+ panel.addEventListener('focusin',event=>{if(!panel.contains(event.relatedTarget))onFocus();});
+ return {focused,needs,mark(...steps){
+  let changed=false;
+  for(const id of steps)if(needs(id)){prefs.checks.add(id);changed=true;}
+  if(changed){refresh();persist();}
+  return changed;
+ },focus(){
+  if(panel.hidden)return false;
+  const section=categories.querySelector('summary');
+  if(!section)return false;
+  section.focus({preventScroll:true});
+  return true;
+ },sync(active){playing=Boolean(active);sync();}};
+}

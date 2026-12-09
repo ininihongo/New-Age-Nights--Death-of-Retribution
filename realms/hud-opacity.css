@@ -1,0 +1,56 @@
+/* Keep labels, focus outlines, icons and interaction targets solid. Only
+   the painted surfaces lose one quarter of their original opacity. */
+.minimal-shell {
+ --ui:#1c1b1abc;
+ --ui-dark:#191817b6;
+}
+.minimal-shell .hero-hud { background-color:#151411b0; }
+.minimal-shell .world-readout { background-color:#161410aa; }
+.minimal-shell .game-menu { background-color:#1d1b18bc; }
+.minimal-shell .ability-bar { background-color:#171511b2; }
+.minimal-shell .ability-slot { background:linear-gradient(145deg,#322e25bf,#1d1a16bf); }
+.minimal-shell .ability-slot[data-cooling=true] .cool { background-color:#0b12185d; }
+.minimal-shell #focus { background-color:#10181c99; }
+.minimal-shell #notice { background-color:#11191bc0; }
+.minimal-shell .combat-tools button[aria-pressed=true] { background-color:#343228bf; }
+.minimal-shell .combat-tools .touch-stance-controls button[aria-pressed=true] { background-color:#38543abf; }
+.minimal-shell .touch-menu { background-color:#131f29a5; }
+.minimal-shell .touch-menu-grid button { background-color:#263938ae; }
+.minimal-shell .touch-menu-button { background-color:#16232aae; }
+.minimal-shell .touch-pad { background-color:#17252e58; }
+.minimal-shell .touch-pad i { background-color:#edcf8ba5; }
+.minimal-shell .nearby-chat { background-color:#0914188a; }
+.minimal-shell .nearby-chat:focus-within,.minimal-shell .nearby-chat.is-writing { background-color:#101a20b2; }
+.minimal-shell .nearby-chat-compose { background-color:#141d23ae; }
+.minimal-shell .first-day-tutorial { background-color:#101b20b6; }
+.minimal-shell .speech-bubble { background-color:#101719b3; }
+.minimal-shell .speech-bubble.speech-thought { background-color:#182332b3; }
+.minimal-shell .realm-hover-card { background-color:#171c1cb8; }
+.minimal-shell dialog { background:linear-gradient(145deg,#29241fbf 0%,#22201cbf 63%,#1a1916bf); }
+.minimal-shell dialog::backdrop { background-color:#090a0984; }
+.minimal-shell dialog header { background-color:#23201cbf; }
+.minimal-shell .war-order-card header { background:transparent; }
+.minimal-shell .lobby section { background:linear-gradient(145deg,#2f2820bf,#1c1a17bf 70%); }
+.minimal-shell .lobby { background:radial-gradient(ellipse at 52% 35%,#49392355 0%,#1419188c 48%,#0c1011b8 90%); }
+.minimal-shell button:not(.prim) { background-color:#302a22bf; }
+.minimal-shell button:not(.prim):hover:not(:disabled) { background-color:#353025bf; }
+.minimal-shell .menu-section button,.minimal-shell .menu-heading button,.minimal-shell dialog header button {
+ background-color:transparent;
+}
+.minimal-shell .rpg-setting-list button { background-color:#c4a27208; }
+.minimal-shell .prim { background-color:#d6b47bbf; }
+.minimal-shell .prim:hover:not(:disabled) { background-color:#eccd92bf; }
+.minimal-shell :is(input,select):not([type=checkbox]):not([type=range]) { background-color:#181613bf; }
+.minimal-shell .shell-actions button,.minimal-shell .zoom-tools button,.minimal-shell .combat-tools button { background-color:var(--ui-dark); }
+.minimal-shell .combat-tools button[aria-pressed=true] { background-color:#343228bf; }
+.minimal-shell .combat-tools .touch-stance-controls button[aria-pressed=true] { background-color:#38543abf; }
+.minimal-shell .touch-menu-grid button { background-color:#263938ae; }
+.minimal-shell .zoom-tools button:not(.prim):hover:not(:disabled),
+.minimal-shell .combat-tools button:not(.prim):hover:not(:disabled) { background-color:#353025bf; }
+.minimal-shell .shop-side { --shop-canvas:#17262abf; }
+.minimal-shell .war-sheet { background-color:#19171260; }
+.minimal-shell .war-order-card { background-color:#252018bf; }
+.minimal-shell .war-editor .war-btn[aria-pressed=true] { background-color:#59472fbf; }
+
+.minimal-shell .hud-dock { background-color:#202925bf; }
+.minimal-shell .hud-sheet-icon:not(.prim) { background-color:#25261ebf; }

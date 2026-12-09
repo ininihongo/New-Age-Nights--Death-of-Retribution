@@ -1,0 +1,66 @@
+.touch-controls{position:absolute;inset:0;z-index:4;pointer-events:none}
+.touch-controls button{pointer-events:auto;touch-action:manipulation}
+.touch-menu-button{position:absolute;right:12px;top:12px;width:44px;padding:0;background:#16232ae8;font-size:1.2rem}
+.viewport:has(.touch-controls:not([hidden])) .scale{top:63px}
+.touch-menu{position:absolute;pointer-events:auto;right:12px;top:63px;width:min(315px,calc(100% - 24px));max-height:calc(100% - 76px);overflow:auto;overscroll-behavior:contain;padding:12px;background:#131f29dc;border:1px solid #ac9b70;border-radius:10px;color:#fff3d7;box-shadow:0 12px 35px #0007;touch-action:pan-y}
+.touch-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.touch-menu-grid button{min-height:44px;padding:5px;font-size:.86rem;background:#263938e8}
+.touch-pad{position:absolute;transform:translate(-50%,-50%);width:92px;height:92px;border:2px solid #e2c68690;border-radius:50%;background:#17252e75}
+.touch-pad i{display:block;position:absolute;top:50%;left:50%;width:30px;height:30px;border-radius:50%;background:#edcf8bdc;transform:translate(calc(-50% + var(--stick-x,0px)),calc(-50% + var(--stick-y,0px)))}
+@media (max-width:700px) and (any-pointer:coarse){
+ .mast{flex-wrap:wrap}
+ .lobby{overflow:auto}
+ .lobby h1{font-size:clamp(2rem,10vw,3.5rem)}
+}
+
+.touch-menu p{font-size:.78rem;margin:5px 0 9px;line-height:1.35;color:#ebdfc3}
+
+.minimal-shell .combat-tools:has(.touch-stance-controls button:not([hidden])){flex-wrap:wrap;justify-content:flex-end;max-width:var(--touch-combat-max,calc(100% - 2 * var(--safe-right)))}
+.touch-stance-controls{display:flex;gap:5px;align-items:end}
+.touch-stance-controls:not(:has(button:not([hidden]))){display:none}
+.minimal-shell .combat-tools .touch-stance-controls button{min-height:44px;min-width:60px;touch-action:manipulation}
+.minimal-shell .combat-tools .touch-stance-controls .touch-sneak{min-width:73px}
+.minimal-shell .combat-tools .touch-stance-controls button[aria-pressed=true]{background:#38543a;color:#e4f5c8;border-color:#adc884}
+
+/* Keep the thumb controls clear of phone browser and system gestures.
+   Only mobile fullscreen uses the raised dock. */
+.minimal-shell .play-bottom{display:contents}
+@media (pointer:coarse) and (hover:none){
+ html:is([data-display=fullscreen],[data-viewport-fit=true]) .minimal-shell .play-bottom{
+  --touch-combat-max:none;
+  position:absolute;z-index:5;left:var(--safe-left);right:var(--safe-right);
+  bottom:calc(var(--safe-bottom) + clamp(18px,3.5dvh,28px));
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;
+  gap:6px 8px;pointer-events:none;
+ }
+ html:is([data-display=fullscreen],[data-viewport-fit=true]) .minimal-shell .play-bottom :is(.zoom-tools,.combat-tools,.action-wrap){
+  position:static;transform:none;min-width:0;max-width:none;pointer-events:none;
+ }
+ html:is([data-display=fullscreen],[data-viewport-fit=true]) .minimal-shell .play-bottom .zoom-tools{grid-area:2/1}
+ html:is([data-display=fullscreen],[data-viewport-fit=true]) .minimal-shell .play-bottom .combat-tools{grid-area:2/2;justify-content:flex-end;flex-wrap:wrap}
+ html:is([data-display=fullscreen],[data-viewport-fit=true]) .minimal-shell .play-bottom .action-wrap{grid-area:1/1/2/-1}
+ html:is([data-display=fullscreen],[data-viewport-fit=true]) .minimal-shell .play-bottom :is(.zoom-tools,.combat-tools) button{
+  pointer-events:auto;touch-action:manipulation;min-width:44px;min-height:44px;
+ }
+ html:is([data-display=fullscreen],[data-viewport-fit=true]) .minimal-shell .play-bottom .combat-tools button{padding-inline:7px}
+}
+
+/* Touch gestures belong to the game while a realm is open, including pinches
+   starting over the dock or a scrollable sheet. Keep ordinary HUD scrolling. */
+body.minimal-shell[data-playing=true] :is(.game-shell,#dialog){touch-action:pan-x pan-y}
+body.minimal-shell[data-playing=true] :is(.game-shell,#dialog) :where(button,input,select,textarea,summary,a){touch-action:pan-x pan-y}
+body.minimal-shell[data-playing=true] .game-shell #map{touch-action:none}
+
+/* If the browser was already pinch-zoomed, counter-scale the play area (not the
+   page) to keep the full-size HUD inside the actual visible rectangle. */
+html[data-play-visual-zoom=true] body.minimal-shell[data-playing=true] main.game-shell{
+ position:fixed;inset:auto;left:var(--play-vv-x);top:var(--play-vv-y);
+ width:calc(var(--play-vv-w) / var(--play-vv-inverse));height:calc(var(--play-vv-h) / var(--play-vv-inverse));
+ transform:scale(var(--play-vv-inverse));transform-origin:top left;
+}
+html[data-play-visual-zoom=true] body.minimal-shell[data-playing=true] #dialog{
+ position:fixed;inset:auto;margin:0;left:calc(var(--play-vv-x) + var(--play-vv-w) / 2);top:calc(var(--play-vv-y) + var(--play-vv-h) / 2);
+ max-width:calc(var(--play-vv-w) / var(--play-vv-inverse) - 12px);
+ max-height:calc(var(--play-vv-h) / var(--play-vv-inverse) - 12px);
+ transform:translate(-50%,-50%) scale(var(--play-vv-inverse));transform-origin:center;
+}
