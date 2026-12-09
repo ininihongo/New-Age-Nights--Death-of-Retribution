@@ -1,0 +1,60 @@
+name: Verify and publish signed Windows host updates
+on:
+  push:
+    branches: [browser-preview]
+    paths:
+      - '.github/workflows/publish-host-feed.yml'
+      - 'release-tools/**'
+      - 'release-inbox/request.json'
+      - 'release-inbox/host-candidate.json.gz'
+concurrency:
+  group: host-release-feed
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.repository == 'ininihongo/New-Age-Nights--Death-of-Retribution' && github.ref == 'refs/heads/browser-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: node --test release-tools/sign-host-feed.test.mjs
+      - run: node release-tools/sign-host-feed.mjs inspect
+  sign-and-publish:
+    needs: validate
+    if: github.repository == 'ininihongo/New-Age-Nights--Death-of-Retribution' && github.ref == 'refs/heads/browser-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: host-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Refuse a stale publishing run
+        run: |
+          current="$(git ls-remote origin refs/heads/browser-preview | cut -f1)"
+          test "$current" = "$GITHUB_SHA"
+      - name: Verify the existing key and sign only a prepared, newer package
+        env:
+          HOST_RELEASE_SIGNING_KEY: ${{ secrets.HOST_RELEASE_SIGNING_KEY }}
+        run: node release-tools/sign-host-feed.mjs publish
+      - name: Publish the signed pointer and payload together
+        run: |
+          feed='on-going work/host-release-v2/feed'
+          if git diff --quiet -- "$feed/latest.json"; then
+            echo "Signing credential verified against the existing release. No release files changed."
+            exit 0
+          fi
+          git add -- "$feed/latest.json" "$feed/releases/"
+          git rm -- release-inbox/request.json release-inbox/host-candidate.json.gz
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish signed Windows host release'
+          git push origin HEAD:refs/heads/browser-preview
