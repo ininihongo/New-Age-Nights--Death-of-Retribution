@@ -138,7 +138,7 @@ export function joinNomadTribe(s,p,h){
  for(const j of Object.values(s.nomadJourneys??{})){
   const town=j.town&&s.director?.towns?.[j.town];
   const leader=j.phase==='settled'?(s.crowns?.[town?.faction]?.king??town?.leader):j.captain;
-  if(j.phase==='lost'||!nomadLive(s.people[leader])||
+  if(j.colony||j.phase==='lost'||!nomadLive(s.people[leader])||
     !s.bodyCarts?.[j.cart]&&j.phase!=='settled')continue;
   const point=nomadCrewJoinPoint(s,j,h,p.role);
   if(!point)continue;
@@ -653,6 +653,12 @@ function nomadFinishCamp(s,j,lot,cart,lead,dt,h,heroes,recovering,assistants=[])
  const work=nomadReservedNodes(s,j);
  const clear=h.nodes(s,job,job.radius*1.09+.50);
  lot.keys=clear.map(q=>q.id);
+ if(j.colony&&j.phase==='hamlet'&&clear.length){
+  const hands=[...(lead?[lead]:[]),...assistants];
+  job.state='Clearing the hamlet foundation';
+  for(const n of hands)nomadDuty(j,n,'clear',job.id);
+  h.colonyClear(s,j,hands,clear,dt);return;
+ }
  const clearTarget=clear.find(q=>!work.has(q.id));
  if(clearTarget){
   job.state='Clearing the campsite';tell('clear',job.id);
@@ -716,7 +722,7 @@ function nomadFinishCamp(s,j,lot,cart,lead,dt,h,heroes,recovering,assistants=[])
   else {h.work(s,n,job);help++;present.push(n);}
  }
  for(const hero of heroes)if(h.heroWorks(s,hero,job)){h.work(s,hero,job);help++;}
- job.state=job.type==='flag'?'Raising the claim banner':'Assembling the tent';
+ job.state=job.type==='flag'?'Raising the claim banner':j.phase==='hamlet'?'Building the new hamlet':'Assembling the tent';
  if(ready||help)job.work+=dt*h.option(s,'workSpeed')*(Number(ready)+Number(help));
  if(job.work<job.labor)return;
  const room=h.tent(s,j,job,lot);
@@ -858,7 +864,8 @@ function nomadBeginCamp(s,j,cap,cart,crew,heroes,h,day){
 function nomadFound(s,j,cap,cart,crew,heroes,dt,h,recovering){
  const job=j.foundJob&&s.construction?.[j.foundJob];
  if(!job){
-  if(!h.claimable(s,j.site)){j.site=null;j.turn++;nomadChange(s,j,'travel',h);return;}
+  const legal=j.colony?h.colonyCanClaim(s,j,j.site):h.claimable(s,j.site);
+  if(!legal){j.site=null;j.turn++;nomadChange(s,j,j.colony?'lost':'travel',h);return;}
   const site={...j.site,radius:h.radius(s,'flag'),angle:j.heading??0};
   const made=h.stake(s,j,site,'flag');j.foundJob=made.id;j.campSites=[{...site,job:made.id,keys:[]}];
   return;
@@ -885,12 +892,52 @@ function nomadFound(s,j,cap,cart,crew,heroes,dt,h,recovering){
   if(s.time-j.since>75){
    for(const k of Object.keys(job.materials))h.move(job.materials,cart.cargo,k,job.materials[k]);
    if(job.haul)for(const k of Object.keys(job.haul.bag))h.move(job.haul.bag,cart.cargo,k,job.haul.bag[k]);
-   delete s.construction[job.id];j.site=null;j.foundJob=null;j.campSites=[];j.turn++;nomadChange(s,j,'travel',h);
+   delete s.construction[job.id];j.site=null;j.foundJob=null;j.campSites=[];j.turn++;nomadChange(s,j,j.colony?'lost':'travel',h);
   }
   return;
  }
  j.flag=banner.id;j.campSites=[];delete cart.nomadHitch;
- nomadChange(s,j,'settled',h);
+ nomadChange(s,j,j.colony?'hamlet':'settled',h);
+}
+function nomadColonyHamlet(s,j,cap,cart,crew,dt,h,recovering){
+ const index=j.hamletIndex??0,plan=s.director?.events?.[j.colony]?.colony?.plots??[];
+ delete cart.nomadHitch;
+ if(index>=plan.length){
+  if(h.colonyFinalize(s,j,cap,cart,crew,dt,recovering))nomadChange(s,j,'settled',h);
+  return;
+ }
+ let lot=j.campSites[0];
+ if(!lot){
+  if((j.hamletRetry??0)>s.time)return;
+  j.hamletRetry=s.time+4;
+  const point=h.colonyBuildLot(s,j,index);
+  if(!point)return;
+  const made=h.stake(s,j,point,point.type);
+  j.campSites=[{...point,job:made.id,keys:[]}];lot=j.campSites[0];
+ }
+ const job=s.construction?.[lot.job];
+ if(!job){
+  // Only a real finished lot earns a milestone.
+  j.campSites=[];return;
+ }
+ const workers=crew.filter(n=>!recovering.has(n)),hauler=workers.find(n=>n.id===job.haul?.courier);
+ const lead=hauler??workers.find(n=>n.id===lot.runner)??workers[(index+1)%workers.length];
+ if(lead)lot.runner=lead.id;
+ const spare=workers.filter(n=>n!==lead);
+ const helpers=spare.slice(0,2);
+ nomadFinishCamp(s,j,lot,cart,lead,dt,h,[],recovering,helpers);
+ if(lot.room){j.campSites=[];j.hamletIndex=index+1;}
+ else if(s.time-(lot.stakedAt??=s.time)>75){
+  // Try another position without resetting paid cargo or burying an
+  // uncleareable object; all retry coordinates stay near this storefront.
+  for(const bag of [job.materials,job.haul?.bag])for(const k of Object.keys(bag??{})){
+   h.load(s,bag,cart.cargo,k,bag[k]);if(bag[k])h.drop(s,job,{[k]:bag[k]});
+  }
+  const courier=s.people[job.haul?.courier];if(courier)h.cargo(s,courier,null);
+  (j.hamletAvoid??={})[index]={x:job.x,y:job.y};
+  delete s.construction[job.id];j.campSites=[];j.hamletRetry=s.time+2;
+ }
+ for(const [i,n] of spare.slice(2).entries())if(!h.fight(s,n,dt))nomadWatch(s,j,n,job,h,dt,i);
 }
 export function advanceNomadJourneys(s,dt,h){
  for(const j of Object.values(s.nomadJourneys??{})){
@@ -932,6 +979,7 @@ export function advanceNomadJourneys(s,dt,h){
   if(['camp','rest','breakCamp'].includes(j.phase)){
    nomadCooldown(s,j,cart,cap,driver,crew,heroes,dt,h,day,recovering);continue;
   }
+  if(j.phase==='hamlet'&&j.colony){nomadColonyHamlet(s,j,cap,cart,crew,dt,h,recovering);continue;}
   if(j.phase==='found'){delete cart.nomadHitch;nomadFound(s,j,cap,cart,crew,heroes,dt,h,recovering);continue;}
   if((!day||!h.day(s,clock+4))&&nomadGap(cap,cart)<5&&!crew.some(n=>h.threat(s,n))){
    nomadBeginCamp(s,j,cap,cart,crew,heroes,h,day);continue;
@@ -940,6 +988,7 @@ export function advanceNomadJourneys(s,dt,h){
    nomadForage(s,j,cart,cap,driver,crew.filter(n=>!recovering.has(n)),dt,h);continue;
   }
   if((j.nextSurvey??0)<=s.time&&!j.site){
+   if(j.colony){nomadChange(s,j,'lost',h);continue;}
    j.nextSurvey=s.time+10;j.site=nomadChooseSite(s,j,cap,h);j.turn++;
   }
   if(!j.site){
@@ -952,7 +1001,7 @@ export function advanceNomadJourneys(s,dt,h){
    continue;
   }
   if(nomadGap(cap,j.site)<3&&nomadGap(cart,j.site)<6){
-   if(j.nights>=1&&nomadGap(j.start,j.site)>22){
+   if(j.colony||j.nights>=1&&nomadGap(j.start,j.site)>22){
     nomadChange(s,j,'found',h);continue;
    }
    // A sunny day may bring the caravan to an attractive clearing before
@@ -978,6 +1027,7 @@ export function advanceNomadJourneys(s,dt,h){
    if(j.priorGoal===j.site&&Math.abs((j.priorRange??d)-d)<.85)j.stall=(j.stall??0)+1;else j.stall=0;
    j.priorGoal=j.site;j.priorRange=d;
    if(j.stall>=4){
+    if(j.colony){nomadChange(s,j,'lost',h);continue;}
     j.site=null;j.turn++;j.stall=0;j.nextSurvey=s.time+.4;
     if(nomadGap(cap,cart)>4.1){const a=Math.atan2(cart.y-cap.y,cart.x-cap.x);j.rejoin=nomadOffset(cart,1.8,a+Math.PI);}
    }

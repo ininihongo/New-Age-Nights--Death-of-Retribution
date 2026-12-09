@@ -4,7 +4,7 @@ import {hash,realmCost} from './world.mjs';
 /** A growth order is durable; ranked candidate scans and path caches never enter a save. */
 export const civicGrowthEnabled=s=>s.directed&&s.localDialogue&&(s.settlementGen??0)>=8;
 export const civicGrowthTown=(s,t,f=s.buildings?.[t?.flag])=>Boolean(civicGrowthEnabled(s)&&t?.generated&&f?.generated&&f.hp>0&&!f.estateUnclaimed&&
- !t.lost&&!t.regionalBuild&&t.kind!=='warcamp'&&(!['gathering','founding'].includes(t.stage)||t.initialCount!=null)&&
+ !t.lost&&!t.regionalBuild&&(!t.founderTown||t.colonyFounded===true)&&t.kind!=='warcamp'&&(!['gathering','founding'].includes(t.stage)||t.initialCount!=null)&&
  !t.faction?.startsWith('hero:')&&!s.players?.[f.owner]);
 export const growthLive=n=>Boolean(n?.hp>0&&!n.dead&&!n.ghost&&!n.soulForm);
 export const growthResident=n=>growthLive(n)&&n.settled&&!n.child&&!n.party&&!n.leader&&!n.unit&&!n.watch&&!n.event&&!n.campDuty&&

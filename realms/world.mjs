@@ -1387,17 +1387,19 @@ function regionalLandScreen(surface,a,b){
 // A corridor is tested tile-by-tile after cheap sparse screening. The
 // fallback searches a bounded coarse grid and only accepts an adjacent,
 // continuous traced road with no peaks or long open-sea bridges.
-function surveyWideRoad(surface,start,end,limit=520,sea=8,outline=surface){
+function surveyWideRoad(surface,start,end,limit=520,sea=8,outline=surface,step=null){
  const n=Math.hypot(end.x-start.x,end.y-start.y);
  if(n<.65||n>8500)return [];
  const a={x:Math.floor(start.x),y:Math.floor(start.y)},b={x:Math.floor(end.x),y:Math.floor(end.y)};
  const x=b.x-a.x,y=b.y-a.y,d=Math.hypot(x,y)||1,take=(f,bow)=>({x:a.x+x*f-y/d*bow,y:a.y+y*f+x/d*bow});
  const check=(points,sample)=>{
   let wet=0,crossing=0;
+  let prior=null;
   for(const t of points){
    const k=sample(t.x,t.y);
    wet=k==='ocean'?wet+1:0;crossing=waterTile(k)?crossing+1:0;
-   if(k==='peak'||wet>sea||crossing>24)return false;
+   if(k==='peak'||wet>sea||crossing>24||prior&&step&&!step(prior,t))return false;
+   prior=t;
   }
   return true;
  };
@@ -1436,9 +1438,10 @@ function surveyWideRoad(surface,start,end,limit=520,sea=8,outline=surface){
 }
 // Real diplomacy roads are surveyed against the current map. Construction
 // must lay new dry tiles; the survey can use a bridge that's already built.
-export function surveySettlementConnector(s,a,b,open){
+export function surveySettlementConnector(s,a,b,open,step=null){
  if(distance(a,b)>620||!sameRealmLand(s,a,b))return [];
- const path=surveyWideRoad((x,y)=>open(x,y)?'grass':'peak',a,b,180,0);
+ const surface=(x,y)=>open(x,y)?'grass':'peak';
+ const path=surveyWideRoad(surface,a,b,180,0,surface,step);
  return path.length<=780?path:[];
 }
 function regionalLine(seed,a,b,gen=2){
@@ -3183,6 +3186,7 @@ export function annexWorld(host,source){
    }
    if(field==='roadJobs'){
     idFields(v,['worker','source']);clock(v,['due']);
+    if(v.colonyRoad){idFields(v,['colonyRoad','peer']);clock(v,['blockedSince']);}
     if(v.haul){idFields(v.haul,['courier']);if(!v.haul.courier){for(const [item,n] of Object.entries(v.haul.bag??{}))(v.material??={})[item]=(v.material[item]??0)+n;delete v.haul;}}
 
     for(const row of new Set([...(v.route??[]),...(v.tiles??[])])){
@@ -3278,7 +3282,7 @@ export function annexWorld(host,source){
  for(const [k,raw] of mapRows(source.director??{},'towns')){
    const v=at(structuredClone(raw));v.id=name(k);if(Object.hasOwn(host.director?.towns??{},v.id))throw Error('This town would overlap an existing town.');
    if(atlasCoords.test(k))[v.cx,v.cy]=chunkAt(v.x,v.y);
-   idFields(v,['flag','leader','captain','origin','target','parent','regent','advisor','overchief']);delete v.security;
+   idFields(v,['flag','leader','captain','origin','target','parent','regent','advisor','overchief','founderTown','colonyRoad']);delete v.security;
    delete v.avoidCampPlot;delete v.nextCaptureSurvey;
    if(v.orcGovernor)idFields(v.orcGovernor,['camp','chief']);
    if(v.occupation){delete v.occupation.delegate;clock(v.occupation,['since','next','selectAt']);}v.structures=idList(v.structures);v.roster=idList(v.roster);
@@ -3295,7 +3299,7 @@ export function annexWorld(host,source){
     if(v.project.haul)idFields(v.project.haul,['courier']);
     clock(v.project,['started','nextWork','sourceAt']);
    }
-   clock(v,['nextGrowth','nextGuard','raidAt','nextRecruit','nextOutpost','warAt','scoutDeadline','roadPatrolAt','tavernCompanyAt']);
+   clock(v,['nextGrowth','nextGuard','raidAt','nextRecruit','nextOutpost','warAt','scoutDeadline','roadPatrolAt','tavernCompanyAt','colonyRoadSurveyAt']);
    // Separate campaigns cannot carry an existing diplomatic promise or hostile command into each other.
    v.relation=0;
    towns[v.id]=v;

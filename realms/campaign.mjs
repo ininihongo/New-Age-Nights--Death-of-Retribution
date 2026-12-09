@@ -47,6 +47,7 @@ export const EVENT_PLANS={
  adventure:{minimum:2,staging:14,work:45,goods:{food:3,water:2},title:'An adventuring company'},
  relief:{minimum:2,staging:14,work:50,goods:{food:3,water:3},title:'Reinforcements march'},
  trade:{minimum:1,staging:12,work:3,goods:{},title:'An overland trading party'},
+ nomad_founders:{minimum:5,staging:135,work:120,goods:{},title:'A founding company sets out'},
  colonize:{minimum:2,staging:13,work:30,goods:{food:6,water:5,wood:5},title:'A new hostile outpost'},
  warband:{minimum:2,staging:15,work:12,goods:{food:2,water:2},title:'A warband rides the frontier'}
 };
