@@ -556,3 +556,49 @@ html[data-pad-nav="true"] .minimal-shell :is(dialog,#gameMenu,#lobby) :is(button
 @media (pointer:coarse){
  .minimal-shell[data-local-developer=true] .developer-control-row button{min-height:44px}
 }
+
+/* Invitation cards only cover their own area, leaving the rest of the game interactive. */
+.minimal-shell .social-invites{
+ position:absolute;z-index:12;left:50%;top:calc(var(--safe-top) + 54px);transform:translateX(-50%);
+ width:min(318px,calc(100% - var(--safe-right) - var(--safe-left)));max-height:min(230px,48dvh);
+ display:flex;flex-direction:column;min-width:0;overflow:hidden;padding:6px 9px 8px;
+ border:1px solid #c5a67199;border-radius:7px;background:#1b201bd9;color:var(--ink);
+ text-align:left;box-shadow:0 5px 16px #03070766;
+}
+.minimal-shell .social-invites h2{padding:0 28px 3px 0;margin:0;color:var(--gold);font-size:13px;letter-spacing:.04em}
+.minimal-shell #socialInviteList{overflow:auto;overscroll-behavior:contain;min-height:0}
+.minimal-shell .social-invite{display:grid;gap:3px;padding:5px 0;line-height:1.2}
+.minimal-shell .social-invite+.social-invite{border-top:1px solid #c5a67144}
+.minimal-shell .social-invite strong{overflow-wrap:anywhere}
+.minimal-shell .social-invite small{color:#e2d4be}
+.minimal-shell .social-invite-actions{display:flex;flex-wrap:wrap;gap:5px}
+.minimal-shell .social-invite-actions button{min-height:34px;margin:0;padding:2px 12px}
+@media(max-width:690px){.minimal-shell .social-invites{top:calc(var(--safe-top) + 95px);max-height:min(214px,calc(100dvh - var(--safe-top) - var(--safe-bottom) - 190px))}}
+
+/* The hands readout stays available when the hero or inventory panels are folded. */
+.minimal-shell .hand-status {
+ position:absolute;z-index:11;left:50%;bottom:calc(var(--safe-bottom) + 67px);transform:translateX(-50%);
+ width:min(244px,calc(100% - var(--safe-left) - var(--safe-right)));min-height:40px;
+ padding:4px 9px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;
+ border-radius:7px;background:#202925bf;pointer-events:none;align-content:center;text-align:center;
+}
+#handStatus [data-hand-side] { min-width:0;display:grid;align-content:center;line-height:1.16; }
+#handStatus [data-hand-side=both] { grid-column:1/-1; }
+#handStatus [data-hand-side]>span { font-size:10px;color:#e0cd9e; }
+#handStatus [data-hand-side]>strong { font:650 12px/1.2 system-ui,sans-serif;color:#fff6e8;overflow-wrap:anywhere; }
+@media (pointer:coarse),(max-width:690px) {
+ .minimal-shell .hand-status { bottom:calc(var(--safe-bottom) + 81px);width:min(216px,calc(100% - var(--safe-left) - var(--safe-right))); }
+}
+
+/* Keep the default modeless sheet above the hands, including long inventory lists.
+   Custom layouts remain free to use any part of the screen. */
+.minimal-shell:has(.hand-status:not([hidden],[data-layout-custom])) #dialog[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
+ top:var(--safe-top);bottom:calc(var(--safe-bottom) + 125px);
+ max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 125px);
+}
+@media (pointer:coarse),(max-width:690px) {
+ .minimal-shell:has(.hand-status:not([hidden],[data-layout-custom])) #dialog[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
+  top:clamp(32px,8dvh,68px);bottom:auto;
+  max-height:min(68dvh,calc(100dvh - clamp(32px,8dvh,68px) - var(--safe-bottom) - 139px));
+ }
+}

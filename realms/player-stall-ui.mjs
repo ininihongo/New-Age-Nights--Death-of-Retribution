@@ -79,5 +79,5 @@ export function installPlayerStallPanel(canvas,{read,act,canUse,panelMemory}){
   }
   return false;
  }
- return {update,interact,record(message){status.textContent=message??'';}};
+ return {element:panel,update,interact,record(message){status.textContent=message??'';}};
 }

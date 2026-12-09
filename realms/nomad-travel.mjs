@@ -134,6 +134,15 @@ function nomadAddHero(s,j,p){
  j.heroes[p.role]={identity:tribeIdentity(p),life:p.livingId??null};
  p.nomadJourney=j.id;
 }
+// A captain's invitation joins this particular company. Unlike choosing
+// the nomad origin, this keeps the existing hero and their exact position.
+export function acceptNomadTribeInvite(s,j,p,h){
+ if(!j||j.phase==='lost'||!nomadLive(p)||!nomadLive(s.people[j.captain])||nomadTribeMember(j,p))return false;
+ nomadAddHero(s,j,p);
+ if(s.captainTentsVersion===1&&['camp','rest'].includes(j.phase))j.campRetry=s.time;
+ h.note(s,'nomad.enrolled',{journey:j.id,hero:p.id,captain:j.captain});
+ return true;
+}
 export function joinNomadTribe(s,p,h){
  for(const j of Object.values(s.nomadJourneys??{})){
   const town=j.town&&s.director?.towns?.[j.town];

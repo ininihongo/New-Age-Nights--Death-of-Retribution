@@ -7,12 +7,26 @@ const help={
  friend:'Friends can see each other’s character, online status, reported ping and last known map region in this realm.',
  marriage:'Both players must accept. An eligible adult couple of opposite genders can choose to try for a child at the same bed at night, up to three children together.'
 };
+const isNpcInvite=o=>o?.npc===true&&typeof o.inviter==='string'&&['party','faction'].includes(o.kind);
+const inviteAuthor=(o,name)=>isNpcInvite(o)?o.inviter:name(o.from);
+export function inviteHudMarkup(offers,peers,esc,pending=null){
+ const validOffers=offers.filter(o=>o&&typeof o.id==='string'&&['party','faction'].includes(o.kind)&&(isNpcInvite(o)||valid(o.from)));
+ return validOffers.map(o=>{
+  const author=inviteAuthor(o,i=>peers?.[i]?.name??'Player '+i);
+  const id=esc(o.id),title=kinds[o.kind]+' invite from '+author;
+  const disabled=pending===o.id?' disabled':'';
+  return '<div class="social-invite"><strong>'+esc(title)+'</strong>'+
+   (o.groupName?'<small>'+esc(o.groupName)+'</small>':'')+
+   '<div class="social-invite-actions"><button type="button" class="prim" data-social-reply="'+id+'" data-answer="accept" aria-label="'+esc('Accept '+title)+'"'+disabled+'>Accept</button>'+
+   '<button type="button" data-social-reply="'+id+'" aria-label="'+esc('Decline '+title)+'"'+disabled+'>Decline</button></div></div>';
+ }).join('');
+}
 export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}}){
  if(!fresh(view))return '<p>Player relationships are available when connected to an updated multiplayer host.</p>';
  const detail=target!=null;
  const name=i=>peers?.[i]?.name??(i===role?'You':'Player '+i);
  const label=i=>i===role?'You':name(i);
- const incoming=view.incoming.filter(o=>kinds[o.kind]&&valid(o.from)&&(!detail||o.from===target));
+ const incoming=view.incoming.filter(o=>kinds[o.kind]&&(isNpcInvite(o)?!detail:valid(o.from)&&(!detail||o.from===target)));
  const outgoing=view.outgoing.filter(o=>kinds[o.kind]&&valid(o.to)&&(!detail||o.to===target));
  const office=(i,edit)=>{
   if(!view.warMembers||!edit)return view.warOffice?.flag&&i===role?' · Settlement ruler ('+esc(view.warOffice.rank)+')':'';
@@ -25,7 +39,8 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
  };
  const describe=i=>esc(name(i))+' · '+(peers?.[i]?.online?'Online':'Offline');
  let out=detail?'<p class="dim">'+describe(target)+'</p>':'<p class="dim">Your friends, invitations and memberships in this realm. Location is shown by map region, not exact coordinates.</p>';
- if(incoming.length)out+='<h3>Incoming offers</h3><ul class="social-list">'+incoming.map(o=>'<li><b>'+kinds[o.kind]+' from '+esc(name(o.from))+'</b><p>'+help[o.kind]+'</p>'+
+ if(incoming.length)out+='<h3>Incoming offers</h3><ul class="social-list">'+incoming.map(o=>'<li><b>'+kinds[o.kind]+' from '+esc(inviteAuthor(o,name))+'</b><p>'+
+  (isNpcInvite(o)?esc(o.groupName)+(o.kind==='party'?'. Join the travelers.':'. Membership does not grant authority over town property.'):help[o.kind])+'</p>'+
   button('Accept',{act:'socialReply',id:o.id,accept:'yes'})+' '+button('Decline',{act:'socialReply',id:o.id})+'</li>').join('')+'</ul>';
  if(outgoing.length)out+='<h3>Awaiting a reply</h3><ul class="social-list">'+outgoing.map(o=>'<li>'+kinds[o.kind]+' offered to '+esc(name(o.to))+'</li>').join('')+'</ul>';
  if(detail){
@@ -57,6 +72,11 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
   const g=view[kind];
   if(!g)continue;
   const perms={build:['Building','Place, build, upgrade, demolish and cancel construction.'],interact:['Interaction','Use private building services, deposit and withdraw stock, and pick up loose belongings.'],jobs:['Jobs','Assign or change your settlement’s resident jobs.'],claim:['Claim','Claim a vacant home or an unclaimed business in this faction and manage that business’s staff.']};
+  if(g.npc){
+   out+='<h3>Faction: '+esc(g.name??'Settlement')+'</h3><p>Led by '+esc(g.leaderName)+'</p>'+
+    button('Leave faction',{act:'socialLeave',kind:'faction'});
+   continue;
+  }
   if(g.nomad){
    out+='<h3>'+kinds[kind]+' · '+esc(g.name)+'</h3><p>Led by '+esc(g.leaderName)+'</p>'+
     '<ul class="social-list">'+g.members.filter(valid).map(i=>'<li>'+esc(label(i))+' · '+(i===role||peers?.[i]?.online?'Online':'Offline')+'</li>').join('')+

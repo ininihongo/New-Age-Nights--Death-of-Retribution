@@ -4,7 +4,7 @@ import {settlementHinterland,foundingTownDepot,seedTownHistoricalIndustry,stampT
 import {settlementBlueprint,civicParcelMask} from './settlement-plans.mjs';
 import {civicGrowthEnabled,civicGrowthTown,growthResident,rawExpansionGoods,constructionBalance,civicGrowthNeeds,civicGrowthAnchor,civicGrowthSite,civicSupplyPlan,chooseCivicSiteWork,CIVIC_TAVERN_MIN_POPULATION,CIVIC_TAVERN_OPENING_SERVINGS,civicTavernReserve} from './civic-growth.mjs';
 import {townEmployment,townShift,townJobLabel,townJobCandidate,townStationGuide,newTownEmployment,townWorkSnapshot,noteTownWork,limitTownCargo} from './town-shifts.mjs';
-import {startNomadJourney,connectNomadHero,advanceNomadJourneys,joinNomadTribe,nomadTribeMember,nomadTribeHeroes,nomadReservedNodes,migrateNomadTribes,reconcileNomadTents,nomadSupplyDemand} from './nomad-travel.mjs';
+import {startNomadJourney,connectNomadHero,advanceNomadJourneys,joinNomadTribe,acceptNomadTribeInvite,nomadTribeMember,nomadTribeHeroes,nomadReservedNodes,migrateNomadTribes,reconcileNomadTents,nomadSupplyDemand} from './nomad-travel.mjs';
 import {civicAssault,civicRetaliates,civicSelfDefense,civicCampWarn,advanceCivicCampDefense} from './civic-defense.mjs';
 import {applyPlayerVendor,playerStallView,playerStallLoad,tickPlayerStalls,tickPlayerMarketPatron,playerStallMarks,closePlayerStall,vendorTownGoal} from './player-stalls.mjs';
 import {tickNomadOrders,nomadOrdersAction,nomadOrderTarget,nomadOrderView,nomadOrderRecord,nomadOrderPackSnapshot,noteNomadAction,nomadSpeechForOrder} from './nomad-orders.mjs';
@@ -340,13 +340,52 @@ function handUseSlots(p,ignore=null){
  }
  return {main,off};
 }
-export function realmHandUse(p){
- const {main,off}=handUseSlots(p),slots=carryPackSlotsInUse(p);
+function resolveHandItems(p,{main,off}){
+ const pack=main==='pack'||off==='pack'?carryPackSlotsInUse(p).hand:null;
  const item=k=>k==='weapon'?p.weapon:k==='shield'?'woodShield':k==='tool'?p.earthHands:
-  k==='pack'?p.carryPacks?.items?.[slots.hand]?.kind??p.packPose?.hand??'pack':
+  k==='pack'?p.carryPacks?.items?.[pack]?.kind??p.packPose?.hand??'pack':
   k==='light'?PORTABLE_LIGHTS[p.portableLight?.kind]?.item??'light':k==='ice'?'Ice block':k;
  return {main:item(main),off:item(off)};
 }
+export function realmHandUse(p){
+ return resolveHandItems(p,handUseSlots(p));
+}
+const handSide={main:'right hand',off:'left hand'};
+function handItemName(item){
+ if(!item)return 'that item';
+ if(item==='bucket')return 'Water bucket';
+ if(item==='dirtBucket')return 'Dirt bucket';
+ if(item==='Ice block')return 'Ice block';
+ return furnitureItem(item)?.name??physicalPackKind(item)?.name??display(item);
+}
+function heldHandLabel(p,slot,item){
+ if(!slot)return null;
+ if(slot==='load')return p.carryingPlayerRole?'Injured ally':p.bodyCart?'Handcart':'Body';
+ if(slot==='root ball')return 'Plant root ball';
+ if(slot==='tool'&&item==='dirtBucket'&&p.wetSoilBucket)return 'Wet dirt bucket';
+ if(slot==='haul'){
+  const items=things(p.carryPacks?.haul?.pack??{});
+  return items.length?items.slice(0,2).map(([k,n])=>n+' '+handItemName(k)).join(' + ')+(items.length>2?' + more':''):'Loose haul';
+ }
+ return handItemName(item);
+}
+export function realmHandStatus(p){
+ const slots=handUseSlots(p);
+ if(!slots.main&&!slots.off)return {main:null,off:null,both:false};
+ const {main,off}=resolveHandItems(p,slots);
+ return {main:heldHandLabel(p,slots.main,main),off:heldHandLabel(p,slots.off,off),both:!!slots.main&&slots.main===slots.off};
+}
+function handLimit(p,verb,item,required,replace=null){
+ const slots=handUseSlots(p,replace),sides=required==='main'||required==='off'?[required]:['main','off'];
+ if(required==='any'&&(!slots.main||!slots.off)||!sides.some(side=>slots[side]))return null;
+ const items=resolveHandItems(p,slots),both=slots.main&&slots.main===slots.off;
+ const cause=both?'both hands are holding '+heldHandLabel(p,slots.main,items.main):
+  sides.filter(side=>slots[side]).map(side=>'your '+handSide[side]+' is holding '+heldHandLabel(p,slots[side],items[side])).join(' and ');
+ const need=required==='any'?'one free hand':required==='both'?'both hands free':'your '+handSide[required]+' free';
+ return 'Cannot '+verb+' '+item+': you need '+need+', but '+cause+'. Stow or set down what is in the way first.';
+}
+const equipmentCombatBlock=p=>p.combat?'Wait for your attack to finish before changing equipment.':
+ p.guardHeld?'Lower your guard before changing equipment.':null;
 export function snowHandAvailable(p){
  const {main,off}=handUseSlots(p);
  return !main||!off;
@@ -396,11 +435,11 @@ export function realmEquipmentPose(p){
 }
 function moveBackWeapon(s,p,a){
  if(s.realmHandsVersion!==1)return msg(false,'Weapon body slots are unavailable here.');
- if(p.combat||p.guardHeld)return msg(false,'Finish fighting before changing equipment.');
+ const combatBlock=equipmentCombatBlock(p);if(combatBlock)return msg(false,combatBlock);
  const slot=a.slot===undefined?'back':a.slot,key=typeof slot==='string'&&Object.hasOwn(REALM_WEAPON_MOUNTS,slot)?REALM_WEAPON_MOUNTS[slot]:null;
  if(!key)return msg(false,'Choose your back or hip.');
  if(a.mode==='stow'||a.mode==='equip'){
-  if(p[key])return msg(false,'Remove the weapon from your '+slot+' first.');
+  if(p[key])return msg(false,'Your '+slot+' already holds '+handItemName(p[key])+'. Remove it before stowing another weapon there.');
   // A modular instance is assigned, not copied or removed from its owner.
   // A plain weapon is moved out of the loose stack together with its origin.
   const picked=a.mode==='stow'?gearEquippedItem(p,'weapon'):a.gear===undefined?null:record(p.gearItems??{},a.gear);
@@ -428,7 +467,7 @@ function moveBackWeapon(s,p,a){
  const modular=gearEquippedItem(p,key);
  if(a.mode==='draw'){
   if(modular&&!(modular.durability>0))return msg(false,'Repair this item before equipping it.');
-  if(!handsFit(p,kind))return msg(false,realmTwoHanded(kind)?'Free both hands before drawing the '+display(kind).toLowerCase()+'.':'Free your main hand before drawing that weapon.');
+  const blocked=handLimit(p,'draw',handItemName(kind),realmTwoHanded(kind)?'both':'main');if(blocked)return msg(false,blocked);
  }else if(a.mode==='remove'){
   if(!packRoom(s,p,kind))return packFull();
  }else return msg(false,'Choose whether to draw that weapon or put it into storage.');
@@ -591,10 +630,12 @@ function carryPackAction(s,p,a){
  if(a.mode==='equip'){
   const worn=item??(cargoUsesMass(s)&&reachable()&&hasPackItemSlot(p)&&!record(layout.items,ground.id)?ground:null);
   if(!worn||!physicalPackKind(worn.kind)?.slots.includes(a.slot))return fail('This pack does not fit that slot.');
-  if(a.slot==='hand'&&(s.realmHandsVersion===1?!handsFit(p,'sack','pack'):
-    p.bodyCarry||p.bodyCart||p.carryingPlayerRole||p.combat||p.guardHeld||layout.haul))
-   return fail('Free your hands before holding this pack.');
-  if(a.slot==='body'&&p.portableLight?.mode==='belt')return fail('Stow the belt light before wearing a bag.');
+  if(a.slot==='hand'){
+   const blocked=s.realmHandsVersion===1?handLimit(p,'hold',handItemName(worn.kind),'main','pack'):
+    p.bodyCarry||p.bodyCart||p.carryingPlayerRole||p.combat||p.guardHeld||layout.haul?'Free your hands before holding this pack.':null;
+   if(blocked)return fail(blocked);
+  }
+  if(a.slot==='body'&&p.portableLight?.mode==='belt')return fail('Your belt already holds '+handItemName(PORTABLE_LIGHTS[p.portableLight.kind]?.item??'light')+'. Stow it before wearing a bag.');
   const slots=carryPackSlotsInUse(p),occupied=record(layout.items,slots[a.slot]);
   if(occupied&&occupied.id!==worn.id)occupied.slot=null;
   if(worn===ground){delete s.drops[ground.id];layout.items[ground.id]=worn;}
@@ -1061,7 +1102,12 @@ function socialGroup(s,role,kind){
  if(kind==='faction'){
   const rows=s.social?.faction??{},assigned=factionMemberOwner(s,s.players[role]);
   const owner=assigned??(Object.values(rows).includes(role)?role:null);
-  if(!owner)return null;
+  if(!owner){
+   const p=s.players[role],town=p?.npcFactionMembership===p?.originAllegiance&&record(s.director?.towns??{},p?.originAllegiance);
+   if(!town||!alive(s.buildings[town.flag]))return null;
+   const leader=record(s.people,s.crowns?.[town.faction]?.king??town.leader);
+   return {npc:true,owner:town.faction,name:town.name,leaderName:leader?.name??'Settlement ruler',members:[role]};
+  }
   const roster=factionMemberRows(s,owner),members=[...new Set([owner,...roster.map(q=>q.role).filter(i=>i!=null&&i!==owner)])];
   return {owner,members,roster};
  }
@@ -1724,9 +1770,11 @@ function portableLightAction(s,p,a){
   delete p.portableLight;return msg(true,item.name+' extinguished and stowed.');
  }
  if(!['hand','belt'].includes(a.mode)||!(p.pack[def.item]>0))return msg(false,'That light is not in your pack.');
- if(a.mode==='hand'&&s.realmHandsVersion===1&&
-   (handUseSlots(p,'light').off||realmTwoHanded(p.weapon)))return msg(false,'Free your off hand before holding a light.');
- if(a.mode==='belt'&&s.carryPacksVersion===1&&carryPackSlotsInUse(p).body)return msg(false,'Take off your body bag first, or hold the light.');
+ if(a.mode==='hand'&&s.realmHandsVersion===1){
+  const blocked=handLimit(p,'hold',item.name,'off','light');
+  if(blocked||realmTwoHanded(p.weapon))return msg(false,blocked??('Cannot hold '+item.name+': stow your two-handed '+handItemName(p.weapon)+' first.'));
+ }
+ if(a.mode==='belt'&&s.carryPacksVersion===1&&carryPackSlotsInUse(p).body)return msg(false,'Your belt is blocked by your body bag. Stow the bag or hold '+item.name+' in your left hand.');
  if(active?.kind===item.kind){
   p.portableLight.mode=a.mode;
  }else{
@@ -1958,12 +2006,45 @@ function changePropertyStaff(s,p,b,n,hire){
  }
  return msg(true,(n.name??'The resident')+(hire?' accepted the job.':' is no longer working here.'));
 }
+function realmSocialOffers(s){
+ const offers=s.social?.offers;
+ return Array.isArray(offers)?offers.filter(o=>o?.until>s.time).slice(0,socialOffersMax):[];
+}
+function packSocialOffer(o){
+ const {id,from,to,kind}=o;
+ return o.npc?{id,to,kind,npc:true,inviter:o.inviter,groupName:o.groupName}:{id,from,to,kind};
+}
+export function realmIncomingInvitations(s,role){
+ return realmSocialOffers(s).filter(o=>o.to===role&&['party','faction'].includes(o.kind)).map(packSocialOffer);
+}
+function npcInvitation(s,p,n,kind,near){
+ if(!p?.role||p.role<2||!alive(p)||p.offline||p.ghost||p.rescue||!alive(n)||n.child||n.creature||n.offline||n.ghost)return null;
+ if(near&&(!socialNear(s,p,n)||!canSpeakToCitizen(s,p,n)||!realmCanDetectSneak(s,p,n)))return null;
+ if(kind==='party'&&n.nomadJourney){
+  const j=record(s.nomadJourneys??{},n.nomadJourney);
+  if(j?.captain===n.id&&!['lost','settled'].includes(j.phase)&&!socialGroup(s,p.role,kind)&&!p.nomadJourney)
+   return {group:j.id,groupName:'Nomad tribe',journey:j};
+ }
+ if(kind==='faction'&&(n.royalCrown||n.royalTitle||n.royalDeputy||n.leader)){
+  const town=record(s.director?.towns??{},n.town)??knownBannerTown(s,n.flag);
+  if(!town?.generated||town.kind==='warcamp'||!alive(s.buildings[town.flag])||!town.faction||town.faction.startsWith('hero:')||
+     town.leader!==n.id&&s.crowns?.[town.faction]?.king!==n.id||socialGroup(s,p.role,kind)||royalActorFaction(s,p))return null;
+  return {group:town.id,groupName:town.name,town};
+ }
+ return null;
+}
+// Hosted clients receive only the current viewer's eligible conversation
+// options, not the private caravan state used to derive them.
+export function realmNpcInviteKind(s,p,n){
+ if(!(n?.nomadJourney||n?.royalCrown||n?.royalTitle||n?.royalDeputy||n?.leader))return null;
+ for(const kind of ['party','faction'])if(npcInvitation(s,p,n,kind,true))return kind;
+ return null;
+}
 export function realmSocialView(s,role){
  const p=socialSeat(s,role),raw=s.social;
- const offers=(Array.isArray(raw?.offers)?raw.offers:[]).filter(o=>o?.until>s.time).slice(0,socialOffersMax);
- const packOffer=({id,from,to,kind})=>({id,from,to,kind});
+ const offers=realmSocialOffers(s);
  const party=isSoul(p)?null:socialGroup(s,role,'party'),faction=isSoul(p)?null:socialGroup(s,role,'faction'),build=[],pickup=[],interact=[],jobs=[],claim=[];
- if(faction&&!faction.nomad){
+ if(faction&&!faction.nomad&&!faction.npc){
   const entries=faction.owner===role?faction.roster:faction.roster.filter(r=>r.role===role);
   faction.permissions=Object.fromEntries(entries.map(r=>[r.role??'member:'+r.key,Object.keys(factionPermissionBits).filter(key=>factionPermissionOn(raw,r.key,key))]));
   if(faction.owner!==role){
@@ -1980,7 +2061,7 @@ export function realmSocialView(s,role){
  const sharedHome=married?familyBed(s,p,spouse)?.id??null:null;
  const canTrySharedChild=!!(sharedHome&&familyAvailable(s,p)&&familyAvailable(s,spouse)&&
   (p.children?.length??0)<FAMILY_MAX_CHILDREN&&(spouse.children?.length??0)<FAMILY_MAX_CHILDREN);
- return {incoming:offers.filter(o=>o.to===role).map(packOffer),outgoing:offers.filter(o=>o.from===role).map(packOffer),
+ return {incoming:offers.filter(o=>o.to===role).map(packSocialOffer),outgoing:offers.filter(o=>!o.npc&&o.from===role).map(packSocialOffer),
   party,faction,...(s.warPlanning===1&&!isSoul(p)?warRankView(s,p,faction):{}),grants:{pickup,build,interact,jobs,claim},friends:Object.keys(s.players).map(Number)
    .filter(other=>other!==role&&other>=2&&socialFriend(raw,role,other)),
   spouse:married?spouse.role:null,rescueSpouse:spouse?.role>=2&&familyBond(p,spouse)?spouse.role:null,sharedHome,canTrySharedChild};
@@ -2002,7 +2083,7 @@ function socialAction(s,p,a,type){
  if(p.role<2||!alive(p)||p.ghost||p.offline)return msg(false,'A present player is required.');
  const raw=s.social&&typeof s.social==='object'&&!Array.isArray(s.social)?s.social:s.social={};
  for(const key of ['party','faction','friends','factionAccess'])if(!raw[key]||typeof raw[key]!=='object'||Array.isArray(raw[key]))raw[key]={};
- const offers=raw.offers=(Array.isArray(raw.offers)?raw.offers:[]).filter(o=>o?.until>s.time).slice(0,socialOffersMax);
+ const offers=raw.offers=realmSocialOffers(s);
  const kind=Object.hasOwn(socialKinds,a.kind)?a.kind:null,q=socialSeat(s,a.target);
  if(type==='socialFactionPermission'){
   const key=factionTargetKey(s,p.role,a.target);
@@ -2013,13 +2094,23 @@ function socialAction(s,p,a,type){
   if(next)raw.factionAccess[key]=next;else delete raw.factionAccess[key];
   return msg(true,'Faction permissions updated.');
  }
+ if(type==='socialNpcOffer'){
+  const n=record(s.people,a.id),option=npcInvitation(s,p,n,kind,true);
+  if(!option)return msg(false,'This person cannot invite you. Speak to a traveling captain or an independent settlement ruler nearby.');
+  if(offers.some(o=>o.npc&&o.from===n.id&&o.to===p.role&&o.kind===kind))return msg(false,'Their invitation is already waiting on screen.');
+  if(offers.length>=socialOffersMax||offers.filter(o=>o.to===p.role).length>=12)return msg(false,'Answer some pending offers first.');
+  offers.push({id:next(s,'social:'),npc:true,from:n.id,to:p.role,kind,until:s.time+socialOfferDuration,
+   fromLife:familyIdentity(n),toLife:familyIdentity(p),group:option.group,allegiance:option.town?.faction,
+   groupName:option.groupName,inviter:n.name??(kind==='party'?'Nomad captain':'Settlement ruler')});
+  return msg(true,(n.name??'The leader')+' sent you an invitation. Accept or decline it on screen.');
+ }
  if(type==='socialOffer'){
   if(!kind||!socialNear(s,p,q)||!realmCanDetectSneak(s,p,q))return msg(false,'Stand next to the other player on the same floor.');
   const reason=socialInviteReason(s,p,q,kind);if(reason)return msg(false,reason);
   if(offers.some(o=>o.from===p.role&&o.to===q.role&&o.kind===kind))return msg(false,'That player already has your offer.');
   if(offers.length>=socialOffersMax||offers.filter(o=>o.from===p.role).length>=12)return msg(false,'Wait for some pending offers to be answered.');
   const offer={id:next(s,'social:'),from:p.role,to:q.role,kind,until:s.time+socialOfferDuration};
-  if(kind==='marriage'||kind==='faction')Object.assign(offer,{fromLife:familyIdentity(p),toLife:familyIdentity(q)});
+  if(kind!=='friend')Object.assign(offer,{fromLife:familyIdentity(p),toLife:familyIdentity(q)});
   offers.push(offer);
   return msg(true,kind==='marriage'?'Marriage proposal sent.':'Sent a '+socialKinds[kind]+' offer.');
  }
@@ -2028,8 +2119,22 @@ function socialAction(s,p,a,type){
   if(i<0||typeof a.accept!=='boolean'||!Object.hasOwn(socialKinds,offers[i]?.kind))return msg(false,'That offer is no longer available to you.');
   const offer=offers[i],leader=socialSeat(s,offer.from),t=offer.kind;
   if(!a.accept){offers.splice(i,1);return msg(true,'Offer declined.');}
+  if(offer.npc){
+   const n=record(s.people,offer.from),option=npcInvitation(s,p,n,t,false);
+   if(!option||option.group!==offer.group||option.town?.faction!==offer.allegiance||
+      offer.fromLife!==familyIdentity(n)||offer.toLife!==familyIdentity(p)){
+    offers.splice(i,1);return msg(false,'This invitation is no longer available.');
+   }
+   if(t==='party'){
+    if(!acceptNomadTribeInvite(s,option.journey,p,nomadTravelApi))return msg(false,'This caravan can no longer accept you.');
+   }else{
+    p.originAllegiance=option.town.id;p.npcFactionMembership=option.town.id;
+   }
+   offers.splice(i,1);
+   return msg(true,'You joined '+(option.groupName??'the '+t)+'.');
+  }
   const reason=socialInviteReason(s,leader,p,t);if(reason)return msg(false,reason);
-  if((t==='marriage'||t==='faction'&&offer.toLife)&&
+  if((t==='marriage'||['faction','party'].includes(t)&&offer.toLife)&&
     (offer.fromLife!==familyIdentity(leader)||offer.toLife!==familyIdentity(p)))
    return msg(false,'That offer was made to another character.');
   offers.splice(i,1);
@@ -2061,6 +2166,10 @@ function socialAction(s,p,a,type){
   if(!['party','faction'].includes(kind))return msg(false,'Choose a party or faction to leave.');
   const group=socialGroup(s,p.role,kind);if(!group)return msg(false,'You are not in that '+kind+'.');
   if(group.nomad)return msg(false,'Speak to your captain or king to leave the nomad tribe.');
+  if(group.npc){
+   delete p.originAllegiance;delete p.npcFactionMembership;
+   return msg(true,'Left '+(group.name??'the settlement faction')+'.');
+  }
   if(group.owner===p.role){
    if(kind==='faction')for(const row of group.roster){
     factionDropMember(s,row.key);if(row.role!=null)releaseDepartingClaims(s,p.role,row.role);
@@ -3986,7 +4095,7 @@ function soilGardenAction(s,p,a,type){
  if(type==='packPlant'){
   if(p.soilRootBall)return msg(false,'Plant the root ball you already carry first.');
   const {main,off}=handUseSlots(p),hand=!main?'main':!off?'off':null;
-  if(!hand)return msg(false,'Free one hand to lift the plant.');
+  if(!hand)return msg(false,handLimit(p,'lift','the plant','any'));
   const node=resourceNodeAt(s,i,j),at=resourcePositionAt(s,i,j);
   if(!node||!['tree','sapling','grass','bush'].includes(node.kind)||distance(p,at)>2||
      s.realmSight===1&&!realmCanSee(s,p,at,{treeTarget:node.kind==='tree'?key:null}))return msg(false,'Choose a living plant you can reach.');
@@ -12115,7 +12224,7 @@ function carryIceBlock(s,p,a){
  if(s.fineWaterVersion!==1||p.ghost||p.offline||p.combat||p.guardHeld)return msg(false,'Stand safely outdoors to move ice.');
  if(p.carryIce)return msg(false,'Set down the ice block you’re already carrying.');
  const {main,off}=handUseSlots(p),hand=!main?'main':!off?'off':null;
- if(!hand)return msg(false,'Free one hand to carry a block of ice.');
+ if(!hand)return msg(false,handLimit(p,'carry','an ice block','any'));
  const loose=record(s.drops??{},a.id);
  const x=loose?.x??a.x,y=loose?.y??a.y;
  if(typeof x!=='number'||typeof y!=='number'||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8)return msg(false,'Choose a visible block of ice.');
@@ -12279,7 +12388,7 @@ function applyRealmAction(s,role,a){
   p.goal=null;
   return msg(true,a.enabled?'Sneaking.':'Standing.');
  }
- if(['socialOffer','socialReply','socialKick','socialLeave','socialFactionPermission'].includes(type))return socialAction(s,p,a,type);
+ if(['socialOffer','socialNpcOffer','socialReply','socialKick','socialLeave','socialFactionPermission'].includes(type))return socialAction(s,p,a,type);
  if(type==='endRun'&&s.dynasty===1){
   if(alive(p)||p.rescue||realmHeirs(s,p).length)return msg(false,'This campaign can still continue.');
   dynastyFinishFalls(s);return msg(true,'Your line has ended. The final world has been archived.');
@@ -12316,7 +12425,7 @@ function applyRealmAction(s,role,a){
   if((['attack','spell','guard'].includes(type)||type==='ability'&&a.stat==='strength')&&!fieldWeaponHandsReady(p))
    return msg(false,'Free your weapon hand before fighting.');
   if((type==='carryCorpse'||type==='hitchBodyCart'&&p.bodyCart!==a.id||type==='rescueCarry')&&
-     !handsFit(p,'quarterstaff'))return msg(false,'Free both hands before carrying this load.');
+     !handsFit(p,'quarterstaff'))return msg(false,handLimit(p,'carry','this load','both'));
  }
  if(s.carryPacksVersion===1&&carryPackSlotsInUse(p).hand&&
     (['attack','spell','ability','specialMove','excavate','carryCorpse','hitchBodyCart','rescueCarry'].includes(type)||
@@ -12490,10 +12599,13 @@ function applyRealmAction(s,role,a){
   break;
  }
  case 'earthHands':{
-  if(p.combat||p.guardHeld||p.bodyCarry||p.bodyCart){err='Free your hands before changing tools.';break;}
-  if(a.mode==='stow')p.earthHands='stowed';
-  else if(s.realmHandsVersion===1&&!handsFit(p,a.mode,'tool')){err='Free your hands before equipping that tool.';break;}
-  else if(a.mode==='bucket'&&p.pack.water>=1)p.earthHands='bucket';
+  const combatBlock=equipmentCombatBlock(p);if(combatBlock)return msg(false,combatBlock);
+  if(p.bodyCarry||p.bodyCart)return msg(false,handLimit(p,'change','tools','main'));
+  if(a.mode==='stow'){p.earthHands='stowed';break;}
+  if(s.realmHandsVersion===1){
+   const blocked=handLimit(p,'equip',handItemName(a.mode),realmTwoHanded(a.mode)?'both':'main','tool');if(blocked)return msg(false,blocked);
+  }
+  if(a.mode==='bucket'&&p.pack.water>=1)p.earthHands='bucket';
   else if(a.mode==='dirtBucket'&&dirtInBucket(p,a.material==='wetDirt')){p.earthHands='dirtBucket';p.wetSoilBucket=a.material==='wetDirt';}
   else if(['hatchet','pick','shovel'].includes(a.mode)&&fieldEarthTool(p,a.mode))p.earthHands=a.mode;
   else err='Equip a working tool, dirt bucket, or water bucket from your pack first.';
@@ -12752,16 +12864,19 @@ function applyRealmAction(s,role,a){
   break;
  }
  case 'gearEquip':case 'gearUnequip':{
-  if(p.combat||p.guardHeld){err='Lower your guard and finish your attack before changing equipment.';break;}
+  const combatBlock=equipmentCombatBlock(p);if(combatBlock)return msg(false,combatBlock);
   if(s.realmHandsVersion===1&&a.action==='gearUnequip'&&a.slot==='offhand'){
    if(!p.offhand)return msg(false,'Nothing is equipped in your off hand.');
    delete p.offhand;return msg(true,'Shield stowed.');
   }
   const kind=p.gearItems?.[a.gear]?.kind;
-  if(s.realmHandsVersion===1&&a.action==='gearEquip'&&
-     ((['hatchet','pick','shovel'].includes(kind)&&!handsFit(p,kind,'tool'))||
-      (GEAR[kind]?.slot==='weapon'&&!handsFit(p,kind,'weapon'))))
-   return msg(false,'Free the required hands before equipping that gear.');
+  if(s.realmHandsVersion===1&&a.action==='gearEquip'){
+   const slot=['hatchet','pick','shovel'].includes(kind)?'tool':GEAR[kind]?.slot;
+   if(slot==='weapon'||slot==='tool'){
+    const blocked=handLimit(p,'equip',handItemName(kind),realmTwoHanded(kind)?'both':'main',slot);
+    if(blocked)return msg(false,blocked);
+   }
+  }
   const result=gearEquipAction(p,a);
   if(!result.ok)err=result.message;else {
    const tool=p.gearItems?.[a.gear]?.kind;
@@ -12799,12 +12914,14 @@ function applyRealmAction(s,role,a){
   if(!item||!GEAR[item]||!p.pack[item]||GEAR[item].slot==='tool'){err='Choose gear in your pack.';break;}
   if(GEAR[item].slot==='offhand'){
    if(s.realmHandsVersion!==1||item!=='woodShield')return msg(false,'This item cannot be equipped here.');
-   if(p.combat||p.guardHeld||handUseSlots(p,'shield').off||realmTwoHanded(p.weapon))
-    return msg(false,'Free your off hand before equipping the shield.');
+   const blocked=equipmentCombatBlock(p)??handLimit(p,'equip',handItemName(item),'off','shield');
+   if(blocked||realmTwoHanded(p.weapon))return msg(false,blocked??('Stow your two-handed '+handItemName(p.weapon)+' before equipping '+handItemName(item)+'.'));
    p.offhand=item;return msg(true,'Wooden shield equipped in your off hand.');
   }
-  if(s.realmHandsVersion===1&&GEAR[item].slot==='weapon'&&(p.combat||p.guardHeld||!handsFit(p,item,'weapon')))
-   return msg(false,'Free the required hands before equipping that weapon.');
+  if(s.realmHandsVersion===1&&GEAR[item].slot==='weapon'){
+   const blocked=equipmentCombatBlock(p)??handLimit(p,'equip',handItemName(item),realmTwoHanded(item)?'both':'main','weapon');
+   if(blocked)return msg(false,blocked);
+  }
   if(p.gearEquipped)delete p.gearEquipped[GEAR[item].slot];p[GEAR[item].slot]=item;break;
  case 'deploy':{
   const modular=a.gear?record(p.gearItems??{},a.gear):null;

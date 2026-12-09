@@ -1,3 +1,4 @@
+import {installInterfaceFeedback} from './interface-feedback.mjs';
 import {createSpectatorTour} from './spectator.mjs';
 import {detachSpectatorSeat,tickSpectatorRealm,nextSpectatorTown,spectatorResident} from './sim.mjs';
 import {createPanelMemory,panelMemoryKey} from './panel-memory.mjs';
@@ -33,7 +34,7 @@ import {buildingLevelQuote,enableLaborOnlyClaimFlags,isLaborOnlyClaimFlag,realmB
 import {enableBuildingLevels,buildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,MAX_BUILDING_LEVEL,enableExpandedStorage} from './building-levels.mjs';
 import {enableRealmSouls,realmIsSoul} from './sim.mjs';
 import {livingId,newLivingId,isLiving,livingEnded,heroName,livingProfile,livingCopy,createLivingRoster} from './living-heroes.mjs';
-import {restoreLivingHero,realmAge as livingRealmAge,enableCharacterFoundations,enableEarnedRealmGear,enableSettlementAudiences,realmVitalCaps,enableRealmHands,enableStarterTorch,enableMinimalStarterKit,enableTraderCaravans,realmHandUse,snowHandAvailable,realmTwoHanded,realmCraftInventory} from './sim.mjs';
+import {restoreLivingHero,realmAge as livingRealmAge,enableCharacterFoundations,enableEarnedRealmGear,enableSettlementAudiences,realmVitalCaps,enableRealmHands,enableStarterTorch,enableMinimalStarterKit,enableTraderCaravans,realmHandStatus,snowHandAvailable,realmTwoHanded,realmCraftInventory} from './sim.mjs';
 import {enableWarPlanning,realmWarControls,realmWarPostView,realmWarCommandSpeech,realmWarSpeechView} from './sim.mjs';
 import {createBattlePlanUI} from './battle-plan-ui.mjs';
 import {warPostPanel,warPostCaptainMarkup,installWarPostUI} from './war-post-ui.mjs';
@@ -65,7 +66,8 @@ import {mountFirstDayTutorial,tutorialActionSteps,TUTORIAL_KEY} from './tutorial
 import {PAD,createRealmGamepad,createRealmPadMenus} from './gamepad.mjs';
 import {installLayoutEditor} from './layout-editor.mjs';
 import {installHudDock,directHudInput} from './hud-dock.mjs';
-import {socialPane} from './social-ui.mjs';
+import {socialPane,inviteHudMarkup} from './social-ui.mjs';
+import {realmIncomingInvitations,realmNpcInviteKind,realmSocialView} from './sim.mjs';
 import {createImpactAudio,createImpactReader,impactSettings} from './impact-audio.mjs';
 import {TAVERN_MENU,tavernPrice,civicRetailPrice,civicSmithPrice,civicStallQuantity,CIVIC_POLICY_FIELDS,civicTownPolicy,civicTaxBalance,civicTaxForBuilding} from './civic-economy.mjs';
 import {canManageCivicTown} from './sim.mjs';
@@ -284,7 +286,8 @@ function presentSelfCountdown(p){
 }
 const warControls=()=>mode==='solo'?realmWarControls(s,me()):s.warControls;
 const warPostData=()=>mode==='solo'?realmWarPostView(s,me()):s.posthouse;
-const battlePlanner=createBattlePlanUI({submit:a=>warAction({...a,confirm:true}),close:()=> $('dialog').close()});
+const battlePlanner=createBattlePlanUI({submit:a=>warAction({...a,confirm:true}),close:()=> $('dialog').close(),
+ getFeedbackPoint:()=>interfaceFeedback.current(),reportError:(message,point)=>interfaceFeedback.show(message,point)});
 async function warAction(a){
  let result;await action(a,false,r=>{result=r;});return result??{ok:false,message:'The realm could not accept the order.'};
 }
@@ -440,7 +443,7 @@ async function request(a,gameplay=false){
 function receive(v,a={}){
  if(!v.ok){
   if(v.accessRevoked){net?.close();net=null;mode=null;playLayout();guestRoom=null;travel.reset();$('dialog').close();$('lobby').hidden=false;$('lobbyStatus').textContent=v.error;}
-  else if(a.action!=='status')hint(v.error||'Network request failed.');
+  else if(a.action!=='status'&&!interfaceRequests.has(a))hint(v.error||'Network request failed.');
   return false;
  }
  const sightRuleWasVisible=maySeeSightRule();
@@ -518,6 +521,7 @@ function receive(v,a={}){
  }else if(v.world){
   delete s.socialView;socialPeers={};socialMark='';$('friendsMenu').hidden=true;
  }
+ updateInviteHud();
  return true;
 }
 let touchX=0,touchY=0,touchSprint=false;
@@ -674,9 +678,11 @@ function snapDeveloperArrival(p){
  cam.x=p.x;cam.y=p.y;if(drawingRelief)cam.h3=reliefCenter(s,cam,p);
 }
 function action(a,quiet=false,capture=null){
+ const uiPoint=!quiet?interfaceFeedback.current():null;
+ const actionError=message=>interfaceFeedback.show(message,uiPoint);
  const soulMark=mode?(me().clearanceMove??0):0;
  const noteOwner=mode?thoughtOwner(me()):null,fromMode=mode,fromKey=key,fromSession=thoughtSession,fromPane=dialogContext;
- if(!mode){if(!quiet)hint('Start or continue a realm first.');return Promise.resolve(false);}
+ if(!mode){if(!quiet&&!actionError('Start or continue a realm first.'))hint('Start or continue a realm first.');return Promise.resolve(false);}
  if(mode==='solo'&&!soloTools.unlocked()&&(/^(?:partySoul|partyStock$|partyGhost$|partyEvent$|partyMovePlayer$)/.test(a.action)||
   a.action==='realmOptions'&&a.settings&&Object.hasOwn(a.settings,'fogRadius')))return Promise.resolve(false);
  if(a.action!=='interruptChannel'&&realmChannelActionAttempt(a.action,a)&&(realmActionChannel(me())||channelAbort)){
@@ -726,7 +732,15 @@ function action(a,quiet=false,capture=null){
      clickPrediction={...me(),...visual,x:visual.x,y:visual.y,goal:{x:a.x,y:a.y},confirmed:false};
     }
     if(a.action==='move')a={...a,moveClearance:me().clearanceMove??0};
-    const v=await net?.send(a,true);if(!v?.ok){combatPresentation.settle(feedback,false);return false;}res=v.result??{ok:true};
+    if(uiPoint)interfaceRequests.set(a,uiPoint);
+    const v=await net?.send(a,true);
+    if(!v?.ok){
+     combatPresentation.settle(feedback,false);
+     if(!v?.accessRevoked&&uiPoint&&mode===fromMode&&key===fromKey&&fromSession===thoughtSession)
+      actionError(v?.error||'Could not reach the realm. Your confirmed progress is still on the server.');
+     return false;
+    }
+    res=v.result??{ok:true};
     combatPresentation.settle(feedback,res.ok,me().combatCue);
    }
    if(res?.ok&&mode==='solo'&&(me().clearanceMove??0)!==soulMark&&(a.action.startsWith('soul')||a.action.startsWith('partySoul')||['possessBody','createHomunculus'].includes(a.spell))){
@@ -743,14 +757,22 @@ function action(a,quiet=false,capture=null){
     dialogContext.conversation=res?.conversation??null;
    capture?.(res);
    if(!quiet&&res?.message){
-    if(realmEnvironmentThought(a.action)){
+    const shown=(!res.ok&&mode===fromMode&&key===fromKey&&fromSession===thoughtSession)&&actionError(res.message);
+    if(!shown&&realmEnvironmentThought(a.action)){
      if(mode===fromMode&&key===fromKey&&fromSession===thoughtSession&&noteOwner===thoughtOwner(me()))thoughtNote(res.message);
-    }else hint(res.message);
-    if(scripted()&&dialogContext){dialogContext.line=res.message;dialogContext.error=!res.ok;body();}
+    }else if(!shown)hint(res.message);
+    if(!shown&&scripted()&&dialogContext){dialogContext.line=res.message;dialogContext.error=!res.ok;body();}
    }
    if(mode==='solo'&&res?.ok&&!['stop','move','guard','keepSpeak'].includes(a.action)&&$('dialog').open)put(KEY,s);
    return !!res?.ok;
-  }catch{combatPresentation.settle(feedback,false);if(!quiet)hint(mode==='solo'?'The local action could not be completed.':'Could not reach the realm. Your confirmed progress is still on the server.');return false;}
+  }catch{
+   combatPresentation.settle(feedback,false);
+   if(!quiet){
+    const message=mode==='solo'?'The local action could not be completed.':'Could not reach the realm. Your confirmed progress is still on the server.';
+    if(!actionError(message))hint(message);
+   }
+   return false;
+  }
   finally{if(strike&&touchStrike===strike)touchStrike=null;}
  })();
 }
@@ -964,6 +986,13 @@ function endTalk(){
 const pageTrail=[];
 const viewport=canvas.parentElement;
 const hudSheet=$('dialog');
+const interfaceRequests=new WeakMap();
+const interfaceFeedback=installInterfaceFeedback({onActivate(point,target){
+ if(dialogContext&&hudSheet.contains(target))dialogContext.feedbackPoint=point;
+}});
+function interfaceError(message,event){
+ if(!interfaceFeedback.show(message,event?interfaceFeedback.pointFor(event):interfaceFeedback.current()))hint(message);
+}
 const cancelDeveloperMove=document.createElement('button');
 cancelDeveloperMove.id='cancelDeveloperMove';cancelDeveloperMove.type='button';
 cancelDeveloperMove.textContent='Cancel move';cancelDeveloperMove.hidden=true;
@@ -972,16 +1001,36 @@ cancelDeveloperMove.onclick=()=>{if(placing?.type==='devPlayerMove')cancelPlacem
 $('focus').after(cancelDeveloperMove);
 const quickMenu=$('gameMenu');
 const quickOpen=()=>!quickMenu.hidden&&!quickMenu.hasAttribute('data-hud-minimized');
+const handStatus=document.createElement('section');
+handStatus.id='handStatus';handStatus.hidden=true;handStatus.dataset.inPlay='';
+handStatus.className='hand-status ui-surface';handStatus.setAttribute('aria-label','Items in your hands');
+handStatus.innerHTML='<div data-hand-side="off"><span>Left hand</span><strong></strong></div><div data-hand-side="main"><span>Right hand</span><strong></strong></div><div data-hand-side="both" hidden><span>Both hands</span><strong></strong></div>';
+viewport.append(handStatus);
+const handRows=Object.fromEntries([...handStatus.children].map(el=>[el.dataset.handSide,[el,el.lastElementChild]]));
+function refreshHandStatus(p,spirit){
+ handStatus.hidden=!mode||spirit||p.runEnded||!s.realmHandsVersion;
+ if(handStatus.hidden)return;
+ const state=realmHandStatus(p);
+ for(const [side,[row,value]] of Object.entries(handRows)){
+  const hide=side==='both'?!state.both:state.both;
+  if(row.hidden!==hide)row.hidden=hide;
+  if(!hide){
+   const name=(side==='both'?state.main:state[side])??'Empty';
+   if(value.textContent!==name){value.textContent=name;value.title=name;}
+  }
+ }
+}
 const hudPanels=[
  ['hero','hero status',$('heroHud')],['world','world status',document.querySelector('.world-readout')],
  ['abilities','action bar',document.querySelector('.action-wrap')],['zoom','zoom controls',document.querySelector('.zoom-tools')],
  ['actions','combat controls',document.querySelector('.combat-tools')],['chat','nearby chat',$('nearbyChat')],
  ['tutorial','tutorial',$('firstDayTutorial')],['field','quick controls',quickMenu],
- ['notices','notifications',$('noticePanel')],['patch','patch banner',$('patchPanel')]
+ ['notices','notifications',$('noticePanel')],['patch','patch banner',$('patchPanel')],
+ ['invites','party and faction invitations',$('socialInvites')]
 ];
 const layoutEditor=installLayoutEditor({
  viewport,dialog:hudSheet,
- targets:[...hudPanels.map(([id,name,node])=>[node,id,name]),[hudSheet,'dialog','menu'],[$('minimizedSheets'),'minimizedMenus','minimized menus']],
+ targets:[...hudPanels.map(([id,name,node])=>[node,id,name]),[handStatus,'hands','hand status'],[hudSheet,'dialog','menu'],[$('minimizedSheets'),'minimizedMenus','minimized menus']],
  toggles:[$('layoutToggle'),$('layoutMenu'),$('layoutSheet')],reset:$('layoutReset'),
  canEdit:()=>!!mode&&dialogContext?.which!=='fallen',
  onToggle(on){
@@ -989,7 +1038,7 @@ const layoutEditor=installLayoutEditor({
    if(document.pointerLockElement===canvas)document.exitPointerLock?.();
    closeTalkOverlay();stopMotion();reticle.hidden=true;
    if(directHudInput(document.activeElement))document.activeElement.blur();
-   hint('Layout unlocked. Drag any part of a panel. Controller: LB/RB or L1/R1 to select, left stick to move, A/✕ to lock.');
+   hint('Layout unlocked. Drag a panel to move it, or drag its edges to resize. Controller: LB/RB or L1/R1 to select, left stick to move, right stick to resize, A/✕ to lock.');
   }else{
    padMovementNeedsCenter=true;padGuardNeedsRelease=true;
    if(mode)hint('Interface layout locked.');
@@ -1052,6 +1101,27 @@ document.addEventListener('focusin',e=>{
   stopMotion();padMovementNeedsCenter=true;padGuardNeedsRelease=true;
  }
 });
+let inviteSignature=null,inviteRequest=null;
+const invitationPanel=$('socialInvites'),invitationList=$('socialInviteList');
+function updateInviteHud(){
+ const p=mode?me():null;
+ const ready=p&&p.hp>0&&!p.rescue&&!p.ghost&&!p.offline&&!realmIsSoul(p)&&document.body.dataset.spectating!=='true';
+ const offers=!ready?[]:mode==='solo'?realmIncomingInvitations(s,role):s.socialView?.incoming??[];
+ const pending=inviteRequest?.session===thoughtSession?inviteRequest.id:null;
+ const shown=inviteHudMarkup(offers,socialPeers,esc,pending);
+ if(inviteSignature!==shown){
+  inviteSignature=shown;invitationList.innerHTML=shown;
+  invitationPanel.hidden=!shown;layoutEditor.sync();
+ }
+}
+invitationList.addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-social-reply]');
+ if(!b||b.disabled||!mode||layoutEditor.active()||inviteRequest?.session===thoughtSession)return;
+ const job=inviteRequest={id:b.dataset.socialReply,session:thoughtSession};
+ updateInviteHud();
+ try{await action({action:'socialReply',id:job.id,accept:b.dataset.answer==='accept'});}
+ finally{if(inviteRequest===job)inviteRequest=null;updateInviteHud();}
+});
 function interactiveMenu(open=false,focus=false){
  if(open)hudDock.reveal('field');
  quickMenu.hidden=!open&&(!mode||!hudDock.minimized('field'));
@@ -1107,7 +1177,8 @@ function playLayout(){
  document.body.dataset.playing=String(!!mode);layoutEditor.sync();hudDock.sync();
  visiblePartyPings.clear();soloPings=createPartyPingStore();
  thoughtSession++;privateThoughts.clear();overheadSpeech.clear();heardSpeech.clear();closeTalkOverlay();talkFeed.clear();talkFeed.show(!!mode&&(mode==='solo'||SELF));if(mode==='solo')soloSpeechRoom++;
- if(mode!=='live')$('friendsMenu').hidden=true;else $('friendsMenu').hidden=!s.socialView;
+ updateInviteHud();
+ if(mode!=='live')$('friendsMenu').hidden=!mode||!(me().npcFactionMembership||me().nomadJourney);else $('friendsMenu').hidden=!s.socialView;
  if(!mode){layoutEditor.lock();interactiveMenu();hudDock.resetSheet(true);}
 }
 $('openMenu').onclick=()=>interactiveMenu(!quickOpen());
@@ -1146,7 +1217,7 @@ async function toggleSneak(){
  if(localPose)localPose.sneaking=!!me().sneaking;
  syncSneakControl();return ok;
 }
-$('friendsMenu').onclick=()=>{if(mode==='live')open('social');};
+$('friendsMenu').onclick=()=>{if(mode==='live'||mode==='solo'&&(me().npcFactionMembership||me().nomadJourney))open('social');};
 // Keep the family view available on keyboard, touch, and the existing gamepad menu.
 const carryMenu=document.createElement('button');
 carryMenu.type='button';carryMenu.id='corpseCarryMenu';carryMenu.textContent='Put down body';carryMenu.hidden=true;
@@ -2530,6 +2601,7 @@ const playerStallPanel=installPlayerStallPanel(canvas,{
  read:()=>mode?realmPlayerStallView(s,me()):null,canUse:()=>!layoutEditor.active()&&!placing&&!me().rescue,
  act:a=>action(a,false,res=>playerStallPanel.record(res?.message)),panelMemory
 });
+layoutEditor.register(playerStallPanel.element,'marketStall');
 async function interact(){
  if(layoutEditor.active()||me().rescue)return;
  if(placing?.type==='marketZone'){
@@ -2684,11 +2756,13 @@ function rescuePane(target){
    'Give them Food and Water, then carry them to an accessible bed and press E.')+'</p>';
 }
 function hud(force=false){
+ updateInviteHud();
  inspectLiving(performance.now());
  refreshRequisitionPanel();
  if(mode)syncSneakControl();
  const p=me();
  const spirit=realmIsSoul(p),channel=realmActionChannel(p);
+ refreshHandStatus(p,spirit);
  if(guardInputs.has('touch-block')&&(spirit||channel||p.ghost||p.rest||p.rescue||p.hp<=0||p.stamina<=0))clearTouchBlock();
  presentSelfCountdown(p);
  if(spirit){
@@ -2702,7 +2776,8 @@ function hud(force=false){
  familyMenu.textContent=heirsAvailable?'Continue as an heir':'Family tree';
  for(const id of corporealControls)$(id).hidden=spirit;
  $('meters').hidden=spirit;
- $('friendsMenu').hidden=spirit||mode!=='live'||!s.socialView;
+ $('friendsMenu').hidden=spirit||(mode==='solo'?!(p.npcFactionMembership||p.nomadJourney):mode!=='live'||!s.socialView);
+ if(mode==='solo')$('friendsMenu').textContent='Groups';
  $('soulCancel').hidden=!p.soulTether&&!p.soulPossession&&!channel;
  $('soulCancel').textContent=channel==='homunculus'?(realmCalendarTime(s)>=p.soulChannel.until?'Finish homunculus':'Cancel channel'):channel==='bandage'?'Cancel bandaging':channel==='possession'?'Cancel possession':'Return to body';
  chatInput.readOnly=spirit||!!channel;
@@ -2828,7 +2903,7 @@ function physicalPackPanel(p,q){
 }
 function bodySlotsPanel(p){
  if(!s.realmHandsVersion)return '';
- const h=realmHandUse(p);
+ const h=realmHandStatus(p);
  const name=v=>v?(v==='haul'?'Loose haul':v==='load'?'Carrying load':v==='dirtBucket'?'Dirt bucket':v==='bucket'?'Water bucket':esc(display(v))):'Free';
  const active=p.weapon,mounts=realmWeaponMountOptions(active),slots=realmPackView(s,p)?.packs??[];
  const packAt=k=>slots.find(q=>q.equipped===k)?.kind;
@@ -2840,7 +2915,7 @@ function bodySlotsPanel(p){
    mounts.includes(slot)?button('Stow on '+slot,{act:'backWeapon',mode:'stow',slot,item:active}):'')+'</span></div>';
  const tools=['hatchet','pick','shovel'].filter(k=>gearEquippedItem(p,k));
  return '<details class="rpg-fieldcraft" data-body-kit'+((dialogContext?.bodyKitOpen??Boolean(p.backWeapon||p.hipWeapon))?' open':'')+'><summary>On your body</summary>'+
-  '<p><strong>Main hand:</strong> '+name(h.main)+' · <strong>Off hand:</strong> '+name(h.off)+'</p>'+
+  (h.both?'<p><strong>Both hands:</strong> '+esc(h.main)+'</p>':'<p><strong>Left hand:</strong> '+esc(h.off??'Empty')+' · <strong>Right hand:</strong> '+esc(h.main??'Empty')+'</p>')+
   '<p><strong>Armor:</strong> '+name(p.armor)+' · <strong>Body bag:</strong> '+(packAt('body')?carryPackLabel(packAt('body')):'Free')+
   ' · <strong>Backpack:</strong> '+(packAt('back')?carryPackLabel(packAt('back')):'Free')+
   ' · <strong>Belt light:</strong> '+(p.portableLight?.mode==='belt'?name(lightItem):'Free')+'</p>'+
@@ -3526,6 +3601,8 @@ function localResident(n,qs,p){
  const hires=claimedWorkplacesFor(s,p,n).map(place=>button('Hire for '+display(place.type),{act:'propertyStaff',mode:'hire',id:place.id,person:n.id,title:'Workplace at '+Math.floor(place.x)+', '+Math.floor(place.y)})).join(' ');
  const readiness=residentPartyReadiness(s,p,n);
  const trust='<p class="dim">Personal favor: '+residentFavor(p,n)+' / 100. Complete their quests or offer gifts.</p>';
+ const npcInvite=mode==='solo'?realmNpcInviteKind(s,p,n):n.npcInvite;
+ const petitionInvite=npcInvite?button(npcInvite==='party'?'Ask to travel with the tribe':'Ask to join this faction',{act:'socialNpcOffer',id:n.id,kind:npcInvite}):'';
  const invite=n.party===p.role?button('Release from party',{act:'party',id:n.id}):
   n.party?'':readiness.ok?button('Invite to party',{act:'party',id:n.id}):
   '<button type="button" disabled>Invite to party</button><small>'+esc(readiness.reason??'They are not ready to leave.')+'</small>';
@@ -3548,7 +3625,7 @@ function localResident(n,qs,p){
   button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
   (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+hires+' '+
   (sitter?.children?.length?button('Ask about babysitting',{act:'talkPage',kind:'babysitting'})+' ':'')+
-  invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+' '+
+  petitionInvite+' '+invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+' '+
   (n.party===p.role?button('Give supplies or gear',{act:'talkPage',kind:'give'})+' ':'')+back+'</div>';
 }
 function mayEditGameRules(){
@@ -3824,6 +3901,11 @@ const objectStudio=mountObjectStudio($('body'),{massLabel:token=>{
 }});
 function body(keepDrafts=false){
  if(!dialogContext||hudSheet.hasAttribute('data-sheet-minimized'))return;
+ if(dialogContext.error&&dialogContext.line){
+  const point=interfaceFeedback.current()??dialogContext.feedbackPoint??
+   interfaceFeedback.pointFrom(hudSheet.querySelector('#title'));
+  if(interfaceFeedback.show(dialogContext.line,point)){dialogContext.line='';dialogContext.error=false;}
+ }
  const {which,context}=dialogContext,p=me(),b=s.buildings[context],h=$('body');
  if(which==='battlePlan'){
   $('title').textContent=context?.readOnly?'Battle plan · sealed copy':'Battle plan';
@@ -3869,7 +3951,7 @@ function body(keepDrafts=false){
   const q=s.players[context],near=q&&!q.ghost&&!q.offline&&q.hp>0&&active.includes(Number(context))&&distance(p,q)<=1.85&&
    (p.inside??null)===(q.inside??null)&&matchingHouseFloor(p,q);
   const peers=q&&!q.ghost?{...socialPeers,[context]:{name:q.name??'Wayfarer',online:active.includes(Number(context)),...socialPeers[context]}}:socialPeers;
-  out=socialPane({role,target:context,view:s.socialView,peers,near,button,esc,memberTabs:dialogContext.factionMemberTabs})+(context?bandageTreatment(p,q)+warCaptainOptions(q?.id):'');
+  out=socialPane({role,target:context,view:mode==='solo'?realmSocialView(s,role):s.socialView,peers,near,button,esc,memberTabs:dialogContext.factionMemberTabs})+(context?bandageTreatment(p,q)+warCaptainOptions(q?.id):'');
  }
  if(which==='groundPile'){
   const pile=s.drops[context],rows=pile&&canTakeDrop(s,p,pile)?list(pile.pack).filter(([k])=>inventoryTransferItem(k)):[];
@@ -4208,7 +4290,10 @@ $('body').addEventListener('click',async e=>{
   const input=group.querySelector('[data-transfer-amount]');
   let qty;
   if(a.quantity==='custom'){
-   if(!input||!input.value||!input.checkValidity()){input?.focus();input?.reportValidity();return;}
+   if(!input||!input.value||!input.checkValidity()){
+    input?.focus({preventScroll:true});
+    interfaceError(input?.value?(input.validationMessage||'Enter a valid amount.'):'Enter the amount to transfer first.',e);return;
+   }
    qty=Number(input.value);
   }
   if(!['drop','deposit','withdraw','cartStore','cartTake','corpseLoot','give','carryPack','pickup'].includes(a.op))return;
@@ -4228,8 +4313,8 @@ $('body').addEventListener('click',async e=>{
   if(b.disabled)return;b.disabled=true;
   try{
    let reply=null;await action({action:act,...a},false,r=>{reply=r;});
-   if(here!==dialogContext||!reply)return;
-   here.bodyKitOpen=true;here.line=reply.message;here.error=!reply.ok;
+   if(here!==dialogContext||!reply?.ok)return;
+   here.bodyKitOpen=true;here.line=reply.message;here.error=false;
    if(act==='backWeapon'&&reply.ok&&a.mode==='remove'){
     here.packTab='equipment';(here.rpgFocus??={}).inventory=(reply.gear?'gear:'+reply.gear:'stack:'+(a.item??'quarterstaff'));
    }
@@ -4243,8 +4328,7 @@ $('body').addEventListener('click',async e=>{
   try{
    let reply=null;
    await action({action:'carryPack',...a,...(a.qty?{qty:Number(a.qty)}:null)},false,res=>{reply=res;});
-   if(dialogContext!==here||!reply)return;
-   if(!reply.ok){here.line=reply.message;here.error=true;body();return;}
+   if(dialogContext!==here||!reply?.ok)return;
    if(a.mode==='open'&&reply.pack){open('physicalPack',reply.pack);return;}
    if(here.which==='physicalPack'&&['drop','pickup'].includes(a.mode)){open('pack',null,true);selected=null;return;}
    if(here.which==='physicalPack'&&reply.pack)here.context=reply.pack;
@@ -4313,10 +4397,10 @@ $('body').addEventListener('click',async e=>{
  if(act==='furnitureStart'){
   if(!mode||!(me().pack[a.item]>0)||!Object.hasOwn(FURNITURE_ITEMS,a.item))return;
   const room=s.buildings[me().inside];
-  if(room&&!canFurnishRoom(s,me(),room)){hint('Claim this building before furnishing it, or step outdoors.');return;}
+  if(room&&!canFurnishRoom(s,me(),room)){interfaceError('Claim this building before furnishing it, or step outdoors.',e);return;}
   if(FURNITURE_ITEMS[a.item].portableOnly)return;
-  if(!room&&FURNITURE_ITEMS[a.item].wallOnly){hint('Step into a claimed room to mount this sconce.');return;}
-  if(room&&FURNITURE_ITEMS[a.item]?.outdoorOnly){hint('Place that town prop outdoors.');return;}
+  if(!room&&FURNITURE_ITEMS[a.item].wallOnly){interfaceError('Step into a claimed room to mount this sconce.',e);return;}
+  if(room&&FURNITURE_ITEMS[a.item]?.outdoorOnly){interfaceError('Place that town prop outdoors.',e);return;}
   cursor=null;placementPreview=null;placing={type:'furniture',item:a.item,angle:0};rotatingPlacement=null;
   $('dialog').close();canvas.focus({preventScroll:true});
   hint(FURNITURE_ITEMS[a.item].wallOnly?'Choose a solid wall away from the doorway.':'Aim or tap to position. Page Up / Down changes height; arrows nudge, R rotates.');
@@ -4353,6 +4437,14 @@ $('body').addEventListener('click',async e=>{
      body();
     }
    }
+  }finally{if(b.isConnected)b.disabled=false;}
+  return;
+ }
+ if(act==='socialNpcOffer'&&dialogContext?.which==='resident'&&!b.disabled){
+  const here=dialogContext;b.disabled=true;
+  try{
+   if(await action({action:act,kind:a.kind,id:a.id})&&here===dialogContext)hudSheet.close();
+   updateInviteHud();
   }finally{if(b.isConnected)b.disabled=false;}
   return;
  }
@@ -4589,20 +4681,20 @@ $('body').addEventListener('click',async e=>{
  if(act==='partyMovePlayer'){
   if(!(mode==='solo'?soloTools.unlocked():mode==='live'&&role===2&&party.host))return;
   const targetRole=Number(a.targetRole),target=targetRole===role?me():mode==='live'?party.players?.find(p=>p.role===targetRole&&p.online&&!p.banned&&!p.kicked):null;
-  if(!target)return hint('Choose a player who is still connected.');
+  if(!target)return interfaceError('Choose a player who is still connected.',e);
   stopMotion();if(cam.fp)changePerspective(false);
   selected=null;cursor=null;placementPreview=null;rotatingPlacement=null;
   placing={type:'devPlayerMove',targetRole,name:target.name??'player'};
   $('dialog').close();hint('Choose clear, dry ground for '+placing.name+'. Escape cancels.');hud();return;
  }
- if(act==='resumeCopy'){try{await navigator.clipboard.writeText(key);hint('Private resume code copied. Never share it.');}catch{hint('Clipboard access was blocked.');}return;}
+ if(act==='resumeCopy'){try{await navigator.clipboard.writeText(key);hint('Private resume code copied. Never share it.');}catch{interfaceError('Clipboard access was blocked.',e);}return;}
  if(act==='rejoinGuest'){const row=(get(LIVE+'-guest')??[])[Number(a.index)];if(!mode&&row?.room){$('dialog').close();await live(null,false,{action:'status',room:row.room});}return;}
  if(act.startsWith('party')&&act!=='party'){
   const kind=act==='partyLinkWorld'?'world':act==='partyLinkPlayer'?'player':null;
   if(kind){
    if(!party.canInvite||kind==='world'&&!party.host)return;
    const v=await net?.send({action:'partyInvite',kind},true);
-   if(!v?.result?.ok){hint(v?.result?.message??'Invite could not be created.');return;}
+   if(!v?.result?.ok){interfaceError(v?.result?.message??'Invite could not be created.',e);return;}
    const q=v.result;
    createdPartyLink=location.origin+'/#party='+q.room+'.'+q.token+'.'+q.kind;body();
    try{await navigator.clipboard.writeText(createdPartyLink);hint(q.message);}catch{$('createdPartyLink')?.select();}
@@ -4663,7 +4755,7 @@ $('body').addEventListener('click',async e=>{
   $('dialog').close();hint('Choose a completed wall section.');return;
  }
  if(act==='workedRoadMode'||act==='roadmode'&&a.kind==='dirt'){
-  if(activeEarthTool(me())!=='shovel'){hint('Equip a shovel first, then choose Work road hexes.');return;}
+  if(activeEarthTool(me())!=='shovel'){interfaceError('Equip a shovel first, then choose Work road hexes.',e);return;}
   cursor=null;placementPreview=null;placing={type:'workedRoad'};$('dialog').close();
   hint('Click or tap dry nearby ground to work one surface hex. Esc finishes.');hud();return;
  }
@@ -4835,7 +4927,7 @@ $('body').addEventListener('submit',async e=>{
   if(kind==='create'){
    const fromBrowser=id.startsWith('browser:');
    const saved=fromBrowser&&(mode==='solo'||party.host)?roster.list().find(c=>browserVesselId(c)===id):null;
-   if(fromBrowser&&!saved)return hint('That Living Copy is no longer available in this browser.');
+   if(fromBrowser&&!saved)return interfaceError('That Living Copy is no longer available in this browser.',e);
    cursor=null;placementPreview=null;rotatingPlacement=null;
    placing={type:'soulVessel',id,targetRole,...(saved?{profile:saved.profile,savedAt:saved.at}:null)};
    $('dialog').close();hint('Choose a clear spot for the empty vessel. Escape cancels.');return;

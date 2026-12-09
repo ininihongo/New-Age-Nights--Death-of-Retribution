@@ -499,15 +499,15 @@ function drawFallingTree(ctx,node,x,y,z,plants,snow,time,variation,climate){
 function nodeDraw(ctx,n,x,y,z,t,plants,snow,plant=null,hasFruit=true,deposit=null,variation=.5){
  const style=resourceDesignStyle(resourceBaseDesign(n,hasFruit)?.5:variation);
  if(typeof ctx.transform!=='function'||!n||n==='grass'||resourceBaseDesign(n,hasFruit)){
-  nodeDrawArt(ctx,n,x,y,z,t,plants,snow,plant,hasFruit,deposit,style);return;
+  nodeDrawArt(ctx,n,x,y,z,t,plants,snow,plant,hasFruit,deposit,style,variation);return;
  }
  // Only the rendered silhouette changes; the roots and interaction anchor
  // stay in place. This also allows the pick probe to replay the same art.
  ctx.save();ctx.transform(style.width,0,-style.lean*.58,style.height,x*(1-style.width)+y*style.lean*.58,y*(1-style.height));
- nodeDrawArt(ctx,n,x,y,z,t,plants,snow,plant,hasFruit,deposit,style);
+ nodeDrawArt(ctx,n,x,y,z,t,plants,snow,plant,hasFruit,deposit,style,variation);
  ctx.restore();
 }
-function nodeDrawArt(ctx,n,x,y,z,t,plants,snow,plant,hasFruit,deposit,style){
+function nodeDrawArt(ctx,n,x,y,z,t,plants,snow,plant,hasFruit,deposit,style,variation){
  if(n==='tree'){
   z*=plant?.scale??1;
   ellipse(ctx,x,y+z*.14,z*.29,z*.15,'#16251f88');

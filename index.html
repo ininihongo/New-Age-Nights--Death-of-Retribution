@@ -40,7 +40,8 @@
 </section>
 <div id="minimizedSheets" class="minimized-sheets" role="group" aria-label="Minimized menus" data-in-play hidden></div>
 <div class="notice-panel" id="noticePanel" data-in-play><div id="notice" role="status"></div></div>
-<div class="patch-panel" id="patchPanel" data-in-play><button id="patchNotice" class="patch-notice" type="button" aria-label="Open Recent changes" hidden></button></div>
+<section class="social-invites" id="socialInvites" data-in-play aria-label="Party and faction invitations" hidden><h2>Invitations</h2><div id="socialInviteList" role="status" aria-live="polite"></div></section>
+ <div class="patch-panel" id="patchPanel" data-in-play><button id="patchNotice" class="patch-notice" type="button" aria-label="Open Recent changes" hidden></button></div>
 <div id="patchNoticeStatus" class="patch-notice-a11y" aria-live="polite"></div>
 <section id="spectatorOverlay" class="spectator-overlay" aria-label="Spectator controls" hidden>
  <div class="spectator-label"><strong id="spectatorStatus">Finding a settlement…</strong><small id="spectatorClock"></small></div>
@@ -82,7 +83,9 @@
  <p id="releaseCheckStatus" role="status"></p>
 </div>
 <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 180">180</span><span>Combat Timing and Player Moves</span></summary>
+<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 181">181</span><span>Invites, hands, and HUD sizing</span></summary>
+<ul><li>Party and faction invitations appear on screen with Accept and Decline. This includes invitations from players, traveling nomad captains, and eligible NPC settlement rulers.</li><li>A hands display shows what occupies each hand, including two-handed weapons and carried objects. Failed equipment actions name what is in the way.</li><li>Menu action errors appear by the mouse or tapped control, outside the panel.</li><li>In Move HUD mode, drag the edges or corners to resize a panel. Drag inside to move it. Size and position are remembered.</li><li>Fixed a Classic 2D drawing error for fallen trees.</li></ul></details>
+<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 180">180</span><span>Combat Timing and Player Moves</span></summary>
 <ul><li>In multiplayer, slow frames no longer make swing and hit feedback drift progressively behind the server. Attack speed, cooldowns, and server-confirmed damage are unchanged.</li><li>Hosts can use Developer options → Players → Move on map to place a connected player on clear ground. Zoom and pan while choosing, or cancel without moving the player.</li></ul></details>
 <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 179">179</span><span>Lone Wolves, Nearby</span></summary>
 <ul><li>New Lone Ash Wolves in the same realm now start a few hexes apart on safe, separate spots in one wilderness area. Existing characters stay where they are, and the invited settlement start still works.</li></ul></details>

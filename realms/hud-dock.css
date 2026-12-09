@@ -83,3 +83,36 @@
  .minimal-shell[data-playing=true] #layoutToggle{grid-area:2/2}
  .minimal-shell[data-playing=true] :is(#gameMenu,#firstDayTutorial){top:calc(var(--safe-top) + 90px)}
 }
+
+/* Desired custom bounds override the default responsive footprint only on
+   resized axes. The editor clamps both to the current viewport safe area. */
+.minimal-shell [data-layout-width]:not([data-hud-minimized]){width:var(--layout-width)!important;min-width:0!important;max-width:none!important}
+.minimal-shell [data-layout-height]:not([data-hud-minimized]){height:var(--layout-height)!important;min-height:0!important;max-height:none!important}
+.minimal-shell :is(.hero-hud,.world-readout,.minimized-sheets,.action-wrap,.combat-tools,.zoom-tools):is([data-layout-width],[data-layout-height]):not([data-hud-minimized]){
+ overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+.minimal-shell :is(.combat-tools,.zoom-tools):is([data-layout-width],[data-layout-height]):not([data-hud-minimized]){
+ flex-wrap:wrap;align-content:end;justify-content:flex-end;padding-top:26px;
+}
+.minimal-shell :is(.action-wrap,.combat-tools,.zoom-tools):is([data-layout-width],[data-layout-height]):not([data-hud-minimized])>.hud-fold{top:2px;bottom:auto;right:2px}
+.minimal-shell .action-wrap:is([data-layout-width],[data-layout-height]):not([data-hud-minimized]){padding-top:26px}
+.minimal-shell .action-wrap[data-layout-width] .ability-bar{flex-wrap:wrap;max-width:100%}
+.minimal-shell :is(.notice-panel,.patch-panel)[data-layout-width] :is(#notice,#patchNotice){width:100%;overflow-wrap:anywhere}
+.minimal-shell :is(.notice-panel,.patch-panel)[data-layout-height] :is(#notice,#patchNotice){height:100%;overflow:auto}
+
+/* The outline is the resizable border; use different cursors for its edges
+   and its center so resize and move are distinct before a mouse drag starts. */
+.minimal-shell.layout-editing [data-layout-panel]:not([hidden]){cursor:var(--layout-cursor,grab)}
+.minimal-shell.layout-editing [data-layout-edge="n"],
+.minimal-shell.layout-editing [data-layout-edge="s"]{--layout-cursor:ns-resize}
+.minimal-shell.layout-editing [data-layout-edge="e"],
+.minimal-shell.layout-editing [data-layout-edge="w"]{--layout-cursor:ew-resize}
+.minimal-shell.layout-editing [data-layout-edge="ne"],
+.minimal-shell.layout-editing [data-layout-edge="sw"]{--layout-cursor:nesw-resize}
+.minimal-shell.layout-editing [data-layout-edge="nw"],
+.minimal-shell.layout-editing [data-layout-edge="se"]{--layout-cursor:nwse-resize}
+.minimal-shell.layout-editing [data-layout-edge]{outline-color:#fff0b7}
+.minimal-shell.layout-editing .shell-actions{z-index:30}
+@media(pointer:coarse){
+ .minimal-shell :is(.action-wrap,.combat-tools,.zoom-tools):is([data-layout-width],[data-layout-height]):not([data-hud-minimized]){padding-top:32px}
+}

@@ -161,7 +161,7 @@ function findFocus(host,key){
  if(key!==null)Array.from(host.querySelectorAll('[data-war-ui]:not(:disabled)')).find(e=>focusData(e)===key)?.focus({preventScroll:true});
 }
 
-export function createBattlePlanUI({submit,close=()=>{}}){
+export function createBattlePlanUI({submit,close=()=>{},getFeedbackPoint=()=>null,reportError=()=>false}){
  let current=null;
  function render(host,view,token){
   if(!current||current.host!==host||current.token!==token){
@@ -216,6 +216,8 @@ export function createBattlePlanUI({submit,close=()=>{}}){
  }
  async function click(st,d){
   if(st!==current||!st.view||locked(st.view)||st.pending||st.view.canEdit===false||st.view.camp?.nearTable===false)return;
+  const point=getFeedbackPoint();
+  const fail=message=>{st.error=reportError(message,point)?'':message;};
   const action=d.warUi,id=d.warValue,i=Number(d.warX),row=st.rows[st.row],groups=roster(st.view),view=st.view;
   if(action==='row-add'&&st.rows.length<rowLimit(st.view)){
    st.rows.push({orders:[]});return draw(st,{roll:true});
@@ -233,7 +235,7 @@ export function createBattlePlanUI({submit,close=()=>{}}){
    if(dict&&Object.hasOwn(dict,id))for(const key of st.picks)if(groups.has(key)){
     let o=row.orders.find(v=>v.id===key);
     if(!o&&rowFor(st,key)===-1){
-     if(orderCount(st)>=COMMAND_LIMIT){st.error='A battle plan can direct at most '+COMMAND_LIMIT+' regiments and siege engines.';break;}
+     if(orderCount(st)>=COMMAND_LIMIT){fail('A battle plan can direct at most '+COMMAND_LIMIT+' regiments and siege engines.');break;}
      row.orders.push(o={id:key,...DEFAULTS});
     }
     if(o)o[field]=id;
@@ -260,8 +262,8 @@ export function createBattlePlanUI({submit,close=()=>{}}){
     const res=await submit(payload);
     if(st!==current||!st.pane.isConnected)return;
     if(res===true||res?.ok){close();return;}
-    st.error=res?.message||'The realm did not accept this order. Check the muster gate and the current roster.';
-   }catch{if(st===current)st.error='The realm could not be reached. Your draft is still here.';}
+    fail(res?.message||'The realm did not accept this order. Check the muster gate and the current roster.');
+   }catch{if(st===current)fail('The realm could not be reached. Your draft is still here.');}
    finally{st.pending=false;if(st===current&&st.pane.isConnected)draw(st);}
    return;
   }

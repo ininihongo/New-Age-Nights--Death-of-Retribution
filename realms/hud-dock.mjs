@@ -13,6 +13,7 @@ const paths={
  chat:'M21 15a2 2 0 0 1-2 2H9l-6 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2ZM7 8h10M7 12h10',
  tutorial:'M12 6C8 3 5 3 2 4v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-3-1-6-1-10 2Zm0 0v15',
  field:'M4 6h16M4 12h16M4 18h16',
+ invites:'M3 5h18v14H3Zm0 1 9 7 9-7',
  notices:'M5 16H3l2-3v-3a7 7 0 0 1 14 0v3l2 3H5m4 3a3 3 0 0 0 6 0',
  patch:'M19 10a7 7 0 1 0 0 4m0-4V4m0 6h-6',
  pack:'M8 7V5a4 4 0 0 1 8 0v2M5 7h14l2 14H3ZM8 14h8m-7 3h6',
