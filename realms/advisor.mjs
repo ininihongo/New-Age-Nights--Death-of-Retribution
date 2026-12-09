@@ -5,7 +5,7 @@ import {BUILD,HOUSING,JOBS,MILITARY,WEAPONS,display} from './rules.mjs';
 import {ARMORY_AMMO,ARMORY_ROLES} from './armory.mjs';
 
 const adLive=n=>n&&n.hp>0&&!n.dead;
-const adWorkers=n=>adLive(n)&&!n.child&&!n.sheltering&&!n.familyDefense&&!n.leader&&!n.royalDuty&&!n.royalDeployment&&!n.royalTitle&&!n.royalDeputy&&!n.event&&!n.party&&!n.messenger&&!n.campDuty&&!n.construction;
+const adWorkers=n=>adLive(n)&&!n.child&&!n.sheltering&&!n.familyDefense&&!n.leader&&!n.royalDuty&&!n.royalDeployment&&!n.royalTitle&&!n.royalDeputy&&!n.event&&!n.party&&!n.messenger&&!n.campDuty&&!n.construction&&!n.civicBuild&&!n.civicSupply;
 const adCountPack=n=>Object.values(n?.pack??{}).some(v=>v>0);
 const adCarryingCargo=n=>Object.entries(n.pack??{}).some(([k,v])=>v>0&&!['hatchet','pick','shovel'].includes(k));
 const adRoom=n=>n.inside??null;
@@ -149,7 +149,8 @@ function adDesiredWork(s,subject,f,api){
  const jobs=adJobsAt(s,f,api).filter(b=>buildingHasVacancy(s,b,subject)&&
   Object.values(s.people).filter(n=>n!==subject&&adIsStaff(n,b)).length<adJobLimit(s,b));
  const normal=jobs.sort((a,b)=>{
-  const score=advisorJobSuitability(s,subject,b.type)-advisorJobSuitability(s,subject,a.type);
+  const urgency=q=>f.generated&&f.civicEmploymentNeeds?.[q.type]&&!Object.values(s.people).some(n=>adIsStaff(n,q))?16:0;
+  const score=advisorJobSuitability(s,subject,b.type)-advisorJobSuitability(s,subject,a.type)+urgency(b)-urgency(a);
   return score||distance(subject,a)-distance(subject,b)||a.id.localeCompare(b.id);
  })[0];
  const slots=f.marketZone?.slots?.length??0;
@@ -197,7 +198,7 @@ function adEmploymentPlan(s,n,f,candidates,api){
  for(let i=marketTaken;i<market;i++)slots.push({b:{id:f.id,type:'market',marketWork:true},i});
  if(!slots.length)return null;
  const scores=civil.map(a=>slots.map(({b,i})=>{
-  const core=['gatherer','store','builder'].includes(b.type)?11:7;
+  const core=(['gatherer','store','builder'].includes(b.type)?11:7)+(f.generated&&f.civicEmploymentNeeds?.[b.type]?16:0);
   const stability=a.job===b.id?12:0;
   return 220+advisorJobSuitability(s,a,b.type)+(i===0?core:0)+stability-Math.min(6,distance(a,b.marketWork?f:b)*.09);
  }).concat(Array(civil.length).fill(0)));
@@ -378,8 +379,9 @@ export function reviewNpcArmOrders(s,d,api){
  const town=towns[cursor],f=s.buildings[town.flag],cal=realmCalendarTime(s);
  if((f.crownArmReview??0)>cal)return;
  f.crownArmReview=cal+DAY*.42;
+ const modern=api.civicTown?.(s,town,f)??false,advisor=modern?adActiveAdvisor(s,f):null;
  const monarch=s.people[s.crowns?.[town.faction]?.king??town.leader];
- if(!adLive(monarch)||monarch.child||adOrderRead(s,f,api).active)return;
+ if((modern?!advisor||advisor.event:!adLive(monarch)||monarch.child)||adOrderRead(s,f,api).active)return;
  const buildings=api.buildingsOf(s,null,f.id),byType=new Set(buildings.map(b=>b.type));
  const stores=buildings.filter(b=>b.type==='store'),smiths=buildings.filter(b=>b.type==='smith');
  const dwellers=Object.values(s.people).filter(n=>n.flag===f.id&&adLive(n)&&n.settled);
@@ -417,8 +419,17 @@ export function reviewNpcArmOrders(s,d,api){
  }
  for(const items of drafts){
   const quote=api.quoteRealmRequisition(s,items);
-  if(!quote||!quote.ok||!quote.requirements||Object.entries(quote.requirements).some(([item,n])=>stores.reduce((v,b)=>v+(b.stock?.[item]??0),0)<n+1))continue;
-  if(api.createNpcArmsOrder(s,f,items)?.ok)break;
+  if(!quote?.ok||!quote.requirements)continue;
+  const short=Object.entries(quote.requirements).some(([item,n])=>stores.reduce((v,b)=>v+(api.freeAt?.(s,b,item)??b.stock?.[item]??0),0)<n+(modern?0:1));
+  if(short&&(!modern||!api.civicDemand))continue;
+  if(short){
+   const source=api.civicDemand(s,f,quote.requirements,stores,buildings);
+   // An arms order may wait for a worker or a production batch, but never
+   // choose one whose supply chain the town cannot build or gather.
+   if(source.stations.length){f.civicForgeNeeds=source.stations;continue;}
+   if(Object.keys(source.raw).some(k=>!['wood','fiber','water','stone','food','ore','crystal','grain','hide','clay','sand'].includes(k)))continue;
+  }
+  if(api.createNpcArmsOrder(s,f,items,advisor)?.ok){delete f.civicForgeNeeds;break;}
  }
 }
 function adCompleteWork(s,n,f,task,subject,api){

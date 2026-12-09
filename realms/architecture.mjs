@@ -128,6 +128,25 @@ export function expandedStyleIndex(b){
  for(let i=0;i<identity.length;i++){n^=identity.charCodeAt(i);n=Math.imul(n,16777619);}
  return (n>>>0)%10;
 }
+// Keep the footprint and exterior separate from the furniture arrangement.
+// Older buildings keep their saved floor plans and default fixture identifiers.
+export const residenceCapacity=b=>({tent:1,hovel:2,house:3,home:4}[b?.type]??0);
+export function roomInteriorIndex(b){
+ if(Number.isInteger(b?.interiorVariant)&&b.interiorVariant>=0&&b.interiorVariant<5)return b.interiorVariant;
+ return expandedStyleIndex(b)%5;
+}
+export function roomInteriorDesign(b){
+ return {roomLayout:1,interiorVariant:roomInteriorIndex(b)};
+}
+function planPosition(b,u,v){
+ switch(roomInteriorIndex(b)){
+  case 1:return [u,-v];
+  case 2:return [u*.85+.10,v*.87];
+  case 3:return [u*.84-.13,-v*.91];
+  case 4:return [u*.90+(Math.abs(v)>.20?(v<0?.14:-.14):.10),v*.79];
+  default:return [u,v];
+ }
+}
 // The space at the front of a canvas shelter is an entrance, never a leaf.
 export const architectureTent=b=>!!b&&['tent','warTent','warCommand'].includes(b.type);
 export const architectureDoorless=b=>architectureTent(b)&&b.openTent===true;
@@ -135,7 +154,7 @@ export function architectureBounds(b){
  const radius=b.radius??.85,cut=architectureStyles[b.type]?.[2]??0;
  if(b.roomDesign===1&&b.type!=='flag'&&b.type!=='well'){
   const tier=homeTierAspect[b.type],base=homeAspects[expandedStyleIndex(b)];
-  const [a,c,bevel]=tier?base.map((v,i)=>v+tier[i]):roleRoomAspects[b.type]??[.85,.68,cut];
+  const [a,c,bevel]=tier?b.roomLayout===1?[.87,.67,b.type==='tent'?.05:.10]:base.map((v,i)=>v+tier[i]):roleRoomAspects[b.type]??[.85,.68,cut];
   return {w:radius*a,h:radius*c,gap:.47,cut:bevel};
  }
  return {w:radius*.85,h:radius*.68,gap:.47,cut};
@@ -278,7 +297,8 @@ export const SCHOOL_SEATS=Object.freeze([
 ].map(Object.freeze));
 export const SCHOOL_TEACHER=Object.freeze([-.48,0]);
 export function schoolRoomPoint(b,index=0){
- const points=index<0?SCHOOL_TEACHER:SCHOOL_SEATS[Math.max(0,Math.floor(index)||0)%SCHOOL_SEATS.length];
+ const point=index<0?SCHOOL_TEACHER:SCHOOL_SEATS[Math.max(0,Math.floor(index)||0)%SCHOOL_SEATS.length];
+ const points=b.roomLayout===1?planPosition(b,...point):point;
  const {w,h}=architectureBounds(b),u=points[0]*w,v=points[1]*h;
  const a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
  return {x:b.x+u*c-v*s,y:b.y+u*s+v*c};
@@ -404,6 +424,59 @@ export function furniturePreview(b,item,x,y,angle=0,id=null,savedScale){
  const {kind,w,d,t,ink,trim,yardKind}=o,z=b?(Number.isFinite(savedScale)&&savedScale>=.44&&savedScale<=1.35?savedScale:furnitureScale(b)):1;
  return {id,item,kind,x,y,z:0,w:w*z,d:d*z,t,ink,trim,angle,...(yardKind?{yardKind}:{})};
 }
+// Layout favorites put the first bed either across from or parallel to the doorway.
+// Additional equipment is packed around clear walking space, stairs and the screen.
+const bedAnchors=[
+ [[-.58,.63],[.36,-.65],[-.60,-.66],[.38,.63]],
+ [[-.57,-.62],[.28,.68],[.40,-.66],[-.60,.64]],
+ [[-.53,.67],[-.54,-.66],[.48,-.63],[.48,.62]],
+ [[.35,-.66],[-.54,-.65],[-.60,.65],[.44,.66]],
+ [[.40,.65],[.34,-.63],[-.63,.67],[-.63,-.66]]
+];
+const starterFixtures=['cot','chest','rack'];
+function orderedResidenceLots(b,kind,slot,room){
+ const [u,v]=bedAnchors[roomInteriorIndex(b)][slot-1],opp=Math.sign(v)||1;
+ const desired={cot:[u,v],chest:[u*.85-.10,v*.61],rack:[u*.60-.25,v*.88]}[kind];
+ const out=[{x:desired[0]*room.w,y:desired[1]*room.h,angle:0}];
+ for(let i=-8;i<=8;i++)for(let j=-7;j<=7;j++){
+  if(j===0)continue;
+  for(const angle of [0,Math.PI/2])out.push({x:room.w*i/9,y:room.h*j/8,angle});
+ }
+ const rank=q=>Math.hypot(q.x/room.w-desired[0],q.y/room.h-desired[1])+(Math.sign(q.y)!==opp?.16:0)+(q.angle?.05:0);
+ return out.sort((a,c)=>rank(a)-rank(c));
+}
+function residenceFixtures(b,plan,slotFrom,slotTo,prior=[],omit={}){
+ const room=architectureBounds(b),rows=[],placed=prior.filter(p=>p.z===0).slice();
+ const fixed=plan?.ramps?.filter(r=>r.lower===0).map(r=>({x:(r.from+r.to)*.5,y:r.v,w:Math.abs(r.to-r.from)+.16,d:2*r.half+.15,angle:0}))??[];
+ if(plan?.screen)fixed.push({x:plan.screen.u,y:(plan.screen.v0+plan.screen.v1)*.5,w:.16,d:plan.screen.v1-plan.screen.v0,angle:0});
+ // The entrance is centered on the front edge. A clear central aisle in
+ // the small room leaves both sides usable even when every bed is fitted.
+ fixed.push({x:0,y:0,w:room.w*2,d:Math.min(.57,room.h*.64),angle:0});
+ for(const kind of starterFixtures)for(let slot=slotFrom;slot<=slotTo;slot++){
+  const id='default:residence:'+slot+':'+kind;
+  if(omit[id]===true||prior.some(q=>q.id===id))continue;
+  for(const {x,y,angle} of orderedResidenceLots(b,kind,slot,room)){
+   const p=furniturePreview(b,'furn_'+kind,x,y,angle,id);
+   if(!furnitureCorners(p,.028).every(([x,y])=>architectureContains(room,x,y))||
+    fixed.some(q=>furnitureOverlap(q,p,.01))||placed.some(q=>furnitureOverlap(q,p,.025)))continue;
+   rows.push(p);placed.push(p);break;
+  }
+ }
+ return rows;
+}
+// Exact defaults can be shared across buildings with the same geometry and
+// layout. Rendering and capacity checks never repeat the placement search.
+const residencePlans=new Map();
+function defaultResidenceFixtures(b,plan){
+ const key=JSON.stringify([b.type,b.radius,b.roomDesign,roomInteriorIndex(b),plan?.ramps,plan?.screen]);
+ let out=residencePlans.get(key);
+ if(!out){
+  out=residenceFixtures(b,plan,1,residenceCapacity(b));
+  if(residencePlans.size>=128)residencePlans.delete(residencePlans.keys().next().value);
+  residencePlans.set(key,out);
+ }
+ return out;
+}
 // Existing rooms keep legacy procedural defaults until a footprint upgrade.
 // A saved defaults array, including an empty one for new residences, is
 // authoritative across saves. It never spawns a second set for a new type.
@@ -418,12 +491,15 @@ export function architectureFurnishings(b,story=0,plan=null){
    const prop=furniturePreview(b,entry.item,entry.x,entry.y,entry.angle,entry.id,entry.scale);
    if(prop)addDefault({...prop,z:entry.z??0});
   }
+ }else if(b.roomLayout===1&&story===0&&residenceCapacity(b)){
+  for(const prop of defaultResidenceFixtures(b,plan))if(overrides.removed?.[prop.id]!==true)addDefault(prop);
  }else{
   const {w,h}=architectureBounds(b),layout=residenceLayout(b,story,plan)??furnishingSets[b.type]??[];
   const flight=plan?.ramps?.filter(r=>r.lower===story||r.lower+1===story)??[];
   for(let i=0;i<layout.length;i++){
-   const [kind,u,v,z=0]=layout[i],id='default:'+b.type+':'+story+':'+i;
-   if(overrides.removed?.[id]===true)continue;
+   const [kind,rawU,rawV,z=0]=layout[i],id='default:'+b.type+':'+story+':'+i;
+   if(b.roomLayout===1&&residenceCapacity(b)&&kind==='cot'||overrides.removed?.[id]===true)continue;
+   const [u,v]=b.roomLayout===1?planPosition(b,rawU,rawV):[rawU,rawV];
    const prop=furniturePreview(b,'furn_'+kind,u*w,v*h,0,id);
    if(!prop||flight.some(r=>Math.abs(prop.y-r.v)<r.half+prop.d*.5+.06))continue;
    addDefault({...prop,z});
@@ -459,6 +535,18 @@ export function refreshRoomFurnishings(b,plan,{fromType=b.type,level=1}={}){
  if(b.claimedBy!=null||b.reservedHome!=null)return false;
  const store=b.furniture??={};if(!Array.isArray(store.defaults))return false;
  const floors=plan?.stories??1,scale=furnitureScale(b);
+ const capacity=residenceCapacity(b);
+ if(capacity){
+  // Only a housing-tier upgrade adds another resident's set. A separate
+  // building-level upgrade is a work/condition improvement, not housing.
+  const oldCapacity=residenceCapacity({type:fromType});
+  if(fromType===b.type&&store.defaults.length!==0)return false;
+  const prior=architectureFurnishings(b,0,plan),first=store.defaults.length?oldCapacity+1:1;
+  for(const {id,item,x,y,z,angle} of residenceFixtures(b,plan,first,capacity,prior,store.removed))
+   store.defaults.push({id,item,x,y,z,angle,floor:0,scale});
+  b.furnishingRevision=(b.furnishingRevision??0)+1;
+  return true;
+ }
  const shadow={...b,furniture:undefined},room=architectureBounds(b);
  for(let floor=0;floor<floors;floor++){
   const generated=architectureFurnishings(shadow,floor,plan),placed=architectureFurnishings(b,floor,plan);

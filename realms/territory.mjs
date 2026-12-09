@@ -62,6 +62,23 @@ export function claimTerritoryRadius(s,x,y,reach,owner,allowed=()=>true){
  }
  return count;
 }
+// Claim the civic footprint without replacing any existing owner.
+export function claimTerritoryRegion(s,bounds,owner,allowed){
+ const {left,right,top,bottom}=bounds;
+ if(right-left>130||bottom-top>130||right<=left||bottom<=top||typeof owner!=='string')return 0;
+ const a=territoryArea(s,(left+right)*.5,(top+bottom)*.5);
+ const low=Math.ceil((top-a.dy)/territoryScaleY),high=Math.floor((bottom-a.dy)/territoryScaleY);
+ let added=0;
+ for(let r=low;r<=high;r++){
+  const start=Math.ceil((left-a.dx)/territoryScaleX-r*.5),end=Math.floor((right-a.dx)/territoryScaleX-r*.5);
+  for(let q=start;q<=end;q++){
+   const x=(q+r*.5)*territoryScaleX+a.dx,y=r*territoryScaleY+a.dy;
+   if(territoryArea(s,x,y)!==a||territoryLegacyAt(s,x,y)||territoryRunAt(s.hexClaims?.[territoryRowId(a,r,territoryBlock(q))],q)||!allowed(x,y))continue;
+   if(territoryPut(s,a,q,r,owner))added++;
+  }
+ }
+ return added;
+}
 // Legacy square ownership is deliberately not redistributed. Iterators cover
 // only newly acquired hexes; callers can still draw legacy edges separately.
 export function* territoryCells(s,x0,y0,x1,y1){

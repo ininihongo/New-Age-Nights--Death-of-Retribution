@@ -1735,7 +1735,7 @@ export function createRealm3d(canvas){
     spec?houseView(b,eye,z):eye.inside===b.id||b.door?.open&&distance(eye,b)<4?0:null;
    floors.set(b.id,roomView?.mode==='facade'?0:story);
    const h=reliefHeight(s,b.x,b.y),snow=Math.round(c.snowCover*10)/10,factionColor=b.type==='flag'?heraldry.banner(b.id)?.color:null;
-   const stamp=[s.seed,b.id,b.type,b.x,b.y,b.hp===0,b.radius,b.roomDesign,b.roomVariant,b.angle,b.facing,h,story,roomView?.mode,spec?.variant,spec?.stories,
+   const stamp=[s.seed,b.id,b.type,b.x,b.y,b.hp===0,b.radius,b.roomDesign,b.roomVariant,b.roomLayout,b.interiorVariant,b.angle,b.facing,h,story,roomView?.mode,spec?.variant,spec?.stories,
     story==null&&!roomView?null:b.furnishingRevision??0,b.openTent,b.door?.open,b.door?.hp===0,snow,factionColor].join('/');
    let prior=buildingModels.get(b.id);
    const desired=b.hp>0&&(story!=null||cam.fp&&distance(eye,b)<12||

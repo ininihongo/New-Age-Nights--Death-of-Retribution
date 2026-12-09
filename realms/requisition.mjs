@@ -113,9 +113,9 @@ function armPlaceOrder(s,f,n,role,order,api){
  if(advisor)return armOk('I’ll take the request to '+smith.name+' and bring back the quote. You can check its progress here.');
  return armOk(armQuoteText(s,o));
 }
-export function createRealmNpcRequisition(s,f,order,api){
+export function createRealmNpcRequisition(s,f,order,api,advisor=null){
  if(!f?.generated||f.type!=='flag'||!armLive(f))return armFail('An established town banner is required.');
- return armPlaceOrder(s,f,null,null,order,api);
+ return armPlaceOrder(s,f,armAdvisor(f,advisor)?advisor:null,null,order,api);
 }
 export function canOpenRequisition(s,p,n){
  if(!n||p?.ghost||!p||p.hp<=0||p.offline)return false;
