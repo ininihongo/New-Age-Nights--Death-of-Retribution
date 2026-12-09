@@ -19524,11 +19524,15 @@ function fightRaid(s,d,e,roster,dt){
 // Origins run only on a newly-created authority seat. The legacy start and
 // a resumed/Living Copy hero are never silently changed.
 const originHeadings=[[1,0],[0,1],[-1,0],[0,-1]];
-function openOriginGround(s,p,x,y,banner=null){
+function originTerrainOpen(s,x,y,banner=null){
  const kind=terrain(s,x,y),claim=sector(s,x,y),z=groundHeight(s,x,y);
  if(kind==='peak'||mappedWaterway(s,Math.floor(x),Math.floor(y),kind)||wetPlacementTile(s,x,y)||z<.025||
     (banner?!!claim&&claim!==banner:!!claim)||blocked(s,x,y)||roomAt(s,x,y))return false;
  if(s.fineWaterVersion===1&&fineWaterCell(s,...terrainHex(x,y)).depth>.11)return false;
+ return true;
+}
+function openOriginGround(s,p,x,y,banner=null){
+ if(!originTerrainOpen(s,x,y,banner))return false;
  if(Object.values(s.players).some(a=>a!==p&&a.role>=2&&alive(a)&&distance(a,{x,y})<1.5))return false;
  if(Object.values(s.foes).some(a=>alive(a)&&distance(a,{x,y})<5))return false;
  return originHeadings.filter(([dx,dy])=>{
@@ -19552,15 +19556,57 @@ function originInviterPoint(s,role,p=null){
  return null;
 }
 export function realmOriginInviterAvailable(s,role){return !!originInviterPoint(s,role,s.players[role]);}
+const WOLF_SPAWN_NEAR=6,WOLF_SPAWN_LIMIT=12;
+function nearbyWolfOrigin(s,p,anchor,limit=WOLF_SPAWN_LIMIT){
+ const [q0,r0]=terrainHex(anchor.x,anchor.y),near=hexCenter(q0,r0,TERRAIN_HEX_RADIUS);
+ const queue=[],seen=new Set(),dry=new Map(),offset=Math.floor(hash(s.seed,p.role,0,19023)*6);
+ const dryAt=(q,r,at)=>{
+  const key=hexKey(q,r);
+  if(!dry.has(key))dry.set(key,sameRealmLand(s,anchor,at)&&originTerrainOpen(s,at.x,at.y));
+  return dry.get(key);
+ };
+ function add(q,r,at,n){
+  seen.add(hexKey(q,r));queue.push({q,r,...at,n});
+ }
+ if(originTerrainOpen(s,anchor.x,anchor.y))add(q0,r0,anchor,0);
+ else{
+  // A save may change the exact spawn hex after the first wolf leaves it.
+  // Start from a dry neighbour rather than putting a fresh player in water.
+  if(dryAt(q0,r0,near))add(q0,r0,near,0);
+  for(let i=0;i<6;i++){
+   const [dq,dr]=neighbors[(i+offset)%6],q=q0+dq,r=r0+dr,at=hexCenter(q,r,TERRAIN_HEX_RADIUS);
+   if(dryAt(q,r,at))add(q,r,at,1);
+  }
+ }
+ for(let i=0;i<queue.length;i++){
+  const point=queue[i];
+  if(distance(point,anchor)>=1.5&&openOriginGround(s,p,point.x,point.y))
+   return {x:point.x,y:point.y,sharedWilderness:true};
+  if(point.n>=limit)continue;
+  for(let j=0;j<6;j++){
+   const [dq,dr]=neighbors[(j+offset)%6],q=point.q+dq,r=point.r+dr;
+   if(seen.has(hexKey(q,r)))continue;
+   const at=hexCenter(q,r,TERRAIN_HEX_RADIUS);
+   if(dryAt(q,r,at)&&gradeAllows(s,point.x,point.y,at.x,at.y))
+    add(q,r,at,point.n+1);
+  }
+ }
+ return null;
+}
 function wildOriginPoint(s,p){
+ const anchor=s.loneWolfStart;
+ if(Number.isFinite(anchor?.x)&&Number.isFinite(anchor?.y)&&Math.hypot(anchor.x,anchor.y)<6900)
+  return nearbyWolfOrigin(s,p,anchor);
  const turn=hash(s.seed,p.role,0,19017)*Math.PI*2;
- // Random coordinates are seed- and seat-specific, not centered in one
- // shared clearing. The last pass only widens the terrain search, not
- // the set of allowed water, cliffs, walls, or occupied towns.
+ // The first wilderness start still rolls a location from the world seed.
+ // Keep the location, not a player reference: movement/rejoins cannot drag
+ // the starting area along. Require room for another wolf on foot.
  for(let i=0;i<188;i++){
   const a=turn+i*2.3999632,r=92+hash(s.seed,p.role,i,19018)*(i<78?1680:i<140?3380:6800);
   const x=Math.cos(a)*r,y=Math.sin(a)*r;
   if(!openOriginGround(s,p,x,y)||Object.values(s.players).some(o=>o.role>=2&&o!==p&&alive(o)&&distance(o,{x,y})<20))continue;
+  if(!nearbyWolfOrigin(s,p,{x,y},WOLF_SPAWN_NEAR))continue;
+  s.loneWolfStart={x,y};
   return {x,y};
  }
  return null;
@@ -19766,10 +19812,10 @@ export function applyRealmOrigin(s,role,kind,{inviterRole=null,joinTribe=false}=
   }
  }else{
   const at=originInviterPoint(s,inviterRole,p)??wildOriginPoint(s,p);
-  if(!at)return msg(false,'No safe ground was found. Please try a different starting origin.');
+  if(!at)return msg(false,'No safe ground was found near the wilderness start. Try another origin or choose to arrive near the inviter’s settlement if offered.');
   placeOriginTraveler(s,p,at);
   if(at.flag)details={nearSettlement:at.flag};
-  text=at.flag?'You arrive near the settlement where you were invited.':'You arrive alone in the wilderness.';
+  text=at.flag?'You arrive near the settlement where you were invited.':at.sharedWilderness?'You arrive in the same stretch of wilderness as the other Lone Ash Wolves.':'You arrive in the wilderness.';
  }
  p.realmOrigin={kind,...details};
  noteWorld(s,'character.origin',{actor:p.id,kind,...details});

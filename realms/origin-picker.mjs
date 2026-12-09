@@ -1,7 +1,7 @@
 const origins=Object.freeze([
  Object.freeze({kind:'inhabitant',title:'Inhabit an inhabitant',tag:'Settlement life',copy:'Take over a random worker or soldier. Keep their belongings and place in the world, with the appearance you create.',detail:'Pick up the life of an existing worker or soldier in a settlement. You take their place and keep what they actually own, including any equipment they already have. The character you create sets their appearance.'}),
  Object.freeze({kind:'nomad',title:'Join a nomad tribe',tag:'Life on the road',copy:'Enter as your own character in a roaming tribe. Share the captain’s party, gather supplies, and help found a settlement.',detail:'Travel with a captain and share a party with the nomads. Help gather supplies, set up camp and defend the group while it looks for unclaimed land. You can ask the captain to leave the tribe.'}),
- Object.freeze({kind:'wolf',title:'Lone ash wolf',tag:'A fresh start',copy:'Start alone at a safe, random place in the wilderness with the usual new-character supplies.'}),
+ Object.freeze({kind:'wolf',title:'Lone ash wolf',tag:'A fresh start',copy:'Start on your own with the usual new-character supplies. Other Lone Ash Wolves begin a few hexes away in the same wilderness area.'}),
 ]);
 const contexts={
  solo:'Choose how your new character enters this solo realm.',
