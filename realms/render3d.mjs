@@ -764,7 +764,7 @@ function paintLand(s,p,cam,climate,region,cells,roadPainter){
    // The crossing is the same road finish with no sides, rails or supports.
    for(const [a,b,c] of bridgeSurfaceFaces(bridge))model.tri(a,b,c,roadColors[bridge.kind]);
   }
-  else if(tier){
+  if(tier&&!bridge?.deck){
    const finish=roadFinish(roadAt(s,x,y),tier,Math.round(climate.snowCover*10)/10);
    const {shape,edges,joint,width,lines}=roadBodyCell(s,x,y,(u,v)=>explored(p,u,v));
    const paint=roadPainter();

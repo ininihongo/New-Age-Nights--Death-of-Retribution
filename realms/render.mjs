@@ -762,7 +762,7 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
     const r=roadAt(s,x,y),tier=roadTier(s,x,y);
     const bridge=tier&&tier!=='foot'?bridgeRenderCell(s,x,y,(u,v)=>explored(p,u,v)):null;
     if(bridge)bridges.push({...bridge,hue:tier==='home'?(bridge.kind==='stone'?'#d6c6a4':'#c0a275'):roadPalette[bridge.kind]});
-    else if(tier)landRoads.push({x,y,r,tier});
+    if(tier&&!bridge?.deck)landRoads.push({x,y,r,tier});
 
    }
   }
@@ -1597,10 +1597,10 @@ export function drawRallyCall(ctx,x,y,scale,age,kind){
  const rise=Math.min(14,scale*.36)*age;
  ctx.strokeText(line,x,y-rise);ctx.fillText(line,x,y-rise);ctx.restore();
 }
-export function drawClassicBridge(ctx,{x,y,kind,width,edges,hue},X,Y,z){
+export function drawClassicBridge(ctx,{x,y,kind,width,edges,hue,flat},X,Y,z){
  const cx=X(x),cy=Y(y),color=hue??roads[kind];
  // Water is animated separately; redraw the flat crossing above it.
- const r=bridgeJointWidth({x,y,width,edges})*z*.5;
+ const r=bridgeJointWidth({x,y,width,edges,flat})*z*.5;
  if(r){
   ctx.fillStyle=color;ctx.beginPath();
   for(let i=0;i<12;i++){
@@ -1650,7 +1650,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
    (a,lift,alpha,size)=>{ctx.globalAlpha=alpha;dot(ctx,X(a[0]),Y(a[1])-lift*z*.6,Math.max(.85,z*size),'#e7fbff');});
   ctx.restore();
  }
- for(const bridge of atlas?.bridges??[])if(bridge.x>x0&&bridge.x<x1&&bridge.y>y0&&bridge.y<y1&&fogShown(cam.mist,bridge.x,bridge.y,2))
+ for(const bridge of atlas?.bridges??[])if(bridge.x>x0-bridge.width*.5&&bridge.x<x1+bridge.width*.5&&bridge.y>y0-bridge.width*.5&&bridge.y<y1+bridge.width*.5&&fogShown(cam.mist,bridge.x,bridge.y,2))
   drawClassicBridge(ctx,bridge,X,Y,z);
  if(s.fineSnowVersion===1&&s.fineSnow&&cam.scale>=4){
   ctx.save();clipClassicChart(ctx,cam,atlas);

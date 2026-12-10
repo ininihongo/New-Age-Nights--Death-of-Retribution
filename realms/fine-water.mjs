@@ -551,29 +551,52 @@ export function fineWaterCover(s,q,r,z){
 // the terrain generator. Allocate exactly its area-integrated initial
 // water column out of the finite ocean ledger, once per legacy bookkeeping
 // chunk. No rectangular river-bed edits and no stock for dry shoulders.
-export function seedFineRiverChunk(s,cx,cy,side,level=8){
+export const fineRiverSurveyLevel=(s,cx,cy,side=16)=>fineGeologyGen(s,cx*side+side*.5,cy*side+side*.5)>=7&&s.waterBodyVolume===2?9:8;
+export function seedFineRiverChunk(s,cx,cy,side,level=fineRiverSurveyLevel(s,cx,cy,side)){
  if(!fwUse(s)||!s.waterCycle)return null;
  const generation=fineGeologyGen(s,cx*side+side*.5,cy*side+side*.5);if(generation<7)return null;
  const id=cellKey(cx,cy),prior=s.riverChart?.[id];
  if(prior>=level||side===16&&!prior&&!strataWatershedNear(s,cx,cy))return false;
  const chart=s.riverChart??={};
- if(Object.keys(chart).length>=4096)return false;
+ if(!prior&&Object.keys(chart).length>=4096)return false;
+ const enrich=generation<10&&level>=9,migrate=level>=9&&prior===8;
+ const sites=enrich&&migrate?Object.values(s.construction??{}):[];
+ // Existing charts keep the exact land and player edits. Only existing,
+ // natural liquid columns receive a once-only share from the ocean.
+ if(migrate&&(!enrich||s.earth?.[id])){chart[id]=level;return false;}
  const x0=cx*side,y0=cy*side,u=fwProjectedUnit(s),wet=[];
  let total=0;
  const m=fwState(s);
  for(const a of hexesOverRect(x0,y0,x0+side,y0+side,TERRAIN_HEX_RADIUS)){
   const c=fwMake(a.q,a.r);
-  if(c.x0<x0||c.x0>=x0+side||c.y0<y0||c.y0>=y0+side||m.water[c.id]||
-     Object.hasOwn(s.waterFeeds??{},cellKey(c.x0,c.y0))||s.fineEarth?.[c.id])continue;
+  const parent=cellKey(c.x0,c.y0),stock=m.water[c.id]??0;
+  if(c.x0<x0||c.x0>=x0+side||c.y0<y0||c.y0>=y0+side||(migrate?stock<=0:stock!==0)||
+     Object.hasOwn(s.waterFeeds??{},parent)||s.fineEarth?.[c.id])continue;
+  if(enrich&&(s.waters?.[parent]?.used||s.sedimentBed?.[parent]||s.voxelStrata?.[parent]||
+     Object.hasOwn(s.tileEarth??{},parent)||s.terrainGrade?.[parent]||s.roads?.[parent]||s.roadLines?.[parent]||
+     s.roadBridges?.[parent]||wallBlocks(s,c.x,c.y,.48)))continue;
   const p=strataRiverProfile(s,c.x,c.y);if(!p?.wet)continue;
   const z=fineColumnHeight(s,c.q,c.r);
   if(fwMarine(s,c,z))continue;
-  const depth=Math.max(0,Math.min(p.depth,p.surface-z));
+  let extra=0;
+  if(enrich&&(p.kind==='lake'||p.kind==='pond'||p.surface>.14)){
+   // Existing Strata banks have a cut that descends again at the mouth.
+   // Feather the extra head out at edges and never lift an estuary above
+   // the old tidal grade. Natural terrain and player work are unchanged.
+   const ratio=Math.max(0,1-p.distance/p.width),fade=Math.min(1,4*ratio);
+   extra=Math.min(.135,p.depth*.47)*fade;
+   if(extra&&migrate&&(sites.some(b=>Number.isFinite(b.x+b.y)&&(b.x-c.x)**2+(b.y-c.y)**2<((b.radius??1)+.4)**2)||
+       nearbyBuildings(s,c.x,c.y,.65).some(b=>b.hp>0&&(b.x-c.x)**2+(b.y-c.y)**2<((b.radius??1)+.4)**2)))continue;
+  }
+  if(migrate&&!extra)continue;
+  const depth=Math.max(0,Math.min(p.depth+extra,p.surface+extra-z));
   if(depth<.003)continue;
-  const exact=depth/u,base=Math.floor(exact);total+=base;wet.push({c,base});
+  const base=Math.floor(depth/u),delta=Math.max(0,base-stock);
+  if(!delta)continue;
+  total+=delta;wet.push({c,base,newCell:!stock});
  }
  if(!wet.length){chart[id]=level;return false;}
- if(m.n+wet.length>fwLIMIT)return false;
+ if(m.n+wet.filter(a=>a.newCell).length>fwLIMIT)return false;
  const packets=Math.ceil(total/FINE_WATER_BUCKET),reserve=packets*FINE_WATER_BUCKET;
  if(packets&&!drawOceanWater(s,packets))return false;
  chart[id]=level;

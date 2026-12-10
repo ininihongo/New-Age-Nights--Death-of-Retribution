@@ -111,9 +111,12 @@ function strAltitude(m,x,y){
  if(m.heights.size>=16384)m.heights.clear();
  m.heights.set(k,h);return h;
 }
-function strShelf(h){
+function strShelf(h,coastal=false){
  const z=(h-STRATA_SEA)*6,d=Math.abs(z);
- return z-Math.sign(z)*.15*d/(d+.24)*(1-strEase((d-.23)/.51));
+ const shelf=z-Math.sign(z)*.15*d/(d+.24)*(1-strEase((d-.23)/.51));
+ // Keep the ocean datum and deep floor. Feather only the near-shore shelf
+ // so fresh coasts meet the water without raised banks.
+ return coastal?shelf*(.62+.38*strEase(d/.27)):shelf;
 }
 // Generate a finite downhill drainage trace for a deterministic headwater.
 // Independent traces terminate at the sea or an actual depression; no route
@@ -323,6 +326,84 @@ function strWsTrace(m,kind,i,j){
  }
  return strWsSet(cache,id,{edges,bowl},384);
 }
+
+// Strata 10. Start at the sea and seek low coastal valleys inward. The
+// shallow head falls slightly AWAY from the coast, so the live tide can
+// feed channels through open hex sides rather than filling uphill.
+const strCoastKinds=[
+ {span:10,steps:13,limit:205,salt:10801,width:1.35},
+ {span:22,steps:45,limit:710,salt:10901,width:2.65}
+];
+function strCoastSource(m,kind,i,j){
+ const cache=strWsCache(m).sources,id=kind.salt+'/'+i+','+j;
+ if(cache.has(id))return cache.get(id);
+ const q0=i*kind.span,r0=j*kind.span,n=kind.span-1;
+ const probes=[[0,0],[n,0],[0,n],[n,n],[n>>1,n>>1]].map(([q,r])=>strWsNode(m,q+q0,r+r0));
+ const low=Math.min(...probes.map(p=>p.h)),high=Math.max(...probes.map(p=>p.h));
+ // Interior blocks can't contain an inlet. A small margin retains coves
+ // that sit between the five widely spaced probes.
+ if(low>STRATA_SEA+.052||high<STRATA_SEA-.044)return strWsSet(cache,id,null,512);
+ let best=null,rank=-Infinity;
+ const stride=kind.span===10?2:3;
+ for(let r=0;r<kind.span;r+=stride)for(let q=0;q<kind.span;q+=stride){
+  const land=strWsNode(m,q+q0,r+r0);
+  if(land.h<STRATA_SEA||land.h>STRATA_SEA+.062||Math.hypot(land.x,land.y)<32)continue;
+  for(const [dq,dr] of strWsDirs){
+   const shore=strWsNode(m,land.q+dq,land.r+dr);
+   if(shore.h>=STRATA_SEA)continue;
+   const sea=strWsNode(m,land.q+2*dq,land.r+2*dr);
+   const open=strWsNode(m,land.q+4*dq,land.r+4*dr);
+   // Require the inlet to extend into the marine shelf, not just touch
+   // an isolated damp hex. Generated lakes don't qualify as ocean.
+   if(sea.h>=STRATA_SEA||open.h>=STRATA_SEA-.003)continue;
+   const score=.2*strHash(m.seed,land.q,land.r,kind.salt)-2*Math.abs(land.h-.39)+.7*(STRATA_SEA-open.h);
+   if(score>rank){rank=score;best={x:land.x,y:land.y,land,sea:[sea,shore]};}
+  }
+ }
+ return strWsSet(cache,id,best,512);
+}
+function strCoastTrace(m,kind,i,j){
+ const cache=strWsCache(m).paths,id=kind.salt+'/'+i+','+j;
+ if(cache.has(id))return cache.get(id);
+ const head=strCoastSource(m,kind,i,j),edges=[];
+ if(!head)return strWsSet(cache,id,{edges,bowl:null},384);
+ const nodes=[...head.sea,head.land],seen=new Set(nodes.map(p=>p.k));
+ let used=0;
+ const major=kind.steps>20,maxGrade=major?.493:.459;
+ for(let k=0;k<kind.steps;k++){
+  const a=nodes.at(-1),previous=nodes.at(-2),len=Math.hypot(a.x-previous.x,a.y-previous.y);
+  let best=null,bestDistance=0,score=-Infinity;
+  for(const [dq,dr] of strWsDirs){
+   const b=strWsNode(m,a.q+dq,a.r+dr),dist=Math.hypot(b.x-a.x,b.y-a.y);
+   if(seen.has(b.k)||b.h<STRATA_SEA||b.h>maxGrade||Math.hypot(b.x,b.y)<28||used+dist>kind.limit)continue;
+   const turn=((a.x-previous.x)*(b.x-a.x)+(a.y-previous.y)*(b.y-a.y))/(dist*len);
+   const sea=Math.hypot(b.x-head.sea[0].x,b.y-head.sea[0].y);
+   // Smooth and stay inland, without preferring a mountain over a valley.
+   const val=.37*turn+(1-strSat((strWsPotential(m,b)-STRATA_SEA)/.14))*.51+
+    .15*strHash(m.seed,b.q,b.r,kind.salt+12)+.12*strSat(sea/75);
+   if(val>score){score=val;best=b;bestDistance=dist;}
+  }
+  if(!best)break;
+  nodes.push(best);seen.add(best.k);used+=bestDistance;
+ }
+ if(nodes.length<5)return strWsSet(cache,id,{edges,bowl:null},384);
+ const sourceId=head.sea[0].k;
+ const datum=d=>-.026-.064*strEase(d/(major?320:117));
+ const width=d=>kind.width*(1+.31*strEase(d/(major?220:90)));
+ let distance=0;
+ for(let n=1;n<nodes.length;n++){
+  const a=nodes[n-1],b=nodes[n],len=Math.hypot(a.x-b.x,a.y-b.y),to=distance+len;
+  edges.push({id:sourceId+'/'+a.k+'/'+b.k,sourceId,chain:strWsCurve(a,b,nodes[n+1]),z0:datum(distance),z1:datum(to),
+   w0:width(distance),w1:width(to),s0:1,s1:1,major});
+  distance=to;
+ }
+ const last=nodes.at(-1),radius=(major?13:4.7)+strHash(m.seed,last.q,last.r,kind.salt+25)*(major?9:3.5);
+ const bowl={id:sourceId+'/'+last.k,sourceId,x:last.x,y:last.y,z:datum(distance),rx:radius,ry:radius*(.68+.23*strHash(m.seed,last.q,last.r,9445)),
+   angle:strHash(m.seed,last.q,last.r,9447)*2*Math.PI,phase:strHash(m.seed,last.q,last.r,9449)*2*Math.PI,
+   depth:major?.74:.47,kind:major?'lake':'pond',major};
+ return strWsSet(cache,id,{edges,bowl},384);
+}
+
 function strWsBounds(bin){
  const left=bin[0]*strWsBinSize,top=bin[1]*strWsBinSize;
  return [left,top,left+strWsBinSize,top+strWsBinSize];
@@ -334,17 +415,18 @@ function strWsBin(m,x,y){
  const bx=Math.floor(x/strWsBinSize),by=Math.floor(y/strWsBinSize),id=bx+','+by;
  const cache=strWsCache(m).bins,known=cache.get(id);if(known)return known;
  const [left,top,right,bottom]=strWsBounds([bx,by]),edgeMap=new Map(),bowlMap=new Map();
- for(const kind of strWsKinds){
-  const pad=kind.limit+34;
+ const coastal=m.gen>=10;
+ for(const kind of (coastal?strCoastKinds:strWsKinds)){
+  const pad=kind.limit+(coastal?80:34);
   const q0=left/strWsSpacing-bottom/(2*strWsRow),q1=right/strWsSpacing-top/(2*strWsRow);
-  const qr=kind.steps+4,j0=Math.floor((top/strWsRow-qr)/kind.span),j1=Math.floor((bottom/strWsRow+qr)/kind.span);
+  const qr=kind.steps+(coastal?7:4),j0=Math.floor((top/strWsRow-qr)/kind.span),j1=Math.floor((bottom/strWsRow+qr)/kind.span);
   for(let j=j0;j<=j1;j++)for(let i=Math.floor((q0-qr)/kind.span);i<=Math.floor((q1+qr)/kind.span);i++){
-   const head=strWsSource(m,kind,i,j);
+   const head=(coastal?strCoastSource:strWsSource)(m,kind,i,j);
    if(!head||!strWsExtentHit(left,top,right,bottom,head.x,head.y,pad))continue;
    if(Math.hypot(Math.max(0,left-head.x,head.x-right),Math.max(0,top-head.y,head.y-bottom))>pad)continue;
-   const trace=strWsTrace(m,kind,i,j);
+   const trace=(coastal?strCoastTrace:strWsTrace)(m,kind,i,j);
    const bowl=trace.bowl;
-   if(bowl&&strWsExtentHit(left,top,right,bottom,bowl.x,bowl.y,bowl.rx*1.38)){
+   if(bowl&&strWsExtentHit(left,top,right,bottom,bowl.x,bowl.y,bowl.rx*(coastal?1.62:1.38))){
     const old=bowlMap.get(bowl.id);if(!old||bowl.rx>old.rx)bowlMap.set(bowl.id,bowl);
    }
    for(const e of trace.edges){
@@ -369,13 +451,22 @@ function strWsRiverAt(m,x,y,height){
  const spawn=strEase((Math.hypot(x,y)-17)/12);
  if(spawn<=0)return null;
  const {edges,bowls}=strWsBin(m,x,y);
+ const coastal=m.gen>=10;
  let mass=0,head=0,dx=0,dy=0,best=null,closest=Infinity,minHeight=height,kind=null,water=false;
- const deposit=(n,width,z,depth,ux,uy,strength,label,stage)=>{
+ const deposit=(n,width,z,depth,ux,uy,strength,label,stage,sourceId)=>{
   const bank=strEase((2.11-n)/1.30)*strength*spawn;
   if(bank<=0)return;
   const weight=bank*(1-strEase(n/2.11))**3;
-  minHeight=Math.min(minHeight,strLerp(height,Math.min(height,z-depth),bank));
-  if(n<closest){closest=n;best={distance:n*width,width,bank,source:stage,centre:n<.26};}
+  if(coastal){
+   // Keep the edge just above the reference waterline, then blend into
+   // untouched land. The center remains full without painting water over it.
+   const lip=z+.057;
+   const shape=n<=1?strLerp(z-depth,lip,strEase((n-.81)/.28)):
+    strLerp(lip,height,strEase((n-1)/(label==='river'?1.11:.36)));
+   const cut=strLerp(height,Math.min(height,shape),spawn*strength);
+   minHeight=Math.min(minHeight,cut);
+  }else minHeight=Math.min(minHeight,strLerp(height,Math.min(height,z-depth),bank));
+  if(n<closest){closest=n;best={distance:n*width,width,bank,source:stage,centre:n<.26};if(coastal)best.oceanSource=sourceId;}
   if(weight<=0)return;
   const wet=n<1&&stage>.33;
   if(wet&&!water){mass=head=dx=dy=0;water=true;}
@@ -395,42 +486,42 @@ function strWsRiverAt(m,x,y,height){
   const strength=strLerp(row.s0,row.s1,t),width=strLerp(row.w0,row.w1,t)*(.58+.42*strength);
   const n=Math.sqrt(d)/width,z=strLerp(row.z0,row.z1,t);
   if(n>=2.11||strength<=0)continue;
-  const depth=(.064+(row.major?.51:.23)*(1-strEase((n-.07)/1.07)))*strength;
-  deposit(n,width,z,depth,u,v,strength,'river',strength);
+  const depth=(.064+(coastal?(row.major?.72:.45):(row.major?.51:.23))*(1-strEase((n-.07)/1.07)))*strength;
+  deposit(n,width,z,depth,u,v,strength,'river',strength,row.sourceId);
  }
  for(const b of bowls){
   const n=strWsBowl(b,x,y);
   if(n>1.36)continue;
   // A small falloff outside the shoreline folds the rim into solid ground.
   // The free surface inside the basin stays level, without repeated noise layers.
-  const bank=strEase((1.36-n)/.43);
-  deposit(n,b.rx,b.z,.054+b.depth*(1-strEase(n)),0,0,bank,b.kind,bank);
+  const bank=coastal?1:strEase((1.36-n)/.43);
+  deposit(n,b.rx,b.z,.054+b.depth*(1-strEase(n)),0,0,bank,b.kind,bank,b.sourceId);
  }
  if(!mass||!best)return null;
  const surface=head/mass,depth=Math.max(0,surface-minHeight),wet=water&&depth>.011;
  return {...best,kind:wet?kind:'river',surface,depth,wet,downX:dx/mass,downY:dy/mass,carved:minHeight};
 }
-export function strataWatershedBlock(seed,x,y,ox=0,oy=0){
- const m=strWorld(seed,ox,oy,9),bin=strWsBin(m,x,y);
+export function strataWatershedBlock(seed,x,y,ox=0,oy=0,gen=9){
+ const m=strWorld(seed,ox,oy,gen),bin=strWsBin(m,x,y);
  return bin.edges.length>0||bin.bowls.length>0;
 }
 // A bounded inspection view for seed verification; no save or camera state.
-export function strataWatershedTrace(seed,ox,oy,i,j,major){
- const m=strWorld(seed,ox,oy,9),trace=strWsTrace(m,strWsKinds[major?1:0],i,j);
+export function strataWatershedTrace(seed,ox,oy,i,j,major,gen=9){
+ const m=strWorld(seed,ox,oy,gen),coastal=gen>=10,trace=(coastal?strCoastTrace:strWsTrace)(m,(coastal?strCoastKinds:strWsKinds)[major?1:0],i,j);
  return {edges:trace.edges.map(e=>({...e,chain:e.chain.map(q=>({...q}))})),bowl:trace.bowl&&{...trace.bowl}};
 }
 
 export function strataGeography(seed,x,y,ox=0,oy=0,channels=true,gen=7){
- const m=strWorld(seed,ox,oy,gen),h=strAltitude(m,x,y),height=strShelf(h);
+ const m=strWorld(seed,ox,oy,gen),h=strAltitude(m,x,y),height=strShelf(h,gen>=10);
  const river=channels&&h>STRATA_SEA-.03?(gen>=9?strWsRiverAt(m,x,y,height):strRiverAt(m,x,y,height)):null;
  // Fade river cuts smoothly into the continental shelf instead of turning
  // the tributary off at a classification threshold.
- const relief=river?strLerp(height,river.carved,strEase((h-(STRATA_SEA-.03))/.042)):height;
+ const relief=river?strLerp(height,river.carved,strEase((h-(STRATA_SEA-.03))/(gen>=10?.024:.042))):height;
  if(river)river.wet&&=river.surface-relief>.006;
  return {h,height,relief,river};
 }
 export function strataDrainageTrace(seed,ox,oy,i,j,gen=7){
- if(gen>=9)return strataWatershedTrace(seed,ox,oy,i,j,true).edges.map(e=>({a:{...e.chain[0],z:e.z0},b:{...e.chain.at(-1),z:e.z1},width:e.w0}));
+ if(gen>=9)return strataWatershedTrace(seed,ox,oy,i,j,true,gen).edges.map(e=>({a:{...e.chain[0],z:e.z0},b:{...e.chain.at(-1),z:e.z1},width:e.w0}));
  return strHeadwater(strWorld(seed,ox,oy,gen),i,j).map(({a,b,width})=>({a:{...a},b:{...b},width}));
 }
 export function strataEnvironment(seed,x,y,ox=0,oy=0,h=null,gen=7){

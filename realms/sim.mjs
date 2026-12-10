@@ -60,7 +60,7 @@ import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_STATIONS,IND
 import {checkoutRealmShop,inspectRealmShop,settleTownMarket,townMarketStock,townMarketPriceStock,bindMarketBag,bindRealmMarketBags,stampMarketBag,receiveMarketOrigins,withdrawMarketOrigin,marketMadeAvailable,copyMarketOrigins} from './shop.mjs';
 import {radioContext,radioScript,radioMutation} from './radio.mjs';
 import {clipRoad,roadLinePoints,segmentGap,sameRoadLine} from './road-alignment.mjs';
-import {updateMeadowGrass,roadBodyCell,exactRoadAt,setExactRoad,STREET_WIDTH,settlementStreetWidth,roadWidthAt,bridgeLaneWidth,roadGroundGrade,foundationTiles,roadGeometryAt,placementWallRun,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarDate,realmCalendarTime,realmCalendarYears,realmSunHours,realmSunIsUp,nextRealmSunrise,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,standingTreeCover,resourceAt,resourceNodeAt,resourcePositionAt,resourceRootStamp,plantedResourceDesign,resourceRegrowthDesign,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,mappedWaterway,plantWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,groundCornerHeight,plateDisplacement,foundationIsFlat,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
+import {updateMeadowGrass,roadBodyCell,exactRoadAt,setExactRoad,STREET_WIDTH,settlementStreetWidth,roadWidthAt,bridgeLaneWidth,BRIDGE_LOOKUP_PAD,bridgeLandingHeight,roadGroundGrade,foundationTiles,roadGeometryAt,placementWallRun,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarDate,realmCalendarTime,realmCalendarYears,realmSunHours,realmSunIsUp,nextRealmSunrise,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,standingTreeCover,resourceAt,resourceNodeAt,resourcePositionAt,resourceRootStamp,plantedResourceDesign,resourceRegrowthDesign,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,mappedWaterway,plantWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,groundCornerHeight,plateDisplacement,foundationIsFlat,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
 import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,localQuestContract,REPORT_RANGE} from './campaign.mjs';
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,realmSoulScrollStock,canonicalPossessionSpell,canonicalPossessionScroll,mergePossessionScrollStack,COMMODITIES,BUILD,structureLabor,HOUSING,JOBS,MILITARY,display} from './rules.mjs';
@@ -3350,7 +3350,7 @@ function depositDrop(s,p,pack,flag,offset=0,paper=false){
  copyMarketOrigins(pack,d);s.drops[d.id]=d;return d;
 }
 function dropBag(s,p){const d=depositDrop(s,p,p.pack,p.flag);if(d){d.qualities={...p.quality};p.pack={};p.quality={};delete p.marketOrigins;}return d;}
-const wagonWaterBarrier=(s,x,y)=>mappedWaterway(s,x,y)&&!roadBridgeAt(s,x,y)?.deck;
+const wagonWaterBarrier=(s,x,y)=>mappedWaterway(s,Math.floor(x),Math.floor(y))&&roadSurfaceHeight(s,x,y)===null;
 const waypointCache=new WeakMap(),npcRouteSearches=new WeakMap(),soloRouteBudget=new WeakMap();
 // Decisions run at a coarse rate; footsteps run in ordinary substeps.
 // Hosted realms reload their serialized state between requests. Persist a
@@ -3415,7 +3415,7 @@ function legPath(s,start,target,wagon,max=950,resume=null,quota=max,gateAllows=n
    if(!tile){
     const rd=roadAt(s,x,y),tier=s.directed?roadTier(s,x,y):null;
     tile={pace:tier?NAV_PACE[tier]:rd?.76:s.directed&&workedRoadAt(s,x+.5,y+.5)?1/WORKED_ROAD_PACE:costTile(s,x,y)*(wagon?2.1:1),wet:foot&&s.directed&&navWet(s,x,y),deck:foot&&s.directed&&!!rd&&tileDeckAt(s,x+.5,y+.5,false),
-     stop:wagon&&wagonWaterBarrier(s,x,y)||!(x===tx&&y===ty)&&forecastBlock(s,x+.5,y+.5,gateAllows)};
+     stop:wagon&&wagonWaterBarrier(s,x+.5,y+.5)||!(x===tx&&y===ty)&&forecastBlock(s,x+.5,y+.5,gateAllows)};
     tiles.set(k,tile);
    }
    if(tile.stop)continue;
@@ -3678,7 +3678,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
   const support=cutArea?excavationFeet(s,p,nx,ny):null;
   const surface=cutArea?(support===null?-1:0):jamb||p.inside?0:!p.role&&!wagon?npcBridgeStep(s,p.x,p.y,nx,ny,p.bridgeUnder):gradeAllows(s,p.x,p.y,nx,ny)?0:-1;
   if(surface>=0&&gateAllows)requestSettlementGate(s,p,{x:nx,y:ny},gateAllows,npcGateApi);
-  if(surface>=0&&!(wagon&&wagonWaterBarrier(s,Math.floor(nx),Math.floor(ny)))&&
+  if(surface>=0&&!(wagon&&wagonWaterBarrier(s,nx,ny))&&
      (!blocked(s,nx,ny)&&(!s.directed||m<=.16||!blocked(s,(p.x+nx)/2,(p.y+ny)/2)&&
        (m<=.42||!blocked(s,p.x+(nx-p.x)*.25,p.y+(ny-p.y)*.25)&&!blocked(s,p.x+(nx-p.x)*.75,p.y+(ny-p.y)*.75)))||
        !s.directed&&(distance(d,{x:nx,y:ny})<.2||blocked(s,p.x,p.y)||terminalObject&&distance(d,{x:nx,y:ny})<terminalObject.radius+.15))){
@@ -3721,7 +3721,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
     if(q<checks&&wet&&!tileDeckAt(s,x,y,under))waterCrossing=true;
    }
    if(q===checks)break;
-   if(forecastBlock(s,x,y,gateAllows)&&distance(end,{x,y})>.22||wagon&&wagonWaterBarrier(s,Math.floor(x),Math.floor(y))){straight=false;break;}
+   if(forecastBlock(s,x,y,gateAllows)&&distance(end,{x,y})>.22||wagon&&wagonWaterBarrier(s,x,y)){straight=false;break;}
   }
   if(wagon&&remaining>3)straight=false;
   const frame=!p.role?soloRouteBudget.get(s):null;
@@ -3752,7 +3752,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
    const aim=plan.path[0],angle=Math.atan2(aim.y-y,aim.x-x);
    for(const offset of [1,-1,1.6,-1.6,2.2,-2.2]){
     const avoid={x:x+Math.cos(angle+offset)*.95,y:y+Math.sin(angle+offset)*.95};
-    if(blocked(s,avoid.x,avoid.y)||wagon&&wagonWaterBarrier(s,Math.floor(avoid.x),Math.floor(avoid.y)))continue;
+    if(blocked(s,avoid.x,avoid.y)||wagon&&wagonWaterBarrier(s,avoid.x,avoid.y))continue;
     step(avoid,dt);
     if(x!==p.x||y!==p.y){plan.path.unshift(avoid);break;}
    }
@@ -4282,12 +4282,15 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
    const cutArea=!p.inside&&!p.houseRamp&&!p.bodyCart&&s.fineEarth&&
     (Number.isFinite(p.excavationZ)||excavationRim(s,...terrainHex(pos.x,pos.y))||excavationRim(s,...terrainHex(p.x,p.y)));
    const support=cutArea?excavationFeet(s,p,pos.x,pos.y):null;
-   if(blocked(s,pos.x,pos.y)||(!p.inside&&!p.houseRamp&&(cutArea?support===null:!gradeAllows(s,p.x,p.y,pos.x,pos.y)))||!bodyCartStep(s,p,pos)){
+   const surface=p.inside||p.houseRamp?0:cutArea?(support===null?-1:0):
+    p.bodyCart?(gradeAllows(s,p.x,p.y,pos.x,pos.y)?0:-1):npcBridgeStep(s,p.x,p.y,pos.x,pos.y,p.bridgeUnder);
+   if(blocked(s,pos.x,pos.y)||surface<0||!bodyCartStep(s,p,pos)){
     if(height===undefined)delete p.houseHeight;else p.houseHeight=height;
     if(ramp===undefined)delete p.houseRamp;else p.houseRamp=ramp;
     return false;
    }
    p.x=pos.x;p.y=pos.y;
+   if(surface===1)p.bridgeUnder=true;else if(p.bridgeUnder)delete p.bridgeUnder;
    if(cutArea&&Math.abs(support-groundHeight(s,p.x,p.y))>.012)p.excavationZ=support;
    else if(p.excavationZ!==undefined)delete p.excavationZ;
    if(s.directed)syncHouseRoom(s,p);
@@ -4618,16 +4621,20 @@ function constructionTouchesStrip(p,r,a,b,w){
  return Math.max(0,-long,long-len)**2+Math.max(0,cross-w*.5)**2<r*r-1e-9;
 }
 function constructionRoadTargets(s,j){
- const r=j.radius*1.09,reach=r+1.7,targets=[];
+ const r=j.radius*1.09,reach=r+BRIDGE_LOOKUP_PAD,targets=[];
  const strip=(a,b,w,kind,id)=>{if(constructionTouchesStrip(j,r,a,b,w))targets.push({kind,id,x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,a,b,w});};
  for(let y=Math.floor(j.y-reach);y<=Math.floor(j.y+reach);y++)for(let x=Math.floor(j.x-reach);x<=Math.floor(j.x+reach);x++){
   const row=roadBodyCell(s,x,y);if(!row||row.tier==='foot')continue;
-  const bridge=roadBridgeAt(s,x,y),width=bridge?.width??row.width;
-  row.lines.forEach((line,k)=>strip(...(typeof line[0]==='number'?roadLinePoints({x,y,line}):line),width,'road',x+','+y+'/'+k));
+  const bridge=roadBridgeAt(s,x,y);
+  if(bridge){
+   for(const [i,e] of bridge.edges.entries())strip(bridge,e,e.width,'road',x+','+y+'/bridge/'+i);
+   if(bridge.deck)continue;
+  }
+  row.lines.forEach((line,k)=>strip(...(typeof line[0]==='number'?roadLinePoints({x,y,line}):line),row.width,'road',x+','+y+'/'+k));
   if(row.shape){
    const a=row.shape;
-   for(const e of row.edges)strip(a,e,bridge?.width??e.width,'road',x+','+y+'/'+e.dx+','+e.dy);
-   const w=bridge?.width??row.joint;
+   for(const e of row.edges)strip(a,e,e.width,'road',x+','+y+'/'+e.dx+','+e.dy);
+   const w=row.joint;
    if(row.joint&&distance(j,a)<r+w*.5-1e-8)targets.push({kind:'road',id:x+','+y+'/joint',x:a.x,y:a.y,w});
   }
  }
@@ -4644,7 +4651,7 @@ function constructionRoadTargets(s,j){
   for(let i=job.i??0;i<job.tiles.length;i++){
    const tile=job.tiles[i];if(Math.abs(tile.x+.5-j.x)>reach||Math.abs(tile.y+.5-j.y)>reach)continue;
    const tier=job.tier??'town',lane=(wide?settlementStreetWidth(tier):roadWidthAt(s,tile.x,tile.y,tier))??.53;
-   const w=Number.isFinite(tile.bridgeZ)?Math.max(lane,bridgeLaneWidth(tier)):lane,id=job.id+'/'+i;
+   const w=Number.isFinite(tile.bridgeZ)||tile.bridgeLanding?bridgeLaneWidth(tier,lane):lane,id=job.id+'/'+i;
    if(tile.line){strip(...roadLinePoints(tile),w,'plannedRoad',id);continue;}
    // A new claim's planned hub is a straight run of full-width legacy
    // segments. Match its center-to-edge spans and rounded end joints.
@@ -4782,9 +4789,14 @@ function roadWorkPoint(tile){
 function draftRoad(s,r){const tile=r.tiles[r.i];return tile?r.project==='wall'?{x:tile.x,y:tile.y}:tile.line?roadWorkPoint(tile):{x:Math.floor(tile.x)+.5,y:Math.floor(tile.y)+.5}:null;}
 function builtRoadTouchesLot(s,x,y,r,wideOnly=false){
  const p={x,y};
- for(const t of foundationTiles(x,y,r+.82)){
+ for(const t of foundationTiles(x,y,r+(wideOnly ? .82 : BRIDGE_LOOKUP_PAD))){
   const tier=roadTier(s,t.x,t.y);if(!tier||tier==='foot'||wideOnly&&s.roadWidths?.[cellKey(t.x,t.y)]!==1)continue;
-  const row=exactRoadAt(s,t.x,t.y),half=(roadBridgeAt(s,t.x,t.y)?.width??roadWidthAt(s,t.x,t.y,tier))*.5;
+  const bridge=roadBridgeAt(s,t.x,t.y);
+  if(bridge){
+   if(bridge.edges.some(e=>constructionTouchesStrip(p,r,bridge,e,e.width)))return true;
+   if(bridge.deck)continue;
+  }
+  const row=exactRoadAt(s,t.x,t.y),half=roadWidthAt(s,t.x,t.y,tier)*.5;
   if(row?.lines.some(line=>segmentGap(p,...roadLinePoints({...t,line}))<=r+half))return true;
   if(!row||row.legacy){
    const g=roadGeometryAt(s,t.x,t.y);
@@ -4796,7 +4808,8 @@ function builtRoadTouchesLot(s,x,y,r,wideOnly=false){
   if(job.project==='wall'||job.phase==='complete'||job.auto)continue;
   for(let i=job.i;i<job.tiles.length;i++){
    const tile=job.tiles[i];
-   if(tile.line&&distance(p,{x:tile.x+.5,y:tile.y+.5})<r+1.25&&segmentGap(p,...roadLinePoints(tile))<=r+bridgeLaneWidth(job.tier)*.5)return true;
+   const width=Number.isFinite(tile.bridgeZ)?bridgeLaneWidth(job.tier):STREET_WIDTH[job.tier]??STREET_WIDTH.town;
+   if(tile.line&&distance(p,{x:tile.x+.5,y:tile.y+.5})<r+width*.5+.7&&segmentGap(p,...roadLinePoints(tile))<=r+width*.5)return true;
   }
  }
  return false;
@@ -6479,7 +6492,7 @@ function deliveryConstructionTick(s,dt,active){
   if(r.haul&&siteReady(r,roadNeed(r)))releaseWorkCargo(s,r,point);
   else if(r.haul&&!alive(s.people[r.haul.courier]))pendingHaul(s,r,point);
   const n=assign(r,point);
-  const hero=heroes.find(p=>(canBuildSite(s,p,r.id)||canLaborTownSite(s,p,r.id))&&nearSiteWork(s,p,{...point,waterWork:r.kind!=='dirt'&&wetPlacementTile(s,point.x,point.y)}));
+  const hero=heroes.find(p=>(canBuildSite(s,p,r.id)||canLaborTownSite(s,p,r.id))&&nearSiteWork(s,p,{...point,waterWork:r.kind!=='dirt'&&(Number.isFinite(r.tiles[r.i]?.bridgeZ)||wetPlacementTile(s,point.x,point.y))}));
   if(n||hero)roadWork(s,n??hero,r,dt,hero);
   if(n&&r.phase==='Awaiting storehouse supplies'&&!r.haul){busy.delete(n.id);r.worker=null;}
  }
@@ -6518,7 +6531,7 @@ function depositBuildingMaterials(s,p,id){
  const work=workSite(s,id),j=record(s.construction??{},id)??record(s.roadJobs??{},id);
  if(!work||!s.retribution||!canBuildSite(s,p,id)&&!canLaborTownSite(s,p,id))
   return 'Choose one of your active construction sites.';
- const site={...work,target:j.target,waterWork:work.kind==='road'&&j.kind!=='dirt'&&wetPlacementTile(s,work.x,work.y)};
+ const site={...work,target:j.target,waterWork:work.kind==='road'&&j.kind!=='dirt'&&(work.bridge||wetPlacementTile(s,work.x,work.y))};
  if(!nearSiteWork(s,p,site,work.kind==='building'?Math.max(2,j.radius+.55):1.7))return 'Stand beside the active construction stakes to unload.';
  const bank=j.materials??j.material,need=work.required??bank;
  let delivered=0,first=null;
@@ -6947,8 +6960,8 @@ export function inspectRoadTile(s,p,a,x,y){
  return {ok:!reason,reason};
 }
 function freeRoadSiteError(s,t,kind,tier,denied=null){
- const [a,b]=roadLinePoints(t),p=roadWorkPoint(t),wet=wetPlacementTile(s,t.x,t.y);
- const width=wet&&kind!=='dirt'?bridgeLaneWidth(tier):STREET_WIDTH[tier]??.53;
+ const [a,b]=roadLinePoints(t),p=roadWorkPoint(t),wet=wetPlacementTile(s,t.x,t.y),bridge=kind!=='dirt'&&(wet||Number.isFinite(t.bridgeZ));
+ const width=bridge||t.bridgeLanding?bridgeLaneWidth(tier,roadWidthAt(s,t.x,t.y,tier)):STREET_WIDTH[tier]??.53;
  const half=width*.5,r=half+.05;
  if(denied&&territoryConflicts(s,a,b,half,denied))return 'Another player’s territory protects this road alignment.';
  if(nearbyBuildings(s,p.x,p.y,r+1).some(o=>o.hp>0&&segmentGap(o,a,b)<=o.radius*1.09+r)||
@@ -6961,7 +6974,8 @@ function freeRoadSiteError(s,t,kind,tier,denied=null){
   if(s.directed&&wallBlocks(s,x,y,r))return 'Route around walls or leave a gate opening.';
   if(kind==='dirt'&&wetPlacementFootprint(s,x,y,half))return 'Use wood or stone to bridge water. Dirt roads need dry ground.';
  }
- if(!wet&&!roadGroundGrade(s,a,b,width))return 'This stretch is too steep. Level the terrain or choose a flatter route.';
+ const [low,high]=t.bridgeLanding===1?[a,p]:t.bridgeLanding===-1?[p,b]:[a,b];
+ if(!bridge&&!wet&&!roadGroundGrade(s,low,high,t.bridgeLanding ? .04 : width))return 'This stretch is too steep. Level the terrain or choose a flatter route.';
  return null;
 }
 function roadTerritoryDenials(s,p){
@@ -6985,23 +6999,66 @@ export function inspectRoadStart(s,p,a){
   freeRoadSiteError(s,{x,y,line:[u,v,u,v]},a.kind,['major','home'].includes(a.tier)?a.tier:'town',denied);
  return {ok:!reason,reason};
 }
-export function inspectRoadPlacement(s,p,a){
- const b=record(s.buildings,a.flag),end={x:a.x,y:a.y};
- const start=Number.isFinite(a.sx+a.sy)?{x:a.sx,y:a.sy}:b?atBuilding(b):null;
- const problem=roadTargetError(s,p,a,end,start);
- if(problem)return {ok:false,reason:problem,route:[],tiles:[]};
- const tier=s.directed&&['major','town','home'].includes(a.tier)?a.tier:'town';
- const route=clipRoad(start,end),tiles=[];
- if(!route.length)return {ok:false,reason:'Choose two distinct road endpoints.',route,tiles};
- if(route.some(q=>wetPlacementTile(s,q.x,q.y))){
-  if(wetPlacementTile(s,route[0].x,route[0].y)||wetPlacementTile(s,route.at(-1).x,route.at(-1).y))
-   return {ok:false,reason:'A bridge needs a dry landing at both ends.',route,tiles:[]};
-  let span=0;
-  for(const q of route){
-   span=wetPlacementTile(s,q.x,q.y)?span+1:0;
-   if(span>(a.kind==='stone'?24:16))return {ok:false,reason:'That crossing is too wide. Find closer banks for this bridge.',route,tiles:[]};
+const FLAT_BRIDGE_BANK_TOLERANCE=.12,DRY_BRIDGE_DROP=.36;
+function surveyFlatBridges(s,route,kind){
+  if(kind==='dirt')return {route};
+  const cap=kind==='stone'?24:16,point=route.map(roadWorkPoint),
+   land=point.map((p,i)=>({z:bridgeLandingHeight(s,p.x,p.y),wet:wetPlacementTile(s,route[i].x,route[i].y)}));
+  const bridges=new Map(),landings=new Map();
+  const mark=(a,b,z)=>{
+   landings.set(a,1);landings.set(b,-1);
+   for(let i=a+1;i<b;i++)bridges.set(i,z);
+  };
+  const match=(a,b)=>{
+   if(land[a].wet||land[b].wet||b-a-1>cap||Math.abs(land[a].z-land[b].z)>FLAT_BRIDGE_BANK_TOLERANCE)return null;
+   const z=Math.min(land[a].z,land[b].z);
+   for(let i=a+1;i<b;i++)if(!land[i].wet&&land[i].z>z+FLAT_BRIDGE_BANK_TOLERANCE)return null;
+   return z;
+  };
+  // First anchor every water crossing to the closest compatible dry roads.
+  for(let i=1;i<land.length-1;i++){
+   if(!land[i].wet||bridges.has(i))continue;
+   let tail=i;while(land[tail+1]?.wet)tail++;
+   if(tail-i+1>cap)return {route,reason:'That crossing is too wide. Find closer banks for this bridge.'};
+   let best=null;
+   for(let a=i-1;a>=Math.max(0,i-5)&&!land[a].wet;a--)
+    for(let b=tail+1;b<Math.min(land.length,tail+6)&&!land[b].wet;b++){
+     const z=match(a,b);if(z===null)continue;
+     // Equal heights matter more than shaving one short segment off a span.
+     const score=(b-a)*.09+Math.abs(land[a].z-land[b].z)*4;
+     if(!best||score<best.score)best={a,b,z,score};
+    }
+   if(!best)return {route,reason:'A flat bridge needs road landings at the same height. Level the banks or choose another crossing.'};
+   mark(best.a,best.b,best.z);i=best.b-1;
   }
- }
+  // In a dry trench, bridge a marked depression rather than grading the
+  // entire route down and back up. Do not roof an ordinary rolling road.
+  for(let a=0;a<land.length-2;a++){
+   if(land[a].wet||bridges.has(a)||land[a+1].z>=land[a].z-.11)continue;
+   for(let b=a+2;b<Math.min(land.length,a+cap+2);b++){
+    if(land[b].wet||bridges.has(b)||land[b-1].wet||bridges.has(b-1))break;
+    const z=match(a,b);if(z===null)continue;
+    const valley=land.slice(a+1,b);
+    if(!valley.some(q=>q.z<z-DRY_BRIDGE_DROP)||land[b-1].z>=land[b].z-.11)continue;
+    if(roadGroundGrade(s,point[a],point[b],STREET_WIDTH.town))continue;
+    mark(a,b,z);a=b-1;break;
+   }
+  }
+  return {route:route.map((t,i)=>bridges.has(i)?{...t,bridgeZ:bridges.get(i),flatBridge:true}:landings.has(i)?{...t,bridgeLanding:landings.get(i)}:t)};
+}
+export function inspectRoadPlacement(s,p,a){
+  const b=record(s.buildings,a.flag),end={x:a.x,y:a.y};
+  const start=Number.isFinite(a.sx+a.sy)?{x:a.sx,y:a.sy}:b?atBuilding(b):null;
+  const problem=roadTargetError(s,p,a,end,start);
+  if(problem)return {ok:false,reason:problem,route:[],tiles:[]};
+  const tier=s.directed&&['major','town','home'].includes(a.tier)?a.tier:'town';
+  let route=clipRoad(start,end);const tiles=[];
+  if(!route.length)return {ok:false,reason:'Choose two distinct road endpoints.',route,tiles};
+  if(wetPlacementTile(s,route[0].x,route[0].y)||wetPlacementTile(s,route.at(-1).x,route.at(-1).y))
+   return {ok:false,reason:'A bridge needs a dry landing at both ends.',route,tiles};
+  const survey=surveyFlatBridges(s,route,a.kind);
+  if(survey.reason)return {ok:false,reason:survey.reason,route,tiles};
+  route=survey.route;
  const denied=roadTerritoryDenials(s,p);
  const cells=route.map(t=>{
   const claim=s.claims[cellKey(...chunkAt(t.x+.5,t.y+.5))];
@@ -7021,20 +7078,7 @@ function planRoad(s,p,a){
  const {ok,reason,route,tiles,tier}=inspectRoadPlacement(s,p,a);
  if(!ok)return reason;
  const b=s.buildings[a.flag];
- const stands=new Map();
- if(a.kind==='wood'||a.kind==='stone')for(let i=1;i<route.length-1;i++){
-  if(!wetPlacementTile(s,route[i].x,route[i].y))continue;
-  const start=i,bed=q=>groundHeight(s,q.x+.5,q.y+.5);
-  let top=bed(route[i-1])+.12;
-  while(i<route.length-1&&wetPlacementTile(s,route[i].x,route[i].y)){
-   const q=route[i++],h=bed(q);
-   top=Math.max(top,h+.39,(waterSurfaceLevel(s,q.x,q.y,h)??h)+.18);
-  }
-  top=Math.max(top,bed(route[i])+.12);
-  for(let j=start;j<i;j++)stands.set(cellKey(route[j].x,route[j].y),top);
- }
- const jobTiles=tiles.map(t=>stands.has(cellKey(t.x,t.y))?{...t,bridgeZ:stands.get(cellKey(t.x,t.y))}:t);
- const id=next(s,'r');s.roadJobs[id]={id,flag:b.id,tiles:jobTiles,route:s.directed?route:null,kind:a.kind,tier,i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null};return null;
+ const id=next(s,'r');s.roadJobs[id]={id,flag:b.id,tiles,route:s.directed?route:null,kind:a.kind,tier,i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null};return null;
 }
 // Roadways already suppress nodes beneath their surface and verge. A
 // procedural node hidden there is not an obstacle the player can clear.
@@ -7065,7 +7109,7 @@ function roadWork(s,n,r,dt,helper=null){
  if(r.colonyRoad)delete r.blockedSince;
  const delivered=s.retribution===1;let workerAtSite=false;
  if(delivered){
-  point.waterWork=!isWall&&r.kind!=='dirt'&&wetPlacementTile(s,tx,ty);
+  point.waterWork=!isWall&&r.kind!=='dirt'&&(Number.isFinite(tile.bridgeZ)||wetPlacementTile(s,tx,ty));
   if(n.role){
    if(!siteReady(r,roadNeed(r))){r.phase='Awaiting materials at this segment';return;}
   }else{
@@ -7128,12 +7172,12 @@ function roadWork(s,n,r,dt,helper=null){
  }
  else if(s.directed){
   if((Number.isFinite(tile.bridgeZ)||wetPlacementTile(s,tx,ty))&&(r.kind==='wood'||r.kind==='stone')){
-   const h=groundHeight(s,tx+.5,ty+.5),surface=waterSurfaceLevel(s,tx,ty,h);
-   (s.roadBridges??={})[k]=Math.min(64,Math.max(.39,(tile.bridgeZ??h)-h,(surface??h)-h+.18));
+   // The legacy positive value is now a presence marker, not a pier height.
+   (s.roadBridges??={})[k]=1;
   }
   const legacy=!!roadAt(s,tx,ty);
   if(streetRank(roadTier(s,tx,ty))<=streetRank(r.tier))setStreet(s,tx,ty,tile.roadMaterial??r.kind,r.tier??'town',false,r.wideStreets===1);
-  if(tile.line){setExactRoad(s,tx,ty,tile.line,legacy);bumpMap(s);}
+  if(tile.line){setExactRoad(s,tx,ty,tile.line,legacy,tile.flatBridge?tile.bridgeZ:undefined);bumpMap(s);}
   if(s.buildings[r.flag]&&!s.buildings[r.flag].generated)(s.roadOwners??={})[k]=r.flag;
   const route=r.route??r.tiles,i=route.findIndex(t=>t.x===tx&&t.y===ty);
   for(const adj of [route[i-1],route[i+1]])if(adj&&roadAt(s,adj.x,adj.y))addRoadLink(s,tile,adj);
@@ -7197,7 +7241,7 @@ function availableTradeCart(s,o,b){
  return nearest(bodyCartViews(s).filter(c=>distance(c,b)<=22&&c.kind==='handcart'&&!c.driverRole&&!c.caravanBusy&&!cartTrade(s,c)&&
   !(c.bodyIds?.length)&&!count(c.cargo??{})&&
   (c.ownerRole?!!approved&&sharedProperty(s,approved,c.ownerRole,'interact'):c.flag===b.flag)&&
-  sameRealmLand(s,c,b)&&!wagonWaterBarrier(s,Math.floor(c.x),Math.floor(c.y))),b);
+  sameRealmLand(s,c,b)&&!wagonWaterBarrier(s,c.x,c.y)),b);
 }
 export function traderMarketStatus(s,b){
  if(s.traderCaravans!==1||!alive(b)||b.type!=='market')return null;
@@ -7207,12 +7251,12 @@ export function traderMarketStatus(s,b){
 function pullTradeHandcart(s,n,to){
  const c=record(s.bodyCarts??{},n.tradeCart),o=cartTrade(s,c);
  if(!o||o.runner!==n.id)return false;
- if(roomAt(s,to.x,to.y)||wagonWaterBarrier(s,Math.floor(to.x),Math.floor(to.y)))return false;
+ if(roomAt(s,to.x,to.y)||wagonWaterBarrier(s,to.x,to.y))return false;
  const dx=to.x-c.x,dy=to.y-c.y,gap=Math.hypot(dx,dy);
  if(gap<1.02)return true;
  const pace=Math.min(gap-1.02,Math.hypot(to.x-n.x,to.y-n.y)*1.65);
  const x=c.x+dx*pace/gap,y=c.y+dy*pace/gap;
- if(blocked(s,x,y)||roomAt(s,x,y)||wagonWaterBarrier(s,Math.floor(x),Math.floor(y))||!gradeAllows(s,c.x,c.y,x,y))return gap<=1.78;
+ if(blocked(s,x,y)||roomAt(s,x,y)||wagonWaterBarrier(s,x,y)||!gradeAllows(s,c.x,c.y,x,y))return gap<=1.78;
  c.x=x;c.y=y;c.angle=Math.atan2(dy,dx);return true;
 }
 function royalTradeOrder(s,d,t,towns){
@@ -8206,7 +8250,7 @@ function haltBodyCart(s,p){
  // Set it down on the last point it actually reached. The caller may now
  // go inside, fall, or change the character on this seat.
  const at=bodyCartPose(c,{...p,hp:Math.max(1,p.hp),inside:null,ghost:false});
- if(at&&!blocked(s,at.x,at.y)&&!wagonWaterBarrier(s,Math.floor(at.x),Math.floor(at.y)))Object.assign(c,{x:at.x,y:at.y,angle:at.angle});
+ if(at&&!blocked(s,at.x,at.y)&&!wagonWaterBarrier(s,at.x,at.y))Object.assign(c,{x:at.x,y:at.y,angle:at.angle});
  delete p.bodyCart;delete p.bodyCartX;delete p.bodyCartY;delete c.driverRole;
 }
 function placeFurnitureHandcart(s,p,fit,id){
@@ -8267,7 +8311,7 @@ function looseBodyCart(s,p,a,type){
   if(c.nomadJourney&&s.nomadJourneys?.[c.nomadJourney]?.phase!=='settled')return msg(false,'The caravan has its own handcart hauler.');
   if(p.bodyCart===c.id){haltBodyCart(s,p);return msg(true,'Handcart set down.');}
   if(p.bodyCart||p.bodyCarry)return msg(false,'Set your current load down first.');
-  if(distance(p,c)>1.85||wagonWaterBarrier(s,Math.floor(p.x),Math.floor(p.y))||!gradeAllows(s,c.x,c.y,p.x,p.y))
+  if(distance(p,c)>1.85||wagonWaterBarrier(s,p.x,p.y)||!gradeAllows(s,c.x,c.y,p.x,p.y))
    return msg(false,'Hitch the handcart from firm, even ground.');
   const dx=p.x-c.x,dy=p.y-c.y,gap=Math.hypot(dx,dy);
   if(gap>.24){p.marchX=dx/gap;p.marchY=dy/gap;}
@@ -8293,11 +8337,11 @@ function looseBodyCart(s,p,a,type){
 function bodyCartStep(s,p,to){
  if(!p.bodyCart)return true;
  const c=s.bodyCarts?.[p.bodyCart];if(!c||c.driverRole!==p.role)return true;
- if(roomAt(s,to.x,to.y)||wagonWaterBarrier(s,Math.floor(to.x),Math.floor(to.y)))return false;
+ if(roomAt(s,to.x,to.y)||wagonWaterBarrier(s,to.x,to.y))return false;
  const x=p.bodyCartX??c.x,y=p.bodyCartY??c.y,gap=Math.hypot(to.x-x,to.y-y);
  if(gap<1.06)return true;
  const n=Math.min(gap-1.06,Math.hypot(to.x-p.x,to.y-p.y)*1.6),u=x+(to.x-x)*n/gap,v=y+(to.y-y)*n/gap;
- if(blocked(s,u,v)||wagonWaterBarrier(s,Math.floor(u),Math.floor(v))||!gradeAllows(s,x,y,u,v))return gap<=1.74;
+ if(blocked(s,u,v)||wagonWaterBarrier(s,u,v)||!gradeAllows(s,x,y,u,v))return gap<=1.74;
  p.bodyCartX=u;p.bodyCartY=v;return true;
 }
 function releaseDeadBodyLoad(s,p){
@@ -10570,7 +10614,7 @@ const royalArmReviewApi={buildingsOf,freeAt,armoryStatus:realmArmoryStatus,commi
 function nomadGround(s,q,wagon=false){
  const t=terrain(s,Math.floor(q.x),Math.floor(q.y));
  return t!=='peak'&&(!wetPlacementTile(s,q.x,q.y)||roadSurfaceHeight(s,q.x,q.y)!==null)&&
-  (!wagon||!wagonWaterBarrier(s,Math.floor(q.x),Math.floor(q.y)))&&!blocked(s,q.x,q.y)&&!roomAt(s,q.x,q.y);
+  (!wagon||!wagonWaterBarrier(s,q.x,q.y))&&!blocked(s,q.x,q.y)&&!roomAt(s,q.x,q.y);
 }
 function nomadTerritory(s,q,r){
  return !sector(s,q.x,q.y)&&!territoryConflicts(s,q,q,r,id=>Boolean(id));
@@ -13936,7 +13980,7 @@ function applyRealmAction(s,role,a){
  case 'road':err=planRoad(s,p,a);if(!err&&s.retribution)dialogue=msg(true,'Road staked for free. Start at the first marker.');break;
  case 'cancelRoad':{
   const job=record(s.roadJobs,a.id),point=job&&draftRoad(s,job),flag=s.buildings[job?.flag];
-  if(!s.retribution||!point||!flag||!canBuildSite(s,p,a.id)||!nearSiteWork(s,p,{...point,waterWork:job.kind!=='dirt'&&wetPlacementTile(s,point.x,point.y)})){err='Stand beside the active segment of your own project.';break;}
+  if(!s.retribution||!point||!flag||!canBuildSite(s,p,a.id)||!nearSiteWork(s,p,{...point,waterWork:job.kind!=='dirt'&&(Number.isFinite(job.tiles[job.i]?.bridgeZ)||wetPlacementTile(s,point.x,point.y))})){err='Stand beside the active segment of your own project.';break;}
   if(!pendingHaul(s,job,point)||count(job.material)&&!depositDrop(s,point,job.material,job.flag)){err='Clear dry ground for recovering the materials.';break;}
   delete s.roadJobs[job.id];dialogue=msg(true,'Order cancelled. Completed segments remain.');break;
  }

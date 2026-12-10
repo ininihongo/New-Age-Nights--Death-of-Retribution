@@ -18,7 +18,7 @@ import {INDUSTRY_RECIPES} from './industry.mjs';
 import {createRoadAlignment,roadLinePoints,sameRoadLine,segmentGap} from './road-alignment.mjs';
 import {weatherFrontForSlot} from './weather.mjs';
 import {strataFractal,strataGeography,strataEnvironment,strataResourceMaps,strataWatershedBlock} from './strata-noise.mjs';
-export const SIDE=16, DAY=180, CURRENT_REALM_GEN=9;
+export const SIDE=16, DAY=180, CURRENT_REALM_GEN=10;
 // Local definitions are also rendered by the controller. All updates are
 // validated atomically by the simulation, never trusted from a guest.
 const sandboxRule=(label,group,min,max,step,initial,description)=>Object.freeze({label,group,min,max,step,default:initial,description});
@@ -1646,11 +1646,12 @@ const planRoadAlignment=createRoadAlignment({
  }
 });
 export function exactRoadAt(s,x,y){return s.roadLines?.[cellKey(x,y)]??null;}
-export function setExactRoad(s,x,y,line,legacy){
+export function setExactRoad(s,x,y,line,legacy,flatZ){
  const k=cellKey(x,y),map=s.roadLines??={},row=map[k]??{legacy,lines:[]};
- if(row.lines.some(a=>sameRoadLine(a,line)))return;
- if(row.lines.length>=8)return;
- map[k]={legacy:row.legacy,lines:[...row.lines,line]};
+ const duplicate=row.lines.find(a=>sameRoadLine(a,line));
+ if((duplicate||row.lines.length>=8)&&!Number.isFinite(flatZ))return;
+ map[k]={...row,lines:duplicate||row.lines.length>=8?row.lines:[...row.lines,line],
+  ...(Number.isFinite(flatZ)&&(duplicate||row.lines.length<8)?{flatZ,bridgeLine:duplicate??line}:null)};
  roadTopology.set(s,(roadTopology.get(s)??0)+1);
 }
 export function roadGeometryAt(s,x,y){
@@ -1706,25 +1707,23 @@ export function roadPace(s,x,y,ignoreSnow=false,includeWorked=true){
  }
  if(m.rows.size>4096)m.rows.clear();
  let speed=includeWorked&&workedRoadAt(s,x,y)?WORKED_ROAD_PACE:0;
- // A diagonal strip or a widened deck can reach into a tile with no road ID.
+ // The level bridge surface and its speed bonus share the same wide footprint.
+ const bridge=roadBridgeSurface(s,x,y);
+ const pace=(kind,tier)=>({stone:1.28,wood:1.17,dirt:1.08}[kind]??1.04)+({major:.22,town:.08,home:.01,foot:0}[tier]??0);
+ if(bridge)speed=Math.max(speed,pace(bridge.kind,bridge.tier));
  for(let j=ty-1;j<=ty+1;j++)for(let i=tx-1;i<=tx+1;i++){
   const id=cellKey(i,j);
   let row=m.rows.get(id);
   if(row===undefined){
    const tier=roadTier(s,i,j),material=roadAt(s,i,j);
-   if(!STREET_WIDTH[tier])row=null;
+   if(!STREET_WIDTH[tier]||tier!=='foot'&&roadBridgeAt(s,i,j)?.deck)row=null;
    else{
-    const bridge=tier!=='foot'?roadBridgeAt(s,i,j):null;
-    const pace=kind=>({stone:1.28,wood:1.17,dirt:1.08}[kind]??1.04)+({major:.22,town:.08,home:.01,foot:0}[tier]??0);
-    if(bridge)row={bridge,pace:pace(bridge.kind)};
-    else{
-     const body=roadBodyCell(s,i,j);
-     row={body:{...body,lines:body.lines.map(line=>roadLinePoints({x:i,y:j,line}))},pace:pace(material)};
-    }
+    const body=roadBodyCell(s,i,j);
+    row={body:{...body,lines:body.lines.map(line=>roadLinePoints({x:i,y:j,line}))},pace:pace(material,tier)};
    }
    m.rows.set(id,row);
   }
-  if(row&&row.pace>speed&&(row.bridge?bridgeSurfaceIn(row.bridge,x,y):roadBodyContains(row.body,x,y)))speed=row.pace;
+  if(row&&row.pace>speed&&roadBodyContains(row.body,x,y))speed=row.pace;
  }
  // A trace leaves the road usable, a complete white layer hides it.
  if(speed&&!ignoreSnow&&s.fineSnowVersion===1){
@@ -1735,155 +1734,157 @@ export function roadPace(s,x,y,ignoreSnow=false,includeWorked=true){
  }
  return speed;
 }
-// A crossing is one level walking surface, even where an old save has
-// different pier heights. Only the dry landing tiles carry an incline.
+// A bridge is a horizontal extension of the landing roads, never a water-
+// relative platform. Old elevation entries identify bridge cells only.
 const bridgeTilesCache=new WeakMap(),BRIDGE_SPAN_LIMIT=512;
-function bridgeCenter(s,m,x,y){
- const id=cellKey(x,y);
- if(m.raw.has(id))return m.raw.get(id);
- const kind=roadAt(s,x,y);
- if(!kind){m.raw.set(id,null);return null;}
- const bed=groundHeight(s,x+.5,y+.5),t=terrain(s,x,y),clearance=s.roadBridges?.[id];
- const built=Number.isFinite(clearance)&&clearance>0;
- const deck=(kind==='wood'||kind==='stone')&&(built||waterTile(t));
- const q={x,y,kind,deck,bed,built,clearance,t};
- m.raw.set(id,q);return q;
-}
-function bridgeNeighbours(s,m,q){
- const list=[];
- for(const [dx,dy] of roadSteps){
-  const a=bridgeCenter(s,m,q.x+dx,q.y+dy);
-  if(a&&roadLinked(s,q.x,q.y,a.x,a.y))list.push({dx,dy,spot:a});
- }
- return list;
-}
-function levelBridgeSpan(s,m,start){
- const key=cellKey(start.x,start.y);
- if(m.levels.has(key))return m.levels.get(key);
- const seen=new Set([key]),queue=[start];
- let floor=-Infinity,bank=Infinity;
- for(let i=0;i<queue.length;i++){
-  const q=queue[i];
-  // Commissioning recorded the water clearance in the save. Use that
-  // fixed figure, not live water height, so waves cannot move the deck.
-  const sea=tidalCell(s,q.x,q.y,q.t);
-  const z=q.bed+(q.built?Math.max(.19,q.clearance-.04):.30);
-  floor=Math.max(floor,z,sea?realmOption(s,'tideStrength')*.10+.12:-Infinity);
-  for(const {spot:a} of bridgeNeighbours(s,m,q)){
-   if(!a.deck){bank=Math.min(bank,a.bed);continue;}
-   const k=cellKey(a.x,a.y);
-   if(!seen.has(k)&&queue.length<BRIDGE_SPAN_LIMIT){seen.add(k);queue.push(a);}
+export const BRIDGE_LOOKUP_PAD=3;
+export const bridgeLaneWidth=(tier,roadWidth=0)=>3*Math.max(1.08,STREET_WIDTH[tier]??STREET_WIDTH.town,roadWidth);
+export const bridgeLandingHeight=(s,x,y)=>gradeGround(s,gradeSampler(s),x,y);
+function bridgeMemo(s){
+  let m=bridgeTilesCache.get(s);
+  if(!m||m.rev!==s.mapRevision||m.geo!==s.geology?.revision||m.bridges!==s.roadBridges||m.roads!==s.roads||m.topology!==roadTopology.get(s)){
+   m={rev:s.mapRevision,geo:s.geology?.revision,bridges:s.roadBridges,roads:s.roads,topology:roadTopology.get(s),rows:new Map(),raw:new Map(),levels:new Map(),near:new Map()};bridgeTilesCache.set(s,m);
   }
- }
- const z=Math.max(floor,Number.isFinite(bank)?bank+.035:-Infinity);
- // Normal routes are much shorter than this budget. For a huge imported
- // water-road lattice use the local deck fallback without caching a partial level.
- if(queue.length>=BRIDGE_SPAN_LIMIT){
-  const q=start,sea=tidalCell(s,q.x,q.y,q.t);
-  const local=Math.max(q.bed+.29,sea?realmOption(s,'tideStrength')*.10+.12:-Infinity);
-  m.levels.set(key,local);return local;
- }
- for(const k of seen)m.levels.set(k,z);
- return z;
+  if(m.raw.size>=22000){m.rows.clear();m.raw.clear();m.levels.clear();m.near.clear();}
+  return m;
 }
-export const bridgeLaneWidth=tier=>Math.max(1.08,STREET_WIDTH[tier]??STREET_WIDTH.town);
-export function bridgeJointWidth(b){
- return roadJointNeeded(b,b.edges)?Math.min(b.width,...b.edges.map(e=>e.width)):0;
+function bridgeCenter(s,m,x,y){
+  const id=cellKey(x,y);
+  if(m.raw.has(id))return m.raw.get(id);
+  const kind=roadAt(s,x,y);
+  if(!kind){m.raw.set(id,null);return null;}
+  const exact=exactRoadAt(s,x,y),stored=s.roadBridges?.[id];
+  const deck=(kind==='wood'||kind==='stone')&&(Number.isFinite(stored)&&stored>0||waterTile(terrain(s,x,y)));
+  const q={x,y,kind,deck,tier:roadTier(s,x,y),flatZ:exact?.flatZ};
+  m.raw.set(id,q);return q;
 }
-export function roadBridgeAt(s,x,y){
- x=Math.floor(x);y=Math.floor(y);
- let memo=bridgeTilesCache.get(s);
- if(!memo||memo.rev!==s.mapRevision||memo.geo!==s.geology?.revision||memo.bridges!==s.roadBridges||memo.roads!==s.roads||memo.topology!==roadTopology.get(s)){
-  memo={rev:s.mapRevision,geo:s.geology?.revision,bridges:s.roadBridges,roads:s.roads,topology:roadTopology.get(s),rows:new Map(),raw:new Map(),levels:new Map(),near:new Map()};bridgeTilesCache.set(s,memo);
- }
- if(memo.rows.size>=8192){memo.rows.clear();memo.raw.clear();memo.levels.clear();memo.near.clear();}
- const id=cellKey(x,y);
- if(memo.rows.has(id))return memo.rows.get(id);
- const done=q=>{memo.rows.set(id,q);return q;};
- const a=bridgeCenter(s,memo,x,y);
- if(!a)return done(null);
- const neighbours=bridgeNeighbours(s,memo,a),incoming=neighbours.find(q=>q.spot.deck);
- if(!a.deck&&!incoming)return done(null);
- let shape=roadGeometryAt(s,x,y);
- const exact=exactRoadAt(s,x,y);
- if(exact?.lines.length&&!exact.legacy){
-  const [from,to]=roadLinePoints({x,y,line:exact.lines[0]});
-  shape={x:(from.x+to.x)*.5,y:(from.y+to.y)*.5,edges:[]};
-  const remaining=[from,to];
-  // Two cells on either side of a crossing share an exact world position.
+function bridgeLineAt(s,q){
+  const exact=exactRoadAt(s,q.x,q.y);
+  return exact?.bridgeLine??(!exact?.legacy?exact?.lines[0]:null);
+}
+function bridgeShape(s,q,neighbours){
+  const {x,y}=q,line=bridgeLineAt(s,q),shape=roadGeometryAt(s,x,y);
+  if(!line)return shape;
+  const [from,to]=roadLinePoints({x,y,line}),edges=[],remaining=[from,to];
   for(const n of neighbours){
-   const peer=exactRoadAt(s,x+n.dx,y+n.dy);
-   const at=peer?.lines.flatMap(line=>roadLinePoints({x:x+n.dx,y:y+n.dy,line}));
+   const peer=exactRoadAt(s,n.spot.x,n.spot.y),at=peer?.lines.flatMap(l=>roadLinePoints({x:n.spot.x,y:n.spot.y,line:l}));
    let i=remaining.findIndex(p=>at?.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<1e-6));
    if(i<0&&!peer?.lines.length){
-    i=remaining.findIndex(p=>Math.floor(p.x+n.dx*1e-6)===x+n.dx&&Math.floor(p.y+n.dy*1e-6)===y+n.dy);
+    i=remaining.findIndex(p=>Math.floor(p.x+n.dx*1e-6)===n.spot.x&&Math.floor(p.y+n.dy*1e-6)===n.spot.y);
    }
-   if(i>=0)shape.edges.push({...remaining.splice(i,1)[0],dx:n.dx,dy:n.dy});
+   if(i>=0)edges.push({...remaining.splice(i,1)[0],dx:n.dx,dy:n.dy});
   }
-  for(const p of remaining)shape.edges.push({...p,dx:0,dy:0});
- }
- const height=a.deck?levelBridgeSpan(s,memo,a):gradeGround(s,gradeSampler(s),shape.x,shape.y)+.026;
- const edges=exact?.lines.length&&!exact.legacy?shape.edges.map(e=>{
-  const q=neighbours.find(n=>e.dx===n.dx&&e.dy===n.dy)?.spot;
-  return {...e,deck:a.deck||!!q?.deck,
-   height:a.deck?(q?.deck?(height+levelBridgeSpan(s,memo,q))*.5:height):
-    q?.deck?levelBridgeSpan(s,memo,q):gradeGround(s,gradeSampler(s),e.x,e.y)+.026};
- }):neighbours.map(({dx,dy,spot:q})=>{
-
-  const xy=shape.edges.find(o=>o.dx===dx&&o.dy===dy)??{x:(shape.x+x+.5+dx)*.5,y:(shape.y+y+.5+dy)*.5};
-  return {dx,dy,x:xy.x,y:xy.y,deck:a.deck||q.deck,
-   height:a.deck?(q.deck?(height+levelBridgeSpan(s,memo,q))*.5:height):
-    q.deck?levelBridgeSpan(s,memo,q):gradeGround(s,gradeSampler(s),xy.x,xy.y)+.026};
- });
- const tier=roadTier(s,x,y),roadWidth=roadWidthAt(s,x,y,tier)??STREET_WIDTH.town,width=Math.max(bridgeLaneWidth(tier),roadWidth);
- for(const e of edges){
-  const u=x+e.dx,v=y+e.dy,peer=roadTier(s,u,v),peerWidth=roadWidthAt(s,u,v,peer)??STREET_WIDTH.town;
-  e.width=e.deck?Math.min(width,Math.max(bridgeLaneWidth(peer),peerWidth)):Math.min(roadWidth,peerWidth);
- }
- return done({x:shape.x,y:shape.y,kind:a.deck?a.kind:incoming.spot.kind,height,deck:a.deck,width,edges});
+  for(const p of remaining)edges.push({...p,dx:0,dy:0});
+  return {x:(from.x+to.x)*.5,y:(from.y+to.y)*.5,edges};
+}
+function bridgeNeighbours(s,m,q){
+  const list=[];
+  for(const [dx,dy] of roadSteps){
+   const a=bridgeCenter(s,m,q.x+dx,q.y+dy);
+   if(a&&roadLinked(s,q.x,q.y,a.x,a.y))list.push({dx,dy,spot:a});
+  }
+  const exact=bridgeLineAt(s,q);
+  if(exact){
+   const shape=bridgeShape(s,q,list);
+   return list.filter(n=>shape.edges.some(e=>e.dx===n.dx&&e.dy===n.dy));
+  }
+  return list;
+}
+function bridgeCenterPoint(s,q){
+  const line=bridgeLineAt(s,q);
+  if(!line)return roadGeometryAt(s,q.x,q.y);
+  const [a,b]=roadLinePoints({x:q.x,y:q.y,line});
+  return {x:(a.x+b.x)*.5,y:(a.y+b.y)*.5};
+}
+function levelBridgeSpan(s,m,start){
+  const key=cellKey(start.x,start.y);
+  if(m.levels.has(key))return m.levels.get(key);
+  const seen=new Set([key]),queue=[start];
+  let floor=-Infinity,bank=Infinity,survey=Infinity,width=0;
+  for(let i=0;i<queue.length;i++){
+   const q=queue[i],center=bridgeCenterPoint(s,q);
+   floor=Math.max(floor,bridgeLandingHeight(s,center.x,center.y));
+   width=Math.max(width,bridgeLaneWidth(q.tier,roadWidthAt(s,q.x,q.y,q.tier)));
+   if(Number.isFinite(q.flatZ))survey=Math.min(survey,q.flatZ);
+   for(const {spot:a} of bridgeNeighbours(s,m,q)){
+    if(!a.deck){
+     const landing=bridgeCenterPoint(s,a);
+     // A surveyed plane is stable while its mate is still under construction.
+     // Existing unsurveyed bridges fall back to their lower connected road.
+     bank=Math.min(bank,bridgeLandingHeight(s,landing.x,landing.y));continue;
+    }
+    const k=cellKey(a.x,a.y);
+    if(!seen.has(k)&&queue.length<BRIDGE_SPAN_LIMIT){seen.add(k);queue.push(a);}
+   }
+  }
+  const height=Number.isFinite(survey)?survey:Number.isFinite(bank)?bank:floor;
+  const level={height,width};
+  if(queue.length===BRIDGE_SPAN_LIMIT){m.levels.set(key,level);return level;}
+  for(const k of seen)m.levels.set(k,level);
+  return level;
+}
+export function bridgeJointWidth(b){
+  return !b.flat&&roadJointNeeded(b,b.edges)?Math.min(b.width,...b.edges.map(e=>e.width)):0;
+}
+export function roadBridgeAt(s,x,y){
+  x=Math.floor(x);y=Math.floor(y);
+  const memo=bridgeMemo(s),id=cellKey(x,y);
+  if(memo.rows.has(id))return memo.rows.get(id);
+  const done=q=>{memo.rows.set(id,q);return q;};
+  const a=bridgeCenter(s,memo,x,y);
+  if(!a||!a.deck&&!['town','home','major'].includes(a.tier))return done(null);
+  const neighbours=bridgeNeighbours(s,memo,a),incoming=neighbours.filter(q=>q.spot.deck);
+  if(!a.deck&&!incoming.length)return done(null);
+  const shape=bridgeShape(s,a,neighbours);
+  // Dry landing cells carry just the inner half-strip to the road center;
+  // their remaining roadway still follows terrain and is painted normally.
+  const level=levelBridgeSpan(s,memo,a.deck?a:incoming[0].spot);
+  const edges=shape.edges.filter(e=>a.deck||incoming.some(q=>e.dx===q.dx&&e.dy===q.dy))
+   .map(e=>({...e,height:level.height,width:level.width}));
+  if(!edges.length)return done(null);
+  return done({x:shape.x,y:shape.y,kind:a.deck?a.kind:incoming[0].spot.kind,tier:a.tier,height:level.height,deck:a.deck,width:level.width,edges,flat:true});
 }
 function bridgeSurfaceIn(q,x,y){
- if(!q)return null;
- const dx=x-q.x,dy=y-q.y;
- let best=null;
- for(const e of q.edges){
-  const ex=e.x-q.x,ey=e.y-q.y,t=roadStripPhase(ex,ey,dx,dy,e.width);
-  if(t===null)continue;
-  const gap=(dx-t*ex)**2+(dy-t*ey)**2;
-  if(!best||gap<best.gap)best={gap,height:q.height+t*(e.height-q.height),e,t};
+  if(!q)return null;
+  const dx=x-q.x,dy=y-q.y;
+  let best=null;
+  for(const e of q.edges){
+   const ex=e.x-q.x,ey=e.y-q.y,t=roadStripPhase(ex,ey,dx,dy,e.width);
+   if(t===null)continue;
+   const gap=(dx-t*ex)**2+(dy-t*ey)**2;
+   if(!best||gap<best.gap)best={gap,height:q.height,deck:q.deck,kind:q.kind,tier:q.tier};
+  }
+  return best;
+}
+export function roadBridgeCandidates(s,i,j){
+ // Three-times-wide shoulders can reach up to three work tiles away.
+ // Candidate footprints are gathered once per local tile for movement and picking.
+ const memo=bridgeMemo(s),id=cellKey(i,j);
+ let near=memo.near.get(id);
+ if(!near){
+  near=[];
+  const here=roadBridgeAt(s,i,j);if(here)near.push(here);
+  for(let v=-BRIDGE_LOOKUP_PAD;v<=BRIDGE_LOOKUP_PAD;v++)for(let u=-BRIDGE_LOOKUP_PAD;u<=BRIDGE_LOOKUP_PAD;u++){
+   if(!u&&!v)continue;
+   const center=bridgeCenter(s,memo,i+u,j+v);
+   if(!center)continue;
+   const candidate=roadBridgeAt(s,i+u,j+v);
+   if(candidate)near.push(candidate);
+  }
+  if(memo.near.size>3200)memo.near.clear();
+  memo.near.set(id,near);
  }
- if(best)return best;
- const width=bridgeJointWidth(q);
- if(!width)return null;
- // Match the twelve-sided joint used by the relief mesh, including corners.
- const angle=Math.atan2(dy,dx),sector=Math.PI/6,angleFromNormal=Math.abs((angle+Math.PI)%sector-sector*.5);
- const limit=width*.5*Math.cos(sector*.5)/Math.cos(angleFromNormal);
- return dx*dx+dy*dy<=limit*limit+1e-9?{gap:dx*dx+dy*dy,height:q.height,e:null,t:0}:null;
+ return near;
 }
 function roadBridgeSurface(s,x,y){
  const i=Math.floor(x),j=Math.floor(y),q=roadBridgeAt(s,i,j);
- let best=bridgeSurfaceIn(q,x,y),land=q;
- // A straight diagonal deck can cross a neighboring tile instead of its
- // own tile center. Use the same half-spans as the mesh and cache candidates.
- if(best===null){
-  const memo=bridgeTilesCache.get(s),id=cellKey(i,j);
-  let near=memo?.near.get(id);
-  if(!near){
-   near=roadSteps.map(([dx,dy])=>roadBridgeAt(s,i+dx,j+dy)).filter(Boolean);
-   if(memo?.near.size>3200)memo.near.clear();
-   memo?.near.set(id,near);
-  }
-  for(const candidate of near){
+ let best=bridgeSurfaceIn(q,x,y);
+ if(best!==null)return best;
+ for(const candidate of roadBridgeCandidates(s,i,j)){
    const pick=bridgeSurfaceIn(candidate,x,y);
-   if(pick&&(!best||pick.gap<best.gap)){best=pick;land=candidate;}
+   if(pick&&(!best||pick.gap<best.gap))best=pick;
   }
- }
- if(!best)return null;
- if(land.deck||best.e?.deck)return {height:best.height,deck:land.deck};
- // Match the terrain exactly at the outer end of the dry approach so
- // entering it from an ordinary road does not become a blocked step.
- const z=gradeGround(s,gradeSampler(s),x,y);
- return {height:gradeLerp(best.height,z,best.t),deck:false};
+  return best;
 }
 export const roadSurfaceHeight=(s,x,y)=>roadBridgeSurface(s,x,y)?.height??null;
 export const WALL_STEP=2;
@@ -1992,7 +1993,8 @@ function proceduralElevation(seed,x,y,gen){
    const shelf=g.height-2.65*terrainFade((-g.height-.14)/.51);
    // Preserve shallow tidal beaches, but let the version 8 basin sink
    // past the old shelf as its broad sea-floor field descends.
-   return gen>=8?shelf-3.6*terrainFade((-g.height-.45)/.78):shelf;
+   const floor=gen>=8?shelf-3.6*terrainFade((-g.height-.45)/.78):shelf;
+   return gen>=10&&g.river?.wet?Math.min(floor,g.relief):floor;
   }
   const reservoir=(x-2.5)**2+(y-4.95)**2;
   // Lower the original starter spring basin on both editions alike.
@@ -2017,12 +2019,13 @@ function proceduralElevation(seed,x,y,gen){
 // The stream's reference top follows the longitudinal centreline, not
 // the cross-section of the trench. Project nearby cells onto that line
 // before picking the surface, so depth does not raise the water level.
-// Only untouched native Strata 9 sectors can use this dry fast path.
+// Untouched Strata watershed sectors can use this dry fast path.
 // An annex retains its own generation and seam rules.
 export function strataWatershedNear(s,cx,cy){
- if(s.settlementGen!==9||s.atlas?.length)return true;
- const [ox,oy]=strataOrigin(s.seed,9);
- return strataWatershedBlock(s.seed,cx*SIDE+.5,cy*SIDE+.5,ox,oy);
+ const gen=s.settlementGen;
+ if(gen<9||s.atlas?.length)return true;
+ const [ox,oy]=strataOrigin(s.seed,gen);
+ return strataWatershedBlock(s.seed,cx*SIDE+.5,cy*SIDE+.5,ox,oy,gen);
 }
 export function strataRiverProfile(s,x,y){
  const a=atlasHere(s,x,y),gen=(a?a.gen:s.settlementGen)??1;
@@ -2170,7 +2173,7 @@ function packedSnowFooting(s,q,r,x,y,row){
 // Standing positions follow the cap of snow or exposed ice. No ground,
 // foundation or roadway height downstream calls this: those remain bare.
 export function fineSnowStandingHeight(s,x,y,bridgeUnder=false){
- const earth=groundHeight(s,x,y),deck=bridgeUnder?null:roadSurfaceHeight(s,x,y);
+ const earth=groundHeight(s,x,y),surface=bridgeUnder?null:roadSurfaceHeight(s,x,y),deck=surface===null?null:Math.max(surface,earth);
  if(s.fineSnowVersion!==1)return deck??earth;
  const [q,r]=terrainHex(x,y),units=fineSnowUnits(s,q,r),hasIce=(s.fineWater?.[hexKey(q,r)]??0)<0;
  const ice=!bridgeUnder&&deck===null&&hasIce?fineWaterCell(s,q,r,{legacy:false,sea:false}).head:null;
@@ -2495,17 +2498,11 @@ export function gradeAllows(s,x,y,u,v){
  const dx=u-x,dy=v-y,l=Math.hypot(dx,dy);if(l<1e-7)return true;
  if(l>2.5)return false;
  const memo=gradeSampler(s),n=Math.ceil(l/.13);
- let prior=roadBridgeSurface(s,x,y),h=prior?.height??gradeGround(s,memo,x,y);
+ let h=Math.max(roadBridgeSurface(s,x,y)?.height??-Infinity,gradeGround(s,memo,x,y));
  for(let i=1;i<=n;i++){
-  const a=x+dx*i/n,b=y+dy*i/n,bridge=roadBridgeSurface(s,a,b),z=bridge?.height??gradeGround(s,memo,a,b);
-  if((bridge===null||prior===null)&&Math.abs(z-h)>GRADE_LIMIT*l/n+1e-6){
-   const aa=x+dx*(i-1)/n,bb=y+dy*(i-1)/n;
-   const on=bridge??prior;
-   // Approaching a road deck on an ordinary bank uses the bank's real
-   // grade. Do not grant a slope exemption to entering from open water.
-   if(!on||on.deck||Math.abs(gradeGround(s,memo,a,b)-gradeGround(s,memo,aa,bb))>GRADE_LIMIT*l/n+1e-6)return false;
-  }
-  prior=bridge;h=z;
+  const a=x+dx*i/n,b=y+dy*i/n,bridge=roadBridgeSurface(s,a,b),z=Math.max(bridge?.height??-Infinity,gradeGround(s,memo,a,b));
+  if(Math.abs(z-h)>GRADE_LIMIT*l/n+1e-6)return false;
+  h=z;
  }
  return true;
 }
@@ -3103,9 +3100,10 @@ export function annexWorld(host,source){
   }
   for(const field of atlasTileMaps.concat(atlasChunkMaps))for(const [k,raw] of mapRows(source,field)){
    const value=field==='claims'?name(raw):structuredClone(field==='nodes'&&host.resourceRich===1&&source.resourceRich!==1?migrateResourceRecord(source,k,raw):raw);
-   if(field==='riverChart'&&value!==1&&value!==2&&value!==3&&value!==4&&value!==5&&value!==6&&value!==7&&value!==8)throw Error('A saved river survey is invalid.');
+   if(field==='riverChart'&&value!==1&&value!==2&&value!==3&&value!==4&&value!==5&&value!==6&&value!==7&&value!==8&&value!==9)throw Error('A saved river survey is invalid.');
    if(field==='roadWidths'&&value!==1)throw Error('A saved road width is invalid.');
-   if(field==='roadLines'&&(!value||typeof value.legacy!=='boolean'||!Array.isArray(value.lines)||value.lines.length>8||value.lines.some(l=>!Array.isArray(l)||l.length!==4||l.some(n=>!Number.isFinite(n)||n<0||n>1))))throw Error('A saved road line is invalid.');
+   if(field==='roadLines'&&(!value||typeof value.legacy!=='boolean'||!Array.isArray(value.lines)||value.lines.length>8||value.lines.some(l=>!Array.isArray(l)||l.length!==4||l.some(n=>!Number.isFinite(n)||n<0||n>1))||
+    value.flatZ!=null&&(!Number.isFinite(value.flatZ)||Math.abs(value.flatZ)>128||!value.lines.some(l=>Array.isArray(value.bridgeLine)&&value.bridgeLine.length===4&&l.every((n,i)=>n===value.bridgeLine[i])))))throw Error('A saved road line is invalid.');
    if(field==='roadBridges'&&(!Number.isFinite(value)||value<=0||value>64))throw Error('A saved bridge height is invalid.');
    if(field==='claims'&&!value)throw Error('A claim points to a missing settlement flag. Repair the source save before transferring.');
    if(field==='nodes'){

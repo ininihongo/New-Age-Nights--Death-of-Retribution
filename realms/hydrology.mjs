@@ -1,4 +1,4 @@
-import {seedFineRiverChunk,depositFineSnow,thawFineSnow,recycleFineSnow,landFineWater,soilGroundCanReceive,returnFineOceanWater,refillSoilFromPond} from './fine-water.mjs';
+import {seedFineRiverChunk,fineRiverSurveyLevel,depositFineSnow,thawFineSnow,recycleFineSnow,landFineWater,soilGroundCanReceive,returnFineOceanWater,refillSoilFromPond} from './fine-water.mjs';
 import {tickSoil} from './soil-moisture.mjs';
 import {terrainHex,hexKey,hexCenter,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
 import {cellKey,hash,terrain,groundHeight,marineWaterAt,oceanWaterAvailable,drawOceanWater,returnOceanWater,realmOption,markWaterChanged,looseWaterAt,realmSunIsUp,wallBlocks,chunkAt,SIDE,MOBILE_WATER_LIMIT,sameRealmLand,riverCrossSection,nearbyBuildings,riverShoulderWidth,roadAt,naturalRealmTerrain,waterUnitHeight,FINE_SNOW_PER_PACKET} from './world.mjs';
@@ -256,7 +256,8 @@ function hydroStockRivers(s,state,active){
    state.riverNearCursor=step+1;
    const offset=[0,-1,1];
    const x=cx+offset[step%3],y=cy+offset[Math.floor(step/3)];
-   if(chart[cellKey(x,y)]&&chart[cellKey(x,y)]<goal){prepareRiverChunk(s,x,y);break;}
+   const target=s.fineWaterVersion===1?fineRiverSurveyLevel(s,x,y):goal;
+   if(chart[cellKey(x,y)]&&chart[cellKey(x,y)]<target){prepareRiverChunk(s,x,y);break;}
   }
   const keys=Object.keys(chart);
   if(keys.length){
@@ -264,8 +265,9 @@ function hydroStockRivers(s,state,active){
    for(let i=0;i<Math.min(12,keys.length);i++){
     const index=(cursor+i)%keys.length,id=keys[index];
     state.riverRepairCursor=index+1;
-    if(chart[id]>=goal)continue;
-    prepareRiverChunk(s,...id.split(',').map(Number));break;
+    const [x,y]=id.split(',').map(Number),target=s.fineWaterVersion===1?fineRiverSurveyLevel(s,x,y):goal;
+    if(chart[id]>=target)continue;
+    prepareRiverChunk(s,x,y);break;
    }
   }
  }

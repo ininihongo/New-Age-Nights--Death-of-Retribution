@@ -4,7 +4,7 @@ import {fineWaterCell,fineWaterSurfacesMeet} from './fine-water.mjs';
 import {hexKey as waterTerrainKey,neighbors as waterTerrainNeighbors} from './hex-grid.mjs';
 import {fineTerrainActive,fineGroundHeight,fineHexSurface,fineTerrainMaterial,fineCornerColumns,FINE_LAYER,VOXEL_TENTHS,excavationRim,excavationSolid,excavationLayer,excavationWaterLevel,excavationVoidFloor,excavationLevel,excavationNear} from './world.mjs';
 import {terrainHex,hexCenter,hexCorners,hexesOverRect,cutReliefPolygon,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
-import {groundHeight,cellKey,SIDE,terrain,hash,waterSurfaceLevel,mappedWaterway,marineWaterAt,roadBridgeAt,roadSurfaceHeight,bridgeJointWidth} from './world.mjs';
+import {groundHeight,cellKey,SIDE,terrain,hash,waterSurfaceLevel,mappedWaterway,marineWaterAt,roadBridgeAt,roadSurfaceHeight,bridgeJointWidth,BRIDGE_LOOKUP_PAD,roadBridgeCandidates} from './world.mjs';
 
 export const CUBE_HEIGHT=1,ROOM_HEIGHT=2,QUAD_TILT=.72,RELIEF_VERTICAL=2;
 export const reliefVertical=s=>s.geology?.version===1?3.55:RELIEF_VERTICAL;
@@ -380,23 +380,26 @@ export function pointerWorldAim(cam,hero,height,px,py,relief){
  const l=Math.hypot(delta.x,delta.y);
  return [delta.x/l,delta.y/l];
 }
-export const BRIDGE_TOP_BIAS=.059;
+// Match the ordinary road paint depth bias; the physical deck has zero lift.
+ export const BRIDGE_TOP_BIAS=.025;
 // A common render adapter for flat road surfaces, Classic overhead and
 // orthographic picking; both half-spans use the same widths and elevations.
 export function bridgeRenderCell(s,x,y,see=null){
  const b=roadBridgeAt(s,x,y);
- if(!b)return null;
+ return b&&bridgeRenderRow(s,b,see?(e=>see(x+e.dx,y+e.dy)):null);
+}
+function bridgeRenderRow(s,b,filter=null){
  const vertical=reliefVertical(s);
- const edges=b.edges.filter(e=>!see||see(x+e.dx,y+e.dy)).map(e=>({
+ const edges=(filter?b.edges.filter(filter):b.edges).map(e=>({
   x:e.x,y:e.y,height:e.height*vertical,width:e.width
  }));
- return {x:b.x,y:b.y,height:b.height*vertical,kind:b.kind,deck:b.deck,width:b.width,edges};
+ return {x:b.x,y:b.y,height:b.height*vertical,kind:b.kind,deck:b.deck,width:b.width,edges,flat:b.flat};
 }
 // Only a top surface, shared with pointer picking. The level crossing and
 // bank transitions still come from the same travel geometry as before.
-export function bridgeSurfaceFaces({x,y,height,width,edges}){
+export function bridgeSurfaceFaces({x,y,height,width,edges,flat}){
  const center=[x,y,height+BRIDGE_TOP_BIAS],faces=[];
- const r=bridgeJointWidth({x,y,width,edges})*.5;
+ const r=bridgeJointWidth({x,y,width,edges,flat})*.5;
  if(r){
   const rim=Array.from({length:12},(_,i)=>[x+r*Math.cos(i*Math.PI/6),y+r*Math.sin(i*Math.PI/6),center[2]]);
   for(let i=0;i<rim.length;i++)faces.push([center,rim[i],rim[(i+1)%rim.length]]);
@@ -435,7 +438,7 @@ function diamondSnowRelief(s,q,r,row,sample,see){
  if(row.deck!=null){
   // Work in deck space first: diamonds may meet a railing or a ramp but
   // must never hang off the lane or cap the river underneath it.
-  for(let b=Math.floor(y-1);b<=Math.floor(y+1);b++)for(let a=Math.floor(x-1);a<=Math.floor(x+1);a++){
+  for(let b=Math.floor(y-BRIDGE_LOOKUP_PAD);b<=Math.floor(y+BRIDGE_LOOKUP_PAD);b++)for(let a=Math.floor(x-BRIDGE_LOOKUP_PAD);a<=Math.floor(x+BRIDGE_LOOKUP_PAD);a++){
    if(!see(a,b))continue;
    const bridge=bridgeRenderCell(s,a,b,see);
    if(!bridge)continue;
@@ -572,7 +575,7 @@ export function fineSnowRelief(s,q,r,sample=(q,r)=>fineSnowSurface(s,q,r),see=()
   // A center on a bridge owns snow on the deck, not on the river below.
   // Intersect with the actual rendered lane, including turns and ramps.
   const top=[];
-  const loX=Math.floor(x-1),hiX=Math.floor(x+1),loY=Math.floor(y-1),hiY=Math.floor(y+1);
+  const loX=Math.floor(x-BRIDGE_LOOKUP_PAD),hiX=Math.floor(x+BRIDGE_LOOKUP_PAD),loY=Math.floor(y-BRIDGE_LOOKUP_PAD),hiY=Math.floor(y+BRIDGE_LOOKUP_PAD);
   for(let v=loY;v<=hiY;v++)for(let u=loX;u<=hiX;u++){
    if(!see(u,v))continue;
    const bridge=bridgeRenderCell(s,u,v,see);
@@ -617,7 +620,7 @@ export function reliefTravelHeight(s,x,y,bridgeUnder=false){
  const h=bridgeUnder?null:roadSurfaceHeight(s,x,y);
  const deck=h!=null,vertical=reliefVertical(s);
  if(s.fineSnowVersion===1)return fineSnowStandingHeight(s,x,y,bridgeUnder)*vertical+(deck?BRIDGE_TOP_BIAS:0);
- return deck?h*vertical+BRIDGE_TOP_BIAS:reliefHeight(s,x,y);
+ return deck?Math.max(h*vertical+BRIDGE_TOP_BIAS,reliefHeight(s,x,y)):reliefHeight(s,x,y);
 }
 export function reliefCenter(s,cam,eye){
  if(s.fineSnowVersion===1&&eye?.inside)return reliefHeight(s,cam.x,cam.y)+(eye.houseHeight??0)*ROOM_HEIGHT;
@@ -739,8 +742,9 @@ export function reliefUnproject(s,cam,screenX,screenY,height=null){
    if(d>=t-1e-8&&d<=next+1e-8)hit=Math.min(hit,d);
   };
   for(let i=0;i<4;i++)triangle(pts[i],pts[(i+1)%4],pts[4],flat[i],flat[(i+1)%4],flat[4]);
-  const deck=bridgeRenderCell(s,x,y);
-  if(deck)for(const points of bridgeSurfaceFaces(deck))triangle(...points,...points.map(v=>reliefProject(cam,...v)));
+  for(const bridge of roadBridgeCandidates(s,x,y)){
+   for(const points of bridgeSurfaceFaces(bridgeRenderRow(s,bridge)))triangle(...points,...points.map(v=>reliefProject(cam,...v)));
+  }
   if(Number.isFinite(hit)){const surfaceHeight=top-hit*depth;return {...at(surfaceHeight),surfaceHeight,hit:true};}
   if(next===1)break;
   if(tx<=next+1e-10){x--;tx+=stepX;}
