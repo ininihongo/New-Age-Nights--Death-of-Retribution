@@ -36,16 +36,73 @@ export function renderSkillCollection(moves=[]){
    esc(m.description)+(Number(m.cooldown)>0?' <span class="skill-cooldown">Cooldown: '+esc(m.cooldown)+'s</span>':'')+'</p></div></li>');
   return '<details data-memory-key="skills-'+esc(label)+'" open><summary>'+esc(label)+' <small>'+list.length+'</small></summary><ul>'+cards.join('')+'</ul></details>';
  }).join('');
- return '<section class="skill-collection" data-panel-scroll="skills" aria-label="Unlocked skills"><p>Drag a skill icon onto any hotbar below. You can also select a skill, then select a slot. Only the checked hotbar responds to <kbd>Shift</kbd> + <kbd>1–0</kbd>.</p>'+
+ return '<section class="skill-collection" data-panel-scroll="skills" aria-label="Unlocked skills"><p>Drag a skill icon onto any open hotbar. You can also select a skill, then select a slot. Only the checked hotbar responds to <kbd>Shift</kbd> + <kbd>1–0</kbd>.</p>'+
   '<div class="skill-assignment-tools"><button type="button" data-skill-clear aria-pressed="false">Clear a slot</button>'+
   '<span data-skill-prompt role="status">Select a skill or drag one onto a slot.</span></div>'+
   (sections||'<p class="skill-empty">No active skills unlocked. Raise an attribute to rank 4 for a core ability, or learn a signature or Reinforced Skill in SPECIAL.</p>')+'</section>';
 }
-const focusSelector='[data-skill-open],[data-skill-add],[data-skill-select],[data-skill-slot]';
-export function installSkillHotbars({root,collection,player,gameTime,skills,layout,limit=6,mayEdit,mayUse,inCollection,openCollection,dispatch}){
+const focusSelector='[data-skill-open],[data-skill-add],[data-skill-select],[data-skill-slot],[data-skill-minimize],[data-skill-close],[data-skill-reopen]';
+const foldedKey='nan-skill-hotbar-folded-v1';
+export function installSkillHotbars({root,viewport,avoidPanel,collection,player,gameTime,skills,layout,limit=6,registerPanel,syncLayout,mayEdit,mayUse,inCollection,openCollection,dispatch}){
  const doc=root.ownerDocument,win=doc.defaultView;
- const reportHeight=()=>doc.body.style.setProperty('--skill-hotbar-height',root.offsetHeight+'px');
- if(win.ResizeObserver)new win.ResizeObserver(reportHeight).observe(root);
+ const deck=doc.createElement('div');deck.className='skill-hotbar-deck';deck.hidden=true;viewport.append(deck);
+ const primary=doc.createElement('section');primary.className='skill-hotbar';primary.dataset.skillRow='0';
+ primary.setAttribute('aria-label','Skill hotbar 1');root.append(primary);
+ const rows=[primary];
+ let folded=new Set();
+ try{
+  const saved=JSON.parse(win.localStorage.getItem(foldedKey));
+  if(Array.isArray(saved))folded=new Set(saved.filter(i=>Number.isInteger(i)&&i>0&&i<limit));
+ }catch{}
+ function setFold(n,value){
+  if(value)folded.add(n);else folded.delete(n);
+  try{win.localStorage.setItem(foldedKey,JSON.stringify([...folded]));}catch{}
+ }
+ let geometryFrame=0;
+ function scheduleGeometry(){
+  if(!geometryFrame)geometryFrame=win.requestAnimationFrame(reportHeight);
+ }
+ function reportHeight(){
+  geometryFrame=0;
+  const css=doc.body.style,h=root.offsetHeight+'px';
+  if(css.getPropertyValue('--skill-hotbar-height')!==h)css.setProperty('--skill-hotbar-height',h);
+  // Measure the actual controls instead of guessing a phone/fullscreen dock
+  // offset. The extra bars must never obscure the default hands readout.
+  const v=viewport.getBoundingClientRect(),scale=v.height/viewport.clientHeight||1;
+  const lowest=root.hidden?0:Math.ceil((v.bottom-Math.min(root.parentElement.getBoundingClientRect().top,
+   avoidPanel&&!avoidPanel.hidden&&!avoidPanel.hasAttribute('data-layout-custom')?avoidPanel.getBoundingClientRect().top:v.bottom))/scale);
+  const compactColumns=!root.hidden&&viewport.clientWidth>=620&&viewport.clientHeight<460;
+  const heights=[0,0];
+  for(const el of rows.slice(1)){
+   if(!el||el.hidden||deck.hidden||el.hasAttribute('data-layout-custom'))continue;
+   const col=compactColumns&&heights[1]<heights[0]?1:0;
+   const style=(heights[col]+6)+'px';
+   if(el.style.getPropertyValue('--skill-offset')!==style)el.style.setProperty('--skill-offset',style);
+   const column=compactColumns?String(col):'';
+   if(el.dataset.skillColumn!==column)el.dataset.skillColumn=column;
+   heights[col]+=el.offsetHeight+6;
+  }
+  const anchor=lowest+'px',reserved=(lowest+Math.max(...heights)+7)+'px';
+  if(deck.style.getPropertyValue('--skill-deck-anchor')!==anchor)deck.style.setProperty('--skill-deck-anchor',anchor);
+  if(css.getPropertyValue('--skill-deck-ground')!==reserved)css.setProperty('--skill-deck-ground',reserved);
+  syncLayout?.();
+ }
+ const sizes=win.ResizeObserver?new win.ResizeObserver(scheduleGeometry):null;
+ sizes?.observe(root);sizes?.observe(viewport);sizes?.observe(root.parentElement);
+ const positions=new win.MutationObserver(scheduleGeometry);
+ if(avoidPanel){
+  sizes?.observe(avoidPanel);
+  positions.observe(avoidPanel,{attributes:true,attributeFilter:['hidden','data-layout-custom']});
+ }
+ function rowAt(b){
+  if(rows[b])return rows[b];
+  const el=doc.createElement('section');el.id='skillHotbar'+(b+1);el.className='skill-hotbar skill-hotbar-window';
+  el.dataset.skillRow=String(b);el.hidden=true;el.setAttribute('aria-label','Skill hotbar '+(b+1));deck.append(el);
+  rows[b]=el;sizes?.observe(el);positions.observe(el,{attributes:true,attributeFilter:['data-layout-custom']});
+  registerPanel?.(el,'skillHotbar'+(b+1));return el;
+ }
+ const owns=el=>root.contains(el)||deck.contains(el);
+ const elements=selector=>[...root.querySelectorAll(selector),...deck.querySelectorAll(selector)];
  let selected=null,clear=false,drag=null,dragGhost=null,hover=null,suppressed=null,busy=null,signature=null,repaint=false;
  const selection=()=>selected&&skills(player(),gameTime()).find(q=>q.id===selected);
  function refreshChoice(){
@@ -60,51 +117,66 @@ export function installSkillHotbars({root,collection,player,gameTime,skills,layo
   const status=collection.querySelector('[data-skill-prompt]'),clearButton=collection.querySelector('[data-skill-clear]');
   if(status&&status.textContent!==text)status.textContent=text;
   if(clearButton&&clearButton.getAttribute('aria-pressed')!==String(clear))clearButton.setAttribute('aria-pressed',String(clear));
-  root.toggleAttribute('data-skill-editing',!!picked||clear||!!drag?.moved);
+  const editing=!!picked||clear||!!drag?.moved;
+  root.toggleAttribute('data-skill-editing',editing);deck.toggleAttribute('data-skill-editing',editing);
  }
  const actual=()=>layout(player());
  function restoreFocus(el){
-  if(!el?.matches?.(focusSelector)||!root.contains(el))return ()=>{};
-  const keys=Object.keys(el.dataset).filter(k=>['skillOpen','skillAdd','skillSelect','skillSlot','skillBar'].includes(k));
-  return ()=>{ [...root.querySelectorAll(focusSelector)].find(b=>keys.every(k=>el.dataset[k]===b.dataset[k]))?.focus({preventScroll:true}); };
+  if(!el?.matches?.(focusSelector)||!owns(el))return ()=>{};
+  const keys=Object.keys(el.dataset).filter(k=>k.startsWith('skill'));
+  return ()=>elements(focusSelector).find(b=>!b.closest('[hidden]')&&keys.every(k=>el.dataset[k]===b.dataset[k]))?.focus({preventScroll:true});
  }
  function update(){
   const p=player(),v=p?actual():null,on=!!v;
-  if(root.hidden===on){root.hidden=!on;reportHeight();}
+  if(root.hidden===on){root.hidden=deck.hidden=!on;scheduleGeometry();}
   if(!on){
    if(drag)cancelDrag();selected=null;clear=false;return;
   }
-  const {active,bars}=v;
+  const {active,bars,closed=[]}=v;
   const moves=skills(p,gameTime()),known=new Map(moves.map(q=>[q.id,q]));
-  const key=JSON.stringify([active,bars,moves.filter(q=>bars.some(row=>row.includes(q.id))).map(q=>[q.id,q.name,q.category])]);
+  const key=JSON.stringify([active,bars,closed,[...folded],moves.filter(q=>bars.some(row=>row.includes(q.id))).map(q=>[q.id,q.name,q.category])]);
   if(key!==signature){
    if(drag?.moved)repaint=true;
    else{
     signature=key;repaint=false;
     const focus=restoreFocus(doc.activeElement);
-    const priorScroll=root.scrollTop;
-    root.innerHTML='<div class="skill-hotbar-heading"><button type="button" data-skill-open title="Open the Skills menu">Skills</button><small>Shift + 1–0 · checked bar</small></div>'+
-     bars.map((row,b)=>{
-      const enabled=active===b,number=b+1;
-      const slots=Array.from({length:10},(_,i)=>{
-       const q=known.get(row[i]),label=skillKeyLabel(i),category=skillCategory(q);
-       const name='Hotbar '+number+', slot '+label+': '+(q?.name??'Empty');
-       return '<button type="button" class="skill-hotbar-slot" data-skill-slot="'+i+'" data-skill-bar="'+b+'" data-skill-category="'+category+
-        '" data-skill-filled="'+!!q+'" aria-label="'+esc(name)+'"'+(enabled?' aria-keyshortcuts="Shift+'+label+'"':'')+
-        ' title="'+esc(name+(enabled?' · Shift + '+label:' · Make this bar active to use'))+'">'+
-        (q?svg(category,q.name?.slice(0,1)):'<span class="skill-placeholder" aria-hidden="true">·</span>')+
-        '<kbd aria-hidden="true">'+label+'</kbd><span class="skill-timer" aria-hidden="true"></span></button>';
-      }).join('');
-      return '<section class="skill-hotbar" data-skill-row="'+b+'" data-skill-active="'+enabled+'" aria-label="Hotbar '+number+'">'+
-       '<div class="skill-hotbar-controls"><label title="Make this the active hotbar"><input type="radio" name="skill-hotbar-active" data-skill-select="'+b+
-       '" aria-label="Make hotbar '+number+' active"'+(enabled?' checked':'')+'> <span>Bar '+number+'</span></label>'+
-       '<button type="button" data-skill-add="'+b+'" aria-label="Add a hotbar from bar '+number+'" title="'+(bars.length<limit?'Add a hotbar':'Maximum '+limit+' hotbars')+
-       '"'+(bars.length>=limit?' disabled':'')+'>+</button></div><div class="skill-hotbar-slots">'+slots+'</div></section>';
-     }).join('');
-    root.scrollTop=priorScroll;focus();reportHeight();
+    const activeMark=b=>active===b;
+    for(let b=0;b<bars.length;b++){
+     const row=bars[b],el=rowAt(b),enabled=activeMark(b),number=b+1,minimized=b>0&&folded.has(b);
+     el.hidden=closed.includes(b);
+     el.dataset.skillActive=String(enabled);
+     el.toggleAttribute('data-hud-minimized',minimized);
+     if(el.hidden){el.replaceChildren();continue;}
+     const showControls=!minimized||b===0;
+     const slots=showControls?Array.from({length:10},(_,i)=>{
+      const q=known.get(row[i]),label=skillKeyLabel(i),category=skillCategory(q);
+      const name='Hotbar '+number+', slot '+label+': '+(q?.name??'Empty');
+      return '<button type="button" class="skill-hotbar-slot" data-skill-slot="'+i+'" data-skill-bar="'+b+'" data-skill-category="'+category+
+       '" data-skill-filled="'+!!q+'" aria-label="'+esc(name)+'"'+(enabled?' aria-keyshortcuts="Shift+'+label+'"':'')+
+       ' title="'+esc(name+(enabled?' · Shift + '+label:' · Make this bar active to use'))+'">'+
+       (q?svg(category,q.name?.slice(0,1)):'<span class="skill-placeholder" aria-hidden="true">·</span>')+
+       '<kbd aria-hidden="true">'+label+'</kbd><span class="skill-timer" aria-hidden="true"></span></button>';
+     }).join(''):'';
+     const buttons=b===0?
+      '<button type="button" data-skill-open title="Open the Skills menu">Skills</button><small>Shift + 1-0 · checked bar</small>':
+      '<span class="skill-window-actions"><button type="button" data-skill-minimize="'+b+'" aria-expanded="'+!minimized+'" aria-label="'+
+       (minimized?'Restore':'Minimize')+' hotbar '+number+'" title="'+(minimized?'Restore':'Minimize')+' hotbar '+number+'">'+
+       (minimized?svg('reinforced'):'−')+'</button><button type="button" data-skill-close="'+b+'" aria-label="Close hotbar '+number+
+       '" title="Close hotbar '+number+' (keeps its skills)">×</button></span>';
+     const add=showControls?'<button type="button" data-skill-add="'+b+'" aria-label="Add a hotbar from bar '+number+'" title="'+
+      (bars.length<limit?'Add a hotbar':'Maximum '+limit+' hotbars; reopen a closed bar below')+'"'+(bars.length>=limit?' disabled':'')+'>+</button>':'';
+     const reopen=b===0&&closed.length?'<div class="skill-hotbar-reopen" aria-label="Closed skill hotbars"><span>Reopen:</span>'+closed.map(i=>
+      '<button type="button" data-skill-reopen="'+i+'" aria-label="Reopen hotbar '+(i+1)+'" title="Reopen hotbar '+(i+1)+'">'+(i+1)+'</button>').join('')+'</div>':'';
+     el.innerHTML='<div class="skill-hotbar-controls"><label title="Make this the active hotbar"><input type="radio" name="skill-hotbar-active" data-skill-select="'+b+
+      '" aria-label="Make hotbar '+number+' active"'+(enabled?' checked':'')+'> <span>Bar '+number+'</span></label>'+add+buttons+'</div>'+
+      (showControls?'<div class="skill-hotbar-slots">'+slots+'</div>':'')+reopen;
+    }
+    for(let b=bars.length;b<rows.length;b++)rows[b].hidden=true;
+    focus();scheduleGeometry();
    }
   }
-  for(const el of root.querySelectorAll('[data-skill-slot]')){
+  for(const el of elements('[data-skill-slot]')){
+   if(el.closest('[hidden]'))continue;
    const {skillBar,skillSlot}=el.dataset,q=known.get(bars[Number(skillBar)]?.[Number(skillSlot)]);
    const clock=el.querySelector('.skill-timer'),seconds=Math.ceil(Number(q?.remaining)||0),value=seconds>0?String(seconds):'';
    if(clock.textContent!==value)clock.textContent=value;
@@ -128,7 +200,7 @@ export function installSkillHotbars({root,collection,player,gameTime,skills,layo
  }
  const slotAt=(x,y)=>{
   const el=doc.elementFromPoint(x,y)?.closest('[data-skill-slot]');
-  return el&&root.contains(el)&&!root.hidden?el:null;
+  return el&&owns(el)&&!el.closest('[hidden]')?el:null;
  };
  function markHover(el){
   if(hover===el)return;
@@ -178,16 +250,16 @@ export function installSkillHotbars({root,collection,player,gameTime,skills,layo
  doc.addEventListener('pointerup',finishDrag,{passive:false});
  doc.addEventListener('pointercancel',ev=>{if(ev.pointerId===drag?.pointer)cancelDrag();});
  win.addEventListener('blur',cancelDrag);
- root.addEventListener('change',e=>{
-  const radio=e.target.closest?.('[data-skill-select]');if(!radio)return;
+ for(const container of [root,deck])container.addEventListener('change',e=>{
+  const radio=e.target.closest?.('[data-skill-select]');if(!radio||!mayEdit())return;
   const bar=Number(radio.dataset.skillSelect),state=actual();
   if(state.active!==bar){
-   for(const b of root.querySelectorAll('[data-skill-select]'))b.checked=Number(b.dataset.skillSelect)===state.active;
+   for(const b of elements('[data-skill-select]'))b.checked=Number(b.dataset.skillSelect)===state.active;
    void send('select',{bar});
   }
  });
  doc.addEventListener('click',e=>{
-  const el=e.target.closest?.('[data-skill-open],[data-skill-source],[data-skill-clear],[data-skill-add],[data-skill-select],[data-skill-slot]');
+  const el=e.target.closest?.(focusSelector+',[data-skill-source],[data-skill-clear]');
   if(!el||!mayEdit())return;
   if(suppressed&&win.performance.now()<suppressed.until&&suppressed.targets.includes(el)){
    suppressed=null;e.preventDefault();e.stopImmediatePropagation();return;
@@ -199,8 +271,26 @@ export function installSkillHotbars({root,collection,player,gameTime,skills,layo
     selected=selected===el.dataset.skillSource?null:el.dataset.skillSource;clear=false;refreshChoice();return;
    }
   }
-  if(!root.contains(el))return;
+  if(!owns(el)||el.closest('[hidden]'))return;
   if(el.hasAttribute('data-skill-add')){void send('add',{bar:Number(el.dataset.skillAdd)});return;}
+  if(el.hasAttribute('data-skill-minimize')){
+   const bar=Number(el.dataset.skillMinimize);
+   setFold(bar,!folded.has(bar));update();return;
+  }
+  if(el.hasAttribute('data-skill-close')){
+   const bar=Number(el.dataset.skillClose),focused=doc.activeElement===el;
+   void send('close',{bar}).then(ok=>{if(ok&&focused)root.querySelector('[data-skill-reopen="'+bar+'"]')?.focus({preventScroll:true});});
+   return;
+  }
+  if(el.hasAttribute('data-skill-reopen')){
+   const bar=Number(el.dataset.skillReopen),focused=doc.activeElement===el;
+   void send('reopen',{bar}).then(ok=>{
+    if(!ok)return;
+    setFold(bar,false);update();
+    if(focused)rows[bar]?.querySelector('[data-skill-select]')?.focus({preventScroll:true});
+   });
+   return;
+  }
   const state=actual();
   if(el.hasAttribute('data-skill-select')){
    e.preventDefault();

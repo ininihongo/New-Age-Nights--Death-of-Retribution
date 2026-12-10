@@ -165,7 +165,7 @@ export function renderInventoryGrid(grid,allItems,section='inventory',{filter=nu
 
 // Pointer handling is delegated to the character window so item actions,
 // live container replacements and mouse/touch all share the same behavior.
-export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoWorld,equipIntoHand,isWorldTarget,onError}){
+export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoWorld,equipIntoSlot,isWorldTarget,onError}){
  const doc=root.ownerDocument,win=doc.defaultView;
  let drag=null,busy=false,skipClickUntil=0,skipGrid=null,skipHands=false;
  const cellSelector='[data-inventory-grid-row]';
@@ -178,7 +178,8 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
  const layout=grid=>({width:Number(grid.dataset.gridWidth),height:Number(grid.dataset.gridHeight),
   entries:[...grid.querySelectorAll(cellSelector)].map(cell)});
  const current=()=>drag?.node?.isConnected&&(!drag.grid||drag.grid.isConnected)&&canMove();
- const findHand=node=>find(node,'.paper-doll-grid [data-hand-side],.hand-drop-tray [data-hand-side]');
+ const findEquipmentTarget=node=>find(node,
+  '.paper-doll-grid [data-hand-side],.paper-doll-grid [data-weapon-mount],.hand-drop-tray [data-hand-side],.hand-drop-tray [data-weapon-mount]');
  const pointerCell=(grid,x,y)=>{
   const r=grid.getBoundingClientRect(),style=win.getComputedStyle(grid);
   const left=r.left+parseFloat(style.borderLeftWidth),top=r.top+parseFloat(style.borderTopWidth);
@@ -188,7 +189,7 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
  };
  function cleanup(){
   if(!drag)return;
-  drag.node.removeAttribute('data-grid-moving');
+  (drag.wornCell??drag.node).removeAttribute('data-grid-moving');
   drag.grid?.removeAttribute('data-inventory-dragging');
   drag.target?.removeAttribute('data-hand-hover');
   drag.preview?.remove();drag.ghost?.remove();drag.tray?.remove();
@@ -209,7 +210,7 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
  }
  function paint(e){
   const top=doc.elementFromPoint(e.clientX,e.clientY);
-  const target=drag.hand&&findHand(top);
+  const target=drag.hand&&findEquipmentTarget(top);
   if(drag.target!==target){drag.target?.removeAttribute('data-hand-hover');target?.setAttribute('data-hand-hover','');drag.target=target;}
   const inGrid=!!drag.grid&&top?.closest('[data-inventory-container]')===drag.grid;
   const {source,preview}=drag;
@@ -230,14 +231,15 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
  }
  root.addEventListener('pointerdown',e=>{
   if(e.button!==0||!e.isPrimary||busy||drag||!canMove())return;
-  const node=find(e.target,'button'+cellSelector+',button[data-hand-drag]');
+  const wornCell=find(e.target,'[data-equipment-drag-cell]');
+  const node=find(e.target,'button'+cellSelector+',button[data-hand-drag]')??wornCell?.querySelector('button[data-hand-drag]');
   if(!node||node.disabled)return;
   const grid=node.matches(cellSelector)?find(node,'[data-inventory-container]')??find(node,'[data-inventory-shell]')?.querySelector('[data-inventory-container]'):null;
-  const hand=node.dataset.handDrag&&equipIntoHand?JSON.parse(node.dataset.handDrag):null;
+  const hand=node.dataset.handDrag&&equipIntoSlot?JSON.parse(node.dataset.handDrag):null;
   if(!grid&&!hand)return;
   if(win.performance.now()<=skipClickUntil)skipClickUntil=0;
   const source=grid?cell(node):null,[x,y]=grid?pointerCell(grid,e.clientX,e.clientY):[0,0];
-  drag={id:e.pointerId,node,grid,source,hand,width:Number(grid?.dataset.gridWidth),height:Number(grid?.dataset.gridHeight),
+  drag={id:e.pointerId,node,wornCell,grid,source,hand,width:Number(grid?.dataset.gridWidth),height:Number(grid?.dataset.gridHeight),
    pointerType:e.pointerType,startX:e.clientX,startY:e.clientY,offsetX:source?Math.max(0,Math.min(source.w-1,x-source.x)):0,offsetY:source?Math.max(0,Math.min(source.h-1,y-source.y)):0};
  },true);
  win.addEventListener('pointermove',e=>{
@@ -246,19 +248,20 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   if(!drag.preview){
    if(Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<5)return;
    drag.preview=doc.createElement('span');drag.preview.className='pixel-grid-drop-target';drag.preview.setAttribute('aria-hidden','true');
-   drag.grid?.append(drag.preview);drag.node.setAttribute('data-grid-moving','');
+   drag.grid?.append(drag.preview);(drag.wornCell??drag.node).setAttribute('data-grid-moving','');
    drag.ghost=doc.createElement('span');drag.ghost.className='pixel-grid-drag-ghost';drag.ghost.setAttribute('aria-hidden','true');
    const graphic=drag.node.querySelector('.pixel-item-icon,.rpg-glyph');
    if(graphic)drag.ghost.append(graphic.cloneNode(true));
    else drag.ghost.textContent='□';
    doc.body.append(drag.ghost);
    // On a phone the gear grid and paper doll may occupy different scroll
-   // positions. Keep both destinations reachable for the lifetime of the drag.
+   // positions. Keep hands and the sling reachable while the drag is active.
    if(drag.hand&&drag.pointerType==='touch'){
     drag.tray=doc.createElement('div');drag.tray.className='hand-drop-tray';drag.tray.setAttribute('aria-hidden','true');
     for(const [side,label] of [['off','Left hand'],['main','Right hand']]){
      const cell=doc.createElement('span');cell.dataset.handSide=side;cell.textContent=label;drag.tray.append(cell);
     }
+    const sling=doc.createElement('span');sling.dataset.weaponMount='back';sling.textContent='Back sling';drag.tray.append(sling);
     doc.body.append(drag.tray);
    }
    drag.grid?.setAttribute('data-inventory-dragging','');
@@ -277,7 +280,8 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
    const at=doc.elementFromPoint(e.clientX,e.clientY);
    if(target&&!busy){
     busy=true;
-    void Promise.resolve(equipIntoHand(target.dataset.handSide,step.hand,e)).finally(()=>{busy=false;});return;
+    const destination=target.dataset.weaponMount?{mount:target.dataset.weaponMount}:{hand:target.dataset.handSide};
+    void Promise.resolve(equipIntoSlot(destination,step.hand,e)).finally(()=>{busy=false;});return;
    }
    if(!step.source)return;
    if(at?.closest('[data-inventory-container]')===step.grid){if(step.source.x>=0)void send(step.grid,step.source,step.x,step.y,e);return;}
@@ -300,7 +304,7 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   const source=cell(node);
   void send(grid,source,source.x+shift[0],source.y+shift[1],e);
  },true);
- root.addEventListener('dragstart',e=>{if(find(e.target,cellSelector+',button[data-hand-drag]'))e.preventDefault();},true);
+ root.addEventListener('dragstart',e=>{if(find(e.target,cellSelector+',button[data-hand-drag],[data-equipment-drag-cell]'))e.preventDefault();},true);
  root.addEventListener('click',e=>{
   const target=find(e.target,'[data-inventory-container]');
   if(e.detail&&win.performance.now()<=skipClickUntil&&(e.target===root||!!skipGrid&&(target===skipGrid||find(e.target,'[data-inventory-shell]')===find(skipGrid,'[data-inventory-shell]'))||skipHands&&!!find(e.target,'[data-slot],[data-hand-drag]'))){
@@ -433,7 +437,8 @@ export function renderPaperDoll(name,slots,controls){
   const stamp='equipped:'+key,object=kind?'item:'+kind:null;
   const thumb=item?'<button type="button" class="pixel-worn" data-inventory-item aria-description="Click for information; right-click or hold for actions." aria-label="'+rpgEsc(label+': '+item)+'" data-item-popup="'+rpgEsc(stamp)+'"'+
    (object?previewAttributes(object,item):'')+(handDrag?' data-hand-drag="'+rpgEsc(JSON.stringify(handDrag))+'"':'')+'>'+pixelIcon(object,icon)+'</button>'+itemTemplate({name:item,label:'Equipped · '+label,actions},'equipment',stamp):rpgGlyph(icon);
-  return '<li data-slot="'+rpgEsc(key)+'"'+(key==='left'||key==='right'?' data-hand-side="'+(key==='left'?'off':'main')+'"':'')+' data-equipped="'+String(!!item)+'" aria-label="'+rpgEsc(label+': '+(item||'Empty'))+'">'+thumb+'<small>'+rpgEsc(label)+'</small>'+(!item?'<span class="pixel-empty-slot">Empty</span>':'')+'</li>';
+  return '<li data-slot="'+rpgEsc(key)+'"'+(key==='left'||key==='right'?' data-hand-side="'+(key==='left'?'off':'main')+'"':key==='back'?' data-weapon-mount="back"':'')+
+   (handDrag?' data-equipment-drag-cell':'')+' data-equipped="'+String(!!item)+'" aria-label="'+rpgEsc(label+': '+(item||'Empty'))+'">'+thumb+'<small>'+rpgEsc(label)+'</small>'+(!item?'<span class="pixel-empty-slot">Empty</span>':'')+'</li>';
  };
  return '<section class="paper-doll" aria-label="Character and equipment"><section class="paper-doll-stage"><div class="paper-doll-caption"><span class="rpg-kicker">Equipment</span><strong>'+rpgEsc(name||'Wayfarer')+'</strong></div>'+
   '<div class="paper-doll-grid"><ul>'+slots.slice(0,4).map(slot).join('')+'</ul><canvas data-paper-avatar width="204" height="270" aria-hidden="true"></canvas><ul>'+slots.slice(4).map(slot).join('')+'</ul></div></section>'+

@@ -1,28 +1,47 @@
-/* One checked hotbar receives Shift + number. Other bars stay assignable. */
+/* The primary bar stays at the default HUD anchor. Extra bars are separate
+   layout panels and own their controls, anchor and compact radio position. */
 .minimal-shell #abilityBar.skill-hotbars {
  display:block;width:max-content;max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 12px);min-width:0;
- max-height:min(25dvh,12rem);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
- padding:.24rem .34rem;background:#151920ee;border-color:#697b875e;border-radius:.42rem;text-align:left;
- color:#e3ecee;pointer-events:auto;
+ padding:0;background:none;border:0;border-radius:.42rem;text-align:left;color:#e3ecee;pointer-events:auto;
 }
-.minimal-shell .skill-hotbar-heading,.minimal-shell .skill-hotbar-controls {
- display:flex;align-items:center;justify-content:space-between;gap:.35rem;white-space:nowrap;
-}
-.minimal-shell .skill-hotbar-heading {margin-bottom:.2rem;padding-inline:.16rem;color:#abbaae}
-.minimal-shell .skill-hotbar-heading button {background:#2a343d;padding:2px .48rem;min-height:24px;font-size:.72rem}
-.minimal-shell .skill-hotbar-heading small {font-size:.62rem}
+.minimal-shell #abilityBar[hidden],.minimal-shell .skill-hotbar-window[hidden],.minimal-shell .skill-hotbar-deck[hidden] {display:none!important}
+.minimal-shell .skill-hotbar-deck {display:contents}
 .minimal-shell .skill-hotbar {
- display:grid;align-items:stretch;grid-template-columns:auto minmax(0,1fr);gap:.3rem;padding:.19rem;
- background:#1d2526;border:1px solid #5661596b;border-radius:.31rem;margin-top:.2rem;
+ box-sizing:border-box;display:grid;gap:.27rem;padding:.24rem .32rem;background:#1d2526f5;
+ border:1px solid #697b879c;border-radius:.42rem;pointer-events:auto;
 }
-.minimal-shell .skill-hotbar[data-skill-active=true] {border-color:#86b796;background:#23342c}
-.minimal-shell .skill-hotbar-controls {align-content:center;gap:.22rem;padding-inline:.10rem}
+.minimal-shell .skill-hotbar[data-skill-active=true] {border-color:#86b796;background:#23342cfa}
+.minimal-shell .skill-hotbar-window {
+ position:absolute;z-index:8;left:50%;transform:translateX(-50%);
+ bottom:calc(var(--skill-deck-anchor,92px) + var(--skill-offset,6px));
+ width:max-content;max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 12px);min-width:0;
+ overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;align-content:start;
+}
+.minimal-shell .skill-hotbar-window[data-skill-column="0"] {left:25%;max-width:47vw}
+.minimal-shell .skill-hotbar-window[data-skill-column="1"] {left:75%;max-width:47vw}
+.minimal-shell .skill-hotbar-window[data-hud-minimized] {width:max-content;max-width:calc(100vw - 12px);height:auto}
+.minimal-shell .skill-hotbar-controls,.minimal-shell .skill-window-actions,.minimal-shell .skill-hotbar-reopen {
+ display:flex;align-items:center;gap:.27rem;min-width:0;white-space:nowrap;
+}
+.minimal-shell .skill-window-actions,.minimal-shell .skill-hotbar-controls small {margin-left:auto}
+.minimal-shell .skill-hotbar-reopen {border-top:1px solid #697b875e;padding-top:.22rem;color:#cdddcf;font-size:.72rem;flex-wrap:wrap}
+.minimal-shell .skill-hotbar-controls small {font-size:.62rem;color:#c0cdc6}
 .minimal-shell .skill-hotbar-controls label {
- display:inline-flex;align-items:center;gap:2px;cursor:pointer;color:#cdddcf;font-size:.62rem;
+ display:inline-flex;align-items:center;gap:.23rem;min-height:26px;cursor:pointer;color:#e0ebe0;font-size:.73rem;
 }
-.minimal-shell .skill-hotbar-controls input {appearance:auto;inline-size:.8rem;block-size:.8rem;margin:0;accent-color:#8acf98}
-.minimal-shell .skill-hotbar-controls button {padding:0 .25rem;min-height:25px;line-height:1.1;font-weight:bold;font-size:.93rem;color:#cceccc;background:#2b3c39}
-.minimal-shell .skill-hotbar-slots {display:grid;grid-template-columns:repeat(10,clamp(25px,4vw,40px));gap:.17rem}
+.minimal-shell .skill-hotbar-controls input {appearance:auto;inline-size:.85rem;block-size:.85rem;margin:0;accent-color:#8acf98}
+.minimal-shell .skill-window-actions button,.minimal-shell .skill-hotbar-controls button,.minimal-shell .skill-hotbar-reopen button {
+ padding:0 .42rem;margin:0;min-width:27px;min-height:26px;line-height:1.1;font-weight:bold;font-size:.75rem;
+ color:#d5ebd8;background:#2b3c39;touch-action:manipulation;
+}
+.minimal-shell .skill-window-actions button {display:grid;place-items:center;padding:0;width:27px;font-size:1rem}
+.minimal-shell .skill-window-actions button svg {width:16px;height:16px}
+.minimal-shell .skill-window-actions button[data-skill-close] {color:#f4dcd3}
+.minimal-shell .skill-hotbar-slots {
+ display:grid;grid-template-columns:repeat(10,minmax(20px,1fr));gap:.17rem;
+ width:clamp(252px,53vw,414px);max-width:100%;min-width:218px;
+}
+.minimal-shell .skill-hotbar-window[data-layout-width] .skill-hotbar-slots {width:100%}
 .minimal-shell button.skill-hotbar-slot,
 .minimal-shell #dialog button.skill-source {
  display:grid;place-items:center;position:relative;margin:0;min-width:0;
@@ -32,8 +51,8 @@
 .minimal-shell button.skill-hotbar-slot[data-skill-filled=false] {color:#606f72;background:#161e20}
 .minimal-shell button.skill-hotbar-slot[data-skill-category=reinforced],
 .minimal-shell #dialog [data-skill-category=reinforced] button.skill-source {color:#c6f4ad;border-color:#83b875a8}
-.minimal-shell #abilityBar[data-skill-editing] .skill-hotbar-slot {border-style:dashed}
-.minimal-shell #abilityBar .skill-hotbar-slot[data-skill-hover],
+.minimal-shell :is(#abilityBar,.skill-hotbar-deck)[data-skill-editing] .skill-hotbar-slot {border-style:dashed}
+.minimal-shell :is(#abilityBar,.skill-hotbar-deck) .skill-hotbar-slot[data-skill-hover],
 .minimal-shell #dialog button.skill-source[aria-pressed=true] {outline:2px solid #b5ed9d;outline-offset:-2px;background:#354b41}
 .minimal-shell .skill-hotbar-slot svg,.minimal-shell #dialog .skill-source svg,.skill-drag-ghost svg {width:68%;height:68%}
 .minimal-shell .skill-hotbar-slot kbd {
@@ -70,34 +89,33 @@
  transform:translate(-50%,-50%);pointer-events:none;border-radius:6px;
  border:2px solid #9bc4a1;background:#20362edf;color:#d4efce;
 }
+
 .minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #dialog[data-sheet=skills][data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
- max-height:min(60dvh,calc(100dvh - var(--safe-top) - var(--safe-bottom) - 165px));bottom:calc(var(--safe-bottom) + 165px)
+ --skill-space:min(var(--skill-deck-ground,165px),max(0px,calc(100dvh - 210px)));
+ max-height:min(60dvh,calc(100dvh - var(--safe-top) - var(--skill-space)));
+ bottom:var(--skill-space);
+}
+.minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #handStatus:not([hidden],[data-layout-custom]) {
+ bottom:calc(var(--safe-bottom) + var(--skill-hotbar-height,70px) + 6px)
 }
 @media (pointer:coarse),(max-width:690px) {
- .minimal-shell #abilityBar.skill-hotbars {max-height:min(26dvh,11rem)}
- /* Leave room for the combat controls and reserve the hotbar height above them. */
- .minimal-shell .action-wrap:has(#abilityBar.skill-hotbars:not([hidden])):not([data-layout-custom]) {
+ .minimal-shell .action-wrap:has(#abilityBar.skill-hotbars:not([hidden])) {
   bottom:calc(var(--safe-bottom) + 82px)
  }
+ .minimal-shell .skill-hotbar-slots {width:clamp(244px,89vw,398px);gap:2px}
+ .minimal-shell .skill-hotbar-window:is([data-skill-column="0"],[data-skill-column="1"]) .skill-hotbar-slots {width:43vw}
  .minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #handStatus:not([hidden],[data-layout-custom]) {
   bottom:calc(var(--safe-bottom) + var(--skill-hotbar-height,70px) + 88px)
  }
- .minimal-shell .skill-hotbar-controls button {min-height:30px}
+ .minimal-shell .skill-hotbar-controls button,.minimal-shell .skill-hotbar-reopen button {min-height:30px;min-width:30px}
+ .minimal-shell .skill-hotbar-controls label {min-height:30px}
  .minimal-shell .skill-hotbar-controls input {inline-size:1rem;block-size:1rem}
- .minimal-shell .skill-hotbar-slots {grid-template-columns:repeat(10,clamp(24px,6.55vw,38px))}
  .minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #dialog[data-sheet=skills][data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
-  max-height:min(56dvh,calc(100dvh - clamp(32px,8dvh,68px) - var(--safe-bottom) - var(--skill-hotbar-height,70px) - 151px));bottom:auto
+  --skill-space:min(var(--skill-deck-ground,165px),max(0px,calc(100dvh - 210px)));
+  max-height:min(56dvh,calc(100dvh - clamp(32px,8dvh,68px) - var(--skill-space)));
+  bottom:auto
  }
 }
-@media (max-width:460px) {
- .minimal-shell .skill-hotbar {grid-template-columns:minmax(0,1fr);gap:0}
- .minimal-shell .skill-hotbar-controls {min-height:23px;margin-bottom:2px}
- .minimal-shell .skill-hotbar-controls button {min-height:23px;padding-inline:.42rem}
- .minimal-shell .skill-hotbar-slots {grid-template-columns:repeat(10,minmax(21px,1fr));gap:2px}
- .minimal-shell #abilityBar.skill-hotbars {width:min(94vw,360px);box-sizing:border-box}
- .minimal-shell #dialog[data-character-window] .character-bookmarks {
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;overflow:visible
- }
- .minimal-shell #dialog[data-character-window] .character-bookmarks[hidden] {display:none}
- .minimal-shell #dialog[data-character-window] .character-bookmarks button {width:100%;min-width:0;padding-inline:.25rem}
+@media(max-width:400px){
+ .minimal-shell .skill-hotbar-slots {width:min(90vw,346px)}
 }

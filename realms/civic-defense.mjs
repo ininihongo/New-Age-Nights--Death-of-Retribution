@@ -78,7 +78,7 @@ export function civicSelfDefense(s,n,dt,h,home=null){
 // to this camp, rather than parsing chat or accepting a client target ID.
 export function civicCampWarn(s,camp,n,h){
  if(!h.living(n)||!camp||camp.phase==='lost'||camp.phase==='settled')return;
- const contact=h.near(s,n,CIVIC_DEFENSE_RANGE).filter(target=>target!==n&&h.living(target)&&h.enemy(s,n,target)&&
+ const contact=h.near(s,n,CIVIC_DEFENSE_RANGE).filter(target=>civicCombatContact(s,n,target,h,CIVIC_DEFENSE_RANGE)&&
   h.visible(s,n,target,CIVIC_DEFENSE_RANGE)).sort((a,b)=>civicDefenseGap(n,a)-civicDefenseGap(n,b)||a.id.localeCompare(b.id))[0];
  if(!contact)return false;
  camp.civicWarning={id:contact.id,speaker:n.id,until:s.time+3};
@@ -114,6 +114,12 @@ function civicTrimContactWatch(s,camp){
  for(const id of Object.keys(watch))if(!keep.has(id))delete watch[id];
  if(!Object.keys(watch).length)delete camp.civicContactWatch;
 }
+function civicCombatContact(s,n,target,h,range){
+ // A serialized report is a hint, not permission to fight. Downed,
+ // resting, allied, departed and cross-floor actors are not live threats.
+ return h.living(target)&&target!==n&&!target.bed&&!target.rest&&!target.rescue&&
+  h.same(s,n,target)&&h.enemy(s,n,target)&&civicDefenseGap(n,target)<=range;
+}
 function civicCampContacts(s,camp,center,crew,dt,h){
  const seen=new Map(),reporters=new Map();
  const add=(target,n)=>{
@@ -125,12 +131,12 @@ function civicCampContacts(s,camp,center,crew,dt,h){
  const memory=camp.civicDefense;
  for(const n of crew){
   const hit=civicAssaultThreat(s,n,h);
-  if(hit)add(hit,n);
+  if(hit&&civicCombatContact(s,n,hit,h,9))add(hit,n);
   // Distribute idle checks between actors. Contacts already reported below
   // are remembered briefly even if the observer turns to run.
   const phase=civicDefenseCode(n.id)%565*.001;
   if(Math.floor((s.time+phase)/.85)===Math.floor((s.time-dt+phase)/.85)&&!memory?.activeCheck)continue;
-  const possible=h.near(s,n,CIVIC_DEFENSE_RANGE).filter(target=>target!==n&&h.living(target)&&h.enemy(s,n,target)&&civicDefenseGap(n,target)<=CIVIC_DEFENSE_RANGE)
+  const possible=h.near(s,n,CIVIC_DEFENSE_RANGE).filter(target=>civicCombatContact(s,n,target,h,CIVIC_DEFENSE_RANGE))
    .sort((a,b)=>civicDefenseGap(n,a)-civicDefenseGap(n,b)||a.id.localeCompare(b.id)).slice(0,8);
   // A scout first recognizes danger using the normal perception delay.
   // Once alarmed, they can count a visible group, not only the single
@@ -141,7 +147,7 @@ function civicCampContacts(s,camp,center,crew,dt,h){
  const warning=camp.civicWarning;
  if(warning?.until>s.time){
   const target=h.actor(s,warning.id),reporter=h.actor(s,warning.speaker);
-  if(h.living(target)&&h.living(reporter)&&h.visible(s,reporter,target,CIVIC_DEFENSE_RANGE)&&civicCaravanThreat(s,camp,center,target,reporter,h))add(target,reporter);
+  if(h.living(reporter)&&civicCombatContact(s,reporter,target,h,CIVIC_DEFENSE_RANGE)&&h.visible(s,reporter,target,CIVIC_DEFENSE_RANGE)&&civicCaravanThreat(s,camp,center,target,reporter,h))add(target,reporter);
  }else if(warning)delete camp.civicWarning;
  return {seen,reporters};
 }
@@ -152,7 +158,7 @@ function civicCampClear(s,camp,defense,h,crew,leader){
  }
  delete camp.civicDefense;
  delete camp.civicWarning;
- if(defense.mode==='muster'||defense.mode==='withdraw'||h.activeThreat&&defense.mode==='assist')
+ if(defense.mustered||defense.mode==='muster'||defense.mode==='withdraw'||h.activeThreat&&defense.mode==='assist')
   h.say(s,leader,'All clear! Stand down and return to your duties.',h.activeThreat?{voice:'talk'}:undefined);
  for(const n of crew){
   delete n.campDefensePost;
@@ -238,7 +244,7 @@ export function captainDetachmentPlan(s,center,crew,contacts,policy,h){
   }
   lanes.push(f);
  }
- return {shape,slots,targets,roleNames,positions,fronts:fronts.map(f=>f.threats[0].id),lanes,threat:fronts[0].threats[0].id};
+ return {shape,slots,targets,roleNames,positions,fronts:fronts.map(f=>f.threats[0].id),lanes,threat:fronts[0].threats[0].id,center};
 }
 export function captainDetachmentCommands(s,leader,plan,policy,h,orders){
  const now=s.time;
@@ -248,24 +254,40 @@ export function captainDetachmentCommands(s,leader,plan,policy,h,orders){
  for(const f of plan.lanes){
   const state=(orders.lanes??={})[f.i]??={holdRow:0};
   const targets=f.threats.map(o=>h.actor(s,o.id)).filter(o=>h.living(o));
-  const nearest=(entries,margin=0)=>Math.min(Infinity,...entries.flatMap(({n,post})=>targets.map(o=>{
-   if(!h.enemy(s,n,o)||!h.same(s,n,o))return Infinity;
+  const canSee=(n,o,range)=>civicCombatContact(s,n,o,h,range)&&(!h.visible||h.visible(s,n,o,range));
+  const nearest=(entries,margin=0)=>Math.min(Infinity,...entries.flatMap(({n})=>targets.map(o=>{
+   if(!canSee(n,o,CIVIC_DEFENSE_RANGE))return Infinity;
    return civicDefenseGap(n,o)-margin*(h.range(s,n)??1);
   })));
-  const leadGap=nearest(f.rows[0]??[]);
   const firstWithin=f.rows.findIndex(row=>nearest(row,1)<=.12);
   state.holdRow=firstWithin<0?0:firstWithin;
-  const charging=state.chargeUntil>now&&leadGap<6.0&&state.target===f.threats[0].id;
-  if(!charging&&policy!=='withdraw'&&f.rows[0]?.length&&leadGap>1.15&&leadGap<=4.05&&
-     f.threats.length<=f.melee.length+2&&!(state.chargeAfter>now)){
-   state.mode='charge';state.chargeUntil=now+2.3;state.chargeAfter=now+6;state.target=f.threats[0].id;
+  const front=(f.rows[0]??[]).filter(({n})=>civicHealthy(s,n,h)&&!n.civicFlight&&h.tacticalRole(s,n)==='melee');
+  const allowsCharge=(n,o,gap)=>canSee(n,o,gap)&&(!h.chargeAllowed||h.chargeAllowed(n,o,plan.center));
+  const current=targets.find(o=>o.id===state.target);
+  const charging=policy==='muster'&&state.chargeUntil>now&&current&&
+   front.some(({n})=>allowsCharge(n,current,5.5));
+  // A limited scout/escort response cannot give the line a Charge it won't
+  // execute. Start only with a presently visible opponent within reach of
+  // an able front member, and tie the order to that actual opponent.
+  let charge=null;
+  if(!charging&&policy==='muster'&&f.threats.length<=f.melee.length+2&&!(state.chargeAfter>now)){
+   for(const o of targets)for(const {n} of front){
+    if(h.busy?.(s,n))continue;
+    const gap=civicDefenseGap(n,o);
+    if(gap>Math.max(1.15,(h.range(s,n)??1)+.12)&&gap<=4.05&&
+       (!charge||gap<charge.gap)&&allowsCharge(n,o,4.05))charge={target:o.id,gap};
+   }
+  }
+  if(charge){
+   state.mode='charge';state.chargeUntil=now+2.3;state.chargeAfter=now+6;state.target=charge.target;
    notify('melee','Melee front row, charge!');
   }else if(!charging){
-   if(f.melee.length&&state.mode!=='hold')notify('melee','Melee, hold the line!');
-   state.mode='hold';state.chargeUntil=0;
+   if(f.melee.length&&state.mode!=='hold'&&policy==='muster'&&targets.some(o=>f.melee.some(n=>canSee(n,o,CIVIC_DEFENSE_RANGE))))
+    notify('melee','Melee, hold the line!');
+   state.mode='hold';state.chargeUntil=0;delete state.target;
   }
   for(const type of ['ranged','magic']){
-   const ready=f[type].some(n=>targets.some(o=>h.enemy(s,n,o)&&h.same(s,n,o)&&civicDefenseGap(n,o)<=h.range(s,n)+.04));
+   const ready=f[type].some(n=>targets.some(o=>canSee(n,o,h.range(s,n)+.04)));
    if(ready){
     if(!(state[type]>now))notify(type,type==='ranged'?'Ranged detachment, fire!':'Casters, cover the front!');
     state[type]=now+.63;
@@ -300,7 +322,7 @@ export function advanceCivicCampDefense(s,camp,center,leader,crew,dt,h){
  if(!d)return false;
  const contacts=Object.entries(d.contacts).flatMap(([id,q])=>{
   const who=h.actor(s,id);
-  if(!h.living(who)||q.until<=s.time){delete d.contacts[id];return [];}
+  if(q.until<=s.time||!crew.some(n=>h.living(n)&&civicCombatContact(s,n,who,h,9))){delete d.contacts[id];return [];}
   return [{id,...q}];
  });
  if(!contacts.length){civicCampClear(s,camp,d,h,crew,leader);return false;}
@@ -324,6 +346,9 @@ export function advanceCivicCampDefense(s,camp,center,leader,crew,dt,h){
  const formationChanged=plan&&(d.formation!==plan.shape||d.primary!==plan.threat);
  if(plan){d.formation=plan.shape;d.primary=plan.threat;d.fronts=plan.fronts;}
  
+ // Reporting one last hostile can downgrade the current response to an
+ // escort/assist. Still tell the crew when its earlier muster is cleared.
+ if(d.mode==='muster'||d.mode==='withdraw'||policy==='muster'||policy==='withdraw')d.mustered=true;
  const changed=!d.mode||d.mode!==policy;
  const shouldOrder=changed||!d.orders||d.leader!==leader.id||d.orders.some(id=>!eligible.some(n=>n.id===id))||d.reorderAt<=s.time;
  if(shouldOrder||formationChanged){
@@ -358,14 +383,17 @@ export function advanceCivicCampDefense(s,camp,center,leader,crew,dt,h){
  for(const [i,n] of sorted.entries()){
   if(n.role||!h.living(n))continue;
   h.hold(s,n);
-  const priority=plan?h.actor(s,plan.targets.get(n.id)??plan.threat):seenThreat;
-  const assigned=plan&&d.contacts[plan.targets.get(n.id)??plan.threat];
+  const assignment=plan?.positions.get(n.id),rowOrder=detach?.[assignment?.front];
+  const chargeId=assignment?.line==='melee'&&assignment.row===0&&rowOrder?.mode==='charge'&&d.orders.includes(n.id)?rowOrder.target:null;
+  const priorityId=plan&&(chargeId??plan.targets.get(n.id)??plan.threat);
+  const priority=plan?h.actor(s,priorityId):seenThreat;
+  const assigned=plan&&d.contacts[priorityId];
   // Responders can turn toward a reported position. Visibility and the
   // actual hit are still checked from their own position, never the cart.
   if(assigned&&!h.busy(s,n))h.look(s,n,assigned);
-  const personal=civicAssaultThreat(s,n,h),canSee=h.visible(s,n,priority,CIVIC_DEFENSE_RANGE);
-  const target=personal??(canSee?priority:plan?contacts.map(o=>h.actor(s,o.id)).find(o=>
-   h.visible(s,n,o,CIVIC_DEFENSE_RANGE)):null);
+  const isVisible=o=>civicCombatContact(s,n,o,h,CIVIC_DEFENSE_RANGE)&&h.visible(s,n,o,CIVIC_DEFENSE_RANGE);
+  const strike=civicAssaultThreat(s,n,h),personal=isVisible(strike)?strike:null;
+  const target=personal??(isVisible(priority)?priority:plan?contacts.map(o=>h.actor(s,o.id)).find(isVisible):null);
   if(n.civicFlight||!civicHealthy(s,n,h)){
    // Protect the vulnerable: fall behind the line even if the nearest
    // danger is momentarily out of sight.
@@ -379,16 +407,21 @@ export function advanceCivicCampDefense(s,camp,center,leader,crew,dt,h){
   const isResponder=d.orders.includes(n.id),inner=policy==='withdraw';
   if(plan){
    if(n===leader){if(target)h.look(s,n,target);continue;}
-   const assignment=plan.positions.get(n.id),{post,base,line,row,front}=assignment??{},orders=detach?.[front];
+   const {post,base,line,row,front}=assignment??{},orders=rowOrder;
    if(!assignment)continue;
    if(post)n.campDefensePost={mode:policy,shape:plan.shape,base,post,line,row,front};
    else delete n.campDefensePost;
    const gap=target?civicDefenseGap(n,target):Infinity,reached=!post||civicDefenseGap(n,post)<.78;
-   if(line==='melee'&&target){
-    if(orders?.mode==='charge'&&row===0&&isResponder&&civicDefenseGap(n,center)<7.3&&h.fight(s,n,target,dt,5.5))continue;
-    if(row===(orders?.holdRow??0)&&gap<=h.range(s,n)+.10&&h.fight(s,n,target,dt,0))continue;
+   if(line==='melee'){
+    const anchor=d.detachmentAnchor??center;
+    const charged=chargeId?h.actor(s,chargeId):null;
+    if(charged&&isVisible(charged)&&(!h.chargeAllowed||h.chargeAllowed(n,charged,anchor))&&
+       h.fight(s,n,charged,dt,5.5,true))continue;
+    if(target&&isResponder&&(policy==='self'||policy==='assist')&&
+       civicDefenseGap(n,anchor)<7.3&&h.fight(s,n,target,dt,5))continue;
+    if(target&&row===(orders?.holdRow??0)&&gap<=h.range(s,n)+.10&&h.fight(s,n,target,dt,0))continue;
    }else if(target&&reached&&orders?.[line]>s.time){
-    const attack=(q,loose)=>q&&h.visible(s,n,q,CIVIC_DEFENSE_RANGE)&&
+    const attack=(q,loose)=>isVisible(q)&&
      (h.detachmentFight?h.detachmentFight(s,n,q,loose):h.fight(s,n,q,dt,0));
     const possible=[target,...contacts.map(o=>h.actor(s,o.id)).filter(o=>o&&o!==target)].slice(0,4);
     if(possible.some(q=>civicDefenseGap(n,q)<=h.range(s,n)+.05&&attack(q,false)))continue;

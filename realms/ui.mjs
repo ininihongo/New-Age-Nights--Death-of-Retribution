@@ -8,7 +8,7 @@ import {enableTownShifts,canLaborTownSite,realmTownWorkView,realmTownWorkTarget,
 import {constructionLotHexes} from './construction-footprint.mjs';
 import {installPlayerStallPanel} from './player-stall-ui.mjs';
 import {enablePlayerStalls,realmPlayerStallView} from './sim.mjs';
-import {enableNomadCompanionOrders,enableCaptainTents,enableCivicDefense,enableNomadLifecycle,enableSharedNomadTribes,realmNomadOrderView,realmNomadOrderTarget} from './sim.mjs';
+import {enableNomadCompanionOrders,enableCaptainTents,enableCivicDefense,enableNomadLifecycle,enableSharedFootPace,enableSharedNomadTribes,realmNomadOrderView,realmNomadOrderTarget} from './sim.mjs';
 import {enableSoilHydrology,soilMoistureText,soilHealthAt,soilWaterlogged} from './soil-moisture.mjs';
 import {enableRoomArchitecture,structureRadius} from './sim.mjs';
 import {enableWildwoodResources} from './world.mjs';
@@ -921,7 +921,7 @@ async function fetchCatalog(){
 }
 if(!OFFLINE)setInterval(fetchCatalog,180000);
 function prepareSoloRules(s){
- enableCivicDefense(s);enableNomadLifecycle(s);enableResidentWellbeing(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
+ enableCivicDefense(s);enableNomadLifecycle(s);enableSharedFootPace(s);enableResidentWellbeing(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
  enableSharedNomadTribes(s);
  enableLaborOnlyClaimFlags(s);
  enableRoomArchitecture(s);enableExpandedStorage(s);enableCarryPacks(s);enableStationCrafting(s);enableSlowerClock(s);enableWorldCalendar(s);s.civicTaxVersion=1;enableSettlementAudiences(s);enableBuildingLevels(s);enableRealmSouls(s);enableCharacterFoundations(s);enableEarnedRealmGear(s);enableRealmHands(s);enableStarterTorch(s);enableMinimalStarterKit(s);enableMarketEconomy(s);enableTraderCaravans(s);sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableHexTerritory(s);enableRealmSight(s);enableRealmHearing(s);enableRealmWorkPacing(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true,true);enableFineSnow(s,true,true);enableSoilHydrology(s);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableHigherConstructionCosts(s);enableRealmArmory(s);enableWarPlanning(s);s.warCommandContexts=1;enableBountifulResources(s);enableWildwoodResources(s);enableCargoMass(s);
@@ -1085,7 +1085,7 @@ function refreshHandStatus(p,spirit){
 }
 const hudPanels=[
  ['hero','hero status',$('heroHud')],['world','world status',document.querySelector('.world-readout')],
- ['abilities','skill hotbars',document.querySelector('.action-wrap')],['zoom','zoom controls',document.querySelector('.zoom-tools')],
+ ['zoom','zoom controls',document.querySelector('.zoom-tools')],
  ['actions','combat controls',document.querySelector('.combat-tools')],['chat','nearby chat',$('nearbyChat')],
  ['tutorial','tutorial',$('firstDayTutorial')],['field','quick controls',quickMenu],
  ['notices','notifications',$('noticePanel')],['patch','patch banner',$('patchPanel')],
@@ -1131,7 +1131,8 @@ const skillHotbarRoot=$('abilityBar');
  skillHotbarRoot.setAttribute('aria-label','Your skill hotbars');
  const activeSkills=(p,time)=>availableSkills(p,specialNode,specialDescription,time);
  const skillHud=installSkillHotbars({
-  root:skillHotbarRoot,collection:sheetBody,limit:MAX_SKILL_HOTBARS,
+  root:skillHotbarRoot,viewport,avoidPanel:handStatus,collection:sheetBody,limit:MAX_SKILL_HOTBARS,
+  registerPanel:(node,id)=>layoutEditor.register(node,id),syncLayout:()=>layoutEditor.sync(),
   player:()=>mode&&!spectator&&me()?.hp>0&&!realmIsSoul(me())&&!me().ghost?me():null,
   gameTime:()=>s?.time??0,skills:activeSkills,layout:skillHotbars,
   inCollection:()=>hudDock.sheetVisible()&&dialogContext?.which==='skills',
@@ -3279,7 +3280,7 @@ function bodySlotsPanel(p){
   ' · <strong>Belt light:</strong> '+(p.portableLight?.mode==='belt'?name(lightItem):'Free')+'</p>'+
   (tools.length?'<p><strong>Tools:</strong> '+tools.map(k=>name(k)+(p.earthHands===k?' (held)':' (stowed)')).join(' · ')+'</p>':'')+
   mounted('back','Weapon sling (back)',p.backWeapon)+mounted('hip','Weapon loop (hip)',p.hipWeapon)+
-  '<p class="dim">Drag a weapon onto either hand. Two-handed weapons need both hands free. With two weapons equipped, attacks use the right-hand weapon. You can still gather into your inventory with occupied hands, but carrying an overflow load needs both. Long weapons fit on your back, not your hip.</p></details>';
+  '<p class="dim">Drag a weapon onto either hand, or back onto an empty sling to put it away. Two-handed weapons need both hands free. With two weapons equipped, attacks use the right-hand weapon. You can still gather into your inventory with occupied hands, but carrying an overflow load needs both. Long weapons fit on your back, not your hip.</p></details>';
 }
 function characterCrafting(p){
  const supplies=realmCraftInventory(s,p);
@@ -3672,7 +3673,7 @@ function buildingPane(b){
  if(b.type==='builder')return top+'<p>Assign residents here as Builders. They pick up supplies from your Storehouse and walk them to staked buildings, roads, bridges and walls before working.</p>'+
   Object.values(s.people).filter(n=>n.job===b.id&&n.hp>0).map(n=>'<p>'+esc(n.name)+'</p>').join('');
  if(b.type==='tower')return top+'<p>Up to two archers can fire from this watchtower. It has no attack of its own.</p>';
- return top+'<p>Workers bring their output to the ground next to this building. Storehouse porters collect it.</p>';
+ return top+'<p>Workers bring their output to the ground next to this building. Storehouse haulers collect it.</p>';
 }
 function sitePane(q){
  const p=me(),quest=p.quests[q.id],market=s.known[q.id],gold=p.pack.gold??0;
@@ -4376,17 +4377,19 @@ async function inventoryDragAction(operation,id,move,event){
  if(here.which==='physicalPack'&&here.context?.id===id&&reply?.pack)here.context=reply.pack;
  body(true);
 }
-async function equipInventoryHand(hand,source,event){
+async function equipInventorySlot(destination,source,event){
  if(dialogContext?.which!=='pack')return;
  const here=dialogContext;let reply;
- const ok=await action({action:'handEquip',hand,...source},true,res=>{reply=res;});
+ const instruction=destination.mount?{action:'backWeapon',mode:'drag',slot:destination.mount,...source}:
+  {action:'handEquip',hand:destination.hand,...source};
+ const ok=await action(instruction,true,res=>{reply=res;});
  if(dialogContext!==here)return;
  if(!ok){interfaceError(reply?.message??'Could not equip that weapon.',event);return;}
  body(true);
 }
 const inventoryDrag=mountInventoryDrag($('body'),{
  canMove:()=>!!mode&&hudDock.sheetVisible()&&!layoutEditor.active()&&!itemPopups.heldActions()&&['pack','physicalPack'].includes(dialogContext?.which),
- hideDetails:()=>itemPopups.close(),onError:interfaceError,equipIntoHand:equipInventoryHand,
+ hideDetails:()=>itemPopups.close(),onError:interfaceError,equipIntoSlot:equipInventorySlot,
  isWorldTarget:target=>target===canvas,
  rearrange:(id,move,event)=>inventoryDragAction('rearrange',id,move,event),
  dropIntoWorld:(id,move,event)=>inventoryDragAction('dropGrid',id,move,event)

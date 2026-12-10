@@ -41,7 +41,9 @@ export function skillHotbars(p,allowed=hotbarSkillId){
   }
   bars.push(first);
  }
- return {active:hotbarIndex(raw?.active,bars.length)?raw.active:0,bars};
+ const closed=Array.isArray(raw?.closed)?[...new Set(raw.closed.slice(0,MAX_SKILL_HOTBARS).filter(b=>b>0&&hotbarIndex(b,bars.length)))].sort((a,b)=>a-b):[];
+ const active=hotbarIndex(raw?.active,bars.length)&&!closed.includes(raw.active)?raw.active:0;
+ return {active,bars,...(closed.length?{closed}:{})};
 }
 
 export function availableSkills(p,lookup,describe,gameTime=0){
@@ -75,18 +77,32 @@ export function applySkillHotbar(p,a,allowed){
   if(layout.bars.length>=MAX_SKILL_HOTBARS)return fail('You can keep up to '+MAX_SKILL_HOTBARS+' skill hotbars.');
   layout.bars.push(nativeSlot());
   break;
- case 'remove':
-  if(!hotbarIndex(bar,layout.bars.length)||layout.bars.length<2)return fail('Keep at least one skill hotbar.');
+ case 'remove': // Legacy direct action; the new HUD uses non-destructive close.
+  if(!hotbarIndex(bar,layout.bars.length)||bar===0)return fail('The first hotbar stays on screen.');
   layout.bars.splice(bar,1);
   if(bar<layout.active)layout.active--;
-  else if(bar===layout.active)layout.active=Math.min(bar,layout.bars.length-1);
+  else if(bar===layout.active)layout.active=0;
+  if(layout.closed){
+   layout.closed=layout.closed.filter(i=>i!==bar).map(i=>i>bar?i-1:i);
+   if(!layout.closed.length)delete layout.closed;
+  }
+  break;
+ case 'close':
+  if(!hotbarIndex(bar,layout.bars.length)||bar===0)return fail('The first hotbar stays on screen.');
+  if(!layout.closed?.includes(bar))layout.closed=[...(layout.closed??[]),bar].sort((a,b)=>a-b);
+  if(bar===layout.active)layout.active=0;
+  break;
+ case 'reopen':
+  if(!layout.closed?.includes(bar))return fail('Choose one of your closed hotbars.');
+  layout.closed=layout.closed.filter(n=>n!==bar);
+  if(!layout.closed.length)delete layout.closed;
   break;
  case 'select':
-  if(!hotbarIndex(bar,layout.bars.length))return fail('Choose one of your skill hotbars.');
+  if(!hotbarIndex(bar,layout.bars.length)||layout.closed?.includes(bar))return fail('Choose one of your open skill hotbars.');
   layout.active=bar;
   break;
  case 'assign':
-  if(!hotbarIndex(bar,layout.bars.length)||!hotbarIndex(slot,SKILL_HOTBAR_SLOTS))return fail('That hotbar slot does not exist.');
+  if(!hotbarIndex(bar,layout.bars.length)||layout.closed?.includes(bar)||!hotbarIndex(slot,SKILL_HOTBAR_SLOTS))return fail('That hotbar slot does not exist.');
   if(a.id!==null&&(!hotbarSkillId(a.id)||!allowed(a.id)))return fail('Learn that ability before assigning it.');
   layout.bars[bar][slot]=a.id;
   break;

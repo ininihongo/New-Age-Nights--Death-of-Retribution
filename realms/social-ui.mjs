@@ -73,8 +73,11 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
   if(!g)continue;
   const perms={build:['Building','Place, build, upgrade, demolish and cancel construction.'],interact:['Interaction','Use private building services, deposit and withdraw stock, and pick up loose belongings.'],jobs:['Jobs','Assign or change your settlement’s resident jobs.'],claim:['Claim','Claim a vacant home or an unclaimed business in this faction and manage that business’s staff.']};
   if(g.npc){
-   out+='<h3>Faction: '+esc(g.name??'Settlement')+'</h3><p>Led by '+esc(g.leaderName)+'</p>'+
-    button('Leave faction',{act:'socialLeave',kind:'faction'});
+   out+='<h3>'+kinds[kind]+': '+esc(g.name??'Settlement')+'</h3><p>Led by '+esc(g.leaderName)+'</p>'+
+    (g.settlement?'<ul class="social-list">'+g.members.filter(valid).map(i=>'<li>'+esc(i===role?'You':label(i))+' · '+(i===role||peers?.[i]?.online?'Online':'Offline')+'</li>').join('')+'</ul>'+
+     (kind==='party'?'<p class="dim">Share pings with other members of this settlement party.</p>':
+      '<p class="dim">You can take unreserved communal supplies in your settlement. Private property and deliveries stay protected.</p>'):'')+
+    button('Leave '+kind,{act:'socialLeave',kind});
    continue;
   }
   if(g.nomad){

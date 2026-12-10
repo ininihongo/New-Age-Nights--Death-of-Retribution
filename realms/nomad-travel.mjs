@@ -303,6 +303,44 @@ function nomadLoad(s,j,n,cart,dt,h,accept=nomadCargo){
  h.cargo(s,n,null);
  return delivered>0;
 }
+// A paid tent freight has its own real haul bank. This is only the loose
+// material already visibly in a nomad's hands on a trip to the tribe cart.
+function nomadResumeCartLoad(s,j,n,cart,dt,h,resuming){
+ const item=n.workCargo;
+ let trip=j.resumeCartLoads?.[n.id];
+ if(n.workCargoJob||!nomadCargo.includes(item)||!resuming&&!trip)return false;
+ const finish=()=>{
+  if(j.resumeCartLoads){delete j.resumeCartLoads[n.id];if(!Object.keys(j.resumeCartLoads).length)delete j.resumeCartLoads;}
+  h.cargo(s,n,null);
+ };
+ const matching=()=>{
+  const q=j.companionOrders?.[n.id]?.active;
+  return q?.kind==='gather'&&q.stage==='deliver'&&q.delivery==='cart'&&q.item===item?q:null;
+ };
+ const have=n.pack?.[item]??0;
+ if(!(have>0)){finish();return false;}
+ if(!trip||trip.item!==item){
+  const q=matching(),remainder=q?Math.min(q.qty-(q.delivered??0),(q.collected??q.qty)-(q.delivered??0)):have;
+  if(!(remainder>0)){finish();return false;}
+  trip=(j.resumeCartLoads??={})[n.id]={item,qty:Math.min(have,remainder),until:s.time+8};
+ }
+ // Unsafe or full carts don't claim anyone else's packs, discard resources,
+ // or pin a porter in place. Keep any excess in the original pack.
+ if(trip.until<=s.time||!(h.cargoRoom(s,cart,item)>=1)||!h.travel(s,cart,true)){finish();return false;}
+ if(nomadGap(n,cart)>1.37||!h.cartReach(s,n,cart)){
+  nomadWalk(s,n,cart,dt,h);return true;
+ }
+ const moved=h.load(s,n.pack,cart.cargo,item,Math.min(have,trip.qty));
+ if(moved){
+  const q=matching();
+  if(q){
+   q.delivered=(q.delivered??0)+moved;
+   if(q.delivered>=q.qty)nomadCompanionStop(s,j,n,h,true);
+  }else nomadCredit(j,n);
+  h.pose(s,n,'drop',.28,cart,item);
+ }
+ finish();return moved>0;
+}
 const NOMAD_COMPANION_PAUSE=14,NOMAD_COMPANION_WORK_PAUSE=7.5;
 function rememberNomadCompanion(s,j,n,q,status){
  const log=j.companionOrderHistory??=[];
@@ -964,6 +1002,7 @@ export function advanceNomadJourneys(s,dt,h){
   if(!driver){driver=crew.find(n=>n!==cap);j.hauler=driver?.id??null;delete cart.nomadHitch;}
   const clock=h.clock(s),day=h.day(s,clock);
   for(const [i,n] of crew.entries()){nomadNeeds(s,n,cart,h,dt);h.crewKit?.(s,j,n,i,dt);}
+  const alarmed=!!j.civicDefense;
   if(h.defend?.(s,j,cart,cap,crew,dt)){
    delete cart.nomadHitch;
    if(s.nomadCompanionOrdersVersion===1){
@@ -977,9 +1016,17 @@ export function advanceNomadJourneys(s,dt,h){
    }
    continue;
   }
-  const recovering=new Set(crew.filter(n=>h.care?.(s,j,n,cart,cap,dt)));
+  // Defense owns the whole company only while the alarm is active. A
+  // single suspicious or injured nomad shouldn't block the rest of camp.
+  const investigating=new Set(),unloading=new Set(),recovering=new Set(crew.filter(n=>{
+   if(h.investigate?.(s,n,dt)){investigating.add(n);return true;}
+   if(h.care?.(s,j,n,cart,cap,dt))return true;
+   if(nomadResumeCartLoad(s,j,n,cart,dt,h,alarmed||j.phase!=='forage')){unloading.add(n);return true;}
+   return false;
+  }));
   if(s.nomadCompanionOrdersVersion===1){
-   for(const n of recovering)nomadDuty(j,n,'recover');
+   for(const n of recovering)
+    nomadDuty(j,n,investigating.has(n)?'investigate':unloading.has(n)?'deliver':'recover',unloading.has(n)?cart.id:null);
    if(j.phase==='travel'){
     if(!recovering.has(cap))nomadDuty(j,cap,'leadTravel');
     if(driver&&!recovering.has(driver))nomadDuty(j,driver,'driveCart',cart.id);

@@ -563,6 +563,34 @@ function moveBackWeapon(s,p,a){
  const combatBlock=equipmentCombatBlock(p);if(combatBlock)return msg(false,combatBlock);
  const slot=a.slot===undefined?'back':a.slot,key=typeof slot==='string'&&Object.hasOwn(REALM_WEAPON_MOUNTS,slot)?REALM_WEAPON_MOUNTS[slot]:null;
  if(!key)return msg(false,'Choose your back or hip.');
+ let draggedHand=null;
+ if(a.mode==='drag'){
+  // The visual address is only a hint. Re-resolve the exact slot/instance
+  // on the authority before changing either hand, inventory or the mount.
+  if(a.source==='active'){
+   const row=['main','off'].includes(a.fromHand)?weaponOnSide(p,a.fromHand):null;
+   if(!row||row.kind!==a.item||(row.gear??null)!==(a.gear??null))return msg(false,'That hand no longer holds the selected weapon.');
+   if(row.gear&&!gearEquippedItem(p,row.slot))return msg(false,'That weapon is no longer equipped.');
+   draggedHand=row.slot;
+   a={mode:'equip',item:row.kind,...(row.gear?{gear:row.gear}:{})};
+  }else if(a.source==='back'||a.source==='hip'){
+   const previous=REALM_WEAPON_MOUNTS[a.source],kind=p[previous],gear=gearEquippedItem(p,previous);
+   if(!kind||kind!==a.item||(gear?.id??null)!==(a.gear??null))return msg(false,'That weapon is no longer on your '+a.source+'.');
+   if(!realmWeaponMountOptions(kind).includes(slot))return msg(false,'That item will not fit on your '+slot+'.');
+   if(previous===key)return msg(true,handItemName(kind)+' is already on your '+slot+'.');
+   if(p[key])return msg(false,'Your '+slot+' already holds '+handItemName(p[key])+'. Remove it before stowing another weapon there.');
+   if(gear)(p.gearEquipped??={})[key]=gear.id;
+   else for(const tag of ['Quality','Origins'])if(p[previous+tag]!==undefined)p[key+tag]=p[previous+tag];
+   p[key]=kind;clearRealmWeaponMount(p,previous);
+   return msg(true,handItemName(kind)+' equipped on your '+slot+'.');
+  }else if(a.source==='gear'){
+   const gear=record(p.gearItems??{},a.gear);
+   if(!gear||gear.kind!==a.item)return msg(false,'That weapon is not in your inventory.');
+   a={mode:'equip',item:gear.kind,gear:gear.id};
+  }else if(a.source==='stack'){
+   a={mode:'equip',item:a.item};
+  }else return msg(false,'Choose a weapon to put away.');
+ }
  if(a.mode==='stow'||a.mode==='equip'){
   if(p[key])return msg(false,'Your '+slot+' already holds '+handItemName(p[key])+'. Remove it before stowing another weapon there.');
   // A modular instance is assigned, not copied or removed from its owner.
@@ -581,8 +609,8 @@ function moveBackWeapon(s,p,a){
    if(!(p.pack?.[kind]>0))return msg(false,'Choose a weapon that you own.');
    const plainMain=p.weapon===kind&&!gearEquippedItem(p,'weapon');
    const plainOff=p.auxWeapon===kind&&!gearEquippedItem(p,'auxWeapon');
-   const moving=a.mode==='stow'?'weapon':p.pack[kind]>Number(plainMain)+Number(plainOff)?null:
-    plainMain?'weapon':plainOff?'auxWeapon':null;
+   const moving=draggedHand??(a.mode==='stow'?'weapon':p.pack[kind]>Number(plainMain)+Number(plainOff)?null:
+    plainMain?'weapon':plainOff?'auxWeapon':null);
    const temp={pack:{}};bindMarketBag(temp);
    shift(p.pack,temp.pack,kind,1);
    if(temp.marketOrigins?.[kind]?.length)p[key+'Origins']=temp.marketOrigins[kind];
@@ -1388,6 +1416,37 @@ function nomadSocialGroup(s,p,kind){
   name:faction?t.name:'Nomad tribe',npcMembers:j.members.filter(id=>alive(s.people[id])&&id!==captain)
    .map(id=>({id,name:s.people[id].name}))};
 }
+// Origin allegiance is inherited by the body and scoped to this town.
+// It is not a seat-level invitation to take over a player's private party
+// or operate their properties. Losing the banner voids its access.
+function inhabitantOriginTown(s,p){
+ const a=p?.inhabitantAffiliation;
+ if(!a||p.realmOrigin?.kind!=='inhabitant'||!alive(p)||p.ghost||p.rescue||
+    familyIdentity(p)!==a.body||p.originAllegiance!==a.town||p.npcFactionMembership!==a.town)return null;
+ const town=record(s.director?.towns??{},a.town),flag=town&&record(s.buildings,town.flag);
+ return alive(flag)&&a.flag===flag.id&&a.faction===town.faction?town:null;
+}
+function enrollInhabitantOrigin(s,p){
+ if(!p||p.realmOrigin?.kind!=='inhabitant'||p.inhabitantAffiliation||!p.possessedBody||!alive(p)||p.ghost||p.rescue)return false;
+ const town=record(s.director?.towns??{},p.originAllegiance),flag=town&&record(s.buildings,town.flag);
+ if(!alive(flag)||!town.faction||town.kind==='warcamp'||p.npcFactionMembership&&p.npcFactionMembership!==town.id)return false;
+ const raw=s.social??{},role=p.role;
+ // A restored hero already in a player-run faction or party must keep
+ // that relationship. A legacy player who left has no origin allegiance.
+ if(factionMemberOwner(s,p)!=null||Object.values(raw.faction??{}).includes(role)||
+    Object.values(s.director?.towns??{}).some(t=>t!==town&&t.faction==='hero:'+role&&alive(s.buildings[t.flag])))return false;
+ const hasParty=record(raw.party??{},String(role))!=null||Object.values(raw.party??{}).includes(role);
+ p.npcFactionMembership=town.id;
+ p.inhabitantAffiliation={town:town.id,flag:flag.id,faction:town.faction,body:familyIdentity(p),party:!hasParty};
+ return true;
+}
+function inhabitantOriginParty(s,p){
+ const town=inhabitantOriginTown(s,p);
+ if(!town||!p.inhabitantAffiliation.party)return null;
+ const leader=record(s.people,town.leader),ruler=record(s.people,s.crowns?.[town.faction]?.king);
+ const members=Object.values(s.players).filter(q=>q.role>=2&&q.inhabitantAffiliation?.party&&inhabitantOriginTown(s,q)?.id===town.id).map(q=>q.role);
+ return {npc:true,settlement:true,owner:'settlement-party:'+town.id,members,name:town.name,leaderName:leader?.name??ruler?.name??'Settlement leader'};
+}
 function socialGroup(s,role,kind){
  const nomad=nomadSocialGroup(s,s.players[role],kind);if(nomad)return nomad;
  if(kind==='faction'){
@@ -1396,15 +1455,18 @@ function socialGroup(s,role,kind){
   if(!owner){
    const p=s.players[role],town=p?.npcFactionMembership===p?.originAllegiance&&record(s.director?.towns??{},p?.originAllegiance);
    if(!town||!alive(s.buildings[town.flag]))return null;
+   const civic=inhabitantOriginTown(s,p);
+   if(p.inhabitantAffiliation?.town===town.id&&!civic)return null;
    const leader=record(s.people,s.crowns?.[town.faction]?.king??town.leader);
-   return {npc:true,owner:town.faction,name:town.name,leaderName:leader?.name??'Settlement ruler',members:[role]};
+   const members=civic?Object.values(s.players).filter(q=>q.role>=2&&inhabitantOriginTown(s,q)?.faction===town.faction).map(q=>q.role):[role];
+   return {npc:true,settlement:!!civic,owner:town.faction,name:town.name,leaderName:leader?.name??'Settlement ruler',members};
   }
   const roster=factionMemberRows(s,owner),members=[...new Set([owner,...roster.map(q=>q.role).filter(i=>i!=null&&i!==owner)])];
   return {owner,members,roster};
  }
  const rows=s.social?.[kind]??{},assigned=record(rows,String(role));
  const owner=assigned??(Object.values(rows).includes(role)?role:null);
- if(!owner)return null;
+ if(!owner)return kind==='party'?inhabitantOriginParty(s,s.players[role]):null;
  return {owner,members:[owner,...Object.entries(rows).filter(([,id])=>id===owner).map(([member])=>Number(member))]};
 }
 function sharedProperty(s,p,owner,mode){
@@ -2364,7 +2426,7 @@ export function realmSocialView(s,role){
   }
   faction.roster=faction.roster.map(({key,role:member,name})=>({id:member??'member:'+key,tab:'member:'+key,name}));
  }
- if(party&&!party.nomad&&party.owner!==role&&!pickup.includes(party.owner))pickup.push(party.owner);
+ if(party&&!party.nomad&&!party.npc&&party.owner!==role&&!pickup.includes(party.owner))pickup.push(party.owner);
  const spouse=p&&familyMember(s,p.spouse);
  const married=spouse?.role>=2&&alive(spouse)&&familyBond(p,spouse);
  const sharedHome=married?familyBed(s,p,spouse)?.id??null:null;
@@ -2476,8 +2538,15 @@ function socialAction(s,p,a,type){
   const group=socialGroup(s,p.role,kind);if(!group)return msg(false,'You are not in that '+kind+'.');
   if(group.nomad)return msg(false,'Speak to your captain or king to leave the nomad tribe.');
   if(group.npc){
+   if(kind==='party'){
+    if(!p.inhabitantAffiliation?.party)return msg(false,'You are not in that party.');
+    p.inhabitantAffiliation.party=false;
+    return msg(true,'You left the settlement party. Your faction and private property are unchanged.');
+   }
+   const localParty=inhabitantOriginParty(s,p);
+   if(localParty)p.inhabitantAffiliation.party=false;
    delete p.originAllegiance;delete p.npcFactionMembership;
-   return msg(true,'Left '+(group.name??'the settlement faction')+'.');
+   return msg(true,'Left '+(group.name??'the settlement faction')+(localParty?' and its party.':'.'));
   }
   if(group.owner===p.role){
    if(kind==='faction')for(const row of group.roster){
@@ -2524,12 +2593,28 @@ export function canUseBed(s,p,bed=heroBed(s,p)){
  if(!controlsHome(s,p,b)||b.reservedHome!=null&&b.reservedHome!==p.role)return false;
  return !Object.values(s.people).some(n=>alive(n)&&n.home===b.id);
 }
+function canCollectInhabitantDrop(s,p,d){
+ if(!alive(p)||p.offline||p.ghost||p.rescue||!d.pack||s.drops?.[d.id]!==d||d.reserved||
+    d.corpse||d.carryPack||d.cartId||d.carriedByRole!=null||d.iceBlock)return false;
+ const room=record(s.buildings,d.inside)??(s.directed?roomAt(s,d.x,d.y):null);
+ if(originPrivateDeed(p,room)&&(!d.flag||d.flag===room.flag))return true;
+ const town=inhabitantOriginTown(s,p);
+ if(!town||d.flag!==town.flag)return false;
+ if(!room)return sector(s,d.x,d.y)===town.flag;
+ if(!alive(room)||room.flag!==town.flag||
+    room.claimedBy!=null&&room.claimedBy!==p.role||room.reservedHome!=null&&room.reservedHome!==p.role||
+    room.ownerPerson&&!originPrivateDeed(p,room))return false;
+ // A town's private dwellings still belong to their residents; a valid
+ // home assignment does not give a citizen the other rooms or deeds.
+ return !HOUSING.includes(room.type)||room.publicBeds||room.id===p.home;
+}
 export function canTakeDrop(s,p,d){
  if(!d||!p?.role||isSoul(p))return false;
  if(d.nomadJourney)return d.nomadJourney===p.nomadJourney&&(s.sneakServerView||nomadTribeMember(s.nomadJourneys?.[d.nomadJourney],p));
  if(d.ownerRole!=null)return d.ownerRole===p.role||sharedProperty(s,p,d.ownerRole,'pickup');
  if(d.ownerPerson)return false;
  if(d.unclaimed===true)return true;
+ if(canCollectInhabitantDrop(s,p,d))return true;
  const b=s.buildings[d.flag??d.inside]??(s.directed?roomAt(s,d.x,d.y):null);
  return !b||ownsProperty(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'pickup');
 }
@@ -3499,7 +3584,37 @@ export function fortifyDefender(s,n,dt){
  if(!q.points.length)fortMoveCache.delete(n);
  return true;
 }
-export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false,facing=null){
+export const REALM_WALK_SPEED=5.2;
+export function enableSharedFootPace(s){
+ if(s.sharedFootPace===1)return false;
+ s.sharedFootPace=1;return true;
+}
+// Regular adult pedestrian travel uses the hero's base pace. Older
+// callers intentionally pass a creeping pace for short formation and
+// door moves; hauling and creature-specific movement keep their rules.
+const NPC_CAREFUL_PACE=2.25;
+export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false,facing=null,intent=null){
+ const pedestrian=s.sharedFootPace===1&&!p.role&&!p.creature&&!p.child&&!jamb;
+ const onFoot=pedestrian&&!wagon&&!p.tradeCart;
+ if(onFoot&&(speed>NPC_CAREFUL_PACE||intent==='run'))speed=REALM_WALK_SPEED;
+ if(!onFoot||intent!=='run'||!canRealmSprint(s,p)||p.sprintExhausted&&p.stamina<SPRINT_READY||dt<=0)
+  return walkRoute(s,p,d,dt,speed,wagon,jamb,facing);
+ if(p.sprintExhausted)delete p.sprintExhausted;
+ const stamina=Number.isFinite(p.stamina)?p.stamina:maxStamina(s,p),drain=realmSprintDrain(s,p);
+ const running=Math.min(dt,Math.max(0,stamina)/drain);
+ if(running<=0){p.sprintExhausted=true;return walkRoute(s,p,d,dt,speed,wagon,jamb,facing);}
+ const {x,y}=p,previous=p.sprinting;
+ p.sprinting=true;
+ try{
+  const arrived=walkRoute(s,p,d,dt,speed*(1+running/dt*realmRunGain(s,p,stamina)),wagon,jamb,facing);
+  if(Math.hypot(p.x-x,p.y-y)>1e-7){
+   p.stamina=Math.max(0,stamina-running*drain);
+   if(p.stamina<1e-8)p.sprintExhausted=true;
+  }
+  return arrived;
+ }finally{ if(previous===undefined)delete p.sprinting;else p.sprinting=previous; }
+}
+function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
  if(p.fortWall&&!fortExit(s,p,dt))return false;
  if(s.realmSight===1&&!p.role&&!sightActive.has(p)&&!p.familyEscape&&!p.familyDefense&&!civicDefenseHeld(s,p)){
   const q=s.sightIntel?.[p.id];
@@ -3553,7 +3668,7 @@ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false,facing=null){
    wet=aquatic&&!p.inside&&navWet(s,x,y)&&!tileDeckAt(s,p.x,p.y,p.bridgeUnder);
   let rate=speed*(wet?2:(s.directed?rd||1/costTile(s,x,y):rd?({stone:1.38,wood:1.22,dirt:1.12}[rd]??1):1/costTile(s,x,y)));
   if(p.buffs?.fleet>s.time||p.buffs?.rally>s.time)rate*=1.35;
-  if(p.stats?.agility>=4)rate*=1.10;
+  if((s.sharedFootPace!==1||p.creature||p.child)&&p.stats?.agility>=4)rate*=1.10;
   if(!p.inside&&!p.bridgeUnder)rate*=snowTravelPace(s,p.x,p.y);
   if(p.role)rate*=specialFootPace(s,p,rd);
   else if(p.buffs?.treeSlow>s.time)rate*=.75;
@@ -4083,6 +4198,17 @@ export function realmCanDetectSneak(s,eye,target,range=null){
 // step samples. Solo uses the exact same observer logic on its local state.
 export const realmSneakVisible=(s,eye,target)=>!!eye?.[spectatorEyeFlag]||!!s.sneakServerView||realmCanDetectSneak(s,eye,target);
 const SPRINT_DRAIN=26,SPRINT_READY=20,AUTO_SPRINT_READY=25,REALM_STEP_LEASE=.12;
+function canRealmSprint(s,p){
+ return !realmSneaking(s,p)&&!(usesDuels(s)&&p.guardHeld)&&!p.ghost&&!p.bodyCart&&!p.bodyCarry&&!p.carryIce;
+}
+function realmSprintDrain(s,p){
+ return SPRINT_DRAIN*(1-specialBuff(p,'sprintEffort'))*(p.buffs?.treeMarch>s.time?.55:1);
+}
+function realmRunGain(s,p,stamina){
+ const perks=(stamina>=80?specialBuff(p,'runFull')*2:0)+(!p.armor&&!gearEquippedItem(p,'armor')?specialBuff(p,'lightSprint')*2:0);
+ const training=s.sharedFootPace===1?Math.min(.30,(specialRank(p,'agility')-1)*.009+(specialRank(p,'endurance')-1)*.004):0;
+ return 1+perks+training;
+}
 export function stopRealmStride(p){delete p.strideLease;delete p.sprinting;delete p.autoSprintActive;}
 function noteRealmStride(s,p,sprinting){
  p.strideLease=s.time+REALM_STEP_LEASE;
@@ -4129,7 +4255,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  const x=Math.floor(p.x),y=Math.floor(p.y),road=s.directed?!p.inside&&!p.bridgeUnder&&roadPace(s,p.x,p.y,false,false):roadAt(s,x,y);
  const haste=(p.buffs?.fleet??0)>s.time||(p.buffs?.rally??0)>s.time;
  const pace=option(s,'playerSpeed');
- const rate=5.2*pace*(s.directed?road||1/costTile(s,x,y):road?({stone:1.38,wood:1.22,dirt:1.12}[road]??1):1/costTile(s,x,y))*(p.stats?.agility>=4?1.10:1)*(haste?1.35:1)*(!p.inside&&!p.bridgeUnder?snowTravelPace(s,p.x,p.y):1);
+ const rate=REALM_WALK_SPEED*pace*(s.directed?road||1/costTile(s,x,y):road?({stone:1.38,wood:1.22,dirt:1.12}[road]??1):1/costTile(s,x,y))*(s.sharedFootPace!==1&&p.stats?.agility>=4?1.10:1)*(haste?1.35:1)*(!p.inside&&!p.bridgeUnder?snowTravelPace(s,p.x,p.y):1);
  const guarding=usesDuels(s)&&p.guardHeld;
  const stamina=Number.isFinite(p.stamina)?p.stamina:maxStamina(s,p);
  // A touch request is a persistent intent, not permission to bypass the
@@ -4138,14 +4264,14 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  if(wantsSneak&&!realmSneaking(s,p))usePlayerSneak(s,p,true);
  else if(!wantsSneak&&p.sneaking)usePlayerSneak(s,p,false);
  const sneaking=realmSneaking(s,p);
- const auto=sprint==='auto',canRun=!sneaking&&!guarding&&!p.ghost&&!p.bodyCart&&!p.bodyCarry&&!p.carryIce;
+ const auto=sprint==='auto',canRun=canRealmSprint(s,p);
  if(!auto||!canRun||stamina<=0)delete p.autoSprintActive;
  const ready=auto?(p.autoSprintActive||stamina>=AUTO_SPRINT_READY):sprint===true&&!p.sprintExhausted;
- const drain=SPRINT_DRAIN*(1-specialBuff(p,'sprintEffort'))*(p.buffs?.treeMarch>s.time?.55:1);
+ const drain=realmSprintDrain(s,p);
  const running=ready&&canRun?Math.min(dt,Math.max(0,stamina)/drain):0;
  const stride=dt*rate*(sneaking?REALM_SNEAK_PACE:1)*(p.bodyCart ? .71 : p.bodyCarry||p.carryIce ? .82 : 1)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
  const facing=(!s.sneakServerView||s.directionalStride===1)&&p.mouseFacing?aimVector(p):null;
- let remaining=(facing?realmDirectionalPace(dx,dy,facing.x,facing.y):1)*(pace===1?Math.min(.22,stride):stride)*(1+(dt>0?running/dt*(1+(stamina>=80?specialBuff(p,'runFull')*2:0)+(!p.armor&&!gearEquippedItem(p,'armor')?specialBuff(p,'lightSprint')*2:0)):0));
+ let remaining=(facing?realmDirectionalPace(dx,dy,facing.x,facing.y):1)*(pace===1?Math.min(.22,stride):stride)*(1+(dt>0?running/dt*realmRunGain(s,p,stamina):0));
  while(remaining>1e-6){
   const step=Math.min(.22,remaining),mx=dx/length*step,my=dy/length*step;remaining-=step;
   const stepTo=(x,y)=>{
@@ -4197,7 +4323,7 @@ export function replayRealmMotion(s,p,path,budget=Infinity){
 export function predictRealmGoal(s,p,dt){
  if(p.hp<=0||p.rest||p.marketStallOpen||!p.goal||isSoul(p)||realmActionChannel(p))return;
  const x=p.x,y=p.y;
- if(walk(s,p,p.goal,dt*REALM_PLAY_RATE,5.2))p.goal=null;
+ if(walk(s,p,p.goal,dt*REALM_PLAY_RATE,REALM_WALK_SPEED))p.goal=null;
  if(p.x!==x||p.y!==y)noteRealmStride(s,p,false);
 }
 const nodeOrders=new Map();
@@ -7733,7 +7859,7 @@ function smithWork(s,n,b,dt){
  if(o.lockpickBatch){
   const recipe=INDUSTRY_RECIPES.lockpick;
   if(o.progress<rate(s,recipe.seconds,'workSpeed'))return;
-  // Drop the output by the forge so the usual porter carries it to the store.
+  // Drop the output by the forge so the usual hauler carries it to the store.
   const goods=depositDrop(s,atBuilding(b),{[recipe.item]:recipe.count},b.flag);
   if(!goods)return;
   stampMarketBag(goods,recipe.item,b.flag,recipe.count);
@@ -8765,7 +8891,7 @@ function perhapsGuard(s,n,w){
  if(hash(s.seed,Math.floor(s.time*8),n.id.length,538)<.28)return false;
  aimToward(n,threatening.x-n.x,threatening.y-n.y);n.guardUntil=s.time+.53;return true;
 }
-function aimNPC(s,n,target,w,k,bonus=1,allySafe=false){
+function aimNPC(s,n,target,w,k,bonus=1,allySafe=false,confirmedReport=false){
  if(!npcWeaponSupply(s,n,k,w))return false;
  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return false;
  if(!wildType(n)&&perhapsGuard(s,n,w))return true;
@@ -8778,7 +8904,8 @@ function aimNPC(s,n,target,w,k,bonus=1,allySafe=false){
    spendNpcSpellCharge(n,k,w);supportTurn(s,n,'shield');return true;
   }
  }
- if(!target||distance(n,target)>w.range*bonus+.15||!inSameSpace(s,n,target)||!realmCanDetectSneak(s,n,target))return false;
+ if(!target||distance(n,target)>w.range*bonus+.15||!inSameSpace(s,n,target)||
+    ((!confirmedReport||realmSneaking(s,target))&&!realmCanDetectSneak(s,n,target)))return false;
  aimToward(n,target.x-n.x,target.y-n.y);const v=aimVector(n);
  if(w.line!=='melee'&&allies.some(o=>(!n.fortWall||o.fortWall&&Math.abs(o.fortHeight-n.fortHeight)<.42)&&rayCircle(n.x,n.y,v.x,v.y,Math.min(w.range*bonus,distance(n,target)),o,.43)<Infinity))return false;
  if(w.line==='magic'){
@@ -9710,7 +9837,7 @@ function warbandCaution(s,n,kin,danger,dt){
   }
  }
  if(s.time>=panic.safeAt){delete n.goblinFear;return false;}
- if(panic.dest&&distance(n,panic.dest)>.37){walk(s,n,panic.dest,dt,3.70);return true;}
+ if(panic.dest&&distance(n,panic.dest)>.37){walk(s,n,panic.dest,dt,3.70,false,false,null,'run');return true;}
  return true;
 }
 function goblinOnlyTown(t){return !!t&&(t.warKind==='Goblin'||t.faction==='Mossfang');}
@@ -10424,7 +10551,7 @@ function answerPlayerRescue(s,n,p,dt){
   return false;
  }
  const old=rescueApproach.get(n),x=n.x,y=n.y;
- walk(s,n,p,dt,4.25);
+ walk(s,n,p,dt,4.25,false,false,null,'run');
  if(Math.hypot(n.x-x,n.y-y)>.006)rescueApproach.delete(n);
  else{
   const stuck=old?.target===p.id?old.stuck+dt:dt;
@@ -10514,8 +10641,10 @@ function civicDefenseCanSee(s,n,target,r){
     !isEnemyOf(s,n,target)||!inSameSpace(s,n,target))return false;
  if(realmSneaking(s,target))return realmCanDetectSneak(s,n,target,r);
  let contacts=civicDefenseSight.get(n);
- if(!contacts||contacts.s!==s||contacts.until<=s.time||distance(n,contacts)>.45){
-  contacts={s,x:n.x,y:n.y,until:s.time+.23,targets:new Map()};civicDefenseSight.set(n,contacts);
+ const heading=aimVector(n);
+ if(!contacts||contacts.s!==s||contacts.until<=s.time||distance(n,contacts)>.45||
+    heading.x*contacts.ax+heading.y*contacts.ay<.97){
+  contacts={s,x:n.x,y:n.y,ax:heading.x,ay:heading.y,until:s.time+.23,targets:new Map()};civicDefenseSight.set(n,contacts);
  }
  const prior=contacts.targets.get(target.id);
  if(prior&&distance(prior,target)<.45)return prior.visible;
@@ -10545,8 +10674,8 @@ const civicDefenseApi={
  safe:(s,n,p)=>Number.isFinite(p.x+p.y)&&!blocked(s,p.x,p.y)&&!wetPlacementTile(s,p.x,p.y)&&
   (p.id||gradeAllows(s,n.x,n.y,n.x+(p.x-n.x)*.18,n.y+(p.y-n.y)*.18)),
  hold:(s,n)=>civicDefenseActors.get(s)?.add(n),
- walk:(s,n,p,dt,speed)=>{
-  civicDefenseActors.get(s)?.add(n);return walk(s,n,p,dt,speed);
+ walk:(s,n,p,dt,speed,run=false)=>{
+  civicDefenseActors.get(s)?.add(n);return walk(s,n,p,dt,speed,false,false,null,run?'run':null);
  },
  indoor:(s,b)=>roomWorld(b,Math.min(.25,b.radius*.18),0),
  shelter:(s,n,center,threat)=>{
@@ -10718,6 +10847,25 @@ function speakNomadOrder(s,n,text){
   if(c.rows.length>32)c.rows.splice(0,c.rows.length-32);
   alertRealmSpeech(s,n,'talk');
 }
+// Traveling people bypass peopleTick(), so the caravan scheduler must
+// resolve their individual investigations. Otherwise an orphaned stare,
+// approach or look holds walk() forever as soon as the muster releases it.
+function advanceNomadWorkSight(s,n,dt){
+ const rows=s.realmSight===1?s.sightIntel:null,mark=rows?.[n.id];
+ if(!mark||mark.phase==='confirm'||mark.phase==='quiet')return false;
+ const target=securityFoeAt(s,mark.target);
+ if(!sightObserver(target)||!isEnemyOf(s,n,target)||!Number.isFinite(mark.x+mark.y)||!Number.isFinite(mark.until)||
+    !['stare','approach','look'].includes(mark.phase)){
+  // Restore already-stuck saves without changing cargo, work or combat.
+  delete rows[n.id];return false;
+ }
+ if(mark.until<=s.time&&(!Number.isFinite(mark.last)||mark.last<s.time-1.05*sightSlow)){
+  // An expired saved clue doesn't restart a full investigation. Keep the
+  // normal quiet period; a fresh visible threat can still trigger defense.
+  mark.phase='quiet';mark.until=s.time+2.2*sightSlow;mark.focus=0;return false;
+ }
+ return advanceSightInvestigation(s,n,dt);
+}
 // Care is individual. A warm bandage never keeps the party in formation.
 function startNomadCare(s,n){
  if(alive(n)&&!n.role&&n.hp<maxHealth(s,n)-.001)n.nomadCare={seekUntil:s.time+10};
@@ -10809,17 +10957,28 @@ const nomadActiveThreat=(s,n,target)=>{
  return gap<1.75&&!target.bed&&realmCanDetectSneak(s,target,n,1.85);
 };
 const nomadDefenseApi={...civicDefenseApi,afterBattle:startNomadCare,
+ chargeAllowed:(n,target,anchor)=>distance(n,anchor)<7.3&&distance(target,anchor)<8,
  detachmentFight:(s,n,target,loose)=>detachmentAttack(s,n,target,loose,nomadDefenseKit(s,n)),
  tacticalRole:(s,n)=>nomadDefenseKit(s,n).w.line,
  range:(s,n)=>nomadDefenseKit(s,n).w.range,
- fight:(s,n,target,dt,chase)=>{
-  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return true;
+ fight:(s,n,target,dt,chase,charge=false)=>{
+  if(!civicDefenseCanSee(s,n,target,9)||target.rescue||target.rest)return false;
+  if(attackInProgress(n,s.time))return true;
+  // Guarding the line is not an accepted charge. The line drops guard
+  // before the first running step; actual swings can still defend normally.
+  if(charge)n.guardUntil=0;
+  else if((n.guardUntil??0)>s.time)return true;
   const {k,w}=nomadDefenseKit(s,n),gap=distance(n,target);
-  if(gap<=w.range+.10&&aimNPC(s,n,target,w,k,1,true))return true;
+  if(gap<=w.range+.10){
+   // The enemy has already been reported and is personally visible; a
+   // different enemy in the attention slot cannot prevent this swing.
+   if(aimNPC(s,n,target,w,k,1,true,true))return true;
+   if((n.nextHit??0)>s.time||n.guardUntil>s.time)return true;
+  }
   if(chase>0&&gap>Math.max(.55,w.range*.86)&&gap<=chase){
-   const stop=Math.min(.8,w.range*.61);
-   civicDefenseApi.walk(s,n,{x:target.x+(n.x-target.x)*stop/gap,y:target.y+(n.y-target.y)*stop/gap},dt,2.95);
-   return true;
+   const stop=Math.min(.8,w.range*.61),x=n.x,y=n.y;
+   civicDefenseApi.walk(s,n,{id:target.id,x:target.x+(x-target.x)*stop/gap,y:target.y+(y-target.y)*stop/gap},dt,charge?3.9:2.95,charge);
+   return Math.hypot(n.x-x,n.y-y)>.001;
   }
   return false;
  }
@@ -10861,7 +11020,9 @@ const nomadTravelApi={
  threat:(s,n)=>nearCombat(s,n.x,n.y,5).some(q=>alive(q)&&isEnemyOf(s,n,q)&&distance(n,q)<5),
  fight:(s,n,dt)=>localBattle(s,n,null,dt),
  defend:(s,j,cart,cap,crew,dt)=>s.civicDefenseVersion===1&&usesDuels(s)&&advanceCivicCampDefense(s,j,cart,cap,crew,dt,s.nomadLifecycleVersion===1?nomadLifecycleDefenseApi:nomadDefenseApi),
- care:stepNomadCare,
+ investigate:advanceNomadWorkSight,care:stepNomadCare,
+ cartReach:(s,n,c)=>!n.inside&&!houseLevel(n)&&sameRealmLand(s,n,c)&&
+  [.25,.5,.75].every(q=>!wallBlocks(s,n.x+(c.x-n.x)*q,n.y+(c.y-n.y)*q)),
  load:nomadCartLoad,move:shift,take:(bag,k,amount)=>add(bag,k,-amount),drop:(s,p,bag)=>depositDrop(s,p,bag,null),
  forage:nomadForageNode,gather:nomadGather,stake:nomadStake,tent:nomadTent,fitTent:nomadFitTent,untent:nomadUntent,entrance:atBuilding,
  heroWorks:(s,p,j)=>alive(p)&&p.nomadJourney===j.nomadJourney&&canBuildSite(s,p,j.id)&&!p.rest&&!p.combat&&nearSiteWork(s,p,j,j.radius+.55),
@@ -11586,7 +11747,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    if(isSoul(p)){reveal(s,p);continue;}
    const strideX=p.x,strideY=p.y,strideRoom=p.inside;
    if(p.rest)checkHeroRest(s,p,dt);
-   if(!frameDriven&&p.hp>0&&!p.rest&&!p.marketStallOpen&&!realmActionChannel(p)&&p.goal&&walk(s,p,p.goal,dt,5.2)){
+   if(!frameDriven&&p.hp>0&&!p.rest&&!p.marketStallOpen&&!realmActionChannel(p)&&p.goal&&walk(s,p,p.goal,dt,REALM_WALK_SPEED)){
     p.goal=null;
     if(p.task){const result=applyRealm(s,i,p.task);if(!result.ok)log(s,result.message);p.task=null;}
    }
@@ -11713,7 +11874,9 @@ export function enableRealmSouls(s){
   if(previous===1)migrateSoulEstates(s,DAY);
   else for(const n of Object.values(s.people))if(n.hp<=0)n.soulObservedDeath=true;
  }
- if(s.possessionSpellVersion===1)return previous!==2;
+ let originPatched=false;
+ for(const p of Object.values(s.players))if(enrollInhabitantOrigin(s,p))originPatched=true;
+ if(s.possessionSpellVersion===1)return previous!==2||originPatched;
  migratePossessionSpellRecords(s.players,s.people,s.foes,s.buildings,s.known,s.drops,s.bodyCarts,s.outdoorFurniture,
   s.markets,s.caravans,s.marketOrders,s.director,s.construction,s.roadJobs,s.soulWorld);
  // An intact, voluntary projection is the same white ghost as a fresh
@@ -12446,7 +12609,7 @@ function familyPersonTick(s,n,dt){
   n.sheltering=true;n.bed=false;delete n.sharedNight;
   const children=n.children.map(id=>s.people[id]).filter(c=>alive(c)&&c.child);
   const shelter=familyBedPointSafe(s,n,home);
-  if(walk(s,n,shelter,dt,5.25)&&n.inside===home.id){
+  if(walk(s,n,shelter,dt,5.25,false,false,null,'run')&&n.inside===home.id){
    useNpcSneak(s,n);
    if(architectureDoorless(home))return true;
    const door=home.door??={hp:45,open:false,locked:false};
@@ -12465,7 +12628,7 @@ function familyPersonTick(s,n,dt){
    const free=candidates.find(o=>!blocked(s,o.x,o.y)&&!wetPlacementTile(s,o.x,o.y)&&sameRealmLand(s,n,o));
    n.familyEscape=free?{...free,until:s.time+5}:null;
   }
-  if(n.familyEscape)walk(s,n,n.familyEscape,dt,4.8);
+  if(n.familyEscape)walk(s,n,n.familyEscape,dt,4.8,false,false,null,'run');
   return true;
  }
  delete n.familyEscape;
@@ -20502,7 +20665,7 @@ function runColonyExpedition(s,d,e,dt){
   const bags=c.loadingBags??={};
   for(const [id,bag] of Object.entries(bags))if(!alive(s.people[id])){
    colonyRecoverBag(s,null,s.people[id]??cart,bag);
-   delete bags[id];fail('A porter was lost and dropped the reserved supplies');return;
+   delete bags[id];fail('A hauler was lost and dropped the reserved supplies');return;
   }
   for(const n of crew){
    if(localBattle(s,n,null,dt))continue;
@@ -21120,6 +21283,10 @@ export function applyRealmOrigin(s,role,kind,{inviterRole=null,joinTribe=false}=
   text=at.flag?'You arrive near the settlement where you were invited.':at.sharedWilderness?'You arrive in the same stretch of wilderness as the other Lone Ash Wolves.':'You arrive in the wilderness.';
  }
  p.realmOrigin={kind,...details};
+ if(kind==='inhabitant'&&enrollInhabitantOrigin(s,p)){
+  const town=inhabitantOriginTown(s,p);
+  if(town)text+=' You belong to '+town.name+' and its local party.';
+ }
  noteWorld(s,'character.origin',{actor:p.id,kind,...details});
  return {ok:true,message:text,...details};
 }

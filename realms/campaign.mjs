@@ -83,7 +83,7 @@ export const WORLD_JOBS={
  lumber:{label:'Lumberjack',aliases:['lumberjack','lumberyard','woodcutter','gather wood','chop wood']},
  mine:{label:'Miner',aliases:['miner','mineshaft','mine stone','mine ore']},
  gatherer:{label:'Gatherer',aliases:['gatherer','gather food','gather water','forage']},
- store:{label:'Porter',aliases:['porter','storehouse','haul supplies']},
+ store:{label:'Hauler',aliases:['hauler','porter','storehouse','haul supplies']},
  builder:{label:'Builder',aliases:['builder','construction hut','construction worker','build roads','haul construction materials']},
  bank:{label:'Banker',aliases:['banker','bank','collect gold']},
  market:{label:'Merchant',aliases:['merchant','trader','market']},
