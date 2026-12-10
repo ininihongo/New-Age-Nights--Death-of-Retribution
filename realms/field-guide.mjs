@@ -8,6 +8,9 @@ import {realmGender,residentFavor,workSite,roomAt,houseSpec,canTakeDrop,canUseBe
 import {describeRealmBuilding} from './field-buildings.mjs';
 import {buildingHealthLimit} from './building-levels.mjs';
 import {describeRealmItem,describeRealmAbility} from './field-items.mjs';
+import {terrainHex} from './hex-grid.mjs';
+import {fineWaterCell,FINE_WATER_BUCKET} from './fine-water.mjs';
+import {soilMoisture,soilWaterlogged} from './soil-moisture.mjs';
 
 const number=(x,d=1)=>Number.isFinite(x)?Math.round(x*10**d)/10**d:null;
 const quantities=pack=>Object.entries(pack??{}).filter(([,n])=>Number.isFinite(n)&&n>0).map(([k,n])=>n+' '+display(k)).join(' · ');
@@ -152,18 +155,41 @@ function worldBuildingCard(s,type,b){
  const health=realmConditionRating(b.hp,buildingHealthLimit(b));
  return {...card,stats:[['Condition',health],...(card.stats??[]).filter(([label])=>label!=='Condition')]};
 }
-function groundCard(s,x,y){
- const t=terrain(s,x,y),b=REALM_BIOMES[realmBiomeAt(s,x,y)],road=roadAt(s,x,y),tier=roadTier(s,x,y);
+// Use the same datum for the bed and water surface. The exact hex stock
+// is not a count of neighboring buckets, and the pointer can lie above a
+// wet hex's center on its dry, rising bank.
+const fieldWaterUnits=(n,d=3)=>Number(n.toFixed(d));
+export function realmHexWaterReadout(s,x,y,sample=null){
+ if(s.fineWaterVersion!==1||!Number.isFinite(x+y))return null;
+ const [q,r]=terrainHex(x,y),w=sample??fineWaterCell(s,q,r),ground=groundHeight(s,x,y);
+ const localDepth=w.head==null?0:Math.max(0,w.head-ground);
+ const soil=s.fineSoilVersion===1?soilMoisture(s,q,r):null;
+ const depthText=localDepth<.001?'< 0.001 deep':fieldWaterUnits(localDepth)+' deep';
+ const stock=w.mass/(10*FINE_WATER_BUCKET);
+ const stats=[
+  ['Hex',q+', '+r],
+  ['Ground height',fieldWaterUnits(ground)],
+  ['Surface at pointer',localDepth>1e-8?(w.ice?'Ice · ':'Water · ')+depthText:'Dry'],
+  ['Surface level',w.head!=null?fieldWaterUnits(w.head):null],
+  ['Standing water in hex',w.sea?null:(w.ice?'Frozen · ':'')+String(fieldWaterUnits(stock))+' units'],
+  ['Soil moisture',soil==null?null:soil.toFixed(soil===0||soil>=.1?1:3)+' / 20.0'+(soilWaterlogged(s,x,y)?' · Waterlogged':'')],
+  ['Hex center height',Math.abs(ground-w.bed)>=.005?fieldWaterUnits(w.bed):null]
+ ];
+ return {q,r,w,ground,localDepth,stats};
+}
+function groundCard(s,px,py,fine){
+ const x=Math.floor(px),y=Math.floor(py),t=terrain(s,x,y),b=REALM_BIOMES[realmBiomeAt(s,x,y)],road=roadAt(s,x,y),tier=roadTier(s,x,y);
  const desc={grass:'Open land suitable for travel and building where flat.',forest:'Wooded ground with trees and forage.',hill:'Higher, sloping ground. A foundation may need leveling.',peak:'Steep high ground. It is not a build site.',sand:'Loose shoreline soil.',river:'A river channel that can carry water.',ocean:'The sea. Tides change its level.'};
  return caption(tier?display(road??tier)+' '+(tier==='foot'?'path':'road'):b?.name??display(t),tier?
   'A traveled route. Built roads and adequate bridges provide easier travel.':desc[t],
-  [['Terrain',display(t)],['Location',x+', '+y],['Ground height',number(groundHeight(s,x+.5,y+.5),2)],['Road class',tier?display(tier):null]]);
+  [['Terrain',display(t)],...(fine?.stats??[['Location',x+', '+y],['Ground height',number(groundHeight(s,x+.5,y+.5),2)]]),['Road class',tier?display(tier):null]]);
 }
 export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
  if(!o){
   const x=Math.floor(tile.x),y=Math.floor(tile.y),b=roomAt(s,tile.x,tile.y);
   if(b){const card=worldBuildingCard(s,b.type,b);return card?{...card,key:'building:'+b.id}:null;}
-  return {...groundCard(s,x,y),key:'terrain:'+x+','+y};
+  const fine=realmHexWaterReadout(s,tile.x,tile.y);
+  return {...groundCard(s,tile.x,tile.y,fine),key:'terrain:'+(fine?fine.q+','+fine.r:x+','+y)};
  }
  const {sel,id}=o,b=own(s.buildings,id);
  let card;
@@ -191,6 +217,11 @@ export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
    [['Loose snow',o.loose?o.loose+' units':null],['Packed snow',o.packed?o.packed+' units':null]]),key:'snow:'+id};
   const x=Math.floor(o.x),y=Math.floor(o.y),q=resourceNodeAt(s,x,y),k=o.kind==='water'?'water':q?.kind??o.kind??nodeAt(s,x,y);
   if(k==='water'||k==='spring'){
+   if(k==='water'&&s.fineWaterVersion===1){
+    const fine=realmHexWaterReadout(s,o.x,o.y),w=fine.w;
+    const title=w.sea?'Seawater':terrain(s,x,y)==='river'?'River water':'Water';
+    return {...caption(title,'Draw one bucket at a time. A shallow spot may draw from connected nearby water.',fine.stats),key:'water:'+fine.q+','+fine.r};
+   }
    const water=waterHarvestInfo(s,x,y),labels={spring:'Spring',river:'River water',sea:'Seawater',pool:'Water pool'};
    const desc=water.draws?'Draw one bucket at a time. Each bucket removes 0.1 from this supply.':'Dry. There is nothing to draw until water returns.';
    return {...caption(labels[water.type],desc,[['Water available',water.amount.toFixed(1)],['Draws left',water.draws]]),key:'node:'+id};

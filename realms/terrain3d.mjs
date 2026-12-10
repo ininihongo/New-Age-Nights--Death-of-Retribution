@@ -1,6 +1,6 @@
 import {fineSnowStandingHeight,fineSnowSurface,fineSnowUnits,snowSurfaceRing} from './world.mjs';
 import {strataRiverProfile} from './world.mjs';
-import {fineWaterCell} from './fine-water.mjs';
+import {fineWaterCell,fineWaterSurfacesMeet} from './fine-water.mjs';
 import {hexKey as waterTerrainKey,neighbors as waterTerrainNeighbors} from './hex-grid.mjs';
 import {fineTerrainActive,fineGroundHeight,fineHexSurface,fineTerrainMaterial,fineCornerColumns,FINE_LAYER,VOXEL_TENTHS,excavationRim,excavationSolid,excavationLayer,excavationWaterLevel,excavationVoidFloor,excavationLevel,excavationNear} from './world.mjs';
 import {terrainHex,hexCenter,hexCorners,hexesOverRect,cutReliefPolygon,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
@@ -838,14 +838,30 @@ export function fineWaterChannel(s,c){
  // footprint so a wet riverbank is not mistaken for a runoff film.
  return c.sea||mappedWaterway(s,c.x0,c.y0)||strataRiverProfile(s,c.x,c.y)?.wet===true;
 }
+function fineWaterShownAsChannel(s,c,sample){
+ if(fineWaterChannel(s,c))return true;
+ // An isolated puddle keeps the shallow runoff appearance. A wet fine
+ // hex outside a square/layer river label can show its full water head
+ // when its surface really meets adjacent mapped water on an open edge.
+ return c.depth>LAND_WATER_COVER&&waterTerrainNeighbors.some(([dq,dr],side)=>{
+  const b=sample(c.q+dq,c.r+dr);
+  return b.head!==null&&!b.ice&&fineWaterSurfacesMeet(s,c,b,side)&&fineWaterChannel(s,b);
+ });
+}
+function fineWaterPhysicalSample(s,q,r,cache){
+ const id='fine-raw:'+waterTerrainKey(q,r);
+ if(!cache.has(id))cache.set(id,fineWaterCell(s,q,r));
+ return cache.get(id);
+}
 function fineRenderSample(s,q,r,cache){
  const id='fine:'+waterTerrainKey(q,r);
  if(cache.has(id))return cache.get(id);
- const c=fineWaterCell(s,q,r);
- const channel=c.head!==null&&fineWaterChannel(s,c);
+ const a=(u,v)=>fineWaterPhysicalSample(s,u,v,cache),c=a(q,r);
+ const channel=c.head!==null&&(c.ice||fineWaterShownAsChannel(s,c,a));
  const crest=c.sea?fineOceanCrest(s,c.x,c.y):0;
- const surface=c.head===null?null:c.ice?c.head:!channel?c.bed+Math.min(LAND_WATER_COVER,c.depth):
-  Math.max(c.bed+.002,c.head+Math.max(-c.depth*.55,Math.min(.43,crest)));
+ const surface=c.head===null?null:c.sea?
+  Math.max(c.bed+.002,c.head+Math.max(-c.depth*.55,Math.min(.43,crest))):
+  channel?c.head:c.bed+Math.min(LAND_WATER_COVER,c.depth);
  const row={...c,surface,channel};
  cache.set(id,row);return row;
 }
@@ -857,17 +873,40 @@ export function fineWaterRelief(s,q,r,cache=new Map()){
  const shape=ground.map(([x,y,bed],i)=>{
   if(c.ice||i===6)return [x,y,Math.max(bed+.002,c.surface*vertical)];
   const rows=[c,...fineWaterCorners[i].map(j=>fineRenderSample(s,q+waterTerrainNeighbors[j][0],r+waterTerrainNeighbors[j][1],cache))].sort((a,b)=>a.q-b.q||a.r-b.r);
-  const wet=rows.filter(r=>r.surface!==null&&!r.ice&&r.channel===c.channel);
-  const open=wet.reduce((z,r)=>z+r.surface,0)/wet.length*vertical;
-  // A dry neighbor is not a low water sample. Dropping a deep
-  // channel's edge to the bed forced a blue ramp even when all of the
-  // neighboring water was at the same level. Keep the connected head
-  // here; both renderers already clip and fade it against the real bank.
-  // Step-free runoff is still a thin surface film, not a raised flood.
-  const z=!c.channel&&wet.length<3?Math.min(open,bed+LAND_WATER_COVER*.55*vertical):open;
-  return [x,y,z];
+  // Smooth only a shared, comparable water level. A dry or high bank
+  // supplies its real ground for clipping but never supplies water.
+  const wet=rows.filter(r=>r.surface!==null&&!r.ice&&r.sea===c.sea&&r.channel===c.channel&&Math.abs(r.surface-c.surface)<=.10&&
+   (r===c||bed<Math.min(r.surface,c.surface)*vertical));
+  const head=wet.reduce((z,r)=>z+r.surface,0)/wet.length*vertical;
+  return [x,y,c.channel?head:Math.min(head,bed+LAND_WATER_COVER*vertical)];
  });
  return {ground,shape,ice:c.ice};
+}
+// Classic uses the same authoritative column head, clipping its plan
+// view against the triangulated hex rather than coloring the whole tile.
+export function fineWaterDrawLevel(s,c,cache=new Map()){
+ return fineRenderSample(s,c.q,c.r,cache).surface;
+}
+export function fineWaterFootprint(s,c,cache=new Map()){
+ if(c.head===null)return [];
+ const surface=fineWaterDrawLevel(s,c,cache);
+ if(surface===null)return [];
+ const surf=fineHexSurface(s,c.q,c.r),rim=surf.corners;
+ if(c.ice||rim.every(p=>p.z<surface))return [rim];
+ const out=[];
+ for(let i=0;i<6;i++){
+  const face=[rim[i],rim[(i+1)%6],surf],wet=[];
+  for(let j=0;j<3;j++){
+   const a=face[j],b=face[(j+1)%3],da=surface-a.z,db=surface-b.z;
+   if(da>0)wet.push(a);
+   if((da>0)!==(db>0)){
+    const f=da/(da-db);
+    wet.push({x:mix(a.x,b.x,f),y:mix(a.y,b.y,f)});
+   }
+  }
+  if(wet.length>=3)out.push(wet);
+ }
+ return out;
 }
 export function waterDiamond(s,x,y,surface=null,corner=null){
  surface??=(u,v)=>waterRenderHead(s,u,v);

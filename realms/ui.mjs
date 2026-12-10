@@ -58,7 +58,7 @@ import {archiveSoloFall,exportSoloFall} from './dynasty-saves.mjs';
 import {installReleaseNotices} from './release-notices.mjs';
 import {mountSoloToolGate} from './solo-tools.mjs';
 import {createRealmHover,createRealmInspection} from './hover-card.mjs';
-import {realmControlCard,realmWorldCard} from './field-guide.mjs';
+import {realmControlCard,realmWorldCard,realmHexWaterReadout} from './field-guide.mjs';
 import {factionVisuals,playerFactionStyle,playerFactionKey,cleanFactionName,cleanFactionColor} from './factions.mjs';
 import {SPEECH_LIMIT,REALM_VOICES,realmVoice,cleanRealmSpeech,createRealmSpeechStore,createRealmSpeechOverlay,createRealmHearingLog,createRealmTalkFeed,createRealmThoughts,realmEnvironmentThought,quietRealmFeedback} from './speech.mjs';
 import {metersHTML} from './hud-ui.mjs';
@@ -2208,8 +2208,13 @@ function targetAt(pt){
   if(!base||n==='spring')return;
   if(s.fineWaterVersion===1){
    const [q,r]=terrainHex(pt.x,pt.y),source=fineWaterCell(s,q,r);
-   if(source.ice&&source.mass>0){candidates.push({x:source.x,y:source.y,id:'ice:'+hexKey(q,r),sel:'node',label:'Ice block',kind:'ice',r:.27,base});return;}
-   if(source.head!==null){candidates.push({x:pt.x,y:pt.y,id,sel:'node',label:'Water',kind:'water',r:.26,base});return;}
+   if(source.head!=null&&source.head>groundHeight(s,pt.x,pt.y)+1e-8){
+    if(source.ice){candidates.push({x:source.x,y:source.y,id:'ice:'+hexKey(q,r),sel:'node',label:'Ice block',kind:'ice',r:.27,base});return;}
+    candidates.push({x:pt.x,y:pt.y,id,sel:'node',label:'Water',kind:'water',r:.26,base});
+   }
+   // A neighboring fine cell can be wet while this point is genuinely
+   // dry. Do not fall through to the old one-square water pick box.
+   return;
   }
   if(looseWaterAt(s,u,v)||waterTile(surfaceAt(s,u,v))){
    candidates.push({x:u+.5,y:v+.5,id,sel:'node',label:'Water',kind:'water',r:.55,base});
@@ -2533,7 +2538,8 @@ async function gatherClick(node,aim,quiet=false,capture=null){
   const mode=standingTimber(node.kind)||fallenTimber(node.kind)?'cut':rootedTimber(node.kind)||node.kind==='sapling'?'uproot':['water','spring'].includes(node.kind)?'scoop':undefined;
   const gathered=await action({action:'gather',target:node.id,aim,...(mode==='scoop'?{x:node.x,y:node.y}:{}),...(mode?{mode}:{})},quiet,capture);
   if(gathered&&!quiet){
-   if(mode==='scoop'){
+   if(mode==='scoop'&&s.fineWaterVersion===1)thoughtNote('Drew 0.1 water.');
+   else if(mode==='scoop'){
     const {draws,amount}=waterHarvestInfo(s,Math.floor(node.x),Math.floor(node.y));
     thoughtNote(draws?'Drew 0.1 water. '+amount.toFixed(1)+' left here.':'Drew the last 0.1 water from this tile.');
    }else thoughtNote('Gathered from '+node.label.toLowerCase()+'.');
@@ -4644,10 +4650,13 @@ function body(keepDrafts=false){
   const soil=s.fineSoilVersion===1?'<p>Soil moisture: '+soilMoistureText(s,q,r)+' / 20.0 · '+(soilWaterlogged(s,x,y)?'Waterlogged · ':'')+'Plant vigor '+Math.round(100*soilHealthAt(s,x,y))+'%.</p>':'';
   const material=fineTerrainMaterial(s,q,r),layer=excavationLayer(s,q,r,s.fineEarth?.[hexKey(q,r)]?.n??0);
   const edit=mode=>({act:'earth',fine:true,mode,x,y,volumetric:true});
-  const ice=s.fineWaterVersion===1?fineWaterCell(s,q,r):null;
-  out='<p>Hex '+q+', '+r+' · height '+fineColumnHeight(s,q,r).toFixed(2)+' · '+esc(display(material.mineral??material.type))+
+  const fine=realmHexWaterReadout(s,x,y),ice=fine?.w;
+  const waterRows=fine?.stats.filter(([label,value])=>value!=null&&!['Hex','Soil moisture','Ground height'].includes(label))
+   .map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>').join('')??'';
+  out='<p>Hex '+q+', '+r+' · height '+(fine?.ground??fineColumnHeight(s,q,r)).toFixed(3)+' · '+esc(display(material.mineral??material.type))+
    ' · '+(layer.remaining/10).toFixed(1)+' / 10.0 material'+
-   (material.depthKm?' · '+material.depthKm.toFixed(1)+' km geological depth':'')+' · surface water '+water+(snow?' · snow '+snow:'')+'</p>'+winter+soil+
+   (material.depthKm?' · '+material.depthKm.toFixed(1)+' km geological depth':'')+(!fine?' · surface water '+water:'')+(snow?' · snow '+snow:'')+'</p>'+
+   (waterRows?'<dl class="terrain-water-readout">'+waterRows+'</dl>':'')+winter+soil+
    '<p class="dim">Hold Shift and left click to mine ahead with a pickaxe or dig the hovered hex with a shovel. Equip dry dirt, wet dirt or water in your pack and click or tap to pour ahead once per second.</p>'+
    (tier?'<p>'+esc(tier==='foot'?'Worn footpath':display(tier)+' road')+'</p>':'')+
    (material.type==='road'?'<p>Compacted road. Workers move faster here. Excavate the whole worked layer with a shovel to remove it.</p>':'')+

@@ -11,10 +11,12 @@ const soilCoords=k=>k.split(',').map(Number);
 const soilPoint=(q,r)=>hexCenter(q,r,TERRAIN_HEX_RADIUS);
 const soilKeyAt=(x,y)=>hexKey(...terrainHex(x,y));
 const soilBand=h=>Math.max(0,Math.min(4,Math.floor(h/200)));
+const soilMoistTint=n=>n>=SOIL_CAP?5:n>=SOIL_TENTH*140?4:n>=SOIL_TENTH*70?3:n>=SOIL_TENTH*20?2:n>=SOIL_TENTH*2?1:0;
 export const soilWaterQuanta=(s,q,r)=>s.fineSoilVersion===1?s.fineSoil?.[hexKey(q,r)]?.[0]??0:0;
 export const soilMoisture=(s,q,r)=>soilWaterQuanta(s,q,r)/(10*SOIL_TENTH);
 export const soilHealthAt=(s,x,y)=>(s.fineSoilVersion===1?s.fineSoil?.[soilKeyAt(x,y)]?.[1]??SOIL_HEALTH_BASE:SOIL_SATURATED)/1000;
 export const soilShadeBand=(s,x,y)=>soilBand(soilHealthAt(s,x,y)*1000);
+export const soilWetShadeBand=(s,q,r)=>soilMoistTint(soilWaterQuanta(s,q,r));
 export const soilPaintRevision=(s,cx,cy)=>s.soilPaint?.[hexKey(cx,cy)]??0;
 export const soilWaterlogged=(s,x,y)=>s.fineSoilVersion===1&&s.fineSoil?.[soilKeyAt(x,y)]?.[0]>=SOIL_CAP;
 export const soilMoistureText=(s,q,r)=>(Math.floor(soilWaterQuanta(s,q,r)/SOIL_TENTH)/10).toFixed(1);
@@ -52,7 +54,7 @@ function writeSoilRow(s,m,q,r,water,health,last){
   if(!old)m.count++;
   m.bank[key]=[water,health,last];m.queue.add(key);
  }
- if(soilBand(health)!==oldBand)markSoilPaint(s,q,r);
+ if(soilBand(health)!==oldBand||soilMoistTint(water)!==soilMoistTint(old?.[0]??0))markSoilPaint(s,q,r);
  return true;
 }
 // Accept water atomically. Free-water deposition can refuse its excess;

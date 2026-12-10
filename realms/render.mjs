@@ -3,7 +3,7 @@ import {playerStallMarks} from './player-stalls.mjs';
 import {createCameraClearance} from './camera-clearance.mjs';
 import {workedRoadHex} from './worked-road.mjs';
 import {standingTimber,rootedTimber,timberKind} from './wildwood.mjs';
-import {soilShadeBand,soilPaintRevision} from './soil-moisture.mjs';
+import {soilShadeBand,soilWetShadeBand,soilPaintRevision} from './soil-moisture.mjs';
 import {classicGroundBump} from './ground-bump.mjs';
 import {fineSnowSurface} from './world.mjs';
 import {fineSnowRelief,snowDiamondPlan,connectedSnowPlan} from './terrain3d.mjs';
@@ -37,7 +37,7 @@ import {addEquipmentModel,actorEquipment,workUsesEquipment,attackAnimationClock,
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {roadBodyCell,bridgeJointWidth,DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
 import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,realmSightStatus,visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
-import {fineWaterChannel,LAND_WATER_COVER,fineOceanCrest,fineTerrainDyes,tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
+import {fineWaterDrawLevel,fineWaterFootprint,fineOceanCrest,fineTerrainDyes,tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
 const seasonGround=[
  {sand:'#b8aa83',grass:'#759258',forest:'#4a754c',hill:'#86815e',peak:'#92968a'},
@@ -102,8 +102,10 @@ export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12
   heights.set(id,info);return info;
  };
  const pigment=(q,r,light)=>{
+
   const {x,y,h,fine}=bed(q,r),soil=s.fineSoilVersion===1?soilShadeBand(s,x,y):null;
-  const id=hexKey(q,r)+(light?'+':'-')+(soil??'');let rgb=colors.get(id);if(rgb)return rgb;
+  const wet=soil===null?0:soilWetShadeBand(s,q,r);
+  const id=hexKey(q,r)+(light?'+':'-')+(soil??'')+':'+wet;let rgb=colors.get(id);if(rgb)return rgb;
   const kind=terrain(s,x,y),ecology=realmBiomeAt(s,x,y,kind);
   const u=Math.floor(x),v=Math.floor(y),square=cellKey(u,v);
   const material=workedRoadHex(s,q,r)?'road':fine?fineTerrainMaterial(s,q,r).type:voxelType(s,u,v);
@@ -139,6 +141,7 @@ export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12
   if(material==='rubble')rgb=blendVector(rgb,soilTints.rubble,.83);
   rgb=blendVector(rgb,soilTints.seabed,(1-smooth(-.47,.09,h))*.93);
   rgb=blendVector(rgb,soilTints.snow,snow*smooth(-.02,.58,h)*(.65+.24*alpine-.16*forest));
+  if(wet&&material!=='road')rgb=rgb.map((v,i)=>v*(1-wet*[.039,.036,.028][i]));
   const len=Math.hypot(dx*2.55,dy*2.55,1),facing=(.73+1.18*dx+1.30*dy)/len;
   const grade=light?1+Math.max(-.48,Math.min(.24,(facing-.73)*.77))+
    Math.max(-.21,Math.min(.10,-curvature*.46))+detail*.075:1+detail*.045;
@@ -1050,8 +1053,17 @@ function waterStyle(a,b,t){
 }
 // Distant water remains a live map layer, but only refreshes a few times
 // a second. Cache one path per ink instead of pushing a hex per frame.
+function traceFineWater(path,rims,point){
+ for(const rim of rims){
+  for(const [i,v] of rim.entries()){
+   const [x,y]=point?point(v):[v.x,v.y];
+   if(i)path.lineTo(x,y);else path.moveTo(x,y);
+  }
+  path.closePath();
+ }
+}
 function classicFarWater(s,p,atlas,sight,bounds,near,coarse){
- const paths=new Map(),fallback=[];
+ const paths=new Map(),fallback=[],clipCache=new Map();
  const parents=new Set(coarse);
  for(const row of fineWaterView(s,...bounds))parents.add(row.key);
  for(const id of parents){
@@ -1064,16 +1076,14 @@ function classicFarWater(s,p,atlas,sight,bounds,near,coarse){
    const q=fineWaterCell(s,a.q,a.r);
    // The ground atlas already draws the open ocean, without wave tint.
    if(q.head===null||q.sea)continue;
-   const d=q.ice||fineWaterChannel(s,q)?q.depth:Math.min(LAND_WATER_COVER,q.depth);
-   if(!d)continue;
+   const d=q.depth,rims=fineWaterFootprint(s,q,clipCache);
+   if(!d||!rims.length)continue;
    const band=d<.12?Math.ceil(d*80)/80:Math.round(d*16)/16;
    const ink=q.ice?'#a0c7d6':waterColor(band),alpha=q.ice?.84:waterOpacity(band);
-   const rim=hexCorners(a.q,a.r,TERRAIN_HEX_RADIUS);
-   if(typeof Path2D!=='function'){fallback.push({rim,ink,alpha});continue;}
+   if(typeof Path2D!=='function'){fallback.push({rims,ink,alpha});continue;}
    const key=ink+'/'+alpha;let entry=paths.get(key);
    if(!entry){entry={ink,alpha,path:new Path2D()};paths.set(key,entry);}
-   for(const [i,v] of rim.entries())if(i)entry.path.lineTo(v.x,v.y);else entry.path.moveTo(v.x,v.y);
-   entry.path.closePath();
+   traceFineWater(entry.path,rims);
   }
  }
  return {paths,fallback};
@@ -1130,19 +1140,23 @@ export function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
    if(!from.visible&&!to.visible)continue;
    cells.set(id,{point:[x,y],from,to,start:time,duration});
   }
-  const nextFineParents=new Set();
+  const nextFineParents=new Set(),clipCache=new Map();
   for(const id of fineParents){
    const [x,y]=id.split(',').map(Number);
    if(!near(x,y)||!sight(x,y)||!fogShown(cam.mist,x+.5,y+.5,8,true))continue;
    for(const a of fineWaterParentCells(x,y)){
     if(!chartedHex(p,a.q,a.r))continue;
     const old=previous?.fine?.get(a.id),q=fineWaterCell(s,a.q,a.r);
-    const to=q.head===null?0:q.sea?fineOceanCrest(s,q.x,q.y):
-      (q.ice||fineWaterChannel(s,q)?q.depth:Math.min(LAND_WATER_COVER,q.depth));
+    const to=q.head===null?0:q.sea?fineOceanCrest(s,q.x,q.y):q.depth;
     const from=old?waterMix(old.from,old.to,waterBlend(time,old.start,old.duration)):previous?.sight(x,y)?0:to;
     if(!from&&!to)continue;
-    if(old&&old.to===to&&old.ice===q.ice&&old.sea===q.sea)fine.set(a.id,old);
-    else fine.set(a.id,{a,from,to,sea:q.sea,ice:q.ice||(old?.ice&&!to),start:time,duration});
+    const drawHead=q.sea?null:fineWaterDrawLevel(s,q,clipCache);
+    const sameGround=old?.groundRev===s.mapRevision&&old?.geoRev===s.geology?.revision;
+    if(old&&old.to===to&&old.ice===q.ice&&old.sea===q.sea&&sameGround&&old.drawHead===drawHead)fine.set(a.id,old);
+    else{
+     const rims=q.sea?[hexCorners(a.q,a.r,TERRAIN_HEX_RADIUS)]:q.head===null?old?.rims??[]:fineWaterFootprint(s,q,clipCache);
+     fine.set(a.id,{a,from,to,sea:q.sea,ice:q.ice||(old?.ice&&!to),start:time,duration,rims,drawHead,groundRev:s.mapRevision,geoRev:s.geology?.revision});
+    }
     nextFineParents.add(id);
    }
   }
@@ -1216,10 +1230,11 @@ export function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
   for(const {ink,alpha,path} of previous.distant.paths.values()){ctx.fillStyle=ink;ctx.globalAlpha=alpha;ctx.fill(path);}
   ctx.restore();
  }
- for(const {rim,ink,alpha} of previous.distant?.fallback??[]){
-  ctx.globalAlpha=alpha;shape(ctx,rim.map(a=>[(a.x-cam.x)*z+w/2,(a.y-cam.y)*z+h/2]),ink);
+ const toScreen=v=>[(v.x-cam.x)*z+w/2,(v.y-cam.y)*z+h/2];
+ for(const {rims,ink,alpha} of previous.distant?.fallback??[]){
+  ctx.globalAlpha=alpha;ctx.fillStyle=ink;ctx.beginPath();traceFineWater(ctx,rims,toScreen);ctx.fill();
  }
- for(const [id,{a,from,to,start,duration,ice,sea}] of previous.fine??[]){
+ for(const [id,{a,from,to,start,duration,ice,sea,rims}] of previous.fine??[]){
   const t=waterBlend(time,start,duration),depth=waterMix(from,to,t);
   if(t===1&&!to){previous.fine.delete(id);continue;}
   if(a.x<xmin||a.x>xmax+1||a.y<ymin||a.y>ymax+1||!fogShown(cam.mist,a.x,a.y,3)||!explored(p,a.x,a.y))continue;
@@ -1228,7 +1243,7 @@ export function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
   if(sea){if(Math.abs(depth)<.003)continue;ctx.globalAlpha=Math.min(.06,Math.abs(depth)*.36);}
   else ctx.globalAlpha=ice?.84:waterOpacity(depth);
   const ink=sea?(depth>0?'#b4ddeb':'#244358'):ice?'#a0c7d6':waterColor(depth);
-  shape(ctx,hexCorners(a.q,a.r,TERRAIN_HEX_RADIUS).map(o=>[(o.x-cam.x)*z+w/2,(o.y-cam.y)*z+h/2]),ink);
+  if(rims?.length){ctx.fillStyle=ink;ctx.beginPath();traceFineWater(ctx,rims,toScreen);ctx.fill();}
  }
  ctx.globalAlpha=1;
 }

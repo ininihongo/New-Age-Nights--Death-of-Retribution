@@ -1,6 +1,6 @@
 import {depositSoilWater,soilWaterQuanta,SOIL_CAP} from './soil-moisture.mjs';
 import {terrainHex,hexKey,hexCenter,hexCorners,hexesOverRect,neighbors,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
-import {fineColumnHeight,fineGroundHeight,cellKey,terrain,sameRealmLand,wallBlocks,tideLevel,marineWaterAt,tidalCell,waterUnitHeight,mobileColumnLimit,nativeWaterAt,drawOceanWater,oceanWaterAvailable,returnOceanWater,realmOption,realmClimate,markWaterChanged,syncGrassWater,strataRiverProfile,strataWatershedNear,fineGeologyGen,FINE_SNOW_VOXEL,FINE_SNOW_MAX,FINE_SNOW_PER_PACKET,fineSnowDepth,finePackedSnowUnits,compactableSnow,nearbyBuildings,roadSurfaceHeight,roadPace,mappedWaterway} from './world.mjs';
+import {fineColumnHeight,fineGroundHeight,fineHexSurface,cellKey,terrain,sameRealmLand,wallBlocks,tideLevel,marineWaterAt,tidalCell,waterUnitHeight,mobileColumnLimit,nativeWaterAt,drawOceanWater,oceanWaterAvailable,returnOceanWater,realmOption,realmClimate,markWaterChanged,syncGrassWater,strataRiverProfile,strataWatershedNear,fineGeologyGen,FINE_SNOW_VOXEL,FINE_SNOW_MAX,FINE_SNOW_PER_PACKET,fineSnowDepth,finePackedSnowUnits,compactableSnow,nearbyBuildings,roadSurfaceHeight,roadPace,mappedWaterway} from './world.mjs';
 import {voxelProperties} from './voxel-materials.mjs';
 
 // One inventory bucket is an exact, integral volume of the old square's
@@ -648,6 +648,26 @@ export function fineWaterNextTime(s){
  const m=fwUse(s)?fwState(s):null;
  return m?.queue.size?m.next:Infinity;
 }
+// A side is a continuous sill between two vertices, not a gate at the
+// midpoint. The lower portion may carry water while the rest is above the
+// surface. Compare both faces: an excavated cliff can split the edge.
+function fwOpening(s,a,b,side,surface,receivingBed){
+ const base=Math.max(a.bed,receivingBed);
+ if(surface-base<fwEPS)return null;
+ const ac=(a.rim??=fineHexSurface(s,a.q,a.r).corners),bc=(b.rim??=fineHexSurface(s,b.q,b.r).corners);
+ const p=Math.max(ac[side].z,bc[(side+4)%6].z),q=Math.max(ac[(side+1)%6].z,bc[(side+3)%6].z);
+ const low=Math.max(base,Math.min(p,q)),high=Math.max(base,Math.max(p,q));
+ if(surface-low<fwEPS)return null;
+ if(surface>=high)return {sill:Math.max(base,(p+q)*.5),fraction:1};
+ return {sill:(low+surface)*.5,fraction:(surface-low)/(high-low)};
+}
+export function fineWaterSurfacesMeet(s,a,b,side){
+ if(a.head===null||b.head===null||a.ice||b.ice||!sameRealmLand(s,a,b)&&!a.sea&&!b.sea||
+    wallBlocks(s,(a.x+b.x)*.5,(a.y+b.y)*.5))return false;
+ // A sheltered wet basin can sit below the side even though water spills
+ // into it from above. Only beds whose surfaces touch share a water plane.
+ return fwOpening(s,a,b,side,Math.min(a.head,b.head),b.bed)!==null;
+}
 export function tickFineWater(s,onFlow=null){
  if(!fwUse(s)||!realmOption(s,'voxelDynamics'))return 0;
  const m=fwState(s);
@@ -707,17 +727,19 @@ export function tickFineWater(s,onFlow=null){
   if(pending(a))continue;
   const aHead=a.sea?a.head:a.bed+raw*unit;
   const targets=[];
-  for(const [dq,dr] of neighbors){
-   const b=fetch(q+dq,r+dr),midX=(a.x+b.x)*.5,midY=(a.y+b.y)*.5;
+  for(let side=0;side<neighbors.length;side++){
+   const [dq,dr]=neighbors[side],b=fetch(q+dq,r+dr),midX=(a.x+b.x)*.5,midY=(a.y+b.y)*.5;
    if(b.ice||a.sea&&b.sea||b.sea&&!s.waterCycle||
       !sameRealmLand(s,a,b)&&!a.sea&&!b.sea||wallBlocks(s,midX,midY))continue;
    if(pending(b)){fwEnqueue(m,q,r);continue;}
    const cover=b.ice?0:fineSnowDepth(s,b.q,b.r);
    const snowBed=cover&&roadSurfaceHeight(s,b.x,b.y)==null?cover:0;
-   const sill=Math.max(a.bed,b.bed+snowBed,fineGroundHeight(s,midX,midY));
-   const other=b.sea?b.head:b.bed+b.mass*unit;
-   const gap=aHead-other,opening=aHead-sill;
-   if(gap<unit*1.99||opening<unit)continue;
+   const other=b.sea?b.head:b.bed+b.mass*unit,gap=aHead-other;
+   if(gap<unit*1.99)continue;
+   const face=fwOpening(s,a,b,side,aHead,b.bed+snowBed);
+   if(!face)continue;
+   const {sill,fraction}=face,opening=aHead-sill;
+   if(opening<unit)continue;
    const under=Math.max(0,Math.min(aHead,other)-sill),fall=Math.max(0,sill-other);
    const head=Math.min(gap,opening);
    // Hydraulic discharge increases with open depth and pressure, with a
@@ -725,10 +747,10 @@ export function tickFineWater(s,onFlow=null){
    // "cohesion". Free drops use the over-sill head (weir flow).
    const section=Math.min(.40,under+.70*head);
    const rate=(section*Math.sqrt(head)*2.4+.09*head)*(fall>.012?1.25:1);
-   const floor=Math.min(head,rate);
-   const count=Math.min(Math.floor(gap/unit/8+fwEPS),Math.floor(opening/unit/3+fwEPS),Math.max(1,Math.floor(floor/unit)));
-   if(count>0)targets.push({b,count,head}); 
-   else if(gap>=unit*1.99&&opening>=unit&&Math.floor(gap/unit+fwEPS)>=2)targets.push({b,count:1,head,min:true});
+   const discharge=Math.min(head,rate)*fraction;
+   const count=Math.min(Math.floor(gap/unit/8+fwEPS),Math.floor(opening/unit/3+fwEPS),Math.floor(discharge/unit));
+   if(count>0)targets.push({b,count,head});
+   else if((fraction===1||discharge>=unit*.25)&&Math.floor(gap/unit+fwEPS)>=2)targets.push({b,count:1,head,min:true});
   }
   // The last few integer quanta touch an edge only when there is a real
   // two-quantum pressure gradient. Restrict these low-depth adjustments
