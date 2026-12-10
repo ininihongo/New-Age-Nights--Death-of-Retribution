@@ -1,3 +1,4 @@
+import {moveInventoryGridStack} from './inventory-grid.mjs';
 import {previewAttributes,previewButton} from './object-studio.mjs';
 import {FURNITURE_ITEMS,PORTABLE_LIGHTS,lightingItem} from './architecture.mjs';
 import {BANDAGES,GEAR,REALM_SPELLS,WOOD_SHIELD_COST,display} from './rules.mjs';
@@ -133,31 +134,173 @@ function itemTemplate(item,section,key,cap=null){
 const itemKey=k=>/^(gear|part|rune|pack|paper):/.test(k)?k:'stack:'+k;
 const storageKindCaption={pockets:'Pockets',sack:'Sack',bag:'Bag',backpack:'Backpack'};
 const pos=(name,n)=>'--grid-'+name+':'+n+';';
-function pixelCell(item,section,index,c=null,normal=false){
+const gridRowAttrs=c=>' data-inventory-grid-row="'+rpgEsc(JSON.stringify([c.item,c.stackIndex,c.x??-1,c.y??-1,c.w,c.h,c.n,c.rotation??0]))+'"';
+const inventoryMenuAttrs=section=>section==='inventory'||section==='inventoryAccessory'||section.startsWith('physicalPack')?' data-inventory-item aria-description="Click for information; right-click or hold for actions."':'';
+function pixelCell(item,section,index,c=null,normal=false,editable=false){
  const stamp=section+':'+item.id+':'+(normal?c.stackIndex:index),amount=c?.n??item.n??0,preview=item.object??null;
  const coords=normal?' style="'+pos('x',c.x+1)+pos('y',c.y+1)+pos('w',c.w)+pos('h',c.h)+'"':'';
  return '<button type="button" class="pixel-cell'+(normal?' pixel-cell-placed':'')+'" data-item-popup="'+rpgEsc(stamp)+'" data-act="rpgFocus" data-section="'+section+'" data-id="'+rpgEsc(item.id)+'" aria-label="'+rpgEsc(item.name+(amount>1?' × '+amount:''))+'"'+
-  (preview?previewAttributes(preview,item.name):'')+coords+'>'+pixelIcon(preview,item.icon)+
+  (preview?previewAttributes(preview,item.name):'')+coords+inventoryMenuAttrs(section)+(editable&&c?gridRowAttrs(c)+(normal?' aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"':''):'')+'>'+pixelIcon(preview,item.icon)+
   (amount>1?'<span class="pixel-stack" aria-hidden="true">'+amount+'</span>':'')+(item.marked?'<span class="pixel-equipped" aria-hidden="true">✓</span>':'')+'</button>'+itemTemplate(item,section,stamp,c?.n);
 }
+export function renderInventoryAccessory(item){return pixelCell(item,'inventoryAccessory',0);}
 export function renderInventoryGrid(grid,allItems,section='inventory',{filter=null,unpacked=false}={}){
  if(!grid)return '';
  const grouped=new Map(allItems.map(v=>[v.id,v])),match=item=>!filter||filter.has(item.id),used=new Set();
  const lookup=entry=>{const key=entry.key??itemKey(entry.item);return grouped.get(key)??(unpacked?{id:key,object:'item:'+entry.item,name:display(entry.item),icon:'pack',label:'Stored item',info:[['Quantity',entry.n]]}:null);};
  const toCell=(entry,i)=>{const item=lookup(entry);if(item)used.add(item.id);
-  return item&&match(item)?pixelCell(item,section,i,entry,true):'<span aria-hidden="true" class="pixel-cell pixel-cell-placed pixel-cell-muted" style="'+pos('x',entry.x+1)+pos('y',entry.y+1)+pos('w',entry.w)+pos('h',entry.h)+'"></span>';
+  return item&&match(item)?pixelCell(item,section,i,entry,true,grid.editable):'<span'+(grid.editable?gridRowAttrs(entry):'')+' aria-hidden="true" class="pixel-cell pixel-cell-placed pixel-cell-muted" style="'+pos('x',entry.x+1)+pos('y',entry.y+1)+pos('w',entry.w)+pos('h',entry.h)+'"></span>';
  };
  const ordered=entries=>[...entries].sort((a,b)=>abc(lookup(a)?.name??a.item,lookup(b)?.name??b.item)||a.stackIndex-b.stackIndex);
  const rows=ordered(grid.entries).map(toCell).join('');
- const overflow=ordered(grid.overflow).flatMap((e,i)=>{const item=lookup(e);if(item)used.add(item.id);return item&&match(item)?[pixelCell(item,section,'overflow-'+i,e)]:[];}).join('');
+ const overflow=ordered(grid.overflow).flatMap((e,i)=>{const item=lookup(e);if(item)used.add(item.id);return item&&match(item)?[pixelCell(item,section,'overflow-'+i,e,false,grid.editable)]:[];}).join('');
  const extras=allItems.filter(item=>!used.has(item.id)&&match(item)).sort(rpgByName);
  const extra=extras.length?'<section class="pixel-carry-extra"><h3>Equipped &amp; separate items</h3><div class="pixel-cell-strip">'+extras.map((item,i)=>pixelCell(item,section,'extra-'+i)).join('')+'</div></section>':'';
- return '<section class="pixel-carry"><div class="pixel-carry-cap"><strong>'+rpgEsc(storageKindCaption[grid.kind]??storageKindCaption.pockets)+'</strong><span>'+grid.used+' / '+grid.total+' spaces</span></div><div class="pixel-grid-scroll" data-panel-scroll="pixel-gear">'+
-  '<div class="pixel-bag-grid" role="group" aria-label="'+rpgEsc(grid.width+' by '+grid.height+' inventory grid')+'" style="'+pos('cols',grid.width)+pos('rows',grid.height)+'">'+rows+'</div></div>'+
+ return '<section class="pixel-carry" data-inventory-shell><div class="pixel-carry-cap"><strong>'+rpgEsc(storageKindCaption[grid.kind]??storageKindCaption.pockets)+'</strong><span>'+grid.used+' / '+grid.total+' spaces</span></div><div class="pixel-grid-scroll" data-panel-scroll="pixel-gear">'+
+  '<div class="pixel-bag-grid" role="group" aria-label="'+rpgEsc(grid.width+' by '+grid.height+' inventory grid')+'"'+(grid.editable?' data-inventory-container="'+rpgEsc(grid.container)+'" data-grid-width="'+grid.width+'" data-grid-height="'+grid.height+'"':'')+' style="'+pos('cols',grid.width)+pos('rows',grid.height)+'">'+rows+'</div></div>'+
   (overflow?'<section class="pixel-carry-extra pixel-overflow"><h3>Overflow</h3><p class="dim">These saved items are still yours. Clear room or move them to another container.</p><div class="pixel-cell-strip">'+overflow+'</div></section>':'')+extra+'</section>';
 }
 
-export function packEntries(p,tab,filter='all',healingPower=1){
+
+// Pointer handling is delegated to the character window so item actions,
+// live container replacements and mouse/touch all share the same behavior.
+export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoWorld,isWorldTarget,onError}){
+ const doc=root.ownerDocument,win=doc.defaultView;
+ let drag=null,busy=false,skipClickUntil=0,skipGrid=null;
+ const cellSelector='[data-inventory-grid-row]';
+ const find=(node,sel)=>node?.closest?.(sel)??null;
+ const cell=node=>{
+  const v=JSON.parse(node.dataset.inventoryGridRow);
+  const [item,stackIndex,x,y,w,h,n,rotation]=v;
+  return {item,stackIndex,x,y,w,h,n,rotation};
+ };
+ const layout=grid=>({width:Number(grid.dataset.gridWidth),height:Number(grid.dataset.gridHeight),
+  entries:[...grid.querySelectorAll(cellSelector)].map(cell)});
+ const current=()=>drag?.grid?.isConnected&&canMove();
+ const pointerCell=(grid,x,y)=>{
+  const r=grid.getBoundingClientRect(),style=win.getComputedStyle(grid);
+  const left=r.left+parseFloat(style.borderLeftWidth),top=r.top+parseFloat(style.borderTopWidth);
+  const width=r.width-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth);
+  const height=r.height-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth);
+  return [Math.floor((x-left)*Number(grid.dataset.gridWidth)/width),Math.floor((y-top)*Number(grid.dataset.gridHeight)/height)];
+ };
+ function cleanup(){
+  if(!drag)return;
+  drag.node.removeAttribute('data-grid-moving');
+  drag.grid.removeAttribute('data-inventory-dragging');
+  drag.preview?.remove();drag.ghost?.remove();
+  if(root.hasPointerCapture?.(drag.id))root.releasePointerCapture(drag.id);
+  drag=null;
+ }
+ function request(source,x,y){
+  return {item:source.item,index:source.stackIndex,fromX:source.x,fromY:source.y,amount:source.n,x,y};
+ }
+ async function send(grid,source,x,y,e){
+  if(busy||!canMove()||!grid.isConnected)return;
+  const move=request(source,x,y),plan=moveInventoryGridStack(layout(grid),move);
+  if(!plan.ok){onError(plan.message,e);return;}
+  if(plan.same)return;
+  busy=true;
+  try{await rearrange(grid.dataset.inventoryContainer,move,e);}
+  finally{busy=false;}
+ }
+ function paint(e){
+  const [u,v]=pointerCell(drag.grid,e.clientX,e.clientY);
+  const {source,preview}=drag,x=u-drag.offsetX,y=v-drag.offsetY;
+  drag.x=x;drag.y=y;
+  const top=doc.elementFromPoint(e.clientX,e.clientY),inGrid=top?.closest('[data-inventory-container]')===drag.grid;
+  const out=source.x<0||!inGrid||x<0||y<0||x+source.w>drag.width||y+source.h>drag.height;
+  preview.hidden=out;
+  if(drag.ghost){
+   drag.ghost.hidden=inGrid;
+   drag.ghost.style.transform='translate('+e.clientX+'px,'+e.clientY+'px) translate(-50%,-50%)';
+   drag.ghost.toggleAttribute('data-can-drop',isWorldTarget(top));
+  }
+  if(out)return;
+  preview.style.gridColumn=(x+1)+' / span '+source.w;
+  preview.style.gridRow=(y+1)+' / span '+source.h;
+  preview.toggleAttribute('data-grid-invalid',!moveInventoryGridStack(layout(drag.grid),request(source,x,y)).ok);
+ }
+ root.addEventListener('pointerdown',e=>{
+  if(e.button!==0||!e.isPrimary||busy||drag||!canMove())return;
+  const node=find(e.target,'button'+cellSelector);
+  const grid=find(node,'[data-inventory-container]')??find(node,'[data-inventory-shell]')?.querySelector('[data-inventory-container]');
+  if(!grid||node.disabled)return;
+  if(win.performance.now()<=skipClickUntil)skipClickUntil=0;
+  const source=cell(node),[x,y]=pointerCell(grid,e.clientX,e.clientY);
+  drag={id:e.pointerId,node,grid,source,width:Number(grid.dataset.gridWidth),height:Number(grid.dataset.gridHeight),
+   startX:e.clientX,startY:e.clientY,offsetX:Math.max(0,Math.min(source.w-1,x-source.x)),offsetY:Math.max(0,Math.min(source.h-1,y-source.y))};
+ },true);
+ win.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  if(!current()){cleanup();return;}
+  if(!drag.preview){
+   if(Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<5)return;
+   drag.preview=doc.createElement('span');drag.preview.className='pixel-grid-drop-target';drag.preview.setAttribute('aria-hidden','true');
+   drag.grid.append(drag.preview);drag.node.setAttribute('data-grid-moving','');
+   drag.ghost=doc.createElement('span');drag.ghost.className='pixel-grid-drag-ghost';drag.ghost.setAttribute('aria-hidden','true');
+   const graphic=drag.node.querySelector('.pixel-item-icon,.rpg-glyph');
+   if(graphic)drag.ghost.append(graphic.cloneNode(true));
+   else drag.ghost.textContent='□';
+   doc.body.append(drag.ghost);
+   drag.grid.setAttribute('data-inventory-dragging','');
+   hideDetails();
+   try{root.setPointerCapture?.(drag.id);}catch{}
+  }
+  e.preventDefault();paint(e);
+ },{capture:true,passive:false});
+ win.addEventListener('pointerup',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const step=drag,commit=step.preview&&current();
+  if(commit){e.preventDefault();paint(e);skipClickUntil=win.performance.now()+450;skipGrid=step.grid;}
+  cleanup();
+  if(commit){
+   const at=doc.elementFromPoint(e.clientX,e.clientY);
+   if(at?.closest('[data-inventory-container]')===step.grid){if(step.source.x>=0)void send(step.grid,step.source,step.x,step.y,e);return;}
+   if(!busy&&isWorldTarget(at)){
+    busy=true;
+    void Promise.resolve(dropIntoWorld(step.grid.dataset.inventoryContainer,request(step.source,0,0),e)).finally(()=>{busy=false;});
+   }
+  }
+ },true);
+ win.addEventListener('pointercancel',e=>{if(e.pointerId===drag?.id)cleanup();},true);
+ win.addEventListener('blur',cleanup);
+ doc.addEventListener('keydown',e=>{
+  if(drag?.preview&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cleanup();return;}
+  if(!canMove()||!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.repeat)return;
+  const shift={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(!shift)return;
+  const node=find(e.target,'button'+cellSelector),grid=find(node,'[data-inventory-container]');
+  if(!grid)return;
+  e.preventDefault();e.stopImmediatePropagation();hideDetails();
+  const source=cell(node);
+  void send(grid,source,source.x+shift[0],source.y+shift[1],e);
+ },true);
+ root.addEventListener('dragstart',e=>{if(find(e.target,cellSelector))e.preventDefault();},true);
+ root.addEventListener('click',e=>{
+  const target=find(e.target,'[data-inventory-container]');
+  if(e.detail&&win.performance.now()<=skipClickUntil&&(e.target===root||target===skipGrid||!!skipGrid&&find(e.target,'[data-inventory-shell]')===find(skipGrid,'[data-inventory-shell]'))){
+   skipClickUntil=0;e.preventDefault();e.stopImmediatePropagation();
+  }
+ },true);
+ return {active:()=>!!drag?.preview};
+}
+
+export function portableLightMenu(p,k,time=0){
+ const def=FURNITURE_ITEMS[k],fuel=def?.portableOnly?PORTABLE_LIGHTS[def.kind]:null;
+ if(!fuel)return null;
+ const equipped=p.portableLight?.kind===def.kind,lit=equipped&&p.portableLight.litUntil>time;
+ const held=equipped&&p.portableLight.mode==='hand',belt=equipped&&p.portableLight.mode==='belt';
+ const act=(label,mode)=>rpgButton(label,'portableLight',{item:k,mode});
+ const actions=[act(held?'Keep in hand':'Hold in hand','hand'),act(belt?'Keep on belt':'Attach to belt','belt')];
+ const torch=def.kind==='handTorch';
+ if(equipped&&torch&&!lit)actions.unshift(act('Light torch','light'));
+ if(equipped)actions.push(act(lit?'Extinguish & stow':torch?'Stow torch':'Stow lantern','stow'));
+ return {actions,equipped,lit,status:equipped?(lit?'Lit':'Unlit'):'Not equipped',description:torch?
+  'Hold or attach the torch without fuel. Lighting an equipped torch uses one Wood. A lit torch shines farther in hand.':
+  'Hold in your off hand for full light, or attach to your belt for a smaller radius. Uses one '+display(fuel.fuel).toLowerCase()+' when lit.'};
+}
+export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
  const result=[];
  const equipped=new Set(Object.values(p.gearEquipped??{}));
  const put=(entry)=>result.push(entry);
@@ -168,13 +311,9 @@ export function packEntries(p,tab,filter='all',healingPower=1){
   const group=g?(g.slot==='armor'?'Armor':g.slot==='offhand'?'Shield':g.slot==='tool'?'Tool':'Weapon'):materialGroup(k);
   if(filter!=='all'&&filter!==(g?g.slot:group))continue;
   const furniture=FURNITURE_ITEMS[k],bandage=own(BANDAGES,k)?BANDAGES[k]:null,actions=[];
-  const light=furniture?.portableOnly?PORTABLE_LIGHTS[furniture.kind]:null;
-  if(light){
-   const equipped=p.portableLight?.kind===furniture.kind;
-   actions.push(rpgButton(equipped&&p.portableLight.mode==='hand'?'Keep in hand':'Hold in hand','portableLight',{item:k,mode:'hand'}),
-    rpgButton(equipped&&p.portableLight.mode==='belt'?'Keep on belt':'Attach to belt','portableLight',{item:k,mode:'belt'}));
-   if(equipped)actions.push(rpgButton('Extinguish & stow','portableLight',{item:k,mode:'stow'}));
-  }else if(furniture)actions.push(rpgButton('Place','furnitureStart',{item:k},true));
+  const light=portableLightMenu(p,k,realmTime);
+  if(light)actions.push(...light.actions);
+  else if(furniture)actions.push(rpgButton('Place','furnitureStart',{item:k},true));
   if(k==='water')actions.push(rpgButton(p.earthHands==='bucket'?'Stow bucket':'Equip water bucket','earthHands',{mode:p.earthHands==='bucket'?'stow':'bucket'}));
   if(k==='dirt'||k==='wetDirt'){
    const selected=p.earthHands==='dirtBucket'&&Boolean(p.wetSoilBucket)===(k==='wetDirt');
@@ -190,6 +329,7 @@ export function packEntries(p,tab,filter='all',healingPower=1){
   if(own(scrolls,k)&&!learned)actions.push(rpgButton('Learn spell','learnSpell',{spell:scrolls[k]},true));
   actions.push(rpgQuantity('drop',k,n,'Drop'));
   const info=[stat('In pack',n)];
+  if(light?.equipped)info.push(stat('Flame',light.status));
   if(bandage){
    info.push(stat('Healing',bandageHealing(p,k,healingPower)+' HP '+(bandagesInstant(p)?'immediately':'over '+bandage.seconds+' s')));
    info.push(stat('Downed allies',bandage.stabilize===null?'Cannot stabilize':bandage.stabilize?'Back up after 3 s standing still':'Back up immediately'));
@@ -207,7 +347,7 @@ export function packEntries(p,tab,filter='all',healingPower=1){
   put({id:'stack:'+k,object:'item:'+k,name:furniture?.name??display(k),icon:g?itemIcon(k):group==='provisions'?'food':group==='scrolls'?'scroll':'pack',
    group:g?g.slot:group,label:g?group:materialNames[group],tag:'×'+n,marked:(k==='water'?p.earthHands==='bucket':k==='dirt'||k==='wetDirt'?p.earthHands==='dirtBucket'&&Boolean(p.wetSoilBucket)===(k==='wetDirt'):p.earthHands===k)||!!g&&((g.slot==='weapon'&&p.weapon===k&&!p.gearEquipped?.weapon)||(g.slot==='armor'&&p.armor===k&&!p.gearEquipped?.armor)||(g.slot==='offhand'&&p.offhand===k)),
    info,desc:own(scrolls,k)?learned?'You already know this spell.':REALM_SPELLS[scrolls[k]].description:
-    light?'Hold in your off hand for full light, or attach to your belt for a smaller radius. Uses one '+display(light.fuel).toLowerCase()+' when lit.':
+    light?light.description:
     furniture?furniture.wallOnly?'Place beside a substantial wall in a building you have claimed. The sconce aligns itself.':
      (furniture.roadsideOnly?'Place beside a road on clear ground. ':furniture.outdoorOnly?'Place outdoors on clear ground. ':'Place outdoors or in a building you have claimed. ')+'Hold R to rotate, or Shift+R to turn the other way.':
     own(REALM_FORAGE,k)?'Pack this forage into provisions you can eat.':g?.slot==='tool'?'Used automatically for suitable work while carried.':'',actions});
@@ -246,7 +386,7 @@ export function renderRpgDossier(entries,selected,{section,empty='Nothing record
  if(floating)return '<div class="rpg-list pixel-catalog'+(iconsOnly?' pixel-icon-catalog':'')+'" role="group" aria-label="'+rpgEsc(name)+'">'+entries.map((v,i)=>{
   const key=section+':'+v.id+':'+i,preview=v.object??(section==='build'?'build:'+v.id:null);
   return '<button type="button" class="rpg-entry pixel-catalog-entry" data-act="rpgFocus" data-section="'+section+'" data-id="'+rpgEsc(v.id)+'" data-item-popup="'+rpgEsc(key)+'" aria-label="'+rpgEsc(v.name)+'"'+
-   (preview?previewAttributes(preview,v.name):'')+'>'+(v.graphic??pixelIcon(preview,v.icon))+(iconsOnly?'':'<span><b>'+rpgEsc(v.name)+'</b><small>'+rpgEsc(v.label??'')+'</small></span>'+(v.tag?'<span class="rpg-entry-tag">'+rpgEsc(v.tag)+'</span>':''))+'</button>'+itemTemplate(v,section,key);
+   (preview?previewAttributes(preview,v.name):'')+inventoryMenuAttrs(section)+'>'+(v.graphic??pixelIcon(preview,v.icon))+(iconsOnly?'':'<span><b>'+rpgEsc(v.name)+'</b><small>'+rpgEsc(v.label??'')+'</small></span>'+(v.tag?'<span class="rpg-entry-tag">'+rpgEsc(v.tag)+'</span>':''))+'</button>'+itemTemplate(v,section,key);
  }).join('')+'</div>';
  const item=entries.find(v=>v.id===selected)??entries[0];
  return '<div class="rpg-dossier'+(buckets?' inventory-buckets':'')+'"><div class="rpg-list" role="group" aria-label="'+rpgEsc(name)+'">'+entries.map(v=>
@@ -264,10 +404,10 @@ export function renderRpgDossier(entries,selected,{section,empty='Nothing record
 }
 // Every slot shows its live load. The original action handlers still own equips and transfers.
 export function renderPaperDoll(name,slots,controls){
- const slot=({key,label,item,icon='kit',kind=null})=>{
+ const slot=({key,label,item,icon='kit',kind=null,actions=[]})=>{
   const stamp='equipped:'+key,object=kind?'item:'+kind:null;
-  const thumb=item?'<button type="button" class="pixel-worn" aria-label="'+rpgEsc(label+': '+item)+'" data-item-popup="'+rpgEsc(stamp)+'"'+
-   (object?previewAttributes(object,item):'')+'>'+pixelIcon(object,icon)+'</button>'+itemTemplate({name:item,label:'Equipped · '+label},'equipment',stamp):rpgGlyph(icon);
+  const thumb=item?'<button type="button" class="pixel-worn" data-inventory-item aria-description="Click for information; right-click or hold for actions." aria-label="'+rpgEsc(label+': '+item)+'" data-item-popup="'+rpgEsc(stamp)+'"'+
+   (object?previewAttributes(object,item):'')+'>'+pixelIcon(object,icon)+'</button>'+itemTemplate({name:item,label:'Equipped · '+label,actions},'equipment',stamp):rpgGlyph(icon);
   return '<li data-slot="'+rpgEsc(key)+'" data-equipped="'+String(!!item)+'" aria-label="'+rpgEsc(label+': '+(item||'Empty'))+'">'+thumb+'<small>'+rpgEsc(label)+'</small>'+(!item?'<span class="pixel-empty-slot">Empty</span>':'')+'</li>';
  };
  return '<section class="paper-doll" aria-label="Character and equipment"><section class="paper-doll-stage"><div class="paper-doll-caption"><span class="rpg-kicker">Equipment</span><strong>'+rpgEsc(name||'Wayfarer')+'</strong></div>'+
@@ -279,15 +419,15 @@ export function renderRpgPack(p,state){
  const t=own(tabs,state.packTab)?state.packTab:'all';
  const categories=t==='supplies'?materialNames:t==='equipment'?equipmentNames:null;
  const filter=categories&&own(categories,state.packFilter)?state.packFilter:'all';
- const types=['supplies','equipment','parts','runes'],power=state.bandageHealingPower??1;
- const all=types.flatMap(k=>packEntries(p,k,'all',power)).concat(state.extraEntries??[]);
- const items=t==='all'?[...all].sort(rpgByName):packEntries(p,t,filter,power).concat((state.extraEntries??[]).filter(e=>e.tab===t&&(filter==='all'||e.group===filter))).sort(rpgByName);
+ const types=['supplies','equipment','parts','runes'],power=state.bandageHealingPower??1,time=state.realmTime??0;
+ const all=types.flatMap(k=>packEntries(p,k,'all',power,time)).concat(state.extraEntries??[]);
+ const items=t==='all'?[...all].sort(rpgByName):packEntries(p,t,filter,power,time).concat((state.extraEntries??[]).filter(e=>e.tab===t&&(filter==='all'||e.group===filter))).sort(rpgByName);
  const shown=t==='all'?null:new Set(items.map(e=>e.id));
  const scraps=Object.entries(p.excavationCarry??{}).filter(([,n])=>Number.isInteger(n)&&n>0&&n<10);
  const samples=t==='supplies'&&scraps.length?'<p class="dim">Partial excavation loads: '+scraps.map(([k,n])=>rpgEsc(display(k)+' '+(n/10).toFixed(1))).join(' · ')+'. Whole units go into your pack.</p>':'';
  return '<div class="rpg-inventory-bar">'+rpgTabs(rpgCategories(tabs),t,'gearPackTab','Inventory sections')+'<span class="rpg-balance">'+rpgGlyph('coin')+' '+rpgEsc(p.pack?.gold??0)+' <small>gold</small></span></div>'+
   (categories?rpgTabs({all:'All',...rpgCategories(categories)},filter,'packFilter',t==='equipment'?'Equipment types':'Supply types'):'')+
-  samples+(state.grid?renderInventoryGrid(state.grid,all,'inventory',{filter:shown}):renderRpgDossier(items,state.rpgFocus?.inventory,{section:'inventory',empty:filter==='all'?'Nothing in this part of your pack.':'No '+(categories?.[filter]??'matching items').toLowerCase()+' in your pack.',name:'Inventory items',buckets:true}));
+  samples+(state.grid?renderInventoryGrid(state.grid,all,'inventory',{filter:shown}):renderRpgDossier(items,state.rpgFocus?.inventory,{section:'inventory',empty:filter==='all'?'Nothing in this part of your pack.':'No '+(categories?.[filter]??'matching items').toLowerCase()+' in your pack.',name:'Inventory items',buckets:true,floating:true,iconsOnly:true}));
 }
 
 

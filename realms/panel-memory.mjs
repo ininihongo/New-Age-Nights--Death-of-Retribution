@@ -30,7 +30,6 @@ function preferences(value){
   const v=own(value,k);
   if(safeString(v)&&(k!=='page'||PAGES.has(v)))out[k]=v;
  }
- if(typeof own(value,'craftingOpen')==='boolean')out.craftingOpen=value.craftingOpen;
  if(typeof own(value,'fixtureForge')==='boolean')out.fixtureForge=value.fixtureForge;
  if(safeIndex(own(value,'hubPage')))out.hubPage=value.hubPage;
  if(['1','5','stack'].includes(own(value,'shopStep')))out.shopStep=value.shopStep;

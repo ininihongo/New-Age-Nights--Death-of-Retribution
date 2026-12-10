@@ -1,0 +1,219 @@
+const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const esc=(value='')=>String(value).replace(/[&<>"']/g,x=>entities[x]);
+const categories={
+ reinforced:{name:'Reinforced Skills',path:'M12 2l2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8zM4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3'},
+ signature:{name:'Signature abilities',path:'m12 3 8 4v7l-8 7-8-7V7zm0 5 3 4-3 4-3-4z'},
+ classic:{name:'Core abilities',path:'M12 3v18M3 12h18M6 6l12 12M6 18 18 6'}
+};
+const fromCategory=value=>{
+ const key=String(value??'').toLowerCase();
+ return key.includes('reinforced')?'reinforced':key.includes('signature')?'signature':key.includes('classic')||key.includes('core')?'classic':'other';
+};
+const skillCategory=move=>move?.id?.startsWith('reinforced-')?'reinforced':move?.id?.startsWith('classic-')?'classic':fromCategory(move?.category);
+const svg=(category,key)=>{
+ const c=categories[category];
+ return c?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="'+c.path+'"/></svg>':
+  '<span class="skill-placeholder" aria-hidden="true">'+esc(key??'·')+'</span>';
+};
+export const skillKeyLabel=i=>String((i+1)%10);
+export function shiftSkillSlot(e){
+ if(!e?.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.synthetic||!/^Digit[0-9]$/.test(e.code??''))return null;
+ return (Number(e.code.at(-1))+9)%10;
+}
+export function renderSkillCollection(moves=[]){
+ const groups=new Map();
+ for(const move of moves){
+  const category=skillCategory(move),base=categories[category]?.name??'Other skills',
+   label=category==='reinforced'&&move.category&&fromCategory(move.category)==='other'?base+' · '+move.category:base;
+  const list=groups.get(label)??[];
+  list.push({...move,category});groups.set(label,list);
+ }
+ const rank=label=>label.startsWith(categories.reinforced.name)?1:label===categories.signature.name?2:label===categories.classic.name?3:4;
+ const sections=[...groups].sort(([a],[b])=>rank(a)-rank(b)||a.localeCompare(b)).map(([label,list])=>{
+  const cards=list.sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(m=>
+   '<li class="skill-collection-card" data-skill-category="'+esc(m.category)+'"><button type="button" class="skill-source" data-skill-source="'+esc(m.id)+
+   '" aria-label="Choose '+esc(m.name)+' for assignment" aria-pressed="false" draggable="false">'+svg(m.category,m.name?.slice(0,1))+'</button><div><strong>'+esc(m.name)+'</strong><p>'+
+   esc(m.description)+(Number(m.cooldown)>0?' <span class="skill-cooldown">Cooldown: '+esc(m.cooldown)+'s</span>':'')+'</p></div></li>');
+  return '<details data-memory-key="skills-'+esc(label)+'" open><summary>'+esc(label)+' <small>'+list.length+'</small></summary><ul>'+cards.join('')+'</ul></details>';
+ }).join('');
+ return '<section class="skill-collection" data-panel-scroll="skills" aria-label="Unlocked skills"><p>Drag a skill icon onto any hotbar below. You can also select a skill, then select a slot. Only the checked hotbar responds to <kbd>Shift</kbd> + <kbd>1–0</kbd>.</p>'+
+  '<div class="skill-assignment-tools"><button type="button" data-skill-clear aria-pressed="false">Clear a slot</button>'+
+  '<span data-skill-prompt role="status">Select a skill or drag one onto a slot.</span></div>'+
+  (sections||'<p class="skill-empty">No active skills unlocked. Raise an attribute to rank 4 for a core ability, or learn a signature or Reinforced Skill in SPECIAL.</p>')+'</section>';
+}
+const focusSelector='[data-skill-open],[data-skill-add],[data-skill-select],[data-skill-slot]';
+export function installSkillHotbars({root,collection,player,gameTime,skills,layout,limit=6,mayEdit,mayUse,inCollection,openCollection,dispatch}){
+ const doc=root.ownerDocument,win=doc.defaultView;
+ const reportHeight=()=>doc.body.style.setProperty('--skill-hotbar-height',root.offsetHeight+'px');
+ if(win.ResizeObserver)new win.ResizeObserver(reportHeight).observe(root);
+ let selected=null,clear=false,drag=null,dragGhost=null,hover=null,suppressed=null,busy=null,signature=null,repaint=false;
+ const selection=()=>selected&&skills(player(),gameTime()).find(q=>q.id===selected);
+ function refreshChoice(){
+  const picked=inCollection()?selection():null;
+  if(!picked)selected=null;
+  if(!inCollection())clear=false;
+  for(const el of collection.querySelectorAll('[data-skill-source]')){
+   const value=String(picked?.id===el.dataset.skillSource);
+   if(el.getAttribute('aria-pressed')!==value)el.setAttribute('aria-pressed',value);
+  }
+  const text=clear?'Select the slot you want to clear.':picked?'Select a slot for '+picked.name+'.':'Select a skill or drag one onto a slot.';
+  const status=collection.querySelector('[data-skill-prompt]'),clearButton=collection.querySelector('[data-skill-clear]');
+  if(status&&status.textContent!==text)status.textContent=text;
+  if(clearButton&&clearButton.getAttribute('aria-pressed')!==String(clear))clearButton.setAttribute('aria-pressed',String(clear));
+  root.toggleAttribute('data-skill-editing',!!picked||clear||!!drag?.moved);
+ }
+ const actual=()=>layout(player());
+ function restoreFocus(el){
+  if(!el?.matches?.(focusSelector)||!root.contains(el))return ()=>{};
+  const keys=Object.keys(el.dataset).filter(k=>['skillOpen','skillAdd','skillSelect','skillSlot','skillBar'].includes(k));
+  return ()=>{ [...root.querySelectorAll(focusSelector)].find(b=>keys.every(k=>el.dataset[k]===b.dataset[k]))?.focus({preventScroll:true}); };
+ }
+ function update(){
+  const p=player(),v=p?actual():null,on=!!v;
+  if(root.hidden===on){root.hidden=!on;reportHeight();}
+  if(!on){
+   if(drag)cancelDrag();selected=null;clear=false;return;
+  }
+  const {active,bars}=v;
+  const moves=skills(p,gameTime()),known=new Map(moves.map(q=>[q.id,q]));
+  const key=JSON.stringify([active,bars,moves.filter(q=>bars.some(row=>row.includes(q.id))).map(q=>[q.id,q.name,q.category])]);
+  if(key!==signature){
+   if(drag?.moved)repaint=true;
+   else{
+    signature=key;repaint=false;
+    const focus=restoreFocus(doc.activeElement);
+    const priorScroll=root.scrollTop;
+    root.innerHTML='<div class="skill-hotbar-heading"><button type="button" data-skill-open title="Open the Skills menu">Skills</button><small>Shift + 1–0 · checked bar</small></div>'+
+     bars.map((row,b)=>{
+      const enabled=active===b,number=b+1;
+      const slots=Array.from({length:10},(_,i)=>{
+       const q=known.get(row[i]),label=skillKeyLabel(i),category=skillCategory(q);
+       const name='Hotbar '+number+', slot '+label+': '+(q?.name??'Empty');
+       return '<button type="button" class="skill-hotbar-slot" data-skill-slot="'+i+'" data-skill-bar="'+b+'" data-skill-category="'+category+
+        '" data-skill-filled="'+!!q+'" aria-label="'+esc(name)+'"'+(enabled?' aria-keyshortcuts="Shift+'+label+'"':'')+
+        ' title="'+esc(name+(enabled?' · Shift + '+label:' · Make this bar active to use'))+'">'+
+        (q?svg(category,q.name?.slice(0,1)):'<span class="skill-placeholder" aria-hidden="true">·</span>')+
+        '<kbd aria-hidden="true">'+label+'</kbd><span class="skill-timer" aria-hidden="true"></span></button>';
+      }).join('');
+      return '<section class="skill-hotbar" data-skill-row="'+b+'" data-skill-active="'+enabled+'" aria-label="Hotbar '+number+'">'+
+       '<div class="skill-hotbar-controls"><label title="Make this the active hotbar"><input type="radio" name="skill-hotbar-active" data-skill-select="'+b+
+       '" aria-label="Make hotbar '+number+' active"'+(enabled?' checked':'')+'> <span>Bar '+number+'</span></label>'+
+       '<button type="button" data-skill-add="'+b+'" aria-label="Add a hotbar from bar '+number+'" title="'+(bars.length<limit?'Add a hotbar':'Maximum '+limit+' hotbars')+
+       '"'+(bars.length>=limit?' disabled':'')+'>+</button></div><div class="skill-hotbar-slots">'+slots+'</div></section>';
+     }).join('');
+    root.scrollTop=priorScroll;focus();reportHeight();
+   }
+  }
+  for(const el of root.querySelectorAll('[data-skill-slot]')){
+   const {skillBar,skillSlot}=el.dataset,q=known.get(bars[Number(skillBar)]?.[Number(skillSlot)]);
+   const clock=el.querySelector('.skill-timer'),seconds=Math.ceil(Number(q?.remaining)||0),value=seconds>0?String(seconds):'';
+   if(clock.textContent!==value)clock.textContent=value;
+   el.toggleAttribute('data-skill-cooling',seconds>0);
+  }
+  refreshChoice();
+ }
+ async function send(op,fields={}){
+  if(!mayEdit()||busy)return false;
+  const token=busy={};
+  try{return !!(await dispatch({action:'skillHotbar',op,...fields}));}
+  finally{if(busy===token){busy=null;update();}}
+ }
+ function useSlot(slot,expectedBar=null){
+  const state=actual();
+  if(!mayUse()||!state||!Number.isInteger(slot)||slot<0||slot>9||
+    expectedBar!==null&&Number(expectedBar)!==state.active||!state.bars[state.active]?.[slot])return false;
+  const entry=skills(player(),gameTime()).find(q=>q.id===state.bars[state.active][slot]);
+  if(!entry||Number(entry.remaining)>0)return false;
+  void send('use',{bar:state.active,slot});return true;
+ }
+ const slotAt=(x,y)=>{
+  const el=doc.elementFromPoint(x,y)?.closest('[data-skill-slot]');
+  return el&&root.contains(el)&&!root.hidden?el:null;
+ };
+ function markHover(el){
+  if(hover===el)return;
+  hover?.removeAttribute('data-skill-hover');hover=el;
+  hover?.setAttribute('data-skill-hover','');
+ }
+ function markDrag(ev){
+  if(ev.pointerId!==drag?.pointer||!inCollection()||!mayEdit()){if(drag&&ev.pointerId===drag.pointer)cancelDrag();return;}
+  if(!drag.moved&&Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)<(ev.pointerType==='touch'?10:6))return;
+  if(!drag.moved){
+   drag.moved=true;
+   dragGhost=doc.createElement('span');dragGhost.className='skill-drag-ghost';dragGhost.setAttribute('aria-hidden','true');
+   const item=skills(player(),gameTime()).find(q=>q.id===drag.id);
+   dragGhost.innerHTML=svg(skillCategory(item),item?.name?.slice(0,1));doc.body.append(dragGhost);refreshChoice();
+  }
+  ev.preventDefault();dragGhost.style.left=ev.clientX+'px';dragGhost.style.top=ev.clientY+'px';
+  markHover(slotAt(ev.clientX,ev.clientY));
+ }
+ function cancelDrag(){
+  const d=drag;drag=null;
+  if(d?.source.hasPointerCapture?.(d.pointer))d.source.releasePointerCapture(d.pointer);
+  dragGhost?.remove();dragGhost=null;markHover(null);refreshChoice();
+ }
+ function finishDrag(ev){
+  if(ev.pointerId!==drag?.pointer)return;
+  const d=drag,slot=d.moved&&mayEdit()&&inCollection()&&slotAt(ev.clientX,ev.clientY);
+  cancelDrag();
+  if(!d.moved)return;
+  suppressed={until:win.performance.now()+500,targets:[d.source,slot]};
+  ev.preventDefault();
+  if(slot){
+   const {skillBar,skillSlot}=slot.dataset;
+   selected=null;clear=false;refreshChoice();
+   void send('assign',{bar:Number(skillBar),slot:Number(skillSlot),id:d.id});
+  }else if(repaint)update();
+ }
+ collection.addEventListener('pointerdown',e=>{
+  const source=e.target.closest('[data-skill-source]');
+  if(!source||!inCollection()||!mayEdit()||busy||drag||e.button!==0||e.isPrimary===false)return;
+  drag={source,pointer:e.pointerId,id:source.dataset.skillSource,x:e.clientX,y:e.clientY,moved:false};
+  try{source.setPointerCapture(e.pointerId);}catch{}
+ });
+ // Some mobile browsers still resolve native scrolling after a captured pointer starts.
+ // Suppress scrolling only for touches that began on a draggable skill; taps still click.
+ collection.addEventListener('touchmove',e=>{if(drag&&e.touches.length===1&&e.cancelable)e.preventDefault();},{capture:true,passive:false});
+ doc.addEventListener('pointermove',markDrag,{passive:false});
+ doc.addEventListener('pointerup',finishDrag,{passive:false});
+ doc.addEventListener('pointercancel',ev=>{if(ev.pointerId===drag?.pointer)cancelDrag();});
+ win.addEventListener('blur',cancelDrag);
+ root.addEventListener('change',e=>{
+  const radio=e.target.closest?.('[data-skill-select]');if(!radio)return;
+  const bar=Number(radio.dataset.skillSelect),state=actual();
+  if(state.active!==bar){
+   for(const b of root.querySelectorAll('[data-skill-select]'))b.checked=Number(b.dataset.skillSelect)===state.active;
+   void send('select',{bar});
+  }
+ });
+ doc.addEventListener('click',e=>{
+  const el=e.target.closest?.('[data-skill-open],[data-skill-source],[data-skill-clear],[data-skill-add],[data-skill-select],[data-skill-slot]');
+  if(!el||!mayEdit())return;
+  if(suppressed&&win.performance.now()<suppressed.until&&suppressed.targets.includes(el)){
+   suppressed=null;e.preventDefault();e.stopImmediatePropagation();return;
+  }
+  if(el.hasAttribute('data-skill-open')&&(root.contains(el)||collection.contains(el))){e.preventDefault();openCollection();return;}
+  if(collection.contains(el)&&inCollection()){
+   if(el.hasAttribute('data-skill-clear')){clear=!clear;selected=null;refreshChoice();return;}
+   if(el.hasAttribute('data-skill-source')){
+    selected=selected===el.dataset.skillSource?null:el.dataset.skillSource;clear=false;refreshChoice();return;
+   }
+  }
+  if(!root.contains(el))return;
+  if(el.hasAttribute('data-skill-add')){void send('add',{bar:Number(el.dataset.skillAdd)});return;}
+  const state=actual();
+  if(el.hasAttribute('data-skill-select')){
+   e.preventDefault();
+   const bar=Number(el.dataset.skillSelect);
+   if(bar!==state.active)void send('select',{bar});
+   return;
+  }
+  if(el.hasAttribute('data-skill-slot')){
+   const bar=Number(el.dataset.skillBar),slot=Number(el.dataset.skillSlot),picked=inCollection()?selection():null;
+   if(picked||clear&&inCollection()){
+    void send('assign',{bar,slot,id:picked?.id??null});selected=null;clear=false;refreshChoice();
+   }else useSlot(slot,bar);
+  }
+ },true);
+ return {update,useSlot};
+}

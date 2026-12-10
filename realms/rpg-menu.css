@@ -751,10 +751,33 @@
 .paper-doll-grid .pixel-worn .pixel-item-icon {width:27px;height:27px;image-rendering:pixelated;filter:drop-shadow(1px 2px 0 #130d0c);}
 
 /* Hand recipes live in an Inventory drawer, not a separate character bookmark. */
-.inventory-craft-drawer { margin-block:0 .6rem;padding:.45rem .6rem;background:#2b2119;border:1px solid #967449;border-radius:5px; }
-.inventory-craft-drawer > summary { font-weight:700;cursor:pointer; }
-.inventory-craft-drawer .rpg-fieldcraft { margin-block:.32rem; }
+.character-crafting .rpg-fieldcraft {margin-block:.45rem;}
 .pixel-icon-catalog { grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:5px; }
 .pixel-icon-catalog .pixel-catalog-entry { display:grid;place-items:center;padding:4px;min-height:52px; }
 
 .character-create-choice[hidden] { display:none !important; }
+
+/* An inventory tile is both an ordinary item button and a draggable stack. */
+.minimal-shell #body [data-inventory-shell] button[data-inventory-grid-row] {
+ cursor:grab;touch-action:none;user-select:none;-webkit-user-drag:none;
+}
+.minimal-shell #body [data-inventory-shell] button[data-grid-moving] {
+ opacity:.42;cursor:grabbing;
+}
+.pixel-grid-drop-target {
+ z-index:12;pointer-events:none;margin:1px;border:2px solid #aff0a8;
+ background:#9bdb8d56;box-shadow:inset 0 0 0 1px #285431;
+}
+.pixel-grid-drop-target[data-grid-invalid] {
+ border-color:#fba19b;background:#f076694d;box-shadow:inset 0 0 0 1px #713332;
+}
+.pixel-grid-drop-target[hidden] {display:none;}
+
+.pixel-grid-drag-ghost {
+ position:fixed;top:0;left:0;pointer-events:none;z-index:500;display:grid;place-items:center;
+ width:42px;height:42px;border:1px solid #f09282;border-radius:4px;background:#222a29e8;color:#ffedcc;
+ box-shadow:0 6px 14px #000b;
+}
+.pixel-grid-drag-ghost[data-can-drop] {border-color:#abed9b;background:#253e2dec;}
+.pixel-grid-drag-ghost :is(svg,img) {width:32px;height:32px;image-rendering:pixelated;}
+.pixel-grid-drag-ghost[hidden] {display:none!important;}

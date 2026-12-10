@@ -23,7 +23,7 @@ const paths={
  social:'M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-2 7H8c-4 0-6 3-6 6h16c0-3-2-6-6-6Zm4-11a4 4 0 0 1 0 8m3 3c2 1 3 3 3 6',
  paper:'M5 2h9l5 5v15H5Zm9 0v5h5M8 13h8m-8 4h8',
 };
-const sheetIcons={inGame:'field',settings:'settings',save:'save',load:'save',connections:'save',spellbook:'abilities',special:'abilities',build:'build',pack:'pack',resident:'chat',talk:'chat',social:'social',familyTree:'social',quests:'tutorial',chronicle:'tutorial',ledger:'tutorial',recentChanges:'patch',terrain:'world'};
+const sheetIcons={inGame:'field',settings:'settings',save:'save',load:'save',connections:'save',spellbook:'abilities',special:'abilities',build:'build',crafting:'build',pack:'pack',resident:'chat',talk:'chat',social:'social',familyTree:'social',quests:'tutorial',chronicle:'tutorial',ledger:'tutorial',recentChanges:'patch',terrain:'world'};
 export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSheet,describeSheet,restoreOtherSheet,canRestoreSheet=()=>true,onMinimizeSheet=()=>{},onBeforeHide=()=>{},onChange=()=>{}}){
  const doc=viewport.ownerDocument,enabled=new Set(targets.map(([id])=>id));
  let hidden;

@@ -1,3 +1,4 @@
+import {REINFORCED_SKILLS,skillHotbars,applySkillHotbar} from './reinforced-skills.mjs';
 import {pickColonyFrontier,colonyFrontierTouches} from './colony-frontier.mjs';
 import {COLONY_EVENT,MIN_PARENT_RESIDENTS,MIN_COLONY_CREW,colonySeedKey,colonyCrew,colonyHamletTypes,colonyManifest,colonyStockPlan} from './colony-campaign.mjs';
 import {settlementHinterland,foundingTownDepot,seedTownHistoricalIndustry,stampTownWorkingLandscape} from './settlement-history.mjs';
@@ -12,7 +13,7 @@ import {excavateSoilWater,soilDigPlan,soilWaterlogged,WET_DIRT_TENTH} from './so
 import {STUMP_MATERIAL,standingTimber,rootedTimber,fallenTimber,timberKind} from './wildwood.mjs';
 import {workedRoadAt,workedRoadLayer,roadLayerRecord,removeRoadLayer,WORKED_ROAD_PACE} from './worked-road.mjs';
 import {cargoUsesMass,cargoUnits,cargoQuantity,itemBagUnits,itemBagWeight,formatMass} from './item-mass.mjs';
-import {inventoryItemFootprint,packInventoryGrid,inventoryGridAddable} from './inventory-grid.mjs';
+import {inventoryItemFootprint,packInventoryGrid,inventoryGridAddable,moveInventoryGridStack} from './inventory-grid.mjs';
 import {planGroundCraft,groundCraftAvailability} from './ground-crafting.mjs';
 import {PACK_POCKET_CAPACITY,CARRY_PACK_LIMIT,physicalPackKind,freshCarryPacks,carryPackLayout,visibleCarryPackPose,safeCarryPackCopy} from './carry-packs.mjs';
 import {audibleRadius,anonymizeFootstep,FOOTSTEP_LIMIT,hearingRadius,recentFootsteps,trackFootstep} from './footsteps.mjs';
@@ -35,7 +36,7 @@ import {rememberWarPostContact,rememberWarPostVisit,warPostSnapshot,applyWarPost
 import {warOffice,warGoverns,warPlayerRegiment,warRankView,applyWarOffice,revokeWarOffice,factionBodyKey,bindFactionBody,factionAttachMember,factionMemberKey,factionMemberOwner,factionMemberRows,factionTargetKey,factionDropMember} from './war-ranks.mjs';
 import {realmHearingClarity,REALM_ALERT_CLARITY,maskRealmSpeech,considerRealmNpcThought} from './speech.mjs';
 import {BANDAGES} from './rules.mjs';
-import {BANDAGE_AID_PERK,BANDAGE_INSTANT_PERK,bandagesInstant,bandageHealing,SPECIAL_MAX,SPECIAL_TREES,specialRank,legacySpecialRank,specialNode,specialBuff,ownsSpecial,chooseSpecial,assignSpecialSlot,naturalTalentSeed,validNaturalTalent,talentFactor,signatureValues} from './special-tree.mjs';
+import {BANDAGE_AID_PERK,BANDAGE_INSTANT_PERK,bandagesInstant,bandageHealing,SPECIAL_MAX,specialRank,legacySpecialRank,specialNode,specialBuff,ownsSpecial,chooseSpecial,restoreSpecialPicks,assignSpecialSlot,naturalTalentSeed,validNaturalTalent,talentFactor,signatureValues} from './special-tree.mjs';
 import {advanceCivicLife,awardCivicCombat,civicRankLevel,civicRankSpecial,isCivicCaptain} from './civic-ranks.mjs';
 import {royalRegimentRoster,advanceRoyalRegiments,royalRegimentMemberBusy,royalEscortDelaysTrade,assignRoyalRegiment,budgetRoyalRegiments,allocateRegimentBudget,regimentService,MAX_REGIMENT_UNITS} from './royal-regiments.mjs';
 import {advanceRoyalCampaigns,requestRoyalCampaign,cancelRoyalCampaign,royalCampaignActive} from './royal-campaigns.mjs';
@@ -60,7 +61,7 @@ import {updateMeadowGrass,exactRoadAt,setExactRoad,STREET_WIDTH,bridgeLaneWidth,
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
 import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,localQuestContract,REPORT_RANGE} from './campaign.mjs';
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,realmSoulScrollStock,canonicalPossessionSpell,canonicalPossessionScroll,mergePossessionScrollStack,COMMODITIES,BUILD,structureLabor,HOUSING,JOBS,MILITARY,display} from './rules.mjs';
-import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearBuild,generateGearPart,GEAR_BLUEPRINTS,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions} from './gear.mjs';
+import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearBuild,generateGearPart,GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions} from './gear.mjs';
 
 import {ARMORY_ROLES,selectRealmKit,issueRealmKit,realmArmoryOverview} from './armory.mjs';
 
@@ -251,11 +252,11 @@ function realmGridOverflow(s,p,before){
   return extra>0?[[item,extra]]:[];
  });
  if(!additions.length)return null;
- const {kind,bag,footprint}=realmInventoryGridData(s,p,p);
+ const {kind,bag,footprint,placements}=realmInventoryGridData(s,p,p);
  const overflow={};bindMarketBag({pack:overflow});
  for(const [item,n] of additions)bag[item]-=n;
  for(const [item,n] of additions){
-  const keep=inventoryGridAddable(kind,bag,item,n,footprint);
+  const keep=inventoryGridAddable(kind,bag,item,n,footprint,placements);
   bag[item]+=keep;
   if(keep<n)shift(p.pack,overflow,item,n-keep);
  }
@@ -548,8 +549,11 @@ function carryPackTarget(p,id){
 }
 function hasPackItemSlot(p){return Object.keys(p?.carryPacks?.items??{}).length<CARRY_PACK_LIMIT;}
 function carryPackSlotsInUse(p){return carryPackLayout(p);}
-// Cell positions are a deterministic view of existing inventory records;
-// these records remain the single source of truth for transfers and saves.
+// Layout hints live on the physical pack (or the hero's pockets) even while
+// the active bag's actual cargo is presented through the actor's pack field.
+function realmGridContainer(p,pouch){
+ return pouch===p?(activePhysicalPack(p)??p.carryPacks?.pockets):pouch;
+}
 function realmInventoryGridData(s,p,pouch,kind=null){
  const active=pouch===p;
  const box=kind??(active?activePhysicalPack(p)?.kind:pouch?.kind)??'pockets';
@@ -564,37 +568,39 @@ function realmInventoryGridData(s,p,pouch,kind=null){
   for(const [id,row] of Object.entries(p.carryPacks?.items??{}))if(!row.slot)put('pack',id,1,row.kind);
   for(const [index,paper] of (p.warPlanPapers??[]).entries())put('paper',paper?.id??paper??index,1,'battlePlan');
  }
- return {kind:box,bag,footprint:key=>inventoryItemFootprint(shapes[key]??key)};
+ return {kind:box,bag,footprint:key=>inventoryItemFootprint(shapes[key]??key),placements:realmGridContainer(p,pouch)?.gridPins};
 }
 function realmPackGridRoom(s,p,pouch,item,quantity,kind=null){
  if(quantity<=0)return 0;
  if(item==='gold'||!gridCargoApplies(s,p))return quantity;
- const {kind:box,bag,footprint}=realmInventoryGridData(s,p,pouch,kind);
- return inventoryGridAddable(box,bag,item,Number.isFinite(quantity)?Math.floor(quantity):Number.MAX_SAFE_INTEGER,footprint);
+ const {kind:box,bag,footprint,placements}=realmInventoryGridData(s,p,pouch,kind);
+ return inventoryGridAddable(box,bag,item,Number.isFinite(quantity)?Math.floor(quantity):Number.MAX_SAFE_INTEGER,footprint,placements);
 }
 function realmGridCanReceive(s,p,incoming,outgoing={}){
- const {kind,bag,footprint}=realmInventoryGridData(s,p,p);
+ const {kind,bag,footprint,placements}=realmInventoryGridData(s,p,p);
  for(const [key,n] of things(outgoing))if(bag[key])bag[key]=Math.max(0,bag[key]-n);
  for(const [key,n] of things(incoming)){
   if(key==='gold')continue;
   // A crafted empty pack is stored as an instance, not as a stack of gear.
   const item=physicalPackKind(key)?'craft-pack:'+key:key;
   const shape=item===key?footprint:k=>k===item?inventoryItemFootprint(key):footprint(k);
-  if(inventoryGridAddable(kind,bag,item,n,shape)<n)return false;
+  if(inventoryGridAddable(kind,bag,item,n,shape,placements)<n)return false;
   bag[item]=(bag[item]??0)+n;
  }
  return true;
 }
 function realmInventoryGridView(s,p,pouch,kind=null){
- const {kind:box,bag,footprint}=realmInventoryGridData(s,p,pouch,kind);
- const grid=packInventoryGrid(box,bag,footprint);
+ const {kind:box,bag,footprint,placements}=realmInventoryGridData(s,p,pouch,kind);
+ const grid=packInventoryGrid(box,bag,footprint,placements);
+ const holder=realmGridContainer(p,pouch),container=holder?.id??'pockets';
+ const editable=pouch===p||holder===p.carryPacks?.pockets||!!holder?.id&&record(p.carryPacks?.items??{},holder.id)===holder;
  const viewEntry=row=>{
   const item=row.item,index=item.indexOf(':'),prefix=item.slice(0,index);
   const unique=index>=0&&['gear','part','pack','paper','rune'].includes(prefix);
   const raw=unique?item.slice(index+1):item;
   return {...row,key:unique?item:'stack:'+item,actionKind:unique?prefix:'stack',actionItem:raw};
  };
- return {...grid,kind:box,entries:grid.entries.map(viewEntry),overflow:grid.overflow.map(viewEntry)};
+ return {...grid,kind:box,container,editable,entries:grid.entries.map(viewEntry),overflow:grid.overflow.map(viewEntry)};
 }
 export function realmInventoryGrid(s,p,id=null){
  if(!gridCargoApplies(s,p))return null;
@@ -689,6 +695,55 @@ function carryPackStation(s,p,a){
  }
  return b?.hp>0&&['joinery','loomhouse'].includes(b.type)&&p.inside===b.id&&!houseLevel(p)&&canUseFactionService(s,p,b);
 }
+// Preserve assembled equipment and individual components as whole objects,
+// never by converting them to a generic stack. The loose rune stack uses the
+// same placement, weight and authorization checks.
+function putModularGroundItem(s,p,row){
+ const type=row.actionKind,key=row.actionItem;
+ const value=type==='gear'?record(p.gearItems??{},key):type==='part'?record(p.gearParts??{},key):null;
+ if(type==='gear'&&Object.values(p.gearEquipped??{}).includes(key))return msg(false,'Unequip this item before dropping it.');
+ if(type==='rune'?(!Object.hasOwn(GEAR_RUNES,key)||(p.gearRunes?.[key]??0)<row.n):!value)
+  return msg(false,'That item is no longer in your inventory.');
+ if(!houseLevel(p)&&wetPlacementTile(s,Math.floor(p.x+.27),Math.floor(p.y)))return msg(false,'Move onto dry ground before dropping equipment.');
+ const d=depositDrop(s,p,{},sector(s,p.x,p.y),.27,true);
+ if(!d)return msg(false,'No clear ground to set that down.');
+ if(type==='rune'){
+  d.modularDrop={type,key,n:row.n};
+  add(p.gearRunes,key,-row.n);
+ }else{
+  d.modularDrop={type,key,n:1,value};
+  delete (type==='gear'?p.gearItems:p.gearParts)[key];
+ }
+ if(!gatheringBusy(s,p))startWorkPose(s,p,'drop',.28,d,value?.kind??'rune');
+ return msg(true,'');
+}
+export function realmModularDropView(s,p,d){
+ const q=d?.modularDrop;
+ if(!q||!canTakeDrop(s,p,d))return null;
+ const name=(q.type==='gear'?GEAR_BLUEPRINTS[q.value?.kind]?.name:q.type==='part'?GEAR_PARTS[q.value?.kind]?.name:GEAR_RUNES[q.key]?.name);
+ return name?{name,n:q.n,type:q.type}:null;
+}
+function takeModularGroundItem(s,p,d){
+ const q=d.modularDrop,info=realmModularDropView(s,p,d);
+ if(!info)return msg(false,'That equipment is unavailable.');
+ const {type,key,n,value}=q;
+ const bag=type==='gear'?p.gearItems:type==='part'?p.gearParts:p.gearRunes;
+ if(type!=='rune'&&bag&&(Object.hasOwn(bag,key)||Object.keys(bag).length>=(type==='gear'?100:200)))
+  return msg(false,'Make room for this item before picking it up.');
+ const loadKey=type==='gear'?value.kind:type==='part'?'part:'+value.kind:'rune';
+ const item=type+':'+key,shape=type==='gear'?'gear:'+value.kind:loadKey;
+ const grid=realmInventoryGridData(s,p,p);
+ const footprint=k=>k===item?inventoryItemFootprint(shape):grid.footprint(k);
+ if(!cargoFits(s,p,cargoUnits(s,loadKey)*n/100)||
+   gridCargoApplies(s,p)&&inventoryGridAddable(grid.kind,grid.bag,item,n,footprint,grid.placements)<n)return packFull();
+ if(type==='gear')(p.gearItems??={})[key]=value;
+ else if(type==='part')(p.gearParts??={})[key]=value;
+ else add(p.gearRunes??={},key,n);
+ gatherPose(s,p,'pickup',d,null,loadKey);
+ delete s.drops[d.id];
+ return msg(true,'Picked up '+info.name+'.');
+}
+
 function carryPackAction(s,p,a){
  if(s.carryPacksVersion!==1||p.ghost||p.role<2)return msg(false,'Pack crafting is unavailable here.');
  const layout=heroCarryPacks(p),item=record(layout.items,a.id),floor=record(s.drops??{},a.id),ground=floor?.carryPack;
@@ -696,7 +751,51 @@ function carryPackAction(s,p,a){
  const result=(message,id=identity)=>({ok:true,message,pack:realmPackView(s,p,id)});
  const fail=message=>msg(false,message);
  const reachable=()=>ground&&!floor.reserved&&canReachDrop(s,p,floor)&&canTakeDrop(s,p,floor);
- if(['craft','weaveCloth','equip','stow','drop','destroy','pickup','store','take','dropHand','storeHand'].includes(a.mode)&&(p.offline||p.combat||p.guardHeld))return fail('Finish fighting before handling your belongings.');
+ if(['craft','weaveCloth','equip','stow','drop','destroy','pickup','store','take','dropHand','storeHand','rearrange','dropGrid'].includes(a.mode)&&(p.offline||p.combat||p.guardHeld))return fail('Finish fighting before handling your belongings.');
+ if(a.mode==='rearrange'){
+  const pouch=a.id==='pockets'?carryPackTarget(p,'pockets'):item&&carryPackTarget(p,item.id);
+  if(!pouch)return fail('Only your own inventory can be arranged.');
+  const {kind,bag,footprint,placements}=realmInventoryGridData(s,p,pouch);
+  const moved=moveInventoryGridStack(packInventoryGrid(kind,bag,footprint,placements),a);
+  if(!moved.ok)return fail(moved.message);
+  if(!moved.same)realmGridContainer(p,pouch).gridPins=moved.pins;
+  return result('',a.id);
+ }
+ if(a.mode==='dropGrid'){
+  const pouch=a.id==='pockets'?carryPackTarget(p,'pockets'):item&&carryPackTarget(p,item.id);
+  if(!pouch)return fail('Only items from your own inventory can be dropped.');
+  const grid=realmInventoryGridView(s,p,pouch),overflow=a.fromX===-1&&a.fromY===-1;
+  const row=(overflow?grid.overflow:grid.entries).find(e=>e.item===a.item&&e.stackIndex===a.index);
+  if(!row||(!overflow&&(row.x!==a.fromX||row.y!==a.fromY))||row.n!==a.amount)return fail('That stack has changed. Pick it up again.');
+  let dropped;
+  if(pouch===p&&row.actionKind==='pack')dropped=carryPackAction(s,p,{mode:'drop',id:row.actionItem});
+  else if(pouch===p&&row.actionKind==='paper')dropped=applyRealmAction(s,p.role,{action:'warPlanDrop',id:row.actionItem});
+  else if(pouch===p&&['gear','part','rune'].includes(row.actionKind))dropped=putModularGroundItem(s,p,row);
+  else if(row.actionKind!=='stack'||!inventoryTransferItem(row.actionItem))
+   return fail('This item cannot be placed on the ground.');
+  else if(pouch===p&&!overflow)dropped=applyRealmAction(s,p.role,{action:'drop',item:row.actionItem,quantity:'custom',qty:row.n});
+  else{
+   if(!houseLevel(p)&&wetPlacementTile(s,Math.floor(p.x+.27),Math.floor(p.y)))return fail('Move onto dry ground before dropping supplies.');
+   const pending={pack:{}},key=row.actionItem;
+   const moved=carryPackMove(pouch,pending,key,row.n);
+   if(moved!==row.n){if(moved)carryPackMove(pending,pouch,key,moved);return fail('That stack has changed. Pick it up again.');}
+   const d=depositDrop(s,p,pending.pack,sector(s,p.x,p.y),.27);
+   if(!d){carryPackMove(pending,pouch,key,row.n);return fail('No clear ground to set that down.');}
+   if(pending.quality?.[key])d.qualities={[key]:pending.quality[key]};
+   if(pouch===p&&p.workCargo===key&&!p.pack[key])workCargo(s,p,null);
+   if(!gatheringBusy(s,p))startWorkPose(s,p,'drop',.28,d,key);
+   dropped=msg(true,'');
+  }
+  if(!dropped.ok)return dropped;
+  // Drop exactly the selected stack. Any siblings keep their old cells.
+  const remaining=grid.entries.filter(e=>e!==row).sort((a,b)=>a.stackIndex-b.stackIndex);
+  let kept=0;
+  realmGridContainer(p,pouch).gridPins=remaining.map(e=>{
+   const index=e.item!==row.item?e.stackIndex:overflow?kept++:e.stackIndex-Number(e.stackIndex>row.stackIndex);
+   return [e.item,index,e.x,e.y,e.rotation??0];
+  });
+  return result(dropped.message??'',a.id);
+ }
  // Handcraft names no station. Explicit workshop interactions still have
  // to use an accessible fixture or workshop on this floor.
  const atStation=a.building!=null||a.fixture!=null||a.id!=null;
@@ -1843,7 +1942,7 @@ export function furnitureUseOptions(s,p,b,id){
   ...(capacity?{storage:{capacity,used:count(state.stock??{}),contents:things(state.stock??{}).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty})),
     pack:things(p.pack).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty}))}}:{})};
 }
-// Carry one lit item in the off hand (full range) or on the belt. The
+// Carry a light in the off hand (full range) or on the belt. The
 // item remains in inventory and can still be traded or dropped normally.
 export function visiblePortableLight(s,p){
  const a=p?.portableLight,def=typeof a?.kind==='string'&&Object.hasOwn(PORTABLE_LIGHTS,a.kind)?PORTABLE_LIGHTS[a.kind]:null;
@@ -1860,18 +1959,31 @@ export function portableLightView(s,p){
 function portableLightAction(s,p,a){
  const item=furnitureItem(a.item),def=item?.portableOnly&&PORTABLE_LIGHTS[item.kind];
  if(!def||!p.pack||!alive(p)||p.offline||p.ghost||p.rest)return msg(false,'Choose a torch or lantern in your pack.');
- const active=visiblePortableLight(s,p);
+ const active=visiblePortableLight(s,p),torch=item.kind==='handTorch',equipped=p.portableLight?.kind===item.kind;
  if(a.mode==='stow'){
-  if(p.portableLight?.kind!==item.kind)return msg(false,'That light is not equipped.');
-  delete p.portableLight;return msg(true,item.name+' extinguished and stowed.');
+  if(!equipped)return msg(false,'That light is not equipped.');
+  delete p.portableLight;return msg(true,item.name+(active?' extinguished and stowed.':' stowed.'));
  }
- if(!['hand','belt'].includes(a.mode)||!(p.pack[def.item]>0))return msg(false,'That light is not in your pack.');
+ if(!(p.pack[def.item]>0))return msg(false,'That light is not in your pack.');
+ if(torch&&a.mode==='light'){
+  if(!equipped||!['hand','belt'].includes(p.portableLight.mode))return msg(false,'Hold the torch or attach it to your belt first.');
+  if(active)return msg(false,'The torch is already lit.');
+  if(!pay(p.pack,{[def.fuel]:1}))return msg(false,'You need one '+display(def.fuel).toLowerCase()+' to light the torch.');
+  p.portableLight.litUntil=s.time+def.duration;
+  return msg(true,'Torch lit.');
+ }
+ if(!['hand','belt'].includes(a.mode))return msg(false,'That light is not in your pack.');
  if(a.mode==='hand'&&s.realmHandsVersion===1){
   const blocked=handLimit(p,'hold',item.name,'off','light');
   if(blocked||realmTwoHanded(p.weapon))return msg(false,blocked??('Cannot hold '+item.name+': stow your two-handed '+handItemName(p.weapon)+' first.'));
  }
  if(a.mode==='belt'&&s.carryPacksVersion===1&&carryPackSlotsInUse(p).body)return msg(false,'Your belt is blocked by your body bag. Stow the bag or hold '+item.name+' in your left hand.');
- if(active?.kind===item.kind){
+ if(torch){
+  // Holding or moving a torch is independent of fuel and never changes
+  // its existing flame. A newly equipped one waits for explicit ignition.
+  if(equipped)p.portableLight.mode=a.mode;
+  else p.portableLight={kind:item.kind,mode:a.mode,litUntil:0};
+ }else if(active?.kind===item.kind){
   p.portableLight.mode=a.mode;
  }else{
   if(!pay(p.pack,{[def.fuel]:1}))return msg(false,'Bring one '+display(def.fuel).toLowerCase()+' to light it.');
@@ -8648,6 +8760,80 @@ function consumeLoadedDice(s,p){
  if(!(p.buffs?.treeDice>s.time)||!(p.treeDiceLeft>0))return false;
  p.treeDiceLeft--;return true;
 }
+function qualifiedHotbarSkill(p,id){
+ if(typeof id!=='string')return false;
+ if(Object.hasOwn(REINFORCED_SKILLS,id))return ownsSpecial(p,id);
+ if(id.startsWith('classic-')){
+  const stat=id.slice(8);
+  return own(STATS,stat)&&specialRank(p,stat)>=4;
+ }
+ const n=specialNode(id);
+ return !!(n?.cooldown&&!n.reinforced&&ownsSpecial(p,id));
+}
+function useReinforcedSkill(s,p,id){
+ const def=typeof id==='string'&&Object.hasOwn(REINFORCED_SKILLS,id)?REINFORCED_SKILLS[id]:null;
+ if(!def||!ownsSpecial(p,id))return 'Learn that Reinforced Skill from its two SPECIAL paths first.';
+ if((p.cooldowns?.[id]??0)>s.time)return 'That skill is recovering.';
+ if(p.guardHeld||attackInProgress(p,s.time))return 'Finish your swing or lower your guard first.';
+ const mana=manaCost(s,def.cost,p);
+ if(!(p.mana>=mana))return 'Not enough mana for '+def.name+'.';
+ const v=aimVector(p),nearestFirst=(a,b)=>distance(p,a)-distance(p,b)||String(a.id).localeCompare(String(b.id));
+ const allies=()=>treeCompany(s,p,def.range).sort(nearestFirst);
+ const foes=front=>nearCombat(s,p.x,p.y,def.range).filter(b=>b!==p&&alive(b)&&!b.ghost&&!b.offline&&!isSoul(b)&&
+  isEnemyOf(s,p,b)&&inSameSpace(s,p,b)&&closeInArc(s,p,b,v,def.range,front?.48:-1)).sort(nearestFirst);
+ const buff=(b,k,sec)=>{const bag=b.buffs??={};bag[k]=Math.max(bag[k]??0,s.time+sec);};
+ const stamina=(b,q)=>{b.stamina=Math.min(maxStamina(s,b),(b.stamina??maxStamina(s,b))+q);};
+ const heal=(b,q)=>{b.hp=Math.min(maxHealth(s,b),b.hp+q*option(s,'healingPower'));};
+ const ward=(b,q)=>{b.wardHP=Math.max(b.wardHP??0,q);};
+ const pulse=k=>eventPoint(s,k,p.x,p.y,p.x,p.y,p);
+ switch(def.stat){
+ case 'strength':
+  buff(p,'treeStone',6);
+  for(const b of allies().slice(0,4))ward(b,14);
+  pulse('ward');break;
+ case 'perception':
+  buff(p,'treeSurvey',9);reveal(s,p);
+  for(const b of foes(false).slice(0,2)){buff(b,'treeMarked',9);abilityVisual(s,'mark',b,p,p,v);}
+  break;
+ case 'endurance':
+  stamina(p,28);buff(p,'treeWind',6);pulse('heal');break;
+ case 'charisma':
+  for(const b of [p,...allies().slice(0,4)]){stamina(b,15);buff(b,'treeBanner',7);}
+  pulse('ward');break;
+ case 'intelligence':{
+  const healing=24;
+  heal(p,healing);
+  for(const b of allies().filter(b=>b.hp<maxHealth(s,b)).slice(0,4))heal(b,healing);
+  const patients=Object.values(s.players).filter(b=>b.rescue?.state==='downed'&&distance(p,b)<=def.range).sort(nearestFirst);
+  let saved=0;
+  for(const b of patients)if(stabilizeRealmPlayer(s,p,b,healing*option(s,'healingPower'),{reach:def.range})&&++saved>=4)break;
+  pulse('heal');break;
+ }
+ case 'agility':
+  buff(p,'treeWind',4);buff(p,'treeEvade',4);pulse('ward');break;
+ case 'luck':{
+  const foe=foes(true)[0];if(!foe)return 'Face a visible hostile within '+def.range+' tiles.';
+  duelHit(s,p,foe,{line:'magic',damage:14,stat:def.stat},id,1);
+  if(alive(foe)){buff(foe,'treeMarked',6);buff(foe,'treeSlow',6);}
+  abilityVisual(s,'mark',foe,p,p,v);break;
+ }
+ default:return 'That Reinforced Skill is unavailable.';
+ }
+ p.mana=Math.max(0,p.mana-mana);
+ (p.cooldowns??={})[id]=s.time+def.cooldown;
+ if(def.stat!=='luck')abilityVisual(s,def.visual,p,p,p,v);
+ return null;
+}
+function hotbarSkillAction(s,p,a){
+ const result=applySkillHotbar(p,a,id=>qualifiedHotbarSkill(p,id));
+ if(result.error)return msg(false,result.error);
+ if(!result.skill)return msg(true,'');
+ const id=result.skill;
+ const error=Object.hasOwn(REINFORCED_SKILLS,id)?useReinforcedSkill(s,p,id):
+  id.startsWith('classic-')?ability(s,p,{stat:id.slice(8),target:a.target}):useTreeMove(s,p,id);
+ return msg(!error,error??'');
+}
+
 function useTreeMove(s,p,id){
  const n=specialNode(id);if(!n?.cooldown||!ownsSpecial(p,id))return 'Learn that final-tier move first.';
  if((p.cooldowns?.[id]??0)>s.time)return 'That move is recovering.';
@@ -12490,6 +12676,7 @@ function applyRealmWithCargo(s,role,a){
 function applyRealmAction(s,role,a){
  if(!a||typeof a!=='object'||!s.players[role])return msg(false,'Invalid action.');
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
+ const hotbarCast=type==='reinforcedUse'||type==='skillHotbar'&&a.op==='use';
  if(p.marketStallOpen&&!['playerStallToggle','playerStallReply','guard','keepSpeak','endSpeak','stop','livingSave'].includes(type))
   return msg(false,'Pack up your stall by pressing E before moving or working elsewhere.');
  if(p.marketStallOpen&&type==='guard'&&a.held!==false)return msg(false,'Pack up your stall before guarding.');
@@ -12527,13 +12714,13 @@ function applyRealmAction(s,role,a){
  if(type==='attack'&&p.carryingPlayerRole&&p.hp>0)return rescueAction(s,p,a,'rescueDrop');
  if(type==='attack'&&p.bodyCarry&&p.hp>0)return dropHeldCorpse(s,p);
  if(type==='attack'&&p.carryIce&&p.hp>0)return dropIceBlock(s,p,a);
- if(p.carryIce&&(['spell','ability','specialMove','carryCorpse','rescueCarry','hitchBodyCart'].includes(type)||type==='guard'&&a.held!==false))
+ if(p.carryIce&&(hotbarCast||['spell','ability','specialMove','carryCorpse','rescueCarry','hitchBodyCart'].includes(type)||type==='guard'&&a.held!==false))
   return msg(false,'Set down the ice before fighting.');
 
  if(['familyGender','appearance','setAppearance','changeAppearance'].includes(type))
   return msg(false,'A character’s base appearance and gender are permanent.');
  if(type==='guard'&&a.held===false){p.guardHeld=false;return msg(true,'');}
- if(p.ghost&&['attack','guard','spell','ability','specialMove'].includes(type))return msg(false,'Disable invisibility before fighting.');
+ if(p.ghost&&(hotbarCast||['attack','guard','spell','ability','specialMove'].includes(type)))return msg(false,'Disable invisibility before fighting.');
  if(p.hp<=0)return msg(false,p.rescue?'This character is incapacitated and needs help.':'This character has fallen. Choose who will continue.');
  if(['nomadAsk','nomadDeliver','nomadRequestSettlement','nomadCapture','nomadLeave'].includes(type)||
     (type==='captureCamp'||type==='warCaptureTown')&&nomadOrderRecord(s,p)){
@@ -12549,13 +12736,13 @@ function applyRealmAction(s,role,a){
  if(type==='dropIceBlock')return dropIceBlock(s,p,a);
  if(type==='backWeapon')return moveBackWeapon(s,p,a);
  if(s.realmHandsVersion===1){
-  if((['attack','spell','guard'].includes(type)||type==='ability'&&a.stat==='strength')&&!fieldWeaponHandsReady(p))
+  if((['attack','spell','guard'].includes(type)||type==='ability'&&a.stat==='strength'||hotbarCast)&&!fieldWeaponHandsReady(p))
    return msg(false,'Free your weapon hand before fighting.');
   if((type==='carryCorpse'||type==='hitchBodyCart'&&p.bodyCart!==a.id||type==='rescueCarry')&&
      !handsFit(p,'quarterstaff'))return msg(false,handLimit(p,'carry','this load','both'));
  }
  if(s.carryPacksVersion===1&&carryPackSlotsInUse(p).hand&&
-    (['attack','spell','ability','specialMove','excavate','carryCorpse','hitchBodyCart','rescueCarry'].includes(type)||
+    (hotbarCast||['attack','spell','ability','specialMove','excavate','carryCorpse','hitchBodyCart','rescueCarry'].includes(type)||
      type==='guard'&&a.held!==false||s.realmHandsVersion!==1&&type==='portableLight'&&a.mode==='hand'||type==='earthHands'&&a.mode!=='stow'))
   return msg(false,'Put away the pack in your hand first.');
  if(s.warPlanning===1&&type.startsWith('warPlan')){
@@ -12916,6 +13103,10 @@ function applyRealmAction(s,role,a){
   const employment=townEmployment(s,p),townPickup=employment&&townShift(s,employment.job).open&&employment.task?.kind==='pickup'&&employment.task.id===d.id&&townJobDrop(s,p,d,employment);
   if(!townPickup&&!canTakeDrop(s,p,d)){err='Those belongings are not yours to take.';break;}
   if(gatheringBusy(s,p))return msg(false,gatherWait);
+  if(d.modularDrop){
+   if(townPickup||a.quantity!==undefined)return msg(false,'Take this as a whole item.');
+   return takeModularGroundItem(s,p,d);
+  }
   if(a.quantity!==undefined&&(!inventoryTransferItem(a.item)||!d.pack?.[a.item]))return msg(false,'That pile no longer has any of this item.');
   let picked=0,first=null;
   for(const [k,n] of things(d.pack)){
@@ -12967,6 +13158,12 @@ function applyRealmAction(s,role,a){
  case 'specialLearn':err=chooseSpecial(p,a.id);break;
  case 'specialSlot':err=assignSpecialSlot(p,a.id??null,a.slot);break;
  case 'specialMove':err=useTreeMove(s,p,a.id);break;
+ case 'skillHotbar':case 'reinforcedUse':{
+  if(hotbarCast&&(p.offline||p.rescue||p.bodyCarry||p.carryingPlayerRole||p.guardHeld||attackInProgress(p,s.time)||
+     (p.stunnedUntil??0)>s.time||(p.frozenUntil??0)>s.time))return msg(false,'Finish what you are doing before using a skill.');
+  if(type==='skillHotbar')return hotbarSkillAction(s,p,a);
+  err=useReinforcedSkill(s,p,a.id);break;
+ }
  case 'ability':err=ability(s,p,a);break;
  case 'gearPart':case 'gearAssemble':case 'gearRune':case 'gearSocket':case 'gearRepair':case 'gearSalvage':case 'gearScrapPart':case 'gearCommission':case 'gearClaim':{
   if(a.fixture!=null){
@@ -20122,11 +20319,9 @@ export function realmGuest(s,role,profile,appearance=null,profileSeed=s.seed,ser
   restoreRealmWeaponMounts(p,profile);
   if(profile.offhand==='woodShield'&&p.pack?.woodShield>0)p.offhand='woodShield';
   restoreModularGear(p,profile);
-  const learned=new Set(Array.isArray(profile.specialPicks)?profile.specialPicks.slice(0,126):[]);
-  for(const branch of Object.values(SPECIAL_TREES))for(const {id} of branch){
-   if(learned.has(id))chooseSpecial(p,id);
-  }
+  restoreSpecialPicks(p,profile.specialPicks);
   for(let i=0;i<3;i++)if(typeof profile.specialSlots?.[i]==='string')assignSpecialSlot(p,profile.specialSlots[i],i);
+  if(profile.skillBars){p.skillBars=profile.skillBars;p.skillBars=skillHotbars(p,id=>qualifiedHotbarSkill(p,id));}
   if(profile.bandageInstant===true&&ownsSpecial(p,BANDAGE_INSTANT_PERK))p.bandageInstant=true;
   const spells=learnedRealmSpells(profile.learnedSpells);
   if(spells.length)p.learnedSpells=spells;
@@ -20142,8 +20337,15 @@ export function realmGuest(s,role,profile,appearance=null,profileSeed=s.seed,ser
    const active=saved.active,map={};
    p.carryPacks={...saved,active:null,items:map};
    // A living copy imported from another realm gets fresh realm identities.
+   const packIds=new Map();
    for(const [id,row] of Object.entries(saved.items??{})){
-    const key=next(s,'pck');map[key]={...row,id:key};if(id===active)p.carryPacks.active=key;
+    const key=next(s,'pck');map[key]={...row,id:key};packIds.set(id,key);if(id===active)p.carryPacks.active=key;
+   }
+   for(const holder of [p.carryPacks.pockets,...Object.values(map)])if(Array.isArray(holder?.gridPins)){
+    holder.gridPins=holder.gridPins.map(pin=>{
+     const key=Array.isArray(pin)&&typeof pin[0]==='string'&&pin[0].startsWith('pack:')&&packIds.get(pin[0].slice(5));
+     return key?['pack:'+key,...pin.slice(1)]:pin;
+    });
    }
   }
  }

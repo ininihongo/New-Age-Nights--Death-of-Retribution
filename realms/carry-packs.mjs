@@ -1,3 +1,4 @@
+import {cleanInventoryGridPins} from './inventory-grid.mjs';
 // Pockets are intentionally just large enough to craft the first sack.
 export const PACK_POCKET_CAPACITY=8;
 export const CARRY_PACK_LIMIT=24;
@@ -30,7 +31,8 @@ export function cleanPhysicalPack(record,max,allowed){
   pack[key]=take;count+=take;
   const q=record.quality?.[key];if(Number.isInteger(q)&&q>0&&q<=5)quality[key]=q;
  }
- return {pack,...(Object.keys(quality).length?{quality}:{})};
+ const gridPins=cleanInventoryGridPins(record?.gridPins);
+ return {pack,...(Object.keys(quality).length?{quality}:{}),...(gridPins.length?{gridPins}:{} )};
 }
 // Use only for portable player-provided living copies, never for authentic realm
 // state. Active contents are the hero's ordinary pack field in the same record.
@@ -42,11 +44,13 @@ export function safeCarryPackCopy(raw,allowed){
   const slot=kind.slots.includes(row.slot)&&!taken.has(row.slot)?row.slot:null;
   if(slot)taken.add(slot);
   const active=raw.active===id&&slot;
-  layout.items[id]={id,kind:row.kind,slot,...(active?{pack:{}}:cleanPhysicalPack(row,CARRY_PACK_COPY_LIMIT,allowed))};
+  const contents=cleanPhysicalPack(row,CARRY_PACK_COPY_LIMIT,allowed);
+  layout.items[id]={id,kind:row.kind,slot,...(active?{pack:{},...(contents.gridPins?{gridPins:contents.gridPins}:null)}:contents)};
   if(active)layout.active=id;
  }
  // Old saves may deliberately remain over their new capacity until unloaded.
- layout.pockets=layout.active?cleanPhysicalPack(raw.pockets,100000,allowed):{pack:{}};
+ const pockets=cleanPhysicalPack(raw.pockets,100000,allowed);
+ layout.pockets=layout.active?pockets:{pack:{},...(pockets.gridPins?{gridPins:pockets.gridPins}:null)};
  const haul=cleanPhysicalPack(raw.haul,CARRY_PACK_COPY_LIMIT,allowed);if(Object.keys(haul.pack).length)layout.haul=haul;
  return layout;
 }

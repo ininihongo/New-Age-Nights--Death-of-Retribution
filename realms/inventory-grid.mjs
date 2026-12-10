@@ -1,5 +1,5 @@
-// Portable inventories retain their quantity-based save format. Space is
-// computed from these item sizes and stack limits; weight remains independent.
+// Portable inventories retain authoritative quantities and optional placement
+// hints. Space and independent weight limits still come from their item profiles.
 const GRID_SIZES=Object.freeze({
  pockets:Object.freeze({width:4,height:4}),
  sack:Object.freeze({width:5,height:5}),
@@ -83,8 +83,32 @@ function gridLocate(cells,width,height,w,h){
  return null;
 }
 
-/** Deterministic view of the whole bag. Never discards or moves stored goods. */
-export function packInventoryGrid(kind,bag,footprint=inventoryItemFootprint){
+/** The physical contents stay authoritative; these are only placement hints. */
+export function cleanInventoryGridPins(source){
+ const pins=[],seen=new Map();
+ if(!Array.isArray(source))return pins;
+ for(const pin of source.slice(0,56)){
+  if(!Array.isArray(pin)||pin.length!==5)continue;
+  const [item,index,x,y,rotation]=pin;
+  if(typeof item!=='string'||!item||item.length>128||
+    ![index,x,y].every(Number.isSafeInteger)||index<0||index>=56||x<0||x>=8||y<0||y>=7||
+    !(rotation===0||rotation===1))continue;
+  let set=seen.get(item);if(!set)seen.set(item,set=new Set());
+  if(set.has(index))continue;set.add(index);
+  pins.push([item,index,x,y,rotation]);
+ }
+ return pins;
+}
+
+function gridFill(cells,width,{x,y,w,h}){
+ for(let row=y;row<y+h;row++)cells.fill(1,row*width+x,row*width+x+w);
+}
+
+const gridOverlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+const gridInside=(r,width,height)=>Number.isSafeInteger(r.x)&&Number.isSafeInteger(r.y)&&r.x>=0&&r.y>=0&&r.x+r.w<=width&&r.y+r.h<=height;
+
+/** A deterministic projection; placed stacks may be moved without changing quantities. */
+export function packInventoryGrid(kind,bag,footprint=inventoryItemFootprint,placements=null){
  const {width,height}=inventoryGridSize(kind),total=width*height,entries=[],overflow=[];
  const cells=new Uint8Array(total),items=[];
  let used=0;
@@ -93,32 +117,65 @@ export function packInventoryGrid(kind,bag,footprint=inventoryItemFootprint){
   if(n>0&&stack>0)items.push({item,n,w,h,stack});
  }
  items.sort((a,b)=>b.w*b.h-a.w*a.h||Math.max(b.w,b.h)-Math.max(a.w,a.h)||gridWordOrder(a.item,b.item));
+ const byItem=new Map(items.map(entry=>[entry.item,entry])),pinned=new Map(),pinnedQuantity=new Map();
+ for(const [item,stackIndex,x,y,rotation] of cleanInventoryGridPins(placements)){
+  const data=byItem.get(item);if(!data)continue;
+  const n=Math.min(data.stack,data.n-stackIndex*data.stack);
+  const rect={x,y,w:rotation?data.h:data.w,h:rotation?data.w:data.h};
+  if(n<=0||!gridInside(rect,width,height)||!gridFree(cells,width,x,y,rect.w,rect.h))continue;
+  let indexes=pinned.get(item);if(!indexes)pinned.set(item,indexes=new Set());
+  indexes.add(stackIndex);pinnedQuantity.set(item,(pinnedQuantity.get(item)??0)+n);
+  entries.push({item,n,...rect,stackIndex,rotation});
+  gridFill(cells,width,rect);used+=rect.w*rect.h;
+ }
  for(const {item,w,h,stack,n} of items){
   const area=w*h;
-  let left=n,stackIndex=0;
+  let left=n-(pinnedQuantity.get(item)??0),stackIndex=0;
   while(left>0){
+   if(pinned.get(item)?.has(stackIndex)){stackIndex++;continue;}
    const rect=area<=total-used?gridLocate(cells,width,height,w,h):null;
    if(!rect){
     // An entire unplaced remainder is one row, even in old oversized saves.
     overflow.push({item,n:left,stackIndex,w,h});
     break;
    }
-   const amount=Math.min(left,stack);
-   entries.push({item,n:amount,...rect,stackIndex});
-   for(let row=rect.y;row<rect.y+rect.h;row++)cells.fill(1,row*width+rect.x,row*width+rect.x+rect.w);
+   const amount=Math.min(left,stack,n-stackIndex*stack);
+   entries.push({item,n:amount,...rect,stackIndex,rotation:rect.w!==w?1:0});
+   gridFill(cells,width,rect);
    used+=area;left-=amount;stackIndex++;
   }
  }
  return {width,height,entries,overflow,used,total};
 }
 
+/** Plan a same-container move; swap with one occupied stack if both fit. */
+export function moveInventoryGridStack(grid,request){
+ const {item,index,fromX,fromY,amount,x,y}=request??{};
+ if(typeof item!=='string'||item.length>128||![index,fromX,fromY,amount,x,y].every(Number.isSafeInteger))
+  return {ok:false,message:'Choose an item and a space in this inventory.'};
+ const source=grid.entries.find(e=>e.item===item&&e.stackIndex===index);
+ if(!source||source.x!==fromX||source.y!==fromY||source.n!==amount)
+  return {ok:false,message:'That stack has changed. Pick it up again.'};
+ if(x===fromX&&y===fromY)return {ok:true,same:true};
+ const target={...source,x,y};
+ if(!gridInside(target,grid.width,grid.height))return {ok:false,message:'That item does not fit inside the inventory.'};
+ const other=grid.entries.filter(e=>e!==source&&gridOverlap(e,target));
+ if(other.length>1)return {ok:false,message:'That space overlaps more than one item.'};
+ const swapped=other[0]?{...other[0],x:fromX,y:fromY}:null;
+ if(swapped&&(!gridInside(swapped,grid.width,grid.height)||gridOverlap(swapped,target)||
+   grid.entries.some(e=>e!==source&&e!==other[0]&&gridOverlap(e,swapped))))
+  return {ok:false,message:'Both items need to fit before they can swap.'};
+ const entries=grid.entries.map(e=>e===source?target:e===other[0]?swapped:e);
+ return {ok:true,entries,pins:entries.map(e=>[e.item,e.stackIndex,e.x,e.y,e.rotation??0])};
+}
+
 /** Largest request that fits the exact automatic packing rule. */
-export function inventoryGridAddable(kind,bag,item,quantity,footprint=inventoryItemFootprint){
+export function inventoryGridAddable(kind,bag,item,quantity,footprint=inventoryItemFootprint,placements=null){
  const wanted=quantity===Infinity?Infinity:gridCount(quantity);
  if(!wanted||typeof item!=='string'||!item)return 0;
  const {w,h,stack}=gridProfile(item,footprint);
  if(!stack)return item==='gold'?wanted:0;
- const start=packInventoryGrid(kind,bag,footprint);
+ const start=packInventoryGrid(kind,bag,footprint,placements);
  if(start.overflow.length)return 0; // Unload the legacy surplus before adding grid cargo.
  const old=Object.hasOwn(bag??{},item)?gridCount(bag[item]):0;
  const openStacks=Math.floor((start.total-start.used)/(w*h));
@@ -130,7 +187,7 @@ export function inventoryGridAddable(kind,bag,item,quantity,footprint=inventoryI
  const trial={...bag};
  while(take>partial){
   Object.defineProperty(trial,item,{value:old+take,writable:true,enumerable:true,configurable:true});
-  if(!packInventoryGrid(kind,trial,footprint).overflow.length)return take;
+  if(!packInventoryGrid(kind,trial,footprint,placements).overflow.length)return take;
   take=Math.ceil((take-partial)/stack-1)*stack+partial;
  }
  return Math.min(wanted,partial);

@@ -1,4 +1,5 @@
 import {BANDAGES} from './rules.mjs';
+import {REINFORCED_SKILLS} from './reinforced-skills.mjs';
 export const BANDAGE_AID_PERK='charisma-6',BANDAGE_INSTANT_PERK='charisma-8';
 export const bandagesInstant=p=>p?.bandageInstant===true&&ownsSpecial(p,BANDAGE_INSTANT_PERK);
 // Ordinary treatment improves steadily. Instant Treatment trades the full
@@ -9,7 +10,8 @@ export function bandageHealing(p,item,multiplier=1){
  const rank=(specialRank(p,'intelligence')*.65+specialRank(p,'charisma')*.35)-1;
  const factor=bandagesInstant(p)?Math.max(.5,Math.min(1.75,.58+rank*.027+talent*.8)):
   Math.max(.8,Math.min(1.55,1+rank*.009+talent*.35));
- return Math.round(base*factor*multiplier*10)/10;
+ const expertise=specialBuff(p,'bandageDose')+(bandagesInstant(p)?specialBuff(p,'instantDose'):0);
+ return Math.round(base*factor*(1+expertise)*multiplier*10)/10;
 }
 // Ranks count toward a letter's own budget. Allocations are immutable arrays so
 // clients can replay the same movement rules and cached bonuses cannot go stale.
@@ -176,45 +178,307 @@ const tierExtras={
 };
 
 const specialTierOrder=[[1,2,3],[4,5,6,13,14],[7,8,9,15,16,17,18],[10,11,12]];
-export const SPECIAL_TREES=Object.freeze(Object.fromEntries(Object.entries(sundry).map(([stat,original])=>{
- const rows=[...original,...tierExtras[stat]];
- return [stat,Object.freeze(specialTierOrder.flatMap((ids,tier)=>ids.map(index=>{
+export const SPECIAL_NODES_PER_STAT=1000;
+export const SPECIAL_TIER_COUNT=9;
+const CORE_TREE_MAX=SPECIAL_TIER_SIZES.reduce((sum,n)=>sum+n,0);
+const nullObject=()=>Object.create(null);
+const freezeNodes=Object.freeze;
+const statEntries=Object.keys(sundry);
+const maxSpecialPicks=Math.floor(SPECIAL_MAX/5)*statEntries.length;
+const legacyParents={4:[1],5:[1],6:[2],13:[1],14:[3],7:[4],8:[4],9:[6],15:[13],16:[13],17:[13],18:[13],10:[7],11:[7],12:[7]};
+const legacyLinks={
+ strength:{15:[3,13],16:[14]},
+ perception:{5:[2],13:[2],15:[13,14],16:[4],17:[6],18:[5]},
+ endurance:{13:[3],14:[2],15:[4,13],16:[5],18:[13,14]},
+ charisma:{6:[1],8:[6],13:[2],15:[13,14],16:[4],17:[5],18:[6]},
+ intelligence:{5:[3],14:[2,3],16:[14,6],17:[5,6]},
+ agility:{14:[2],16:[6],17:[14],18:[4,14]},
+ luck:{13:[2,3],14:[2],17:[5],18:[6,14]}
+};
+const legacyParentIds=(stat,i)=>legacyLinks[stat][i]??legacyParents[i]??[];
+
+// Five schools per letter. Each school links four real effects, not generic
+// levels: the chosen focus and subsequent combinations shape its bonuses.
+// Two numbers are shown for the schools with cross-branch prerequisites.
+const schools={
+ strength:[
+ ['Sword Form',[7],[1,2,8,13]],
+ ['Iron Guard',[8,6],[4,6,7,18]],
+ ['Breachcraft',[15],[3,14,15,16]],
+ ['Counterforce',[16,14],[5,7,17,18]],
+ ['Arsenal',[18],[9,14,16,2]]
+ ],
+ perception:[
+ ['Watchcraft',[7],[8,17,5,7]],
+ ['Hunter Optics',[8,6],[2,3,9,18]],
+ ['Marksman',[15],[4,6,13,14]],
+ ['Foe Study',[16,14],[5,7,15,4]],
+ ['Far Horizon',[18],[3,9,17,18]]
+ ],
+ endurance:[
+ ['Trailcraft',[7],[1,2,3,13]],
+ ['Body Temper',[8,6],[4,5,6,18]],
+ ['Hearth Healing',[15],[6,7,9,15]],
+ ['Watercraft',[16,14],[3,8,14,17]],
+ ['Lean Season',[18],[2,5,16,18]]
+ ],
+ charisma:[
+ ['Courtly Bonds',[7],[1,2,13,15]],
+ ['Field Company',[8,6],[3,4,14,18]],
+ ['Hearth Ward',[15],[4,7,17,18]],
+ ['Public Esteem',[16,14],[2,9,15,16]],
+ ['Mercy School',[18],['dose','instant',5,14]]
+ ],
+ intelligence:[
+ ['Spell Economy',[7],[1,2,7,15]],
+ ['Warder',[8,6],[5,14,8,'aid']],
+ ['Battle Scholar',[15],[3,4,6,16]],
+ ['Reservoir',[16,14],[7,9,13,18]],
+ ['Astral Geometry',[18],[3,5,16,17]]
+ ],
+ agility:[
+ ['Trail Step',[7],[1,4,5,13]],
+ ['Footwork',[8,6],[2,3,7,18]],
+ ['Tundra Path',[15],[1,15,16,9]],
+ ['Strong Stride',[16,14],[6,8,14,4]],
+ ['Close Escort',[18],[3,7,18,'wounded']]
+ ],
+ luck:[
+ ['Fortune Wheel',[7],[1,2,4,14]],
+ ['Last Chance',[8,6],[3,5,6,9]],
+ ['Road Reward',[15],[7,16,14,13]],
+ ['Risk Taker',[16,14],[3,8,9,15]],
+ ['Long Odds',[18],[2,17,4,18]]
+ ]
+};
+const newChannels={
+ dose:Object.freeze({name:'Bandage Practice',effect:'bandageDose',amount:.08,description:'Increase the health restored by normal and instant bandages.'}),
+ instant:Object.freeze({name:'Swift Dressing',effect:'instantDose',amount:.08,description:'Increase the health restored specifically by Instant Treatment.'}),
+ aid:Object.freeze({name:'Companion Mending',effect:'healOther',amount:.09,description:'Increase the health restored by healing spells cast on other characters.'}),
+ wounded:Object.freeze({name:'Wounded Footwork',effect:'walkingWounded',amount:.06,description:'Increase walking speed for 4 seconds after taking a hit.'})
+};
+const graphMemory=new Map();
+const coreCatalog=Object.fromEntries(statEntries.map(stat=>{
+ const rows=[...sundry[stat],...tierExtras[stat]];
+ return [stat,freezeNodes(specialTierOrder.flatMap((ids,tier)=>ids.map((index,lane)=>{
   const r=rows[index-1];
-  return Object.freeze({id:stat+'-'+index,stat,tier,name:r[0],effect:r[1],amount:r[2],cooldown:tier===3?r[3]:0,description:r.at(-1)});
+  return Object.freeze({id:stat+'-'+index,stat,tier,lane,focus:null,name:r[0],effect:r[1],amount:r[2],
+   requires:freezeNodes(legacyParentIds(stat,index).map(parent=>stat+'-'+parent)),
+   cooldown:tier===3?r[3]:0,description:r.at(-1)});
  })))];
-})));
-const specialIndex=Object.fromEntries(Object.values(SPECIAL_TREES).flat().map(n=>[n.id,n]));
-export function specialNode(id){return typeof id==='string'&&Object.hasOwn(specialIndex,id)?specialIndex[id]:null;}
+}));
+const coreById=Object.assign(nullObject(),Object.fromEntries(Object.values(coreCatalog).flat().map(n=>[n.id,n])));
+const schoolRanks=['School','Method','Practice','Specialty','Mastery'];
+const crestNames=['Devotion','Versatility','Focus','Harmony'];
+const bonusCaps=nullObject();
+for(const n of [...Object.values(coreById),...Object.values(newChannels)])if(!n.cooldown&&n.amount>0)bonusCaps[n.effect]=n.amount*.7;
+function channelFor(stat,i){return typeof i==='string'?newChannels[i]:coreById[stat+'-'+i];}
+function nodeTitle(school,depth,path,channels){
+ const route=path.map(i=>channels[i].name);
+ if(depth===0)return school+' School';
+ if(depth===1)return school+': '+route[0];
+ if(depth===2)return school+': '+route.join(' + ')+' Practice';
+ if(depth===3)return school+': '+route.join(' + ')+' Specialty';
+ return school+': '+route.slice(0,3).join(' + ')+' '+crestNames[path[3]];
+}
+function nodeBonuses(depth,path,channels){
+ // Later nodes offer more leverage, with a choice between concentrating on
+ // one technique or blending two/three. The effect budget is fixed by depth
+ // and never grows with the 1,000-node catalog.
+ const [a=0,b=0,c=0,crest=0]=path,parts=new Map();
+ const add=(slot,w)=>{const {effect,amount,name,description}=channels[slot];const prev=parts.get(effect);
+  parts.set(effect,{effect,name,description,amount:(prev?.amount??0)+amount*w});};
+ if(depth===0)add(0,.11);
+ if(depth===1)add(a,.16);
+ if(depth===2){add(a,.19);add(b,.12);}
+ if(depth===3){add(a,.20);add(b,.10);add(c,.16);}
+ if(depth===4){
+  if(crest===0){add(c,.29);add(a,.14);add(b,.07);}
+  if(crest===1){add(a,.19);add(b,.19);add(c,.19);}
+  if(crest===2){add(b,.32);add(c,.11);add(a,.08);}
+  if(crest===3){add(a,.34);add(b,.12);add(c,.12);}
+ }
+ return freezeNodes([...parts.values()].map(v=>Object.freeze({...v,amount:Math.round(v.amount*1e6)/1e6})));
+}
+function advancedNode(stat,school,group,depth,path,channels,requires){
+ const id=stat+'-s'+(group+1)+(path.length?'-'+path.join('-'):'');
+ const bonuses=nodeBonuses(depth,path,channels);
+ return Object.freeze({id,stat,tier:4+depth,lane:group,focus:school,rankLabel:schoolRanks[depth],
+  route:path.length?stat+'-s'+(group+1)+'-'+path[0]:null,
+  name:nodeTitle(school,depth,path,channels),
+  requires:freezeNodes([...new Set(requires)]),bonuses,
+  effect:bonuses[0].effect,amount:bonuses[0].amount,cooldown:0,
+  description:bonusDescription(bonuses,1)});
+}
+const schoolShapes={
+ strength:[[4,4,4],[3,4,4],[4,4,4],[4,3,4],[4,4,3]],
+ perception:[[4,3,4],[4,4,4],[3,3,4],[4,4,3],[4,3,3]],
+ endurance:[[3,4,4],[4,4,4],[4,4,4],[3,4,3],[4,4,4]],
+ charisma:[[4,3,4],[4,3,4],[4,4,3],[4,3,4],[4,4,3]],
+ intelligence:[[4,4,4],[4,4,4],[4,4,4],[4,4,4],[4,4,4]],
+ agility:[[4,4,4],[4,4,4],[3,4,3],[4,4,4],[3,4,3]],
+ luck:[[4,4,3],[4,4,3],[4,4,3],[3,4,4],[4,4,4]]
+};
+const splitProfiles={
+ // Offset rotates the joining technique; the boolean sets an outer rather
+ // than an inner degree lane. Growth shapes are genuinely different graphs.
+ strength:[1,true],perception:[2,false],endurance:[0,true],charisma:[3,false],
+ intelligence:[1,false],agility:[2,true],luck:[3,true]
+};
+const reinforcedPrerequisites={
+ 'reinforced-strength':['strength-s2-0-0','endurance-s2-0-0'],
+ 'reinforced-perception':['perception-s1-0-0','intelligence-s5-0-0'],
+ 'reinforced-endurance':['endurance-s1-0-0','agility-s1-0-0'],
+ 'reinforced-charisma':['charisma-s2-0-0','strength-s1-0-0'],
+ 'reinforced-intelligence':['intelligence-s2-0-0','charisma-s5-0-0'],
+ 'reinforced-agility':['agility-s2-0-0','luck-s1-0-0'],
+ 'reinforced-luck':['luck-s5-0-0','perception-s3-0-0']
+};
+function reinforcedNode(stat){
+ const id='reinforced-'+stat,skill=REINFORCED_SKILLS[id];
+ return Object.freeze({id,stat,tier:7,lane:5,focus:'Reinforced Skills',rankLabel:'Confluence',
+  route:null,name:skill.name,requires:freezeNodes(reinforcedPrerequisites[id]),
+  otherStat:skill.other,effect:id,amount:0,cooldown:0,reinforced:true,reinforcedKey:id,
+  skillCooldown:skill.cooldown,skillCost:skill.cost,description:skill.description});
+}
+function makeGraph(stat){
+ const rows=[[],[],[],[],[]],index=Object.assign(nullObject(),Object.fromEntries(coreCatalog[stat].map(n=>[n.id,n]))),put=(depth,...params)=>{
+  const node=advancedNode(stat,...params);rows[depth].push(node);index[node.id]=node;return node.id;};
+ const specialties=[],[twist,outer]=splitProfiles[stat];
+ for(const [group,[focus,anchors,channelIds]] of schools[stat].entries()){
+  const channels=channelIds.map(i=>channelFor(stat,i)),prefix=stat+'-s'+(group+1);
+  const [methods,degrees,variants]=schoolShapes[stat][group];
+  const root=put(0,focus,group,0,[],channels,anchors.map(i=>stat+'-'+i));
+  for(let a=0;a<methods;a++){
+   const method=put(1,focus,group,1,[a],channels,[root]);
+   const side=(a+1+(twist%(methods-1)))%methods;
+   for(let b=0;b<degrees;b++){
+    const joined=b===(outer?degrees-1:1)&&a!==(twist%methods);
+    const degree=put(2,focus,group,2,[a,b],channels,joined?[method,prefix+'-'+side]:[method]);
+    for(let c=0;c<variants;c++){
+     const couple=(b+1+(twist%(degrees-1)))%degrees;
+     const junction=c===(twist%variants)&&b===(outer?0:degrees-1);
+     const specialty=put(3,focus,group,3,[a,b,c],channels,junction?[degree,prefix+'-'+a+'-'+couple]:[degree]);
+     specialties.push({focus,group,a,b,c,channels,specialty,prefix,variants});
+    }
+   }
+  }
+ }
+ const bridge=reinforcedNode(stat);
+ rows[3].push(bridge);index[bridge.id]=bridge;
+ // Different branching plans leave different room for the mastery forks.
+ // Allocate the remaining nodes uniformly across specialties, preserving the
+ // per-attribute cap without placing a concentration in the first school.
+ const leaves=SPECIAL_NODES_PER_STAT-CORE_TREE_MAX-rows.flat().length;
+ for(const [i,{focus,group,a,b,c,channels,specialty,prefix,variants}] of specialties.entries()){
+  const count=Math.floor((i+1)*leaves/specialties.length)-Math.floor(i*leaves/specialties.length);
+  for(let crest=0;crest<count;crest++){
+   const link=prefix+'-'+a+'-'+b+'-'+((c+1+(twist%(variants-1)))%variants);
+   put(4,focus,group,4,[a,b,c,crest],channels,crest===1||crest===3?[specialty,link]:[specialty]);
+  }
+ }
+ return {nodes:freezeNodes([...coreCatalog[stat],...rows.flat()]),index};
+}
+function graph(stat){
+ if(!Object.hasOwn(schools,stat))return null;
+ if(!graphMemory.has(stat))graphMemory.set(stat,makeGraph(stat));
+ return graphMemory.get(stat);
+}
+// Build the large catalogue on demand, no 7,000-node startup step.
+export const SPECIAL_TREES=Object.freeze(Object.defineProperties({},Object.fromEntries(statEntries.map(stat=>[stat,
+ {enumerable:true,get:()=>graph(stat).nodes}
+]))));
+export function specialNode(id){
+ if(typeof id!=='string')return null;
+ if(Object.hasOwn(coreById,id))return coreById[id];
+ if(Object.hasOwn(reinforcedPrerequisites,id))return graph(id.slice(11)).index[id]??null;
+ const hit=/^(strength|perception|endurance|charisma|intelligence|agility|luck)-s[1-5](?:-[0-3]){0,4}$/.exec(id);
+ return hit?graph(hit[1]).index[id]??null:null;
+}
 export function specialRank(p,stat){const n=p?.stats?.[stat];return Number.isFinite(n)?Math.min(SPECIAL_MAX,Math.max(1,Math.floor(n))):1;}
 // Keep older combat/gear balance: further investment chiefly funds perks.
 export const legacySpecialRank=(p,stat)=>Math.min(10,specialRank(p,stat));
-const specialCache=new WeakMap(),noSpecial=Object.freeze({});
+const specialCache=new WeakMap(),noSpecial=Object.freeze({}),lastTier=SPECIAL_TIER_COUNT-1;
 function chosenSpecial(p){
  const ids=p?.specialPicks;if(!Array.isArray(ids))return noSpecial;
  let picks=specialCache.get(ids);
  if(!picks){
-  const nodes=new Set(),effects={};
-  for(const id of ids.slice(0,126)){const n=specialNode(id);if(n&&!nodes.has(id)){nodes.add(id);if(!n.cooldown)effects[n.effect]=n;}}
-  picks={nodes,effects};specialCache.set(ids,picks);
+  const nodes=new Set(),effects=nullObject(),byStat=nullObject(),advanced=nullObject();
+  for(const id of ids.slice(0,maxSpecialPicks)){
+   const n=specialNode(id);if(!n||nodes.has(id))continue;
+   nodes.add(id);const branch=byStat[n.stat]??={total:0,deepest:-1,counts:Array(lastTier+1).fill(0)};
+   branch.total++;branch.counts[n.tier]++;branch.deepest=Math.max(branch.deepest,n.tier);
+   if(n.bonuses)for(const row of n.bonuses){
+    const v=advanced[row.effect]??={stat:n.stat,amount:0};
+    v.amount=Math.min(bonusCaps[row.effect],v.amount+row.amount);
+   }
+   else if(!n.cooldown&&!n.reinforced)effects[n.effect]={stat:n.stat,amount:n.amount};
+  }
+  for(const [k,v] of Object.entries(advanced)){
+   const legacy=effects[k];
+   effects[k]={stat:v.stat,amount:(legacy?.amount??0)+v.amount};
+  }
+  picks={nodes,effects,byStat};specialCache.set(ids,picks);
  }
  return picks;
 }
 export function ownsSpecial(p,id){return chosenSpecial(p).nodes?.has(id)??false;}
 export function specialBuff(p,key){const n=chosenSpecial(p).effects?.[key];return n?n.amount*talentFactor(p,n.stat):0;}
-export function specialBranch(p,stat){
- const nodes=Object.hasOwn(SPECIAL_TREES,stat)?SPECIAL_TREES[stat]:[],counts=[0,0,0,0];
- for(const n of nodes)if(ownsSpecial(p,n.id))counts[n.tier]++;
- const bank=Math.max(0,Math.floor(specialRank(p,stat)/5)-counts.reduce((a,b)=>a+b,0));
- return {nodes,counts,bank};
+function branchState(p,stat){
+ const state=chosenSpecial(p).byStat?.[stat],bank=Math.max(0,Math.floor(specialRank(p,stat)/5)-(state?.total??0));
+ return {counts:state?.counts?.slice()??Array(lastTier+1).fill(0),bank,visibleTier:Math.min(lastTier,(state?.deepest??-1)+2)};
+}
+export function specialBranch(p,stat){return {nodes:graph(stat)?.nodes??[],...branchState(p,stat)};}
+export function specialNodeState(p,n){
+ if(typeof n==='string')n=specialNode(n);
+ if(!n)return {owned:false,visible:false,available:false,missing:[]};
+ const picks=chosenSpecial(p),track=picks.byStat?.[n.stat],bank=Math.floor(specialRank(p,n.stat)/5)-(track?.total??0),
+  visibleTier=Math.min(lastTier,(track?.deepest??-1)+2),owned=picks.nodes?.has(n.id)??false;
+ const missing=n.requires.filter(id=>!picks.nodes?.has(id));
+ return {owned,visible:owned||n.tier<=visibleTier,available:!owned&&bank>0&&!missing.length,missing};
 }
 export function chooseSpecial(p,id){
  const n=specialNode(id);if(!n)return 'Choose an upgrade from your SPECIAL tree.';
- const {counts,bank}=specialBranch(p,n.stat);
- if(ownsSpecial(p,id))return 'You already know that upgrade.';
- if(n.tier>0&&!counts[n.tier-1])return 'Learn an upgrade in the previous row first.';
- if(bank<1)return 'Earn another 5 ranks in that letter for a sub-point.';
+ const {owned,missing,available}=specialNodeState(p,n);
+ if(owned)return 'You already know that upgrade.';
+ if(missing.length)return 'Learn '+missing.map(parent=>specialNode(parent).name).join(' and ')+' first.';
+ if(!available)return 'Earn another 5 ranks in that letter for a sub-point.';
  p.specialPicks=[...(Array.isArray(p.specialPicks)?p.specialPicks:[]),id];
  return null;
+}
+// Old saves need not have the newly connected parents for already-learned
+// core perks. A transferred profile still must cover the old row gates and
+// rank budget; every newly introduced node is replayed with full graph rules.
+export function restoreSpecialPicks(p,ids){
+ if(!Array.isArray(ids))return;
+ const learnt=[...new Set(ids.slice(0,maxSpecialPicks))].map(specialNode).filter(Boolean);
+ for(const stat of statEntries){
+  const want=new Set(learnt.filter(n=>n.stat===stat).map(n=>n.id));
+  if(!want.size)continue;
+  const oldCounts=[0,0,0,0];
+  for(const n of coreCatalog[stat]){
+   if(!want.has(n.id)||n.tier&&!oldCounts[n.tier-1]||!branchState(p,stat).bank)continue;
+   oldCounts[n.tier]++;p.specialPicks=[...(p.specialPicks??[]),n.id];
+  }
+ }
+ // Recheck all newly connected nodes in a global topological traversal.
+ // Independent stat ranks and saved order never bypass a foreign requirement.
+ const extras=learnt.filter(n=>n.tier>=4).sort((a,b)=>a.tier-b.tier);
+ for(const n of extras)chooseSpecial(p,n.id);
+}
+function bonusDescription(rows,scale){
+ const measure=(row)=>{
+  const amount=row.amount*scale;
+  if(row.effect==='walkingWounded')return 'Move '+talentNumber(amount*100)+'% faster for 4 seconds after taking a hit.';
+  const match=row.description.match(/\d+(?:\.\d+)?%?/);
+  if(match){
+   const percent=match[0].endsWith('%'),n=talentNumber(amount*(percent?100:1));
+   return row.description.replace(match[0],n+(percent?'%':''));
+  }
+  if(row.effect==='supplyGift')return 'Gifting wood or fiber to a resident earns '+talentNumber(amount)+' additional favor.';
+  return row.description+' Bonus: '+talentNumber(amount*100)+'%.';
+ };
+ return rows.map(measure).join(' ');
 }
 export function equippedSpecial(p){
  return Array.from({length:3},(_,i)=>{const id=p?.specialSlots?.[i],n=specialNode(id);return n?.cooldown&&ownsSpecial(p,id)?id:null;});
@@ -281,6 +545,8 @@ export function signatureValues(p,n){
 }
 const talentNumber=v=>String(Math.round(v*1000)/1000);
 export function specialDescription(p,n){
+ if(n.reinforced)return n.description;
+ if(n.bonuses)return bonusDescription(n.bonuses,talentFactor(p,n.stat));
  if(n.id===BANDAGE_AID_PERK||n.id===BANDAGE_INSTANT_PERK||talentFactor(p,n.stat)===1)return n.description;
  if(!n.cooldown){
   const v=n.amount*talentFactor(p,n.stat);
