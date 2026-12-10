@@ -35,7 +35,7 @@ import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wil
 import {architectureStyle,architectureOutline,architectureDoorless,architectureTent,campTentProfile,entranceSign,buildingSconce,buildingSconceWorld} from './architecture.mjs';
 import {addEquipmentModel,actorEquipment,workUsesEquipment,attackAnimationClock,meleeVisualHeading,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
-import {roadBodyCell,bridgeJointWidth,DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
+import {roadBodyCell,bridgeJointWidth,DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,resourceNodesAt,resourceForInstance,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
 import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,realmSightStatus,visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,RESCUE_SECONDS} from './sim.mjs';
 import {fineWaterDrawLevel,fineWaterFootprint,fineOceanCrest,fineTerrainDyes,tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
@@ -597,7 +597,13 @@ function classicResourceInk(c){
  return {snow,plants};
 }
 function paintClassicResource(ctx,s,node,u,v,x,y,cam,c,ink){
- const {snow,plants}=ink,n=node.kind,z=cam.scale;
+ const {snow,plants}=ink,n=node.kind,z=cam.scale,skew=n==='grass'&&node.axes&&typeof ctx.transform==='function';
+ if(skew){
+  // The Classic image projects the tuft's ground depth and height onto one
+  // screen axis; retain its exact anchor for both artwork and picking.
+  const [sx,sy,sz]=node.axes,py=.26*sy+.74*sz;
+  ctx.save();ctx.transform(sx,0,0,py,x*(1-sx),y*(1-py));
+ }
  const art=(kind,size,hasFruit,deposit,stage)=>{
   const plant=REALM_FLORA[node.species],variation=resourceDesignSeed(node,stage);
   if((z>=(cam.mist?.mode==='low'?19:12))&&drawResourceSprite(ctx,kind,x,y,size,variation,c,plant,hasFruit,deposit))return;
@@ -606,14 +612,16 @@ function paintClassicResource(ctx,s,node,u,v,x,y,cam,c,ink){
  const growing=(n==='stump'||n==='sapling')&&node.growth>0;
  if(n!=='sapling'||node.growth==null)art(n==='spring'&&s.directed&&!waterAt(s,u,v)?'drySpring':n,z*resourceVisualScale(node),n!=='bush'||node.food>0,node.deposit);
  if(growing)art('tree',z*resourceVisualScale(node)*(.055+.945*node.growth),true,null,'growth');
+ if(skew)ctx.restore();
 }
 // The 208 px sprite baseline at 71 pixels per world unit, times the
 // largest (1.62) node scale, can place canopy pixels 4.75 tiles north.
 export const CLASSIC_RESOURCE_REACH=4.8,CLASSIC_RESOURCE_ROWS=5;
 export function classicResourceContact(s,target,pt,cam,doc){
  if(cam.scale<8||!Number.isFinite(pt.px+pt.py))return false;
- const [u,v]=target.id.split(',').map(Number),node=resourceNodeAt(s,u,v);
+ const node=resourceForInstance(s,target.id);
  if(!node)return false;
+ const u=Math.floor(target.x),v=Math.floor(target.y);
  const x=cam.w/2+(target.x-cam.x)*cam.scale,y=cam.h/2+(target.y-cam.y)*cam.scale;
  // Bound the expensive silhouettes to the possible roots along the pointer.
  if(Math.abs(x-pt.px)>cam.scale*2||pt.py-y>cam.scale||y-pt.py>cam.scale*CLASSIC_RESOURCE_REACH)return false;
@@ -778,10 +786,11 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
    const plantsAtY=[];
    for(let x=x0-side;x<=x1+side;x++){
     if(!explored(p,x,y)||!fogShown(mist,x+.5,y+.5,6,true))continue;
-    const node=resourceNodeAt(s,x,y),n=node?.kind;
-    if(!node||y>y1+1&&!timberKind(n))continue;
-    const rx=node.x??x+.5,ry=node.y??y+.5;
-    if(explored(p,rx,ry))plantsAtY.push({x,y,rx,ry,node});
+     for(const node of resourceNodesAt(s,x,y)){
+      if(y>y1+1&&!timberKind(node.kind))continue;
+      const rx=node.x??x+.5,ry=node.y??y+.5;
+      if(explored(p,rx,ry))plantsAtY.push({x,y,rx,ry,node});
+     }
    }
    // The hover probe picks the frontmost root by these same coordinates.
    plantsAtY.sort((a,b)=>a.ry-b.ry||a.rx-b.rx);
@@ -1667,7 +1676,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
  }
  if(!hudless&&z>=8&&pulse?.sel==='node'&&pulse.id&&explored(p,pulse.x,pulse.y)&&fogShown(cam.mist,pulse.x,pulse.y,2)&&
     (s.realmSight!==1||realmCanSee(s,p,pulse,standingTimber(pulse.kind)?{treeTarget:pulse.id}:undefined))){
-  const [u,v]=pulse.id.split(',').map(Number),node=resourceNodeAt(s,u,v);
+  const u=Math.floor(pulse.x),v=Math.floor(pulse.y),node=resourceForInstance(s,pulse.id);
   if(node&&node.kind===pulse.kind)contactPaint(ctx,pulse,pulse,['node'],
    ()=>paintClassicResource(ctx,s,node,u,v,X(pulse.x),Y(pulse.y),cam,c,classicResourceInk(c)));
  }
@@ -1675,7 +1684,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   const ink=classicResourceInk(c);
   for(const q of construction.nodes.values()){
    if(s.realmSight===1&&!realmCanSee(s,p,q,standingTimber(q.kind)?{treeTarget:q.key}:undefined))continue;
-   const node=resourceNodeAt(s,q.xTile,q.yTile);if(!node||node.kind!==q.kind)continue;
+   const node=resourceNodeAt(s,q.xTile,q.yTile,{grassSlot:q.grassSlot??null});if(!node||node.kind!==q.kind)continue;
    constructionRedFlat(ctx,q.alpha,()=>paintClassicResource(ctx,s,node,q.xTile,q.yTile,X(q.x),Y(q.y),cam,c,ink));
   }
  }

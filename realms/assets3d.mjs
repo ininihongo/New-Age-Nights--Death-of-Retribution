@@ -92,10 +92,11 @@ export function addFallingTreeModel(mesh,node,x,y,h,variation,climate,time,detai
  };
  addLandscapeModel(tree,node.kind==='deadStump'?'deadTree':'tree',0,0,0,variation,climate,k,REALM_FLORA[node.species],true,null,detail);
 }
-export function addLandscapeModel(mesh,kind,x,y,h,variation=.5,climate,sizeScale=1,plant=null,hasFruit=true,deposit=null,detail=0){
+export function addLandscapeModel(mesh,kind,x,y,h,variation=.5,climate,sizeScale=1,plant=null,hasFruit=true,deposit=null,detail=0,axes=null){
  if(!kind||kind==='clear')return;
  if(kind==='grass'||woodyDebris(kind)||detail>0){
-  const at=([a,b,z])=>[x+a*sizeScale,y+b*sizeScale,h+z*sizeScale];
+  const [sx,sy,sz]=axes??[1,1,1];
+  const at=([a,b,z])=>[x+a*sizeScale*sx,y+b*sizeScale*sy,h+z*sizeScale*sz];
   const local={tri(a,b,d,color){mesh.tri(at(a),at(b),at(d),color);}};
   if(kind==='grass')sculptGrass(local,variation,climate,detail);
   else sculptResource(local,kind,variation,climate,plant,hasFruit,deposit,detail);

@@ -215,7 +215,7 @@ export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
  if(sel==='node'){
   if(o.kind==='snowCover')return {...caption(o.label,o.loose?'Scoop with a free hand, or use a shovel to clear it twice as fast.':'Walk on it like firm ground. Use a shovel to clear it.',
    [['Loose snow',o.loose?o.loose+' units':null],['Packed snow',o.packed?o.packed+' units':null]]),key:'snow:'+id};
-  const x=Math.floor(o.x),y=Math.floor(o.y),q=resourceNodeAt(s,x,y),k=o.kind==='water'?'water':q?.kind??o.kind??nodeAt(s,x,y);
+  const x=Math.floor(o.x),y=Math.floor(o.y),q=resourceNodeAt(s,x,y,o.kind==='grass'&&s.meadowClusters===1?{grassSlot:String(id).endsWith('~g')?1:0}:undefined),k=o.kind==='water'?'water':q?.kind??o.kind??nodeAt(s,x,y);
   if(k==='water'||k==='spring'){
    if(k==='water'&&s.fineWaterVersion===1){
     const fine=realmHexWaterReadout(s,o.x,o.y),w=fine.w;

@@ -28,8 +28,10 @@ export function civicGrowthNeeds(s,t,buildings,people,projects,stock,capacity,pr
  const beds=homes.reduce((n,b)=>n+capacity(b),0);
  const unhoused=people.filter(p=>!p.child&&(!p.home||!s.buildings[p.home]?.hp)).length;
  const plans=[],add=(type,reason)=>{if(!plans.some(p=>p.type===type))plans.push({type,reason});};
+ const developing=Boolean(t.townFounding),trade= !developing||pressure.tradeReady===true;
  const adequate=Math.min(stock('food'),stock('water'))>=Math.max(2,Math.ceil(pop*.23));
  if(!have('store'))add('store','Supplies need a common depot');
+ if(developing&&!have('lumber'))add('lumber','Construction needs a steady timber supply');
  if(!have('gatherer')||!adequate&&have('gatherer')<Math.ceil(pop/9))add('gatherer','The town needs reliable food and water');
  const homeInProgress=projects.some(p=>HOUSING.includes(p.type));
  const needBeds=beds<pop||unhoused>1&&beds<=pop;
@@ -40,17 +42,19 @@ export function civicGrowthNeeds(s,t,buildings,people,projects,stock,capacity,pr
   add(pop>=20?'home':pop>=11?'house':pop>=4?'hovel':'tent',needBeds?'Residents need spare beds':'Make room for new households');
  if(!have('lumber')&&pop>=3)add('lumber','Construction needs a steady timber supply');
  if(!have('mine')&&pop>=5)add('mine','The town needs stone and ore close at hand');
- if(!adequate||needBeds&&!homeInProgress)return plans;
+ if(developing&&adequate&&pop>=6&&!have('market')&&['gatherer','lumber','store'].every(k=>buildings.some(b=>b.type===k)))
+  plans.unshift({type:'market',reason:'Open trade with a nearby settlement'});
+ if(!adequate||!developing&&needBeds&&!homeInProgress)return plans;
  if(!have('builder')&&pop>=4)add('builder','The town needs regular builders');
  if(!have('well')&&pop>=6&&stock('water')<pop)add('well','Gatherers need a closer water source');
  if(!have('tavern')&&pressure.tavernReady===true)add('tavern','Set aside a stocked inn for travelers');
- if(!have('market')&&pop>=6)add('market','The town needs a place to trade');
- if(!have('smith')&&pop>=7&&have('mine'))add('smith','Workers and guards need an assigned blacksmith');
- for(const station of pressure.stations??[])if(!have(station)&&JOBS[station]&&pop>=7)add(station,'Make materials the forge is waiting on');
+ if(!developing&&!have('market')&&pop>=6)add('market','The town needs a place to trade');
+ if(trade&&!have('smith')&&pop>=7&&have('mine'))add('smith','Equip workers and defenders after opening the trade road');
+ for(const station of pressure.stations??[])if(!have(station)&&JOBS[station]&&pop>=7&&(trade||!['smith','bloomery'].includes(station)))add(station,'Make materials the workshops are waiting on');
  const industry=[
   ['joinery',7,'wood',5,'Timber can be processed into planks for tools and trade'],
   ['loomhouse',9,'fiber',3,'Turn gathered fiber into cloth and light armor'],
-  ['bloomery',11,'ore',2,'Smelt local ore into metal for the blacksmith'],
+  ['bloomery',trade?11:Infinity,'ore',2,'Smelt local ore into metal for the blacksmith'],
   ['farmstead',10,'seed',2,'Grow a steadier food reserve'],
   ['tannery',13,'hide',2,'Process hides into leather for armor'],
   ['pottery',14,'clay',3,'Develop a local kiln'],
@@ -59,9 +63,9 @@ export function civicGrowthNeeds(s,t,buildings,people,projects,stock,capacity,pr
   ['glassworks',19,'sand',4,'Use local sand for glasswork']
  ];
  for(const [type,min,item,qty,reason] of industry)if(!have(type)&&pop>=min&&stock(item)>=qty)add(type,reason);
- if(s.armory&&pop>=8&&!have('barracks')&&have('smith'))add('barracks','Protect the town with a standing watch');
- if(!have('range')&&pop>=14&&have('barracks'))add('range','Train ranged defenders');
- if(!have('university')&&pop>=22&&have('range'))add('university','Train specialist defenders');
+ if(trade&&s.armory&&pop>=8&&!have('barracks')&&have('smith'))add('barracks','Train a watch once the forge can equip them');
+ if(trade&&!have('range')&&pop>=14&&have('barracks'))add('range','Train ranged defenders');
+ if(trade&&!have('university')&&pop>=22&&have('range'))add('university','Train specialist defenders');
  if(!have('school')&&s.dynasty===1&&people.some(n=>n.child))add('school','Children need a classroom');
  if(!have('bank')&&pop>=18&&have('market'))add('bank','The market needs a place to keep its gold');
  if(pressure.storage&&have('store')<Math.max(2,Math.ceil(pop/11)))add('store','The original depot is full');

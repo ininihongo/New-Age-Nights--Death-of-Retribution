@@ -90,7 +90,7 @@ import {realmSoulRoster,recordSoulSave,realmSoulAdmin} from './sim.mjs';
 import {partyPanel,readPartyInvite} from './party-ui.mjs';
 import {ASHEN_REPOSITORY} from './radio.mjs';
 import {hubQuestOffers,validateHubQuests} from './campaign.mjs';
-import {enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,enableWorldCalendar,realmCalendarDate,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,resourcePositionAt,cellKey,distance,placementWallRun,roadAt,roadTier,STREET_WIDTH,groundHeight,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,enableHigherConstructionCosts,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
+import {resourceForInstance,resourceNodesAt,resourceInstanceId,enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,enableWorldCalendar,realmCalendarDate,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,resourcePositionAt,cellKey,distance,placementWallRun,roadAt,roadTier,STREET_WIDTH,groundHeight,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,enableHigherConstructionCosts,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
 import {STATS,GEAR,WEAPONS,REALM_SPELLS,BUILD,structureLabor,JOBS,MILITARY,HOUSING,COMMODITIES,display} from './rules.mjs';
 import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,npcQuestDetails,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,realmModularDropView,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,roadSectionMaterials,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadStart,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
 import {battlePlanSpeechOrder} from './battle-plan.mjs';
@@ -103,7 +103,7 @@ import {characterOriginFields,createOriginPicker} from './origin-picker.mjs';
 import {applyRealmOrigin,realmHostMovePlayer} from './sim.mjs';
 import {excavationRay,fineSnowRayContact,reliefContactRay,reliefVertical,reliefHeight,reliefProject,reliefUnproject,screenShift3d,keyboardWorldAxes,pointerWorldAim,reliefCenter,reliefDiamond,hiddenPerspectiveKeys,perspectiveAxes} from './terrain3d.mjs';
 import {createDisplay} from './display.mjs';
-import {realmMotionVector,realmTravelOffset,realmTravelFrame,motionBuffer,createRealmTransport,realmPeerDelay,realmActorAtPair,realmActorSamples,createRealmPlayback,createCombatPresentation,sampleRealmGait} from './motion.mjs';
+import {realmMotionVector,realmTravelOffset,realmTravelFrame,motionBuffer,createRealmTransport,realmPeerDelay,realmActorAtPair,realmActorSamples,createRealmPlayback,createCombatPresentation,sampleRealmGait,createSoloResidentPlayback} from './motion.mjs';
 const $=id=>document.getElementById(id),canvas=$('map'),ctx=canvas.getContext('2d',{alpha:true});
 canvas.setAttribute('aria-label','Explorable map. WASD moves. Left-click selects. Hold left mouse on a resource to gather. Hold Space to attack repeatedly. Right-click cancels a placement; otherwise hold it to block. Escape opens the In-game menu when nothing else needs it. E opens doors or talks. Middle-drag pans. Use arrow keys to zoom.');
 const landscape3d=createRealm3d(canvas),characterCreator=createCharacterCreator({drawPreview:drawHeroPreview});
@@ -225,7 +225,7 @@ function paintHeardFootsteps(now,eye){
   return reliefProject(cam,x,y,elevations.get(key));
  });
 }
-const travel=motionBuffer(),combatPresentation=createCombatPresentation(),worldPlayback=createRealmPlayback(REALM_PLAY_RATE);
+const travel=motionBuffer(),combatPresentation=createCombatPresentation(),worldPlayback=createRealmPlayback(REALM_PLAY_RATE),soloResidents=createSoloResidentPlayback();
 let catalogBusy=false,catalogLine='Rules bundled with the game';
 const ON_HOST=SELF&&['localhost','127.0.0.1'].includes(location.hostname);
 let connectionStatus=null,connectionError='',connectionBusy=false;
@@ -921,7 +921,7 @@ async function fetchCatalog(){
 }
 if(!OFFLINE)setInterval(fetchCatalog,180000);
 function prepareSoloRules(s){
- enableCivicDefense(s);enableNomadLifecycle(s);enableSharedFootPace(s);s.nomadItineraryVersion=1;s.battlefieldRecoveryVersion=1;enableResidentWellbeing(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
+ enableCivicDefense(s);enableNomadLifecycle(s);enableSharedFootPace(s);s.nomadItineraryVersion=1;s.battlefieldRecoveryVersion=1;s.townFoundationsVersion=1;s.handcartWalkVersion=1;s.defensiveHandsVersion=1;s.meadowClusters=1;enableResidentWellbeing(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
  enableSharedNomadTribes(s);
  enableLaborOnlyClaimFlags(s);
  enableRoomArchitecture(s);enableExpandedStorage(s);enableCarryPacks(s);enableStationCrafting(s);enableSlowerClock(s);enableWorldCalendar(s);s.civicTaxVersion=1;enableSettlementAudiences(s);enableBuildingLevels(s);enableRealmSouls(s);enableCharacterFoundations(s);enableEarnedRealmGear(s);enableRealmHands(s);enableStarterTorch(s);enableMinimalStarterKit(s);enableMarketEconomy(s);enableTraderCaravans(s);sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableHexTerritory(s);enableRealmSight(s);enableRealmHearing(s);enableRealmWorkPacing(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true,true);enableFineSnow(s,true,true);enableSoilHydrology(s);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableHigherConstructionCosts(s);enableRealmArmory(s);enableWarPlanning(s);s.warCommandContexts=1;enableBountifulResources(s);enableWildwoodResources(s);enableCargoMass(s);
@@ -932,7 +932,7 @@ function begin(ready=false){
  if(mode==='solo'){if(!ready)prepareSoloRules(s);reveal(s,me());}
  if(SELF&&mode==='solo')setTimeout(fetchCatalog,850);
  if(innerWidth<=720&&cam.f<.75)cam.f=.75;
- releaseTouchFacing();setTouchSprint(false);padOwnsCursor=false;padSprint=false;padCursorMode=false;padCursor=null;$('lobby').hidden=true;playLayout();interpolated.clear();footSplashes.clear();resetFootstepOverlay();history=[];arrival=0;averageArrival=SELF?90:145;worldPlayback.reset();travel.reset();combatPresentation.clear();inputClock=performance.now();clickPrediction=null;localPose={...me()};correction=null;strideX=strideY=0;lastVisualStride=null;pan=false;pointer=null;localAim=null;gatherPending=false;cancelBlockTap();guardEpoch++;guardInputs.clear();guardKey=false;$('block').setAttribute('aria-pressed','false');
+ releaseTouchFacing();setTouchSprint(false);padOwnsCursor=false;padSprint=false;padCursorMode=false;padCursor=null;$('lobby').hidden=true;playLayout();interpolated.clear();footSplashes.clear();resetFootstepOverlay();history=[];arrival=0;averageArrival=SELF?90:145;worldPlayback.reset();soloResidents.reset();travel.reset();combatPresentation.clear();inputClock=performance.now();clickPrediction=null;localPose={...me()};correction=null;strideX=strideY=0;lastVisualStride=null;pan=false;pointer=null;localAim=null;gatherPending=false;cancelBlockTap();guardEpoch++;guardInputs.clear();guardKey=false;$('block').setAttribute('aria-pressed','false');
  cam.x=me().x;cam.y=me().y;cam.f=.64;keys.clear();selected=null;placing=null;army=null;
  canvas.focus({preventScroll:true});hud(true);
 }
@@ -2110,8 +2110,7 @@ function currentInspectionTarget(ref,eye){
    }else if(kind==='water'&&(looseWaterAt(s,Math.floor(ref.x),Math.floor(ref.y))||waterTile(surfaceAt(s,ref.x,ref.y))))o=ref;
   }
   else{
-   const [x,y]=String(id).split(',').map(Number);
-   const n=resourceNodeAt(s,x,y);
+   const n=resourceForInstance(s,id);
    if(n?.kind===kind)o={...n,x:n.x??ref.x,y:n.y??ref.y};
   }
  }
@@ -2201,12 +2200,12 @@ function targetAt(pt){
  function nodeCandidate(u,v,base=false){
   const id=cellKey(u,v);
   if(nodes.has(id)||!explored(eye,u,v))return;nodes.add(id);
-  const node=resourceNodeAt(s,u,v),n=node?.kind;
-  if(n&&n!=='clear'){
-   const pos={x:node.x??u+.5,y:node.y??v+.5};
-   if(explored(eye,pos.x,pos.y))candidates.push({...pos,id,sel:'node',label:display(n),kind:n,r:.54});
+  const roots=resourceNodesAt(s,u,v);
+  for(const node of roots){
+   const n=node.kind,pos={x:node.x??u+.5,y:node.y??v+.5};
+   if(explored(eye,pos.x,pos.y))candidates.push({...pos,id:resourceInstanceId(u,v,node),grassSlot:node.grassSlot,sel:'node',label:display(n),kind:n,r:.54});
   }
-  if(!base||n==='spring')return;
+  if(!base||roots[0]?.kind==='spring')return;
   if(s.fineWaterVersion===1){
    const [q,r]=terrainHex(pt.x,pt.y),source=fineWaterCell(s,q,r);
    if(source.head!=null&&source.head>groundHeight(s,pt.x,pt.y)+1e-8){
@@ -2467,11 +2466,12 @@ function inFront(eye,aim,x,y,reach){
  if(d<.06)return reach+.06;
  return dx*aim[0]+dy*aim[1]>=d*.57?d:Infinity;
 }
-function canGather(kind,x,y){
+function canGather(kind,x,y,grassSlot=null){
  if(kind==='ice')return true;
  if(kind==='snowCover')return true;
  if(['water','spring'].includes(kind))return waterAt(s,x,y)>=1;
- const stock=resourceNodeAt(s,x,y);
+ const stock=resourceNodeAt(s,x,y,{grassSlot});
+ if(grassSlot!=null)return stock?.kind==='grass'&&stock.amount>0;
  if(stock)return stock.amount>0||kind==='stump'||kind==='sapling';
  return !(['bush','stone'].includes(kind)&&s.nodes[cellKey(x,y)]?.ready>s.time);
 }
@@ -2483,11 +2483,13 @@ function nearbyResources(eye,aim){
   const id=cellKey(x,y),node=nodeAt(s,x,y),bare=!node||node==='clear';
   const kind=node==='spring'?'spring':looseWaterAt(s,x,y)>=1?'water':bare?(waterAt(s,x,y)>=1?'water':null):node;
   if(!kind)continue;
-  const at=kind==='water'?{x:x+.5,y:y+.5}:resourcePositionAt(s,x,y);
-  const d=inFront(eye,aim,at.x,at.y,reach);
-  if(!Number.isFinite(d)||!explored(eye,at.x,at.y)||
-     s.realmSight===1&&!realmCanSee(s,eye,at,{treeTarget:standingTimber(node)?id:null})||!canGather(kind,x,y))continue;
-  found.push({x:at.x,y:at.y,id,sel:'node',kind,label:display(kind),d});
+  const roots=kind==='grass'?resourceNodesAt(s,x,y):[kind==='water'?{x:x+.5,y:y+.5}:resourcePositionAt(s,x,y)];
+  for(const at of roots){
+   const d=inFront(eye,aim,at.x,at.y,reach);
+   if(!Number.isFinite(d)||!explored(eye,at.x,at.y)||
+      s.realmSight===1&&!realmCanSee(s,eye,at,{treeTarget:standingTimber(node)?id:null})||!canGather(kind,x,y,at.grassSlot))continue;
+   found.push({x:at.x,y:at.y,id:resourceInstanceId(x,y,at),grassSlot:at.grassSlot,sel:'node',kind,label:display(kind),d});
+  }
  }
  return found;
 }
@@ -2537,7 +2539,7 @@ async function gatherClick(node,aim,quiet=false,capture=null){
    await action({action:'carryIceBlock',x:node.x,y:node.y,aim});return;
   }
   const mode=standingTimber(node.kind)||fallenTimber(node.kind)?'cut':rootedTimber(node.kind)||node.kind==='sapling'?'uproot':['water','spring'].includes(node.kind)?'scoop':undefined;
-  const gathered=await action({action:'gather',target:node.id,aim,...(mode==='scoop'?{x:node.x,y:node.y}:{}),...(mode?{mode}:{})},quiet,capture);
+  const gathered=await action({action:'gather',target:node.grassSlot===1?node.id.slice(0,-2):node.id,aim,...(node.grassSlot!=null?{grassSlot:node.grassSlot}:{}),...(mode==='scoop'?{x:node.x,y:node.y}:{}),...(mode?{mode}:{})},quiet,capture);
   if(gathered&&!quiet){
    if(mode==='scoop'&&s.fineWaterVersion===1)thoughtNote('Drew 0.1 water.');
    else if(mode==='scoop'){
@@ -2563,7 +2565,7 @@ function heldGatherTarget(point){
  if(node?.kind==='snowCover')return distance(eye,node)<=2.15&&
   (p.earthHands==='shovel'&&activeEarthTool(p)==='shovel'||node.loose>0&&snowHandAvailable(p))?node:null;
  if(node?.sel!=='node'||['sapling','ice'].includes(node.kind)||s.wildwoodVersion!==1&&rootedTimber(node.kind)||distance(eye,node)>1.7||
-    !canGather(node.kind,...node.id.split(',').map(Number)))return null;
+    !canGather(node.kind,...(node.grassSlot!=null?[Math.floor(node.x),Math.floor(node.y),node.grassSlot]:node.id.split(',').map(Number))))return null;
  if(node.kind==='water'&&s.fineEarth&&pointedPool(point,eye))return null;
  return node;
 }
@@ -2630,7 +2632,7 @@ function primaryAction(picked,allowCombat=true){
  if(picked?.sel==='node'){
   const d=distance(eye,picked);
   if(!eye.inside&&!houseLevel(eye)&&d<=(picked.kind==='snowCover'?2.15:1.7)){
-   if(!canGather(picked.kind,...picked.id.split(',').map(Number))){thoughtNote('Nothing to gather from that tile right now.');return;}
+   if(!canGather(picked.kind,...(picked.grassSlot!=null?[Math.floor(picked.x),Math.floor(picked.y),picked.grassSlot]:picked.id.split(',').map(Number)))){thoughtNote('Nothing to gather from that tile right now.');return;}
    // A crown or boulder can be drawn above its root tile in Relief.
    // Use the root bearing for authoritative reach/facing checks.
    return gatherClick(picked,d>.06?[(picked.x-eye.x)/d,(picked.y-eye.y)/d]:aim);
@@ -2763,7 +2765,7 @@ function mapRelease(e){
    if(guardKey)return;
    const {eye,aim}=lookingAround(),d=distance(eye,picked);pointer=null;
    if(d>(picked.kind==='snowCover'?2.15:1.7)||eye.inside||houseLevel(eye))return thoughtNote('Move closer to gather this resource.');
-   if(!canGather(picked.kind,...picked.id.split(',').map(Number)))return thoughtNote('Nothing to gather here right now.');
+   if(!canGather(picked.kind,...(picked.grassSlot!=null?[Math.floor(picked.x),Math.floor(picked.y),picked.grassSlot]:picked.id.split(',').map(Number))))return thoughtNote('Nothing to gather here right now.');
    return gatherClick(picked,d>.06?[(picked.x-eye.x)/d,(picked.y-eye.y)/d]:aim);
   }
   if(picked?.sel==='enemy'){
@@ -4686,7 +4688,7 @@ function body(keepDrafts=false){
   out='<p>Lift this whole block with one free hand. Face the destination hex and use Attack or the Field Menu to set it down. It melts into water when the weather warms.</p>'+
    button('Lift ice block',{act:'carryIceBlock',x:context.x,y:context.y});
  }else if(which==='node'){
-  const x=Math.floor(context.x),y=Math.floor(context.y),kind=nodeAt(s,x,y),stock=resourceNodeAt(s,x,y);
+  const x=Math.floor(context.x),y=Math.floor(context.y),kind=context.kind==='grass'?'grass':nodeAt(s,x,y),stock=context.kind==='grass'?resourceForInstance(s,context.id):resourceNodeAt(s,x,y);
   const name=kind&&kind!=='clear'?kind:context.kind;
   const stagedBush=s.settlementGen>=3&&kind==='bush'&&stock?.food!==undefined&&stock?.fiber!==undefined;
   const quantity=stagedBush?' · '+stock.amount+' / '+stock.cap+' available ('+stock.food+' food, '+stock.fiber+' fiber)':
@@ -4702,7 +4704,7 @@ function body(keepDrafts=false){
    kind==='grass'?'Gather 1 fiber by hand. Taking the last fiber clears the clump.':
    stagedBush?'Left-click for food first, then fiber. The bush disappears when stripped.':
    'Walk within reach and left-click this tile to gather one unit.')+'</p>'+
-   (s.fineSoilVersion===1&&['tree','sapling','grass','bush'].includes(name)&&stock?'<p>Plant vigor: '+Math.round(100*soilHealthAt(s,stock.x??context.x,stock.y??context.y))+'%.</p>'+button('Pack up plant',{act:'packPlant',x:stock.x??context.x,y:stock.y??context.y})+' ':'')+
+   (s.fineSoilVersion===1&&['tree','sapling','grass','bush'].includes(name)&&stock?'<p>Plant vigor: '+Math.round(100*soilHealthAt(s,stock.x??context.x,stock.y??context.y))+'%.</p>'+button('Pack up plant',{act:'packPlant',x:stock.x??context.x,y:stock.y??context.y,...(stock.grassSlot!=null?{slot:stock.grassSlot}:{})})+' ':'')+
    (region?'<p class="dim">'+esc(region.name+(plant?.fruit?' · Forage: '+display(plant.fruit):''))+'</p>':'')+
    (!stagedBush&&kind==='bush'&&stock?.amount>0?button('Gather 1 fiber',{act:'gather',target:context.id,mode:'fiber'})+' '+
     button('Gather 1 seed',{act:'gather',target:context.id,mode:'seed'}):'');
@@ -5373,7 +5375,7 @@ $('body').addEventListener('click',async e=>{
  if(a.quote!=null)a.quote=Number(a.quote); if(a.qty)a.qty=Number(a.qty);if(a.self)a.self=true;
  if(act==='ability')a.target=selected?.sel==='enemy'?selected.id:null;
  if(act==='plant'){a.x=me().x;a.y=me().y;}
- if(act==='packPlant'||act==='replantRootBall'){a.x=Number(a.x);a.y=Number(a.y);}
+ if(act==='packPlant'||act==='replantRootBall'){a.x=Number(a.x);a.y=Number(a.y);if(a.slot!=null)a.slot=Number(a.slot);}
  if(act==='earthField'){
   const eye=me(),aim=aimHero(eye)??[eye.aimX??1,eye.aimY??0];
   const target=['shovel','road','snowHand','snowShovel'].includes(a.mode)?{x:Number(a.x),y:Number(a.y)}:
@@ -6036,7 +6038,7 @@ function constructionPlacementFrame(p,hudless,now){
  for(const q of nearbyConstructionBlockers(s,p))if(chart(q))targets.set(q.kind+'/'+(q.id??q.key),{...q,alpha:.38*(1-Math.cos(now*.0042))});
  for(const q of preview?.blockers??[])if(chart(q))targets.set(q.kind+'/'+(q.id??q.key),{...q,alpha:.88});
  const nodes=new Map(),props=new Map(),roads=[];
- for(const q of targets.values()){if(q.key)nodes.set(q.key,q);else if(q.kind==='furniture')props.set(q.id,q);else roads.push(q);}
+ for(const q of targets.values()){if(q.key)nodes.set(q.id??q.key,q);else if(q.kind==='furniture')props.set(q.id,q);else roads.push(q);}
  return {ghost:preview?.ghost??null,valid:preview?.ok??false,nodes,props,roads};
 }
 function drawConstructionRoadMarks(marks){
@@ -6286,6 +6288,7 @@ function frame(t){
   if(spill>=.075){
    const started=performance.now(),slice=Math.min(.13,spill);
    advanceRestingRealm(s,slice,[2],true);spill-=slice;
+   soloResidents.sample(s,cam,hero,t);
    const cost=performance.now()-started;stepCost=cost;simMs+=.1*(cost-simMs);maxSimMs=Math.max(cost,maxSimMs*.992);
   }
   if(t-lastSave>4500){if(!put(KEY,s))hint('This browser is out of space for the solo save.');lastSave=t;}
@@ -6336,6 +6339,7 @@ function frame(t){
   const fight=mode==='live'&&(combatPresentation.busy()||combatIsHot(s,role));
   const delay=realmPeerDelay(averageArrival,SELF,fight);
   const renderTime=mode==='live'?worldPlayback.read(t,s.time,delay):s.time;
+  const walkPose=mode==='solo'?soloResidents.read(t):null;
   let prevSample=history[0],nextSample=history.at(-1);
   for(let i=1;i<history.length;i++)if(history[i].time>=renderTime){prevSample=history[i-1];nextSample=history[i];break;}
   const w=prevSample&&nextSample&&nextSample!==prevSample?
@@ -6367,10 +6371,11 @@ function frame(t){
    if(o.id!==p.id&&!fogShown(cam.mist,o.x,o.y,4))continue;
    seen.add(o.id);
    const prev=interpolated.get(o.id);
-   const target=mode==='live'&&o.id===p.id?liveLocal:mode==='live'?realmActorAtPair(o.id,prevSample,nextSample,history,w,o):o;
+   const resident=!!walkPose&&s.people[o.id]===o;
+   const target=mode==='live'&&o.id===p.id?liveLocal:mode==='live'?realmActorAtPair(o.id,prevSample,nextSample,history,w,o):resident?walkPose(o):o;
    if(!prev||prev.clearanceMove!==o.clearanceMove)interpolated.set(o.id,{x:target.x,y:target.y,clearanceMove:o.clearanceMove,houseHeight:target.houseHeight??0,excavationZ:target.excavationZ,inside:target.inside??null,gait:0,aimX:o.aimX,aimY:o.aimY,face:o.face});
    else{
-    const blend=o.id===p.id?1:1-Math.exp(-renderDt*(mode==='solo'?22:o.role?(SELF?39:29):16));
+    const blend=o.id===p.id||resident?1:1-Math.exp(-renderDt*(mode==='solo'?22:o.role?(SELF?39:29):16));
     const x=(target.x-prev.x)*blend,y=(target.y-prev.y)*blend;
     prev.x+=x;prev.y+=y;prev.houseHeight=target.houseHeight??0;prev.excavationZ=target.excavationZ;prev.houseRamp=target.houseRamp;prev.inside=target.inside??null;
     if(o.id===p.id){prev.bodyCartX=target.bodyCartX;prev.bodyCartY=target.bodyCartY;}

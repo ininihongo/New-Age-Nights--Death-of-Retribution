@@ -987,7 +987,7 @@ function grassWetAt(s,x,y){
 function grassRoadAt(s,x,y,pos=resourcePositionAt(s,x,y)){return !!(roadAt(s,x,y)||s.footpaths?.[cellKey(x,y)]||s.roadTypes?.[cellKey(x,y)]||workedRoadAt(s,pos.x,pos.y));}
 function grassClearGround(s,x,y,pos){return !grassWetAt(s,x,y)&&!grassRoadAt(s,x,y,pos)&&!resourceSetback(s,x,y,pos);}
 function grassFoundAt(s,x,y,point,saved){
- if(saved)return saved.kind==='grass'||saved.grassReroot===true;
+ if(saved)return saved.kind==='grass'||saved.grassReroot===true||!!saved.meadowAnchor;
  return meadowGrassAt(s,x,y,point)&&!baseNode(s,...point);
 }
 export function syncGrassWater(s,x,y){
@@ -1038,7 +1038,7 @@ export function updateMeadowGrass(s){
  const now=realmCalendarTime(s);let changed=false;
  for(const key in s.grassFlood){
   const [x,y]=key.split(',').map(Number),saved=s.nodes?.[key];
-  if(!grassWetAt(s,x,y)||grassRoadAt(s,x,y)||saved&&saved.kind!=='grass'&&!saved.grassReroot){
+  if(!grassWetAt(s,x,y)||grassRoadAt(s,x,y)||saved&&saved.kind!=='grass'&&!saved.grassReroot&&!saved.meadowAnchor){
    delete s.grassFlood[key];changed=true;continue;
   }
   if(now-s.grassFlood[key]+1e-8<GRASS_FLOOD_TIME)continue;
@@ -1146,7 +1146,10 @@ function wildResourceKind(s,x,y,point){
 }
 export function resourceAt(s,x,y){
  const changed=s.nodes?.[cellKey(x,y)];
- if(changed)return resourceCycleKind(s,changed);
+ if(changed){
+  const kind=resourceCycleKind(s,changed);
+  return kind==='clear'&&s.meadowClusters===1&&changed.meadowAnchor&&grassCompanionAt(s,x,y,changed)?'grass':kind;
+ }
  const source=plateSource(s,x,y);
  const point=source?(Number.isFinite(source[0])?source:null):[x,y];
  const native=point&&wildResourceKind(s,x,y,point);
@@ -1164,22 +1167,106 @@ export function resourceGrowthInterval(s,kind){
  }
  return (kind==='tree'?48:32)/Math.max(.025,q.speed);
 }
-export function resourceNodeAt(s,x,y,{raw=false}={}){
+// Put a second real, independently harvestable clump beside an existing natural
+// tuft. Keep both roots inside the same fine hex and the same legacy save cell.
+// Untouched clusters are procedural; only cuts and removals add to the save.
+function grassAxes(here,slot){
+ return [.74+.54*hash(here.seed,here.x,here.y,11051+slot*31),
+  .72+.58*hash(here.seed,here.y,here.x,11053+slot*31),
+  .64+.82*hash(here.seed,here.x+Math.imul(here.y,37),here.y+Math.imul(here.x,11),11059+slot*31)];
+}
+function grassClump(s,position,here,saved,slot){
+ const cap=saved?.cap??(2+Math.floor(hash(here.seed,here.x,here.y,6153+slot*7)*3));
+ const amount=grassStockAt(s,saved,cap);
+ if(s.meadowClusters===1&&amount<1)return null;
+ const health=soilHealthAt(s,position.x,position.y);
+ const design=slot?(saved?.grassReroot? saved.nextDesign??saved.design:saved?.design)??seededResourceDesign(here,37):
+  designForResource(here,saved,!!saved?.grassReroot);
+ return {...position,kind:'grass',cap,amount,health,form:(.54+.46*amount/cap)*(.48+.52*health),design,
+  ...(s.meadowClusters===1?{grassSlot:slot,axes:saved?.axes??grassAxes(here,slot)}:{})};
+}
+function grassCompanionAt(s,x,y,saved,point=null,primary=null){
+ if(s.meadowClusters!==1||saved?.meadowCluster===false)return null;
+ const override=saved?.grassCompanion;
+ if(override?.kind==='clear'&&!grassReturning(s,override))return null;
+ point??=resourceNaturalPoint(s,x,y);
+ if(!point)return null;
+ if(!override&&!saved?.meadowAnchor&&!(primary&&!saved)){
+  if((!primary&&saved?.kind!=='grass'&&!saved?.grassReroot)||
+     !meadowGrassAt(s,x,y,point)||wildResourceBase(s,x,y,point))return null;
+ }
+ const here=realmLocalCoordinates(s,...point);
+ const anchor=saved?.meadowAnchor??resourceRootStamp(primary??resourcePositionAt(s,x,y,saved??null,point));
+ const root=resourcePositionAt(s,x,y,anchor,point),[q,r]=terrainHex(root.x,root.y);
+ let position=override&&Number.isFinite(override.offsetU+override.offsetV)?resourcePositionAt(s,x,y,override,point):null;
+ if(!position){
+  const angle=hash(here.seed,here.x,here.y,11049)*Math.PI*2;
+  const radius=.14+hash(here.seed,here.x,here.y,11047)*.07;
+  for(let i=0;i<16;i++){
+   const a=angle+i*Math.PI/4,gap=i<8?radius:.10,px=root.x+Math.cos(a)*gap,py=root.y+Math.sin(a)*gap;
+   if(px<x+.006||px>=x+.994||py<y+.006||py>=y+.994)continue;
+   const [u,v]=terrainHex(px,py);if(q!==u||r!==v)continue;
+   position={x:px,y:py,offsetU:px-x,offsetV:py-y};break;
+  }
+  if(!position)return null;
+ }
+ return grassClearGround(s,x,y,position)?grassClump(s,position,here,override,1):null;
+}
+export function recordGrassClump(s,x,y,node,record){
+ const key=cellKey(x,y),prior=s.nodes?.[key];
+ if(s.meadowClusters!==1){s.nodes[key]=record;return;}
+ record={...record,...(node.axes?{axes:node.axes}:{})};
+ if(node.grassSlot===1){
+  // An edit to the second clump must not consume or pin the first clump's
+  // growth. For a pristine root, snapshot its unmodified full stock.
+  const first=prior??resourceNodeAt(s,x,y,{grassSlot:0});
+  if(!first)return;
+  const base=prior??{kind:'grass',amount:first.amount,cap:first.cap,design:first.design,axes:first.axes,...resourceRootStamp(first)};
+  s.nodes[key]={...base,meadowAnchor:base.meadowAnchor??resourceRootStamp(base),grassCompanion:record};
+ }else{
+  const other=grassCompanionAt(s,x,y,prior,null,node);
+  if(other||prior?.meadowAnchor||prior?.grassCompanion){
+   record.meadowAnchor=prior?.meadowAnchor??resourceRootStamp(node);
+   if(prior?.grassCompanion)record.grassCompanion=prior.grassCompanion;
+  }
+  if(prior?.meadowCluster===false)record.meadowCluster=false;
+  s.nodes[key]=record;
+ }
+}
+export const resourceInstanceId=(x,y,node)=>cellKey(x,y)+(node?.grassSlot===1?'~g':'');
+export function resourceForInstance(s,id){
+ const m=/^(-?[0-9]+),(-?[0-9]+)(~g)?$/.exec(id);
+ return m?resourceNodeAt(s,+m[1],+m[2],{grassSlot:m[3]?1:0}):null;
+}
+const NO_CELL_NODES=Object.freeze([]);
+export function resourceNodesAt(s,x,y,paired=true){
+ const first=resourceNodeAt(s,x,y,{grassSlot:0});
+ if(!paired||s.meadowClusters!==1)return first?[first]:NO_CELL_NODES;
+ if(first?.kind==='grass'||!first&&s.nodes?.[cellKey(x,y)]?.meadowAnchor){
+  const other=grassCompanionAt(s,x,y,s.nodes?.[cellKey(x,y)],null,first);
+  if(other)return first?[first,other]:[other];
+ }
+ return first?[first]:NO_CELL_NODES;
+}
+export function resourceNodeAt(s,x,y,{raw=false,grassSlot=null}={}){
  const saved=s.nodes?.[cellKey(x,y)];
+ if(grassSlot===1){
+  if(s.meadowClusters!==1)return null;
+  const first=resourceNodeAt(s,x,y,{grassSlot:0});
+  return first?.kind==='grass'||!first&&saved?.meadowAnchor?grassCompanionAt(s,x,y,saved,null,first):null;
+ }
  const point=saved?[x,y]:resourceNaturalPoint(s,x,y);
  if(!point)return null;
  const native=saved?null:wildResourceKind(s,x,y,point),foothill=native==='foothill-stone';
  const kind=saved?resourceCycleKind(s,saved):foothill?'stone':native;
- if(!kind||kind==='clear')return null;
+ if(!kind||kind==='clear')return grassSlot==null&&kind==='clear'&&saved?.meadowAnchor?grassCompanionAt(s,x,y,saved):null;
  const position=resourcePositionAt(s,x,y,saved,point),root=position.offsetU==null?{}:position;
- const health=soilHealthAt(s,position.x,position.y);
  if(kind==='grass'){
   if(!grassClearGround(s,x,y,position))return null;
   const here=realmLocalCoordinates(s,...point);
-  const cap=saved?.cap??(2+Math.floor(hash(here.seed,here.x,here.y,6153)*3));
-  const amount=grassStockAt(s,saved,cap);
-  return {...position,kind,cap,amount,health,form:(.54+.46*amount/cap)*(.48+.52*health),design:designForResource(here,saved,!!saved?.grassReroot)};
+  return grassClump(s,position,here,saved,0)??(grassSlot==null?grassCompanionAt(s,x,y,saved,point,{...position,kind}):null);
  }
+ const health=soilHealthAt(s,position.x,position.y);
 
  if(!raw&&(resourceSetback(s,x,y,position)||(standingTimber(kind)||saved?.kind==='bushDormant')&&roadAt(s,x,y)))return null;
  const here=realmLocalCoordinates(s,...point),variety=hash(here.seed,here.x,here.y,459);
@@ -1304,7 +1391,7 @@ export function standingTreeCover(s,x,y,saved=s.nodes?.[cellKey(x,y)],root=null)
 export function nodeAt(s,x,y){
  const kind=resourceAt(s,x,y);
  if(!kind||kind==='clear')return kind;
- if(kind==='grass')return grassClearGround(s,x,y,meadowPosition(s,x,y))?'grass':null;
+ if(kind==='grass')return (s.meadowClusters===1?resourceNodeAt(s,x,y):grassClearGround(s,x,y,meadowPosition(s,x,y)))?'grass':null;
  if(resourceSetback(s,x,y))return null;
  return (standingTimber(kind)||s.nodes?.[cellKey(x,y)]?.kind==='bushDormant')&&roadAt(s,x,y)?null:kind;
 }

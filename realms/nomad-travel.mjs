@@ -267,19 +267,21 @@ function nomadDriverStep(s,j,cart,driver,cap,dt,h){
   cart.nomadHitch=driver.id;return;
  }
  const goal=nomadGap(driver,cart)>2.12?cart:h.travel(s,desired,true)?desired:cap;
- if(nomadGap(driver,goal)>.24)nomadWalk(s,driver,goal,dt,h,2.5,true);
+ const pace=h.cartWalkPace?.(s),x=driver.x,y=driver.y;
+ if(nomadGap(driver,goal)>.24)nomadWalk(s,driver,goal,dt,h,pace||2.5,true);
  const dx=driver.x-cart.x,dy=driver.y-cart.y,gap=Math.hypot(dx,dy);
  if(gap<1.04)return;
- const length=Math.min(gap-1.04,dt*3.9);
+ const length=Math.min(gap-1.04,pace?Math.max(pace*dt*h.option(s,'npcSpeed'),Math.hypot(driver.x-x,driver.y-y)*1.6):dt*3.9);
+ const walkable=q=>h.travel(s,q,true)&&(pace&&h.cartWheelPath?h.cartWheelPath(s,cart,q):h.grade(s,cart,q));
  const at={x:cart.x+dx*length/gap,y:cart.y+dy*length/gap};
- if(h.travel(s,at,true)&&h.grade(s,cart,at)){
+ if(walkable(at)){
   cart.x=at.x;cart.y=at.y;cart.angle=Math.atan2(dy,dx);
  }else if(gap>1.7){
   // A cart may need a wider arc than its handler. Try lateral approaches
   // a fraction of one walking step; never drag it through a trunk or river.
   for(const delta of [-.61,.61,-1.08,1.08]){
    const around=nomadOffset(cart,length,Math.atan2(dy,dx)+delta);
-   if(h.travel(s,around,true)&&h.grade(s,cart,around)){
+   if(walkable(around)){
     cart.x=around.x;cart.y=around.y;cart.angle=Math.atan2(dy,dx)+delta;break;
    }
   }
@@ -297,7 +299,7 @@ function nomadNeeds(s,n,cart,h,dt){
 function nomadLoad(s,j,n,cart,dt,h,accept=nomadCargo){
  const items=accept.filter(k=>(n.pack?.[k]??0)>0);
  if(!items.length)return false;
- if(nomadGap(n,cart)>1.37){h.cargo(s,n,n.pack);nomadWalk(s,n,cart,dt,h);return true;}
+ if(nomadGap(n,cart)>1.37){h.cargo(s,n,n.pack,null,s.defensiveHandsVersion===1?Object.fromEntries(items.map(k=>[k,n.pack[k]])):null);nomadWalk(s,n,cart,dt,h);return true;}
  let delivered=0;
  for(const key of items)delivered+=h.load(s,n.pack,cart.cargo,key,n.pack[key]);
  if(delivered){nomadCredit(j,n);h.pose(s,n,'drop',.28,cart,items[0]);}
@@ -508,7 +510,7 @@ function nomadNpcForage(s,j,cart,cap,driver,crew,dt,h){
    // deliver what was actually gathered, not phantom replacements.
    q.stage='deliver';
   }
-  if(nomadGap(n,cart)>1.36){h.cargo(s,n,q.item);nomadWalk(s,n,cart,dt,h);continue;}
+  if(nomadGap(n,cart)>1.36){h.cargo(s,n,q.item,null,s.defensiveHandsVersion===1?{[q.item]:Math.min(n.pack[q.item]??0,q.qty-q.delivered)}:null);nomadWalk(s,n,cart,dt,h);continue;}
   q.delivered+=h.load(s,n.pack,cart.cargo,q.item,Math.max(0,q.qty-q.delivered));
   h.cargo(s,n,null);h.pose(s,n,'drop',.28,cart,q.item);
   nomadCompanionStop(s,j,n,h,q.delivered>=q.qty);
@@ -717,7 +719,7 @@ function nomadFinishCamp(s,j,lot,cart,lead,dt,h,heroes,recovering,assistants=[])
  const hauler=job.haul&&s.people[job.haul.courier];
  if(job.haul&&!nomadLive(hauler)){for(const key of Object.keys(job.haul.bag))h.load(s,job.haul.bag,cart.cargo,key,job.haul.bag[key]);delete job.haul;}
  if(job.haul){
-  if(recovering?.has(hauler))return;
+  if(recovering?.has(hauler)||hauler.defensiveHandsCargo===job.id)return;
   if(ordered)nomadDuty(j,hauler,'haul',job.id);
   if(nomadGap(hauler,job)>job.radius+.60){h.walk(s,hauler,job,dt,2.8);return;}
   for(const key of Object.keys(job.haul.bag))h.move(job.haul.bag,job.materials,key,job.haul.bag[key]);
@@ -876,7 +878,7 @@ function nomadCooldown(s,j,cart,cap,driver,crew,heroes,dt,h,day,recovering){
    lot.fold=room?h.untent(s,j,room,lot):{...job.materials};
    if(job?.haul)for(const key of Object.keys(job.haul.bag))h.move(job.haul.bag,lot.fold,key,job.haul.bag[key]);
    if(job)delete s.construction[job.id];
-   h.cargo(s,n,lot.fold);
+   h.cargo(s,n,lot.fold,s.defensiveHandsVersion===1?'defensive-folded-tent':null);
   }
   if(nomadGap(n,cart)>1.28){nomadWalk(s,n,cart,dt,h);continue;}
   for(const key of Object.keys(lot.fold))h.load(s,lot.fold,cart.cargo,key,lot.fold[key]);
@@ -1182,6 +1184,7 @@ export function advanceNomadJourneys(s,dt,h){
   // Defense owns the whole company only while the alarm is active. A
   // single suspicious or injured nomad shouldn't block the rest of camp.
   const investigating=new Set(),unloading=new Set(),looting=new Set(),recovering=new Set(crew.filter(n=>{
+   if(h.recoverHands?.(s,n,dt))return true;
    if(h.looting?.(s,n)){looting.add(n);return true;}
    if(h.investigate?.(s,n,dt)){investigating.add(n);return true;}
    if(h.care?.(s,j,n,cart,cap,dt))return true;

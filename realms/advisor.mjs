@@ -1,7 +1,7 @@
 import {naturalTalents,naturalTalentSeed,validNaturalTalent} from './special-tree.mjs';
 import {buildingHasVacancy,buildingWorkerLimit} from './building-levels.mjs';
 import {DAY,realmCalendarTime,realmDayLength,realmSunHours,distance,hash} from './world.mjs';
-import {BUILD,HOUSING,JOBS,MILITARY,WEAPONS,display} from './rules.mjs';
+import {BUILD,GEAR,HOUSING,JOBS,MILITARY,WEAPONS,display} from './rules.mjs';
 import {ARMORY_AMMO,ARMORY_ROLES} from './armory.mjs';
 
 const adLive=n=>n&&n.hp>0&&!n.dead;
@@ -84,7 +84,7 @@ function adClassify(s,n,f,api){
  const threat=Object.values(s.foes??{}).some(e=>adLive(e)&&distance(e,f)<24);
  const population=people.filter(a=>a.settled).length;
  const troop=people.filter(a=>a.unit||a.watch).length;
- const civil=available.filter(a=>!a.unit&&!a.watch&&a.settled&&s.buildings[a.home]?.hp);
+ const civil=available.filter(a=>!a.unit&&!a.watch&&a.settled&&(s.buildings[a.home]?.hp||api.founderEmployment?.(s,a,f)));
  const armory=s.armory===1?api.armoryStatus?.(s,f):null;
  const equipped=api.buildingsOf(s,null,f.id).filter(b=>Object.hasOwn(MILITARY,b.type)&&buildingHasVacancy(s,b)&&(!armory||armory.ready[MILITARY[b.type].line]>0));
  // Leave at least three civilians to keep a small town supplied, and
@@ -128,8 +128,12 @@ const adJobsAt=(s,f,api)=>api.buildingsOf(s,null,f.id).filter(b=>Object.hasOwn(J
 const adJobLimit=(s,b)=>s.buildingLevels?buildingWorkerLimit(b):b.type==='store'?4:b.type==='market'?3:b.type==='smith'?1:2;
 const adIsStaff=(n,b)=>adLive(n)&&!n.party&&(n.job===b.id||n.unit?.base===b.id||n.watch?.post===b.id);
 const adJobFixed=(s,n)=>s.buildings[n.job]?.hp>0&&n.advisorEmployment!==n.job;
-const adWorkCargo=n=>Object.entries(n.pack??{}).some(([k,v])=>v>0&&!['hatchet','pick','shovel','gold','food','water'].includes(k));
-const adCanSwap=(s,n,advisor=null)=>!adJobFixed(s,n)&&(!n.talking||n.talking.person===advisor?.id)&&!n.rest&&!n.customJob&&!adWorkCargo(n)&&
+const adWorkCargo=(s,n)=>{
+ const founder=s.director?.towns?.[n.town]?.townFounding;
+ return !!(founder&&n.workCargo)||Object.entries(n.pack??{}).some(([k,v])=>v>0&&!['hatchet','pick','shovel','gold','food','water'].includes(k)&&
+  !(founder&&(Object.hasOwn(GEAR,k)||Object.hasOwn(WEAPONS,k)||ARMORY_AMMO.includes(k))));
+};
+const adCanSwap=(s,n,advisor=null)=>!adJobFixed(s,n)&&(!n.talking||n.talking.person===advisor?.id)&&!n.rest&&!n.customJob&&!adWorkCargo(s,n)&&
  (!n.job||n.advisorEmployment!==n.job||(n.civicReassignedAt??0)<=s.time)&&
  !adReservedWorker(s,n)&&!n.civicStall&&!n.civicVocation;
 function adMigrateEmployment(s,f){
@@ -228,7 +232,7 @@ function adTakeEmployment(s,n,f,task,api){
  const all=Object.values(s.people),change=task.moves,refs=[];
  for(const row of change){
   const a=s.people[row.person],b=row.market?{id:f.id,type:'market',marketWork:true}:s.buildings[row.to];
-  if(!adWorkers(a)||a.flag!==f.id||a.advisor||a.unit||a.watch||!a.settled||!s.buildings[a.home]?.hp||
+  if(!adWorkers(a)||a.flag!==f.id||a.advisor||a.unit||a.watch||!a.settled||!s.buildings[a.home]?.hp&&!api.founderEmployment?.(s,a,f)||
     (a.job??null)!==row.from||!adCanSwap(s,a,n)||!b||!row.market&&(!adLive(b)||b.claimedBy||b.flag!==f.id))return false;
   refs.push({a,b});
  }
@@ -264,9 +268,10 @@ function adAssignWork(s,subject,place,api){
 }
 function adTasks(s,n,f,api){
  const q=adClassify(s,n,f,api);
+ const frontier=api.founderEmployment?.(s,n,f);
  const unhoused=adSoonest(q.available.filter(a=>!a.watch&&!a.unit&&!s.buildings[a.home]?.hp&&a.mode!=='leaving'&&
   distance(a,f)<=32&&api.chooseHousing(s,a)),n);
- if(unhoused)return {kind:'housing',person:unhoused.id};
+ if(unhoused&&!frontier)return {kind:'housing',person:unhoused.id};
  const candidates=q.civil.filter(a=>!a.careerPending&&!s.buildings[a.job]?.claimedBy&&!adReservedWorker(s,a)&&!a.civicStall&&a.civicVocation!=='merchant');
  // Recruit from the idle pool first. At war an established worker can
  // volunteer only if their workplace has a second living hand.
@@ -285,7 +290,7 @@ function adTasks(s,n,f,api){
   const moves=adEmploymentPlan(s,n,f,candidates,api);
   if(moves?.length)return {kind:'employment',person:moves[0].person,moves,index:0};
  }
- return null;
+ return unhoused?{kind:'housing',person:unhoused.id}:null;
 }
 const adTalkRange=(a,b,api,s)=>distance(a,b)<=1.65&&adRoom(a)===adRoom(b)&&(!api.matchingHouseFloor||api.matchingHouseFloor(a,b));
 function adFollowForTalk(s,n,target,dt,api){
@@ -379,6 +384,7 @@ export function reviewNpcArmOrders(s,d,api){
  if(!towns.length)return;
  const cursor=(d.armOrderCursor??0)%towns.length;d.armOrderCursor=(cursor+1)%towns.length;
  const town=towns[cursor],f=s.buildings[town.flag],cal=realmCalendarTime(s);
+ if(api.civicTradeReady&&!api.civicTradeReady(s,town))return;
  if((f.crownArmReview??0)>cal)return;
  f.crownArmReview=cal+DAY*.42;
  const modern=api.civicTown?.(s,town,f)??false,advisor=modern?adActiveAdvisor(s,f):null;

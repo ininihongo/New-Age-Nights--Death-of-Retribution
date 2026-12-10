@@ -32,7 +32,7 @@ import {impactSpace} from "./impact-audio.mjs";
 import {fogShown,fogStamp,fogRectangle,tintFog,fogOpacity,FOG_RGB} from './distance-fog.mjs';
 import {entranceSign,architectureTent} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
-import {roadBodyCell,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodeAt,terrain,tidalCell,waterAt,waterTile,voxelType,roadAt,roadTier,realmClimate,realmNightShade,tideLevel,hash,distance,withBuildingQueries} from './world.mjs';
+import {roadBodyCell,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodesAt,resourceInstanceId,terrain,tidalCell,waterAt,waterTile,voxelType,roadAt,roadTier,realmClimate,realmNightShade,tideLevel,hash,distance,withBuildingQueries} from './world.mjs';
 import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,realmSightStatus,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews} from './sim.mjs';
 import {houseView,roomPresentation,drawSky,drawRallyCall,makeGroundShading,groundSoilStamp,downedCountdown,drawDownedCountdown} from './render.mjs';
 import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,addFurnitureModel,drawEntrancePlaque,addFirstPersonEquipment} from './assets3d.mjs';
@@ -777,20 +777,23 @@ function paintLand(s,p,cam,climate,region,cells,roadPainter){
   }
   model.layer=2;
   if(!waterTile(t)&&(!tier||tier==='foot')){
-   const node=resourceNodeAt(s,x,y),n=node?.kind;if(n==='spring')native.push({x,y,t});
-   const rx=node?.x??x+.5,ry=node?.y??y+.5;
-   if(n&&n!=='clear'&&chartedWorld(p,rx,ry)&&(n!=='grass'||(rx-region.x)**2+(ry-region.y)**2<=34**2)){
-    const h=reliefHeight(s,rx,ry),gap=(rx-region.x)**2+(ry-region.y)**2;
-    const detail=cam.mist?.mode!=='low'&&gap<=(cam.fp?10:cam.scale>=22?18:9)**2?1:0;
-    const start=model.values.length;
-    const dry=n==='spring'&&s.directed&&!waterAt(s,x,y),kind=dry?(detail?'drySpring':'stone'):n;
-    addLandscapeModel(model,kind,rx,ry,h,resourceDesignSeed(node),climate,resourceVisualScale(node),REALM_FLORA[node.species],n!=='bush'||node.food>0,node.deposit,detail);
-    if(n==='stump'&&node.growth>0)addLandscapeModel(model,'tree',rx,ry,h+.24*(1-node.growth),resourceDesignSeed(node,'growth'),climate,
-     resourceVisualScale(node)*(.055+.945*node.growth),REALM_FLORA[node.species],true,null,detail);
-    contacts.set(cellKey(x,y),renderedBounds(model,start));
-    if(rootedTimber(n)&&Number.isFinite(node.fellAt)&&node.fellAt+TREE_FALL_SECONDS>=s.time-.5)falls.push({node,x:rx,y:ry,v:resourceDesignSeed(node,'fallen'),detail});
-   }
-   if(material==='rubble'){
+    const close=(x+.5-region.x)**2+(y+.5-region.y)**2<=34.8**2;
+    for(const node of resourceNodesAt(s,x,y,close)){
+     const n=node.kind;if(n==='spring')native.push({x,y,t});
+     const rx=node.x??x+.5,ry=node.y??y+.5;
+    if(n&&n!=='clear'&&chartedWorld(p,rx,ry)&&(n!=='grass'||close)){
+     const h=reliefHeight(s,rx,ry),gap=(rx-region.x)**2+(ry-region.y)**2;
+     const detail=cam.mist?.mode!=='low'&&gap<=(cam.fp?10:cam.scale>=22?18:9)**2?1:0;
+     const start=model.values.length;
+     const dry=n==='spring'&&s.directed&&!waterAt(s,x,y),kind=dry?(detail?'drySpring':'stone'):n;
+     addLandscapeModel(model,kind,rx,ry,h,resourceDesignSeed(node),climate,resourceVisualScale(node),REALM_FLORA[node.species],n!=='bush'||node.food>0,node.deposit,detail,node.axes);
+     if(n==='stump'&&node.growth>0)addLandscapeModel(model,'tree',rx,ry,h+.24*(1-node.growth),resourceDesignSeed(node,'growth'),climate,
+      resourceVisualScale(node)*(.055+.945*node.growth),REALM_FLORA[node.species],true,null,detail);
+     contacts.set(resourceInstanceId(x,y,node),renderedBounds(model,start));
+     if(rootedTimber(n)&&Number.isFinite(node.fellAt)&&node.fellAt+TREE_FALL_SECONDS>=s.time-.5)falls.push({node,x:rx,y:ry,v:resourceDesignSeed(node,'fallen'),detail});
+    }
+    }
+     if(material==='rubble'){
     const h=reliefHeight(s,x+.5,y+.5);for(let i=0;i<3;i++)model.box(x+.31+i*.15,y+.52-i*.075,h,.14+i*.021,.16,.07+i*.02,'#9b9a8c',v*4+i);
    }
   }
@@ -1894,7 +1897,7 @@ export function createRealm3d(canvas){
   };
   if(!hudless&&construction){
    for(const q of construction.nodes.values())if(seenAt(q,standingTimber(q.kind)?{treeTarget:q.key}:undefined))
-    redPart(contactRoots.get(q.key)?.bounds,q.alpha*(resourceCover.get(q.key)?.alpha??1));
+    redPart(contactRoots.get(q.id??q.key)?.bounds,q.alpha*(resourceCover.get(q.id??q.key)?.alpha??1));
    const g=construction.ghost;
    if(g&&visible(g)){
     const h=reliefHeight(s,g.x,g.y);

@@ -158,9 +158,9 @@ export function realmActorAtPair(id,a,b,history,w,fallback){
   inside:w<.5?left.inside:right.inside,houseHeight:left.inside===right.inside?
    left.houseHeight+(right.houseHeight-left.houseHeight)*w:w<.5?left.houseHeight:right.houseHeight};
 }
+const motionSampleRadius=cam=>Math.max(88,Math.min(500,(cam.w+cam.h)*.55/Math.max(.65,cam.scale)+24));
 export function realmActorSamples(s,cam,hero){
- const canvasSpan=Math.min(500,(cam.w+cam.h)*.55/Math.max(.65,cam.scale)+24);
- const r=Math.max(88,canvasSpan),samples=new Map();
+ const r=motionSampleRadius(cam),samples=new Map();
  for(const bank of [s.players,s.foes,s.people])for(const o of Object.values(bank??{})){
   // The player may snap the camera back from a free pan on the next input.
   if(o!==hero&&(Math.abs(o.x-cam.x)>r||Math.abs(o.y-cam.y)>r)&&
@@ -169,6 +169,65 @@ export function realmActorSamples(s,cam,hero){
  }
  return samples;
 }
+
+// Solo physics steps run about every 80–100 ms to leave the main thread
+// room to draw. Easing toward each step creates a visible start/stop gait.
+// Present residents about one step behind, between two committed poses.
+// Do not extrapolate or feed these poses back into pathing or input.
+export function createSoloResidentPlayback(){
+ const lag=114,frames=[];
+ return {
+  reset(){frames.length=0;},
+  sample(s,cam,hero,now){
+   if(!Number.isFinite(now))return;
+   const last=frames.at(-1);
+   if(last&&now<=last.at){if(now===last.at)return;frames.length=0;}
+   else if(last&&now-last.at>=550)frames.length=0;
+   const r=motionSampleRadius(cam),poses=new Map();
+   for(const o of Object.values(s.people??{})){
+    if((Math.abs(o.x-cam.x)>r||Math.abs(o.y-cam.y)>r)&&
+       !(hero&&Math.abs(o.x-hero.x)<32&&Math.abs(o.y-hero.y)<32))continue;
+    poses.set(o.id,{x:o.x,y:o.y,inside:o.inside??null,houseHeight:o.houseHeight??0,
+     excavationZ:o.excavationZ,houseRamp:o.houseRamp,clearanceMove:o.clearanceMove});
+   }
+   frames.push({at:now,poses});
+   while(frames.length>6)frames.shift();
+  },
+  read(now){
+   if(!frames.length)return null;
+   const at=now-lag,last=frames.at(-1);
+   if(now-last.at>=550){frames.length=0;return null;}
+   let a=frames[0],b=a,w=0;
+   for(let i=1;i<frames.length&&a.at<at;i++){
+    b=frames[i];
+    if(b.at>=at){w=(at-a.at)/(b.at-a.at);break;}
+    a=b;
+   }
+   return o=>{
+    const newest=last.poses.get(o.id);
+    if(!newest||o.clearanceMove!==newest.clearanceMove)return o;
+    const old=a.poses.get(o.id),next=b.poses.get(o.id);
+    if(!old||!next){
+     if(old||next){const first=old??next;return first.clearanceMove===newest.clearanceMove?first:newest;}
+     // Before the draw clock catches up, don't show a new arrival at
+     // successive future poses and then send it back to its first one.
+     for(const frame of frames){const first=frame.poses.get(o.id);if(first?.clearanceMove===newest.clearanceMove&&first)return first;}
+     return newest;
+    }
+    if(old.clearanceMove!==newest.clearanceMove||next.clearanceMove!==newest.clearanceMove)return newest;
+    // Unmarked large jumps (cutscenes and accelerated rest) are not steps.
+    if(Math.hypot(old.x-next.x,old.y-next.y)>1.25)return next;
+    const nearer=w<.5?old:next;
+    if(old===next||old.x===next.x&&old.y===next.y&&old.houseHeight===next.houseHeight&&old.excavationZ===next.excavationZ)return nearer;
+    const lerp=(i,j)=>i+(j-i)*w;
+    return {...nearer,x:lerp(old.x,next.x),y:lerp(old.y,next.y),
+     houseHeight:old.inside===next.inside?lerp(old.houseHeight,next.houseHeight):nearer.houseHeight,
+     excavationZ:old.excavationZ!=null&&next.excavationZ!=null?lerp(old.excavationZ,next.excavationZ):nearer.excavationZ};
+   };
+  }
+ };
+}
+
 export function createRealmPlayback(pace=1){
  let latest=null,position=null,readAt=null,buffer=.028,rate=pace;
  const gaps=[];
