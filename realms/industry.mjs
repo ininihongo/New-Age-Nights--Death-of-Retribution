@@ -74,7 +74,7 @@ export function enableStationCrafting(s){
  s.stationCraftingVersion=1;return true;
 }
 const handFurnitureKinds=new Set(['bench','basket','bowl','slate','logs','log','ledger','target','brazier','hearth','standingTorch','handTorch','timber','baskets','cookware','firewood']);
-export const canHandcraftFurniture=(s,def)=>!!def&&(s?.stationCraftingVersion!==1||handFurnitureKinds.has(def.kind));
+
 const manufacturedFurnitureInputs={
  campaignMap:{plank:2,fiber:1},barrel:{plank:3,ironFittings:1},
  shelf:{plank:3,ironFittings:1},desk:{plank:4,ironFittings:1},
@@ -102,12 +102,35 @@ const industry185=Object.fromEntries(Object.values(INDUSTRY_RECIPES).map(r=>{
 industry185.bolts={item:'bolts',name:'Bolts',label:'Assemble bolts',station:'smith',inputs:{ironFittings:1,wood:1},count:8,seconds:6};
 // Route new carpentry to the furnishing; paid blacksmith batches retain their saved recipe and station.
 const workshopItems=Object.values(FURNITURE_ITEMS).filter(o=>isWorkshopFurniture(o.kind));
-const currentIndustries={...industry185,...Object.fromEntries(workshopItems.map(o=>{
+const industry186={...industry185,...Object.fromEntries(workshopItems.map(o=>{
  const old=industry185[o.item]; return [o.item,{...old,station:'workshop',
   inputs:manufacturedFurnitureInputs[o.kind]??o.cost,seconds:Math.max(7,old.seconds)}];
 }))};
+// Workbench work assembles finished wood, cloth, hardware and pottery;
+// it does not make iron fittings, fire the ceramics or smelt the metal.
+const smithFurniture=new Set(['mine','cart','scales','forge','anvil','wallSconce','lanternPost','lantern',
+ 'handcart','warRam','warCatapult','warTrebuchet','musterBell']);
+const currentIndustries={...industry186,barrel:INDUSTRY_RECIPES.barrel,wheel:INDUSTRY_RECIPES.wheel};
+for(const def of Object.values(FURNITURE_ITEMS)){
+ const r=industry186[def.item];
+ if(smithFurniture.has(def.kind)||r.station==='workshop')continue;
+ const station=handFurnitureKinds.has(def.kind)||['sack','ore','loaf'].includes(def.kind)?'hand':
+  def.kind==='barrel'?'joinery':def.kind==='jar'?'pottery':'workshop';
+ currentIndustries[def.item]={...r,station};
+}
+export const canHandcraftFurniture=(s,def)=>!!def&&
+ (s?.stationCraftingVersion!==1||industryRecipe(def.item,s)?.station==='hand');
+export function handFurnitureCost(s,def){
+ return s?.stationCraftingVersion===1?industryRecipe(def.item,s)?.inputs??def.cost:def.cost;
+}
+export function recipeStationName(station){
+ return station==='hand'?'By hand':station==='smith'?'Blacksmith forge':station==='workshop'?'Workshop Table':
+  industrialLookup(INDUSTRY_STATIONS,station)??'Workshop';
+}
 export function industryRecipe(k,s){
- const r=industrialLookup(s?.stationCraftingVersion===1?currentIndustries:INDUSTRY_RECIPES,k);
+ return adjustedIndustryRecipe(industrialLookup(s?.stationCraftingVersion===1?currentIndustries:INDUSTRY_RECIPES,k),s);
+}
+function adjustedIndustryRecipe(r,s){
  // Options are sanitized by world state; do not import world here: rules
  // initializes its item index from this module before world can load.
  if(r?.item!=='bolts')return r;
@@ -133,12 +156,15 @@ export const industryRecipes=(station,s)=>{
  return modern&&station==='smith'?list.map(r=>r.item==='bolts'?industryRecipe(r.item,s):r):list;
 };
 export const savedIndustryRecipe=(q,s)=>{
- const r=q?.recipeVersion===1&&isWorkshopFurniture(FURNITURE_ITEMS[q.item]?.kind)?
-  industrialLookup(industry185,q.item):industryRecipe(q?.item,q?.recipeVersion>=1?s:null);
+ const version=q?.recipeVersion??0;
+ // Never re-route an already paid batch because a recipe moved.
+ const catalogue=version>=3?currentIndustries:version===2?industry186:version===1?industry185:INDUSTRY_RECIPES;
+ const r=adjustedIndustryRecipe(industrialLookup(catalogue,q?.item),s);
  return r&&q.recipeInputs?{...r,inputs:q.recipeInputs,count:q.recipeCount}:r;
 };
 export const industryJobSnapshot=(s,r)=>s.stationCraftingVersion===1?
- {recipeVersion:r.station==='workshop'?2:1,...(r.item==='bolts'?{recipeInputs:{...r.inputs},recipeCount:r.count}:{})}:{};
+ {recipeVersion:currentIndustries[r.item]!==industry186[r.item]?3:r.station==='workshop'?2:1,
+  ...(r.item==='bolts'?{recipeInputs:{...r.inputs},recipeCount:r.count}:{})}:{};
 
 export const industryStation=station=>station==='smith'||industrialOwn(INDUSTRY_STATIONS,station);
 export const industryBatchSeconds=(recipe,building)=>recipe.seconds/buildingWorkRate(building);

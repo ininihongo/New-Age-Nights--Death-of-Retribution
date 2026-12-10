@@ -25,6 +25,11 @@ function noFind(s,p){
  if(registered?.heroes)return nomadTribeMember(registered,p)?registered:null;
  return Object.values(journeys).find(j=>!j.heroes&&nomadOrderMember(j,p));
 }
+function registerNomadService(s,p,j){
+ const rows=s.nomadOrders??={};
+ if(Object.hasOwn(rows,p.role))return nomadOrderRecord(s,p);
+ return rows[p.role]={journey:j.id,body:noBody(p),role:p.role,score:0,favor:0,next:s.time+2,active:null,home:null};
+}
 function noBannerTown(s,j){
  const towns=s.director?.towns;
  return noOwn(towns,j?.town??j?.home)??Object.values(towns??{}).find(t=>t.flag===j?.flag);
@@ -113,8 +118,8 @@ export function tickNomadOrders(s,dt,active,api){
   // Seats can inherit or change bodies. Do not reactivate a caravan's
   // recruitment or transfer its political privileges to a different body.
   if(!row){
-   if((s.nomadOrders??={})[role])continue;
-   row=s.nomadOrders[role]={journey:j.id,body:noBody(p),score:0,favor:0,next:s.time+2,active:null,home:null};
+   row=registerNomadService(s,p,j);
+   if(!row)continue;
   }
   if(row.journey!==j.id)continue;
   row.role=role;
@@ -253,7 +258,8 @@ export function nomadOrderView(s,p){
   holdings,canLeave:!!j?.heroes,...(covenant?{faction:covenant.home.faction}:null),task};
 }
 export function nomadOrdersAction(s,p,a,api){
- const row=nomadOrderRecord(s,p),j=row?noOwn(s.nomadJourneys,row.journey):noFind(s,p);
+ let row=nomadOrderRecord(s,p);
+ const j=row?noOwn(s.nomadJourneys,row.journey):noFind(s,p);
  if(a.action==='nomadLeave'){
   const leader=noKing(s,row,j);
   if(!j?.heroes||!nomadTribeMember(j,p)||!noLive(p)||p.rescue||p.offline||p.rest)
@@ -262,10 +268,13 @@ export function nomadOrdersAction(s,p,a,api){
    return {ok:false,message:'Speak to your captain or king face to face to leave the tribe.'};
   return api.leave(s,p,j);
  }
- if(!row||!j||!noLive(p)||p.rescue||p.offline)return {ok:false,message:'You are not serving this caravan.'};
+ if(!j||!noLive(p)||p.rescue||p.offline||!row&&a.action!=='nomadAsk')return {ok:false,message:'You are not serving this caravan.'};
  const king=noKing(s,row,j);
  if(a.action==='nomadCapture')return nomadCapture(s,p,a.id,api);
  if(a.id!==king?.id||!king||!api.converse(s,p,king))return {ok:false,message:'Speak to your captain or king face to face.'};
+ // The menu is usable before the first scheduled player-order tick.
+ if(!row)row=registerNomadService(s,p,j);
+ if(!row||row.journey!==j.id)return {ok:false,message:'You are not serving this caravan.'};
  const done=message=>({ok:true,message}),fail=message=>({ok:false,message});
  if(a.action==='nomadAsk'){
   if(row.active)return done(nomadSpeechForOrder(row.active));

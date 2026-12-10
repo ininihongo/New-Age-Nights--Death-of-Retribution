@@ -96,6 +96,26 @@ export function gearRefinedPartCost(part){return gearOwn(GEAR_REFINED_PARTS,part
 export function gearPartInputs(s,part,raw=false){
  return !raw&&s?.stationCraftingVersion===1?gearRefinedPartCost(part)??gearOwn(GEAR_PARTS,part)?.cost:gearOwn(GEAR_PARTS,part)?.cost;
 }
+// Components can come from different crafts; complete modular gear is still assembled at a forge.
+const componentCraftStation=Object.freeze({
+ wrap:'hand',string:'hand',lining:'hand',cloth:'hand',thread:'hand',leaves:'hand',
+ stave:'workshop',haft:'workshop',limb:'workshop',stock:'workshop',hide:'tannery'
+});
+export function gearPartStation(s,kind){
+ if(!gearOwn(GEAR_PARTS,kind))return null;
+ return s?.stationCraftingVersion===1?gearOwn(componentCraftStation,kind)??'smith':'smith';
+}
+export const gearPartInBuilding=(s,kind,type)=>{
+ const station=gearPartStation(s,kind);
+ return !!station&&(type==='smith'||station!=='hand'&&(station==='workshop'?type==='joinery':type===station));
+};
+export const gearPartAtFixture=(s,kind,fixture)=>{
+ const station=gearPartStation(s,kind);
+ return !!station&&(['forge','anvil'].includes(fixture)||station==='workshop'&&fixture==='bench'||station==='tannery'&&fixture==='vat');
+};
+export const gearPartStationName=(s,kind)=>({
+ hand:'By hand',workshop:'Workshop Table or Joinery',tannery:'Tannery or tanning vat',smith:'Blacksmith forge'
+})[gearPartStation(s,kind)]??'';
 export function gearCommissionCost(s,kind,raw=false){
  const d=gearOwn(GEAR_BLUEPRINTS,kind);if(!d)return null;
  const out={};for(const part of d.slots)

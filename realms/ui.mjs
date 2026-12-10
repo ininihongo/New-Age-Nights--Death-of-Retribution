@@ -55,7 +55,7 @@ import {renderSpecialTree} from './special-panel.mjs';
 import {equippedSpecial,naturalTalents,specialNode,specialDescription} from './special-tree.mjs';
 import {civicRankLevel,isCivicCaptain} from './civic-ranks.mjs';
 import {enableRoyalRealms,enableCargoMass,PLAYER_CARGO,realmCartCapacity,realmStoreCapacity,enableCarryPacks,realmCargoBreakdown,inventoryTransferItem,realmPackView,realmPackPose,realmInventoryGrid,packCarryCapacity,cargoWeight,playerCargo} from './sim.mjs';
-import {canReachWell,wellWaterStatus,propertyClaimStatus,realmHostClaimAt,claimedWorkplacesFor,canManagePropertyStaff} from './sim.mjs';
+import {canReachWell,wellWaterStatus,propertyClaimStatus,realmHostClaimAt,claimedWorkplacesFor,canManagePropertyStaff,canEnterCivicWorkshop,civicCartCargo,realmBusinessPurchase,ownsPurchasedBusiness} from './sim.mjs';
 import {archiveSoloFall,exportSoloFall} from './dynasty-saves.mjs';
 import {installReleaseNotices} from './release-notices.mjs';
 import {mountSoloToolGate} from './solo-tools.mjs';
@@ -78,6 +78,7 @@ import {realmIncomingInvitations,realmNpcInviteKind,realmSocialView,canSpeakToCi
 import {createImpactAudio,createImpactReader,impactSettings} from './impact-audio.mjs';
 import {TAVERN_MENU,tavernPrice,civicRetailPrice,civicSmithPrice,civicStallQuantity,CIVIC_POLICY_FIELDS,civicTownPolicy,civicTaxBalance,civicTaxForBuilding} from './civic-economy.mjs';
 import {canManageCivicTown} from './sim.mjs';
+import {realmCivicHomeAdvice} from './sim.mjs';
 import {townMarketStock} from './shop.mjs';
 import {industryPane} from './industry-ui.mjs';
 import {enableStationCrafting,industryStation,INDUSTRY_FOOD,REALM_FORAGE} from './industry.mjs';
@@ -85,7 +86,7 @@ import {enableFineSnow} from './fine-water.mjs';
 import {fineSnowSurface,FINE_SNOW_VOXEL} from './world.mjs';
 import {enableOceanCycle,enableFullerWater,enableDoubledWater} from './hydrology.mjs';
 import {renderRealmShop,installRealmShop,renderCaravanOrder,installCaravanOrder} from './shop-ui.mjs';
-import {renderRealmForge} from './gear-ui.mjs';
+import {renderRealmForge,renderRealmWorkshopParts} from './gear-ui.mjs';
 import {canOpenRequisition,commissionSummary,quoteRealmRequisition,realmRequisitionRecipe,describeRequisitionBag,describeRequisitionTime,realmRequisitionCatalog,REQUISITION_ITEM_LIMIT} from './requisition.mjs';
 import {renderRpgPack,renderRpgCraft,renderPaperDoll,renderInventoryGrid,renderInventoryAccessory,portableLightMenu,mountInventoryDrag,renderRpgDossier,rpgTabs,rpgButton,rpgQuantity,rpgGlyph,rpgByName,rpgCategories} from './rpg-menu.mjs';
 import {realmSoulRoster,recordSoulSave,realmSoulAdmin} from './sim.mjs';
@@ -2768,7 +2769,7 @@ function mapRelease(e){
   }
   if(['road','wall'].includes(plan.type)&&!plan.start){plan.start=pt;placementPreview=null;hint('Choose the '+plan.type+' endpoint.');hud();return;}
   plan.pending=true;
-  const order=['road','wall'].includes(plan.type)?{action:plan.type,...roadChoice(plan,pt)}:{action:'build',type:plan.type,x:pt.x,y:pt.y,...(Number.isFinite(plan.angle)?{angle:plan.angle}:{}),...(plan.factionName?{factionName:plan.factionName,factionColor:plan.factionColor}:{})};
+  const order=['road','wall'].includes(plan.type)?{action:plan.type,...roadChoice(plan,pt)}:{action:'build',type:plan.type,x:pt.x,y:pt.y,...(Number.isFinite(plan.angle)?{angle:plan.angle}:{}),...(plan.factionName?{factionName:plan.factionName,factionColor:plan.factionColor}:{}),...(plan.civicHome?{civicHome:true}:{})};
   action(order).then(ok=>{
    plan.pending=false;
    if(!ok||placing!==plan)return;
@@ -3019,7 +3020,7 @@ async function useTarget(a){
  if(a.sel==='door'){
   const b=s.buildings[a.id],p=me(),spouse=s.people[p.spouse];
   const homeKey=canOpenFactionDoor(s,p,b)||sharedHeroHome(s,p,b)||s.dynasty===1&&p.home===b?.id&&spouse?.hp>0&&spouse.home===b.id&&familyOptions(s,p,spouse)?.married;
-  if(b?.door?.locked&&b.door.hp>0&&!homeKey)return open('lockedDoor',b.id);
+  if(b?.door?.locked&&b.door.hp>0&&!homeKey&&!canEnterCivicWorkshop(s,p,b))return open('lockedDoor',b.id);
   return action({action:'door',id:a.id});
  }
  if(a.sel==='building'){
@@ -3259,22 +3260,17 @@ function packCraftEntries(p,station=null,supplies=realmCraftInventory(s,p)){
 }
 function carryPackCommands(q){
  const props={id:q.id};
- return [carryPackAct('Open','open',props),q.equipped?carryPackAct('Stow','stow',props):'',
+ return [q.equipped?carryPackAct('Stow','stow',props):'',
   ...(q.slots??[]).filter(k=>k!==q.equipped).map(k=>carryPackAct('Equip on '+carryPackSlot(k),'equip',{...props,slot:k})),carryPackAct('Put down','drop',props)];
 }
 function packSlotsPanel(p){
  const v=realmPackView(s,p);if(!v)return '';
- const rows=(v.packs??[]).filter(q=>q.id!=='pockets');
- const hands=Object.entries(v.handLoad??{}).filter(([,qty])=>qty>0);
+ const rows=v.packs??[],hands=Object.entries(v.handLoad??{}).filter(([,qty])=>qty>0);
  return '<section aria-label="Carry equipment"><h3>Carry equipment</h3>'+
-  '<p class="dim">Storage in use: '+esc(v.active?carryPackLabel(rows.find(q=>q.id===v.active)?.kind):'Pockets')+'</p>'+
-  (hands.length?'<p>In your hands: '+esc(hands.map(([k,n])=>display(k)+' × '+n).join(', '))+'</p><div class="rpg-actions">'+carryPackAct('Put down hand load','dropHand')+' '+carryPackAct('Store hand load','storeHand')+'</div>':'')+
-  '<div class="rpg-actions">'+carryPackAct('Open pockets','open',{id:'pockets'})+'</div>'+
-  rows.map(q=>'<div class="row object-recipe"><span>'+renderInventoryAccessory({id:'pack:'+q.id,object:'item:'+q.kind,
-    name:carryPackLabel(q.kind),icon:'pack',label:q.equipped?carryPackSlot(q.equipped):'Not equipped',
-    info:[['Load',cargoLabel(q.used,q.capacity)]],actions:carryPackCommands(q)})+'<small>'+esc(q.equipped?carryPackSlot(q.equipped):'Not equipped')+
-    ' · '+esc(cargoLabel(q.used,q.capacity))+'</small></span><span>'+carryPackCommands(q).filter(Boolean).join(' ')+'</span></div>').join('')+
-  (!rows.length?'<p class="dim">No pack equipped.</p>'+button('How to make a pack',{act:'packRecipeGuide'}):'')+'</section>';
+  '<p class="dim">Gathered items go to '+esc(v.active?carryPackLabel(rows.find(q=>q.id===v.active)?.kind):'Pockets')+'.</p>'+
+  (hands.length?'<p>In your hands: '+esc(hands.map(([k,n])=>display(k)+' x '+n).join(', '))+'</p><div class="rpg-actions">'+carryPackAct('Put down hand load','dropHand')+' '+carryPackAct('Store hand load','storeHand')+'</div>':'')+
+  (!rows.some(q=>q.equipped)?'<p class="dim">No pack equipped.</p>':'')+
+  (!rows.length?button('How to make a pack',{act:'packRecipeGuide'}):'')+'</section>';
 }
 function physicalPackPanel(p,q){
  if(!q)return '<p>This pack is no longer available.</p>';
@@ -3286,7 +3282,7 @@ function physicalPackPanel(p,q){
    icon:item==='gold'?'coin':'pack',label:name,info:[['Quantity',qty]],
    actions:[rpgQuantity('carryPack',item,qty,act==='take'?'Take':'Store',{mode:act,id:q.id,other:current})]}));
   const k='physicalPack-'+act;
-  return '<h3>'+esc(name)+'</h3>'+(container?.grid?renderInventoryGrid(container.grid,entries,k):
+  return '<h3>'+esc(name)+'</h3>'+(container?.grid?renderInventoryGrid(container.grid,entries,k,{transfer:{side:act,peer:current}}):
    renderRpgDossier(entries,null,{section:k,empty:'Nothing here.',name,floating:true}));
  };
  return cargoMeter(q.used,q.capacity)+
@@ -3295,7 +3291,7 @@ function physicalPackPanel(p,q){
   (otherIds.length?'<label>Transfer to or from <select id="physicalPackTransfer">'+otherIds.map(id=>{
    const row=v?.packs?.find(z=>z.id===id),name=id==='pockets'?'Pockets':carryPackLabel(row?.kind)+' · '+(row?.equipped??'stowed')+' · '+cargoLabel(row?.used,row?.capacity);
    return '<option value="'+esc(id)+'"'+(id===current?' selected':'')+'>'+esc(name)+'</option>';
-  }).join('')+'</select></label>'+section('In this pack',q,'take')+section('From '+(other?.name??'your other pack'),other,'store'):
+  }).join('')+'</select></label><p class="dim">Drag a stack to the other grid to transfer it, or use the item menu for a quantity.</p>'+section('In this pack',q,'take')+section('From '+(other?.name??'your other pack'),other,'store'):
    '<p class="dim">Carry another pack to transfer between containers.</p>')+
   (!q.ground&&q.id!=='pockets'?'<p>'+carryPackAct('Put down','drop',{id:q.id})+'</p>':'');
 }
@@ -3319,7 +3315,7 @@ function bodySlotsPanel(p){
   ' · <strong>Belt light:</strong> '+(p.portableLight?.mode==='belt'?name(lightItem):'Free')+'</p>'+
   (tools.length?'<p><strong>Tools:</strong> '+tools.map(k=>name(k)+(p.earthHands===k?' (held)':' (stowed)')).join(' · ')+'</p>':'')+
   mounted('back','Weapon sling (back)',p.backWeapon)+mounted('hip','Weapon loop (hip)',p.hipWeapon)+
-  '<p class="dim">Drag a weapon onto either hand, or back onto an empty sling to put it away. Two-handed weapons need both hands free. With two weapons equipped, attacks use the right-hand weapon. You can still gather into your inventory with occupied hands, but carrying an overflow load needs both. Long weapons fit on your back, not your hip.</p></details>';
+  '<p class="dim">Drag gear between compatible equipment slots and your inventories. Items only move if the destination has room. Two-handed weapons need both hands free. With two weapons equipped, attacks use the right-hand weapon. You can still gather into your inventory with occupied hands, but carrying an overflow load needs both. Long weapons fit on your back, not your hip.</p></details>';
 }
 function characterCrafting(p){
  const supplies=realmCraftInventory(s,p);
@@ -3344,21 +3340,54 @@ function carryingBreakdown(p){
 }
 function inventoryExtraItems(p){
  const owned=realmPackView(s,p),rows=[];
- for(const q of owned?.packs??[]){
-  const label=carryPackLabel(q.kind),props={id:q.id};
+ for(const q of (owned?.packs??[]).filter(row=>!row.equipped)){
+  const label=carryPackLabel(q.kind);
   rows.push({id:'pack:'+q.id,object:'item:'+q.kind,name:label,n:1,tab:'equipment',group:'packs',icon:'pack',label:'Carry equipment',marked:!!q.equipped,
-   info:[['Load',cargoLabel(q.used,q.capacity)]],actions:[carryPackAct('Open','open',props),
-    q.equipped?carryPackAct('Stow','stow',props):'',...(q.slots??[]).filter(k=>k!==q.equipped).map(slot=>carryPackAct('Equip on '+carryPackSlot(slot),'equip',{...props,slot})),carryPackAct('Put down','drop',props)]});
+   info:[['Load',cargoLabel(q.used,q.capacity)]],actions:carryPackCommands(q)});
  }
  for(const [i,id] of (p.warPlanPapers??[]).entries())rows.push({id:'paper:'+id,object:'item:battlePlan',name:'Sealed battle plan',n:1,tab:'supplies',group:'scrolls',icon:'scroll',
   label:'Dispatch '+(i+1),actions:[button('Read',{act:'warOpenPlan',id}),button('Drop',{act:'warPlanDrop',id})]});
  return rows;
 }
 function inventoryState(p,craftInventory=null){return {...dialogContext,realmTime:s.time,stationCraftingVersion:s.stationCraftingVersion,handsVersion:s.realmHandsVersion,
- ...(craftInventory?{craftInventory,arrowCost:realmCost(s,{wood:1,fiber:1},'gearCost'),boltCost:realmCost(s,{ore:1,wood:1},'gearCost'),ammoYield:realmOption(s,'ammoYield')}:{}),bandageHealingPower:realmOption(s,'healingPower')};}
-function inventory(p){return (s.stationCraftingVersion===1&&p.fabricationOrder&&!(s.buildings[p.fabricationOrder.forge]?.hp>0)?
- '<p>The forge that held your commission is gone. '+button('Recover commission',{act:'industry',mode:'recoverCommission'})+'</p>':'')+
- carryingBreakdown(p)+renderRpgPack(p,{...inventoryState(p),grid:realmInventoryGrid(s,p),extraEntries:inventoryExtraItems(p)});}
+ ...(craftInventory?{craftInventory,arrowCost:realmCost(s,{wood:1,fiber:1},'gearCost'),boltCost:realmCost(s,{ore:1,wood:1},'gearCost'),ammoYield:realmOption(s,'ammoYield'),options:s.options}:{}),bandageHealingPower:realmOption(s,'healingPower')};}
+function personalInventorySections(p){
+ const owned=realmPackView(s,p);
+ if(!owned)return null;
+ const order={body:0,back:1,hand:2};
+ const packs=[...(owned.packs??[])].sort((a,b)=>(order[a.equipped]??3)-(order[b.equipped]??3)||a.id.localeCompare(b.id));
+ const labels=new Map(),seen=new Map(),loose=inventoryExtraItems(p);
+ const label=row=>{
+  if(row.id==='pockets')return 'Pockets';
+  const name=carryPackLabel(row.kind)+(row.equipped?' ('+carryPackSlot(row.equipped)+')':' (stowed)');
+  const n=(seen.get(name)??0)+1;
+  seen.set(name,n);
+  return n===1?name:name+' '+n;
+ };
+ const sections=['pockets',...packs.map(row=>row.id)].flatMap(id=>{
+  const row=realmPackView(s,p,id),grid=row?.grid??realmInventoryGrid(s,p,id);
+  if(!grid||!row)return [];
+  const active=id===(owned.active??'pockets'),name=label(row);
+  labels.set(id,name);
+  // Actions that read the active inventory (e.g. Eat, Drop, Use)
+  // must not consume the identically named stack in another container.
+  const keys=new Set([...grid.entries,...grid.overflow].map(item=>item.key));
+  const gearItems=Object.fromEntries(Object.entries(p.gearItems??{}).filter(([id])=>keys.has('gear:'+id)));
+  const stored=id==='pockets'?p.carryPacks?.pockets:p.carryPacks?.items?.[id];
+  const actor=active?{...p,gearItems}:{...p,pack:Object.fromEntries((row.contents??[]).map(({item,qty})=>[item,qty])),
+   gearItems,gearParts:{},gearRunes:{},gearEquipped:{},weapon:null,auxWeapon:null,armor:null,offhand:null,earthHands:null,quality:stored?.quality??{}};
+  const detail=id==='pockets'?'On your person':row.equipped?'Equipped on '+carryPackSlot(row.equipped):'Stowed';
+  return [{id,grid,name,detail,active,actor,mass:cargoLabel(row.used,row.capacity),
+   extraEntries:loose.filter(item=>keys.has(item.id))}];
+ });
+ return sections.map(row=>({...row,peers:sections.filter(q=>q.id!==row.id).map(q=>({id:q.id, name:labels.get(q.id)}))}));
+}
+function inventory(p){
+ const containers=personalInventorySections(p),stock=containers?.length?{containers}:{grid:realmInventoryGrid(s,p),extraEntries:inventoryExtraItems(p)};
+ return (s.stationCraftingVersion===1&&p.fabricationOrder&&!(s.buildings[p.fabricationOrder.forge]?.hp>0)?
+  '<p>The forge that held your commission is gone. '+button('Recover commission',{act:'industry',mode:'recoverCommission'})+'</p>':'')+
+  carryingBreakdown(p)+renderRpgPack(p,{...inventoryState(p),...stock});
+}
 function inventoryDoll(p){
  const hands=realmHandStatus(p),use=realmHandUse(p),packs=realmPackPose(s,p)??{},light=p.portableLight?.mode==='belt'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null;
  const item=k=>k?display(k):null,slot=(key,label,item,icon,kind,actions=[],handDrag=null)=>({key,label,item,icon,kind,actions,handDrag});
@@ -3421,14 +3450,14 @@ function propertyTaxPanel(b){
   return '<p class="dim">Property tax: '+rate+' gold per day · '+due+' gold due in this settlement. Pay at the town bank.</p>';
  return '';
 }
-function storage(b){
+function storage(b,privateBusiness=false){
+ const p=me(),permitted=canInteractProperty(s,p,b);
+ if(!permitted)return '<p>This inventory is private. Use the business’s counter or workshop for its public services.</p>';
  const meter=b.type==='store'&&s.cargoCapacityVersion===1?cargoMeter(cargoWeight(b.stock,s),realmStoreCapacity(b,s)):'';
- const p=me(),items=b.type==='bank'?['gold']:b.type==='smith'?Object.keys(b.stock):COMMODITIES.filter(k=>p.pack[k]||b.stock[k]);
- const permitted=canInteractProperty(s,p,b);
- if(!permitted&&b.type!=='smith')return meter+'<p>Only players with Interaction permission may use these stores.</p>';
+ const items=privateBusiness?[...new Set([...Object.keys(p.pack),...Object.keys(b.stock??{})])].filter(k=>inventoryTransferItem(k)):b.type==='bank'?['gold']:b.type==='smith'?Object.keys(b.stock):COMMODITIES.filter(k=>p.pack[k]||b.stock[k]);
  return meter+renderRpgDossier(items.map(k=>({id:k,name:display(k),icon:k==='gold'?'coin':'pack',label:'Stored goods',
   tag:'×'+(b.stock[k]??0),info:[['In storage',b.stock[k]??0],['In your pack',p.pack[k]??0]],
-  actions:[p.pack[k]&&permitted&&b.type!=='smith'?rpgQuantity('deposit',k,p.pack[k],'Deposit',{id:b.id}):'',
+  actions:[p.pack[k]&&permitted&&(privateBusiness||b.type!=='smith')?rpgQuantity('deposit',k,p.pack[k],'Deposit',{id:b.id}):'',
    b.stock[k]&&permitted?rpgQuantity('withdraw',k,b.stock[k],'Withdraw',{id:b.id}):'']})),
   dialogContext.rpgFocus?.storage,{section:'storage',name:'Stored goods',empty:'Inventory is empty.',art:false});
 }
@@ -3494,7 +3523,14 @@ function hostClaimControl(b){
  return canHostReleaseClaim(b)?button('Release claim',{act:'hostReleaseClaim',id:b.id}):'';
 }
 function propertyStaffing(b,residents){
- const p=me(),claim=propertyClaimStatus(s,p,b);if(!claim)return '';
+ const p=me(),claim=propertyClaimStatus(s,p,b);
+ if(!claim){
+  const offer=realmBusinessPurchase(s,p,b,true);if(!offer)return '';
+  return '<section aria-label="Buy business"><h3>Business for sale</h3>'+
+   (offer.reason?'<p>'+esc(offer.reason)+'</p>':'<p><strong>'+offer.price+' gold</strong> ('+offer.premises+' premises and '+offer.stock+' stock). Existing staff stay on.</p>'+
+    (offer.canBuy?button('Buy business for '+offer.price+' gold',{act:'buyNpcBusiness',id:b.id,quote:offer.price}):
+    '<small>'+(!offer.near?'Stand by the entrance or inside.':!offer.afford?'Carry enough gold in your pack.':'Finish fighting to buy this business.')+'</small>'))+'</section>';
+ }
  const owner=claim.proprietor;
  const name=owner===p.role?'you':s.players[owner]?.name??socialPeers[owner]?.name??'another player';
  const readout=owner!=null?'<p class="dim">Claimed by '+esc(name)+'.</p>':'';
@@ -3505,7 +3541,7 @@ function propertyStaffing(b,residents){
  return '<section aria-label="Business staff">'+readout+release+'<h3>Staff</h3>'+
   (workers.length?workers.map(n=>'<div class="row"><span>'+esc(n.name??'Resident')+'</span>'+
    (claim.near?button('Fire '+(n.name??'worker'),{act:'propertyStaff',mode:'fire',id:b.id,person:n.id}):'')+'</div>').join(''):'<p>No workers hired.</p>')+
-  '<p class="dim">Talk to an unemployed resident of this settlement to hire them here. The faction keeps its existing stock permissions.</p></section>';
+  '<p class="dim">Talk to an unemployed resident of this settlement to hire them here. '+(claim.purchased?'You own the stock here, not elsewhere in the settlement.':'The faction keeps its existing stock permissions.')+'</p></section>';
 }
 function furnishingPanel(b){
  const hero=me();
@@ -3556,6 +3592,7 @@ function furnitureUsePanel(context){
  }
  if(result.forge)out+='<p>'+button(dialogContext.fixtureForge?'Back to furnishing':'Open forge',{act:'furnitureForge'})+'</p>';
  if(result.forge&&dialogContext.fixtureForge)return out+renderRealmForge(s,p,{id,generated:true},dialogContext);
+ if(!result.reason&&['bench','vat'].includes(f.kind))out+=renderRealmWorkshopParts(s,p,{id,kind:f.kind,fixture:true,building:b?.id},{button,available:realmCraftInventory(s,p)});
  if(!result.reason&&['bench','table','loom'].includes(f.kind))out+=packStationLink({id,inside:b?.id,station:'fixture'});
  if(canPackFurniture(s,p,b,id))out+='<p>'+button('Pack up',{act:'furniturePack',...link})+'</p>';
  return out;
@@ -3629,6 +3666,7 @@ function buildingPane(b){
  if(b.hp<=0)return '<p>This building has been demolished or destroyed.</p>';
  const mayBuild=canBuildProperty(s,me(),b),mayUse=canUseFactionService(s,me(),b)||realmTownWorkView(s,me())?.workplace===b.id&&realmTownWorkView(s,me())?.shift.open;
  let top=townWorkBuilding(me(),b)+(s.buildingLevels?buildingUpgradePane(b,mayBuild):'<p class="dim">Health '+Math.ceil(b.hp)+' · '+n.length+' assigned or resident</p>')+propertyStaffing(b,n)+hostClaimControl(b)+furnishingPanel(b)+propertyTaxPanel(b);
+ if(ownsPurchasedBusiness(s,me(),b))top+='<details><summary>My business stock</summary>'+storage(b,true)+'</details>';
  if(!mayUse&&!['flag','tavern','school','well'].includes(b.type)&&!HOUSING.includes(b.type))
   return top+'<p>This faction has not given you Interaction permission.</p>';
  if(b.type==='posthouse'&&s.warPlanning===1)return top+button('Open the Posthouse',{act:'warOpenPost',id:b.id});
@@ -3685,7 +3723,8 @@ function buildingPane(b){
  const workshop=station?industryPane(s,me(),b,{button,esc,display,available:realmCraftInventory(s,me())})+(['joinery','loomhouse'].includes(b.type)&&me().inside===b.id&&!houseLevel(me())&&canUseFactionService(s,me(),b)?packStationLink({id:b.id,station:'building'}):''):'';
  if(scripted()&&b.type==='tavern')return top+(me().inside!==b.id?'<p>Open the door and enter to see the menu.</p>':'<p>The innkeeper carries supplies from the storehouse. The banker collects '+civicTownPolicy(s.buildings[b.flag]).tavernLevy+'% of sales each evening.</p><h3>Food &amp; drink</h3>'+Object.keys(TAVERN_MENU).map(k=>{const price=tavernPrice(s,b,k);return '<div class="row"><span>'+esc(display(k))+' · '+(b.stock[k]??0)+' available</span>'+((b.stock[k]??0)>0?button('Buy · '+price+'g',{act:'tavernBuy',id:b.id,item:k,quote:price}):'<small>Sold out</small>')+'</div>';}).join(''));
  if(scripted()&&b.type==='smith')return top+(me().inside===b.id?civicForgeStock(b)+localForge(b)+workshop:'<p>Enter the forge to use the smithing equipment or talk to the smith.</p>'+workshop);
- if(b.type!=='smith'&&workshop)return top+workshop;
+ if(b.type!=='smith'&&workshop)return top+workshop+(['joinery','tannery'].includes(b.type)&&me().inside===b.id&&!houseLevel(me())?
+  renderRealmWorkshopParts(s,me(),{id:b.id,kind:b.type},{button,available:realmCraftInventory(s,me())}):'');
  if(b.generated){
   const t=Object.values(s.director?.towns??{}).find(t=>t.flag===b.flag);
   if(b.type==='market'&&t&&visualRoom()?.id===b.id){
@@ -4052,6 +4091,15 @@ $('body').addEventListener('submit',async e=>{
  }finally{pane.scheduleBusy=false;if(submit.isConnected)submit.disabled=false;}
 });
 
+function civicHomeAdvisorPanel(n,p){
+ const result=realmCivicHomeAdvice(s,p,n);
+ if(!result)return '';
+ const description=result.built?'You have already received your starter home claim.':
+  result.site?'Your starter site is recorded. Clear it, deliver its materials, and finish the labor to receive the deed.':
+  'The advisor sets aside a residential area for settlers. Stake one Level 1 Tent there; supply the usual materials and labor, and the finished home will be yours.';
+ const ask=result.built||result.site?'':button(result.permitted?'Show residential area':'Request a starter home plot',{act:'advisorHome',id:n.id});
+ return audienceCard('Residential planning','A first home','<p>'+esc(description)+'</p>',ask);
+}
 function localResident(n,qs,p){
  if(!n)return '<p>This resident has moved on.</p>';
  const town=s.buildings[n.flag],work=s.buildings[n.job],mission=s.director?.messengers?.[n.messenger];
@@ -4128,7 +4176,7 @@ function localResident(n,qs,p){
    (s.settlementAudiences?'<p class="dim">Approval uses the settlement’s available storehouse stock, not your pack.</p>':''),
    [choice('Tell me what you need',n.id,'royalFavor'),choice(s.settlementAudiences?'Grant from town stores':'Grant the request',n.id,'royalFavorHelp'),choice('Decline the request',n.id,'royalFavorDecline')].join(' ')):'';
  const royal=report+petition;
- return nomadResidentPanel(n,p)+royal+b+townResidentWork(n,p)+(n.adventurer?'<p class="dim">Signed on with a tavern company.</p>':'')+talkToWarTrapper(n)+warCaptainOptions(n.id)+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+residentTalents(n)+careerHint+careerButton+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
+ return civicHomeAdvisorPanel(n,p)+nomadResidentPanel(n,p)+royal+b+townResidentWork(n,p)+(n.adventurer?'<p class="dim">Signed on with a tavern company.</p>':'')+talkToWarTrapper(n)+warCaptainOptions(n.id)+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+residentTalents(n)+careerHint+careerButton+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
   (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id})+' ':'')+
   (canOpenRequisition(s,p,n)?button(n.advisor?'Requisition from our blacksmith':'Commission arms',{act:'openRequisition',id:n.id})+' ':'')+
   button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
@@ -4419,19 +4467,51 @@ async function inventoryDragAction(operation,id,move,event){
  if(here.which==='physicalPack'&&here.context?.id===id&&reply?.pack)here.context=reply.pack;
  body(true);
 }
-async function equipInventorySlot(destination,source,event){
- if(dialogContext?.which!=='pack')return;
- const here=dialogContext;let reply;
- const instruction=destination.mount?{action:'backWeapon',mode:'drag',slot:destination.mount,...source}:
-  {action:'handEquip',hand:destination.hand,...source};
- const ok=await action(instruction,true,res=>{reply=res;});
+function inventoryEquipmentSource(grid,stack,node){
+ if(dialogContext?.which!=='pack')return null;
+ const container=grid?.dataset.inventoryContainer??(realmPackView(s,me())?.active??'pockets');
+ if(grid?.hasAttribute('data-grid-reorder-disabled'))return null;
+ const key=stack?.item??node?.dataset.id;
+ if(!key)return null;
+ if(key.startsWith('gear:'))return {container,gear:key.slice(5)};
+ if(key.startsWith('pack:'))return {container,pack:key.slice(5)};
+ if(Object.hasOwn(GEAR,key)||Object.hasOwn(WEAPONS,key)||FURNITURE_ITEMS[key]?.portableOnly||['water','dirt','wetDirt'].includes(key))return {container,item:key};
+ return null;
+}
+async function transferInventoryStack(mode,other,source,event,destination){
+ const here=dialogContext;
+ if(mode==='inline'){
+  if(here?.which!=='pack'||!other||!destination||other===destination)return;
+  const gear=source.item.startsWith('gear:')?{gear:source.item.slice(5)}:source.item.startsWith('pack:')?{pack:source.item.slice(5)}:null;
+  if(gear)return equipInventorySlot({container:destination},{container:other,...gear},event);
+  if(!inventoryTransferItem(source.item))return;
+  let reply;
+  const ok=await action({action:'carryPack',mode:'take',id:other,other:destination,item:source.item,
+   qty:Math.min(999,source.n)},true,res=>{reply=res;});
+  if(dialogContext!==here)return;
+  if(!ok){interfaceError(reply?.message??'Could not move that stack.',event);return;}
+  body(true);return;
+ }
+ const id=here?.context?.id;
+ if(here?.which!=='physicalPack'||!id||!other||other===id||!['take','store'].includes(mode)||!inventoryTransferItem(source.item))return;
+ let reply;
+ const ok=await action({action:'carryPack',mode,id,other,item:source.item,qty:Math.min(999,source.n)},true,res=>{reply=res;});
  if(dialogContext!==here)return;
- if(!ok){interfaceError(reply?.message??'Could not equip that weapon.',event);return;}
+ if(!ok){interfaceError(reply?.message??'Could not move that stack.',event);return;}
+ if(reply?.pack)here.context=reply.pack;
+ body(true);
+}
+async function equipInventorySlot(target,source,event){
+ if(dialogContext?.which!=='pack'||!source)return;
+ const here=dialogContext;let reply;
+ const ok=await action({action:'equipmentDrag',target,source},true,res=>{reply=res;});
+ if(dialogContext!==here)return;
+ if(!ok){interfaceError(reply?.message??'That item cannot be moved there.',event);return;}
  body(true);
 }
 const inventoryDrag=mountInventoryDrag($('body'),{
  canMove:()=>!!mode&&hudDock.sheetVisible()&&!layoutEditor.active()&&!itemPopups.heldActions()&&['pack','physicalPack'].includes(dialogContext?.which),
- hideDetails:()=>itemPopups.close(),onError:interfaceError,equipIntoSlot:equipInventorySlot,
+ hideDetails:()=>itemPopups.close(),onError:interfaceError,equipIntoSlot:equipInventorySlot,equipmentSource:inventoryEquipmentSource,transferBetween:transferInventoryStack,
  isWorldTarget:target=>target===canvas,
  rearrange:(id,move,event)=>inventoryDragAction('rearrange',id,move,event),
  dropIntoWorld:(id,move,event)=>inventoryDragAction('dropGrid',id,move,event)
@@ -4527,8 +4607,11 @@ function body(keepDrafts=false){
   const bodies=c?.bodyIds?.map(id=>s.drops[id]).filter(d=>d?.corpse)??[];
   out=!c?'<p class="dim">The handcart is no longer here.</p>':
    '<p>Body spaces: '+bodies.length+'/3. Hitch the handcart and walk to pull it outdoors.</p>'+
-   (canReachBodyCart(s,p,c)?'<p>'+button(p.bodyCart===c.id?'Unhitch cart':'Hitch cart',{act:'hitchBodyCart',id:context})+
-    (held&&bodies.length<3?' '+button('Load carried body',{act:'loadBodyCart',id:context}):'')+'</p>'+
+   (canReachBodyCart(s,p,c)?'<p>'+(civicCartCargo(s,p,c)?'This is the faction’s shared handcart. You can load or take supplies here.':
+    c.nomadJourney&&s.nomadJourneys?.[c.nomadJourney]?.phase!=='settled'?
+    'The nomad hauler pulls this cart. You can load or take supplies here.':
+    button(p.bodyCart===c.id?'Unhitch cart':'Hitch cart',{act:'hitchBodyCart',id:context}))+
+    (held&&bodies.length<3&&!civicCartCargo(s,p,c)?' '+button('Load carried body',{act:'loadBodyCart',id:context}):'')+'</p>'+
     cartCargoPanel(c,p)+(canPackBodyCart(s,p,c)?'<p>'+button('Pack up empty handcart',{act:'packBodyCart',id:context})+'</p>':'')+bodies.map(d=>'<article class="loot-card"><strong>'+esc(d.corpse.name)+'</strong>'+button('Unload at your feet',{act:'unloadBodyCart',id:context,body:d.id})+'</article>').join(''):
     '<p class="dim">Stand within reach of a handcart you are allowed to use.</p>');
  }
@@ -4613,7 +4696,7 @@ function body(keepDrafts=false){
    const owner=q?.kind==='building'?s.construction[context]?.role:s.buildings[q?.flag]?.generated?0:s.buildings[q?.flag]?.owner??2;
    out=q?'<p><b>'+esc(q.label)+'</b> · '+(q.kind==='building'&&q.work>=q.labor?'Labor complete · ':Math.floor(q.work/q.labor*100)+'% labor · ')+esc(q.state)+'</p>'+
     (q.kind==='road'?'<p>Segment '+(q.index+1)+' of '+q.total+'</p>':'')+
-    (q.kind==='building'&&q.blocker?'<p><strong>Clear the site first.</strong> Clear the surrounding resources yourself, or let workers from the Construction Hut do it.</p>':'')+
+    (q.kind==='building'&&q.blocker?'<p><strong>Clear the site first.</strong> '+(s.construction[context]?.civicHome?'Clear the red-marked obstructions from your starter site.':'Clear the surrounding resources yourself, or let workers from the Construction Hut do it.')+'</p>':'')+
     (canBuildSite(s,p,context)&&q.kind==='building'&&q.blocker?.kind==='spring'?button('Cap spring',{act:'clearConstructionSpring',id:context})+' ':'')+
     (laborOnly?'<p><b>Labor only.</b> No materials are needed. Once the ground is clear, stand beside the stakes to raise the flag.</p>':'<p>Required: '+esc(showQty(q.required??q.materials))+'<br>Delivered: '+esc(showQty(q.materials))+'</p>')+
     (laborOnly?'':q.autonomous?'<p>The town crew brings these supplies and builds on site.'+(q.need?' '+esc(q.need)+'.':'')+'</p>':
@@ -4643,6 +4726,7 @@ function body(keepDrafts=false){
      info:[['Materials',isLaborOnlyClaimFlag(s,k)?'None · labor only':showQty(realmBuildingMaterials(s,k))],...(usesConstruction(s)||isLaborOnlyClaimFlag(s,k)?[['Labor',structureLabor(k)+' s']]:[])],
      desc:'Orange hexes show the ground this structure will occupy.',actions:[rpgButton('Place '+v[0],'placement',{type:k},true)]}));
   if(tab==='defense')entries.unshift(...fortBuildEntries(p));
+  const starter=realmCivicHomeAdvice(s,p);
   const orders=Object.values(s.teardowns??{}).filter(q=>teardownVisible(p,q)).sort((a,b)=>distance(p,a)-distance(p,b)).slice(0,12);
   const active=orders.map(q=>{
    const b=q.kind==='building'?s.buildings[q.building??q.target]:null;
@@ -4652,6 +4736,7 @@ function body(keepDrafts=false){
   }).filter(Boolean);
   out='<div class="teardown-tools" aria-label="Teardown orders">'+button(teardownLabels.building,{act:'teardownMode',kind:'building'})+' '+
    button(teardownLabels.road,{act:'teardownMode',kind:'road'})+' '+button('Work road hexes',{act:'workedRoadMode'})+' '+button('Craft furniture & town props',{act:'furnitureCatalog'})+' '+button('Craft lights',{act:'furnitureCatalog',filter:'lighting'})+'</div>'+
+   (starter?.permitted&&!starter.built&&!starter.site?'<div class="row">'+button('Place my starter home',{act:'resumeStarterHome'})+'</div>':'')+
    (active.length?'<details><summary>Nearby teardown orders</summary><ul>'+active.join('')+'</ul></details>':'')+
    rpgTabs(rpgCategories(groups),tab,'buildTab','Construction categories')+(tab==='defense'&&s.warPlanning===1?campGatehouseOption(p):'')+
    renderRpgDossier(entries.sort(rpgByName),dialogContext.rpgFocus?.build,{section:'build',name:'Structures',floating:true,iconsOnly:true})+
@@ -4903,7 +4988,7 @@ $('body').addEventListener('click',async e=>{
   here.quantityBusy=true;b.disabled=true;
   try{
    const pending=await action(request,false,res=>{
-    if(here===dialogContext&&a.op==='carryPack'&&res?.ok&&res.pack)here.context=res.pack;
+    if(here===dialogContext&&here.which==='physicalPack'&&a.op==='carryPack'&&res?.ok&&res.pack)here.context=res.pack;
    });
    if(pending&&here===dialogContext)body(true);
   }finally{here.quantityBusy=false;if(b.isConnected)b.disabled=false;}
@@ -4921,6 +5006,11 @@ $('body').addEventListener('click',async e=>{
    }
    body();
   }finally{if(b.isConnected)b.disabled=false;}
+  return;
+ }
+ if(act==='moveEquipmentToInventory'){
+  if(a.source&&a.target&&(a.gear||a.pack))await equipInventorySlot({container:a.target},
+   {container:a.source,...(a.gear?{gear:a.gear}:{pack:a.pack})},e);
   return;
  }
  if(act==='carryPack'){
@@ -5239,6 +5329,11 @@ $('body').addEventListener('click',async e=>{
   finally{if(b.isConnected)b.disabled=false;}
   return;
  }
+ if(act==='buyNpcBusiness'){
+  const price=Number(a.quote),here=dialogContext;
+  if(!Number.isSafeInteger(price)||!confirm('Buy this business for up to '+price+' gold? Its staff will stay on.'))return;
+  await action({action:'businessPurchase',id:a.id,quote:price});if(dialogContext===here)body(true);return;
+ }
  if(act==='propertyClaim'){
   const release=a.release==='yes';
   if(release&&!confirm('Release this property back to your faction?'))return;
@@ -5280,6 +5375,21 @@ $('body').addEventListener('click',async e=>{
   if(await action({action:act,mode:a.mode,id:a.id,job:a.job,workplace:a.workplace})&&here&&here===dialogContext){
    if(a.mode==='join')here.page='';body();
   }return;
+ }
+ if(act==='resumeStarterHome'){
+  const plan=realmCivicHomeAdvice(s,me());
+  if(plan?.permitted&&!plan.built&&!plan.site)enterStarterPlacement(plan.zone);
+  return;
+ }
+ if(act==='advisorHome'){
+  const here=dialogContext;
+  if(b.disabled)return;
+  b.disabled=true;
+  try{
+   let reply;
+   if(await action({action:'advisorHome',id:a.id},false,r=>{reply=r;})&&here===dialogContext&&reply?.civicHome)enterStarterPlacement(reply.civicHome);
+  }finally{if(b.isConnected)b.disabled=false;}
+  return;
  }
  if(act==='talkPage'){dialogContext.page=a.kind;dialogContext.line='';dialogContext.conversation=null;body();return;}
  if(act==='openRequisition'){open('requisition',a.id);return;}
@@ -5421,6 +5531,7 @@ $('body').addEventListener('click',async e=>{
   const here=dialogContext,ok=await action({action:act,id:a.id,item:a.item,qty:Number(a.qty)||1,all:a.all==='yes',stack:a.stack==='yes'});
   if(ok&&dialogContext===here)body();return;
  }
+ if(act==='gearPart'&&a.fixture&&!a.building)delete a.building;
  if(dialogContext?.which==='furniture'&&dialogContext.fixtureForge&&['gearPart','gearRune','gearSocket','gearRepair','gearSalvage','gearScrapPart'].includes(act)){
   a.fixture=dialogContext.context.id;a.building=dialogContext.context.inside??null;
  }
@@ -6036,6 +6147,12 @@ function updatePerformanceReadout(){
 let prev=performance.now(),spill=0;
 const previewPalette={ok:['#54ce7024','#7fe99591'],bad:['#e8535625','#f37a7a94'],okHover:['#57ed7050','#b6f9b0'],badHover:['#ed4b4f50','#ffb0a3']};
 let placementPreview=null;
+function enterStarterPlacement(zone){
+ cursor=null;placementPreview=null;
+ placing={type:'tent',angle:0,civicHome:true,zone};
+ $('dialog').close();
+ hint('Stake your Level 1 Tent inside the outlined residential area. Clear, supply and build it to receive your deed.');
+}
 function roadChoice(plan,pt){
  return {flag:plan.id,kind:plan.kind,tier:plan.tier,sx:plan.start?.x,sy:plan.start?.y,x:pt.x,y:pt.y};
 }
@@ -6046,7 +6163,7 @@ function inspectPlacement(plan,pt){
   if(plan.start)return inspectRoadPlacement(s,p,roadChoice(plan,pt));
   return inspectRoadStart(s,p,roadChoice(plan,pt));
  }
- return inspectStructurePlacement(s,p,plan.type,pt.x,pt.y,plan.angle,true);
+ return inspectStructurePlacement(s,p,plan.type,pt.x,pt.y,plan.angle,true,plan.civicHome===true);
 }
 function placementCandidates(plan){
  // Keep both render modes readable at a distance. The seven-tile building
@@ -6066,7 +6183,7 @@ function placementCandidates(plan){
   // float position and rotation are checked again under the pointer.
   const key=cellKey(i,j);
   if(!plan.heightOnly&&!coarse.has(key))coarse.set(key,plan.type==='road'?
-   inspectRoadTile(s,p,roadChoice(plan,{x,y}),i,j):inspectStructurePlacement(s,p,plan.type,i+.5,j+.5));
+   inspectRoadTile(s,p,roadChoice(plan,{x,y}),i,j):inspectStructurePlacement(s,p,plan.type,i+.5,j+.5,undefined,false,plan.civicHome===true));
   visible.push({...tile,ok:coarse.get(key)?.ok,height:reliefHeight(s,x,y)/reliefVertical(s)});
  }
  placementPreview={world:s,plan,key,visible,targetKey:null,info:null};
@@ -6151,6 +6268,23 @@ function drawPlacement(plan,pt){
   }
  };
  ctx.save();
+ const zone=plan.civicHome&&(realmCivicHomeAdvice(s,p)?.zone??plan.zone);
+ if(zone){
+  ctx.strokeStyle='#e9c77e';ctx.lineWidth=2;ctx.setLineDash([5,4]);ctx.beginPath();
+  let connected=false;
+  for(let i=0;i<=72;i++){
+   const a=i*Math.PI/36,x=zone.x+zone.radius*Math.cos(a),y=zone.y+zone.radius*Math.sin(a),point=xy(x,y,.12);
+   if(point.behind||!explored(p,x,y)){connected=false;continue;}
+   if(connected)ctx.lineTo(point.x,point.y);else ctx.moveTo(point.x,point.y);
+   connected=true;
+  }
+  ctx.stroke();ctx.setLineDash([]);
+  if(explored(p,zone.x,zone.y)){
+   marker(zone);
+   const pin=xy(zone.x,zone.y,.12);
+   if(!pin.behind){ctx.font='bold 12px sans-serif';ctx.fillStyle='#f2d394';ctx.textAlign='center';ctx.fillText('Residential area',pin.x,pin.y-24);}
+  }
+ }
  if(plan.type==='workedRoad'){
   if(pt&&Number.isFinite(pt.x+pt.y)&&explored(p,pt.x,pt.y)&&fogShown(cam.mist,pt.x,pt.y,2)){
    const [q,r]=terrainHex(pt.x,pt.y),already=workedRoadHex(s,q,r);

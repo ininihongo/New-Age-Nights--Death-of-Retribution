@@ -2,7 +2,7 @@ import {previewButton} from './object-studio.mjs';
 import {renderRpgDossier,rpgButton} from './rpg-menu.mjs';
 import {GEAR,display} from './rules.mjs';
 import {realmCost} from './world.mjs';
-import {GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearStats,gearCraftRank,gearRepairCost,gearCommissionCost,gearRefinedPartCost,gearPartInputs} from './gear.mjs';
+import {GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearStats,gearCraftRank,gearRepairCost,gearCommissionCost,gearRefinedPartCost,gearPartInputs,gearPartInBuilding,gearPartAtFixture,gearPartStationName} from './gear.mjs';
 
 const forgeEscape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forgeButton=(label,act,props={},klass='')=>'<button type="button"'+(klass?' class="'+klass+'"':'')+' data-act="'+act+'"'+Object.entries(props).map(([k,v])=>' data-'+k+'="'+forgeEscape(v)+'"').join('')+'>'+forgeEscape(label)+'</button>';
@@ -35,7 +35,7 @@ function compatibleRune(r,g){
 export function renderModularPack(p,tab){
  if(tab==='parts'){
   const cards=forgeParts(p);
-  return '<p class="dim">Craft and assemble these at a forge. A part is used up only when the complete item is assembled.</p>'+
+  return '<p class="dim">Make components at the listed stations, then assemble the item at a forge. A part is used up only when assembled.</p>'+
    (cards.length?'<div class="loot-grid">'+cards.map(g=>'<article class="loot-card" data-tip-kind="inventory" data-tip-id="part:'+forgeEscape(g.id)+'"><strong>'+forgeEscape(GEAR_PARTS[g.kind]?.name??g.kind)+'</strong>'+forgeGrade(g.rarity)+'<small>Power '+fmt(g.potency)+' · Durability '+fmt(g.durability)+'</small></article>').join('')+'</div>':emptyForge('No crafted parts yet.'));
  }
  if(tab==='runes'){
@@ -52,9 +52,23 @@ export function renderModularPack(p,tab){
     (g.kind==='ballista'?forgeButton('Deploy','deploy',{gear:g.id}):p.gearEquipped?.backWeapon===g.id||p.gearEquipped?.hipWeapon===g.id?
      forgeButton('Draw','backWeapon',{mode:'draw',slot:p.gearEquipped?.backWeapon===g.id?'back':'hip',item:g.kind}):
      ids.has(g.id)?forgeButton('Unequip','gearUnequip',{slot:slot==='tool'?g.kind:slot}):forgeButton('Equip','gearEquip',{gear:g.id}))+ '</article>';
-  }).join('')+'</div>':emptyForge('No assembled gear. Craft components at a forge first.'));
+  }).join('')+'</div>':emptyForge('No assembled gear. Make the required components first.'));
 }
 
+export function renderRealmWorkshopParts(s,p,site,{available=p.pack??{},button}){
+ if(s.stationCraftingVersion!==1)return '';
+ const recipes=Object.entries(GEAR_PARTS).filter(([key])=>site.fixture?
+  gearPartAtFixture(s,key,site.kind):gearPartInBuilding(s,key,site.kind))
+  .sort(([,a],[,b])=>a.name.localeCompare(b.name));
+ if(!recipes.length)return '';
+ return '<details><summary>Equipment components</summary><p class="dim">Take completed components to a forge to assemble your equipment.</p>'+
+  recipes.map(([key,part])=>{
+   const cost=realmCost(s,gearPartInputs(s,key),'gearCost'),enough=Object.entries(cost).every(([item,n])=>(available[item]??0)>=n);
+   return '<div class="row"><span><strong>'+forgeEscape(part.name)+'</strong><small>'+forgeEscape(forgeQty(cost))+'</small></span>'+
+    (enough?button('Craft component',{act:'gearPart',id:site.id,part:key,
+     ...(site.fixture?{fixture:site.id,building:site.building??''}:{})}):'<button type="button" disabled>Craft component</button>')+'</div>';
+  }).join('')+'</details>';
+}
 export function renderRealmForge(s,p,b,state){
  const tab=state.gearTab??'parts';
  const tabs=forgeTabs({parts:'Craft parts',assembly:'Assemble gear',runes:'Runes & repairs',...(!state.fixtureForge?{orders:'Smith orders'}:{})},tab,'gearForgeTab');
@@ -63,10 +77,10 @@ export function renderRealmForge(s,p,b,state){
   const filter=state.gearPartFilter??'';
   const rows=Object.entries(GEAR_PARTS).filter(([key,part])=>!filter||GEAR_BLUEPRINTS[filter]?.slots.includes(key));
   const recipes=rows.map(([key,part])=>({id:key,icon:'part',name:part.name,label:'Component recipe',
-   tag:'Rank '+gearCraftRank(p,key),info:[['Materials',forgeCost(s,gearPartInputs(s,key))],['Craft rank',gearCraftRank(p,key)+' / 10'],
+   tag:'Rank '+gearCraftRank(p,key),info:[['Alternative to the forge',gearPartStationName(s,key)==='Blacksmith forge'?'None':gearPartStationName(s,key)],['Materials',forgeCost(s,gearPartInputs(s,key))],['Craft rank',gearCraftRank(p,key)+' / 10'],
       ['Practice',fmt(p.gearSkills?.[key]??0)],...(part.stat?[['Skill',display(part.stat)]]:[])],
    desc:s.stationCraftingVersion!==1&&gearRefinedPartCost(key)?'Refined materials: '+forgeCost(s,gearRefinedPartCost(key)):null,
-   actions:[rpgButton('Craft component','gearPart',{id:b.id,part:key},true),
+   actions:[gearPartInBuilding(s,key,'smith')?rpgButton('Craft component','gearPart',{id:b.id,part:key},true):'',
     s.stationCraftingVersion!==1&&gearRefinedPartCost(key)?rpgButton('Use refined goods','gearPart',{id:b.id,part:key,material:'refined'}):'']}));
   return tabs+'<label class="forge-select">Blueprint filter <select data-gear-change="gearPartFilter"><option value="">All recipes</option>'+
    Object.keys(GEAR_BLUEPRINTS).map(k=>'<option value="'+k+'"'+(filter===k?' selected':'')+'>'+forgeEscape(GEAR[k]?.name??display(k))+'</option>').join('')+'</select></label>'+

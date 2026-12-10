@@ -54,14 +54,14 @@ import {humanAppearance,validateHumanAppearance} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
 import {hostileLevel,hostilePower,hostileVeteran,growHostileRank,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength} from './wildlife.mjs';
 import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
-import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap,isFurnitureSeat,furnitureSeatTop,isWorkshopFurniture} from './architecture.mjs';
+import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap,isFurnitureSeat,furnitureSeatTop} from './architecture.mjs';
 import {tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {applyRealmRequisition,createRealmNpcRequisition,tickRequisitionTown,tickRequisitionWorker,quoteRealmRequisition,commissionSummary} from './requisition.mjs';
 import {designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,townDefenseBrief,advisorRecordThreat,reviewNpcArmOrders,resolveRoyalFavor,enableSettlementAudiences,closeSettlementAudience,keepSettlementAudience,runSettlementAudience,approachRoyalRequisition} from './advisor.mjs';
 import {rememberMarchBearing,marchPosition,marchPace,marchHeading,realmDirectionalPace} from './march.mjs';
 import {advanceOceanCycle,prepareRiverChunk,riverStreaming} from './hydrology.mjs';
 import {advanceWeatherEvents} from './weather.mjs';
-import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_STATIONS,INDUSTRY_FOOD,REALM_FORAGE,industryStation,industryRecipes,industryRecipe,savedIndustryRecipe,industryJobSnapshot,canHandcraftFurniture,INDUSTRY_RECIPES,lockpickCraftReady,LOCKPICK_SKILL_TEXT} from './industry.mjs';
+import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_STATIONS,INDUSTRY_FOOD,REALM_FORAGE,industryStation,industryRecipes,industryRecipe,savedIndustryRecipe,industryJobSnapshot,canHandcraftFurniture,handFurnitureCost,recipeStationName,INDUSTRY_RECIPES,lockpickCraftReady,LOCKPICK_SKILL_TEXT} from './industry.mjs';
 import {checkoutRealmShop,inspectRealmShop,settleTownMarket,townMarketStock,townMarketPriceStock,bindMarketBag,bindRealmMarketBags,stampMarketBag,receiveMarketOrigins,withdrawMarketOrigin,marketMadeAvailable,copyMarketOrigins} from './shop.mjs';
 import {radioContext,radioScript,radioMutation} from './radio.mjs';
 import {clipRoad,roadLinePoints,segmentGap,sameRoadLine} from './road-alignment.mjs';
@@ -69,7 +69,7 @@ import {resourceNodesAt,resourceInstanceId,recordGrassClump,updateMeadowGrass,ro
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
 import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,localQuestContract,REPORT_RANGE} from './campaign.mjs';
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,realmSoulScrollStock,canonicalPossessionSpell,canonicalPossessionScroll,mergePossessionScrollStack,COMMODITIES,BUILD,structureLabor,HOUSING,JOBS,MILITARY,display} from './rules.mjs';
-import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearBuild,generateGearPart,GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions,realmTwoHanded,realmBulkyHandCargo} from './gear.mjs';
+import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearPartStation,gearPartStationName,gearPartAtFixture,gearPartInBuilding,gearBuild,generateGearPart,GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions,realmTwoHanded,realmBulkyHandCargo} from './gear.mjs';
 
 import {ARMORY_ROLES,selectRealmKit,issueRealmKit,realmArmoryOverview} from './armory.mjs';
 
@@ -657,7 +657,7 @@ function reservedOnBody(s,p,k){
  // kind is also in the bag, that spare is still loose cargo.
  const plainWeapon=p.weapon===k&&!gearEquippedItem(p,'weapon');
  const plainArmor=p.armor===k&&!gearEquippedItem(p,'armor');
- const plainTool=(k==='pick'||k==='shovel')&&p.earthHands===k&&!gearEquippedItem(p,k);
+ const plainTool=(k==='hatchet'||k==='pick'||k==='shovel')&&p.earthHands===k&&!gearEquippedItem(p,k);
  const plainShield=p.offhand===k&&!p.gearItems?.[p.gearEquipped?.offhand];
  return Number(plainWeapon||plainArmor||plainShield||plainTool||PORTABLE_LIGHTS[p.portableLight?.kind]?.item===k)+Number(plainAux);
 }
@@ -689,12 +689,12 @@ function realmInventoryGridData(s,p,pouch,kind=null){
  const bag=Object.fromEntries(packGoods(s,p,pouch).filter(([item])=>item!=='gold'));
  const shapes=Object.create(null);
  const put=(type,id,n,key)=>{const item=type+':'+id;bag[item]=n;shapes[item]=key;};
+ const id=equipmentContainerId(p,pouch),wearing=new Set(Object.values(p.gearEquipped??{}));
+ for(const [key,row] of Object.entries(p.gearItems??{}))if(!wearing.has(key)&&equipmentStoredIn(p,'gear:'+key)===id)put('gear',key,1,'gear:'+(row?.kind??'gear'));
+ for(const [key,row] of Object.entries(p.carryPacks?.items??{}))if(!row.slot&&equipmentStoredIn(p,'pack:'+key)===id)put('pack',key,1,row.kind);
  if(active){
-  const wearing=new Set(Object.values(p.gearEquipped??{}));
-  for(const [id,row] of Object.entries(p.gearItems??{}))if(!wearing.has(id))put('gear',id,1,'gear:'+(row?.kind??'gear'));
   for(const [id,row] of Object.entries(p.gearParts??{}))put('part',id,1,'part:'+row?.kind);
   for(const [key,n] of things(p.gearRunes??{}))put('rune',key,n,'rune');
-  for(const [id,row] of Object.entries(p.carryPacks?.items??{}))if(!row.slot)put('pack',id,1,row.kind);
   for(const [index,paper] of (p.warPlanPapers??[]).entries())put('paper',paper?.id??paper??index,1,'battlePlan');
  }
  return {kind:box,bag,footprint:key=>inventoryItemFootprint(shapes[key]??key),placements:realmGridContainer(p,pouch)?.gridPins};
@@ -742,6 +742,227 @@ export function realmInventoryGrid(s,p,id=null){
  return floor?.carryPack&&!floor.reserved&&canReachDrop(s,p,floor)&&canTakeDrop(s,p,floor)?
   realmInventoryGridView(s,p,floor.carryPack):null;
 }
+
+const equipmentDragSlots=new Set(['left','right','armor','belt','back','hip','bodyPack','backpack']);
+const equipmentDragTools=new Set(['hatchet','pick','shovel','bucket','dirtBucket']);
+const equipmentDragFields=['pack','quality','marketOrigins','carryPacks','gearItems','gearEquipped','equipmentStorage',
+ 'weapon','auxWeapon','weaponHand','armor','offhand','portableLight','earthHands','wetSoilBucket',
+ 'backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins'];
+const equipmentPackSlots={right:'hand',bodyPack:'body',backpack:'back'};
+const paperDollHand=slot=>slot==='left'?'off':slot==='right'?'main':null;
+const equipmentLightKind=k=>typeof k==='string'&&furnitureItem(k)?.portableOnly?furnitureItem(k).kind:null;
+const equipmentToolKind=k=>k==='water'?'bucket':k==='dirt'||k==='wetDirt'?'dirtBucket':k;
+function equipmentContainerId(p,pouch){
+ const holder=realmGridContainer(p,pouch);
+ return holder?.id??'pockets';
+}
+function equipmentStoredIn(p,key){
+ const id=record(p.equipmentStorage??{},key);
+ return id&&carryPackTarget(p,id)?id:p.carryPacks?.active??'pockets';
+}
+function equipmentSetStorage(p,row,id){
+ const k=row.gear?'gear:'+row.gear:row.pack?'pack:'+row.pack:null;
+ if(!k)return;
+ if(id)(p.equipmentStorage??={})[k]=id;
+ else if(p.equipmentStorage)delete p.equipmentStorage[k];
+}
+function equipmentAtSlot(p,slot){
+ const side=paperDollHand(slot);
+ const ready=(kind,field,key=field)=>kind?{kind,field,gear:gearEquippedItem(p,key)?.id}:null;
+ const pack=slot=>{const id=record(carryPackSlotsInUse(p),slot),q=record(p.carryPacks?.items??{},id);return q?{kind:q.kind,pack:q.id}:null;};
+ const light=()=>{const data=p.portableLight,def=PORTABLE_LIGHTS[data?.kind];return def&&p.pack?.[def.item]>0?{kind:def.item,field:'portableLight',light:{...data}}:null;};
+ if(side){
+  const use=handUseSlots(p)[side],w=use==='weapon'||use==='auxWeapon'?weaponOnSide(p,side):null;
+  if(w)return {kind:w.kind,gear:w.gear,field:w.slot};
+  if(use==='shield')return ready(p.offhand,'offhand');
+  if(use==='pack')return pack('hand');
+  if(use==='light')return light();
+  if(use==='tool'){
+   const tool=p.earthHands;
+   const kind=tool==='bucket'?'water':tool==='dirtBucket'?(p.wetSoilBucket?'wetDirt':'dirt'):tool;
+   return p.pack?.[kind]>0||gearEquippedItem(p,tool)?{kind,field:'earthHands',gear:gearEquippedItem(p,tool)?.id}:null;
+  }
+  return null;
+ }
+ if(slot==='back'||slot==='hip'){const key=REALM_WEAPON_MOUNTS[slot];return ready(p[key],key);}
+ if(slot==='armor')return ready(p.armor,'armor');
+ if(slot==='bodyPack'||slot==='backpack')return pack(equipmentPackSlots[slot]);
+ return slot==='belt'&&p.portableLight?.mode==='belt'?light():null;
+}
+function equipmentFromStorage(s,p,src){
+ const pouch=carryPackTarget(p,src.container);
+ if(!pouch)return null;
+ if(src.gear){
+  const q=record(p.gearItems??{},src.gear);
+  return q&&equipmentStoredIn(p,'gear:'+q.id)===src.container&&!Object.values(p.gearEquipped??{}).includes(q.id)?
+   {kind:q.kind,gear:q.id,pouch}:null;
+ }
+ if(src.pack){
+  const q=record(p.carryPacks?.items??{},src.pack);
+  return q&&!q.slot&&equipmentStoredIn(p,'pack:'+q.id)===src.container?
+   {kind:q.kind,pack:q.id,pouch}:null;
+ }
+ const k=src.item;
+ return typeof k==='string'&&own(pouch.pack??{},k)&&(pouch.pack[k]??0)>(pouch===p?reservedOnBody(s,p,k):0)?{kind:k,pouch}:null;
+}
+function equipmentFitsSlot(row,slot){
+ if(row.pack)return physicalPackKind(row.kind)?.slots.includes(record(equipmentPackSlots,slot))===true;
+ if(slot==='armor')return GEAR[row.kind]?.slot==='armor';
+ if(slot==='belt')return !!equipmentLightKind(row.kind);
+ if(slot==='back'||slot==='hip')return realmWeaponMountOptions(row.kind).includes(slot);
+ if(slot==='left'||slot==='right')return realmWeaponMountOptions(row.kind).length>0||
+  (slot==='left'&&(!row.gear&&row.kind==='woodShield'||!!equipmentLightKind(row.kind)))||
+  (slot==='right'&&equipmentDragTools.has(equipmentToolKind(row.kind)));
+ return false;
+}
+function equipmentUnwrap(s,p,row){
+ const pending={pack:{}};
+ if(row.pack||row.gear){
+  if(row.field==='backWeapon'||row.field==='hipWeapon')clearRealmWeaponMount(p,row.field);
+  else if(row.field==='weapon'||row.field==='auxWeapon')unsetHandWeapon(p,row.field);
+  else if(row.field==='armor'){delete p.gearEquipped?.armor;p.armor=null;}
+  else if(row.field==='earthHands'){delete p.gearEquipped?.[row.kind];delete p.earthHands;delete p.wetSoilBucket;}
+  return pending;
+ }
+ const key=row.field,k=row.kind;
+ if(key==='backWeapon'||key==='hipWeapon'){
+  pending.pack[k]=1;pending.marketOrigins={[k]:p[key+'Origins']??[]};
+  if(p[key+'Quality'])pending.quality={[k]:p[key+'Quality']};
+  clearRealmWeaponMount(p,key);
+ }else{
+  if(key==='weapon'||key==='auxWeapon')unsetHandWeapon(p,key);
+  else if(key==='armor'){delete p.gearEquipped?.armor;p.armor=null;}
+  else if(key==='earthHands'){delete p.earthHands;delete p.wetSoilBucket;}
+  else if(key==='offhand'||key==='portableLight')delete p[key];
+  if(carryPackMove(row.pouch??p,pending,k,1)!==1)return null;
+ }
+ return pending;
+}
+
+function storedEquipmentInPack(p,id){
+ const worn=new Set(Object.values(p.gearEquipped??{}));
+ return Object.entries(p.equipmentStorage??{}).filter(([key,holder])=>holder===id&&
+  (key.startsWith('gear:')&&record(p.gearItems??{},key.slice(5))&&!worn.has(key.slice(5))||
+   key.startsWith('pack:')&&record(p.carryPacks?.items??{},key.slice(5))&&!p.carryPacks.items[key.slice(5)].slot));
+}
+function storedPackMass(s,p,row,seen=new Set()){
+ if(seen.has(row.id))return 0;
+ seen.add(row.id);
+ let mass=cargoPhysicalPack(s,row);
+ for(const [key] of storedEquipmentInPack(p,row.id)){
+  if(key.startsWith('gear:'))mass+=cargoUnits(s,p.gearItems[key.slice(5)].kind);
+  else mass+=storedPackMass(s,p,p.carryPacks.items[key.slice(5)],seen);
+ }
+ return mass;
+}
+function equipmentPutAway(s,p,row,id,pending){
+ const target=carryPackTarget(p,id);
+ if(!target)return msg(false,'Choose one of your own carried inventories.');
+ if(row.pack){
+  let seen=new Set([row.pack]),nested=id;
+  while(nested&&nested!=='pockets'){
+   if(seen.has(nested))return msg(false,'A pack cannot go inside itself.');
+   seen.add(nested);nested=record(p.equipmentStorage??{},'pack:'+nested);
+  }
+  const pack=record(p.carryPacks.items,row.pack);
+  if(pack?.slot){
+   const stowed=carryPackAction(s,p,{mode:'stow',id:row.pack});
+   if(!stowed.ok)return stowed;
+  }
+ }
+ // Taking off the active pack can switch the container behind p.pack.
+ const pouch=carryPackTarget(p,id),{kind,bag,footprint,placements}=realmInventoryGridData(s,p,pouch);
+ const key=row.gear?'gear:'+row.gear:row.pack?'pack:'+row.pack:row.kind;
+
+ // The freshly unequipped instance might already appear in the default
+ // grid during the draft. Remove it provisionally to check whether it fits
+ // rather than silently putting it into that container's overflow.
+ if(row.gear||row.pack)delete bag[key];
+ let units=Math.round(packUsed(s,p,pouch)*100);
+ for(const k of Object.keys(bag)){
+  if(k.startsWith('gear:'))units+=cargoUnits(s,p.gearItems?.[k.slice(5)]?.kind??'gear');
+  else if(k.startsWith('pack:')){const q=p.carryPacks.items[k.slice(5)];if(q)units+=storedPackMass(s,p,q);}
+ }
+ const mass=row.pack?storedPackMass(s,p,p.carryPacks.items[row.pack]):cargoUnits(s,row.kind);
+ if(units+mass>Math.round((physicalPackKind(kind)?.capacity??pocketCapacity(s))*100))return packFull();
+ if(inventoryGridAddable(kind,bag,key,1,k=>k===key?inventoryItemFootprint(row.gear?'gear:'+row.kind:row.kind):footprint(k),placements)<1)
+  return msg(false,'Make space in the destination inventory grid first.');
+ if(row.gear||row.pack)equipmentSetStorage(p,row,id);
+ else if(carryPackMove(pending,pouch,row.kind,1)!==1)return msg(false,'That item is no longer available.');
+ return msg(true,handItemName(row.kind)+' moved into your '+(kind==='pockets'?'pockets':handItemName(kind).toLowerCase())+'.');
+}
+function equipmentWear(s,p,row,slot,pending){
+ if(row.pack){
+  const worn=carryPackAction(s,p,{mode:'equip',id:row.pack,slot:equipmentPackSlots[slot]});
+  if(worn.ok)equipmentSetStorage(p,row,null);
+  return worn;
+ }
+ if(row.gear&&!(p.gearItems?.[row.gear]?.durability>0))return msg(false,'Repair this item before equipping it.');
+ const k=row.kind,hand=paperDollHand(slot),tool=equipmentToolKind(k),light=equipmentLightKind(k);
+ if(pending?.pack?.[k])carryPackMove(pending,p,k,1);
+ let result;
+ if(slot==='armor'){
+  if(row.gear)result=gearEquipAction(p,{action:'gearEquip',gear:row.gear});
+  else{p.armor=k;result=msg(true,handItemName(k)+' equipped.');}
+ }else if(slot==='hip'||slot==='back'){
+  result=moveBackWeapon(s,p,{mode:'equip',slot,item:k,gear:row.gear});
+ }else if(light&&(slot==='belt'||slot==='left')){
+  const mode=slot==='belt'?'belt':'hand';
+  if(row.light){
+   const blocked=mode==='hand'?handLimit(p,'hold',handItemName(k),'off'):null;if(blocked)return msg(false,blocked);
+   p.portableLight={...row.light,mode};result=msg(true,handItemName(k)+' moved.');
+  }else result=portableLightAction(s,p,{item:k,mode});
+ }else if(hand&&realmWeaponMountOptions(k).length){
+  result=equipWeaponByHand(s,p,{hand,item:k,source:row.gear?'gear':'stack',gear:row.gear});
+ }else if(slot==='left'&&k==='woodShield'){
+  const blocked=handLimit(p,'equip',handItemName(k),'off');if(blocked)return msg(false,blocked);
+  p.offhand=k;result=msg(true,handItemName(k)+' equipped.');
+ }else if(slot==='right'&&equipmentDragTools.has(tool)){
+  const blocked=handLimit(p,'equip',handItemName(tool),realmTwoHanded(tool)?'both':'main');if(blocked)return msg(false,blocked);
+  if(row.gear){const put=gearEquipAction(p,{action:'gearEquip',gear:row.gear});if(!put.ok)return put;}
+  p.earthHands=tool;if(tool==='dirtBucket')p.wetSoilBucket=k==='wetDirt';
+  result=msg(true,handItemName(tool)+' equipped.');
+ }else result=msg(false,'This item does not fit that equipment slot.');
+ if(result.ok)equipmentSetStorage(p,row,null);
+ return result;
+}
+function equipmentDrag(s,p,a){
+ if(s.realmHandsVersion!==1||s.carryPacksVersion!==1||!alive(p)||p.ghost||p.offline||p.rest||p.rescue||isSoul(p))
+  return msg(false,'A living wayfarer can change equipment.');
+ const busy=equipmentCombatBlock(p);if(busy)return msg(false,busy);
+ const src=a.source,dest=a.target;
+ if(!src||!dest||typeof src!=='object'||typeof dest!=='object'||
+    !(equipmentDragSlots.has(src.slot)&&src.container==null||typeof src.container==='string'&&src.slot==null)||
+    !(equipmentDragSlots.has(dest.slot)&&dest.container==null||typeof dest.container==='string'&&dest.slot==null))
+  return msg(false,'Choose an item and a destination on your character.');
+ // A failed fit, a full inventory or a stale drag must not remove or duplicate
+ // the source, touch world drops, or consume the item's provenance or fuel.
+ const draft={...p,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
+ const row=src.slot?equipmentAtSlot(draft,src.slot):equipmentFromStorage(s,draft,src);
+ if(!row||src.item!=null&&![row.kind,row.pack&&'pack:'+row.pack,row.gear&&'gear:'+row.gear].includes(src.item)||
+    ('gear' in src&&src.gear!==undefined&&(src.gear??null)!==(row.gear??null))||
+    ('pack' in src&&src.pack!==undefined&&(src.pack??null)!==(row.pack??null)))
+  return msg(false,'That slot no longer holds the selected item.');
+ if(src.slot&&src.slot===dest.slot||src.container&&src.container===dest.container)return msg(true,'');
+ if(!dest.slot&&!src.slot&&!row.gear&&!row.pack)return msg(false,'Select an equipment item to move.');
+ if(dest.slot){
+  if(!equipmentFitsSlot(row,dest.slot))return msg(false,handItemName(row.kind)+' does not fit in that slot.');
+  const occupant=equipmentAtSlot(draft,dest.slot);
+  if(occupant){
+   if(src.slot&&paperDollHand(src.slot)&&paperDollHand(dest.slot)&&row.field===occupant.field&&realmTwoHanded(row.kind))
+    return msg(true,handItemName(row.kind)+' is already held in both hands.');
+   return msg(false,'That slot already holds '+handItemName(occupant.kind)+'. Stow it first.');
+  }
+ }
+ const pending=equipmentUnwrap(s,draft,row);
+ if(!pending)return msg(false,'That item is no longer available.');
+ const result=dest.slot?equipmentWear(s,draft,row,dest.slot,pending):equipmentPutAway(s,draft,row,dest.container,pending);
+ if(!result.ok)return result;
+ for(const k of equipmentDragFields)if(own(draft,k))p[k]=draft[k];else delete p[k];
+ bindMarketBag(p,p.pack);
+ return result;
+}
+
 function carryPackInfo(s,p,item,ground=null,withGrid=false){
  const model=item.kind==='pockets'?{name:'Pockets',capacity:pocketCapacity(s),slots:[]}:physicalPackKind(item.kind);
  if(!model)return null;
@@ -809,7 +1030,7 @@ function dropPhysicalPack(s,p,row,dead=false){
  const floor=d??{x:p.x,y:p.y,flag:null,reserved:null,pack:{},...(p.inside?{inside:p.inside,houseHeight:houseLevel(p)}:{})};
  if(d)delete s.drops[d.id];
  if(layout.active===row.id)changeActivePack(s,p,dead?null:remainingPackSlot(p,row.id));
- delete layout.items[row.id];
+ delete layout.items[row.id];equipmentSetStorage(p,{pack:row.id},null);
  // Empty and loaded packs are independent world objects, never work crates.
  row.slot=null;
  if(dead){delete floor.ownerRole;floor.unclaimed=true;}
@@ -842,6 +1063,7 @@ function putModularGroundItem(s,p,row){
  }else{
   d.modularDrop={type,key,n:1,value};
   delete (type==='gear'?p.gearItems:p.gearParts)[key];
+  if(type==='gear')equipmentSetStorage(p,{gear:key},null);
  }
  if(!gatheringBusy(s,p))startWorkPose(s,p,'drop',.28,d,value?.kind??'rune');
  return msg(true,'');
@@ -897,9 +1119,9 @@ function carryPackAction(s,p,a){
   const row=(overflow?grid.overflow:grid.entries).find(e=>e.item===a.item&&e.stackIndex===a.index);
   if(!row||(!overflow&&(row.x!==a.fromX||row.y!==a.fromY))||row.n!==a.amount)return fail('That stack has changed. Pick it up again.');
   let dropped;
-  if(pouch===p&&row.actionKind==='pack')dropped=carryPackAction(s,p,{mode:'drop',id:row.actionItem});
+  if(row.actionKind==='pack')dropped=carryPackAction(s,p,{mode:'drop',id:row.actionItem});
   else if(pouch===p&&row.actionKind==='paper')dropped=applyRealmAction(s,p.role,{action:'warPlanDrop',id:row.actionItem});
-  else if(pouch===p&&['gear','part','rune'].includes(row.actionKind))dropped=putModularGroundItem(s,p,row);
+  else if(row.actionKind==='gear'||pouch===p&&['part','rune'].includes(row.actionKind))dropped=putModularGroundItem(s,p,row);
   else if(row.actionKind!=='stack'||!inventoryTransferItem(row.actionItem))
    return fail('This item cannot be placed on the ground.');
   else if(pouch===p&&!overflow)dropped=applyRealmAction(s,p.role,{action:'drop',item:row.actionItem,quantity:'custom',qty:row.n});
@@ -958,7 +1180,6 @@ function carryPackAction(s,p,a){
     p.bodyCarry||p.bodyCart||p.carryingPlayerRole||p.combat||p.guardHeld||layout.haul?'Free your hands before holding this pack.':null;
    if(blocked)return fail(blocked);
   }
-  if(a.slot==='body'&&p.portableLight?.mode==='belt')return fail('Your belt already holds '+handItemName(PORTABLE_LIGHTS[p.portableLight.kind]?.item??'light')+'. Stow it before wearing a bag.');
   const slots=carryPackSlotsInUse(p),occupied=record(layout.items,slots[a.slot]);
   if(occupied&&occupied.id!==worn.id)occupied.slot=null;
   if(worn===ground){delete s.drops[ground.id];layout.items[ground.id]=worn;}
@@ -973,6 +1194,7 @@ function carryPackAction(s,p,a){
  }
  if(a.mode==='drop'){
   if(!item)return fail('Choose a pack you are carrying.');
+  if(storedEquipmentInPack(p,item.id).length)return fail('Move the individual equipment out of this pack before putting it down.');
   const drop=dropPhysicalPack(s,p,item);
   return drop?result('Set the pack down.',drop.id):fail('Find somewhere dry to set this pack down.');
  }
@@ -986,6 +1208,7 @@ function carryPackAction(s,p,a){
  }
  if(a.mode==='destroy'){
   if(!item&&!reachable())return fail('You can only destroy a pack you can reach and use.');
+  if(item&&storedEquipmentInPack(p,item.id).length)return fail('Move the individual equipment out before destroying this pack.');
   if(item){
    const drop=dropPhysicalPack(s,p,item);
    if(!drop)return fail('Find somewhere dry to empty and destroy this pack.');
@@ -1465,6 +1688,96 @@ function enrollInhabitantOrigin(s,p){
  p.inhabitantAffiliation={town:town.id,flag:flag.id,faction:town.faction,body:familyIdentity(p),party:!hasParty};
  return true;
 }
+
+const civicHousingType='tent', civicHousingRadius=8.5, civicHousingLimit=22.5;
+function npcHousingFaction(s,p){
+ if(!usesConstruction(s)||!alive(p)||p.offline||p.rest||p.ghost||p.rescue||isSoul(p)||p.role<2)return null;
+ const home=p.originAllegiance,t=record(s.director?.towns??{},home),f=t&&record(s.buildings,t.flag);
+ if(!t||!f?.generated||!alive(f)||f.estateUnclaimed||!t.generated||t.lost||
+    t.kind==='warcamp'||!t.faction||t.faction.startsWith('hero:'))return null;
+ if(s.sneakServerView){
+  const faction=s.socialView?.faction;
+  return faction&&(faction.npc||faction.nomad)&&faction.owner===t.faction&&faction.members?.includes(p.role)?t:null;
+ }
+ const j=playerNomadTribe(s,p);
+ if(j?.phase==='settled'&&j.town===t.id&&j.flag===t.flag&&p.nomadFaction===t.faction&&p.nomadHome===t.flag)return t;
+ if(inhabitantOriginTown(s,p)?.id===t.id)return t;
+ return p.npcFactionMembership===home&&!p.inhabitantAffiliation&&factionMemberOwner(s,p)==null?t:null;
+}
+function civicHousingOwnDeed(p,b){
+ return !!(p&&b?.civicHomeDeed&&b.civicHomeDeed.body===familyIdentity(p)&&b.civicHomeDeed.role===p.role&&
+  b.claimedBy===p.role&&b.reservedHome===p.role&&HOUSING.includes(b.type));
+}
+function hasCivicHome(s,p){
+ const body=familyIdentity(p);
+ return p.civicHomeClaimed?.body===body||Object.values(s.buildings).some(b=>alive(b)&&HOUSING.includes(b.type)&&
+  (b.claimedBy===p.role||b.reservedHome===p.role));
+}
+const civicHousingSite=(s,p)=>Object.values(s.construction??{}).find(q=>q.civicHome?.body===familyIdentity(p)&&q.role===p.role);
+function civicHomeWard(t){
+ const w=t?.civicResidence;
+ return w&&w.flag===t.flag&&w.faction===t.faction&&Number.isFinite(w.x+w.y+w.radius)&&w.radius>=civicHousingRadius&&w.radius<=civicHousingLimit?w:null;
+}
+function civicHousePermit(s,p,project=null){
+ const t=npcHousingFaction(s,p),a=p?.civicHomePermit,q=project?.civicHome,w=civicHomeWard(t);
+ return t&&w&&a?.town===t.id&&a.flag===t.flag&&a.faction===t.faction&&a.body===familyIdentity(p)&&
+  (!project||project.type===civicHousingType&&!project.target&&project.role===p.role&&q?.town===a.town&&q.body===a.body)&&
+  p.civicHomeClaimed?.body!==a.body?{...a,...w,town:t.id,body:a.body}:null;
+}
+function civicHouseCover(s,zone,pt,r){
+ const edge=r*1.09+.12;
+ return !!zone&&distance(zone,pt)+edge<=zone.radius&&sector(s,pt.x,pt.y)===zone.flag&&
+  !territoryConflicts(s,pt,pt,edge,id=>id!==zone.flag)&&
+  mainDirs.every(([u,v])=>sector(s,pt.x+u*edge,pt.y+v*edge)===zone.flag);
+}
+function setCivicHomeWard(t,q){
+ return t.civicResidence={x:q.x,y:q.y,radius:civicHousingRadius,flag:t.flag,faction:t.faction};
+}
+function surveyCivicHomeWard(s,t,zone){
+ const f=s.buildings[t.flag],kind=civicHousingType,r=structureRadius(s,kind),assets=buildingsOf(s,null,t.flag),
+  anchor=zone??civicGrowthAnchor(s,t,assets,kind),drafts=Object.values(s.construction??{});
+ // An advisor only offers ground with at least one place that can actually
+ // take a starter footprint without stealing the town's roads or a deed.
+ let checks=0;
+ for(const pt of continentalLotCandidates(s,t,kind,anchor)){
+  if(zone&&distance(zone,pt)>civicHousingLimit-r||sector(s,pt.x,pt.y)!==f.id||
+     !legalLotSpace(s,pt.x,pt.y,r,false,f.id)||drafts.some(j=>distance(j,pt)<j.radius*1.09+r*1.09+.15))continue;
+  if(++checks>96)break;
+  if(!civicHouseCover(s,{x:pt.x,y:pt.y,radius:civicHousingRadius,flag:f.id},pt,r)||!civicLotValid(s,t,kind,pt,drafts)||
+     !foundationFootprint(s,pt.x,pt.y,r,true).flat||constructionRoadTargets(s,{...pt,radius:r}).length||
+     alignedEntranceError(s,{...pt,type:kind,radius:r,...roomDesign(s,{...pt,type:kind})},true))continue;
+  if(!zone)return setCivicHomeWard(t,pt);
+  zone.radius=Math.min(civicHousingLimit,Math.max(zone.radius,distance(zone,pt)+r*1.09+.4));
+  return zone;
+ }
+ return null;
+}
+function civicHomeAdvisorAt(s,p,n){
+ const town=npcHousingFaction(s,p),flag=town&&s.buildings[town.flag];
+ return town&&alive(n)&&n.advisor&&n.flag===flag.id&&flag.advisor===n.id&&n.settled&&!n.party&&!n.unit&&
+  sector(s,p.x,p.y)===flag.id&&canSpeakToCitizen(s,p,n)?town:null;
+}
+export function realmCivicHomeAdvice(s,p,n=null){
+ const t=n?civicHomeAdvisorAt(s,p,n):npcHousingFaction(s,p);
+ if(!t)return null;
+ const zone=civicHomeWard(t),built=hasCivicHome(s,p),site=civicHousingSite(s,p);
+ return {town:t.name,built,site:!!site,permitted:!!civicHousePermit(s,p),zone};
+}
+function civicHomeRequest(s,p,a){
+ const n=record(s.people,a.id),t=civicHomeAdvisorAt(s,p,n);
+ if(!t)return msg(false,'Speak to your own town advisor inside the settlement to request a home plot.');
+ if(hasCivicHome(s,p))return msg(false,'You already have your one starter home claim.');
+ if(civicHousingSite(s,p))return msg(false,'Finish or cancel your current home site first.');
+ const zone=surveyCivicHomeWard(s,t,civicHomeWard(t));
+ if(!zone)return msg(false,'There is no suitable space in our residential area right now. Check again after the town clears or expands it.');
+ const body=familyIdentity(p);
+ p.civicHomePermit={town:t.id,flag:t.flag,faction:t.faction,body};
+ const instruction='Build a Level 1 Tent in the marked residential area. It becomes your private home when you finish the work.';
+ speakNomadOrder(s,n,p.name+', '+instruction);
+ noteWorld(s,'advisor.home_plot',{actor:p.id,town:t.id,advisor:n.id});
+ return {...msg(true,instruction),civicHome:{...zone}};
+}
+
 function inhabitantOriginParty(s,p){
  const town=inhabitantOriginTown(s,p);
  if(!town||!p.inhabitantAffiliation.party)return null;
@@ -1514,6 +1827,7 @@ export function canBuildProperty(s,p,b){
  return !!(b&&b.hp>0&&!isSoul(p)&&(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'build')));
 }
 export function canInteractProperty(s,p,b){
+ if(b?.npcBusinessDeed)return ownsPurchasedBusiness(s,p,b);
  return !!(b&&b.hp>0&&!isSoul(p)&&(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'interact')));
 }
 export function canManageFactionJobs(s,p,flag){
@@ -1536,10 +1850,12 @@ export function canManageCivicTown(s,p,n){
 // or change stock/deposit/withdraw, construction, or general Jobs permissions.
 function claimKind(s,b){
  const banner=b&&record(s.buildings,b.flag);
+ if(alive(b)&&!b.buried&&b.civicHomeDeed&&HOUSING.includes(b.type))return 'home';
  if(!alive(b)||b.generated||b.fieldCamp||banner?.type!=='flag'||!alive(banner)||banner.generated)return null;
  return HOUSING.includes(b.type)?'home':own(JOBS,b.type)?'business':null;
 }
 function belongsToPropertyFaction(s,p,b){
+ if(p?.role>=2&&civicHousingOwnDeed(p,b))return true;
  if(p?.role>=2&&!p.ghost&&!isSoul(p)&&s.buildings[b?.flag]?.estateUnclaimed&&(b.claimedBy===p.role||b.reservedHome===p.role))return true;
  const owner=propertyOwner(s,b);
  if(!Number.isSafeInteger(owner)||owner<2||!Number.isSafeInteger(p?.role)||p.role<2||p.ghost||isSoul(p))return false;
@@ -1561,7 +1877,91 @@ function occupiedPrivateHome(s,p,b){
   Object.values(s.people).some(n=>alive(n)&&n.home===b.id)||
   Object.values(s.players).some(n=>n!==p&&(n.rescue?.bedId===b.id||alive(n)&&(n.home===b.id||n.rest?.house===b.id)));
 }
+
+const npcBusinessTypes=new Set(['gatherer','lumber','mine','builder','market','tavern','smith','bloomery',
+ 'joinery','tannery','loomhouse','dyehouse','pottery','glassworks','gristmill','bakehouse','farmstead']);
+function npcBusinessTown(s,b){
+ if(!alive(b)||b.buried||b.fieldCamp||!b.generated||!npcBusinessTypes.has(b.type))return null;
+ const f=record(s.buildings,b.flag),t=knownBannerTown(s,b.flag);
+ return alive(f)&&f.type==='flag'&&f.generated&&!f.estateUnclaimed&&t?.generated&&
+  t.kind!=='warcamp'&&typeof t.faction==='string'&&!t.faction.startsWith('hero:')?t:null;
+}
+function npcBusinessMember(s,p,t,view=false){
+ if(!alive(p)||p.role<2||p.ghost||p.rescue||p.offline||isSoul(p))return false;
+ // Hosted UI has a viewer-specific treaty projection, not the private
+ // Nomad registry. Never accept that projection in the purchase authority.
+ if(view&&s.sneakServerView){
+  const group=s.socialView?.faction;
+  return !!((group?.nomad||group?.npc)&&group.owner===t.faction&&group.members.includes(p.role));
+ }
+ const civic=inhabitantOriginTown(s,p);
+ if(civic?.faction===t.faction)return true;
+ const j=playerNomadTribe(s,p),nomad=record(s.director?.towns??{},j?.town);
+ if(j?.phase==='settled'&&nomad&&alive(s.buildings[nomad.flag])&&nomad.faction===t.faction&&p.nomadFaction===nomad.faction&&
+    p.nomadHome===nomad.flag&&p.originAllegiance===nomad.id)return true;
+ // This pair is only written after an accepted in-world invitation or
+ // possession enrollment; an origin label alone is not membership.
+ const invited=p.npcFactionMembership===p.originAllegiance&&record(s.director?.towns??{},p.originAllegiance);
+ return !!(invited&&invited.generated&&alive(s.buildings[invited.flag])&&invited.faction===t.faction&&
+  (!p.inhabitantAffiliation||!!civic));
+}
+export function ownsPurchasedBusiness(s,p,b){
+ const deed=b?.npcBusinessDeed;
+ return !!(deed&&p?.role>=2&&alive(p)&&!p.ghost&&!p.rescue&&!p.offline&&!isSoul(p)&&
+  alive(b)&&!b.buried&&b.claimedBy===p.role&&deed.buyer===familyIdentity(p));
+}
+// Quote the replacement value of the premises, a tiered labour allowance,
+// and the merchandise that actually comes with the business. Government
+// storehouses, banks, schools, wells and military buildings are never sold.
+export function realmBusinessPurchase(s,p,b,view=false){
+ const town=npcBusinessTown(s,b);
+ if(!town||!npcBusinessMember(s,p,town,view))return null;
+ const unavailable=b.claimedBy!=null||b.npcBusinessDeed||b.owner!=null||b.ownerPerson||
+  b.estateUnclaimed||b.reservedHome!=null||b.townBuildHold;
+ if(unavailable)return null;
+ const order=record(s.markets??{},b.id);
+ if(order&&!['done','cancelled'].includes(order.phase))return {reason:'This business has an active town caravan. Check back when it returns.'};
+ const qty=(k,n)=>Number.isSafeInteger(n)&&n>0?n:0;
+ const materials=Object.keys(b.builtCost??{}).length?b.builtCost:realmBuildingMaterials(s,b.type);
+ const unit=k=>Math.max(1,realmTradePrice(s,k,'buy',town.flag,null,1));
+ const tier=buildingLevel(b);
+ const premises=Math.ceil(Object.entries(materials).reduce((sum,[k,n])=>sum+qty(k,n)*unit(k),0)+
+  structureLabor(b.type)*tier*2+12);
+ const stock=Object.keys(b.stock??{}).reduce((sum,k)=>{
+  if(!inventoryTransferItem(k))return sum;
+  const earmarked=Object.values(b.legacyOrders??{}).reduce((n,bag)=>n+qty(k,bag[k]),0);
+  return sum+Math.max(0,Math.floor(freeAt(s,b,k)-earmarked))*unit(k);
+ },0);
+ const price=Math.min(Number.MAX_SAFE_INTEGER,premises+stock);
+ const near=nearPrivateProperty(s,p,b),afford=(p.pack?.gold??0)>=price;
+ return {town:town.name??'the settlement',premises,stock,price,near,afford,canBuy:near&&afford&&!p.combat&&!p.guardHeld};
+}
+function buyNpcBusiness(s,p,b,quote){
+ const offer=realmBusinessPurchase(s,p,b);
+ if(!offer)return msg(false,'Choose an unclaimed business available to a member of your NPC faction.');
+ if(offer.reason)return msg(false,offer.reason);
+ if(!offer.near)return msg(false,'Stand at the entrance or inside the business at street level.');
+ if(p.combat||p.guardHeld)return msg(false,'Finish fighting before buying property.');
+ if(!offer.afford)return msg(false,'You need '+offer.price+' gold in your pack to buy this business.');
+ // Charge at most the figure the buyer saw, even if the stock changed.
+ if(!Number.isSafeInteger(quote)||quote<offer.price)return msg(false,'The price has changed. Check the new quote before buying.');
+ const flag=s.buildings[b.flag],accounts=buildingsOf(s,'bank',flag.id).filter(a=>a.claimedBy==null&&!a.buried);
+ const depots=buildingsOf(s,'store',flag.id).filter(a=>a.claimedBy==null&&!a.buried);
+ const purse=accounts[0]??depots[0]??flag,target=purse.stock??={};
+ if((target.gold??0)>Number.MAX_SAFE_INTEGER-offer.price)return msg(false,'The settlement treasury cannot accept this payment.');
+ tickCivicTaxes(s);
+ bindMarketBag(p,p.pack);bindMarketBag(purse,target);
+ shift(p.pack,target,'gold',offer.price);
+ b.claimedBy=p.role;b.npcBusinessDeed={buyer:familyIdentity(p),paid:offer.price};
+ noteWorld(s,'property.businessPurchased',{actor:p.id,town:flag.id,building:b.id,paid:offer.price});
+ return msg(true,'Bought the '+display(b.type).toLowerCase()+' for '+offer.price+' gold. Your new business keeps its staff.');
+}
+
 export function propertyClaimStatus(s,p,b){
+ if(b?.npcBusinessDeed&&alive(b)){
+  const yours=ownsPurchasedBusiness(s,p,b),near=nearPrivateProperty(s,p,b);
+  return {kind:'business',purchased:true,proprietor:b.claimedBy,yours,near,manage:yours,canRelease:yours&&near};
+ }
  const kind=claimKind(s,b);if(!kind||!belongsToPropertyFaction(s,p,b))return null;
  const access=(s.buildings[b.flag]?.estateUnclaimed&&b.claimedBy===p.role)||warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'claim'),near=nearPrivateProperty(s,p,b);
  const proprietor=b.claimedBy??(kind==='home'?b.reservedHome:undefined);
@@ -1577,7 +1977,7 @@ export function propertyClaimStatus(s,p,b){
 }
 function releasePrivateProperty(s,b,role){
  tickCivicTaxes(s);
- if(b.claimedBy===role)delete b.claimedBy;
+ if(b.claimedBy===role){delete b.claimedBy;delete b.npcBusinessDeed;if(b.civicHomeDeed?.role===role)delete b.civicHomeDeed;}
  if(HOUSING.includes(b.type)&&b.reservedHome===role){
   delete b.reservedHome;
   const p=typeof role==='string'?s.people[role]??s.foes[role]:s.players[role];if(p?.home===b.id)delete p.home;
@@ -1630,6 +2030,7 @@ function changePropertyClaim(s,p,b,release){
  return msg(true,status.kind==='home'?'This is now your private home.':'Business claimed. Speak to an available resident to hire.');
 }
 export function canManagePropertyStaff(s,p,b){
+ if(b?.npcBusinessDeed)return ownsPurchasedBusiness(s,p,b);
  if(originPrivateDeed(p,b)&&own(JOBS,b.type))return true;
  return claimKind(s,b)==='business'&&b.claimedBy===p?.role&&
   belongsToPropertyFaction(s,p,b)&&(s.buildings[b.flag]?.estateUnclaimed||warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'claim'));
@@ -1637,6 +2038,7 @@ export function canManagePropertyStaff(s,p,b){
 // Furnishing rights belong to the active property claimant; a general
 // Build/Interaction/Jobs grant never permits altering someone else's home.
 export function canFurnishRoom(s,p,b){
+ if(b?.npcBusinessDeed)return ownsPurchasedBusiness(s,p,b)&&!p.rest;
  if(originPrivateDeed(p,b))return !p.offline&&!p.rest;
  return claimKind(s,b)!=null&&alive(p)&&!p.offline&&!p.rest&&!p.ghost&&belongsToPropertyFaction(s,p,b)&&
   (b.claimedBy===p.role||HOUSING.includes(b.type)&&b.reservedHome===p.role&&controlsHome(s,p,b));
@@ -1965,6 +2367,11 @@ const fixtureStationOwns=(s,b,kind,r)=>{
  if(!r)return false;
  if(s.stationCraftingVersion===1&&r.station==='smith')return kind==='forge'||kind==='anvil';
  if(r.station==='workshop')return kind==='bench';
+ if(s.stationCraftingVersion===1){
+  if(r.station==='joinery'&&kind==='bench')return true;
+  if(r.station==='pottery'&&kind==='kiln'&&(!industryStation(b?.type)||b.type==='pottery'))return true;
+  if(kind==='kiln'&&!industryStation(b?.type)&&['ironBloom','glass','bottle','bread'].includes(r.item))return false;
+ }
  return !!fixtureStations[kind]?.includes(r.item)&&(kind!=='kiln'||!industryStation(b?.type)||b.type===r.station);
 };
 const fixtureNotes=new Set(['slate','desk','ledger','books','lectern']);
@@ -2035,21 +2442,27 @@ export function furnitureStateBlocksPacking(s,b,id){
 }
 function usableFixture(s,p,b,id){
  if(!alive(p)||p.offline||p.ghost||p.rest||p.houseRamp!=null)return {fixture:null,reason:'You cannot use furniture right now.'};
- let fixture;
+ let fixture,craftOnly=false;
  if(b){
   if(!alive(b)||b.buried||p.inside!==b.id||!inRoom(b,p.x,p.y))return {fixture:null,reason:'Enter the room to use its furnishings.'};
   fixture=listFurniture(s,b,houseLevel(p)).find(o=>o.id===id);
   if(!fixture)return {fixture:null,reason:'That furnishing is not on this floor.'};
   const locked=b.claimedBy??b.reservedHome;
-  if(locked!=null&&!furniturePocketAccess(s,p,b))return {fixture,reason:'This furnishing belongs to a private building.'};
-  if(!canUseFactionService(s,p,b)&&!furniturePocketAccess(s,p,b))return {fixture,reason:'This faction has not granted Interaction permission.'};
+  if(!furniturePocketAccess(s,p,b)&&(locked!=null||!canUseFactionService(s,p,b))){
+   if(!civicFixtureAccess(s,p,b,fixture))return {fixture,reason:locked!=null?'This furnishing belongs to a private building.':'This faction has not granted Interaction permission.'};
+   craftOnly=true;
+  }
  }else{
   const raw=rawOutsideFixture(s,id);
   if(!raw||p.inside||houseLevel(p))return {fixture:null,reason:'Stand outdoors beside the furnishing.'};
   fixture=raw.npcYard?raw:outdoorFurnitureView(raw);
-  if(!fixture||!canVisitFixtureOutside(s,p,raw))return {fixture,reason:'This furnishing is private.'};
+  if(!fixture)return {fixture,reason:'This furnishing is private.'};
+  if(!canVisitFixtureOutside(s,p,raw)){
+   if(!civicFixtureAccess(s,p,null,fixture))return {fixture,reason:'This furnishing is private.'};
+   craftOnly=true;
+  }
  }
- return distance(p,fixture)>2.2?{fixture,reason:'Stand closer to the furnishing.'}:{fixture,reason:null};
+ return distance(p,fixture)>2.2?{fixture,reason:'Stand closer to the furnishing.'}:{fixture,reason:null,craftOnly};
 }
 function fixtureBed(s,b,fixture){
  return fixture.kind!=='cot'?null:b?{x:fixture.x,y:fixture.y,floor:fixture.floor,id:b.id,furniture:fixture.id,fixture:true}:
@@ -2067,7 +2480,7 @@ function availableFixtureMeals(p,fixtureKind,state){
  ]);
 }
 export function furnitureUseOptions(s,p,b,id){
- const {fixture,reason}=usableFixture(s,p,b,id);
+ const {fixture,reason,craftOnly}=usableFixture(s,p,b,id);
  if(reason)return {fixture,reason,actions:[],recipes:[],description:reason};
  const {kind}=fixture,state=furnitureFixtureState(s,b,id)??{};
  const pocket=furniturePocketAccess(s,p,b,b?null:rawOutsideFixture(s,id));
@@ -2119,12 +2532,16 @@ export function furnitureUseOptions(s,p,b,id){
  // Keep a real kiln's workshop identity, and keep forge-only recipes
  // out of other fixtures even when an old save has a standalone bench.
  const offered=s.stationCraftingVersion===1&&['forge','anvil'].includes(kind)?industryRecipes('smith',s):
-  [...kinds.map(k=>industryRecipe(k,s)),...(kind==='bench'?industryRecipes('workshop',s):[])];
+  [...kinds.map(k=>industryRecipe(k,s)),
+   ...(kind==='bench'?[...industryRecipes('workshop',s),...industryRecipes('joinery',s)]:[]),
+   ...(kind==='kiln'?industryRecipes('pottery',s):[])];
  let craftGoods;
- const recipes=offered.filter(r=>fixtureStationOwns(s,b,kind,r))
+ const recipes=[...new Map(offered.filter(r=>fixtureStationOwns(s,b,kind,r)).map(r=>[r.item,r])).values()]
+  .sort((a,b)=>a.name.localeCompare(b.name))
   .map(({item,name,inputs,count,seconds})=>({item,name,inputs,count,seconds,disabled:!!(state.batch||state.busy)||!has((craftGoods??=realmCraftInventory(s,p)),inputs)}));
  if(recipes.length)metas.push('Start a batch with the listed ingredients, then pick it up when it finishes.');
- return {fixture,description:metas.join(' '),actions,recipes,reason:null,forge:kind==='forge'||kind==='anvil',
+ return {fixture,description:craftOnly?'Use this station with your own materials. Private storage is not included.':metas.join(' '),
+  actions:craftOnly?actions.filter(a=>a.mode==='claim'):actions,recipes,reason:null,forge:kind==='forge'||kind==='anvil',
   ...(batch?{batch:{item:batch.item,at:batch.ready,ready:s.time>=batch.ready}}:{}),...(fixtureNotes.has(kind)?{canWrite:pocket,text:pocket?state.text??'':''}:{}),
   ...(capacity?{storage:{capacity,used:count(state.stock??{}),contents:things(state.stock??{}).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty})),
     pack:things(p.pack).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty}))}}:{})};
@@ -2164,7 +2581,6 @@ function portableLightAction(s,p,a){
   const blocked=handLimit(p,'hold',item.name,'off','light');
   if(blocked||realmTwoHanded(p.weapon))return msg(false,blocked??('Cannot hold '+item.name+': stow your two-handed '+handItemName(p.weapon)+' first.'));
  }
- if(a.mode==='belt'&&s.carryPacksVersion===1&&carryPackSlotsInUse(p).body)return msg(false,'Your belt is blocked by your body bag. Stow the bag or hold '+item.name+' in your left hand.');
  if(torch){
   // Holding or moving a torch is independent of fuel and never changes
   // its existing flame. A newly equipped one waits for explicit ignition.
@@ -2193,9 +2609,10 @@ function fixtureApplyFood(s,p,item){
 function furnitureUseAction(s,p,a){
  const b=a.building==null?null:record(s.buildings,a.building);
  if(a.building!=null&&!b)return msg(false,'That building no longer exists.');
- const {fixture:f,reason}=usableFixture(s,p,b,a.id);
+ const {fixture:f,reason,craftOnly}=usableFixture(s,p,b,a.id);
  if(reason)return msg(false,reason);
  const kind=f.kind,mode=a.mode,item=a.item;
+ if(craftOnly&&!['start','claim'].includes(mode))return msg(false,'Use this shared station with your own materials; its private storage is separate.');
  const pocket=furniturePocketAccess(s,p,b,b?null:rawOutsideFixture(s,a.id));
  const read=()=>furnitureFixtureState(s,b,a.id)??{},write=()=>furnitureFixtureState(s,b,a.id,true);
  const blocked=(message='You cannot use this furnishing that way.')=>msg(false,message);
@@ -2333,9 +2750,11 @@ function furnitureAction(s,p,a){
  if(a.action==='furnitureCraft'){
   const def=furnitureItem(a.item);
   if(!def||!p.pack||!alive(p)||p.ghost||p.offline)return msg(false,'Choose a valid furniture recipe.');
-  if(!canHandcraftFurniture(s,def))return msg(false,isWorkshopFurniture(def.kind)?
-   'Make this at a Workshop Table (place one and use it nearby).':'Make this at a blacksmith, or commission it from an assigned smith.');
-  const paid=spendRealmCraft(s,p,def.cost);
+  if(!canHandcraftFurniture(s,def)){
+   const station=industryRecipe(def.item,s)?.station;
+   return msg(false,'Required station: '+recipeStationName(station)+(station==='joinery'?' or Workshop Table':'')+'.');
+  }
+  const paid=spendRealmCraft(s,p,handFurnitureCost(s,def));
   if(!paid.ok)return paid;
   const floor=craftLooseOutput(s,p,def.item,1,bannerForCraft(s,p));
   return msg(true,def.name+' crafted.'+(floor?' It is on the ground beside you.':''));
@@ -2592,7 +3011,7 @@ export function ownsProperty(s,p,b){
  return !!p?.role&&!isSoul(p)&&(propertyOwner(s,b)===p.role||warGoverns(s,p,b));
 }
 function originPrivateDeed(p,b){
- return !!(alive(p)&&!p.ghost&&!isSoul(p)&&p.role>=2&&alive(b)&&!b.buried&&p.originDeeds?.includes(b.id)&&
+ return !!(alive(p)&&!p.ghost&&!isSoul(p)&&p.role>=2&&alive(b)&&!b.buried&&(civicHousingOwnDeed(p,b)||p.originDeeds?.includes(b.id))&&
   (b.claimedBy===p.role||HOUSING.includes(b.type)&&b.reservedHome===p.role));
 }
 function originResidentCot(s,p,b){
@@ -2618,12 +3037,60 @@ export function canUseBed(s,p,bed=heroBed(s,p)){
  if(!controlsHome(s,p,b)||b.reservedHome!=null&&b.reservedHome!==p.role)return false;
  return !Object.values(s.people).some(n=>alive(n)&&n.home===b.id);
 }
-function canCollectInhabitantDrop(s,p,d){
+function settledNomadCivicTown(s,p){
+ if(!p.nomadJourney||!p.originAllegiance||!p.nomadHome||!p.nomadFaction)return null;
+ const town=record(s.director?.towns??{},p.originAllegiance),flag=town&&record(s.buildings,town.flag);
+ if(!town||town.faction!==p.nomadFaction||!alive(flag)||flag.id!==p.nomadHome||flag.type!=='flag'||!flag.generated)return null;
+ if(s.sneakServerView===true){
+  // Only the projected browser has this signed-in player's server-computed
+  // social view instead of the complete, private nomad roster.
+  const faction=s.socialView?.faction;
+  return faction?.nomad===true&&faction.owner===town.faction&&faction.members?.includes(p.role)?town:null;
+ }
+ const j=record(s.nomadJourneys??{},p.nomadJourney);
+ return j?.phase==='settled'&&j.town===town.id&&j.flag===flag.id&&nomadTribeMember(j,p)?town:null;
+}
+// Citizenship grants civic conveniences, never somebody else's stock,
+ // home, job controls, or the authority to spend a town's funds.
+function npcServiceTown(s,p){
+ if(!alive(p)||p.role<2||p.offline||p.ghost||p.rescue||isSoul(p))return null;
+ const inhabitant=inhabitantOriginTown(s,p),nomad=settledNomadCivicTown(s,p);
+ const invited=p.npcFactionMembership&&p.npcFactionMembership===p.originAllegiance&&
+   !p.inhabitantAffiliation&&record(s.director?.towns??{},p.npcFactionMembership);
+ const t=inhabitant??nomad??(invited||null),flag=t&&record(s.buildings,t.flag);
+ if(!t||t.kind==='warcamp'||typeof t.faction!=='string'||t.faction.startsWith('hero:')||!alive(flag)||!flag.generated)return null;
+ if(s.sneakServerView===true){
+  const f=s.socialView?.faction;
+  if(!(f?.npc||f?.nomad)||f.owner!==t.faction||!f.members?.includes(p.role))return null;
+ }
+ return t;
+}
+function npcServiceAt(s,p,flag){
+ const home=npcServiceTown(s,p),banner=home&&record(s.buildings,flag);
+ if(!home||!alive(banner)||!banner.generated||banner.estateUnclaimed||banner.type!=='flag')return false;
+ if(home.flag===flag)return true;
+ return Object.values(s.director?.towns??{}).some(t=>t.flag===flag&&t.faction===home.faction&&t.kind!=='warcamp');
+}
+export function canUseCivicWorkshop(s,p,b){
+ return !!b&&alive(b)&&!b.buried&&npcServiceAt(s,p,b.flag);
+}
+function civicFixtureAccess(s,p,b,obj){
+ if(!obj||!Object.hasOwn(fixtureStations,obj.kind))return false;
+ if(b)return canUseCivicWorkshop(s,p,b);
+ const flag=obj.flag??sector(s,obj.x,obj.y);
+ return !!flag&&sector(s,obj.x,obj.y)===flag&&npcServiceAt(s,p,flag);
+}
+export function canEnterCivicWorkshop(s,p,b){
+ // A public workshop/market entrance is not a key to a private home.
+ return canUseCivicWorkshop(s,p,b)&&!HOUSING.includes(b.type)&&
+  (b.type==='market'||!!industryStation(b.type)||listFurniture(s,b,0).some(o=>Object.hasOwn(fixtureStations,o.kind)));
+}
+function canCollectCivicDrop(s,p,d){
  if(!alive(p)||p.offline||p.ghost||p.rescue||!d.pack||s.drops?.[d.id]!==d||d.reserved||
     d.corpse||d.carryPack||d.cartId||d.carriedByRole!=null||d.iceBlock)return false;
  const room=record(s.buildings,d.inside)??(s.directed?roomAt(s,d.x,d.y):null);
  if(originPrivateDeed(p,room)&&(!d.flag||d.flag===room.flag))return true;
- const town=inhabitantOriginTown(s,p);
+ const town=inhabitantOriginTown(s,p)??settledNomadCivicTown(s,p);
  if(!town||d.flag!==town.flag)return false;
  if(!room)return sector(s,d.x,d.y)===town.flag;
  if(!alive(room)||room.flag!==town.flag||
@@ -2639,7 +3106,7 @@ export function canTakeDrop(s,p,d){
  if(d.ownerRole!=null)return d.ownerRole===p.role||sharedProperty(s,p,d.ownerRole,'pickup');
  if(d.ownerPerson)return false;
  if(d.unclaimed===true)return true;
- if(canCollectInhabitantDrop(s,p,d))return true;
+ if(canCollectCivicDrop(s,p,d))return true;
  const b=s.buildings[d.flag??d.inside]??(s.directed?roomAt(s,d.x,d.y):null);
  return !b||ownsProperty(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'pickup');
 }
@@ -4920,27 +5387,33 @@ function alignedEntranceError(s,b,ignoreTrees=false){
  }
  return null;
 }
-function foreignFoundation(s,p,center,reach){
+function foreignFoundation(s,p,center,reach,allowed=null){
  const denied=new Map();
  return territoryConflicts(s,center,center,reach,id=>{
+  if(id===allowed)return false;
   if(!denied.has(id))denied.set(id,!canBuildProperty(s,p,s.buildings[id]));
   return denied.get(id);
  });
 }
-function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle){
+function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle,civicHome=false){
  const def=record(BUILD,type);
  if(!def||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||!project&&distance(p,{x,y})>7)return 'Choose a building site within seven tiles.';
  if(type!=='flag'&&HOUSING.indexOf(type)>0)return 'Build a tent first and upgrade it in place.';
- const radius=project?.radius??structureRadius(s,type),flag=sector(s,x,y);
+ const radius=project?.radius??structureRadius(s,type),flag=sector(s,x,y),personal=!!(civicHome||project?.civicHome);
+ const ward=personal&&civicHousePermit(s,p,project);
+ const residential=ward&&type===civicHousingType&&civicHouseCover(s,ward,{x,y},radius);
+ if(personal&&!residential)return 'Place one Level 1 Tent completely inside your assigned residential area.';
+ if(personal&&!project&&(hasCivicHome(s,p)||civicHousingSite(s,p)))return 'You can have only one starter home claim and one active site.';
+ if(residential&&constructionRoadTargets(s,{x,y,radius}).length)return 'Keep the residential footprint clear of town roads.';
  if(project&&(flag??null)!==project.flag)return 'The lot changed ownership before the work finished.';
- if(s.directed&&flag&&!canBuildProperty(s,p,s.buildings[flag]))return 'Another faction owns this land.';
+ if(s.directed&&flag&&!residential&&!canBuildProperty(s,p,s.buildings[flag]))return 'Another faction owns this land.';
  const water=buildingWaterError(s,x,y,radius);if(water)return water;
  const foundation=s.directed?foundationFootprint(s,x,y,radius,true):null;
  if(foundation&&!foundation.flat)return foundationAdvice(foundation);
  if(type==='flag'?flag||sitesFor(s,...chunkAt(x,y)):!flag)return type==='flag'?'Flags must stand on neutral, unclaimed land.':s.hexTerritory===1?'Raise a flag to claim this land first.':'Raise a flag to claim this chunk first.';
  if(s.directed&&wallNearLot(s,x,y,radius))return 'Keep building foundations clear of wall sections.';
  const reach=radius*1.09+.1;
- if(s.directed&&foreignFoundation(s,p,{x,y},reach))return 'Keep the full foundation clear of rival territory.';
+ if(s.directed&&foreignFoundation(s,p,{x,y},reach,residential?flag:null))return 'Keep the full foundation clear of rival territory.';
  if(nearbyBuildings(s,x,y,reach).some(b=>b.hp>0&&distance(b,{x,y})<=reach+b.radius*1.09))return 'Leave more room between buildings.';
  if(!usesConstruction(s)&&!isLaborOnlyClaimFlag(s,type)){
   if(outdoorFurnitureLotOverlap(s,x,y,radius+.22))return 'Pack up the outdoor furniture before building here.';
@@ -4948,8 +5421,8 @@ function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle){
  }
  if(Object.values(s.construction??{}).some(q=>q!==project&&distance(q,{x,y})<=reach+q.radius*1.09))return 'Leave more room between construction sites.';
  const checkTile=(i,j)=>{
-  const territory=s.directed&&(s.hexTerritory===1?s.claims[cellKey(...chunkAt(i+.5,j+.5))]:sector(s,i+.5,j+.5));
-  if(territory&&!canBuildProperty(s,p,s.buildings[territory]))return 'Keep the full foundation clear of rival territory.';
+  const territory=s.directed&&(s.hexTerritory===1&&!residential?s.claims[cellKey(...chunkAt(i+.5,j+.5))]:sector(s,i+.5,j+.5));
+  if(territory&&!(residential&&territory===flag)&&!canBuildProperty(s,p,s.buildings[territory]))return 'Keep the full foundation clear of rival territory.';
   if(terrain(s,i,j)==='peak'||!s.directed&&roadAt(s,i,j))return 'Pick ground clear of water, peaks, and roads.';
   if(!usesConstruction(s)&&timberKind(nodeAt(s,i,j)))return 'Clear the timber and uproot any stumps before placing this building.';
   return null;
@@ -4967,8 +5440,8 @@ function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle){
  }
  return null;
 }
-export function inspectStructurePlacement(s,p,type,x,y,angle,checkClearing=false){
- const reason=plotSiteError(s,p,type,x,y,null,angle);
+export function inspectStructurePlacement(s,p,type,x,y,angle,checkClearing=false,civicHome=false){
+ const reason=plotSiteError(s,p,type,x,y,null,angle,civicHome);
  // Affordability never colours every patch of otherwise buildable ground
  // red. The HUD/action reports materials separately.
  if(!checkClearing||!Object.hasOwn(BUILD,type)||!Number.isFinite(x+y)||distance(p,{x,y})>7)return {ok:!reason,reason};
@@ -5127,7 +5600,8 @@ function unstuckHero(s,p){
 
 function plot(s,p,type,x,y,project=null,choice=null){
  const requested=project?.angle??choice?.angle;
- const reason=plotSiteError(s,p,type,x,y,project,requested);if(reason)return reason;
+ const reason=plotSiteError(s,p,type,x,y,project,requested,choice?.civicHome===true);if(reason)return reason;
+ const residence=project?.civicHome??(choice?.civicHome===true?{town:p.civicHomePermit.town,body:familyIdentity(p)}:null);
  const blocker=project&&constructionLotTargets(s,project)[0];if(blocker)return constructionClearingState(blocker);
  const angle=requested===undefined?undefined:constructionAngle(requested);
  const direction=angle===undefined?{}:{angle,facing:constructionFacing(angle)};
@@ -5136,7 +5610,7 @@ function plot(s,p,type,x,y,project=null,choice=null){
  const price=realmBuildingMaterials(s,type);
  const heraldry=type==='flag'?validateFactionChoice(s,p.role,(project?.heraldry??choice)?.name,(project?.heraldry??choice)?.color):null;
  if(heraldry&&!heraldry.ok)return heraldry.error;
- if((usesConstruction(s)||isLaborOnlyClaimFlag(s,type))&&!project)return stakeConstruction(s,p,{x,y,type,flag:flag??null,radius,...design,...direction,...(heraldry?.faction?{heraldry:heraldry.faction}:{})},price);
+ if((usesConstruction(s)||isLaborOnlyClaimFlag(s,type))&&!project)return stakeConstruction(s,p,{x,y,type,flag:flag??null,radius,...design,...direction,...(residence?{civicHome:residence}:null),...(heraldry?.faction?{heraldry:heraldry.faction}:{})},price);
  const payment=project?[]:constructionPayment(s,p,flag,{x,y},price);
  if(!payment)return 'Not enough materials in the settlement storehouses and your pack.';
  const id=next(s,'b'),b={id,x,y,type,flag:flag??id,owner:flag?propertyOwner(s,s.buildings[flag])??p.role:p.role,radius,...design,...tentArchitecture(s,{type}),hp:type==='tower'?160:100,stock:{},qualities:{},queue:[],builtCost:{...(project?.required??price)},...direction,...newSettlementStreets(s,type),...(s.roomArchitecture!==1&&HOUSING.includes(type)?{furniture:{defaults:[]}}:{})};
@@ -5144,7 +5618,14 @@ function plot(s,p,type,x,y,project=null,choice=null){
  s.buildings[id]=b;resetBuildingQueries(s);
  if(heraldry?.faction&&!playerFactionStyle(s,p.role))(s.factionStyles??={})[playerFactionKey(p.role)]=heraldry.faction;
  if(s.directed&&!attachStreet(s,b,{keep:angle!==undefined})&&angle===undefined){delete s.buildings[id];resetBuildingQueries(s);return 'No open route from this door to a town road. Leave clear ground for an entrance or lay a street first.';}
- applyConstructionClearance(s,clearing);commitConstructionPayment(payment);claim(s,b,1);if(s.directed&&b.type==='flag')participantTown(s,b);if(s.directed)noteWorld(s,'structure.placed',{id,type,town:b.flag,x,y});grant(s,p,10);log(s,display(type)+' built.');return null;
+ applyConstructionClearance(s,clearing);commitConstructionPayment(payment);claim(s,b,1);
+ if(residence){
+  b.claimedBy=p.role;b.reservedHome=p.role;b.civicHomeDeed={body:residence.body,role:p.role};
+  p.home=b.id;p.civicHomeClaimed={body:residence.body,building:b.id};delete p.civicHomePermit;
+  if(p.spouse&&!b.furniture)b.familyCot=true;
+  noteWorld(s,'property.starter_home_claimed',{actor:p.id,town:residence.town,building:b.id});
+ }
+ if(s.directed&&b.type==='flag')participantTown(s,b);if(s.directed)noteWorld(s,'structure.placed',{id,type,town:b.flag,x,y});grant(s,p,10);log(s,display(type)+' built.');return null;
 }
 
 const profiles={
@@ -5791,11 +6272,11 @@ function stakeConstruction(s,p,job,cost){
  const sites=s.construction??={};
  if(Object.keys(sites).length>=24)return 'Finish or cancel a construction site first.';
  if(job.target&&Object.values(sites).some(q=>q.target===job.target))return 'This building already has a queued upgrade.';
- const payment=s.retribution?[]:constructionPayment(s,p,job.flag,job,cost);
+ const payment=s.retribution?[]:job.civicHome?(has(p.pack,cost)?things(cost).map(([item,take])=>({stock:p.pack,item,take})):null):constructionPayment(s,p,job.flag,job,cost);
  if(!payment)return 'Not enough materials in the settlement storehouses and your pack.';
  const id=next(s,'plot');
  commitConstructionPayment(payment);
- const sponsor=job.flag?propertyOwner(s,s.buildings[job.flag]):null;
+ const sponsor=!job.civicHome&&job.flag?propertyOwner(s,s.buildings[job.flag]):null;
  sites[id]={...job,id,role:sponsor??p.role,materials:s.retribution?{}:{...cost},required:{...cost},labor:job.labor??structureLabor(job.type),work:0,
   state:s.retribution&&count(cost)?'Awaiting materials':'Waiting for labor'};
  const blocker=constructionLotTargets(s,sites[id])[0];if(blocker)sites[id].state=constructionClearingState(blocker);
@@ -6524,7 +7005,7 @@ function deliveryConstructionTick(s,dt,active){
   if(s.people[j.worker]?.construction===j.id)delete s.people[j.worker].construction;
   if(j.haul&&siteReady(j,j.required))releaseWorkCargo(s,j);
   else if(j.haul&&!alive(s.people[j.haul.courier]))pendingHaul(s,j,j);
-  const n=j.flag?assign(j,j):null;
+  const n=j.flag&&!j.civicHome?assign(j,j):null;
   // Allow a courier to finish unloading before taking on clearance work.
   const lead=n&&!siteReady(j,j.required)&&deliverWork(s,n,j,j.required,j.materials,j,dt);
   if(lead&&(j.haul||lead==='Walking to the storehouse'||lead==='Cargo awaiting recovery')){j.state=lead;continue;}
@@ -6561,6 +7042,7 @@ export function canBuildSite(s,p,id){
  if(!p||p.ghost)return false;
  const j=record(s.construction??{},id),r=record(s.roadJobs??{},id);
  if(j?.nomadJourney)return p.nomadJourney===j.nomadJourney&&(s.sneakServerView?(j.sharedTribe||j.role===p.role):nomadTribeMember(s.nomadJourneys?.[j.nomadJourney],p));
+ if(j?.civicHome){const ward=civicHousePermit(s,p,j);return j.role===p.role&&!!ward&&civicHouseCover(s,ward,j,j.radius);}
  if(j)return !j.autonomous&&(j.flag?canBuildProperty(s,p,s.buildings[j.flag]):j.role===p.role);
  return !!(r&&r.phase!=='complete'&&canBuildProperty(s,p,s.buildings[r.flag]));
 }
@@ -6568,7 +7050,7 @@ export function canBuildSite(s,p,id){
  // placement, material withdrawal, or management authority.
 export function canLaborTownSite(s,p,id){
  const q=record(s.construction??{},id)??record(s.roadJobs??{},id);
- if(!q||q.autonomous||q.nomadJourney||q.phase==='complete')return false;
+ if(!q||q.autonomous||q.nomadJourney||q.civicHome||q.phase==='complete')return false;
  if(s.sneakServerView){
   const e=s.townWork;
   return Boolean(e?.shift.open&&e.flag===q.flag&&e.task?.kind==='construction'&&e.task.id===id);
@@ -6583,7 +7065,7 @@ function clearConstructionSpring(s,p,id){
  const points=constructionResourceTargets(s,j).filter(q=>q.kind==='spring');
  if(!points.length)return 'This site has no spring to cap.';
  const q=nearest(points,p),land=sector(s,q.x,q.y);
- if(land&&!canBuildProperty(s,p,s.buildings[land]))return 'Another faction protects that spring.';
+ if(land&&!(j.civicHome&&land===j.flag)&&!canBuildProperty(s,p,s.buildings[land]))return 'Another faction protects that spring.';
  if(!nearSiteWork(s,p,q))return 'Stand beside the spring to cap it.';
  return harvest(s,p,q.key,'cap',true);
 }
@@ -6626,7 +7108,7 @@ function constructionTick(s,dt,active){
    if(n?.construction===job.id)delete n.construction;
    job.worker=null;n=null;
   }
-  if(!n&&job.flag&&!isNight(s)&&(job.seekAt??0)<=s.time){
+  if(!n&&job.flag&&!job.civicHome&&!isNight(s)&&(job.seekAt??0)<=s.time){
    n=nearest(Object.values(s.people).filter(a=>alive(a)&&!civicDefenseHeld(s,a)&&!a.child&&!a.sheltering&&!a.familyDefense&&a.flag===job.flag&&a.settled&&!a.job&&!a.task&&!a.event&&!a.construction&&!a.unit&&!a.party&&!a.watch&&!a.leader&&!a.messenger&&!a.advisor&&!a.civicVocation&&!a.civicStall),job);
    if(n){n.construction=job.id;job.worker=n.id;}job.seekAt=s.time+3;
   }
@@ -8334,12 +8816,17 @@ export function bodyCartViews(s,units=null){
  }
  return out;
 }
-export function canReadCartCargo(s,p,c){return alive(p)&&!p.ghost&&!!c&&!cartTrade(s,c)&&!c.caravanBusy&&(!c.driverRole||c.driverRole===p.role)&&canTakeDrop(s,p,c);}
+export function civicCartCargo(s,p,c){
+ return !!c?.flag&&!c.nomadJourney&&!c.ownerRole&&!c.ownerPerson&&!c.tradeOrder&&!c.caravanBusy&&
+  sector(s,c.x,c.y)===c.flag&&npcServiceAt(s,p,c.flag);
+}
+export function canReadCartCargo(s,p,c){return alive(p)&&!p.ghost&&!!c&&!cartTrade(s,c)&&!c.caravanBusy&&
+ (!c.driverRole||c.driverRole===p.role)&&(canTakeDrop(s,p,c)||civicCartCargo(s,p,c));}
 export function canReachBodyCart(s,p,c){
  if(s.realmSight===1&&!realmCanSee(s,p,c))return false;
  if(!alive(p)||p.ghost||p.inside||houseLevel(p)||!c||cartTrade(s,c)||c.caravanBusy||c.driverRole&&c.driverRole!==p.role)return false;
  const at=bodyCartPose(c,c.driverRole?p:null);
- return !!at&&distance(p,at)<=1.85&&sameRealmLand(s,p,at)&&canTakeDrop(s,p,c)&&
+ return !!at&&distance(p,at)<=1.85&&sameRealmLand(s,p,at)&&(canTakeDrop(s,p,c)||civicCartCargo(s,p,c))&&
   [.25,.5,.75].every(q=>!wallBlocks(s,p.x+(at.x-p.x)*q,p.y+(at.y-p.y)*q));
 }
 function haltBodyCart(s,p){
@@ -8404,6 +8891,7 @@ function looseBodyCart(s,p,a,type){
   }
   return msg(true,(store?'Loaded ':'Unloaded ')+moved+' '+display(item)+'.');
  }
+ if(!canTakeDrop(s,p,c)&&civicCartCargo(s,p,c))return msg(false,'Members can load or take supplies here. The town keeps control of its handcart.');
  if(type==='hitchBodyCart'){
   if(c.nomadJourney&&s.nomadJourneys?.[c.nomadJourney]?.phase!=='settled')return msg(false,'The caravan has its own handcart hauler.');
   if(p.bodyCart===c.id){haltBodyCart(s,p);return msg(true,'Handcart set down.');}
@@ -8789,7 +9277,7 @@ function bindLegacyElementalFocus(s,p,kind,slot){
  if(use)(p.gearEquipped??={})[use]=id;
  return {...msg(true,kind==='book'?'Grimoire opened.':''),bookId:id};
 }
-export const isElementalEquipmentAction=(type,a)=>['equipHand','handEquip','equip','stow','gearEquip','gearUnequip','backWeapon','inventoryDrop','carryPack','portableLight','earthHands'].includes(type);
+export const isElementalEquipmentAction=(type,a)=>['equipHand','handEquip','equip','stow','gearEquip','gearUnequip','backWeapon','inventoryDrop','carryPack','portableLight','earthHands','equipmentDrag'].includes(type);
 const elementalRuntime={
  wallRate:REALM_PLAY_RATE,timeScale:REALM_PLAY_RATE,actor:elementalActor,
  ownerLife:familyIdentity,alive:n=>alive(n),near:nearCombat,maxHp:(s,n)=>n.golemId?n.maxHp:maxHealth(s,n),enemy:isEnemyOf,hostile:isEnemyOf,allies:elementalAllies,allied:elementalAllies,
@@ -11539,7 +12027,10 @@ const nomadTravelApi={
   return item===q.item?Math.max(0,Math.floor(q.item==='food'?node.food:node.amount)):0;
  },
  serial:s=>++s.serial,roll:(s,a,b)=>hash(s.seed,a,b,61302),
- travel:nomadGround,arrive:(s,q,a)=>nomadGround(s,q)&&sameRealmLand(s,q,a)&&!roomAt(s,q.x,q.y),grade:(s,a,b)=>gradeAllows(s,a.x,a.y,b.x,b.y),option,vital:maxNeed,
+ travel:nomadGround,arrive:(s,q,a)=>nomadGround(s,q)&&sameRealmLand(s,q,a)&&!roomAt(s,q.x,q.y),
+ arrivalSight:(s,hero,q,a)=>realmCanSee(s,{...hero,...q,inside:null,houseHeight:0,offline:false,
+  excavationZ:null,fortWall:null},{...a,inside:a.inside??null}),
+ grade:(s,a,b)=>gradeAllows(s,a.x,a.y,b.x,b.y),option,vital:maxNeed,
  places:(s,p)=>[...Object.values(s.director?.towns??{}).filter(t=>alive(s.buildings[t.flag])),...nearSites(s,p.x,p.y,10,s.settlementGen)],
  nearTown:(s,p,r)=>Object.values(s.director?.towns??{}).some(t=>alive(s.buildings[t.flag])&&distance(p,t)<r),
  claimable:nomadCanClaim,nodes:(s,q,r)=>nomadFieldNodes(s,q,r,true),lot:nomadFreshLot,clearance:nomadLotBlockers,clearanceState:constructionClearingState,
@@ -11571,8 +12062,15 @@ const nomadTravelApi={
   persona(s,n);s.people[id]=initializeFoundations(s,n,true);nomadEquipCrew(s,j,n,i);return n;
  },
  cart(s,j,p,nightTents,occupants){
-  const id=next(s,'nomad-cart'),cargo={food:Math.max(10,(occupants??0)*2),water:Math.max(14,(occupants??0)*2+2)};
-  const addNeed=(type,n)=>{for(const [k,amount] of things(nomadCost(s,type)))add(cargo,k,amount*n);};
+  const id=next(s,'nomad-cart'),cargo={};
+  const capacity=realmCartCapacity(s),budget=cappedCargo(s)?Math.max(0,capacity-Math.min(36,capacity*.14)):Infinity;
+  const addStock=(k,n)=>add(cargo,k,Number.isFinite(budget)?
+   Math.min(n,cargoQuantity(s,k,budget-cargoWeight(cargo,s))):n);
+  const addNeed=(type,n)=>{for(const [k,amount] of things(nomadCost(s,type)))addStock(k,amount*n);};
+  // Camp beds and rations come before optional founding stock. Keep
+  // room for the players' first deliveries; never discard old cargo.
+  addStock('food',Math.max(10,(occupants??0)*2));
+  addStock('water',Math.max(14,(occupants??0)*2+2));
   addNeed('tent',nightTents);addNeed('flag',1);addNeed('store',1);
   return (s.bodyCarts??={})[id]={id,x:p.x,y:p.y,angle:0,kind:'handcart',variant:hash(s.seed,j.seed,22,61303),cargo,
    flag:null,nomadJourney:j.id,bodyIds:[],cargoQualities:{},craftedItem:YARD_FURNITURE.handcart.item};
@@ -13546,8 +14044,9 @@ function rebindEstateClaims(s,dead,heir=null){
   // A dwelling is personal only when reserved/claimed. Ordinary town
   // housing remains available to whoever is already living in it.
   if(heir){
-   if(b.claimedBy===old)b.claimedBy=dest;
+   if(b.claimedBy===old){b.claimedBy=dest;if(b.npcBusinessDeed)b.npcBusinessDeed.buyer=familyIdentity(heir);}
    if(b.reservedHome===old)b.reservedHome=dest;
+   if(b.civicHomeDeed?.role===old)b.civicHomeDeed=heirRole?{body:familyIdentity(heir),role:heirRole}:undefined;
   }else releasePrivateProperty(s,b,old);
  }
  for(const rows of [s.drops,s.outdoorFurniture,s.bodyCarts,s.ballistae])for(const n of Object.values(rows??{})){
@@ -13945,7 +14444,7 @@ function applyRealmWithCargo(s,role,a){
  if(p.offhand&&!(p.pack?.[p.offhand]>0))delete p.offhand;
  if(p.earthHands==='bucket'&&!p.pack?.water||p.earthHands==='dirtBucket'&&!dirtInBucket(p))delete p.earthHands;
  cargoStoreFinish(s,stock);
- if(s.players[role]===p&&(!wasSpirit||isSoul(p))&&a.action!=='carryPack'){
+ if(s.players[role]===p&&(!wasSpirit||isSoul(p))&&!['carryPack','equipmentDrag'].includes(a.action)){
   const layout=p.carryPacks,max=Math.max(packCarryCapacity(s,p),used);
   if(result.ok&&haulAction&&layout?.haul){
    spillPackContents(s,p,layout.haul,sector(s,p.x,p.y),'pack:'+p.id);delete layout.haul;
@@ -13996,7 +14495,7 @@ function applyRealmAction(s,role,a){
   if(type==='soulCancel'&&p.bandageChannel)return interruptRealmChannel(p,s);
   if(realmChannelActionAttempt(type,a)){
    const stopped=interruptRealmChannel(p,s);
-   if(!(p.hp>0)||!['equipHand','handEquip','equip','stow','gearEquip','gearUnequip','backWeapon','inventoryDrop','carryPack','portableLight','earthHands'].includes(type)||!wasElemental||!stopped||stopped.interrupted!==true||!isElementalEquipmentAction(type,a))
+   if(!(p.hp>0)||!['equipHand','handEquip','equip','stow','gearEquip','gearUnequip','backWeapon','inventoryDrop','carryPack','portableLight','earthHands','equipmentDrag'].includes(type)||!wasElemental||!stopped||stopped.interrupted!==true||!isElementalEquipmentAction(type,a))
     return {...stopped,ok:false};
   }else if(type==='elemental'&&!p.elementalChannel){
    return msg(false,'Finish your current channel first.');
@@ -14050,6 +14549,7 @@ function applyRealmAction(s,role,a){
  if(type==='elementalGolem')return commandElementalGolem(s,p,a,elementalRuntime);
  if(type==='townWork')return townWorkAction(s,p,a);
  if(type==='packPlant'||type==='replantRootBall')return soilGardenAction(s,p,a,type);
+ if(type==='equipmentDrag')return equipmentDrag(s,p,a);
  if(type==='carryPack')return carryPackAction(s,p,a);
  if(type==='carryIceBlock')return carryIceBlock(s,p,a);
  if(type==='dropIceBlock')return dropIceBlock(s,p,a);
@@ -14152,6 +14652,10 @@ function applyRealmAction(s,role,a){
    return msg(true,door.hp?'Door health: '+door.hp:'The door breaks.');
   }
   if(door.locked){
+   if(canEnterCivicWorkshop(s,p,b)&&!canOpenFactionDoor(s,p,b)){
+    door.open=true;door.closeAt=s.time+5;clearDoorKnock(s,b);
+    return msg(true,'You can enter to trade or use the shared stations. The door stays locked for outsiders.');
+   }
    const partner=familyMember(s,p.spouse);
    if(canOpenFactionDoor(s,p,b)||sharedHeroHome(s,p,b)||s.dynasty===1&&p.home===b.id&&familyBond(p,partner)&&partner.home===b.id){door.locked=false;door.open=true;clearDoorKnock(s,b);return msg(true,'You unlocked your own door.');}
    err='Locked. Knock, use a lockpick, or strike the door.';break;
@@ -14298,6 +14802,7 @@ function applyRealmAction(s,role,a){
  case 'portableLight':return portableLightAction(s,p,a);
  case 'furnitureUse':return furnitureUseAction(s,p,a);
  case 'furnitureCraft':case 'furniturePlace':case 'furniturePack':return furnitureAction(s,p,a);
+ case 'businessPurchase':return buyNpcBusiness(s,p,b,a.quote);
  case 'propertyClaim':return changePropertyClaim(s,p,b,a.release===true);
  case 'propertyStaff':{
   if(a.mode!=='hire'&&a.mode!=='fire')return msg(false,'Choose Hire or Release.');
@@ -14324,7 +14829,8 @@ function applyRealmAction(s,role,a){
   p.goal={x,y};p.task=null;break;
  }
  case 'stop':p.goal=null;p.task=null;break;
- case 'build':err=a.angle!==undefined&&!Number.isFinite(a.angle)?'Choose a valid building rotation.':plot(s,p,a.type,Number(a.x),Number(a.y),null,{angle:a.angle,...(a.type==='flag'?{name:a.factionName,color:a.factionColor}:{})});if(!err&&(usesConstruction(s)||isLaborOnlyClaimFlag(s,a.type)))dialogue=msg(true,isLaborOnlyClaimFlag(s,a.type)?'Claim flag staked. Clear the footprint if needed, then stand nearby to raise it. No materials are needed.':s.retribution?'Site staked for free. Clear any resources first, or assign a Builder at a Construction Hut to clear the site and build.':'Site staked. Stand nearby to work, or let a resident builder finish it.');break;
+ case 'advisorHome':return civicHomeRequest(s,p,a);
+ case 'build':err=a.angle!==undefined&&!Number.isFinite(a.angle)?'Choose a valid building rotation.':plot(s,p,a.type,Number(a.x),Number(a.y),null,{angle:a.angle,civicHome:a.civicHome===true,...(a.type==='flag'?{name:a.factionName,color:a.factionColor}:{})});if(!err&&(usesConstruction(s)||isLaborOnlyClaimFlag(s,a.type)))dialogue=msg(true,isLaborOnlyClaimFlag(s,a.type)?'Claim flag staked. Clear the footprint if needed, then stand nearby to raise it. No materials are needed.':a.civicHome===true?'Starter home staked. Clear the footprint, supply the site, and work within reach.':s.retribution?'Site staked for free. Clear any resources first, or assign a Builder at a Construction Hut to clear the site and build.':'Site staked. Stand nearby to work, or let a resident builder finish it.');break;
  case 'clearConstructionSpring':err=clearConstructionSpring(s,p,a.id);if(!err)dialogue=msg(true,'Spring capped for the foundation.');break;
  case 'deliverConstruction':err=depositBuildingMaterials(s,p,a.id);if(!err)dialogue=msg(true,'Materials unloaded at the site.');break;
  case 'demolish':return teardownAction(s,p,{kind:'building',id:a.id,action:'scheduleTeardown'});
@@ -14347,7 +14853,7 @@ function applyRealmAction(s,role,a){
  case 'cancelConstruction':{
   const job=record(s.construction??{},a.id);
   if(job?.nomadJourney){err='The captain decides when the caravan strikes camp.';break;}
-  if(!job||!canBuildSite(s,p,a.id)){err='Building permission is required to cancel this site.';break;}
+  if(!job||!(job.civicHome?.body===familyIdentity(p)&&job.role===p.role)&&!canBuildSite(s,p,a.id)){err='Building permission is required to cancel this site.';break;}
   if(distance(p,job)>Math.max(3,job.radius+.7)||p.inside&&p.inside!==job.target){err='Stand next to the construction site to cancel it.';break;}
   dialogue=msg(true,cancelBuildingSite(s,job));break;
  }
@@ -14376,13 +14882,18 @@ function applyRealmAction(s,role,a){
  }
  case 'plant':if(houseLevel(p)||!plant(s,p,Math.floor(a.x),Math.floor(a.y),a.x,a.y))err='Plant a seed on nearby clear grass or forest soil.';break;
  case 'deposit':case 'withdraw':{
-  if(!item||!near()||!['store','bank','smith'].includes(b.type)||b.type==='bank'&&item!=='gold'||b.type==='smith'&&(type!=='withdraw'||!own(GEAR,item))){err='Choose a nearby matching storehouse, bank, or forge output.';break;}
+  const business=ownsPurchasedBusiness(s,p,b),atBusiness=business&&nearPrivateProperty(s,p,b);
+  if(!inventoryTransferItem(item)||!(business?atBusiness:near()&&['store','bank','smith'].includes(b.type)&&
+     !(b.type==='bank'&&item!=='gold'||b.type==='smith'&&(type!=='withdraw'||!own(GEAR,item))))){
+   err='Choose a nearby matching storehouse, bank, forge output, or business you own.';break;
+  }
   const owned=canInteractProperty(s,p,b),yourOrder=b.type==='smith'?(b.legacyOrders?.[p.role]?.[item]??0):0;
   if(!owned&&!(type==='withdraw'&&yourOrder)){err='That settlement’s stock is private. Buy goods from one of its vendors.';break;}
   const from=type==='withdraw'?b.stock:p.pack,to=type==='withdraw'?p.pack:b.stock;
   const earmarked=b.type==='smith'&&owned?Object.entries(b.legacyOrders??{}).reduce((sum,[r,bag])=>sum+(Number(r)!==p.role?(bag[item]??0):0),0):0;
   const available=owned?Math.max(0,freeAt(s,b,item)-earmarked):Math.min(yourOrder,b.stock[item]??0);
-  const room=type==='withdraw'?packRoom(s,p,item):storeRoom(s,b,item);
+  const room=type==='withdraw'?packRoom(s,p,item):business&&cappedCargo(s)?
+   cargoQuantity(s,item,realmStoreCapacity(b,s)-cargoWeight(b.stock,s)):storeRoom(s,b,item);
   if(!room)return type==='withdraw'?packFull():msg(false,'The storehouse is full.');
   bindMarketBag(p,p.pack);bindMarketBag(b,b.stock);
   const requested=inventoryTransferQuantity(a,type==='withdraw'?available:availableHeroStack(s,p,item,a));
@@ -14497,18 +15008,34 @@ function applyRealmAction(s,role,a){
  }
  case 'ability':err=ability(s,p,a);break;
  case 'gearPart':case 'gearAssemble':case 'gearRune':case 'gearSocket':case 'gearRepair':case 'gearSalvage':case 'gearScrapPart':case 'gearCommission':case 'gearClaim':{
+  const partStation=type==='gearPart'?gearPartStation(s,a.part):null;
+  if(type==='gearPart'&&!partStation)return msg(false,'Choose a valid component.');
+  if(partStation==='hand'&&a.fixture==null&&a.id==null&&a.building==null){
+   const result=gearForgeAction(s,p,null,a,net=>realmGearForgeFits(s,p,a,net),(cost,out)=>spendRealmGearCraft(s,p,a,cost,out));
+   if(result.ok&&result.xp)grant(s,p,result.xp);
+   return result;
+  }
+  const wrongPartStation=()=>msg(false,'Required component station: '+gearPartStationName(s,a.part)+'.');
   if(a.fixture!=null){
    if(type==='gearCommission'||type==='gearClaim')return msg(false,'Visit a staffed smithy for commissions.');
    const room=a.building==null?null:record(s.buildings,a.building);
    if(a.building!=null&&!room)return msg(false,'That building no longer exists.');
    const {fixture,reason}=usableFixture(s,p,room,a.fixture);
-   if(reason||!['forge','anvil'].includes(fixture?.kind))return msg(false,reason??'Use a forge or anvil.');
+   if(reason)return msg(false,reason);
+   if(partStation?!gearPartAtFixture(s,a.part,fixture?.kind):!['forge','anvil'].includes(fixture?.kind))
+    return partStation?wrongPartStation():msg(false,'Use a forge or anvil.');
    const result=gearForgeAction(s,p,room??fixture,a,net=>realmGearForgeFits(s,p,a,net),(cost,out)=>spendRealmGearCraft(s,p,a,cost,out));
    if(result.ok&&result.xp)grant(s,p,result.xp);
    return result;
   }
-  if(!near()||b.type!=='smith'||s.stationCraftingVersion===1&&(houseLevel(p)||p.houseRamp!=null)){err='Walk into the blacksmith’s shop on the ground floor.';break;}
-  if(!canUseFactionService(s,p,b)&&type!=='gearClaim'){err='This faction has not given you Interaction permission.';break;}
+  if(type==='gearPart'&&s.stationCraftingVersion===1){
+   if(!b||!gearPartInBuilding(s,a.part,b.type))return wrongPartStation();
+   if(!alive(b)||b.buried||p.inside!==b.id||houseLevel(p)||p.houseRamp!=null)
+    return msg(false,'Enter the matching workshop at street level.');
+  }else if(!near()||b.type!=='smith'||s.stationCraftingVersion===1&&(houseLevel(p)||p.houseRamp!=null)){
+   err="Walk into the blacksmith's shop on the ground floor.";break;
+  }
+  if(!canUseFactionService(s,p,b)&&!(partStation&&canUseCivicWorkshop(s,p,b))&&type!=='gearClaim'){err='This faction has not given you Interaction permission.';break;}
   if(type==='gearCommission'&&!Object.values(s.people).some(n=>n.job===b.id&&n.hp>0&&n.settled)){
    err='No smith is assigned here. You can still make components yourself.';break;
   }
@@ -14549,7 +15076,7 @@ function applyRealmAction(s,role,a){
  case 'forge':
   if(!near()||b.type!=='smith')err='Walk into the blacksmith’s shop.';
   else if(s.stationCraftingVersion===1||s.settlementGen>=3&&a.self)err='Craft components first, then assemble them at the forge.';
-  else if(!canUseFactionService(s,p,b)||!canInteractProperty(s,p,b)&&!a.self&&a.source!=='pack')err='A foreign smith won’t draw from their town stock for you.';
+  else if(!canUseFactionService(s,p,b)||(b.npcBusinessDeed||!canInteractProperty(s,p,b))&&!a.self&&a.source!=='pack')err='A foreign smith won’t draw from their town stock for you.';
   else if(s.localDialogue&&!a.self&&!Object.values(s.people).some(n=>n.job===b.id&&n.hp>0&&n.settled))err='No smith is assigned here. You can still forge it yourself.';
   else {err=smithOrder(s,p,b,a);if(!err)dialogue=msg(true,a.self?'The item is in your pack.':'Order accepted. Check the forge again once the smith has finished.');}
   break;
@@ -14639,12 +15166,12 @@ function applyRealmAction(s,role,a){
  case 'wall':err=planWall(s,p,a);break;
  case 'fortification':err=planFortConstruction(s,p,a);break;
  case 'market':
-  if(!near()||b.type!=='market'||!canInteractProperty(s,p,b))err='Visit your settlement market to dispatch a caravan.';
+  if(!near()||b.type!=='market'||b.npcBusinessDeed||!canInteractProperty(s,p,b))err='Visit your settlement market to dispatch a caravan.';
   else if(s.localDialogue&&!Object.values(s.people).some(n=>n.job===b.id&&n.hp>0&&n.settled))err=s.traderCaravans===1?'Assign a trader to this market before placing an order.':'Assign a merchant to this market before placing an order.';
   else err=openOrder(s,p,b,a);
   break;
  case 'cancel':{
-  const o=record(s.markets,a.id);if(!near()||!canInteractProperty(s,p,b)||!o||o.abort||['done','cancelled'].includes(o.phase)){err='No active order to cancel.';break;}
+  const o=record(s.markets,a.id);if(!near()||b.npcBusinessDeed||!canInteractProperty(s,p,b)||!o||o.abort||['done','cancelled'].includes(o.phase)){err='No active order to cancel.';break;}
   o.abort=true;if(o.phase==='loading'||o.approval&&!o.runner)o.phase='cancelling';break;
  }
  case 'visit':case 'quest':{
@@ -18752,6 +19279,12 @@ export function seedCivicGrowthSite(s,t,type,point,options={}){
  if(drafts.length>=(t.townFounding?32:24)||!point||!own(BUILD,type)||type==='flag'||!civicLotValid(s,t,type,point,drafts))return null;
  const plot=civicGrowthSite(s,t,type,{...point,radius:townBody(s,type),...roomDesign(s,{...point,type})},options);
  if(!plot)return null;
+ if(type===civicHousingType&&options.advisor){
+  if(!civicHomeWard(t))setCivicHomeWard(t,plot);
+  const occupied=new Set(drafts.map(j=>j.civicHomeResident).filter(Boolean));
+  const future=nearest(Object.values(s.people).filter(n=>growthResident(n)&&n.id!==options.advisor&&n.flag===t.flag&&!alive(s.buildings[n.home])&&!occupied.has(n.id)),plot);
+  if(future){plot.civicHomeResident=future.id;}
+ }
  (s.construction??={})[plot.id]=plot;
  bumpMap(s);noteWorld(s,'construction.staked',{site:plot.id,town:t.id,structure:type,x:plot.x,y:plot.y,need:plot.need,advisor:options.advisor??null});
  return plot;
@@ -18763,7 +19296,8 @@ function civicPlotSlice(s,t,type,anchor,drafts){
  const sameAnchor=memo?.type===type&&memo.x===anchor.x&&memo.y===anchor.y;
  let scan=civicLotSearch.get(t);
  if(!scan||scan.type!==type||t.townFounding&&!sameAnchor){
-  const list=continentalLotCandidates(s,t,type,anchor);
+  const zone=type===civicHousingType&&civicHomeWard(t);
+  const list=continentalLotCandidates(s,t,type,zone||anchor).filter(p=>!zone||civicHouseCover(s,zone,p,townBody(s,type)));
   // The town's wall is not expanded ahead of the suburb. Prefer civic
   // infill, then use connected roadside plots when there is no room inside.
   if(t.urbanProfile?.edgeRadius)for(const p of list)
@@ -18783,7 +19317,10 @@ function civicPlotSlice(s,t,type,anchor,drafts){
   if(t.townFounding)t.civicLotCursor={type,x:anchor.x,y:anchor.y,at:scan.at};
   return undefined;
  }
- civicLotSearch.delete(t);delete t.civicLotCursor;return null;
+ civicLotSearch.delete(t);delete t.civicLotCursor;
+ const zone=type===civicHousingType&&civicHomeWard(t);
+ if(zone&&zone.radius<civicHousingLimit)zone.radius=Math.min(civicHousingLimit,zone.radius+2);
+ return null;
 }
 function civicTownAdvisor(s,t,f,people){
  const old=s.people[f.advisor];
@@ -18877,7 +19414,8 @@ function civicReviewGrowth(s,d,npcs){
   ranked.sort((a,b)=>priority(a.type)-priority(b.type));
  }
  if(!ranked.length)return;
- const plan=ranked[hint%ranked.length],anchor=civicGrowthAnchor(s,t,assets,plan.type);
+ const chosenPlan=ranked[hint%ranked.length],plan=HOUSING.includes(chosenPlan.type)?{...chosenPlan,type:civicHousingType}:chosenPlan,
+  anchor=civicHomeWard(t)&&plan.type===civicHousingType?civicHomeWard(t):civicGrowthAnchor(s,t,assets,plan.type);
  const point=civicPlotSlice(s,t,plan.type,anchor,drafts);
  if(point===undefined)return;
  if(!point){t.civicPlanHint=hint+1;t.civicPlanAt=s.time+5;return;}
@@ -18900,7 +19438,15 @@ function civicSurveyTick(s,n,f,t,dt){
  }
  const site=seedCivicGrowthSite(s,t,q.type,{x:q.x,y:q.y,facing:q.facing,angle:q.angle},{reason:q.reason,advisor:n.id});
  delete t.civicSurvey;t.civicPlanAt=s.time+(site?rate(s,t.townFounding?2.5:9,'townGrowth'):8);
- if(site){aimToward(n,q.x-n.x,q.y-n.y);startWorkPose(s,n,'pickup',.55,site,null);}
+ if(site){
+  aimToward(n,q.x-n.x,q.y-n.y);startWorkPose(s,n,'pickup',.55,site,null);
+  const resident=s.people[site.civicHomeResident];
+  if(resident){
+   const text=resident.name+', your first home will be built on this marked lot in the residential ward.';
+   speakNomadOrder(s,n,text);
+   noteWorld(s,'advisor.resident_home_assigned',{town:t.id,advisor:n.id,resident:resident.id,site:site.id});
+  }
+ }
  return true;
 }
 function civicSupplyTick(s,n,f,t,dt){
@@ -19006,7 +19552,7 @@ function civicConstructionTick(s,dt){
    if(j.haul&&alive(s.people[j.haul.courier]))continue;
    j.worker=null;n=null;
    if((j.seekAt??0)<=s.time){
-    const ranks=a=>s.buildings[a.job]?.type==='builder'?0:a.job?2:1;
+    const ranks=a=>a.id===j.civicHomeResident?-1:s.buildings[a.job]?.type==='builder'?0:a.job?2:1;
     n=Object.values(s.people).filter(available).sort((a,b)=>ranks(a)-ranks(b)||distance(a,j)-distance(b,j)||a.id.localeCompare(b.id))[0];
     if(n){j.worker=n.id;n.civicBuild=j.id;delete n.leisure;}
     j.seekAt=s.time+3;
@@ -19032,6 +19578,8 @@ function civicConstructionTick(s,dt){
    continue;
   }
   built.builtCost={...j.required};pay(j.materials,j.required);civicWork(s,n);delete n.civicBuild;
+ const resident=s.people[j.civicHomeResident];
+ if(resident&&alive(resident)&&resident.flag===t.flag&&!alive(s.buildings[resident.home])){resident.home=built.id;resident.homeSearch=0;}
   if(t.townFounding){
    if(built.type==='store')for(const [k,qty] of things(t.basket??{}))shift(t.basket,built.stock,k,Math.min(qty,storeRoom(s,built,k)));
    if(HOUSING.includes(built.type))for(const n of Object.values(s.people))if(n.flag===t.flag&&!homeOf(s,n))n.homeSearch=0;
@@ -22181,6 +22729,10 @@ export function applyRealmOrigin(s,role,kind,{inviterRole=null,joinTribe=false}=
    const join=joinNomadTribe(s,p,nomadTravelApi);
    if(!join)return msg(false,'No safe route was found for a nomad party. Please try again or choose a different origin.');
    placeOriginTraveler(s,p,join.point);
+   const captain=s.people[join.j.captain];
+   if(join.j.phase!=='settled'&&captain){
+    const gap=distance(p,captain);if(gap>.05)setRealmFacing(p,[(captain.x-p.x)/gap,(captain.y-p.y)/gap]);
+   }
    if(join.j.phase==='settled')for(const member of nomadTribeHeroes(s,join.j))nomadSwearAllegiance(s,member,s.director?.towns?.[join.j.town]);
    text=join.joined?'You joined the nomad tribe. Speak to its captain for work.':'You joined a traveling nomad tribe. Stay close to the captain.';
   }else{

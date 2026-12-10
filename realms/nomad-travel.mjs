@@ -93,9 +93,31 @@ export function nomadSupplyDemand(s,j,row,cart,store,cost,omitRole=null,withRese
  }
  return out;
 }
+// Pick a welcoming space on the same walkable side of any barriers as
+// the captain and cart, without revealing units through cover.
+function nomadArrival(s,hero,cap,cart,crew,h){
+ if(!cap||!cart||!h.arrivalSight)return null;
+ let best=null,score=-Infinity;
+ const bearing=Math.atan2(cart.y-cap.y,cart.x-cap.x);
+ for(const radius of [1.12,1.45,1.70])for(const angle of nomadTurns){
+  const q=nomadOffset(cap,radius,bearing+angle),gap=nomadGap(q,cart);
+  if(gap<.59||gap>1.7||!nomadDistinct(crew,q,.60)||!h.arrive(s,q,cap)||!h.arrive(s,q,cart))continue;
+  if(!h.arrivalSight(s,hero,q,cap)||!h.arrivalSight(s,hero,q,cart))continue;
+  const seen=crew.reduce((count,n)=>count+Number(n===cap||h.arrivalSight(s,hero,q,n)),0);
+  const value=seen-0.14*(radius+gap);
+  if(value>score){best={q,seen};score=value;}
+  if(seen===crew.length&&radius<=1.13&&gap<1.35)return best;
+ }
+ return best;
+}
 function nomadCrewJoinPoint(s,j,h,role){
  const town=j.town&&s.director?.towns?.[j.town],actor=s.people[j.captain];
- const anchors=town?[s.buildings[town.flag],actor]:[actor,s.bodyCarts?.[j.cart]];
+ const cart=s.bodyCarts?.[j.cart],crew=[...j.members.map(id=>s.people[id]).filter(nomadLive),...nomadTribeHeroes(s,j).filter(nomadLive)];
+ if(!town&&actor&&!actor.inside&&j.phase==='travel'){
+  const welcome=nomadArrival(s,s.players[role],actor,cart,crew,h);
+  if(welcome)return welcome.q;
+ }
+ const anchors=town?[s.buildings[town.flag],actor]:[actor,cart];
  for(const anchor of anchors){
   if(!anchor||!Number.isFinite(anchor.x+anchor.y))continue;
   const occupied=[...j.members.map(id=>s.people[id]).filter(nomadLive),...nomadTribeHeroes(s,j).filter(nomadLive)];
@@ -145,7 +167,10 @@ export function acceptNomadTribeInvite(s,j,p,h){
  return true;
 }
 export function joinNomadTribe(s,p,h){
- for(const j of Object.values(s.nomadJourneys??{})){
+ // Prioritize companies that still travel. A formerly founded town is
+ // a valid fallback, not a reason to skip the living caravan in this realm.
+ const candidates=Object.values(s.nomadJourneys??{}).sort((a,b)=>Number(a.phase==='settled')-Number(b.phase==='settled'));
+ for(const j of candidates){
   const town=j.town&&s.director?.towns?.[j.town];
   const leader=j.phase==='settled'?(s.crowns?.[town?.faction]?.king??town?.leader):j.captain;
   if(j.colony||j.phase==='lost'||!nomadLive(s.people[leader])||
@@ -210,7 +235,7 @@ export function startNomadJourney(s,hero,h,newTribe=false){
  const expeditions=s.nomadJourneys??={};
  if(Object.values(expeditions).some(j=>nomadTribeMember(j,hero)&&j.phase!=='settled'&&j.phase!=='lost'))return null;
  const salt=h.serial(s),doubled=s.nomadLifecycleVersion===1,friends=doubled?6+Math.floor(h.roll(s,salt,1)*11):3+Math.floor(h.roll(s,salt,1)*6);
- let home=null,spots=null,cartSpot=null;
+ let home=null,spots=null,cartSpot=null,point=null,fallback=null,attempts=0;
  outer:for(const radius of [17,29,39,52,73,108,160,215,303,390,0]){
   for(const spin of nomadTurns){
    const p=nomadOffset(hero,radius,spin+h.roll(s,salt,2)*Math.PI*2);
@@ -219,9 +244,14 @@ export function startNomadJourney(s,hero,h,newTribe=false){
    if(!found)continue;
    const hit=nomadTurns.map(a=>nomadOffset(found[0],1.02,a)).find(q=>h.travel(s,q,true)&&nomadDistinct(found,q,.55));
    if(!hit)continue;
-   home=p;spots=found;cartSpot=hit;break outer;
+   if(!newTribe||!h.arrivalSight){home=p;spots=found;cartSpot=hit;point=found.at(-1);break outer;}
+   fallback??={home:p,spots:found,cartSpot:hit,point:found.at(-1),seen:-1};
+   const welcome=nomadArrival(s,hero,found[0],hit,found.slice(0,-1),h);
+   if(welcome&&welcome.seen>fallback.seen)fallback={home:p,spots:found,cartSpot:hit,point:welcome.q,seen:welcome.seen};
+   if(welcome?.seen>=Math.ceil(friends*.85)||++attempts>=6)break outer;
   }
  }
+ if(!spots&&fallback)({home,spots,cartSpot,point}=fallback);
  if(!spots||!cartSpot)return null;
  const j={id:'nomad:'+salt,seed:salt,heroRole:hero.role,heroLife:null,phase:'travel',since:s.time,started:s.time,
   start:home,cart:null,captain:null,members:[],work:{},foraging:{},campSites:[],nights:0,turn:0,lastForage:s.time-9,nextSurvey:s.time,flag:null};
@@ -236,7 +266,7 @@ export function startNomadJourney(s,hero,h,newTribe=false){
  if(!nomadHasItinerary(s,j))j.site=nomadChooseSite(s,j,home,h);
  expeditions[j.id]=j;
  h.note(s,'nomad.departed',{journey:j.id,companions:friends,captain:j.captain});
- return newTribe?{j,point:spots.at(-1),joined:false}:resident;
+ return newTribe?{j,point,joined:false}:resident;
 }
 export function connectNomadHero(s,n,p){
  const j=s.nomadJourneys?.[n.nomadJourney];

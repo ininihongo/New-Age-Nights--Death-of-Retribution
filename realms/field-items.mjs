@@ -2,8 +2,8 @@ import {furnitureItem} from './architecture.mjs';
 import {bandageHealing,bandagesInstant,SPECIAL_MAX,specialNode,ownsSpecial,legacySpecialRank} from './special-tree.mjs';
 // Read-only tooltip descriptors for both realm editions. Stats are label/value pairs.
 import {BANDAGES,display,GEAR,WEAPONS,REALM_SPELLS,STATS} from './rules.mjs';
-import {GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearCraftRank,gearStats,gearEquippedItem,gearRefinedPartCost,gearPartInputs,gearCommissionCost} from './gear.mjs';
-import {INDUSTRY_ITEMS,INDUSTRY_FOOD,industryRecipe,canHandcraftFurniture,REALM_FORAGE,LOCKPICK_SKILL_TEXT} from './industry.mjs';
+import {GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearCraftRank,gearStats,gearEquippedItem,gearRefinedPartCost,gearPartInputs,gearPartStationName,gearCommissionCost} from './gear.mjs';
+import {INDUSTRY_ITEMS,INDUSTRY_FOOD,industryRecipe,canHandcraftFurniture,handFurnitureCost,recipeStationName,REALM_FORAGE,LOCKPICK_SKILL_TEXT} from './industry.mjs';
 import {realmOption,realmCost} from './world.mjs';
 
 const read=(object,key)=>object&&Object.hasOwn(object,key)?object[key]:null;
@@ -141,7 +141,7 @@ export function describeRealmItem(s,key,p=null,instance=null){
   const refined=gearRefinedPartCost(k),stats=[['Crafting stat',nameStat(part.stat)]];
   if(obj)stats.push(['Grade',GEAR_RARITIES[obj.rarity]??'Common'],['Potency',fmt(obj.potency)],['Durability contribution',obj.durability]);
   else if(p)stats.push(['Current crafting rank',gearCraftRank(p,k)+' / 10']);
-  stats.push(['Forge materials',quantities(realmCost(s,gearPartInputs(s,k),'gearCost'))]);
+  stats.push(['Crafting station',gearPartStationName(s,k)],['Ingredients',quantities(realmCost(s,gearPartInputs(s,k),'gearCost'))]);
   if(refined&&s?.stationCraftingVersion!==1)stats.push(['Refined alternative',quantities(realmCost(s,refined,'gearCost'))]);
   return description(part.name,'Assemble this component into compatible gear at a forge. Its quality helps determine the finished item’s stats.',stats);
  }
@@ -160,10 +160,10 @@ export function describeRealmItem(s,key,p=null,instance=null){
  const rec=industryRecipe(k,s),meal=read(INDUSTRY_FOOD,k),nutrient=k==='water'?'Thirst':k==='food'||meal?'Food':null,stats=[];
  if(nutrient)stats.push([nutrient+' restored',fmt((meal??36)*opt(s,k==='water'?'waterRestore':'foodRestore'))]);
  const prop=furnitureItem(k);
- if(s?.stationCraftingVersion===1&&canHandcraftFurniture(s,prop))stats.push(['Craft by hand',quantities(prop.cost)]);
- if(industryRecipe(k,s)?.station==='workshop')stats.push(['Workshop Table',quantities(industryRecipe(k,s).inputs)]);
+ if(s?.stationCraftingVersion===1&&canHandcraftFurniture(s,prop))stats.push(['Craft by hand',quantities(handFurnitureCost(s,prop))]);
+ else if(rec?.station==='workshop')stats.push(['Workshop Table',quantities(rec.inputs)]);
  else if(rec){
-  stats.push(['Workshop',display(rec.station)],['Batch',rec.count+' × '+rec.name],
+  stats.push(['Workshop',recipeStationName(rec.station)+(rec.station==='joinery'?' or Workshop Table':'')],['Batch',rec.count+' × '+rec.name],
    ['Ingredients',quantities(rec.inputs)],['Work time',duration(rec.seconds)]);
   if(k==='lockpick')stats.push(['Forge requirement',LOCKPICK_SKILL_TEXT]);
  }

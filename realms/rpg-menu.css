@@ -792,3 +792,25 @@
 .hand-drop-tray :is([data-hand-side],[data-weapon-mount]){display:grid;place-items:center;min-height:44px;min-width:min(91px,25vw);
  padding:3px 8px;border:1px solid #a47e4a;border-radius:3px;background:#382b23;white-space:nowrap;}
 .hand-drop-tray [data-hand-hover]{outline:2px solid #dbf1a0;background:#31432e;}
+
+.pixel-bag-grid[data-pack-hover],.pack-drop-tray [data-pack-hover]{outline:2px solid #a6d98c;outline-offset:2px}
+
+/* Each owned container remains a distinct grid in the Inventory tab. */
+.character-inventory-stock {display:grid;gap:.72rem;min-width:0;}
+.character-inventory-container {min-width:0;}
+.character-container-heading {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:.1rem .55rem;margin:0 0 .22rem;padding-inline:.35rem;}
+.character-container-heading strong {color:#ffe2a8;font:700 .86rem/1.2 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;}
+.character-container-heading small {grid-column:1;grid-row:2;min-width:0;color:#ddc9a6;font:.68rem/1.18 ui-monospace,Consolas,monospace;}
+.character-container-heading span {grid-column:2;grid-row:1;color:#edc984;white-space:nowrap;font:.69rem/1.2 ui-monospace,Consolas,monospace;}
+.character-inventory-stock .pixel-carry {padding-block:.55rem .45rem;}
+.character-inventory-stock .pixel-carry-cap {margin-block:0 .3rem;justify-content:flex-end;}
+.character-inventory-stock .pixel-carry-cap strong {display:none;}
+@media(max-width:640px){
+ .character-inventory-stock {gap:.62rem;}
+ .character-container-heading {font-size:.74rem;}
+}
+
+.paper-doll-grid [data-equipment-drag-cell]{touch-action:none;}
+.equipment-drop-tray{max-width:calc(100vw - 12px);flex-wrap:wrap;justify-content:center;}
+.equipment-drop-tray :is([data-equipment-slot],[data-inventory-transfer]){display:grid;place-items:center;font-size:.69rem;line-height:1.15;min-height:36px;min-width:60px;padding:3px 5px;color:#ffe6b8;border:1px solid #917448;border-radius:5px;background:#29241d;pointer-events:auto;}
+.equipment-drop-tray [data-pack-hover]{outline:2px solid #abed9b;outline-offset:-1px;}
