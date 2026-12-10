@@ -47,6 +47,9 @@ import {advanceRoyalCampaigns,requestRoyalCampaign,cancelRoyalCampaign,royalCamp
 import {inheritSoulProperty} from './souls.mjs';
 import {royalActorFaction,recordRoyalFall,checkRoyalSuccession,royalAdoptTown,advanceRoyalGovernors} from './royal-succession.mjs';
 import {advanceBattlefieldRecovery,battlefieldActing,recordBattlefieldRecovery,releaseBattlefieldLoad} from './battlefield-recovery.mjs';
+import {elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual} from './elemental-channel.mjs';
+import {releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield} from './elemental-effects.mjs';
+import {summonElementalGolem,stepElementalGolems,commandElementalGolem,elementalGolemOwner,handleElementalGolemDeath,elementalGolemActors,elementalGolemArmor,elementalGolemAffinity} from './elemental-golems.mjs';
 import {humanAppearance,validateHumanAppearance} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
 import {hostileLevel,hostilePower,hostileVeteran,growHostileRank,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength} from './wildlife.mjs';
@@ -1164,7 +1167,7 @@ export const buildingsOf=(s,type,flag)=>Object.values(s.buildings).filter(b=>(!t
 const nearest=(xs,p)=>xs.reduce((best,x)=>!best||distance(p,x)<distance(p,best)?x:best,null);
 const buildingAt=(s,x,y,r=.2,except=null)=>nearbyBuildings(s,x,y,Math.max(0,r-.91)).find(b=>b.hp>0&&b.id!==except&&Math.hypot(b.x-x,b.y-y)<b.radius+r);
 export function blocked(s,x,y,except=null,candidates=null,ignoreTrees=false,ignoreWall=false,visionBuilding=null,gateAllows=null){
- if(s.directed&&!ignoreWall&&wallContactAt(s,x,y,.20,gateAllows))return true;
+ if(s.directed&&!ignoreWall&&(wallContactAt(s,x,y,.20,gateAllows)||elementalCoverAt(s,x,y)))return true;
  const u=Math.floor(x),v=Math.floor(y);
  // Only the center circle of a tree blocks movement. Don’t look up the
  // resource (and all its road/building setbacks) for probes outside it.
@@ -1414,7 +1417,12 @@ function sameNomadTribe(s,a,b){
  return !!(member(a)&&member(b));
 }
 function combatPartyAllies(s,a,b){
- if(!a||!b||a.id===b.id||a.creature||b.creature)return false;
+ if(!a||!b||a.id===b.id)return false;
+ if(a.golemId||b.golemId){
+  const ca=a.golemId?elementalGolemOwner(s,a):a,cb=b.golemId?elementalGolemOwner(s,b):b;
+  return !!(ca&&cb&&(ca.id===cb.id||combatPartyAllies(s,ca,cb)||elementalFactionAllies(s,ca,cb)));
+ }
+ if(a.creature||b.creature)return false;
  if(sameNomadTribe(s,a,b))return true;
  const ar=a.role??a.party,br=b.role??b.party;
  if(!(ar>=2&&br>=2))return false;
@@ -2867,8 +2875,8 @@ function tickBandageRecovery(s,p,dt,wallRate){
  const r=p.rescue,stabilized=r&&['stabilized','carried','resting'].includes(r.state);
  if((!alive(p)&&!stabilized)||isSoul(p)||!Number.isFinite(m.amount)||!Number.isFinite(m.remaining)||m.amount<=0||m.remaining<=0){delete p.bandageRecovery;return;}
  const elapsed=Math.max(0,Math.min(dt,s.time-(m.started??-Infinity)))/wallRate;
- const spent=Math.min(elapsed,m.remaining),hp=m.amount*spent/m.remaining,limit=maxHealth(s,p)*(stabilized?.55:1);
- m.remaining-=spent;m.amount-=hp;
+ const spent=Math.min(elapsed,m.remaining),rawHp=m.amount*spent/m.remaining,hp=rawHp*elementalHealing(p,s.time),limit=maxHealth(s,p)*(stabilized?.55:1);
+ m.remaining-=spent;m.amount-=rawHp;
  if(stabilized){if(r.health<limit)r.health=Math.min(limit,r.health+hp);}
  else p.hp=Math.min(limit,p.hp+hp);
  if(m.remaining<=1e-7||(stabilized?r.health:p.hp)>=limit)delete p.bandageRecovery;
@@ -3634,6 +3642,7 @@ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false,facing=null,intent=
  }finally{ if(previous===undefined)delete p.sprinting;else p.sprinting=previous; }
 }
 function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
+ if(p.elementalStatuses)speed*=elementalPace(p,s.time);
  if(p.fortWall&&!fortExit(s,p,dt))return false;
  if(s.realmSight===1&&!p.role&&!sightActive.has(p)&&!p.familyEscape&&!p.familyDefense&&!civicDefenseHeld(s,p)){
   const q=s.sightIntel?.[p.id];
@@ -3863,6 +3872,7 @@ function sameSneakRoom(a,b){
  return (a.inside??null)===(b.inside??null)&&matchingHouseFloor(a,b);
 }
 function sneakRay(s,eye,x,y,sound=false){
+ if(!sound&&(s.elementalGolemFields||s.elementalEffects)&&elementalSightVeil(s,eye,{x,y,inside:eye.inside}))return false;
  const dx=x-eye.x,dy=y-eye.y,n=Math.hypot(dx,dy);
  if(n<.14)return true;
  if(!sameRealmLand(s,eye,{x,y})||firstCover(s,eye.x,eye.y,dx/n,dy/n,n-.14))return false;
@@ -4250,26 +4260,29 @@ function recoverRealmStamina(s,p,start,dt){
 // A projected spirit can move: its unattended original body is channeling,
  // not the controlled actor. Active stationary channels all use this guard.
 export function realmActionChannel(p){
+ if(p?.elementalChannel)return 'elemental';
  if(p?.soulChannel)return 'homunculus';
  if(p?.soulPossession)return 'possession';
  if(p?.bandageChannel)return 'bandage';
  return null;
 }
-export function interruptRealmChannel(p){
+export function interruptRealmChannel(p,s=null,reason='interrupted'){
  const kind=realmActionChannel(p);
+ if(kind==='elemental')return s?{...finishElementalChannel(s,p,reason,elementalChannelApi),interrupted:true}:null;
  if(!kind)return null;
  delete p.soulChannel;delete p.soulPossession;delete p.bandageChannel;
  p.goal=null;p.task=null;p.guardHeld=false;stopRealmStride(p);
  return {ok:true,interrupted:true,message:kind==='bandage'?'Bandaging interrupted.':kind==='possession'?'Possession channel interrupted.':'Homunculus channel interrupted.'};
 }
 export function realmChannelActionAttempt(type,a){
+ if(type==='elemental')return false;
  if(['status','livingSave','stop','keepSpeak','endSpeak','soulCancel'].includes(type))return false;
  return !(type==='guard'&&a?.held===false);
 }
 export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  const length=Math.hypot(dx,dy);if(!length)return;
  if(p.rest||p.marketStallOpen||p.hp<=0||p.rescue)return;
- if(realmActionChannel(p)){interruptRealmChannel(p);return;}
+ if(realmActionChannel(p)){interruptRealmChannel(p,s);return;}
  if(isSoul(p)){
   soulMovement(s,p,dx,dy,dt,realmSoulAPI);return;
  }
@@ -4291,7 +4304,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  const ready=auto?(p.autoSprintActive||stamina>=AUTO_SPRINT_READY):sprint===true&&!p.sprintExhausted;
  const drain=realmSprintDrain(s,p);
  const running=ready&&canRun?Math.min(dt,Math.max(0,stamina)/drain):0;
- const stride=dt*rate*(sneaking?REALM_SNEAK_PACE:1)*handcartLoadPace(s,p,true)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
+ const stride=dt*rate*(p.elementalStatuses?elementalPace(p,s.time):1)*(sneaking?REALM_SNEAK_PACE:1)*handcartLoadPace(s,p,true)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
  const facing=(!s.sneakServerView||s.directionalStride===1)&&p.mouseFacing?aimVector(p):null;
  let remaining=(facing?realmDirectionalPace(dx,dy,facing.x,facing.y):1)*(pace===1?Math.min(.22,stride):stride)*(1+(dt>0?running/dt*realmRunGain(s,p,stamina):0));
  while(remaining>1e-6){
@@ -4696,8 +4709,9 @@ function constructionRoadTargets(s,j){
  }
  return targets;
 }
+const constructionTracksNomadLot=(s,j)=>!!(j.nomadJourney||j.civicGrowth&&s.director?.towns?.[j.town]?.townFounding);
 function constructionLotTargets(s,j){
- if(j.autonomous||j.levelTo||!(j.radius>0))return [];
+ const nomadLot=constructionTracksNomadLot(s,j);if(j.autonomous&&!nomadLot||j.levelTo||!(j.radius>0))return [];
  const revision=s.mapRevision??0,prior=clearingSurveys.get(j);
  if(prior&&prior.world===s&&prior.revision===revision&&prior.until>s.time)return prior.targets;
  const range=j.radius*1.09,targets=[],sponsor=s.players[j.role];
@@ -4708,7 +4722,7 @@ function constructionLotTargets(s,j){
    for(const point of roots){
     if(distance(j,point)>=range-1e-8)continue;
     const land=sector(s,point.x,point.y);
-    if(land&&land!==j.flag&&!canBuildProperty(s,sponsor,s.buildings[land]))continue;
+    if(!nomadLot&&land&&land!==j.flag&&!canBuildProperty(s,sponsor,s.buildings[land]))continue;
     const key=cellKey(x,y),id=resourceInstanceId(x,y,point);
     targets.push({x:point.x,y:point.y,xTile:x,yTile:y,key,id,kind,grassSlot:point.grassSlot});
    }
@@ -4767,13 +4781,14 @@ function clearConstructionResources(s,p,j,n,dt){
  j.state=(n&&available.length?'Builder clearing the site. ':'')+constructionClearingState(q);
  if(!n||!available.length)return true;
  j.clearanceTarget=q.id??q.key;
- const reach={...q,x:q.xTile+.5,y:q.yTile+.5};
+ // Harvesting checks the actual offset root, including each grass clump.
+ const reach=q;
  if(!moveWorkHand(s,n,j,reach,dt))return true;
  if((j.clearanceAt??0)>s.time||gatheringBusy(s,n))return true;
  const duration=Math.max(.2,rate(s,.72,'workSpeed'));
  j.clearanceAt=s.time+duration;
  const worker={...n,pack:{}};
- if(!harvest(s,worker,q.key,clearMode[q.kind],true,null,duration,n,q.grassSlot??null)){
+ if(!harvest(s,worker,q.key,q.kind==='grass'?'fiber':clearMode[q.kind],true,null,duration,n,q.grassSlot??null)){
   constructionSalvage(s,j,n,worker.pack);
   eventPoint(s,'gather',n.x,n.y,q.x,q.y,n,'gather',false,q.kind==='stone'?'stone':'foliage');
  }
@@ -8144,14 +8159,22 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
  if(combatPartyAllies(s,(attacker.role?s.players[attacker.role]:s.people[attacker.id])??attacker,target))return;
  const armorItem=gearEquippedItem(target,'armor'),armor=armorItem?gearStats(armorItem).defense:GEAR[target.armor]?.defense??0;
  const guarded=(target.buffs?.guard??0)>s.time;
- const slime=oozeType(target),affinity=w.element==='fire'?(slime?.fire??1):w.line==='melee'?(slime?.melee??1):1;
+ const slime=oozeType(target),affinity=w.elementalProfile&&slime?
+  1+((slime.fire??1)-1)*(w.elementalProfile.weights?.F??w.elementalProfile.weights?.fire??0):w.element==='fire'?(slime?.fire??1):w.line==='melee'?(slime?.melee??1):1;
  const wasAlive=target.hp>0&&!target.dead;
  const hostileSource=s.foes[attacker.id],power=hostileSource?hostilePower(hostileSource):1;
  const author=attacker.role?s.players[attacker.role]??attacker:attacker;
- const tune=damageScale(s,w)*affinity*power,force=(tune===0?0:Math.max(1,(w.damage*mult+(w.modular?1:attacker.quality?.[k]??1)*2+(legacySpecialRank(attacker,w.stat)+(s.royalRealms===1?civicRankSpecial(s.people[attacker.id],w.stat):0))*1.2*(attacker.role?1:talentFactor(attacker,w.stat))-armor-(guarded?8:0))*tune))*treeDamage(s,author,target,w,k);
+ const tune=damageScale(s,w)*affinity*power;let force=w.elementalProfile?Math.max(0,((w.damage*mult)-armor*.45-(guarded?8:0))*tune)*treeDamage(s,author,target,w,k):(tune===0?0:Math.max(1,(w.damage*mult+(w.modular?1:attacker.quality?.[k]??1)*2+(legacySpecialRank(attacker,w.stat)+(s.royalRealms===1?civicRankSpecial(s.people[attacker.id],w.stat):0))*1.2*(attacker.role?1:talentFactor(attacker,w.stat))-armor-(guarded?8:0))*tune))*treeDamage(s,author,target,w,k);
  const earned=wasAlive&&!!hostileSource&&isEnemyOf(s,hostileSource,target);
  const hpBefore=target.hp;
+ if(target.golemId){
+  force*=1-Math.min(.72,elementalGolemArmor(target,s.time)*.012);
+  if(w.elementalProfile?.weights)force*=Object.entries(w.elementalProfile.weights).reduce((sum,[k,v])=>sum+v*elementalGolemAffinity(target,k),0);
+ }
+ const landedElementalInterruption=!!target.elementalChannel&&force>0;
+ if(target.elementalStatuses)force=absorbElementalShield(target,force,s.time);
  target.hp=Math.max(0,target.hp-force);
+ if(landedElementalInterruption)finishElementalChannel(s,target,target.hp<=0?'death':'interrupted',elementalChannelApi);
  if(s.civicDefenseVersion===1&&force>0&&wasAlive&&usesDuels(s))civicAssault(s,target,author);
  if(force>0&&s.realmSight===1&&sightNpc(target)&&sightObserver(target)&&isEnemyOf(s,target,author)){
   const q=s.sightIntel?.[target.id];
@@ -8206,6 +8229,7 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
   }else if(attacker.party)grant(s,s.players[attacker.party],15);
   log(s,target.creature+' defeated.');
  }
+ if(target.golemId&&hpBefore>0&&target.hp<=0)handleElementalGolemDeath(s,target,elementalRuntime);
  eventPoint(s,w.line,attacker.x,attacker.y,target.x,target.y,target,'actor',sound);
 }
 // Corpses use the normal authoritative ground-inventory channel. Keep the
@@ -8532,7 +8556,7 @@ function projectiles(s,dt){
 /* Directional combat uses a telegraphed wind-up, an authoritative impact, then recovery. */
 const bareHand={damage:5,time:.72,line:'melee',range:1,stat:'strength'};
 const usesDuels=s=>s.combatRules===2;
-const combatActors=s=>[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].filter(n=>n.hp>0&&!n.dead&&!n.offline&&!n.ghost&&!isSoul(n)).concat(Object.values(s.soulWorld?.vessels??{}).filter(n=>n.hp>0&&!n.dead));
+const combatActors=s=>[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...Object.values(s.elementalGolems??{})].filter(n=>n.hp>0&&!n.dead&&!n.offline&&!n.ghost&&!isSoul(n)).concat(Object.values(s.soulWorld?.vessels??{}).filter(n=>n.hp>0&&!n.dead));
 const BATTLE_CELL=6;
 const battleFields=new WeakMap();
 const battleKey=(x,y)=>cellKey(Math.floor(x/BATTLE_CELL),Math.floor(y/BATTLE_CELL));
@@ -8561,7 +8585,7 @@ function nearCombat(s,x,y,r){
 export function combatIsHot(s,role=2){
  if(!usesDuels(s))return false;
  const p=s.players[role];if(!p||p.hp<=0||p.offline)return false;
- if(p.guardHeld||p.combat||(p.combatCue?.end??0)+.55>s.time)return true;
+ if(p.elementalChannel||elementalEffectsActive(s,p)||p.guardHeld||p.combat||(p.combatCue?.end??0)+.55>s.time)return true;
  for(const n of Object.values(s.foes))if(n.hp>0&&!n.dead&&(n.x-p.x)**2+(n.y-p.y)**2<19**2)return true;
  return s.shots?.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<18**2)??false;
 }
@@ -8583,7 +8607,11 @@ function aimVector(n){
  return l>.0001?{x:x/l,y:y/l}:{x:1,y:0};
 }
 function isEnemyOf(s,a,b){
- if(a===b||a.id===b.id||combatPartyAllies(s,a,b))return false;
+ if(!a||!b||a===b||a.id===b.id||combatPartyAllies(s,a,b))return false;
+ if(a.golemId||b.golemId){
+  const ca=a.golemId?elementalGolemOwner(s,a):a,cb=b.golemId?elementalGolemOwner(s,b):b;
+  return !!(ca&&cb&&ca.id!==cb.id&&isEnemyOf(s,ca,cb));
+ }
  if(s.civicDefenseVersion===1&&civicRetaliates(a,b,s.time))return true;
  if(wildPackAllies(s,a,b))return false;
  if(wildPackRivals(s,a,b))return true;
@@ -8648,10 +8676,165 @@ function abilityVisual(s,visual,at,source=at,ending=at,dir=null){
   ...(source.ghost?{ghostRole:source.role}:{}),...(dir?{angle:Math.atan2(dir.y,dir.x)}:{})});
  if(s.fx.length>45)s.fx.shift();
 }
+// This adapter keeps elemental damage, movement, terrain and permissions
+// behind the same authoritative simulation used by ordinary combat.
+function elementalActor(s,id){
+ if(!id)return null;
+ return record(s.people,id)??record(s.foes,id)??record(s.elementalGolems??{},id)??record(s.soulWorld?.vessels??{},id)??Object.values(s.players).find(n=>n.id===id)??null;
+}
+function elementalFactionAllies(s,a,b){
+ if(!a||!b||a.creature||b.creature)return false;
+ const fa=royalActorFaction(s,a),fb=royalActorFaction(s,b);
+ return !!(fa&&fa===fb);
+}
+function elementalAllies(s,a,b){
+ if(!a||!b)return false;
+ const x=a.golemId?elementalGolemOwner(s,a)??a:a,y=b.golemId?elementalGolemOwner(s,b)??b:b;
+ return x===y||x.id===y.id||combatPartyAllies(s,x,y)||elementalFactionAllies(s,x,y);
+}
+function elementalCoverRay(s,from,to){
+ const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
+ if(len<.03)return null;
+ const shot={...from,visionBuilding:null},x=dx/len,y=dy/len;
+ const cover=firstCover(s,from.x,from.y,x,y,len,null,shot);
+ let contact=cover?.t??Infinity;
+ if(!from.inside&&!from.fortWall&&!Number.isFinite(from.excavationZ||undefined)){
+  const start=Number.isFinite(from.z)?from.z:groundHeight(s,from.x,from.y)+.85;
+  const end=Number.isFinite(to.z)?to.z:groundHeight(s,to.x,to.y)+.85;
+  for(let n=.15;n<len&&n<contact;n+=.2){
+   if(groundHeight(s,from.x+x*n,from.y+y*n)>start+(end-start)*(n/len)+.06){contact=n;break;}
+  }
+ }
+ return contact<=len?contact/len:null;
+}
+function elementalSightVeil(s,from,to){
+ return elementalVeilBetween(s,from,to);
+}
+function elementalDisplace(s,p,dx,dy){
+ if(!alive(p)||p.rest||p.fortWall||Number.isFinite(p.excavationZ)||!Number.isFinite(dx+dy))return false;
+ const len=Math.min(3,Math.hypot(dx,dy));if(!len)return false;
+ const mag=Math.hypot(dx,dy),count=Math.ceil(len/.15),x=p.x,y=p.y;
+ const room=p.inside?s.buildings[p.inside]:null;
+ for(let j=1;j<=count;j++){
+  const a=x+dx/mag*len*j/count,b=y+dy/mag*len*j/count;
+  if((room? !inRoom(room,a,b):Boolean(roomAt(s,a,b)))||blocked(s,a,b)||(!room&&!gradeAllows(s,p.x,p.y,a,b)))break;
+  p.x=a;p.y=b;
+ }
+ return p.x!==x||p.y!==y;
+}
+function elementalDamage(s,source,target,amount,profile,origin,{periodic=false}={}){
+ if(!source||!alive(target)||elementalAllies(s,source,target)||!(amount>0))return 0;
+ const prior=target.hp;
+ if((target.wardHP??0)>0&&!periodic){
+  const paid=Math.min(target.wardHP,amount);target.wardHP-=paid;amount-=paid;
+  eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield',false);
+  if(amount<=0)return 0;
+ }
+ const attacker={...source,x:origin?.x??source.x,y:origin?.y??source.y};
+ const weapon={damage:amount,line:'magic',stat:'intelligence',modular:true,elementalProfile:profile,
+  elementalPeriodic:periodic,deathMethod:profile?.id??'elemental magic'};
+ duelHit(s,attacker,target,weapon,'elemental',1,{x:attacker.x-target.x,y:attacker.y-target.y},false);
+ return Math.max(0,prior-target.hp);
+}
+function elementalHeal(s,source,target,amount,{cap=Infinity}={}){
+ if(!target||!elementalAllies(s,source,target)||!(amount>0)||!alive(target)||target.rescue)return 0;
+ const hp=target.hp,limit=target.golemId?target.maxHp:maxHealth(s,target);
+ target.hp=Math.min(limit,target.hp+Math.min(cap,amount*option(s,'healingPower')*elementalHealing(target,s.time)));
+ return Math.max(0,target.hp-hp);
+}
+function elementalLight(s,source,at,mode,radius,duration){
+ const ignites=mode==='ignite'||mode==='fire'||mode==='spark';
+ const expires=s.time+Math.max(.6,Math.min(12,duration||5))*REALM_PLAY_RATE;
+ for(const n of nearCombat(s,at.x,at.y,radius??.7)){
+  if(!inSameSpace(s,n,at)||distance(n,at)>(radius??.7))continue;
+  const b=n.portableLight;
+  if(b?.kind==='handTorch'&&n.pack?.[PORTABLE_LIGHTS.handTorch.item]>0){
+   if(ignites)b.litUntil=Math.max(b.litUntil??0,expires);
+   else if((b.litUntil??0)-s.time<=80)b.litUntil=0;
+  }
+ }
+ const fixture=(f,state)=>{
+  if(distance(at,f)>(radius??.7)||!(fixtureFire.has(f.kind)||['campfire','standingTorch','wallSconce'].includes(f.kind)))return;
+  if(ignites)state.litUntil=Math.max(state.litUntil??0,expires);
+  else if((state.litUntil??0)-s.time<=80)state.litUntil=0;
+ };
+ if(at.inside){
+  const b=s.buildings[at.inside];
+  if(b)for(const f of listFurniture(s,b,houseLevel(at)))if(distance(at,f)<=(radius??.7)&&(fixtureFire.has(f.kind)||['campfire','standingTorch','wallSconce'].includes(f.kind)))fixture(f,(b.fixtureState??={})[f.id]??={});
+ }else for(const f of Object.values(s.outdoorFurniture??{}))if(distance(at,f)<=(radius??.7)&&(fixtureFire.has(f.kind)||['campfire','standingTorch','wallSconce'].includes(f.kind)))fixture(f,f.state??={});
+ noticeLightActors.delete(s);
+}
+function elementalCue(s,row){
+ if(!Number.isFinite(row?.x+row?.y))return;
+ const from={x:row.x,y:row.y,inside:row.inside,houseHeight:row.houseHeight},to={x:row.tx??row.x,y:row.ty??row.y};
+ (s.elementalCues??=[]).push({...row,x:from.x,y:from.y,tx:to.x,ty:to.y,at:s.time,id:++s.serial});
+ if(s.elementalCues.length>50)s.elementalCues.shift();
+}
+function bindLegacyElementalFocus(s,p,kind,slot){
+ if(!['book','wand'].includes(kind)||!p.pack?.[kind]||Object.keys(p.gearItems??{}).length>=100)return msg(false,'No unbound focus is available, or you have no room for another individual item.');
+ const loc=['weapon','auxWeapon'].filter(k=>p[k]===kind&&!gearEquippedItem(p,k));
+ const use=slot??loc[0]??null;
+ if(use&&(!loc.includes(use)||p.pack[kind]<loc.length))return msg(false,'That focus is no longer equipped.');
+ const prefix='gear-'+(s.seed>>>0)+'-';
+ let id,matched;
+ do {
+  id=prefix+(++s.serial);
+  matched=Object.values(s.players).some(n=>n.gearItems?.[id]||n.gearParts?.[id])||Object.values(s.drops).some(o=>o.modularDrop?.key===id);
+ } while(matched);
+ const quality=Math.min(4,Math.max(0,Math.floor((p.quality?.[kind]??1)-1)));
+ const parts=GEAR_BLUEPRINTS[kind].slots.map(k=>generateGearPart(k,quality,0,prefix+(++s.serial)));
+ const item=gearBuild(kind,parts,id);
+ if(!item)return msg(false,'That focus cannot be bound.');
+ add(p.pack,kind,-1);(p.gearItems??={})[id]=item;
+ if(use)(p.gearEquipped??={})[use]=id;
+ return {...msg(true,kind==='book'?'Grimoire opened.':''),bookId:id};
+}
+export const isElementalEquipmentAction=(type,a)=>['equipHand','handEquip','equip','stow','gearEquip','gearUnequip','backWeapon','inventoryDrop','carryPack','portableLight','earthHands'].includes(type);
+const elementalRuntime={
+ wallRate:REALM_PLAY_RATE,timeScale:REALM_PLAY_RATE,actor:elementalActor,
+ ownerLife:familyIdentity,alive:n=>alive(n),near:nearCombat,maxHp:(s,n)=>n.golemId?n.maxHp:maxHealth(s,n),enemy:isEnemyOf,hostile:isEnemyOf,allies:elementalAllies,allied:elementalAllies,
+ sameSpace:inSameSpace,cover:elementalCoverRay,sight:(s,a,b)=>realmCanSee(s,a,b,{npc:true}),
+ damage:elementalDamage,hit:elementalDamage,heal:elementalHeal,displace:elementalDisplace,
+ walk:(s,p,d,wallDt,speed)=>walk(s,p,d,wallDt*REALM_PLAY_RATE,speed),
+ blocked:(s,x,y)=>blocked(s,x,y)||!!roomAt(s,x,y),
+ placement:(s,a,owner)=>!owner?.inside&&!Number.isFinite(owner?.excavationZ)&&!wetPlacementTile(s,Math.floor(a.x),Math.floor(a.y))&&!blocked(s,a.x,a.y)&&!roomAt(s,a.x,a.y)&&gradeAllows(s,owner.x,owner.y,a.x,a.y),
+ terrainAllowed:(s,source,x,y)=>!source?.inside&&!fineEarthProtected(s,source,x,y,true),
+ terrainChanged:(s,cells,permanent)=>{
+  if(permanent)markWaterChanged(s);
+  for(const p of cells??[])if(Number.isFinite(p?.x+p?.y))wakeVoxelEdit(s,Math.floor(p.x),Math.floor(p.y));
+ },
+ scorch:(s,source,x,y)=>{
+  const k=cellKey(Math.floor(x),Math.floor(y)),node=s.nodes[k]??resourceNodeAt(s,Math.floor(x),Math.floor(y),{raw:true});
+  if(node&&['grass','brush','reeds','sapling','berry','berries','wildWheat'].includes(node.kind)){
+   s.nodes[k]={...node,kind:'stump',amount:0,material:null,ready:0,regrows:false};
+  }
+ },
+ light:elementalLight,cue:elementalCue,visual:(s,name,a,b)=>elementalCue(s,{...a,tx:b?.x,ty:b?.y,name,mode:'flash'}),
+ message:(s,p,message)=>{if(p)p.elementalNotice=message;}
+};
+const elementalChannelApi={
+ wallRate:REALM_PLAY_RATE,hands:realmHandUse,startAllowed:(s,p)=>!p.combat&&!(p.nextHit>s.time),
+ direction:(p,s)=>{
+  const v=aimVector(p),miss=s&&elementalAim(p,s.time);
+  if(!miss)return v;
+  const angle=Math.atan2(v.y,v.x)+miss*(hash(s.seed,Math.floor(p.x*24),Math.floor(p.y*24),Math.floor(s.time*100)+1772)<.5?-.85:.85);
+  return {x:Math.cos(angle),y:Math.sin(angle)};
+ },ownerLife:familyIdentity,
+ manaScale:(s,p)=>Math.max(.20,1-(specialRank(p,'intelligence')-1)*.022)*Math.max(.25,option(s,'spellCost')*(1-specialBuff(p,'manaEffort')-(p.mana<35?specialBuff(p,'lowManaCost'):0))),
+ power:(s,p)=>1+Math.min(.65,(legacySpecialRank(p,'intelligence')-1)*.026+specialBuff(p,'magicDamage')),
+ source:p=>({id:p.id,role:p.role,life:p.life,familyIdentity:familyIdentity(p),name:p.name,inside:p.inside,houseHeight:p.houseHeight,stats:p.stats,specialPicks:p.specialPicks,buffs:p.buffs,quality:p.quality}),
+ bindLegacy:bindLegacyElementalFocus,stop:(s,p)=>{p.goal=null;p.task=null;stopRealmStride(p);},
+ release:(s,cast,outcome)=>outcome.kind==='golem'?summonElementalGolem(s,cast,outcome,elementalRuntime):releaseElementalEffect(s,cast,outcome,elementalRuntime)||msg(false,'The elemental effect limit was reached.'),
+ fade(s,c,outcome){elementalCue(s,{...c.origin,x:c.origin.x+c.dir.x*.7,y:c.origin.y+c.dir.y*.7,mode:'light',light:outcome.tier,name:outcome.name});}
+};
+export function realmElementalView(s,p){const v=elementalView(s,p,elementalChannelApi);if(v)v.golems=elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)).map(g=>({id:g.id,name:g.name,order:g.command}));return v;}
+export function realmElementalChannelVisual(s,p){return elementalChannelVisual(s,p);}
+export function realmElementalEffects(s,p){return elementalEffectView(s,p,{...elementalRuntime,visible:(s,p,row)=>realmCanSee(s,p,row)});}
+
 function healSpell(s,n,target){
  const cost=manaCost(s,17,n);if((n.mana??0)<cost)return 'Healing needs '+cost+' mana.';
  const max=maxHealth(s,target);
- const amount=(27+legacySpecialRank(n,'intelligence')*2)*option(s,'healingPower')*(1+specialBuff(n,n===target?'healSelf':'healOther'))*hostileFocus(n);
+ const amount=elementalHealing(target,s.time)*(27+legacySpecialRank(n,'intelligence')*2)*option(s,'healingPower')*(1+specialBuff(n,n===target?'healSelf':'healOther'))*hostileFocus(n);
  if(target.rescue){
   if(!stabilizeRealmPlayer(s,n,target,amount))return 'That patient needs a friendly healer before they bleed out, or bed rest if already stabilized.';
  }else{
@@ -8789,6 +8972,12 @@ function startDuelAttack(s,n,k,w,options={}){
  if(w.line==='melee')n.stamina=(n.stamina??100)-treeSwingCost(s,n);
  breakRealmSneak(s,n);
  const {cooldown}=strikeTiming(s,w,n),cue=attackCue(s,n,k,w,s.time),v={x:cue.x,y:cue.y};
+ const error=w.line==='melee'?0:elementalAim(n,s.time);
+ if(error){
+  const roll=hash(s.seed,Math.floor(n.x*24),Math.floor(n.y*24),Math.floor(s.time*100)+4205);
+  const angle=Math.atan2(v.y,v.x)+(roll<.5?-1:1)*error*(.55+Math.abs(roll-.5));
+  v.x=cue.x=Math.cos(angle);v.y=cue.y=Math.sin(angle);
+ }
  const strong=options.strong??false,crit=(n.buffs?.fortune??0)>s.time||consumeLoadedDice(s,n);
  const arcane=w.line==='magic'&&(n.buffs?.arcane??0)>s.time;
  if(crit)n.buffs.fortune=0;if(arcane)n.buffs.arcane=0;
@@ -8847,6 +9036,7 @@ function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
     raised=true;
    }
   }
+  if(elementalCoverAt(s,nx,ny))return {t};
   const candidates=walls?(walls.get(battleKey(nx,ny))??[]):null;
   if(blocked(s,nx,ny,exclude,candidates,treeTarget!=null&&cellKey(Math.floor(nx),Math.floor(ny))===treeTarget,raised,shot?.visionBuilding)){
    const b=candidates?candidates.find(q=>q.hp>0&&q.id!==exclude&&Math.hypot(q.x-nx,q.y-ny)<q.radius*1.10+.25):buildingAt(s,nx,ny,.25,exclude);
@@ -8874,7 +9064,7 @@ function closeInArc(s,from,to,v,range,cos=.55,strict=false){
 function duelHit(s,a,b,w,k,mult,incoming=null,sound=true){
  if(b.hp<=0||combatPartyAllies(s,a,b))return;
  if((b.warPlan||b.warDefense)&&isEnemyOf(s,a,b))b.warLastHostileHit=s.time;
- if((b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time)){
+ if(!w.elementalPeriodic&&(b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time)){
   // Incoming direction points toward the source of the contact, which may no longer be where the shooter stands.
   const v=aimVector(b),dx=incoming?.x??a.x-b.x,dy=incoming?.y??a.y-b.y,l=Math.hypot(dx,dy);
   if(l<.1||(dx*v.x+dy*v.y)/l>.45){
@@ -8978,6 +9168,7 @@ function freeShot(s,shot,dt){
   if(d<range){target=o;range=d;}
  }
  const cover=firstCover(s,x,y,vx,vy,range,shot.skip,shot);
+ if(!shot.veilWeakened&&shot.w.line==='ranged'&&elementalVeilBetween(s,shot,{...shot,x:x+run*vx,y:y+run*vy})){shot.mult*=.62;shot.veilWeakened=true;}
  const blast=shot.w.blast??(n.role?0:1.10),loud=shot.w.line!=='magic'||!(blast>0);
  let center;
  if(cover){
@@ -8991,6 +9182,7 @@ function freeShot(s,shot,dt){
    target.wardHP=Math.max(0,target.wardHP-shot.w.damage*shot.mult*damageScale(s,shot.w));
    eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield');
    if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
+   if(target.elementalChannel)finishElementalChannel(s,target,'interrupted',elementalChannelApi);
    endShot(s,shot,x+vx*range,y+vy*range);return false;
   }
   if(shot.w.spellId==='kickSoul'){
@@ -9420,7 +9612,7 @@ function useReinforcedSkill(s,p,id){
   isEnemyOf(s,p,b)&&inSameSpace(s,p,b)&&closeInArc(s,p,b,v,def.range,front?.48:-1)).sort(nearestFirst);
  const buff=(b,k,sec)=>{const bag=b.buffs??={};bag[k]=Math.max(bag[k]??0,s.time+sec);};
  const stamina=(b,q)=>{b.stamina=Math.min(maxStamina(s,b),(b.stamina??maxStamina(s,b))+q);};
- const heal=(b,q)=>{b.hp=Math.min(maxHealth(s,b),b.hp+q*option(s,'healingPower'));};
+ const heal=(b,q)=>{b.hp=Math.min(maxHealth(s,b),b.hp+q*option(s,'healingPower')*elementalHealing(b,s.time));};
  const ward=(b,q)=>{b.wardHP=Math.max(b.wardHP??0,q);};
  const pulse=k=>eventPoint(s,k,p.x,p.y,p.x,p.y,p);
  switch(def.stat){
@@ -9475,7 +9667,7 @@ function useTreeMove(s,p,id){
  const n=specialNode(id);if(!n?.cooldown||!ownsSpecial(p,id))return 'Learn that final-tier move first.';
  if((p.cooldowns?.[id]??0)>s.time)return 'That move is recovering.';
  if(p.guardHeld||attackInProgress(p,s.time))return 'Finish your swing or lower your guard first.';
- const v=signatureValues(p,n),end=s.time+(v.duration??n.amount),heal=(b,h)=>b.hp=Math.min(maxHealth(s,b),b.hp+h*option(s,'healingPower')),
+ const v=signatureValues(p,n),end=s.time+(v.duration??n.amount),heal=(b,h)=>b.hp=Math.min(maxHealth(s,b),b.hp+h*option(s,'healingPower')*elementalHealing(b,s.time)),
   stamina=(b,h)=>b.stamina=Math.min(maxStamina(s,b),(b.stamina??maxStamina(s,b))+h),buff=(b,k,time=end)=>(b.buffs??={})[k]=time;
  const opponents=(r,front)=>nearCombat(s,p.x,p.y,r).filter(b=>b!==p&&alive(b)&&!b.ghost&&!b.offline&&
   isEnemyOf(s,p,b)&&inSameSpace(s,p,b)&&closeInArc(s,p,b,aimVector(p),r,front?.42:-1)).
@@ -9542,7 +9734,7 @@ function ability(s,p,a){
   if((!usesDuels(s)&&!a.target)||p.weapon&&WEAPONS[p.weapon]?.line!=='melee')return 'Equip a melee weapon and face your foe.';
   const result=usesDuels(s)?playerDuelAttack(s,p,a,true):playerAttack(s,p,a.target,true);if(result)return result;
  }else if(k==='perception'){p.buffs.eye=s.time+22+specialBuff(p,'eyeTime');reveal(s,p);}
- else if(k==='endurance'){p.hp=Math.min(maxHealth(s,p),p.hp+30*option(s,'healingPower'));p.stamina=Math.min(maxStamina(s,p),p.stamina+40);p.buffs.guard=s.time+10;}
+ else if(k==='endurance'){p.hp=Math.min(maxHealth(s,p),p.hp+30*option(s,'healingPower')*elementalHealing(p,s.time));p.stamina=Math.min(maxStamina(s,p),p.stamina+40);p.buffs.guard=s.time+10;}
  else if(k==='charisma'){
   for(const n of Object.values(s.people))if(n.party===p.role&&distance(n,p)<10){n.hp=Math.min(maxHealth(s,n),n.hp+40*option(s,'healingPower'));n.buffs.rally=s.time+20+specialBuff(p,'rallyTime');}
   for(const n of Object.values(s.players))if(n!==p&&distance(n,p)<8){
@@ -10722,9 +10914,16 @@ function nomadFreshLot(s,q,r,except=null){
  if(!foundationFootprint(s,q.x,q.y,r,true).flat)return false;
  return !Object.values(s.construction??{}).some(j=>j.id!==except&&distance(q,j)<r*1.09+j.radius*1.09+.16);
 }
-function nomadFieldNodes(s,q,r){
- const targets=campClearingTargets(s,{flag:q.flag??null},q,r,true);
- return targets.map(n=>({...n,id:n.key})).sort((a,b)=>distance(a,q)-distance(b,q));
+function nomadFieldNodes(s,q,r,grass=false){
+ const targets=campClearingTargets(s,{flag:q.flag??null},q,r,true,grass);
+ return targets.map(n=>({...n,id:n.id??n.key})).sort((a,b)=>distance(a,q)-distance(b,q));
+}
+function nomadLotBlockers(s,j){
+ // A traveling crew may also clear the trees just outside the reserved
+ // lot for access. The actual lot catches roads, furniture and each
+ // independently harvestable grass clump, just like player construction.
+ const near=constructionLotTargets(s,j),ids=new Set(near.filter(q=>q.key).map(q=>q.key));
+ return [...near,...nomadFieldNodes(s,j,j.radius*1.09+.50).filter(q=>!ids.has(q.key))];
 }
 function nomadCanClaim(s,q,except=null){
  return !sitesFor(s,...chunkAt(q.x,q.y))&&nomadFreshLot(s,q,structureRadius(s,'flag'),except)&&
@@ -10750,20 +10949,31 @@ function nomadForageNode(s,n,cap,prefer,used){
  }
  return prefer.map(k=>found.get(k)).find(Boolean)??null;
 }
+function nomadClearFlags(s,j,flag){
+ const parent=s.director?.events?.[j?.colony]?.plan?.origin;
+ return [flag,parent?s.director?.towns?.[parent]?.flag:null].filter(Boolean);
+}
+function nomadClearingAllowed(s,j,q,flag){
+ const flags=nomadClearFlags(s,j,flag),owner=sector(s,q.x,q.y);
+ return (!owner||flags.includes(owner))&&!territoryConflicts(s,q,q,.24,id=>!flags.includes(id));
+}
 function nomadGather(s,n,q,dt,clearing=false){
  const a=q.xTile??Math.floor(q.x),b=q.yTile??Math.floor(q.y),at={x:q.x,y:q.y};
  const j=n.nomadJourney&&s.nomadJourneys?.[n.nomadJourney],flag=j?.colony&&j.phase==='hamlet'?j.flag:null;
- if((flag?territoryConflicts(s,at,at,.24,id=>id!==flag):!nomadTerritory(s,at,.24))||!sameRealmLand(s,n,at))return false;
+ if((clearing?!nomadClearingAllowed(s,j,at,flag):flag?territoryConflicts(s,at,at,.24,id=>id!==flag):!nomadTerritory(s,at,.24))||!sameRealmLand(s,n,at))return false;
  if(gatheringBusy(s,n)||attackInProgress(n,s.time))return null;
  if(distance(n,at)>1.42){
-  const stance=campWorkStance(s,{flag},n,a,b,null,at);
+  const flags=clearing?nomadClearFlags(s,j,flag):null;
+  // Choose a stance inside the harvest reach, not merely near the tile.
+  // Otherwise a worker already parked at 1.43 tiles will choose itself forever.
+  const stance=campWorkStance(s,{flag,clearFlags:flags},n,a,b,null,at,1.24);
   if(!stance)return false;
   walk(s,n,stance,dt,3);return null;
  }
- const mode=clearing?clearMode[q.kind]:q.item==='water'?'scoop':q.item==='wood'?'cut':q.item;
+ const mode=clearing?(q.kind==='grass'?'fiber':clearMode[q.kind]):q.item==='water'?'scoop':q.item==='wood'?'cut':q.item;
  if(!mode)return false;
  const slow=nomadHandWork(n,q.kind)&&['wood','stone'].includes(q.item)?1.45:1.15;
- return !harvest(s,n,q.id,mode,clearing,null,Math.max(.2,rate(s,slow,'workSpeed')));
+ return !harvest(s,n,q.key??q.id,mode,clearing,null,Math.max(.2,rate(s,slow,'workSpeed')),n,q.grassSlot??null);
 }
 export function enableNomadCompanionOrders(s){
  if(s.nomadCompanionOrdersVersion===1)return false;
@@ -11072,6 +11282,7 @@ function nomadCost(s,type){
  return type==='tent'?{...BUILD.tent[1]}:realmBuildingMaterials(s,type);
 }
 function nomadTent(s,j,job,lot){
+ if(nomadLotBlockers(s,job).length||!siteReady(job,job.required))return null;
  if(j.colony&&(job.type==='flag'||j.phase==='hamlet'))return colonyBuild(s,j,job);
  if(!nomadFreshLot(s,job,job.radius,job.id))return null;
  if(job.type==='flag'){
@@ -11331,7 +11542,9 @@ const nomadTravelApi={
  travel:nomadGround,arrive:(s,q,a)=>nomadGround(s,q)&&sameRealmLand(s,q,a)&&!roomAt(s,q.x,q.y),grade:(s,a,b)=>gradeAllows(s,a.x,a.y,b.x,b.y),option,vital:maxNeed,
  places:(s,p)=>[...Object.values(s.director?.towns??{}).filter(t=>alive(s.buildings[t.flag])),...nearSites(s,p.x,p.y,10,s.settlementGen)],
  nearTown:(s,p,r)=>Object.values(s.director?.towns??{}).some(t=>alive(s.buildings[t.flag])&&distance(p,t)<r),
- claimable:nomadCanClaim,nodes:nomadFieldNodes,lot:nomadFreshLot,walk,cargo:workCargo,pose:startWorkPose,work:(s,n,k)=>workLoopPose(s,n,'hammer',k),
+ claimable:nomadCanClaim,nodes:(s,q,r)=>nomadFieldNodes(s,q,r,true),lot:nomadFreshLot,clearance:nomadLotBlockers,clearanceState:constructionClearingState,
+ canClear:(s,j,q)=>!!q.key&&nomadClearingAllowed(s,s.nomadJourneys?.[j.nomadJourney],q,j.flag),
+ waterPause:constructionWaterPause,walk,cargo:workCargo,pose:startWorkPose,work:(s,n,k)=>workLoopPose(s,n,'hammer',k),
  clock:realmCalendarTime,day:realmSunIsUp,note:noteWorld,cost:nomadCost,radius:structureRadius,
  threat:(s,n)=>nearCombat(s,n.x,n.y,5).some(q=>alive(q)&&isEnemyOf(s,n,q)&&distance(n,q)<5),
  fight:(s,n,dt)=>localBattle(s,n,null,dt),
@@ -12118,7 +12331,7 @@ function moveDuringBattle(s,p,path,budget){
 }
 export function advanceRealmCombatMotion(s,seconds,active,role,path,budget){
  const p=s.players[role],blocked=realmActionChannel(p)&&path.length&&budget>0;
- if(blocked)interruptRealmChannel(p);
+ if(blocked)interruptRealmChannel(p,s);
  const moves=moveDuringBattle(s,p,p.rest||p.marketStallOpen||blocked?[]:path,budget);
  advanceRealm(s,seconds*REALM_PLAY_RATE,active,false,moves);
  if(p.hp>0)moves.next(budget-moves.used);
@@ -12212,9 +12425,9 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
     if(p.x!==strideX||p.y!==strideY)noteRealmStride(s,p,false);
     recoverRealmStamina(s,p,start,dt);
     const company=(specialBuff(p,'companyRegen')||specialBuff(p,'companyMend'))&&treeCompany(s,p,6).length>0;
-    p.mana=Math.min(maxMana(s,p),p.mana+4*dt*option(s,'manaRegen')*(1+specialBuff(p,'manaRegen')+(p.mana<30?specialBuff(p,'manaLow'):0)+(company?specialBuff(p,'companyRegen'):0)+(p.inside?specialBuff(p,'indoorMana'):0)+(p.buffs?.arcane>s.time?specialBuff(p,'arcaneMana'):0))*(p.buffs?.treeSpring>s.time?3:1));
+    if(!p.elementalChannel)p.mana=Math.min(maxMana(s,p),p.mana+4*dt*option(s,'manaRegen')*(1+specialBuff(p,'manaRegen')+(p.mana<30?specialBuff(p,'manaLow'):0)+(company?specialBuff(p,'companyRegen'):0)+(p.inside?specialBuff(p,'indoorMana'):0)+(p.buffs?.arcane>s.time?specialBuff(p,'arcaneMana'):0))*(p.buffs?.treeSpring>s.time?3:1));
     const mend=((p.lastHurt??-Infinity)+5<s.time&&p.food>40&&p.water>40?specialBuff(p,'mend')+(company?specialBuff(p,'companyMend'):0):0)+(p.rest?.settled?specialBuff(p,'bedHeal'):0);
-    if(mend)p.hp=Math.min(maxHealth(s,p),p.hp+mend*dt);
+    if(mend)p.hp=Math.min(maxHealth(s,p),p.hp+mend*dt*elementalHealing(p,s.time));
     const need=(p.stats.endurance>=4?.8:1)*(p.buffs?.treeMarch>s.time?.5:1)*(1-(p.rest?.settled?specialBuff(p,'bedNeed'):0));
     const elapsed=dt/realmClockPace(s);
     const hunger=option(s,'hunger'),thirst=option(s,'thirst');
@@ -12227,7 +12440,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
      }
     }
    }
-   if(p.hp<=0){releaseDeadBodyLoad(s,p);p.goal=null;p.task=null;p.guardHeld=false;delete p.rest;continue;}
+   if(p.hp<=0){if(p.elementalChannel)finishElementalChannel(s,p,'death',elementalChannelApi);releaseDeadBodyLoad(s,p);p.goal=null;p.task=null;p.guardHeld=false;delete p.rest;continue;}
    observeQuestTravel(s,p,strideRoom?null:{x:strideX,y:strideY});
    reveal(s,p);
    if((p.nextRefresh??0)<=s.time){refreshEntities(s,p);p.nextRefresh=s.time+1;}
@@ -12240,6 +12453,9 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    if(r?.state==='downed'&&r.remaining+1e-7<c.remaining&&r.remaining<=dt/wallRate)delete p.bandageChannel;
    else tickBandageChannel(s,p,dt,wallRate,active);
   }
+  for(const p of Object.values(s.players))if(p.elementalChannel)stepElementalChannel(s,p,dt/wallRate,elementalChannelApi);
+  stepElementalEffects(s,dt/wallRate,elementalRuntime);
+  stepElementalGolems(s,dt/wallRate,elementalRuntime);
   tickRealmRescues(s,start,dt,active,wallRate);
   if(s.bandageMending){
    let busy=false;
@@ -12298,6 +12514,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   }
   dynastyFinishFalls(s);
   if(s.fx.length)s.fx=s.fx.filter(e=>e.t+1>s.time);
+  if(s.elementalCues?.length)s.elementalCues=s.elementalCues.filter(e=>e.at+Math.min(3,e.lifetime??.8)*REALM_PLAY_RATE>s.time);
   if(duels)battleFields.delete(s);
  }
  }finally{soloRouteBudget.delete(s);cargoStoreFinish(s,cargoBefore);endBuildingQueries(s);battleFields.delete(s);}
@@ -13765,6 +13982,7 @@ function applyRealmWithCargo(s,role,a){
 function applyRealmAction(s,role,a){
  if(!a||typeof a!=='object'||!s.players[role])return msg(false,'Invalid action.');
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
+ const wasElemental=!!p.elementalChannel;
  if(type==='acceptBuildGuide'){
   if(!alive(p)||p.offline||p.ghost||isSoul(p))return msg(false,'A living wayfarer can open the build menu.');
   (s.constructionWelcome??={})[role]=true;return msg(true,'Build menu unlocked in this realm.');
@@ -13773,12 +13991,15 @@ function applyRealmAction(s,role,a){
  if(p.marketStallOpen&&!['playerStallToggle','playerStallReply','guard','keepSpeak','endSpeak','stop','livingSave'].includes(type))
   return msg(false,'Pack up your stall by pressing E before moving or working elsewhere.');
  if(p.marketStallOpen&&type==='guard'&&a.held!==false)return msg(false,'Pack up your stall before guarding.');
- if(type==='interruptChannel')return interruptRealmChannel(p)??msg(false,'You are not channeling.');
+ if(type==='interruptChannel')return interruptRealmChannel(p,s)??msg(false,'You are not channeling.');
  if(realmActionChannel(p)){
-  if(type==='soulCancel'&&p.bandageChannel)return interruptRealmChannel(p);
+  if(type==='soulCancel'&&p.bandageChannel)return interruptRealmChannel(p,s);
   if(realmChannelActionAttempt(type,a)){
-   const stopped=interruptRealmChannel(p);
-   return {...stopped,ok:false};
+   const stopped=interruptRealmChannel(p,s);
+   if(!(p.hp>0)||!['equipHand','handEquip','equip','stow','gearEquip','gearUnequip','backWeapon','inventoryDrop','carryPack','portableLight','earthHands'].includes(type)||!wasElemental||!stopped||stopped.interrupted!==true||!isElementalEquipmentAction(type,a))
+    return {...stopped,ok:false};
+  }else if(type==='elemental'&&!p.elementalChannel){
+   return msg(false,'Finish your current channel first.');
   }
  }
  if(s.soulVersion){
@@ -13822,6 +14043,11 @@ function applyRealmAction(s,role,a){
   const order=['captureCamp','warCaptureTown'].includes(type)?{...a,action:'nomadCapture'}:a;
   return nomadOrdersAction(s,p,order,nomadOrderApi);
  }
+ if(type==='elemental'){
+  if(p.ghost||p.offline||isSoul(p)||p.rescue)return msg(false,'Only a living wayfarer can use elemental magic.');
+  return elementalAction(s,p,a,elementalChannelApi);
+ }
+ if(type==='elementalGolem')return commandElementalGolem(s,p,a,elementalRuntime);
  if(type==='townWork')return townWorkAction(s,p,a);
  if(type==='packPlant'||type==='replantRootBall')return soilGardenAction(s,p,a,type);
  if(type==='carryPack')return carryPackAction(s,p,a);
@@ -16406,7 +16632,7 @@ const nomadOrderApi={
   if(['camp','found'].includes(j.phase)&&Array.isArray(j.campSites)){
    for(const q of j.campSites){
     const b=s.construction?.[q.job];
-    if(!b||!canBuildSite(s,p,b.id)||constructionResourceTargets(s,b).length||
+    if(!b||!canBuildSite(s,p,b.id)||nomadLotBlockers(s,b).length||
       !siteReady(b,b.required??{})||!explored(p,q.x,q.y)||distance(p,q)>8)continue;
     return {kind:'build',site:b.type,x:q.x,y:q.y,target:b.id,work:b.work??0};
    }
@@ -17878,7 +18104,7 @@ function fineEarthProtected(s,p,x,y,exactRoad=false){
 }
 function writeFineEarth(s,q,r,data){
  const bank=s.fineEarth??={},key=hexKey(q,r);
- if(data.n||data.grade||Object.keys(data.layers??{}).length||data.cuts||data.fill||data.roadLayers)bank[key]=data;else delete bank[key];
+ if(data.n||data.grade||data.magicGrade||data.magicLift||data.magicMaterial||data.magicCut||Object.keys(data.layers??{}).length||data.cuts||data.fill||data.roadLayers)bank[key]=data;else delete bank[key];
 }
 function fineBankCave(s,p,q,r,recipient,m){
  if(!realmOption(s,'voxelDynamics')||m.type==='stone'||m.type==='mineral')return false;
@@ -18438,7 +18664,7 @@ function buildFoundingStreets(s,t,f,contractLots=[]){
  const open=(x,y)=>{
   const key=cellKey(x,y),point={x:x+.5,y:y+.5},owner=sector(s,point.x,point.y);
   if(s.removedRoads?.[key]||owner&&owner!==f.id||distance(f,point)<f.radius+.72||
-     blockedLots.some(j=>distance(j,point)<j.radius+(wide?1.13:.52))||terrain(s,x,y)==='peak')return false;
+     blockedLots.some(j=>distance(j,point)<j.radius*1.09+(wide?settlementStreetWidth('town'):STREET_WIDTH.town)*.5+Math.SQRT1_2)||terrain(s,x,y)==='peak')return false;
   return settlementLaneClear(s,x,y,wide);
  };
  const origins=[];
@@ -18517,6 +18743,7 @@ function civicLotValid(s,t,type,point,drafts){
  const r=townBody(s,type),plot={...point,type,radius:r,flag:t.flag,...roomDesign(s,{...point,type})};
  return sameRealmLand(s,t,point)&&legalLot(s,point.x,point.y,r,false,t.flag)&&
    !outdoorFurnitureLotOverlap(s,point.x,point.y,r+.22)&&
+   (!t.townFounding||!constructionRoadTargets(s,plot).length)&&
    !drafts.some(j=>j.flag&&distance(j,plot)<j.radius+r+.55)&&
    straightApron(s,plot,point.facing,point.angle);
 }
@@ -18530,14 +18757,18 @@ export function seedCivicGrowthSite(s,t,type,point,options={}){
  return plot;
 }
 function civicPlotSlice(s,t,type,anchor,drafts){
+ // Hosted requests reload the town object between ticks; keep only the
+ // small cursor in the save, while the candidate list stays ephemeral.
+ const memo=t.townFounding?t.civicLotCursor:null;
+ const sameAnchor=memo?.type===type&&memo.x===anchor.x&&memo.y===anchor.y;
  let scan=civicLotSearch.get(t);
- if(!scan||scan.type!==type){
+ if(!scan||scan.type!==type||t.townFounding&&!sameAnchor){
   const list=continentalLotCandidates(s,t,type,anchor);
   // The town's wall is not expanded ahead of the suburb. Prefer civic
   // infill, then use connected roadside plots when there is no room inside.
   if(t.urbanProfile?.edgeRadius)for(const p of list)
    p.score+=distance(t,p)>t.urbanProfile.edgeRadius?7:0;
-  list.sort((a,b)=>a.score-b.score);scan={type,list,at:0};civicLotSearch.set(t,scan);
+  list.sort((a,b)=>a.score-b.score);scan={type,list,at:sameAnchor&&Number.isSafeInteger(memo.at)&&memo.at>=0&&memo.at<list.length?memo.at:0};civicLotSearch.set(t,scan);
  }
  const stop=Math.min(scan.list.length,scan.at+56);
  let foundationChecks=0;
@@ -18546,10 +18777,13 @@ function civicPlotSlice(s,t,type,anchor,drafts){
   if(!legalLotSpace(s,point.x,point.y,radius,false,t.flag)||drafts.some(j=>distance(j,point)<j.radius+radius+.55))continue;
   foundationChecks++;
   if(!civicLotValid(s,t,type,point,drafts))continue;
-  civicLotSearch.delete(t);return point;
+  civicLotSearch.delete(t);delete t.civicLotCursor;return point;
  }
- if(scan.at<scan.list.length)return undefined;
- civicLotSearch.delete(t);return null;
+ if(scan.at<scan.list.length){
+  if(t.townFounding)t.civicLotCursor={type,x:anchor.x,y:anchor.y,at:scan.at};
+  return undefined;
+ }
+ civicLotSearch.delete(t);delete t.civicLotCursor;return null;
 }
 function civicTownAdvisor(s,t,f,people){
  const old=s.people[f.advisor];
@@ -18708,11 +18942,15 @@ function civicSupplyTick(s,n,f,t,dt){
   const origin={x:Math.floor(f.x)+.5,y:Math.floor(f.y)+.5};
   for(const kind of types){
    let source=null;
-   const at=nearNode(s,origin,kind,t.townFounding?32:22,null,f.id,j.item,(point,x,y)=>{
-    const p=campWorkStance(s,t,n,x,y,null,point);
+   const allowed=(point,x,y)=>{
+    const p=campWorkStance(s,t,n,x,y,null,point,t.townFounding?1.32:1.52);
     if(!p||!sameRealmLand(s,f,point)||j.item==='fiber'&&kind==='bush'&&resourceNodeAt(s,x,y)?.food>0)return false;
     source={x,y,p,key:cellKey(x,y),kind,point};return true;
-   });
+   };
+   // A new settlement can use up its nearby stone before the first homes
+   // are complete. Widen this bounded survey only after local sources run out.
+   const at=nearNode(s,origin,kind,t.townFounding?32:22,null,f.id,j.item,allowed)??
+    (t.townFounding&&kind==='stone'?nearNode(s,origin,kind,52,null,f.id,j.item,allowed):null);
    if(at){j.source=source;break;}
   }
   if(!j.source){if(carried)j.returning=true;else drop();return false;}
@@ -19104,16 +19342,16 @@ function prepareLot(s,t,n,b,dt,seconds,hands=1){
 }
 // The work target is a resource tile; workers walk to dry, reachable
 // standing space beside it rather than into a trunk or the water itself.
-function campWorkStance(s,t,n,x,y,prior=null,object={x:x+.5,y:y+.5}){
+function campWorkStance(s,t,n,x,y,prior=null,object={x:x+.5,y:y+.5},reach=1.52){
  const center={x:x+.5,y:y+.5};
  const land=q=>{
   const owner=sector(s,q.x,q.y);
-  return (!owner||owner===t.flag)&&sameRealmLand(s,n,q)&&!blocked(s,q.x,q.y)&&
-   !wetPlacementTile(s,q.x,q.y)&&!roomAt(s,q.x,q.y)&&distance(q,center)<=1.52&&distance(q,object)<=1.52;
+  return (!owner||owner===t.flag||t.clearFlags?.includes(owner))&&sameRealmLand(s,n,q)&&!blocked(s,q.x,q.y)&&
+   !wetPlacementTile(s,q.x,q.y)&&!roomAt(s,q.x,q.y)&&distance(q,center)<=1.52&&distance(q,object)<=reach;
  };
  if(prior&&land(prior))return prior;
  const candidates=[];
- for(const radius of [1,.73])for(const [dx,dy] of NAV_EDGES){
+ for(const radius of (reach<1.4?[1,.73,.50]:[1,.73]))for(const [dx,dy] of NAV_EDGES){
   const q={x:x+.5+dx*radius,y:y+.5+dy*radius};
   if(land(q))candidates.push(q);
  }
@@ -19575,12 +19813,16 @@ function retireTimberFounding(s,d,t,live){
  if(!count(t.basket))delete d.towns[t.id];
  noteWorld(s,'orc.founders_turned_back',{town:t.id,members:members.map(n=>n.id)});
 }
-function campClearingTargets(s,t,lot,reach,raw=false){
+function campClearingTargets(s,t,lot,reach,raw=false,grass=false){
  const out=[];
  for(let y=Math.floor(lot.y-reach);y<=Math.floor(lot.y+reach);y++)for(let x=Math.floor(lot.x-reach);x<=Math.floor(lot.x+reach);x++){
   const claim=sector(s,x,y);
   if(claim&&claim!==t.flag||roadAt(s,x,y))continue;
   const kind=raw?resourceAt(s,x,y):nodeAt(s,x,y);
+  if(grass&&kind==='grass'){
+   for(const q of resourceNodesAt(s,x,y))if(distance(q,lot)<=reach)out.push({...q,xTile:x,yTile:y,key:cellKey(x,y),id:resourceInstanceId(x,y,q)});
+   continue;
+  }
   if(!own(clearMode,kind))continue;
   const node=resourceNodeAt(s,x,y,{raw:true});
   const q=Number.isFinite(node?.x+node?.y)?{x:node.x,y:node.y}:{x:x+.5,y:y+.5};
@@ -19590,21 +19832,22 @@ function campClearingTargets(s,t,lot,reach,raw=false){
  return out;
 }
 function workCampClearing(s,hands,targets,dt,t=null){
- const tasked=new Set(),claimed=new Set();
+ const tasked=new Set(),claimed=new Set(),keyFor=q=>q.id??q.key;
  for(const n of hands){
   if(attackInProgress(n,s.time)||foeDrivenAt.get(n)===s.time||
      nearCombat(s,n.x,n.y,7).some(o=>!o.bed&&isEnemyOf(s,n,o)&&distance(n,o)<6.5))continue;
   if(!targets.length){delete n.campClear;continue;}
   if(t&&!t.colony&&hostileCargoCount(s,n)>=8)continue;
-  const open=targets.filter(q=>!claimed.has(q.key)&&!(t&&n.campAvoidClear?.key===q.key&&n.campAvoidClear.until>s.time));
+  const open=targets.filter(q=>!claimed.has(keyFor(q))&&!(t&&n.campAvoidClear?.key===keyFor(q)&&n.campAvoidClear.until>s.time));
   const pool=open.length?open:t?[]:targets;
   if(t&&n.campClearRoute&&!campErrandMoves(s,n,n.campClearRoute)){
    n.campAvoidClear={key:n.campClear,until:s.time+9};delete n.campClear;delete n.campClearRoute;continue;
   }
-  const q=pool.find(q=>q.key===n.campClear)??nearest(pool,n);
+  const q=pool.find(q=>keyFor(q)===n.campClear)??nearest(pool,n);
   if(!q){delete n.campClear;delete n.campClearRoute;continue;}
-  if(t&&q.key!==n.campClear)delete n.campClearRoute;
-  claimed.add(q.key);tasked.add(n);n.campClear=q.key;
+  const key=keyFor(q);
+  if(t&&key!==n.campClear)delete n.campClearRoute;
+  claimed.add(key);tasked.add(n);n.campClear=key;
   if(t&&!t.colony)campDirective(s,t,n,'clear',{site:q.key,x:q.x,y:q.y});
   const nodeCenter={x:q.xTile+.5,y:q.yTile+.5};
   if(distance(n,q)<=1.58&&(!t||s.wildwoodVersion===1||distance(n,nodeCenter)<=1.58)){
@@ -19612,7 +19855,7 @@ function workCampClearing(s,hands,targets,dt,t=null){
    if((n.campClearAt??0)<=s.time&&!gatheringBusy(s,n)){
     const duration=Math.max(.2,rate(s,1.1,'workSpeed'));
     // Another Goblin may have just finished the same node in this pass.
-    if(resourceAt(s,q.xTile,q.yTile)===q.kind&&!harvest(s,n,q.key,clearMode[q.kind],true,null,duration))
+    if(resourceAt(s,q.xTile,q.yTile)===q.kind&&!harvest(s,n,q.key,q.kind==='grass'?'fiber':clearMode[q.kind],true,null,duration,n,q.grassSlot??null))
      eventPoint(s,'gather',n.x,n.y,q.x,q.y,n,'gather',false,q.kind==='stone'?'stone':'foliage');
     n.campClearAt=s.time+duration;
    }
@@ -19623,7 +19866,7 @@ function workCampClearing(s,hands,targets,dt,t=null){
    const at=route.at=campWorkStance(s,t,n,q.xTile,q.yTile,route.at,q);
    if(at){campErrandMoves(s,n,route);walk(s,n,at,dt,2.8);}
    else{
-    n.campAvoidClear={key:q.key,until:s.time+9};delete n.campClear;delete n.campClearRoute;tasked.delete(n);
+    n.campAvoidClear={key,until:s.time+9};delete n.campClear;delete n.campClearRoute;tasked.delete(n);
    }
    continue;
   }

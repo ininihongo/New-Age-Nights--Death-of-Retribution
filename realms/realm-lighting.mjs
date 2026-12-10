@@ -1,9 +1,10 @@
 import {warCampObjects} from './war-camp.mjs';
-import {explored,houseLevel,listFurniture,visiblePortableLight,realmSneakVisible} from './sim.mjs';
+import {explored,houseLevel,listFurniture,visiblePortableLight,realmSneakVisible,realmElementalChannelVisual} from './sim.mjs';
 import {LIGHT_FIXTURES,buildingSconceWorld} from './architecture.mjs';
 import {fogShown} from './distance-fog.mjs';
 import {reliefProject,reliefHeight,reliefTravelHeight,ROOM_HEIGHT} from './terrain3d.mjs';
 
+import {ELEMENTAL_GLOW} from './elemental-catalog.mjs';
 export const REALM_LIGHT_LIMIT=8;
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
 const ambientNight=[.125,.151,.225], fireTint=[255,164,79];
@@ -61,6 +62,13 @@ export function realmLights(s,p,eye,cam,units,time,dark,buildings=Object.values(
   if(!visual||raw.id!==p.id&&(!eligible(view,view.inside??null,view.inside?houseLevel(view):0)||!realmSneakVisible(s,eye,view)))continue;
   range(view,visual,1,raw.id,true);
   if(raw.id===p.id)output[output.length-1].rank=-100;
+ }
+ for(const p of Object.values(s.players??{})){
+  if(p.dead||p.offline||p.ghost)continue;
+  const c=p.elementalVisual??realmElementalChannelVisual(s,p);
+  if(!c||!c.light||!eligible(p,p.inside??null,p.inside?houseLevel(p):0)||p.id!==eye.id&&!realmSneakVisible(s,eye,p))continue;
+  const q={...p,x:p.x+.70*c.dir.x,y:p.y+.70*c.dir.y},glow=ELEMENTAL_GLOW[c.light-1];
+  if(glow)range(q,{radius:glow.radius,height:.86,tint:[255,235,182]},glow.intensity,'mana:'+p.id,true);
  }
  return output.sort((a,b)=>a.rank-b.rank||String(a.id).localeCompare(String(b.id))).slice(0,REALM_LIGHT_LIMIT);
 }

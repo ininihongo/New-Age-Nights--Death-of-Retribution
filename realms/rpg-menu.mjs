@@ -1,3 +1,4 @@
+import {elementalBookAction,elementalLegacyBookAction} from './elemental-ui.mjs';
 import {moveInventoryGridStack} from './inventory-grid.mjs';
 import {previewAttributes,previewButton} from './object-studio.mjs';
 import {FURNITURE_ITEMS,PORTABLE_LIGHTS,lightingItem} from './architecture.mjs';
@@ -349,6 +350,7 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
   }
   if(k==='hatchet'||k==='pick'||k==='shovel')actions.push(rpgButton(p.earthHands===k?'Stow tool':'Hold in hand','earthHands',{mode:p.earthHands===k?'stow':k}));
   if(foods(k))actions.push(rpgButton(k==='water'?'Drink':'Eat','eat',{item:k},true));
+  if(k==='book')actions.unshift(elementalLegacyBookAction());
   const plainSide=p.auxWeapon===k&&!p.gearEquipped?.auxWeapon?'auxWeapon':g?.slot;
   if(g)actions.push(k==='ballista'?rpgButton('Deploy','deploy',{},true):g.slot!=='tool'?
    (p[plainSide]===k&&!p.gearEquipped?.[plainSide]?rpgButton('Unequip','gearUnequip',{slot:plainSide}):rpgButton('Equip','equip',{item:k},true)):'');
@@ -396,6 +398,7 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
    [rpgButton('Draw','backWeapon',{mode:'draw',slot:mount,item:g.kind},true),
     rpgButton('Unequip from '+mount,'backWeapon',{mode:'remove',slot:mount,item:g.kind})]:
    [marked?rpgButton('Unequip','gearUnequip',{slot:slot==='tool'?g.kind:p.gearEquipped?.auxWeapon===g.id?'auxWeapon':slot}):rpgButton('Equip','gearEquip',{gear:g.id},true)];
+  if(g.kind==='book')actions.unshift(elementalBookAction(g.id));
   if(slot==='weapon')actions.push(...inventoryMountActions(g.kind,g.id,mount));
   const info=[stat(slot==='armor'?'Defense':slot==='tool'&&g.kind!=='ballista'?'Tool bonus':'Damage',rpgQty(slot==='armor'?v.defense:slot==='tool'&&g.kind!=='ballista'?v.yield:v.damage)),
    stat('Durability',rpgQty(g.durability)+' / '+rpgQty(v.maxDurability??g.maxDurability)),

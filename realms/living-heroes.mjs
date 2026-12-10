@@ -1,3 +1,4 @@
+import {cleanWrittenGrimoire} from './elemental-channel.mjs';
 import {skillHotbars} from './reinforced-skills.mjs';
 import {safeCarryPackCopy} from './carry-packs.mjs';
 import {validateHumanAppearance} from './appearance.mjs';
@@ -42,7 +43,7 @@ export function livingProfile(p){
   title:heroName(p.title),talentSeed:num(p.talentSeed,0,0xffffffff),age:num(p.age,0,150),
   learnedSpells:[...new Set(strings(p.learnedSpells,32).map(canonicalPossessionSpell))],readySpell:canonicalPossessionSpell(strings([p.readySpell],1)[0]),
   ...(p.bandageInstant===true?{bandageInstant:true}:{}),...(p.skillBars?{skillBars:skillHotbars(p)}:{}),specialPicks:strings(p.specialPicks,126),specialSlots:array(p.specialSlots,3).map(x=>strings([x],1)[0]??null),
-  gearItems:gearRows(p.gearItems,100,v=>({kind:strings([v?.kind],1)[0],parts:array(v?.parts,5).filter(q=>typeof q?.id==='string'&&partId(q.id)).map(q=>part(q,q.id)),sockets:array(v?.sockets,5).map(q=>strings([q],1)[0]??null),durability:num(v?.durability,0,20000)})),
+  gearItems:gearRows(p.gearItems,100,v=>({kind:strings([v?.kind],1)[0],parts:array(v?.parts,5).filter(q=>typeof q?.id==='string'&&partId(q.id)).map(q=>part(q,q.id)),sockets:array(v?.sockets,5).map(q=>strings([q],1)[0]??null),durability:num(v?.durability,0,20000),...(v?.kind==='book'&&v.elementalBook?{elementalBook:cleanWrittenGrimoire(v.elementalBook),elementalPage:num(v.elementalPage,0,999999999,0)}:{})})),
   gearParts:gearRows(p.gearParts,200,part),
   gearEquipped:fields(dict(p.gearEquipped),['weapon','auxWeapon','armor','hatchet','pick','shovel','backWeapon','hipWeapon'],v=>typeof v==='string'&&partId(v)?v:undefined),
   gearSkills:fields(dict(p.gearSkills),Object.keys(dict(p.gearSkills)).filter(k=>/^[a-zA-Z][\w-]{0,45}$/.test(k)).slice(0,100),v=>num(v,0,60)),

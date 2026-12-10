@@ -1,0 +1,100 @@
+/* Runtime, movable casting controls are distinct from the item-bound writing sheet. */
+.elemental-hud[hidden],.elemental-hud [hidden],.elemental-editor [hidden]{display:none!important}
+.minimal-shell .elemental-hud{
+ position:absolute; z-index:8; right:calc(var(--safe-right,0px) + .65rem);
+ bottom:calc(var(--safe-bottom,0px) + 8.4rem);
+ box-sizing:border-box; width:min(19rem,calc(100vw - var(--safe-left,0px) - var(--safe-right,0px) - 1.3rem));
+ max-height:min(46vh,28rem); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+ display:grid; grid-template-rows:auto minmax(0,1fr); gap:.3rem; padding:.42rem .5rem;
+ border:1px solid #7896869a; border-radius:.45rem; background:#1d2828be; color:#dcefe8; pointer-events:auto;
+}
+.elemental-hud-header,.elemental-actions,.elemental-readied,.elemental-write-name{display:flex;align-items:center;gap:.38rem}
+.elemental-hud-header{justify-content:space-between}
+.elemental-hud-header strong{font-size:.8rem;overflow-wrap:anywhere;line-height:1.25}
+.elemental-hud-content{display:grid;align-content:start;min-width:0;gap:.38rem;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.elemental-hud button,.elemental-editor button,.elemental-spellbook-intro button{
+ min-width:0;min-height:2rem;margin:0;padding:.24rem .48rem;line-height:1.18;cursor:pointer;touch-action:manipulation;
+}
+.elemental-hud .elemental-hud-header button{width:2rem;padding:0;font-size:1rem;flex:none}
+.elemental-hud[data-hud-minimized]{width:max-content;max-height:unset;overflow:hidden}
+.elemental-hud[data-hud-minimized] .elemental-hud-content,.elemental-hud[data-hud-minimized] .elemental-hud-header strong{display:none}
+.elemental-hud[data-hud-minimized] .elemental-hud-header button{color:#d0f4ce}
+.elemental-hud [data-elemental-attack]{touch-action:none;background:#324a42;flex:1;-webkit-user-select:none;user-select:none}
+.elemental-hud [data-elemental-cancel]{color:#ffd0bc}
+.elemental-hud button:disabled,.elemental-editor button:disabled{cursor:default;opacity:.57}
+.elemental-hud button:focus-visible,.elemental-editor button:focus-visible,.elemental-editor input:focus-visible{
+ outline:2px solid #8fbda8;outline-offset:-2px
+}
+.elemental-readied,.elemental-actions{flex-wrap:wrap}
+.elemental-readied button[aria-pressed=true]{background:#44634f;color:#f1f8e9}
+.elemental-help{display:block;color:#c0d3cb;font-size:.7rem;line-height:1.25}
+.elemental-active,.elemental-queue,.elemental-last{margin:0;overflow-wrap:anywhere;font-size:.75rem;line-height:1.25}
+.elemental-active:empty{display:none}.elemental-queue{color:#e5d3a5}.elemental-last{color:#c2dcb0}
+.elemental-charge{display:grid;grid-template-columns:minmax(5ch,1fr) auto;align-items:center;gap:.36rem;color:#d4e5c7;font-size:.7rem}
+.elemental-charge progress{height:.52rem;width:100%;accent-color:#8abca0}
+.elemental-spells,.elemental-written-list{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.elemental-spells{display:grid;align-content:start;gap:.22rem;max-height:9rem;padding:1px}
+.elemental-spells button{
+ display:grid;text-align:left;justify-items:start;gap:.13rem;border:1px solid #7eaaa377;border-radius:.28rem;background:#253638;color:#f0f7f3;overflow-wrap:anywhere;
+}
+.elemental-spells button[aria-selected=true]{border-color:#a9d9b6;background:#355744}
+.elemental-spells small,.elemental-written-row small{color:#c3d7cc}
+.elemental-empty{margin:.1rem 0;color:#c3d7cc;font-size:.8rem}
+.elemental-cantrip-controls,.elemental-palette,.elemental-ordered{display:grid;gap:.26rem}
+.elemental-cantrip-controls,.elemental-palette{grid-template-columns:repeat(2,minmax(0,1fr))}
+.elemental-ordered{grid-template-columns:repeat(3,minmax(0,1fr))}
+.elemental-cantrip-controls button,.elemental-palette button,.elemental-ordered button{color:var(--elemental-accent);border-color:var(--elemental-accent)}
+.elemental-palette button{display:grid;gap:.12rem;justify-items:start;text-align:left}
+.elemental-palette button small{color:inherit;opacity:.86}
+.elemental-ordered [aria-pressed=true]{background:#415b4b;color:#eff7e8;box-shadow:inset 0 2px 0 var(--elemental-accent)}
+.elemental-editor{display:grid;gap:.7rem;min-width:0}
+.elemental-writing{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.3fr) minmax(0,.74fr);gap:.5rem}
+.elemental-writing fieldset{
+ min-width:0;margin:0;padding:.36rem .42rem .48rem;border:1px solid #89a49988;border-radius:.35rem
+}
+.elemental-writing legend,.elemental-preview dt{font-weight:bold;font-size:.76rem;color:#e0f0d9}
+.elemental-writing p,.elemental-order,.elemental-writing-status{margin:.4rem 0 0;color:#ccdbcf;font-size:.76rem;line-height:1.35}
+.elemental-writing-status:empty,.elemental-order:empty{display:none}
+.elemental-writing input,.elemental-write-name input,.elemental-editor label{max-width:100%;box-sizing:border-box}
+.elemental-writing input{width:3.3ch;min-width:2.5rem;padding:.22rem .28rem;text-align:center}
+.elemental-editor [data-elemental-remove-slot]{margin-top:.35rem;width:100%;font-size:.75rem}
+.elemental-write-name{flex-wrap:wrap;align-items:end}
+.elemental-write-name label{display:grid;gap:.2rem;flex:1 1 10rem}
+.elemental-preview{display:grid;gap:.2rem;margin:0;padding:.48rem .6rem;border:1px solid #89a49988;border-radius:.35rem}
+.elemental-preview div{display:grid;grid-template-columns:minmax(6rem,.33fr) minmax(0,1fr);gap:.38rem;align-items:baseline}
+.elemental-preview dd{margin:0;overflow-wrap:anywhere;font-size:.82rem}
+.elemental-order{margin:0;color:#eed6a3}
+.elemental-written h3,.elemental-spellbook-intro h3{margin:.15rem 0 .32rem;font-size:.94rem}
+.elemental-written-list{display:grid;gap:.3rem;max-height:13rem}
+.elemental-written-list p{margin:.2rem 0;font-size:.8rem;color:#c3d7cc}
+.elemental-written-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.32rem}
+.elemental-written-row span{display:grid;gap:.1rem;overflow-wrap:anywhere}
+.elemental-spellbook-intro{margin:.55rem 0 .2rem;padding:.55rem;border:1px solid #89a49988;border-radius:.35rem}
+.elemental-spellbook-intro p{margin:.28rem 0;color:#d8e6d9;font-size:.8rem}
+.elemental-spellbook-intro button{margin-top:.25rem}
+@media(max-width:660px){
+ .elemental-writing{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .elemental-writing fieldset:last-child{grid-column:1/-1}
+}
+@media(max-width:430px){
+ .elemental-writing{grid-template-columns:minmax(0,1fr)}
+ .elemental-writing fieldset:last-child{grid-column:auto}
+ .elemental-hud button,.elemental-editor button{min-height:2.4rem}
+ .elemental-spells{max-height:6.6rem}
+ .minimal-shell .elemental-hud{max-height:43vh;width:min(14.75rem,82vw)}`n .minimal-shell .elemental-hud[data-hud-minimized]{width:max-content}
+}
+@media(pointer:coarse){
+ .elemental-hud button,.elemental-editor button{min-height:2.45rem}
+ .elemental-hud .elemental-hud-header button{width:2.45rem}
+}
+.elemental-actions-pane{display:grid;gap:.38rem}
+.elemental-golems{border-top:1px solid #87aa9b70;padding-top:.3rem;font-size:.76rem}
+.elemental-golems summary{cursor:pointer;touch-action:manipulation;padding:.22rem 0}
+.elemental-golem-list{display:grid;gap:.24rem;max-height:10rem;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.elemental-golem-list article{display:grid;gap:.25rem;padding:.23rem 0;border-bottom:1px solid #87aa9b3c}
+.elemental-golem-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(3.35rem,1fr));gap:.2rem}
+.elemental-golem-actions button{font-size:.72rem;padding:.16rem}
+.elemental-golem-actions [aria-pressed=true]{color:#d8f3cd;border-color:#9bcd93;background-color:#325444}
+.elemental-golem-actions [data-golem-order=dismiss]{color:#ffbc9b}
+
+.elemental-cantrip-controls button{touch-action:none}

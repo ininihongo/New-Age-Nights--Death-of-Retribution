@@ -700,30 +700,42 @@ function nomadFinishCamp(s,j,lot,cart,lead,dt,h,heroes,recovering,assistants=[])
    nomadHearCompanion(s,j,lead,cap,h,q);
   }
  };
- const work=nomadReservedNodes(s,j);
- const clear=h.nodes(s,job,job.radius*1.09+.50);
- lot.keys=clear.map(q=>q.id);
- if(j.colony&&j.phase==='hamlet'&&clear.length){
-  const hands=[...(lead?[lead]:[]),...assistants];
-  job.state='Clearing the hamlet foundation';
-  for(const n of hands)nomadDuty(j,n,'clear',job.id);
-  h.colonyClear(s,j,hands,clear,dt);return;
- }
- const clearTarget=clear.find(q=>!work.has(q.id));
- if(clearTarget){
-  job.state='Clearing the campsite';tell('clear',job.id);
-  if(lead&&!h.fight(s,lead,dt)){const ok=h.gather(s,lead,clearTarget,dt,true);if(ok===true)nomadCredit(j,lead);}
-  return;
- }
- if(clear.length){if(ordered&&lead)nomadWatch(s,j,lead,job,h,dt,0);return;}
  const hauler=job.haul&&s.people[job.haul.courier];
  if(job.haul&&!nomadLive(hauler)){for(const key of Object.keys(job.haul.bag))h.load(s,job.haul.bag,cart.cargo,key,job.haul.bag[key]);delete job.haul;}
  if(job.haul){
   if(recovering?.has(hauler)||hauler.defensiveHandsCargo===job.id)return;
   if(ordered)nomadDuty(j,hauler,'haul',job.id);
   if(nomadGap(hauler,job)>job.radius+.60){h.walk(s,hauler,job,dt,2.8);return;}
-  for(const key of Object.keys(job.haul.bag))h.move(job.haul.bag,job.materials,key,job.haul.bag[key]);
+  for(const [key,amount] of Object.entries(job.haul.bag)){
+   h.move(job.haul.bag,job.materials,key,Math.min(amount,Math.max(0,(job.required[key]??0)-(job.materials[key]??0))));
+   if(job.haul.bag[key])h.load(s,job.haul.bag,cart.cargo,key,job.haul.bag[key]);
+  }
+  // Someone may have filled part of the gap while the courier was walking.
+  // Return or put down the surplus instead of consuming it with the building.
+  if(nomadSum(job.haul.bag)&&!h.drop?.(s,hauler,job.haul.bag))return;
   h.cargo(s,hauler,null);h.pose(s,hauler,'drop',.28,job);delete job.haul;
+ }
+ // Delivery and clearance are independent; only the labor branch requires
+ // a clear lot and the full amount physically in this site's material bank.
+ const work=nomadReservedNodes(s,j);
+ const clear=h.clearance?.(s,job)??h.nodes(s,job,job.radius*1.09+.50);
+ lot.keys=clear.map(q=>q.id);
+ if(clear.length){
+  const available=clear.filter(q=>(!h.clearance||q.key)&&(h.canClear?.(s,job,q)??true)&&!work.has(q.id)&&!(q.grassSlot==null&&work.has(q.key)));
+  const clearTarget=available[0],blocker=clearTarget??clear[0];
+  job.state=h.clearanceState?.(blocker)??'Clearing the campsite';
+  if(j.colony&&j.phase==='hamlet'&&available.length){
+   const hands=[...(lead?[lead]:[]),...assistants];
+   for(const n of hands)nomadDuty(j,n,'clear',job.id);
+   h.colonyClear(s,j,hands,available,dt);
+  }else if(clearTarget){
+   tell('clear',job.id);
+   if(lead&&!h.fight(s,lead,dt)){const ok=h.gather(s,lead,clearTarget,dt,true);if(ok===true)nomadCredit(j,lead);}
+  }else if(ordered&&lead){
+   if(j.companionOrders?.[lead.id]?.active?.kind==='build')nomadCompanionStop(s,j,lead,h,false);
+   nomadWatch(s,j,lead,job,h,dt,0);
+  }
+  return;
  }
  if(nomadStock(job.materials,job.required)){
   job.state='Hauling camp materials from the cart';tell('haul');
@@ -754,6 +766,7 @@ function nomadFinishCamp(s,j,lot,cart,lead,dt,h,heroes,recovering,assistants=[])
   }else job.state='More supplies needed';
   return;
  }
+ if(h.waterPause?.(s,job))return;
  let ready=false,help=0;
  if(lead&&!h.fight(s,lead,dt)){
   tell('build');
@@ -773,7 +786,7 @@ function nomadFinishCamp(s,j,lot,cart,lead,dt,h,heroes,recovering,assistants=[])
  }
  for(const hero of heroes)if(h.heroWorks(s,hero,job)){h.work(s,hero,job);help++;}
  job.state=job.type==='flag'?'Raising the claim banner':j.phase==='hamlet'?'Building the new hamlet':'Assembling the tent';
- if(ready||help)job.work+=dt*h.option(s,'workSpeed')*(Number(ready)+Number(help));
+ if(ready||help)job.work=Math.min(job.labor,job.work+dt*h.option(s,'workSpeed')*(Number(ready)+Number(help)));
  if(job.work<job.labor)return;
  const room=h.tent(s,j,job,lot);
  if(!room)return;
@@ -872,7 +885,7 @@ function nomadCooldown(s,j,cart,cap,driver,crew,heroes,dt,h,day,recovering){
   if(s.nomadCompanionOrdersVersion===1)nomadDuty(j,n,'packCamp',lot.room??lot.job);
   if(!lot.fold){
    if(nomadGap(n,target)>target.radius+.6){nomadWalk(s,n,h.entrance(target),dt,h);continue;}
-   h.work(s,n,target);
+   if(room)h.work(s,n,room); // Taking apart a built tent is not construction.
    lot.wait=(lot.wait??0)+dt;
    if(lot.wait<1.1)continue;
    lot.fold=room?h.untent(s,j,room,lot):{...job.materials};

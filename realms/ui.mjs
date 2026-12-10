@@ -19,6 +19,8 @@ import {CARRY_PACKS} from './carry-packs.mjs';
 import {itemMass as studioItemMass,formatMass as studioFormatMass} from './item-mass.mjs';
 import {createObjectContacts,resourceContactGrace} from './object-contact.mjs';
 import {constructionLotContains,constructionLotRadius} from './construction-footprint.mjs';
+import {installElementalUI,elementalBookAction,elementalLegacyBookAction} from './elemental-ui.mjs';
+import {realmElementalView,realmElementalChannelVisual,isElementalEquipmentAction} from './sim.mjs';
 import {realmDeathLog,realmDeathReason,realmActionChannel,realmChannelActionAttempt,realmBandageChoices,realmCanBandageOther} from './sim.mjs';
 import {BANDAGES} from './rules.mjs';
 import {bandageHealing,bandagesInstant} from './special-tree.mjs';
@@ -316,7 +318,7 @@ async function warField(a){
  }
  let markedSoulFall=null;
  const corporealControls=['pack','spellbook','special','quests','build','ledger','talk','unstuck','attack','block','nearbyHeights','warField','partyPing'];
- const corporealPanels=new Set(['skills','pack','crafting','spellbook','special','quests','build','ledger','talk','familyTree','furniture','building','construction','corpse','bodyCart','terrain','site','resident','requisition','ballista','posthouse','warCamp','battlePlan','foundFaction','bed','lockedDoor','node','parley','rescue','social']);
+ const corporealPanels=new Set(['skills','pack','crafting','spellbook','elementalGrimoire','special','quests','build','ledger','talk','familyTree','furniture','building','construction','corpse','bodyCart','terrain','site','resident','requisition','ballista','posthouse','warCamp','battlePlan','foundFaction','bed','lockedDoor','node','parley','rescue','social']);
  function soulStatus(p){
   if(p.bandageChannel)return 'Applying cloth bandage · '+Math.max(1,Math.ceil(p.bandageChannel.remaining??3))+'s · stay still';
   if(p.soulChannel){
@@ -562,6 +564,7 @@ let sneakIntent=null;
  function interruptChannelFromInput(){
   if(channelAbort)return true;
   if(!mode||!realmActionChannel(me()))return false;
+  elementalPress=null;
   channelAbort=true;
   travel.reset();clickPrediction=null;
   earthPress=null;shiftKeys.clear();keys.clear();resetTouch();padX=padY=0;
@@ -698,7 +701,7 @@ function action(a,quiet=false,capture=null){
  if(!mode){if(!quiet&&!actionError('Start or continue a realm first.'))hint('Start or continue a realm first.');return Promise.resolve(false);}
  if(mode==='solo'&&!soloTools.unlocked()&&(/^(?:partySoul|partyStock$|partyGhost$|partyEvent$|partyMovePlayer$)/.test(a.action)||
   a.action==='realmOptions'&&a.settings&&Object.hasOwn(a.settings,'fogRadius')))return Promise.resolve(false);
- if(a.action!=='interruptChannel'&&realmChannelActionAttempt(a.action,a)&&(realmActionChannel(me())||channelAbort)){
+ if(a.action!=='interruptChannel'&&!(me().elementalChannel&&isElementalEquipmentAction(a.action,a))&&realmChannelActionAttempt(a.action,a)&&(realmActionChannel(me())||channelAbort)){
   interruptChannelFromInput();return Promise.resolve(false);
  }
  return (async()=>{
@@ -1621,6 +1624,37 @@ function openLocalDeveloperOptions(){
  if(mode==='solo'){open('party');void refreshSoulRoster();}
  else open('developerTools');
 }
+let elementalPress=null;
+function elementalAttackStart(from,aim=null){
+ if(!mode||!me().elementalMode||me().carryIce||me().bodyCarry||me().carryingPlayerRole||placing)return false;
+ if(elementalPress&&elementalPress.from===from&&realmElementalView(s,me())?.focus!=='grimoire')return true;
+ const v=aim??aimHero(me()),picked=targetNow();
+ elementalPress={from,role,id:me().id};
+ void action({action:'elemental',op:'start',aim:v??undefined,...(picked&&Number.isFinite(picked.x+picked.y)?{x:picked.x,y:picked.y}:{})});
+ return true;
+}
+function elementalAttackEnd(from){
+ const old=elementalPress;
+ if(!old||from&&from!==old.from)return false;
+ elementalPress=null;
+ if(mode&&role===old.role&&me().id===old.id)void action({action:'elemental',op:'release'});
+ return true;
+}
+function elementalAbortInput(){
+ if(!mode||!elementalPress&&!me().elementalChannel)return false;
+ elementalPress=null;
+ void action({action:'elemental',op:'interrupt'});
+ return true;
+}
+const elementalUI=installElementalUI({
+ viewport,view:()=>mode&&!spectator&&!realmIsSoul(me())?realmElementalView(s,me()):null,
+ dispatch:a=>action(a),canUse:()=>!!mode&&gameplayControlsFree()&&!placing&&!quickOpen()&&me().hp>0,
+ registerPanel:(node,id)=>layoutEditor.register(node,id),syncLayout:()=>layoutEditor.sync(),
+ aim:()=>localAim??aimHero(me()),openEditor:id=>open('elementalGrimoire',id),closeEditor:()=>hudSheet.close(),
+ focusCasting:()=>{captureSheet();hudSheet.close();requestAnimationFrame(()=>elementalUI.focusCasting());},
+ attackStart:aim=>elementalAttackStart('hud',aim),attackEnd:()=>elementalAttackEnd('hud'),attackCancel:elementalAbortInput,
+ selectedTarget:()=>['person','enemy','player'].includes(selected?.sel)?selected.id:null
+});
 const soloTools=mountSoloToolGate({
  canUnlock:()=>mode!=='live',
  title:()=>!mode&&!$('lobby').hidden&&!$('dialog').open&&!$('characterCreator')?.open&&!$('originPicker')?.open,
@@ -2417,6 +2451,7 @@ canvas.addEventListener('mousedown',e=>{
    return;
   }
   if(cancelPlacement()||cam.fp&&document.pointerLockElement!==canvas)return;
+  if(elementalAbortInput())return;
   blockInput('mouse',true);return;
  }
  mapPress(e);
@@ -2769,7 +2804,8 @@ function mapRelease(e){
    return gatherClick(picked,d>.06?[(picked.x-eye.x)/d,(picked.y-eye.y)/d]:aim);
   }
   if(picked?.sel==='enemy'){
-   if(guardKey||(!me().carryIce&&dropBodyWithAttack()))return;
+   if(me().elementalMode)return; // The held touch casting control owns its press/release.
+  if(guardKey||(!me().carryIce&&dropBodyWithAttack()))return;
    const foe=s.foes[picked.id];
    if(!foe||foe.hp<=0||foe.dead)return;
    const {eye,aim:prior}=lookingAround(),dx=foe.x-eye.x,dy=foe.y-eye.y,d=Math.hypot(dx,dy);
@@ -3081,6 +3117,7 @@ function rescuePane(target){
    'Give them Food and Water, then carry them to an accessible bed and press E.')+'</p>';
 }
 function hud(force=false){
+ elementalUI.sync();
  updateInviteHud();
  inspectLiving(performance.now());
  refreshRequisitionPanel();
@@ -3336,7 +3373,9 @@ function inventoryDoll(p){
   button(realmTwoHanded(k)?'Draw to both hands':'Draw to right hand',{act:'backWeapon',mode:'draw',slot:where,item:k})]:[];
  const lightActions=k=>portableLightMenu(p,k,s.time)?.actions??[];
  const handActions=(side,k)=>k==='haul'?[carryPackAct('Put down hand load','dropHand'),carryPackAct('Store hand load','storeHand')]:
-  activeDrag(side,k)?unequip(side==='off'&&p.auxWeapon?'auxWeapon':'weapon'):
+  activeDrag(side,k)?[...(k==='book'?[p.gearEquipped?.[side==='off'&&p.auxWeapon?'auxWeapon':'weapon']?
+    elementalBookAction(p.gearEquipped[side==='off'&&p.auxWeapon?'auxWeapon':'weapon']):elementalLegacyBookAction()]:[]),
+    ...unequip(side==='off'&&p.auxWeapon?'auxWeapon':'weapon')]:
   side==='main'&&packs.hand?gearPack('hand'):
   k&&p.earthHands===k?[rpgButton('Stow tool','earthHands',{mode:'stow'})]:
   k==='woodShield'?unequip('offhand'):lightActions(k);
@@ -3367,6 +3406,7 @@ function realmSpellbook(p){
   actions:p.readySpell===k?[rpgButton('Clear readied spell','clearSpell')]:[rpgButton('Ready spell','readySpell',{spell:k},true)]}));
  return renderRpgDossier(entries,dialogContext.rpgFocus?.spellbook,{section:'spellbook',name:'Learned spells',floating:true,iconsOnly:true,
   empty:'No learned spells. Buy a scroll at a market, then choose Learn spell in your pack.'})+
+  elementalUI.spellbookMarkup()+
   (known.length?'<p class="rpg-footnote">Equip a magical weapon. Your readied spell replaces your primary attack. Press Space on desktop; left-click still gathers.</p>':'');
 }
 
@@ -4409,6 +4449,13 @@ function body(keepDrafts=false){
  const oldSpecialWidth=oldSpecialBoard?oldSpecialBoard.scrollWidth-oldSpecialBoard.clientWidth:0;
  const oldSpecialScroll=oldSpecialBoard?.scrollLeft??0;
  syncCharacterTabs(which);
+ if(which==='elementalGrimoire'){
+  $('title').textContent='Grimoire';$('sheetSection').textContent='Spell writing';
+  $('dialog').dataset.sheet=which;$('dialog').classList.add('wide-workshop');
+  $('dialog').classList.remove('object-studio-sheet');
+  delete h.dataset.rendered;
+  elementalUI.renderEditor(h,context);return;
+ }
  if(which==='battlePlan'){
   $('title').textContent=context?.readOnly?'Battle plan · sealed copy':'Battle plan';
   $('sheetSection').textContent='Command tent';
@@ -5077,6 +5124,11 @@ $('body').addEventListener('click',async e=>{
   }finally{context.successionBusy=false;b.disabled=false;}
   return;
  }
+ if(act==='elementalOpenGrimoire')return elementalUI.open(a.book);
+ if(act==='elementalBindLegacyBook'){
+  await action({action:'elemental',op:'bindLegacyBook'},false,r=>{if(r?.ok&&r.bookId)elementalUI.open(r.bookId);});return;
+ }
+ if(elementalUI.handleSheetAction(act,a))return;
  if(act==='rpgFocus'&&b.hasAttribute('data-item-popup')){
   (dialogContext.rpgFocus??={})[a.section]=a.id;return;
  }
@@ -5639,6 +5691,12 @@ function keydown(e){
  if(spectator){if(e.key==='Escape'&&!document.fullscreenElement){e.preventDefault();exitSpectator();}return;}
  if(layoutEditor.active()&&layoutEditor.key(e))return;
  if(e.isComposing||e.keyCode===229)return;
+ if(elementalUI.keydown(e))return;
+ if(mode&&e.key===' '&&!e.synthetic&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&!quickOpen()&&
+    gameplayControlsFree()&&!e.target?.closest?.('button,input,textarea,select,summary,a,[contenteditable]')&&elementalAttackStart('key')){
+  e.preventDefault();return;
+ }
+ if(mode&&e.key===' '&&e.repeat&&elementalPress?.from==='key'){e.preventDefault();return;}
  const inputKey=e.code||e.key;
  const activatesControl=!e.synthetic&&['Enter',' '].includes(e.key)&&e.target?.closest?.('button,[role="button"],summary,a,input[type=checkbox],input[type=radio]');
  if(interruptedKeys.has(inputKey)||!e.synthetic&&!activatesControl&&!directHudInput(e.target)&&interruptChannelFromInput()){
@@ -5797,6 +5855,7 @@ const touchControls=attachTouchControls({
 window.addEventListener('keyup',e=>{
  interruptedKeys.delete(e.code||e.key);
  if(e.code==='Space'||e.key===' ')heldAttack=null;
+ if(elementalPress?.from==='key'&&(e.code==='Space'||e.key===' '))elementalAttackEnd('key');
  if(revealFirst.key(e,false)){e.preventDefault();return;}
  const k=e.key.toLowerCase();
  if(k==='r'&&rotatingPlacement){rotatingPlacement=null;e.preventDefault();return;}
@@ -5806,9 +5865,9 @@ window.addEventListener('keyup',e=>{
  sample(performance.now());keys.delete(k);
  if(!movingInput()){if(mode==='live')travel.stop();else if(mode==='solo')stopRealmStride(me());}
 });
-window.addEventListener('blur',()=>{cancelBlockTap();interruptedKeys.clear();earthPress=null;heldAttack=null;revealFirst.reset();if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();});
+window.addEventListener('blur',()=>{elementalAbortInput();cancelBlockTap();interruptedKeys.clear();earthPress=null;heldAttack=null;revealFirst.reset();if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelBlockTap();earthPress=null;heldAttack=null;if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();}});
-window.addEventListener('pagehide',()=>{clearTouchBlock();if(mode==='solo')put(KEY,s);});
+window.addEventListener('pagehide',()=>{clearTouchBlock();if(mode==='solo'){if(me().elementalChannel)applyRealm(s,role,{action:'elemental',op:'interrupt'});put(KEY,s);}});
 // Feed gamepad through the same motion buffer, actions and targeting as PC/touch.
 function setPadMovement(x,y){
  const was=padX!==0||padY!==0;padX=x;padY=y;
@@ -5833,13 +5892,14 @@ function pollRealmGamepad(now){
  const focused=document.activeElement,menu=$('gameMenu');
  const root=origins?.open?origins:creator?.open?creator:sheetBlocksMovement()?hudSheet:!mode?$('lobby'):
   hudDock.sheetVisible()&&hudSheet.contains(focused)?hudSheet:
-  quickOpen()&&menu.contains(focused)?menu:firstDay.focused()?$('firstDayTutorial'):null;
+  quickOpen()&&menu.contains(focused)?menu:!elementalUI.elementalRoot.hidden&&elementalUI.elementalRoot.contains(focused)?elementalUI.elementalRoot:firstDay.focused()?$('firstDayTutorial'):null;
  if(root!==padScope){padScope=root;padMovementNeedsCenter=true;padGuardNeedsRelease=true;}
  const state=realmPad.poll(now,!document.hidden&&document.hasFocus());
  const ready=!!state?.ready;
  const padState=ready?'ready':state?'neutral':'inactive';
  if(canvas.dataset.gamepad!==padState)canvas.dataset.gamepad=padState;
  if(!ready){
+  if(elementalPress?.from==='pad'&&!state)elementalAbortInput();
   clearPadInput(now,!state&&padReady);padReady=!!state;reticle.hidden=true;
   if(!state&&padDrivingTouch){padDrivingTouch=false;touchControls.refreshActions();}
   return;
@@ -5853,6 +5913,14 @@ function pollRealmGamepad(now){
  if(!root&&!touchX&&!touchY&&(state.look.some(Boolean)||state.move.some(Boolean)||state.pushed(PAD.attack)))releaseTouchFacing();
  if(state.move[0]===0&&state.move[1]===0)padMovementNeedsCenter=false;
  if(!state.down(PAD.guard))padGuardNeedsRelease=false;
+ if(root===elementalUI.elementalRoot){
+  clearPadInput(now);
+  reticle.hidden=true;
+  if(elementalPress?.from==='pad'&&!state.down(PAD.attack))elementalAttackEnd('pad');
+  if(state.pushed(PAD.back)){elementalAbortInput();canvas.focus({preventScroll:true});return;}
+  if(state.pushed(PAD.attack)){elementalAttackStart('pad');return;}
+  padMenus.update(state,root);return;
+ }
  if(root){
   clearPadInput(now);
   reticle.hidden=true;
@@ -5884,7 +5952,9 @@ function pollRealmGamepad(now){
   if(hudDock.sheetVisible())$('hudMinimizeSheet').focus({preventScroll:true});else interactiveMenu(true);
   return;
  }
- if((Object.values(PAD).some(state.pushed)||!padMovementNeedsCenter&&state.move.some(Boolean)||state.look.some(Boolean))&&interruptChannelFromInput()){
+ if(elementalPress?.from==='pad'&&!state.down(PAD.attack))elementalAttackEnd('pad');
+ const buttons=Object.values(PAD).some(k=>state.pushed(k)&&!(me().elementalChannel?.focus==='grimoire'&&k===PAD.attack));
+ if((buttons||!padMovementNeedsCenter&&state.move.some(Boolean)||state.look.some(Boolean))&&interruptChannelFromInput()){
   padMovementNeedsCenter=true;padGuardNeedsRelease=true;clearPadInput(now);return;
  }
  if(state.pushed(PAD.back)){
@@ -5945,7 +6015,7 @@ function pollRealmGamepad(now){
  const guarding=!placing&&!padGuardNeedsRelease&&state.down(PAD.guard);
  if(guarding!==guardInputs.has('gamepad'))blockInput('gamepad',guarding);
  if(state.pushed(PAD.accept))padClick();
- else if(state.pushed(PAD.attack)&&!placing&&!dropBodyWithAttack())void primaryAction(padCursor?targetAt(screen(pointForPad())):null);
+ else if(state.pushed(PAD.attack)&&!placing&&!dropBodyWithAttack()&&!elementalAttackStart('pad'))void primaryAction(padCursor?targetAt(screen(pointForPad())):null);
 }
 window.addEventListener('blur',()=>{realmPad.reset();clearPadInput(performance.now());reticle.hidden=true;});
 document.addEventListener('keydown',e=>{
@@ -6367,7 +6437,7 @@ function frame(t){
    if(correction)liveLocal={...localPose,x:localPose.x+correction.x,y:localPose.y+correction.y};
   }
   strideX=strideY=0;
-  for(const o of [...Object.values(s.players),...Object.values(s.foes),...Object.values(s.people)]){
+  for(const o of [...Object.values(s.players),...Object.values(s.foes),...Object.values(s.people),...Object.values(s.elementalGolems??{})]){
    if(o.id!==p.id&&!fogShown(cam.mist,o.x,o.y,4))continue;
    seen.add(o.id);
    const prev=interpolated.get(o.id);

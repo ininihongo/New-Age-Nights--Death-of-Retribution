@@ -2391,7 +2391,7 @@ function fineMemo(s){
   m={map:s.mapRevision,geo:s.geology?.revision,data:s.fineEarth,base:new Map(),nature:fineNatureMemo(s),raw:new Map(),heights:new Map(),corners:new Map(),edited:new Set(),open:new Set()};
   for(const id of Object.keys(s.fineEarth??{})){
    const edit=s.fineEarth[id];
-   if(!edit.n&&!edit.grade&&!edit.opened&&!edit.cuts&&!edit.fill&&!Object.keys(edit.layers??{}).length)continue;
+   if(!edit.n&&!edit.grade&&!edit.magicGrade&&!edit.magicLift&&!edit.magicMaterial&&!edit.magicTransient&&!edit.opened&&!edit.cuts&&!edit.fill&&!Object.keys(edit.layers??{}).length)continue;
    const {x,y}=hexCenter(...id.split(',').map(Number),TERRAIN_HEX_RADIUS);
    for(let v=Math.floor(y)-1;v<=Math.floor(y)+1;v++)for(let u=Math.floor(x)-1;u<=Math.floor(x)+1;u++){
     const local=cellKey(u,v);m.edited.add(local);if(s.fineEarth[id].opened)m.open.add(local);
@@ -2467,7 +2467,7 @@ export function fineColumnHeight(s,q,r,m=fineMemo(s)){
   // Keep the zero-height coastline datum stable.
   h=h>0?Math.max(.01,softened):Math.min(-.01,softened);
  }
- h+=((e?.n??0)-(e?.cuts?.[e.n]??0)/VOXEL_TENTHS)*FINE_LAYER+(e?.grade??0);
+ h+=((e?.n??0)-(e?.cuts?.[e.n]??0)/VOXEL_TENTHS)*FINE_LAYER+(e?.grade??0)+(e?.magicGrade??0)+(e?.magicLift??0);
  m.heights.set(k,h);return h;
 }
 const fineCornerNeighbors=[[5,0],[0,1],[1,2],[2,3],[3,4],[4,5]];
@@ -2502,7 +2502,13 @@ export function groundHeight(s,x,y){
  return fineTerrainActive(s,x,y)?fineGroundHeight(s,x,y):legacyColumnHeight(s,x,y);
 }
 export function fineTerrainMaterial(s,q,r,below=0){
- const base=fineSubstrateMaterial(s,q,r,below),column=s.fineEarth?.[hexKey(q,r)];
+ const column=s.fineEarth?.[hexKey(q,r)],cut=Math.max(0,Math.round((column?.magicCut??0)/FINE_LAYER));
+ const base=fineSubstrateMaterial(s,q,r,below+cut);
+ const material=column?.magicTransient??column?.magicMaterial;
+ if(below===0&&material){
+  const magic={scorch:['scorch','#423334'],stone:['stone','#777982'],frost:['ice','#bbddeb']}[material];
+  if(magic)return {...base,type:magic[0],ink:magic[1],substrate:base.type};
+ }
  return workedRoadLayer(column,(column?.n??0)-below)?{...base,type:'road',ink:WORKED_ROAD_INK,substrate:base.type}:base;
 }
 function fineSubstrateMaterial(s,q,r,below=0){

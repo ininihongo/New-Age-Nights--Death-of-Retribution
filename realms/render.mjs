@@ -1,3 +1,7 @@
+import {drawElementalEffects} from './elemental-effects.mjs';
+import {elementalGolemActors,drawClassicGolem,addReliefGolem,elementalGolemProjection,elementalGolemPoint} from './elemental-golems.mjs';
+import {realmElementalChannelVisual,realmElementalEffects} from './sim.mjs';
+import {ELEMENTAL_CANTRIPS} from './elemental-catalog.mjs';
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,siteArtStamp,linearArtStamp} from './construction-art.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
 import {createCameraClearance} from './camera-clearance.mjs';
@@ -1911,7 +1915,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   const x=X(g.x),y=Y(g.y);stroke(ctx,x-z*.26,y,x+z*.26,y,'#402c25',Math.max(2,z*.12));stroke(ctx,x,y-z*.33,x,y+z*.27,'#c39052',Math.max(2,z*.10));
  }
  const carriers=constructionCarriers(s),rescueLabels=[],soulLabels=[],souls=[],channels=[];
- const source=[...Object.values(s.people),...Object.values(s.foes).filter(n=>!n.dead),...Object.values(s.players),...soulSceneActors(s,eye)].filter(o=>soulGhostVisible(eye,o)&&fogShown(cam.mist,o.x,o.y,4))
+ const source=[...Object.values(s.people),...Object.values(s.foes).filter(n=>!n.dead),...Object.values(s.players),...elementalGolemActors(s),...soulSceneActors(s,eye)].filter(o=>soulGhostVisible(eye,o)&&fogShown(cam.mist,o.x,o.y,4))
   .map(raw=>({...raw,...units.get(raw.id)})).filter(o=>visible(o)&&(o.id===p.id||visibleActor(o)&&realmSneakVisible(s,eye,o)));
  const ents=sight.actors(sightKey,time/REALM_PLAY_RATE,source.filter(o=>o.id!==p.id),{instant:s.realmSight!==1});
  if(sightOn&&canvas.dataset){
@@ -1929,7 +1933,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   ctx.globalAlpha=alpha*(o.ghost?.42:1);
   const uniform=heraldry.actor(o)?.color??color,shown=seen?o:withoutActorWork(o);
   contactPaint(ctx,seen?pulse:null,o,[o.rescue?'rescue':o.role?'partner':o.creature?'enemy':'person'],()=>{
-   if(z>=10)drawClassicActor(ctx,o.role?{...shown,packPose:realmPackPose(s,o),...(uniform!==color?{factionColor:uniform}:null)}:uniform!==color?{...shown,factionColor:uniform}:shown,x,y,z,uniform,combatTime,s.seed);else dot(ctx,x,y,Math.max(o.role?3:2,z*.26),uniform);
+   if(o.golemId&&z>=7)drawClassicGolem(ctx,o,x,y,z,time/REALM_PLAY_RATE);else if(z>=10)drawClassicActor(ctx,o.role?{...shown,packPose:realmPackPose(s,o),...(uniform!==color?{factionColor:uniform}:null)}:uniform!==color?{...shown,factionColor:uniform}:shown,x,y,z,uniform,combatTime,s.seed);else dot(ctx,x,y,Math.max(o.role?3:2,z*.26),uniform);
   });
   if(seen&&z>=8&&z<10&&!o.ghost){const torch=visiblePortableLight(s,o);if(torch)drawPortableLightModel(ctx,o,x,y,z,torch);}
   if(!seen){ctx.globalAlpha=1;continue;}
@@ -2003,6 +2007,23 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
    drawMissile(shot.x0+shot.vx*d,shot.y0+shot.vy*d,shot.vx,shot.vy,shot.w.line==='magic',shot.w.spit,shot.w.spellVisual);
   }else if(visible(shot))dot(ctx,X(shot.x),Y(shot.y),Math.max(1.5,z*.085),shot.w.line==='magic'?'#a3fdf2':'#f5d88e');
  }
+ const magicRows=[...(s.elementalEffectRows??realmElementalEffects(s,eye)),...(s.elementalCues??[])];
+ const glows=[];
+ for(const raw of Object.values(s.players)){
+  const eff=raw.elementalVisual??realmElementalChannelVisual(s,raw);
+  if(!eff||!Number.isFinite(eff.origin?.x+eff.origin?.y)||!Number.isFinite(eff.dir?.x+eff.dir?.y))continue;
+  if(raw.id!==eye.id&&!realmSneakVisible(s,eye,raw))continue;
+  const glow={...eff.origin,x:eff.origin.x+eff.dir.x*.71,y:eff.origin.y+eff.dir.y*.71,height:.86,
+   radius:Math.min(.93,.25+.09*(eff.light??0)+eff.seconds*.018),
+   color:eff.elements?.length?(ELEMENTAL_CANTRIPS[eff.elements.at(-1)]?.color??'#c4e2ff'):'#fff3c8',
+   mode:'orb',width:.31,age:eff.seconds,visualLife:108};
+  glows.push(glow);
+  if(eff.kind==='golem'&&eff.golemId){const spot=elementalGolemPoint(eff),model=spot&&elementalGolemProjection(eff,{golemId:eff.golemId,upgrades:eff.upgrades},spot.x,spot.y);if(model)glows.push(model);}
+ }
+ for(const g of glows)if(!g.golemId)magicRows.push(g);
+ for(const g of glows)if(g.golemId&&visibleActor(g)&&visible(g)){ctx.save();ctx.globalAlpha=.62;drawClassicGolem(ctx,g,X(g.x),Y(g.y),z,time/REALM_PLAY_RATE);ctx.restore();}
+ drawElementalEffects(ctx,magicRows,(x,y,h,row)=>({x:X(x),y:Y(y)-(Number.isFinite(row?.z)?Math.max(h,row.z-groundHeight(s,x,y)):h)*z*.68,pixelScale:z}),s.time,
+  {filter:row=>visibleActor(row)&&visible(row)});
  let castBudget=z>=8?12:0;
  for(const f of s.fx){
   if(!visibleActor(f))continue;

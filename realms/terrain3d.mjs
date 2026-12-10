@@ -193,7 +193,7 @@ function fineTintStore(s){
 function cellDye(s,q,r,bank){
  const id=waterTerrainKey(q,r);let c=bank.cells.get(id);if(c)return c;
  const m=fineTerrainMaterial(s,q,r);
- const a=m.type==='road'?.72:m.type==='mineral'?.25:m.type==='stone'?.13:0;
+ const a=m.type==='scorch'?.90:m.type==='ice'?.58:m.type==='road'?.72:m.type==='mineral'?.25:m.type==='stone'?.13:0;
  c=a&&m.ink?.startsWith('#')?[1,3,5].map(i=>parseInt(m.ink.slice(i,i+2),16)*a/255).concat(a):tintClear;
  bank.cells.set(id,c);return c;
 }

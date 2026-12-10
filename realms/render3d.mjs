@@ -1,3 +1,7 @@
+import {drawElementalEffects} from './elemental-effects.mjs';
+import {elementalGolemActors,drawClassicGolem,addReliefGolem,elementalGolemProjection,elementalGolemPoint} from './elemental-golems.mjs';
+import {realmElementalChannelVisual,realmElementalEffects} from './sim.mjs';
+import {ELEMENTAL_CANTRIPS} from './elemental-catalog.mjs';
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,linearConstructionEndpoints,siteArtStamp,linearArtStamp} from './construction-art.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
 import {buildingBlocksCamera,objectBlocksCamera,terrainBlocksCamera,terrainCameraCoverage,createCameraClearance,CAMERA_CLEAR_RADIUS} from './camera-clearance.mjs';
@@ -2084,7 +2088,7 @@ export function createRealm3d(canvas){
   for(const o of Object.values(s.ballistae))if(same(o)&&seenAt(o))
    paintProp('ballista:'+o.id,o,mesh=>addWorldProp(mesh,'ballista',o,realmVisualHeight(s,o)),{types:['ballista']});
   const actors=[];
-  for(const item of [...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...soulSceneActors(s,eye)]){
+  for(const item of [...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...elementalGolemActors(s),...soulSceneActors(s,eye)]){
    if(!soulGhostVisible(eye,item)||!fogShown(cam.mist,item.x,item.y,4))continue;
    const actor={...item,...units.get(item.id)};
    if(actor.id===eye.id||explored(p,actor.x,actor.y)&&inView(actor)&&same(actor)&&realmSneakVisible(s,eye,actor))actors.push(actor);
@@ -2099,6 +2103,12 @@ export function createRealm3d(canvas){
   for(const {o,alpha,seen} of sceneActors){
    if(seen&&z>=8&&(!cam.fp||o.id!==eye.id)&&channelVisualKind(o))
     addReliefChannel(souls,o,realmVisualHeight(s,o),t,alpha,cam.mist?.mode==='low'||backend.kind!=='webgl');
+   const binding=seen&&(o.elementalVisual??realmElementalChannelVisual(s,o));
+   if(binding?.kind==='golem'&&binding.golemId){
+    const spot=elementalGolemPoint(binding),form=spot&&elementalGolemProjection(binding,{golemId:binding.golemId,upgrades:binding.upgrades},spot.x,spot.y);
+    if(form&&same(form)&&visible(form)){const start=souls.opacity.length;addReliefGolem(souls,form,realmVisualHeight(s,form),t/REALM_PLAY_RATE);
+     for(let i=start;i<souls.opacity.length;i++)souls.opacity[i]*=.56;}
+   }
    if(soulSpectral(o)){
     if(!cam.fp||o.id!==eye.id)spectral.push({o,h:realmVisualHeight(s,o),alpha});
     continue;
@@ -2115,7 +2125,7 @@ export function createRealm3d(canvas){
     const target=alpha<.995?fading:scene,start=target.opacity.length;
     const shown=seen?o:withoutActorWork(o);
     contact(target,o,[o.rescue?'rescue':o.role?'partner':o.creature?'enemy':'person'],()=>
-     addActorModel(target,o.role?{...shown,packPose:realmPackPose(s,o),...(field?{factionColor:field.color}:null)}:field?{...shown,factionColor:field.color}:shown,h,t,combatTime,s.seed,detail),seen);
+     o.golemId?addReliefGolem(target,o,h,t/REALM_PLAY_RATE):addActorModel(target,o.role?{...shown,packPose:realmPackPose(s,o),...(field?{factionColor:field.color}:null)}:field?{...shown,factionColor:field.color}:shown,h,t,combatTime,s.seed,detail),seen);
     if(target===fading)for(let i=start;i<target.opacity.length;i++)target.opacity[i]*=alpha;
     if(!seen)continue;
     if(!hudless&&o.rescue&&z>=8&&o.rescue.state!=='carried'){
@@ -2299,6 +2309,22 @@ export function createRealm3d(canvas){
    const dist=Math.min((combatTime-shot.born)*shot.speed,shown);
    drawMissile({...shot,x:shot.x0+shot.vx*dist,y:shot.y0+shot.vy*dist},shot.vx,shot.vy,shot.w.line==='magic');
   }
+  const magicRows=[...(s.elementalEffectRows??realmElementalEffects(s,eye)),...(s.elementalCues??[])];
+ const glows=[];
+ for(const raw of Object.values(s.players)){
+  const eff=raw.elementalVisual??realmElementalChannelVisual(s,raw);
+  if(!eff||!Number.isFinite(eff.origin?.x+eff.origin?.y)||!Number.isFinite(eff.dir?.x+eff.dir?.y))continue;
+  if(raw.id!==eye.id&&!realmSneakVisible(s,eye,raw))continue;
+  const glow={...eff.origin,x:eff.origin.x+eff.dir.x*.71,y:eff.origin.y+eff.dir.y*.71,height:.86,
+   radius:Math.min(.93,.25+.09*(eff.light??0)+eff.seconds*.018),
+   color:eff.elements?.length?(ELEMENTAL_CANTRIPS[eff.elements.at(-1)]?.color??'#c4e2ff'):'#fff3c8',
+   mode:'orb',width:.31,age:eff.seconds,visualLife:108};
+  glows.push(glow);
+  if(eff.kind==='golem'&&eff.golemId){const spot=elementalGolemPoint(eff),model=spot&&elementalGolemProjection(eff,{golemId:eff.golemId,upgrades:eff.upgrades},spot.x,spot.y);if(model)glows.push(model);}
+ }
+ for(const g of glows)if(!g.golemId)magicRows.push(g);
+  drawElementalEffects(ctx,magicRows,(x,y,h,row)=>reliefProject(cam,x,y,Number.isFinite(row?.z)?row.z:realmVisualHeight(s,{...row,x,y},h)),s.time,
+   {filter:row=>same(row)&&visible(row)});
   let castBudget=z>=8?12:0;
   for(const f of s.fx){
    if(f.k==='abilityVisual'){

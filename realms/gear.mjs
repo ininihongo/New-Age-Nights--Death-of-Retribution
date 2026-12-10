@@ -1,3 +1,4 @@
+import {cleanWrittenGrimoire} from './elemental-channel.mjs';
 import {cargoUsesMass,itemMassTicks} from './item-mass.mjs';
 import {GEAR} from './rules.mjs';
 
@@ -310,6 +311,10 @@ export function restoreModularGear(p,source){
   }
   item.durability=Number.isInteger(row.durability)?gearClamp(row.durability,0,item.maxDurability):item.maxDurability;
   if(Number.isInteger(row.excavationWear)&&row.excavationWear>0&&row.excavationWear<10)item.excavationWear=row.excavationWear;
+  if(item.kind==='book'&&row.elementalBook){
+   item.elementalBook=cleanWrittenGrimoire(row.elementalBook);
+   const n=row.elementalPage;if(Number.isInteger(n)&&n>=0&&n<=999999999)item.elementalPage=n;
+  }
   items[id]=item;for(const {id} of payload)consumed.add(id);
  }
  for(const [id,row] of Object.entries(source.gearParts??{}).slice(0,GEAR_PART_LIMIT)){
