@@ -13,7 +13,7 @@ import {resourceBaseDesign,resourceDesignSeed,resourceDesignStyle} from './resou
 import {contactPaint,createFlatContact} from './object-contact.mjs';
 import {FORT_WIDTH,fortStair} from './fortifications.mjs';
 import {sampleActorWork,workCargoInk,withoutActorWork} from './work-visual.mjs';
-import {fineWaterCell,fineWaterParentCells,fineWaterParentKeys} from './fine-water.mjs';
+import {fineWaterCell,fineWaterParentCells,fineWaterView} from './fine-water.mjs';
 import {excavationSolid,excavationWaterLevel,excavationLevel,fineTerrainActive,fineColumnHeight,fineCornerColumns,fineTerrainMaterial,groundHeight} from './world.mjs';
 import {createSightFades,sightViewKey,drawSightEye,sampleSightStatus} from './sight-fades.mjs';
 import {territoryAt,territoryCells} from './territory.mjs';
@@ -1033,17 +1033,58 @@ function waterStyle(a,b,t){
  if(t===0||a===b)return a;if(t===1)return b;
  return {depth:waterMix(a.depth,b.depth,t),crest:waterMix(a.crest??0,b.crest??0,t),visible:waterMix(a.visible,b.visible,t),baked:b.baked??a.baked};
 }
-function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
+// Distant water remains a live map layer, but only refreshes a few times
+// a second. Cache one path per ink instead of pushing a hex per frame.
+function classicFarWater(s,p,atlas,sight,bounds,near,coarse){
+ const paths=new Map(),fallback=[];
+ const parents=new Set(coarse);
+ for(const row of fineWaterView(s,...bounds))parents.add(row.key);
+ for(const id of parents){
+  const [x,y]=id.split(',').map(Number);
+  if(near(x,y)||!sight(x,y))continue;
+  for(const a of fineWaterParentCells(x,y)){
+   if(!chartedHex(p,a.q,a.r))continue;
+   const patch=hexKey(...streamingHex(a.x,a.y));
+   if(!atlas.parts.has(patch)&&!atlas.copied.has(patch))continue;
+   const q=fineWaterCell(s,a.q,a.r);
+   // The ground atlas already draws the open ocean, without wave tint.
+   if(q.head===null||q.sea)continue;
+   const d=q.ice||fineWaterChannel(s,q)?q.depth:Math.min(LAND_WATER_COVER,q.depth);
+   if(!d)continue;
+   const band=d<.12?Math.ceil(d*80)/80:Math.round(d*16)/16;
+   const ink=q.ice?'#a0c7d6':waterColor(band),alpha=q.ice?.84:waterOpacity(band);
+   const rim=hexCorners(a.q,a.r,TERRAIN_HEX_RADIUS);
+   if(typeof Path2D!=='function'){fallback.push({rim,ink,alpha});continue;}
+   const key=ink+'/'+alpha;let entry=paths.get(key);
+   if(!entry){entry={ink,alpha,path:new Path2D()};paths.set(key,entry);}
+   for(const [i,v] of rim.entries())if(i)entry.path.lineTo(v.x,v.y);else entry.path.moveTo(v.x,v.y);
+   entry.path.closePath();
+  }
+ }
+ return {paths,fallback};
+}
+export function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
  const z=cam.scale,w=cam.w,h=cam.h;
  const key=s.seed+'/'+p.id+'/'+p.role+'/'+(s.fineWaterVersion??0);
  const rx=Math.floor(cam.x/12)*12+6,ry=Math.floor(cam.y/12)*12+6,rw=Math.ceil(w/(2*z)/12)*12+12,rh=Math.ceil(h/(2*z)/12)*12+12;
- const version=[fogStamp(cam.mist),key,rx,ry,rw,rh,p.fogRevision??0,s.mapRevision??0,s.waterRevision??0,s.waterMotionRevision??0,Math.round(tideLevel(s)*48)].join('/');
+ const modern=s.fineWaterVersion===1,eye=cam.spectator?cam:p,reach=cam.handheld?14:20;
+ const nearX=Math.floor(eye.x/4)*4+2,nearY=Math.floor(eye.y/4)*4+2;
+ const near=(x,y)=>Math.max(Math.abs(x+.5-nearX),Math.abs(y+.5-nearY))<=reach;
+ const bounds=[rx-rw,ry-rh,rx+rw,ry+rh],farBeat=Math.floor(time/.32);
+ const viewMark=[fogStamp(cam.mist),key,rx,ry,rw,rh,p.fogRevision??0,nearX,nearY].join('/');
  let previous=waters2d.get(canvas);
  if(previous?.key!==key)previous=null;
+ const farScope=[viewMark,atlas.parts.size,atlas.copied.size].join('/');
+ const physical=[s.mapRevision??0,s.waterRevision??0,Math.round(tideLevel(s)*48)].join('/');
+ const refreshFar=modern&&(!previous?.distant||previous.farScope!==farScope||previous.farBeat!==farBeat&&previous.farPhysical!==physical);
+ const farStamp=refreshFar?farBeat:previous?.farBeat??farBeat;
+ const version=[viewMark,physical,s.waterMotionRevision??0,modern?farScope+'/'+farStamp:''].join('/');
  if(previous?.version!==version){
   const first=new Set([...Object.keys(s.voxelWater??{}),...Object.keys(s.waterFeeds??s.waters??{}),...Object.keys(s.waterMotion??{})]);
   const ids=new Set([...first,...previous?.cells.keys()??[]]),cells=new Map();
-  const fine=new Map(),fineParents=s.fineWaterVersion===1?new Set([...first,...fineWaterParentKeys(s),...previous?.fineParents??[]]):new Set();
+  const fine=new Map(),fineParents=modern?new Set([...first,...previous?.fineParents??[]]):new Set();
+  if(modern)for(const row of fineWaterView(s,Math.max(bounds[0],nearX-reach-1),Math.max(bounds[1],nearY-reach-1),
+   Math.min(bounds[2],nearX+reach+1),Math.min(bounds[3],nearY+reach+1)))fineParents.add(row.key);
   const spill=s.waterSpillRevision??0,source=[s.mapRevision??0,s.waterRevision??0,s.waterMotionRevision??0,Math.round(tideLevel(s)*48)].join('/');
   const cadence=source===previous?.source?previous.cadence:time;
   let blend=waterBlendDuration(time,previous?.cadence??null);
@@ -1058,7 +1099,8 @@ function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
   }
   if(s.fineWaterVersion===1)blend=Math.min(.23,blend);
   const duration=previous&&previous.spill!==spill?Math.min(.095,blend):blend;
-  const sight=waterSightSnapshot(p,rx-rw,ry-rh,rx+rw,ry+rh);
+  const sight=waterSightSnapshot(p,...bounds);
+  const distant=refreshFar?classicFarWater(s,p,atlas,sight,bounds,near,first):previous?.distant??null;
   if(s.fineWaterVersion!==1)for(const id of ids){
    const old=previous?.cells.get(id),[x,y]=old?.point??id.split(',').map(Number);
    if(!sight(x,y)||!fogShown(cam.mist,x+.5,y+.5,8,true))continue;
@@ -1076,7 +1118,7 @@ function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
   const nextFineParents=new Set();
   for(const id of fineParents){
    const [x,y]=id.split(',').map(Number);
-   if(!sight(x,y)||!fogShown(cam.mist,x+.5,y+.5,8,true))continue;
+   if(!near(x,y)||!sight(x,y)||!fogShown(cam.mist,x+.5,y+.5,8,true))continue;
    for(const a of fineWaterParentCells(x,y)){
     if(!chartedHex(p,a.q,a.r))continue;
     const old=previous?.fine?.get(a.id),q=fineWaterCell(s,a.q,a.r);
@@ -1089,7 +1131,7 @@ function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
     nextFineParents.add(id);
    }
   }
-  previous={key,version,cells,fine,fineParents:nextFineParents,sight,spill,source,cadence,motionRev,volumeRev,waveAt,volumeAt,waveCadence,volumeCadence};
+  previous={key,version,cells,fine,fineParents:nextFineParents,sight,spill,source,cadence,motionRev,volumeRev,waveAt,volumeAt,waveCadence,volumeCadence,distant,farScope,farBeat:farStamp,farPhysical:refreshFar?physical:previous?.farPhysical};
   waters2d.set(canvas,previous);
  }
  const xmin=cam.x-w/2/z-1,xmax=cam.x+w/2/z,ymin=cam.y-h/2/z-1,ymax=cam.y+h/2/z;
@@ -1153,6 +1195,14 @@ function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
    ctx.fillRect(tx,ty,z,z);
   }
   ctx.globalAlpha=1;
+ }
+ if(previous.distant?.paths.size){
+  ctx.save();ctx.translate(w/2-cam.x*z,h/2-cam.y*z);ctx.scale(z,z);
+  for(const {ink,alpha,path} of previous.distant.paths.values()){ctx.fillStyle=ink;ctx.globalAlpha=alpha;ctx.fill(path);}
+  ctx.restore();
+ }
+ for(const {rim,ink,alpha} of previous.distant?.fallback??[]){
+  ctx.globalAlpha=alpha;shape(ctx,rim.map(a=>[(a.x-cam.x)*z+w/2,(a.y-cam.y)*z+h/2]),ink);
  }
  for(const [id,{a,from,to,start,duration,ice,sea}] of previous.fine??[]){
   const t=waterBlend(time,start,duration),depth=waterMix(from,to,t);

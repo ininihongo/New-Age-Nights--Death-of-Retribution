@@ -4,7 +4,7 @@ import {workedRoadAt,workedRoadLayer,validRoadLayers,WORKED_ROAD_PACE,WORKED_ROA
 import {physicalPackId,physicalPackKind,cleanPhysicalPack,CARRY_PACK_COPY_LIMIT} from './carry-packs.mjs';
 import {nextResourceDesign,resourceDesignFromRoll,validResourceDesign} from './resource-designs.mjs';
 import {nearbyFortWalls,fortSegmentGap,FORT_WIDTH} from './fortifications.mjs';
-import {fineWaterCoarseMass,fineWaterFrozenCoarseMass,fineWaterParentKeys,fineWaterCover,fineWaterCell,FINE_WATER_BUCKET} from './fine-water.mjs';
+import {fineWaterCoarseMass,fineWaterFrozenCoarseMass,reconcileFineWaterGrass,fineWaterCover,fineWaterCell,FINE_WATER_BUCKET} from './fine-water.mjs';
 import {terrainHex,hexKey,hexCenter,hexCorners,hexCentersInRadius,neighbors,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
 import {GEOLOGY_VOXELS,BASIC_VOXELS,terrainVoxel,voxelProperties,voxelDepthKm} from './voxel-materials.mjs';
 import {territoryRecordBounds,shiftedTerritoryRows} from './territory.mjs';
@@ -1029,11 +1029,12 @@ export function updateMeadowGrass(s){
  // and shifting terrain. Active flow records dry/wet transitions directly.
  if((s.grassSurveyAt??0)<=s.time){
   s.grassSurveyAt=s.time+10;
-  for(const bank of [s.voxelWater,s.waterFeeds,...(s.fineWaterVersion===1?[Object.fromEntries(fineWaterParentKeys(s).map(key=>[key,1]))]:[])])for(const key in bank){
+  for(const bank of [s.voxelWater,s.waterFeeds])for(const key in bank){
    if(!(bank[key]>0)||Number.isFinite(s.grassFlood?.[key]))continue;
    const [x,y]=key.split(',').map(Number);syncGrassWater(s,x,y);
   }
  }
+ if(s.fineWaterVersion===1)reconcileFineWaterGrass(s);
  const now=realmCalendarTime(s);let changed=false;
  for(const key in s.grassFlood){
   const [x,y]=key.split(',').map(Number),saved=s.nodes?.[key];

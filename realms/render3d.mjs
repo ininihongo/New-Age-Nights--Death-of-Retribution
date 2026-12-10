@@ -11,7 +11,7 @@ import {resourceDesignSeed} from './resource-designs.mjs';
 import {appendContact,brightenContact,contactMatches,renderedBounds,rayMeshContact} from './object-contact.mjs';
 import {FORT_DECK,fortStair} from './fortifications.mjs';
 import {withoutActorWork} from './work-visual.mjs';
-import {fineWaterParentCells,fineWaterParentId} from './fine-water.mjs';
+import {fineWaterParentCells,fineWaterView} from './fine-water.mjs';
 import {fineOceanCrest,fineWaterRelief} from './terrain3d.mjs';
 import {fineTerrainActive} from './world.mjs';
 import {fineTerrainFacets,excavationFaces} from './terrain3d.mjs';
@@ -946,16 +946,18 @@ function sameWaterBatch(a,b){
  return true;
 }
 
-function waterDrawCache(backend){
+export function waterDrawCache(backend){
  const uploaded=new Set(),snowDrawn=new Set(),active=new Map(),packets=new Map();
  let fresh=new Set(),view=new Map(),region=null,prevSight=()=>false;
- let fixed=new Map(),marine=new Set(),seenView=null;
+ let fixed=new Map(),marine=new Set(),seenView=null,loadedBatches=new Set();
+ let sampleStamp=null,sampleView=null,fineSquares=new Set(),recentFine=new Set(),renderBeat=0;
+ const deferred=new Map(),drawnAt=new Map();
  let prevPhysical=new Map(),prevMotion=new Map(),version=null,seenTide=null,lastTime=null,lastSpill=null;
  let motionAt=null,volumeAt=null,lastMotion=null,lastVolume=null,motionCadence=0,volumeCadence=0;
  const at=(map,x,y)=>map.get(cellKey(Math.floor(x/RELIEF_BATCH),Math.floor(y/RELIEF_BATCH)))?.covers(x,y)??false;
  return {backend,stream(next,nextView){
    const old=view;
-   view=new Map(nextView);region=next;
+   view=new Map(nextView);region=next;loadedBatches=new Set([...view.values()].map(q=>waterBatch(q.x,q.y)));
    prevSight=(x,y)=>at(old,x,y);
    const changed=(q,prior)=>{
     if(!q.wet&&!prior?.wet)return;
@@ -979,10 +981,19 @@ function waterDrawCache(backend){
   clear(){
    for(const b of uploaded){backend.setWater(b,null);backend.setFluid?.(b,null);}
    for(const b of snowDrawn)backend.setWater(b+'/snow',null);
-  },update(s,p,time,cam){
+   drawnAt.clear();deferred.clear();
+  },update(s,p,time,cam,position=p){
+  if(!region)return;
+  const eye=cam.spectator?cam:position,r=cam.handheld?15:21;
+  const gap=b=>{const [x,y]=b.split(',').map(Number),a=x*WATER_BATCH,o=y*WATER_BATCH;
+   return Math.max(a-eye.x,eye.x-a-WATER_BATCH,0)**2+Math.max(o-eye.y,eye.y-o-WATER_BATCH,0)**2;};
+  const near=b=>s.fineWaterVersion!==1||gap(b)<=r*r;
+  if(deferred.size)for(const [id,job] of deferred){
+   if(job.next<=time||near(id)||!loadedBatches.has(id)){fresh.add(id);deferred.delete(id);}
+  }
   const tide=Math.round(tideLevel(s)*48),rev=s.waterRevision??0,motion=s.waterMotionRevision??0;
   const nextVersion=tide+'/'+rev+'/'+motion;
-  if(version!==nextVersion||fresh.size){
+  if(version!==nextVersion||fresh.size||sampleView!==view){
    const packetChange=version!==nextVersion,spill=s.waterSpillRevision??0,fast=lastSpill!==null&&lastSpill!==spill;
    let duration=waterBlendDuration(time,lastTime);
    if(s.waterFlowPace===2){
@@ -1004,50 +1015,65 @@ function waterDrawCache(backend){
     version=nextVersion;lastTime=time;lastSpill=spill;
     if(seenTide!==tide){for(const b of marine)dirty.add(b);seenTide=tide;}
    }
-   const signatures=new Map(),motions=new Map(),fineSquares=new Set();
-   const sampled=(id)=>{const [x,y]=id.split(',').map(Number);
-    return at(view,x,y);};
-   for(const bank of [s.voxelWater,s.waterFeeds,s.waters,s.snowWater]){
-    if(!bank)continue;
-    for(const [id,v] of Object.entries(bank))if(sampled(id)){
-     const key=signatures.get(id)??'';
-     signatures.set(id,key+'/'+(typeof v==='number'?v:v?.used??0));
-    }
-   }
-   if(s.fineWaterVersion===1){
-    for(const [k,v] of Object.entries(s.fineWater??{})){
-     const id=fineWaterParentId(...k.split(',').map(Number));
-     if(sampled(id)){
-      fineSquares.add(id);
-      signatures.set(id,(signatures.get(id)??'')+'/'+k+':'+v);
+   if(sampleStamp!==nextVersion||sampleView!==view){
+    const signatures=new Map(),motions=new Map(),nextFine=new Set();
+    const sampled=(x,y)=>at(view,x,y);
+    for(const bank of [s.voxelWater,s.waterFeeds,s.waters,s.snowWater]){
+     if(!bank)continue;
+     for(const [id,v] of Object.entries(bank)){
+      const [x,y]=id.split(',').map(Number);if(!sampled(x,y))continue;
+      signatures.set(id,(signatures.get(id)??'')+'/'+(typeof v==='number'?v:v?.used??0));
      }
     }
-    for(const [id,v] of prevPhysical)if(v.includes(':'))fineSquares.add('old:'+id);
+    if(s.fineWaterVersion===1){
+     const {x,y,r}=region;
+     for(const row of fineWaterView(s,x-r-1,y-r-1,x+r+1,y+r+1)){
+      if(!sampled(row.x,row.y))continue;
+      nextFine.add(row.key);
+      let stamp=signatures.get(row.key)??'';
+      for(const k of row.ids)stamp+='/'+k+':'+s.fineWater[k];
+      signatures.set(row.key,stamp);
+     }
+     for(const id of recentFine)if(!nextFine.has(id))nextFine.add('old:'+id);
+    }
+    for(const [id,m] of Object.entries(s.waterMotion??{})){
+     if(!Number.isFinite(m.crest)||!m.crest)continue;
+     if(sampled(...id.split(',').map(Number)))motions.set(id,m.crest);
+    }
+    const touched=id=>affectWaterBatches(dirty,...id.split(',').map(Number));
+    const compare=(old,next)=>{
+     for(const [id,v] of next)if(old.get(id)!==v)touched(id);
+     for(const id of old.keys())if(!next.has(id))touched(id);
+    };
+    compare(prevPhysical,signatures);compare(prevMotion,motions);
+    prevPhysical=signatures;prevMotion=motions;
+    recentFine=new Set([...nextFine].filter(id=>!id.startsWith('old:')));fineSquares=nextFine;
+    sampleStamp=nextVersion;sampleView=view;
    }
-   for(const [id,m] of Object.entries(s.waterMotion??{})){
-    if(Number.isFinite(m.crest)&&m.crest!==0&&sampled(id))motions.set(id,m.crest);
-   }
-   const touched=id=>{
-    const [x,y]=id.split(',').map(Number);affectWaterBatches(dirty,x,y);
-   };
-   const compare=(old,next)=>{
-    for(const [id,v] of next)if(old.get(id)!==v)touched(id);
-    for(const id of old.keys())if(!next.has(id))touched(id);
-   };
-   compare(prevPhysical,signatures);compare(prevMotion,motions);
-   prevPhysical=signatures;prevMotion=motions;
    const heads=new Map(),corners=new Map();
-   const queue=backend.setFluid?dirty:[...dirty].sort((a,b)=>{
-    const rank=id=>{const [x,y]=id.split(',').map(Number);return (x*WATER_BATCH+WATER_BATCH/2-region.x)**2+(y*WATER_BATCH+WATER_BATCH/2-region.y)**2;};
-    return rank(a)-rank(b);
-   });
-   let builds=0;const workStart=performance.now();
+   const priority=[],far=[];
+   for(const b of dirty){
+    const lag=deferred.get(b);
+    if(packets.has(b)&&loadedBatches.has(b)&&!near(b)&&lag?.next>time)continue;
+    (near(b)?priority:far).push(b);
+   }
+   priority.sort((a,b)=>gap(a)-gap(b));
+   // While moving, alternate a distant batch into the second build slot.
+   // That way a continuously moving river cannot starve the background.
+   if(far.length&&priority.length>1&&renderBeat++%2===0)priority.splice(1,0,far.shift());
+   const queue=[...priority,...far];
+   let builds=0;const workStart=performance.now(),limit=cam.handheld||!backend.setFluid?3:5;
    for(const b of queue){
-    if(s.fineWaterVersion===1&&(builds>=5||builds>=2&&performance.now()-workStart>3.4)){fresh.add(b);continue;}
-    builds++;const existing=packets.get(b);
+    const existing=packets.get(b),close=near(b),builtAt=drawnAt.get(b);
+    if(s.fineWaterVersion===1&&existing&&!close&&loadedBatches.has(b)&&builtAt!==undefined&&time-builtAt<.32){
+     deferred.set(b,{next:builtAt+.32});continue;
+    }
+    if(s.fineWaterVersion===1&&(builds>=limit||builds>=2&&performance.now()-workStart>3.4)){fresh.add(b);continue;}
+    builds++;deferred.delete(b);
+    if(loadedBatches.has(b))drawnAt.set(b,time);else drawnAt.delete(b);
     const [bx,by]=b.split(',').map(Number).map(v=>v*WATER_BATCH);
     const f=region.mist;
-    if(f&&!fogRectangle({...f,x:f.sx,y:f.sy,outer:f.outer+8},bx,by,bx+WATER_BATCH,by+WATER_BATCH)){
+    if(!loadedBatches.has(b)||f&&!fogRectangle({...f,x:f.sx,y:f.sy,outer:f.outer+8},bx,by,bx+WATER_BATCH,by+WATER_BATCH)){
      packets.delete(b);active.delete(b);uploaded.delete(b);
      backend.setWater(b,null);backend.setFluid?.(b,null);
      if(snowDrawn.delete(b))backend.setWater(b+'/snow',null);
@@ -1062,7 +1088,7 @@ function waterDrawCache(backend){
     // Camera and fog updates may reselect batches, but must not reset
     // unchanged water's interpolation or use the opaque scenery shader.
     if(existing&&sameWaterBatch(existing,built))continue;
-    const q={...built,start:time,duration:built.changed?duration:0};packets.set(b,q);uploaded.add(b);
+    const q={...built,start:time,duration:built.changed&&close?duration:0};packets.set(b,q);uploaded.add(b);
     if(backend.setFluid){
      backend.setFluid(b,packFluid(q.pairs),q.start,q.duration,!q.wetNow);
     }else if(q.duration&&(active.has(b)||active.size<8)){
@@ -1671,7 +1697,7 @@ export function createRealm3d(canvas){
    canvas.dataset.terrainVertices=String([...patches.values()].reduce((n,m)=>n+m.values.length,0)/6);
   }
   if(frame.changed||version!==key||!oldWater){waterCache.stream(region,frame.active);version=key;}
-  waterCache.update(s,p,t,cam);
+  waterCache.update(s,p,t,cam,eye);
   if(!snowCache||snowCache.backend!==backend){
    snowCache?.cache.clear();snowCache={backend,cache:voxelSnowDrawCache(backend)};
   }

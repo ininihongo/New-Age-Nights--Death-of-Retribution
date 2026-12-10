@@ -24,7 +24,7 @@ import {gearEquippedItem,realmWeaponMountOptions} from './gear.mjs';
 import {FORT_PROJECTS,fortStair} from './fortifications.mjs';
 import {formatMass} from './item-mass.mjs';
 import {inspectFortConstruction,fortConstructionMaterials} from './sim.mjs';
-import {fineWaterCell} from './fine-water.mjs';
+import {fineWaterCell,syncFineWaterPatch} from './fine-water.mjs';
 import {excavationLayer,excavationNeighbor,excavationLevel,excavationSolid,excavationWaterLevel,fineColumnHeight,fineTerrainMaterial} from './world.mjs';
 import {sightLabel,sampleSightStatus} from './sight-fades.mjs';
 import {enableHexTerritory,territoryAt,territoryCount} from './territory.mjs';
@@ -460,7 +460,9 @@ function receive(v,a={}){
    for(const k of v.patch.unset??[])delete s[k];
    for(const [k,vv] of Object.entries(v.patch.set))s[k]=vv;
    const merge=(o,{put,del})=>{Object.assign(o,put);for(const id of del)delete o[id];};
-   for(const [k,changes] of Object.entries(v.patch.maps))merge(s[k]??={},changes);
+   for(const [k,changes] of Object.entries(v.patch.maps)){
+    const bank=s[k]??={};merge(bank,changes);if(k==='fineWater')syncFineWaterPatch(bank,changes);
+   }
    const hero=s.players[v.role];merge(hero,v.patch.hero);merge(hero.vision,v.patch.vision);if(v.patch.peers)merge(s.players,v.patch.peers);
   }else s=v.world;
   revision=v.revision??null;role=v.role;active=v.active;

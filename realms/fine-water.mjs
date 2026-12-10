@@ -10,19 +10,71 @@ export const FINE_WATER_BUCKET=128;
 const fwAREA=3*Math.sqrt(3)*TERRAIN_HEX_RADIUS*TERRAIN_HEX_RADIUS/2, fwLIMIT=80000, fwSTEP=.092, fwSLICE=24, fwEPS=1e-8;
 const fwProjectedUnit=s=>waterUnitHeight(s)/(FINE_WATER_BUCKET*fwAREA);
 const fwUse=s=>s.fineWaterVersion===1;
-const fwRuntime=new WeakMap(), fwParentCells=new Map(), fwSpillMemo=new Map();
+const fwRuntime=new WeakMap(), fwParentCells=new Map();
 const fwPoint=(q,r)=>hexCenter(q,r,TERRAIN_HEX_RADIUS);
 const fwCoords=id=>id.split(',').map(Number);
 const fwOwned=(x,y)=>cellKey(Math.floor(x+1e-9),Math.floor(y+1e-9));
 export function fineWaterParentId(q,r){const p=fwPoint(q,r);return fwOwned(p.x,p.y);}
-export function fineWaterParentKeys(s){
- const by=s.fineWater;if(!by)return [];
- // This short-lived view index is never serialized or authoritative.
- let m=fwSpillMemo.get(by);
- if(m?.revision===(s.waterRevision??0))return m.keys;
- if(fwSpillMemo.size>1)fwSpillMemo.clear();
- const keys=[...new Set(Object.keys(by).map(id=>fineWaterParentId(...fwCoords(id))))];
- fwSpillMemo.set(by,{revision:s.waterRevision??0,keys});return keys;
+const FW_VIEW_SPAN=12,fwViewMaps=new WeakMap();
+function fwIndexEntry(index,id,present){
+ const old=index.cells.get(id);
+ if(old){
+  if(present)return;
+  index.cells.delete(id);old.ids.delete(id);
+  if(!old.ids.size){
+   index.parents.delete(old.key);
+   const bank=index.tiles.get(old.bucket);bank.delete(old.key);
+   if(!bank.size)index.tiles.delete(old.bucket);
+  }
+  return;
+ }
+ if(!present)return;
+ const {x,y}=fwPoint(...fwCoords(id)),key=fwOwned(x,y);
+ let row=index.parents.get(key);
+ if(!row){
+  const ix=Math.floor(x+1e-9),iy=Math.floor(y+1e-9),bucket=cellKey(Math.floor(ix/FW_VIEW_SPAN),Math.floor(iy/FW_VIEW_SPAN));
+  row={key,x:ix,y:iy,bucket,ids:new Set()};index.parents.set(key,row);
+  if(!index.tiles.has(bucket))index.tiles.set(bucket,new Map());
+  index.tiles.get(bucket).set(key,row);
+ }
+ row.ids.add(id);index.cells.set(id,row);
+}
+function fwIndex(bank){
+ if(!bank)return null;
+ let index=fwViewMaps.get(bank);
+ if(index)return index;
+ index={cells:new Map(),parents:new Map(),tiles:new Map()};fwViewMaps.set(bank,index);
+ for(const id of Object.keys(bank))fwIndexEntry(index,id,!!bank[id]);
+ return index;
+}
+// Client patches mutate their local replica in place. Large replacements
+// (loading a save or annexing land) naturally get a fresh index.
+export function syncFineWaterPatch(bank,{put,del}){
+ const index=fwViewMaps.get(bank);if(!index)return;
+ for(const [id,n] of Object.entries(put??{}))fwIndexEntry(index,id,!!n);
+ for(const id of del??[])fwIndexEntry(index,id,false);
+}
+export function fineWaterParentKeys(s){return [...(fwIndex(s.fineWater)?.parents.keys()??[])];}
+export function* fineWaterView(s,left,top,right,bottom){
+ const index=fwIndex(s.fineWater);if(!index||![left,top,right,bottom].every(Number.isFinite))return;
+ for(let y=Math.floor(top/FW_VIEW_SPAN);y<=Math.floor(bottom/FW_VIEW_SPAN);y++)
+  for(let x=Math.floor(left/FW_VIEW_SPAN);x<=Math.floor(right/FW_VIEW_SPAN);x++){
+   const rows=index.tiles.get(cellKey(x,y));if(!rows)continue;
+   for(const row of rows.values())if(row.x>=left&&row.x<=right&&row.y>=top&&row.y<=bottom)yield row;
+  }
+}
+const fwGrassSweep=new WeakMap();
+export function reconcileFineWaterGrass(s,limit=48){
+ const bank=s.fineWater,index=fwIndex(bank);if(!index?.parents.size)return;
+ let it=fwGrassSweep.get(bank);
+ for(let i=0,n=Math.min(limit,index.parents.size);i<n;i++){
+  let next=it?.next();
+  if(!next||next.done){it=index.parents.values();next=it.next();}
+  if(next.done)break;
+  const {x,y,key}=next.value;
+  if(!Number.isFinite(s.grassFlood?.[key]))syncGrassWater(s,x,y);
+ }
+ fwGrassSweep.set(bank,it);
 }
 export function fineWaterParentCells(x,y){
  const id=cellKey(x,y);
@@ -99,16 +151,50 @@ function fwState(s){
  let m=fwRuntime.get(s);
  if(!m||m.water!==s.fineWater){
   const water=s.fineWater??=(Object.create(null));
-  m={water,n:Object.keys(water).length,queue:new Map(),next:s.time??0,scanAt:-Infinity,sourceTurns:0,temperature:15,climateAt:-Infinity};
+  m={water,n:fwIndex(water).cells.size,queue:new Map(),near:new Set(),eyes:[],eyeMark:null,next:s.time??0,scanAt:-Infinity,sourceTurns:0,temperature:15,climateAt:-Infinity};
   fwRuntime.set(s,m);
  }
  return m;
 }
+const FW_NEAR=20;
+function fwIsNear(m,q,r){
+ if(!m.eyes.length)return false;
+ const {x,y}=fwPoint(q,r);
+ return m.eyes.some(o=>(x-o.x)**2+(y-o.y)**2<=FW_NEAR**2);
+}
+function fwFocus(m,s,active){
+ const eyes=active.slice(0,4).map(role=>s.players?.[role]).filter(p=>p&&!p.offline&&(p.hp>0||p.soulForm)&&Number.isFinite(p.x+p.y))
+  .map(p=>({x:Math.floor(p.x/4)*4+2,y:Math.floor(p.y/4)*4+2}));
+ const sight=eyes.map(o=>cellKey(o.x,o.y)).join('/');
+ if(m.eyeMark===sight)return;
+ m.eyeMark=sight;m.eyes=eyes;m.near.clear();m.nearProbe?.clear();
+ for(const [id,[q,r]] of m.queue)if(fwIsNear(m,q,r))m.near.add(id);
+}
+function* fwLocalCells(s,eye){
+ for(const row of fineWaterView(s,eye.x-FW_NEAR,eye.y-FW_NEAR,eye.x+FW_NEAR,eye.y+FW_NEAR))
+  for(const id of row.ids)yield id;
+}
+function fwProbeNearby(m,s){
+ // A recently loaded save may hold tens of thousands of unrelated
+ // columns. Prime a small forward cursor for each active player's area.
+ if(!m.eyes.length)return;
+ if(!m.nearProbe)m.nearProbe=new Map();
+ for(const eye of m.eyes){
+  const key=cellKey(eye.x,eye.y);
+  let it=m.nearProbe.get(key);
+  if(!it){it=fwLocalCells(s,eye);m.nearProbe.set(key,it);}
+  for(let i=0;i<12;i++){
+   const next=it.next();
+   if(next.done){m.nearProbe.delete(key);break;}
+   if(m.water[next.value])fwEnqueue(m,...fwCoords(next.value));
+  }
+ }
+}
 function fwEnqueue(m,q,r,urgent=false){
  const id=hexKey(q,r);
  if(m.queue.has(id)){if(urgent&&m.priority!==id)m.priority=id;return;}
- if(m.queue.size>=1536){if(!urgent)return;m.queue.delete(m.queue.keys().next().value);}
- m.queue.set(id,[q,r]);if(urgent)m.priority=id;
+ if(m.queue.size>=1536){if(!urgent)return;const old=m.queue.keys().next().value;m.queue.delete(old);m.near.delete(old);}
+ m.queue.set(id,[q,r]);if(fwIsNear(m,q,r))m.near.add(id);if(urgent)m.priority=id;
 }
 function fwWakeFine(m,q,r,urgent=false){
  fwEnqueue(m,q,r,urgent);
@@ -129,8 +215,8 @@ export function wakeFineWater(s,x,y,urgent=false,coarse=false){
 }
 function fwWrite(m,c,n){
  const before=m.water[c.id]??0;
- if(!before&&n)m.n++;
- if(before&&!n)m.n--;
+ if(!before&&n){m.n++;fwIndexEntry(fwIndex(m.water),c.id,true);}
+ if(before&&!n){m.n--;fwIndexEntry(fwIndex(m.water),c.id,false);}
  if(n)m.water[c.id]=n;else delete m.water[c.id];
 }
 function fwCanImport(m,mass){
@@ -510,21 +596,31 @@ export function scanFineWater(s,active,temperature=null){
  }
  if(now<m.scanAt)return;
  m.scanAt=now+.65;
+ fwFocus(m,s,active);
+ fwProbeNearby(m,s);
  if(!m.rows||m.sourceTurns%8===0){
-  m.rows=[Object.keys(s.voxelWater??{}),Object.keys(s.waterFeeds??{}),Object.keys(m.water)];
+  m.rows=[Object.keys(s.voxelWater??{}),Object.keys(s.waterFeeds??{})];
  }
  m.sourceTurns++;
  for(let b=0;b<m.rows.length;b++){
   const ids=m.rows[b],n=ids.length;if(!n)continue;
-  const cursors=m.cursors??=[0,0,0],qty=Math.min(n,b===2?20:12);
+  const cursors=m.cursors??=[0,0],qty=Math.min(n,12);
   for(let i=0;i<qty;i++){
    const [x,y]=fwCoords(ids[(cursors[b]+i)%n]);
-   if(b===2){if(m.water[hexKey(x,y)])fwEnqueue(m,x,y);}
-   else if((b===0?fwLegacyLoose(s,x,y):s.waterFeeds?.[cellKey(x,y)])>0){
+   if((b===0?fwLegacyLoose(s,x,y):s.waterFeeds?.[cellKey(x,y)])>0){
     if(fwImportParent(s,m,x,y))for(const c of fineWaterParentCells(x,y))if(m.water[c.id])fwEnqueue(m,c.q,c.r);
    }
   }
   cursors[b]=(cursors[b]+qty)%n;
+ }
+ // Walk persistent wet cells incrementally, including those far from every
+ // player. The iterator survives both camera motion and water revisions.
+ const index=fwIndex(m.water);
+ for(let i=0,n=Math.min(index.cells.size,20);i<n;i++){
+  let next=m.waterCursor?.next();
+  if(!next||next.done){m.waterCursor=index.cells.keys();next=m.waterCursor.next();}
+  if(next.done)break;
+  fwEnqueue(m,...fwCoords(next.value));
  }
  // A bounded local probe keeps an uncharted legacy spring usable without
  // materializing a map of infinite implicit dry or ocean cells.
@@ -550,8 +646,15 @@ export function tickFineWater(s,onFlow=null){
  if(s.time+fwEPS<m.next)return 0;
  m.next=s.time+fwSTEP/(s.waterFlowPace===2?1.6:1);
  const selected=[],cache=new Map(),delta=new Map(),changed=new Set();
- if(m.priority&&m.queue.has(m.priority)){selected.push(m.queue.get(m.priority));m.queue.delete(m.priority);}m.priority=null;
- for(const [id,p] of m.queue){if(selected.length>=fwSLICE)break;selected.push(p);m.queue.delete(id);}
+ const take=id=>{
+  const spot=m.queue.get(id);if(!spot)return;
+  selected.push(spot);m.queue.delete(id);m.near.delete(id);
+ };
+ if(m.priority)take(m.priority);m.priority=null;
+ // Reserve a quarter of each beat for the globally oldest work. A newly
+ // busy player cannot stop an existing front in another region.
+ if(m.near.size)for(const id of m.near){if(selected.length>=fwSLICE-6)break;take(id);}
+ for(const id of m.queue.keys()){if(selected.length>=fwSLICE)break;take(id);}
  if(!selected.length)return 0;
  const fluid=fwPhase(s,'water'),solidify=[],liquefy=[],unit=fwProjectedUnit(s),limit=FINE_WATER_BUCKET*mobileColumnLimit(s);
  const fetch=(q,r)=>{
