@@ -150,7 +150,7 @@ export function describeRealmItem(s,key,p=null,instance=null){
  if(bandage)return description(bandage.name,'Use from your pack to treat yourself. Battlefield Medic lets you treat others.',[
   ['Craft from your pack',quantities(bandage.cost)],
   ['Healing',fmt(bandageHealing(p,k,effects(s)))+' HP '+(bandagesInstant(p)?'immediately':'over '+bandage.seconds+' s')],
-  ['Downed allies',bandage.stabilize===null?'Cannot stabilize':bandage.stabilize?'Stabilize after 3 s standing still':'Stabilize immediately']]);
+  ['Downed allies',bandage.stabilize===null?'Cannot stabilize':bandage.stabilize?'Back up after 3 s standing still':'Back up immediately']]);
  const knownSpell=Object.keys(REALM_SPELLS).find(x=>REALM_SPELLS[x].scroll===k);
  if(knownSpell){
   const info=spell(s,knownSpell,p);

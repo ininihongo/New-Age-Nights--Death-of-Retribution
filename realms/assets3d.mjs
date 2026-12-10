@@ -4,7 +4,7 @@ import {sculptResource,sculptGrass} from './resource-art.mjs';
 import {FORT_WIDTH,FORT_DECK,FORT_STAIR_RUN,FORT_STAIR_WIDTH,FORT_TOWER_DECK} from './fortifications.mjs';
 import {sampleActorWork,workCargoInk,visibleWorkEquipment} from './work-visual.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
-import {humanAppearance,appearancePalette} from './appearance.mjs';
+import {humanAppearance,appearancePalette,adultClothedProfile} from './appearance.mjs';
 import {REALM_FLORA} from './world.mjs';
 import {wildType,oozeMass,oozeTint} from './wildlife.mjs';
 import {architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,architectureTent,campTentProfile,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts} from './architecture.mjs';
@@ -275,12 +275,12 @@ export function humanHeadShape(look){return Object.hasOwn(heads,look.head)?heads
 const humanVisualCache=new Map();
 export function humanVisual(o,seed=0){
  const id=o.familyIdentity??o.id??o.name;
- if(id==null){const look=humanAppearance(o,seed);return {look,visual:appearancePalette(look)};}
+ if(id==null){const look=humanAppearance(o,seed);return {look,visual:appearancePalette(look),fit:adultClothedProfile(o,look,seed)};}
  const key=seed+'/'+id+'/'+(o.role?o.life??0:'resident');
  const prev=humanVisualCache.get(key);
- if(prev&&prev.source===o.appearance&&prev.gender===o.gender)return prev;
+ if(prev&&prev.source===o.appearance&&prev.gender===o.gender&&prev.adult===(!o.child&&!(Number.isFinite(o.age)&&o.age<18)))return prev;
  const look=humanAppearance(o,seed);
- const next={source:o.appearance,gender:o.gender,look,visual:appearancePalette(look)};
+ const next={source:o.appearance,gender:o.gender,adult:!o.child&&!(Number.isFinite(o.age)&&o.age<18),look,visual:appearancePalette(look),fit:adultClothedProfile(o,look,seed)};
  if(humanVisualCache.size>=2048)humanVisualCache.delete(humanVisualCache.keys().next().value);
  humanVisualCache.set(key,next);
  return next;
@@ -457,6 +457,40 @@ function addCarvedIceModel(mesh,x,y,z,radius=.245,thickness=.145,yaw=0){
   mesh.tri([x,y,z+thickness],top[i],top[j],i%2?'#d4eef3':'#b9dbeb');
  }
 }
+function clothedChest(mesh,p,lean,profile,color){
+ // Use the same garment color across the chest. Two shallow rounded panels
+ // taper into the torso, so nothing floats or resembles exposed skin.
+ const panels=[];
+ for(const side of [-1,1]){
+  const rise=profile[side<0?0:1],center=side*.083;
+  const rim=rings[8].map(([c,s])=>p(center+c*.097,.105+lean*.72,.554+s*.085));
+  const mid=rings[8].map(([c,s])=>p(center+c*.056,.119+lean*.72+rise*.65,.554+s*.049));
+  const peak=p(center,.124+lean*.72+rise,.555);
+  panels.push(...rim.map((v,i)=>{const j=(i+1)%rim.length;return [v,rim[j],mid[j],mid[i],peak];}));
+ }
+ for(const [a,b,c,d,e] of panels){mesh.quad(a,b,c,d,color);mesh.tri(d,c,e,color);}
+}
+function humanBeard(joint,box,style,tone,lean,width,rise,detail){
+ if(!style||style==='none')return;
+ const trim=shade(tone,-.09),t=(a,b,z,w,d,h,c=tone,turn=0)=>box(a*width,b+lean,z+rise,w*width,d,h,c,turn);
+ if(style==='mustache'||style==='goatee'){
+  for(const a of [-1,1])t(a*.024,.125,.784,.053,.020,.016,tone,a*.13);
+  if(style==='goatee')joint(0,.096+lean,.711+rise,.030,.028*width,.029,.036*width,.076,trim,5);
+  return;
+ }
+ if(style==='stubble'){
+  t(0,.099,.751,.119,.034,.036,shade(tone,.20));
+  if(detail)for(const a of [-1,1])t(a*.067,.069,.769,.040,.068,.047,shade(tone,.17));
+  return;
+ }
+ const full=style==='full'||style==='braided',braid=style==='braided';
+ joint(0,.087+lean,(full?.670:.728)+rise,.042,(full?.054:.061)*width,.052,.075*width,full?.129:.067,tone,detail?7:5);
+ if(detail)for(const a of [-1,1])t(a*.060,.077,.756,full?.050:.035,.067,full?.065:.045,trim,a*.16);
+ if(braid){
+  joint(0,.094+lean,.598+rise,.023,.030*width,.040,.038*width,.106,tone,5);
+  t(0,.099,.623,.067,.052,.015,'#ba9a60');
+ }
+}
 export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true){
  const beast=wildType(o);if(beast){addBeastModel(mesh,o,h,beast,time,combatTime);return;}
  const cue=o.presentation?o.presentation.cue:o.combatCue,clock=attackAnimationClock(cue,o.presentation?.time??combatTime);
@@ -468,7 +502,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const role=o.role,monster=!!o.creature||!!o.dead,watch=!!(o.watch||o.unit);
  const orc=o.warKind==='Orc',hob=o.warKind==='Hobgoblin';
  const ogre=monster&&(orc||!o.warKind&&(o.tier>=3||/ogre/i.test(o.creature??''))),wight=monster&&!ogre&&!o.warKind&&(o.tier===2||/wight/i.test(o.creature??''));
- const {look,visual}=!monster?humanVisual(o,seed):{};
+ const {look,visual,fit,adult}=!monster?humanVisual(o,seed):{};
  const skinColor=visual?.skin??skin[num%skin.length];
  const goblin=monster&&!ogre&&!wight,scale=(o.child?.66:orc?1.16:ogre?1.37:hob?1.04:goblin?.79:1)*(visual?.height??1)*(o.sneaking?.69:1)*foundationBodyScale(o);
  const build=visual?(o.child?.75:1)*visual.shoulder:(o.child?.75:ogre?1.23:hob?1.08:goblin?.94:.89+(num%7)*.035);
@@ -529,6 +563,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const chestTop=plate?'#9ea9ad':look&&leather?'#89634b':look&&robe?'#7865a0':shade(hue,.14);
  joint(0,lean*.42,.33,.12,.158*hips,.14,.217,.30,chestLow,7);
  joint(0,lean,.63,.14,.217,.084,.118,.10,chestTop,7);
+ if(fit&&detail&&!plate)clothedChest(mesh,p,lean,fit,chestLow); // rigid armor keeps its own shape
  box(0,0,.404,.314*waist,.253,.045,'#544436');
  box(.004,.133,.403,.055,.030,.049,role?'#d5aa5c':'#8c835d');
  const kit=actorEquipment(o,combatTime),side=[sideX,sideY,0];
@@ -620,6 +655,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    joint(0,.019+lean,.751,.079,.072*jaw*width,.098,.105*brow*width,.116*cheek,face,5);
    joint(0,.015+lean,.751+.116*cheek,.098,.105*brow*width,.065,.071*width,.096+rise,face,5);
   }
+  if(adult&&look.gender==='male')humanBeard(joint,box,look.beard,hairColor,lean,width,rise,detail);
   if(plate){
    joint(0,lean,.869+rise,.121,.120*brow*width,.118,.122*brow*width,.063,'#83949f',8);
    joint(0,lean,.932+rise,.118,.122*brow*width,.081,.084*width,.062,'#a3afb5',8);

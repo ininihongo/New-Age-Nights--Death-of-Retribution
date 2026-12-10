@@ -4,8 +4,9 @@ import {BUILD,STATS,WEAPONS,display} from './rules.mjs';
 import {INDUSTRY_RECIPES,industryBatchSeconds,LOCKPICK_SKILL_TEXT} from './industry.mjs';
 import {GEAR_PARTS,GEAR_RUNES} from './gear.mjs';
 import {REALM_BIOMES,REALM_FLORA,REALM_OPTIONS,realmOption,realmBiomeAt,groundHeight,waterAt,waterHarvestInfo,nodeAt,roadAt,roadTier,terrain,distance,cellKey,realmClimate} from './world.mjs';
-import {realmGender,residentFavor,workSite,roomAt,houseSpec,canTakeDrop,canUseBed,REALM_PLAY_RATE} from './sim.mjs';
+import {realmGender,residentFavor,workSite,roomAt,houseSpec,canTakeDrop,canUseBed,realmVitalCaps,REALM_PLAY_RATE} from './sim.mjs';
 import {describeRealmBuilding} from './field-buildings.mjs';
+import {buildingHealthLimit} from './building-levels.mjs';
 import {describeRealmItem,describeRealmAbility} from './field-items.mjs';
 
 const number=(x,d=1)=>Number.isFinite(x)?Math.round(x*10**d)/10**d:null;
@@ -137,7 +138,19 @@ function personCard(s,p,n){
  const party=n.party===p.role?'Your companion':n.event?'On an expedition':n.adventurer?'Tavern adventurer':n.watch||n.unit?'Town guard':n.advisor?'Settlement advisor':null;
  const work=s.buildings?.[n.job];
  return caption(n.name??'Resident',party??(n.child?'A child who stays close to their family.':n.settled?'A resident you can speak with.':'A visitor in the area.'),
-  [['Gender',realmGender(s,n)??'Genderless'],['Level',s.royalRealms===1&&n.settled?civicRankLevel(n)+' / 10':null],['Rank',rank],['Work',work?display(work.type):null],['Duty',party],['Health',range(number(n.hp),n.maxHp)],['Favor',residentFavor(p,n)+' / 100'],['Equipment',n.weapon?display(n.weapon):n.watch?.issued?display(n.watch.issued):null]]);
+  [['Gender',realmGender(s,n)??'Genderless'],['Level',s.royalRealms===1&&n.settled?civicRankLevel(n)+' / 10':null],['Rank',rank],['Work',work?display(work.type):null],['Duty',party],['Condition',realmConditionRating(n.hp,realmVitalCaps(s,n).hp)],['Favor',residentFavor(p,n)+' / 100'],['Equipment',n.weapon?display(n.weapon):n.watch?.issued?display(n.watch.issued):null]]);
+}
+
+export function realmConditionRating(hp,max=100){
+ if(!Number.isFinite(hp)||!Number.isFinite(max)||max<=0)return null;
+ const ratio=hp/max;
+ return ratio<=.25?'Dying':ratio<.70?'Injured':'Healthy';
+}
+function worldBuildingCard(s,type,b){
+ const card=describeRealmBuilding(s,type,b);
+ if(!card||!Number.isFinite(b?.hp))return card;
+ const health=realmConditionRating(b.hp,buildingHealthLimit(b));
+ return {...card,stats:[['Condition',health],...(card.stats??[]).filter(([label])=>label!=='Condition')]};
 }
 function groundCard(s,x,y){
  const t=terrain(s,x,y),b=REALM_BIOMES[realmBiomeAt(s,x,y)],road=roadAt(s,x,y),tier=roadTier(s,x,y);
@@ -149,22 +162,22 @@ function groundCard(s,x,y){
 export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
  if(!o){
   const x=Math.floor(tile.x),y=Math.floor(tile.y),b=roomAt(s,tile.x,tile.y);
-  if(b){const card=describeRealmBuilding(s,b.type,b);return card?{...card,key:'building:'+b.id}:null;}
+  if(b){const card=worldBuildingCard(s,b.type,b);return card?{...card,key:'building:'+b.id}:null;}
   return {...groundCard(s,x,y),key:'terrain:'+x+','+y};
  }
  const {sel,id}=o,b=own(s.buildings,id);
  let card;
- if(sel==='building')card=describeRealmBuilding(s,b?.type??o.type,b);
+ if(sel==='building')card=worldBuildingCard(s,b?.type??o.type,b??o);
  if(sel==='door'){
   const condition=b?.door?.hp!=null?b.door.hp<=0?'Broken':b.door.locked?'Locked':b.door.open?'Open':'Closed':null;
   card=caption(display(b?.type??'Building')+' door',condition==='Locked'?'Knock, use a lockpick, or break it down.':'Interact to open or close this entrance.',
-   [['State',condition],['Door health',number(b?.door?.hp)],['Building',b?display(b.type):null]]);
+   [['State',condition],['Condition',realmConditionRating(b?.door?.hp,b?.door?.maxHp??100)],['Building',b?display(b.type):null]]);
  }
  if(sel==='person')card=personCard(s,p,own(s.people,id)??o);
- if(sel==='partner'||sel==='hero'){
+ if(sel==='partner'||sel==='hero'||sel==='rescue'){
   const n=own(s.players,o.role)??o;
   card=caption(n.name??'Wayfarer',sel==='hero'?'Your character.':'Another player in this realm.',
-   [['Health',range(number(n.hp),realmOption(s,'heroHealth'))],['Weapon',n.weapon?display(n.weapon):null],['Armor',n.armor?display(n.armor):null]]);
+   [['Health',range(number(n.hp),number(realmVitalCaps(s,n).hp))],['Weapon',n.weapon?display(n.weapon):null],['Armor',n.armor?display(n.armor):null]]);
  }
  if(sel==='project'){
   const q=workSite(s,id)??o,raw=own(s.construction,id),cardBuilding=raw?.type?describeRealmBuilding(s,raw.type,raw):null;
@@ -200,7 +213,7 @@ export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
   const n=own(s.foes,id)??o,name=n.creature??o.label??'Hostile';
   const hints=[[/Chieftain/i,'A spellcaster who leads foragers and can rally rival warband survivors.'],[/Goblin/i,'Quick and lightly built. Nearby allies may answer a shout.'],[/Orc/i,'A strong fighter. Nearby warband members can rally to it.'],
    [/ooze/i,'Attacks on contact and can absorb another ooze it defeats.'],[/raptor/i,'Often moves and hunts in a group.']];
-  card=caption(name,hints.find(([re])=>re.test(name))?.[1]??'A hostile creature. Watch its movement before engaging.',[['Gender',realmGender(s,n)??'Genderless'],['Health',range(number(n.hp),number(n.maxHp))],['Level',hostileLevel(n)+' / 10'],
+  card=caption(name,hints.find(([re])=>re.test(name))?.[1]??'A hostile creature. Watch its movement before engaging.',[['Gender',realmGender(s,n)??'Genderless'],['Condition',realmConditionRating(n.hp,realmVitalCaps(s,n).hp)],['Level',hostileLevel(n)+' / 10'],
    ['Rank',hostileVeteran(n)?n.chieftain?'Veteran chieftain':n.eliteUnder||/Goblin/i.test(name)?'Elite':'Alpha':null],
    ['Fighting style',n.tier===1?'Melee':n.tier===2?'Ranged':n.tier===3?'Magic':null],['Distance',number(distance(p,o))+' tiles']]);
  }
@@ -210,6 +223,10 @@ export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
  }
  if(sel==='ballista')card=itemCard(s,p,'ballista',o.gearItem);
  if(sel==='bed')card=caption('Bed',canUseBed(s,p,o)?'Rest here and let time pass.':'You cannot use this bed. Stay somewhere you have permission.');
+ if(sel==='furniture')card=itemCard(s,p,o.item)??caption(o.label??'Furnishing','A piece of placed furniture.');
+ if(sel==='bodyCart')card=caption('Handcart','A cart for hauling supplies and bodies.');
+ if(sel==='teardown')card=caption(o.label??'Dismantling site','Work here to dismantle this marked site.');
+ if(sel==='wall')card=caption(o.gate?'Gate':o.stair?'Wall stair':o.towerId?'Guard tower':'Wall','Part of the settlement defenses.',[['Material',o.kind?display(o.kind):null],['Condition',realmConditionRating(o.gate?.hp??o.hp,o.gate?.maxHp??o.maxHp??100)]]);
  if(sel==='site')card=caption(o.name??o.label??'Settlement','Explore the settlement to discover residents, trade, and quests.',[['Type',display(o.kind)],['Distance',number(distance(p,o))+' tiles']]);
  return card?{...card,key:sel+':'+(id??[o.x,o.y].join(','))}:null;
 }

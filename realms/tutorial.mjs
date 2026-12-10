@@ -22,17 +22,19 @@ export const FIRST_DAY=Object.freeze([
  ]},
  {id:'first-sack',title:'Make and equip your first sack',steps:[
   ['kit-start','Open Inventory with I or the Field Menu. Check On your body and Carry equipment. A fresh traveler usually has a lit belt torch and a quarterstaff on their back. Inhabitants keep the resident’s belongings, and Living Characters bring their own gear.'],
-  ['gather-wood','Click or tap nearby trees to collect 3 Wood. Wait between gathers. If the last log goes into your hands, use Inventory → Carry equipment → Put down hand load near your other supplies.'],
   ['weight-basics','With empty pockets, 15 weight units fit 3 logs, 6 stones, or 150 Fiber. What you already carry takes up some of that capacity.',false],
-  ['craft-bench','In Inventory → Supplies, open Craft furniture &amp; town props and craft a Wooden bench for 3 Wood.'],
-  ['make-bench','Select the Wooden bench in Inventory → Supplies → Furniture and choose Place. Aim at clear, level ground nearby and click or tap to set it down.'],
-  ['stage-fiber','Gather 14 Fiber total. You can gather and weave in batches of 3, then gather the last 2 for the sack. To stage extra Fiber beside the bench, use Inventory → Carry equipment → Put down hand load.',false],
-  ['nearby-materials','Stand beside the bench and loose supplies you’re allowed to take. Crafting uses ingredients from your inventory and nearby piles; you don’t have to pick them all up.',false],
-  ['pack-recipes','Use the bench and open Make a pack. A usable workbench, workshop table, or loom also works.'],
+  ['stage-fiber','Gather 14 Fiber total from grass or other fiber plants. You can gather and weave in batches of 3, then gather the last 2 for the sack.',false],
+  ['nearby-materials','Crafting uses ingredients from your inventory and nearby piles you’re allowed to take. A workbench isn’t needed for cloth or packs.',false],
+  ['pack-recipes','Press I, then open Crafting → Packs &amp; cloth in Inventory. Select each item icon to see what it needs and how to make it.'],
   ['weave-cloth','Choose Weave cloth four times (3 Fiber each). Keep the cloth in reach.'],
   ['sew-sack','Choose Craft sack (4 Woven Cloth and 2 Fiber).'],
   ['wear-sack','Open Inventory → Carry equipment. Choose Equip on hand for the Sack. It holds 60 weight units; choose Open to see what’s inside.'],
   ['pack-identity','A pack keeps its own contents even when set down. A second empty sack won’t contain the first sack’s items.',false]
+ ]},
+ {id:'optional-workbench',title:'Optional: Make a workbench',optional:true,steps:[
+  ['gather-wood','Click or tap trees for 3 Wood. If logs end up in your hands, choose Put down hand load in Carry equipment near your other supplies.'],
+  ['craft-bench','In Inventory, open Crafting → Workstations → Workbench → Craft (3 Wood).'],
+  ['make-bench','Choose Place on the Workbench in Inventory and click or tap clear, level ground.']
  ]},
  {id:'body-kit',title:'Wear gear and draw your weapon',steps:[
   ['wear-gear','In Inventory, check On your body and Carry equipment. A sack fits one hand, a bag fits a hand or the body, and a backpack fits a hand or the back. Choose the matching Equip button.',false],
@@ -53,6 +55,7 @@ export const FIRST_DAY=Object.freeze([
 ]);
 const autoStep=(group,step)=>!group.reference&&step[2]!==false;
 const stepIds=new Set(FIRST_DAY.flatMap(group=>group.steps.filter(step=>autoStep(group,step)).map(([id])=>id)));
+const coreStepIds=[...new Set(FIRST_DAY.filter(group=>!group.optional).flatMap(group=>group.steps.filter(step=>autoStep(group,step)).map(([id])=>id)))];
 const CHECK_SCHEMA=2;
 
 export function restoreTutorial(raw){
@@ -119,8 +122,9 @@ export function mountFirstDayTutorial(panel,toggle,{storage,onFocus=()=>{}}={}){
    const total=earned.filter(([id])=>prefs.checks.has(id)).length;
    countById.get(group.id).textContent=group.reference?'Read':total+'/'+earned.length;
   }
-  summary.textContent=prefs.checks.size===stepIds.size?'Checklist complete. Make the realm your own.':
-   prefs.checks.size+' of '+stepIds.size+' earned · updated as you play';
+  const coreEarned=coreStepIds.filter(id=>prefs.checks.has(id)).length;
+  summary.textContent=coreEarned===coreStepIds.length?'Checklist complete. Make the realm your own.':
+   coreEarned+' of '+coreStepIds.length+' earned · updated as you play';
  };
  refresh();
  function sync(){

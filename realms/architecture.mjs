@@ -411,7 +411,7 @@ export const PORTABLE_LIGHTS=Object.freeze({
 });
 const furnitureRecipes=Object.freeze({
  campaignMap:['Campaign relief map',{wood:2,fiber:1}],basket:['Wicker basket',{fiber:3}],barrel:['Coopered barrel',{wood:3}],shelf:['Wall shelf',{wood:3}],bowl:['Carved bowl',{wood:1}],
- slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Wooden bench',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
+ slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Workbench',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
  mine:['Mine grate',{wood:2,ore:1}],cart:['Workshop trolley',{wood:4}],ore:['Ore display',{ore:2}],crate:['Wooden crate',{wood:2}],sack:['Burlap sack',{fiber:3}],counter:['Shop counter',{wood:4}],
  scales:['Merchant scales',{wood:1,ore:1}],chest:['Wooden chest',{wood:3,ore:1}],table:['Wooden table',{wood:4}],ledger:['Ledger',{fiber:3}],
  forge:['Forge fixture',{stone:4,ore:2}],anvil:['Anvil fixture',{ore:3}],cot:['Cot',{wood:3,fiber:3}],target:['Practice target',{wood:2,fiber:1}],

@@ -70,7 +70,7 @@ export function installLayoutEditor({viewport,dialog,targets,toggles,reset,canEd
  const probe=document.createElement('div');probe.className='layout-safe-probe';probe.setAttribute('aria-hidden','true');viewport.append(probe);
  const keys=()=>list;
  let active=false,selected=null,drag=null,frame=0,padArmed=false,padDirty=false,cursorPanel=null;
- const keyFor=p=>p.el===dialog?'sheet-'+(/^[a-z][a-zA-Z0-9-]{0,39}$/.test(dialog.dataset.sheet??'')?dialog.dataset.sheet:'default'):p.id;
+ const keyFor=p=>p.el===dialog?dialog.hasAttribute('data-character-window')?'sheet-pack':'sheet-'+(/^[a-z][a-zA-Z0-9-]{0,39}$/.test(dialog.dataset.sheet??'')?dialog.dataset.sheet:'default'):p.id;
  const visible=p=>p.el.getClientRects().length>0&&(!dialog.open||dialog.hasAttribute('data-sheet-minimized')||dialog.hasAttribute('data-modeless')||p.el===dialog);
  const panels=()=>keys().filter(visible);
  const zoomedViewport=()=>document.documentElement.dataset.playVisualZoom==='true'?window.visualViewport:null;
@@ -228,7 +228,7 @@ export function installLayoutEditor({viewport,dialog,targets,toggles,reset,canEd
  for(const type of ['click','auxclick','dblclick','contextmenu','submit','change','beforeinput','wheel'])
   document.addEventListener(type,e=>{if(active&&!layoutControl(e.target))suppress(e);},{capture:true,passive:false});
  document.addEventListener('focusin',e=>{if(active){const p=panelFor(e.target);if(p)choose(p);}});
- watch.observe(dialog,{attributes:true,attributeFilter:['open','data-sheet','data-modeless','data-sheet-minimized']});
+ watch.observe(dialog,{attributes:true,attributeFilter:['open','data-sheet','data-character-window','data-modeless','data-sheet-minimized']});
  window.addEventListener('resize',invalidate);
  watch.observe(document.documentElement,{attributes:true,attributeFilter:['data-play-visual-zoom']});
  window.visualViewport?.addEventListener('resize',invalidate);

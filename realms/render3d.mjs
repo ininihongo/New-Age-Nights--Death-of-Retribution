@@ -1575,6 +1575,14 @@ export function createRealm3d(canvas){
   if(!part)return target.sel==='node'&&target.kind!=='spring'?Infinity:null;
   if(part.bounds==null)part.bounds=renderedBounds(part.mesh,part.start,part.end);
   return rayMeshContact(ray,part.bounds,max);
+ },structureContact(s,ray,max){
+  if(!ray||!contactWorld||s.seed!==contactWorld.seed||s.settlementGen!==contactWorld.settlementGen)return null;
+  let depth=max,best=null;
+  for(const part of contactBlockers){
+   const t=rayMeshContact(ray,part,depth);
+   if(t<depth){depth=t;best=part.inspection??null;}
+  }
+  return best;
  },contactBoundary(s,ray,max){
   if(s.seed!==contactWorld?.seed)return max;
   let t=max;
@@ -1766,7 +1774,7 @@ export function createRealm3d(canvas){
    if(alpha<1){fadedBuildings++;modelMesh=cameraCover;contact(cameraCover,b,['building'],()=>{buildStart=appendCovered(prior.model,alpha);});}
    else contact(scene,b,['building'],()=>scene.append(prior.model));
    if(bounds){
-    contactBlockers.push(bounds);
+    bounds.inspection??={id:b.id,sel:'building',x:b.x,y:b.y};contactBlockers.push(bounds);
     for(const part of prior.model.contactParts??[]){
      // Interior fixtures can be viewed from within, not actuated through
      // a wall from another room. Keep visibility and authority unchanged.
@@ -1782,7 +1790,8 @@ export function createRealm3d(canvas){
     // opaque scene geometry (including depth, lighting, fog and interaction).
     const model=prior.doorMesh,from=scene.values.length;
     scene.append(model);
-    contactBlockers.push(prior.doorBounds??=renderedBounds(model));
+    const doorBounds=prior.doorBounds??=renderedBounds(model);
+    doorBounds.inspection??={id:b.id,sel:'building',x:b.x,y:b.y};contactBlockers.push(doorBounds);
     for(const part of model.contactParts??[])contactThings.set(part.sel+':'+part.id,{mesh:model,start:part.start,end:part.end});
     if(contactMatches(pulse,b,'door'))brightenContact(scene,from,pulse.ink);
    }
@@ -1819,7 +1828,9 @@ export function createRealm3d(canvas){
     if(!row&&wallModels.size>=320)wallModels.delete(wallModels.keys().next().value);
     row={mark,model};wallModels.set(o.id,row);
    }
-   scene.append(row.model);contactBlockers.push(row.contactBounds??=renderedBounds(row.model));
+   scene.append(row.model);
+   const bounds=row.contactBounds??=renderedBounds(row.model);
+   bounds.inspection??={id:o.id,sel:'wall',x,y};contactBlockers.push(bounds);
   }
   if(z>=8||cam.fp)for(const prop of warCampObjects(s))if(visible(prop)&&distance(eye,prop)<105)
    addYardProp(scene,prop,reliefHeight(s,prop.x,prop.y));

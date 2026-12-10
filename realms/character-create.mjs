@@ -1,6 +1,6 @@
 import {HUMAN_APPEARANCE_OPTIONS,DEFAULT_HUMAN_APPEARANCE,validateHumanAppearance} from './appearance.mjs';
 
-const fields=[['hair','Hairstyle'],['head','Head shape'],['body','Build'],['height','Height'],['gender','Gender'],['skin','Skin tone']];
+const fields=[['hair','Hairstyle'],['head','Head shape'],['body','Build'],['height','Height'],['gender','Gender'],['beard','Beard'],['skin','Skin tone']];
 const defaults=()=>({...DEFAULT_HUMAN_APPEARANCE});
 const contexts={
  solo:'Choose the wayfarer who will begin your solo realm.',
@@ -17,15 +17,17 @@ const node=(doc,tag,props={},text)=>{
 
 export function createCharacterCreator({drawPreview,document:doc=document}={}){
  let modal,form,title,context,canvas,swatch,summary,note;
- let fieldsByName, rosterRow, rosterList, rosterFile, rosterImport, rosterStatus, nameRow, nameInput, options, choices=[], importCopy=null, named=false;
+ let fieldsByName, beardRow, rosterRow, rosterList, rosterFile, rosterImport, rosterStatus, nameRow, nameInput, options, choices=[], importCopy=null, named=false;
  let pending=null,returnTo=null,angle=.32,lastFrame='';
  function draft(){
   const data=Object.fromEntries(fields.map(([field])=>[field,field==='height'?Number(fieldsByName[field].value):fieldsByName[field].value]));
+  if(data.gender!=='male')delete data.beard;
   return validateHumanAppearance(data);
  }
  function refresh(){
   const appearance=draft();
   if(!appearance)return;
+  beardRow.hidden=appearance.gender!=='male';fieldsByName.beard.disabled=beardRow.hidden;
   const key=JSON.stringify([appearance,angle]);
   if(key!==lastFrame){
    lastFrame=key;
@@ -35,10 +37,10 @@ export function createCharacterCreator({drawPreview,document:doc=document}={}){
   }
   const selected=field=>HUMAN_APPEARANCE_OPTIONS[field].find(o=>o.id===appearance[field]);
   swatch.style.backgroundColor=selected('skin')?.color??'transparent';
-  summary.textContent=[selected('height')?.label,selected('body')?.label,selected('hair')?.label].filter(Boolean).join(' · ');
+  summary.textContent=[selected('height')?.label,selected('body')?.label,selected('hair')?.label,selected('beard')?.id!=='none'?selected('beard')?.label:null].filter(Boolean).join(' · ');
  }
  function write(value){
-  for(const [field] of fields)fieldsByName[field].value=String(value[field]);
+  for(const [field] of fields)fieldsByName[field].value=String(value[field]??(field==='beard'?'none':''));
   refresh();
  }
  function finish(value){
@@ -79,6 +81,7 @@ export function createCharacterCreator({drawPreview,document:doc=document}={}){
   fieldsByName={};
   for(const [id,label] of fields){
    const row=el('label',{className:'character-create-choice'}),select=el('select',{name:id,id:'heroLook-'+id});
+   if(id==='beard')beardRow=row;
    const line=el('span',{className:'character-create-label'},label);
    if(id==='skin'){
     swatch=el('span',{className:'character-create-swatch'});swatch.setAttribute('aria-hidden','true');line.append(swatch);

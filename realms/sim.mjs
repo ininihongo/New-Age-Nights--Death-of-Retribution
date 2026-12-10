@@ -12,6 +12,7 @@ import {excavateSoilWater,soilDigPlan,soilWaterlogged,WET_DIRT_TENTH} from './so
 import {STUMP_MATERIAL,standingTimber,rootedTimber,fallenTimber,timberKind} from './wildwood.mjs';
 import {workedRoadAt,workedRoadLayer,roadLayerRecord,removeRoadLayer,WORKED_ROAD_PACE} from './worked-road.mjs';
 import {cargoUsesMass,cargoUnits,cargoQuantity,itemBagUnits,itemBagWeight,formatMass} from './item-mass.mjs';
+import {inventoryItemFootprint,packInventoryGrid,inventoryGridAddable} from './inventory-grid.mjs';
 import {planGroundCraft,groundCraftAvailability} from './ground-crafting.mjs';
 import {PACK_POCKET_CAPACITY,CARRY_PACK_LIMIT,physicalPackKind,freshCarryPacks,carryPackLayout,visibleCarryPackPose,safeCarryPackCopy} from './carry-packs.mjs';
 import {audibleRadius,anonymizeFootstep,FOOTSTEP_LIMIT,hearingRadius,recentFootsteps,trackFootstep} from './footsteps.mjs';
@@ -177,6 +178,9 @@ export function realmCargoBreakdown(s,p){
  const plans=p.warPlanPapers?.length??0;
  put('Documents','battlePlan',plans,plans*cargoUnits(s,'battlePlan'));
  for(const [item,n] of things(p.gearRunes??{}))put('Rune',item,n,n*cargoUnits(s,'rune'));
+ // Settlement consignment counts against carried load only while the stall is folded.
+ for(const [item,n] of Object.entries(playerStallLoad(s,p)??{}))if(Number.isFinite(n)&&n>0)
+  put('Market stall goods',item,n,n*cargoUnits(s,item));
  return rows.sort((a,b)=>b.weight-a.weight||a.item.localeCompare(b.item));
 }
 export function enableCargoLimits(s){
@@ -194,7 +198,12 @@ const cargoFits=(s,p,netWeight)=>{
  const used=cargoPlayerUnits(p,s),room=Math.max(0,Math.round(packCarryCapacity(s,p)*100)-used);
  return !cappedCargo(s)||Math.round(netWeight*100)<=room;
 };
-const packRoom=(s,p,key)=>!cappedCargo(s)?Infinity:cargoQuantity(s,key,packCarryCapacity(s,p)-playerCargo(p,s));
+const packWeightRoom=(s,p,key)=>!cappedCargo(s)?Infinity:cargoQuantity(s,key,packCarryCapacity(s,p)-playerCargo(p,s));
+const gridCargoApplies=(s,p)=>s.carryPacksVersion===1&&p?.role>=2&&!isSoul(p);
+const packRoom=(s,p,key)=>{
+ const weight=packWeightRoom(s,p,key);
+ return weight>0&&gridCargoApplies(s,p)&&key!=='gold'?realmPackGridRoom(s,p,p,key,weight):weight;
+};
 const storeRoom=(s,b,key)=>!cappedCargo(s)||b.type!=='store'?Infinity:cargoQuantity(s,key,realmStoreCapacity(b,s)-cargoWeight(b.stock,s));
 const packFull=()=>msg(false,'Your pack is full. Store or drop items before taking more.');
 // Reconcile stock that arrives through campaigns, couriers and old work orders.
@@ -204,7 +213,8 @@ function cargoStoreSnapshot(s){
  return new Map(Object.values(s.buildings).filter(b=>b.type==='store'&&b.stock).map(b=>[b.id,{...b.stock}]));
 }
 function cargoTradeFits(s,p,net,order){
- if(!cargoUsesMass(s))return net<=packRoom(s,p,'goods');
+ if(gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,order.buy,order.sell))return false;
+ if(!cargoUsesMass(s))return net<=packWeightRoom(s,p,'goods');
  const sold=things(order.sell).reduce((sum,[k,n])=>sum+Math.min(n,Math.max(0,(p.pack[k]??0)-reservedOnBody(s,p,k)))*cargoUnits(s,k),0);
  return cargoFits(s,p,(itemBagUnits(s,order.buy)-sold)/100);
 }
@@ -229,6 +239,27 @@ function cargoSplit(s,pack,before,excess,skip=null){
   if(take){shift(pack,bag,k,take);excess-=take*per;}
  }
  return bag;
+}
+// Legacy/rule rewards can add raw materials directly. Fit new units after
+// their inputs were spent, without confiscating anything already in the save.
+function realmGridOverflow(s,p,before){
+ if(!gridCargoApplies(s,p))return null;
+ const additions=things(p.pack).flatMap(([item,n])=>{
+  if(item==='gold')return [];
+  const worn=reservedOnBody(s,p,item);
+  const extra=n-Math.max(before[item]??0,worn);
+  return extra>0?[[item,extra]]:[];
+ });
+ if(!additions.length)return null;
+ const {kind,bag,footprint}=realmInventoryGridData(s,p,p);
+ const overflow={};bindMarketBag({pack:overflow});
+ for(const [item,n] of additions)bag[item]-=n;
+ for(const [item,n] of additions){
+  const keep=inventoryGridAddable(kind,bag,item,n,footprint);
+  bag[item]+=keep;
+  if(keep<n)shift(p.pack,overflow,item,n-keep);
+ }
+ return overflow;
 }
 function cargoStoreFinish(s,before){
  if(!before)return;
@@ -517,7 +548,66 @@ function carryPackTarget(p,id){
 }
 function hasPackItemSlot(p){return Object.keys(p?.carryPacks?.items??{}).length<CARRY_PACK_LIMIT;}
 function carryPackSlotsInUse(p){return carryPackLayout(p);}
-function carryPackInfo(s,p,item,ground=null){
+// Cell positions are a deterministic view of existing inventory records;
+// these records remain the single source of truth for transfers and saves.
+function realmInventoryGridData(s,p,pouch,kind=null){
+ const active=pouch===p;
+ const box=kind??(active?activePhysicalPack(p)?.kind:pouch?.kind)??'pockets';
+ const bag=Object.fromEntries(packGoods(s,p,pouch).filter(([item])=>item!=='gold'));
+ const shapes=Object.create(null);
+ const put=(type,id,n,key)=>{const item=type+':'+id;bag[item]=n;shapes[item]=key;};
+ if(active){
+  const wearing=new Set(Object.values(p.gearEquipped??{}));
+  for(const [id,row] of Object.entries(p.gearItems??{}))if(!wearing.has(id))put('gear',id,1,'gear:'+(row?.kind??'gear'));
+  for(const [id,row] of Object.entries(p.gearParts??{}))put('part',id,1,'part:'+row?.kind);
+  for(const [key,n] of things(p.gearRunes??{}))put('rune',key,n,'rune');
+  for(const [id,row] of Object.entries(p.carryPacks?.items??{}))if(!row.slot)put('pack',id,1,row.kind);
+  for(const [index,paper] of (p.warPlanPapers??[]).entries())put('paper',paper?.id??paper??index,1,'battlePlan');
+ }
+ return {kind:box,bag,footprint:key=>inventoryItemFootprint(shapes[key]??key)};
+}
+function realmPackGridRoom(s,p,pouch,item,quantity,kind=null){
+ if(quantity<=0)return 0;
+ if(item==='gold'||!gridCargoApplies(s,p))return quantity;
+ const {kind:box,bag,footprint}=realmInventoryGridData(s,p,pouch,kind);
+ return inventoryGridAddable(box,bag,item,Number.isFinite(quantity)?Math.floor(quantity):Number.MAX_SAFE_INTEGER,footprint);
+}
+function realmGridCanReceive(s,p,incoming,outgoing={}){
+ const {kind,bag,footprint}=realmInventoryGridData(s,p,p);
+ for(const [key,n] of things(outgoing))if(bag[key])bag[key]=Math.max(0,bag[key]-n);
+ for(const [key,n] of things(incoming)){
+  if(key==='gold')continue;
+  // A crafted empty pack is stored as an instance, not as a stack of gear.
+  const item=physicalPackKind(key)?'craft-pack:'+key:key;
+  const shape=item===key?footprint:k=>k===item?inventoryItemFootprint(key):footprint(k);
+  if(inventoryGridAddable(kind,bag,item,n,shape)<n)return false;
+  bag[item]=(bag[item]??0)+n;
+ }
+ return true;
+}
+function realmInventoryGridView(s,p,pouch,kind=null){
+ const {kind:box,bag,footprint}=realmInventoryGridData(s,p,pouch,kind);
+ const grid=packInventoryGrid(box,bag,footprint);
+ const viewEntry=row=>{
+  const item=row.item,index=item.indexOf(':'),prefix=item.slice(0,index);
+  const unique=index>=0&&['gear','part','pack','paper','rune'].includes(prefix);
+  const raw=unique?item.slice(index+1):item;
+  return {...row,key:unique?item:'stack:'+item,actionKind:unique?prefix:'stack',actionItem:raw};
+ };
+ return {...grid,kind:box,entries:grid.entries.map(viewEntry),overflow:grid.overflow.map(viewEntry)};
+}
+export function realmInventoryGrid(s,p,id=null){
+ if(!gridCargoApplies(s,p))return null;
+ const layout=p.carryPacks??freshCarryPacks();
+ if(id==null)return realmInventoryGridView(s,p,p);
+ if(id==='pockets')return realmInventoryGridView(s,p,layout.active?layout.pockets:p,'pockets');
+ const item=record(layout.items,id);
+ if(item)return realmInventoryGridView(s,p,layout.active===item.id?p:item,item.kind);
+ const floor=record(s.drops??{},id);
+ return floor?.carryPack&&!floor.reserved&&canReachDrop(s,p,floor)&&canTakeDrop(s,p,floor)?
+  realmInventoryGridView(s,p,floor.carryPack):null;
+}
+function carryPackInfo(s,p,item,ground=null,withGrid=false){
  const model=item.kind==='pockets'?{name:'Pockets',capacity:pocketCapacity(s),slots:[]}:physicalPackKind(item.kind);
  if(!model)return null;
  const pouch=ground?item:carryPackTarget(p,item.id);
@@ -527,18 +617,19 @@ function carryPackInfo(s,p,item,ground=null){
   view.canReach=canReachDrop(s,p,ground)&&canTakeDrop(s,p,ground)&&!ground.reserved;
   if(!view.canReach){delete view.used;return view;}
  }
+ if(withGrid)view.grid=realmInventoryGridView(s,p,pouch,item.kind);
  view.contents=packGoods(s,p,pouch).map(([item,qty])=>({item,qty}));
  return view;
 }
 export function realmPackView(s,p,id){
  if(s.carryPacksVersion!==1||!p||isSoul(p))return null;
  const layout=p.carryPacks??freshCarryPacks();
- if(id==='pockets')return carryPackInfo(s,p,{id:'pockets',kind:'pockets'});
+ if(id==='pockets')return carryPackInfo(s,p,{id:'pockets',kind:'pockets'},null,true);
  if(typeof id==='string'){
   const item=record(layout.items,id);
-  if(item)return carryPackInfo(s,p,item);
+  if(item)return carryPackInfo(s,p,item,null,true);
   const floor=record(s.drops??{},id);
-  return floor?.carryPack?carryPackInfo(s,p,floor.carryPack,floor):null;
+  return floor?.carryPack?carryPackInfo(s,p,floor.carryPack,floor,true):null;
  }
  return {pockets:pocketCapacity(s),active:layout.active??null,capacity:packCarryCapacity(s,p),used:playerCargo(p,s),weighted:cargoUsesMass(s),
   handLoad:{...layout.haul?.pack},slots:carryPackSlotsInUse(p),
@@ -606,8 +697,11 @@ function carryPackAction(s,p,a){
  const fail=message=>msg(false,message);
  const reachable=()=>ground&&!floor.reserved&&canReachDrop(s,p,floor)&&canTakeDrop(s,p,floor);
  if(['craft','weaveCloth','equip','stow','drop','destroy','pickup','store','take','dropHand','storeHand'].includes(a.mode)&&(p.offline||p.combat||p.guardHeld))return fail('Finish fighting before handling your belongings.');
+ // Handcraft names no station. Explicit workshop interactions still have
+ // to use an accessible fixture or workshop on this floor.
+ const atStation=a.building!=null||a.fixture!=null||a.id!=null;
  if(a.mode==='weaveCloth'){
-  if(!carryPackStation(s,p,a))return fail('Use a nearby workbench, workshop table, or loom.');
+  if(atStation&&!carryPackStation(s,p,a))return fail('That workshop is not usable. Weave by hand from Crafting instead.');
   const paid=spendRealmCraft(s,p,{fiber:3});
   if(!paid.ok)return fail('Bring 3 Fiber in your pack or put it down beside you.');
   const floor=craftLooseOutput(s,p,'cloth',1,bannerForCraft(s,p));
@@ -615,7 +709,8 @@ function carryPackAction(s,p,a){
  }
  if(a.mode==='craft'){
   const model=physicalPackKind(a.kind);
-  if(!model||!carryPackStation(s,p,a))return fail('Craft a pack at a nearby usable workbench or workshop table.');
+  if(!model)return fail('Choose a sack, bag, or backpack.');
+  if(atStation&&!carryPackStation(s,p,a))return fail('That workshop is not usable. Make the pack by hand from Crafting instead.');
   if(!hasPackItemSlot(p))return fail('Put down a pack before taking another.');
   const paid=spendRealmCraft(s,p,model.cost,cargoUsesMass(s)?{[a.kind]:1}:0);
   if(!paid.ok)return fail(!paid.missingCraftInputs?paid.message:'Bring '+Object.entries(model.cost).map(([k,n])=>n+' '+display(k)).join(' and ')+' in your pack or put them down beside you.');
@@ -657,6 +752,7 @@ function carryPackAction(s,p,a){
   if(!reachable())return fail('Stand beside a pack you are allowed to take.');
   if(!hasPackItemSlot(p)||!cargoFits(s,p,cargoPhysicalPack(s,ground)/100))return fail('Make room for this pack and its contents before picking it up.');
   if(record(layout.items,ground.id))return fail('This pack is already in your inventory.');
+  if(gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,{[ground.kind]:1}))return fail('Make space in your inventory grid before picking up this pack.');
   layout.items[ground.id]={...ground,slot:null};delete s.drops[ground.id];
   return result('Picked up the '+physicalPackKind(ground.kind).name.toLowerCase()+'.',ground.id);
  }
@@ -691,11 +787,11 @@ function carryPackAction(s,p,a){
   const limit=dest===p?packCarryCapacity(s,p):physicalPackKind(dest.kind)?.capacity??pocketCapacity(s);
   const carriedOffBody=q=>Object.values(layout.items).some(row=>row===q&&!row.slot);
   const raisesCarriedLoad=cargoUsesMass(s)&&carriedOffBody(dest)&&src!==p&&!carriedOffBody(src);
-  const free=k=>Math.min(cargoQuantity(s,k,limit-(dest===p?playerCargo(p,s):packUsed(s,p,dest))),
-   raisesCarriedLoad?packRoom(s,p,k):Infinity);
+  const free=(k,n)=>realmPackGridRoom(s,p,dest,k,Math.min(n,cargoQuantity(s,k,limit-(dest===p?playerCargo(p,s):packUsed(s,p,dest))),
+   raisesCarriedLoad?packWeightRoom(s,p,k):Infinity));
   let total=0;
   for(const [k,n] of packGoods(s,p,src))if(a.all===true||k===a.item)
-   total+=carryPackMove(src,dest,k,Math.min(n,free(k),a.all===true?n:inventoryTransferQuantity(a,n,999)));
+   total+=carryPackMove(src,dest,k,free(k,a.all===true?n:inventoryTransferQuantity(a,n,999)));
   return total?result('Moved '+total+' item'+(total===1?'':'s')+'.'):fail('There is no room or nothing matching to move.');
  }
  return fail('Choose a pack action.');
@@ -2257,7 +2353,18 @@ function craftCarried(s,p){
 export function realmCraftInventory(s,p,{groundOnly=false}={}){
  return groundCraftAvailability(groundOnly?null:craftCarried(s,p),craftGroundPiles(s,p),groundOnly);
 }
-function spendRealmCraft(s,p,cost,outputSlots=0){
+function realmGearForgeFits(s,p,a,net){
+ if(!cargoFits(s,p,net))return false;
+ if(!gridCargoApplies(s,p)||a.action!=='gearAssemble')return true;
+ const spent=Object.fromEntries(a.parts.map(id=>['part:'+id,1]));
+ return realmGridCanReceive(s,p,{['gear:'+a.kind+':new']:1},spent);
+}
+function spendRealmGearCraft(s,p,a,cost,outputSlots){
+ const output=a.action==='gearRune'?{['rune:'+a.rune]:1}:
+  a.action==='gearPart'?{['part:'+a.part+':new']:1}:outputSlots;
+ return spendRealmCraft(s,p,cost,outputSlots,output);
+}
+function spendRealmCraft(s,p,cost,outputSlots=0,gridOutput=outputSlots){
  const keys=things(cost??{}).map(([k])=>k),carried=craftCarried(s,p);
  const ready=planGroundCraft(cost,carried,()=>craftGroundPiles(s,p,keys));
  if(!ready)return {...msg(false,'Bring the listed ingredients in your pack or leave them on the ground beside you.'),missingCraftInputs:true};
@@ -2265,6 +2372,11 @@ function spendRealmCraft(s,p,cost,outputSlots=0){
  if(outputWeight>0&&cappedCargo(s)){
   const freed=cargoUsesMass(s)?ready.plan.reduce((sum,entry)=>sum+(entry.pile?0:entry.qty*cargoUnits(s,entry.item)),0)/100:ready.freed;
   if(!cargoFits(s,p,outputWeight-freed))return packFull();
+ }
+ if(typeof gridOutput!=='number'&&gridCargoApplies(s,p)){
+  const spent={};
+  for(const {pile,item,qty} of ready.plan)if(!pile)spent[item]=(spent[item]??0)+qty;
+  if(!realmGridCanReceive(s,p,gridOutput,spent))return packFull();
  }
  const usedPiles=new Set();
  bindMarketBag(p);
@@ -2340,8 +2452,15 @@ export function canStabilizeRealmPlayer(s,helper,patient,{sameSpace=true,reach=6
   !patient.runEnded&&patient.hp===0&&alive(helper)&&!helper.ghost&&!helper.offline&&!helper.rest&&
   rescueAllied(s,helper,patient)&&(!sameSpace||rescueReach(s,helper,patient,reach)));
 }
-export function stabilizeRealmPlayer(s,helper,patient,amount,{reach=6}={}){
+export function stabilizeRealmPlayer(s,helper,patient,amount,{reach=6,stand=false}={}){
  if(!Number.isFinite(amount)||amount<=0||!canStabilizeRealmPlayer(s,helper,patient,{reach}))return false;
+ if(stand){
+  clearRescuePatient(s,patient);patient.hp=Math.min(maxHealth(s,patient),amount);
+  delete patient.deathCause;delete patient.deathIncident;delete patient.lastRecordedDeath;
+  dynastyRemember(s,patient);
+  log(s,(patient.name??'A wayfarer')+' is back on their feet after a bandage stopped the bleeding.');
+  return true;
+ }
  const r=patient.rescue;
  r.state='stabilized';delete r.remaining;delete r.duration;delete r.fellAt;delete r.killer;
  r.maxHealth=maxHealth(s,patient);r.health=Math.min(r.maxHealth*.55,amount);
@@ -2367,22 +2486,27 @@ export function realmCanBandageOther(s,p,n){
 function completeBandage(s,p,n,item){
  const def=BANDAGES[item],hp=bandageHealing(p,item,option(s,'healingPower')),downed=n.rescue?.state==='downed',instant=bandagesInstant(p);
  if(!p.pack?.[item]||p.pack[item]<1)return msg(false,'That bandage is no longer in your pack.');
+ let recovery=hp;
  if(downed){
-  if(def.stabilize===null||!stabilizeRealmPlayer(s,p,n,instant?hp:Math.min(hp,.01),{reach:BANDAGE_REACH}))return msg(false,'That ally can no longer be stabilized.');
+  // A valid bandage spends the first point of its healing dose getting the
+  // player back on their feet. The rest is the normal ongoing treatment.
+  if(def.stabilize===null||!stabilizeRealmPlayer(s,p,n,instant?hp:Math.min(hp,1),{reach:BANDAGE_REACH,stand:true}))return msg(false,'That ally can no longer be stabilized.');
+  recovery=Math.max(0,hp-n.hp);
+  delete n.bandageRecovery;
  }else{
   if(!alive(n)||n.hp>=maxHealth(s,n))return msg(false,n===p?'You are already at full health.':'That character does not need treatment.');
   if(n.bandageRecovery)return msg(false,'An applied bandage is still healing.');
   if(instant)n.hp=Math.min(maxHealth(s,n),n.hp+hp);
  }
- if(!instant){
-  n.bandageRecovery={remaining:def.seconds,amount:hp,started:s.time};
+ if(!instant&&recovery>0){
+  n.bandageRecovery={remaining:def.seconds,amount:recovery,started:s.time};
   // Visit only patients undergoing treatment, not every citizen in a realm.
   const who=n.role?'seat:'+n.role:'resident:'+n.id;
   (s.bandageMending??={})[who]=n.role?{role:n.role,life:familyIdentity(n)}:{id:n.id};
  }
  add(p.pack,item,-1);
  eventPoint(s,'heal',p.x,p.y,n.x,n.y,n);abilityVisual(s,'spell:heal',n,p,n);
- return msg(true,downed?(n.name??'Your ally')+' was stabilized. Give them food and water and bring them to a bed.':
+ return msg(true,downed?(n.name??'Your ally')+' is back on their feet.':
   def.name+' applied'+(instant?'.':' · healing over '+def.seconds+' seconds.'));
 }
 function applyBandageAction(s,p,a,type){
@@ -7067,7 +7191,7 @@ function smithFabricationAction(s,p,b,a){
  if(a.mode==='recoverCommission'){
   if(!q||s.buildings[q.forge]?.hp>0)return msg(false,'No commission to recover from a lost forge.');
   const items=q.done?{[q.item]:q.count}:q.inputs;
-  if(!cargoFits(s,p,cargoWeight(items,s)))return packFull();
+  if(!cargoFits(s,p,cargoWeight(items,s))||gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,items))return packFull();
   for(const [key,n] of things(items))add(p.pack,key,n);
   delete p.fabricationOrder;return msg(true,q.done?'Recovered your finished commission.':'Recovered your commission materials.');
  }
@@ -12334,8 +12458,11 @@ function applyRealmWithCargo(s,role,a){
   if(result.ok&&haulAction&&layout?.haul){
    spillPackContents(s,p,layout.haul,sector(s,p.x,p.y),'pack:'+p.id);delete layout.haul;
   }
-  if(playerCargo(p,s)>max+1e-8){
-   const overflow=cargoSplit(s,p.pack,before,playerCargo(p,s)-max,k=>reservedOnBody(s,p,k));
+  {
+   const gridOverflow=result.ok?realmGridOverflow(s,p,before):null;
+   const current=playerCargo(p,s);
+   const overflow=current>max+1e-8?cargoSplit(s,p.pack,before,current-max,k=>reservedOnBody(s,p,k)):(gridOverflow??{});
+   if(gridOverflow&&gridOverflow!==overflow)for(const [k,n] of things(gridOverflow))shift(gridOverflow,overflow,k,n);
    if(count(overflow)){
     const hands=s.realmHandsVersion===1?handUseSlots(p):null;
     if(result.ok&&haulAction&&layout&&(hands?!hands.main||!hands.off:!carryPackSlotsInUse(p).hand)){
@@ -12647,7 +12774,7 @@ function applyRealmAction(s,role,a){
   if(product&&(s.stationCraftingVersion===1||furnitureItem(product.item))&&packRoom(s,p,product.item)<product.count)return packFull();
   if(s.stationCraftingVersion===1&&a.mode==='recover'&&p.industryBatch){
    const r=savedIndustryRecipe(p.industryBatch,s);
-   if(!cargoFits(s,p,cargoWeight(r?.inputs,s)))return packFull();
+   if(!cargoFits(s,p,cargoWeight(r?.inputs,s))||gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,r?.inputs??{}))return packFull();
   }
   const result=workshopAction(s,p,b,a,cost=>spendRealmCraft(s,p,cost));
   if(!result.ok)err=result.message;
@@ -12848,7 +12975,7 @@ function applyRealmAction(s,role,a){
    if(a.building!=null&&!room)return msg(false,'That building no longer exists.');
    const {fixture,reason}=usableFixture(s,p,room,a.fixture);
    if(reason||!['forge','anvil'].includes(fixture?.kind))return msg(false,reason??'Use a forge or anvil.');
-   const result=gearForgeAction(s,p,room??fixture,a,net=>cargoFits(s,p,net),(cost,out)=>spendRealmCraft(s,p,cost,out));
+   const result=gearForgeAction(s,p,room??fixture,a,net=>realmGearForgeFits(s,p,a,net),(cost,out)=>spendRealmGearCraft(s,p,a,cost,out));
    if(result.ok&&result.xp)grant(s,p,result.xp);
    return result;
   }
@@ -12858,7 +12985,7 @@ function applyRealmAction(s,role,a){
    err='No smith is assigned here. You can still make components yourself.';break;
   }
   if(type==='gearClaim'&&!packRoom(s,p,b.gearOrders?.[a.order]?.item?.kind??'gear'))return packFull();
-  const result=type==='gearCommission'?gearForgeCommission(s,p,b,a.kind,cost=>spendRealmCraft(s,p,cost)):type==='gearClaim'?gearClaimOrder(p,b,a):gearForgeAction(s,p,b,a,net=>cargoFits(s,p,net),(cost,out)=>spendRealmCraft(s,p,cost,out));
+  const result=type==='gearCommission'?gearForgeCommission(s,p,b,a.kind,cost=>spendRealmCraft(s,p,cost)):type==='gearClaim'?gearClaimOrder(p,b,a):gearForgeAction(s,p,b,a,net=>realmGearForgeFits(s,p,a,net),(cost,out)=>spendRealmGearCraft(s,p,a,cost,out));
   if(!result.ok)err=result.message;
   else {if(result.xp)grant(s,p,result.xp);dialogue=msg(true,result.message);}
   break;

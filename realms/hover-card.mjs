@@ -125,3 +125,41 @@ export function createRealmHover({canvas,dialog,control,map}){
  w.addEventListener('resize',stop,{passive:true});
  return {hide:stop};
 }
+
+/** A world-space selection card; projection and visibility belong to the game. */
+export function createRealmInspection(canvas,{onClose=()=>{}}={}){
+ const d=canvas.ownerDocument,root=canvas.parentElement,tag=d.createElement('aside');
+ tag.id='realmWorldInspection';tag.className='realm-hover-card realm-world-inspection';
+ tag.setAttribute('role','region');tag.setAttribute('aria-label','Selected object information');tag.hidden=true;
+ const title=d.createElement('strong'),description=d.createElement('p'),stats=d.createElement('dl'),close=d.createElement('button');
+ close.type='button';close.className='inspection-close';close.textContent='×';close.setAttribute('aria-label','Close object information');
+ close.addEventListener('click',()=>{onClose();canvas.focus({preventScroll:true});});
+ tag.append(close,title,description,stats);root.append(tag);
+ let sig=null,size=null,last=null,lastCard=null;
+ function hide(){tag.hidden=true;}
+ return {hide,paint(point,cam,card){
+  if(!point||point.behind||!Number.isFinite(point.x+point.y)||!card?.title||!cam.w||!cam.h||
+    point.x<0||point.y<0||point.x>cam.w||point.y>cam.h){hide();return;}
+  if(card!==lastCard){
+   lastCard=card;
+   const data=(card.stats??[]).filter(pair=>Array.isArray(pair)&&pair[1]!=null&&pair[1]!=='').slice(0,7).map(pair=>pair.map(tipText));
+   const key=JSON.stringify([card.title,card.description,data]),contentChanged=key!==sig;
+   if(contentChanged){
+    sig=key;last=null;size=null;title.textContent=tipText(card.title);
+    description.textContent=tipText(card.description);description.hidden=!card.description;
+    stats.replaceChildren(...data.map(([name,value])=>{
+     const row=d.createElement('div'),dt=d.createElement('dt'),dd=d.createElement('dd');
+     dt.textContent=name;dd.textContent=value;row.append(dt,dd);return row;
+    }));
+    stats.hidden=!data.length;
+   }
+  }
+  tag.hidden=false;
+  const w=root.clientWidth,h=root.clientHeight;
+  if(!size||size.w!==w||size.h!==h)size={w,h,width:tag.offsetWidth,height:tag.offsetHeight};
+  const x=canvas.offsetLeft+point.x*canvas.clientWidth/cam.w,y=canvas.offsetTop+point.y*canvas.clientHeight/cam.h;
+  const pos=hoverCardPosition({x,y},size,{left:0,top:0,right:w,bottom:h});
+  const transform='translate3d('+Math.round(pos.left)+'px,'+Math.round(pos.top)+'px,0)';
+  if(last!==transform){tag.style.transform=transform;last=transform;}
+ }};
+}

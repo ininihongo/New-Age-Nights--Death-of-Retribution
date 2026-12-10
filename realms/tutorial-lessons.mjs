@@ -3,8 +3,8 @@
 export const TUTORIAL_RESPAWN=Object.freeze([
  {id:'respawn-downed',title:'At 0 HP: downed and rescue',reference:true,steps:[
   ['respawn-hit-zero','If injury, hunger, or thirst drops you to 0 HP, you are downed. You cannot get up on your own. The Bleeding out bar shows the time left. A friendly healer has 3 real-time minutes to reach you.'],
-  ['respawn-stabilize','A nearby ally can use Heal to stabilize you before the timer runs out. A trained Battlefield Medic can also use a cloth bandage or wrapping. Stabilizing stops the timer, but you still need care.'],
-  ['respawn-bed','Your ally can give you food and drinking water, then carry you to an available bed and use Interact. Keep both Food and Water above 25 so you recover in bed. At full health, you can get up and keep playing the same character.'],
+  ['respawn-stabilize','A trained Battlefield Medic can use a cloth bandage or wrapping to stop the bleeding and get you back up. The bandage keeps healing you as you move. A friendly Heal spell also stops the timer, but it leaves you on the ground.'],
+  ['respawn-bed','If a spell stabilized you, your ally can give you food and drinking water, then carry you to an available bed and use Interact. Keep both Food and Water above 25 so you recover in bed. At full health, you can get up and keep playing the same character.'],
   ['respawn-age','Old age skips the downed state. You cannot be rescued, but you can continue as an eligible heir.']
  ]},
  {id:'respawn-soul',title:'Ghosts, vessels, and permadeath',reference:true,steps:[

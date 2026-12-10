@@ -13,6 +13,7 @@ export const HUMAN_APPEARANCE_OPTIONS=Object.freeze({
  body:appearanceChoices([['slight','Slight'],['slim','Slim'],['balanced','Balanced'],['athletic','Athletic'],['broad','Broad'],['stout','Stout']]),
  height:appearanceChoices(Array.from({length:13},(_,i)=>[145+i*5,(145+i*5)+' cm'])),
  gender:appearanceChoices([['female','Female'],['male','Male']]),
+ beard:appearanceChoices([['none','Clean-shaven'],['stubble','Stubble'],['mustache','Mustache'],['goatee','Goatee'],['short','Short beard'],['full','Full beard'],['braided','Braided beard']]),
  skin:appearanceChoices([
   ['porcelain','Porcelain','#edc5ae'],['fair','Fair','#e1ad8f'],['peach','Peach','#d39a75'],
   ['olive','Olive','#bc8b62'],['golden','Golden','#b37850'],['warm','Warm brown','#9a6246'],
@@ -23,21 +24,32 @@ export const DEFAULT_HUMAN_APPEARANCE=Object.freeze({hair:'sidepart',head:'oval'
 const appearanceFields=Object.keys(HUMAN_APPEARANCE_OPTIONS);
 const appearanceIndex=Object.fromEntries(appearanceFields.map(field=>[field,new Map(HUMAN_APPEARANCE_OPTIONS[field].map(o=>[o.id,o]))]));
 export function validateHumanAppearance(value){
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==appearanceFields.length)return null;
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(appearanceIndex,k)))return null;
  const out={};
  for(const key of appearanceFields){
+  if(key==='beard'&&!Object.hasOwn(value,key))continue; // legacy and imported heroes stay clean-shaven
   if(!Object.hasOwn(value,key)||!appearanceIndex[key].has(value[key]))return null;
   out[key]=value[key];
  }
+ if(out.beard&&out.beard!=='none'&&out.gender!=='male')return null;
  return out;
 }
 function appearanceHash(id){
  let h=2166136261;for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;
 }
+const lookId=(actor)=>actor.familyIdentity??(actor.role?actor.id+'@'+(actor.life??0):actor.id)??actor.name??'Wayfarer';
+// Render-only, stable across snapshots and resumes. No save field, stat or UI entry.
+export function adultClothedProfile(actor,look,seed=0){
+ if(look?.gender!=='female'||actor.child||Number.isFinite(actor.age)&&actor.age<18)return null;
+ const n=appearanceHash(lookId(actor)+'/'+seed+'/clothing-fit');
+ const amount=.030+((n>>>5)&255)/255*.029;
+ const bias=.034+((n>>>18)&31)/31*.034;
+ return n&1?[amount*(1+bias),amount*(1-bias)]:[amount*(1-bias),amount*(1+bias)];
+}
 const appearanceMemo=new WeakMap();
 export function humanAppearance(actor,seed=0){
  if(!actor||typeof actor!=='object')return DEFAULT_HUMAN_APPEARANCE;
- const id=actor.familyIdentity??(actor.role?actor.id+'@'+(actor.life??0):actor.id)??actor.name??'Wayfarer';
+ const id=lookId(actor);
  const stored=actor.appearance,gender=actor.gender;
  const prior=appearanceMemo.get(actor);
  if(prior&&prior.seed===seed&&prior.id===id&&prior.source===stored&&prior.gender===gender)return prior.value;
@@ -47,7 +59,7 @@ export function humanAppearance(actor,seed=0){
   value={};for(const key of appearanceFields){
    const group=HUMAN_APPEARANCE_OPTIONS[key];
    const h=appearanceHash(id+'/'+seed+'/'+sex+'/'+key),mix=(Math.imul(h^(h>>>16),0x45d9f3b)>>>0);
-   value[key]=key==='gender'?sex:group[mix%group.length].id;
+   value[key]=key==='gender'?sex:key==='beard'&&sex!=='male'?'none':group[mix%group.length].id;
   }
  }
  value=Object.freeze(value);

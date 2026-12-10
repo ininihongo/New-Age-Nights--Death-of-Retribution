@@ -223,7 +223,7 @@ export function drawDownedCountdown(ctx,x,y,scale,q){
  label(ctx,q.text,x,sy-4,Math.max(10,Math.min(13,scale*.44)),'#fff3de');
  ctx.restore();
 }
-function classicHumanFace(ctx,look,ink,armor,x,y,r,facing){
+function classicHumanFace(ctx,look,ink,armor,x,y,r,facing,child=false){
  const [jaw,brow,length,cheek]=humanHeadShape(look),fx=r*ink.face;
  const h=y-r*.61,w=fx*.40*brow,height=r*.38*length;
  const sign=Math.cos(facing)<0?-1:1;
@@ -248,6 +248,13 @@ function classicHumanFace(ctx,look,ink,armor,x,y,r,facing){
   if(look.hair==='crest'||look.hair==='undercut')ellipse(ctx,x+sign*w*.14,h-height*1.09,w*(look.hair==='crest'?.37:.65),height*.55,hair);
   if(look.hair==='curly')for(let i=-1;i<=1;i++)dot(ctx,x+w*.63*i,h-height*(i===0?.96:.77),r*.13,hair);
   if(look.hair==='locks')for(const d of [-1,1])stroke(ctx,x+d*w*.86,h-height*.29,x+d*w*1.04,h+height*1.35,hair,Math.max(.65,r*.17));
+ }
+ if(!child&&look.gender==='male'&&look.beard&&look.beard!=='none'){
+  const b=look.beard,front=x+Math.cos(facing)*w*.17;
+  if(b==='mustache'||b==='goatee')stroke(ctx,front-w*.40,h+height*.46,front+w*.40,h+height*.46,hair,Math.max(.6,r*.09));
+  if(b==='goatee')ellipse(ctx,front,h+height*.89,w*.28,height*.35,hair);
+  if(['stubble','short','full','braided'].includes(b))ellipse(ctx,front,h+height*.83,w*(b==='stubble'?.58:.75),height*(b==='full'||b==='braided'?.63:.33),hair);
+  if(b==='braided')ellipse(ctx,front,h+height*1.54,w*.25,height*.48,hair);
  }
  if(r>=4){
   const px=x+Math.cos(facing)*w*.25,py=h+Math.sin(facing)*height*.17;
@@ -416,7 +423,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   if(o.armor==='leathers')stroke(ctx,x-r*.32*shoulder,y-r*.14,x+r*.31*waist,y+r*.27,'#c49361',Math.max(.65,r*.14));
   if(o.armor==='armor')for(const side of [-1,1])ellipse(ctx,x+side*r*.59*shoulder,y-r*.09,r*.22,r*.19,'#bbc5c6');
   if(o.armor==='robes')shape(ctx,[[x-r*.44*waist,y+r*.16],[x+r*.44*waist,y+r*.16],[x+r*.53*waist,y+r*.65],[x-r*.53*waist,y+r*.65]],'#655187');
-  classicHumanFace(ctx,look,ink,o.armor,x+leanX,y+leanY,r,forward);
+  classicHumanFace(ctx,look,ink,o.armor,x+leanX,y+leanY,r,forward,o.child);
  }else{
   dot(ctx,x+leanX,y+leanY-r*.62,r*.41,'#d4ae84');
   ellipse(ctx,x+leanX,y+leanY-r*.76,r*.39,r*.19,o.armor==='armor'?'#9cafb4':'#3c2824');

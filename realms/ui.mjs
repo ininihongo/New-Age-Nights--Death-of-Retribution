@@ -12,7 +12,8 @@ import {enableRoomArchitecture,structureRadius} from './sim.mjs';
 import {enableWildwoodResources} from './world.mjs';
 import {standingTimber,rootedTimber,fallenTimber,timberKind} from './wildwood.mjs';
 import {workedRoadHex} from './worked-road.mjs';
-import {mountObjectStudio,objectStudioMarkup,previewButton} from './object-studio.mjs';
+import {mountObjectStudio,objectStudioMarkup,previewButton,drawInventoryPortrait,mountInventoryPopups} from './object-studio.mjs';
+import {CARRY_PACKS} from './carry-packs.mjs';
 import {itemMass as studioItemMass,formatMass as studioFormatMass} from './item-mass.mjs';
 import {createObjectContacts,resourceContactGrace} from './object-contact.mjs';
 import {constructionLotContains,constructionLotRadius} from './construction-footprint.mjs';
@@ -49,12 +50,12 @@ import {enableRealmHearing,realmListeningRadius,realmHeardFootsteps} from './sim
 import {renderSpecialTree} from './special-panel.mjs';
 import {equippedSpecial,naturalTalents} from './special-tree.mjs';
 import {civicRankLevel,isCivicCaptain} from './civic-ranks.mjs';
-import {enableRoyalRealms,enableCargoMass,PLAYER_CARGO,realmCartCapacity,realmStoreCapacity,enableCarryPacks,realmCargoBreakdown,inventoryTransferItem,realmPackView,packCarryCapacity,cargoWeight,playerCargo} from './sim.mjs';
+import {enableRoyalRealms,enableCargoMass,PLAYER_CARGO,realmCartCapacity,realmStoreCapacity,enableCarryPacks,realmCargoBreakdown,inventoryTransferItem,realmPackView,realmPackPose,realmInventoryGrid,packCarryCapacity,cargoWeight,playerCargo} from './sim.mjs';
 import {canReachWell,wellWaterStatus,propertyClaimStatus,realmHostClaimAt,claimedWorkplacesFor,canManagePropertyStaff} from './sim.mjs';
 import {archiveSoloFall,exportSoloFall} from './dynasty-saves.mjs';
 import {installReleaseNotices} from './release-notices.mjs';
 import {mountSoloToolGate} from './solo-tools.mjs';
-import {createRealmHover} from './hover-card.mjs';
+import {createRealmHover,createRealmInspection} from './hover-card.mjs';
 import {realmControlCard,realmWorldCard} from './field-guide.mjs';
 import {factionVisuals,playerFactionStyle,playerFactionKey,cleanFactionName,cleanFactionColor} from './factions.mjs';
 import {SPEECH_LIMIT,REALM_VOICES,realmVoice,cleanRealmSpeech,createRealmSpeechStore,createRealmSpeechOverlay,createRealmHearingLog,createRealmTalkFeed,createRealmThoughts,realmEnvironmentThought,quietRealmFeedback} from './speech.mjs';
@@ -80,7 +81,7 @@ import {enableOceanCycle,enableFullerWater,enableDoubledWater} from './hydrology
 import {renderRealmShop,installRealmShop,renderCaravanOrder,installCaravanOrder} from './shop-ui.mjs';
 import {renderRealmForge} from './gear-ui.mjs';
 import {canOpenRequisition,commissionSummary,quoteRealmRequisition,realmRequisitionRecipe,describeRequisitionBag,describeRequisitionTime,realmRequisitionCatalog,REQUISITION_ITEM_LIMIT} from './requisition.mjs';
-import {renderRpgPack,renderRpgDossier,rpgTabs,rpgButton,rpgQuantity,rpgGlyph} from './rpg-menu.mjs';
+import {renderRpgPack,renderRpgCraft,renderPaperDoll,renderInventoryGrid,renderRpgDossier,rpgTabs,rpgButton,rpgQuantity,rpgGlyph,rpgByName,rpgCategories} from './rpg-menu.mjs';
 import {realmSoulRoster,recordSoulSave,realmSoulAdmin} from './sim.mjs';
 import {partyPanel,readPartyInvite} from './party-ui.mjs';
 import {ASHEN_REPOSITORY} from './radio.mjs';
@@ -986,6 +987,31 @@ function endTalk(){
 const pageTrail=[];
 const viewport=canvas.parentElement;
 const hudSheet=$('dialog');
+const characterPages=Object.freeze({pack:'Inventory',build:'Build',quests:'Quests',special:'SPECIAL',spellbook:'Spellbook'});
+const isCharacterPage=which=>Object.hasOwn(characterPages,which??'');
+let characterStation=null;
+const characterTabs=document.createElement('nav');
+characterTabs.className='character-bookmarks';characterTabs.setAttribute('role','tablist');
+characterTabs.setAttribute('aria-label','Character window');characterTabs.hidden=true;
+const characterTabButtons=Object.entries(characterPages).map(([which,label])=>{
+ const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.characterTab=which;
+ b.setAttribute('role','tab');b.setAttribute('aria-controls','body');
+ b.onclick=()=>{if(!layoutEditor.active()&&dialogContext?.which!==which)open(which);};characterTabs.append(b);return b;
+});
+hudSheet.querySelector('header').append(characterTabs);
+characterTabs.addEventListener('keydown',e=>{
+ if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)||e.altKey||e.ctrlKey||e.metaKey)return;
+ const at=characterTabButtons.indexOf(e.target);if(at<0)return;
+ e.preventDefault();e.stopPropagation();
+ const i=e.key==='Home'?0:e.key==='End'?characterTabButtons.length-1:(at+characterTabButtons.length+(e.key==='ArrowLeft'?-1:1))%characterTabButtons.length;
+ characterTabButtons[i].focus();
+});
+function syncCharacterTabs(which){
+ const visible=isCharacterPage(which);
+ if(characterTabs.hidden===visible)characterTabs.hidden=!visible;
+ hudSheet.toggleAttribute('data-character-window',visible);
+ for(const tab of characterTabButtons){const active=String(tab.dataset.characterTab===which);if(tab.getAttribute('aria-selected')!==active)tab.setAttribute('aria-selected',active);}
+}
 const interfaceRequests=new WeakMap();
 const interfaceFeedback=installInterfaceFeedback({onActivate(point,target){
  if(dialogContext&&hudSheet.contains(target))dialogContext.feedbackPoint=point;
@@ -1096,7 +1122,7 @@ const hudDock=installHudDock({
  describeSheet(){
   if(!dialogContext)return null;
   const {which,context}=dialogContext,where=typeof context==='string'?context:'';
-  return {key:which+':'+where,which,state:dialogContext,pages:pageTrail.slice(),
+  return {key:(isCharacterPage(which)?'character-window':which+':'+where),which,state:dialogContext,pages:pageTrail.slice(),
    label:$('title').textContent||which,scroll:hudSheet.scrollTop,
    draft:[...$('body').querySelectorAll('input,select,textarea')].map(f=>
     [f.tagName,f.type,f.name,f.id,f.value,f.checked])};
@@ -1196,6 +1222,7 @@ function trackTutorialTravel(t){
  if(p.sprinting)firstDay.mark('sprint');
 }
 function playLayout(){
+ clearInspection();
  syncDeveloperControls();
  heldAttack=null;
  tutorialTrail=null;tutorialSampleAt=0;tutorialWalk=0;
@@ -1335,6 +1362,11 @@ function tooFarFromWorldSheet(scope,p=spatialSheetActor()){
    const bed=scope.bedAnchor;
    return !bed||!(bed.outdoor?!p.inside:underRoof(bed.id))||houseLevel(p)!==(bed.floor??0)||!near(bed,.83);
   }
+  case 'packStation':{
+   if(!context?.station)return false;
+   if(context.station==='fixture')return tooFarFromWorldSheet({which:'furniture',context},p);
+   return !liveSheetObject(s.buildings[context.id])||!underRoof(context.id)||houseLevel(p)>0;
+  }
   case 'furniture':{
    const id=context?.id;
    if(context?.inside){
@@ -1374,8 +1406,15 @@ function tooFarFromWorldSheet(scope,p=spatialSheetActor()){
   default:return false;
  }
 }
+function currentCharacterStation(p=spatialSheetActor()){
+ if(characterStation&&(characterStation.session!==thoughtSession||tooFarFromWorldSheet({which:'packStation',context:characterStation.station},p)))characterStation=null;
+ return characterStation?.station??null;
+}
 function closeDistantWorldSheets(){
  const p=spatialSheetActor(),distant=state=>tooFarFromWorldSheet(state,p);
+ const hadStation=!!characterStation;
+ currentCharacterStation(p);
+ if(hadStation&&!characterStation&&hudSheet.open&&dialogContext?.which==='pack'&&dialogContext.craftingOpen)body();
  if(hudSheet.open&&distant(dialogContext)){
   captureSheet();
   hudSheet.close(); // existing close handler releases dialogue and restores focus
@@ -1410,7 +1449,7 @@ function open(which,context=null,back=false,restore=null){
   releaseRoyalAudience();
  if(which!=='resident'||context!==talkSession)endTalk();
  const modal=hudDock.sheetVisible(),fromMenu=quickOpen();
- if(!back){
+ if(!back&&!(isCharacterPage(which)&&isCharacterPage(dialogContext?.which))){
   if(!modal){pageTrail.length=0;if(fromMenu)pageTrail.push('menu');}
   else if(dialogContext?.which!==which||dialogContext?.context!==context)pageTrail.push(dialogContext);
  }
@@ -1431,6 +1470,7 @@ function open(which,context=null,back=false,restore=null){
  if(!hudSheet.open){if(blocking)hudSheet.showModal();else hudSheet.show();}
  body();layoutEditor.syncDialog();hudDock.sync();
  if(hudSheet.open&&which==='pack')firstDay.mark('kit-start');
+ if(hudSheet.open&&which==='pack')markPacksViewed();
  if(hudSheet.open&&which==='familyTree')firstDay.mark('view-family-tree');
  if(which==='inGame')$('body').querySelector('[data-act=resumeGame]')?.focus({preventScroll:true});
  if(which==='connections')void refreshBackupStatus();
@@ -1950,6 +1990,7 @@ function constructionNodeTarget(best,hitNodes){
 function canSeeGameTarget(eye,o){
  if(!o||o.sel==='ground'||o.sel==='teardown'||o.sel==='site')return true;
  if(o.sel==='building'||o.sel==='door')return realmShowsStructure(eye,s.buildings[o.id]);
+ if(o.sel==='wall')return realmShowsStructure(eye,o);
  if(o.sel==='project')return realmShowsStructure(eye,s.construction?.[o.id]??o);
  if(s.realmSight!==1)return true;
  if(o.sel==='node'&&standingTimber(o.kind))return realmCanSee(s,eye,o,{treeTarget:o.id});
@@ -1959,6 +2000,115 @@ function canSeeGameTarget(eye,o){
 const objectContacts=createObjectContacts();
 const contactRealm=()=>[mode,role,s?.seed,s?.realmId??''].join('/');
 const markContact=target=>objectContacts.press(target,performance.now(),contactRealm());
+// Keep a lightweight identity, not a frozen object snapshot. The same
+// interpolated actor/fixture pose used by the renderer anchors this card.
+let inspection=null;
+const worldInspection=createRealmInspection(canvas,{onClose:clearInspection});
+function clearInspection(){
+ const active=!!inspection;inspection=null;worldInspection.hide();return active;
+}
+function inspectTarget(target){
+ if(!target?.sel||!Number.isFinite(target.x+target.y))return clearInspection();
+ const {id,sel,kind,item,furniture,inside,role,x,y,label}=target;
+ inspection={owner:contactRealm(),ref:{id,sel,kind,item,furniture,inside,role,x,y,label},card:null,recheckAt:0};
+ return true;
+}
+function inspectionAt(pt,picked){
+ if(picked)return picked;
+ if(!Number.isFinite(pt?.x+pt?.y))return null;
+ const p=me(),eye={...p,...interpolated.get(p.id)};
+ if(!cam.fp){
+  const q=mapPoint(eye.x,eye.y,.54);
+  if(Math.hypot(pt.px-q.x,pt.py-q.y)<Math.max(5,cam.scale*.28))return {...eye,sel:'hero'};
+ }
+ if(drawingRelief){
+  const ray=reliefContactRay(s,cam,pt);
+  const max=cam.fp?(pt.hit?pt.forward+.06:23):ray?.origin[2]-(pt.surfaceHeight??-Infinity)+.10;
+  return ray?landscape3d.structureContact(s,ray,max):null;
+ }
+ const b=roomAt(s,pt.x,pt.y);
+ if(b)return {id:b.id,sel:'building',x:b.x,y:b.y};
+ let best=null,nearest=.38;
+ for(const wall of Object.values(s.walls??{})){
+  const {a,b}=wall,u=b.x-a.x,v=b.y-a.y,length=u*u+v*v;
+  if(length<.000001)continue;
+  const t=Math.max(0,Math.min(1,((pt.x-a.x)*u+(pt.y-a.y)*v)/length));
+  const d=Math.hypot(pt.x-a.x-t*u,pt.y-a.y-t*v);
+  if(d<nearest){nearest=d;best={id:wall.id,sel:'wall',x:(a.x+b.x)*.5,y:(a.y+b.y)*.5};}
+ }
+ return best;
+}
+function currentInspectionTarget(ref,eye){
+ const {sel,id,kind}=ref;
+ let o=null;
+ if(sel==='hero')o=eye;
+ if(sel==='partner'||sel==='rescue'){
+  const n=s.players[ref.role];
+  if(n?.id===id&&!n.ghost&&(!n.offline||n.rescue)&&(n.hp>0||n.rescue))o=n;
+ }
+ if(sel==='person'){const n=s.people[id];if(n?.hp>0&&!n.bed)o=n;}
+ if(sel==='enemy'){const n=s.foes[id];if(n?.hp>0&&!n.dead)o=n;}
+ if(sel==='building'||sel==='door'||sel==='bed'){
+  const n=s.buildings[id];if(n?.hp>0)o=sel==='door'?(architectureDoorless(n)?null:doorPoint(n)):sel==='bed'?heroBed(s,eye):n;
+  if(sel==='bed'&&o?.furniture!==ref.furniture)o=null;
+ }
+ if(sel==='wall'){const n=s.walls?.[id];if(n)o={...n,x:(n.a.x+n.b.x)*.5,y:(n.a.y+n.b.y)*.5};}
+ if(sel==='project')o=s.construction?.[id]??workSite(s,id);
+ if(sel==='corpse'||sel==='drop'){const n=s.drops[id];if(n&&corpseOnGround(n))o=n;}
+ if(sel==='bodyCart')o=bodyCartViews(s,interpolated).find(n=>n.id===id);
+ if(sel==='ballista')o=s.ballistae?.[id];
+ if(sel==='furniture'){
+  const b=s.buildings[ref.inside];
+  if(b&&eye.inside===b.id)o=listFurniture(s,b,houseLevel(eye)).find(f=>f.id===id);
+  else if(!eye.inside)o=outdoorFurnitureView(s.outdoorFurniture?.[id])??npcYardFixture(s,id);
+ }
+ if(sel==='site'||sel==='ground')o=ref;
+ if(sel==='teardown'){const n=kind==='building'?s.buildings[id]:ref;const job=n&&teardownAt(s,n.x,n.y,kind);if(job)o={...n,job};}
+ if(sel==='node'){
+  if(kind==='snowCover'){
+   const [q,r]=terrainHex(ref.x,ref.y);
+   if(s.fineSnow?.[id])o=fineSnowSurface(s,q,r);
+  }else if(kind==='water'||kind==='ice'){
+   if(s.fineWaterVersion===1){
+    const q=fineWaterCell(s,...terrainHex(ref.x,ref.y));
+    if(kind==='ice'?q.ice&&q.mass>0:q.head!==null)o=ref;
+   }else if(kind==='water'&&(looseWaterAt(s,Math.floor(ref.x),Math.floor(ref.y))||waterTile(surfaceAt(s,ref.x,ref.y))))o=ref;
+  }
+  else{
+   const [x,y]=String(id).split(',').map(Number);
+   const n=resourceNodeAt(s,x,y);
+   if(n?.kind===kind)o={...n,x:n.x??ref.x,y:n.y??ref.y};
+  }
+ }
+ if(!o)return null;
+ const moving=['hero','person','enemy','partner','rescue'].includes(sel);
+ const target={...ref,...o,...(moving?interpolated.get(o.id):null),sel,id};
+ if(sel==='bed'||sel==='furniture'&&eye.inside){target.inside=eye.inside;target.houseHeight=houseLevel(eye);}
+ // Versioned hosted views include only currently visible actors. In a
+ // local realm recheck sight, floor, exploration and fog before painting.
+ if(moving&&sel!=='hero'&&!inspectionActorVisible(eye,target))return null;
+ if(!explored(eye,target.x,target.y)||!fogShown(cam.mist,target.x,target.y,2)||!canSeeGameTarget(eye,target))return null;
+ return target;
+}
+function paintInspection(t,eye,suppressed){
+ if(!inspection)return;
+ if(inspection.owner!==contactRealm()||!mode){clearInspection();return;}
+ if(suppressed||placing||layoutEditor.active()||sheetBlocksMovement()||quickOpen()){worldInspection.hide();return;}
+ const target=currentInspectionTarget(inspection.ref,eye);
+ if(!target){clearInspection();return;}
+ if(t>=inspection.recheckAt){
+  inspection.card=realmWorldCard(s,me(),target.sel==='ground'?null:target,target,{resourceNodeAt});
+  inspection.recheckAt=t+240;
+ }
+ const actor=['hero','person','enemy','partner','rescue'].includes(target.sel);
+ const cart=target.sel==='bodyCart',building=target.sel==='building';
+ const rise=actor?(target.rescue?.state==='carried'?.90:target.rescue?.state==='downed'?.32:1.03):
+  building?.80:target.sel==='door'?.85:cart?.46:target.sel==='furniture'?.38+(target.z??0):.30;
+ const point=drawingRelief?reliefProject(cam,target.x,target.y,realmVisualHeight(s,target,rise)):
+  {x:(target.x-cam.x)*cam.scale+cam.w/2,y:(target.y-cam.y)*cam.scale+cam.h/2-(actor?.47:cart?.27:0)*cam.scale};
+ worldInspection.paint(point,cam,inspection.card);
+}
+
 // The visible stakes sit near a project's center, but the reserved ground
 // is also an interaction surface. Road jobs still use their active segment.
 function constructionPlotHit(eye,pt,plots){
@@ -1985,13 +2135,14 @@ function snowClickTarget(eye,pt,max=Infinity){
  const o={x:row.x,y:row.y,id,sel:'node',kind:'snowCover',label:row.loose?'Loose snow':'Packed snow',packed:row.packed,loose:row.loose};
  return canSeeGameTarget(eye,o)?o:null;
 }
+function inspectionActorVisible(eye,o){
+ const house=o.inside&&s.buildings[o.inside];
+ return realmSneakVisible(s,eye,o)&&matchingHouseFloor(eye,o)&&(!houseSpec(s,house)||eye.inside===house.id||distance(eye,house)<=house.radius+1.15&&cam.scale>=12);
+}
 function targetAt(pt){
  const x=Math.floor(pt.x),y=Math.floor(pt.y);
  if(!Number.isFinite(x+y))return null;
- const eye={...me(),...interpolated.get(me().id)},authed=x=>{
-  const house=x.inside&&s.buildings[x.inside];
-  return realmSneakVisible(s,eye,x)&&matchingHouseFloor(eye,x)&&(!houseSpec(s,house)||eye.inside===house.id||distance(eye,house)<=house.radius+1.15&&cam.scale>=12);
- };
+ const eye={...me(),...interpolated.get(me().id)},authed=o=>inspectionActorVisible(eye,o);
  const bed=s.retribution?heroBed(s,eye):null;
  const room=eye.inside?s.buildings[eye.inside]:null;
  const fixtures=room?listFurniture(s,room,houseLevel(eye)):[...nearbyPlacedFurniture(eye),...npcYardFixtures(s,eye)];
@@ -2127,9 +2278,10 @@ function targetAt(pt){
 
 createRealmHover({
  canvas,dialog:$('dialog'),
- control:el=>realmControlCard(s,me(),el,{clock:$('phase')?.textContent}),
+ control:el=>el?.closest?.('[data-item-popup],.character-crafting [data-object-preview],.pixel-item-popover')?null:
+  realmControlCard(s,me(),el,{clock:$('phase')?.textContent}),
  map:(clientX,clientY)=>{
-  if(!mode||!s||!me()||sheetBlocksMovement()||drag||placing||cam.fp&&document.pointerLockElement!==canvas)return null;
+  if(!mode||!s||!me()||inspection||sheetBlocksMovement()||drag||placing||cam.fp&&document.pointerLockElement!==canvas)return null;
   const pt=screen({clientX,clientY});
   if(!Number.isFinite(pt.x+pt.y))return null;
   const eye={...me(),...interpolated.get(me().id)};
@@ -2396,7 +2548,7 @@ function pulseHeldGather(t){
  if(!sameHeldGatherTarget(hold,node)){endHeldGather();return;}
  if(!drag.gatherConsumed){
   drag.gatherConsumed=true;
-  canvas.focus({preventScroll:true});markContact(node);selected=null;hud(true);
+  canvas.focus({preventScroll:true});markContact(node);inspectTarget(node);selected=null;hud(true);
  }
  // gatherReady is private to this seat and uses the authority's world
  // clock in solo and multiplayer; no speculative repeated requests.
@@ -2554,7 +2706,7 @@ function mapRelease(e){
   const point=screen(e),x=Math.floor(point.x),y=Math.floor(point.y);
   const target=!touchInspect?targetAt(point):null;
   if(!target&&(!fogShown(cam.mist,x+.5,y+.5,2)||!explored(me(),x,y))){
-   selected=null;pointer=null;hud(true);return thoughtNote('Move closer to this tile to interact.');
+   clearInspection();selected=null;pointer=null;hud(true);return thoughtNote('Move closer to this tile to interact.');
   }
   const tile={sel:'ground',label:'Terrain',x:point.x,y:point.y,forceTerrain:true};
   if(touchInspect){touchInspect=false;selected=tile;return open('terrain',tile);}
@@ -2563,7 +2715,7 @@ function mapRelease(e){
    const {aim}=lookingAround();return void action({action:'excavate',mode:me().earthHands,aim});
   }
   if((!target||target.kind==='water')&&s.fineEarth&&!guardKey&&me().hp>0&&scoopPointedPool(e))return;
-  const picked=target;markContact(picked);
+  const picked=target;markContact(picked);inspectTarget(inspectionAt(point,picked)??tile);
   selected=picked??tile;hud(true);
   if(me().hp<=0)return;
   if(picked?.sel==='node'){
@@ -2593,15 +2745,15 @@ function mapRelease(e){
  if(e.altKey||press.touch){
   const pt=screen(e);
   const tile={sel:'ground',label:'Terrain',x:pt.x,y:pt.y};
-  selected=targetAt(pt)??tile;markContact(selected);
+  selected=targetAt(pt)??tile;markContact(selected);inspectTarget(inspectionAt(pt,selected.sel==='ground'?null:selected)??tile);
   hud(true);
   if(press.touch&&selected?.sel==='node')void primaryAction(selected);
   return;
  }
  if(guardKey)return;
- const picked=targetAt(screen(e));
+ const point=screen(e),picked=targetAt(point);
  if((!picked||picked.kind==='water')&&!e.altKey&&s.fineEarth&&me().hp>0&&scoopPointedPool(e))return;
- markContact(picked);
+ markContact(picked);inspectTarget(inspectionAt(point,picked));
  selected=picked?.sel==='node'?null:picked;hud(true);
  if(['building','drop','corpse','bodyCart','ballista','site','project','bed','furniture','rescue'].includes(picked?.sel)||picked?.sel==='door'&&s.buildings[picked.id]?.door?.locked)void useSelected();
  // Mouse/pen selection may gather nearby materials, never swing or cast.
@@ -2858,7 +3010,7 @@ function bandageTreatment(p,n){
  const chosen=items.includes(dialogContext?.bandageItem)?dialogContext.bandageItem:items[0];
  const options=items.map(k=>{
   const def=BANDAGES[k],hp=bandageHealing(p,k,realmOption(s,'healingPower'));
-  const cue=downed?def.stabilize?'3 s to stabilize':'Stabilizes immediately':
+  const cue=downed?def.stabilize?'Back up after 3 s':'Back up immediately':
    hp+' HP'+(bandagesInstant(p)?' now':' over '+def.seconds+' s');
   return '<option value="'+k+'"'+(chosen===k?' selected':'')+'>'+esc(def.name+' × '+p.pack[k]+' · '+cue)+'</option>';
  }).join('');
@@ -2881,7 +3033,7 @@ function rescuePane(target){
   (care.state==='downed'?' · <span data-rescue-timer>'+rescueClockText(care.remaining)+'</span> left':'')+'</p>'+
   (care.state!=='downed'?'<p class="dim">Food '+Math.floor(care.food??q.food??0)+' · Water '+Math.floor(care.water??q.water??0)+'</p>':'')+
   (actions.length?'<div class="replyChoices">'+actions.join(' ')+'</div>':'')+
-  bandageTreatment(actor,q)+'<p class="dim">'+(care.state==='downed'?'A friendly Heal spell or suitable bandage must reach them before time runs out.':
+  bandageTreatment(actor,q)+'<p class="dim">'+(care.state==='downed'?'A friendly Heal spell stops the timer but leaves them down. A cloth bandage or wrapping gets them back up.':
    care.state==='resting'?'They recover while Food and Water are both above 25. Recovery ends at full health.':
    'Give them Food and Water, then carry them to an accessible bed and press E.')+'</p>';
 }
@@ -2989,15 +3141,41 @@ const cargoMeter=(used,max)=>'<p class="dim"><strong>'+cargoLabel(used,max)+'</s
 const carryPackLabel=k=>({sack:'Sack',bag:'Bag',backpack:'Backpack',pockets:'Pockets'})[k]??'Pack';
 const carryPackSlot=k=>({hand:'hand',body:'body',back:'back'})[k]??'pockets';
 const carryPackAct=(label,mode,props={})=>button(label,{act:'carryPack',mode,...props});
-function packStationControls(fixture,building){
+function packStationLink({id,inside=null,station}){
  if(s.carryPacksVersion!==1)return '';
- const where={...(fixture?{fixture}:null),...(building?{id:building}:null)};
- const supplies=realmCraftInventory(s,me()),craft=(name,mode,recipe,props)=>Object.entries(recipe).every(([k,v])=>(supplies[k]??0)>=v)?
-  carryPackAct(name,mode,props):'<button type="button" disabled>'+esc(name)+'</button>';
- return '<details data-pack-recipes'+(dialogContext.packCraftOpen?' open':'')+'><summary>Make a pack</summary><p class="dim">Each pack keeps its own contents, even when put down. Crafting also uses loose supplies nearby.</p><div class="row object-recipe"><span>'+previewButton('item:cloth','Woven cloth')+'<small>3 Fiber</small></span>'+craft('Weave cloth · 3 Fiber','weaveCloth',{fiber:3},where)+'</div>'+
-  [['sack',4,2,60,'Hand only'],['bag',8,4,100,'Hand or body'],['backpack',16,8,200,'Hand or back']].map(([kind,c,f,cap,slot])=>
-   '<div class="row object-recipe"><span>'+previewButton('item:'+kind,carryPackLabel(kind))+'<small>'+c+' Cloth, '+f+' Fiber · '+cap+(s.cargoMassVersion===1?' wt · ':' items · ')+slot+'</small></span>'+
-   craft('Craft '+carryPackLabel(kind).toLowerCase(),'craft',{cloth:c,fiber:f},{kind,...where})+'</div>').join('')+'</details>';
+ return '<p>'+button('Open pack crafting',{act:'openPackCraft',id,station,...(inside?{inside}:{})})+'</p>';
+}
+function markPacksViewed(){
+ const h=$('body');
+ if(hudDock.sheetVisible()&&h.querySelector('[data-inventory-craft]')?.open&&h.querySelector('[data-craft-category=packs]')?.open)firstDay.mark('pack-recipes');
+}
+function openInventoryCraft(category){
+ const pane=dialogContext?.which==='pack'&&hudDock.sheetVisible()?dialogContext:worldSheetState('pack',null);
+ pane.craftingOpen=true;(pane.craftGroups??={})[category]=true;
+ if(pane===dialogContext)body();else if(!open('pack',null,false,pane))return;
+ const categoryPane=$('body').querySelector('[data-craft-category="'+category+'"]');
+ // Deliberate navigation wins over remembered scroll/disclosures.
+ if(categoryPane){categoryPane.closest('[data-inventory-craft]').open=true;categoryPane.open=true;categoryPane.querySelector('summary')?.focus({preventScroll:true});categoryPane.scrollIntoView({block:'nearest'});}
+ markPacksViewed();
+}
+function packCraftEntries(p,station=null,supplies=realmCraftInventory(s,p)){
+ if(s.carryPacksVersion!==1)return [];
+ const fixture=station?.station==='fixture'?station.id:null,
+  building=fixture?station.inside:station?.station==='building'?station.id:null;
+ const atStation=(fixture||building)&&
+  (fixture?!furnitureUseOptions(s,p,s.buildings[building],fixture)?.reason:canUseFactionService(s,p,s.buildings[building]));
+ const where=atStation?{...(fixture?{fixture}:{}),...(building?{id:building}:{})}:{};
+ const make=(item,name,label,mode,cost,props,info=[])=>{
+  const ingredients=Object.entries(cost).map(([k,n])=>n+' '+display(k)).join(', ');
+  const missing=Object.entries(cost).filter(([k,n])=>(supplies[k]??0)<n).map(([k,n])=>n-(supplies[k]??0)+' '+display(k));
+  return {id:item,name,object:'item:'+item,icon:'pack',label:'Handcraft',info:[['Ingredients',ingredients],...info],
+   desc:missing.length?'Missing '+missing.join(', ')+'.':(item==='cloth'?'Use woven cloth to sew a carry pack.':'Select the crafted pack in Inventory to equip it.'),
+   actions:[missing.length?'<button type="button" disabled>'+esc(label)+'</button>':carryPackAct(label,mode,{...props,...where})]};
+ };
+ return [make('cloth','Woven cloth','Weave cloth','weaveCloth',{fiber:3},{}),
+  ...Object.entries(CARRY_PACKS).map(([kind,m])=>make(kind,m.name,'Craft '+m.name.toLowerCase(),'craft',m.cost,{kind},[
+   ['Weight limit',m.capacity+(s.cargoMassVersion===1?' wt':' items')],['Equip',m.slots.length===1?'Hand only':'Hand or '+m.slots[0]]
+  ]))];
 }
 function packSlotsPanel(p){
  const v=realmPackView(s,p);if(!v)return '';
@@ -3011,23 +3189,28 @@ function packSlotsPanel(p){
     carryPackAct('Open','open',{id:q.id})+(q.equipped?' '+carryPackAct('Stow','stow',{id:q.id}):'')+
     (q.slots??[]).filter(k=>k!==q.equipped).map(k=>' '+carryPackAct('Equip on '+carryPackSlot(k),'equip',{id:q.id,slot:k})).join('')+
     ' '+carryPackAct('Put down','drop',{id:q.id})+'</span></div>').join('')+
-  (!rows.length?'<p class="dim">No pack equipped. Gather fiber, make cloth, and use a placed workbench or workshop to craft a sack.</p>':'')+'</section>';
+  (!rows.length?'<p class="dim">No pack equipped.</p>'+button('How to make a pack',{act:'packRecipeGuide'}):'')+'</section>';
 }
 function physicalPackPanel(p,q){
  if(!q)return '<p>This pack is no longer available.</p>';
  const v=realmPackView(s,p),otherIds=['pockets',...(v?.packs??[]).filter(z=>z.id!=='pockets').map(z=>z.id)].filter(id=>id!==q.id);
  const current=otherIds.includes(dialogContext.otherPack)?dialogContext.otherPack:(otherIds.includes(v?.active)?v.active:otherIds[0]);
  const other=current&&realmPackView(s,p,current);
- const section=(name,entries,act)=>'<h3>'+name+'</h3>'+(!entries?.length?'<p class="dim">Nothing here.</p>':entries.map(({item,qty})=>
-  '<div class="row object-recipe"><span>'+previewButton('item:'+item,display(item))+'<small>Quantity: '+esc(qty)+'</small></span>'+
-   rpgQuantity('carryPack',item,qty,act==='take'?'Take':'Store',{mode:act,id:q.id,other:current})+'</div>').join(''));
+ const section=(name,container,act)=>{
+  const entries=(container?.contents??[]).map(({item,qty})=>({id:'stack:'+item,object:'item:'+item,name:display(item),n:qty,
+   icon:item==='gold'?'coin':'pack',label:name,info:[['Quantity',qty]],
+   actions:[rpgQuantity('carryPack',item,qty,act==='take'?'Take':'Store',{mode:act,id:q.id,other:current})]}));
+  const k='physicalPack-'+act;
+  return '<h3>'+esc(name)+'</h3>'+(container?.grid?renderInventoryGrid(container.grid,entries,k):
+   renderRpgDossier(entries,null,{section:k,empty:'Nothing here.',name,floating:true}));
+ };
  return cargoMeter(q.used,q.capacity)+
   (q.ground?'<p>'+carryPackAct('Pick up pack','pickup',{id:q.id})+
    (s.cargoMassVersion===1?(q.slots??[]).map(slot=>' '+carryPackAct('Equip on '+carryPackSlot(slot),'equip',{id:q.id,slot})).join(''):'')+'</p>':'')+
   (otherIds.length?'<label>Transfer to or from <select id="physicalPackTransfer">'+otherIds.map(id=>{
    const row=v?.packs?.find(z=>z.id===id),name=id==='pockets'?'Pockets':carryPackLabel(row?.kind)+' · '+(row?.equipped??'stowed')+' · '+cargoLabel(row?.used,row?.capacity);
    return '<option value="'+esc(id)+'"'+(id===current?' selected':'')+'>'+esc(name)+'</option>';
-  }).join('')+'</select></label>'+section('In this pack',q.contents,'take')+section('From '+(other?.name??'your other pack'),other?.contents,'store'):
+  }).join('')+'</select></label>'+section('In this pack',q,'take')+section('From '+(other?.name??'your other pack'),other,'store'):
    '<p class="dim">Carry another pack to transfer between containers.</p>')+
   (!q.ground&&q.id!=='pockets'?'<p>'+carryPackAct('Put down','drop',{id:q.id})+'</p>':'');
 }
@@ -3063,14 +3246,41 @@ function carryingBreakdown(p){
  const {used,capacity}=carryingTotals(p),rows=realmCargoBreakdown(s,p),part=k=>k.startsWith('part:')?display(k.slice(5)):display(k);
  return '<section class="carry-breakdown" aria-label="Carrying weight"><p><b>Carrying '+esc(cargoLabel(used,capacity))+'</b>'+
   (used>capacity?' <strong class="carry-over">· Over capacity</strong>':'')+'</p>'+
-  '<p class="dim">Equipment slots show what you’re wearing. This total is the stored load, including loose gear, components, runes and stowed packs. Coins and your hand load are separate.</p>'+
+  '<p class="dim">Equipment slots show what you’re wearing. This total is the stored load, including loose gear, components, runes, stowed packs, and carried market stall goods. Coins and your hand load are separate.</p>'+
   (rows.length?'<details data-carry-breakdown'+(dialogContext?.weightBreakdownOpen??(used>capacity)?' open':'')+
    '><summary>What’s taking up space?</summary><ul>'+rows.map(({kind,item,n,weight})=>
     '<li><span>'+esc(part(item))+' × '+n+' <small>'+esc(kind)+'</small></span><b>'+esc(formatMass(weight))+(s.cargoMassVersion===1?' wt':' items')+'</b></li>').join('')+'</ul></details>':'<p class="dim">No storage weight.</p>')+
   '</section>';
 }
+function inventoryExtraItems(p){
+ const owned=realmPackView(s,p),rows=[];
+ for(const q of owned?.packs??[]){
+  const label=carryPackLabel(q.kind),props={id:q.id};
+  rows.push({id:'pack:'+q.id,object:'item:'+q.kind,name:label,n:1,tab:'equipment',group:'packs',icon:'pack',label:'Carry equipment',marked:!!q.equipped,
+   info:[['Load',cargoLabel(q.used,q.capacity)]],actions:[carryPackAct('Open','open',props),
+    q.equipped?carryPackAct('Stow','stow',props):'',...(q.slots??[]).filter(k=>k!==q.equipped).map(slot=>carryPackAct('Equip on '+carryPackSlot(slot),'equip',{...props,slot})),carryPackAct('Put down','drop',props)]});
+ }
+ for(const [i,id] of (p.warPlanPapers??[]).entries())rows.push({id:'paper:'+id,object:'item:battlePlan',name:'Sealed battle plan',n:1,tab:'supplies',group:'scrolls',icon:'scroll',
+  label:'Dispatch '+(i+1),actions:[button('Read',{act:'warOpenPlan',id}),button('Drop',{act:'warPlanDrop',id})]});
+ return rows;
+}
+function inventoryState(p,craftInventory=null){return {...dialogContext,stationCraftingVersion:s.stationCraftingVersion,handsVersion:s.realmHandsVersion,
+ ...(craftInventory?{craftInventory,arrowCost:realmCost(s,{wood:1,fiber:1},'gearCost'),boltCost:realmCost(s,{ore:1,wood:1},'gearCost'),ammoYield:realmOption(s,'ammoYield')}:{}),bandageHealingPower:realmOption(s,'healingPower')};}
 function inventory(p){return (s.stationCraftingVersion===1&&p.fabricationOrder&&!(s.buildings[p.fabricationOrder.forge]?.hp>0)?
- '<p>The forge that held your commission is gone. '+button('Recover commission',{act:'industry',mode:'recoverCommission'})+'</p>':'')+carryingBreakdown(p)+bodySlotsPanel(p)+packSlotsPanel(p)+nearbyCraftSummary(p)+renderRpgPack(p,{...dialogContext,stationCraftingVersion:s.stationCraftingVersion,handsVersion:s.realmHandsVersion,craftInventory:realmCraftInventory(s,p),bandageHealingPower:realmOption(s,'healingPower')});}
+ '<p>The forge that held your commission is gone. '+button('Recover commission',{act:'industry',mode:'recoverCommission'})+'</p>':'')+
+ carryingBreakdown(p)+renderRpgPack(p,{...inventoryState(p),grid:realmInventoryGrid(s,p),extraEntries:inventoryExtraItems(p)});}
+function inventoryDoll(p){
+ const hands=realmHandStatus(p),packs=realmPackPose(s,p)??{},light=p.portableLight?.mode==='belt'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null;
+ const item=k=>k?display(k):null,slot=(key,label,item,icon,kind)=>({key,label,item,icon,kind});
+ const equipped=k=>k==='bucket'?'water':k==='dirtBucket'?p.wetSoilBucket?'wetDirt':'dirt':k==='stowed'?null:k;
+ const main=packs.hand||equipped(p.earthHands)||p.weapon,off=p.offhand||(p.portableLight?.mode==='hand'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null)||(hands.both?main:null);
+ return renderPaperDoll(p.name,[
+  slot('armor','Armor',item(p.armor),'armor',p.armor),slot('left','Left hand',hands.off,'kit',off),
+  slot('bodyPack','Body bag',item(packs.body),'pack',packs.body),slot('belt','Belt light',item(light),'rune',light),
+  slot('back','Back sling',item(p.backWeapon),'kit',p.backWeapon),slot('right','Right hand',hands.main,'kit',main),
+  slot('hip','Hip loop',item(p.hipWeapon),'kit',p.hipWeapon),slot('backpack','Backpack',item(packs.back),'pack',packs.back)
+ ],bodySlotsPanel(p)+packSlotsPanel(p));
+}
 function cartCargoPanel(c,p){
  if(s.cargoCapacityVersion!==1)return '';
  const row=(k,n,act)=>'<li><strong>'+esc(display(k))+' × '+n+'</strong> '+rpgQuantity(act,k,n,act==='cartStore'?'Load':'Take',{id:c.id})+'</li>';
@@ -3081,12 +3291,12 @@ function cartCargoPanel(c,p){
   section('In the cart',c.cargo,'cartTake')+section('Load from your pack ('+cargoLabel(playerCargo(p,s),packCarryCapacity(s,p))+')',p.pack,'cartStore');
 }
 function realmSpellbook(p){
- const known=Object.entries(REALM_SPELLS).filter(([k])=>p.learnedSpells?.includes(k));
+ const known=Object.entries(REALM_SPELLS).filter(([k])=>p.learnedSpells?.includes(k)).sort((a,b)=>rpgByName(a[1],b[1]));
  const entries=known.map(([k,v])=>({id:k,icon:'rune',name:v.name,label:'Learned spell',tag:Math.round(v.mana*realmOption(s,'spellCost'))+' MP',
   marked:p.readySpell===k,markLabel:'Readied',desc:v.description,
   info:[['Mana',Math.round(v.mana*realmOption(s,'spellCost'))],...(v.kind==='channel'?[['Cast','Channel']]:v.damage>0?[['Range',v.range],['Base damage',v.damage]]:[['Range',v.range],['Effect','Soul ejection']])],
   actions:p.readySpell===k?[rpgButton('Clear readied spell','clearSpell')]:[rpgButton('Ready spell','readySpell',{spell:k},true)]}));
- return renderRpgDossier(entries,dialogContext.rpgFocus?.spellbook,{section:'spellbook',name:'Learned spells',
+ return renderRpgDossier(entries,dialogContext.rpgFocus?.spellbook,{section:'spellbook',name:'Learned spells',floating:true,iconsOnly:true,
   empty:'No learned spells. Buy a scroll at a market, then choose Learn spell in your pack.'})+
   (known.length?'<p class="rpg-footnote">Equip a magical weapon. Your readied spell replaces your primary attack. Press Space on desktop; left-click still gathers.</p>':'');
 }
@@ -3232,7 +3442,7 @@ function furnitureUsePanel(context){
  }
  if(result.forge)out+='<p>'+button(dialogContext.fixtureForge?'Back to furnishing':'Open forge',{act:'furnitureForge'})+'</p>';
  if(result.forge&&dialogContext.fixtureForge)return out+renderRealmForge(s,p,{id,generated:true},dialogContext);
- if(['bench','table','loom'].includes(f.kind))out+=packStationControls(id,b?.id);
+ if(!result.reason&&['bench','table','loom'].includes(f.kind))out+=packStationLink({id,inside:b?.id,station:'fixture'});
  if(canPackFurniture(s,p,b,id))out+='<p>'+button('Pack up',{act:'furniturePack',...link})+'</p>';
  return out;
 }
@@ -3358,7 +3568,7 @@ function buildingPane(b){
    t&&mayBuild?button('Expand to '+display(t)+' · '+showQty(realmCost(s,BUILD[t][1],'constructionCost'))+(usesConstruction(s)?' · '+structureLabor(t)+' s labor':''),{act:'upgrade',id:b.id}):'');
  }
  const station=industryStation(b.type);
- const workshop=station?industryPane(s,me(),b,{button,esc,display,available:realmCraftInventory(s,me())})+(['joinery','weavery','loomhouse'].includes(b.type)?packStationControls(null,b.id):''):'';
+ const workshop=station?industryPane(s,me(),b,{button,esc,display,available:realmCraftInventory(s,me())})+(['joinery','loomhouse'].includes(b.type)&&me().inside===b.id&&!houseLevel(me())&&canUseFactionService(s,me(),b)?packStationLink({id:b.id,station:'building'}):''):'';
  if(scripted()&&b.type==='tavern')return top+(me().inside!==b.id?'<p>Open the door and enter to see the menu.</p>':'<p>The innkeeper carries supplies from the storehouse. The banker collects '+civicTownPolicy(s.buildings[b.flag]).tavernLevy+'% of sales each evening.</p><h3>Food &amp; drink</h3>'+Object.keys(TAVERN_MENU).map(k=>{const price=tavernPrice(s,b,k);return '<div class="row"><span>'+esc(display(k))+' · '+(b.stock[k]??0)+' available</span>'+((b.stock[k]??0)>0?button('Buy · '+price+'g',{act:'tavernBuy',id:b.id,item:k,quote:price}):'<small>Sold out</small>')+'</div>';}).join(''));
  if(scripted()&&b.type==='smith')return top+(me().inside===b.id?civicForgeStock(b)+localForge(b)+workshop:'<p>Enter the forge to use the workbench or talk to the smith.</p>'+workshop);
  if(b.type!=='smith'&&workshop)return top+workshop;
@@ -4025,11 +4235,14 @@ function renderSheetMarkup(root,markup,keepDrafts){
  const displayForm=root.querySelector('#displayForm');
  if(displayForm)reflectDisplayResolution(displayForm);
 }
-const objectStudio=mountObjectStudio($('body'),{massLabel:token=>{
+function inventoryMassLabel(token){
  if(s.cargoMassVersion!==1||token.startsWith('build:'))return '';
  const kind=token.startsWith('rune:')?'rune':token.startsWith('part:')?token:token.slice(5);
  return studioFormatMass(studioItemMass(kind))+' wt each';
-}});
+}
+const objectStudio=mountObjectStudio($('body'),{massLabel:inventoryMassLabel});
+const itemPopups=mountInventoryPopups($('body'),{massLabel:inventoryMassLabel,canOpen:()=>!!mode&&!layoutEditor.active()});
+let paintedInventoryAvatar=null;
 function body(keepDrafts=false){
  if(!dialogContext||hudSheet.hasAttribute('data-sheet-minimized'))return;
  if(dialogContext.error&&dialogContext.line){
@@ -4038,6 +4251,7 @@ function body(keepDrafts=false){
   if(interfaceFeedback.show(dialogContext.line,point)){dialogContext.line='';dialogContext.error=false;}
  }
  const {which,context}=dialogContext,p=me(),b=s.buildings[context],h=$('body');
+ syncCharacterTabs(which);
  if(which==='battlePlan'){
   $('title').textContent=context?.readOnly?'Battle plan · sealed copy':'Battle plan';
   $('sheetSection').textContent='Command tent';
@@ -4073,7 +4287,7 @@ function body(keepDrafts=false){
   gameOptions:'Settings',display:'Settings',sound:'Settings',help:'System'};
  const shell=$('dialog');shell.dataset.sheet=which;
  $('sheetSection').textContent=sections[which]??'New Age Nights';
- shell.classList.toggle('wide-workshop',['pack','spellbook','quests','site','build','ledger','party','fallen','familyTree','soulSuccession'].includes(which)||
+ shell.classList.toggle('wide-workshop',isCharacterPage(which)||['site','ledger','party','fallen','familyTree','soulSuccession'].includes(which)||
   which==='building'&&['market','smith'].includes(b?.type));
  let out='';
  if(which==='posthouse')out=warPostPanel(warPostData(),context,dialogContext);
@@ -4212,9 +4426,11 @@ function body(keepDrafts=false){
    '<button type="submit" class="primary">Choose flag site</button></form>';
  }
  if(which==='build'){
-  const groups={settlement:'Settlement',housing:'Housing',workshops:'Workshops',defense:'Defense'};
-  const listGroup=k=>HOUSING.includes(k)?'housing':['barracks','range','university','tower','trapperYard'].includes(k)?'defense':k==='smith'||industryStation(k)?'workshops':'settlement';
-  const tab=dialogContext.buildTab??'settlement',entries=Object.entries(BUILD).filter(([k])=>!['warTent','warCommand'].includes(k)&&(!['trapperYard','posthouse'].includes(k)||s.warPlanning===1)&&listGroup(k)===tab).map(([k,v])=>
+  const groups={commerce:'Commerce',defense:'Defense',housing:'Housing',resources:'Resource gathering',settlement:'Settlement',workshops:'Workshops'};
+  const listGroup=k=>HOUSING.includes(k)?'housing':['barracks','range','tower','trapperYard'].includes(k)?'defense':
+   ['bank','market','store','tavern'].includes(k)?'commerce':['gatherer','well','lumber','mine','farmstead'].includes(k)?'resources':
+   k==='smith'||industryStation(k)?'workshops':'settlement';
+  const tab=Object.hasOwn(groups,dialogContext.buildTab)?dialogContext.buildTab:'settlement',entries=Object.entries(BUILD).filter(([k])=>!['warTent','warCommand'].includes(k)&&(!['trapperYard','posthouse'].includes(k)||s.warPlanning===1)&&listGroup(k)===tab).map(([k,v])=>
    ({id:k,name:v[0],icon:'build',label:groups[tab],
      info:[['Materials',isLaborOnlyClaimFlag(s,k)?'None · labor only':showQty(realmBuildingMaterials(s,k))],...(usesConstruction(s)||isLaborOnlyClaimFlag(s,k)?[['Labor',structureLabor(k)+' s']]:[])],
      desc:'Orange hexes show the ground this structure will occupy.',actions:[rpgButton('Place '+v[0],'placement',{type:k},true)]}));
@@ -4229,8 +4445,8 @@ function body(keepDrafts=false){
   out='<div class="teardown-tools" aria-label="Teardown orders">'+button(teardownLabels.building,{act:'teardownMode',kind:'building'})+' '+
    button(teardownLabels.road,{act:'teardownMode',kind:'road'})+' '+button('Work road hexes',{act:'workedRoadMode'})+' '+button('Craft furniture & town props',{act:'furnitureCatalog'})+' '+button('Craft lights',{act:'furnitureCatalog',filter:'lighting'})+'</div>'+
    (active.length?'<details><summary>Nearby teardown orders</summary><ul>'+active.join('')+'</ul></details>':'')+
-   rpgTabs(groups,tab,'buildTab','Construction categories')+(tab==='defense'&&s.warPlanning===1?campGatehouseOption(p):'')+
-   renderRpgDossier(entries,dialogContext.rpgFocus?.build,{section:'build',name:'Structures'})+
+   rpgTabs(rpgCategories(groups),tab,'buildTab','Construction categories')+(tab==='defense'&&s.warPlanning===1?campGatehouseOption(p):'')+
+   renderRpgDossier(entries.sort(rpgByName),dialogContext.rpgFocus?.build,{section:'build',name:'Structures',floating:true,iconsOnly:true})+
    '<details><summary>Placement and materials</summary><p>Level the footprint first. You can stake a site over resource nodes. Clear them yourself or let Construction Hut workers clear them, then deliver materials and begin building. The placement message tells you if the orange footprint is blocked. To make a compacted trail, equip a shovel and select Work road hexes, or Work road hex in the terrain inspector. Use a shovel to physically excavate a compacted road. Existing roads and bridge construction stay as they were.</p></details>';
  }
  if(which==='saves')out=((get(LIVE+'-guest')??[]).map((r,i)=>'<div class="row"><span>Guest of realm '+esc(r.seed)+'</span>'+button('Rejoin',{act:'rejoinGuest',index:i})+'</div>').join('')+(get(ARCHIVE)??[]).map((r,i)=>'<div class="row"><span>'+esc(r.seed?'Realm '+r.seed:'Earlier cloud realm')+(r.gen>=3?' · Continental frontier':r.gen===2?' · Wide frontier':' · Original geography')+'</span>'+button('Continue',{act:'loadEarlier',index:i})+'</div>').join(''))||'<p>No earlier cloud worlds are stored in this browser.</p>';
@@ -4249,7 +4465,7 @@ function body(keepDrafts=false){
    desc:'Follow a road or set a walking goal. Fog clears as you travel.',actions:[rpgButton('Walk there','goto',{x:q.x,y:q.y},true)]
   })):quests.map(([id,q])=>questJournalEntry(p,q,id));
   out=((s.frontier||s.settlementGen>=2)?rpgTabs({journal:'Journal',leads:'Travel leads'},view,'questTab','Quest sections'):'')+
-   renderRpgDossier(entries,dialogContext.rpgFocus?.quests,{section:'quests',name:'Quests',
+   renderRpgDossier(entries.sort(rpgByName),dialogContext.rpgFocus?.quests,{section:'quests',name:'Quests',floating:true,iconsOnly:true,
     empty:view==='leads'?'No nearby settlements are marked.':'Visit a farm, village, town, or city and speak to a resident to find a quest.'});
  }
  if(which==='ledger')out=townWorkPanel(p)+summary()+worldLedger()+(s.directed?'<hr><p class="dim">'+esc(catalogLine)+'</p>'+button('Export campaign journal',{act:'exportJournal'}):'');
@@ -4328,11 +4544,12 @@ function body(keepDrafts=false){
  if(which==='ballista')out='<p>Stand beside it, face the target, toggle aim, and press Space. Uses bolts.</p>'+button('Toggle aim',{act:'ballista',id:context})+' '+button('Pack up',{act:'ballista',id:context,mode:'pack'});
  if(which==='furniture')out=furnitureUsePanel(context);
  if(which==='corpse'&&corpse?.warPlanPapers?.length)out+=corpse.warPlanPapers.map(id=>button('Recover sealed battle plan',{act:'warPlanLoot',id,pile:corpse.id})).join(' ');
- const objects=['pack','physicalPack','build'].includes(which)||
-  ['building','furniture'].includes(which)&&(/\bdata-object-preview=/.test(out)||out.includes('data-gear-change="gearKind"'));
+ const objects=['building','furniture'].includes(which)&&(/\bdata-object-preview=/.test(out)||out.includes('data-gear-change="gearKind"'));
  shell.classList.toggle('object-studio-sheet',objects);
  const earlierStudy=objects?h.querySelector('.object-study'):null;
  if(objects)out=objectStudioMarkup(out);
+ const craftSupply=which==='pack'&&dialogContext.craftingOpen?realmCraftInventory(s,p):null;
+ if(which==='pack')out='<details class="inventory-craft-drawer" data-memory-key="inventory-crafting" data-inventory-craft'+(dialogContext.craftingOpen?' open':'')+'><summary>Crafting</summary>'+(dialogContext.craftingOpen?'<div class="character-crafting">'+nearbyCraftSummary(p)+renderRpgCraft(p,inventoryState(p,craftSupply),packCraftEntries(p,currentCharacterStation(),craftSupply))+'</div>':'')+'</details><div class="character-inventory"><div class="character-cargo">'+out+'</div>'+inventoryDoll(p)+'</div>';
  const exchange=dialogContext.conversation;
  const dialogue=exchange?'<aside class="service-conversation" aria-live="polite"><p><b>You:</b> '+esc(exchange.ask)+'</p>'+
   '<p><b>'+esc(exchange.speaker)+':</b> '+esc(exchange.reply)+'</p></aside>':'';
@@ -4343,6 +4560,10 @@ function body(keepDrafts=false){
  // Keep the actual canvas on a passive refresh rather than flashing blank.
  if(redrawn&&earlierStudy)freshStudy.replaceWith(earlierStudy);
  objectStudio.sync(dialogContext,redrawn);
+ itemPopups.sync(dialogContext,['pack','physicalPack','build','spellbook','quests'].includes(which));
+ const avatar=which==='pack'?h.querySelector('[data-paper-avatar]'):null;
+ if(avatar&&avatar!==paintedInventoryAvatar){paintedInventoryAvatar=avatar;drawInventoryPortrait(avatar,p,realmPackPose(s,p),s.seed);}
+ else if(!avatar)paintedInventoryAvatar=null;
  if(which==='help')updatePerformanceReadout();
  if(which==='gameOptions'&&dialogContext.ruleFilter)filterGameOptions();
 }
@@ -4358,14 +4579,15 @@ $('body').addEventListener('submit',async e=>{
  }finally{if(submit.isConnected)submit.disabled=false;}
 });
 $('body').addEventListener('toggle',e=>{
- if(e.target.hasAttribute?.('data-pack-recipes')&&dialogContext&&e.target.isConnected){
-  dialogContext.packCraftOpen=e.target.open;
-  if(e.target.open&&hudDock.sheetVisible())firstDay.mark('pack-recipes');
+ if(dialogContext?.which==='pack'&&e.target.isConnected){
+  if(e.target.hasAttribute?.('data-inventory-craft')&&!!dialogContext.craftingOpen!==e.target.open){
+   dialogContext.craftingOpen=e.target.open;body();markPacksViewed();
+  }
+  const group=e.target.dataset?.craftCategory;
+  if(group){(dialogContext.craftGroups??={})[group]=e.target.open;if(group==='packs')markPacksViewed();}
  }
- if(e.target.hasAttribute?.('data-craft-bandages')&&dialogContext?.which==='pack'&&e.target.isConnected)dialogContext.bandageCraftOpen=e.target.open;
  if(e.target.hasAttribute?.('data-carry-breakdown')&&dialogContext?.which==='pack'&&e.target.isConnected)dialogContext.weightBreakdownOpen=e.target.open;
  if(e.target.hasAttribute?.('data-furniture-panel')&&dialogContext?.which==='building'&&e.target.isConnected)dialogContext.furnitureOpen=e.target.open;
- if(e.target.hasAttribute?.('data-craft-furniture')&&dialogContext?.which==='pack'&&e.target.isConnected)dialogContext.furnitureCraftOpen=e.target.open;
  const cargo=e.target.dataset?.cartSection;
  if(cargo&&dialogContext?.which==='bodyCart'&&e.target.isConnected)(dialogContext.cargoDetails??={})[cargo]=e.target.open;
  const member=e.target.dataset?.factionMember;
@@ -4428,7 +4650,10 @@ $('body').addEventListener('click',async e=>{
    qty=Number(input.value);
   }
   if(!['drop','deposit','withdraw','cartStore','cartTake','corpseLoot','give','carryPack','pickup'].includes(a.op))return;
-  const request={action:a.op,quantity:a.quantity,item:a.item,...(qty?{qty}:null),
+  const stackSize=Number(group.closest('[data-grid-stack-size]')?.dataset.gridStackSize);
+  const bounded=Number.isSafeInteger(stackSize)&&stackSize>0&&['half','stack'].includes(a.quantity);
+  if(bounded)qty=a.quantity==='half'?Math.max(1,Math.floor(stackSize*.5)):stackSize;
+  const request={action:a.op,quantity:bounded?'custom':a.quantity,item:a.item,...(qty?{qty}:null),
    ...(a.id?{id:a.id}:null),...(a.mode?{mode:a.mode}:null),...(a.other?{other:a.other}:null)};
   here.quantityBusy=true;b.disabled=true;
   try{
@@ -4540,9 +4765,13 @@ $('body').addEventListener('click',async e=>{
  if(act==='furnitureOpen'){
   return open('furniture',{id:a.id,inside:a.building||null});
  }
- if(act==='furnitureCatalog'){
-  open('pack');Object.assign(dialogContext,{packTab:'supplies',packFilter:a.filter==='lighting'?'lighting':'furniture',furnitureCraftOpen:true});body();const recipes=$('body').querySelector('[data-craft-furniture]');if(recipes)recipes.open=true;return;
+ if(act==='openPackCraft'){
+  const here={station:a.station,id:a.id,inside:a.inside||null};
+  if(!['fixture','building'].includes(here.station)||tooFarFromWorldSheet({which:'packStation',context:here}))return;
+  characterStation={session:thoughtSession,station:here};return openInventoryCraft('packs');
  }
+ if(act==='packRecipeGuide')return openInventoryCraft('packs');
+ if(act==='furnitureCatalog')return openInventoryCraft(a.filter==='lighting'?'lighting':'furniture');
  if(act==='furnitureForge'){dialogContext.fixtureForge=!dialogContext.fixtureForge;dialogContext.gearTab='parts';body();return;}
  if(act==='packBodyCart'){
   b.disabled=true;try{if(await action({action:act,id:a.id})){selected=null;$('dialog').close();}}
@@ -4564,6 +4793,7 @@ $('body').addEventListener('click',async e=>{
    const ok=await action(act==='furnitureCraft'?{action:act,item:a.item}:{action:act,id:a.id,building:a.building});
    if(ok&&here===dialogContext){
     if(here.which==='furniture'){selected=null;$('dialog').close();}
+    else if(here.which==='pack'&&here.craftingOpen&&act==='furnitureCraft'){here.craftLastItem=a.item;body();}
     else{
      body();
     }
@@ -4634,6 +4864,9 @@ $('body').addEventListener('click',async e=>{
    if(await action({action:'succession',choice:a.choice,id:a.id,...(appearance?{appearance}:{})}))$('dialog').close();
   }finally{context.successionBusy=false;b.disabled=false;}
   return;
+ }
+ if(act==='rpgFocus'&&b.hasAttribute('data-item-popup')){
+  (dialogContext.rpgFocus??={})[a.section]=a.id;return;
  }
  if(act==='rpgFocus'&&['inventory','spellbook','build','quests','forgeParts','storage'].includes(a.section)){
   const list=b.closest('.rpg-list'),scroll=list?.scrollTop??0;
@@ -5165,8 +5398,8 @@ function escapeInRealm(){
  if(me().soulPossession||me().soulChannel){void action({action:'soulCancel'});return;}
  if(me().rest){void action({action:'wake'},true);return;}
  if(cancelPlacement())return;
- if(touchInspect||army||selected||pan||drag){
-  touchInspect=false;army=null;selected=null;pan=false;drag=null;hud();return;
+ if(touchInspect||army||selected||pan||drag||inspection){
+  clearInspection();touchInspect=false;army=null;selected=null;pan=false;drag=null;hud();return;
  }
  open('inGame');
 }
@@ -5967,6 +6200,7 @@ function frame(t){
    if(cam.fp)changePerspective(false);drawingRelief=false;applyAim(); // A lost graphics context falls back to flat controls too.
   }
   if(!drawingRelief){landscape3d.hide();drawRealm(canvas,ctx,s,p,cam,worldSelection,interpolated,visualTime,combatClock,cleanFrame,footsteps,pulse);}
+  paintInspection(t,{...p,...v},cleanFrame);
   if(cleanFrame)screenshots.capture();
   else if(mode){paintHeardFootsteps(t/1000,v);drawTeardownMarkers();paintPartyPings(t);paintNomadOrder(t,p);}
   drawPlayerSpeech(t);

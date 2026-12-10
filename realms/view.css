@@ -616,3 +616,17 @@ html[data-pad-nav="true"] .minimal-shell :is(dialog,#gameMenu,#lobby) :is(button
   max-height:min(68dvh,calc(100dvh - clamp(32px,8dvh,68px) - var(--safe-bottom) - 139px));
  }
 }
+
+
+/* A pinned world card follows the selected model. It sits below other HUDs. */
+.realm-world-inspection.realm-hover-card {
+ position:absolute;inset:0 auto auto 0;z-index:1;
+ padding-right:2.62rem;max-width:min(19rem,calc(100% - 1rem));max-height:calc(100% - 1rem);
+}
+.realm-world-inspection .inspection-close {
+ position:absolute;top:1px;right:1px;pointer-events:auto;border-color:transparent;background:transparent;
+ min-width:41px;min-height:41px;padding:0;line-height:1;font-size:1.17rem;
+}
+.realm-world-inspection .inspection-close:hover,.realm-world-inspection .inspection-close:focus-visible {
+ border-color:#a28758;
+}

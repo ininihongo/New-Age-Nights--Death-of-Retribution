@@ -110,7 +110,7 @@ export const JOBS={gatherer:'Gatherer',lumber:'Forester',mine:'Miner',store:'Por
 export const MILITARY={barracks:{line:'melee',arms:['quarterstaff','axe','sword','gauntlet'],armor:['armor','leathers']},
  range:{line:'ranged',arms:['bow','crossbow'],armor:['leathers','armor']},
  university:{line:'magic',arms:['wand','spellstaff','book'],armor:['robes','leathers']}};
-export const display=k=>BUILD[k]?.[0]??GEAR[k]?.name??(Object.hasOwn(INDUSTRY_ITEMS,k)?INDUSTRY_ITEMS[k][0]:undefined)??(Object.hasOwn(BANDAGES,k)?BANDAGES[k].name:undefined)??Object.values(REALM_SPELLS).find(v=>v.scroll===k)?.name?.concat(' scroll')??({arrows:'Arrows',bolts:'Bolts',seed:'Tree seed',wetDirt:'Wet dirt',deadTree:'Dead tree',fallenTree:'Fallen tree',deadStump:'Dead stump'})[k]??String(k).replace(/^./,x=>x.toUpperCase());
+export const display=k=>BUILD[k]?.[0]??GEAR[k]?.name??(Object.hasOwn(INDUSTRY_ITEMS,k)?INDUSTRY_ITEMS[k][0]:undefined)??(Object.hasOwn(BANDAGES,k)?BANDAGES[k].name:undefined)??Object.values(REALM_SPELLS).find(v=>v.scroll===k)?.name?.concat(' scroll')??({furn_bench:'Workbench',arrows:'Arrows',bolts:'Bolts',seed:'Tree seed',wetDirt:'Wet dirt',deadTree:'Dead tree',fallenTree:'Fallen tree',deadStump:'Dead stump'})[k]??String(k).replace(/^./,x=>x.toUpperCase());
 export const PRICE={wood:2,stone:2,dirt:1,wetDirt:1,ore:6,crystal:10,fiber:2,food:3,water:2,seed:1,gold:1,arrows:1,bolts:2,...Object.fromEntries(Object.values(REALM_SPELLS).map(v=>[v.scroll,v.price])),...Object.fromEntries(Object.entries(INDUSTRY_ITEMS).map(([k,[,p]])=>[k,p])),...Object.fromEntries(Object.entries(BANDAGES).map(([k,v])=>[k,v.price]))};
 // Raw baseline reflects renewable abundance, extraction effort and rarity.
 const RAW_TRADE_PRICE=Object.freeze({

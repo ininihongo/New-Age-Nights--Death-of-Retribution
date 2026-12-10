@@ -1,6 +1,6 @@
 import {previewAttributes,previewButton} from './object-studio.mjs';
 import {FURNITURE_ITEMS,PORTABLE_LIGHTS,lightingItem} from './architecture.mjs';
-import {BANDAGES,GEAR,REALM_SPELLS,display} from './rules.mjs';
+import {BANDAGES,GEAR,REALM_SPELLS,WOOD_SHIELD_COST,display} from './rules.mjs';
 import {bandagesInstant,bandageHealing} from './special-tree.mjs';
 import {INDUSTRY_FOOD,REALM_FORAGE,canHandcraftFurniture,industryRecipe} from './industry.mjs';
 import {GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearStats,realmWeaponMountOptions} from './gear.mjs';
@@ -32,6 +32,9 @@ const glyphs={
  build:'M3 21V10l9-7 9 7v11H3zm5 0v-7h8v7',
 };
 export const rpgGlyph=(name,cls='rpg-glyph')=>'<svg class="'+cls+'" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="'+(glyphs[name]??glyphs.pack)+'"/></svg>';
+const abc=(a,b)=>String(a).localeCompare(String(b),'en',{sensitivity:'base',numeric:true});
+export const rpgByName=(a,b)=>abc(a.name,b.name);
+export const rpgCategories=options=>Object.fromEntries(Object.entries(options).sort((a,b)=>abc(a[1],b[1])));
 export const rpgTabs=(options,active,act,label)=>'<nav class="loot-tabs rpg-tabs" aria-label="'+rpgEsc(label)+'">'+Object.entries(options).map(([id,name])=>
  '<button type="button" data-act="'+act+'" data-kind="'+id+'" aria-pressed="'+String(id===active)+'">'+rpgEsc(name)+'</button>').join('')+'</nav>';
 const rpgQty=n=>Number.isFinite(n)?Math.round(n*10)/10:0;
@@ -40,11 +43,120 @@ const scrolls=Object.fromEntries(Object.entries(REALM_SPELLS).map(([k,v])=>[v.sc
 const foods=k=>k==='food'||k==='water'||own(INDUSTRY_FOOD,k);
 const materialGroup=k=>lightingItem(k)?'lighting':own(FURNITURE_ITEMS,k)?'furniture':foods(k)||own(REALM_FORAGE,k)?'provisions':own(scrolls,k)?'scrolls':(['arrows','bolts','seed','gold','lockpick'].includes(k)||own(BANDAGES,k))?'field':'materials';
 const materialNames={provisions:'Provisions',field:'Field supplies',materials:'Materials',scrolls:'Scrolls',furniture:'Furniture',lighting:'Lighting'};
+const equipmentNames={armor:'Armor',packs:'Packs',offhand:'Shields',tool:'Tools',weapon:'Weapons'};
 const rarityName=rank=>GEAR_RARITIES[rank]??'Common';
 const stat=(k,v)=>[k,String(v)];
 const itemIcon=k=>GEAR[k]?.slot==='armor'?'armor':'kit';
 const inventoryMountActions=(kind,gear=null,already=null)=>realmWeaponMountOptions(kind).filter(slot=>slot!==already)
  .map(slot=>rpgButton('Equip on '+slot,'backWeapon',{mode:'equip',slot,item:kind,...(gear?{gear}:{})}));
+// Original 16 × 16 cell sprites. Solid low-resolution pixels remain sharp
+// at any UI scale, while the popup uses the existing full item geometry.
+const pixelSprites={
+ wood:'..############..|.+oooooooo+++++.|.+ooooooooo+**+.|.###oooooooo++#.|....##########..|................'
+ ,stone:'.....######.....|...##+*****##...|..#++oooo****#..|.#++oooooooo+##.|.#+ooooooooo+#+.|..##++oo++###...|....#######.....'
+ ,fiber:'..#......##.....|...#...#++#.....|..##o.+o##......|..#++o#..+##....|...#o++##o+##...|.###oooooo##....|..#++#ooo##.....|.##.######......'
+ ,water:'......####......|......#++#......|.....#++++#.....|....#++oo++#....|...#++oooo++#...|...#*+oooo++#...|...#**++++**#...|....########....'
+ ,food:'.....######.....|...##++**++##...|..#++#o##o#++#..|.##+#oooooo+#o#.|.#ooooo++ooooo#.|.#***+++++****#.|..############..'
+ ,shield:'..############..|..#**#++++#**#..|..#+++oooo+++#..|..#++oo**oo++#..|...#+o****o+#...|....#++oo++#....|.....######.....'
+ ,armor:'...###....###...|..#++######++#..|.#+++++oo+++++#.|.##++++oo++++##.|...#++oooo++#...|...#++++o+++#...|...##########...'
+ ,weapon:'.........###....|.......##+*#....|.....##++*#.....|...##++*##......|..#++*##........|.##o##..........|.#oo#...........|..##............'
+ ,tool:'.....########...|...###*****#....|.....#o+####....|....#++#........|...#++#.........|..#+o#..........|..###...........'
+ ,bottle:'......####......|......#**#......|.....######.....|....#++**++#....|....#+oooo+#....|....#++oo++#....|....########....'
+ ,torch:'........####....|.......#++**#...|......#++***#...|......#++**#....|.....#####......|....#oo#........|...#oo#.........|...###..........'
+ ,cloth:'..############..|..#+oooooo+**#..|..#+ooooo+**##..|..#++ooo+**#....|...#####**#.....|......####......'
+ ,pack:'......####......|.....#++++#.....|...##########...|...#++oooo++#...|..#+++oooo+++#..|..#oo######oo#..|..#o+**oooo+o#..|...##########...'
+ ,paper:'...##########...|..#*++++++++#...|..####++#+++#...|.....#++#+++#...|.....#+##+++#...|...###########..|...#*********#..|...###########..'
+ ,gem:'......####......|....##+**+##....|...#+++**+++#...|..#++**#o*+++#..|...#+++#++++#...|....##+**+##....|......####......'
+ ,coin:'.....######.....|...##**++++##...|..#*+###+*+++#..|..#*+#++#++++#..|..#++###+++++#..|...##++++++##...|.....######.....'
+ ,chest:'...##########...|..#++++++++++#..|..#+ooo#ooo++#..|..############..|..#oooo**oooo#..|..#++++**++++#..|..############..'
+ ,bench:'..############..|..#++ooo**+++#..|..############..|...#++#..#++#...|...#++#..#++#...|...####..####...'
+ ,building:'......####......|....##++++##....|...#++++++++#...|..############..|...#+o+##+o+#...|...#+++##+++#...|...##########...'
+ ,leaf:'........#####...|......##++**#...|....##++*+++#...|...#+++*+oo#....|...#++*oo##.....|..#+*####.......|..###...........'
+ ,ammo:'...........###..|.........##++#..|.......##++##...|.....##++##.....|...##++##.......|..#*+##.........|..###...........'
+ ,key:'.........#####..|........#++#++#.|........#++#++#.|.....###++####..|....#+++##......|..##++##........|..#####.........'
+ ,part:'....########....|..##+**oo+++##..|..#++#o##o#++#..|..#ooo#++#ooo#..|..#++#o##o#++#..|..##++ooo+++##..|....########....'
+ ,book:'...#####........|..#+++++###.....|..#++**++++###..|..#++**oo++**#..|..#++++o+++**#..|..##########+#..|..........####..'
+};
+const pixelInk={wood:['#764532','#bc7646','#ebba72'],stone:['#53636a','#8698a0','#d1c5ac'],fiber:['#55733c','#9dbb60','#e9d98c'],water:['#27558d','#478cc0','#92e6ef'],food:['#925339','#d28b4e','#f6d684'],shield:['#686e81','#a0b1c0','#f1d68d'],armor:['#526477','#91adbf','#e1e7ea'],weapon:['#52637d','#99b2d1','#f4e1a0'],tool:['#99633e','#9a9ea1','#f3d178'],bottle:['#416363','#6aa785','#f3b99a'],torch:['#a95b3c','#e38239','#ffda6a'],cloth:['#75677d','#ab90ac','#f6d5bb'],pack:['#8a5634','#c78950','#ffd695'],paper:['#c59462','#e5bb85','#fff0bf'],gem:['#6850a8','#ab85d7','#fde0fd'],coin:['#ad7036','#e6b049','#ffef9c'],chest:['#855839','#b69b55','#f3cf75'],bench:['#7d5540','#b08149','#e4b875'],building:['#73543f','#bd8556','#fad4a3'],leaf:['#476645','#7da669','#d7df96'],ammo:['#98754b','#bfad78','#f2d79b'],key:['#8d7547','#c2a765','#ffde86'],part:['#575f72','#939eae','#d5c3a8'],book:['#6e5578','#ab77a1','#e2c58e']};
+const pixelKind=(token,icon)=>{
+ const k=String(token??'').split(':').at(-1);
+ if(/^build:/.test(token))return 'building';
+ if(/woodshield|shield/i.test(k))return 'shield';
+ if(/torch|lantern|sconce|light/i.test(k))return 'torch';
+ if(/(^ice$|water|^snow$)/i.test(k))return 'water';
+ if(/(^wood$|timber|log|plank|bark|stave)/i.test(k))return 'wood';
+ if(/(food|berry|bread|stew|dough|meat|grain|apple)/i.test(k))return 'food';
+ if(/(fiber|yarn|thread|string)/i.test(k))return 'fiber';
+ if(/(leather|robe|cuirass|armor)/i.test(k))return 'armor';
+ if(/(cloth|rug|bandage|wrap|linen|rag|canvas|hide)/i.test(k))return 'cloth';
+ if(/(sack|backpack|flour|meal|^bag$)/i.test(k))return 'pack';
+ if(/(hatchet|hammer|shovel|pickaxe|^pick$)/i.test(k))return 'tool';
+ if(/(spear|sword|quarterstaff|club|axe|^bow$|crossbow|blade|staff)/i.test(k))return 'weapon';
+ if(/(seed|leaf|leaves|flower)/i.test(k))return 'leaf';
+ if(/(gold|coins?)/i.test(k))return 'coin';
+ if(/(arrow|bolt)/i.test(k))return 'ammo';
+ if(/(lockpick|key)/i.test(k))return 'key';
+ if(/(crystal|ore|quartz|gem|glass|diamond|rune)/i.test(k))return 'gem';
+ if(/(dirt|clay|ore|stone|coal|granite|brick|iron|mortar|sand)/i.test(k))return 'stone';
+ if(/(scroll|battlePlan|paper)/i.test(k))return 'paper';
+ if(/(book|journal)/i.test(k))return 'book';
+ if(/(furn_bench|workbench|table)/i.test(k))return 'bench';
+ if(/(furn_|cart|chest|crate|rack)/i.test(k))return 'chest';
+ if(/(pot|bottle|dye)/i.test(k))return 'bottle';
+ return ({armor:'armor',kit:'weapon',part:'part',rune:'gem',scroll:'paper',coin:'coin',journal:'book',build:'building',food:'food'})[icon]??'pack';
+};
+const pixelCache=new Map();
+function pixelIcon(token,icon){
+ const kind=pixelKind(token,icon);if(pixelCache.has(kind))return pixelCache.get(kind);
+ const sprite=pixelSprites[kind].split('|'),c=pixelInk[kind],glyph=['#251b16',...c],symbols='#+o*';
+ const parts=glyph.map((fill,i)=>{let d='';for(let y=0;y<sprite.length;y++){
+  const row=sprite[y];for(let x=0;x<row.length;){if(row[x]!==symbols[i]){x++;continue;}let j=x+1;
+   while(j<row.length&&row[j]===symbols[i])j++;d+='M'+x+' '+(y+Math.floor((16-sprite.length)/2))+'h'+(j-x)+'v1h-'+(j-x)+'z';x=j;
+  }}return '<path fill="'+fill+'" d="'+d+'"/>';}).join('');
+ const svg='<svg class="pixel-item-icon" aria-hidden="true" viewBox="0 0 16 16" shape-rendering="crispEdges">'+parts+'</svg>';
+ pixelCache.set(kind,svg);return svg;
+};
+
+function itemText(item,section){
+ return '<div class="rpg-kicker">'+rpgEsc(item.label??'')+'</div><h3>'+rpgEsc(item.name)+'</h3>'+
+  (item.marked?'<p class="rpg-equipped">✓ '+rpgEsc(item.markLabel??'Equipped')+'</p>':'')+
+  (item.info?.length?'<dl class="rpg-stats">'+item.info.map(([k,v])=>'<div><dt>'+rpgEsc(k)+'</dt><dd>'+rpgEsc(v)+'</dd></div>').join('')+'</dl>':'')+
+  (item.desc?'<p class="dim">'+rpgEsc(item.desc)+'</p>':'')+(item.extra??'')+
+  (item.actions?.some(Boolean)?'<div class="rpg-actions" data-popup-actions>'+item.actions.join('')+'</div>':'');
+}
+function itemTemplate(item,section,key,cap=null){
+ const sized=Number.isInteger(cap)&&cap>0;
+ const details=sized?{...item,info:[['Selected stack',cap],...(item.info??[])]}:item;
+ return '<template data-item-popup-content="'+rpgEsc(key)+'">'+
+  (sized?'<div data-grid-stack-size="'+cap+'">'+itemText(details,section)+'</div>':itemText(details,section))+'</template>';
+}
+const itemKey=k=>/^(gear|part|rune|pack|paper):/.test(k)?k:'stack:'+k;
+const storageKindCaption={pockets:'Pockets',sack:'Sack',bag:'Bag',backpack:'Backpack'};
+const pos=(name,n)=>'--grid-'+name+':'+n+';';
+function pixelCell(item,section,index,c=null,normal=false){
+ const stamp=section+':'+item.id+':'+(normal?c.stackIndex:index),amount=c?.n??item.n??0,preview=item.object??null;
+ const coords=normal?' style="'+pos('x',c.x+1)+pos('y',c.y+1)+pos('w',c.w)+pos('h',c.h)+'"':'';
+ return '<button type="button" class="pixel-cell'+(normal?' pixel-cell-placed':'')+'" data-item-popup="'+rpgEsc(stamp)+'" data-act="rpgFocus" data-section="'+section+'" data-id="'+rpgEsc(item.id)+'" aria-label="'+rpgEsc(item.name+(amount>1?' × '+amount:''))+'"'+
+  (preview?previewAttributes(preview,item.name):'')+coords+'>'+pixelIcon(preview,item.icon)+
+  (amount>1?'<span class="pixel-stack" aria-hidden="true">'+amount+'</span>':'')+(item.marked?'<span class="pixel-equipped" aria-hidden="true">✓</span>':'')+'</button>'+itemTemplate(item,section,stamp,c?.n);
+}
+export function renderInventoryGrid(grid,allItems,section='inventory',{filter=null,unpacked=false}={}){
+ if(!grid)return '';
+ const grouped=new Map(allItems.map(v=>[v.id,v])),match=item=>!filter||filter.has(item.id),used=new Set();
+ const lookup=entry=>{const key=entry.key??itemKey(entry.item);return grouped.get(key)??(unpacked?{id:key,object:'item:'+entry.item,name:display(entry.item),icon:'pack',label:'Stored item',info:[['Quantity',entry.n]]}:null);};
+ const toCell=(entry,i)=>{const item=lookup(entry);if(item)used.add(item.id);
+  return item&&match(item)?pixelCell(item,section,i,entry,true):'<span aria-hidden="true" class="pixel-cell pixel-cell-placed pixel-cell-muted" style="'+pos('x',entry.x+1)+pos('y',entry.y+1)+pos('w',entry.w)+pos('h',entry.h)+'"></span>';
+ };
+ const ordered=entries=>[...entries].sort((a,b)=>abc(lookup(a)?.name??a.item,lookup(b)?.name??b.item)||a.stackIndex-b.stackIndex);
+ const rows=ordered(grid.entries).map(toCell).join('');
+ const overflow=ordered(grid.overflow).flatMap((e,i)=>{const item=lookup(e);if(item)used.add(item.id);return item&&match(item)?[pixelCell(item,section,'overflow-'+i,e)]:[];}).join('');
+ const extras=allItems.filter(item=>!used.has(item.id)&&match(item)).sort(rpgByName);
+ const extra=extras.length?'<section class="pixel-carry-extra"><h3>Equipped &amp; separate items</h3><div class="pixel-cell-strip">'+extras.map((item,i)=>pixelCell(item,section,'extra-'+i)).join('')+'</div></section>':'';
+ return '<section class="pixel-carry"><div class="pixel-carry-cap"><strong>'+rpgEsc(storageKindCaption[grid.kind]??storageKindCaption.pockets)+'</strong><span>'+grid.used+' / '+grid.total+' spaces</span></div><div class="pixel-grid-scroll" data-panel-scroll="pixel-gear">'+
+  '<div class="pixel-bag-grid" role="group" aria-label="'+rpgEsc(grid.width+' by '+grid.height+' inventory grid')+'" style="'+pos('cols',grid.width)+pos('rows',grid.height)+'">'+rows+'</div></div>'+
+  (overflow?'<section class="pixel-carry-extra pixel-overflow"><h3>Overflow</h3><p class="dim">These saved items are still yours. Clear room or move them to another container.</p><div class="pixel-cell-strip">'+overflow+'</div></section>':'')+extra+'</section>';
+}
+
 export function packEntries(p,tab,filter='all',healingPower=1){
  const result=[];
  const equipped=new Set(Object.values(p.gearEquipped??{}));
@@ -54,7 +166,7 @@ export function packEntries(p,tab,filter='all',healingPower=1){
   if(!(n>0)||(tab==='equipment')!==!!g)continue;
   const learned=own(scrolls,k)&&p.learnedSpells?.includes(scrolls[k]);
   const group=g?(g.slot==='armor'?'Armor':g.slot==='offhand'?'Shield':g.slot==='tool'?'Tool':'Weapon'):materialGroup(k);
-  if(!g&&filter!=='all'&&filter!==group)continue;
+  if(filter!=='all'&&filter!==(g?g.slot:group))continue;
   const furniture=FURNITURE_ITEMS[k],bandage=own(BANDAGES,k)?BANDAGES[k]:null,actions=[];
   const light=furniture?.portableOnly?PORTABLE_LIGHTS[furniture.kind]:null;
   if(light){
@@ -80,7 +192,7 @@ export function packEntries(p,tab,filter='all',healingPower=1){
   const info=[stat('In pack',n)];
   if(bandage){
    info.push(stat('Healing',bandageHealing(p,k,healingPower)+' HP '+(bandagesInstant(p)?'immediately':'over '+bandage.seconds+' s')));
-   info.push(stat('Stabilization',bandage.stabilize===null?'None':bandage.stabilize?'3 s standing still':'Immediate'));
+   info.push(stat('Downed allies',bandage.stabilize===null?'Cannot stabilize':bandage.stabilize?'Back up after 3 s standing still':'Back up immediately'));
   }
   if(k==='water')info.push(stat('Bucket pour','10 water · once per second'));
   if(k==='dirt'||k==='wetDirt')info.push(stat('Bucket pour','0.1 '+(k==='wetDirt'?'wet dirt':'dirt')+' · once per second'));
@@ -92,8 +204,8 @@ export function packEntries(p,tab,filter='all',healingPower=1){
    if(g.slot==='offhand')info.push(stat('Grip','Off hand'));
    if(g.ammo)info.push(stat('Ammunition',display(g.ammo)));
   }
-  put({id:'stack:'+k,object:'item:'+k,name:display(k),icon:g?itemIcon(k):group==='provisions'?'food':group==='scrolls'?'scroll':'pack',
-   label:g?group:materialNames[group],tag:'×'+n,marked:(k==='water'?p.earthHands==='bucket':k==='dirt'||k==='wetDirt'?p.earthHands==='dirtBucket'&&Boolean(p.wetSoilBucket)===(k==='wetDirt'):p.earthHands===k)||!!g&&((g.slot==='weapon'&&p.weapon===k&&!p.gearEquipped?.weapon)||(g.slot==='armor'&&p.armor===k&&!p.gearEquipped?.armor)||(g.slot==='offhand'&&p.offhand===k)),
+  put({id:'stack:'+k,object:'item:'+k,name:furniture?.name??display(k),icon:g?itemIcon(k):group==='provisions'?'food':group==='scrolls'?'scroll':'pack',
+   group:g?g.slot:group,label:g?group:materialNames[group],tag:'×'+n,marked:(k==='water'?p.earthHands==='bucket':k==='dirt'||k==='wetDirt'?p.earthHands==='dirtBucket'&&Boolean(p.wetSoilBucket)===(k==='wetDirt'):p.earthHands===k)||!!g&&((g.slot==='weapon'&&p.weapon===k&&!p.gearEquipped?.weapon)||(g.slot==='armor'&&p.armor===k&&!p.gearEquipped?.armor)||(g.slot==='offhand'&&p.offhand===k)),
    info,desc:own(scrolls,k)?learned?'You already know this spell.':REALM_SPELLS[scrolls[k]].description:
     light?'Hold in your off hand for full light, or attach to your belt for a smaller radius. Uses one '+display(light.fuel).toLowerCase()+' when lit.':
     furniture?furniture.wallOnly?'Place beside a substantial wall in a building you have claimed. The sconce aligns itself.':
@@ -107,6 +219,7 @@ export function packEntries(p,tab,filter='all',healingPower=1){
    actions:[rpgButton(selected?'Stow bucket':k==='wetDirt'?'Equip wet dirt bucket':'Equip dirt bucket','earthHands',{mode:selected?'stow':'dirtBucket',material:k})]});
  }
  if(tab==='equipment')for(const g of Object.values(p.gearItems??{})){
+  if(filter!=='all'&&filter!==(GEAR[g.kind]?.slot??'weapon'))continue;
   const def=GEAR[g.kind],v=gearStats(g)??{},slot=def?.slot??'weapon',marked=equipped.has(g.id);
   const parts=Object.values(g.parts??{}).filter(x=>x&&typeof x==='object');
   const mount=p.gearEquipped?.backWeapon===g.id?'back':p.gearEquipped?.hipWeapon===g.id?'hip':null;
@@ -126,12 +239,17 @@ export function packEntries(p,tab,filter='all',healingPower=1){
   desc:'Use this component when assembling gear at a forge.'});
  if(tab==='runes')for(const [k,n] of Object.entries(p.gearRunes??{}))if(n>0&&own(GEAR_RUNES,k))put({id:'rune:'+k,object:'rune:'+k,name:GEAR_RUNES[k].name,icon:'rune',label:'Socket rune',tag:'×'+n,
   info:[stat('In pack',n)],desc:GEAR_RUNES[k].description||'Fit this rune to compatible equipment at a forge.'});
- return result.sort((a,b)=>Number(!!b.marked)-Number(!!a.marked)||a.name.localeCompare(b.name)||(b.rarity??0)-(a.rarity??0));
+ return result.sort((a,b)=>rpgByName(a,b)||(b.rarity??0)-(a.rarity??0));
 }
-export function renderRpgDossier(entries,selected,{section,empty='Nothing recorded yet.',name='Entries',art=true}){
+export function renderRpgDossier(entries,selected,{section,empty='Nothing recorded yet.',name='Entries',art=true,buckets=false,floating=false,iconsOnly=false}){
  if(!entries.length)return '<p class="empty-inventory">'+rpgEsc(empty)+'</p>';
+ if(floating)return '<div class="rpg-list pixel-catalog'+(iconsOnly?' pixel-icon-catalog':'')+'" role="group" aria-label="'+rpgEsc(name)+'">'+entries.map((v,i)=>{
+  const key=section+':'+v.id+':'+i,preview=v.object??(section==='build'?'build:'+v.id:null);
+  return '<button type="button" class="rpg-entry pixel-catalog-entry" data-act="rpgFocus" data-section="'+section+'" data-id="'+rpgEsc(v.id)+'" data-item-popup="'+rpgEsc(key)+'" aria-label="'+rpgEsc(v.name)+'"'+
+   (preview?previewAttributes(preview,v.name):'')+'>'+(v.graphic??pixelIcon(preview,v.icon))+(iconsOnly?'':'<span><b>'+rpgEsc(v.name)+'</b><small>'+rpgEsc(v.label??'')+'</small></span>'+(v.tag?'<span class="rpg-entry-tag">'+rpgEsc(v.tag)+'</span>':''))+'</button>'+itemTemplate(v,section,key);
+ }).join('')+'</div>';
  const item=entries.find(v=>v.id===selected)??entries[0];
- return '<div class="rpg-dossier"><div class="rpg-list" role="group" aria-label="'+rpgEsc(name)+'">'+entries.map(v=>
+ return '<div class="rpg-dossier'+(buckets?' inventory-buckets':'')+'"><div class="rpg-list" role="group" aria-label="'+rpgEsc(name)+'">'+entries.map(v=>
   '<button type="button" class="rpg-entry" data-act="rpgFocus" data-section="'+section+'" data-id="'+rpgEsc(v.id)+'" aria-current="'+String(v===item)+'"'+
   ((v.object||section==='build'||section==='forgeParts')?previewAttributes(v.object??(section==='build'?'build:':'part:')+v.id,v.name):'')+'>'+rpgGlyph(v.icon??'journal')+
   '<span><b>'+rpgEsc(v.name)+'</b><small>'+rpgEsc(v.label??'')+'</small></span>'+
@@ -144,32 +262,75 @@ export function renderRpgDossier(entries,selected,{section,empty='Nothing record
   (item.desc?'<p class="dim">'+rpgEsc(item.desc)+'</p>':'')+(item.extra??'')+
   (item.actions?.filter(Boolean).length?'<div class="rpg-actions">'+item.actions.join('')+'</div>':'')+'</section></div>';
 }
+// Every slot shows its live load. The original action handlers still own equips and transfers.
+export function renderPaperDoll(name,slots,controls){
+ const slot=({key,label,item,icon='kit',kind=null})=>{
+  const stamp='equipped:'+key,object=kind?'item:'+kind:null;
+  const thumb=item?'<button type="button" class="pixel-worn" aria-label="'+rpgEsc(label+': '+item)+'" data-item-popup="'+rpgEsc(stamp)+'"'+
+   (object?previewAttributes(object,item):'')+'>'+pixelIcon(object,icon)+'</button>'+itemTemplate({name:item,label:'Equipped · '+label},'equipment',stamp):rpgGlyph(icon);
+  return '<li data-slot="'+rpgEsc(key)+'" data-equipped="'+String(!!item)+'" aria-label="'+rpgEsc(label+': '+(item||'Empty'))+'">'+thumb+'<small>'+rpgEsc(label)+'</small>'+(!item?'<span class="pixel-empty-slot">Empty</span>':'')+'</li>';
+ };
+ return '<section class="paper-doll" aria-label="Character and equipment"><section class="paper-doll-stage"><div class="paper-doll-caption"><span class="rpg-kicker">Equipment</span><strong>'+rpgEsc(name||'Wayfarer')+'</strong></div>'+
+  '<div class="paper-doll-grid"><ul>'+slots.slice(0,4).map(slot).join('')+'</ul><canvas data-paper-avatar width="204" height="270" aria-hidden="true"></canvas><ul>'+slots.slice(4).map(slot).join('')+'</ul></div></section>'+
+  '<div class="paper-doll-controls">'+controls+'</div></section>';
+}
 export function renderRpgPack(p,state){
- const tabs={supplies:'Supplies',equipment:'Equipment',parts:'Components',runes:'Runes'};
- const t=own(tabs,state.packTab)?state.packTab:'supplies',filter=state.packFilter??'all';
- const items=packEntries(p,t,filter,state.bandageHealingPower??1);
+ const tabs={all:'All items',supplies:'Supplies',equipment:'Equipment',parts:'Components',runes:'Runes'};
+ const t=own(tabs,state.packTab)?state.packTab:'all';
+ const categories=t==='supplies'?materialNames:t==='equipment'?equipmentNames:null;
+ const filter=categories&&own(categories,state.packFilter)?state.packFilter:'all';
+ const types=['supplies','equipment','parts','runes'],power=state.bandageHealingPower??1;
+ const all=types.flatMap(k=>packEntries(p,k,'all',power)).concat(state.extraEntries??[]);
+ const items=t==='all'?[...all].sort(rpgByName):packEntries(p,t,filter,power).concat((state.extraEntries??[]).filter(e=>e.tab===t&&(filter==='all'||e.group===filter))).sort(rpgByName);
+ const shown=t==='all'?null:new Set(items.map(e=>e.id));
  const scraps=Object.entries(p.excavationCarry??{}).filter(([,n])=>Number.isInteger(n)&&n>0&&n<10);
  const samples=t==='supplies'&&scraps.length?'<p class="dim">Partial excavation loads: '+scraps.map(([k,n])=>rpgEsc(display(k)+' '+(n/10).toFixed(1))).join(' · ')+'. Whole units go into your pack.</p>':'';
- return '<div class="rpg-inventory-bar">'+rpgTabs(tabs,t,'gearPackTab','Inventory sections')+'<span class="rpg-balance">'+rpgGlyph('coin')+' '+rpgEsc(p.pack?.gold??0)+' <small>gold</small></span></div>'+
-  (t==='supplies'?rpgTabs({all:'All',...materialNames},filter,'packFilter','Supply types'):'')+
-  samples+renderRpgDossier(items,state.rpgFocus?.inventory,{section:'inventory',empty:filter==='all'?'Nothing in this part of your pack.':'No '+(materialNames[filter]??'matching supplies').toLowerCase()+' in your pack.',name:'Inventory items'})+
-  (t==='supplies'?'<details class="rpg-fieldcraft"><summary>Fieldcraft</summary><div class="rpg-actions">'+('<div class="object-inline-recipe">'+previewButton('item:arrows','Arrows')+rpgButton('Make 8 arrows','ammo',{item:'arrows'})+'</div>')+(state.stationCraftingVersion===1?'<small>Bolts require a blacksmith.</small>':('<div class="object-inline-recipe">'+previewButton('item:bolts','Bolts')+rpgButton('Make 8 bolts','ammo',{item:'bolts'})+'</div>'))+('<div class="object-inline-recipe">'+previewButton('item:seed','Tree seed')+rpgButton('Plant tree seed','plant')+'</div>')+(state.handsVersion?('<div class="object-inline-recipe">'+previewButton('item:woodShield','Wooden shield')+rpgButton('Craft wooden shield · 3 Wood, 1 Fiber','shieldCraft')+'</div>'):'')+'</div></details>'+medicineCraftPane(p,state)+furnitureCraftPane(p,state):'');
+ return '<div class="rpg-inventory-bar">'+rpgTabs(rpgCategories(tabs),t,'gearPackTab','Inventory sections')+'<span class="rpg-balance">'+rpgGlyph('coin')+' '+rpgEsc(p.pack?.gold??0)+' <small>gold</small></span></div>'+
+  (categories?rpgTabs({all:'All',...rpgCategories(categories)},filter,'packFilter',t==='equipment'?'Equipment types':'Supply types'):'')+
+  samples+(state.grid?renderInventoryGrid(state.grid,all,'inventory',{filter:shown}):renderRpgDossier(items,state.rpgFocus?.inventory,{section:'inventory',empty:filter==='all'?'Nothing in this part of your pack.':'No '+(categories?.[filter]??'matching items').toLowerCase()+' in your pack.',name:'Inventory items',buckets:true}));
 }
 
-function medicineCraftPane(p,state){
- return '<details class="rpg-fieldcraft" data-craft-bandages'+(state.bandageCraftOpen?' open':'')+'><summary>Craft bandages</summary>'+
-  Object.entries(BANDAGES).map(([item,def])=>{
-   const cost=Object.entries(def.cost),enough=cost.every(([k,n])=>((state.craftInventory??p.pack)?.[k]??0)>=n);
-   return '<div class="row object-recipe"><span>'+previewButton('item:'+item,def.name)+'<small>'+cost.map(([k,n])=>rpgEsc(n+' '+display(k))).join(' · ')+'</small></span>'+
-    (enough?rpgButton('Craft','bandageCraft',{item}):'<button type="button" disabled>Craft</button>')+'</div>';
-  }).join('')+'</details>';
-}
 
-function furnitureCraftPane(p,state){
- return '<details class="rpg-fieldcraft" data-craft-furniture'+(state.furnitureCraftOpen?' open':'')+'><summary>'+(state.packFilter==='lighting'?'Craft lights':'Craft furniture &amp; town props')+'</summary>'+
-  Object.entries(FURNITURE_ITEMS).filter(([item,def])=>def.cost&&def.name&&(state.packFilter!=='lighting'||lightingItem(item))).map(([item,def])=>{
-   const hand=canHandcraftFurniture(state,def),recipe=industryRecipe(item,state),cost=Object.entries(hand?def.cost:recipe.inputs),enough=cost.every(([k,n])=>((state.craftInventory??p.pack)?.[k]??0)>=n);
-   return '<div class="row object-recipe"><span>'+previewButton('item:'+item,def.name)+'<small>'+cost.map(([k,n])=>rpgEsc(n+' '+display(k))).join(' · ')+'</small></span>'+
-    (!hand?'<small>Blacksmith only</small>':enough?rpgButton('Craft','furnitureCraft',{item}):'<button type="button" disabled>Craft</button>')+'</div>';
-  }).join('')+'</details>';
+const disabledCraft=(label='Craft')=>'<button type="button" disabled>'+rpgEsc(label)+'</button>';
+const recordedCost=cost=>Object.entries(cost).sort((a,b)=>abc(display(a[0]),display(b[0]))).map(([k,n])=>n+' '+display(k)).join(', ');
+export function renderRpgCraft(p,state,packRecipes=[]){
+ const supplies=state.craftInventory??p.pack??{};
+ const groups=[
+  ['ammunition','Ammunition',[]],['bandages','Bandages',[]],['furniture','Furniture & decor',[]],['gardening','Gardening',[]],
+  ['lighting','Lighting',[]],['packs','Packs & cloth',packRecipes],['shields','Shields',[]],['siege','Siege & camp gear',[]],
+  ['storage','Storage & hauling',[]],['workstations','Workstations',[]]
+ ];
+ const find=id=>groups.find(g=>g[0]===id)[2];
+ const recipe=(item,name,cost,{label='Make',act=null,props={},desc='',locked=''}={})=>{
+  const short=Object.entries(cost).filter(([k,n])=>(supplies[k]??0)<n).map(([k,n])=>[k,n-(supplies[k]??0)]);
+  return {id:item,name,object:'item:'+item,icon:'pack',label:locked||'Recipe',
+   info:Object.keys(cost).length?[['Ingredients',recordedCost(cost)]]:[],
+   desc:locked||[desc,act&&short.length?'Missing '+recordedCost(Object.fromEntries(short))+'.':''].filter(Boolean).join(' '),
+   actions:act?[short.length||locked?disabledCraft(label):rpgButton(label,act,props,true)]:[]};
+ };
+ find('ammunition').push(recipe('arrows','Arrows',state.arrowCost??{wood:1,fiber:1}, {act:'ammo',props:{item:'arrows'},label:'Make '+(state.ammoYield??8)+' arrows'}),
+  recipe('bolts','Bolts',state.stationCraftingVersion===1?(industryRecipe('bolts',state)?.inputs??{}):state.boltCost??{wood:1,ore:1},
+   {act:'ammo',props:{item:'bolts'},label:'Make '+(state.ammoYield??8)+' bolts',locked:state.stationCraftingVersion===1?'Made at a blacksmith.':''}));
+ find('gardening').push(recipe('seed','Tree seed',{seed:1},{act:'plant',label:'Plant tree seed',desc:'Plant a seed to grow a tree.'}));
+ if(state.handsVersion)find('shields').push(recipe('woodShield','Wooden shield',WOOD_SHIELD_COST,{act:'shieldCraft',label:'Craft wooden shield'}));
+ for(const [item,def] of Object.entries(BANDAGES)){
+  const use=def.stabilize===null?'Cannot stabilize a bleeding-out ally.':def.stabilize?'Stabilizes a bleeding-out ally after 3 seconds.':'Stabilizes a bleeding-out ally immediately.';
+  find('bandages').push(recipe(item,def.name,def.cost,{act:'bandageCraft',props:{item},label:'Craft',desc:use}));
+ }
+ const siege=new Set(['warRam','warCatapult','warTrebuchet','musterBell']);
+ const storage=new Set(['basket','barrel','baskets','cart','chest','crate','handcart','sack','vat']);
+ const workstations=new Set(['anvil','bench','forge','kiln','loom','millstone','wheel']);
+ for(const [item,def] of Object.entries(FURNITURE_ITEMS)){
+  if(!def.cost||!def.name)continue;
+  const hand=canHandcraftFurniture(state,def),craft=industryRecipe(item,state),cost=hand?def.cost:craft?.inputs??def.cost;
+  const g=lightingItem(item)?'lighting':siege.has(def.kind)?'siege':storage.has(def.kind)?'storage':workstations.has(def.kind)?'workstations':'furniture';
+  const entry=recipe(item,def.name,cost,{act:'furnitureCraft',props:{item},label:'Craft',locked:hand?'':'Blacksmith only',
+   desc:def.kind==='bench'?'A station for working materials. Cloth and carry packs can also be made by hand.':def.outdoorOnly?'Place outdoors after making it.':''});
+  if(state.craftLastItem===item&&p.pack?.[item]>0&&!def.portableOnly)entry.actions.push(rpgButton('Place','furnitureStart',{item},true));
+  find(g).push(entry);
+ }
+ return '<p class="dim">Select a recipe icon for ingredients and actions.</p>'+groups.sort((a,b)=>abc(a[1],b[1])).filter(([, ,items])=>items.length).map(([id,label,items])=>
+  '<details class="rpg-fieldcraft" data-craft-category="'+id+'" data-memory-key="craft-'+id+'"'+(state.craftGroups?.[id]?' open':'')+'><summary>'+rpgEsc(label)+'</summary>'+
+  (id==='packs'?'<p class="dim">No workbench needed. Weave cloth and make packs by hand. Accessible loose supplies nearby also count.</p>':'')+
+  renderRpgDossier([...items].sort(rpgByName),null,{section:'craft-'+id,name:label,floating:true,iconsOnly:true})+'</details>').join('');
 }
