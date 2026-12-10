@@ -1,7 +1,9 @@
+import {nearbyConstructionBlockers} from './sim.mjs';
 import {installInterfaceFeedback} from './interface-feedback.mjs';
 import {createSpectatorTour} from './spectator.mjs';
 import {detachSpectatorSeat,tickSpectatorRealm,nextSpectatorTown,spectatorResident} from './sim.mjs';
 import {createPanelMemory,panelMemoryKey} from './panel-memory.mjs';
+import {enableResidentWellbeing,residentScheduleView} from './sim.mjs';
 import {enableTownShifts,canLaborTownSite,realmTownWorkView,realmTownWorkTarget,realmTownJobOptions} from './sim.mjs';
 import {constructionLotHexes} from './construction-footprint.mjs';
 import {installPlayerStallPanel} from './player-stall-ui.mjs';
@@ -101,7 +103,7 @@ import {characterOriginFields,createOriginPicker} from './origin-picker.mjs';
 import {applyRealmOrigin,realmHostMovePlayer} from './sim.mjs';
 import {excavationRay,fineSnowRayContact,reliefContactRay,reliefVertical,reliefHeight,reliefProject,reliefUnproject,screenShift3d,keyboardWorldAxes,pointerWorldAim,reliefCenter,reliefDiamond,hiddenPerspectiveKeys,perspectiveAxes} from './terrain3d.mjs';
 import {createDisplay} from './display.mjs';
-import {realmMotionVector,realmTravelOffset,realmTravelFrame,motionBuffer,createRealmTransport,realmPeerDelay,realmActorAtPair,realmActorSamples,createRealmPlayback,createCombatPresentation} from './motion.mjs';
+import {realmMotionVector,realmTravelOffset,realmTravelFrame,motionBuffer,createRealmTransport,realmPeerDelay,realmActorAtPair,realmActorSamples,createRealmPlayback,createCombatPresentation,sampleRealmGait} from './motion.mjs';
 const $=id=>document.getElementById(id),canvas=$('map'),ctx=canvas.getContext('2d',{alpha:true});
 canvas.setAttribute('aria-label','Explorable map. WASD moves. Left-click selects. Hold left mouse on a resource to gather. Hold Space to attack repeatedly. Right-click cancels a placement; otherwise hold it to block. Escape opens the In-game menu when nothing else needs it. E opens doors or talks. Middle-drag pans. Use arrow keys to zoom.');
 const landscape3d=createRealm3d(canvas),characterCreator=createCharacterCreator({drawPreview:drawHeroPreview});
@@ -530,7 +532,7 @@ function receive(v,a={}){
  return true;
 }
 let touchX=0,touchY=0,touchSprint=false;
-let padX=0,padY=0,padSprint=false,padCursorMode=false,padCursor=null,padAt=0,padScope=null,padReady=false,padWasPlacing=false,padMovementNeedsCenter=false,padGuardNeedsRelease=false,padOwnsCursor=false;
+let padX=0,padY=0,padSprint=false,padAimLocked=false,padCursorMode=false,padCursor=null,padAt=0,padScope=null,padReady=false,padWasPlacing=false,padMovementNeedsCenter=false,padGuardNeedsRelease=false,padOwnsCursor=false;
 const realmPad=createRealmGamepad(),padMenus=createRealmPadMenus(),reticle=document.createElement('div');
 const padActivityButtons=Object.values(PAD).filter(i=>i<PAD.up);
 let padDrivingTouch=false;
@@ -581,18 +583,24 @@ let sneakIntent=null;
  const [x,y]=touchDirection?[touchDirection.x,touchDirection.y]:cam.fp?perspectiveAxes(u,v,cam.fp.yaw):keyboardWorldAxes(u,v,drawingRelief);
  const direction=realmMotionVector(x,y);if(!direction)return;
  const travelMs=analog?ms*Math.min(1,Math.hypot(u,v)):ms;
+ // Independent look means backing/strafe; the touch stick alone means
+ // face the direction of travel, unless a strike is holding its own aim.
+ const padFollow=onPad&&!cam.fp&&!padAimLocked&&!padCursorMode;
+ if(padFollow)localAim=direction;
+ const facing=onTouch?touchFacingBearing(direction,touchStrike?.aim,me().combatCue,s.time,localAim):
+  padFollow?direction:aimHero(interpolated.get(me().id)??me());
  const run=(sneakIntent??realmSneaking(s,me()))?'sneak':analog?((onTouch?touchSprint:padSprint)&&(mode==='solo'||s.autoSprintVersion===1)?'auto':false):shiftKeys.size>0&&(mode==='solo'||s.sprintVersion===1);
  if(mode==='solo'){
-  const p=me(),ox=p.x,oy=p.y;p.goal=null;replayRealmMotion(s,p,[[...direction,travelMs,run]]);
+  const p=me(),ox=p.x,oy=p.y;p.goal=null;replayRealmMotion(s,p,[[...direction,travelMs,run,facing]]);
   if(onTouch)touchHeading=touchTravelBearing(touchHeading,p.x-ox,p.y-oy);
   snapPanOnMove(ox,oy,p);return;
  }
  if(clickPrediction){localPose={...clickPrediction};clickPrediction=null;correction=null;}
  localPose??={...me()};
- const accepted=travel.buffer(...direction,travelMs,run);if(!accepted)return;
+ const accepted=travel.buffer(...direction,travelMs,run,s.directionalStride===1?facing:null);if(!accepted)return;
  localPose.specialPicks=me().specialPicks;localPose.lastHurt=me().lastHurt;localPose.armor=me().armor;localPose.gearEquipped=me().gearEquipped;localPose.gearItems=me().gearItems;localPose.stats=me().stats;localPose.buffs=me().buffs;localPose.guardHeld=guardKey&&me().stamina>0;
  const ox=localPose.x,oy=localPose.y;
- replayRealmMotion(s,localPose,[[...direction,accepted,run]]);
+ replayRealmMotion(s,localPose,[[...direction,accepted,run,facing]]);
  const dx=localPose.x-ox,dy=localPose.y-oy,step=Math.hypot(dx,dy);
  if(onTouch)touchHeading=touchTravelBearing(touchHeading,dx,dy);
  if(step>1e-6){
@@ -665,7 +673,7 @@ function presentNewLife(){
  if(me()?.livingId&&(me().life??0)>0)roster.bury(me().livingId,me().life-1);
  if(mode)queueMicrotask(()=>void saveLiving(false,true));
  sneakIntent=null; releaseTouchFacing();
- setTouchSprint(false);padOwnsCursor=false;padSprint=false;padCursorMode=false;padCursor=null;
+ setTouchSprint(false);padOwnsCursor=false;padSprint=false;padAimLocked=false;padCursorMode=false;padCursor=null;
  const p=me();
  localPose={...p};correction=null;strideX=strideY=0;lastVisualStride=null;clickPrediction=null;pan=false;drag=null;
  selected=null;placing=null;army=null;interpolated.delete(p.id);
@@ -913,7 +921,7 @@ async function fetchCatalog(){
 }
 if(!OFFLINE)setInterval(fetchCatalog,180000);
 function prepareSoloRules(s){
- enableCivicDefense(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
+ enableCivicDefense(s);enableResidentWellbeing(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
  enableSharedNomadTribes(s);
  enableLaborOnlyClaimFlags(s);
  enableRoomArchitecture(s);enableExpandedStorage(s);enableCarryPacks(s);enableStationCrafting(s);enableSlowerClock(s);enableWorldCalendar(s);s.civicTaxVersion=1;enableSettlementAudiences(s);enableBuildingLevels(s);enableRealmSouls(s);enableCharacterFoundations(s);enableEarnedRealmGear(s);enableRealmHands(s);enableStarterTorch(s);enableMinimalStarterKit(s);enableMarketEconomy(s);enableTraderCaravans(s);sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableHexTerritory(s);enableRealmSight(s);enableRealmHearing(s);enableRealmWorkPacing(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true,true);enableFineSnow(s,true,true);enableSoilHydrology(s);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableHigherConstructionCosts(s);enableRealmArmory(s);enableWarPlanning(s);s.warCommandContexts=1;enableBountifulResources(s);enableWildwoodResources(s);enableCargoMass(s);
@@ -1100,7 +1108,7 @@ const layoutEditor=installLayoutEditor({
   }
  }
 });
-const criticalSheet=(which=dialogContext?.which)=>!mode||which==='fallen';
+const criticalSheet=(which=dialogContext?.which)=>!mode||which==='fallen'||which==='buildGuide';
 const sheetBlocksMovement=()=>hudSheet.open&&!hudSheet.hasAttribute('data-sheet-minimized')&&(criticalSheet()||dialogContext?.exiting);
 const gameplayControlsFree=()=>!sheetBlocksMovement()&&!$('characterCreator')?.open&&!layoutEditor.active()&&!talkActive&&!directHudInput(document.activeElement)&&!document.activeElement?.closest?.('.realm-pad-keyboard');
 const PANEL_MEMORY_PREF=KEY+'-panel-memory-v1';
@@ -1467,6 +1475,8 @@ function open(which,context=null,back=false,restore=null){
  if(tooFarFromWorldSheet(nextSheet)){hint('Move closer to use that.');return;}
  heldAttack=null;
  if(mode&&realmIsSoul(me())&&corporealPanels.has(which)){hint('You need a living body to do that.');return;}
+ if(which==='build'&&mode&&!(s.constructionWelcome?.[role]===true||s.buildGuideAccepted===true))
+  return open('buildGuide',null,back);
  clearTouchBlock();
  if(cam.fp&&document.pointerLockElement===canvas)document.exitPointerLock?.();
  if(which==='fallen')layoutEditor.lock();
@@ -1488,7 +1498,7 @@ function open(which,context=null,back=false,restore=null){
  if(hudSheet.open&&hudSheet.hasAttribute('data-modeless')===blocking)hudSheet.close();
  hudSheet.toggleAttribute('data-modeless',!blocking);
  hudDock.resetSheet();
- $('menuBack').hidden=which==='fallen'||!pageTrail.length;
+ $('menuBack').hidden=which==='fallen'||which==='buildGuide'||!pageTrail.length;
  $('close').hidden=which==='fallen';
  // A fresh pane defaults to its top. Render then restores this pane's own position.
  $('dialog').scrollTop=0;
@@ -1583,10 +1593,9 @@ function drawSpectatorFrame(t){
   seen.add(o.id);
   const last=q.units.get(o.id),f=1-Math.exp(-dt*17),smooth=!!last&&o.clearanceMove===last.clearanceMove;
   const x=smooth?last.x+(o.x-last.x)*f:o.x,y=smooth?last.y+(o.y-last.y)*f:o.y;
-  const length=smooth?Math.hypot(x-last.x,y-last.y):0;
-  q.units.set(o.id,{...last,x,y,aimX:o.aimX,aimY:o.aimY,face:o.face,inside:o.inside??null,
-   houseHeight:o.houseHeight??0,excavationZ:o.excavationZ,clearanceMove:o.clearanceMove,
-   gait:(last?.gait??0)+length*8,stride:Math.min(1,length/Math.max(.03,dt*2))});
+  const pose={...(smooth?last:null),x,y,aimX:o.aimX,aimY:o.aimY,face:o.face,inside:o.inside??null,
+   houseHeight:o.houseHeight??0,excavationZ:o.excavationZ,clearanceMove:o.clearanceMove};
+  q.units.set(o.id,sampleRealmGait(pose,smooth?x-last.x:0,smooth?y-last.y:0,dt));
  }
  for(const id of q.units.keys())if(!seen.has(id))q.units.delete(id);
  let relief=false;
@@ -2720,7 +2729,7 @@ function mapRelease(e){
    plan.pending=false;
    if(!ok||placing!==plan)return;
    placing=null;rotatingPlacement=null;
-   hint(needsClearing?'Site staked. Clear the nearby resource nodes or assign a Builder at the Construction Hut.':s.retribution?'Staked for free. Click the active site to unload materials or stand beside it to build.':['road','wall'].includes(plan.type)?display(plan.type)+' order placed. A resident will carry out the work.':usesConstruction(s)?display(plan.type)+' site staked. Stand beside it to work.':display(plan.type)+' built.');
+   hint(needsClearing?'Site staked. You can unload materials now. Clear the red-marked obstructions before building.':s.retribution?'Staked for free. Click the active site to unload materials or stand beside it to build.':['road','wall'].includes(plan.type)?display(plan.type)+' order placed. A resident will carry out the work.':usesConstruction(s)?display(plan.type)+' site staked. Stand beside it to work.':display(plan.type)+' built.');
   });
   return;
  }
@@ -3463,6 +3472,11 @@ function furnitureUsePanel(context){
   (result.description?'<p>'+esc(result.description)+'</p>':'')+
   (result.reason?'<p class="dim">'+esc(result.reason)+'</p>':'')+
   (use?'<div class="rpg-actions">'+use+'</div>':'');
+ if(!result.reason){
+  const work=Object.values(p.quests??{}).filter(q=>q.state==='active'&&q.kind==='service'&&q.service?.building===b?.id&&q.service.fixture===id&&q.service.readyAt==null);
+  out+=work.map(q=>'<div class="row"><span>'+esc(q.name)+'<small>Resident service</small></span>'+
+   button('Prepare service here',{act:'npcQuest',id:q.id,choice:'prepare'})+'</div>').join('');
+ }
  const storage=result.storage;
  if(storage){
   const transfer=(list,verb,mode)=>list.length?list.map(({item,qty})=>'<div class="row"><span>'+esc(display(item)+' ×'+qty)+'</span>'+
@@ -3616,7 +3630,7 @@ function buildingPane(b){
  const station=industryStation(b.type);
  const workshop=station?industryPane(s,me(),b,{button,esc,display,available:realmCraftInventory(s,me())})+(['joinery','loomhouse'].includes(b.type)&&me().inside===b.id&&!houseLevel(me())&&canUseFactionService(s,me(),b)?packStationLink({id:b.id,station:'building'}):''):'';
  if(scripted()&&b.type==='tavern')return top+(me().inside!==b.id?'<p>Open the door and enter to see the menu.</p>':'<p>The innkeeper carries supplies from the storehouse. The banker collects '+civicTownPolicy(s.buildings[b.flag]).tavernLevy+'% of sales each evening.</p><h3>Food &amp; drink</h3>'+Object.keys(TAVERN_MENU).map(k=>{const price=tavernPrice(s,b,k);return '<div class="row"><span>'+esc(display(k))+' · '+(b.stock[k]??0)+' available</span>'+((b.stock[k]??0)>0?button('Buy · '+price+'g',{act:'tavernBuy',id:b.id,item:k,quote:price}):'<small>Sold out</small>')+'</div>';}).join(''));
- if(scripted()&&b.type==='smith')return top+(me().inside===b.id?civicForgeStock(b)+localForge(b)+workshop:'<p>Enter the forge to use the workbench or talk to the smith.</p>'+workshop);
+ if(scripted()&&b.type==='smith')return top+(me().inside===b.id?civicForgeStock(b)+localForge(b)+workshop:'<p>Enter the forge to use the smithing equipment or talk to the smith.</p>'+workshop);
  if(b.type!=='smith'&&workshop)return top+workshop;
  if(b.generated){
   const t=Object.values(s.director?.towns??{}).find(t=>t.flag===b.flag);
@@ -3764,20 +3778,30 @@ function residentTalents(n){
 }
 function questPanelRow(q,p){
  const view=npcQuestDetails(s,p,q);
- const action=q.state==='offered'?button('Accept quest',{act:'npcQuest',id:q.id,choice:'accept'}):
-  q.state==='active'&&view.ready?button('Turn in quest',{act:'npcQuest',id:q.id,choice:'finish'}):'';
+ const questPick=(label,choice)=>button(label,{act:'npcQuest',id:q.id,choice});
+ const action=q.state==='offered'?questPick(view.service?'Accept service':'Accept quest','accept'):
+  q.state==='active'&&view.ready?questPick(view.service?'Pay and complete':'Turn in quest','finish'):'';
+ const serviceControls=q.state==='active'&&view.service?[
+  view.servicePrepare?questPick('Prepare service here','prepare'):'',
+  view.serviceReplan?questPick('Ask for a new worksite','replan'):'',
+  view.near?questPick('Cancel service','cancel'):''
+ ].filter(Boolean):[];
  return '<div class="row"><span>'+esc(q.name)+'<small>'+esc([q.description,view.stage,view.why,view.handoff].filter(Boolean).join(' '))+'</small></span>'+
-  (action||esc(q.state==='active'?'In progress':display(q.state)))+'</div>';
+  ([action,...serviceControls].filter(Boolean).join(' ')||esc(q.state==='active'?'In progress':display(q.state)))+
+  (view.service&&q.state==='active'&&q.service.readyAt>s.time?'<i hidden data-ready-service="'+q.service.readyAt+'"></i>':'')+'</div>';
 }
 function questJournalEntry(p,q,id){
  const view=npcQuestDetails(s,p,q),actions=[];
  const active=q.state==='active',offered=q.state==='offered';
  const pending=active||offered;
  if(pending&&q.person!=null&&!view.waiting){
-  if(offered&&view.near)actions.push(rpgButton('Accept quest','npcQuest',{id,choice:'accept'},true));
+  if(offered&&view.near)actions.push(rpgButton(view.service?'Accept service':'Accept quest','npcQuest',{id,choice:'accept'},true));
   if(active&&view.dispatch&&view.near)actions.push(rpgButton('Deliver dispatch','npcQuest',{id,choice:'dispatch'},true));
-  if(active&&view.ready&&view.near)actions.push(rpgButton('Turn in quest','npcQuest',{id,choice:'finish'},true));
-  if(active&&view.target)actions.push(rpgButton('Go to objective','goto',{x:view.target.x,y:view.target.y},true));
+  if(active&&view.ready&&view.near)actions.push(rpgButton(view.service?'Pay and complete':'Turn in quest','npcQuest',{id,choice:'finish'},true));
+  if(active&&view.servicePrepare)actions.push(rpgButton('Prepare service here','npcQuest',{id,choice:'prepare'},true));
+  if(active&&view.serviceReplan)actions.push(rpgButton('Ask for a new worksite','npcQuest',{id,choice:'replan'},true));
+  if(active&&view.target)actions.push(rpgButton(view.service?'Go to worksite':'Go to objective','goto',{x:view.target.x,y:view.target.y},true));
+  if(active&&view.service&&view.near)actions.push(rpgButton('Cancel service','npcQuest',{id,choice:'cancel'},true));
   if(view.visit&&!view.near)actions.push(rpgButton(view.dispatch?'Find recipient':'Find quest giver','goto',view.visit,!view.target));
  }else if(s.directed&&pending&&q.site&&view.visit&&!view.waiting)actions.push(rpgButton('Find original settlement','goto',view.visit,true));
  else if(!s.directed&&active&&view.target)actions.push(rpgButton('Go to objective','goto',view.target,true));
@@ -3932,6 +3956,48 @@ function townWorkBuilding(p,b){
  return '';
 }
 
+function residentScheduleMenu(n,p){
+ return mode==='solo'?residentScheduleView(s,p,n):n.residentScheduleMenu;
+}
+function residentSchedulePanel(n,p,view=residentScheduleMenu(n,p)){
+ const back=button('Back to conversation',{act:'talkPage',kind:''});
+ if(!view?.rows?.length)return '<p>No workers are available to schedule from here.</p>'+back;
+ const pane=dialogContext,row=view.rows.find(r=>r.id===pane.schedulePerson)??view.rows[0];
+ const hours=pane.scheduleDraft?.person===row.id?pane.scheduleDraft.hours:row.hours;
+ const field=(k,label)=>'<label class="rule-field"><span>'+label+'</span><input type="number" name="'+k+'" value="'+esc(hours[k])+
+  '" min="0" max="23" step="1" inputmode="numeric" required aria-label="'+label+'"></label>';
+ return '<h3>Daily schedule</h3><p>Set the hour each part of the day starts. Use the realm clock (0–23). A phase ends when the next begins. Emergencies and essential deliveries can interrupt the schedule.</p>'+
+  (view.rows.length>1?'<label class="rule-field"><span>Worker</span><select id="residentSchedulePerson">'+view.rows.map(r=>
+   '<option value="'+esc(r.id)+'"'+(r.id===row.id?' selected':'')+'>'+esc(r.name+' · '+r.job)+'</option>').join('')+'</select></label>':
+   '<p>'+esc(row.name+' · '+row.job)+'</p>')+
+  '<form id="residentScheduleForm" data-person="'+esc(row.id)+'">'+field('sleep','Start sleeping')+field('work','Start work')+
+  field('relax','Start relaxing')+'<button class="primary" type="submit">Save daily schedule</button></form><p>'+back+'</p>';
+}
+$('body').addEventListener('change',e=>{
+ const pane=dialogContext;
+ if(e.target.id!=='residentSchedulePerson'||pane?.page!=='residentSchedule')return;
+ pane.schedulePerson=e.target.value;delete pane.scheduleDraft;body();
+});
+$('body').addEventListener('input',e=>{
+ const form=e.target.form,pane=dialogContext;
+ if(form?.id!=='residentScheduleForm'||pane?.page!=='residentSchedule')return;
+ pane.scheduleDraft={person:form.dataset.person,hours:Object.fromEntries(new FormData(form))};
+});
+$('body').addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.form?.id==='residentScheduleForm'){e.preventDefault();e.stopPropagation();e.target.blur();}
+});
+$('body').addEventListener('submit',async e=>{
+ const form=e.target,pane=dialogContext;
+ if(form.id!=='residentScheduleForm'||pane?.page!=='residentSchedule')return;
+ e.preventDefault();if(pane.scheduleBusy||!form.checkValidity())return;
+ const submit=form.querySelector('[type=submit]');
+ const hours=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,Number(v)]));
+ pane.scheduleBusy=true;submit.disabled=true;
+ try{
+  if(await action({action:'residentSchedule',id:pane.context,person:form.dataset.person,hours}))delete pane.scheduleDraft;
+ }finally{pane.scheduleBusy=false;if(submit.isConnected)submit.disabled=false;}
+});
+
 function localResident(n,qs,p){
  if(!n)return '<p>This resident has moved on.</p>';
  const town=s.buildings[n.flag],work=s.buildings[n.job],mission=s.director?.messengers?.[n.messenger];
@@ -3940,6 +4006,8 @@ function localResident(n,qs,p){
  if(scope.page==='townWorker')return townResidentWork(n,p);
  if(scope.page==='babysitting')return sitterMenu(n,p,sitter);
  if(scope.page==='settlementManagement')return settlementManagement(n,p);
+ const schedule=residentScheduleMenu(n,p);
+ if(scope.page==='residentSchedule')return residentSchedulePanel(n,p,schedule);
  const title=n.royalCrown||n.royalTitle?'King':n.royalDeputy?'Stand-in king':isCivicCaptain(n)?'Captain':null;
  const b=(s.royalRealms===1&&n.settled?'<p class="dim">Level '+civicRankLevel(n)+(title?' · '+esc(title):'')+'</p>':'')+
   '<blockquote class="rpg-voice">'+esc(n.persona?.voice??'Good to see you.')+'</blockquote>';
@@ -3987,7 +4055,7 @@ function localResident(n,qs,p){
  const canAssign=(n.home||n.partySettler)&&n.settled&&!n.party&&!n.unit&&!n.leader&&!n.event&&!n.royalRegiment&&!n.royalDuty&&jobAccess&&(!work?.claimedBy||canManagePropertyStaff(s,p,work));
  const hires=claimedWorkplacesFor(s,p,n).map(place=>button('Hire for '+display(place.type),{act:'propertyStaff',mode:'hire',id:place.id,person:n.id,title:'Workplace at '+Math.floor(place.x)+', '+Math.floor(place.y)})).join(' ');
  const readiness=residentPartyReadiness(s,p,n);
- const trust='<p class="dim">Personal favor: '+residentFavor(p,n)+' / 100. Complete their quests or offer gifts.</p>';
+ const trust=(schedule?.satisfaction?'<p class="dim">Satisfaction: '+esc(schedule.satisfaction)+'</p>':'<p class="dim">Personal favor: '+residentFavor(p,n)+' / 100. Complete their quests or offer gifts.</p>');
  const npcInvite=mode==='solo'?realmNpcInviteKind(s,p,n):n.npcInvite;
  const petitionInvite=npcInvite?button(npcInvite==='party'?'Ask to travel with the tribe':'Ask to join this faction',{act:'socialNpcOffer',id:n.id,kind:npcInvite}):'';
  const invite=n.party===p.role?button('Release from party',{act:'party',id:n.id}):
@@ -4010,6 +4078,7 @@ function localResident(n,qs,p){
   (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id})+' ':'')+
   (canOpenRequisition(s,p,n)?button(n.advisor?'Requisition from our blacksmith':'Commission arms',{act:'openRequisition',id:n.id})+' ':'')+
   button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
+  (schedule?.rows?.length?button(schedule.advisor?'Manage workers’ schedules':'Discuss your daily schedule',{act:'talkPage',kind:'residentSchedule'})+' ':'')+
   (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+hires+' '+
   (sitter?.children?.length?button('Ask about babysitting',{act:'talkPage',kind:'babysitting'})+' ':'')+
   petitionInvite+' '+invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+' '+
@@ -4342,7 +4411,7 @@ function body(keepDrafts=false){
   return;
  }
  const corpse=which==='corpse'?s.drops[context]:null;
- const title=which==='physicalPack'?carryPackLabel(context?.kind):which==='corpse'?(corpse?.corpse?.name??'Remains')+' · loot':b&&which==='building'?display(b.type):({posthouse:'Posthouse',warCamp:'War party & siege camp',requisition:'Requisition',bodyCart:'Handcart',groundPile:'Ground pile',social:context!=null?'Player interaction':'Friends',fallen:'Game over',soulSuccession:'Choose an heir',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'GitHub backups',inGame:'In-game menu',save:'Save',load:'Load',display:'Display settings',build:'Build a settlement',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',skills:'Skills',pack:'Your pack',crafting:'Crafting',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
+ const title=which==='physicalPack'?carryPackLabel(context?.kind):which==='corpse'?(corpse?.corpse?.name??'Remains')+' · loot':b&&which==='building'?display(b.type):({posthouse:'Posthouse',warCamp:'War party & siege camp',requisition:'Requisition',bodyCart:'Handcart',groundPile:'Ground pile',social:context!=null?'Player interaction':'Friends',fallen:'Game over',soulSuccession:'Choose an heir',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'GitHub backups',inGame:'In-game menu',save:'Save',load:'Load',display:'Display settings',build:'Build a settlement',buildGuide:'Before you build',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',skills:'Skills',pack:'Your pack',crafting:'Crafting',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
  $('title').textContent=which==='developerTools'?'Developer options':which==='pack'?'Inventory':title;
  const sections={social:'Relationships',fallen:'Succession',familyTree:'Household',pack:'Character',crafting:'Character',spellbook:'Character',special:'Character',skills:'Character',quests:'Journal',chronicle:'Journal',ledger:'Settlement',
   build:'Settlement',construction:'Settlement',requisition:'Settlement',building:'Interior',furniture:'Interior',resident:'Conversation',parley:'Diplomacy',site:'Travel',
@@ -4478,7 +4547,7 @@ function body(keepDrafts=false){
     (laborOnly?'<p><b>Labor only.</b> No materials are needed. Once the ground is clear, stand beside the stakes to raise the flag.</p>':'<p>Required: '+esc(showQty(q.required??q.materials))+'<br>Delivered: '+esc(showQty(q.materials))+'</p>')+
     (laborOnly?'':q.autonomous?'<p>The town crew brings these supplies and builds on site.'+(q.need?' '+esc(q.need)+'.':'')+'</p>':
      '<p>Unload from your pack. Once the ground is clear and materials are delivered, stand beside the site to work, even if a Builder is assigned.</p>')+
-    ((canBuildSite(s,p,context)||canLaborTownSite(s,p,context))&&!(q.kind==='building'&&q.blocker)&&Object.keys(q.required??q.materials).length?button('Unload from my pack',{act:'deliverConstruction',id:context})+' ':'')+
+    ((canBuildSite(s,p,context)||canLaborTownSite(s,p,context))&&Object.keys(q.required??q.materials).length?button('Unload from my pack',{act:'deliverConstruction',id:context})+' ':'')+
     (canBuildSite(s,p,context)?button(q.kind==='road'?'Cancel remaining segments':'Cancel site',{act:q.kind==='road'?'cancelRoad':'cancelConstruction',id:context}):''):
     '<p>No pending work remains at this site.</p>';
   }else out=q?'<p><b>'+esc(display(q.type))+'</b> · '+(q.work>=q.labor?'Labor complete · ':Math.floor(q.work/q.labor*100)+'% labor · ')+esc(q.state)+'</p><p>Materials on site: '+esc(showQty(q.materials))+'. Stand within reach to work, or leave the site to an available resident.</p>'+
@@ -4491,6 +4560,8 @@ function body(keepDrafts=false){
    '<label>Faction color <input name="factionColor" type="color" value="'+color+'"></label>'+
    '<button type="submit" class="primary">Choose flag site</button></form>';
  }
+ if(which==='buildGuide')out='<p>Starting a settlement right away can be especially difficult for new players. Consider getting a handcart to haul equipment and supplies, and finding a group willing to join your nomad expedition first.</p>'+
+  button('Venture forth!',{act:'buildGuideAccept'})+' '+button('Play it safe, for now..',{act:'buildGuideDecline'});
  if(which==='build'){
   const groups={commerce:'Commerce',defense:'Defense',housing:'Housing',resources:'Resource gathering',settlement:'Settlement',workshops:'Workshops'};
   const listGroup=k=>HOUSING.includes(k)?'housing':['barracks','range','tower','trapperYard'].includes(k)?'defense':
@@ -4513,7 +4584,7 @@ function body(keepDrafts=false){
    (active.length?'<details><summary>Nearby teardown orders</summary><ul>'+active.join('')+'</ul></details>':'')+
    rpgTabs(rpgCategories(groups),tab,'buildTab','Construction categories')+(tab==='defense'&&s.warPlanning===1?campGatehouseOption(p):'')+
    renderRpgDossier(entries.sort(rpgByName),dialogContext.rpgFocus?.build,{section:'build',name:'Structures',floating:true,iconsOnly:true})+
-   '<details><summary>Placement and materials</summary><p>Level the footprint first. You can stake a site over resource nodes. Clear them yourself or let Construction Hut workers clear them, then deliver materials and begin building. The placement message tells you if the orange footprint is blocked. To make a compacted trail, equip a shovel and select Work road hexes, or Work road hex in the terrain inspector. Use a shovel to physically excavate a compacted road. Existing roads and bridge construction stay as they were.</p></details>';
+   '<details><summary>Placement and materials</summary><p>Level the footprint first. You can stake a site and deliver supplies even when it is obstructed. Red marks show what is in the way of labor: clear resource nodes or let Construction Hut workers clear them, pull up marked roads, and pack up outdoor furniture. To make a compacted trail, equip a shovel and select Work road hexes, or Work road hex in the terrain inspector. Use a shovel to physically excavate a compacted road. Existing roads and bridge construction stay as they were.</p></details>';
  }
  if(which==='saves')out=((get(LIVE+'-guest')??[]).map((r,i)=>'<div class="row"><span>Guest of realm '+esc(r.seed)+'</span>'+button('Rejoin',{act:'rejoinGuest',index:i})+'</div>').join('')+(get(ARCHIVE)??[]).map((r,i)=>'<div class="row"><span>'+esc(r.seed?'Realm '+r.seed:'Earlier cloud realm')+(r.gen>=3?' · Continental frontier':r.gen===2?' · Wide frontier':' · Original geography')+'</span>'+button('Continue',{act:'loadEarlier',index:i})+'</div>').join(''))||'<p>No earlier cloud worlds are stored in this browser.</p>';
  if(which==='pack'){
@@ -4728,6 +4799,15 @@ installCaravanOrder($('body'),{getOrder:()=>dialogContext?.orderDraft,price:(k,s
 $('body').addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const {act,...a}=b.dataset;
+ if(act==='buildGuideDecline'&&dialogContext?.which==='buildGuide'){pageTrail.length=0;hudSheet.close();return;}
+ if(act==='buildGuideAccept'&&dialogContext?.which==='buildGuide'){
+  const opened=dialogContext;if(opened.pending)return;opened.pending=true;b.disabled=true;
+  try{if(await action({action:'acceptBuildGuide'})&&opened===dialogContext){
+   if(mode==='solo')put(KEY,s);
+   open('build',null,true);
+  }}
+  finally{opened.pending=false;if(b.isConnected)b.disabled=false;}return;
+ }
  if(act==='quantityTransfer'){
   const here=dialogContext,group=b.closest('.inventory-quantity');
   if(!here||b.disabled||!group||here.quantityBusy)return;
@@ -5231,7 +5311,7 @@ $('body').addEventListener('click',async e=>{
  if(['placement','roadmode','wallmode','zoning'].includes(act)){
   cursor=null;placementPreview=null;
   if(act==='zoning')blockInput('mouse',false);
-  placing=act==='placement'?a:act==='zoning'?{id:a.id,type:'marketZone',points:[]}:{...a,type:act==='wallmode'?'wall':'road'};
+  placing=act==='placement'?{...a,angle:0}:act==='zoning'?{id:a.id,type:'marketZone',points:[]}:{...a,type:act==='wallmode'?'wall':'road'};
   $('dialog').close();hint(act==='placement'?'Aim to see the footprint in orange, then click to stake the site.':act==='zoning'?'Left-click adds a corner. Right-click removes it. E finalizes. Esc cancels.':'Click the '+placing.type+' start, then the endpoint.');return;
  }
  if(act==='goto'){action({action:'move',x:Number(a.x),y:Number(a.y)});$('dialog').close();pan=false;return;}
@@ -5319,7 +5399,7 @@ $('body').addEventListener('submit',async e=>{
  if(e.target.id==='factionFoundingForm'){
   const f=new FormData(e.target),factionName=cleanFactionName(f.get('factionName')),factionColor=cleanFactionColor(f.get('factionColor'));
   if(!factionName||!factionColor){dialogContext.line='Choose a faction name and color.';dialogContext.error=true;body();return;}
-  cursor=null;placementPreview=null;placing={type:'flag',factionName,factionColor};
+  cursor=null;placementPreview=null;placing={type:'flag',factionName,factionColor,angle:0};
   $('dialog').close();hint('Aim to preview the orange flag footprint, then click to stake it. Escape or right-click cancels.');return;
  }
 
@@ -5710,7 +5790,7 @@ function setPadMovement(x,y){
 function clearPadInput(now,announce=false){
  if(padX||padY)sample(now);
  setPadMovement(0,0);if(guardInputs.has('gamepad'))blockInput('gamepad',false);
- if(announce){padOwnsCursor=false;padSprint=false;padCursorMode=false;padCursor=null;padMenus.closeTyping();reticle.hidden=true;}
+ if(announce){padOwnsCursor=false;padSprint=false;padAimLocked=false;padCursorMode=false;padCursor=null;padMenus.closeTyping();reticle.hidden=true;}
 }
 function pointForPad(){
  const b=canvas.getBoundingClientRect(),aim=padCursor??[.5,.5];
@@ -5811,6 +5891,7 @@ function pollRealmGamepad(now){
  // First-person remains behind the existing unlock. Where already enabled,
  // the pad can drive it without a mouse pointer lock.
  const [lx,ly]=state.look,look=Math.hypot(lx,ly)>.001;
+ if(look)padAimLocked=true;
  if(cam.fp&&look){
   cam.fp.yaw=(cam.fp.yaw+lx*2.8*dt)%(2*Math.PI);
   cam.fp.pitch=Math.max(-1.42,Math.min(1.42,cam.fp.pitch-ly*2.15*dt));pointer=null;
@@ -5895,7 +5976,7 @@ function placementCandidates(plan){
  return placementPreview;
 }
 let structurePlacementPreview=null;
-const lotOrange=['#f88f28ba','#ffc268'];
+const lotOrange=['rgba(248,143,40,.10)','rgba(255,194,104,.10)'];
 function structurePreviewAt(plan,pt,p){
  const radius=structureRadius(s,plan.type);
  const key=[plan.type,pt.x,pt.y,plan.angle,radius,s.mapRevision,p.fogRevision,
@@ -5920,6 +6001,34 @@ function drawConstructionHeading(b,palette,arrowOnly=false){
  const a=xy(h.w,0),z=xy(h.w+.44,0),l=xy(h.w+.24,-.14),r=xy(h.w+.24,.14);
  if([a,z,l,r].some(q=>q.behind))return;
  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(z.x,z.y);ctx.lineTo(l.x,l.y);ctx.moveTo(z.x,z.y);ctx.lineTo(r.x,r.y);ctx.stroke();
+}
+function constructionPlacementFrame(p,hudless,now){
+ if(hudless||!mode||(!placing&&cam.scale<8&&!cam.fp))return null;
+ const plan=placing,point=plan&&Object.hasOwn(BUILD,plan.type)?(cam.fp?screen({}):pointer?screen({clientX:pointer.x,clientY:pointer.y}):cursor)??p:null;
+ const preview=point&&explored(p,point.x,point.y)?structurePreviewAt(plan,point,p).info:null;
+ const targets=new Map();
+ const chart=q=>explored(p,q.x,q.y)&&fogShown(cam.mist,q.x,q.y,2);
+ for(const q of nearbyConstructionBlockers(s,p))if(chart(q))targets.set(q.kind+'/'+(q.id??q.key),{...q,alpha:.38*(1-Math.cos(now*.0042))});
+ for(const q of preview?.blockers??[])if(chart(q))targets.set(q.kind+'/'+(q.id??q.key),{...q,alpha:.88});
+ const nodes=new Map(),props=new Map(),roads=[];
+ for(const q of targets.values()){if(q.key)nodes.set(q.key,q);else if(q.kind==='furniture')props.set(q.id,q);else roads.push(q);}
+ return {ghost:preview?.ghost??null,valid:preview?.ok??false,nodes,props,roads};
+}
+function drawConstructionRoadMarks(marks){
+ if(!marks?.roads.length)return;
+ ctx.save();try{
+  for(const q of marks.roads){
+   let polygon=q.corners;
+   if(!polygon&&q.a&&q.b){
+    const dx=q.b.x-q.a.x,dy=q.b.y-q.a.y,k=q.w*.5/Math.hypot(dx,dy),x=dy*k,y=-dx*k;
+    polygon=[{x:q.a.x+x,y:q.a.y+y},{x:q.b.x+x,y:q.b.y+y},{x:q.b.x-x,y:q.b.y-y},{x:q.a.x-x,y:q.a.y-y}];
+   }
+   if(!polygon)polygon=Array.from({length:12},(_,i)=>({x:q.x+q.w*.5*Math.cos(i*Math.PI/6),y:q.y+q.w*.5*Math.sin(i*Math.PI/6)}));
+   const points=polygon.map(p=>mapPoint(p.x,p.y,.09));if(points.some(p=>p.behind))continue;
+   ctx.globalAlpha=q.alpha;ctx.fillStyle='#fa2828';ctx.beginPath();
+   points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fill();
+  }
+ }finally{ctx.restore();}
 }
 function drawPlacement(plan,pt){
  const z=cam.scale,xy=mapPoint,p=me();
@@ -6025,12 +6134,11 @@ function drawPlacement(plan,pt){
  }else if(Object.hasOwn(BUILD,plan.type)){
   const target=pt??p;
   if(Number.isFinite(target.x+target.y)&&explored(p,target.x,target.y)){
-   const {info,tiles,radius}=structurePreviewAt(plan,target,p);
-   plan.previewReason=info.reason??(info.clearance?'Valid site · clear nearby '+display(info.clearance.kind).toLowerCase()+' before building.':'Valid site');
+   const {info,tiles}=structurePreviewAt(plan,target,p);
+   plan.previewReason=info.reason??(info.blockers?.length?'Valid site · supplies can be unloaded now; clear red obstructions before labor.':'Valid site');
    ctx.lineWidth=.9;
    for(const t of tiles)if(explored(p,t.x,t.y))paintHex(t.q,t.r,lotOrange);
-   if(Number.isFinite(plan.angle)&&plan.type!=='flag'&&plan.type!=='well')
-    drawConstructionHeading({type:plan.type,x:target.x,y:target.y,radius,angle:plan.angle,...(s.roomArchitecture===1?{roomDesign:1}:{})},lotOrange,true);
+   if(info.ghost&&plan.type!=='flag'&&plan.type!=='well')drawConstructionHeading(info.ghost,['#0000','#ffe6a4'],true);
   }else plan.previewReason='Choose a charted site on the map.';
   if(terrainHeightsOn&&z>=19)drawHeightLabels(placementCandidates(terrainHeightPlan).visible);
  }else{
@@ -6115,7 +6223,7 @@ function royalAudiencePanel(){
 }
 let heardRefreshAt=0,wasRescue=false,rescuePanelMark='',rescuePanelAt=0;
 let lastSpiritDeathNotice=null;
-let nextFixturePanelCheck=0,phoneDrawSlowUntil=0;
+let nextFixturePanelCheck=0,nextServicePanelCheck=0,phoneDrawSlowUntil=0;
 function frame(t){
  // Reserve the next callback first. A transient display/context failure
  // must not permanently stop simulation, touch input or the HUD.
@@ -6133,6 +6241,10 @@ function frame(t){
   nextFixturePanelCheck=t+350;
   const q=dialogContext.context,info=furnitureUseOptions(s,me(),q?.inside?s.buildings[q.inside]:null,q?.id);
   if(info?.batch&&(typeof info.batch.ready==='number'?info.batch.ready<=s.time:info.batch.ready))body();
+ }
+ if(dialogContext?.which==='resident'&&dialogContext.page==='quests'&&t>=nextServicePanelCheck){
+  nextServicePanelCheck=t+450;
+  if([...$('body').querySelectorAll('[data-ready-service]')].some(v=>Number(v.dataset.readyService)<=s.time))body();
  }
  if(dialogContext?.which==='talk'&&t>=heardRefreshAt){heardRefreshAt=t+1000;renderHeardNearby(t);}
  const real=Math.max(0,t-prev),dt=Math.min(.05,real*.001);prev=t;updatePlacementTurn(Math.min(.16,real*.001));
@@ -6238,14 +6350,14 @@ function frame(t){
     prev.x+=x;prev.y+=y;prev.houseHeight=target.houseHeight??0;prev.excavationZ=target.excavationZ;prev.houseRamp=target.houseRamp;prev.inside=target.inside??null;
     if(o.id===p.id){prev.bodyCartX=target.bodyCartX;prev.bodyCartY=target.bodyCartY;}
     if(o.id===p.id){prev.face=(mode==='live'?liveLocal.face:o.face)??o.face;prev.aimX=(mode==='live'?liveLocal.aimX:o.aimX)??o.aimX;prev.aimY=(mode==='live'?liveLocal.aimY:o.aimY)??o.aimY;prev.marchX=(mode==='live'?liveLocal.marchX:o.marchX)??o.marchX;prev.marchY=(mode==='live'?liveLocal.marchY:o.marchY)??o.marchY;if(movingInput()){walkFrames++;const size=Math.hypot(x,y);if(size>.0005)walkMoved++;walkPeak=Math.max(walkPeak,size);}}
-    else if(o.role&&o.mouseFacing||o.combatCue?.end>renderTime||o.marchFacing){
+    else if(o.role&&o.mouseFacing||o.combatCue?.end>renderTime||o.marchFacing||o.movingFacingUntil>renderTime){
      prev.aimX=o.aimX??prev.aimX;prev.aimY=o.aimY??prev.aimY;prev.face=o.face??prev.face;
     }else{
      const length=Math.hypot(x,y);
      if(length>.0025){prev.aimX=x/length;prev.aimY=y/length;if(Math.abs(x)>.002)prev.face=Math.sign(x);}
      else if(!Number.isFinite(prev.aimX)||!Number.isFinite(prev.aimY)){prev.aimX=o.aimX;prev.aimY=o.aimY;prev.face=o.face;}
     }
-    prev.stride=Math.min(1,Math.hypot(x,y)/Math.max(.03,renderDt*2));prev.gait+=Math.hypot(x,y)*8;
+    sampleRealmGait(prev,x,y,renderDt);
    }
   }
   for(const id of interpolated.keys())if(!seen.has(id))interpolated.delete(id);
@@ -6297,10 +6409,12 @@ function frame(t){
   const footsteps=footSplashes.frame(s,s.players,interpolated,t/1000,mode&&(cam.scale>=8||cam.fp)?v:null,
    (a,q)=>a.id===p.id?(movingInput()||!!p.goal||!!clickPrediction):fogShown(cam.mist,q.x,q.y,2)&&explored(p,q.x,q.y));
   const cleanFrame=screenshots.pending(),worldSelection=cleanFrame?null:targetNow(),pulse=cleanFrame?null:objectContacts.sample(t,contactRealm());
-  if(drawingRelief&&!landscape3d.draw(ctx,s,p,cam,worldSelection,interpolated,visualTime,combatClock,cleanFrame,footsteps,pulse)){
+  const constructionMarks=constructionPlacementFrame(p,cleanFrame,t);
+  if(drawingRelief&&!landscape3d.draw(ctx,s,p,cam,worldSelection,interpolated,visualTime,combatClock,cleanFrame,footsteps,pulse,constructionMarks)){
    if(cam.fp)changePerspective(false);drawingRelief=false;applyAim(); // A lost graphics context falls back to flat controls too.
   }
-  if(!drawingRelief){landscape3d.hide();drawRealm(canvas,ctx,s,p,cam,worldSelection,interpolated,visualTime,combatClock,cleanFrame,footsteps,pulse);}
+  if(!drawingRelief){landscape3d.hide();drawRealm(canvas,ctx,s,p,cam,worldSelection,interpolated,visualTime,combatClock,cleanFrame,footsteps,pulse,constructionMarks);}
+  if(!cleanFrame)drawConstructionRoadMarks(constructionMarks);
   paintInspection(t,{...p,...v},cleanFrame);
   if(cleanFrame)screenshots.capture();
   else if(mode){paintHeardFootsteps(t/1000,v);drawTeardownMarkers();paintPartyPings(t);paintNomadOrder(t,p);}

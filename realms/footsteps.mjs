@@ -14,7 +14,7 @@ export function footstepWeight(a,crouched,running,agility){
 }
 export const audibleRadius=(eye,weight)=>hearingRadius(eye)*weight/MAX_WEIGHT;
 const mixed=(x,y)=>Math.imul(x^(x>>>15),0x2c1b3c6d)^Math.imul(y^(y>>>12),0x297a2d39);
-export function anonymizeFootstep(step,seed){
+export function anonymizeFootstep(step,seed,listener=null,distance=0){
  const [x,y,time,side,bearing]=step;
  // A broad echo cell points players in the right direction but cannot be
  // replayed as a weapon target or reveal hidden identity/precise motion.
@@ -22,9 +22,15 @@ export function anonymizeFootstep(step,seed){
  const nano=Math.round(time*MILLIS);
  const hash=mixed(gx+Math.imul(gy,401),nano+seed+side);
  const angle=bearing*Math.PI/4,jitter=((hash&255)/255-.5)*.12;
- return {id:(hash>>>0).toString(36),at:time,side,x:gx/1.5+side*(-Math.sin(angle))*.10+jitter,y:gy/1.5+side*Math.cos(angle)*.10-jitter};
+ // Quantize the look of an already-heard cue. Never expose exact load,
+ // source coordinates, a target ID, or the true listener distance.
+ const weight=clamp((step[6]??step[5]??.81)/.81-.9,-.65,.65);
+ const farther=clamp(distance/7.8,0,1)-.35;
+ const acuity=clamp((hearingRadius(listener)-7.8)/3.2,0,1);
+ const size=Math.round(clamp(1+weight*.33+farther*.24+acuity*.18,.7,1.4)*10)/10;
+ return {id:(hash>>>0).toString(36),at:time,side,x:gx/1.5+side*(-Math.sin(angle))*.10+jitter,y:gy/1.5+side*Math.cos(angle)*.10-jitter,size};
 }
-export function trackFootstep(s,a,ox,oy,{floor,crouched,running,agility}){
+export function trackFootstep(s,a,ox,oy,{floor,crouched,running,agility},itemWeight=null){
  const dx=a.x-ox,dy=a.y-oy,d=Math.hypot(dx,dy);
  if(d<1e-6)return;
  if(d>.95){delete a.footAudio;return;} // teleport/relocation is not a step.
@@ -43,7 +49,11 @@ export function trackFootstep(s,a,ox,oy,{floor,crouched,running,agility}){
  // The contact time and strength are stored with the stride; later changing
  // stance/perks or simply moving cannot make a past sound louder.
  const bearing=Math.round(Math.atan2(dy,dx)/(Math.PI/4));
- t.prev=t.step;t.step=[a.x,a.y,time,t.side,bearing,Math.round(weight*1000)/1000];
+ // Extra carried mass is visual only and cannot turn a silent stride
+ // into one that can be heard. Evaluate cargo at contact, not per frame.
+ const cargo=a.pack||a.carryPacks?itemWeight?.(a,s)??0:0;
+ const load=Math.min(.5,Math.max(0,Number.isFinite(cargo)?cargo:0)*.014+(a.bodyCarry?.23:a.carryIce?.17:0));
+ t.prev=t.step;t.step=[a.x,a.y,time,t.side,bearing,Math.round(weight*1000)/1000,weight+load];
  t.side*=-1;t.d=Math.min(.08,Math.max(0,t.d-stride));
 }
 export function recentFootsteps(a,time,room,floor){
@@ -88,7 +98,7 @@ export function createFootstepOverlay(){
     if(phase>=1||!received.has(key)&&now-q.first>.24){cache.delete(key);continue;}
     ctx.globalAlpha=(1-phase)**1.5*(.44+clamp(q.power,0,1)*.40);
     ctx.strokeStyle=q.side<0?'#c9e8ff':'#eef7ff';ctx.lineWidth=1.45;
-    ring(q.x,q.y,.11+phase*.69);
+    ring(q.x,q.y,(.0275+phase*.1725)*clamp(q.size??1,.7,1.4));
    }
    ctx.restore();
   }

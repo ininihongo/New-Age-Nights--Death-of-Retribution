@@ -255,7 +255,7 @@ const residenceFurniture=[
  [[['hearth',-.55,-.17],['table',-.03,.27],['basket',.48,-.54],['cot',-.49,.55]], [['cot',-.56,.02],['chest',.23,.04]], [['books',-.54,-.06],['table',.27,.08]]],
  [[['hearth',-.55,.30],['counter',.05,.40],['sack',-.54,-.55],['cot',.31,-.60]], [['cot',.28,.00],['chest',-.56,.05]], [['loom',-.55,.06],['stool',.22,-.07]]],
  [[['hearth',-.60,-.49],['table',.09,-.31],['logs',.28,.60],['cot',-.56,.50]], [['cot',-.53,.02],['table',.31,.04],['bowl',.31,.04,.36]], [['shelf',-.60,-.03],['counter',.24,.07]]],
- [[['hearth',-.57,.47],['bench',-.49,-.20],['chest',.42,.56],['cot',.39,-.57]], [['cot',.33,-.01],['books',-.57,.00]], [['lectern',-.54,.08],['chest',.35,-.05]]]
+ [[['hearth',-.57,.47],['seatBench',-.49,-.20],['chest',.42,.56],['cot',.39,-.57]], [['cot',.33,-.01],['books',-.57,.00]], [['lectern',-.54,.08],['chest',.35,-.05]]]
 ];
 const campFurnishings=[['cot',-.47,.38],['sack',-.45,-.47],['chest',-.18,-.45]];
 
@@ -265,10 +265,10 @@ const floorsGround=[
  [['hearth',-.61,-.42],['table',.05,.43],['basket',.53,-.53],['cot',-.50,.53]],
  [['hearth',-.57,.47],['counter',.04,.53],['sack',-.57,-.52],['cot',.20,-.57]],
  [['hearth',-.60,-.50],['table',.13,-.53],['logs',.48,.55],['cot',-.48,.53]],
- [['hearth',-.62,.56],['bench',-.31,-.39],['chest',.19,.65],['cot',.32,-.57]],
- [['hearth',-.73,-.38],['bench',.10,.58],['basket',.42,-.56],['cot',-.46,.54]],
+ [['hearth',-.62,.56],['seatBench',-.31,-.39],['chest',.19,.65],['cot',.32,-.57]],
+ [['hearth',-.73,-.38],['seatBench',.10,.58],['basket',.42,-.56],['cot',-.46,.54]],
  [['hearth',-.66,.53],['loom',.03,-.57],['sack',.49,.55],['cot',-.52,-.55]],
- [['hearth',-.58,.55],['bench',.18,-.54],['barrel',.50,.56],['cot',-.46,-.55]],
+ [['hearth',-.58,.55],['seatBench',.18,-.54],['barrel',.50,.56],['cot',-.46,-.55]],
  [['hearth',-.70,.36],['table',.27,-.56],['chest',.63,.59],['cot',-.39,.57]],
  [['hearth',-.65,-.55],['shelf',.16,.56],['logs',.43,-.52],['cot',-.48,.52]],
  [['hearth',-.58,.54],['counter',.13,-.59],['barrel',.46,.56],['cot',-.51,-.60]]
@@ -289,7 +289,7 @@ const atticRooms=[
  [['books',-.52,.12],['table',.27,-.10]], [['loom',-.51,-.09],['stool',.24,.12]],
  [['shelf',-.56,.05],['counter',.27,-.18]], [['lectern',-.52,-.10],['chest',.38,.15]],
  [['crate',-.57,-.16],['crate',.25,.20]], [['books',-.52,.12],['lectern',.49,.05]],
- [['rack',-.47,.19],['chest',.44,-.19]], [['bench',-.53,-.04],['chest',.57,.23]],
+ [['rack',-.47,.19],['chest',.44,-.19]], [['chair',-.53,-.04],['chest',.57,.23]],
  [['loom',-.53,.18],['basket',.50,-.17]], [['lectern',-.48,-.20],['shelf',.40,.11]]
 ];
 const expandedTentRooms=floorsGround.map((layout,i)=>{
@@ -353,12 +353,12 @@ const furnishingSets=Object.freeze({
  store:[['crate',-.61,-.57],['crate',-.50,.52],['sack',-.14,-.60],['sack',.15,-.60],['shelf',-.13,.67],['barrel',.52,.57]],
  market:[['counter',-.59,-.51],['basket',-.52,.55],['basket',-.14,.62],['sack',.13,.62],['scales',-.58,-.48,.48]],
  bank:[['counter',-.49,-.52],['scales',-.49,-.50,.48],['chest',-.60,.56],['table',.28,.59],['ledger',.29,.59,.36],['shelf',-.68,.04]],
- school:[['slate',-.79,0],['shelf',-.67,-.58],['books',-.69,.58],['desk',-.19,-.55],['desk',-.19,.55],['desk',.21,-.55],['desk',.21,.55],['bench',.61,-.55],['bench',.61,.55]],
- tavern:[['counter',.10,-.55],['barrel',.58,-.51],['hearth',-.66,0],['table',.21,.48],['bench',.57,.48],...TAVERN_COTS.map(([x,y])=>['cot',x,y])],
+ school:[['slate',-.79,0],['shelf',-.67,-.58],['books',-.69,.58],['desk',-.19,-.55],['desk',-.19,.55],['desk',.21,-.55],['desk',.21,.55],['seatBench',.61,-.55],['seatBench',.61,.55]],
+ tavern:[['counter',.10,-.55],['barrel',.58,-.51],['hearth',-.66,0],['table',.21,.48],['seatBench',.57,.48],...TAVERN_COTS.map(([x,y])=>['cot',x,y])],
  smith:[['forge',-.57,-.49],['anvil',-.17,.47],['barrel',.45,-.56],['rack',.19,.63],['bench',-.64,.52]],
  builder:[['table',-.55,-.44],['ledger',-.55,-.44,.36],['cart',-.40,.48],['rack',.19,-.63],['crate',.28,.60]],
  barracks:[['cot',-.55,-.52],['cot',-.55,.55],['rack',.38,-.67],['chest',-.56,.03],['table',.18,.55]],
- range:[['target',-.74,-.35],['target',-.74,.35],['rack',.05,-.67],['bench',.30,.58],['crate',-.22,.59]],
+ range:[['target',-.74,-.35],['target',-.74,.35],['rack',.05,-.67],['seatBench',.30,.58],['crate',-.22,.59]],
  university:[['books',-.57,-.50],['books',-.57,.53],['lectern',-.55,0],['table',.30,-.49],['ledger',.30,-.49,.36],['stool',.32,.55]],
  tower:[['chest',-.44,-.42],['rack',-.36,.50],['brazier',.21,-.47]],
  bloomery:[['kiln',-.56,-.47],['ore',-.27,.54],['brazier',.18,-.62],['barrel',.45,.52],['anvil',-.53,.52]],
@@ -377,13 +377,13 @@ const campTentFixtures={
  store:[['crate',-.61,-.45],['crate',-.29,-.45],['sack',-.64,.43],['sack',-.36,.43],['shelf',.23,.45],['barrel',.23,-.45]],
  gatherer:[['shelf',-.56,-.44],['barrel',-.20,-.44],['basket',.15,-.44],['basket',-.52,.46],['bowl',.02,.44]],
  lumber:[['bench',-.51,-.46],['rack',-.07,-.46],['logs',-.48,.46],['log',.08,.43]],
- barracks:[['table',-.56,-.49],['shelf',.00,-.49],['rack',.36,-.48],['chest',-.55,.45],['bench',-.08,.45]],
+ barracks:[['table',-.56,-.49],['shelf',.00,-.49],['rack',.36,-.48],['chest',-.55,.45],['seatBench',-.08,.45]],
  market:[['counter',-.43,-.43],['scales',-.43,-.43,.48],['basket',.08,-.48],['sack',-.55,.45],['crate',-.12,.45]]
 };
 const furnitureArt={
  basket:[.24,.22,.18,'#ad8b53','#c5a668'],barrel:[.25,.25,.32,'#826144','#b4966f'],shelf:[.49,.19,.55,'#6c513b','#c49e71'],bowl:[.22,.20,.12,'#886c5b','#ab8847'],
  slate:[.075,.68,.96,'#7f6941','#526568'],desk:[.31,.32,.38,'#82583c','#b29760'],
- bench:[.54,.24,.34,'#886046','#c29a70'],logs:[.50,.32,.23,'#936643','#caab70'],log:[.34,.18,.15,'#7c5b43','#b78e64'],rack:[.40,.17,.58,'#775644','#aaa095'],
+ bench:[.54,.24,.34,'#886046','#c29a70'],seatBench:[.54,.24,.28,'#72513b','#bb9467'],chair:[.29,.30,.26,'#72513b','#af8255'],logs:[.50,.32,.23,'#936643','#caab70'],log:[.34,.18,.15,'#7c5b43','#b78e64'],rack:[.40,.17,.58,'#775644','#aaa095'],
  mine:[.52,.50,.11,'#2f2826','#9a8068'],cart:[.34,.21,.28,'#805e3f','#ac8863'],ore:[.24,.22,.21,'#706e75','#9f9397'],
  crate:[.30,.28,.27,'#95704d','#bd976d'],sack:[.21,.20,.27,'#b59d7b','#d6bf98'],counter:[.56,.30,.48,'#845b42','#be9163'],
  scales:[.22,.14,.22,'#716450','#d1b575'],chest:[.34,.25,.26,'#795642','#a5a09f'],table:[.43,.32,.36,'#896548','#b58d63'],ledger:[.17,.11,.032,'#e0caae','#b58568'],
@@ -411,7 +411,7 @@ export const PORTABLE_LIGHTS=Object.freeze({
 });
 const furnitureRecipes=Object.freeze({
  campaignMap:['Campaign relief map',{wood:2,fiber:1}],basket:['Wicker basket',{fiber:3}],barrel:['Coopered barrel',{wood:3}],shelf:['Wall shelf',{wood:3}],bowl:['Carved bowl',{wood:1}],
- slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Workbench',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
+ slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Workshop Table',{wood:3}],seatBench:['Sitting bench',{wood:4}],chair:['Wooden chair',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
  mine:['Mine grate',{wood:2,ore:1}],cart:['Workshop trolley',{wood:4}],ore:['Ore display',{ore:2}],crate:['Wooden crate',{wood:2}],sack:['Burlap sack',{fiber:3}],counter:['Shop counter',{wood:4}],
  scales:['Merchant scales',{wood:1,ore:1}],chest:['Wooden chest',{wood:3,ore:1}],table:['Wooden table',{wood:4}],ledger:['Ledger',{fiber:3}],
  forge:['Forge fixture',{stone:4,ore:2}],anvil:['Anvil fixture',{ore:3}],cot:['Cot',{wood:3,fiber:3}],target:['Practice target',{wood:2,fiber:1}],
@@ -472,6 +472,10 @@ const bedAnchors=[
  [[.35,-.66],[-.54,-.65],[-.60,.65],[.44,.66]],
  [[.40,.65],[.34,-.63],[-.63,.67],[-.63,-.66]]
 ];
+// Positive local v is the seat front, independent of the room/world rotation.
+export const isFurnitureSeat=kind=>['seatBench','chair','stool'].includes(kind);
+export const furnitureSeatTop=f=>f.t*(f.kind==='stool'?1:1.06);
+export const isWorkshopFurniture=kind=>['cot','seatBench','chair','stool','shelf','desk','rack','crate','counter','chest','table','books','lectern','crib','campaignMap'].includes(kind);
 const starterFixtures=['cot','chest','rack'];
 function orderedResidenceLots(b,kind,slot,room){
  const [u,v]=bedAnchors[roomInteriorIndex(b)][slot-1],opp=Math.sign(v)||1;
@@ -695,12 +699,17 @@ export function drawFurnitureParts(box,o,shade=(ink)=>ink){
   box(x+w*.52,y,z+.27,.027,d*.88,t*.63,trim);
   box(x+w*.59,y,z+.29,.039,d*.84,.05,'#b69763');
   for(let i=0;i<3;i++)box(x+w*.70,y+d*(i-1)*.20,z+t*(.62+(i%2)*.10),.014,d*.14,.019,'#d9d0ac');
- }else if(['table','bench','counter','cot','anvil','lectern','desk'].includes(kind)){
+ }else if(['table','bench','counter','cot','anvil','lectern','desk','seatBench','chair','stool'].includes(kind)){
   const foot=Math.min(.075,w*.22,d*.24);
   for(const a of [-1,1])for(const b of [-1,1])box(x+a*w*.32,y+b*d*.32,z,foot,foot,t*.78,ink);
-  const lid=['table','bench','counter','desk','lectern'].includes(kind)?support:box;
+  const lid=['table','bench','counter','desk','lectern','seatBench','chair','stool'].includes(kind)?support:box;
   lid(x,y,z+t*.72,w,d,t*.22,ink);
   lid(x,y,z+t*.94,w*.94,d*.91,Math.max(.028,t*.12),trim);
+  if(kind==='seatBench'||kind==='chair'){
+   const back=-d*.40;
+   for(const i of [-1,1])box(x+i*w*.36,y+back,z+t*.90,.041,.041,t*.81,ink);
+   box(x,y+back,z+t*1.34,w*.91,.037,t*.31,trim);
+  }
   if(kind==='cot')box(x-w*.29,y,z+t,Math.max(.04,w*.24),d*.68,.067,'#d9c9aa');
   if(kind==='counter')box(x+w*.13,y,z,w*.69,d*.82,t*.67,shade(ink,-.15));
   if(kind==='anvil')box(x,y,z+t*1.03,w*1.11,d*.56,.088,'#828b91');

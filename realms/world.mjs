@@ -1579,6 +1579,11 @@ export function roadAt(s,x,y){
 // The road body and deck share these world-space widths with both views.
 // The very soft verge outside the nominal road edge is decorative.
 export const STREET_WIDTH=Object.freeze({major:1.02,town:.68,home:.36,foot:.15});
+const SETTLEMENT_STREET_WIDTH=Object.freeze({major:1.56,town:1.36});
+export const settlementStreetWidth=tier=>SETTLEMENT_STREET_WIDTH[tier]??STREET_WIDTH[tier];
+// Only paved cells recorded by a new settlement survey are widened. The
+// road layer and connectivity still have one centerline tile per segment.
+export const roadWidthAt=(s,x,y,tier=roadTier(s,x,y))=>s.roadWidths?.[cellKey(x,y)]===1?settlementStreetWidth(tier):STREET_WIDTH[tier];
 export function roadTier(s,x,y){
  const k=cellKey(x,y),own=s.roadTypes?.[k];if(own)return own;
  if(s.roads[k])return 'town';
@@ -1604,7 +1609,7 @@ export function addRoadLink(s,a,b){
 export function eraseRealmRoad(s,x,y){
  const k=cellKey(x,y),native=nativeRoad(s,x,y);
  if(native?.roads.has(native.key))(s.removedRoads??={})[k]=true;
- for(const field of ['roads','roadTypes','roadLinks','roadBridges','roadLines','roadOwners','footpaths','treads'])
+ for(const field of ['roads','roadTypes','roadLinks','roadBridges','roadLines','roadWidths','roadOwners','footpaths','treads'])
   if(s[field])delete s[field][k];
  for(const [dx,dy] of roadSteps){
   const adj=cellKey(x+dx,y+dy);
@@ -1658,14 +1663,16 @@ export function roadGeometryAt(s,x,y){
 // fog and camera. Legacy roads use the same aligned spans as new, float roads.
 const roadTravelCache=new WeakMap();
 export function roadBodyCell(s,x,y,see=null){
- const tier=roadTier(s,x,y),width=STREET_WIDTH[tier];
+ const tier=roadTier(s,x,y),width=roadWidthAt(s,x,y,tier);
  if(!width)return null;
  const exact=exactRoadAt(s,x,y),shape=!exact||exact.legacy?roadGeometryAt(s,x,y):null;
  const edges=shape?.edges.flatMap(e=>{
   const u=x+e.dx,v=y+e.dy,peer=roadTier(s,u,v);
-  return STREET_WIDTH[peer]&&(!see||see(u,v))?[{...e,width:Math.min(width,STREET_WIDTH[peer])}]:[];
+  const peerWidth=roadWidthAt(s,u,v,peer);
+  return peerWidth&&(!see||see(u,v))?[{...e,width:Math.min(width,peerWidth)}]:[];
  })??[];
- const joint=shape&&roadJointNeeded(shape,edges)?Math.min(width,...edges.map(e=>e.width)):0;
+ const wide=s.roadWidths?.[cellKey(x,y)]===1&&width>STREET_WIDTH[tier];
+ const joint=shape&&roadJointNeeded(shape,edges)?(wide?width:Math.min(width,...edges.map(e=>e.width))):0;
  return {tier,width,shape,edges,joint,lines:exact?.lines??[]};
 }
 export function roadJointNeeded(origin,edges){
@@ -1828,10 +1835,10 @@ export function roadBridgeAt(s,x,y){
    height:a.deck?(q.deck?(height+levelBridgeSpan(s,memo,q))*.5:height):
     q.deck?levelBridgeSpan(s,memo,q):gradeGround(s,gradeSampler(s),xy.x,xy.y)+.026};
  });
- const tier=roadTier(s,x,y),width=bridgeLaneWidth(tier);
+ const tier=roadTier(s,x,y),roadWidth=roadWidthAt(s,x,y,tier)??STREET_WIDTH.town,width=Math.max(bridgeLaneWidth(tier),roadWidth);
  for(const e of edges){
-  const peer=roadTier(s,x+e.dx,y+e.dy);
-  e.width=e.deck?Math.min(width,bridgeLaneWidth(peer)):Math.min(STREET_WIDTH[tier]??STREET_WIDTH.town,STREET_WIDTH[peer]??STREET_WIDTH.town);
+  const u=x+e.dx,v=y+e.dy,peer=roadTier(s,u,v),peerWidth=roadWidthAt(s,u,v,peer)??STREET_WIDTH.town;
+  e.width=e.deck?Math.min(width,Math.max(bridgeLaneWidth(peer),peerWidth)):Math.min(roadWidth,peerWidth);
  }
  return done({x:shape.x,y:shape.y,kind:a.deck?a.kind:incoming.spot.kind,height,deck:a.deck,width,edges});
 }
@@ -2908,7 +2915,7 @@ const ATLAS_LIMIT=8, ATLAS_SPAN=3072, ATLAS_ENTRIES=20_000;
 const atlasFailure=message=>({ok:false,message});
 const atlasCoords=/^(-?\d+),(-?\d+)$/;
 const atlasWall=/^([hv]):(-?\d+),(-?\d+)$/;
-const atlasTileMaps=['nodes','roads','roadTypes','roadLinks','roadBridges','roadLines','footpaths','plateTileOffsets','waters','tileEarth','terrainGrade','riverBeds','voxelWater','voxelStrata','waterFeeds','snowWater','sedimentBed','sedimentLoad'];
+const atlasTileMaps=['nodes','roads','roadTypes','roadLinks','roadBridges','roadLines','roadWidths','footpaths','plateTileOffsets','waters','tileEarth','terrainGrade','riverBeds','voxelWater','voxelStrata','waterFeeds','snowWater','sedimentBed','sedimentLoad'];
 const atlasChunkMaps=['claims','earth','riverChart'];
 const atlasObjectMaps=['buildings','drops','people','foes','known','formations','ballistae','roadJobs','bodyCarts','outdoorFurniture'];
 const mapRows=(s,k)=>Object.entries(s[k]??{});
@@ -3090,6 +3097,7 @@ export function annexWorld(host,source){
   for(const field of atlasTileMaps.concat(atlasChunkMaps))for(const [k,raw] of mapRows(source,field)){
    const value=field==='claims'?name(raw):structuredClone(field==='nodes'&&host.resourceRich===1&&source.resourceRich!==1?migrateResourceRecord(source,k,raw):raw);
    if(field==='riverChart'&&value!==1&&value!==2&&value!==3&&value!==4&&value!==5&&value!==6&&value!==7&&value!==8)throw Error('A saved river survey is invalid.');
+   if(field==='roadWidths'&&value!==1)throw Error('A saved road width is invalid.');
    if(field==='roadLines'&&(!value||typeof value.legacy!=='boolean'||!Array.isArray(value.lines)||value.lines.length>8||value.lines.some(l=>!Array.isArray(l)||l.length!==4||l.some(n=>!Number.isFinite(n)||n<0||n>1))))throw Error('A saved road line is invalid.');
    if(field==='roadBridges'&&(!Number.isFinite(value)||value<=0||value>64))throw Error('A saved bridge height is invalid.');
    if(field==='claims'&&!value)throw Error('A claim points to a missing settlement flag. Repair the source save before transferring.');

@@ -1573,6 +1573,7 @@ export function createRealm3d(canvas){
  // every frame. Detached canvases remain available to tests/embedders.
  const canPresentDirectly=!!canvas.parentElement?.insertBefore&&canvas.id==='map';
  const showSurface=show=>{if(direct&&surface.hidden===show)surface.hidden=!show;};
+ let constructionGhostModel=null;
  let contactWorld=null,contactRoots=new Map(),contactThings=new Map(),contactBlockers=[];
  const bodyCartModels=new Map(),outdoorFurnitureModels=new Map(),buildingModels=new Map(),siteModels=new Map(),linearModels=new Map(),wallModels=new Map(),schedule=createReliefSchedule(),groups=new Map(),blank=new RealmMesh();
  const ready=()=>{
@@ -1617,7 +1618,7 @@ export function createRealm3d(canvas){
  },draw(ctx,s,...args){
   return withBuildingQueries(s,()=>draw(ctx,s,...args));
  }};
- function draw(ctx,s,p,cam,selection,units,t,combatTime=s.time,hudless=false,footsteps=[],pulse=null){
+ function draw(ctx,s,p,cam,selection,units,t,combatTime=s.time,hudless=false,footsteps=[],pulse=null,construction=null){
   if(!ready())return false;
   const eye={...p,...units.get(p.id)},c=realmClimate(s),heraldry=factionVisuals(s);
   if(!cam.spectator)cam.h3=cam.fp?realmVisualHeight(s,eye,realmSneaking(s,eye)?.61:.80):reliefCenter(s,cam,eye);
@@ -1771,6 +1772,29 @@ export function createRealm3d(canvas){
    }
    contact(scene,job,['project'],()=>scene.append(row.model));
   }
+  const redPart=(part,alpha)=>{
+   if(!part||!(alpha>.005))return;
+   const {mesh,start=0,end=mesh.values.length}=part,v=mesh.values;
+   for(let i=start;i<end;i+=18){
+    for(let j=i;j<i+18;j+=6)fading.values.push(v[j],v[j+1],v[j+2]+.012,.98,.075,.057);
+    fading.layers.push(mesh.layers[i/18]);fading.opacity.push((mesh.opacity[i/18]??1)*alpha);
+   }
+  };
+  if(!hudless&&construction){
+   for(const q of construction.nodes.values())if(seenAt(q,standingTimber(q.kind)?{treeTarget:q.key}:undefined))
+    redPart(contactRoots.get(q.key)?.bounds,q.alpha);
+   const g=construction.ghost;
+   if(g&&visible(g)){
+    const h=reliefHeight(s,g.x,g.y);
+    const stamp=[g.type,g.x,g.y,g.angle,g.radius,g.roomDesign,g.roomVariant,g.interiorVariant,h].join('/');
+    if(stamp!==constructionGhostModel?.stamp){
+     const model=new RealmMesh();addBuildingModel(model,{...g,noSign:true},h+.012,null,houseSpec(s,g),0,false);
+     constructionGhostModel={stamp,model};
+    }
+    const from=fading.opacity.length;fading.append(constructionGhostModel.model);
+    for(let i=from;i<fading.opacity.length;i++)fading.opacity[i]*=construction.valid?.36:.21;
+   }
+  }
   let reliefArtBudget=1;
   for(const b of Object.values(s.buildings))if(!b.fortWall&&showStructure(b)){
    if(b.hp>0&&(z>=7||cam.fp))lightBuildings.push(b);
@@ -1905,6 +1929,7 @@ export function createRealm3d(canvas){
     outdoorFurnitureModels.set(row.id,saved={stamp,mesh});
    }
    withSightAlpha(alpha,mesh=>contact(mesh,row,['furniture'],()=>mesh.append(saved.mesh),seen));
+   if(seen&&!hudless)redPart({mesh:saved.mesh},construction?.props.get(row.id)?.alpha);
   }
   for(const {o,alpha,seen} of fade(sightProps,Object.values(s.drops),v=>corpseOnGround(v)&&same(v)&&seenAt(v)))
    withSightAlpha(alpha,mesh=>contact(mesh,o,[o.corpse?'corpse':'drop'],()=>addWorldProp(mesh,o.corpse?'corpse':'drop',o,realmVisualHeight(s,o)),seen));

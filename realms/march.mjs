@@ -1,6 +1,20 @@
 // The pennant is an order marker, not an actor. Only accepted movement
 // writes the bearing; aiming, guarding, knockback and stopping do not turn it.
 const MARCH_LEAD=1.45, MARCH_FRONT=3.50, MARCH_COLUMNS=5, MARCH_SPACING=.72;
+// Directions here use world XY, not a renderer's screen yaw. The same
+// dot/cross pair drives pace and the joint offsets in both renderers.
+export function realmStrideAxes(dx,dy,ax=1,ay=0){
+ const travel=Math.hypot(dx,dy);
+ if(!(travel>1e-7)||!Number.isFinite(travel))return {fore:0,side:0};
+ const aim=Math.hypot(ax,ay);
+ if(!Number.isFinite(aim)||aim<1e-7)return {fore:1,side:0};
+ return {fore:Math.max(-1,Math.min(1,(dx*ax+dy*ay)/(travel*aim))),side:(ax*dy-ay*dx)/(travel*aim)};
+}
+export function realmDirectionalPace(dx,dy,ax,ay){
+ // A linear blend along the forward component means diagonal input
+ // transitions smoothly instead of jumping between three speed bands.
+ return .75+.25*realmStrideAxes(dx,dy,ax,ay).fore;
+}
 export function rememberMarchBearing(hero,dx,dy){
  const span=Math.hypot(dx,dy);
  if(!hero||!Number.isFinite(span)||span<1e-5)return false;

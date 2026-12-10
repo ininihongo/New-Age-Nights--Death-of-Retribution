@@ -12,7 +12,7 @@ const named={
  timber:['lumber','joinery','loomhouse','tannery'],grain:['farmstead','gristmill','bakehouse','loomhouse'],
  forge:['mine','bloomery','smith','glassworks'],commerce:['market','tavern','bank','pottery']
 };
-export function settlementBlueprint(seed,q){
+export function settlementBlueprint(seed,q,{wide=false}={}){
  const x=Math.floor(q.x),y=Math.floor(q.y),roll=(salt)=>hash(seed,x,y,salt);
  const size=q.kind==='city'?'city':q.kind==='town'?'town':q.stage==='founding'||['camp','farm'].includes(q.kind)||q.stage==='growing'&&roll(1440)<.72?'hamlet':'village';
  const grid=['spine','fork','crossroads','terraces'],plan=grid[Math.floor(roll(1441)*grid.length)],orientation=Math.floor(roll(1442)*4);
@@ -32,7 +32,7 @@ export function settlementBlueprint(seed,q){
  types.push(...later);
  const inProgress=({hamlet:['lumber','house','market'],village:['house','house','loomhouse'],town:['home','house','bloomery'],city:['home','house','school']})[size];
  const openingProjects=[...inProgress.slice(offset),...inProgress.slice(0,offset)].slice(0,size==='hamlet'&&q.stage==='founding'?2:1);
- return {version:1,size,plan,orientation,specialty,width:deck.width+vary,pop:deck.pop+vary,stockScale,types,openingProjects,
+ return {version:1,size,plan,orientation,specialty,width:wide?Math.round((deck.width+vary)*1.24):deck.width+vary,...(wide?{wideLots:1}:{}),pop:deck.pop+vary,stockScale,types,openingProjects,
   fortified:size==='city'||size==='town'&&(q.stage!=='growing'||roll(1448)<.36)};
 }
 export function civicParcelMask(t,lots,step=2){
@@ -40,7 +40,7 @@ export function civicParcelMask(t,lots,step=2){
   for(let v=Math.floor((y-r)/step);v<=Math.floor((y+r)/step);v++)for(let u=Math.floor((x-r)/step);u<=Math.floor((x+r)/step);u++)
    if(Math.hypot((u+.5)*step-x,(v+.5)*step-y)<=r)cells.add(cellKey(u,v));
  };
- const pad=t.urbanProfile?.size==='city'?4.75:3.95;
+ const pad=(t.urbanProfile?.size==='city'?4.75:3.95)+(t.urbanProfile?.wideLots===1?.70:0);
  put(t.x,t.y,pad+2);
  for(const b of lots){
   const span=Math.hypot(b.x-t.x,b.y-t.y),n=Math.max(1,Math.ceil(span/(step*.74)));

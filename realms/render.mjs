@@ -407,9 +407,22 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  }
  if(o.hp<=0){ellipse(ctx,x,y,r*1.2,r*.55,'#723b39');return;}
  if(o.rest?.settled){ellipse(ctx,x,y,r*1.15,r*.53,'#866f65');dot(ctx,x-d*r*.86,y,r*.30,ink?.skin??'#cda37b');return;}
- const stride=Math.sin(o.gait??0)*(o.stride??0)*r*.33,shoulder=ink?.shoulder??1,waist=ink?.waist??1;
- stroke(ctx,x-r*.38*waist,y+r*.28,x-r*.56*waist+stride,y+r*.74-stride*.65,'#1e2630',r*.29);
- stroke(ctx,x+r*.35*waist,y+r*.27,x+r*.52*waist-stride,y+r*.74+stride*.65,'#1e2630',r*.29);
+ const sitting=!animated&&!guarded&&!work&&o.seatPose>0;
+ if(sitting){
+  ellipse(ctx,x,y,r*.89,r*.52,color);
+  for(const side of [-1,1]){
+   const a=x-fy*side*r*.36,b=y+fx*side*r*.29;
+   stroke(ctx,a,b,a+fx*r*.83,b+fy*r*.63,'#343039',r*.33);
+  }
+  dot(ctx,x-fx*r*.10,y-fy*r*.12-r*.22,r*.48,ink?.skin??'#cda37b');
+  return;
+ }
+ const phase=o.gait??0,span=(o.stride??0)*r*.33,shoulder=ink?.shoulder??1,waist=ink?.waist??1;
+ for(const side of [-1,1]){
+  const cycle=phase+(side>0?Math.PI:0),swing=Math.sin(cycle)*span;
+  const dx=(o.gaitX??fx)*swing,dy=(o.gaitY??fy)*swing*.66,raise=Math.max(0,Math.cos(cycle))*span*.22;
+  stroke(ctx,x+side*r*.37*waist,y+r*.28,x+side*r*.54*waist+dx,y+r*.74+dy-raise,'#1e2630',r*.29);
+ }
  const bend=work?.bend??0,leanX=Math.cos(forward)*bend*r*.45,leanY=Math.sin(forward)*bend*r*.25+bend*r*.43;
  if(kit.pack)wear(kit.pack,0,-.25,.825,{scale:.95});
  if(kit.back)wear(kit.back,0,kit.pack?-.382:-.240,.571,{axis:[-fy*.40,fx*.40,.78],short:true,scale:.84});
@@ -1590,7 +1603,17 @@ function classicSight(canvas){
  if(!q){q={actors:createSightFades(),props:createSightFades(),carts:createSightFades(),fixtures:createSightFades(),clearance:createCameraClearance()};classicSightCache.set(canvas,q);}
  return q;
 }
-export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.time,hudless=false,footsteps=[],pulse=null){
+// Redisplay the real sprite silhouette, not the tile behind it.
+function constructionRedFlat(ctx,alpha,paint){
+ if(!(alpha>.005))return;
+ ctx.save();try{
+  ctx.globalAlpha*=alpha;
+  if('filter' in ctx)ctx.filter='brightness(0) saturate(100%) invert(24%) sepia(98%) saturate(6016%) hue-rotate(351deg) brightness(109%) contrast(110%)';
+  else {ctx.shadowColor='#ff2929';ctx.shadowBlur=9;}
+  paint();
+ }finally{ctx.restore();}
+}
+export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.time,hudless=false,footsteps=[],pulse=null,construction=null){
  if(hinges.size>Object.keys(s.buildings).length+50)hinges.clear();
 
  const width=cam.w,height=cam.h,z=cam.scale;
@@ -1630,6 +1653,14 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   const [u,v]=pulse.id.split(',').map(Number),node=resourceNodeAt(s,u,v);
   if(node&&node.kind===pulse.kind)contactPaint(ctx,pulse,pulse,['node'],
    ()=>paintClassicResource(ctx,s,node,u,v,X(pulse.x),Y(pulse.y),cam,c,classicResourceInk(c)));
+ }
+ if(!hudless&&construction&&z>=8){
+  const ink=classicResourceInk(c);
+  for(const q of construction.nodes.values()){
+   if(s.realmSight===1&&!realmCanSee(s,p,q,standingTimber(q.kind)?{treeTarget:q.key}:undefined))continue;
+   const node=resourceNodeAt(s,q.xTile,q.yTile);if(!node||node.kind!==q.kind)continue;
+   constructionRedFlat(ctx,q.alpha,()=>paintClassicResource(ctx,s,node,q.xTile,q.yTile,X(q.x),Y(q.y),cam,c,ink));
+  }
  }
  drawClassicSites(ctx,s,p,cam,atlas,hudless);
  // Pending projects are shown as surveyed stakes, not usable roads.
@@ -1732,10 +1763,12 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   const prop=outdoorFurnitureView(row);
   if(!prop)continue;
   ctx.globalAlpha=alpha;
-  contactPaint(ctx,pulse,row,['furniture'],()=>{
+  const paint=()=>{
    if(prop.yardKind)drawYardProp(ctx,{...prop,kind:prop.yardKind},X(prop.x),Y(prop.y),z);
    else{ctx.save();ctx.translate(X(prop.x),Y(prop.y));paintFurnitureFlat(ctx,{...prop,x:0,y:0},z);ctx.restore();}
-  });
+  };
+  contactPaint(ctx,pulse,row,['furniture'],paint);
+  if(!hudless)constructionRedFlat(ctx,construction?.props.get(row.id)?.alpha,paint);
  }
  ctx.globalAlpha=1;
  if(z>=8)for(const {o:cart,alpha,seen} of fade('carts',bodyCartViews(s,units),o=>distance(eye,o)<105&&seenAt(o))){
@@ -1794,6 +1827,13 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
    if(mount)paintFurnitureFlat(ctx,{...mount,x:X(mount.x)/z,y:Y(mount.y)/z},z);
   }
   if(z>=7&&(stories.get(b.id)??0)===0)drawClassicBuildingDoor(ctx,b,x,y,z,time,pulse);
+ }
+ if(!hudless&&construction?.ghost){
+  const g=construction.ghost,x=X(g.x),y=Y(g.y),spec=houseSpec(s,g);
+  ctx.save();ctx.globalAlpha=construction.valid?.42:.24;
+  if(['flag','well'].includes(g.type)||architectureTent(g))building(ctx,g,x,y,z,spec);
+  else houseRoof(ctx,g,x,y,z,c.snowCover,spec);
+  ctx.restore();
  }
  clearance.end();
  ctx.globalAlpha=1;

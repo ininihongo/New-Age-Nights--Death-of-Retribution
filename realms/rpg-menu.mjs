@@ -101,7 +101,7 @@ const pixelKind=(token,icon)=>{
  if(/(dirt|clay|ore|stone|coal|granite|brick|iron|mortar|sand)/i.test(k))return 'stone';
  if(/(scroll|battlePlan|paper)/i.test(k))return 'paper';
  if(/(book|journal)/i.test(k))return 'book';
- if(/(furn_bench|workbench|table)/i.test(k))return 'bench';
+ if(/(furn_bench|furn_seatBench|furn_stool|furn_chair|workbench|table)/i.test(k))return 'bench';
  if(/(furn_|cart|chest|crate|rack)/i.test(k))return 'chest';
  if(/(pot|bottle|dye)/i.test(k))return 'bottle';
  return ({armor:'armor',kit:'weapon',part:'part',rune:'gem',scroll:'paper',coin:'coin',journal:'book',build:'building',food:'food'})[icon]??'pack';
@@ -464,8 +464,8 @@ export function renderRpgCraft(p,state,packRecipes=[]){
   if(!def.cost||!def.name)continue;
   const hand=canHandcraftFurniture(state,def),craft=industryRecipe(item,state),cost=hand?def.cost:craft?.inputs??def.cost;
   const g=lightingItem(item)?'lighting':siege.has(def.kind)?'siege':storage.has(def.kind)?'storage':workstations.has(def.kind)?'workstations':'furniture';
-  const entry=recipe(item,def.name,cost,{act:'furnitureCraft',props:{item},label:'Craft',locked:hand?'':'Blacksmith only',
-   desc:def.kind==='bench'?'A station for working materials. Cloth and carry packs can also be made by hand.':def.outdoorOnly?'Place outdoors after making it.':''});
+  const entry=recipe(item,def.name,cost,{act:'furnitureCraft',props:{item},label:'Craft',locked:hand?'':craft?.station==='workshop'?'Made at a Workshop Table.':'Blacksmith only',
+   desc:def.kind==='bench'?'Place this and use it nearby to make beds, tables, benches, and other wooden furniture. Cloth and packs can be made by hand.':def.outdoorOnly?'Place outdoors after making it.':''});
   if(state.craftLastItem===item&&p.pack?.[item]>0&&!def.portableOnly)entry.actions.push(rpgButton('Place','furnitureStart',{item},true));
   find(g).push(entry);
  }

@@ -24,17 +24,17 @@ export const FIRST_DAY=Object.freeze([
   ['kit-start','Open Inventory with I or the Field Menu. Check On your body and Carry equipment. A fresh traveler usually has a lit belt torch and a quarterstaff on their back. Inhabitants keep the resident’s belongings, and Living Characters bring their own gear.'],
   ['weight-basics','With empty pockets, 15 weight units fit 3 logs, 6 stones, or 150 Fiber. What you already carry takes up some of that capacity.',false],
   ['stage-fiber','Gather 14 Fiber total from grass or other fiber plants. You can gather and weave in batches of 3, then gather the last 2 for the sack.',false],
-  ['nearby-materials','Crafting uses ingredients from your inventory and nearby piles you’re allowed to take. A workbench isn’t needed for cloth or packs.',false],
+  ['nearby-materials','Crafting uses ingredients from your inventory and nearby piles you’re allowed to take. A Workshop Table isn’t needed for cloth or packs.',false],
   ['pack-recipes','Open the character window with I or the Inventory button, then select Crafting → Packs &amp; cloth. Select each item icon to see what it needs and how to make it.'],
   ['weave-cloth','Choose Weave cloth four times (3 Fiber each). Keep the cloth in reach.'],
   ['sew-sack','Choose Craft sack (4 Woven Cloth and 2 Fiber).'],
   ['wear-sack','Open Inventory → Carry equipment. Choose Equip on hand for the Sack. It holds 60 weight units; choose Open to see what’s inside.'],
   ['pack-identity','A pack keeps its own contents even when set down. A second empty sack won’t contain the first sack’s items.',false]
  ]},
- {id:'optional-workbench',title:'Optional: Make a workbench',optional:true,steps:[
+ {id:'optional-workbench',title:'Optional: Make a Workshop Table',optional:true,steps:[
   ['gather-wood','Click or tap trees for 3 Wood. If logs end up in your hands, choose Put down hand load in Carry equipment near your other supplies.'],
-  ['craft-bench','Open the Crafting tab → Workstations → Workbench → Craft (3 Wood).'],
-  ['make-bench','Choose Place on the Workbench in Inventory and click or tap clear, level ground.']
+  ['craft-bench','Open the Crafting tab → Workstations → Workshop Table → Craft (3 Wood).'],
+  ['make-bench','Choose Place on the Workshop Table in Inventory and click or tap clear, level ground.']
  ]},
  {id:'body-kit',title:'Wear gear and draw your weapon',steps:[
   ['wear-gear','In Inventory, check On your body and Carry equipment. A sack fits one hand, a bag fits a hand or the body, and a backpack fits a hand or the back. Choose the matching Equip button.',false],

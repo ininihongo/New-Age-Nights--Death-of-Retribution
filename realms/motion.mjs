@@ -35,15 +35,18 @@ export function realmTravelFrame(offset,dt,stride){
 export function motionBuffer(){
  let pending=[],spent=0,stop=false,active=false,packet=null,seq=0;
  const session=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- function buffer(dx,dy,ms,sprint=false){
+ function buffer(dx,dy,ms,sprint=false,facing=null){
   const dir=realmMotionVector(dx,dy);
   if(!dir||!Number.isFinite(ms))return 0;
   [dx,dy]=dir;
   const n=Math.min(ms,REALM_MOTION_MS*3-spent);
   if(n<.001)return 0;
+  const aim=Array.isArray(facing)?realmMotionVector(...facing):null;
+  // Bound heading precision and coalesce adjacent equal movement slices.
+  const heading=aim?.map(v=>Math.round(v*1000)/1000)??null;
   const last=pending.at(-1);sprint=sprint==='auto'||sprint==='sneak'?sprint:sprint===true;
-  if(last&&last[0]===dx&&last[1]===dy&&(last[3]??false)===sprint)last[2]+=n;
-  else if(pending.length<144)pending.push(sprint?[dx,dy,n,sprint]:[dx,dy,n]);
+  if(last&&last[0]===dx&&last[1]===dy&&(last[3]??false)===sprint&&(last[4]?.[0]??null)===(heading?.[0]??null)&&(last[4]?.[1]??null)===(heading?.[1]??null))last[2]+=n;
+  else if(pending.length<144)pending.push(heading?[dx,dy,n,sprint,heading]:sprint?[dx,dy,n,sprint]:[dx,dy,n]);
   else return 0;
   active=true;spent+=n;
   return n;
@@ -55,25 +58,39 @@ export function motionBuffer(){
   take(){
    if(packet)return packet;
    if(!pending.length&&!stop)return null;
-   const path=[];let limit=REALM_MOTION_MS;
+   const path=[],aims=[];let limit=REALM_MOTION_MS;
    while(path.length<32&&limit>.001&&pending.length){
-    const [dx,dy,ms,sprint]=pending[0],n=Math.min(limit,ms);
-    path.push(sprint?[dx,dy,n,sprint]:[dx,dy,n]);limit-=n;spent=Math.max(0,spent-n);
+    const [dx,dy,ms,sprint,aim]=pending[0],n=Math.min(limit,ms);
+    path.push(sprint?[dx,dy,n,sprint]:[dx,dy,n]);aims.push(aim??null);limit-=n;spent=Math.max(0,spent-n);
     if(ms-n<=.001)pending.shift();else pending[0][2]-=n;
    }
-   packet={id:session+'-'+(++seq),path,active:active||pending.length>0};
+   packet={id:session+'-'+(++seq),path,active:active||pending.length>0,...(aims.some(Boolean)?{aims}:{})};
    if(!pending.length)stop=false;
    return packet;
   },
   ack(id){if(packet&&packet.id===id)packet=null;},
   replay(s,src){
    const p={...src};
-   if(packet)replayRealmMotion(s,p,packet.path);
+   if(packet)replayRealmMotion(s,p,packet.aims?packet.path.map(([x,y,n,run],i)=>[x,y,n,run,packet.aims[i]]):packet.path);
    if(pending.length)replayRealmMotion(s,p,pending);
    return p;
   },
   reset(){pending=[];spent=0;stop=false;active=false;packet=null;}
  };
+}
+// Use rendered displacement, not held keys: blocked and standing actors
+// settle; a slower authoritative backstep advances the phase less often.
+export function sampleRealmGait(pose,dx,dy,dt){
+ const length=Math.hypot(dx,dy),elapsed=Math.max(.001,dt),weight=1-Math.exp(-elapsed*22);
+ pose.gait=(pose.gait??0)+(length<2?length*8:0);
+ const amount=length<2?Math.min(1,length/Math.max(.022,elapsed*2)):0;
+ pose.stride=(pose.stride??0)+(amount-(pose.stride??0))*weight;
+ if(amount>.015){
+  const x=dx/length,y=dy/length;
+  if((pose.gaitX??0)*x+(pose.gaitY??0)*y<.25){pose.gaitX=x;pose.gaitY=y;}
+  else{pose.gaitX+=(x-pose.gaitX)*weight;pose.gaitY+=(y-pose.gaitY)*weight;}
+ }
+ return pose;
 }
 /**
  * Client presentation has its own monotonic clock. No speculative health, ammo,

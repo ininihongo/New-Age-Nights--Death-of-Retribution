@@ -22,7 +22,7 @@ function sampleCache(bank,s){
 }
 // Map drawing only needs the land and fog in its buffered view. A tree
 // falling in another district must not re-upload the visible terrain or water.
-const stampCellFields=['nodes','roads','roadTypes','roadLinks','roadBridges','roadLines','footpaths','grassFlood','tileEarth','terrainGrade','riverBeds','voxelStrata','sedimentBed'];
+const stampCellFields=['nodes','roads','roadTypes','roadLinks','roadBridges','roadLines','roadWidths','footpaths','grassFlood','tileEarth','terrainGrade','riverBeds','voxelStrata','sedimentBed'];
 const stampChunkFields=['earth','claims'];
 // Each painted area asks for the same map epoch. Index its sparse records
 // once into world buckets rather than scanning distant settlements and

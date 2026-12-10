@@ -1,3 +1,4 @@
+import {realmStrideAxes} from './march.mjs';
 import {rootedTimber,woodyDebris} from './wildwood.mjs';
 import {resourceBaseDesign,resourceDesignStyle} from './resource-designs.mjs';
 import {sculptResource,sculptGrass} from './resource-art.mjs';
@@ -511,7 +512,9 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const hue=o.ghost?'#91c2cf':o.factionColor??(monster?(orc?'#783e38':hob?'#76604f':ogre?'#786751':wight?'#565889':'#806845'):role===2?'#bd713f':role?'#428878':watch?'#49647c':cloth[num%cloth.length]),hairColor=visual?.hair??hair[(num>>>5)%hair.length];
  const sx=(a,b)=>x+sideX*a*build+faceX*b,sy=(a,b)=>y+sideY*a*build+faceY*b;
  const bend=work?.bend??0,workHands=[];
- const bodyDrop=z=>z<.425?0:bend*Math.min(.25,(z-.425)*.44);
+ const sitting=!active&&!guard&&!work&&Number.isFinite(o.seatPose)&&o.seatPose>0;
+ const sit=(sitting?Math.min(.47,o.seatPose):0)/scale,seatDrop=.39-sit;
+ const bodyDrop=z=>sitting?(z>=.39?seatDrop:0):z<.425?0:bend*Math.min(.25,(z-.425)*.44);
  const p=(a,b,z)=>[sx(a,b),sy(a,b),h+(z-bodyDrop(z))*scale];
  const reach=(a,b,z)=>[sx(a,b),sy(a,b),h+z*scale];
  const box=(a,b,z,w,d,t,color,turn=0)=>mesh.box(sx(a,b),sy(a,b),h+(z-bodyDrop(z))*scale,d,w*build,t*scale,color,yaw+turn);
@@ -535,13 +538,22 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   jewel(mesh,sx(0,.34),sy(0,.34),h+.01,.10,.095,.18,monster?'#8b8c62':skinColor,6,yaw);
   return;
  }
- const gait=(o.stride??0)*.048*Math.sin(o.gait??time*12),steps=[-.105*hips,.105*hips];
+ const phase=o.gait??0,span=(o.stride??0)*.055;
+ const axes=realmStrideAxes(o.gaitX??faceX,o.gaitY??faceY,faceX,faceY),steps=[-.105*hips,.105*hips];
+ const gait=span*Math.sin(phase)*axes.fore*.9;
  const boot=monster?'#4c442f':'#494242',pants=o.armor==='armor'?'#78838e':shade(hue,-.36);
  const face=orc?'#78904e':hob?'#ae7758':ogre?'#9a9463':wight?'#c0c5bc':goblin?'#849d4f':skinColor;
  for(let i=0;i<2;i++){
-  const a=steps[i],travel=i?-gait:gait;
-  box(a,travel+.017,0,.119,.17,.105,boot);
-  joint(a,travel*.7,.08,.067,.069,.062,.061,.31,pants,5);
+  const a=steps[i],cycle=phase+i*Math.PI,swing=span*Math.sin(cycle);
+  const fore=swing*axes.fore,side=swing*axes.side,raise=Math.max(0,Math.cos(cycle))*span*.38;
+  if(sitting){
+   box(a,.225,Math.max(0,sit-.28),.116,.158,.09,boot);
+   joint(a,.205,Math.max(0,sit-.20),.060,.061,.056,.056,.21,pants,5);
+   box(a,.095,sit-.005,.125,.27,.105,pants);
+  }else{
+   box(a+side,fore+.017,raise,.119,.17,.105,boot);
+   joint(a+side*.7,fore*.7,.08+raise*.68,.067,.069,.062,.061,.31,pants,5);
+  }
  }
 
  const swing=active&&cue.kind==='melee';
@@ -633,7 +645,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    joint(aa,bb,hh-.035,.055,.053,.054,.05,.075,face,5);
   }else joint(elbow+relay,travel*.80,.393,.046,.047,.046,.047,.093,face,5);
   }
-  if(armored)jewel(mesh,sx(elbow,.011),sy(elbow,.011),h+scale*.594,.085,.091*build,scale*.123,'#a7b1b8',5,yaw);
+  if(armored)jewel(mesh,sx(elbow,.011),sy(elbow,.011),h+scale*(.594-bodyDrop(.594)),.085,.091*build,scale*.123,'#a7b1b8',5,yaw);
   else if(look&&leather)box(elbow,.008,.469,.127,.132,.081,'#614737',a*.11);
  }
  if(look){

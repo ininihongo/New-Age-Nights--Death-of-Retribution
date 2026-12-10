@@ -14,7 +14,7 @@ const CARRY_MASS=Object.freeze({
  wand:35,spellstaff:350,book:150,armor:950,leathers:430,robes:175,hatchet:125,pick:275,shovel:210,woodShield:340,
  sack:45,bag:80,backpack:125,pack:70,battlePlan:10,gear:100,rune:20,
  furn_campaignMap:450,furn_basket:65,furn_barrel:700,furn_shelf:450,furn_bowl:40,furn_slate:115,furn_desk:1350,
- furn_bench:750,furn_logs:950,furn_log:480,furn_rack:600,furn_mine:850,furn_cart:1400,furn_ore:500,
+ furn_bench:750,furn_seatBench:830,furn_chair:550,furn_logs:950,furn_log:480,furn_rack:600,furn_mine:850,furn_cart:1400,furn_ore:500,
  furn_crate:350,furn_sack:55,furn_counter:1350,furn_scales:200,furn_chest:1100,furn_table:1150,furn_ledger:60,
  furn_forge:2650,furn_anvil:3200,furn_cot:950,furn_target:600,furn_books:1250,furn_lectern:550,furn_crib:850,
  furn_stool:350,furn_brazier:700,furn_kiln:2800,furn_vat:1400,furn_loom:1400,furn_wheel:900,furn_jar:95,

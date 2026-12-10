@@ -1,6 +1,6 @@
 import {buildingWorkRate} from './building-levels.mjs';
 import {GEOLOGY_GOODS} from './voxel-materials.mjs';
-import {FURNITURE_ITEMS} from './architecture.mjs';
+import {FURNITURE_ITEMS,isWorkshopFurniture} from './architecture.mjs';
 // Stock components shared by factories, stores, market baskets and wagon trade.
 export const REALM_FORAGE={
  blackberry:['Blackberries',3,35],salmonberry:['Salmonberries',3,34],
@@ -92,14 +92,20 @@ const manufacturedFurnitureInputs={
  handcart:{plank:3,wheel:2,ironFittings:1},toolrack:{plank:2,ironFittings:1},
  wares:{plank:2,cloth:1},ceramics:{plank:1,pot:2}
 };
-const currentIndustries=Object.fromEntries(Object.values(INDUSTRY_RECIPES).map(r=>{
+const industry185=Object.fromEntries(Object.values(INDUSTRY_RECIPES).map(r=>{
  const def=FURNITURE_ITEMS[r.item];
  if(def&&!handFurnitureKinds.has(def.kind))return [r.item,{...r,station:'smith',
   inputs:manufacturedFurnitureInputs[def.kind]??r.inputs,seconds:Math.max(9,r.seconds)}];
  if(r.item==='barrel'||r.item==='wheel')return [r.item,{...r,station:'smith'}];
  return [r.item,r];
 }));
-currentIndustries.bolts={item:'bolts',name:'Bolts',label:'Assemble bolts',station:'smith',inputs:{ironFittings:1,wood:1},count:8,seconds:6};
+industry185.bolts={item:'bolts',name:'Bolts',label:'Assemble bolts',station:'smith',inputs:{ironFittings:1,wood:1},count:8,seconds:6};
+// Route new carpentry to the furnishing; paid blacksmith batches retain their saved recipe and station.
+const workshopItems=Object.values(FURNITURE_ITEMS).filter(o=>isWorkshopFurniture(o.kind));
+const currentIndustries={...industry185,...Object.fromEntries(workshopItems.map(o=>{
+ const old=industry185[o.item]; return [o.item,{...old,station:'workshop',
+  inputs:manufacturedFurnitureInputs[o.kind]??o.cost,seconds:Math.max(7,old.seconds)}];
+}))};
 export function industryRecipe(k,s){
  const r=industrialLookup(s?.stationCraftingVersion===1?currentIndustries:INDUSTRY_RECIPES,k);
  // Options are sanitized by world state; do not import world here: rules
@@ -127,11 +133,12 @@ export const industryRecipes=(station,s)=>{
  return modern&&station==='smith'?list.map(r=>r.item==='bolts'?industryRecipe(r.item,s):r):list;
 };
 export const savedIndustryRecipe=(q,s)=>{
- const r=industryRecipe(q?.item,q?.recipeVersion===1?s:null);
+ const r=q?.recipeVersion===1&&isWorkshopFurniture(FURNITURE_ITEMS[q.item]?.kind)?
+  industrialLookup(industry185,q.item):industryRecipe(q?.item,q?.recipeVersion>=1?s:null);
  return r&&q.recipeInputs?{...r,inputs:q.recipeInputs,count:q.recipeCount}:r;
 };
 export const industryJobSnapshot=(s,r)=>s.stationCraftingVersion===1?
- {recipeVersion:1,...(r.item==='bolts'?{recipeInputs:{...r.inputs},recipeCount:r.count}:{})}:{};
+ {recipeVersion:r.station==='workshop'?2:1,...(r.item==='bolts'?{recipeInputs:{...r.inputs},recipeCount:r.count}:{})}:{};
 
 export const industryStation=station=>station==='smith'||industrialOwn(INDUSTRY_STATIONS,station);
 export const industryBatchSeconds=(recipe,building)=>recipe.seconds/buildingWorkRate(building);

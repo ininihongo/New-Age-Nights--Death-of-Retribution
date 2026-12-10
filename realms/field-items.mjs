@@ -161,6 +161,7 @@ export function describeRealmItem(s,key,p=null,instance=null){
  if(nutrient)stats.push([nutrient+' restored',fmt((meal??36)*opt(s,k==='water'?'waterRestore':'foodRestore'))]);
  const prop=furnitureItem(k);
  if(s?.stationCraftingVersion===1&&canHandcraftFurniture(s,prop))stats.push(['Craft by hand',quantities(prop.cost)]);
+ if(industryRecipe(k,s)?.station==='workshop')stats.push(['Workshop Table',quantities(industryRecipe(k,s).inputs)]);
  else if(rec){
   stats.push(['Workshop',display(rec.station)],['Batch',rec.count+' × '+rec.name],
    ['Ingredients',quantities(rec.inputs)],['Work time',duration(rec.seconds)]);

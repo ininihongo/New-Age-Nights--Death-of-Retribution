@@ -324,6 +324,8 @@ export function townDefenseBrief(s,n,f,api){
  const due=(f.requisitions??[]).filter(o=>o.status==='done'&&o.reportedDay==null);
  const fresh=realmCalendarTime(s)-DAY*.78,contacts=(f.advisorSight??[]).filter(o=>o.at>=fresh).slice(0,3);
  const section=[];
+ const satisfaction=api.townWellbeingLabel?.(s,residents);
+ if(satisfaction)section.push(['Satisfaction',satisfaction+'.']);
  section.push(['People and stores',residents.length+' residents, '+beds+' beds; '+sum('food')+' food, '+sum('water')+' water, '+sum('wood')+' wood, and '+sum('stone')+' stone in storage.']);
  if(arms){
   const byLane=values=>adArmLanes.map(k=>adArmsCount(values,k)+' '+k).join(', ');
@@ -696,7 +698,7 @@ export function resolveRoyalFavor(s,p,n,choice,api){
 export function advisorTick(s,n,f,dt,api){
  if(!s.localDialogue||f.generated&&n.royalAdvisor!==f.id&&(!s.settlementAudiences||n.advisor)||f.hp<=0)return false;
  if(!n.advisor)return adFavorTick(s,n,f,dt,api);
- if(adActiveAdvisor(s,f)!==n||!adWorkers(n)||api.isNight(s))return false;
+ if(adActiveAdvisor(s,f)!==n||!adWorkers(n)||!(api.residentRoutineWorking?.(s,n,!api.isNight(s))??!api.isNight(s)))return false;
  if((n.mealUntil??0)<s.time&&(n.advisor.nextMeal??0)<=s.time){
   if(!api.civicEat?.(s,n))api.feed(s,n,f);
   n.advisor.nextMeal=s.time+4;
