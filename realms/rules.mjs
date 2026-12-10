@@ -33,7 +33,7 @@ export const WOOD_SHIELD_COST=Object.freeze({wood:3,fiber:1});
 // Out of the weapon and armor slots: light and shield use the same off hand.
 GEAR.woodShield={name:'Wooden shield',slot:'offhand',stat:'endurance',cost:WOOD_SHIELD_COST,guardEffort:.84};
 export const REALM_SPELLS={
- ember:{element:'fire',name:'Ember Orb',scroll:'scrollEmber',price:9,mana:13,range:8,damage:20,time:1.05,blast:1.10,speed:7.5,description:'A slow fire orb that bursts on impact. Keep allies clear.'},
+ ember:{element:'fire',name:'Ember Orb',scroll:'scrollEmber',price:9,mana:13,range:8,damage:20,time:1.05,blast:1.10,speed:7.5,description:'A slow fire orb that bursts on impact. Your party is safe from the blast.'},
  lance:{name:'Aether Lance',scroll:'scrollLance',price:16,mana:16,range:12,damage:23,time:1.10,blast:0,speed:12,description:'A precise bolt with no splash damage.'},
  kickSoul:{name:'Kick Soul',kind:'projectile',scroll:'scrollKickSoul',price:48,mana:32,range:8,damage:0,time:1.25,blast:0,speed:9,description:'Fire a bolt that knocks the soul out of the body it hits. The untethered soul has three days to possess another vessel. The bolt deals no damage.'},
  possessBody:{name:'Possess Body',kind:'channel',scroll:'scrollPossessBody',price:55,mana:28,range:0,damage:0,time:1.10,blast:0,description:'Enter Ghost Mode: leave your body channeling and move as a white ghost. Touch an empty vessel to possess it, or channel beside it with Interact. Return to your original body while its tether holds.'},

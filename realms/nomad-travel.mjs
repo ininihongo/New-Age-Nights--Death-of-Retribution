@@ -1,4 +1,5 @@
 import {REALM_FORAGE} from './industry.mjs';
+import {realmCalendarDate,realmDayLength} from './world.mjs';
 // A caravan is persisted as a small itinerary; bodies, the cart, resource
 // nodes and construction banks remain in the regular realm collections.
 const nomadGap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -232,7 +233,7 @@ export function startNomadJourney(s,hero,h,newTribe=false){
  const occupants=members.length+(newTribe?2:0);
  const tents=s.captainTentsVersion===1&&newTribe?Math.ceil((members.length-1)/2)+2:Math.ceil((occupants-1)/2)+1;
  j.cart=h.cart(s,j,cartSpot,tents,doubled?occupants:null).id;
- j.site=nomadChooseSite(s,j,home,h);
+ if(!nomadHasItinerary(s,j))j.site=nomadChooseSite(s,j,home,h);
  expeditions[j.id]=j;
  h.note(s,'nomad.departed',{journey:j.id,companions:friends,captain:j.captain});
  return newTribe?{j,point:spots.at(-1),joined:false}:resident;
@@ -892,6 +893,7 @@ function nomadCooldown(s,j,cart,cap,driver,crew,heroes,dt,h,day,recovering){
  if(j.campSites.every(q=>q.packed)){
   j.campSites=[];j.sleepSlots=[];delete j.tentRoster;delete j.pendingTents;j.nights++;j.nextSurvey=s.time;j.lastForage=s.time;j.wasNight=false;
   nomadChange(s,j,'travel',h);
+  if(nomadHasItinerary(s,j))j.itinerary.morningUntil=s.time+Math.min(12,realmDayLength(s)/96);
  }
 }
 function nomadBeginCamp(s,j,cap,cart,crew,heroes,h,day){
@@ -986,6 +988,162 @@ function nomadColonyHamlet(s,j,cap,cart,crew,dt,h,recovering){
  }
  for(const [i,n] of spare.slice(2).entries())if(!h.fight(s,n,dt))nomadWatch(s,j,n,job,h,dt,i);
 }
+// Player-origin companies use civil hours, not the visual sunrise/sunset.
+// Founding expeditions keep their authored destination and original routine.
+const nomadHasItinerary=(s,j)=>s.nomadItineraryVersion===1&&!j.colony;
+function nomadItineraryClock(s,clock){
+ const d=realmCalendarDate(s,clock),minute=d.hour*60+d.minute,ordinal=(d.year-1)*365+d.yearDay;
+ return {minute,ordinal,evening:minute>=1260&&minute<1380,night:minute>=1380||minute<360,
+  campDay:minute<360?ordinal-1:ordinal};
+}
+function nomadItineraryState(s,j,cap,h,slot){
+ if(j.itinerary?.version===1)return j.itinerary;
+ // Existing companies keep the direction of their last survey rather than
+ // restarting behind their own tracks. Old fixed targets are revalidated.
+ const q=j.site;
+ const angle=q&&nomadGap(cap,q)>2?Math.atan2(q.y-cap.y,q.x-cap.x):
+  Number.isFinite(j.heading)?j.heading:h.roll(s,j.seed,27)*Math.PI*2;
+ const x=Math.cos(angle),y=Math.sin(angle);
+ delete j.rejoin;delete j.priorGoal;
+ return j.itinerary={version:1,x,y,origin:{x:cap.x,y:cap.y},front:0,nextSurvey:s.time,
+  side:h.roll(s,j.seed,73)<.5?-1:1,...(['camp','rest','breakCamp'].includes(j.phase)?{campedDay:slot.campDay}:{})};
+}
+const nomadProjection=(it,q)=>(q.x-it.origin.x)*it.x+(q.y-it.origin.y)*it.y;
+function nomadWagonLine(s,a,b,h){
+ const n=Math.max(1,Math.ceil(nomadGap(a,b)/1.65));
+ let prev=a;
+ for(let i=1;i<=n;i++){
+  const t=i/n,q={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+  if(!h.travel(s,q,true)||!h.grade(s,prev,q))return false;
+  prev=q;
+ }
+ return true;
+}
+function nomadFindForwardSite(s,j,it,cap,h){
+ const towns=h.places(s,cap),bearing=Math.atan2(it.y,it.x),from=j.start??it.origin;
+ // Look for a nearby legal clearing first. Do not repeatedly query distant
+ // terrain for every NPC/frame: this runs only on the captain's survey clock.
+ for(const gap of [9,17,27,40,55]){
+  let best=null,score=-Infinity;
+  for(const a of [0,-.26,.26,-.59,.59,-.99,.99]){
+   const q=nomadOffset(cap,gap,bearing+a);
+   if(nomadGap(from,q)<22||nomadProjection(it,q)<it.front+3||towns.some(t=>nomadGap(t,q)<34)||
+      !h.travel(s,q,true)||!h.claimable(s,q))continue;
+   const direct=nomadWagonLine(s,cap,q,h);
+   const value=(direct?20:0)-Math.abs(a)*8-h.nodes(s,q,1.8).length*2;
+   if(value>score){score=value;best=q;}
+  }
+  if(best)return best;
+ }
+ return null;
+}
+function nomadNextLeg(s,j,it,cap,h){
+ const bearing=Math.atan2(it.y,it.x),target=j.site;
+ const d=target?nomadGap(cap,target):24;
+ const ahead=target&&nomadProjection(it,target)>nomadProjection(it,cap)+1?
+  Math.atan2(target.y-cap.y,target.x-cap.x):bearing;
+ if(!it.stall&&target&&d<=26&&nomadWagonLine(s,cap,target,h))return target;
+ if(!it.stall&&!(it.skirtUntil>nomadProjection(it,cap))){
+  const q=nomadOffset(cap,Math.min(21,d),ahead);
+  if(nomadWagonLine(s,cap,q,h))return q;
+ }
+ // Prefer a broad traversable arc with room for the cart, rather than
+ // ordering a new destination at a random angle when a ridge blocks it.
+ let best=null,bestScore=-Infinity,bestSide=0;
+ for(const sign of [it.side,-it.side]){
+  for(const angle of [.49,.9,1.24,1.48]){
+   for(const length of [24,13,6]){
+    const q=nomadOffset(cap,length,bearing+sign*angle);
+    if(nomadProjection(it,q)<it.front-2||!nomadWagonLine(s,cap,q,h))continue;
+    const clear=nomadWagonLine(s,q,nomadOffset(q,9,bearing),h);
+    const width=nomadWagonLine(s,q,nomadOffset(q,3,bearing-sign*Math.PI/2),h);
+    const score=(clear?22:0)+(width?7:0)+length*.32+Math.cos(angle)*5+
+      (sign===it.side?(it.skirtUntil>nomadProjection(it,cap)?12:3):0);
+    if(score>bestScore){best=q;bestScore=score;bestSide=sign;}
+    break;
+   }
+  }
+ }
+ if(best){
+  it.side=bestSide;
+  if(!(it.skirtUntil>nomadProjection(it,cap)))it.skirtUntil=nomadProjection(it,cap)+20;
+ }
+ return best;
+}
+function nomadHoldItinerary(s,j,cart,cap,driver,crew,dt,h,recovering){
+ delete cart.nomadHitch;
+ for(const [i,n] of crew.entries()){
+  if(recovering.has(n))continue;
+  if(n===driver)nomadTendCart(s,j,n,cart,h,dt,'rest');
+  else if(n===cap){if(nomadGap(n,cart)>2.6)nomadWalk(s,n,cart,dt,h,2.3,true);}
+  else nomadWatch(s,j,n,cart,h,dt,i);
+ }
+}
+function nomadAdvanceItinerary(s,j,it,slot,cart,cap,driver,crew,heroes,dt,h,recovering){
+ if(j.phase==='forage'&&!slot.evening){
+  j.foraging={};delete j.forageUntil;
+  nomadChange(s,j,'travel',h);
+ }
+ const together=nomadGap(cap,cart)<5;
+ if(slot.night&&it.campedDay!==slot.campDay&&together&&h.travel(s,cap)&&h.travel(s,cart,true)&&
+    !crew.some(n=>h.threat(s,n))){
+  it.campedDay=slot.campDay;delete it.progress;
+  nomadBeginCamp(s,j,cap,cart,crew,heroes,h,false);return;
+ }
+ if((it.regroupUntil??0)>s.time||(it.morningUntil??0)>s.time){
+  delete it.progress;nomadHoldItinerary(s,j,cart,cap,driver,crew,dt,h,recovering);return;
+ }
+ if(slot.evening&&together&&it.campedDay!==slot.campDay){
+  if(j.phase!=='forage'||it.forageDay!==slot.ordinal){
+   it.forageDay=slot.ordinal;j.forageUntil=s.time+(1380-slot.minute)*realmDayLength(s)/1440;
+   j.forageSurvey=s.time;nomadChange(s,j,'forage',h);delete it.progress;
+  }
+  nomadForage(s,j,cart,cap,driver,crew.filter(n=>!recovering.has(n)),dt,h);return;
+ }
+ it.front=Math.max(it.front,nomadProjection(it,cap));
+ if(j.site&&nomadGap(cap,j.site)<2.3&&nomadGap(cart,j.site)<5.5){
+  if(nomadGap(j.start??it.origin,j.site)>=22&&h.claimable(s,j.site)){
+   nomadChange(s,j,'found',h);return;
+  }
+  j.site=null;it.nextSurvey=s.time;
+ }
+ if(s.time>=it.nextSurvey){
+  if(j.site&&(nomadProjection(it,j.site)<it.front-4||!h.claimable(s,j.site)))j.site=null;
+  if(!j.site)j.site=nomadFindForwardSite(s,j,it,cap,h);
+  it.nextSurvey=s.time+10;
+ }
+ if(it.leg&&nomadGap(cap,it.leg)<1.6){delete it.leg;it.stall=0;}
+ if((it.progress?.at??0)<=s.time){
+  const prev=it.progress;
+  if(it.leg&&prev&&nomadGap(cap,prev)<1.1)it.stall=(it.stall??0)+1;
+  else it.stall=0;
+  if(it.stall>=2){
+   delete it.leg;
+   if(it.stall===3){it.side=-it.side;delete it.skirtUntil;}
+   if(it.stall>=4){j.site=null;it.nextSurvey=s.time;}
+  }
+  it.progress={x:cap.x,y:cap.y,at:s.time+5};
+ }
+ if(!it.leg&&s.time>=(it.legAt??0)){
+  it.leg=nomadNextLeg(s,j,it,cap,h);it.legAt=s.time+1.2;
+ }
+ const leg=it.leg,cartGap=nomadGap(cap,cart);
+ if(leg)j.heading=Math.atan2(leg.y-cap.y,leg.x-cap.x);
+ // The captain never outruns the cart. For a delayed NPC, slow the head
+ // of the column without letting a single stuck/injured body freeze it.
+ const straggler=crew.some(n=>n!==cap&&n!==driver&&!recovering.has(n)&&nomadGap(n,cart)>9);
+ if(!recovering.has(cap)&&!h.fight(s,cap,dt)){
+  if(cartGap>5.8)nomadWalk(s,cap,cart,dt,h,2.2,true);
+  else if(leg&&cartGap<4.7)nomadWalk(s,cap,leg,dt,h,straggler?1.65:2.2,true);
+ }
+ if(!recovering.has(driver))nomadDriverStep(s,j,cart,driver,cap,dt,h);
+ for(const [i,n] of crew.entries()){
+  if(n===cap||n===driver||recovering.has(n))continue;
+  if(h.fight(s,n,dt)){if(s.nomadCompanionOrdersVersion===1)nomadDuty(j,n,'defend');continue;}
+  if(s.nomadCompanionOrdersVersion===1)nomadWatch(s,j,n,cap,h,dt,i,true);
+  else nomadRally(s,j,n,cap,dt,h,i,1.05);
+ }
+}
 export function advanceNomadJourneys(s,dt,h){
  for(const j of Object.values(s.nomadJourneys??{})){
   if(j.phase==='settled'||j.phase==='lost')continue;
@@ -1000,15 +1158,17 @@ export function advanceNomadJourneys(s,dt,h){
   if(!cart){nomadChange(s,j,'lost',h);continue;}
   let driver=crew.find(n=>n.id===j.hauler&&n!==cap);
   if(!driver){driver=crew.find(n=>n!==cap);j.hauler=driver?.id??null;delete cart.nomadHitch;}
-  const clock=h.clock(s),day=h.day(s,clock);
+  const clock=h.clock(s),modern=nomadHasItinerary(s,j),slot=modern?nomadItineraryClock(s,clock):null;
+  const it=modern?nomadItineraryState(s,j,cap,h,slot):null,day=modern?!slot.night:h.day(s,clock);
   for(const [i,n] of crew.entries()){nomadNeeds(s,n,cart,h,dt);h.crewKit?.(s,j,n,i,dt);}
   const alarmed=!!j.civicDefense;
   if(h.defend?.(s,j,cart,cap,crew,dt)){
    delete cart.nomadHitch;
+   if(it){it.recoverBattle=true;delete it.progress;}
    if(s.nomadCompanionOrdersVersion===1){
     for(const n of crew)nomadDuty(j,n,'defend');
     // New journeys pause this clock once when combat clears, not twice.
-    if(j.phase==='forage'&&s.nomadLifecycleVersion!==1)j.forageUntil+=dt;
+    if(j.phase==='forage'&&!modern&&s.nomadLifecycleVersion!==1)j.forageUntil+=dt;
     for(const row of Object.values(j.companionOrders??{})){
      if(row.next>s.time)row.next+=dt;
      if(row.active){row.active.issued+=dt;if(row.active.needAt!=null)row.active.needAt+=dt;}
@@ -1016,28 +1176,39 @@ export function advanceNomadJourneys(s,dt,h){
    }
    continue;
   }
+  if(it&&(it.recoverBattle||alarmed)){
+   delete it.recoverBattle;it.regroupUntil=s.time+3;it.salvageHoldUntil=s.time+6;
+  }
   // Defense owns the whole company only while the alarm is active. A
   // single suspicious or injured nomad shouldn't block the rest of camp.
-  const investigating=new Set(),unloading=new Set(),recovering=new Set(crew.filter(n=>{
+  const investigating=new Set(),unloading=new Set(),looting=new Set(),recovering=new Set(crew.filter(n=>{
+   if(h.looting?.(s,n)){looting.add(n);return true;}
    if(h.investigate?.(s,n,dt)){investigating.add(n);return true;}
    if(h.care?.(s,j,n,cart,cap,dt))return true;
-   if(nomadResumeCartLoad(s,j,n,cart,dt,h,alarmed||j.phase!=='forage')){unloading.add(n);return true;}
+   if(nomadResumeCartLoad(s,j,n,cart,dt,h,alarmed||j.phase!=='forage'||modern&&!slot.evening)){unloading.add(n);return true;}
    return false;
   }));
   if(s.nomadCompanionOrdersVersion===1){
    for(const n of recovering)
-    nomadDuty(j,n,investigating.has(n)?'investigate':unloading.has(n)?'deliver':'recover',unloading.has(n)?cart.id:null);
+    nomadDuty(j,n,investigating.has(n)?'investigate':unloading.has(n)||looting.has(n)?'deliver':'recover',unloading.has(n)||looting.has(n)?cart.id:null);
    if(j.phase==='travel'){
     if(!recovering.has(cap))nomadDuty(j,cap,'leadTravel');
     if(driver&&!recovering.has(driver))nomadDuty(j,driver,'driveCart',cart.id);
    }
   }
   if(recovering.has(driver))delete cart.nomadHitch;
+  if(looting.size&&j.phase==='travel'&&(!modern||it.salvageHoldUntil>s.time)){
+   if(it)delete it.progress;
+   if(driver&&!recovering.has(driver))nomadTendCart(s,j,driver,cart,h,dt,'forage');
+   for(const [i,n] of crew.entries())if(n!==driver&&n!==cap&&!recovering.has(n))nomadWatch(s,j,n,cart,h,dt,i);
+   continue;
+  }
   if(['camp','rest','breakCamp'].includes(j.phase)){
    nomadCooldown(s,j,cart,cap,driver,crew,heroes,dt,h,day,recovering);continue;
   }
   if(j.phase==='hamlet'&&j.colony){nomadColonyHamlet(s,j,cap,cart,crew,dt,h,recovering);continue;}
   if(j.phase==='found'){delete cart.nomadHitch;nomadFound(s,j,cap,cart,crew,heroes,dt,h,recovering);continue;}
+  if(modern){nomadAdvanceItinerary(s,j,it,slot,cart,cap,driver,crew,heroes,dt,h,recovering);continue;}
   if((!day||!h.day(s,clock+4))&&nomadGap(cap,cart)<5&&!crew.some(n=>h.threat(s,n))){
    nomadBeginCamp(s,j,cap,cart,crew,heroes,h,day);continue;
   }

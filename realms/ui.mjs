@@ -921,7 +921,7 @@ async function fetchCatalog(){
 }
 if(!OFFLINE)setInterval(fetchCatalog,180000);
 function prepareSoloRules(s){
- enableCivicDefense(s);enableNomadLifecycle(s);enableSharedFootPace(s);enableResidentWellbeing(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
+ enableCivicDefense(s);enableNomadLifecycle(s);enableSharedFootPace(s);s.nomadItineraryVersion=1;s.battlefieldRecoveryVersion=1;enableResidentWellbeing(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
  enableSharedNomadTribes(s);
  enableLaborOnlyClaimFlags(s);
  enableRoomArchitecture(s);enableExpandedStorage(s);enableCarryPacks(s);enableStationCrafting(s);enableSlowerClock(s);enableWorldCalendar(s);s.civicTaxVersion=1;enableSettlementAudiences(s);enableBuildingLevels(s);enableRealmSouls(s);enableCharacterFoundations(s);enableEarnedRealmGear(s);enableRealmHands(s);enableStarterTorch(s);enableMinimalStarterKit(s);enableMarketEconomy(s);enableTraderCaravans(s);sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableHexTerritory(s);enableRealmSight(s);enableRealmHearing(s);enableRealmWorkPacing(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true,true);enableFineSnow(s,true,true);enableSoilHydrology(s);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableHigherConstructionCosts(s);enableRealmArmory(s);enableWarPlanning(s);s.warCommandContexts=1;enableBountifulResources(s);enableWildwoodResources(s);enableCargoMass(s);

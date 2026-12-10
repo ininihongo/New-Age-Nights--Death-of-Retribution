@@ -19,6 +19,10 @@ function civicAssaultThreat(s,n,h,r=9){
  if(!q||q.until<=s.time){if(q)delete n.civicAssault;return null;}
  const target=h.actor(s,q.target);
  if(!h.living(target)){delete n.civicAssault;return null;}
+ if(h.friendly?.(s,n,target)){
+  // Discard old saved grievances and panic when the offender is a party member.
+  delete n.civicAssault;delete n.civicFlight;return null;
+ }
  return civicDefenseGap(n,target)<=r&&h.same(s,n,target)&&h.notice(s,n,target,r)?target:null;
 }
 const civicHealthy=(s,n,h)=>!n.child&&n.hp/h.max(s,n)>.27;
