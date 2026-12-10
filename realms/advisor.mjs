@@ -157,7 +157,7 @@ function adDesiredWork(s,subject,f,api){
   const score=advisorJobSuitability(s,subject,b.type)-advisorJobSuitability(s,subject,a.type)+urgency(b)-urgency(a);
   return score||distance(subject,a)-distance(subject,b)||a.id.localeCompare(b.id);
  })[0];
- const slots=f.marketZone?.slots?.length??0;
+ const slots=f.marketZone?.advisor?0:f.marketZone?.slots?.length??0;
  if(!slots)return normal;
  const local=Object.values(s.people).filter(a=>a.flag===f.id&&adLive(a)),merchants=local.filter(a=>a.civicVocation==='merchant'||s.buildings[a.job]?.type==='market').length;
  return merchants<slots&&(!normal||!merchants&&local.some(a=>s.buildings[a.job]?.type==='store')&&local.some(a=>s.buildings[a.job]?.type==='bank'))?
@@ -198,7 +198,7 @@ function adEmploymentPlan(s,n,f,candidates,api){
   byId.set(b.id,{b,staff,limit});
   for(let i=fixed;i<Math.max(limit,staff.length);i++)slots.push({b,i});
  }
- const market=f.marketZone?.slots?.length??0,marketTaken=all.filter(a=>a.flag===f.id&&adLive(a)&&(a.civicVocation==='merchant'||s.buildings[a.job]?.type==='market')).length;
+ const market=f.marketZone?.advisor?0:f.marketZone?.slots?.length??0,marketTaken=all.filter(a=>a.flag===f.id&&adLive(a)&&(a.civicVocation==='merchant'||s.buildings[a.job]?.type==='market')).length;
  for(let i=marketTaken;i<market;i++)slots.push({b:{id:f.id,type:'market',marketWork:true},i});
  if(!slots.length)return null;
  const scores=civil.map(a=>slots.map(({b,i})=>{

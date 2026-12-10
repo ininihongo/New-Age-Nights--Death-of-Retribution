@@ -354,7 +354,7 @@ export function advanceRoyalCampaigns(s,dt,h={}){
    royalTag(heir,{id:'seat:'+crown.faction,faction:crown.faction},'seat');
    const pos=royalSeat(s,home,heir,h);
    if(pos?.home&&s.buildings?.[heir.home]?.flag!==home.flag)heir.home=pos.home;
-   if(!heir.talking)royalWalk(s,heir,pos,dt,h,2.4,.74);
+   if(!heir.talking&&h.seatAvailable?.(s,heir)!==false)royalWalk(s,heir,pos,dt,h,2.4,.74);
   }
   if(!c)continue;
   const king=royalKing(s,c.king),capital=royalTown(s,c.capital),target=royalTown(s,c.target),army=royalArmy(s,c);

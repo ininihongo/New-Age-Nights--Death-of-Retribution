@@ -144,10 +144,10 @@ export function createPanelMemory({load=()=>null,save=()=>{},win=globalThis}={})
   }
  }
  return {capture,restore,flush,hydrate:(key,ctx)=>intoContext(ctx,rows.get(key)?.prefs),
-  observe(root,scroller,getKey,getContext=()=>null,isVisible=()=>true){
+  observe(root,scroller,getKey,getContext=()=>null,isVisible=()=>true,scrollElement=()=>scroller){
    const remember=()=>{
     const key=getKey();if(!key)return;
-    capture(key,getContext(),root,scroller,isVisible());
+    capture(key,getContext(),root,scrollElement(),isVisible());
    };
    let queued=false;
    const later=()=>{

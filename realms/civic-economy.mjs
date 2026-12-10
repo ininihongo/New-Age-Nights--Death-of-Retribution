@@ -1,5 +1,5 @@
 import {territoryAt} from './territory.mjs';
-import {civicTavernReserve} from './civic-growth.mjs';
+import {civicTavernReserve,civicPublicSupply,civicPublicMarket} from './civic-growth.mjs';
 import {priceAnyMarket,recordMarketTrade} from './market-pricing.mjs';
 import {buildingLevel,buildingWorkRate} from './building-levels.mjs';
 import {awardCivicLabor} from './civic-ranks.mjs';
@@ -158,12 +158,19 @@ const civOwns=(s,f,x,y)=>territoryAt(s,x,y)===f.id;
 function civStallGround(s,x,y,places){
  const i=Math.floor(x),j=Math.floor(y);
  return !wetPlacementFootprint(s,x,y,.75)&&[null,undefined,'clear'].includes(nodeAt(s,i,j))&&!roadTier(s,i,j)&&!wallBlocks(s,x,y,.8)&&
-  !places.some(b=>civGap({x,y},b)<b.radius+.95);
+  !places.some(b=>civGap({x,y},b)<(b.radius??1)+.95);
 }
 export function defineMarketZone(s,p,id,input,canBuild=null){
  const f=civValidId(s.buildings,id);
  if(!s.localDialogue||!f||f.type!=='flag'||f.generated||f.hp<=0||!(canBuild?canBuild(s,p,f):(f.owner??2)===p.role)||p.ghost||p.hp<=0||civGap(f,p)>8)
   return civicNo('Stand at your own claim banner to mark a market zone.');
+ const zone=civMarketLayout(s,f,input);
+ if(!zone.slots)return zone;
+ if(Object.values(s.playerMarketShifts??{}).some(q=>q.flag===f.id&&q.open)||Object.values(s.people).some(n=>n.flag===f.id&&n.civicStall))return civicNo('Wait for current merchants to pack up and settle their tills before moving the market.');
+ f.marketZone=zone;
+ return civicOk('Market zone marked with '+zone.slots.length+' stall '+(zone.slots.length===1?'space.':'spaces.'));
+}
+function civMarketLayout(s,f,input,check=null){
  if(!Array.isArray(input)||input.length<3||input.length>12)return civicNo('Place between three and twelve flags to mark the market.');
  const points=[];
  for(const o of input){
@@ -184,23 +191,58 @@ export function defineMarketZone(s,p,id,input,canBuild=null){
  }
  if(Math.abs(area)<12||Math.abs(area)>280)return civicNo('Mark an area between 6 and 140 square tiles.');
  const l=Math.min(...points.map(a=>a.x)),r=Math.max(...points.map(a=>a.x)),t=Math.min(...points.map(a=>a.y)),b=Math.max(...points.map(a=>a.y));
- const candidates=[],places=Object.values(s.buildings).filter(o=>o.hp>0);
+ const candidates=[],places=check?.places??Object.values(s.buildings).filter(o=>o.hp>0&&!o.buried);
  for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){
   if(!insideMarketZone(points,x,y))continue;
   if(!civOwns(s,f,x,y))return civicNo('The whole market must be within your claim.');
-  if(civStallGround(s,x,y,places))candidates.push({x,y});
+  if(civStallGround(s,x,y,places)&&(!check?.clear||check.clear(x,y)))candidates.push({x,y});
  }
  // A single dry tile on a flag line isn't enough to hold a tent.
  const inset=candidates.filter(({x,y})=>[[.65,0],[-.65,0],[0,.65],[0,-.65]].every(([u,v])=>insideMarketZone(points,x+u,y+v)));
  if(!inset.length)return civicNo('Leave clear, dry room inside the flags for at least one stall.');
- if(Object.values(s.playerMarketShifts??{}).some(q=>q.flag===f.id&&q.open)||Object.values(s.people).some(n=>n.flag===f.id&&n.civicStall))return civicNo('Wait for current merchants to pack up and settle their tills before moving the market.');
  const center={x:(l+r)/2,y:(t+b)/2},slots=[];
  for(const point of inset.sort((a,b)=>civGap(a,center)-civGap(b,center))){
   if(slots.every(a=>civGap(a,point)>=2.4))slots.push(point);
   if(slots.length>=6)break;
  }
- f.marketZone={points,slots};
- return civicOk('Market zone marked with '+slots.length+' stall '+(slots.length===1?'space.':'spaces.'));
+ return {points,slots};
+}
+
+const civAdvisorAt=(s,f,n)=>n&&f?.generated&&f.type==='flag'&&f.hp>0&&!f.estateUnclaimed&&f.advisor===n?.id&&
+ n.flag===f.id&&n.advisor&&n.hp>0&&!n.dead&&!n.ghost&&!n.party&&!n.unit&&!n.watch;
+const civMarketBox=(x,y,r)=>{
+ const left=Math.floor(x)+.5-r,north=Math.floor(y)+.5-r;
+ return [{x:left,y:north},{x:left+2*r,y:north},{x:left+2*r,y:north+2*r},{x:left,y:north+2*r}];
+};
+// Check only a bounded portion of the public market neighborhood at a time.
+export function civicAdvisorMarketPlan(s,f,n,market,depot,step=0,clear=null){
+ if(!civAdvisorAt(s,f,n)||f.marketZone||!civicPublicMarket(market,f.id)||!civicPublicSupply(depot,f.id,'store'))return null;
+ const places=Object.values(s.buildings).filter(b=>b.hp>0&&!b.buried&&civGap(b,f)<24+(b.radius??0));
+ const points=[];
+ for(const anchor of [market,f,depot]){
+  for(let d=4;d<=13;d+=2)for(let i=0;i<12;i++){
+   const angle=i*Math.PI/6+(d%3)*Math.PI/12, x=Math.floor(anchor.x+Math.cos(angle)*d)+.5,
+    y=Math.floor(anchor.y+Math.sin(angle)*d)+.5;
+   if(civGap({x,y},f)<=15)points.push({x,y});
+  }
+ }
+ const unique=[...new Map(points.map(q=>[q.x+','+q.y,q])).values()];
+ unique.sort((a,b)=>civGap(a,market)+civGap(a,depot)*.28-civGap(b,market)-civGap(b,depot)*.28||a.x-b.x||a.y-b.y);
+ const end=Math.min(step+10,unique.length);
+ for(let i=step;i<end;i++)for(const r of [2,1.5]){
+  const zone=civMarketLayout(s,f,civMarketBox(unique[i].x,unique[i].y,r),{clear,places});
+  if(zone.slots)return {zone,stand:zone.slots[0],next:i+1,market:market.id,depot:depot.id};
+ }
+ return end<unique.length?{next:end}:null;
+}
+// The advisor must actually visit the site; stale plans cannot mark it from afar.
+export function civicAdvisorMarkMarket(s,f,n,plan,clear=null){
+ if(!civAdvisorAt(s,f,n)||f.marketZone||n.inside||!plan?.stand||civGap(n,plan.stand)>1.55||
+  !civicPublicMarket(s.buildings[plan.market],f.id)||!civicPublicSupply(s.buildings[plan.depot],f.id,'store'))return false;
+ const zone=civMarketLayout(s,f,plan.zone.points,{clear});
+ if(!zone.slots)return false;
+ f.marketZone={...zone,advisor:n.id,x:plan.stand.x,y:plan.stand.y};
+ return true;
 }
 
 const civRealmCivicCache=new WeakMap();
@@ -210,14 +252,17 @@ function civDistrict(s,f){
   c={from:s.time,until:s.time+.65,rev:s.mapRevision,districts:new Map()};
   const at=id=>{
    let r=c.districts.get(id);
-   if(!r){r={pop:[],banks:[],stores:[],smiths:[],levies:[]};c.districts.set(id,r);}
+   if(!r){r={pop:[],banks:[],stores:[],smiths:[],levies:[],places:[]};c.districts.set(id,r);}
    return r;
   };
-  for(const b of Object.values(s.buildings))if(b.hp>0&&['bank','store','smith','tavern'].includes(b.type))at(b.flag)[b.type==='tavern'?'levies':b.type+'s'].push(b);
+  for(const b of Object.values(s.buildings))if(b.hp>0){
+   if(!b.buried)at(b.flag??b.id).places.push(b);
+   if(['bank','store','smith','tavern'].includes(b.type))at(b.flag)[b.type==='tavern'?'levies':b.type+'s'].push(b);
+  }
   for(const n of Object.values(s.people))if(n.hp>0)at(n.flag).pop.push(n);
   civRealmCivicCache.set(s,c);
  }
- return c.districts.get(f.id)??{pop:[],banks:[],stores:[],smiths:[],levies:[]};
+ return c.districts.get(f.id)??{pop:[],banks:[],stores:[],smiths:[],levies:[],places:[]};
 }
 function civPriceOf(s,k,h,flag){
  const pricing=townMarketPriceStock(s,flag,k);
@@ -235,8 +280,10 @@ const civSpendable=(s,b,k,h)=>{
 };
 const civicDepotOffer=(s,b,k,h)=>Math.max(0,marketMadeAvailable(s,b,k)-Math.max(0,civCoins(b.stock,k)-civSpendable(s,b,k,h)));
 export function civicStallQuantity(s,n,k){
- const q=n?.civicStall;
- return q?.phase==='open'&&(q.flag==null||q.flag===n.flag)?marketMadeAvailable(s,q,k,n.flag):0;
+ const q=n?.civicStall,f=s.buildings[n?.flag];
+ const job=s.buildings[n?.job],publicWorker=job?.type!=='market'||civicPublicMarket(job,n.flag);
+ const publicSlot=!f?.marketZone?.advisor||!q?.counter&&civicZoneSlot(f,q)&&civicPublicMarket(job,f.id);
+ return publicWorker&&publicSlot&&q?.phase==='open'&&(q.flag==null||q.flag===n.flag)?marketMadeAvailable(s,q,k,n.flag):0;
 }
 const civAgeFuel=(s,n)=>n.home&&s.buildings[n.home]?.hp>0?s.buildings[n.home]:null;
 const civSaleNote=(s,h,type,data)=>h.note?.(s,type,data);
@@ -439,6 +486,7 @@ export function assignCivicMerchant(s,p,n,canAssign=null){
  return civicOk(n.name+' will set up a market stall.');
 }
 
+const civicZoneSlot=(f,q)=>q&&f.marketZone?.slots?.some(a=>civGap(a,q)<.05);
 function civicMarketSlots(s,f,b,h){
  if(f.marketZone)return f.marketZone.slots;
  if(b?.type!=='market'||!f.generated&&s.buildingLevels!==1)return [];
@@ -450,7 +498,7 @@ function civicMarketSlots(s,f,b,h){
  return spots.map(i=>({x:entry.x-vy/len*i*1.45,y:entry.y+vx/len*i*1.45}));
 }
 function civicScrollOrder(s,n,f,q,h,m){
- if(!q.counter||!h.drop||q.inscription||(n.civic.nextInscription??0)>s.time)return null;
+ if(!(q.counter||q.workshop)||!h.drop||q.inscription||(n.civic.nextInscription??0)>s.time)return null;
  const town=s.director?.towns?.[n.town],kind=town?.flag===f.id?town.kind:null;
  if(!['village','town','city'].includes(kind))return null;
  const allowed={scrollEmber:1,scrollLance:1,...(s.soulVersion?realmSoulScrollStock(kind):{})},items=Object.keys(allowed);
@@ -468,12 +516,16 @@ function civicScrollOrder(s,n,f,q,h,m){
 function civicVendor(s,n,f,b,dt,h,m){
  let q=n.civicStall;
  const stallRate=buildingWorkRate(b);
- const working=(!q?.flag||q.flag===f.id)&&(h.onShift??civicShift(s))&&!h.urgent&&(b?.type==='market'&&b.hp>0||n.civicVocation==='merchant');
+ const townWorker=civicPublicMarket(b,f.id)&&!n.advisor||n.civicVocation==='merchant'&&!f.marketZone?.advisor;
+ const working=(!q?.flag||q.flag===f.id)&&(h.onShift??civicShift(s))&&!h.urgent&&townWorker;
  const slots=working?civicMarketSlots(s,f,b,h):[];
+ const available=a=>(!f.marketZone?.advisor||civStallGround(s,a.x,a.y,m.places))&&
+  !Object.values(s.playerMarketShifts??{}).some(v=>v.open&&civGap(v,a)<1.45)&&
+  m.pop.every(v=>v===n||!v.civicStall||civGap(v.civicStall,a)>(a.counter?.25:.6));
  if(!q){
   if(!slots.length)return false;
   if((n.civicRetryAt??0)>s.time)return false;
-  const eligible=slots.find(a=>!Object.values(s.playerMarketShifts??{}).some(q=>q.open&&civGap(q,a)<1.45)&&m.pop.every(v=>!v.civicStall||civGap(v.civicStall,a)>(a.counter ? .25 : .6)));
+  const eligible=slots.find(available);
   if(!eligible){n.civicRetryAt=s.time+4/stallRate;return false;}
   q=n.civicStall={...eligible,phase:'fetch',stock:{},till:{},units:0,day:civByDay(s),flag:f.id};
  }
@@ -491,6 +543,15 @@ function civicVendor(s,n,f,b,dt,h,m){
   Object.assign(q,desk);
   if(q.phase==='open'){q.phase='pitch';q.ready=null;}
  }
+ // Move old indoor merchants to a designated public stall without creating another
+ // stock bag or losing their cash till. Unavailable stalls pack up first.
+ if(working&&f.marketZone?.advisor&&(q.counter||!slots.some(a=>civGap(a,q)<.05))&&['open','pitch','fetch'].includes(q.phase)){
+  const stall=slots.find(available);
+  if(stall){Object.assign(q,stall);delete q.counter;if(q.phase==='open'){q.phase='pitch';q.ready=null;}}
+  else {q.phase='rehouse';q.ready=null;}
+ }
+ if(working&&f.marketZone?.advisor&&civicPublicMarket(b,f.id))q.workshop=b.id;
+ const stores=m.stores.filter(v=>civicPublicSupply(v,q.flag,'store'));
  if(!working||q.day!==civByDay(s)){
   if(!['pack','rehouse','bank'].includes(q.phase)){q.phase='pack';q.ready=null;}
  }
@@ -498,11 +559,11 @@ function civicVendor(s,n,f,b,dt,h,m){
  if(q.phase==='fetch'){
   // Move real goods out of each storehouse, respecting caravan reservations.
   let src=civValidId(s.buildings,q.source);
-  if(!src?.hp||src.type!=='store'||src.flag!==q.flag||!civicItems.some(k=>(q.stock[k]??0)<civicStockLimit(k)&&civicDepotOffer(s,src,k,h)>0))
-   src=civNearest(m.stores.filter(v=>civicItems.some(k=>(q.stock[k]??0)<civicStockLimit(k)&&civicDepotOffer(s,v,k,h)>0)),n);
+  if(!civicPublicSupply(src,q.flag,'store')||!civicItems.some(k=>(q.stock[k]??0)<civicStockLimit(k)&&civicDepotOffer(s,src,k,h)>0))
+   src=civNearest(stores.filter(v=>civicItems.some(k=>(q.stock[k]??0)<civicStockLimit(k)&&civicDepotOffer(s,v,k,h)>0)),n);
   const order=civicScrollOrder(s,n,f,q,h,m),need={fiber:1,crystal:1};
   const ready=b=>!!b&&Object.entries(need).every(([k,qty])=>civSpendable(s,b,k,h)>=qty);
-  if(order&&!ready(src))src=civNearest(m.stores.filter(ready),n)??src;
+  if(order&&!ready(src))src=civNearest(stores.filter(ready),n)??src;
   q.source=src?.id??null;
   if(src&&!civHandoff(s,n,src,dt,h))return true;
   if(src){
@@ -519,12 +580,12 @@ function civicVendor(s,n,f,b,dt,h,m){
   q.phase='pitch';q.ready=null;
  }
  if(q.phase==='pitch'){
-  if(!q.counter&&wetPlacementFootprint(s,q.x,q.y,.75)){q.phase='pack';return true;}
+  if(!q.counter&&(wetPlacementFootprint(s,q.x,q.y,.75)||f.marketZone?.advisor&&!civStallGround(s,q.x,q.y,m.places))){q.phase='rehouse';return true;}
   if(!h.walk(s,n,anchor,dt,2.8))return true;
   q.ready??=s.time+(q.inscription?7.5:1.9)/stallRate;
   if(s.time>=q.ready){
    if(q.inscription){
-    const counter=s.buildings[q.counter],lot=counter?.hp>0&&h.drop?.(s,h.atBuilding(counter),{[q.inscription.item]:1},q.flag);
+    const counter=s.buildings[q.counter??q.workshop],lot=counter?.hp>0&&h.drop?.(s,h.atBuilding(counter),{[q.inscription.item]:1},q.flag);
     if(lot){
      stampMarketBag(lot,q.inscription.item,q.flag,1);
      n.civic.lastInscription=lot.id;delete q.inscription;civicWork(s,n,1);
@@ -535,13 +596,12 @@ function civicVendor(s,n,f,b,dt,h,m){
   return true;
  }
  if(q.phase==='open'){
-  const x=Math.floor(q.x),y=Math.floor(q.y);
-  if(!working||!q.counter&&wetPlacementFootprint(s,q.x,q.y,.75)){q.phase='pack';return true;}
+  if(!working||!q.counter&&(wetPlacementFootprint(s,q.x,q.y,.75)||f.marketZone?.advisor&&!civStallGround(s,q.x,q.y,m.places))){q.phase='rehouse';return true;}
   if(civGap(n,q)>.22||q.counter&&n.inside!==q.counter)h.walk(s,n,anchor,dt,2.8);
   if(s.time>=q.next){
    q.next=s.time+8/stallRate;
-   const replacement=civicItems.some(k=>civCoins(q.stock,k)<=(['food','water','wood'].includes(k)?2:0)&&m.stores.some(st=>civicDepotOffer(s,st,k,h)>0));
-   const inks=civicScrollOrder(s,n,f,q,h,m)&&m.stores.some(st=>civSpendable(s,st,'fiber',h)>0&&civSpendable(s,st,'crystal',h)>0);
+   const replacement=civicItems.some(k=>civCoins(q.stock,k)<=(['food','water','wood'].includes(k)?2:0)&&stores.some(st=>civicDepotOffer(s,st,k,h)>0));
+   const inks=civicScrollOrder(s,n,f,q,h,m)&&stores.some(st=>civSpendable(s,st,'fiber',h)>0&&civSpendable(s,st,'crystal',h)>0);
    if(replacement||inks){
     q.phase='fetch';
    }
@@ -555,7 +615,7 @@ function civicVendor(s,n,f,b,dt,h,m){
   q.phase='rehouse';q.ready=null;
  }
  if(q.phase==='rehouse'){
-  const src=m.stores.find(v=>v.id===q.source)??civNearest(m.stores,n);
+  const src=stores.find(v=>v.id===q.source)??civNearest(stores,n);
   if(q.inscription||civicItems.some(k=>civCoins(q.stock,k))){
    if(!src){if(!civDaylight(s))return false;return true;}
    if(!civHandoff(s,n,src,dt,h))return true;
@@ -568,9 +628,10 @@ function civicVendor(s,n,f,b,dt,h,m){
  }
  if(q.phase==='bank'){
   if(!civCoins(q.till)){delete n.civicStall;return false;}
-  const bank=civNearest(m.banks,n);
+  // The public depot is the treasury while a new town has no bank.
+  const bank=civNearest(m.banks.filter(b=>civicPublicSupply(b,q.flag,'bank')),n)??civNearest(stores,n);
   if(!bank){n.civicRetryAt=s.time+5;return false;}
-  if(!civHandoff(s,n,bank,dt,h,true))return true;
+  if(!civHandoff(s,n,bank,dt,h,bank.type==='bank'))return true;
   const earned=civCoins(q.till),rate=civTownRate(f,'vendorCommission');
   const carry=(n.civic.marketHundredths??((n.civic.marketRemainder??0)*25))+(q.units??0)*rate;
   n.civic.marketHundredths=carry%100;delete n.civic.marketRemainder;

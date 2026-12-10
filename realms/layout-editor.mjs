@@ -4,6 +4,8 @@ const within=(n,min,max)=>Math.min(max,Math.max(min,n));
 const clamp=n=>within(n,0,1);
 const limit=128, gap=3, maxSize=16384;
 const validSize=n=>n===null||(Number.isFinite(n)&&n>0);
+const compactSheetMedia='(pointer:coarse) and (max-width:1000px),(max-width:760px),(max-height:420px)';
+export const isCompactHudSheet=el=>el.matches('[data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]')&&matchMedia(compactSheetMedia).matches;
 const minimumSizes={
  hero:[156,128],world:[115,44],abilities:[100,82],zoom:[88,76],actions:[146,78],
  chat:[214,104],tutorial:[182,100],field:[225,110],notices:[140,38],patch:[150,46],
@@ -74,11 +76,12 @@ export function installLayoutEditor({viewport,dialog,targets,toggles,reset,canEd
  const visible=p=>p.el.getClientRects().length>0&&(!dialog.open||dialog.hasAttribute('data-sheet-minimized')||dialog.hasAttribute('data-modeless')||p.el===dialog);
  const panels=()=>keys().filter(visible);
  const zoomedViewport=()=>document.documentElement.dataset.playVisualZoom==='true'?window.visualViewport:null;
+ const fillsCompactSheet=p=>p.el===dialog&&isCompactHudSheet(dialog);
  const folded=p=>p.el.hasAttribute('data-hud-minimized')||p.el.hasAttribute('data-sheet-minimized')||(p.el.tagName==='DETAILS'&&!p.el.open);
  const sizeScale=()=>zoomedViewport()?.scale||1;
  const canResize=p=>!folded(p)&&(p.el!==dialog||dialog.hasAttribute('data-modeless'));
  function boundary(p){
-  const visual=zoomedViewport();
+  const visual=zoomedViewport()||(fillsCompactSheet(p)&&window.visualViewport)||null;
   const border=p.el!==dialog?viewport.getBoundingClientRect():visual?{
    left:visual.offsetLeft,top:visual.offsetTop,right:visual.offsetLeft+visual.width,bottom:visual.offsetTop+visual.height,
   }:{left:0,top:0,right:document.documentElement.clientWidth,bottom:document.documentElement.clientHeight};
@@ -118,7 +121,7 @@ export function installLayoutEditor({viewport,dialog,targets,toggles,reset,canEd
   if(sized){
    limits??=boundary(p);const box=safeBox(limits);
    sizeAxis(p.el,'width',pos[2],p.min[0],(box.right-box.left)*limits.scale);
-   sizeAxis(p.el,'height',pos[3],p.min[1],(box.bottom-box.top)*limits.scale);
+   sizeAxis(p.el,'height',pos[3],fillsCompactSheet(p)?Math.max(p.min[1],188):p.min[1],(box.bottom-box.top)*limits.scale);
   }else{
    if(p.el.hasAttribute('data-layout-width'))sizeAxis(p.el,'width',null);
    if(p.el.hasAttribute('data-layout-height'))sizeAxis(p.el,'height',null);
@@ -155,7 +158,8 @@ export function installLayoutEditor({viewport,dialog,targets,toggles,reset,canEd
  function resize(p,rect,edge,dx,dy){
   if(!canResize(p))return;
   const k=keyFor(p),limits=boundary(p),box=safeBox(limits),scale=limits.scale;
-  const next=resizedLayoutRect(rect,edge,dx,dy,box,p.min.map(n=>n/scale));
+  const min=fillsCompactSheet(p)?[p.min[0],Math.max(p.min[1],188)]:p.min;
+  const next=resizedLayoutRect(rect,edge,dx,dy,box,min.map(n=>n/scale));
   const old=positions[k]??[.5,.5],w=/[ew]/.test(edge)?next.width*scale:old[2]??null;
   const h=/[ns]/.test(edge)?next.height*scale:old[3]??null;
   const v=area(next,limits);
@@ -232,7 +236,7 @@ export function installLayoutEditor({viewport,dialog,targets,toggles,reset,canEd
  window.addEventListener('resize',invalidate);
  watch.observe(document.documentElement,{attributes:true,attributeFilter:['data-play-visual-zoom']});
  window.visualViewport?.addEventListener('resize',invalidate);
- window.visualViewport?.addEventListener('scroll',()=>{if(zoomedViewport())invalidate();});
+ window.visualViewport?.addEventListener('scroll',()=>{if(zoomedViewport()||dialog.open&&isCompactHudSheet(dialog))invalidate();});
  document.addEventListener('fullscreenchange',invalidate);
  function set(on,source=null){
   if((on&&!canEdit())||active===on)return;

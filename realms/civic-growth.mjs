@@ -18,14 +18,18 @@ export const CIVIC_TAVERN_OPENING_SERVINGS=6;
 // The inn's opening stock is surplus: resident supplies stay in the public stores.
 export const civicTavernReserve=pop=>Math.max(8,Math.ceil(pop*.65));
 const newAsset=(id,x)=>({id,...x});
+export const civicPublicSupply=(b,flag,type)=>b?.type===type&&b.flag===flag&&b.hp>0&&!b.buried&&
+ b.claimedBy==null&&!b.npcBusinessDeed&&!b.estateUnclaimed&&!b.fieldCamp;
+export const civicPublicMarket=(b,flag)=>civicPublicSupply(b,flag,'market');
 const civicPlanLimit=(t,pop)=>Math.max(capBySize[t.urbanProfile?.size??t.kind]??16,Math.min(64,6+Math.floor(pop*1.12)));
 
 export function civicGrowthNeeds(s,t,buildings,people,projects,stock,capacity,pressure={}){
  const pop=people.filter(n=>!n.child).length;
  if(buildings.length+projects.length>=civicPlanLimit(t,pop)||pop<2)return [];
- const have=type=>buildings.filter(b=>b.type===type).length+projects.filter(j=>j.type===type).length;
+ const have=type=>buildings.filter(b=>b.type===type&&(type!=='market'||civicPublicMarket(b,t.flag))).length+projects.filter(j=>j.type===type).length;
  const homes=buildings.filter(b=>HOUSING.includes(b.type)&&b.reservedHome==null&&b.claimedBy==null);
- const beds=homes.reduce((n,b)=>n+capacity(b),0);
+ const founderBeds=people.filter(n=>!n.child&&s.buildings[n.home]?.ownerPerson===n.id&&s.buildings[n.home]?.hp>0&&n.nomadResidence?.home===n.home).length;
+ const beds=homes.reduce((n,b)=>n+capacity(b),founderBeds);
  const unhoused=people.filter(p=>!p.child&&(!p.home||!s.buildings[p.home]?.hp)).length;
  const plans=[],add=(type,reason)=>{if(!plans.some(p=>p.type===type))plans.push({type,reason});};
  const developing=Boolean(t.townFounding),trade= !developing||pressure.tradeReady===true;

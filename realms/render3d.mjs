@@ -1624,7 +1624,7 @@ export function createRealm3d(canvas){
  const canPresentDirectly=!!canvas.parentElement?.insertBefore&&canvas.id==='map';
  const showSurface=show=>{if(direct&&surface.hidden===show)surface.hidden=!show;};
  let constructionGhostModel=null;
- let contactWorld=null,contactRoots=new Map(),contactThings=new Map(),contactBlockers=[];
+ let contactWorld=null,contactRoots=new Map(),contactThings=new Map(),contactBlockers=[],contactPassThrough=new Set();
  const bodyCartModels=new Map(),outdoorFurnitureModels=new Map(),buildingModels=new Map(),siteModels=new Map(),linearModels=new Map(),wallModels=new Map(),schedule=createReliefSchedule(),groups=new Map(),blank=new RealmMesh();
  const ready=()=>{
   if(!backend){
@@ -1652,6 +1652,9 @@ export function createRealm3d(canvas){
   if(!part)return target.sel==='node'&&target.kind!=='spring'?Infinity:null;
   if(part.bounds==null)part.bounds=renderedBounds(part.mesh,part.start,part.end);
   return rayMeshContact(ray,part.bounds,max);
+ },contactPassesThrough(s,target){
+  if(s.seed!==contactWorld?.seed||s.settlementGen!==contactWorld?.settlementGen)return false;
+  return target.sel==='node'?resourceCover.has(target.id):contactPassThrough.has(target.sel+':'+target.id);
  },structureContact(s,ray,max){
   if(!ray||!contactWorld||s.seed!==contactWorld.seed||s.settlementGen!==contactWorld.settlementGen)return null;
   let depth=max,best=null;
@@ -1769,8 +1772,8 @@ export function createRealm3d(canvas){
   }else terrainCoverSample=null;
   cam.viewCut=clearance.terrain(eye,feet,terrainCoverSample?.blocked);
   if(!viewRelief)cam.viewCut=null;
-  // This is a presentation-only setting. No entity, line of sight,
-  // gathering collider or pointer query is changed when a prop fades.
+  // The cover pass can be clicked through, but is still solid for
+  // physical collision, sight checks and authoritative interactions.
   const heroPoint=!cam.fp?reliefProject(cam,eye.x,eye.y,feet+.50):null;
   const objectCut=!!heroPoint&&z>=8&&!cam.spectatorFlight&&!eye.bridgeUnder&&
    heroPoint.x>=-24&&heroPoint.x<=cam.w+24&&heroPoint.y>=-24&&heroPoint.y<=cam.h+24;
@@ -1844,7 +1847,7 @@ export function createRealm3d(canvas){
    paint(target);
    if(target===fading)for(let i=from;i<target.opacity.length;i++)target.opacity[i]*=alpha;
   };
-  contactThings=new Map();contactBlockers=[];contactWorld=s;
+  contactThings=new Map();contactBlockers=[];contactPassThrough.clear();contactWorld=s;
   const contact=(mesh,o,types,paint,canPick=true)=>{
    const start=mesh.values.length;paint();const end=mesh.values.length;
    if(canPick&&o.id!=null&&end>start)for(const type of types)contactThings.set(type+':'+o.id,{mesh,start,end});
@@ -1861,14 +1864,15 @@ export function createRealm3d(canvas){
    if(alpha<1)fadedObjects++;
    return alpha;
   };
-  // Props are composited only after their existing visibility checks.
-  // Keep their original contact ranges, even on the depth/dither pass.
+  // The same rendered frame owns both the cover mask and hit geometry.
+  // Keep exact contact triangles for other queries.
   const paintProp=(id,o,paint,{model=null,bounds=null,alpha=1,seen=true,types=[],reach=12}={})=>{
    if(objectCut&&(clearance.hasObject(id)||seen&&distance(eye,o)<reach)){
     if(!model){model=new RealmMesh();paint(model);}
     const opacity=objectAlpha(id,seen?(bounds??renderedBounds(model)):null);
     if(opacity<1){
      contact(cameraCover,o,types,()=>appendCovered(model,opacity*alpha,backend.kind==='canvas'),seen);
+     if(!eye.inside&&seen&&o.id!=null)for(const type of types)contactPassThrough.add(type+':'+o.id);
      return opacity;
     }
    }
@@ -1951,7 +1955,11 @@ export function createRealm3d(canvas){
     }
    }
    let modelMesh=scene,buildStart=scene.values.length;
-   if(alpha<1){fadedBuildings++;modelMesh=cameraCover;contact(cameraCover,b,['building'],()=>{buildStart=appendCovered(prior.model,alpha);});}
+   if(alpha<1){
+    fadedBuildings++;modelMesh=cameraCover;
+    contactPassThrough.add('building:'+b.id);
+    contact(cameraCover,b,['building'],()=>{buildStart=appendCovered(prior.model,alpha);});
+   }
    else if(!localParts.size)contact(scene,b,['building'],()=>scene.append(prior.model));
    else contact(scene,b,['building'],()=>{
     let from=0;
@@ -1966,7 +1974,7 @@ export function createRealm3d(canvas){
     appendReliefRange(scene,prior.model,from);
    });
    if(bounds){
-    bounds.inspection??={id:b.id,sel:'building',x:b.x,y:b.y};contactBlockers.push(bounds);
+    bounds.inspection??={id:b.id,sel:'building',x:b.x,y:b.y};if(alpha>=1)contactBlockers.push(bounds);
     for(const part of prior.model.contactParts??[]){
      // Interior fixtures can be viewed from within, not actuated through
      // a wall from another room. Keep visibility and authority unchanged.
@@ -1995,7 +2003,7 @@ export function createRealm3d(canvas){
    if(yard&&(z>=8||cam.fp)&&seenAt(yard)&&distance(eye,yard)<105&&!roadAt(s,Math.floor(yard.x),Math.floor(yard.y))){
     const ground=reliefHeight(s,yard.x,yard.y),mark=[yard.x,yard.y,yard.angle,yard.kind,yard.variant,ground].join('/');
     if(prior.yardStamp!==mark){prior.yardStamp=mark;prior.yardModel=new RealmMesh();addYardProp(prior.yardModel,yard,ground);prior.yardBounds=null;}
-    paintProp('yard:'+b.id,yard,null,{model:prior.yardModel,bounds:prior.yardBounds??=renderedBounds(prior.yardModel)});
+    paintProp('yard:'+b.id,{...yard,id:'town-yard:'+b.id},null,{model:prior.yardModel,bounds:prior.yardBounds??=renderedBounds(prior.yardModel),types:['furniture']});
    }
    if(cam.fp&&story!==null&&!architectureTent(b)){
     // The orthographic cutaway removes the ceiling. Restore it above the

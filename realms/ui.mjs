@@ -1,4 +1,4 @@
-import {nearbyConstructionBlockers} from './sim.mjs';
+import {nearbyConstructionBlockers,realmPropertyHex,canUpgradeRealmBuilding} from './sim.mjs';
 import {installInterfaceFeedback} from './interface-feedback.mjs';
 import {createSpectatorTour} from './spectator.mjs';
 import {detachSpectatorSeat,tickSpectatorRealm,nextSpectatorTown,spectatorResident} from './sim.mjs';
@@ -71,7 +71,7 @@ import {attachTouchControls,touchFacingBearing,touchTravelBearing,bindRealmBlock
 import {createScreenshotControl} from './screenshot.mjs';
 import {mountFirstDayTutorial,tutorialActionSteps,TUTORIAL_KEY} from './tutorial.mjs';
 import {PAD,createRealmGamepad,createRealmPadMenus} from './gamepad.mjs';
-import {installLayoutEditor} from './layout-editor.mjs';
+import {installLayoutEditor,isCompactHudSheet} from './layout-editor.mjs';
 import {installHudDock,directHudInput} from './hud-dock.mjs';
 import {socialPane,inviteHudMarkup} from './social-ui.mjs';
 import {realmIncomingInvitations,realmNpcInviteKind,realmSocialView,canSpeakToCitizen} from './sim.mjs';
@@ -98,7 +98,7 @@ import {STATS,GEAR,WEAPONS,REALM_SPELLS,BUILD,structureLabor,JOBS,MILITARY,HOUSI
 import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,npcQuestDetails,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,realmModularDropView,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,roadSectionMaterials,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadStart,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
 import {battlePlanSpeechOrder} from './battle-plan.mjs';
 import {PARTY_PING_MS,partyPingPoint,createPartyPingStore,partyPingPose,drawPartyPing} from './party-ping.mjs';
-import {drawRealm,drawFurnitureGhost,downedCountdown,classicResourceContact,CLASSIC_RESOURCE_ROWS} from './render.mjs';
+import {drawRealm,drawFurnitureGhost,downedCountdown,classicResourceContact,classicRoofPassesThrough,CLASSIC_RESOURCE_ROWS} from './render.mjs';
 import {furnitureFloorHeight,furnitureRayDepth,pointedFurnitureSurface} from './furniture-camera.mjs';
 import {createRealm3d,realmVisualHeight,drawHeroPreview} from './render3d.mjs';
 import {createCharacterCreator} from './character-create.mjs';
@@ -1027,6 +1027,15 @@ function syncCharacterTabs(which){
  if(characterTabs.hidden===visible)characterTabs.hidden=!visible;
  hudSheet.toggleAttribute('data-character-window',visible);
  for(const tab of characterTabButtons){const active=String(tab.dataset.characterTab===which);if(tab.getAttribute('aria-selected')!==active)tab.setAttribute('aria-selected',active);}
+ // Keep the active bookmark reachable on a narrow, horizontally scrolling
+ // rail. Scrolling that rail must not move the inventory's content.
+ if(visible)requestAnimationFrame(()=>{
+  const tab=characterTabButtons.find(tab=>tab.dataset.characterTab===which);
+  if(!tab||tab.getAttribute('aria-selected')!=='true'||characterTabs.scrollWidth<=characterTabs.clientWidth)return;
+  const {left,right}=tab.getBoundingClientRect(),rail=characterTabs.getBoundingClientRect();
+  if(left<rail.left)characterTabs.scrollLeft+=left-rail.left;
+  else if(right>rail.right)characterTabs.scrollLeft+=right-rail.right;
+ });
 }
 const interfaceRequests=new WeakMap();
 const interfaceFeedback=installInterfaceFeedback({onActivate(point,target){
@@ -1121,14 +1130,15 @@ const sheetBody=$('body');
 let panelFrame=null;
 const currentPanelKey=()=>panelFrame?.ready&&panelFrame.context===dialogContext?panelFrame.key:null;
 const sheetVisibleForMemory=()=>hudSheet.open&&!hudSheet.hasAttribute('data-sheet-minimized');
-const captureSheet=panelMemory.observe(sheetBody,hudSheet,currentPanelKey,()=>dialogContext,sheetVisibleForMemory);
+const sheetScrollElement=()=>isCompactHudSheet(hudSheet)?sheetBody:hudSheet;
+const captureSheet=panelMemory.observe(sheetBody,hudSheet,currentPanelKey,()=>dialogContext,sheetVisibleForMemory,sheetScrollElement);
 function replacePanelMarkup(change){
  const key=panelFrame?.key,wasReady=panelFrame?.ready;
  if(!key)return change();
- const focus=wasReady?panelMemory.capture(key,dialogContext,sheetBody,hudSheet,sheetVisibleForMemory(),true):null;
+ const focus=wasReady?panelMemory.capture(key,dialogContext,sheetBody,sheetScrollElement(),sheetVisibleForMemory(),true):null;
  change();
  panelFrame.ready=true;
- panelMemory.restore(key,sheetBody,hudSheet,{visible:sheetVisibleForMemory(),liveFocus:focus});
+ panelMemory.restore(key,sheetBody,sheetScrollElement(),{visible:sheetVisibleForMemory(),liveFocus:focus});
 }
 const skillHotbarRoot=$('abilityBar');
  skillHotbarRoot.classList.add('skill-hotbars');
@@ -1506,7 +1516,7 @@ function open(which,context=null,back=false,restore=null){
  $('menuBack').hidden=which==='fallen'||which==='buildGuide'||!pageTrail.length;
  $('close').hidden=which==='fallen';
  // A fresh pane defaults to its top. Render then restores this pane's own position.
- $('dialog').scrollTop=0;
+ hudSheet.scrollTop=0;sheetBody.scrollTop=0;
  if(!hudSheet.open){if(blocking)hudSheet.showModal();else hudSheet.show();}
  body();layoutEditor.syncDialog();hudDock.sync();
  if(hudSheet.open&&which==='pack')firstDay.mark('kit-start');
@@ -2083,6 +2093,14 @@ function inspectTarget(target){
  inspection={owner:contactRealm(),ref:{id,sel,kind,item,furniture,inside,role,x,y,label},card:null,recheckAt:0};
  return true;
 }
+const pointerRoomKinds=new Set(['person','partner','enemy','rescue','furniture','bed','drop','corpse','bodyCart','ballista','node']);
+function pointerRoomAllows(eye,target,checkPosition=true){
+ if(!target||!pointerRoomKinds.has(target.sel)||target.fortWall)return true;
+ if(target.inside)return target.inside===eye.inside&&matchingHouseFloor(eye,target);
+ // Older loose props may have coordinates without a room tag. An open
+ // doorway renders the contents, but an outdoor click must not use them.
+ return !checkPosition||!!eye.inside||!roomAt(s,target.x,target.y);
+}
 function inspectionAt(pt,picked){
  if(picked)return picked;
  if(!Number.isFinite(pt?.x+pt?.y))return null;
@@ -2097,7 +2115,7 @@ function inspectionAt(pt,picked){
   return ray?landscape3d.structureContact(s,ray,max):null;
  }
  const b=roomAt(s,pt.x,pt.y);
- if(b)return {id:b.id,sel:'building',x:b.x,y:b.y};
+ if(b&&!classicRoofPassesThrough(canvas,s,b.id))return {id:b.id,sel:'building',x:b.x,y:b.y};
  let best=null,nearest=.38;
  for(const wall of Object.values(s.walls??{})){
   const {a,b}=wall,u=b.x-a.x,v=b.y-a.y,length=u*u+v*v;
@@ -2155,7 +2173,7 @@ function currentInspectionTarget(ref,eye){
  if(sel==='bed'||sel==='furniture'&&eye.inside){target.inside=eye.inside;target.houseHeight=houseLevel(eye);}
  // Versioned hosted views include only currently visible actors. In a
  // local realm recheck sight, floor, exploration and fog before painting.
- if(moving&&sel!=='hero'&&!inspectionActorVisible(eye,target))return null;
+ if(!pointerRoomAllows(eye,target)||moving&&sel!=='hero'&&!inspectionActorVisible(eye,target))return null;
  if(!explored(eye,target.x,target.y)||!fogShown(cam.mist,target.x,target.y,2)||!canSeeGameTarget(eye,target))return null;
  return target;
 }
@@ -2202,7 +2220,7 @@ function snowClickTarget(eye,pt,max=Infinity){
  if(!s.fineSnow[id]||!visible(q,r))return null;
  const row=fineSnowSurface(s,q,r);
  const o={x:row.x,y:row.y,id,sel:'node',kind:'snowCover',label:row.loose?'Loose snow':'Packed snow',packed:row.packed,loose:row.loose};
- return canSeeGameTarget(eye,o)?o:null;
+ return pointerRoomAllows(eye,o)&&canSeeGameTarget(eye,o)?o:null;
 }
 function inspectionActorVisible(eye,o){
  const house=o.inside&&s.buildings[o.inside];
@@ -2211,7 +2229,7 @@ function inspectionActorVisible(eye,o){
 function targetAt(pt){
  const x=Math.floor(pt.x),y=Math.floor(pt.y);
  if(!Number.isFinite(x+y))return null;
- const eye={...me(),...interpolated.get(me().id)},authed=o=>inspectionActorVisible(eye,o);
+ const eye={...me(),...interpolated.get(me().id)},authed=o=>(!o.inside||eye.inside===o.inside)&&inspectionActorVisible(eye,o);
  const bed=s.retribution?heroBed(s,eye):null;
  const room=eye.inside?s.buildings[eye.inside]:null;
  const fixtures=room?listFurniture(s,room,houseLevel(eye)):[...nearbyPlacedFurniture(eye),...npcYardFixtures(s,eye)];
@@ -2277,46 +2295,49 @@ function targetAt(pt){
   const hits=[],loose=[],ray=reliefContactRay(s,cam,pt);
   const groundLimit=cam.fp?(pt.hit?pt.forward+.06:23):ray?.origin[2]-(pt.surfaceHeight??-Infinity)+.10;
   const rayLimit=ray?landscape3d.contactBoundary(s,ray,groundLimit):groundLimit;
+  const rayPoint=t=>{const a=ray.origin,d=ray.direction;return reliefProject(cam,a[0]+d[0]*t,a[1]+d[1]*t,a[2]+d[2]*t);};
+  const solidDepth=ray&&rayLimit<groundLimit-.02?rayPoint(rayLimit).depth:-Infinity;
   const addExact=(o,t)=>{
-   const a=ray.origin,d=ray.direction;
-   const q=reliefProject(cam,a[0]+d[0]*t,a[1]+d[1]*t,a[2]+d[2]*t);
+   const q=rayPoint(t);
    if(!q.behind)hits.push({o,d:0,depth:q.depth,exact:true});
   };
   for(const raw of candidates){
    const o={...raw,...interpolated.get(raw.id)};
-   if(!explored(me(),o.x,o.y)||!fogShown(cam.mist,o.x,o.y,2)||!canSeeGameTarget(eye,o))continue;
+   if(!pointerRoomAllows(eye,o,false)||landscape3d.contactPassesThrough(s,o)||!explored(me(),o.x,o.y)||!fogShown(cam.mist,o.x,o.y,2)||!canSeeGameTarget(eye,o))continue;
    if((o.kind==='water'||o.kind==='ice')&&o.sel==='node'){
     const q=reliefProject(cam,o.x,o.y,realmVisualHeight(s,o,.055));
-    if(o.base&&!q.behind)hits.push({o,d:1,depth:q.depth});
+    if(o.base&&!q.behind&&q.depth>=solidDepth&&pointerRoomAllows(eye,o))hits.push({o,d:1,depth:q.depth});
     continue;
    }
    const t=ray?landscape3d.contactDepth(s,ray,o,rayLimit):null;
    if(t!=null){
-    if(Number.isFinite(t))addExact(o,t);
+    if(Number.isFinite(t)){if(pointerRoomAllows(eye,o))addExact(o,t);}
     else if(o.sel==='node'&&ray&&rayLimit>=groundLimit-.12){
      const q=reliefProject(cam,o.x,o.y,realmVisualHeight(s,o,.13));
      const d=resourceContactGrace(o.kind,pt.px,pt.py,q.x,q.y,q.pixelScale??cam.scale);
-     if(Number.isFinite(d)&&!q.behind&&(!cam.fp||!pt.hit||q.forward<=pt.forward+.18))loose.push({o,d,depth:q.depth});
+     if(Number.isFinite(d)&&!q.behind&&(!cam.fp||!pt.hit||q.forward<=pt.forward+.18)&&pointerRoomAllows(eye,o))loose.push({o,d,depth:q.depth});
     }
     continue;
    }
    if(o.sel==='project'&&s.construction?.[o.id])continue;
    if(o.sel==='furniture'){
     const depth=furnitureRayDepth(s,cam,pt,o,furnitureFloorHeight(s,room,houseLevel(eye),o));
-    if(Number.isFinite(depth)&&(!cam.fp||!pt.hit||depth>=-pt.forward-.06))hits.push({o,d:0,depth,exact:true});
+    if(Number.isFinite(depth)&&depth>=solidDepth&&(!cam.fp||!pt.hit||depth>=-pt.forward-.06)&&pointerRoomAllows(eye,o))hits.push({o,d:0,depth,exact:true});
     continue;
    }
    if(o.sel==='node'){
     // A legacy spring on the browser edition is drawn as water only.
-    if(o.kind==='spring'&&Math.hypot(o.x-pt.x,o.y-pt.y)<.37)
-     hits.push({o,d:1,depth:reliefProject(cam,o.x,o.y,realmVisualHeight(s,o,.06)).depth});
+    if(o.kind==='spring'&&Math.hypot(o.x-pt.x,o.y-pt.y)<.37&&pointerRoomAllows(eye,o)){
+     const depth=reliefProject(cam,o.x,o.y,realmVisualHeight(s,o,.06)).depth;
+     if(depth>=solidDepth)hits.push({o,d:1,depth});
+    }
     continue;
    }
    const center=realmVisualHeight(s,o,['enemy','partner','person'].includes(o.sel)?.56:['door','building'].includes(o.sel)?.35:o.sel==='rescue'?(o.rescue?.state==='carried'?.60:.14):.14);
    const q=reliefProject(cam,o.x,o.y,center);
    if(q.behind||cam.fp&&pt.hit&&q.forward>pt.forward+o.r)continue;
    const r=Math.max(9,(q.pixelScale??cam.scale)*o.r),d=Math.hypot(pt.px-q.x,pt.py-q.y)/r;
-   if(d<=1)hits.push({o,d,depth:q.depth});
+   if(d<=1&&q.depth>=solidDepth&&pointerRoomAllows(eye,o))hits.push({o,d,depth:q.depth});
   }
   hits.sort((a,b)=>Number(!!b.exact)-Number(!!a.exact)||(a.exact||cam.fp?b.depth-a.depth||a.d-b.d:a.d-b.d||b.depth-a.depth));
   // Objects in front of the ground (including a blocker the player
@@ -2328,10 +2349,10 @@ function targetAt(pt){
    [...hits.filter(h=>h.exact).map(h=>h.o),...loose.map(h=>h.o)]);
  }
  const visible=o=>explored(me(),o.x,o.y)&&fogShown(cam.mist,o.x,o.y,2)&&canSeeGameTarget(eye,o);
- const furnitureHits=fixtures.filter(o=>visible(o)&&furnitureSolidParts(o).some(part=>furnitureContains(part,pt.x,pt.y)))
+ const furnitureHits=fixtures.filter(o=>visible(o)&&furnitureSolidParts(o).some(part=>furnitureContains(part,pt.x,pt.y))&&pointerRoomAllows(eye,{...o,sel:'furniture'}))
   .sort((a,b)=>(b.z??0)-(a.z??0)||distance(a,pt)-distance(b,pt));
  if(furnitureHits.length)return {...furnitureHits[0],sel:'furniture',label:display(furnitureHits[0].item)};
- const hits=candidates.filter(o=>o.sel!=='furniture'&&!(o.sel==='project'&&s.construction?.[o.id])&&visible(o)&&(o.sel==='node'&&o.kind!=='water'&&o.kind!=='ice'?classicResourceContact(s,o,pt,cam,canvas.ownerDocument):o.base||distance(o,pt)<=o.r));
+ const hits=candidates.filter(o=>o.sel!=='furniture'&&!(o.sel==='project'&&s.construction?.[o.id])&&visible(o)&&(o.sel==='node'&&o.kind!=='water'&&o.kind!=='ice'?classicResourceContact(s,o,pt,cam,canvas.ownerDocument):o.base||distance(o,pt)<=o.r)&&pointerRoomAllows(eye,o));
  const props=hits.filter(o=>o.sel!=='node').sort((a,b)=>distance(a,pt)/a.r-distance(b,pt)/b.r);
  const plants=hits.filter(o=>o.sel==='node'&&o.kind!=='water'&&o.kind!=='ice');
  // Classic paints resources in row order; a nearer foreground stamp is
@@ -2343,7 +2364,7 @@ function targetAt(pt){
    if(o.sel!=='node')continue;
    const sx=cam.w*.5+(o.x-cam.x)*cam.scale,sy=cam.h*.5+(o.y-cam.y)*cam.scale;
    const d=resourceContactGrace(o.kind,pt.px,pt.py,sx,sy,cam.scale);
-   if(d<best&&visible(o)){loose=o;best=d;}
+   if(d<best&&visible(o)&&pointerRoomAllows(eye,o)){loose=o;best=d;}
   }
  }
  return (props[0]&&props[0].sel!=='site'&&distance(props[0],pt)<props[0].r*.62?props[0]:plants[0])??
@@ -3654,7 +3675,7 @@ function buildingUpgradePane(b,allowed){
  if(service)lines.push(slots+' / '+limit+' worker slots'+(slots>limit?' (existing staff retained)':''));
  if(service||b.type==='well')lines.push('Work rate '+Math.round(buildingWorkRate(b)*100)+'%');
  lines.push('Health '+Math.ceil(b.hp)+' / '+buildingHealthLimit(b));
- const upgrade=!allowed||b.generated?'':job?.levelTo?button('View Level '+job.levelTo+' upgrade',{act:'viewConstruction',id:job.id}):
+ const upgrade=!allowed||!canUpgradeRealmBuilding(s,me(),b)?'':job?.levelTo?button('View Level '+job.levelTo+' upgrade',{act:'viewConstruction',id:job.id}):
   next&&!job?button('Upgrade to Level '+next.to,{act:'upgradeBuildingLevel',id:b.id})+
    '<p class="dim">'+esc(showQty(next.cost))+' · '+next.labor+' s labor'+(service?' · '+(next.to*2)+' worker slots':'')+(b.type==='store'?' · '+realmStoreCapacity({buildingLevel:next.to},s).toLocaleString('en-US')+' item capacity':'')+'</p>':
   !next?'<p class="dim">Maximum level reached.</p>':'';
@@ -6396,6 +6417,23 @@ function drawPlacement(plan,pt){
    if(explored(p,x,y))marker(target,.72);
   }
   drawHeightLabels(area);
+ }
+ // A single cursor hex, not a per-frame scan of the terrain or cadastral map.
+ // Use the same footprint helper and land ownership as the placement check.
+ if(pt&&explored(p,pt.x,pt.y)&&(plan.heightOnly||Object.hasOwn(BUILD,plan.type)||
+   ['road','workedRoad','wall','fortification','teardown'].includes(plan.type))){
+  const land=realmPropertyHex(s,p,pt.x,pt.y);
+  if(land){
+   const color=land.kind==='mine'?'#a3ebc5':land.kind==='private'?'#f4a0a4':land.kind==='crown'?'#f2cf87':'#dfdfd1';
+   const at=xy(land.x,land.y,.17);
+   if(!at.behind){
+    ctx.lineWidth=1.2;paintHex(land.q,land.r,['transparent',color],true);
+    ctx.font='600 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    const width=ctx.measureText(land.label).width+14,x=Math.max(width*.5,Math.min(cam.w-width*.5,at.x)),y=Math.max(12,at.y-18);
+    ctx.fillStyle='#191310e8';ctx.fillRect(x-width*.5,y-8,width,16);
+    ctx.fillStyle=color;ctx.fillText(land.label,x,y);
+   }
+  }
  }
  ctx.restore();
 }

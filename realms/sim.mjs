@@ -4,7 +4,7 @@ import {COLONY_EVENT,MIN_PARENT_RESIDENTS,MIN_COLONY_CREW,LARGE_COLONY_CREW_MIN,
 import {settlementHinterland,foundingTownDepot,seedTownHistoricalIndustry,stampTownWorkingLandscape} from './settlement-history.mjs';
 import {settlementBlueprint,civicParcelMask} from './settlement-plans.mjs';
 import {planSettlementStreets} from './settlement-street-network.mjs';
-import {civicGrowthEnabled,civicGrowthTown,growthResident,rawExpansionGoods,constructionBalance,civicGrowthNeeds,civicGrowthAnchor,civicGrowthSite,civicSupplyPlan,chooseCivicSiteWork,CIVIC_TAVERN_MIN_POPULATION,CIVIC_TAVERN_OPENING_SERVINGS,civicTavernReserve} from './civic-growth.mjs';
+import {civicGrowthEnabled,civicGrowthTown,growthResident,rawExpansionGoods,constructionBalance,civicGrowthNeeds,civicGrowthAnchor,civicGrowthSite,civicSupplyPlan,chooseCivicSiteWork,CIVIC_TAVERN_MIN_POPULATION,CIVIC_TAVERN_OPENING_SERVINGS,civicTavernReserve,civicPublicMarket} from './civic-growth.mjs';
 import {enableResidentWellbeing,residentRoutineEligible,residentRoutineJob,validateResidentRoutine,residentRoutine,residentRoutinePhase,residentRoutineWorking,noteResidentTreatment,reviewResidentWellbeing,residentWellbeingLabel,townWellbeingLabel} from './resident-wellbeing.mjs';
 export {enableResidentWellbeing};
 import {STARTER_SERVICE_LIMIT,STARTER_SERVICE_ACTIVE_LIMIT,starterServiceEligible,starterServiceQuote,starterServicePlan} from './citizen-services.mjs';
@@ -26,6 +26,7 @@ import {gateWatchOf,npcSettlementGate,requestSettlementGate,settlementGateDuty,s
 import {FORT_PROJECTS,FORT_WIDTH,FORT_DECK,FORT_TOWER_DECK,fortWallBasis,fortStair,fortSegmentGap,fortDeckRoute,fortJoint,pickFortWall,fortWorldIndex} from './fortifications.mjs';
 import {gatherFineWater,gatherFineWaterSquare} from './fine-water.mjs';
 import {terrainHex,hexCenter,hexKey,neighbors,hexCorners,hexesOverRect,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
+import {constructionLotHexes,pathLotHexes,rectangleLotHexes} from './construction-footprint.mjs';
 import {fineTerrainMaterial,fineColumnHeight,fineGroundHeight,fineVoxel,FINE_LAYER,VOXEL_TENTHS,EXCAVATION_LIMIT,EXCAVATION_AIR_WATER,excavationNeighbor,excavationLayer,excavationFeet,excavationRim,excavationSolid,excavationLevel,excavationVoidFloor,excavationWaterCapacity,excavationWaterLevel,fineSnowUnits,finePackedSnowUnits,fineSnowSurface,snowTravelPace,FINE_SNOW_PER_PACKET} from './world.mjs';
 import {pourFineWater,landFineWater,returnFineOceanWater,fineWaterCell,liftFineIce,placeFineIce,meltLooseFineIce,clearFineSnow} from './fine-water.mjs';
 import {territoryAt,territoryConflicts,territoryTileConflicts,buildingClaimRadius,claimTerritoryRadius,claimTerritoryRegion,releaseHexTerritory,carryHexTerritory} from './territory.mjs';
@@ -55,7 +56,7 @@ import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './facti
 import {hostileLevel,hostilePower,hostileVeteran,growHostileRank,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength} from './wildlife.mjs';
 import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
 import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap,isFurnitureSeat,furnitureSeatTop} from './architecture.mjs';
-import {tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
+import {tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {applyRealmRequisition,createRealmNpcRequisition,tickRequisitionTown,tickRequisitionWorker,quoteRealmRequisition,commissionSummary} from './requisition.mjs';
 import {designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,townDefenseBrief,advisorRecordThreat,reviewNpcArmOrders,resolveRoyalFavor,enableSettlementAudiences,closeSettlementAudience,keepSettlementAudience,runSettlementAudience,approachRoyalRequisition} from './advisor.mjs';
 import {rememberMarchBearing,marchPosition,marchPace,marchHeading,realmDirectionalPace} from './march.mjs';
@@ -1823,9 +1824,75 @@ function propertyOwner(s,b){
  if(f?.type==='flag')return f.owner??2;
  return b.owner??(b.flag===b.id?2:null);
 }
-export function canBuildProperty(s,p,b){
- return !!(b&&b.hp>0&&!isSoul(p)&&(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'build')));
+// A deed protects precisely the same hexes as the orange construction
+// footprint. Derive it from the saved structure so old saves, ownership
+// transfers, destruction and new upgrades cannot leave stale land claims.
+const privateLotCache=new WeakMap();
+const lotOwner=b=>b?.type==='flag'?null:b?.claimedBy??b?.ownerPerson??(HOUSING.includes(b?.type)?b.reservedHome:null);
+const privateLot=b=>alive(b)&&!b.buried&&lotOwner(b)!=null;
+function ownPrivateLot(p,b){
+ if(!alive(p)||p.role<2||p.ghost||p.rescue||p.offline||isSoul(p)||lotOwner(b)!==p.role)return false;
+ if(b.npcBusinessDeed)return ownsPurchasedBusiness(null,p,b);
+ if(b.civicHomeDeed)return civicHousingOwnDeed(p,b);
+ return true;
 }
+function privateLotHexKeys(b){
+ const mark=b.x+','+b.y+','+b.radius,current=privateLotCache.get(b);
+ if(current?.mark===mark)return current.keys;
+ const keys=new Set(constructionLotHexes(b).map(q=>hexKey(q.q,q.r)));
+ privateLotCache.set(b,{mark,keys});return keys;
+}
+function privateLotsNear(s,x,y,reach){
+ return nearbyBuildings(s,x,y,reach+TERRAIN_HEX_RADIUS).filter(b=>privateLot(b)&&
+  Math.abs(b.x-x)<=reach+b.radius*1.09+TERRAIN_HEX_RADIUS&&Math.abs(b.y-y)<=reach+b.radius*1.09+TERRAIN_HEX_RADIUS);
+}
+function crownBuild(s,p,b){
+ if(!alive(b)||!p?.role||p.ghost||isSoul(p))return false;
+ if(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'build'))return true;
+ const court=knownBannerTown(s,b.flag??b.id);
+ return !!(court&&s.crowns?.[court.faction]?.king===p.id);
+}
+function lotBuildProblem(s,p,hexes,{wardFlag=null,landOnly=false,oneClaim=false}={}){
+ if(!s.directed||!hexes.length)return null;
+ let loX=Infinity,hiX=-Infinity,loY=Infinity,hiY=-Infinity;
+ for(const {x,y} of hexes){loX=Math.min(loX,x);hiX=Math.max(hiX,x);loY=Math.min(loY,y);hiY=Math.max(hiY,y);}
+ const lots=privateLotsNear(s,(loX+hiX)*.5,(loY+hiY)*.5,Math.max(hiX-loX,hiY-loY)*.5)
+  .map(b=>({keys:privateLotHexKeys(b),mine:ownPrivateLot(p,b)}));
+ const grants=new Map(),first=oneClaim?sector(s,hexes[0].x,hexes[0].y):null;
+ for(const {q,r,x,y} of hexes){
+  const key=hexKey(q,r);let hasDeed=false;
+  for(const lot of lots)if(lot.keys.has(key)){
+   if(!lot.mine)return 'The footprint overlaps another character’s private property.';
+   hasDeed=true;
+  }
+  const id=sector(s,x,y);
+  if(oneClaim&&id!==first||wardFlag&&id!==wardFlag)return 'Keep the whole footprint on one side of the claim boundary.';
+  if(!id){
+   if(landOnly)return 'Keep the full footprint inside your settlement.';
+   continue;
+  }
+  if(id===wardFlag||hasDeed)continue;
+  if(!grants.has(id))grants.set(id,crownBuild(s,p,record(s.buildings,id)));
+  if(!grants.get(id))return 'The crown owns this ground. You can build only on your property or outside faction territory.';
+ }
+ return null;
+}
+export function realmPropertyHex(s,p,x,y){
+ if(!s.directed||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8)return null;
+ const [q,r]=terrainHex(x,y),cell=hexCenter(q,r,TERRAIN_HEX_RADIUS),key=hexKey(q,r);
+ const deeds=privateLotsNear(s,cell.x,cell.y,TERRAIN_HEX_RADIUS).filter(b=>privateLotHexKeys(b).has(key));
+ const banner=sector(s,cell.x,cell.y);
+ const kind=deeds.length?(deeds.every(b=>ownPrivateLot(p,b))?'mine':'private'):banner?'crown':'neutral';
+ const title=kind==='mine'?'Your property':kind==='private'?'Private property':kind==='crown'?'Crown property':'Unclaimed land';
+ const label=deeds.length===1?title+' · '+display(deeds[0].type):title;
+ return {...cell,q,r,banner,kind,label};
+}
+export function canBuildProperty(s,p,b){
+ return privateLot(b)?ownPrivateLot(p,b):crownBuild(s,p,b);
+}
+// A generated property is still governed by its real crown or deed,
+// not by a player's role number or title alone.
+export function canUpgradeRealmBuilding(s,p,b){return canBuildProperty(s,p,b);}
 export function canInteractProperty(s,p,b){
  if(b?.npcBusinessDeed)return ownsPurchasedBusiness(s,p,b);
  return !!(b&&b.hp>0&&!isSoul(p)&&(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'interact')));
@@ -2195,6 +2262,10 @@ export function canUseOutdoorFurniture(s,p,row,mode='interact'){
  if(liveFlag?.hp>0&&(!row.flag||liveFlag.id!==row.flag)&&
     !warGoverns(s,p,liveFlag)&&!sharedProperty(s,p,propertyOwner(s,liveFlag),mode))return false;
  if(p.role===row.ownerRole&&Number.isSafeInteger(row.ownerRole))return true;
+ if(mode==='build'){
+  const prop=outdoorFurnitureView(row);
+  if(prop&&lotBuildProblem(s,p,rectangleLotHexes(furnitureCorners(prop))))return false;
+ }
  const b=s.buildings[row.flag];
  if(b?.hp>0)return mode==='build'?canBuildProperty(s,p,b):canInteractProperty(s,p,b);
  return !row.ownerRole&&mode==='interact';
@@ -2228,7 +2299,9 @@ function inspectOutdoorFurniturePlacement(s,p,item,x,y,angle,z,municipal=null){
  if(Object.keys(s.outdoorFurniture??{}).length>=512)return no('There are already 512 outdoor furnishings in this realm.');
  const flag=sector(s,x,y)??null,samples=outdoorSamples(prop,.07);
  if(samples.some(q=>(sector(s,q.x,q.y)??null)!==flag))return no('Keep the whole piece on one side of the claim boundary.');
- if(municipal?flag!==municipal.flag||!s.buildings[flag]?.generated:flag&&!canBuildProperty(s,p,s.buildings[flag]))return no('You need building permission to place furniture on this claim.');
+ if(municipal){if(flag!==municipal.flag||!s.buildings[flag]?.generated)return no('Keep municipal work on its town claim.');}
+ const boundary=lotBuildProblem(s,p,rectangleLotHexes(furnitureCorners(prop,.07)),{wardFlag:municipal?.flag,oneClaim:true});
+ if(boundary)return no(boundary);
  const r=Math.hypot(prop.w,prop.d)*.5;
  const neighbours=nearbyBuildings(s,x,y,r+1.6);
  for(const b of neighbours)if(b.hp>0&&b.type!=='flag'&&!b.buried){
@@ -5387,14 +5460,6 @@ function alignedEntranceError(s,b,ignoreTrees=false){
  }
  return null;
 }
-function foreignFoundation(s,p,center,reach,allowed=null){
- const denied=new Map();
- return territoryConflicts(s,center,center,reach,id=>{
-  if(id===allowed)return false;
-  if(!denied.has(id))denied.set(id,!canBuildProperty(s,p,s.buildings[id]));
-  return denied.get(id);
- });
-}
 function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle,civicHome=false){
  const def=record(BUILD,type);
  if(!def||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||!project&&distance(p,{x,y})>7)return 'Choose a building site within seven tiles.';
@@ -5406,14 +5471,14 @@ function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle,civicHome=
  if(personal&&!project&&(hasCivicHome(s,p)||civicHousingSite(s,p)))return 'You can have only one starter home claim and one active site.';
  if(residential&&constructionRoadTargets(s,{x,y,radius}).length)return 'Keep the residential footprint clear of town roads.';
  if(project&&(flag??null)!==project.flag)return 'The lot changed ownership before the work finished.';
- if(s.directed&&flag&&!residential&&!canBuildProperty(s,p,s.buildings[flag]))return 'Another faction owns this land.';
+ const boundary=lotBuildProblem(s,p,constructionLotHexes({x,y,radius}),{wardFlag:residential?flag:null});if(boundary)return boundary;
+ if(s.directed&&flag&&!residential&&!canBuildProperty(s,p,s.buildings[flag]))return 'Only the crown or a member with Building permission may start a new structure here.';
  const water=buildingWaterError(s,x,y,radius);if(water)return water;
  const foundation=s.directed?foundationFootprint(s,x,y,radius,true):null;
  if(foundation&&!foundation.flat)return foundationAdvice(foundation);
  if(type==='flag'?flag||sitesFor(s,...chunkAt(x,y)):!flag)return type==='flag'?'Flags must stand on neutral, unclaimed land.':s.hexTerritory===1?'Raise a flag to claim this land first.':'Raise a flag to claim this chunk first.';
  if(s.directed&&wallNearLot(s,x,y,radius))return 'Keep building foundations clear of wall sections.';
  const reach=radius*1.09+.1;
- if(s.directed&&foreignFoundation(s,p,{x,y},reach,residential?flag:null))return 'Keep the full foundation clear of rival territory.';
  if(nearbyBuildings(s,x,y,reach).some(b=>b.hp>0&&distance(b,{x,y})<=reach+b.radius*1.09))return 'Leave more room between buildings.';
  if(!usesConstruction(s)&&!isLaborOnlyClaimFlag(s,type)){
   if(outdoorFurnitureLotOverlap(s,x,y,radius+.22))return 'Pack up the outdoor furniture before building here.';
@@ -5421,8 +5486,6 @@ function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle,civicHome=
  }
  if(Object.values(s.construction??{}).some(q=>q!==project&&distance(q,{x,y})<=reach+q.radius*1.09))return 'Leave more room between construction sites.';
  const checkTile=(i,j)=>{
-  const territory=s.directed&&(s.hexTerritory===1&&!residential?s.claims[cellKey(...chunkAt(i+.5,j+.5))]:sector(s,i+.5,j+.5));
-  if(territory&&!(residential&&territory===flag)&&!canBuildProperty(s,p,s.buildings[territory]))return 'Keep the full foundation clear of rival territory.';
   if(terrain(s,i,j)==='peak'||!s.directed&&roadAt(s,i,j))return 'Pick ground clear of water, peaks, and roads.';
   if(!usesConstruction(s)&&timberKind(nodeAt(s,i,j)))return 'Clear the timber and uproot any stumps before placing this building.';
   return null;
@@ -5702,6 +5765,7 @@ export function settlementHousingCapacity(s,b){
  return Math.min(cap,listFurniture(s,b,0).filter(f=>f.kind==='cot').length);
 }
 function chooseHousing(s,n){
+ if(n.nomadResidence&&founderNeedsHome(s,s.director?.towns?.[n.nomadResidence.town],n))return null;
  const occupied=new Map();
  for(const a of [...Object.values(s.people),...Object.values(s.players)])
   if(a!==n&&a.home&&alive(a)&&!a.child&&!isSoul(a)&&(a.role==null||a.originBed))
@@ -6225,12 +6289,13 @@ function frontageChoices(s,b){
  const shift=(hash(s.seed,Math.floor(b.x),Math.floor(b.y),343)-.5)*.30;
  return Array.from({length:12},(_,i)=>({facing:Math.round(i/3)%4,angle:i*Math.PI/6+shift}));
 }
-function attachStreet(s,b,{keep=false}={}){
+function attachStreet(s,b,{keep=false,ownerOnly=false}={}){
  if(b.type==='flag')return !!ensureHub(s,b);
  const flag=s.buildings[b.flag];if(!flag)return false;
  ensureHub(s,flag);
  const f=keep?[{facing:b.facing??0,angle:b.angle}]:frontageChoices(s,b);
- const routeClear=p=>s.settlementGen<3||b.generated||p.path.every(tile=>pavedVergeClear(s,tile));
+ const routeClear=p=>(s.settlementGen<3||b.generated||p.path.every(tile=>pavedVergeClear(s,tile)))&&
+  (!ownerOnly||founderStreetLotAllowed(s,flag.id,p.path));
  const candidates=f.map(({facing,angle})=>straightApron(s,b,facing,angle)).filter(p=>p&&routeClear(p)).sort((a,b)=>a.score-b.score);
  if(!candidates.length)for(const {facing,angle} of f.filter((_,i)=>i%3===0||f.length<5)){
   const route=streetApron(s,b,facing,flag,angle);if(route&&routeClear(route))candidates.push(route);
@@ -6337,7 +6402,8 @@ export function buildingLevelQuote(s,b){
  return {to,cost:realmCost(s,cost,'constructionCost'),labor:Math.ceil(structureLabor(b.type)*(to===2?.75:1.2))};
 }
 function upgradeBuildingLevel(s,p,b,project=null){
- if(!s.buildingLevels||!b||b.generated||!canBuildProperty(s,p,b))return 'You need building permission to upgrade this structure.';
+ if(!s.buildingLevels||!canUpgradeRealmBuilding(s,p,b))return 'You need building permission to upgrade this structure.';
+ const boundary=lotBuildProblem(s,p,constructionLotHexes(b));if(boundary)return boundary;
  if(s.teardowns?.['building:'+b.id]||b.teardownProgress)return 'Cancel dismantling before upgrading.';
  const next=buildingLevelQuote(s,b);
  if(!next)return 'This building is already Level 3.';
@@ -6417,7 +6483,7 @@ function upgradeStructure(s,p,b,project=null){
  if(buildingAt(s,b.x,b.y,radius+.25,b.id)||Object.values(s.construction??{}).some(q=>q!==project&&q.target!==b.id&&distance(q,b)<radius+q.radius+.35))
   return 'Not enough space to expand.';
  if(s.directed){
-  if(foreignFoundation(s,p,b,radius*1.09+.1))return 'Keep the enlarged foundation clear of rival territory.';
+  const boundary=lotBuildProblem(s,p,constructionLotHexes({...b,radius}));if(boundary)return boundary;
   const foundation=foundationFootprint(s,b.x,b.y,radius,true);
   if(!foundation.flat)return foundationAdvice(foundation);
   const water=buildingWaterError(s,b.x,b.y,radius);if(water)return water;
@@ -6535,6 +6601,17 @@ function roadHasPendingWork(s,j){
  return Object.values(s.roadJobs??{}).some(r=>r.project!=='wall'&&r.phase!=='complete'&&
   r.tiles?.some((t,i)=>i>=(r.i??0)&&t.x===x&&t.y===y));
 }
+function teardownLotProblem(s,p,q){
+ if(q.kind!=='road')return lotBuildProblem(s,p,constructionLotHexes(s.buildings[q.building]));
+ const x=Math.floor(q.x),y=Math.floor(q.y),row=exactRoadAt(s,x,y),tier=roadTier(s,x,y);
+ if(!row?.lines?.length)return lotBuildProblem(s,p,rectangleLotHexes([[x,y],[x+1,y],[x+1,y+1],[x,y+1]]));
+ const width=roadWidthAt(s,x,y,tier),half=(roadBridgeAt(s,x,y)?.deck?bridgeLaneWidth(tier,width):width)*.5;
+ for(const line of row.lines){
+  const [a,b]=roadLinePoints({x,y,line}),error=lotBuildProblem(s,p,pathLotHexes(a,b,half));
+  if(error)return error;
+ }
+ return null;
+}
 export function inspectTeardown(s,p,a){
  const q=teardownSubject(s,a);
  if(!q)return {ok:false,reason:a.kind==='road'?'Choose a finished road tile.':'Choose a finished building. Claim flags cannot be removed here.'};
@@ -6545,6 +6622,7 @@ export function inspectTeardown(s,p,a){
  if(distance(p,q)>Math.max(12,(target.radius??0)+3))return reject('Move closer to mark that location.');
  const property=q.building?target:s.buildings[q.flag];
  if(!canBuildProperty(s,p,property))return reject('You need building permission for this property.');
+ const boundary=teardownLotProblem(s,p,q);if(boundary)return reject(boundary);
  if(q.building&&(target.claimedBy!=null&&target.claimedBy!==p.role||
                 target.reservedHome!=null&&target.reservedHome!==p.role))
   return reject('The proprietor must release their claim first.');
@@ -6573,7 +6651,7 @@ function teardownSalvage(j,i){
 function workTeardown(s,j,n,principal){
  const b=j.building?s.buildings[j.building]:null;
  const q=teardownSubject(s,{kind:j.kind,id:j.building,x:j.x,y:j.y});
- if(!q||!canBuildProperty(s,principal,b??s.buildings[q.flag])||
+ if(!q||!canBuildProperty(s,principal,b??s.buildings[q.flag])||teardownLotProblem(s,principal,q)||
    b&&(b.claimedBy!=null&&b.claimedBy!==principal.role||b.reservedHome!=null&&b.reservedHome!==principal.role))
   return msg(false,'Building permission is required to work here.');
  if(!teardownAccess(s,n,q,b))return msg(false,b?'Stand outside beside the building to salvage it.':'Stand beside the marked road tile to pull it up.');
@@ -6646,8 +6724,8 @@ function teardownTick(s,dt){
   if(b){j.x=b.x;j.y=b.y;}
   const q=teardownSubject(s,{kind:j.kind,id:j.building,x:j.x,y:j.y});
   if(!q){closeTeardown(s,j);continue;}
-  const principal=s.players[b?.claimedBy??b?.reservedHome??j.role];
-  if(!canBuildProperty(s,principal,b??s.buildings[q.flag]))continue;
+  const principal=s.players[j.role];
+  if(!canBuildProperty(s,principal,b??s.buildings[q.flag])||teardownLotProblem(s,principal,q))continue;
   if(b&&j.done+1>=j.work){
    const reason=teardownBuildingBlocker(s,b);if(reason){j.state=reason;continue;}
   }
@@ -7043,7 +7121,12 @@ export function canBuildSite(s,p,id){
  const j=record(s.construction??{},id),r=record(s.roadJobs??{},id);
  if(j?.nomadJourney)return p.nomadJourney===j.nomadJourney&&(s.sneakServerView?(j.sharedTribe||j.role===p.role):nomadTribeMember(s.nomadJourneys?.[j.nomadJourney],p));
  if(j?.civicHome){const ward=civicHousePermit(s,p,j);return j.role===p.role&&!!ward&&civicHouseCover(s,ward,j,j.radius);}
- if(j)return !j.autonomous&&(j.flag?canBuildProperty(s,p,s.buildings[j.flag]):j.role===p.role);
+ if(j){
+  if(j.autonomous)return false;
+  const target=j.target&&record(s.buildings,j.target);
+  return j.target?(!!target&&canBuildProperty(s,p,target)&&!lotBuildProblem(s,p,constructionLotHexes(j))):
+   (j.flag?canBuildProperty(s,p,s.buildings[j.flag]):j.role===p.role)&&!lotBuildProblem(s,p,constructionLotHexes(j));
+ }
  return !!(r&&r.phase!=='complete'&&canBuildProperty(s,p,s.buildings[r.flag]));
 }
 // Employment confers labor/unloading on the assigned public site, not demolition,
@@ -7422,6 +7505,8 @@ export function inspectFortConstruction(s,p,type,x,y){
  if(!Object.hasOwn(FORT_PROJECTS,type))return fail('Choose a fortification.');
  if(!s.directed||!alive(p)||p.ghost||p.rest||p.inside||!w||!b||b.type!=='flag'||b.hp<=0||!(w.owner===p.role||canBuildProperty(s,p,b))||distance(w,p)>7)
   return fail('Choose a finished wall section you can build on within seven tiles.');
+ const boundary=lotBuildProblem(s,p,type==='tower'?constructionLotHexes({...w,radius:.87}):pathLotHexes(w.a,w.b,FORT_WIDTH*.5),{landOnly:!w.warCamp});
+ if(boundary)return fail(boundary);
  if(w.towerId&&s.buildings[w.towerId]?.hp>0)return fail('This wall section is already a guard tower.');
  if(w.gate&&type!=='stair')return fail('Choose a wall without a gate.');
  if(type==='stair'&&w.stair)return fail('This wall already has stairs.');
@@ -7433,7 +7518,7 @@ export function inspectFortConstruction(s,p,type,x,y){
   const own=q=>sector(s,q.x,q.y)===b.id||w.warCamp&&s.director;
   const fits=k=>{
    const {foot,lip}=fortStair(w,k);
-   return [0,.33,.66,1].every(t=>{
+   return !lotBuildProblem(s,p,pathLotHexes(foot,lip,.26),{landOnly:!w.warCamp})&&[0,.33,.66,1].every(t=>{
     const q={x:foot.x+(lip.x-foot.x)*t,y:foot.y+(lip.y-foot.y)*t};
     const wall=wallContactAt(s,q.x,q.y,.24);
     return own(q)&&!buildingAt(s,q.x,q.y,.18)&&!wetPlacementFootprint(s,q.x,q.y,.26)&&(!wall||wall===w);
@@ -7448,10 +7533,18 @@ function planFortConstruction(s,p,a){
  const result=inspectFortConstruction(s,p,a.type,a.x,a.y);
  if(!result.ok)return result.reason;
  const {w,side}=result,id=next(s,'wall');
- s.roadJobs[id]={id,flag:w.flag,tiles:[{id:w.id,a:{...w.a},b:{...w.b},x:w.x,y:w.y}],
+ s.roadJobs[id]={id,flag:w.flag,role:p.role,tiles:[{id:w.id,a:{...w.a},b:{...w.b},x:w.x,y:w.y}],
   kind:w.kind,project:'wall',i:0,worker:null,phase:'waiting',material:{},required:fortConstructionMaterials(s,a.type),
   due:null,fort:{id:w.id,type:a.type,side},labor:FORT_PROJECTS[a.type].labor};
  return null;
+}
+function fortWorkLotProblem(s,p,r,tile){
+ const w=r.fort&&s.walls[r.fort.id],type=r.fort?.type,part=w??tile;
+ const boundary=lotBuildProblem(s,p,type==='tower'?constructionLotHexes({...part,radius:.87}):
+  pathLotHexes(part.a,part.b,FORT_WIDTH*.5));
+ if(boundary||!w||type!=='stair')return boundary;
+ const {foot,lip}=fortStair(w,r.fort.side);
+ return lotBuildProblem(s,p,pathLotHexes(foot,lip,.26));
 }
 function finishFortConstruction(s,r){
  const w=s.walls[r.fort.id],b=s.buildings[r.flag];
@@ -7477,13 +7570,14 @@ function planWall(s,p,a){
  if(!Number.isFinite(start.x+start.y+end.x+end.y)||distance(start,b)>95||distance(end,b)>95||distance(p,b)>8&&distance(p,start)>8)return 'Choose a start near you and a wall run within 95 tiles of the banner.';
  const tiles=placementWallRun(s,start,end).filter(t=>!s.walls[t.id]&&!Object.values(s.roadJobs).some(j=>j.project==='wall'&&j.phase!=='complete'&&j.tiles.slice(j.i).some(w=>w.id===t.id)));
  if(!tiles.length||tiles.length>48||tiles.some(t=>[0,.25,.5,.75,1].some(f=>sector(s,t.a.x+(t.b.x-t.a.x)*f,t.a.y+(t.b.y-t.a.y)*f)!==b.id)||!clearWall(s,{...t,walkable:true})))return 'Choose up to 48 wall sections on dry, claimed ground clear of buildings.';
+ for(const t of tiles){const boundary=lotBuildProblem(s,p,pathLotHexes(t.a,t.b,FORT_WIDTH*.5),{wardFlag:b.id});if(boundary)return boundary;}
  if(tiles.some(t=>[.18,.5,.82].some(f=>{
   const x=t.a.x+(t.b.x-t.a.x)*f,y=t.a.y+(t.b.y-t.a.y)*f,
    len=distance(t.a,t.b),nx=(t.b.y-t.a.y)/len,ny=-(t.b.x-t.a.x)/len;
   if(t.shifted){const contact=wallContactAt(s,x,y,.11);if(contact&&fortSegmentGap(contact,x,y)<=.11)return true;}
   return [-.51,.51].every(v=>['major','town','home'].includes(roadTier(s,Math.floor(x+nx*v),Math.floor(y+ny*v))));
  })))return 'Leave an opening where the wall crosses a street or doorway approach.';
- const id=next(s,'wall');s.roadJobs[id]={id,flag:b.id,tiles,kind:a.kind,project:'wall',i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null,wide:true};return null;
+ const id=next(s,'wall');s.roadJobs[id]={id,flag:b.id,role:p.role,tiles,kind:a.kind,project:'wall',i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null,wide:true};return null;
 }
 function roadSiteError(s,x,y,material){
  if(outdoorFurnitureLotOverlap(s,x+.5,y+.5,.5))return 'Pack up outdoor furniture in the road’s path.';
@@ -7501,11 +7595,11 @@ export function inspectRoadTile(s,p,a,x,y){
  const reason=inspectRoadStart(s,p,{...a,x:x+.5,y:y+.5}).reason;
  return {ok:!reason,reason};
 }
-function freeRoadSiteError(s,t,kind,tier,denied=null){
+function freeRoadSiteError(s,t,kind,tier,actor=null){
  const [a,b]=roadLinePoints(t),p=roadWorkPoint(t),wet=wetPlacementTile(s,t.x,t.y),bridge=kind!=='dirt'&&(wet||Number.isFinite(t.bridgeZ));
  const width=bridge||t.bridgeLanding?bridgeLaneWidth(tier,roadWidthAt(s,t.x,t.y,tier)):STREET_WIDTH[tier]??.53;
  const half=width*.5,r=half+.05;
- if(denied&&territoryConflicts(s,a,b,half,denied))return 'Another player’s territory protects this road alignment.';
+ const boundary=actor&&lotBuildProblem(s,actor,pathLotHexes(a,b,half));if(boundary)return boundary;
  if(nearbyBuildings(s,p.x,p.y,r+1).some(o=>o.hp>0&&segmentGap(o,a,b)<=o.radius*1.09+r)||
     Object.values(s.construction??{}).some(o=>segmentGap(o,a,b)<=o.radius*1.09+r))
   return 'Keep the full road width clear of buildings and construction sites.';
@@ -7520,25 +7614,13 @@ function freeRoadSiteError(s,t,kind,tier,denied=null){
  if(!bridge&&!wet&&!roadGroundGrade(s,low,high,t.bridgeLanding ? .04 : width))return 'This stretch is too steep. Level the terrain or choose a flatter route.';
  return null;
 }
-function roadTerritoryDenials(s,p){
- const cache=new Map();
- return id=>{
-  if(!cache.has(id)){
-   const claim=s.buildings[id];cache.set(id,!!claim&&!claim.generated&&!canBuildProperty(s,p,claim));
-  }
-  return cache.get(id);
- };
-}
 export function inspectRoadStart(s,p,a){
  const at={x:a.x,y:a.y};
  const problem=roadTargetError(s,p,a,at);
  if(problem)return {ok:false,reason:problem};
  if(wetPlacementTile(s,at.x,at.y))return {ok:false,reason:'Start the road or bridge on dry land.'};
  const x=Math.floor(at.x),y=Math.floor(at.y),u=at.x-x,v=at.y-y;
- const denied=roadTerritoryDenials(s,p);
- const claim=s.claims[cellKey(...chunkAt(at.x,at.y))];
- const reason=claim&&denied(claim)?'Another player’s territory protects this road tile.':
-  freeRoadSiteError(s,{x,y,line:[u,v,u,v]},a.kind,['major','home'].includes(a.tier)?a.tier:'town',denied);
+ const reason=freeRoadSiteError(s,{x,y,line:[u,v,u,v]},a.kind,['major','home'].includes(a.tier)?a.tier:'town',p);
  return {ok:!reason,reason};
 }
 const FLAT_BRIDGE_BANK_TOLERANCE=.12,DRY_BRIDGE_DROP=.36;
@@ -7601,15 +7683,12 @@ export function inspectRoadPlacement(s,p,a){
   const survey=surveyFlatBridges(s,route,a.kind);
   if(survey.reason)return {ok:false,reason:survey.reason,route,tiles};
   route=survey.route;
- const denied=roadTerritoryDenials(s,p);
  const cells=route.map(t=>{
-  const claim=s.claims[cellKey(...chunkAt(t.x+.5,t.y+.5))];
-  if(claim&&denied(claim))return {...t,ok:false,error:'Another player’s territory protects this road tile.'};
   const {x,y,line}=t,current=roadTier(s,x,y),row=exactRoadAt(s,x,y);
   const duplicate=row?.lines.some(l=>sameRoadLine(l,line));
   const sameFinish=roadAt(s,x,y)===a.kind&&current===tier;
   const keepTier=streetRank(current)>streetRank(tier);
-  const error=freeRoadSiteError(s,t,a.kind,tier,denied)??(!duplicate&&row?.lines.length>=8?'Too many road segments cross this spot. Choose a slightly different route.':null);
+  const error=freeRoadSiteError(s,t,a.kind,tier,p)??(!duplicate&&row?.lines.length>=8?'Too many road segments cross this spot. Choose a slightly different route.':null);
   if(!error&&(!duplicate||!sameFinish&&!keepTier))tiles.push(t);
   return {...t,ok:!error,error};
  });
@@ -7620,7 +7699,7 @@ function planRoad(s,p,a){
  const {ok,reason,route,tiles,tier}=inspectRoadPlacement(s,p,a);
  if(!ok)return reason;
  const b=s.buildings[a.flag];
- const id=next(s,'r');s.roadJobs[id]={id,flag:b.id,tiles,route:s.directed?route:null,kind:a.kind,tier,i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null};return null;
+ const id=next(s,'r');s.roadJobs[id]={id,flag:b.id,role:p.role,tiles,route:s.directed?route:null,kind:a.kind,tier,i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null};return null;
 }
 // Roadways already suppress nodes beneath their surface and verge. A
 // procedural node hidden there is not an obstacle the player can clear.
@@ -7640,11 +7719,17 @@ function roadVergeMessage(q){
 function roadWork(s,n,r,dt,helper=null){
  const tile=r.tiles[r.i];if(!tile){n.task=null;r.worker=null;return;}
  const isWall=r.project==='wall',tx=Math.floor(tile.x),ty=Math.floor(tile.y);
+ if(r.role>=2){
+  const sponsor=s.players[r.role];
+  if(!canBuildProperty(s,sponsor,s.buildings[r.flag])){r.phase='Waiting for crown building permission';return;}
+  const boundary=isWall?fortWorkLotProblem(s,sponsor,r,tile):tile.line?freeRoadSiteError(s,tile,r.kind,r.tier,sponsor):null;
+  if(boundary){r.phase=boundary;return;}
+ }
  if(!isWall&&r.wideStreets===1&&!settlementLaneClear(s,tx,ty,true,r.flag)){
   r.phase='Keep the full street clear of buildings, walls and water';return;
  }
  const k=cellKey(tx,ty),point=draftRoad(s,r),req=Object.keys(roadNeed(r)).find(k=>(r.material[k]??0)<roadNeed(r)[k]),reqQty=roadNeed(r)[req]??0;
- if(isWall?r.fort?!s.walls[r.fort.id]||s.walls[r.fort.id].flag!==r.flag:!clearWall(s,r.wide?{...tile,walkable:true}:tile):tile.line?!!freeRoadSiteError(s,tile,r.kind,r.tier):r.wideStreets!==1&&!!roadSiteError(s,tx,ty,r.kind)){
+ if(isWall?r.fort?!s.walls[r.fort.id]||s.walls[r.fort.id].flag!==r.flag:!clearWall(s,r.wide?{...tile,walkable:true}:tile):tile.line?!(r.role>=2)&&!!freeRoadSiteError(s,tile,r.kind,r.tier):r.wideStreets!==1&&!!roadSiteError(s,tx,ty,r.kind)){
   const wall=r.colonyRoad&&wallContactAt(s,tx+.5,ty+.5,.63),parent=s.director?.towns?.[r.peer];
   r.phase=wall?.gate&&(wall.flag===r.flag||wall.flag===parent?.flag)?'Waiting for the gate to open':'blocked';return;
  }
@@ -7817,17 +7902,19 @@ function royalTradeOrder(s,d,t,towns){
  if(!option(s,'diplomacy')||(t.tradeAt??0)>s.time||livingEvent(d,p=>p.origin===t.id))return false;
  const king=townTradeRuler(s,t),flag=s.buildings[t.flag];
  if(!king||king.event||king.royalDuty||!tradeNearTown(s,king,flag))return false;
- const store=buildingsOf(s,'store',t.flag)[0],market=buildingsOf(s,'market',t.flag).find(b=>!b.claimedBy&&caravanFinished(s.markets[b.id]));
- if(!store||!market)return false;
- const agent=Object.values(s.people).find(n=>alive(n)&&n.job===market.id&&n.settled&&!n.leader&&!n.party&&!n.event&&!n.unit&&!n.watch&&!n.messenger&&!n.tradeRunner);
+ const store=buildingsOf(s,'store',t.flag)[0];
+ if(!store)return false;
+ const agent=Object.values(s.people).find(n=>alive(n)&&n.flag===t.flag&&civicPublicMarket(s.buildings[n.job],t.flag)&&caravanFinished(s.markets[n.job])&&
+  n.settled&&!n.leader&&!n.party&&!n.event&&!n.unit&&!n.watch&&!n.messenger&&!n.tradeRunner);
  if(!agent)return false;
+ const market=s.buildings[agent.job];
  t.tradeAt=s.time+rate(s,100*strategicPace(s),'diplomacy');
  const approval={kind:'king',actor:king.id},goods=['wood','stone','food','water','fiber','ore'];
  if(!availableTradeCart(s,{approval},market))return false;
  const peers=towns.filter(n=>n.kind!=='warcamp'&&friendlyTrade(s,d,t,n)&&distance(n,t)<=155*realmSettlementSpacing(s.settlementGen)&&sameRealmLand(s,t,n))
   .sort((a,b)=>distance(a,t)-distance(b,t));
  for(const peer of peers){
-  const their=buildingsOf(s,'store',peer.flag)[0];if(!their||!buildingsOf(s,'market',peer.flag).some(b=>!b.claimedBy))continue;
+  const their=buildingsOf(s,'store',peer.flag)[0];if(!their||!buildingsOf(s,'market',peer.flag).some(b=>civicPublicMarket(b,peer.flag)))continue;
   const first=t.townFounding&&!t.townFounding.trade||peer.townFounding&&!peer.townFounding.trade;
   if((t.townFounding||peer.townFounding)&&(!marketRoadOpen(s,t,peer)||!staffFrontierMarket(s,peer)))continue;
   const qty=3,offer=goods.filter(k=>freeAt(s,store,k)>=(first&& !['food','water'].includes(k)?5:8)&&
@@ -7855,7 +7942,7 @@ function tradeEndpoint(s,o,b){
  const town=record(s.director?.towns??{},o.target),origin=knownBannerTown(s,o.flag);
  if(town&&(!alive(s.buildings[town.flag])||origin&&!friendlyTrade(s,s.director,origin,town)))return null;
  if(town){
-  const market=buildingsOf(s,'market',town.flag).find(b=>!b.buried&&!b.claimedBy);
+  const market=buildingsOf(s,'market',town.flag).find(b=>civicPublicMarket(b,town.flag));
   return market?{town,point:atBuilding(market),market}:{town,point:{x:town.x,y:town.y}};
  }
  if(!/^-?\d+,-?\d+$/.test(o.target??''))return null;
@@ -12276,6 +12363,11 @@ function peopleTick(s,dt){
    reviewResidentWellbeing(s,n,wellbeingClock,asleep,crown.id,crown.ruler?.role?residentFavor(crown.ruler,n):0);
   }
   if(n.nomadJourney&&!n.settled||n.colonyBrief||civicDefenseHeld(s,n)||battlefieldActing(s,n))continue;
+  if(n.nomadResidence&&(workingOnFounderHome(s,n)||founderHomeSleep(s,n,dt)))continue;
+  if(n.nomadResidence?.site){
+   const f=s.buildings[n.flag],t=townFor(n.flag);
+   if(f&&t&&founderHomeDirections(s,n,f,t,dt))continue;
+  }
   considerRealmNpcThought(n,s.time*1000,s,realmVitalCaps);
   if(advanceSightInvestigation(s,n,dt))continue;
   if(s.royalRealms===1&&n.hp>0){
@@ -12368,7 +12460,8 @@ function peopleTick(s,dt){
    log(s,n.name+' moved into town.');continue;
   }
   if((n.town||n.partySettler)&&!(homeOf(s,n)?.hp>0)&&(n.homeSearch??0)<=s.time){
-    n.home=chooseHousing(s,n)?.id??null;n.homeSearch=s.time+(n.partySettler?8:38);
+    if(!founderNeedsHome(s,townFor(f.id),n))n.home=chooseHousing(s,n)?.id??null;
+    n.homeSearch=s.time+(n.partySettler?8:38);
   }
   if(usesDuels(s)&&n.watchRecruit&&trainTownWatch(s,n,f,dt))continue;
   if(usesDuels(s))securitySight(s,n,f,townFor(f.id),dt);
@@ -12401,7 +12494,7 @@ function peopleTick(s,dt){
   if(n.advisor&&onDuty){
    const t=townFor(f.id);
    if(t?.townFounding&&n.advisor.target?.kind==='employment'&&advisorTick(s,n,f,dt,advisorApi))continue;
-   if(civicSurveyTick(s,n,f,t,dt))continue;
+   if(civicAdvisorMarketplaceTick(s,n,f,t,dt)||civicSurveyTick(s,n,f,t,dt))continue;
   }
   if(n.civicSupply&&(onDuty||!routine||n.workCargo)&&civicSupplyTick(s,n,f,townFor(f.id),dt))continue;
   if(n.civicBuild){
@@ -14845,7 +14938,7 @@ function applyRealmAction(s,role,a){
  }
  case 'upgrade':{
   const beside=b&&!p.inside&&!houseLevel(p)&&sameRealmLand(s,p,b)&&distance(p,doorPoint(b))<=1.35;
-  if(!b||(!near()&&!beside)||b.generated||!HOUSING.includes(b.type)||b.type==='home'){err='Choose nearby upgradeable housing.';break;}
+  if(!b||(!near()&&!beside)||!canUpgradeRealmBuilding(s,p,b)||!HOUSING.includes(b.type)||b.type==='home'){err='Choose nearby housing you can upgrade.';break;}
   err=upgradeStructure(s,p,b);
   if(!err&&usesConstruction(s))dialogue=msg(true,'Upgrade staked. Work within reach or let a resident builder finish it.');
   break;
@@ -15415,7 +15508,7 @@ function townHouse(s,t,kind,x,y,stock={},facing=null,angle=null,project=null){
  const clearing=constructionClearance(s,b);if(!clearing)return null;
  s.buildings[id]=b;resetBuildingQueries(s);t.structures.push(id);if(kind==='flag'){t.flag=id;b.flag=id;b.nextVisitor=Infinity;}
  if(s.directed&&kind!=='flag'&&!canvas&&!project?.colonyFoundation){
-  if(!attachStreet(s,b,{keep:facing!=null})){delete s.buildings[id];resetBuildingQueries(s);t.structures.pop();return null;}
+  if(!attachStreet(s,b,{keep:facing!=null,ownerOnly:project?.founderAnnex===true})){delete s.buildings[id];resetBuildingQueries(s);t.structures.pop();return null;}
  }
  applyConstructionClearance(s,clearing);
  if(!unableToClaim(s,t))claim(s,b,t.warKind==='Orc'&&kind==='flag'?0:1);return b;
@@ -17069,9 +17162,10 @@ const royalWorldApi={
  engage:(s,n,foes,point,dt)=>engage(s,Array.isArray(n)?n:[n],foes,point,dt),
  clear:(s,x,y)=>!blocked(s,x,y)&&!wetPlacementTile(s,x,y),sameLand:sameRealmLand,record:noteWorld,log,
  ambientHostile:(s,n,t,king)=>Boolean(king&&isEnemyOf(s,king,n)&&sameRealmLand(s,t,n)),
+ seatAvailable:(s,king)=>!workingOnFounderHome(s,king)&&!(king.nomadResidence&&residentFounderHouse(s,king)&&isNight(s)),
  seat:(s,t,king)=>{
   const f=s.buildings[t.flag],prior=s.buildings[king.home];
-  const home=prior?.flag===t.flag&&alive(prior)?prior:buildingsOf(s,null,t.flag).find(b=>HOUSING.includes(b.type)&&!b.fieldCamp);
+  const home=prior?.flag===t.flag&&alive(prior)?prior:founderNeedsHome(s,t,king)?null:buildingsOf(s,null,t.flag).find(b=>HOUSING.includes(b.type)&&!b.fieldCamp&&b.reservedHome==null&&b.claimedBy==null);
   return alive(home)&&home.flag===t.flag?{...atBuilding(home),home:home.id}:f?atBuilding(f):t;
  },
  foes:royalCampaignFoes,capture:royalCaptureTown,reconcile:reconcileRoyalTerritory,releaseDuty,revokeAdvisor,
@@ -18623,9 +18717,9 @@ function flattenRealmTile(s,p,x,y,key){
  noteWorld(s,'terrain.shaped',{tile:key,x,y,delta,height:wanted,mode:'flatten'});
  return null;
 }
-function fineEarthProtected(s,p,x,y,exactRoad=false){
+function fineEarthProtected(s,p,x,y,exactRoad=false,propertyChecked=false){
  const owner=sector(s,x,y),road=exactRoad?roadPace(s,x,y,true,false)||roadSurfaceHeight(s,x,y)!==null:roadAt(s,Math.floor(x),Math.floor(y));
- return owner&&!canBuildProperty(s,p,s.buildings[owner])||road||
+ return !propertyChecked&&owner&&!canBuildProperty(s,p,s.buildings[owner])||road||
   wallBlocks(s,x,y,.27)||buildingAt(s,x,y,.25)||
   Object.values(s.construction??{}).some(o=>Math.hypot(o.x-x,o.y-y)<(o.radius??1)+.25);
 }
@@ -18773,7 +18867,10 @@ function excavateRealm(s,p,a){
   return {at,snow:true};
  }
  if(snow&&mode==='dirtBucket')return fail('Shovel away the snow before filling this ground.');
- if(fineEarthProtected(s,p,x,y,workRoad||workedRoadLayer(s.fineEarth?.[k],s.fineEarth?.[k]?.n??0)))return fail('This ground is protected by a claim, foundation, wall or road.');
+ const workedLayer=workedRoadLayer(s.fineEarth?.[k],s.fineEarth?.[k]?.n??0);
+ const roadLot=workRoad||workedLayer?lotBuildProblem(s,p,[{q,r,x,y}]):null;
+ if(roadLot)return fail(roadLot);
+ if(fineEarthProtected(s,p,x,y,workRoad||workedLayer,!!(workRoad||workedLayer)))return fail('This ground is protected by a claim, foundation, wall or road.');
  if(bucketMode(mode)){
   const dirt=mode==='dirtBucket';
   if(dirt?!dirtInBucket(p):!has(p.pack,{water:10}))
@@ -19125,7 +19222,7 @@ function territorialClash(s,d,e,army,dt){
 
 // NPC advisors reserve a site only after walking out to inspect it. The same
 // construction banks, terrain clearance and real storehouse hauling do the work.
-const civicLotSearch=new WeakMap(),civicGrowthActive=new WeakMap();
+const civicLotSearch=new WeakMap(),founderLotSearch=new WeakMap(),civicGrowthActive=new WeakMap(),civicMarketSurveys=new WeakMap();
 const civicStores=(s,flag)=>buildingsOf(s,'store',flag).filter(b=>!b.claimedBy);
 const civicAvailable=(s,stores,item)=>stores.reduce((n,b)=>n+freeAt(s,b,item),0);
 
@@ -19133,6 +19230,80 @@ const civicAvailable=(s,stores,item)=>stores.reduce((n,b)=>n+freeAt(s,b,item),0)
 // companies use normal 1/step workers; a paid charter owns its contracted
 // hamlet until its last delivery, then uses this same civic pipeline.
 const civicStarterKinds=['store','gatherer','lumber'];
+function residentFounderHouse(s,n){
+ const h=homeOf(s,n);
+ return alive(h)&&h.flag===n.flag&&HOUSING.includes(h.type)&&!h.fieldCamp&&!h.buried?h:null;
+}
+// These jobs belong to the founding bodies, not an NPC's current job, a
+// browser seat, or the caravan cart. They resume from the actual site ledger.
+function rememberFoundersHousing(s,t,j){
+ if(t.foundingHomeOrders===j.id||j.colony&&!t.colonyFounded)return;
+ t.foundingHomeOrders=j.id;
+ for(const id of j.members){
+  const n=s.people[id],h=n&&residentFounderHouse(s,n);
+  if(!alive(n)||!n.settled||n.flag!==t.flag||n.child)continue;
+  const shared=h&&(h.id===n.colonyHomeBunk||h.colonyBerths===2);
+  n.nomadResidence={journey:j.id,town:t.id,flag:t.flag,faction:t.faction,body:familyIdentity(n),...(h?(shared?{shelter:h.id}:{home:h.id}):null)};
+ }
+}
+function founderHouseOrder(s,t,n){
+ const q=n?.nomadResidence;
+ if(!alive(n)||!n.settled||n.flag!==t?.flag||!q||q.town!==t.id||q.flag!==t.flag||q.faction!==t.faction||q.body!==familyIdentity(n)||n.child)return null;
+ return q;
+}
+function founderNeedsHome(s,t,n){
+ const q=founderHouseOrder(s,t,n);
+ if(!q)return false;
+ const h=residentFounderHouse(s,n);
+ return !h||h.id===q.shelter;
+}
+function founderHomeWhere(s,t,n){
+ const q=founderHouseOrder(s,t,n);
+ if(!q||!founderNeedsHome(s,t,n))return null;
+ if(q.site&&!s.construction?.[q.site]){delete q.site;delete q.heard;}
+ return q;
+}
+function founderHomeWorkTime(s,n){
+ const phase=residentRoutinePhase(s,n);
+ return phase?phase==='work':!isNight(s);
+}
+const founderCrownDuty=n=>n.royalDuty&&n.royalDuty.kind!=='seat';
+function founderHomeAvailable(s,n,f){
+ return alive(n)&&n.flag===f.id&&n.settled&&!n.party&&!n.event&&!n.messenger&&!n.paused&&!n.prisoner&&!n.captured&&
+  !n.bed&&!n.sheltering&&!n.familyDefense&&!n.combat&&!n.guardHeld&&!founderCrownDuty(n)&&!n.royalDeployment&&!n.watchRecruit&&
+  !n.construction&&!n.tradeRunner&&!n.tradeReceiving&&!n.tradeConsult&&!n.tradeEscort&&!n.industryCargo&&!n.playerMarketCustomer&&
+  n.task?.kind!=='road'&&!civicDefenseHeld(s,n)&&!settlementGateDuty(s,n,gateWatchCandidate)&&!royalRegimentMemberBusy(s,n)&&
+  !citizenTalking(s,n)&&!childcareDeclinesNewWork(s,n)&&founderHomeWorkTime(s,n);
+}
+function founderHomeDirections(s,n,f,t,dt){
+ const q=founderHomeWhere(s,t,n),job=q?.site&&s.construction[q.site];
+ if(!job||q.heard||n.civicSupply||n.civicBuild||n.workCargo||!founderHomeAvailable(s,n,f))return false;
+ const king=townTradeRuler(s,t);
+ if(!king||king.bed||king.combat||king.sheltering||founderCrownDuty(king)||king.royalDeployment||citizenTalking(s,king))return false;
+ if(king!==n&&!canSpeakToCitizen(s,n,king)){
+  walk(s,n,king,dt,2.65);return true;
+ }
+ if(nomadOrderSpeechBusy(s,king))return true;
+ const order=king===n?'I will build my home beside yours in the residential ward.':
+  n.name+', make your home on the lot surveyed for you. Bring the materials, clear the site, and build it yourself.';
+ speakNomadOrder(s,king,order);
+ q.heard=king.id;
+ noteWorld(s,'crown.founder_home_order',{town:t.id,king:king.id,resident:n.id,site:job.id});
+ return true;
+}
+const workingOnFounderHome=(s,n)=>!!(n.nomadResidence?.heard&&n.civicBuild===n.nomadResidence.site&&s.construction[n.civicBuild]?.founderHome===n.id&&founderHomeWorkTime(s,n));
+function founderHomeSleep(s,n,dt){
+ // Ordinary civilians already use the scheduled sleep loop. Regents and
+ // deployed professions otherwise leave it before reaching that branch.
+ if(!alive(n)||n.paused||n.captured||n.prisoner||n.party||!n.nomadResidence||!(n.leader||n.royalDeputy||n.royalTitle||n.unit||n.watch))return false;
+ const h=residentFounderHouse(s,n);
+ if(!h){if(n.bed)n.bed=false;return false;}
+ if(!isNight(s)){if(n.bed&&n.inside===h.id)n.bed=false;return false;}
+ if(n.combat||n.sheltering||n.familyDefense||founderCrownDuty(n)||n.royalDeployment||n.event||n.civicSupply||
+   localBattle(s,n,null,dt))return false;
+ if(walk(s,n,bedPoint(s,n,h),dt,2.7)&&n.inside===h.id)n.bed=true;
+ return true;
+}
 const foundingCivicGear=(s,n,k)=>!!(s.director?.towns?.[n.town]?.townFounding&&(own(GEAR,k)||own(WEAPONS,k)||k==='arrows'||k==='bolts'));
 const townFoundingReady=(s,t)=>!!t?.townFounding&&civicGrowthTown(s,t);
 function openCivicFounding(s,t,j){
@@ -19171,14 +19342,16 @@ function reviewNewFoundations(s){
   if(j.phase!=='settled')continue;
   const t=d.towns?.[j.town];if(!t)continue;
   if(!t.townFounding){openCivicFounding(s,t,j);continue;}
-  if(!option(s,'townGrowth')||!townFoundingReady(s,t))continue;
+  if(!townFoundingReady(s,t))continue;
+  rememberFoundersHousing(s,t,j);
+  if(!option(s,'townGrowth'))continue;
   const x=t.townFounding,f=s.buildings[t.flag];
   if(!roadSurveyed&&(x.nextStreet??0)<=s.time&&x.streets<4){
    const required=[0,8,15,24][x.streets];
    if(t.structures.filter(k=>alive(s.buildings[k])).length>=required){buildFoundingStreets(s,t,f);roadSurveyed=true;}
   }
   if(!roadSurveyed&&(x.nextTrade??0)<=s.time&&civicStarterKinds.every(k=>buildingsOf(s,k,t.flag).length)&&
-    buildingsOf(s,'market',t.flag).some(b=>!b.claimedBy)){
+    buildingsOf(s,'market',t.flag).some(b=>civicPublicMarket(b,t.flag))){
    x.nextTrade=s.time+18;planFrontierMarketRoad(s,d,t);roadSurveyed=true;
   }
  }
@@ -19190,7 +19363,7 @@ function buildFoundingStreets(s,t,f,contractLots=[]){
  const wide=f.wideStreets===1,blockedLots=[...contractLots,...Object.values(s.construction??{})].filter(j=>distance(j,f)<70);
  const open=(x,y)=>{
   const key=cellKey(x,y),point={x:x+.5,y:y+.5},owner=sector(s,point.x,point.y);
-  if(s.removedRoads?.[key]||owner&&owner!==f.id||distance(f,point)<f.radius+.72||
+  if(s.removedRoads?.[key]||owner&&owner!==f.id||distance(f,point)<f.radius+.72||civicMarketFootprint(f,point,1.15)||
      blockedLots.some(j=>distance(j,point)<j.radius*1.09+(wide?settlementStreetWidth('town'):STREET_WIDTH.town)*.5+Math.SQRT1_2)||terrain(s,x,y)==='peak')return false;
   return settlementLaneClear(s,x,y,wide);
  };
@@ -19233,8 +19406,7 @@ function civicDeliverFounding(s,t,n,j,dt){
  return 'Hauling materials to the site';
 }
 function staffFrontierMarket(s,t){
- const market=buildingsOf(s,'market',t.flag).find(b=>!b.claimedBy);
- return market&&Object.values(s.people).some(n=>alive(n)&&n.flag===t.flag&&n.job===market.id&&!n.unit&&!n.watch);
+ return Object.values(s.people).some(n=>alive(n)&&n.flag===t.flag&&civicPublicMarket(s.buildings[n.job],t.flag)&&!n.unit&&!n.watch);
 }
 function marketRoadOpen(s,a,b){
  const colony=colonyRoadTown(a,b);
@@ -19250,7 +19422,7 @@ function planFrontierMarketRoad(s,d,t){
  }
  const peers=Object.values(d.towns).filter(b=>b!==t&&b.kind!=='warcamp'&&friendlyTrade(s,d,t,b)&&
   distance(t,b)<=155*realmSettlementSpacing(s.settlementGen)&&sameRealmLand(s,t,b)&&
-  buildingsOf(s,'market',b.flag).some(m=>!m.claimedBy&&!m.buried)&&buildingsOf(s,'store',b.flag).length)
+  buildingsOf(s,'market',b.flag).some(m=>civicPublicMarket(m,b.flag))&&buildingsOf(s,'store',b.flag).length)
   .sort((a,b)=>distance(t,a)-distance(t,b)||a.id.localeCompare(b.id));
  if(t.founderTown){
   const parent=d.towns[t.founderTown];if(parent&&!colonyTradeConnected(s,t))scheduleColonyRoad(s,d,t,parent);
@@ -19268,11 +19440,22 @@ function recordFoundingCommerce(s,a,b){
 
 function civicLotValid(s,t,type,point,drafts){
  const r=townBody(s,type),plot={...point,type,radius:r,flag:t.flag,...roomDesign(s,{...point,type})};
- return sameRealmLand(s,t,point)&&legalLot(s,point.x,point.y,r,false,t.flag)&&
+ return !civicMarketFootprint(s.buildings[t.flag],point,r+1.02)&&sameRealmLand(s,t,point)&&legalLot(s,point.x,point.y,r,false,t.flag)&&
    !outdoorFurnitureLotOverlap(s,point.x,point.y,r+.22)&&
    (!t.townFounding||!constructionRoadTargets(s,plot).length)&&
    !drafts.some(j=>j.flag&&distance(j,plot)<j.radius+r+.55)&&
-   straightApron(s,plot,point.facing,point.angle);
+   (point.founderAnnex?founderAnnexLane(s,t,plot):straightApron(s,plot,point.facing,point.angle));
+}
+function founderAnnexLane(s,t,plot){
+ const route=streetApron(s,plot,plot.facing,t,plot.angle);
+ return route&&founderStreetLotAllowed(s,t.flag,route.path);
+}
+function founderStreetLotAllowed(s,flag,route){
+ return route.every(q=>{
+  const point={x:q.x+.5,y:q.y+.5},owner=sector(s,point.x,point.y);
+  return (!owner||owner===flag)&&!civicMarketFootprint(s.buildings[flag],point,1.15)&&
+   realmPropertyHex(s,null,point.x,point.y)?.kind!=='private';
+ });
 }
 export function seedCivicGrowthSite(s,t,type,point,options={}){
  const drafts=Object.values(s.construction??{});
@@ -19280,29 +19463,54 @@ export function seedCivicGrowthSite(s,t,type,point,options={}){
  const plot=civicGrowthSite(s,t,type,{...point,radius:townBody(s,type),...roomDesign(s,{...point,type})},options);
  if(!plot)return null;
  if(type===civicHousingType&&options.advisor){
-  if(!civicHomeWard(t))setCivicHomeWard(t,plot);
+  if(!civicHomeWard(t)&&!point.founderAnnex)setCivicHomeWard(t,plot);
   const occupied=new Set(drafts.map(j=>j.civicHomeResident).filter(Boolean));
-  const future=nearest(Object.values(s.people).filter(n=>growthResident(n)&&n.id!==options.advisor&&n.flag===t.flag&&!alive(s.buildings[n.home])&&!occupied.has(n.id)),plot);
-  if(future){plot.civicHomeResident=future.id;}
+  const founder=options.founder&&s.people[options.founder],order=founder&&founderHomeWhere(s,t,founder);
+  if(options.founder&&(!order||order.site||occupied.has(founder.id)))return null;
+  const future=founder??nearest(Object.values(s.people).filter(n=>growthResident(n)&&n.id!==options.advisor&&n.flag===t.flag&&!alive(s.buildings[n.home])&&!occupied.has(n.id)&&!founderNeedsHome(s,t,n)),plot);
+  if(future)plot.civicHomeResident=future.id;
+  if(order){plot.founderHome=founder.id;order.site=plot.id;delete order.heard;}
  }
  (s.construction??={})[plot.id]=plot;
  bumpMap(s);noteWorld(s,'construction.staked',{site:plot.id,town:t.id,structure:type,x:plot.x,y:plot.y,need:plot.need,advisor:options.advisor??null});
  return plot;
 }
-function civicPlotSlice(s,t,type,anchor,drafts){
+function civicPlotSlice(s,t,type,anchor,drafts,founder=false){
+ const search=founder?founderLotSearch:civicLotSearch,cursor=founder?'founderLotCursor':'civicLotCursor';
  // Hosted requests reload the town object between ticks; keep only the
  // small cursor in the save, while the candidate list stays ephemeral.
- const memo=t.townFounding?t.civicLotCursor:null;
+ const memo=t.townFounding?t[cursor]:null;
  const sameAnchor=memo?.type===type&&memo.x===anchor.x&&memo.y===anchor.y;
- let scan=civicLotSearch.get(t);
+ let scan=search.get(t);
  if(!scan||scan.type!==type||t.townFounding&&!sameAnchor){
-  const zone=type===civicHousingType&&civicHomeWard(t);
-  const list=continentalLotCandidates(s,t,type,zone||anchor).filter(p=>!zone||civicHouseCover(s,zone,p,townBody(s,type)));
+  const extension=founder&&t.founderHousingInfill,zone=type===civicHousingType&&!extension&&civicHomeWard(t),radius=townBody(s,type);
+  const frontage=extension?buildingsOf(s,null,t.flag):[];
+  const planned=continentalLotCandidates(s,t,type,zone||anchor);
+  if(extension){
+   const seen=new Set(planned.map(p=>Math.floor(p.x*4)+','+Math.floor(p.y*4)));
+   const blocks=frontage.slice().sort((a,b)=>distance(a,t)-distance(b,t)||a.id.localeCompare(b.id)).slice(0,12);
+   // A frontier road can miss the next dry parcel by less than a tile. Also
+   // survey beside the settlement's physical buildings, never across a rival claim.
+   for(const b of blocks)for(const d of [b.radius+radius+.72,b.radius+radius+1.85,8.75])for(let i=0;i<24;i++){
+    const bearing=i*Math.PI/12,angle=bearing+Math.PI,p={x:b.x+Math.cos(bearing)*d,y:b.y+Math.sin(bearing)*d};
+    const key=Math.floor(p.x*4)+','+Math.floor(p.y*4);if(seen.has(key))continue;
+    seen.add(key);
+    planned.push({...p,angle,facing:(Math.round(angle/(Math.PI/2))+4)%4,score:distance(anchor,p)+8,founderAnnex:true});
+   }
+  }
+  const list=planned.filter(p=>{
+   if(zone)return civicHouseCover(s,zone,p,radius);
+   if(!founder)return true;
+   if(!extension)return civicHouseCover(s,{...p,radius:radius*1.09+.12,flag:t.flag},p,radius);
+   const claim=sector(s,p.x,p.y);
+   return (claim===t.flag||!claim&&frontage.some(b=>distance(b,p)<=9))&&
+    !territoryConflicts(s,p,p,radius*1.09+.12,id=>id!==t.flag);
+  }).map(p=>extension?{...p,founderAnnex:true}:p);
   // The town's wall is not expanded ahead of the suburb. Prefer civic
   // infill, then use connected roadside plots when there is no room inside.
   if(t.urbanProfile?.edgeRadius)for(const p of list)
    p.score+=distance(t,p)>t.urbanProfile.edgeRadius?7:0;
-  list.sort((a,b)=>a.score-b.score);scan={type,list,at:sameAnchor&&Number.isSafeInteger(memo.at)&&memo.at>=0&&memo.at<list.length?memo.at:0};civicLotSearch.set(t,scan);
+  list.sort((a,b)=>a.score-b.score);scan={type,list,at:sameAnchor&&Number.isSafeInteger(memo.at)&&memo.at>=0&&memo.at<list.length?memo.at:0};search.set(t,scan);
  }
  const stop=Math.min(scan.list.length,scan.at+56);
  let foundationChecks=0;
@@ -19311,15 +19519,18 @@ function civicPlotSlice(s,t,type,anchor,drafts){
   if(!legalLotSpace(s,point.x,point.y,radius,false,t.flag)||drafts.some(j=>distance(j,point)<j.radius+radius+.55))continue;
   foundationChecks++;
   if(!civicLotValid(s,t,type,point,drafts))continue;
-  civicLotSearch.delete(t);delete t.civicLotCursor;return point;
+  search.delete(t);delete t[cursor];return point;
  }
  if(scan.at<scan.list.length){
-  if(t.townFounding)t.civicLotCursor={type,x:anchor.x,y:anchor.y,at:scan.at};
+  if(t.townFounding)t[cursor]={type,x:anchor.x,y:anchor.y,at:scan.at};
   return undefined;
  }
- civicLotSearch.delete(t);delete t.civicLotCursor;
+ search.delete(t);delete t[cursor];
  const zone=type===civicHousingType&&civicHomeWard(t);
  if(zone&&zone.radius<civicHousingLimit)zone.radius=Math.min(civicHousingLimit,zone.radius+2);
+ // The public starter ward stays bounded. Its king can also use approved
+ // infill in the already-claimed town when that ward has no further lots.
+ else if(founder)t.founderHousingInfill=true;
  return null;
 }
 function civicTownAdvisor(s,t,f,people){
@@ -19356,8 +19567,9 @@ function civicReviewGrowth(s,d,npcs){
  const shortage=j=>Object.entries(inventory[jobs.indexOf(j)]).reduce((v,[k,n])=>v+Math.max(0,n-stock(k)),0);
  const chosen=chooseCivicSiteWork(s,jobs,shortage);
  const opening=t.townFounding&&civicStarterKinds.some(k=>!assets.some(b=>b.type===k));
- const activeJobs=opening?jobs.filter(j=>civicStarterKinds.includes(j.type)||j===chosen||j.haul||j.worker):
-  t.townFounding?[...new Set([chosen,...jobs.filter(j=>j.haul||j.worker),jobs.find(j=>j.type==='market')])].filter(Boolean).slice(0,2):chosen?[chosen]:[];
+ const residence=jobs.find(j=>j.founderHome),ordinary=jobs.filter(j=>!j.founderHome),publicChoice=chosen?.founderHome?chooseCivicSiteWork(s,ordinary,shortage):chosen;
+ const activeJobs=opening?jobs.filter(j=>civicStarterKinds.includes(j.type)||j===publicChoice||j===residence||j.haul||j.worker):
+  t.townFounding?[...new Set([publicChoice,residence,...jobs.filter(j=>j.haul||j.worker),jobs.find(j=>j.type==='market')])].filter(Boolean).slice(0,residence?3:2):chosen?[chosen]:[];
  t.civicBuildSite=chosen?.id??null;t.civicBuildSites=t.townFounding?activeJobs.map(j=>j.id):undefined;
  const demand={},active=commissionSummary(s,f).active;
  for(const j of activeJobs)for(const [k,n] of things(inventory[jobs.indexOf(j)]))demand[k]=(demand[k]??0)+n;
@@ -19374,6 +19586,7 @@ function civicReviewGrowth(s,d,npcs){
  f.civicEmploymentNeeds=Object.fromEntries([
   ...Object.keys(pressure.products).map(item=>[industryRecipe(item,s)?.station,1]).filter(([type])=>type),
   ...Object.keys(pressure.raw).map(k=>[k==='wood'?'lumber':k==='stone'||k==='ore'?'mine':'gatherer',1]),
+  ...(assets.some(b=>civicPublicMarket(b,f.id))?[['market',1]]:[]),
   ...(assets.some(b=>b.type==='tavern'&&!b.claimedBy)?[['tavern',1],['gatherer',1]]:[])
  ]);
  const scarcity=Object.keys(pressure.raw).filter(k=>rawExpansionGoods.has(k));
@@ -19398,9 +19611,26 @@ function civicReviewGrowth(s,d,npcs){
  }
  if(t.civicSurvey&&(!elected||elected.id!==t.civicSurvey.advisor||s.time>=t.civicSurvey.until)){delete t.civicSurvey;t.civicPlanAt=s.time+9;}
  if(!elected||t.civicSurvey||t.townFounding&&elected.advisor.target?.kind==='employment'||drafts.length>=(t.townFounding?32:24)||((t.civicPlanAt??0)>s.time))return;
- // One real project at a time; a failed forge supply chain can make its
- // upstream workshop the next plan. Existing plans stay on the map.
- if(chosen&&!opening&&depots.length&&!pressure.stations.length&&(!t.townFounding||jobs.length>=2||assets.some(b=>b.type==='market')&&!jobs.some(j=>j.type==='market')))return;
+ // Keep the three opening workplaces moving; housebuilding has one paid
+ // personal project per town and never blocks the public queue.
+ const ruler=t.townFounding&&!residence&&(t.founderHousingRetry??0)<=s.time&&townTradeRuler(s,t);
+ const recipient=ruler&&people.filter(n=>founderHomeWhere(s,t,n)&&!n.nomadResidence.site)
+  .sort((a,b)=>Number(a.id===elected.id)-Number(b.id===elected.id)||Number(a.id===ruler.id)-Number(b.id===ruler.id)||a.id.localeCompare(b.id))[0];
+ if(recipient){
+  const type=civicHousingType,ward=civicHomeWard(t),anchor=ward??civicGrowthAnchor(s,t,assets,type);
+  const point=civicPlotSlice(s,t,type,anchor,drafts,true);
+  if(point){
+   t.civicSurvey={...point,type,advisor:elected.id,founder:recipient.id,reason:'The king assigned this founder a first home',
+    until:s.time+Math.max(95,realmDayLength(s)*.9)};
+   t.founderHousingRetry=s.time+3;
+   noteWorld(s,'advisor.survey_started',{town:t.id,person:elected.id,structure:type,x:point.x,y:point.y});
+   return;
+  }
+  if(point!==undefined)t.founderHousingRetry=s.time+9;
+ }
+ // One real public project at a time; a failed forge supply chain can make
+ // its upstream workshop the next plan. Existing plans stay on the map.
+ if(publicChoice&&!opening&&depots.length&&!pressure.stations.length&&(!t.townFounding||ordinary.length>=2||assets.some(b=>civicPublicMarket(b,f.id))&&!ordinary.some(j=>j.type==='market')))return;
  if(opening&&jobs.length>=4)return;
  const tavernReady=!assets.some(b=>b.type==='tavern')&&!jobs.some(j=>j.type==='tavern')&&
   townTavernReadiness(s,t,assets,depots,people);
@@ -19423,6 +19653,47 @@ function civicReviewGrowth(s,d,npcs){
  t.civicSurvey={...point,...plan,advisor:elected.id,until:s.time+Math.max(95,realmDayLength(s)*.9)};
  noteWorld(s,'advisor.survey_started',{town:t.id,person:elected.id,structure:plan.type,x:point.x,y:point.y});
 }
+function civicAdvisorMarketplaceTick(s,n,f,t,dt){
+ if(!t||f.marketZone||s.townFoundationsVersion!==1||!option(s,'townGrowth')||isNight(s)||
+  !civicGrowthTown(s,t,f)||f.advisor!==n.id||n.sheltering||n.combat||n.familyDefense)return false;
+ // No temporary survey is written into saves. The designated plaza is,
+ // so reloading does not create another one or move workers' stalls.
+ let q=civicMarketSurveys.get(t);
+ const due=!q||q.advisor!==n.id||q.until<=s.time;
+ if(due){
+  if(q?.retry>s.time&&q.advisor===n.id)return false;
+  const market=buildingsOf(s,'market',f.id).find(b=>civicPublicMarket(b,f.id)),depot=civicStores(s,f.id).find(b=>!b.buried);
+  if(!market||!depot){civicMarketSurveys.set(t,{advisor:n.id,retry:s.time+8,until:s.time});return false;}
+  const step=q?.advisor===n.id?q?.plan?.next??0:0;
+  const sites=civicMarketPlannedWorks(s,f);
+  const clear=(x,y)=>civicMarketClear(s,sites,x,y);
+  const plan=civicAdvisorMarketPlan(s,f,n,market,depot,step,clear);
+  if(!plan?.zone){civicMarketSurveys.set(t,{advisor:n.id,retry:s.time+(plan?3:15),until:s.time,plan});return false;}
+  q={advisor:n.id,plan,until:s.time+22};civicMarketSurveys.set(t,q);
+ }
+ const point=q.plan.stand;
+ if(n.inside||distance(n,point)>1.55){n.bed=false;walk(s,n,point,dt,2.75);return true;}
+ const sites=civicMarketPlannedWorks(s,f);
+ if(!civicAdvisorMarkMarket(s,f,n,q.plan,(x,y)=>civicMarketClear(s,sites,x,y))){
+  q.until=s.time;q.retry=s.time+4;return false;
+ }
+ civicMarketSurveys.delete(t);
+ noteWorld(s,'advisor.market_designated',{town:t.id,person:n.id,x:point.x,y:point.y,slots:f.marketZone.slots.length});
+ aimToward(n,point.x-n.x,point.y-n.y);startWorkPose(s,n,'pickup',.55,point,null);
+ return true;
+}
+const civicMarketFootprint=(f,p,radius)=>f?.marketZone?.advisor&&f.marketZone.slots.some(q=>distance(q,p)<radius);
+const civMarketSiteOverlap=(j,to,radius)=>Number.isFinite(j?.x+j?.y)&&distance(j,to)<radius+(j.radius??1);
+function civicMarketPlannedWorks(s,f){
+ const sites=Object.values(s.construction??{}).filter(j=>civMarketSiteOverlap(j,f,21));
+ for(const r of Object.values(s.roadJobs??{}))if(r.phase!=='complete'&&(r.flag===f.id||r.peer)){
+  for(const t of (r.tiles??[]).slice(r.i??0))if(Number.isFinite(t.x+t.y)&&distance({x:t.x+.5,y:t.y+.5},f)<20)
+   sites.push({x:t.x+.5,y:t.y+.5,radius:.4});
+ }
+ return sites;
+}
+const civicMarketClear=(s,sites,x,y)=>!blocked(s,x,y)&&!roomAt(s,x,y)&&
+ !sites.some(j=>civMarketSiteOverlap(j,{x,y},.95));
 function civicSurveyTick(s,n,f,t,dt){
  const q=t?.civicSurvey;
  if(!q||q.advisor!==n.id||!civicGrowthTown(s,t,f)||isNight(s)||!option(s,'townGrowth'))return false;
@@ -19436,14 +19707,13 @@ function civicSurveyTick(s,n,f,t,dt){
    .filter(p=>!blocked(s,p.x,p.y)&&!wetPlacementTile(s,p.x,p.y)&&sameRealmLand(s,n,p)),n)??q;
   walk(s,n,approach,dt,2.75);return true;
  }
- const site=seedCivicGrowthSite(s,t,q.type,{x:q.x,y:q.y,facing:q.facing,angle:q.angle},{reason:q.reason,advisor:n.id});
+ const site=seedCivicGrowthSite(s,t,q.type,{x:q.x,y:q.y,facing:q.facing,angle:q.angle,...(q.founderAnnex?{founderAnnex:true}:null)},{reason:q.reason,advisor:n.id,founder:q.founder});
  delete t.civicSurvey;t.civicPlanAt=s.time+(site?rate(s,t.townFounding?2.5:9,'townGrowth'):8);
  if(site){
   aimToward(n,q.x-n.x,q.y-n.y);startWorkPose(s,n,'pickup',.55,site,null);
   const resident=s.people[site.civicHomeResident];
   if(resident){
-   const text=resident.name+', your first home will be built on this marked lot in the residential ward.';
-   speakNomadOrder(s,n,text);
+   if(!site.founderHome)speakNomadOrder(s,n,resident.name+', your first home will be built on this marked lot in the residential ward.');
    noteWorld(s,'advisor.resident_home_assigned',{town:t.id,advisor:n.id,resident:resident.id,site:site.id});
   }
  }
@@ -19534,19 +19804,25 @@ function civicConstructionTick(s,dt){
   if(!f?.hp){cancelBuildingSite(s,j);continue;}
   // Preserve the already paid-for works if the player now owns the town.
   if(!t?.generated||!f.generated||t.faction?.startsWith('hero:')){
-   const owner=propertyOwner(s,f);if(owner!=null){j.role=owner;delete j.autonomous;delete j.civicGrowth;j.worker=null;delete j.town;}
+   const owner=propertyOwner(s,f);if(owner!=null){j.role=owner;delete j.autonomous;delete j.civicGrowth;delete j.founderHome;j.worker=null;delete j.town;}
    continue;
   }
-  if(!day||!civicGrowthTown(s,t,f)||(t.townFounding?!t.civicBuildSites?.includes(j.id):t.civicBuildSite!==j.id))continue;
+  const owner=j.founderHome&&s.people[j.founderHome],order=j.founderHome&&founderHomeWhere(s,t,owner);
+  if(j.founderHome&&(!order||order.site!==j.id)){
+   if(owner?.civicBuild===j.id)delete owner.civicBuild;
+   cancelBuildingSite(s,j);continue;
+  }
+  if(!day||!civicGrowthTown(s,t,f)||(t.townFounding?!t.civicBuildSites?.includes(j.id):t.civicBuildSite!==j.id)||order&&!order.heard)continue;
   if(j.haul&&siteReady(j,j.required))releaseWorkCargo(s,j);
   else if(j.haul){
    const worker=s.people[j.haul.courier];
-   if(!growthResident(worker)||worker.flag!==j.flag||worker.civicBuild!==j.id)releaseWorkCargo(s,j,j);
+   if(!(order?worker===owner:growthResident(worker))||worker.flag!==j.flag||worker.civicBuild!==j.id)releaseWorkCargo(s,j,j);
   }
   let n=s.people[j.worker];
-  const available=a=>civicCrewFree(s,a,j.flag)&&!a.civicSupply&&(!a.civicBuild||a.civicBuild===j.id);
+  const free=a=>order?a===owner&&founderHomeAvailable(s,a,f)&&!a.workCargo:civicCrewFree(s,a,j.flag);
+  const available=a=>free(a)&&!a.civicSupply&&(!a.civicBuild||a.civicBuild===j.id);
   // A carrier really carrying cargo is allowed to finish their own trip.
-  const current=n&&n.civicBuild===j.id&&(j.haul?.courier===n.id?civicCrewFree(s,{...n,workCargo:null},j.flag):available(n));
+  const current=n&&n.civicBuild===j.id&&(j.haul?.courier===n.id?(order?n===owner&&founderHomeAvailable(s,n,f):civicCrewFree(s,{...n,workCargo:null},j.flag)):available(n));
   if(!current){
    if(n?.civicBuild===j.id&&j.haul?.courier!==n.id)delete n.civicBuild;
    if(j.haul&&alive(s.people[j.haul.courier]))continue;
@@ -19579,7 +19855,14 @@ function civicConstructionTick(s,dt){
   }
   built.builtCost={...j.required};pay(j.materials,j.required);civicWork(s,n);delete n.civicBuild;
  const resident=s.people[j.civicHomeResident];
- if(resident&&alive(resident)&&resident.flag===t.flag&&!alive(s.buildings[resident.home])){resident.home=built.id;resident.homeSearch=0;}
+ if(order&&owner===n){
+  built.ownerPerson=owner.id;
+  // A paid founder home is not an open bed for unrelated visitors.
+  built.reservedHome=owner.id;
+  owner.home=built.id;owner.homeSearch=0;
+  order.home=built.id;delete order.site;delete order.heard;delete order.shelter;delete owner.colonyHomeBunk;
+  noteWorld(s,'nomad.home_built',{town:t.id,resident:owner.id,site:j.id,house:built.id});
+ }else if(resident&&alive(resident)&&resident.flag===t.flag&&!alive(s.buildings[resident.home])){resident.home=built.id;resident.homeSearch=0;}
   if(t.townFounding){
    if(built.type==='store')for(const [k,qty] of things(t.basket??{}))shift(t.basket,built.stock,k,Math.min(qty,storeRoom(s,built,k)));
    if(HOUSING.includes(built.type))for(const n of Object.values(s.people))if(n.flag===t.flag&&!homeOf(s,n))n.homeSearch=0;
@@ -21228,13 +21511,13 @@ export function scheduleSettlementConnector(s,d,a,b,{frontierMarket=false}={}){
  const order=Object.values(s.roadJobs),peer=(j,t,u)=>j.flag===t.flag&&j.peer===u.id;
  if(order.filter(j=>j.diplomaticRoad&&j.phase!=='complete').length>=3||
     order.some(j=>((peer(j,a,b)||peer(j,b,a))&&(!frontierMarket||j.phase!=='complete'||pavedColonyRoute(s,j.route)))||j.phase!=='complete'&&(j.flag===a.flag&&j.diplomaticRoad)))return false;
- const aMarket=frontierMarket&&buildingsOf(s,'market',a.flag).find(b=>!b.claimedBy),bMarket=frontierMarket&&buildingsOf(s,'market',b.flag).find(b=>!b.claimedBy);
+ const aMarket=frontierMarket&&buildingsOf(s,'market',a.flag).find(b=>civicPublicMarket(b,a.flag)),bMarket=frontierMarket&&buildingsOf(s,'market',b.flag).find(m=>civicPublicMarket(m,b.flag));
  const start=aMarket&&nearestRoad(s,aMarket,8)||nearestRoad(s,aFlag,14),end=bMarket&&nearestRoad(s,bMarket,8)||nearestRoad(s,bFlag,14);
  if(!start||!end)return false;
  const works=frontierMarket?Object.values(s.construction??{}):[];
  const open=(x,y)=>{
-  const claim=sector(s,x+.5,y+.5);
-  if(claim&&claim!==a.flag&&claim!==b.flag)return false;
+  const point={x:x+.5,y:y+.5},claim=sector(s,point.x,point.y);
+  if(claim&&claim!==a.flag&&claim!==b.flag||civicMarketFootprint(aFlag,point,1.15)||civicMarketFootprint(bFlag,point,1.15))return false;
   if(frontierMarket&&(s.removedRoads?.[cellKey(x,y)]||works.some(j=>distance(j,{x:x+.5,y:y+.5})<j.radius+.5)))return false;
   return roadClear(s,x,y)||!!roadBridgeAt(s,x,y)?.deck;
  };
@@ -22256,7 +22539,7 @@ function colonyFinalize(s,j,cap,cart,crew,dt,recovering){
  const workSlots=shared?[gather,build,store].flatMap(b=>Array(buildingWorkerLimit(b)).fill(b.id)):null;
  let nextJob=0;
  for(const [i,n] of crew.entries()){
-  Object.assign(n,{settled:true,mode:'resident',home:vacancies[i]??null,leader:n===cap,mealUntil:s.time+realmDayLength(s)});
+  Object.assign(n,{settled:true,mode:'resident',home:vacancies[i]??null,colonyHomeBunk:shared?vacancies[i]??null:null,leader:n===cap,mealUntil:s.time+realmDayLength(s)});
   delete n.nomadRank;delete n.nomadJourney;n.campDuty=null;
   if(n!==cap){const other=nextJob++;n.job=workSlots?workSlots[other]??null:other<2?gather.id:other<4?build.id:store.id;}
  }

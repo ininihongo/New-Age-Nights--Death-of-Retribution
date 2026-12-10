@@ -1630,8 +1630,13 @@ export function drawClassicBridge(ctx,{x,y,kind,width,edges,hue,flat},X,Y,z){
 const classicSightCache=new WeakMap();
 function classicSight(canvas){
  let q=classicSightCache.get(canvas);
- if(!q){q={actors:createSightFades(),props:createSightFades(),carts:createSightFades(),fixtures:createSightFades(),clearance:createCameraClearance()};classicSightCache.set(canvas,q);}
+ if(!q){q={actors:createSightFades(),props:createSightFades(),carts:createSightFades(),fixtures:createSightFades(),clearance:createCameraClearance(),clearRoofs:new Set()};classicSightCache.set(canvas,q);}
  return q;
+}
+// Contact follows the currently drawn roof, not an approximate footprint.
+export function classicRoofPassesThrough(canvas,s,id){
+ const frame=classicSightCache.get(canvas);
+ return frame?.roofSeed===s.seed&&frame.roofGen===s.settlementGen&&frame.clearRoofs.has(id);
 }
 // Redisplay the real sprite silhouette, not the tile behind it.
 function constructionRedFlat(ctx,alpha,paint){
@@ -1815,7 +1820,8 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
  }
  ctx.globalAlpha=1;
  const entranceLabels=[],lightBuildings=[];
- const clearance=classicSight(canvas).clearance;
+ const clearance=sight.clearance;
+ sight.clearRoofs.clear();sight.roofSeed=s.seed;sight.roofGen=s.settlementGen;
  clearance.begin(sightViewKey(s,eye),time/REALM_PLAY_RATE);
 
  for(const b of Object.values(s.buildings).filter(showStructure).sort((a,b)=>a.y-b.y)){
@@ -1839,6 +1845,7 @@ export function drawRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime=s.t
   const covers=s.roomArchitecture===1&&b.hp>0&&z>=8&&!eye.inside&&
    b.type!=='flag'&&b.type!=='well'&&Math.abs(u)<bound.w+.20&&Math.abs(v)<bound.h+.20;
   ctx.globalAlpha=clearance.building(b.id,covers,eye.inside===b.id);
+  if(ctx.globalAlpha<1)sight.clearRoofs.add(b.id);
 
   if(roomView){
    stories.set(b.id,roomView.story);
