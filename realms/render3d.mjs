@@ -1,6 +1,6 @@
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,linearConstructionEndpoints,siteArtStamp,linearArtStamp} from './construction-art.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
-import {buildingBlocksCamera,terrainBlocksCamera,terrainCameraCoverage,createCameraClearance,CAMERA_CLEAR_RADIUS} from './camera-clearance.mjs';
+import {buildingBlocksCamera,objectBlocksCamera,terrainBlocksCamera,terrainCameraCoverage,createCameraClearance,CAMERA_CLEAR_RADIUS} from './camera-clearance.mjs';
 import {workedRoadHex} from './worked-road.mjs';
 import {standingTimber,rootedTimber} from './wildwood.mjs';
 import {GROUND_BUMP_PERIOD,installGroundBump} from './ground-bump.mjs';
@@ -465,7 +465,7 @@ function projectPolygons(mesh,mist=null){
   const bounds=[Math.min(pane[0],pane[2],pane[4]),Math.max(pane[0],pane[2],pane[4]),Math.min(pane[1],pane[3],pane[5]),Math.max(pane[1],pane[3],pane[5])];
   const worldCenter=layer===0?[(m[k]+m[k+6]+m[k+12])/3,(m[k+1]+m[k+7]+m[k+13])/3,(m[k+2]+m[k+8]+m[k+14])/3]:null;
   const worldTop=worldCenter?Math.max(m[k+2],m[k+8],m[k+14]):null;
-  items.push({pane,bounds,layer,worldCenter,worldTop,waterDepth:mesh.waterDepth?.get(k/18),opacity:mesh.opacity[k/18]??1,depth:depth/3,r:component(0),g:component(1),b:component(2),shade:spread>=9?colors:null});
+  items.push({pane,bounds,layer,worldCenter,worldTop,dither:mesh.objectDither?.has(k/18),waterDepth:mesh.waterDepth?.get(k/18),opacity:mesh.opacity[k/18]??1,depth:depth/3,r:component(0),g:component(1),b:component(2),shade:spread>=9?colors:null});
  }
  return items.sort(reliefDepthOrder);
 }
@@ -513,6 +513,21 @@ function canvasWaterShade(ctx,pts,depth,light,mist=null,x=0,y=0){
  for(const t of [0,.33,.66,1])gradient.addColorStop(t,rgba(low+(high-low)*t));
  ctx.fillStyle=gradient;ctx.fill();
 }
+const softwareDither=new WeakMap();
+function softCoverPattern(ctx,color,r,g,b,opacity){
+ const bins=Math.round(opacity*16),key=color*16+bins;
+ let bank=softwareDither.get(ctx);
+ if(!bank){bank=new Map();softwareDither.set(ctx,bank);}
+ if(bank.has(key))return bank.get(key);
+ const tile=ctx.canvas?.ownerDocument?.createElement('canvas');if(!tile)return null;
+ tile.width=tile.height=4;const c=tile.getContext('2d');if(!c)return null;
+ c.fillStyle='rgb('+r+','+g+','+b+')';
+ const order=(x,y)=>2*x+3*y-4*x*y;
+ for(let y=0;y<4;y++)for(let x=0;x<4;x++)if(4*order(x%2,y%2)+order(x>>1,y>>1)<bins)c.fillRect(x,y,1,1);
+ const pattern=ctx.createPattern(tile,'repeat');if(!pattern)return null;
+ if(bank.size>=256)bank.delete(bank.keys().next().value);
+ bank.set(key,pattern);return pattern;
+}
 function drawSoftFaces(ctx,faces,view,limit,keep=()=>true){
  let last=-1,gradients=0,waterGradients=0,batch=-1,count=0;
  const {scale,dx,dy,w:hx,h:hy,red,green,blue,handheld}=view;
@@ -546,7 +561,11 @@ function drawSoftFaces(ctx,faces,view,limit,keep=()=>true){
   }else{ctx.moveTo(a,b);ctx.lineTo(u,w);ctx.lineTo(e,t);}
   ctx.closePath();
   if(together){count++;continue;}
-  if(water){
+  if(f.dither&&alpha<.999){
+   const pattern=softCoverPattern(ctx,col,r,g,bv,alpha);
+   if(pattern){ctx.globalAlpha=1;ctx.fillStyle=pattern;last=-1;}
+   ctx.fill();
+  }else if(water){
    canvasWaterShade(ctx,[[a,b],[u,w],[e,t]],f.waterDepth,[red,green,blue]);waterGradients++;last=-1;
   }else if(gradient&&canvasGroundShade(ctx,[[a,b],[u,w],[e,t]],f.shade,red,green,blue)){
    gradients++;last=-1;
@@ -1492,7 +1511,30 @@ function packRelief(models){
  }
  return mesh;
 }
-function groupRelief(active,old,outer){
+// A removed interval is an exact authored mesh span. Unrelated
+// geometry in this scenery batch keeps its original colors and depth.
+export function appendReliefRange(target,source,start=0,end=source.values.length,alpha=1,dither=false){
+ const first=target.opacity.length;
+ for(let i=start;i<end;i+=18){
+  for(let j=i;j<i+18;j++)target.values.push(source.values[j]);
+  target.layers.push(source.layers[i/18]);target.opacity.push((source.opacity[i/18]??1)*alpha);
+ }
+ if(dither)markCameraDither(target,first);
+ return target;
+}
+function markCameraDither(mesh,first){
+ const select=mesh.objectDither??=new Set();
+ for(let i=first;i<mesh.opacity.length;i++)select.add(i);
+}
+function uncoveredScenery(mesh,omitted){
+ if(!omitted?.length)return mesh;
+ const out=new RealmMesh();let start=0;
+ for(const part of omitted){
+  appendReliefRange(out,mesh,start,part.start);start=part.end;
+ }
+ return appendReliefRange(out,mesh,start);
+}
+function groupRelief(active,old,outer,masked){
  const groups=new Map(),land=new Map(),patches=new Map();
  for(const q of active.values()){
   const id='scenery:'+q.group;
@@ -1514,11 +1556,12 @@ function groupRelief(active,old,outer){
   // Stable member order means unchanged buffers survive a zoom or pan.
   members.sort((a,b)=>a.y-b.y||a.x-b.x);
   const detail=members.flatMap(q=>(q.scenery.outer??[]).map(o=>outer.has(o.key)?o.rich:o.plain));
+  const excluded=[...members.flatMap(q=>masked.get(q.scenery.model)??[]),...detail.flatMap(m=>masked.get(m)??[])];
   const last=old.get(id);
   const same=(a,b)=>a.length===b.length&&a.every((q,i)=>q===b[i]);
-  if(!last||!same(members,last.members)||!same(detail,last.detail)){
-   const model=packRelief([...members.map(q=>q.scenery.model),...detail]);
-   old.set(id,{members,detail,model});
+  if(!last||!same(members,last.members)||!same(detail,last.detail)||!same(excluded,last.excluded??[])){
+   const model=packRelief([...members.map(q=>uncoveredScenery(q.scenery.model,masked.get(q.scenery.model))),...detail.map(m=>uncoveredScenery(m,masked.get(m)))]);
+   old.set(id,{members,detail,excluded,model});
   }
   patches.set(id,old.get(id).model);
  }
@@ -1565,7 +1608,7 @@ function coverScenicTerrain(s,c,frame,region,patches){
 export function createRealm3d(canvas){
  let snowCache=null;
  const clearance=createCameraClearance();
- let terrainCoverSample=null;
+ let terrainCoverSample=null,resourceCover=new Map(),resourceProbe=null,sceneryOuter=new Set();
  const sightActors=createSightFades(),sightProps=createSightFades(),sightCarts=createSightFades(),sightFixtures=createSightFades();
  let surface=null,backend=null,version=null,terrainMist=null,waterCache=null,falls=[],direct=false;
  // Keep the existing map as the input and overlay canvas. The world
@@ -1677,15 +1720,10 @@ export function createRealm3d(canvas){
   canvas.dataset.terrainChunkShape='hex';canvas.dataset.reliefPending=String(frame.pending);canvas.dataset.reliefNear=String(frame.local);canvas.dataset.reliefFar=String(frame.far);
   const oldWater=waterCache?.backend===backend&&waterCache.world===s&&waterCache.hero===p;
   if(!oldWater){waterCache?.clear();waterCache=waterDrawCache(backend);waterCache.world=s;waterCache.hero=p;}
-  const mistStamp=fogStamp(cam.mist);
-  if(frame.changed||terrainMist!==mistStamp||!oldWater){
-   terrainMist=mistStamp;
-   const outer=new Set();
-
-   const patches=groupRelief(frame.active,groups,outer);
-   if(cam.spectator)canvas.dataset.scenicPreview=String(coverScenicTerrain(s,c,frame,region,patches));
-   else if(canvas.dataset.scenicPreview!==undefined)delete canvas.dataset.scenicPreview;
-   backend.setTerrain(blank,cam.mist?{...cam.mist,x:cam.mist.sx,y:cam.mist.sy}:null,patches);
+  const mistStamp=fogStamp(cam.mist),sceneryDirty=frame.changed||terrainMist!==mistStamp||!oldWater;
+  if(sceneryDirty){
+   terrainMist=mistStamp;sceneryOuter=new Set();
+   const outer=sceneryOuter;
    falls=[];contactRoots=new Map();
    for(const q of frame.active.values()){
     for(const [id,part] of q.scenery.contacts)contactRoots.set(id,{bounds:part});
@@ -1695,15 +1733,7 @@ export function createRealm3d(canvas){
      contactRoots.set(item.key,{bounds:rich?item.richContact:item.plainContact});
     }
    }
-   canvas.dataset.terrainVertices=String([...patches.values()].reduce((n,m)=>n+m.values.length,0)/6);
   }
-  if(frame.changed||version!==key||!oldWater){waterCache.stream(region,frame.active);version=key;}
-  waterCache.update(s,p,t,cam,eye);
-  if(!snowCache||snowCache.backend!==backend){
-   snowCache?.cache.clear();snowCache={backend,cache:voxelSnowDrawCache(backend)};
-  }
-  const snowBatches=snowCache.cache.update(s,p,cam,frame)??0;
-  if(canvas.dataset.voxelSnowBatches!==String(snowBatches))canvas.dataset.voxelSnowBatches=String(snowBatches);
   const carriers=constructionCarriers(s),scene=new RealmMesh(),fading=new RealmMesh(),souls=new RealmMesh(),cameraCover=new RealmMesh(),spectral=[],floors=new Map(),labels=[],advisors=[],wards=[],entranceLabels=[],rescueLabels=[],lightBuildings=[],z=cam.fp?22:cam.scale;
   const inView=o=>{
    if(!fogShown(cam.mist,o.x,o.y,2))return false;
@@ -1732,10 +1762,72 @@ export function createRealm3d(canvas){
   }else terrainCoverSample=null;
   cam.viewCut=clearance.terrain(eye,feet,terrainCoverSample?.blocked);
   if(!viewRelief)cam.viewCut=null;
-  let fadedBuildings=0,clearDoors=0;
-  const appendCovered=(model,alpha)=>{
+  // This is a presentation-only setting. No entity, line of sight,
+  // gathering collider or pointer query is changed when a prop fades.
+  const heroPoint=!cam.fp?reliefProject(cam,eye.x,eye.y,feet+.50):null;
+  const objectCut=!!heroPoint&&z>=8&&!cam.spectatorFlight&&!eye.bridgeUnder&&
+   heroPoint.x>=-24&&heroPoint.x<=cam.w+24&&heroPoint.y>=-24&&heroPoint.y<=cam.h+24;
+  if(!objectCut)clearance.clearObjects();
+  const crouch=realmSneaking(s,eye),smallBody=!!(eye.rescue||eye.rest?.settled);
+  const bodyScale=(eye.child?.67:1)*(crouch?.68:1);
+  const canCoverObject=part=>objectBlocksCamera(eye,feet,part,smallBody,bodyScale);
+  let probe=resourceProbe;
+  if(objectCut){
+   if(!probe||probe.roots!==contactRoots||probe.key!==sightKey||Math.abs(eye.x-probe.x)+Math.abs(eye.y-probe.y)>.045||
+     Math.abs(feet-probe.feet)>.035||probe.bodyScale!==bodyScale||probe.smallBody!==smallBody){
+    const ids=new Set(),xx=Math.floor(eye.x),yy=Math.floor(eye.y);
+    // Roots need to be in front, unless their canopy overhangs. Bound the
+    // narrow phase by footprint, irrespective of map size or zoom.
+    for(let j=-3;j<=10;j++)for(let i=-3;i<=10;i++){
+     if(Math.abs(i-j)>5)continue;
+     const id=cellKey(xx+i,yy+j),part=contactRoots.get(id)?.bounds;
+     if(part&&canCoverObject(part))ids.add(id);
+    }
+    resourceProbe=probe={roots:contactRoots,key:sightKey,x:eye.x,y:eye.y,feet,bodyScale,smallBody,ids};
+   }
+  }else resourceProbe=null;
+  const previousResources=resourceCover;
+  resourceCover=new Map();
+  if(objectCut)for(const id of new Set([...probe.ids,...previousResources.keys()])){
+   const part=contactRoots.get(id)?.bounds;if(!part)continue;
+   const alpha=clearance.object('node:'+id,probe.ids.has(id));
+   if(alpha<1)resourceCover.set(id,{part,alpha});
+  }
+  const changedMask=previousResources.size!==resourceCover.size||
+   [...resourceCover].some(([id,row])=>previousResources.get(id)?.part!==row.part);
+  if(sceneryDirty||changedMask){
+   const masked=new Map();
+   for(const {part} of resourceCover.values()){
+    const spans=masked.get(part.mesh)??[];spans.push(part);masked.set(part.mesh,spans);
+   }
+   for(const ranges of masked.values())ranges.sort((a,b)=>a.start-b.start);
+   const patches=groupRelief(frame.active,groups,sceneryOuter,masked);
+   if(cam.spectator)canvas.dataset.scenicPreview=String(coverScenicTerrain(s,c,frame,region,patches));
+   else if(canvas.dataset.scenicPreview!==undefined)delete canvas.dataset.scenicPreview;
+   backend.setTerrain(blank,cam.mist?{...cam.mist,x:cam.mist.sx,y:cam.mist.sy}:null,patches);
+   canvas.dataset.terrainVertices=String([...patches.values()].reduce((n,m)=>n+m.values.length,0)/6);
+  }
+  if(frame.changed||version!==key||!oldWater){waterCache.stream(region,frame.active);version=key;}
+  waterCache.update(s,p,t,cam,eye);
+  if(!snowCache||snowCache.backend!==backend){
+   snowCache?.cache.clear();snowCache={backend,cache:voxelSnowDrawCache(backend)};
+  }
+  const snowBatches=snowCache.cache.update(s,p,cam,frame)??0;
+  if(canvas.dataset.voxelSnowBatches!==String(snowBatches))canvas.dataset.voxelSnowBatches=String(snowBatches);
+  let fadedBuildings=0,clearDoors=0,fadedObjects=resourceCover.size;
+  const coveredResourcePulse=pulse?.sel==='node'?resourceCover.get(pulse.id):null;
+  for(const [id,{part,alpha}] of resourceCover){
+   const start=cameraCover.values.length;
+   appendReliefRange(cameraCover,part.mesh,part.start,part.end,alpha,backend.kind==='canvas');
+   if(!hudless&&coveredResourcePulse&&id===pulse.id&&pulse.ink&&seenAtForResourcePulse(pulse))brightenContact(cameraCover,start,pulse.ink);
+  }
+  function seenAtForResourcePulse(v){
+   return visible(v)&&(!sightOn||realmCanSee(s,eye,v,standingTimber(v.kind)?{treeTarget:v.id}:undefined));
+  }
+  const appendCovered=(model,alpha,dither=false)=>{
    const start=cameraCover.opacity.length;cameraCover.append(model);
    for(let i=start;i<cameraCover.opacity.length;i++)cameraCover.opacity[i]*=alpha;
+   if(dither)markCameraDither(cameraCover,start);
    return start*18;
   };
   const seenAt=(o,options)=>visible(o)&&(!sightOn||realmCanSee(s,eye,o,options));
@@ -1751,14 +1843,34 @@ export function createRealm3d(canvas){
    if(canPick&&o.id!=null&&end>start)for(const type of types)contactThings.set(type+':'+o.id,{mesh,start,end});
    if(canPick&&contactMatches(pulse,o,...types))brightenContact(mesh,start,pulse.ink);
   };
-  if(pulse?.sel==='node'&&!hudless){
+  if(pulse?.sel==='node'&&!hudless&&!coveredResourcePulse){
    const row=contactRoots.get(pulse.id)?.bounds;
    if(row&&seenAt(pulse,standingTimber(pulse.kind)?{treeTarget:pulse.id}:undefined))
     appendContact(scene,row.mesh,row.start,row.end,pulse.ink);
   }
+  const objectAlpha=(id,part,allow=true)=>{
+   if(!objectCut)return 1;
+   const alpha=clearance.object(id,allow&&!!part&&canCoverObject(part));
+   if(alpha<1)fadedObjects++;
+   return alpha;
+  };
+  // Props are composited only after their existing visibility checks.
+  // Keep their original contact ranges, even on the depth/dither pass.
+  const paintProp=(id,o,paint,{model=null,bounds=null,alpha=1,seen=true,types=[],reach=12}={})=>{
+   if(objectCut&&(clearance.hasObject(id)||seen&&distance(eye,o)<reach)){
+    if(!model){model=new RealmMesh();paint(model);}
+    const opacity=objectAlpha(id,seen?(bounds??renderedBounds(model)):null);
+    if(opacity<1){
+     contact(cameraCover,o,types,()=>appendCovered(model,opacity*alpha,backend.kind==='canvas'),seen);
+     return opacity;
+    }
+   }
+   withSightAlpha(alpha,mesh=>contact(mesh,o,types,()=>model?mesh.append(model):paint(mesh),seen));
+   return 1;
+  };
   if(falls.length)falls=falls.filter(q=>{
    if(combatTime>=q.node.fellAt+TREE_FALL_SECONDS)return false;
-   if(seenAt(q))addFallingTreeModel(scene,q.node,q.x,q.y,reliefHeight(s,q.x,q.y),q.v,c,combatTime,q.detail);
+   if(seenAt(q))paintProp('fall:'+q.x+':'+q.y,q,mesh=>addFallingTreeModel(mesh,q.node,q.x,q.y,reliefHeight(s,q.x,q.y),q.v,c,combatTime,q.detail));
    return true;
   });
   for(const id of siteModels.keys())if(!s.construction?.[id])siteModels.delete(id);
@@ -1782,7 +1894,7 @@ export function createRealm3d(canvas){
   };
   if(!hudless&&construction){
    for(const q of construction.nodes.values())if(seenAt(q,standingTimber(q.kind)?{treeTarget:q.key}:undefined))
-    redPart(contactRoots.get(q.key)?.bounds,q.alpha);
+    redPart(contactRoots.get(q.key)?.bounds,q.alpha*(resourceCover.get(q.key)?.alpha??1));
    const g=construction.ghost;
    if(g&&visible(g)){
     const h=reliefHeight(s,g.x,g.y);
@@ -1820,9 +1932,32 @@ export function createRealm3d(canvas){
    const bounds=solid?(prior.contactBounds??=renderedBounds(prior.model)):null;
    const canCover=s.roomArchitecture===1&&!cam.fp&&z>=7&&!eye.inside&&solid&&distance(eye,b)<b.radius+14;
    const alpha=clearance.building(b.id,canCover&&buildingBlocksCamera(eye,feet,bounds),eye.inside===b.id);
+   const localParts=new Map();
+   if(objectCut&&eye.inside===b.id){
+    const known=prior.fixtureBounds??=new Map();
+    for(const part of prior.model.contactParts??[]){
+     if(part.sel!=='furniture')continue;
+     let bounds=known.get(part);
+     if(!bounds){bounds=renderedBounds(prior.model,part.start,part.end);known.set(part,bounds);}
+     const coverage=objectAlpha('interior:'+b.id+':'+part.id,bounds);
+     if(coverage<1)localParts.set(part,coverage);
+    }
+   }
    let modelMesh=scene,buildStart=scene.values.length;
    if(alpha<1){fadedBuildings++;modelMesh=cameraCover;contact(cameraCover,b,['building'],()=>{buildStart=appendCovered(prior.model,alpha);});}
-   else contact(scene,b,['building'],()=>scene.append(prior.model));
+   else if(!localParts.size)contact(scene,b,['building'],()=>scene.append(prior.model));
+   else contact(scene,b,['building'],()=>{
+    let from=0;
+    for(const [part,opacity] of localParts){
+     appendReliefRange(scene,prior.model,from,part.start);
+     const start=cameraCover.values.length;
+     appendReliefRange(cameraCover,prior.model,part.start,part.end,opacity,backend.kind==='canvas');
+     if(!hudless&&(contactMatches(pulse,part,part.sel)||pulse?.sel==='bed'&&pulse.furniture===part.id))
+      brightenContact(cameraCover,start,pulse.ink);
+     from=part.end;
+    }
+    appendReliefRange(scene,prior.model,from);
+   });
    if(bounds){
     bounds.inspection??={id:b.id,sel:'building',x:b.x,y:b.y};contactBlockers.push(bounds);
     for(const part of prior.model.contactParts??[]){
@@ -1830,8 +1965,12 @@ export function createRealm3d(canvas){
      // a wall from another room. Keep visibility and authority unchanged.
      if(part.sel==='furniture'&&eye.inside!==b.id)continue;
      contactThings.set(part.sel+':'+part.id,{mesh:prior.model,start:part.start,end:part.end});
-     if(contactMatches(pulse,part,part.sel)||pulse?.sel==='bed'&&pulse.furniture===part.id)
+     if(!localParts.size&&(contactMatches(pulse,part,part.sel)||pulse?.sel==='bed'&&pulse.furniture===part.id))
       brightenContact(modelMesh,buildStart+part.start,pulse.ink,buildStart+part.end);
+     else if(localParts.size&&!localParts.has(part)&&(contactMatches(pulse,part,part.sel)||pulse?.sel==='bed'&&pulse.furniture===part.id)){
+      const skipped=[...localParts.keys()].reduce((n,q)=>n+(q.end<=part.start?q.end-q.start:0),0);
+      brightenContact(scene,buildStart+part.start-skipped,pulse.ink,buildStart+part.end-skipped);
+     }
     }
    }
    if(prior.doorMesh?.values.length){
@@ -1848,8 +1987,8 @@ export function createRealm3d(canvas){
    const yard=b.hp>0&&b.yardClutter&&b.yardClutter.kind!=='handcart'&&yardPropAt(b);
    if(yard&&(z>=8||cam.fp)&&seenAt(yard)&&distance(eye,yard)<105&&!roadAt(s,Math.floor(yard.x),Math.floor(yard.y))){
     const ground=reliefHeight(s,yard.x,yard.y),mark=[yard.x,yard.y,yard.angle,yard.kind,yard.variant,ground].join('/');
-    if(prior.yardStamp!==mark){prior.yardStamp=mark;prior.yardModel=new RealmMesh();addYardProp(prior.yardModel,yard,ground);}
-    scene.append(prior.yardModel);
+    if(prior.yardStamp!==mark){prior.yardStamp=mark;prior.yardModel=new RealmMesh();addYardProp(prior.yardModel,yard,ground);prior.yardBounds=null;}
+    paintProp('yard:'+b.id,yard,null,{model:prior.yardModel,bounds:prior.yardBounds??=renderedBounds(prior.yardModel)});
    }
    if(cam.fp&&story!==null&&!architectureTent(b)){
     // The orthographic cutaway removes the ceiling. Restore it above the
@@ -1883,7 +2022,7 @@ export function createRealm3d(canvas){
    bounds.inspection??={id:o.id,sel:'wall',x,y};contactBlockers.push(bounds);
   }
   if(z>=8||cam.fp)for(const prop of warCampObjects(s))if(visible(prop)&&distance(eye,prop)<105)
-   addYardProp(scene,prop,reliefHeight(s,prop.x,prop.y));
+   paintProp('camp:'+(prop.id??prop.x+':'+prop.y+':'+prop.kind),prop,m=>addYardProp(m,prop,reliefHeight(s,prop.x,prop.y)));
   for(const id of buildingModels.keys()){
    const b=s.buildings[id];
    if(!b||Math.max(Math.abs(b.x-region.x),Math.abs(b.y-region.y))>region.r+2*SIDE)buildingModels.delete(id);
@@ -1897,7 +2036,8 @@ export function createRealm3d(canvas){
   }
   if(z>=8||cam.fp)for(const {o:c,alpha,seen} of fade(sightCarts,bodyCartViews(s,units),o=>distance(eye,o)<105&&seenAt(o))){
    const h=reliefHeight(s,c.x,c.y);
-   if(c.driverRole)withSightAlpha(alpha,mesh=>contact(mesh,c,['bodyCart'],()=>addYardProp(mesh,c,h),seen));
+   let cartClear=1;
+   if(c.driverRole)cartClear=paintProp('cart:'+c.id,c,m=>addYardProp(m,c,h),{alpha,seen,types:['bodyCart']});
    else{
     const stamp=[s.seed,c.x,c.y,c.angle,c.variant,h].join('/');
     let prior=bodyCartModels.get(c.id);
@@ -1906,14 +2046,19 @@ export function createRealm3d(canvas){
      if(bodyCartModels.size>=180)bodyCartModels.clear();
      bodyCartModels.set(c.id,prior);
     }
-    withSightAlpha(alpha,mesh=>contact(mesh,c,['bodyCart'],()=>mesh.append(prior.model),seen));
+    cartClear=paintProp('cart:'+c.id,c,null,{model:prior.model,bounds:prior.bounds??=renderedBounds(prior.model),alpha,seen,types:['bodyCart']});
    }
    if(seen&&c.bodyIds?.length){
     const a=c.angle??0;
     for(const [i,id] of c.bodyIds.entries()){
      const d=s.drops[id];if(!d?.corpse)continue;
      const offset=(i-(c.bodyIds.length-1)/2)*.15;
-     scene.box(c.x-Math.sin(a)*offset,c.y+Math.cos(a)*offset,h+.39,.44,.14,.13,d.corpse.color??'#665c4b',a);
+     const target=cartClear<1?cameraCover:scene,from=target.opacity.length;
+     target.box(c.x-Math.sin(a)*offset,c.y+Math.cos(a)*offset,h+.39,.44,.14,.13,d.corpse.color??'#665c4b',a);
+     if(target===cameraCover){
+      for(let j=from;j<target.opacity.length;j++)target.opacity[j]*=cartClear*alpha;
+      if(backend.kind==='canvas')markCameraDither(target,from);
+     }
     }
    }
   }
@@ -1928,12 +2073,13 @@ export function createRealm3d(canvas){
     if(outdoorFurnitureModels.size>=180)outdoorFurnitureModels.clear();
     outdoorFurnitureModels.set(row.id,saved={stamp,mesh});
    }
-   withSightAlpha(alpha,mesh=>contact(mesh,row,['furniture'],()=>mesh.append(saved.mesh),seen));
-   if(seen&&!hudless)redPart({mesh:saved.mesh},construction?.props.get(row.id)?.alpha);
+   const cleared=paintProp('outdoor:'+row.id,row,null,{model:saved.mesh,bounds:saved.bounds??=renderedBounds(saved.mesh),alpha,seen,types:['furniture']});
+   if(seen&&!hudless)redPart({mesh:saved.mesh},(construction?.props.get(row.id)?.alpha??0)*cleared);
   }
   for(const {o,alpha,seen} of fade(sightProps,Object.values(s.drops),v=>corpseOnGround(v)&&same(v)&&seenAt(v)))
-   withSightAlpha(alpha,mesh=>contact(mesh,o,[o.corpse?'corpse':'drop'],()=>addWorldProp(mesh,o.corpse?'corpse':'drop',o,realmVisualHeight(s,o)),seen));
-  for(const o of Object.values(s.ballistae))if(same(o)&&seenAt(o))contact(scene,o,['ballista'],()=>addWorldProp(scene,'ballista',o,realmVisualHeight(s,o)));
+   paintProp('drop:'+o.id,o,mesh=>addWorldProp(mesh,o.corpse?'corpse':'drop',o,realmVisualHeight(s,o)),{alpha,seen,reach:5,types:[o.corpse?'corpse':'drop']});
+  for(const o of Object.values(s.ballistae))if(same(o)&&seenAt(o))
+   paintProp('ballista:'+o.id,o,mesh=>addWorldProp(mesh,'ballista',o,realmVisualHeight(s,o)),{types:['ballista']});
   const actors=[];
   for(const item of [...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...soulSceneActors(s,eye)]){
    if(!soulGhostVisible(eye,item)||!fogShown(cam.mist,item.x,item.y,4))continue;
@@ -2044,6 +2190,7 @@ export function createRealm3d(canvas){
   clearance.end();
   const reportClearance=(k,v)=>{if(canvas.dataset[k]!==String(v))canvas.dataset[k]=String(v);};
   reportClearance('cameraCoveredBuildings',fadedBuildings);
+  reportClearance('cameraCoveredObjects',fadedObjects);
   reportClearance('cameraRoomDoors',clearDoors);
   reportClearance('cameraTerrainClear',Math.round((cam.viewCut?.amount??0)*10));
   if(backend.kind==='webgl'&&direct)showSurface(true);

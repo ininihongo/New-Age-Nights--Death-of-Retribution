@@ -781,3 +781,12 @@
 .pixel-grid-drag-ghost[data-can-drop] {border-color:#abed9b;background:#253e2dec;}
 .pixel-grid-drag-ghost :is(svg,img) {width:32px;height:32px;image-rendering:pixelated;}
 .pixel-grid-drag-ghost[hidden] {display:none!important;}
+
+.paper-doll-grid [data-hand-hover]{outline:2px solid #e1b87e;outline-offset:-2px;}
+#body button[data-hand-drag]{touch-action:none!important;}
+.hand-drop-tray{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+ display:flex;gap:6px;padding:5px;background:#22201aef;border:1px solid #d5b079;border-radius:5px;z-index:499;
+ pointer-events:auto;color:#fff2d1;box-shadow:0 5px 12px #000a;}
+.hand-drop-tray [data-hand-side]{display:grid;place-items:center;min-height:44px;min-width:91px;
+ padding:3px 8px;border:1px solid #a47e4a;border-radius:3px;background:#382b23;white-space:nowrap;}
+.hand-drop-tray [data-hand-hover]{outline:2px solid #dbf1a0;background:#31432e;}

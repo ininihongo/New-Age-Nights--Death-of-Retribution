@@ -208,7 +208,7 @@ function nomadAssembly(s,from,count,h,salt){
 export function startNomadJourney(s,hero,h,newTribe=false){
  const expeditions=s.nomadJourneys??={};
  if(Object.values(expeditions).some(j=>nomadTribeMember(j,hero)&&j.phase!=='settled'&&j.phase!=='lost'))return null;
- const salt=h.serial(s), friends=3+Math.floor(h.roll(s,salt,1)*6);
+ const salt=h.serial(s),doubled=s.nomadLifecycleVersion===1,friends=doubled?6+Math.floor(h.roll(s,salt,1)*11):3+Math.floor(h.roll(s,salt,1)*6);
  let home=null,spots=null,cartSpot=null;
  outer:for(const radius of [17,29,39,52,73,108,160,215,303,390,0]){
   for(const spin of nomadTurns){
@@ -231,7 +231,7 @@ export function startNomadJourney(s,hero,h,newTribe=false){
  // Invitations never create goods or add stock to a pre-existing caravan.
  const occupants=members.length+(newTribe?2:0);
  const tents=s.captainTentsVersion===1&&newTribe?Math.ceil((members.length-1)/2)+2:Math.ceil((occupants-1)/2)+1;
- j.cart=h.cart(s,j,cartSpot,tents).id;
+ j.cart=h.cart(s,j,cartSpot,tents,doubled?occupants:null).id;
  j.site=nomadChooseSite(s,j,home,h);
  expeditions[j.id]=j;
  h.note(s,'nomad.departed',{journey:j.id,companions:friends,captain:j.captain});
@@ -968,7 +968,8 @@ export function advanceNomadJourneys(s,dt,h){
    delete cart.nomadHitch;
    if(s.nomadCompanionOrdersVersion===1){
     for(const n of crew)nomadDuty(j,n,'defend');
-    if(j.phase==='forage')j.forageUntil+=dt;
+    // New journeys pause this clock once when combat clears, not twice.
+    if(j.phase==='forage'&&s.nomadLifecycleVersion!==1)j.forageUntil+=dt;
     for(const row of Object.values(j.companionOrders??{})){
      if(row.next>s.time)row.next+=dt;
      if(row.active){row.active.issued+=dt;if(row.active.needAt!=null)row.active.needAt+=dt;}

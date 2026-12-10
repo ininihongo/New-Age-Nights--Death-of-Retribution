@@ -17,8 +17,8 @@ import {realmStorageScale} from './building-levels.mjs';
 import {INDUSTRY_RECIPES} from './industry.mjs';
 import {createRoadAlignment,roadLinePoints,sameRoadLine,segmentGap} from './road-alignment.mjs';
 import {weatherFrontForSlot} from './weather.mjs';
-import {strataFractal,strataGeography,strataEnvironment,strataResourceMaps} from './strata-noise.mjs';
-export const SIDE=16, DAY=180, CURRENT_REALM_GEN=8;
+import {strataFractal,strataGeography,strataEnvironment,strataResourceMaps,strataWatershedBlock} from './strata-noise.mjs';
+export const SIDE=16, DAY=180, CURRENT_REALM_GEN=9;
 // Local definitions are also rendered by the controller. All updates are
 // validated atomically by the simulation, never trusted from a guest.
 const sandboxRule=(label,group,min,max,step,initial,description)=>Object.freeze({label,group,min,max,step,default:initial,description});
@@ -2017,6 +2017,13 @@ function proceduralElevation(seed,x,y,gen){
 // The stream's reference top follows the longitudinal centreline, not
 // the cross-section of the trench. Project nearby cells onto that line
 // before picking the surface, so depth does not raise the water level.
+// Only untouched native Strata 9 sectors can use this dry fast path.
+// An annex retains its own generation and seam rules.
+export function strataWatershedNear(s,cx,cy){
+ if(s.settlementGen!==9||s.atlas?.length)return true;
+ const [ox,oy]=strataOrigin(s.seed,9);
+ return strataWatershedBlock(s.seed,cx*SIDE+.5,cy*SIDE+.5,ox,oy);
+}
 export function strataRiverProfile(s,x,y){
  const a=atlasHere(s,x,y),gen=(a?a.gen:s.settlementGen)??1;
  if(gen<7||a&&atlasDepth(a,x,y)<ATLAS_COAST+1)return null;

@@ -7,6 +7,7 @@ export const CAMERA_UP_Z=TILT;
 export const CAMERA_CLEAR_RADIUS=5.8;
 const smooth=(a,b,x)=>{const v=Math.max(0,Math.min(1,(x-a)/(b-a)));return v*v*(3-2*v);};
 const direction=[CAMERA_UP_X,CAMERA_UP_X,CAMERA_UP_Z];
+export const CAMERA_OBJECT_OPACITY=.50;
 
 export function buildingBlocksCamera(eye,feet,part){
  if(!part||!Number.isFinite(feet))return false;
@@ -17,6 +18,23 @@ export function buildingBlocksCamera(eye,feet,part){
  return false;
 }
 
+// Test the actual rendered silhouette on the same world-axis rays as
+// terrain clearance. A wide side object or a sprig below the feet is
+// not enough to trip a fade. The body need not be centered in the view.
+export function objectBlocksCamera(eye,feet,part,low=false,scale=1){
+ if(!part?.lo||!Number.isFinite(eye.x+eye.y+feet))return false;
+ const upper=feet+(low?.38:.86*scale);
+ if(part.hi[2]<feet+.13||part.hi[0]<eye.x-.17||part.hi[1]<eye.y-.17)return false;
+ // An AABB crossing is only a quick rejection; thin gaps in the mesh
+ // remain visible through this test, unlike transparent-radius checks.
+ const edge=low?.13:.135*scale;
+ const shots=low?[[0,.15],[-edge,.26],[edge,.26]]:[[0,.24*scale],[0,.55*scale],[0,upper-feet],[-edge,.55*scale],[edge,.55*scale]];
+ for(const [side,rise] of shots){
+  const ray={origin:[eye.x+side,eye.y-side,feet+rise],direction};
+  if(rayMeshContact(ray,part,19)<Infinity)return true;
+ }
+ return false;
+}
 export function terrainBlocksCamera(eye,feet,heightAt,charted){
  // Test the feet and chest along the actual camera axis. Ignore uncharted
  // terrain and the player's own footing, and cap all samples per frame.
@@ -50,28 +68,34 @@ export function terrainCameraCoverage(cut,x,y,z){
 // of simulation rate, never part of a save or multiplayer packet.
 export function createCameraClearance(){
  let key,time,step=1,ground=0,frame=0;
- const buildings=new Map();
+ const buildings=new Map(),objects=new Map();
+ const fade=(entries,id,behind,minimum)=>{
+  const old=entries.get(id);
+  if(!old&&!behind)return 1;
+  const alpha=old?.alpha??1,target=behind?minimum:1;
+  const value=target<alpha?Math.max(target,alpha-step):Math.min(target,alpha+step);
+  if(value===1&&!behind)entries.delete(id);
+  else entries.set(id,{alpha:value,frame});
+  return value;
+ };
  return {
   begin(next,now){
    if(next!==key||!Number.isFinite(time)||now<time||now-time>2){
-    buildings.clear();ground=0;step=.34;
+    buildings.clear();objects.clear();ground=0;step=.34;
    }else step=Math.min(1,(now-time)*5);
    key=next;time=now;frame++;
   },
   building(id,behind,inside=false){
-   const old=buildings.get(id);
    if(inside){buildings.delete(id);return 1;}
-   if(!old&&!behind)return 1;
-   const alpha=old?.alpha??1,target=behind?.18:1;
-   const value=target<alpha?Math.max(target,alpha-step):Math.min(target,alpha+step);
-   if(value===1&&!behind)buildings.delete(id);
-   else buildings.set(id,{alpha:value,frame});
-   return value;
+   return fade(buildings,id,behind,.18);
   },
+  object(id,behind){return fade(objects,id,behind,CAMERA_OBJECT_OPACITY);},
+  hasObject(id){return objects.has(id);},
+  clearObjects(){objects.clear();},
   terrain(eye,feet,blocked){
    ground=blocked?Math.min(1,ground+step):Math.max(0,ground-step);
    return ground>.001?{x:eye.x,y:eye.y,z:feet,amount:ground}:null;
   },
-  end(){for(const [id,row] of buildings)if(row.frame<frame)buildings.delete(id);}
+  end(){for(const entries of [buildings,objects])for(const [id,row] of entries)if(row.frame<frame)entries.delete(id);}
  };
 }

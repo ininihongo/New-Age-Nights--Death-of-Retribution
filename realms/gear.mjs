@@ -1,6 +1,10 @@
 import {cargoUsesMass,itemMassTicks} from './item-mass.mjs';
 import {GEAR} from './rules.mjs';
 
+const TWO_HANDED_REALM_GEAR=new Set(['quarterstaff','bow','crossbow','ballista','spellstaff','pick','shovel','bucket','dirtBucket']);
+export const realmTwoHanded=kind=>TWO_HANDED_REALM_GEAR.has(kind);
+const twoHandedRawFreight=new Set(['wood','plank','stone','ore','granite','basalt','gabbro','peridotite','water','dirt','wetDirt','sand','clay','ice','ironBloom']);
+export const realmBulkyHandCargo=pack=>Object.entries(pack??{}).some(([item,n])=>n>0&&(twoHandedRawFreight.has(item)||n>=5));
 export const REALM_WEAPON_MOUNTS=Object.freeze({back:'backWeapon',hip:'hipWeapon'});
 const fitHipWeapons=new Set(['axe','sword','gauntlet','wand','book']);
 const weaponBackSlots=Object.freeze(['back']);
@@ -130,7 +134,7 @@ export function gearBuild(kind,parts,id){
 }
 export function gearEquippedItem(p,slot){
  const entry=gearOwn(p.gearItems,p.gearEquipped?.[slot]);
- const slotted=slot==='weapon'||slot==='armor'||slot==='backWeapon'||slot==='hipWeapon';
+ const slotted=slot==='weapon'||slot==='auxWeapon'||slot==='armor'||slot==='backWeapon'||slot==='hipWeapon';
  return entry&&(slotted?p[slot]===entry.kind:slot===entry.kind)?entry:null;
 }
 export function gearWear(item,n=1){
@@ -314,13 +318,13 @@ export function restoreModularGear(p,source){
  for(const k of Object.keys(GEAR_RUNES))if(Number.isInteger(source.gearRunes?.[k])&&source.gearRunes[k]>0)runes[k]=Math.min(40,source.gearRunes[k]);
  for(const k of Object.keys(GEAR_PARTS))if(Number.isInteger(source.gearSkills?.[k])&&source.gearSkills[k]>0)skills[k]=Math.min(60,source.gearSkills[k]);
  const assigned=new Set();
- for(const slot of ['weapon','armor','hatchet','pick','shovel','backWeapon','hipWeapon']){
+ for(const slot of ['weapon','auxWeapon','armor','hatchet','pick','shovel','backWeapon','hipWeapon']){
   const id=source.gearEquipped?.[slot],item=gearOwn(items,id),g=item&&GEAR[item.kind];
   const mount=slot==='backWeapon'?'back':slot==='hipWeapon'?'hip':null;
   if(!g||assigned.has(id)||item.kind==='ballista'||(mount?
    source[slot]!==item.kind||!realmWeaponMountOptions(item.kind).includes(mount):
-   (g.slot==='tool'?item.kind:g.slot)!==slot))continue;
-  assigned.add(id);equipped[slot]=id;if(slot==='weapon'||slot==='armor'||mount)p[slot]=item.kind;
+   (g.slot==='tool'?item.kind:g.slot)!==(slot==='auxWeapon'?'weapon':slot)||slot==='auxWeapon'&&realmTwoHanded(item.kind)))continue;
+  assigned.add(id);equipped[slot]=id;if(slot==='weapon'||slot==='auxWeapon'||slot==='armor'||mount)p[slot]=item.kind;
  }
  for(const slot of ['weapon','armor'])if(!equipped[slot]&&source.gearEquipped?.[slot]&&!p.pack?.[p[slot]])p[slot]=null;
  if(Object.keys(items).length)p.gearItems=items;

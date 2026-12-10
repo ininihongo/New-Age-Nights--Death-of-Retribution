@@ -22,7 +22,7 @@ function snapshot(p){
 // Deeds and territory remain registered to the authenticated seat. While
 // disembodied the seat cannot exercise their rights. Move portable property
 // out of the physical body so another soul cannot claim the same items.
-const estateKeys=['pack','marketOrigins','quality','gearItems','gearParts','gearEquipped','gearRunes','weapon','armor','offhand','backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins','portableLight','carryPacks',
+const estateKeys=['pack','marketOrigins','quality','gearItems','gearParts','gearEquipped','gearRunes','weapon','weaponHand','auxWeapon','armor','offhand','backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins','portableLight','carryPacks',
  'warPlanPapers','industryBatch','fixtureUses','home','livingId','life','quests','localQuests','residentFavor','learnedSpells','readySpell','gearSkills'];
 function takeEstate(p){
  const estate={};
@@ -93,11 +93,12 @@ function restoreEstate(s,q,p,inherit=false){
  }
  for(const [slot,id] of Object.entries(e.gearEquipped??{}))if(!['backWeapon','hipWeapon'].includes(slot)&&remap.has(id))
   (q.gearEquipped??={})[slot]=remap.get(id);
- for(const slot of ['weapon','armor']){
+ for(const slot of ['weapon','auxWeapon','armor']){
   if(!e[slot])continue;
   q[slot]=e[slot];
   if(q.gearEquipped?.[slot]&&!remap.has(e.gearEquipped?.[slot]))delete q.gearEquipped[slot];
  }
+ if(e.weapon)q.weaponHand=e.weaponHand==='off'&&!q.auxWeapon?'off':undefined;
  if(e.offhand&&!q.offhand)q.offhand=e.offhand;
  for(const [slot,key] of Object.entries(REALM_WEAPON_MOUNTS)){
   const kind=e[key];
@@ -154,7 +155,7 @@ function restoreEstate(s,q,p,inherit=false){
 // An inheritance consumes the original assets once. Skill learned in a
 // lifetime is not a possession: the heir uses their own perks and spells.
 export function inheritSoulProperty(s,q,p){
- const keys=['pack','marketOrigins','quality','gearItems','gearParts','gearEquipped','gearRunes','weapon','armor','offhand','backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins','portableLight','carryPacks',
+ const keys=['pack','marketOrigins','quality','gearItems','gearParts','gearEquipped','gearRunes','weapon','weaponHand','auxWeapon','armor','offhand','backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins','portableLight','carryPacks',
   'warPlanPapers','industryBatch','fixtureUses','home'];
  const from=p.soulEstate??p,e={};
  for(const k of keys)if(from[k]!==undefined){e[k]=from[k];delete from[k];}
@@ -174,7 +175,7 @@ function oldCorpseEstate(s,p,day){
  // modular gear. Recover surviving stacks only, never re-credit looted goods.
  e.pack=d.pack??{};e.quality=d.qualities??{};
  d.pack={};d.qualities={};
- for(const slot of ['weapon','armor'])if(e[slot]&&!e.pack[e[slot]]&&!e.gearItems?.[e.gearEquipped?.[slot]])delete e[slot];
+ for(const slot of ['weapon','auxWeapon','armor'])if(e[slot]&&!e.pack[e[slot]]&&!e.gearItems?.[e.gearEquipped?.[slot]])delete e[slot];
  return e;
 }
 export function migrateSoulEstates(s,day){

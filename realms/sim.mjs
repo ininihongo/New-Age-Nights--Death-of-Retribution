@@ -1,6 +1,6 @@
 import {REINFORCED_SKILLS,skillHotbars,applySkillHotbar} from './reinforced-skills.mjs';
 import {pickColonyFrontier,colonyFrontierTouches} from './colony-frontier.mjs';
-import {COLONY_EVENT,MIN_PARENT_RESIDENTS,MIN_COLONY_CREW,colonySeedKey,colonyCrew,colonyHamletTypes,colonyManifest,colonyStockPlan} from './colony-campaign.mjs';
+import {COLONY_EVENT,MIN_PARENT_RESIDENTS,MIN_COLONY_CREW,LARGE_COLONY_CREW_MIN,colonySeedKey,colonyCrew,colonyHamletTypes,colonyManifest,colonyStockPlan} from './colony-campaign.mjs';
 import {settlementHinterland,foundingTownDepot,seedTownHistoricalIndustry,stampTownWorkingLandscape} from './settlement-history.mjs';
 import {settlementBlueprint,civicParcelMask} from './settlement-plans.mjs';
 import {civicGrowthEnabled,civicGrowthTown,growthResident,rawExpansionGoods,constructionBalance,civicGrowthNeeds,civicGrowthAnchor,civicGrowthSite,civicSupplyPlan,chooseCivicSiteWork,CIVIC_TAVERN_MIN_POPULATION,CIVIC_TAVERN_OPENING_SERVINGS,civicTavernReserve} from './civic-growth.mjs';
@@ -9,7 +9,7 @@ export {enableResidentWellbeing};
 import {STARTER_SERVICE_LIMIT,STARTER_SERVICE_ACTIVE_LIMIT,starterServiceEligible,starterServiceQuote,starterServicePlan} from './citizen-services.mjs';
 import {townEmployment,townShift,townJobLabel,townJobCandidate,townStationGuide,newTownEmployment,townWorkSnapshot,noteTownWork,limitTownCargo} from './town-shifts.mjs';
 import {startNomadJourney,connectNomadHero,advanceNomadJourneys,joinNomadTribe,acceptNomadTribeInvite,nomadTribeMember,nomadTribeHeroes,nomadReservedNodes,migrateNomadTribes,reconcileNomadTents,nomadSupplyDemand} from './nomad-travel.mjs';
-import {civicAssault,civicRetaliates,civicSelfDefense,civicCampWarn,advanceCivicCampDefense} from './civic-defense.mjs';
+import {civicAssault,civicRetaliates,civicSelfDefense,civicCampWarn,captainDetachmentPlan,captainDetachmentCommands,advanceCivicCampDefense} from './civic-defense.mjs';
 import {applyPlayerVendor,playerStallView,playerStallLoad,tickPlayerStalls,tickPlayerMarketPatron,playerStallMarks,closePlayerStall,vendorTownGoal} from './player-stalls.mjs';
 import {tickNomadOrders,nomadOrdersAction,nomadOrderTarget,nomadOrderView,nomadOrderRecord,nomadOrderPackSnapshot,noteNomadAction,nomadSpeechForOrder} from './nomad-orders.mjs';
 import {excavateSoilWater,soilDigPlan,soilWaterlogged,WET_DIRT_TENTH} from './soil-moisture.mjs';
@@ -64,7 +64,7 @@ import {updateMeadowGrass,roadBodyCell,exactRoadAt,setExactRoad,STREET_WIDTH,set
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
 import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,localQuestContract,REPORT_RANGE} from './campaign.mjs';
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,realmSoulScrollStock,canonicalPossessionSpell,canonicalPossessionScroll,mergePossessionScrollStack,COMMODITIES,BUILD,structureLabor,HOUSING,JOBS,MILITARY,display} from './rules.mjs';
-import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearBuild,generateGearPart,GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions} from './gear.mjs';
+import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearBuild,generateGearPart,GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions,realmTwoHanded,realmBulkyHandCargo} from './gear.mjs';
 
 import {ARMORY_ROLES,selectRealmKit,issueRealmKit,realmArmoryOverview} from './armory.mjs';
 
@@ -163,7 +163,7 @@ export function inventoryTransferQuantity(a,available,olderMax=500){
 }
 function availableHeroStack(s,p,k,a){
  const n=p.pack?.[k]??0;
- if(k==='gold'||a.quantity===undefined)return n;
+ if(k==='gold'||a.quantity===undefined&&p.auxWeapon!==k)return n;
  return Math.max(0,n-reservedOnBody(s,p,k));
 }
 export function realmCargoBreakdown(s,p){
@@ -293,8 +293,7 @@ function seedBarePockets(p){
  p.pack={...(food>0?{food:Math.min(food,1)}:{}),...(water>0?{water:Math.min(water,1)}:{}),
   ...(gold>0?{gold}:{}),...(p.weapon==='quarterstaff'&&quarterstaff?{quarterstaff:1}:{})};
 }
-const TWO_HANDED_REALM_GEAR=new Set(['quarterstaff','bow','crossbow','ballista','spellstaff','pick','shovel']);
-export const realmTwoHanded=kind=>TWO_HANDED_REALM_GEAR.has(kind);
+export {realmTwoHanded};
 function seedWeaponSling(p){
  if(!p?.role||p.role<2||isSoul(p)||p.backWeapon)return;
  p.backWeapon='quarterstaff';
@@ -348,6 +347,7 @@ export function enableMinimalStarterKit(s,fresh=false){
 // Occupancy is derived from actual equipment and work on the authority.
 // It is not a separately persisted toggle that can become desynchronized.
 const realmHeldTool=(p,kind)=>(p?.pack?.[kind]??0)>0||gearEquippedItem(p,kind)?.durability>0;
+const weaponSide=p=>p.weaponHand==='off'&&!p.auxWeapon&&!realmTwoHanded(p.weapon)?'off':'main';
 function handUseSlots(p,ignore=null){
  let main=null,off=null;
  if(!p)return {main,off};
@@ -358,26 +358,33 @@ function handUseSlots(p,ignore=null){
  if(ignore!=='tool'&&tool&&!main){
   main='tool';if(realmTwoHanded(tool))off='tool';
  }
- if(ignore!=='weapon'&&p.weapon&&!main){
-  main='weapon';if(realmTwoHanded(p.weapon))off='weapon';
+ if(ignore!=='weapon'&&p.weapon){
+  if(weaponSide(p)==='off'){if(!off)off='weapon';}
+  else if(!main){main='weapon';if(realmTwoHanded(p.weapon))off='weapon';}
  }
+ if(ignore!=='auxWeapon'&&p.auxWeapon&&!off)off='auxWeapon';
  if(ignore!=='shield'&&p.offhand==='woodShield'&&(!p.pack||p.pack.woodShield>0)&&!off)off='shield';
  if(ignore!=='light'&&p.portableLight?.mode==='hand'&&!off)off='light';
  if(p.carryIce||p.iceCarryPose){
-  if((p.carryIce?.hand??p.iceCarryPose)==='off'&&!off)off='ice';
+  const grip=p.carryIce?.hand??p.iceCarryPose;
+  if(grip==='both'){main='ice';off='ice';}
+  else if(grip==='off'&&!off)off='ice';
   else if(!main)main='ice';else if(!off)off='ice';
  }
  if(p.soilRootBall){
   if(p.soilRootBall.hand==='off'&&!off)off='root ball';else if(!main)main='root ball';else if(!off)off='root ball';
  }
- if(ignore!=='haul'&&count(p.carryPacks?.haul?.pack??{})){
-  if(!main)main='haul';else if(!off)off='haul';
+ const haul=p.carryPacks?.haul;
+ if(ignore!=='haul'&&count(haul?.pack??{})){
+  if(haul.hand==='both'||!haul.hand&&!main&&!off){main??='haul';off??='haul';}
+  else if(haul.hand==='off'&&!off)off='haul';
+  else if(!main)main='haul';else if(!off)off='haul';
  }
  return {main,off};
 }
 function resolveHandItems(p,{main,off}){
  const pack=main==='pack'||off==='pack'?carryPackSlotsInUse(p).hand:null;
- const item=k=>k==='weapon'?p.weapon:k==='shield'?'woodShield':k==='tool'?p.earthHands:
+ const item=k=>k==='weapon'?p.weapon:k==='auxWeapon'?p.auxWeapon:k==='shield'?'woodShield':k==='tool'?p.earthHands:
   k==='pack'?p.carryPacks?.items?.[pack]?.kind??p.packPose?.hand??'pack':
   k==='light'?PORTABLE_LIGHTS[p.portableLight?.kind]?.item??'light':k==='ice'?'Ice block':k;
  return {main:item(main),off:item(off)};
@@ -434,8 +441,89 @@ function fieldWeaponHandsReady(p){
   const {main,off}=handUseSlots(p,'weapon');
   return !main&&!off;
  }
- const {main}=handUseSlots(p);
- return !main||main==='weapon';
+ const slots=handUseSlots(p),slot=slots[p.weapon?weaponSide(p):'main'];
+ return !slot||slot==='weapon';
+}
+function weaponOnSide(p,side){
+ const slot=side==='off'&&p.auxWeapon?'auxWeapon':p.weapon&&(side===weaponSide(p)||realmTwoHanded(p.weapon))?'weapon':null;
+ return slot?{kind:p[slot],gear:p.gearEquipped?.[slot],side,slot}:null;
+}
+function setHandWeapon(p,slot,row){
+ if(row?.gear)(p.gearEquipped??={})[slot]=row.gear;
+ else if(p.gearEquipped)delete p.gearEquipped[slot];
+ if(row)p[slot]=row.kind;
+ else if(slot==='weapon')p.weapon=null;else delete p.auxWeapon;
+}
+function unsetHandWeapon(p,slot){
+ const spare=slot==='weapon'?weaponOnSide(p,'off'):null;
+ setHandWeapon(p,slot,null);
+ if(spare?.slot==='auxWeapon'){
+  setHandWeapon(p,'auxWeapon',null);setHandWeapon(p,'weapon',spare);p.weaponHand='off';
+ }
+ if(!p.weapon)delete p.weaponHand;
+}
+function normalizeHandWeapons(p){
+ if(isSoul(p))return;
+ if(p.gearEquipped?.auxWeapon&&!gearEquippedItem(p,'auxWeapon'))delete p.gearEquipped.auxWeapon;
+ if(p.auxWeapon&&(!realmWeaponMountOptions(p.auxWeapon).length||realmTwoHanded(p.auxWeapon)||realmTwoHanded(p.weapon)||
+   !gearEquippedItem(p,'auxWeapon')&&(p.pack?.[p.auxWeapon]??0)<=Number(p.auxWeapon===p.weapon&&!gearEquippedItem(p,'weapon'))))
+  setHandWeapon(p,'auxWeapon',null);
+ if(p.auxWeapon&&!p.weapon)unsetHandWeapon(p,'weapon');
+ if(!p.weapon||realmTwoHanded(p.weapon)||p.auxWeapon)delete p.weaponHand;
+}
+function equipWeaponByHand(s,p,a){
+ if(s.realmHandsVersion!==1||!['main','off'].includes(a.hand)||!['active','stack','gear','back','hip'].includes(a.source))
+  return msg(false,'Choose a weapon and a hand.');
+ const busy=equipmentCombatBlock(p);if(busy)return msg(false,busy);
+ let row,prior=null,mount=null;
+ if(a.source==='active'){
+  if(!['main','off'].includes(a.fromHand))return msg(false,'Choose the hand currently holding the weapon.');
+  prior=row=weaponOnSide(p,a.fromHand);
+  if(!row||row.kind!==a.item||(row.gear??null)!==(a.gear??null))return msg(false,'That hand no longer holds the selected weapon.');
+ }else if(a.source==='back'||a.source==='hip'){
+  mount=REALM_WEAPON_MOUNTS[a.source];
+  row={kind:p[mount],gear:p.gearEquipped?.[mount]};
+  if(row.kind!==a.item||(row.gear??null)!==(a.gear??null))return msg(false,'That weapon is no longer on your '+a.source+'.');
+ }else if(a.source==='gear'){
+  const g=record(p.gearItems??{},a.gear);
+  if(!g||g.kind!==a.item)return msg(false,'That weapon is not in your inventory.');
+  if(Object.values(REALM_WEAPON_MOUNTS).some(key=>p.gearEquipped?.[key]===g.id))return msg(false,'Drag that weapon from its body slot.');
+  row={kind:g.kind,gear:g.id};
+  prior=['main','off'].map(side=>weaponOnSide(p,side)).find(v=>v?.gear===g.id)??null;
+ }else{
+  const kind=a.item,held=['main','off'].map(side=>weaponOnSide(p,side)).filter(v=>v?.kind===kind&&!v.gear);
+  const qty=p.pack?.[kind]??0;
+  if(qty<=0)return msg(false,'That weapon is not in your inventory.');
+  if(qty<=new Set(held.map(v=>v.slot)).size){
+   prior=held.find(v=>v.side===a.hand)??held[0];
+   if(!prior)return msg(false,'That weapon is already equipped.');
+  }
+  row={kind};
+ }
+ if(!realmWeaponMountOptions(row.kind).length)return msg(false,row.kind==='ballista'?'Deploy the mini-ballista on the ground to use it.':'Only a weapon fits this hand slot.');
+ if(row.gear&&!(p.gearItems?.[row.gear]?.durability>0))return msg(false,'Repair this item before equipping it.');
+ const both=realmTwoHanded(row.kind),hand=both?'main':a.hand;
+ if(prior&&(both||prior.side===hand))return msg(true,handItemName(row.kind)+' is already equipped.');
+ const blocked=handLimit(p,prior||mount?'move':'equip',handItemName(row.kind),both?'both':hand,prior?.slot??null);
+ if(blocked)return msg(false,blocked);
+ if(prior)unsetHandWeapon(p,prior.slot);
+ if(mount){
+  if(!row.gear){
+   add(p.pack,row.kind,1);receiveMarketOrigins(p.pack,row.kind,p[mount+'Origins']);
+   if(p[mount+'Quality'])(p.quality??={})[row.kind]=Math.max(p.quality?.[row.kind]??0,p[mount+'Quality']);
+  }
+  clearRealmWeaponMount(p,mount);
+ }
+ if(hand==='main'){
+  const left=weaponOnSide(p,'off');
+  if(left)setHandWeapon(p,'auxWeapon',left);
+  setHandWeapon(p,'weapon',row);delete p.weaponHand;
+ }else if(p.weapon){
+  setHandWeapon(p,'auxWeapon',row);
+ }else{
+  setHandWeapon(p,'weapon',row);p.weaponHand='off';
+ }
+ return {...msg(true,handItemName(row.kind)+' equipped '+(both?'in both hands':'in your '+handSide[hand])+'.'),...(row.gear?{gear:row.gear}:{})};
 }
 function clearRealmWeaponMount(p,key){
  delete p[key];delete p[key+'Quality'];delete p[key+'Origins'];
@@ -456,6 +544,8 @@ function restoreRealmWeaponMounts(p,source){
 export function realmEquipmentPose(p){
  if(!p||isSoul(p))return {};
  const pose={};
+ if(p.weapon&&weaponSide(p)==='off')pose.weaponHand='off';
+ if(p.auxWeapon)pose.auxWeapon=p.auxWeapon;
  for(const [slot,key] of Object.entries(REALM_WEAPON_MOUNTS))
   if(realmWeaponMountOptions(p[key]).includes(slot))pose[key]=p[key];
  const toolPose=['hatchet','pick','shovel'].filter(kind=>gearEquippedItem(p,kind));
@@ -484,16 +574,21 @@ function moveBackWeapon(s,p,a){
   if(picked){
    const oldMount=Object.values(REALM_WEAPON_MOUNTS).find(k=>p.gearEquipped?.[k]===picked.id);
    if(oldMount)clearRealmWeaponMount(p,oldMount);
-   if(p.gearEquipped?.weapon===picked.id){delete p.gearEquipped.weapon;p.weapon=null;}
+   if(p.gearEquipped?.weapon===picked.id)unsetHandWeapon(p,'weapon');
+   if(p.gearEquipped?.auxWeapon===picked.id)unsetHandWeapon(p,'auxWeapon');
    (p.gearEquipped??={})[key]=picked.id;
   }else{
    if(!(p.pack?.[kind]>0))return msg(false,'Choose a weapon that you own.');
+   const plainMain=p.weapon===kind&&!gearEquippedItem(p,'weapon');
+   const plainOff=p.auxWeapon===kind&&!gearEquippedItem(p,'auxWeapon');
+   const moving=a.mode==='stow'?'weapon':p.pack[kind]>Number(plainMain)+Number(plainOff)?null:
+    plainMain?'weapon':plainOff?'auxWeapon':null;
    const temp={pack:{}};bindMarketBag(temp);
    shift(p.pack,temp.pack,kind,1);
    if(temp.marketOrigins?.[kind]?.length)p[key+'Origins']=temp.marketOrigins[kind];
    if(p.quality?.[kind])p[key+'Quality']=p.quality[kind];
    if(!p.pack[kind]&&p.quality)delete p.quality[kind];
-   if(p.weapon===kind&&!gearEquippedItem(p,'weapon'))p.weapon=null;
+   if(moving)unsetHandWeapon(p,moving);
   }
   p[key]=kind;return msg(true,display(kind)+' equipped on your '+slot+'.');
  }
@@ -502,7 +597,7 @@ function moveBackWeapon(s,p,a){
  const modular=gearEquippedItem(p,key);
  if(a.mode==='draw'){
   if(modular&&!(modular.durability>0))return msg(false,'Repair this item before equipping it.');
-  const blocked=handLimit(p,'draw',handItemName(kind),realmTwoHanded(kind)?'both':'main');if(blocked)return msg(false,blocked);
+  return equipWeaponByHand(s,p,{hand:'main',item:kind,source:slot,gear:modular?.id});
  }else if(a.mode==='remove'){
   if(!packRoom(s,p,kind))return packFull();
  }else return msg(false,'Choose whether to draw that weapon or put it into storage.');
@@ -512,10 +607,7 @@ function moveBackWeapon(s,p,a){
   if(p[key+'Quality'])(p.quality??={})[kind]=Math.max(p.quality?.[kind]??0,p[key+'Quality']);
  }
  clearRealmWeaponMount(p,key);
- if(a.mode==='draw'){
-  p.weapon=kind;if(modular)(p.gearEquipped??={}).weapon=modular.id;
- }
- return {...msg(true,display(kind)+(a.mode==='draw'?' drawn.':' moved to your inventory.')),...(modular?{gear:modular.id}:{})};
+ return {...msg(true,display(kind)+' moved to your inventory.'),...(modular?{gear:modular.id}:{})};
 }
 const pocketCapacity=s=>cargoUsesMass(s)?15:PACK_POCKET_CAPACITY;
 const activePhysicalPack=p=>record(p.carryPacks?.items??{},p.carryPacks?.active);
@@ -526,14 +618,15 @@ export function packCarryCapacity(s,p){
 export function realmPackPose(s,p){return s.carryPacksVersion===1&&!isSoul(p)?p?.packPose??visibleCarryPackPose(p):null;}
 function reservedOnBody(s,p,k){
  if(k==='gold')return Infinity;
- if(!cargoUsesMass(s))return p.weapon===k||p.armor===k||p.offhand===k||PORTABLE_LIGHTS[p.portableLight?.kind]?.item===k?1:0;
+ const plainAux=p.auxWeapon===k&&!gearEquippedItem(p,'auxWeapon');
+ if(!cargoUsesMass(s))return Number(p.weapon===k||p.armor===k||p.offhand===k||PORTABLE_LIGHTS[p.portableLight?.kind]?.item===k)+Number(plainAux);
  // Modular pieces are separate records. If a plain item of the same
  // kind is also in the bag, that spare is still loose cargo.
  const plainWeapon=p.weapon===k&&!gearEquippedItem(p,'weapon');
  const plainArmor=p.armor===k&&!gearEquippedItem(p,'armor');
  const plainTool=(k==='pick'||k==='shovel')&&p.earthHands===k&&!gearEquippedItem(p,k);
  const plainShield=p.offhand===k&&!p.gearItems?.[p.gearEquipped?.offhand];
- return plainWeapon||plainArmor||plainShield||plainTool||PORTABLE_LIGHTS[p.portableLight?.kind]?.item===k?1:0;
+ return Number(plainWeapon||plainArmor||plainShield||plainTool||PORTABLE_LIGHTS[p.portableLight?.kind]?.item===k)+Number(plainAux);
 }
 const packGoods=(s,p,pouch)=>things(pouch?.pack??{}).flatMap(([item,n])=>{
  const qty=Math.max(0,n-(pouch===p?reservedOnBody(s,p,item):0));
@@ -4227,8 +4320,11 @@ export function realmWorkView(s,n,viewer=null){
  const tool=valid&&q.tool&&q.tool===carriedWorkTool(n,q.kind)?q.tool:null;
  const hidden=valid&&viewer&&!explored(viewer,q.x,q.y);
  const work=valid?(hidden||tool!==q.tool?{...q,tool,...(hidden?{x:n.x,y:n.y}:{})}:q):null;
- const cargo=things(n.carryPacks?.haul?.pack??{})[0]?.[0]??(n.workCargo&&(n.workCargoJob||n.pack?.[n.workCargo]>0)?n.workCargo:null);
- return {...(work?{workPose:work}:{}),...(cargo?{workCargo:cargo}:{})};
+ const haul=n.carryPacks?.haul,grip=haul&&handUseSlots(n);
+ const cargo=things(haul?.pack??{}).sort((a,b)=>Number(realmBulkyHandCargo({[b[0]]:b[1]}))-Number(realmBulkyHandCargo({[a[0]]:a[1]})))[0]?.[0]??
+  (n.workCargo&&(n.workCargoJob||n.pack?.[n.workCargo]>0)?n.workCargo:null);
+ const hand=grip?(grip.main==='haul'?(grip.off==='haul'?'both':'main'):grip.off==='haul'?'off':null):null;
+ return {...(work?{workPose:work}:{}),...(cargo?{workCargo:cargo,...(hand?{workCargoHand:hand}:{})}:{})};
 }
 // Visuals describe what this actor actually carried when work began. A job
 // title, station, terrain type, or old saved cue never provides a free tool.
@@ -4927,7 +5023,7 @@ function releaseDuty(s,n){
 // many residents as they have beds, up to the limit of the housing tier.
 export function settlementHousingCapacity(s,b){
  if(!alive(b)||b.fieldCamp||b.reservedHome!=null||b.claimedBy!=null)return 0;
- const cap=residenceCapacity(b);
+ const cap=b.type==='tent'&&b.colonyBerths===2?2:residenceCapacity(b);
  if(!cap||b.roomLayout!==1)return cap;
  return Math.min(cap,listFurniture(s,b,0).filter(f=>f.kind==='cot').length);
 }
@@ -7676,6 +7772,7 @@ function recruit(s,p,b,id){
   if(!kit)return 'Recruitment requires a '+m.line+' weapon and '+display(spec.armor)+' in the settlement storehouse. Commission missing gear at the blacksmith.';
   if(count(n.pack)&&!dropBag(s,n))return 'The resident needs a dry place to unload their previous supplies.';
   if(!issueRealmKit(kit,n,(d,k)=>freeAt(s,d,k)))return 'That equipment is no longer available.';
+  npcWeaponSupply(s,n,n.weapon,WEAPONS[n.weapon]??bareHand);
   releaseDuty(s,n);n.job=null;n.unit={kind:m.line,base:b.id,camp:null,stage:'active'};n.bed=false;n.goal=null;
   noteWorld(s,'army.recruited',{town:n.town??b.flag,member:n.id,role:m.line,weapon:n.weapon,armor:n.armor});
   return null;
@@ -7696,8 +7793,9 @@ function soldier(s,n,dt){
   }
   return;
  }
- const weapon=WEAPONS[n.weapon];
- if(weapon.ammo&&(n.pack[weapon.ammo]??0)<option(s,'ammoUse')){
+ const weapon=WEAPONS[n.weapon]??bareHand,formation=s.formations[unit.camp];
+ if(!formation&&weapon.ammo&&!npcWeaponSupply(s,n,n.weapon,weapon)&&
+    !nearCombat(s,n.x,n.y,8).some(o=>battleVisible(s,n,o,8))){
   const src=findStock(s,b,weapon.ammo);
   if(src){
    n.inside=null;
@@ -7705,14 +7803,13 @@ function soldier(s,n,dt){
    return;
   }
  }
- const formation=s.formations[unit.camp];
  if(usesDuels(s)&&formation&&formation.order!=='charge'&&localBattle(s,n,null,dt,true))return;
  if(!formation){
   if(fortifyDefender(s,n,dt))return;
   if(usesDuels(s)&&!n.inside&&localBattle(s,n,null,dt))return;
   const tower=s.buildings[n.inside];
   if(n.inside&&!tower?.hp)n.inside=null;
-  if(unit.kind==='ranged'&&!n.inside){
+  if(battleKit(s,n).w.line==='ranged'&&!n.inside){
    const free=nearest(buildingsOf(s,'tower',n.flag).filter(t=>!t.fortWall&&Object.values(s.people).filter(a=>alive(a)&&a.inside===t.id).length<2),n);
    if(free&&walk(s,n,free,dt,2.85))n.inside=free.id;
    if(free)return;
@@ -7734,7 +7831,7 @@ function soldier(s,n,dt){
   if(usesDuels(s)&&localBattle(s,n,null,dt))return;
   const target=nearest(Object.values(s.foes).filter(f=>f.hp>0&&distance(f,n)<28),n);
   if(target){
-   const range=WEAPONS[n.weapon]?.range??1;
+   const range=battleKit(s,n).w.range;
    if(distance(n,target)>range*.9)walk(s,n,target,dt,3.8);
    npcAttack(s,n);return;
   }
@@ -8430,13 +8527,14 @@ export function previewCombatCue(s,p,a,at=s.time){
 function startDuelAttack(s,n,k,w,options={}){
  if(attackInProgress(n,s.time)||(n.nextHit??0)>s.time)return 'Weapon is recovering.';
  if(n.guardHeld)return 'Lower your guard before attacking.';
- const ammo=option(s,'ammoUse');
+ const ammo=option(s,'ammoUse'),finite=npcFiniteWeapon(n,k,w);
+ if(finite&&!npcWeaponSupply(s,n,k,w))return w.ammo?'Not enough '+w.ammo+' in your pack.':'No spell charges left.';
  if(w.ammo&&!options.unlimited&&(n.pack?.[w.ammo]??0)<ammo)return 'Not enough '+w.ammo+' in your pack.';
  const mana=w.line==='magic'?manaCost(s,Math.max(8,w.mana??10),n):0;
  if(mana&&(n.mana??0)<mana)return 'Not enough mana.';
  if(w.line==='melee'&&(n.stamina??100)<treeSwingCost(s,n))return 'Not enough stamina.';
- if(w.ammo&&!options.unlimited&&ammo)add(n.pack,w.ammo,-ammo);
- if(mana)n.mana-=mana;
+ if(w.ammo&&(!options.unlimited||finite)&&ammo)add(n.pack,w.ammo,-ammo);
+ if(mana){n.mana-=mana;spendNpcSpellCharge(n,k,w);}
  if(w.line==='melee')n.stamina=(n.stamina??100)-treeSwingCost(s,n);
  breakRealmSneak(s,n);
  const {cooldown}=strikeTiming(s,w,n),cue=attackCue(s,n,k,w,s.time),v={x:cue.x,y:cue.y};
@@ -8446,7 +8544,7 @@ function startDuelAttack(s,n,k,w,options={}){
  n.nextHit=s.time+cooldown;
  const spellVisual=w.line==='magic'&&!w.spit?(w.spellVisual??(['wand','spellstaff','book'].includes(k)?k:'ember')):null;
  if(spellVisual&&n.role)abilityVisual(s,'spell:'+spellVisual,n,n,n,v);
- n.combat={w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null};
+ n.combat={w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null,...(options.allySafe?{allySafe:true}:null)};
  n.combatCue=cue;
  return null;
 }
@@ -8588,7 +8686,7 @@ function finishDuelAttacks(s,actors){
   if(a.gun&&(!gun||distance(gun,n)>=1.55))continue;
   const speed=a.k==='ballista'?18:a.w.line==='ranged'?(a.w.speed??12):(a.w.speed??7.5),room=s.buildings[n.inside];
   s.shots.push({free:true,source:n.id,ref:next(s,'missile'),x:origin.x,y:origin.y,x0:origin.x,y0:origin.y,born:s.time,vx:a.dir.x,vy:a.dir.y,left:a.w.range,w:a.w,k:a.k,mult:a.mult,
-   speed,skip:room?.type==='tower'?room.id:null,inside:n.inside,houseHeight:houseLevel(n),...(a.fortAim?{fortWall:n.fortWall,fortHeight:n.fortHeight,fortRay:{from:n.fortWall,x:n.x,y:n.y,high:fortEyeLevel(s,n,.79),...a.fortAim}}:{}),expires:s.time+Math.max(2,a.w.range/speed+1)});
+   speed,skip:room?.type==='tower'?room.id:null,inside:n.inside,...(a.allySafe?{allySafe:true}:null),houseHeight:houseLevel(n),...(a.fortAim?{fortWall:n.fortWall,fortHeight:n.fortHeight,fortRay:{from:n.fortWall,x:n.x,y:n.y,high:fortEyeLevel(s,n,.79),...a.fortAim}}:{}),expires:s.time+Math.max(2,a.w.range/speed+1)});
  }
 }
 function endShot(s,q,x,y){
@@ -8621,6 +8719,7 @@ function freeShot(s,shot,dt){
   else eventPoint(s,'strike',center.x,center.y,center.x,center.y,shot,'cover',loud);
  }else if(target){
   center={x:x+vx*range,y:y+vy*range};
+  if(shot.allySafe&&!isEnemyOf(s,n,target)){endShot(s,shot,center.x,center.y);return false;}
   if(target.wardHP>0){
    target.wardHP=Math.max(0,target.wardHP-shot.w.damage*shot.mult*damageScale(s,shot.w));
    eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield');
@@ -8643,7 +8742,7 @@ function freeShot(s,shot,dt){
  if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
  if(shot.w.line==='magic'&&blast>0){
   eventPoint(s,'burst',center.x,center.y,center.x,center.y,target??shot,'magic');
-  for(const other of nearCombat(s,center.x,center.y,blast))if(other!==target&&other!==n&&(!n.warKind||isEnemyOf(s,n,other))&&other.hp>0&&inSameSpace(s,target??n,other)){
+  for(const other of nearCombat(s,center.x,center.y,blast))if(other!==target&&other!==n&&(!n.warKind&&!shot.allySafe||isEnemyOf(s,n,other))&&other.hp>0&&inSameSpace(s,target??n,other)){
    const gap=distance(other,center);
    if(gap>blast)continue;
    if(gap>.2&&firstCover(s,center.x,center.y,(other.x-center.x)/gap,(other.y-center.y)/gap,gap-.12))continue;
@@ -8666,16 +8765,17 @@ function perhapsGuard(s,n,w){
  if(hash(s.seed,Math.floor(s.time*8),n.id.length,538)<.28)return false;
  aimToward(n,threatening.x-n.x,threatening.y-n.y);n.guardUntil=s.time+.53;return true;
 }
-function aimNPC(s,n,target,w,k,bonus=1){
+function aimNPC(s,n,target,w,k,bonus=1,allySafe=false){
+ if(!npcWeaponSupply(s,n,k,w))return false;
  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return false;
  if(!wildType(n)&&perhapsGuard(s,n,w))return true;
  if((n.nextHit??0)>s.time)return false;
  const allies=w.line==='melee'?[]:nearCombat(s,n.x,n.y,Math.max(6,w.range*bonus)).filter(o=>o!==n&&!isEnemyOf(s,n,o)&&inSameSpace(s,n,o));
  if(w.line==='magic'){
   const patient=[n,...allies].filter(o=>o.hp<maxHealth(s,o)*(o.battleRetreat?.80:.70)&&distance(n,o)<=5.8&&seenWarEnemy(s,n,o)).sort((a,b)=>Number(!!b.battleRetreat)-Number(!!a.battleRetreat)||battleHealth(s,a)-battleHealth(s,b))[0];
-  if(patient&&(!n.nomadMagic||n.nomadMagic.includes('heal'))&&(n.mana??0)>=manaCost(s,17)&&!healSpell(s,n,patient)){supportTurn(s,n,'heal');return true;}
+  if(patient&&(!n.nomadMagic||n.nomadMagic.includes('heal'))&&(n.mana??0)>=manaCost(s,17)&&!healSpell(s,n,patient)){spendNpcSpellCharge(n,k,w);supportTurn(s,n,'heal');return true;}
   if((!n.nomadMagic||n.nomadMagic.includes('shield'))&&!n.wardHP&&(n.mana??0)>=manaCost(s,21)&&s.shots.some(q=>q.free&&q.source!==n.id&&rayCircle(q.x,q.y,q.vx,q.vy,Math.min(q.left,6),n,.55)<Infinity)&&!shieldSpell(s,n)){
-   supportTurn(s,n,'shield');return true;
+   spendNpcSpellCharge(n,k,w);supportTurn(s,n,'shield');return true;
   }
  }
  if(!target||distance(n,target)>w.range*bonus+.15||!inSameSpace(s,n,target)||!realmCanDetectSneak(s,n,target))return false;
@@ -8693,12 +8793,12 @@ function aimNPC(s,n,target,w,k,bonus=1){
     spell.time=Math.max(w.time,spell.time);
     if(w.soulFocus<1){spell.damage=Math.max(1,spell.damage*w.soulFocus);spell.blast*=w.soulFocus;}
    }
-   return !startDuelAttack(s,n,k,spell,{reach:bonus});
+   return !startDuelAttack(s,n,k,spell,{reach:bonus,allySafe});
   }
   // Nomad casters must not fall back to splash magic over their own front.
   if(n.nomadMagic&&crowded)return false;
  }
- const fired=!startDuelAttack(s,n,k,w,{reach:bonus,unlimited:!!n.creature&&!n.earnedKit||!!n.watch?.issued&&!n.watch.armory});
+ const fired=!startDuelAttack(s,n,k,w,{reach:bonus,allySafe,unlimited:!!n.creature&&!n.earnedKit||!!n.watch?.issued&&!n.watch.armory});
  if(fired&&n.fortWall&&target&&w.line==='ranged')n.combat.fortAim={low:fortEyeLevel(s,target,.55),run:Math.max(.5,distance(n,target))};
  return fired;
 }
@@ -8710,9 +8810,40 @@ function battleNerve(s,n){
  const roll=hash(s.seed,code,0,9137);
  return roll<(n.chieftain?.43:.22)?0:.19+roll*.29;
 }
-function battleKit(s,n){
+// Ammunition is ordinary pack stock and survives save/reload. Only NPC
+// equipment gets one small field allowance; held player gear is untouched.
+const npcFiniteWeapon=(n,k,w)=>!n.role&&!wildType(n)&&!!(n.weapon||n.watch?.issued)&&
+ k!=='fist'&&(w.line==='ranged'||w.line==='magic');
+function npcWeaponSupply(s,n,k,w){
+ if(!npcFiniteWeapon(n,k,w))return true;
+ if(w.ammo){
+  n.pack??={};const issued=n.npcAmmoIssued??={};
+  if(!issued[w.ammo]){
+   issued[w.ammo]=true;
+   if(!n.nomadKit&&!Object.hasOwn(n.pack,w.ammo)&&option(s,'ammoUse')>0)add(n.pack,w.ammo,6);
+  }
+  return (n.pack[w.ammo]??0)>=option(s,'ammoUse');
+ }
+ if(w.line==='magic'){
+  n.npcSpellCharges??=5;
+  return n.npcSpellCharges>0;
+ }
+ return true;
+}
+function spendNpcSpellCharge(n,k,w){
+ if(npcFiniteWeapon(n,k,w)&&w.line==='magic')n.npcSpellCharges=Math.max(0,(n.npcSpellCharges??5)-1);
+}
+function effectiveNpcKit(s,n,k,w){
+ if(npcWeaponSupply(s,n,k,w)&&(!npcFiniteWeapon(n,k,w)||w.line!=='magic'||
+   (n.mana??maxMana(s,n))>=manaCost(s,Math.max(8,w.mana??10),n)))return {k,w};
+ const fallback=['sword','axe','quarterstaff','polearm'].find(item=>WEAPONS[item]?.line==='melee'&&n.pack?.[item]>0&&item!==k);
+ return fallback?{k:fallback,w:WEAPONS[fallback]}:{k:'fist',w:bareHand};
+}
+export function battleKit(s,n){
  const k=n.weapon??n.watch?.issued??(s.earnedRealmGearVersion===1||n.adventurer?'fist':'quarterstaff');
- return n.creature?{k:'enemy',w:enemyStyle(n)}:{k,w:WEAPONS[k]??bareHand};
+ if(n.creature&&n.earnedKit){const held=carriedHostileWeapon(n);if(held)npcWeaponSupply(s,n,'enemy',held);}
+ const weapon=n.creature?enemyStyle(n):WEAPONS[k]??bareHand;
+ return effectiveNpcKit(s,n,n.creature?'enemy':k,weapon);
 }
 function battleGroup(n){
  if(n.orcChallenge||n.bed||n.arriving||n.role||n.frontierNeed||n.messenger||n.campDuty)return null;
@@ -8946,17 +9077,18 @@ function playerAttack(s,p,targetId,strong=false){
 }
 function npcAttack(s,n,bonus=1){
  if(usesDuels(s)){
-  const w=WEAPONS[n.weapon]??bareHand;
+  const {w,k}=battleKit(s,n);
   const e=nearest(nearCombat(s,n.x,n.y,w.range*bonus).filter(f=>isEnemyOf(s,n,f)&&distance(n,f)<=w.range*bonus+.15&&inSameSpace(s,n,f)),n);
-  aimNPC(s,n,e,w,n.weapon??'fist',bonus);return;
+  aimNPC(s,n,e,w,k,bonus);return;
  }
- const w=WEAPONS[n.weapon];if(!w||n.nextHit>s.time)return;
+ const raw=WEAPONS[n.weapon];if(!raw||n.nextHit>s.time)return;
+ const {w,k}=effectiveNpcKit(s,n,n.weapon,raw);
  const ammo=option(s,'ammoUse'),mp=manaCost(s,w.mana??0,n);
  if(w.ammo&&(n.pack[w.ammo]??0)<ammo||(n.mana??100)<mp)return;
  const e=nearest(Object.values(s.foes).filter(f=>!f.dead&&distance(n,f)<=w.range*bonus),n);
  if(!e)return;
- if(w.ammo&&ammo)add(n.pack,w.ammo,-ammo);if(mp)n.mana=(n.mana??100)-mp;
- n.nextHit=s.time+w.time*1.6*option(s,'attackRecovery');launch(s,n,e,w,n.weapon);
+ if(w.ammo&&ammo)add(n.pack,w.ammo,-ammo);if(mp){n.mana=(n.mana??100)-mp;spendNpcSpellCharge(n,k,w);}
+ n.nextHit=s.time+w.time*1.6*option(s,'attackRecovery');launch(s,n,e,w,k);
 }
 function specialFootPace(s,p,road){
  const buff=p.buffs,forest=specialBuff(p,'forestFeet'),snow=specialBuff(p,'snowFeet'),river=specialBuff(p,'riverFeet');
@@ -9717,7 +9849,7 @@ function duelFoes(s,dt){
   if(oozeType(e)){oozeTick(s,e,dt);continue;}
   e.mana=Math.min(maxMana(s,e),(e.mana??maxMana(s,e))+2.7*dt*option(s,'manaRegen'));
   if(recovering){dropHostileSneak(s,e);foeDrivenAt.set(e,s.time);continue;}
-  const beast=wildType(e),w=enemyStyle(e),sustained=realmWildHostiles(s);
+  const beast=wildType(e),{w}=battleKit(s,e),sustained=realmWildHostiles(s);
   const desperate=sustained&&Math.min(e.food??100,e.water??100)<24;
   const sight=(beast?.sight??(kin?(e.event?11:9.6):(e.event?10:7.4)))+(s.realmFootsteps===1&&!oozeType(e)?2.5:0),reach=desperate?Math.min(sight,3.4):sight;
   const nearby=nearCombat(s,e.x,e.y,Math.max(10,reach+(s.realmFootsteps===1&&!desperate?STEADY_LIGHT_BONUS:0)));
@@ -10102,17 +10234,18 @@ function answerSecurityCall(s,n,dt){
  planHostileSneak(s,n,q);walk(s,n,order,dt,2.9);return true;
 }
 function watchPatrol(s,n,f,dt,watch,station=null){
- const w=WEAPONS[n.weapon??n.watch.issued]??bareHand,k=n.weapon??n.watch.issued??'fist';
+ const raw=WEAPONS[n.weapon??n.watch.issued]??bareHand,{w,k}=battleKit(s,n);
  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return;
- if(n.watch.armory&&w.ammo&&(n.pack[w.ammo]??0)<option(s,'ammoUse')&&(n.watch.ammoRetry??0)<=s.time){
-  const depots=stockFor(s,f).filter(b=>freeAt(s,b,w.ammo)>0&&distance(n,b)<=30&&sameRealmLand(s,n,b));
+ if(n.watch.armory&&raw.ammo&&(n.pack[raw.ammo]??0)<option(s,'ammoUse')&&(n.watch.ammoRetry??0)<=s.time&&
+    !nearCombat(s,n.x,n.y,8).some(o=>battleVisible(s,n,o,8))){
+  const depots=stockFor(s,f).filter(b=>freeAt(s,b,raw.ammo)>0&&distance(n,b)<=30&&sameRealmLand(s,n,b));
   const depot=nearest(depots,n);
   if(!depot||n.watch.ammoUntil<=s.time){
    n.watch.ammoRetry=s.time+6;delete n.watch.ammoUntil;
   }else{
    n.watch.ammoUntil??=s.time+12;
    if(walk(s,n,atBuilding(depot),dt)){
-    shift(depot.stock,n.pack,w.ammo,Math.min(12,freeAt(s,depot,w.ammo)));
+    shift(depot.stock,n.pack,raw.ammo,Math.min(12,freeAt(s,depot,raw.ammo)));
     delete n.watch.ammoUntil;
    }
    return;
@@ -10367,6 +10500,10 @@ export function enableNomadCompanionOrders(s){
  if(s.nomadCompanionOrdersVersion===1)return false;
  s.nomadCompanionOrdersVersion=1;return true;
 }
+export function enableNomadLifecycle(s){
+ if(s.nomadLifecycleVersion===1)return false;
+ s.nomadLifecycleVersion=1;return true;
+}
 export function enableCivicDefense(s){
  if(s.civicDefenseVersion===1)return false;
  s.civicDefenseVersion=1;return true;
@@ -10387,17 +10524,14 @@ function civicDefenseCanSee(s,n,target,r){
  return visible;
 }
 const civicDefenseHeld=(s,n)=>!!n&&civicDefenseActors.get(s)?.has(n);
-const civicDefenseKit=n=>{
- const k=n.weapon??n.watch?.issued;
- return {k:k??'fist',w:WEAPONS[k]??bareHand};
-};
+const civicDefenseKit=(s,n)=>{const k=n.weapon??n.watch?.issued??'fist';return effectiveNpcKit(s,n,k,WEAPONS[k]??bareHand);};
 const civicDefenseApi={
  actor:securityFoeAt,living:n=>alive(n)&&!n.offline&&!n.ghost,max:(s,n)=>maxHealth(s,n),enemy:isEnemyOf,same:inSameSpace,record:noteWorld,
  confirmed:realmCanDetectSneak,look:(s,n,o)=>aimToward(n,o.x-n.x,o.y-n.y),
  notice:(s,n,o,r)=>s.realmSight===1&&!realmSneaking(s,o)?realmCanSee(s,n,o,{range:r}):realmCanDetectSneak(s,n,o,r),
  near:(s,n,r)=>nearCombat(s,n.x,n.y,r),
  visible:civicDefenseCanSee,
- armed:n=>Boolean(WEAPONS[n.weapon??n.watch?.issued]),range:(s,n)=>civicDefenseKit(n).w.range,
+ armed:n=>Boolean(WEAPONS[n.weapon??n.watch?.issued]),range:(s,n)=>civicDefenseKit(s,n).w.range,
  busy:(s,n)=>attackInProgress(n,s.time)||(n.stunnedUntil??0)>s.time||(n.frozenUntil??0)>s.time,
  awake:(s,n,flee=false)=>{
   n.bed=false;
@@ -10421,13 +10555,13 @@ const civicDefenseApi={
   if(n.inside!==home.id&&distance(home,threat)<distance(n,threat)+.3&&distance(home,n)>.8)return null;
   return home;
  },
- say:(s,n,text,{delay=0}={})=>{
+ say:(s,n,text,{delay=0,voice='shout'}={})=>{
   const now=s.time,start=now+delay*REALM_PLAY_RATE,c=s.civicSpeech??={ids:0,rows:[]};
   c.rows=c.rows.filter(v=>v.until>now);
   if(c.rows.some(v=>v.speaker===n.id&&v.text===text))return;
-  c.rows.push({id:-(1_000_000_000+(++c.ids)),speaker:n.id,text,voice:'shout',start,until:start+4*REALM_PLAY_RATE});
+  c.rows.push({id:-(1_000_000_000+(++c.ids)),speaker:n.id,text,voice,start,until:start+4*REALM_PLAY_RATE});
   if(c.rows.length>32)c.rows.splice(0,c.rows.length-32);
-  if(!delay)alertRealmSpeech(s,n,'shout');
+  if(!delay)alertRealmSpeech(s,n,voice);
  },
  guard:(s,n,o)=>{
   if(n.stamina<12||attackInProgress(n,s.time)||!o)return;
@@ -10437,8 +10571,7 @@ const civicDefenseApi={
  },
  fight:(s,n,target,dt,chase)=>{
   if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return;
-  const kit=civicDefenseKit(n),ammo=kit.w.ammo;
-  const {k,w}=ammo&&(n.pack?.[ammo]??0)<option(s,'ammoUse')?{k:'fist',w:bareHand}:kit;
+  const {k,w}=civicDefenseKit(s,n);
   if(distance(n,target)<=w.range+.1&&aimNPC(s,n,target,w,k))return;
   const gap=distance(n,target);
   if(chase>0&&gap>Math.max(.55,w.range*.86)&&gap<=chase){
@@ -10645,9 +10778,10 @@ function nomadEquipCrew(s,j,n,i,dt=0){
   if(!(pack[item]>0))add(pack,item,1);
   if(WEAPONS[item].ammo){
    const ammo=WEAPONS[item].ammo;
-   if(!(pack[ammo]>0))add(pack,ammo,(ammo==='bolts'?12:18)+Math.floor(hash(s.seed,j.seed,i,61919)*7));
+   if(!(pack[ammo]>0))add(pack,ammo,6+Math.floor(hash(s.seed,j.seed,i,61919)*4));
   }
   if(cls==='magic'){
+   npcWeaponSupply(s,n,item,WEAPONS[item]);
    const spells=nomadSpellPairs[Math.floor(hash(s.seed,j.seed,i,61917)*nomadSpellPairs.length)];
    n.nomadMagic=[...spells];
    n.learnedSpells=[...new Set([...(n.learnedSpells??[]),spells[0]])];
@@ -10658,20 +10792,30 @@ function nomadEquipCrew(s,j,n,i,dt=0){
 }
 function nomadDefenseKit(s,n){
  const k=n.weapon,w=WEAPONS[k];
- if(!w||w.ammo&&(n.pack?.[w.ammo]??0)<option(s,'ammoUse'))return {k:'fist',w:bareHand};
+ if(!w)return {k:'fist',w:bareHand};
  if(w.line==='magic'){
   const spell=n.nomadMagic?.[0],r=REALM_SPELLS[spell]?.range;
-  if(Number.isFinite(r))return {k,w:{...w,range:r}};
+  if(Number.isFinite(r))return effectiveNpcKit(s,n,k,{...w,range:r});
  }
- return {k,w};
+ return effectiveNpcKit(s,n,k,w);
 }
+const nomadActiveThreat=(s,n,target)=>{
+ if(!alive(target)||!inSameSpace(s,n,target))return false;
+ const gap=distance(n,target),swing=target.combat;
+ // A stationary adversary remains live while genuinely striking at the
+ // crew. Do not interpret a left-over guard timer as an ongoing attack.
+ if(swing?.w&&attackInProgress(target,s.time)&&gap<=Math.min(8,swing.w.range+.65)&&
+   closeInArc(s,target,n,swing.dir??aimVector(target),swing.w.range+.6))return true;
+ return gap<1.75&&!target.bed&&realmCanDetectSneak(s,target,n,1.85);
+};
 const nomadDefenseApi={...civicDefenseApi,afterBattle:startNomadCare,
+ detachmentFight:(s,n,target,loose)=>detachmentAttack(s,n,target,loose,nomadDefenseKit(s,n)),
  tacticalRole:(s,n)=>nomadDefenseKit(s,n).w.line,
  range:(s,n)=>nomadDefenseKit(s,n).w.range,
  fight:(s,n,target,dt,chase)=>{
   if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return true;
   const {k,w}=nomadDefenseKit(s,n),gap=distance(n,target);
-  if(gap<=w.range+.10&&aimNPC(s,n,target,w,k))return true;
+  if(gap<=w.range+.10&&aimNPC(s,n,target,w,k,1,true))return true;
   if(chase>0&&gap>Math.max(.55,w.range*.86)&&gap<=chase){
    const stop=Math.min(.8,w.range*.61);
    civicDefenseApi.walk(s,n,{x:target.x+(n.x-target.x)*stop/gap,y:target.y+(n.y-target.y)*stop/gap},dt,2.95);
@@ -10680,6 +10824,7 @@ const nomadDefenseApi={...civicDefenseApi,afterBattle:startNomadCare,
   return false;
  }
 };
+const nomadLifecycleDefenseApi={...nomadDefenseApi,activeThreat:nomadActiveThreat};
 const nomadTravelApi={
  crewKit:(s,j,n,i,dt)=>{if(!j.colony)nomadEquipCrew(s,j,n,i,dt);},
  colonyCanClaim,colonyBuildLot,colonyFinalize,
@@ -10715,7 +10860,7 @@ const nomadTravelApi={
  clock:realmCalendarTime,day:realmSunIsUp,note:noteWorld,cost:nomadCost,radius:structureRadius,
  threat:(s,n)=>nearCombat(s,n.x,n.y,5).some(q=>alive(q)&&isEnemyOf(s,n,q)&&distance(n,q)<5),
  fight:(s,n,dt)=>localBattle(s,n,null,dt),
- defend:(s,j,cart,cap,crew,dt)=>s.civicDefenseVersion===1&&usesDuels(s)&&advanceCivicCampDefense(s,j,cart,cap,crew,dt,nomadDefenseApi),
+ defend:(s,j,cart,cap,crew,dt)=>s.civicDefenseVersion===1&&usesDuels(s)&&advanceCivicCampDefense(s,j,cart,cap,crew,dt,s.nomadLifecycleVersion===1?nomadLifecycleDefenseApi:nomadDefenseApi),
  care:stepNomadCare,
  load:nomadCartLoad,move:shift,take:(bag,k,amount)=>add(bag,k,-amount),drop:(s,p,bag)=>depositDrop(s,p,bag,null),
  forage:nomadForageNode,gather:nomadGather,stake:nomadStake,tent:nomadTent,fitTent:nomadFitTent,untent:nomadUntent,entrance:atBuilding,
@@ -10735,8 +10880,8 @@ const nomadTravelApi={
    pack:{food:2,water:2,...(i>1?{hatchet:1}:{})},leader:i===0,workAt:0});
   persona(s,n);s.people[id]=initializeFoundations(s,n,true);nomadEquipCrew(s,j,n,i);return n;
  },
- cart(s,j,p,nightTents){
-  const id=next(s,'nomad-cart'),cargo={food:10,water:14};
+ cart(s,j,p,nightTents,occupants){
+  const id=next(s,'nomad-cart'),cargo={food:Math.max(10,(occupants??0)*2),water:Math.max(14,(occupants??0)*2+2)};
   const addNeed=(type,n)=>{for(const [k,amount] of things(nomadCost(s,type)))add(cargo,k,amount*n);};
   addNeed('tent',nightTents);addNeed('flag',1);addNeed('store',1);
   return (s.bodyCarts??={})[id]={id,x:p.x,y:p.y,angle:0,kind:'handcart',variant:hash(s.seed,j.seed,22,61303),cargo,
@@ -12738,7 +12883,9 @@ function continueAfterDeath(s,p,a){
   if(successor.marketOrigins)replacement.marketOrigins=successor.marketOrigins;
   replacement.weapon=successor.weapon??null;replacement.armor=successor.armor??null;
   restoreRealmWeaponMounts(replacement,successor);
-  restoreModularGear(replacement,successor);
+  if(successor.weaponHand==='off')replacement.weaponHand='off';
+  if(successor.auxWeapon)replacement.auxWeapon=successor.auxWeapon;
+  restoreModularGear(replacement,successor);normalizeHandWeapons(replacement);
   replacement.learnedSpells=learnedRealmSpells(successor.learnedSpells);
   replacement.points=0;replacement.vision=p.vision;replacement.fogRevision=(p.fogRevision??0)+1;
   replacement.succeededAdvisor=successor.id;
@@ -12945,6 +13092,7 @@ function applyRealmWithCargo(s,role,a){
  if(!cappedCargo(s)){
   const result=applyRealmAction(s,role,a),p=s.players[role];
   if(p?.portableLight&&!p.pack?.[PORTABLE_LIGHTS[p.portableLight.kind]?.item])delete p.portableLight;
+  if(p&&s.realmHandsVersion===1)normalizeHandWeapons(p);
   return result;
  }
  const p=s.players[role],before={...p.pack},used=playerCargo(p,s),wasSpirit=isSoul(p);
@@ -12954,6 +13102,7 @@ function applyRealmWithCargo(s,role,a){
  const stock=['dialogue','npcQuest','quest','industry','forge','market','cancel','party','visit','barter','shopCheckout'].includes(a.action)?cargoStoreSnapshot(s):null;
  const result=applyRealmAction(s,role,a);
  if(p.portableLight&&!p.pack?.[PORTABLE_LIGHTS[p.portableLight.kind]?.item])delete p.portableLight;
+ if(s.realmHandsVersion===1)normalizeHandWeapons(p);
  if(p.offhand&&!(p.pack?.[p.offhand]>0))delete p.offhand;
  if(p.earthHands==='bucket'&&!p.pack?.water||p.earthHands==='dirtBucket'&&!dirtInBucket(p))delete p.earthHands;
  cargoStoreFinish(s,stock);
@@ -12969,7 +13118,7 @@ function applyRealmWithCargo(s,role,a){
    if(gridOverflow&&gridOverflow!==overflow)for(const [k,n] of things(gridOverflow))shift(gridOverflow,overflow,k,n);
    if(count(overflow)){
     const hands=s.realmHandsVersion===1?handUseSlots(p):null;
-    if(result.ok&&haulAction&&layout&&(hands?!hands.main||!hands.off:!carryPackSlotsInUse(p).hand)){
+    if(result.ok&&haulAction&&layout&&(hands?!hands.main&&!hands.off:!carryPackSlotsInUse(p).hand)){
      const held={},hand={pack:held,quality:{}};bindMarketBag(hand);
      let room=cargoUsesMass(s)?pocketCapacity(s):Infinity;
      for(const [k,n] of things(overflow)){
@@ -12977,7 +13126,7 @@ function applyRealmWithCargo(s,role,a){
       room-=moved*cargoUnits(s,k)/100;
       if(moved&&p.quality?.[k])hand.quality[k]=p.quality[k];
      }
-     if(count(held))layout.haul=hand;
+     if(count(held)){hand.hand='both';layout.haul=hand;}
      if(count(overflow))cargoOverflowPile(s,p,overflow,sector(s,p.x,p.y),'pack:'+p.id,p.quality);
      result.message=(result.message?result.message+' ':'')+'Your storage is full.'+
       (count(held)?' You’re holding '+(count(overflow)?'some of ':'')+'the extra until you gather again.':'')+
@@ -13519,6 +13668,10 @@ function applyRealmAction(s,role,a){
  }
  case 'gearEquip':case 'gearUnequip':{
   const combatBlock=equipmentCombatBlock(p);if(combatBlock)return msg(false,combatBlock);
+  if(s.realmHandsVersion===1&&a.action==='gearUnequip'&&['weapon','auxWeapon'].includes(a.slot)){
+   if(!p[a.slot])return msg(false,'Choose an equipped weapon.');
+   unsetHandWeapon(p,a.slot);return msg(true,'Weapon stowed.');
+  }
   if(s.realmHandsVersion===1&&a.action==='gearUnequip'&&a.slot==='offhand'){
    if(!p.offhand)return msg(false,'Nothing is equipped in your off hand.');
    delete p.offhand;return msg(true,'Shield stowed.');
@@ -13526,8 +13679,9 @@ function applyRealmAction(s,role,a){
   const kind=p.gearItems?.[a.gear]?.kind;
   if(s.realmHandsVersion===1&&a.action==='gearEquip'){
    const slot=['hatchet','pick','shovel'].includes(kind)?'tool':GEAR[kind]?.slot;
+   if(slot==='weapon'&&p.gearEquipped?.auxWeapon===a.gear)return msg(false,'That weapon is already equipped in your left hand.');
    if(slot==='weapon'||slot==='tool'){
-    const blocked=handLimit(p,'equip',handItemName(kind),realmTwoHanded(kind)?'both':'main',slot);
+    const blocked=handLimit(p,'equip',handItemName(kind),realmTwoHanded(kind)?'both':slot==='weapon'&&p.weapon?weaponSide(p):'main',slot);
     if(blocked)return msg(false,blocked);
    }
   }
@@ -13564,6 +13718,7 @@ function applyRealmAction(s,role,a){
   const floor=craftLooseOutput(s,p,'woodShield',1,bannerForCraft(s,p));
   return msg(true,floor?'Crafted a wooden shield and placed it beside you.':'Crafted a wooden shield.');
  }
+ case 'handEquip':return equipWeaponByHand(s,p,a);
  case 'equip':
   if(!item||!GEAR[item]||!p.pack[item]||GEAR[item].slot==='tool'){err='Choose gear in your pack.';break;}
   if(GEAR[item].slot==='offhand'){
@@ -13573,7 +13728,9 @@ function applyRealmAction(s,role,a){
    p.offhand=item;return msg(true,'Wooden shield equipped in your off hand.');
   }
   if(s.realmHandsVersion===1&&GEAR[item].slot==='weapon'){
-   const blocked=equipmentCombatBlock(p)??handLimit(p,'equip',handItemName(item),realmTwoHanded(item)?'both':'main','weapon');
+   if(p.auxWeapon===item&&!gearEquippedItem(p,'auxWeapon')&&p.pack[item]<=reservedOnBody(s,p,item))
+    return msg(false,'That weapon is already equipped in your left hand.');
+   const blocked=equipmentCombatBlock(p)??handLimit(p,'equip',handItemName(item),realmTwoHanded(item)?'both':p.weapon?weaponSide(p):'main','weapon');
    if(blocked)return msg(false,blocked);
   }
   if(p.gearEquipped)delete p.gearEquipped[GEAR[item].slot];p[GEAR[item].slot]=item;break;
@@ -15230,7 +15387,7 @@ export function realmWarSpeechView(s,eye){
  if(!eye||eye.ghost||isSoul(eye))return [];
  return [...(s.warPlanning===1?s.warSpeech??[]:[]),...(s.civicSpeech?.rows??[])].flatMap(o=>{
   if(o.privateTo!=null&&o.privateTo!==eye.role)return [];
-  const n=s.people[o.speaker]??Object.values(s.players).find(p=>p.id===o.speaker);
+  const n=s.people[o.speaker]??s.foes[o.speaker]??Object.values(s.players).find(p=>p.id===o.speaker);
   if(!alive(n)||n.ghost||n.offline||o.start>s.time||o.until<=s.time||!inSameSpace(s,eye,n)||!realmCanDetectSneak(s,eye,n))return [];
   const clarity=realmHearingClarity(distance(eye,n),o.voice);
   if(clarity==null)return [];
@@ -19505,6 +19662,81 @@ function connectorPatrol(s,d,towns){
   (alliedTowns(s,d,t,u)||(t.tradeRoadPeers?.[u.id]??0)>s.time||(u.tradeRoadPeers?.[t.id]??0)>s.time));
  for(const u of peers.sort((a,b)=>distance(t,a)-distance(t,b)).slice(0,2))if(scheduleSettlementConnector(s,d,t,u))break;
 }
+export function detachmentAttack(s,n,target,loose=false,kit=battleKit(s,n)){
+ const {w,k}=kit,gap=target?distance(n,target):Infinity;
+ if(!alive(target)||!isEnemyOf(s,n,target)||!inSameSpace(s,n,target)||!seenWarEnemy(s,n,target))return false;
+ if(!loose)return gap<=w.range+.08&&aimNPC(s,n,target,w,k,1,true);
+ // A volley can continue as the enemy slips just outside bow range.
+ // Launch through the ordinary windup/raycast at the ordinary maximum
+ // range. Do not promote the distant target into a guaranteed hit.
+ if(w.line!=='ranged'||!(gap>w.range&&gap<=w.range+2)||!npcWeaponSupply(s,n,k,w)||
+    attackInProgress(n,s.time)||(n.guardUntil??0)>s.time||(n.nextHit??0)>s.time)return false;
+ const heading=Math.atan2(target.y-n.y,target.x-n.x)+(hash(s.seed,n.id.length,Math.floor(s.time*9),3765)-.5)*.10;
+ const vx=Math.cos(heading),vy=Math.sin(heading);
+ if(nearCombat(s,n.x,n.y,w.range).some(o=>o!==n&&!isEnemyOf(s,n,o)&&inSameSpace(s,n,o)&&rayCircle(n.x,n.y,vx,vy,w.range,o,.47)<Infinity))return false;
+ aimToward(n,vx,vy);
+ return !startDuelAttack(s,n,k,w,{allySafe:true});
+}
+const fieldDetachmentMemo=new WeakMap();
+const fieldDetachmentApi={
+ ...civicDefenseApi,tacticalRole:(s,n)=>battleKit(s,n).w.line,range:(s,n)=>battleKit(s,n).w.range,
+ safe:(s,n,p)=>!roomAt(s,p.x,p.y)&&civicDefenseApi.safe(s,n,p)
+};
+function fieldCaptain(s,group){
+ const r=group[0]?.royalRegiment,cap=s.director?.royalRegiments?.[r]?.captain;
+ return group.find(n=>!n.role&&alive(n)&&(cap?n.id===cap:n.nomadRank==='Captain'||n.leader||n.chieftain||n.captainFor||isCivicCaptain(n)))??null;
+}
+function fieldDetachmentBattle(s,leader,roster,targets,dt,field){
+ const group=roster.filter(n=>!n.role&&!n.inside&&!n.fortWall);
+ if(group.length<2||!group.includes(leader)||!targets.length)return false;
+ const hostiles=targets.filter(o=>isEnemyOf(s,leader,o)&&
+  group.some(n=>distance(n,o)<14&&battleVisible(s,n,o,14)&&seenWarEnemy(s,n,o)))
+  .sort((a,b)=>distance(leader,a)-distance(leader,b)||a.id.localeCompare(b.id)).slice(0,12);
+ if(!hostiles.length){fieldDetachmentMemo.delete(leader);return false;}
+ let state=fieldDetachmentMemo.get(leader);
+ if(!state||state.world!==s||state.seen+.95<s.time){
+  state={world:s,anchor:{x:leader.x,y:leader.y},orders:{},surveyAt:-Infinity};
+  fieldDetachmentMemo.set(leader,state);
+ }
+ state.seen=s.time;
+ const entries=group.filter(n=>n!==leader);
+ const signature=entries.map(n=>n.id+'/'+battleKit(s,n).w.line).join('|');
+ if(!state.plan||state.surveyAt<=s.time||state.signature!==signature){
+  state.plan=captainDetachmentPlan(s,state.anchor,entries,hostiles,'muster',fieldDetachmentApi);
+  state.surveyAt=s.time+.55;state.signature=signature;
+ }
+ const plan=state.plan,orders=captainDetachmentCommands(s,leader,plan,'muster',fieldDetachmentApi,state.orders);
+ for(const n of group){
+  if(field?.acted.has(n))continue;
+  field?.acted.add(n);
+  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)continue;
+  const preferred=hostiles.find(o=>o.id===plan.targets.get(n.id));
+  const visible=(o)=>o&&battleVisible(s,n,o,14)&&seenWarEnemy(s,n,o);
+  const target=visible(preferred)?preferred:nearest(hostiles.filter(visible),n);
+  if(n===leader){if(target)aimToward(n,target.x-n.x,target.y-n.y);continue;}
+  const q=plan.positions.get(n.id);
+  if(!q)continue;
+  const {line,post,axis,row,front}=q,order=orders[front],{w,k}=battleKit(s,n);
+  if(w.line!==line){if(target&&distance(n,target)<=w.range+.1)detachmentAttack(s,n,target);continue;}
+  const gap=target?distance(n,target):Infinity,reached=!post||distance(n,post)<.78;
+  if(target&&line==='melee'){
+   if(row===0&&order?.mode==='charge'&&distance(n,state.anchor)<8.5&&gap<5.5){
+    if(gap<=w.range+.1){if(detachmentAttack(s,n,target))continue;}
+    else{
+     const stop=Math.max(.42,w.range*.67),p={x:target.x+(n.x-target.x)/gap*stop,y:target.y+(n.y-target.y)/gap*stop};
+     battleStep(s,n,p,dt,3.9,target);continue;
+    }
+   }
+   if(row===(order?.holdRow??0)&&gap<=w.range+.1&&detachmentAttack(s,n,target))continue;
+  }else if(target&&reached&&order?.[line]>s.time){
+   if([target,...hostiles.filter(o=>o!==target)].slice(0,4).some(o=>detachmentAttack(s,n,o,false,{w,k})))continue;
+   if(line==='ranged'&&detachmentAttack(s,n,target,true,{w,k}))continue;
+  }
+  if(post&&distance(n,post)>.33)battleStep(s,n,post,dt,3.0,target);
+  else if(target){aimToward(n,target.x-n.x,target.y-n.y);if(line==='melee')perhapsGuard(s,n,w);}
+ }
+ return true;
+}
 function engage(s,army,targets,fallback,dt){
  const live=targets.filter(o=>alive(o)&&!o.bed&&!o.ghost&&!o.offline),f=battleFields.get(s);
  const pending=army.filter(n=>alive(n)&&!n.frontierNeed&&!f?.acted.has(n)&&foeDrivenAt.get(n)!==s.time);
@@ -19512,7 +19744,15 @@ function engage(s,army,targets,fallback,dt){
   const {w}=battleKit(s,n),near=live.filter(o=>battleVisible(s,n,o,12));
   if(fallBackBattle(s,n,w,near,dt))f?.acted.add(n);
  }
- const orders=buildBattleLine(s,pending,live);
+ if(f&&usesDuels(s)&&live.length&&pending.length>=2){
+  const cohorts=new Map();
+  for(const n of pending){const key=n.royalRegiment??'company',row=cohorts.get(key)??[];row.push(n);cohorts.set(key,row);}
+  for(const row of cohorts.values()){
+   const captain=fieldCaptain(s,row);if(captain)fieldDetachmentBattle(s,captain,row,live,dt,f);
+  }
+ }
+ const orders=buildBattleLine(s,pending.filter(n=>!f?.acted.has(n)),live);
+
  for(const n of pending){
   if(f?.acted.has(n)||attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)continue;
   const {w,k}=battleKit(s,n);
@@ -20058,7 +20298,8 @@ function colonyLaunchReview(s,d,towns){
  const i=(d.colonyCursor??0)%townPool.length;d.colonyCursor=(d.colonyCursor??0)+1;
  const t=townPool[i],flag=s.buildings[t.flag],advisor=s.people[flag.advisor??t.advisor];
  const settlers=Object.values(s.people).filter(n=>alive(n)&&n.settled&&!n.child&&n.flag===t.flag);
- if(settlers.length<MIN_PARENT_RESIDENTS+MIN_COLONY_CREW||!alive(advisor)||advisor.flag!==t.flag||!advisor.advisor||
+ const doubled=s.nomadLifecycleVersion===1,minimumCrew=doubled?LARGE_COLONY_CREW_MIN:MIN_COLONY_CREW;
+ if(settlers.length<MIN_PARENT_RESIDENTS+minimumCrew||!alive(advisor)||advisor.flag!==t.flag||!advisor.advisor||
     advisor.colonyBrief||advisor.event||advisor.familyDefense||advisor.royalDuty||advisor.tradeConsult)return false;
  const depots=civicStores(s,t.flag),forge=buildingsOf(s,'smith',t.flag).find(b=>!b.claimedBy&&(b.queue?.length??0)<12&&
   settlers.some(n=>n.job===b.id&&growthResident(n)));
@@ -20069,9 +20310,9 @@ function colonyLaunchReview(s,d,towns){
  const attempt=t.colonyAttempt??0;
  const choices=settlers.filter(n=>n!==advisor&&!n.task&&!n.civicBuild&&!n.civicSupply&&!n.nomadJourney&&
   !(n.children??[]).length&&!n.spouse&&!n.childcare&&civicCrewFree(s,n,t.flag));
- const crew=colonyCrew(s.seed,t.id,attempt,choices,stations,settlers.length);
+ const crew=colonyCrew(s.seed,t.id,attempt,choices,stations,settlers.length,doubled);
  if(!crew)return false;
- const types=colonyHamletTypes(crew.length),manifest=colonyManifest(types,type=>nomadCost(s,type),crew.length);
+ const types=colonyHamletTypes(crew.length,doubled),manifest=colonyManifest(types,type=>nomadCost(s,type),crew.length);
  if(cargoWeight(manifest,s)>realmCartCapacity(s))return false;
  const reserve={food:settlers.length*2,water:settlers.length*2,wood:12,stone:8,fiber:5,plank:2};
  const holds=colonyStockPlan(depots,(b,k)=>freeAt(s,b,k),manifest,recipe.inputs,reserve);
@@ -20117,7 +20358,7 @@ function colonyLaunchReview(s,d,towns){
  if(!event)return false;
  event.plan.script=['assemble','forge_delivery','forge_work','loading','outbound','claim','hamlet'];
  event.colony={advisor:advisor.id,store:store.id,forge:forge.id,captain:crew[0].id,driver:crew[1].id,
-  plots,site,holds,metal:{},cargo:{},faction:t.faction,recipe:recipe.item,since:s.time};
+  plots,site,holds,metal:{},cargo:{},faction:t.faction,recipe:recipe.item,since:s.time,...(doubled?{minimumCrew,sharedTents:true}:{})};
  for(const id of Object.keys(holds))s.buildings[id].nomadColonyHold=event.plan.id;
  advisor.colonyBrief=event.plan.id;t.nextColony=s.time+realmDayLength(s)*2;
  for(const n of crew){delete n.leisure;delete n.goal;n.bed=false;}
@@ -20206,7 +20447,7 @@ function runColonyExpedition(s,d,e,dt){
  if(!alive(s.buildings[t?.flag])||t.faction!==c.faction||!departed&&!alive(store)){
   fail('The parent settlement lost its supply depot or authority');return;
  }
- if(!departed&&(crew.length<MIN_COLONY_CREW||!alive(cap)||!alive(driver)||
+ if(!departed&&(crew.length<(c.minimumCrew??MIN_COLONY_CREW)||!alive(cap)||!alive(driver)||
     !alive(forge)||s.time-e.at>135)){
   fail('The expedition could not finish preparations');return;
  }
@@ -20340,7 +20581,13 @@ function colonyBuild(s,j,job){
  if(!alive(s.buildings[t?.flag])||!legalLot(s,job.x,job.y,job.radius,false,t.flag))return null;
  const b=townHouse(s,t,job.type,job.x,job.y,{},null,null,{...job,colonyFoundation:true});
  if(!b)return null;
- b.builtCost={...job.required};bumpMap(s);
+ b.builtCost={...job.required};
+ if(c.sharedTents&&b.type==='tent'){
+  const existing=b.furniture?.defaults?.filter(o=>o.item!=='furn_cot')??[];
+  b.colonyBerths=2;nomadFitTent(s,j,b,{ids:['founder-a','founder-b']});
+  b.furniture.defaults.push(...existing);
+ }
+ bumpMap(s);
  noteWorld(s,'town.expanded',{town:t.id,building:b.id,structure:b.type,campaign:e.plan.id});
  return b;
 }
@@ -20381,11 +20628,13 @@ function colonyFinalize(s,j,cap,cart,crew,dt,recovering){
  if(homes.reduce((sum,b)=>sum+settlementHousingCapacity(s,b),0)<crew.length||!buildingsOf(s,'builder',t.flag).length||
     !buildingsOf(s,'gatherer',t.flag).length)return false;
  const vacancies=homes.flatMap(b=>Array(settlementHousingCapacity(s,b)).fill(b.id)),gather=buildingsOf(s,'gatherer',t.flag)[0],
-   build=buildingsOf(s,'builder',t.flag)[0];
+   build=buildingsOf(s,'builder',t.flag)[0],shared=s.director?.events?.[j.colony]?.colony?.sharedTents;
+ const workSlots=shared?[gather,build,store].flatMap(b=>Array(buildingWorkerLimit(b)).fill(b.id)):null;
+ let nextJob=0;
  for(const [i,n] of crew.entries()){
   Object.assign(n,{settled:true,mode:'resident',home:vacancies[i]??null,leader:n===cap,mealUntil:s.time+realmDayLength(s)});
   delete n.nomadRank;delete n.nomadJourney;n.campDuty=null;
-  if(n!==cap){const other=crew.filter(x=>x!==cap).indexOf(n);n.job=other<2?gather.id:other<4?build.id:store.id;}
+  if(n!==cap){const other=nextJob++;n.job=workSlots?workSlots[other]??null:other<2?gather.id:other<4?build.id:store.id;}
  }
  Object.assign(cap,{royalDeputy:t.id,leader:true});t.regent=t.leader=cap.id;
  t.roster=crew.map(n=>n.id);t.kind='village';t.stage='growing';t.initialCount=t.structures.length;
@@ -20905,7 +21154,9 @@ export function realmGuest(s,role,profile,appearance=null,profileSeed=s.seed,ser
  if(profile){
   restoreRealmWeaponMounts(p,profile);
   if(profile.offhand==='woodShield'&&p.pack?.woodShield>0)p.offhand='woodShield';
-  restoreModularGear(p,profile);
+  if(profile.weaponHand==='off')p.weaponHand='off';
+  if(profile.auxWeapon)p.auxWeapon=profile.auxWeapon;
+  restoreModularGear(p,profile);normalizeHandWeapons(p);
   restoreSpecialPicks(p,profile.specialPicks);
   for(let i=0;i<3;i++)if(typeof profile.specialSlots?.[i]==='string')assignSpecialSlot(p,profile.specialSlots[i],i);
   if(profile.skillBars){p.skillBars=profile.skillBars;p.skillBars=skillHotbars(p,id=>qualifiedHotbarSkill(p,id));}

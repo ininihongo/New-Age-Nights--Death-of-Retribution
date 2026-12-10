@@ -51,7 +51,10 @@ export function safeCarryPackCopy(raw,allowed){
  // Old saves may deliberately remain over their new capacity until unloaded.
  const pockets=cleanPhysicalPack(raw.pockets,100000,allowed);
  layout.pockets=layout.active?pockets:{pack:{},...(pockets.gridPins?{gridPins:pockets.gridPins}:null)};
- const haul=cleanPhysicalPack(raw.haul,CARRY_PACK_COPY_LIMIT,allowed);if(Object.keys(haul.pack).length)layout.haul=haul;
+ const haul=cleanPhysicalPack(raw.haul,CARRY_PACK_COPY_LIMIT,allowed);if(Object.keys(haul.pack).length){
+  if(['main','off','both'].includes(raw.haul?.hand))haul.hand=raw.haul.hand;
+  layout.haul=haul;
+ }
  return layout;
 }
 // A worn pack exposes its stored cargo through actor.pack. Before merging

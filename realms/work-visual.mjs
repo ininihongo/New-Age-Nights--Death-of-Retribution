@@ -42,18 +42,23 @@ export function actorWorkFacing(o,pose){
  return Number.isFinite(x+y)&&x*x+y*y>.018?Math.atan2(y,x):
   Math.atan2(o.aimY??0,o.aimX??(o.face<0?-1:1));
 }
-export const withoutActorWork=o=>o.workPose||o.workCargo?{...o,workPose:null,workCargo:null}:o;
+export const withoutActorWork=o=>o.workPose||o.workCargo?{...o,workPose:null,workCargo:null,workCargoHand:null}:o;
 
 export function sampleActorWork(o,time){
  if(!o||o.ghost||o.dead||o.hp<=0||o.rescue||o.rest?.settled||!Number.isFinite(time))return null;
  const q=o.workPose, valid=q&&workKinds.has(q.kind)&&Number.isFinite(q.start+q.until)&&q.until>q.start;
  const container=visibleWorkEquipment(o);
- const carry=workCargoShape(o.workCargo)??(container==='bucket'?'water':container==='dirtBucket'?'dirtBucket':null);
+ const handStock=o.carryPacks?.haul?.pack;
+ const handCargo=handStock&&Object.keys(handStock)[0];
+ const carry=container==='bucket'?'water':container==='dirtBucket'?'dirtBucket':workCargoShape(o.workCargo??handCargo);
  if(!valid||time<q.start||time>=q.until){
   if(!carry)return null;
   const swing=Math.sin(o.gait??0)*(o.stride??0)*.018;
-  return {kind:'carry',progress:0,blend:1,aim:actorWorkFacing(o),bend:0,weight:1,tool:null,cargo:carry,container,sweep:0,rise:0,
-   hands:[[-.135,.29,.57+swing],[.135,.29,.57+swing]],bundle:[0,.36,.55+swing]};
+  const grip=container==='bucket'||container==='dirtBucket'?'both':o.workCargoHand??o.carryPacks?.haul?.hand??'both';
+  const side=grip==='off'?-1:grip==='main'?1:0;
+  return {kind:'carry',progress:0,blend:1,aim:actorWorkFacing(o),bend:0,weight:side?.73:1,tool:null,cargo:carry,container,sweep:0,rise:0,grip,
+   hands:side?[[-.246,side<0?.25:0,side<0?.50+swing:.426],[.246,side>0?.25:0,side>0?.50+swing:.426]]:
+    [[-.135,.29,.57+swing],[.135,.29,.57+swing]],bundle:[side*.246,side?.30:.36,(side?.47:.55)+swing]};
  }
  const t=(time-q.start)/(q.until-q.start),kind=q.kind;
  const pickup=kind==='pickup'||kind==='branches';

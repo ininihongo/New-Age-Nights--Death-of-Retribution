@@ -444,7 +444,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  if(kit.body)wear(kit.body,-.228,.012,.487,{scale:.78});
  if(kit.beltLight)wear(kit.beltLight,.244,.052,.370,{axis:[fx*.22,fy*.22,1],scale:.67,lit:kit.lit});
  if(kit.off==='woodShield')wear(kit.off,guarded?-.17:-.285,guarded?.31:.065,.493,{right:[fy,-fx,0],scale:.84});
- else if(kit.off)wear(kit.off,-.278,.106,.491,{axis:[fx*.18,fy*.18,1],scale:.85,lit:kit.lit});
+ else if(kit.off&&(work||kit.weaponSide!=='off'))wear(kit.off,-.278,.106,.491,{axis:[fx*.18,fy*.18,1],scale:.85,lit:kit.lit});
  const carriedIce=o.carryIce?.hand??o.iceCarryPose;
  if(carriedIce){
   const side=carriedIce==='off'?-1:1,forwardX=Math.cos(forward),forwardY=Math.sin(forward);
@@ -460,7 +460,9 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   }
   drawClassicWork(ctx,work,x,y,r,shirt,ink?.skin??'#bfb07d');return;
  }
- const held=kit.main??weapon;
+ const side=kit.weaponSide==='off'?-1:1;
+ const held=(side<0?kit.off:kit.main)??weapon;
+ if(side<0&&kit.main)wear(kit.main,.276,.091,.491,{axis:[fx*.18,fy*.18,1],scale:.85});
  if(animated&&cue.kind==='melee'){
   const aim=meleeVisualHeading(o,cue),end=cue.contactEnd??cue.impact+.125;
   const stretch=(now,a,b)=>Math.max(0,Math.min(1,(now-a)/Math.max(.001,b-a)));
@@ -468,7 +470,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   const phase=combatTime<cue.impact?-.32-.73*prepared:combatTime<=end?-1.05+2.10*cut:1.05-.70*recovered;
   const h=aim+phase,ux=Math.cos(h),uy=Math.sin(h);
   const delta=h-forward;
-  wear(held,Math.sin(delta)*.20,Math.cos(delta)*.26,.54,{axis:[ux,uy,.38-.43*cut],right:[-uy,ux,0],scale:.83});
+  wear(held,side*Math.sin(delta)*.20,Math.cos(delta)*.26,.54,{axis:[ux,uy,.38-.43*cut],right:[-uy,ux,0],scale:.83});
   if(combatTime>=cue.impact&&combatTime<=end){
    ctx.strokeStyle='#fff1c5b0';ctx.lineWidth=Math.max(1,z*.033);ctx.beginPath();
    ctx.arc(x,y,z*Math.min(cue.range??1.5,1.35),aim-1.05,Math.max(aim-1.04,h));ctx.stroke();
@@ -478,7 +480,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  if(animated||guarded){
   const ax=x+fx*r*1.45,ay=y+fy*r*1.45;
   const casting=animated&&['magic','heal','shield'].includes(cue.kind);
-  wear(held,.171,.245,.53,{axis:held==='book'&&casting||held==='crossbow'?[fx,fy,.35]:[fx*.46,fy*.46,1],scale:.88,opened:held==='book'&&casting});
+  wear(held,side*.171,.245,.53,{axis:held==='book'&&casting||held==='crossbow'?[fx,fy,.35]:[fx*.46,fy*.46,1],scale:.88,opened:held==='book'&&casting});
   if(casting)dot(ctx,ax,ay,r*(.19+.20*Math.max(0,1-Math.abs(combatTime-cue.impact)*4)),cue.kind==='heal'?'#9ee9ae':cue.kind==='shield'?'#ba9bee':'#ff9d4f');
   if(guarded&&!held){
    const px=x+r*.8*fx,py=y+r*.8*fy;
@@ -486,7 +488,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   }
   return;
  }
- wear(held,.275,.052,.482,{
+ wear(held,side*.275,.052,.482,{
   axis:held==='crossbow'?[fx,fy,.27]:[fx*.24,fy*.24,1],scale:o.packPose?.hand?.90:.87
  });
 }

@@ -8,7 +8,7 @@ import {enableTownShifts,canLaborTownSite,realmTownWorkView,realmTownWorkTarget,
 import {constructionLotHexes} from './construction-footprint.mjs';
 import {installPlayerStallPanel} from './player-stall-ui.mjs';
 import {enablePlayerStalls,realmPlayerStallView} from './sim.mjs';
-import {enableNomadCompanionOrders,enableCaptainTents,enableCivicDefense,enableSharedNomadTribes,realmNomadOrderView,realmNomadOrderTarget} from './sim.mjs';
+import {enableNomadCompanionOrders,enableCaptainTents,enableCivicDefense,enableNomadLifecycle,enableSharedNomadTribes,realmNomadOrderView,realmNomadOrderTarget} from './sim.mjs';
 import {enableSoilHydrology,soilMoistureText,soilHealthAt,soilWaterlogged} from './soil-moisture.mjs';
 import {enableRoomArchitecture,structureRadius} from './sim.mjs';
 import {enableWildwoodResources} from './world.mjs';
@@ -37,7 +37,7 @@ import {buildingLevelQuote,enableLaborOnlyClaimFlags,isLaborOnlyClaimFlag,realmB
 import {enableBuildingLevels,buildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,MAX_BUILDING_LEVEL,enableExpandedStorage} from './building-levels.mjs';
 import {enableRealmSouls,realmIsSoul} from './sim.mjs';
 import {livingId,newLivingId,isLiving,livingEnded,heroName,livingProfile,livingCopy,createLivingRoster} from './living-heroes.mjs';
-import {restoreLivingHero,realmAge as livingRealmAge,enableCharacterFoundations,enableEarnedRealmGear,enableSettlementAudiences,realmVitalCaps,enableRealmHands,enableStarterTorch,enableMinimalStarterKit,enableTraderCaravans,realmHandStatus,snowHandAvailable,realmTwoHanded,realmCraftInventory} from './sim.mjs';
+import {restoreLivingHero,realmAge as livingRealmAge,enableCharacterFoundations,enableEarnedRealmGear,enableSettlementAudiences,realmVitalCaps,enableRealmHands,enableStarterTorch,enableMinimalStarterKit,enableTraderCaravans,realmHandStatus,realmHandUse,snowHandAvailable,realmTwoHanded,realmCraftInventory} from './sim.mjs';
 import {enableWarPlanning,realmWarControls,realmWarPostView,realmWarCommandSpeech,realmWarSpeechView} from './sim.mjs';
 import {createBattlePlanUI} from './battle-plan-ui.mjs';
 import {warPostPanel,warPostCaptainMarkup,installWarPostUI} from './war-post-ui.mjs';
@@ -921,7 +921,7 @@ async function fetchCatalog(){
 }
 if(!OFFLINE)setInterval(fetchCatalog,180000);
 function prepareSoloRules(s){
- enableCivicDefense(s);enableResidentWellbeing(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
+ enableCivicDefense(s);enableNomadLifecycle(s);enableResidentWellbeing(s);enableTownShifts(s);enableCaptainTents(s);enableNomadCompanionOrders(s);enablePlayerStalls(s);
  enableSharedNomadTribes(s);
  enableLaborOnlyClaimFlags(s);
  enableRoomArchitecture(s);enableExpandedStorage(s);enableCarryPacks(s);enableStationCrafting(s);enableSlowerClock(s);enableWorldCalendar(s);s.civicTaxVersion=1;enableSettlementAudiences(s);enableBuildingLevels(s);enableRealmSouls(s);enableCharacterFoundations(s);enableEarnedRealmGear(s);enableRealmHands(s);enableStarterTorch(s);enableMinimalStarterKit(s);enableMarketEconomy(s);enableTraderCaravans(s);sealRealmTalents(s);sealRealmAppearances(s);enableRoyalRealms(s);enableDynasty(s);s.localDialogue=true;s.director.radioMode='local';enableHexTerritory(s);enableRealmSight(s);enableRealmHearing(s);enableRealmWorkPacing(s);enableLivingFrontier(s);enableOceanCycle(s);enableHostileFrontier(s);enableGoblinBands(s);enableSteadyWater(s,true,true,true,true,true,true);enableFineSnow(s,true,true);enableSoilHydrology(s);enableFullerWater(s);enableDoubledWater(s);enableRetribution(s);enableHigherConstructionCosts(s);enableRealmArmory(s);enableWarPlanning(s);s.warCommandContexts=1;enableBountifulResources(s);enableWildwoodResources(s);enableCargoMass(s);
@@ -3273,7 +3273,7 @@ function bodySlotsPanel(p){
   ' · <strong>Belt light:</strong> '+(p.portableLight?.mode==='belt'?name(lightItem):'Free')+'</p>'+
   (tools.length?'<p><strong>Tools:</strong> '+tools.map(k=>name(k)+(p.earthHands===k?' (held)':' (stowed)')).join(' · ')+'</p>':'')+
   mounted('back','Weapon sling (back)',p.backWeapon)+mounted('hip','Weapon loop (hip)',p.hipWeapon)+
-  '<p class="dim">You can gather into your inventory with occupied hands. Free a hand before taking a loose load. Long weapons fit on your back, not your hip.</p></details>';
+  '<p class="dim">Drag a weapon onto either hand. Two-handed weapons need both hands free. With two weapons equipped, attacks use the right-hand weapon. You can still gather into your inventory with occupied hands, but carrying an overflow load needs both. Long weapons fit on your back, not your hip.</p></details>';
 }
 function characterCrafting(p){
  const supplies=realmCraftInventory(s,p);
@@ -3314,26 +3314,31 @@ function inventory(p){return (s.stationCraftingVersion===1&&p.fabricationOrder&&
  '<p>The forge that held your commission is gone. '+button('Recover commission',{act:'industry',mode:'recoverCommission'})+'</p>':'')+
  carryingBreakdown(p)+renderRpgPack(p,{...inventoryState(p),grid:realmInventoryGrid(s,p),extraEntries:inventoryExtraItems(p)});}
 function inventoryDoll(p){
- const hands=realmHandStatus(p),packs=realmPackPose(s,p)??{},light=p.portableLight?.mode==='belt'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null;
- const item=k=>k?display(k):null,slot=(key,label,item,icon,kind,actions=[])=>({key,label,item,icon,kind,actions});
- const equipped=k=>k==='bucket'?'water':k==='dirtBucket'?p.wetSoilBucket?'wetDirt':'dirt':k==='stowed'?null:k;
- const main=packs.hand||equipped(p.earthHands)||p.weapon,off=p.offhand||(p.portableLight?.mode==='hand'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null)||(hands.both?main:null);
+ const hands=realmHandStatus(p),use=realmHandUse(p),packs=realmPackPose(s,p)??{},light=p.portableLight?.mode==='belt'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null;
+ const item=k=>k?display(k):null,slot=(key,label,item,icon,kind,actions=[],handDrag=null)=>({key,label,item,icon,kind,actions,handDrag});
+ const mountedDrag=(source,kind)=>kind?{source,item:kind,gear:p.gearEquipped?.[source+'Weapon']??null}:null;
+ const activeDrag=(side,k)=>k&&(k===p.weapon||k===p.auxWeapon)&&realmWeaponMountOptions(k).length?
+  {source:'active',fromHand:side,item:k,gear:p.gearEquipped?.[side==='off'&&p.auxWeapon?'auxWeapon':'weapon']??null}:null;
+ const visual=k=>k==='bucket'?'water':k==='dirtBucket'?p.wetSoilBucket?'wetDirt':'dirt':k==='haul'?Object.keys(p.carryPacks?.haul?.pack??{})[0]:k;
  const owned=realmPackView(s,p)?.packs??[];
  const gearPack=where=>{const q=owned.find(row=>row.equipped===where);return q?carryPackCommands(q):[];};
  const unequip=where=>[rpgButton('Unequip','gearUnequip',{slot:where})];
  const mounted=(where,k)=>k?[button(where==='back'?'Take off back':'Take off hip',{act:'backWeapon',mode:'remove',slot:where,item:k}),
-  button(realmTwoHanded(k)?'Draw to both hands':'Draw to main hand',{act:'backWeapon',mode:'draw',slot:where,item:k})]:[];
+  button(realmTwoHanded(k)?'Draw to both hands':'Draw to right hand',{act:'backWeapon',mode:'draw',slot:where,item:k})]:[];
  const lightActions=k=>portableLightMenu(p,k,s.time)?.actions??[];
- const haul=hands.main==='haul'||hands.off==='haul'?[
-  carryPackAct('Put down hand load','dropHand'),carryPackAct('Store hand load','storeHand')]:[];
- const mainActions=packs.hand?gearPack('hand'):p.earthHands&&p.earthHands!=='stowed'?[rpgButton('Stow tool','earthHands',{mode:'stow'})]:
-  p.weapon?unequip('weapon'):haul;
- const leftActions=p.offhand?unequip('offhand'):p.portableLight?.mode==='hand'?lightActions(off):hands.both?mainActions:haul;
+ const handActions=(side,k)=>k==='haul'?[carryPackAct('Put down hand load','dropHand'),carryPackAct('Store hand load','storeHand')]:
+  activeDrag(side,k)?unequip(side==='off'&&p.auxWeapon?'auxWeapon':'weapon'):
+  side==='main'&&packs.hand?gearPack('hand'):
+  k&&p.earthHands===k?[rpgButton('Stow tool','earthHands',{mode:'stow'})]:
+  k==='woodShield'?unequip('offhand'):lightActions(k);
  return renderPaperDoll(p.name,[
-  slot('armor','Armor',item(p.armor),'armor',p.armor,p.armor?unequip('armor'):[]),slot('left','Left hand',hands.off,'kit',off,leftActions),
+  slot('armor','Armor',item(p.armor),'armor',p.armor,p.armor?unequip('armor'):[]),
+  slot('left','Left hand',hands.off,'kit',visual(use.off),handActions('off',use.off),activeDrag('off',use.off)),
   slot('bodyPack','Body bag',item(packs.body),'pack',packs.body,gearPack('body')),slot('belt','Belt light',item(light),'rune',light,lightActions(light)),
-  slot('back','Back sling',item(p.backWeapon),'kit',p.backWeapon,mounted('back',p.backWeapon)),slot('right','Right hand',hands.main,'kit',main,mainActions),
-  slot('hip','Hip loop',item(p.hipWeapon),'kit',p.hipWeapon,mounted('hip',p.hipWeapon)),slot('backpack','Backpack',item(packs.back),'pack',packs.back,gearPack('back'))
+  slot('back','Back sling',item(p.backWeapon),'kit',p.backWeapon,mounted('back',p.backWeapon),mountedDrag('back',p.backWeapon)),
+  slot('right','Right hand',hands.main,'kit',visual(use.main),handActions('main',use.main),activeDrag('main',use.main)),
+  slot('hip','Hip loop',item(p.hipWeapon),'kit',p.hipWeapon,mounted('hip',p.hipWeapon),mountedDrag('hip',p.hipWeapon)),
+  slot('backpack','Backpack',item(packs.back),'pack',packs.back,gearPack('back'))
  ],bodySlotsPanel(p)+packSlotsPanel(p));
 }
 function cartCargoPanel(c,p){
@@ -4365,9 +4370,17 @@ async function inventoryDragAction(operation,id,move,event){
  if(here.which==='physicalPack'&&here.context?.id===id&&reply?.pack)here.context=reply.pack;
  body(true);
 }
+async function equipInventoryHand(hand,source,event){
+ if(dialogContext?.which!=='pack')return;
+ const here=dialogContext;let reply;
+ const ok=await action({action:'handEquip',hand,...source},true,res=>{reply=res;});
+ if(dialogContext!==here)return;
+ if(!ok){interfaceError(reply?.message??'Could not equip that weapon.',event);return;}
+ body(true);
+}
 const inventoryDrag=mountInventoryDrag($('body'),{
  canMove:()=>!!mode&&hudDock.sheetVisible()&&!layoutEditor.active()&&!itemPopups.heldActions()&&['pack','physicalPack'].includes(dialogContext?.which),
- hideDetails:()=>itemPopups.close(),onError:interfaceError,
+ hideDetails:()=>itemPopups.close(),onError:interfaceError,equipIntoHand:equipInventoryHand,
  isWorldTarget:target=>target===canvas,
  rearrange:(id,move,event)=>inventoryDragAction('rearrange',id,move,event),
  dropIntoWorld:(id,move,event)=>inventoryDragAction('dropGrid',id,move,event)

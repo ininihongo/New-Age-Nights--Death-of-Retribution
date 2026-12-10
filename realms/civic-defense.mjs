@@ -84,7 +84,37 @@ export function civicCampWarn(s,camp,n,h){
  camp.civicWarning={id:contact.id,speaker:n.id,until:s.time+3};
  return true;
 }
-function civicCampContacts(s,camp,crew,dt,h){
+// An observer can initially signal any suspicious approach, but an opponent
+// who has stopped at the perimeter (or can't reach the caravan) eventually
+// becomes a watched contact, not a reason to cancel all travel/work forever.
+const CIVIC_CARAVAN_ALERT=2.65,CIVIC_CARAVAN_WATCH_LIMIT=20;
+function civicCaravanThreat(s,camp,center,target,n,h){
+ if(!h.activeThreat)return true; // Existing non-caravan defenses are unchanged.
+ const tracks=camp.civicContactWatch??={};
+ let watch=Object.hasOwn(tracks,target.id)?tracks[target.id]:null;
+ if(!watch){
+  watch={closest:civicDefenseGap(target,center),seen:s.time,until:s.time+CIVIC_CARAVAN_ALERT};
+  Object.defineProperty(tracks,target.id,{value:watch,enumerable:true,configurable:true,writable:true});
+ }
+ if(watch.seen<s.time){
+  const range=civicDefenseGap(target,center);
+  // Only real progress toward the camp extends an approach. Circling or
+  // fidgeting at the same perimeter should not keep everybody on hold.
+  if(range<(watch.closest??range)-.24){watch.closest=range;watch.until=s.time+CIVIC_CARAVAN_ALERT;}
+  watch.seen=s.time;
+ }
+ if(h.activeThreat(s,n,target,center))watch.until=s.time+CIVIC_CARAVAN_ALERT;
+ return watch.until>s.time;
+}
+function civicTrimContactWatch(s,camp){
+ const watch=camp.civicContactWatch;if(!watch)return;
+ const recent=Object.entries(watch).filter(([,q])=>q?.seen>=s.time-12);
+ const keep=new Set(recent.sort((a,b)=>b[1].seen-a[1].seen||
+  b[1].until-a[1].until||a[0].localeCompare(b[0])).slice(0,CIVIC_CARAVAN_WATCH_LIMIT).map(([id])=>id));
+ for(const id of Object.keys(watch))if(!keep.has(id))delete watch[id];
+ if(!Object.keys(watch).length)delete camp.civicContactWatch;
+}
+function civicCampContacts(s,camp,center,crew,dt,h){
  const seen=new Map(),reporters=new Map();
  const add=(target,n)=>{
   if(!target||seen.size>=CIVIC_DEFENSE_MAX&&!seen.has(target.id))return;
@@ -106,12 +136,12 @@ function civicCampContacts(s,camp,crew,dt,h){
   // Once alarmed, they can count a visible group, not only the single
   // individual their sight attention state happens to track.
   if(!memory&&!hit&&!possible.some(o=>h.confirmed(s,n,o,CIVIC_DEFENSE_RANGE)))continue;
-  for(const target of possible)if(h.visible(s,n,target,CIVIC_DEFENSE_RANGE))add(target,n);
+  for(const target of possible)if(h.visible(s,n,target,CIVIC_DEFENSE_RANGE)&&civicCaravanThreat(s,camp,center,target,n,h))add(target,n);
  }
  const warning=camp.civicWarning;
  if(warning?.until>s.time){
   const target=h.actor(s,warning.id),reporter=h.actor(s,warning.speaker);
-  if(h.living(target)&&h.living(reporter)&&h.visible(s,reporter,target,CIVIC_DEFENSE_RANGE))add(target,reporter);
+  if(h.living(target)&&h.living(reporter)&&h.visible(s,reporter,target,CIVIC_DEFENSE_RANGE)&&civicCaravanThreat(s,camp,center,target,reporter,h))add(target,reporter);
  }else if(warning)delete camp.civicWarning;
  return {seen,reporters};
 }
@@ -122,8 +152,8 @@ function civicCampClear(s,camp,defense,h,crew,leader){
  }
  delete camp.civicDefense;
  delete camp.civicWarning;
- if(defense.mode==='muster'||defense.mode==='withdraw')
-  h.say(s,leader,'All clear! Stand down and return to your duties.');
+ if(defense.mode==='muster'||defense.mode==='withdraw'||h.activeThreat&&defense.mode==='assist')
+  h.say(s,leader,'All clear! Stand down and return to your duties.',h.activeThreat?{voice:'talk'}:undefined);
  for(const n of crew){
   delete n.campDefensePost;
   if(!n.role&&camp.members?.includes(n.id)){
@@ -142,70 +172,107 @@ function civicSelectPost(s,n,p,axis,side,h,used=[]){
  ])];
  return posts.find(q=>used.every(p=>civicDefenseGap(p,q)>.52)&&h.safe(s,n,q))??null;
 }
-// Traveling caravans have no walls to rely on. Split confirmed contacts
-// by bearing, then give each available weapon role a defensible post.
-function civicNomadPlan(s,center,crew,contacts,policy,h){
+// Regiment grid: each usable weapon gets its own compact, centered grid.
+// Spread across at most two fronts; rear groups never replace the screen.
+export function captainDetachmentPlan(s,center,crew,contacts,policy,h){
  const bearing=p=>Math.atan2(p.y-center.y,p.x-center.x);
- const angleBetween=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
- const fronts=[];
- for(const q of contacts){
-  const heading=bearing(q),group=fronts.find(f=>angleBetween(f.heading,heading)<Math.PI*.34);
-  if(group){group.threats.push(q);continue;}
-  fronts.push({heading,threats:[q]});
+ const gapAngle=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b))),fronts=[];
+ for(const target of contacts){
+  const heading=bearing(target),f=fronts.find(q=>gapAngle(q.heading,heading)<Math.PI*.34);
+  if(f)f.threats.push(target);else fronts.push({heading,threats:[target]});
  }
- // Favor attackers that are already dealing damage, then those about to
- // reach the supplies. A remote, larger group still matters for withdrawal.
  const underAttack=(f,n)=>f.threats.some(q=>civicRetaliates(n,q,s.time));
- fronts.forEach(f=>{f.momentum=f.threats.length*1.65+
-  crew.filter(n=>underAttack(f,n)).length*3+
-  Math.max(0,7-civicDefenseGap(center,f.threats[0]))*1.4;});
+ for(const f of fronts)f.momentum=f.threats.length*1.65+crew.filter(n=>underAttack(f,n)).length*3+
+  Math.max(0,7-civicDefenseGap(center,f.threats[0]))*1.4;
  fronts.sort((a,b)=>b.momentum-a.momentum||a.threats[0].id.localeCompare(b.threats[0].id));
- const main=fronts[0],secondary=fronts[1],eligible=crew.filter(n=>!n.role&&h.living(n)&&civicHealthy(s,n,h)&&!n.civicFlight);
- const close=eligible.filter(n=>h.tacticalRole(s,n)==='melee'),cover=eligible.filter(n=>!close.includes(n));
- const shape=policy==='withdraw'?'ring':secondary&&eligible.length>=4?'split':policy==='muster'?'wedge':'screen';
- const working=shape==='split'?[main,secondary]:[main];
- const slots=new Map(),targets=new Map(),roleNames=new Map(),used=[];
- const place=(n,f,rank,count,melee,index)=>{
-  const line=h.tacticalRole(s,n),sidestep=rank-(count-1)/2;
-  let angle=f.heading,forward,lateral;
-  if(shape==='ring'){
-   // Keep spare faces away from the initial front; turn toward fresh
-   // contacts on later surveys instead of leaving a vulnerable backside.
-   angle+=index*Math.PI*2/Math.max(1,melee?close.length:cover.length)+(melee?0:.29);
-   forward=melee?2.15:1.02;lateral=0;
-  }else if(melee){
-   forward=(shape==='wedge'?2.25:1.65)-Math.abs(sidestep)*(shape==='wedge'?.65:.15);
-   lateral=sidestep*.94;
-  }else{
-   // Flanking ranged positions leave the front clear for shots; casters
-   // stay one rank back, where they can support either side.
-   const sign=rank%2===0?1:-1;
-   forward=line==='magic'?-1.1:-.25;lateral=sign*(line==='magic'?2.05:2.35)+sidestep*.65;
-  }
-  const axis={x:Math.cos(angle),y:Math.sin(angle)};
-  const point={x:center.x+axis.x*forward-axis.y*lateral,y:center.y+axis.y*forward+axis.x*lateral};
-  const post=civicSelectPost(s,n,point,axis,lateral>=0?1:-1,h,used);
-  if(post)used.push(post);
-  slots.set(n.id,{post,base:point});
-  targets.set(n.id,f.threats[rank%f.threats.length].id);
-  roleNames.set(n.id,line);
- };
- for(const [melee,units] of [[true,close],[false,cover]]){
-  // Keep adjacent roles alongside the individuals nearest that direction
-  // without broadly retasking the party unto a distant target.
-  const assigned=working.map(()=>[]);
-  for(const [i,n] of units.entries()){
-   let index=0;
-   if(working.length===2){
-    if(i===1||assigned[0].length>assigned[1].length+1)index=1;
-    else if(i>1&&assigned[0].length>assigned[1].length&&
-       civicDefenseGap(n,secondary.threats[0])+.55<civicDefenseGap(n,main.threats[0]))index=1;
+ const fit=crew.filter(n=>!n.role&&h.living(n)&&civicHealthy(s,n,h)&&!n.civicFlight);
+ const kits={melee:[],ranged:[],magic:[]};
+ for(const n of fit){const line=h.tacticalRole(s,n);(Object.hasOwn(kits,line)?kits[line]:kits.melee).push(n);}
+ const splitting=fronts.length>1&&fit.length>=4&&kits.melee.length>=2&&
+  gapAngle(fronts[0].heading,fronts[1].heading)>=Math.PI*.34;
+ const working=fronts.slice(0,splitting?2:1),total=working.length;
+ const shape=policy==='withdraw'?'ring':splitting?'split':policy==='muster'?'wedge':'screen';
+ const slots=new Map(),targets=new Map(),roleNames=new Map(),positions=new Map(),lanes=[],used=[];
+ if(!total)return {shape,slots,targets,roleNames,positions,fronts:[],lanes,threat:null};
+ const work=working.map((f,i)=>({...f,i,melee:[],ranged:[],magic:[],rows:[]}));
+ for(const [line,units] of Object.entries(kits)){
+  const unassigned=units.slice().sort((a,b)=>a.id.localeCompare(b.id));
+  if(total===2&&unassigned.length>1){
+   // A split reserves somebody of every available role on each front;
+   // allocate extras by distance, with a slight bias toward the larger threat.
+   for(const f of work){
+    unassigned.sort((a,b)=>civicDefenseGap(a,f.threats[0])-civicDefenseGap(b,f.threats[0])||a.id.localeCompare(b.id));
+    f[line].push(unassigned.shift());
    }
-   assigned[index].push(n);
   }
-  assigned.forEach((a,j)=>a.forEach((n,i)=>place(n,working[j],i,a.length,melee,i)));
+  for(const n of unassigned){
+   const index=total===2&&work[1][line].length<Math.max(1,work[0][line].length+1)&&
+     (work[0][line].length>work[1][line].length+1||civicDefenseGap(n,work[1].threats[0])+1<civicDefenseGap(n,work[0].threats[0]))?1:0;
+   work[index][line].push(n);
+  }
  }
- return {shape,slots,targets,roleNames,fronts:fronts.map(f=>f.threats[0].id),threat:main.threats[0].id};
+ for(const f of work){
+  const axis={x:Math.cos(f.heading),y:Math.sin(f.heading)},across={x:-axis.y,y:axis.x};
+  let lineLead=policy==='withdraw'?1.38:2.10;
+  const outwardShift=total===2?(f.i===0?-1:1)*.45:0;
+  for(const line of ['melee','ranged','magic']){
+   const members=f[line].sort((a,b)=>((a.x-b.x)*across.x+(a.y-b.y)*across.y)||a.id.localeCompare(b.id));
+   if(!members.length)continue;
+   const width=Math.ceil(Math.sqrt(members.length)),depth=Math.ceil(members.length/width);
+   for(const [i,n] of members.entries()){
+    const row=Math.floor(i/width),qty=Math.min(width,members.length-row*width),side=i%width-(qty-1)*.5;
+    const forward=lineLead-row*.85;
+    const lateral=side*(line==='melee'?1.02:.97)+outwardShift+(line==='ranged'?.48:line==='magic'?-.47:0);
+    const angle=f.heading+(i-(members.length-1)*.5)*Math.min(.71,Math.PI/Math.max(2,members.length));
+    const radius=line==='melee'?2.3:line==='ranged'?1.36:.72;
+    const base=policy==='withdraw'?{x:center.x+Math.cos(angle)*radius,y:center.y+Math.sin(angle)*radius}:
+     {x:center.x+axis.x*forward+across.x*lateral,y:center.y+axis.y*forward+across.y*lateral};
+    const post=civicSelectPost(s,n,base,axis,lateral<0?-1:1,h,used);
+    if(post)used.push(post);
+    const order={n,front:f.i,row,line,post,base,axis};
+    slots.set(n.id,{post,base});positions.set(n.id,order);
+    targets.set(n.id,f.threats[i%f.threats.length].id);roleNames.set(n.id,line);
+    if(line==='melee')(f.rows[row]??=[]).push(order);
+   }
+   lineLead-=depth*.85+.85;
+  }
+  lanes.push(f);
+ }
+ return {shape,slots,targets,roleNames,positions,fronts:fronts.map(f=>f.threats[0].id),lanes,threat:fronts[0].threats[0].id};
+}
+export function captainDetachmentCommands(s,leader,plan,policy,h,orders){
+ const now=s.time;
+ const notify=(key,text)=>{
+  if(!(orders.quiet?.[key]>now)){(orders.quiet??={})[key]=now+2.6;h.say(s,leader,text);}
+ };
+ for(const f of plan.lanes){
+  const state=(orders.lanes??={})[f.i]??={holdRow:0};
+  const targets=f.threats.map(o=>h.actor(s,o.id)).filter(o=>h.living(o));
+  const nearest=(entries,margin=0)=>Math.min(Infinity,...entries.flatMap(({n,post})=>targets.map(o=>{
+   if(!h.enemy(s,n,o)||!h.same(s,n,o))return Infinity;
+   return civicDefenseGap(n,o)-margin*(h.range(s,n)??1);
+  })));
+  const leadGap=nearest(f.rows[0]??[]);
+  const firstWithin=f.rows.findIndex(row=>nearest(row,1)<=.12);
+  state.holdRow=firstWithin<0?0:firstWithin;
+  const charging=state.chargeUntil>now&&leadGap<6.0&&state.target===f.threats[0].id;
+  if(!charging&&policy!=='withdraw'&&f.rows[0]?.length&&leadGap>1.15&&leadGap<=4.05&&
+     f.threats.length<=f.melee.length+2&&!(state.chargeAfter>now)){
+   state.mode='charge';state.chargeUntil=now+2.3;state.chargeAfter=now+6;state.target=f.threats[0].id;
+   notify('melee','Melee front row, charge!');
+  }else if(!charging){
+   if(f.melee.length&&state.mode!=='hold')notify('melee','Melee, hold the line!');
+   state.mode='hold';state.chargeUntil=0;
+  }
+  for(const type of ['ranged','magic']){
+   const ready=f[type].some(n=>targets.some(o=>h.enemy(s,n,o)&&h.same(s,n,o)&&civicDefenseGap(n,o)<=h.range(s,n)+.04));
+   if(ready){
+    if(!(state[type]>now))notify(type,type==='ranged'?'Ranged detachment, fire!':'Casters, cover the front!');
+    state[type]=now+.63;
+   }
+  }
+ }
+ return orders.lanes??{};
 }
 const civicNomadPlans=new WeakMap();
 export function advanceCivicCampDefense(s,camp,center,leader,crew,dt,h){
@@ -214,13 +281,14 @@ export function advanceCivicCampDefense(s,camp,center,leader,crew,dt,h){
  let observed=null;
  if(!d||(d.surveyAt??0)<=s.time){
   if(d)d.activeCheck=true;
-  observed=civicCampContacts(s,camp,crew,dt,h);
+  observed=civicCampContacts(s,camp,center,crew,dt,h);
+  if(h.activeThreat)civicTrimContactWatch(s,camp);
   if(d){delete d.activeCheck;d.surveyAt=s.time+.54;}
  }
  // A fresh sweep examines every available observer while alarmed.
  // No one standing in formation should hold it for stale coordinates.
  // Keep the shorter-range scout/escort contact memory to avoid thrash.
- if(observed&&observed.seen.size===0&&(d?.mode==='muster'||d?.mode==='withdraw')){
+ if(d&&observed&&observed.seen.size===0&&(h.activeThreat||d.mode==='muster'||d.mode==='withdraw')){
   civicCampClear(s,camp,d,h,crew,leader);return false;
  }
  if(observed?.seen.size){
@@ -249,7 +317,8 @@ export function advanceCivicCampDefense(s,camp,center,leader,crew,dt,h){
  const policy=outranked?'withdraw':direct||assessed.length>=3?'muster':assessed.length===1&&fitScout&&civicDefenseGap(center,lead)>3.2?'self':'assist';
  let plan=h.tacticalRole?civicNomadPlans.get(d):null;
  if(h.tacticalRole&&(!plan||observed?.seen.size||plan.policy!==policy)){
-  plan={...civicNomadPlan(s,center,crew,contacts,policy,h),policy};
+  d.detachmentAnchor??={x:leader.x,y:leader.y};
+  plan={...captainDetachmentPlan(s,d.detachmentAnchor,crew.filter(n=>n!==leader),contacts,policy,h),policy};
   civicNomadPlans.set(d,plan);
  }
  const formationChanged=plan&&(d.formation!==plan.shape||d.primary!==plan.threat);
@@ -280,6 +349,7 @@ export function advanceCivicCampDefense(s,camp,center,leader,crew,dt,h){
    h.record(s,'camp.defense_order',{camp:camp.id,leader:leader.id,reporter:reported?.id,order:policy,responders:d.orders.length,hostiles:assessed.length,...(plan?{formation:plan.shape,fronts:plan.fronts}:null)});
   }
  }
+ const detach=plan&&captainDetachmentCommands(s,leader,plan,policy,h,d.detachOrders??={});
  const length=Math.max(.05,civicDefenseGap(center,lead)),axis=length<.051?{x:1,y:0}:{x:(lead.x-center.x)/length,y:(lead.y-center.y)/length};
  const sorted=[...crew].sort((a,b)=>{
   const rank=n=>n===leader?0:h.armed(n)?1:2;
@@ -308,33 +378,24 @@ export function advanceCivicCampDefense(s,camp,center,leader,crew,dt,h){
   if(h.busy(s,n))continue;
   const isResponder=d.orders.includes(n.id),inner=policy==='withdraw';
   if(plan){
-   const {post,base}=plan.slots.get(n.id)??{},line=plan.roleNames.get(n.id);
-   if(post)n.campDefensePost={mode:policy,shape:plan.shape,base,post};
+   if(n===leader){if(target)h.look(s,n,target);continue;}
+   const assignment=plan.positions.get(n.id),{post,base,line,row,front}=assignment??{},orders=detach?.[front];
+   if(!assignment)continue;
+   if(post)n.campDefensePost={mode:policy,shape:plan.shape,base,post,line,row,front};
    else delete n.campDefensePost;
-   const gap=target?civicDefenseGap(n,target):Infinity,within=gap<=h.range(s,n)+.10;
-   const reached=!post||civicDefenseGap(n,post)<1.18;
-   if(target&&(within&&(line==='melee'&&gap<1.48||reached)||policy==='self'&&isResponder)){
-    if(h.fight(s,n,target,dt,policy==='self'?5:0))continue;
-    if(line!=='melee'&&reached){
-     // The preferred target may be behind the shoulders of our own front
-     // line. Try at most two observed alternatives with an open shot.
-     let retries=0,fired=false;
-     for(const q of contacts){
-      if(q.id===target.id||civicDefenseGap(n,q)>h.range(s,n))continue;
-      const alternate=h.actor(s,q.id);
-      if(!h.visible(s,n,alternate,CIVIC_DEFENSE_RANGE))continue;
-      retries++;
-      if(h.fight(s,n,alternate,dt,0)){fired=true;break;}
-      if(retries>=2)break;
-     }
-     if(fired)continue;
-    }
+   const gap=target?civicDefenseGap(n,target):Infinity,reached=!post||civicDefenseGap(n,post)<.78;
+   if(line==='melee'&&target){
+    if(orders?.mode==='charge'&&row===0&&isResponder&&civicDefenseGap(n,center)<7.3&&h.fight(s,n,target,dt,5.5))continue;
+    if(row===(orders?.holdRow??0)&&gap<=h.range(s,n)+.10&&h.fight(s,n,target,dt,0))continue;
+   }else if(target&&reached&&orders?.[line]>s.time){
+    const attack=(q,loose)=>q&&h.visible(s,n,q,CIVIC_DEFENSE_RANGE)&&
+     (h.detachmentFight?h.detachmentFight(s,n,q,loose):h.fight(s,n,q,dt,0));
+    const possible=[target,...contacts.map(o=>h.actor(s,o.id)).filter(o=>o&&o!==target)].slice(0,4);
+    if(possible.some(q=>civicDefenseGap(n,q)<=h.range(s,n)+.05&&attack(q,false)))continue;
+    if(line==='ranged'&&gap>h.range(s,n)&&gap<=h.range(s,n)+2&&attack(target,true))continue;
    }
-   if(post&&civicDefenseGap(n,post)>.35)h.walk(s,n,post,dt,inner?3.6:3.04);
-   else if(target&&isResponder&&!inner&&line==='melee'&&civicDefenseGap(n,center)<5.2&&
-       civicDefenseGap(target,center)<(policy==='muster'?4.2:6.0)){
-    h.fight(s,n,target,dt,4.9);
-   }else if(target)h.guard(s,n,target,dt);
+   if(post&&civicDefenseGap(n,post)>.31)h.walk(s,n,post,dt,inner?3.6:3.04);
+   else if(target)h.guard(s,n,target,dt);
    continue;
   }
   if(!inner&&policy!=='muster'&&isResponder&&target&&civicDefenseGap(n,center)<=9){

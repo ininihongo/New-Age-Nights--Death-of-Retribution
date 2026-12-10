@@ -2,7 +2,7 @@ import {skillHotbars} from './reinforced-skills.mjs';
 import {safeCarryPackCopy} from './carry-packs.mjs';
 import {validateHumanAppearance} from './appearance.mjs';
 import {FURNITURE_ITEMS} from './architecture.mjs';
-import {REALM_WEAPON_MOUNTS,realmWeaponMountOptions} from './gear.mjs';
+import {REALM_WEAPON_MOUNTS,realmWeaponMountOptions,realmTwoHanded} from './gear.mjs';
 import {COMMODITIES,GEAR,STATS,canonicalPossessionSpell,mergePossessionScrollStack} from './rules.mjs';
 export const livingId=value=>typeof value==='string'&&/^[0-9a-f]{32}$/.test(value);
 export const livingTicket=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
@@ -30,6 +30,9 @@ export function livingProfile(p){
   food:num(p.food,0,100000,0),water:num(p.water,0,100000,0),pack,
   quality:fields(dict(p.quality),Object.keys(GEAR),v=>num(v,1,5)),
   weapon:Object.hasOwn(GEAR,p.weapon)&&GEAR[p.weapon].slot==='weapon'&&pack[p.weapon]?p.weapon:null,
+  ...(p.weaponHand==='off'&&!realmTwoHanded(p.weapon)?{weaponHand:'off'}:{}),
+  ...(Object.hasOwn(GEAR,p.auxWeapon)&&GEAR[p.auxWeapon].slot==='weapon'&&!realmTwoHanded(p.auxWeapon)&&
+   pack[p.auxWeapon]>(p.auxWeapon===p.weapon&&!p.gearEquipped?.weapon?1:0)?{auxWeapon:p.auxWeapon}:{}),
   armor:Object.hasOwn(GEAR,p.armor)&&GEAR[p.armor].slot==='armor'&&pack[p.armor]?p.armor:null,
   ...Object.fromEntries(Object.entries(REALM_WEAPON_MOUNTS).flatMap(([slot,key])=>
    realmWeaponMountOptions(p[key]).includes(slot)?[[key,p[key]],[key+'Quality',num(p[key+'Quality'],1,5)]]:[])),
@@ -41,7 +44,7 @@ export function livingProfile(p){
   ...(p.bandageInstant===true?{bandageInstant:true}:{}),...(p.skillBars?{skillBars:skillHotbars(p)}:{}),specialPicks:strings(p.specialPicks,126),specialSlots:array(p.specialSlots,3).map(x=>strings([x],1)[0]??null),
   gearItems:gearRows(p.gearItems,100,v=>({kind:strings([v?.kind],1)[0],parts:array(v?.parts,5).filter(q=>typeof q?.id==='string'&&partId(q.id)).map(q=>part(q,q.id)),sockets:array(v?.sockets,5).map(q=>strings([q],1)[0]??null),durability:num(v?.durability,0,20000)})),
   gearParts:gearRows(p.gearParts,200,part),
-  gearEquipped:fields(dict(p.gearEquipped),['weapon','armor','hatchet','pick','shovel','backWeapon','hipWeapon'],v=>typeof v==='string'&&partId(v)?v:undefined),
+  gearEquipped:fields(dict(p.gearEquipped),['weapon','auxWeapon','armor','hatchet','pick','shovel','backWeapon','hipWeapon'],v=>typeof v==='string'&&partId(v)?v:undefined),
   gearSkills:fields(dict(p.gearSkills),Object.keys(dict(p.gearSkills)).filter(k=>/^[a-zA-Z][\w-]{0,45}$/.test(k)).slice(0,100),v=>num(v,0,60)),
   gearRunes:fields(dict(p.gearRunes),Object.keys(dict(p.gearRunes)).filter(k=>/^[a-zA-Z][\w-]{0,45}$/.test(k)).slice(0,30),v=>num(v,0,40))};
 }

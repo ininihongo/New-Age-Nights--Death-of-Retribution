@@ -1,6 +1,6 @@
 import {depositSoilWater,soilWaterQuanta,SOIL_CAP} from './soil-moisture.mjs';
 import {terrainHex,hexKey,hexCenter,hexCorners,hexesOverRect,neighbors,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
-import {fineColumnHeight,fineGroundHeight,cellKey,terrain,sameRealmLand,wallBlocks,tideLevel,marineWaterAt,tidalCell,waterUnitHeight,mobileColumnLimit,nativeWaterAt,drawOceanWater,oceanWaterAvailable,returnOceanWater,realmOption,realmClimate,markWaterChanged,syncGrassWater,strataRiverProfile,fineGeologyGen,FINE_SNOW_VOXEL,FINE_SNOW_MAX,FINE_SNOW_PER_PACKET,fineSnowDepth,finePackedSnowUnits,compactableSnow,nearbyBuildings,roadSurfaceHeight,roadPace,mappedWaterway} from './world.mjs';
+import {fineColumnHeight,fineGroundHeight,cellKey,terrain,sameRealmLand,wallBlocks,tideLevel,marineWaterAt,tidalCell,waterUnitHeight,mobileColumnLimit,nativeWaterAt,drawOceanWater,oceanWaterAvailable,returnOceanWater,realmOption,realmClimate,markWaterChanged,syncGrassWater,strataRiverProfile,strataWatershedNear,fineGeologyGen,FINE_SNOW_VOXEL,FINE_SNOW_MAX,FINE_SNOW_PER_PACKET,fineSnowDepth,finePackedSnowUnits,compactableSnow,nearbyBuildings,roadSurfaceHeight,roadPace,mappedWaterway} from './world.mjs';
 import {voxelProperties} from './voxel-materials.mjs';
 
 // One inventory bucket is an exact, integral volume of the old square's
@@ -552,9 +552,11 @@ export function fineWaterCover(s,q,r,z){
 // water column out of the finite ocean ledger, once per legacy bookkeeping
 // chunk. No rectangular river-bed edits and no stock for dry shoulders.
 export function seedFineRiverChunk(s,cx,cy,side,level=8){
- if(!fwUse(s)||!s.waterCycle||fineGeologyGen(s,cx*side+side*.5,cy*side+side*.5)<7)return null;
- const chart=s.riverChart??={},id=cellKey(cx,cy);
- if(chart[id]>=level)return false;
+ if(!fwUse(s)||!s.waterCycle)return null;
+ const generation=fineGeologyGen(s,cx*side+side*.5,cy*side+side*.5);if(generation<7)return null;
+ const id=cellKey(cx,cy),prior=s.riverChart?.[id];
+ if(prior>=level||side===16&&!prior&&!strataWatershedNear(s,cx,cy))return false;
+ const chart=s.riverChart??={};
  if(Object.keys(chart).length>=4096)return false;
  const x0=cx*side,y0=cy*side,u=fwProjectedUnit(s),wet=[];
  let total=0;
@@ -583,7 +585,13 @@ export function seedFineRiverChunk(s,cx,cy,side,level=8){
   if(!a.base)continue;fwWrite(m,a.c,a.base);
   fwWakeFine(m,a.c.q,a.c.r);changed.add(cellKey(a.c.x0,a.c.y0));
  }
- fwPublish(s,changed);return !!changed.size;
+ // A naturally generated lake can stock hundreds of columns at once.
+ // Do not synchronously survey every wet bank for distant procedural roads
+ // and vegetation on first sight. The existing bounded grass reconciliation
+ // walks every affected parent through the same sparse water view.
+ if(generation>=9){if(changed.size)markWaterChanged(s);}
+ else fwPublish(s,changed);
+ return !!changed.size;
 }
 // Scheduling chooses wet places from the world ledger, not the view. After
 // loading a save or going offline the same front resumes without a camera.

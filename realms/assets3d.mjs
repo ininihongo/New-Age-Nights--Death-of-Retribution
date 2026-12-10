@@ -1,3 +1,4 @@
+import {realmTwoHanded} from './gear.mjs';
 import {realmStrideAxes} from './march.mjs';
 import {rootedTimber,woodyDebris} from './wildwood.mjs';
 import {resourceBaseDesign,resourceDesignStyle} from './resource-designs.mjs';
@@ -579,6 +580,8 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  box(0,0,.404,.314*waist,.253,.045,'#544436');
  box(.004,.133,.403,.055,.030,.049,role?'#d5aa5c':'#8c835d');
  const kit=actorEquipment(o,combatTime),side=[sideX,sideY,0];
+ const activeSide=kit.weaponSide==='off'?-1:1;
+ const twoHands=!work&&!kit.off&&realmTwoHanded(kit.main),supporting=twoHands&&kit.main!=='bucket'&&kit.main!=='dirtBucket';
  const show=(kind,a,b,z,opt={})=>kind&&addEquipmentModel(mesh,kind,{
   origin:p(a,b,z),yaw,right:side,scale,detail,...opt
  });
@@ -634,10 +637,10 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    workBeam(mesh,shoulder,hinge,.116,.109*scale,sleeve,sideX,sideY);
    workBeam(mesh,hinge,end,.083,.074*scale,sleeve,sideX,sideY);
    jewel(mesh,end[0],end[1],end[2]-.039*scale,.045,.045,.078*scale,face,5,yaw);
-  }else{
+  }else if(!supporting||a===1){
   joint(elbow,travel*.32,.46,.062,.067,.071,.082,.213,sleeve,5);
-  if(a===1&&(guard||active)){
-   const aa=(swing||guard)?handA:.22-charge*.11,bb=(swing||guard)?handB:bowDraw?.25-charge*.15:.19,hh=(swing||guard)?handH:.53+charge*.1;
+  if(a===activeSide&&(guard||active)){
+   const aa=activeSide*((swing||guard)?handA:.22-charge*.11),bb=(swing||guard)?handB:bowDraw?.25-charge*.15:.19,hh=(swing||guard)?handH:.53+charge*.1;
    const a0=p(elbow,.02,.52),a1=p(aa,bb,hh);
    const corners=(v,side,up)=>[v[0]+sideX*side,v[1]+sideY*side,v[2]+up];
    mesh.quad(corners(a0,-.046,0),corners(a1,-.041,0),corners(a1,.041,0),corners(a0,.046,0),shade(hue,.12));
@@ -719,7 +722,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  if(kit.off==='woodShield'){
   const z=guard?.525:off[2],forward=guard?.29:off[1]+.075;
   show(kit.off,guard?-.182:off[0],forward,z,{right:[-sideX,-sideY,0],scale:scale*.91});
- }else if(kit.off){
+ }else if(kit.off&&(activeSide===1||work)){
   show(kit.off,...off,{axis:[faceX*.18,faceY*.18,1],lit:kit.lit,scale:scale*.93});
  }
  if(work){
@@ -736,18 +739,26 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   const b=work.bundle,f=work.blend,bundle=b&&[b[0]*f,b[1]*f,ratio(f,.425,b[2])];
   addActorWorkGear(mesh,{...work,hands:workHands,bundle},reach,scale,yaw);return;
  }
- const weapon=kit.main??(monster?(ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
+ const weapon=(activeSide<0?kit.off:kit.main)??(monster?(ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
  if(!weapon)return;
- const holdActive=guard||active,aa=holdActive?(swing||guard?handA:.22-charge*.11):.249;
+ const holdActive=guard||active,aa=activeSide*(holdActive?(swing||guard?handA:.22-charge*.11):.249);
  const bb=holdActive?(swing||guard?handB:bowDraw?.25-charge*.15:.19):gait*.80;
  const hh=holdActive?(swing||guard?handH:.53+charge*.1):.448;
  const tip=weapon==='crossbow'||weapon==='ballista'||weapon==='book'&&casting;
  const long=weapon==='spellstaff'||weapon==='quarterstaff'||weapon==='greatclub';
  const sideSway=earthVisualKinds.has(weapon)?.17:0;
  const lift=guard?.09:clock<(cue?.impact??0)?.15+prepare*.22:ratio(settle,ratio(contact,.38,-.11),.27);
- const headed=swing||guard?[sideX*dx+faceX*dy,sideY*dx+faceY*dy,lift]:
+ const headed=swing||guard?[sideX*dx*activeSide+faceX*dy,sideY*dx*activeSide+faceY*dy,lift]:
   tip?[faceX,faceY,.20]:[faceX*(long?.24:.15)+sideX*sideSway,faceY*(long?.24:.15)+sideY*sideSway,1];
  show(weapon,aa,bb,hh,{axis:headed,scale:scale*(o.packPose?.hand?.95:long?1:.86),opened:weapon==='book'&&casting});
+ if(activeSide<0&&kit.main)show(kit.main,.271,.05,.450,{axis:[faceX*.15,faceY*.15,1],scale:.83*scale});
+ if(supporting){
+  const start=p(-.22,.025,.59),jointAt=p(-.15,bb+.10,hh-.09);
+  const dist=tip||bowDraw?.17:.10,hand=p(aa-headed[0]*sideX*dist-headed[1]*sideY*dist,bb+dist*.63,hh+(bowDraw?.045:-.09));
+  workBeam(mesh,start,jointAt,.106,.098*scale,hue,sideX,sideY);
+  workBeam(mesh,jointAt,hand,.084,.074*scale,hue,sideX,sideY);
+  jewel(mesh,hand[0],hand[1],hand[2]-.036*scale,.045,.046,.071*scale,face,5,yaw);
+ }
 
 }
 
@@ -1001,12 +1012,13 @@ export function workUsesEquipment(work,kind){
 export function actorEquipment(o,time=0){
  const tool=visibleWorkEquipment(o);
  const light=!o.ghost&&['handTorch','lantern'].includes(o.portableLight?.kind)&&['hand','belt'].includes(o.portableLight?.mode)?o.portableLight:null;
- const main=o.packPose?.hand||tool||o.weapon||o.watch?.issued||null;
- const off=o.offhand==='woodShield'?'woodShield':light?.mode==='hand'?light.kind:null;
+ const weaponSide=o.weaponHand==='off'&&!o.auxWeapon&&!realmTwoHanded(o.weapon)?'off':'main';
+ const main=o.packPose?.hand||tool||(weaponSide==='main'?o.weapon:null)||o.watch?.issued||null;
+ const off=o.auxWeapon||(weaponSide==='off'?o.weapon:null)||(o.offhand==='woodShield'?'woodShield':light?.mode==='hand'?light.kind:null);
  const hip=o.hipWeapon??null,back=o.backWeapon??null,body=o.packPose?.body??null,pack=o.packPose?.back??null;
  const holstered=(Array.isArray(o.toolPose)?o.toolPose:['hatchet','pick','shovel'].filter(k=>o.gearEquipped?.[k]))
   .filter(k=>earthVisualKinds.has(k)&&k!==tool).slice(0,3);
- return {main,off,hip,back,body,pack,holstered,light,beltLight:light?.mode==='belt'?light.kind:null,lit:!!light&&light.litUntil>time};
+ return {main,off,weaponSide,hip,back,body,pack,holstered,light,beltLight:light?.mode==='belt'?light.kind:null,lit:!!light&&light.litUntil>time};
 }
 // The fixed camera hides the torso, so only draw items actually in the
 // player's hands. They exist in the same camera-space scene, not as UI icons.
@@ -1035,15 +1047,17 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
  };
  let drawn=false;
  const work=!active&&!guard?sampleActorWork(o,o.presentation?.time??worldTime):null;
- if(work&&work.kind!=='carry'){
+ if(work){
   const place=(a,b,h)=>modelPoint(.65+b*.75,a*aspect,-.74+h*.67);
   for(const [i,side] of [[0,-1],[1,1]])glove(place(...work.hands[i]),side);
   addActorWorkGear(mesh,work,place,.76,yaw);
   drawn=true;
  }
- for(const [kind,side] of [[work&&work.kind!=='carry'?null:e.main,1],[e.off,-1]]){
+ for(const [kind,side] of [[work&&(work.grip==='both'||work.grip==='main'||workUsesEquipment(work,e.main)||work.kind!=='carry')?null:e.main,1],
+                         [work&&(work.grip==='both'||work.grip==='off')?null:e.off,-1]]){
   if(!kind)continue;
-  const reach=.88+arc,across=((side===1?.270:-.292)+(side===1?drift+swing*.15:0))*aspect;
+  const wielding=side===(e.weaponSide==='off'?-1:1);
+  const reach=.88+(wielding?arc:0),across=((side===1?.270:-.292)+(wielding?drift+swing*side*.15:0))*aspect;
   const down=-.345+arc+drift*.5;
   const origin=modelPoint(reach,across,down);
   const packs=['sack','bag','backpack','lantern','bucket','dirtBucket'].includes(kind);
@@ -1053,8 +1067,8 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
   if(item){
    drawn=true;
    const grip=kind==='book'?[origin[0]+view.c*.055,origin[1]+view.s*.055,origin[2]-.062]:origin;
-   if(!work||work.kind==='carry')glove(grip,side);
-   if(side===1&&!e.off&&['quarterstaff','spellstaff','bow','crossbow','ballista','pick','shovel'].includes(kind)){
+   if(!work)glove(grip,side);
+   if(side===1&&!e.off&&realmTwoHanded(kind)){
     const support=tipped?.13:.071,unit=equipUnit(axis,[0,0,1]);
     glove(origin.map((v,j)=>v+unit[j]*support),-1);
    }
