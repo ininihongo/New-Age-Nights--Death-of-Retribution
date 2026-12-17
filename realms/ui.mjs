@@ -50,6 +50,7 @@ import {enableWarPlanning,realmWarControls,realmWarPostView,realmWarCommandSpeec
 import {createBattlePlanUI} from './battle-plan-ui.mjs';
 import {warPostPanel,warPostNoteMarkup,warPostCaptainMarkup,installWarPostUI} from './war-post-ui.mjs';
 import {warNearestGate,WAR_SIEGE_KITS,warGateMaterials} from './war-camp.mjs';
+import {armoryStockItem} from './armory.mjs';
 import {realmArmoryStatus,enableRealmArmory,enableRealmSight,enableRealmWorkPacing,realmCanSee,realmShowsStructure,realmSightStatus,realmSneaking,realmSneakVisible,realmRescueOptions,canStartFreshAfterBleedout} from './sim.mjs';
 import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,PORTABLE_LIGHTS,architectureOutline,architectureDoorless,furniturePreview,lightingItem,furnitureSolidParts,furnitureContains} from './architecture.mjs';
@@ -553,12 +554,23 @@ function rtsAdvisorPanel(id){
  const q=rtsView();if(!q||q.advisor!==id)return '<p>Your faction no longer has this War advisor.</p>';
  const muster=q.muster;
  if(q.dismissal)return '<div class="rts-advisor-orders"><h3>War party standing down</h3><p id="rtsDismissStatus" role="status"></p><p>Your War Advisor and escort remain in your service.</p></div>';
+ const backstage=dialogContext?.advisorPage??'home';
+ const back=button('Back to War Advisor',{act:'rtsAdvisorPage',page:'home',id});
+ if(backstage==='readiness'){
+  const data=dialogContext?.advisorReadiness;
+  if(!data)return '<div class="rts-advisor-orders"><h3>Troops and Armory</h3><p>No settlement report available.</p>'+back+'</div>';
+  const stores=Object.entries(data.stock).filter(([,q])=>q>0).sort(([a],[b])=>display(a).localeCompare(display(b)));
+  const stock=stores.length?'<ul>'+stores.map(([k,q])=>'<li>'+esc(display(k))+': '+Number(q)+'</li>').join('')+'</ul>':'<p>No surplus equipment in the Armory.</p>';
+  return '<div class="rts-advisor-orders"><h3>Troops and Armory</h3><p>'+esc(data.town)+'</p><p>'+Number(data.regiments)+' regiments · '+Number(data.troops)+' troops · '+Number(data.escort)+' in your escort.</p><p>Complete kits available: '+Number(data.ready.melee??0)+' melee, '+Number(data.ready.ranged??0)+' ranged, '+Number(data.ready.magic??0)+' magic.</p><h4>Armory stock ('+Number(data.armories)+')</h4>'+stock+button('Refresh report',{act:'rtsAdvisorPage',page:'readiness',id})+' '+back+'</div>';
+ }
+ if(backstage==='escort')return '<div class="rts-advisor-orders"><h3>Escort duties</h3><p>Send your War Advisor and guards to defend the settlement flag, or call them back to protect you.</p>'+button('Guard the settlement flag',{act:'rtsAdvisorPage',page:'post',id})+' '+button('Return to my side',{act:'rtsAdvisorPage',page:'recall',id})+' '+back+'</div>';
+ if(!q.fieldActive&&backstage!=='campaign'&&backstage!=='orders')return '<div class="rts-advisor-orders"><h3>War Advisor</h3><p>Your escort is at your service. What do you need?</p>'+button(muster?.captains?.some(c=>c.sent)?'Manage muster requests':'Start a new war party',{act:'rtsAdvisorPage',page:'campaign',id})+' '+button('Give the advisor an assignment',{act:'rtsAdvisorPage',page:'escort',id})+' '+button('Check troops and Armory',{act:'rtsAdvisorPage',page:'readiness',id})+'</div>';
  if(muster&&muster.phase!=='active'){
   const checked=dialogContext?.musterSelection??[];
   const list=muster.captains.map(c=>'<label><input type="checkbox" name="inviteCaptain" value="'+esc(c.id)+'" '+(c.sent?'disabled':checked.includes(c.id)?'checked':'')+'> '+esc(c.name)+' · '+esc(c.town)+' ('+c.count+')</label>').join('');
   return '<div class="rts-advisor-orders"><p>Send the muster call here, or address a war-party request yourself at the Post Office.</p><h3>Invite captains</h3><div class="rts-address-list">'+list+'</div>'+button('Send muster requests',{act:'rtsMusterInvite',id})+
    '<h3>Replies & arrivals</h3><div id="rtsMusterStatus" data-recruiting="1" aria-live="polite"></div>'+
-   button('Muster the troops',{act:'rtsMusterStart',id})+'<p class="dim">Start with any regiment that has reached the town flag. Say "Form up" where your War Advisor can hear you; late regiments will join when they arrive.</p></div>';
+   button('Muster the troops',{act:'rtsMusterStart',id})+'<p class="dim">Start with any regiment that has reached the town flag. Say "Form up" where your War Advisor can hear you; late regiments will join when they arrive.</p>'+back+'</div>';
  }
  const captains=q.units.filter(n=>n.selectable&&n.captain&&n.captainNumber).sort((a,b)=>a.captainNumber-b.captainNumber);
  const capt=captains.map(n=>'<label><input type="checkbox" name="captain" value="'+n.captainNumber+'"> '+n.captainNumber+' · '+esc(n.name)+'</label>').join('');
@@ -578,7 +590,7 @@ document.addEventListener('change',e=>{
 });
 function syncRtsVoice(){
  const view=rtsView(),state=view?.speech,el=$('rtsVoiceStatus'),m=$('rtsMusterStatus'),dismiss=$('rtsDismissStatus');
- if(dialogContext?.which==='warAdvisor'&&!!dismiss!==!!view?.dismissal&&(dismiss||m||el)){body(true);return;}
+ if(dialogContext?.which==='warAdvisor'&&!!dismiss!==!!view?.dismissal&&(dismiss||m||el)){if(dismiss&&!view?.dismissal)dialogContext.advisorPage='home';body(true);return;}
  if(dismiss&&view?.dismissal){
   const {awaiting,returning,runners}=view.dismissal;
   const status=awaiting+' awaiting word · '+returning+' regrouping or returning · '+runners+' runners traveling';
@@ -4280,15 +4292,17 @@ function propertyTaxPanel(b){
  return '';
 }
 function storage(b,privateBusiness=false){
+ const armory=b.type==='armory';
  const p=me(),permitted=canInteractProperty(s,p,b);
  if(!permitted)return '<p>This inventory is private. Use the business’s counter or workshop for its public services.</p>';
  const granary=b.type==='granary';
  const meter=granary?'<p class="dim"><strong>'+granaryStockUnits(b.stock).toLocaleString('en-US')+' / '+realmStoreCapacity(b,s).toLocaleString('en-US')+' food units</strong>. Food and food ingredients only.</p>':
+  armory?cargoMeter(cargoWeight(b.stock,s),realmStoreCapacity(b,s))+'<p class="dim">Weapons, armor, ammunition and tools. Clerks transfer surplus from settlement stock.</p>':
   b.type==='store'&&s.cargoCapacityVersion===1?cargoMeter(cargoWeight(b.stock,s),realmStoreCapacity(b,s)):'';
  const items=privateBusiness?[...new Set([...Object.keys(p.pack),...Object.keys(b.stock??{})])].filter(k=>inventoryTransferItem(k)):b.type==='bank'?['gold']:b.type==='smith'?Object.keys(b.stock):COMMODITIES.filter(k=>(!granary||isFoodItem(k))&&(p.pack[k]||b.stock[k]));
- return meter+renderRpgDossier(items.map(k=>({id:k,name:display(k),icon:k==='gold'?'coin':'pack',label:'Stored goods',
+ return meter+renderRpgDossier(items.filter(k=>!armory||armoryStockItem(k)||b.stock[k]>0).map(k=>({id:k,name:display(k),icon:k==='gold'?'coin':'pack',label:'Stored goods',
   tag:'×'+(b.stock[k]??0),info:[['In storage',b.stock[k]??0],['In your pack',p.pack[k]??0]],
-  actions:[p.pack[k]&&permitted&&(!granary||isFoodItem(k))&&(privateBusiness||b.type!=='smith')?rpgQuantity('deposit',k,p.pack[k],'Deposit',{id:b.id}):'',
+  actions:[p.pack[k]&&permitted&&(!granary||isFoodItem(k))&&(!armory||armoryStockItem(k))&&(privateBusiness||b.type!=='smith')?rpgQuantity('deposit',k,p.pack[k],'Deposit',{id:b.id}):'',
    b.stock[k]&&permitted?rpgQuantity('withdraw',k,b.stock[k],'Withdraw',{id:b.id}):'']})),
   dialogContext.rpgFocus?.storage,{section:'storage',name:'Stored goods',empty:'Inventory is empty.',art:false});
 }
@@ -4510,7 +4524,7 @@ const buildPurpose={
  gatherer:'Gather food and water.',well:'Draw water from freshwater.',lumber:'Harvest and deliver timber.',mine:'Extract stone and ore.',
  store:'Store supplies and hire haulers.',granary:'Store food and hire haulers to bring it in.',builder:'Assign builders and supply sites.',market:'Trade goods and send caravans.',bank:'Keep gold and fund civic pay.',
  tavern:'Serve meals and lodge travellers.',school:'Teach the settlement’s children.',smith:'Forge and repair equipment.',posthouse:'Send mail and request a war party.',
- trapperYard:'Train trappers and siege crews.',barracks:'Train and equip melee recruits.',range:'Train and equip archers.',university:'Train mages and research upgrades.',
+ armory:'Store weapons, armor, ammunition and tools. Hire clerks to bring in surplus gear.',trapperYard:'Train trappers and siege crews.',barracks:'Train and equip melee recruits.',range:'Train and equip archers.',university:'Train mages and research upgrades.',
  tower:'Give defenders high ground.',bloomery:'Make charcoal and smelt ore.',joinery:'Shape timber and build furniture.',tannery:'Tan hides into leather.',
  loomhouse:'Spin fiber and weave cloth.',dyehouse:'Dye and finish woven cloth.',pottery:'Fire bricks and pots.',glassworks:'Shape glass and bottles.',
  gristmill:'Mill grain into flour.',bakehouse:'Bake bread and cook pottage.',farmstead:'Grow grain and tend livestock.'
@@ -4702,16 +4716,13 @@ function buildingUpgradePane(b,allowed){
  const upgrade=housing>=0?housingAction:!allowedUpgrade?'':job?.levelTo?button('View Level '+job.levelTo+' upgrade',{act:'viewConstruction',id:job.id}):
    next&&!job&&next.needsResearch?'<p class="dim">'+esc(next.reason??('Ask a University mage to research '+display(b.type)+' Level '+next.to+'.'))+'</p>':
    next&&!job?button('Upgrade to Level '+next.to,{act:'upgradeBuildingLevel',id:b.id})+
-   '<p class="dim">'+esc(showQty(next.cost))+' · '+next.labor+' s labor'+(service?' · '+(next.to*2)+' worker slots':'')+(['store','granary'].includes(b.type)?' &middot; '+realmStoreCapacity({type:b.type,buildingLevel:next.to},s).toLocaleString('en-US')+(b.type==='granary'?' food-unit capacity':' item capacity'):'')+'</p>':
+   '<p class="dim">'+esc(showQty(next.cost))+' · '+next.labor+' s labor'+(service?' · '+(next.to*2)+' worker slots':'')+(['store','granary','armory'].includes(b.type)?' &middot; '+realmStoreCapacity({type:b.type,buildingLevel:next.to},s).toLocaleString('en-US')+(b.type==='granary'?' food-unit capacity':' item capacity'):'')+'</p>':
   !next?'<p class="dim">Maximum level reached.</p>':'';
  return '<section aria-label="Building level and upgrades"><p class="dim">'+esc(lines.join(' · '))+'</p>'+upgrade+'</section>';
 }
 
 function settlementLivestockPanel(b){
  const pen=b.livestockZone;
- if(s.husbandry?.version!==1)
-  return '<section aria-label="Livestock zone"><h3>Livestock zone</h3><p class="dim">Enable animal husbandry before marking a settlement pen.</p>'+
-   button('Animal husbandry',{act:'openHusbandry'})+'</section>';
  const herd=typeof pen?.herd==='number'?pen.herd:Array.isArray(pen?.herd)?pen.herd.length:0;
  const state=pen?.status??'Mark at least three corners on claimed land with a clear approach to a nearby road.';
  const cost=pen?.cost,progress=pen?.change==='redraw'||pen?.change==='resite';
@@ -4805,7 +4816,7 @@ function buildingPane(b){
   return top+'<p>This building belongs to '+esc(t?.name??'the local leader')+'.</p>'+(b.type==='market'?animalCounter(b):'');
  }
  if(b.type==='market')return top+market(b);
- if(b.type==='store'||b.type==='granary'||b.type==='bank')return top+(b.type==='bank'&&s.localDialogue?'<p class="dim">Deposit gold to fund wages. Workers collect at dusk; any unpaid balance carries forward.</p>':'')+storage(b);
+ if(['store','granary','bank','armory'].includes(b.type))return top+(b.type==='bank'&&s.localDialogue?'<p class="dim">Deposit gold to fund wages. Workers collect at dusk; any unpaid balance carries forward.</p>':'')+storage(b);
  if(b.type==='smith'){
   return top+'<p>Self-forge from your pack, or commission legendary work. A smith gathers storehouse materials on foot and works over several days.</p>'+
    (b.queue.length?'<p>'+b.queue.length+' queued · '+esc(display(b.queue[0].item))+' · '+Math.floor(b.queue[0].progress/realmCommissionSeconds(s)*100)+'%</p>':'')+
@@ -5320,7 +5331,7 @@ function localResident(n,qs,p){
   n.party?'':readiness.ok?button('Invite to party',{act:'party',id:n.id}):
   '<button type="button" disabled>Invite to party</button><small>'+esc(readiness.reason??'They are not ready to leave.')+'</small>';
  
- const services={tavern:'See the tavern menu',smith:'Craft me something',market:'Let’s trade',bank:'Use the bank',store:'Open the storehouse',granary:'Open the granary',barracks:'See recruits',range:'See recruits',university:'See recruits',posthouse:'Discuss mail'};
+ const services={tavern:'See the tavern menu',smith:'Craft me something',market:'Let’s trade',bank:'Use the bank',store:'Open the storehouse',granary:'Open the granary',armory:'Open the armory',barracks:'See recruits',range:'See recruits',university:'See recruits',posthouse:'Discuss mail'};
  const civicActions=(n.advisor?button('Settlement information',{act:'talkPage',kind:'settlementRoster'}):'')+(n.advisor&&govern?choice('Give me a town report',n.id,'royalCounsel'):'')+
   (canManageCivicTown(s,p,n)?button('Settlement management',{act:'talkPage',kind:'settlementManagement'}):'');
  const report=counsel?audienceCard('Advisor report',scope.requestedTownReport?'Current town report':counsel.day!=null?'Morning town report':'Town advisor report',reportSections(counsel),civicActions):
@@ -5853,7 +5864,7 @@ function body(keepDrafts=false){
  if(which==='help'&&isRtsRules())out=out.replace('<details><summary>Menus','<details><summary>Command mode</summary><p>Talk to your War advisor to enter Command mode. Left-click or drag a box to select. Right-click to move; right-drag sets facing. On touch, select or drag, then double-tap to move. Use Set facing to drag a destination and bearing. Open Talk with Enter or talk to your War advisor for groups of spoken orders. Call “Captain 1, 2” or “Melee + ranged”, wait for “Sir!”, then give the order. Right-click a hostile unit to charge in its direction. Troops stop for nearby enemies on ordinary moves and resume their destination. Hold Shift to queue a map order. Ctrl + a number saves a control group. Use the minimap or arrow keys to pan. Escape returns to your character. Say March on foot to form up in columns behind you, or Hold to leave the troops where they stand. If the War Advisor falls, use Shout to give orders directly to troops who can hear you. Recruit from a Post Office.</p></details><details><summary>Menus');
  if(which==='sound')out='<form class="display-settings" id="soundForm"><label><input name="muted" type="checkbox"'+(audioPref.muted?' checked':'')+'> Mute sound effects</label><label>Sound volume <input name="volume" type="range" min="0" max="100" value="'+audioPref.volume+'"></label><button class="prim" type="submit">Save sound settings</button><p class="dim">Applies to this browser, not the realm or other players.</p></form>';
  if(which==='inGame')out='<div class="realm-session-menu"'+(dialogContext.exiting?' aria-busy="true"':'')+'>'+[
-  ['Resume','resumeGame'],['Save','openSave'],['Settings','settings'],['Animal husbandry','openHusbandry'],['Exit realm','exitRealm']
+  ['Resume','resumeGame'],['Save','openSave'],['Settings','settings'],['Exit realm','exitRealm']
  ].map(([label,act])=>dialogContext.exiting?'<button type="button" disabled>'+esc(label)+'</button>':button(label,{act})).join('')+'</div><p class="realm-session-note dim">Exit realm saves your progress and returns to the main menu.</p>';
  if(which==='save')out='<div class="realm-save-tools">'+
   (mode==='solo'?'<h3>Realm</h3><p>Your browser keeps one solo realm. Download a backup to keep a separate copy.</p>'+
@@ -5935,7 +5946,7 @@ function body(keepDrafts=false){
   button('Venture forth!',{act:'buildGuideAccept'})+' '+button('Play it safe, for now..',{act:'buildGuideDecline'});
  if(which==='build'){
   const groups={commerce:'Commerce',defense:'Defense',housing:'Housing',resources:'Resource gathering',roads:'Roads',settlement:'Settlement',workshops:'Workshops'};
-  const listGroup=k=>HOUSING.includes(k)?'housing':['barracks','range','tower','trapperYard','university','jail'].includes(k)?'defense':
+  const listGroup=k=>HOUSING.includes(k)?'housing':['armory','barracks','range','tower','trapperYard','university','jail'].includes(k)?'defense':
    ['bank','granary','market','store','tavern'].includes(k)?'commerce':['gatherer','well','lumber','mine','farmstead'].includes(k)?'resources':
    k==='smith'||industryStation(k)?'workshops':'settlement';
   const tab=Object.hasOwn(groups,dialogContext.buildTab)?dialogContext.buildTab:'settlement',housing=realmHousingBlueprint(s,p.x,p.y),entries=Object.entries(BUILD).filter(([k])=>(realmHousingTier(k)<=0||k===housing)&&!['warTent','warCommand'].includes(k)&&(!['trapperYard','posthouse'].includes(k)||s.warPlanning===1)&&listGroup(k)===tab).map(([k,v])=>{
@@ -6074,15 +6085,6 @@ function body(keepDrafts=false){
     button('Gather 1 seed',{act:'gather',target:context.id,mode:'seed'}):'');
  }
  if(which==='ballista')out='<p>Stand beside it, face the target, toggle aim, and press Space. Uses bolts.</p>'+button('Toggle aim',{act:'ballista',id:context})+' '+button('Pack up',{act:'ballista',id:context,mode:'pack'});
- if(which==='husbandry'){
-  const enabled=s.husbandry?.version===1;
-  out=!enabled?(role===2?button('Enable for this realm',{act:'livestockAction',op:'enable'}):'<p>Ask the realm host to enable this feature.</p>'):
-   '<p>Care for animals in the world. Fit a Farmstead and use that building to register a farm, link supplies, or assign workers.</p>'+
-   '<ul><li>Hold a stack of suitable raw food in either or both hands. Approach slowly, crouch, and stay still. Wild adults come to you and take four bites, one every two seconds. A frightened animal flees and loses one previous bite.</li>'+
-   '<li>Bring a crook from a Workshop Table. Hold it in both hands and say “let’s go” to lead animals or “that way” to drive them away. “Stay here” stops them.</li>'+
-   '<li>Leave raw feed in their pen or fill a trough by using it with Food or Water held. Animals eat and drink as needed.</li>'+
-   '<li>Hold a Rag to dress an injury, a Bowl to milk, Hand Shears to shear, or a shovel to clean under an animal. Click or tap an animal with free hands to groom in any stance. Practice handling with the crook. At 45% training, face an adult horse and use Interact to ride, even with your hands full.</li></ul>';
- }
  if(which==='furniture'){
   out=furnitureUsePanel(context);
   if(s.husbandry?.version===1&&context?.item==='furn_feedTrough'){
@@ -6234,7 +6236,6 @@ $('body').addEventListener('click',async e=>{
   if(await action({action:act,id:a.id,...(a.person?{person:a.person==='vacant'?null:a.person}:{})},false)&&here===dialogContext)body();
   return;
  }
- if(act==='openHusbandry'){open('husbandry');return;}
  if(act==='holdAnimalItem'||act==='stowAnimalItem'){
   const source=act==='holdAnimalItem'?{container:a.container,item:a.item}:{slot:a.slot};
   const target=act==='holdAnimalItem'?{slot:a.slot}:{container:realmPackView(s,me())?.active??'pockets'};
@@ -6326,6 +6327,19 @@ if(act==='livestockAction'){
    if(here.which==='physicalPack'&&reply.pack)here.context=reply.pack;
    here.line=reply.message;here.error=false;body();
   } finally {if(b.isConnected)b.disabled=false;}
+  return;
+ }
+ if(act==='rtsAdvisorPage'){
+  const ctx=dialogContext;if(ctx?.which!=='warAdvisor')return;
+  const page=a.page;
+  if(page==='home'||page==='escort'||page==='orders'){ctx.advisorPage=page;body(true);return;}
+  const verb={campaign:'advisorCampaign',readiness:'advisorReadiness',post:'advisorPost',recall:'advisorRecall'}[page];
+  if(!verb)return;
+  const r=await rtsAction({action:'rtsCommand',op:verb,id:a.id});
+  if(ctx!==dialogContext)return;
+  if(r.ok&&page==='campaign'){ctx.advisorPage='campaign';ctx.musterSelection=[];body(true);}
+  if(r.ok&&page==='readiness'){ctx.advisorPage=page;ctx.advisorReadiness=r.readiness;body(true);}
+  if(!r.ok||page==='post'||page==='recall')hint(r.message);
   return;
  }
  if(act==='rtsMusterInvite'||act==='rtsMusterStart'){

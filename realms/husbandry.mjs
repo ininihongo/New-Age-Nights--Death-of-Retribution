@@ -1426,13 +1426,12 @@ export const farmOps=Object.freeze({action:farmAction,audit:farmAudit,work:farmS
  releaseWorker:(s,n,api)=>{const f=farmRoster(s,n);if(f)farmRelease(s,row(s),f,n.husbandryWork.role,'Worker reassigned. Recover any cargo they carried.',api);}});
 
 export function livestockAction(s,p,a,now,api){
- const h=row(s),owner=api.owner(p);
+ const owner=api.owner(p);
  if(!owner||p.hp<=0||p.ghost||p.offline)return result(false,'A living wayfarer must handle livestock.');
- if(a.op==='enable'){
-  if(p.role!==2)return result(false,'Only the realm owner can enable Animal husbandry.');
-  activateHusbandry(s);return result(true,'Animal husbandry is enabled for this realm.');
- }
- if(!h)return result(false,'Animal husbandry has not been enabled in this realm.');
+ if(!row(s))activateHusbandry(s);
+ const h=row(s);
+ // Keep compatibility with older hosted clients; this is no longer a switch.
+ if(a.op==='enable')return result(true,'Animal husbandry is always available.');
  if(husbandryEconomyOps.has(a.op))return tryLivestockEconomy(s,h,p,a,now,api,owner);
  if(a.op==='dropHand')return api.dropHeld?.(p,a.hand)?result(true,'Set the held item on the ground.'):result(false,'You are not holding an animal care item.');
  if(a.op==='shelter'){

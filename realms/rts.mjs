@@ -230,9 +230,10 @@ export function rtsView(s,p,h,{summary=false}={}){
    activeOrder:activeOrder(u,targetsById),queue:(u.queue??[]).slice(0,queueLimit).map(o=>publicOrder(o,targetsById))};
  }):[];
  const muster=can?musterView(s,p):null,ending=can&&d.breakup;
+ const fieldActive=!!can&&(muster?.phase==='active'||Object.values(d.units).some(u=>!u.guard&&!u.campDuty&&npc(unit(s,u.id))));
  const dismissal=ending?{awaiting:Object.values(ending.companies).filter(q=>q.stage==='awaiting').length,
   returning:Object.values(ending.companies).filter(q=>q.stage!=='awaiting').length,runners:Object.keys(ending.couriers).length}:null;
- return {active,targets,muster,dismissal,fieldCampStaff:can?fieldCampStaffView(s,p,d,h):null,advisor:d?.advisor??null,guardPick:!!(can&&guardKing(s,p,d,h)&&guardArmed(s,p,d)),guardUnits:can&&!summary&&guardKing(s,p,d,h)&&guardArmed(s,p,d)?units.filter(u=>d.units[u.id]?.guard).map(u=>u.id):[],shoutOnly:!!(can&&d.shoutOnly),canCommand:!!can&&!d.breakup&&npc(unit(s,d.advisor))&&(!muster||muster.phase==='active'),
+ return {active,targets,muster,dismissal,fieldActive,fieldCampStaff:can?fieldCampStaffView(s,p,d,h):null,advisor:d?.advisor??null,guardPick:!!(can&&guardKing(s,p,d,h)&&guardArmed(s,p,d)),guardUnits:can&&!summary&&guardKing(s,p,d,h)&&guardArmed(s,p,d)?units.filter(u=>d.units[u.id]?.guard).map(u=>u.id):[],shoutOnly:!!(can&&d.shoutOnly),canCommand:!!can&&!d.breakup&&npc(unit(s,d.advisor))&&(!muster||muster.phase==='active'),
   canAppoint:(summary||d&&!can||!mayLead)?[]:candidates(s,p,d,h),following:!!(can&&d.follow),speech:can?{
    busy:d.voiceWave?.by===idOf(p),
    addressee:d.voiceAddress?.by===idOf(p)?d.voiceAddress.label:null,
@@ -397,6 +398,35 @@ export function rtsAction(s,p,a,h){
  setMusterAdvisor(s,d,unit(s,d.advisor));
  if(op==='guardTarget'||op==='guardCancel'||op==='guardMove')return finish(guardClick(s,p,d,a,h));
  if(d.breakup)return finish(answer(false,'Your War Advisor is still breaking the war party.'));
+ if(['advisorCampaign','advisorReadiness','advisorPost','advisorRecall'].includes(op)){
+  const n=unit(s,d.advisor);
+  if(a.id!==d.advisor||!direct(s,p,n,h))return finish(answer(false,'Speak to your War Advisor in person.'));
+  if(op==='advisorReadiness'){
+   const readiness=h.advisorReadiness?.(s,p,n,d);
+   return finish(readiness?answer(true,'Here is our current readiness.',{readiness}):answer(false,'No friendly settlement Armory report is available.'));
+  }
+  if(op==='advisorCampaign'){
+   const current=s.settlementMuster;
+   if(current?.leader===p.id&&current.phase!=='active')return finish(answer(true,'Choose which captains to invite.'));
+   if(current||Object.values(d.units).some(u=>!u.guard&&!u.campDuty&&npc(unit(s,u.id))))return finish(answer(false,'Finish the active war party before starting another muster.'));
+   const result=h.prepareAdvisorMuster?.(s,p,n,d);
+   return finish(result??answer(false,'This settlement cannot organize a war party.'));
+  }
+  if(!guardKing(s,p,d,h)||!d.escort)return finish(answer(false,'Only the king may station the royal escort.'));
+  if(d.guardOrder?.mode==='jail')return finish(answer(false,'The escort is delivering a prisoner.'));
+  if(op==='advisorRecall'){
+   delete d.guardPosts;delete d.guardPick;clearGuardOrder(s,p,d,h);delete d.escort.escortClaims;
+   h.speech(s,n,'Escort, back to the king.','shout');
+   return finish(answer(true,'Your War Advisor and guards are returning to your side.'));
+  }
+  const at=h.advisorPostPoint?.(s,p,n,d);
+  if(!at)return finish(answer(false,'Stand near a friendly settlement flag with clear, explored ground beside it.'));
+  const previous=d.guardPick;
+  d.guardPick={by:idOf(p),until:t(s,h,1)};
+  const order=guardClick(s,p,d,{op:'guardMove',allGuards:true,x:at.x,y:at.y},h);
+  if(previous)d.guardPick=previous;else delete d.guardPick;
+  return finish(order.ok?answer(true,'The War Advisor and escort are moving to defend the flag.'):order);
+ }
  if(op==='musterInvite')return finish(musterRequest(s,p,a,h));
  if(op==='musterStart')return finish(musterStart(s,p,h));
  if(op==='campAssign')return finish(assignFieldCampStaff(s,p,d,a,h));

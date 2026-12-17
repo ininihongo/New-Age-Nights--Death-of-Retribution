@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-edition="local" data-release="browser-preview"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="New Age Nights: Death of Retribution. Explore a new world, build a settlement, and lead your company in live co-op."><link rel="stylesheet" href="./realms/view.css"><link rel="stylesheet" href="./realms/elemental-ui.css"><link rel="stylesheet" href="./realms/rpg-menu.css"><link rel="stylesheet" href="./realms/special-graph.css"><link rel="stylesheet" href="./realms/battle-plan-ui.css"><link rel="stylesheet" href="./realms/skill-hotbars.css"><title>New Age Nights: Death of Retribution</title><link rel="stylesheet" href="./touch.css"><link rel="stylesheet" href="./realms/hud-dock.css"><link rel="stylesheet" href="./realms/hud-opacity.css"><link rel="stylesheet" href="./realms/rts-command-ui.css"><link rel="stylesheet" href="./realms/rts-overview.css"></head>
+<html lang="en" data-edition="local" data-release="browser-preview"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="New Age Nights: Death of Retribution. Explore a new world, build a settlement, and lead your company in live co-op."><link rel="stylesheet" href="./realms/view.css"><link rel="stylesheet" href="./realms/elemental-ui.css"><link rel="stylesheet" href="./realms/rpg-menu.css"><link rel="stylesheet" href="./realms/special-graph.css"><link rel="stylesheet" href="./realms/battle-plan-ui.css"><link rel="stylesheet" href="./realms/skill-hotbars.css"><title>New Age Nights: Death of Retribution</title><link rel="stylesheet" href="./touch.css"><link rel="stylesheet" href="./realms/hud-dock.css"><link rel="stylesheet" href="./realms/hud-opacity.css"><link rel="stylesheet" href="./realms/rts-command-ui.css"><link rel="stylesheet" href="./realms/rts-overview.css"><link rel="stylesheet" href="./realms/lobby-folio.css"></head>
 <body class="minimal-shell" data-playing="false">
 <main class="game-shell" aria-label="New Age Nights"><section class="play" aria-label="Realm map"><div class="viewport"><canvas id="map" tabindex="0" aria-label="Explorable map. Move with WASD or touch."></canvas>
 <section class="hero-hud ui-surface" id="heroHud" aria-label="Hero status" data-in-play>
@@ -47,43 +47,60 @@
  <div class="spectator-label"><strong id="spectatorStatus">Finding a settlement…</strong><small id="spectatorClock"></small></div>
  <div class="spectator-actions"><button id="spectatorFull" type="button">Fullscreen</button><button id="spectatorExit" type="button">Main menu</button></div>
 </section>
-<div class="lobby" id="lobby" role="region" aria-label="Main menu"><div class="lobby-layout">
+<div class="lobby lobby-folio" id="lobby" role="region" aria-label="Main menu"><div class="lobby-layout">
 <header class="lobby-masthead">
  <p class="rpg-kicker main-menu-label" id="mainMenuLabel" tabindex="-1">Main menu</p>
  <h1 id="realmName">New Age Nights <em>Death of Retribution</em></h1>
- <span class="lobby-seal" aria-hidden="true">◇</span>
+ <span class="lobby-seal" aria-hidden="true"><i></i>◇<i></i></span>
 </header>
-<aside class="lobby-new-players" aria-labelledby="lobbyBookmarkTitle">
- <h2 id="lobbyBookmarkTitle">Note to new players</h2>
- <p>Bookmark the main game page so it’s easy to come back. On a computer, you can drag the bookmark onto your desktop to make a shortcut if your browser supports it.</p>
- <p>Turn on the First-day tutorial for a short checklist that teaches you the basics without getting in your way.</p>
- <section class="lobby-solo-save-note" aria-labelledby="soloSaveWarning">
-  <strong id="soloSaveWarning">One solo autosave per browser profile</strong>
-  <p>Starting a new solo realm replaces the saved one. To keep the old realm, use <b>In-game menu → Save → Download realm</b> before starting over. For just your character, choose <b>Save living copy</b> or <b>Download living copy</b>.</p>
-  <p>Bring a downloaded file back with <b>In-game menu → Save → Load</b>. You can also use <b>Save &amp; load → Import save</b> here to restore a realm.</p>
- </section>
- <details class="lobby-discovery" id="lobbyDiscovery">
-  <summary>Why there’s no long tutorial</summary>
-  <div class="lobby-discovery-copy">
-   <p>Think of New Age Nights as somewhere between a soulslike and The Sims. The short tutorial teaches you the basics, then nudges you out of the nest. The rest is yours to discover.</p>
-   <p>Take your time. Talk to people, make friends and enemies, and see what’s beyond the next ridge. Some features are deliberately left unexplained so a second life can surprise you. Watch how hostiles behave: one might be blind and fearless, while another spots you early and bolts when the odds turn.</p>
-   <p>People form relationships, have children, and raise the next generation. The land changes too: tectonic plates shift and collide, lifting mountains and sinking ground. Yesterday’s open plain might one day be a mountain pass or sit beneath an ocean.</p>
-   <p><strong>There is no checklist to a realm's major campaign. Your only task is to experience the world fully while the dungeon master handles the rest. Campaign events are controlled through a carefully observant artificial eye in the sky.</strong></p>
-  </div>
- </details>
-</aside>
-<section class="lobby-launch" aria-label="Realm options"><div class="join"><button id="live" hidden>Host a realm</button><button id="solo" class="prim">Start a solo realm</button><button id="resume" hidden>Continue</button><button id="otherSaves" hidden>Earlier hosted realms</button></div><section id="spectatorMenu" class="spectator-menu" aria-labelledby="spectatorTitle" hidden>
+
+<section class="realm-features" aria-labelledby="realmFeaturesTitle">
+ <h2 id="realmFeaturesTitle" class="realm-features-title"><span>Three major updates</span></h2>
+ <div class="realm-feature-folio">
+  <article class="realm-feature realm-feature--husbandry">
+   <svg class="realm-feature-crest" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <path class="crest-field" d="M50 4 88 19v42c0 15-14 28-38 35C26 89 12 76 12 61V19z"/><path class="crest-border" d="M50 10 82 23v37C82 73 70 85 50 91 30 85 18 73 18 60V23z"/>
+    <path class="crest-line" d="M27 44c2 8 5 11 14 12m32-12c-2 8-5 11-14 12M29 43c4 4 7 6 13 7l8-3 8 3c6-1 9-3 13-7M41 52c-5 9-2 15 3 22h12c5-7 8-13 3-22m-16 5h2m10 0h2m-13 11h12M50 25v14m0-7c-4-4-7-4-11-4m11 8c4-4 7-4 11-4"/>
+   </svg>
+   <p class="realm-feature-index" aria-hidden="true">I · The living realm</p>
+   <h3>Animal Husbandry</h3>
+   <p>Tame wild creatures, tend your herds, and put your animals to work.</p>
+  </article>
+  <article class="realm-feature realm-feature--warfare">
+   <svg class="realm-feature-crest" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <path class="crest-field" d="M50 3 86 15 91 34 85 72 50 97 15 72 9 34 14 15z"/><path class="crest-border" d="M50 10 81 20 85 35 79 68 50 89 21 68 15 35 19 20z"/>
+    <path class="crest-line" d="M31 73 66 38l3-9-9 3-34 35m43 6L34 38l-3-9 9 3 34 35M24 63l13 13m39-13L63 76m-13-52v18m-8-16c8-5 13 3 20 0v10c-8 3-14-5-20 0z"/>
+   </svg>
+   <p class="realm-feature-index" aria-hidden="true">II · The contested realm</p>
+   <h3>Global Warfare</h3>
+   <p>Rally regiments, march in formation, and lay siege to rival settlements.</p>
+  </article>
+  <article class="realm-feature realm-feature--magic">
+   <svg class="realm-feature-crest" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <path class="crest-field" d="M50 3 82 18 97 50 82 82 50 97 18 82 3 50 18 18z"/>
+    <circle class="crest-border" cx="50" cy="50" r="38"/>
+    <path class="crest-line" d="M50 21 79 50 50 79 21 50zM50 29c-3 7 7 8 2 14-6 0-9-5-5-11m18 12c9 6 8 12 3 14-6 0-7-6-3-14Zm-15 14 7 9H43Zm-21-11h14c3 0 5-5 0-5m-11 11h9c3 0 4 4 0 5"/>
+   </svg>
+   <p class="realm-feature-index" aria-hidden="true">III · The elemental realm</p>
+   <h3>Elemental Magic System</h3>
+   <p>Channel earth, air, fire, and water to ward off threats and reshape terrain.</p>
+  </article>
+ </div>
+</section>
+<section class="lobby-launch" aria-label="Realm options"><header class="realm-panel-heading"><p class="rpg-kicker">Your story</p><h2>Enter the realm</h2></header><div class="join"><button id="live" hidden>Host a realm</button><button id="solo" class="prim">Start a solo realm</button><button id="resume" hidden>Continue</button><button id="otherSaves" hidden>Earlier hosted realms</button></div><section id="spectatorMenu" class="spectator-menu" aria-labelledby="spectatorTitle" hidden>
  <div><h2 id="spectatorTitle">Spectator</h2><p>Watch villagers live their lives. Every in-game week, the camera flies to another settlement. This creates a separate realm and leaves Continue untouched.</p></div>
  <button id="spectatorStart" type="button">Start Spectator</button>
 </section><div class="tutorial-option"><button id="firstDayOption" type="button" aria-pressed="false" aria-controls="firstDayTutorial">First-day tutorial: Off</button></div><form id="partyJoin" hidden><p id="partyJoinTitle">Join a hosted realm</p><label>Hero name <input name="name" maxlength="30" placeholder="Wayfarer"></label><label>Transfer code (optional) <input name="home" autocomplete="off" maxlength="32" pattern="[0-9a-f]{32}"></label><button class="prim">Accept invite</button></form><details class="save-tools"><summary>Save &amp; load</summary><div><button id="exportRealm">Export save</button><button id="importRealm">Import save</button><input id="importRealmFile" type="file" accept=".json,application/json" hidden></div><p id="browserStatus" role="status"></p><small id="offlineStatus" role="status">Preparing offline play…</small></details><output id="lobbyStatus" role="status"></output></section>
 <aside class="lobby-history" aria-labelledby="lobbyHistoryTitle">
-<div class="lobby-history-heading"><p class="rpg-kicker">The realm evolves</p><h2 id="lobbyHistoryTitle">Recent changes</h2></div>
+<div class="lobby-history-heading"><p class="rpg-kicker">The realm evolves</p><h2 id="lobbyHistoryTitle">Patch notes</h2></div>
 <div class="lobby-release-controls">
  <div role="group" aria-label="Game updates"><button id="releaseCheck" type="button">Check for updates</button><button id="releasePull" type="button" disabled>Update to latest version</button></div>
  <p id="releaseCheckStatus" role="status"></p>
 </div>
 <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 263">263</span><span>Husbandry, Global Warfare &amp; Elemental Magic</span></summary>
+<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 265">265</span><span>New Main Menu, War Advisor and Armory</span></summary>
+<ul><li>The tavern main menu highlights Animal Husbandry, Global Warfare and Elemental Magic. Play controls are on the left and patch notes are on the right on desktop.</li><li>The updated interface gives menus, inventory and the HUD a brass, leather and parchment style.</li><li>After a war party stands down, press E near your War Advisor to invite captains again, assign the escort to the settlement flag, or check troops and Armory readiness.</li><li>Build an Armory under Defense. Clerks move surplus equipment from communal stores, and blacksmiths send eligible orders there. Equipped, private and reserved items stay put.</li><li>Animal husbandry is always on, including in older saves. There is no enable button.</li></ul></details>
+<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 263">263</span><span>Husbandry, Global Warfare &amp; Elemental Magic</span></summary>
 <ul><li>Animal Husbandry: tame, train, ride, manage herds and pastures, and trade livestock.</li><li>Global Warfare: appoint a War Advisor, muster regiments, command formations, build field camps, and lay siege.</li><li>Elemental Magic: channel Earth, Air, Fire, and Water from the world; stronger spells can reshape terrain.</li><li>Ask the Settlement Advisor for a short War Advisor walkthrough. Advancing units close on enemies, then return to their formation.</li><li>Terrain and settlements load more smoothly, and battle formations keep each captain with their regiment.</li></ul></details>
 <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 262">262</span><span>March in Full Regiments</span></summary>
 <ul><li>March keeps each captain with their own regiment and uses its assigned formation. Regiments without a formation march in full-width ranks sized to their roster.</li><li>Regiments briefly go single file through tight passages and spread back into their formation on open ground.</li></ul></details>
@@ -525,6 +542,26 @@
 <ul><li>Forests are denser. Trees, bushes and mineral deposits vary in size and hold more resources.</li><li>Orcs are slower and tougher. Goblins are faster and gather in larger groups. Nearby allies can answer a rally call.</li><li>Reed raptors are weaker individually, but their packs can be larger.</li></ul></details>
 </div>
 </aside>
+<aside class="lobby-new-players" aria-labelledby="lobbyBookmarkTitle">
+ <h2 id="lobbyBookmarkTitle">Note to new players</h2>
+ <p>Bookmark the main game page so it’s easy to come back. On a computer, you can drag the bookmark onto your desktop to make a shortcut if your browser supports it.</p>
+ <p>Turn on the First-day tutorial for a short checklist that teaches you the basics without getting in your way.</p>
+ <section class="lobby-solo-save-note" aria-labelledby="soloSaveWarning">
+  <strong id="soloSaveWarning">One solo autosave per browser profile</strong>
+  <p>Starting a new solo realm replaces the saved one. To keep the old realm, use <b>In-game menu → Save → Download realm</b> before starting over. For just your character, choose <b>Save living copy</b> or <b>Download living copy</b>.</p>
+  <p>Bring a downloaded file back with <b>In-game menu → Save → Load</b>. You can also use <b>Save &amp; load → Import save</b> here to restore a realm.</p>
+ </section>
+ <details class="lobby-discovery" id="lobbyDiscovery">
+  <summary>Why there’s no long tutorial</summary>
+  <div class="lobby-discovery-copy">
+   <p>Think of New Age Nights as somewhere between a soulslike and The Sims. The short tutorial teaches you the basics, then nudges you out of the nest. The rest is yours to discover.</p>
+   <p>Take your time. Talk to people, make friends and enemies, and see what’s beyond the next ridge. Some features are deliberately left unexplained so a second life can surprise you. Watch how hostiles behave: one might be blind and fearless, while another spots you early and bolts when the odds turn.</p>
+   <p>People form relationships, have children, and raise the next generation. The land changes too: tectonic plates shift and collide, lifting mountains and sinking ground. Yesterday’s open plain might one day be a mountain pass or sit beneath an ocean.</p>
+   <p><strong>There is no checklist to a realm's major campaign. Your only task is to experience the world fully while the dungeon master handles the rest. Campaign events are controlled through a carefully observant artificial eye in the sky.</strong></p>
+  </div>
+ </details>
+</aside>
+
 </div></div>
 <div class="shell-actions" id="shellActions">
 <div class="developer-control-dock">

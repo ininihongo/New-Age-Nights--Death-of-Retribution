@@ -68,6 +68,8 @@ export function civicGrowthNeeds(s,t,buildings,people,projects,stock,capacity,pr
  ];
  for(const [type,min,item,qty,reason] of industry)if(!have(type)&&pop>=min&&stock(item)>=qty)add(type,reason);
  if(trade&&s.armory&&pop>=8&&!have('barracks')&&have('smith'))add('barracks','Train a watch once the forge can equip them');
+ if(trade&&s.armory&&!have('armory')&&have('smith')&&have('barracks')&&pop>=11)
+  add('armory','Secure the growing guard and workers’ equipment');
  if(trade&&!have('range')&&pop>=14&&have('barracks'))add('range','Train ranged defenders');
  if(trade&&!have('university')&&pop>=22&&have('range'))add('university','Train specialist defenders');
  if(!have('school')&&s.dynasty===1&&people.some(n=>n.child))add('school','Children need a classroom');
@@ -83,6 +85,7 @@ export function civicGrowthAnchor(s,t,buildings,type){
  const civic=group(['flag','market','store']),homes=group(HOUSING),industry=group(['lumber','smith','mine','bloomery','tannery','joinery','pottery']);
  const ordinal=buildings.length,roll=hash(s.seed,Math.floor(t.x)+ordinal,Math.floor(t.y),1831);
  const angle=Number.isFinite(t.urbanProfile?.orientation)?t.urbanProfile.orientation*Math.PI/2:roll*Math.PI*2;
+ if(type==='armory')return center(group(['barracks','range','smith','store']));
  if(HOUSING.includes(type))return homes.length?center(homes):{x:t.x+Math.cos(angle+1.1)*7,y:t.y+Math.sin(angle+1.1)*7};
  if(['mine','lumber','bloomery','tannery','glassworks','pottery','joinery','smith','farmstead'].includes(type)){
   if(industry.length)return center(industry);

@@ -1,5 +1,6 @@
 import {buildingWorkRate} from './building-levels.mjs';
 import {GEAR,display} from './rules.mjs';
+import {armoryStockItem} from './armory.mjs';
 import {GEAR_BLUEPRINTS,GEAR_PARTS,gearCommissionCost,gearFinePartInputs} from './gear.mjs';
 import {INDUSTRY_RECIPES,industryRecipes,industryRecipe} from './industry.mjs';
 import {bindMarketBag,stampMarketBag,withdrawMarketOrigin} from './shop.mjs';
@@ -235,13 +236,18 @@ export function tickRequisitionWorker(s,n,f,dt,api){
  }
  if(o.status==='depositing'){
   if((o.nextDeposit??0)>s.time)return false;
-  const stores=armStores(s,f,api).filter(b=>armEntries(o.output).some(([k])=>api.storeRoom(s,b,k)>0));
-  const store=stores.find(b=>b.id===o.destination)??stores.sort((a,b)=>distance(a,n)-distance(b,n)||a.id.localeCompare(b.id))[0];
+  // Crafted gear belongs in the armory, while non-equipment outputs and
+  // raw inputs continue to use ordinary settlement storage. A full armory
+  // does not strand a completed order if a communal storehouse has space.
+  const stores=[...(api.armories?.(s,f)??[]),...armStores(s,f,api)].filter(b=>b.claimedBy==null&&armEntries(o.output).some(([k])=>
+    (b.type!=='armory'||armoryStockItem(k))&&api.storeRoom(s,b,k)>0));
+  const store=stores.find(b=>b.id===o.destination)??stores.sort((a,b)=>Number(b.type==='armory')-Number(a.type==='armory')||distance(a,n)-distance(b,n)||a.id.localeCompare(b.id))[0];
   if(!store){o.nextDeposit=s.time+2/buildingWorkRate(forge);return false;}
   o.destination=store.id;
   if(api.walk(s,n,api.atBuilding(store),dt)){
    let carry=24;
    for(const [k,v] of armEntries(o.output)){
+    if(store.type==='armory'&&!armoryStockItem(k))continue;
     const moved=armShift(o.output,store.stock,k,Math.min(carry,v,api.storeRoom(s,store,k)));
     if(moved){stampMarketBag(store,k,f.id,moved);carry-=moved;if(GEAR[k]){store.qualities??={};store.qualities[k]=Math.max(5,store.qualities[k]??0);}}
    }

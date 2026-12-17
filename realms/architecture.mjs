@@ -18,6 +18,7 @@ const architectureStyles=Object.freeze({
  mine:['Mineshaft','turf',.38,'#827a71','#6a734e'],
  store:['Storehouse','barn',0,'#b0946a','#7e7955'],
  granary:['Granary','hayloft',0,'#ab895f','#947246'],
+ armory:['Armory','buttress',.12,'#8e8d83','#514e59'],
  market:['Market','pavilion',.36,'#cbad8b','#b17250'],
  bank:['Bank','buttress',.29,'#a6a192','#876f56'],
  tavern:['Tavern','hall',.16,'#c49a70','#874931'],
@@ -76,7 +77,7 @@ const houseMaterials={
 const roleExterior={
  flag:['banner','board','cloth'],warTent:['canvas','cloth','none'],warCommand:['canvas','cloth','command'],
  gatherer:['lean','board','bins'],well:['open','rubble','well'],lumber:['shed','board','timber'],mine:['turf','rubble','adit'],
- store:['barn','board','loading'],granary:['hayloft','board','hay'],builder:['shed','frame','hoist'],market:['pavilion','frame','arcade'],bank:['buttress','ashlar','treasury'],
+ store:['barn','board','loading'],granary:['hayloft','board','hay'],armory:['buttress','ashlar','treasury'],builder:['shed','frame','hoist'],market:['pavilion','frame','arcade'],bank:['buttress','ashlar','treasury'],
  tavern:['hall','frame','inn'],school:['schoolbell','frame','school'],smith:['forge','rubble','anvil'],
  posthouse:['gable','frame','post'],trapperYard:['lean','board','rack'],barracks:['hall','ashlar','arms'],
  range:['lean','board','target'],university:['clerestory','ashlar','college'],tower:['crenel','ashlar','watch'],
@@ -141,7 +142,7 @@ export function architectureStyle(b,plan){
 export const residentialStyleCount=type=>residentialExteriors[type]?.length??0;
 const roleRoomAspects=Object.freeze({
  warTent:[.83,.70,.12],warCommand:[.81,.72,.19],posthouse:[.89,.62,.07],trapperYard:[.82,.72,.28],
- gatherer:[.80,.73,.26],lumber:[.92,.58,.10],mine:[.78,.74,.36],store:[.91,.59,.04],granary:[.89,.67,.13],market:[.79,.74,.30],
+ gatherer:[.80,.73,.26],lumber:[.92,.58,.10],mine:[.78,.74,.36],store:[.91,.59,.04],granary:[.89,.67,.13],armory:[.86,.73,.18],market:[.79,.74,.30],
  bank:[.82,.70,.33],tavern:[.90,.60,.17],school:[.84,.68,.08],smith:[.81,.71,.19],builder:[.86,.65,.25],
  jail:[.86,.67,.10],barracks:[.88,.63,.14],range:[.93,.56,.04],university:[.80,.72,.32],tower:[.77,.76,.76],
  bloomery:[.83,.68,.34],joinery:[.92,.56,.13],tannery:[.85,.67,.30],dyehouse:[.82,.69,.22],
@@ -370,6 +371,7 @@ const furnishingSets=Object.freeze({
  lumber:[['bench',-.52,-.57],['logs',-.58,.55],['rack',.16,-.68],['log',.41,.63]],
  mine:[['mine',-.58,.02],['cart',-.05,-.47],['ore',.42,-.58],['rack',.20,.53]],
  store:[['crate',-.61,-.57],['crate',-.50,.52],['sack',-.14,-.60],['sack',.15,-.60],['shelf',-.13,.67],['barrel',.52,.57]],
+ armory:[['rack',-.63,.57],['rack',-.61,-.53],['toolrack',-.13,-.57],['chest',.42,.52],['table',.44,-.53]],
  granary:[['sack',-.59,-.52],['sack',-.58,.53],['basket',-.26,.56],['barrel',.21,.58],['shelf',.48,-.57],['crate',-.11,-.55]],
  market:[['counter',-.59,-.51],['basket',-.52,.55],['basket',-.14,.62],['sack',.13,.62],['scales',-.58,-.48,.48]],
  bank:[['counter',-.49,-.52],['scales',-.49,-.50,.48],['chest',-.60,.56],['table',.28,.59],['ledger',.29,.59,.36],['shelf',-.68,.04]],

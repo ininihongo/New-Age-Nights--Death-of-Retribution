@@ -88,7 +88,7 @@ import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jo
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,realmSoulScrollStock,canonicalPossessionSpell,canonicalPossessionScroll,mergePossessionScrollStack,COMMODITIES,BUILD,structureLabor,HOUSING,realmHousingTier,realmHousingStudy,JOBS,MILITARY,display} from './rules.mjs';
 import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearPartStation,gearPartStationName,gearPartAtFixture,gearPartInBuilding,gearBuild,generateGearPart,GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions,realmTwoHanded,realmBulkyHandCargo} from './gear.mjs';
 
-import {ARMORY_ROLES,selectRealmKit,issueRealmKit,realmArmoryOverview} from './armory.mjs';
+import {ARMORY_ROLES,selectRealmKit,issueRealmKit,realmArmoryOverview,armoryStockItem,townArmoryStockroom,civicArmorySpare} from './armory.mjs';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const homeOf=(s,e)=>s.buildings[e.home];
@@ -267,7 +267,7 @@ function shift(from,to,k,n,marketFlag=null,freshAt=null){
 // Legacy sessions retain their old stack-space rules. Modern saves store a
 // rules marker, not altered quantities; overweight old inventories can unload.
 export const PLAYER_CARGO=100,CART_CARGO=PLAYER_CARGO*3,STOREHOUSE_CARGO=1000;
-export const realmStoreCapacity=(b,s)=>b?.type==='granary'?1000*buildingLevel(b):realmStoreLimit(s,b);
+export const realmStoreCapacity=(b,s)=>b?.type==='granary'?1000*buildingLevel(b):b?.type==='armory'?650*buildingLevel(b):realmStoreLimit(s,b);
 export const granaryStockUnits=stock=>things(stock??{}).reduce((sum,[k,n])=>isFoodItem(k)&&Number.isFinite(n)?sum+n:sum,0);
 export const realmCartCapacity=s=>CART_CARGO*realmStorageScale(s);
 export const cargoWeight=(pack,s)=>itemBagWeight(s,pack);
@@ -341,6 +341,7 @@ const packRoom=(s,p,key)=>{
 };
 const granaryRoom=(s,b)=>Math.max(0,Math.floor(realmStoreCapacity(b,s)-granaryStockUnits(b.stock)));
 const storeRoom=(s,b,key)=>b.type==='granary'?(isFoodItem(key)?granaryRoom(s,b):0):
+ b.type==='armory'?(armoryStockItem(key)?cargoQuantity(s,key,realmStoreCapacity(b,s)-cargoWeight(b.stock,s)):0):
  !cappedCargo(s)||b.type!=='store'?Infinity:cargoQuantity(s,key,realmStoreCapacity(b,s)-cargoWeight(b.stock,s));
 const packFull=()=>msg(false,'Your pack is full. Store or drop items before taking more.');
 // Reconcile stock that arrives through campaigns, couriers and old work orders.
@@ -7439,13 +7440,19 @@ export function enableRealmArmory(s){
  for(const n of Object.values(s.people??{}))if(n.watchRecruit)delete n.watchRecruit;
  return true;
 }
+export function realmEquipmentDepots(s,flag){
+ return flag?[...buildingsOf(s,'armory',flag),...buildingsOf(s,'store',flag)].filter(townArmoryStockroom):[];
+}
 export function realmArmoryStatus(s,flag){
  const id=typeof flag==='string'?flag:flag?.id;
- return realmArmoryOverview(id?buildingsOf(s,'store',id):[],Object.values(s.people??{}).filter(n=>n.flag===id),
+ return realmArmoryOverview(realmEquipmentDepots(s,id),Object.values(s.people??{}).filter(n=>n.flag===id),
   (b,k)=>freeAt(s,b,k),s.buildings?.[id]);
 }
 const freeAt=(s,b,k)=>k==='food'?Math.max(0,Object.keys(b.stock??{}).reduce((n,item)=>n+(isEdibleFood(item)?Math.max(0,(b.stock[item]??0)-reservedAt(s,b,item)):0),0)-reservedAt(s,b,k)):Math.max(0,(b.stock[k]??0)-reservedAt(s,b,k));
-function findStock(s,b,k,kind='store'){return nearest(stockFor(s,b,kind).filter(f=>freeAt(s,f,k)>0),b);}
+function findStock(s,b,k,kind='store'){
+ const stores=(kind==='store'&&b.flag&&armoryStockItem(k)?realmEquipmentDepots(s,b.flag):stockFor(s,b,kind)).filter(f=>freeAt(s,f,k)>0);
+ return nearest(stores.filter(a=>a.type==='armory'),b)??nearest(stores,b);
+}
 const workerHasTool=(n,key)=>(n.pack?.[key]??0)>0||gearEquippedItem(n,key)?.durability>0;
 function demandTool(s,n,b,key,dt){
  if(!key||workerHasTool(n,key)){delete n.toolPickup;delete n.craftToolNeed;return false;}
@@ -7673,6 +7680,67 @@ function granaryHauler(s,n,b,dt,idleFixtures){
  const selected=Object.fromEntries(load());workCargo(s,n,selected,null,selected);if(n.workCargo)startWorkPose(s,n,'pickup',.33,d,n.workCargo);
  n.task=null;
 }
+
+// Cargo remains part of the carrier's real pack until it reaches authorized stock.
+function civicArmoryCarrier(s,n,f,workplace,dt){
+ if((n.armoryScanAt??0)>s.time&&!n.armoryRun)return false;
+ if(!n.settled||n.inside&&n.bed||n.child||n.party||n.event||n.civicBuild||n.civicSupply||n.workCargoJob||
+  n.civicStall||n.messenger||n.industryCargo||n.customJob||n.tradeEscort||n.tradeRunner||n.tradeReceiving||
+  n.fortWall||n.watchRecruit||n.combat||n.royalDuty||n.royalDeployment||n.task?.kind==='road'||n.task?.kind==='carry-carcass'||n.task?.kind==='seek-carcass'||n.bodyCarry)return false;
+ const clerk=workplace?.type==='armory'&&townArmoryStockroom(workplace)&&workplace.flag===f.id;
+ const spare=()=>civicArmorySpare(n,workplace,k=>reservedOnBody(s,n,k));
+ const cargo=spare();
+ const stop=()=>{delete n.armoryRun;n.armoryScanAt=s.time+3;workCargo(s,n,null);return false;};
+ if(!clerk&&!cargo.length&&!n.armoryRun){n.armoryScanAt=s.time+3;return false;}
+ const halls=buildingsOf(s,'armory',f.id).filter(b=>townArmoryStockroom(b)&&sameRealmLand(s,n,b)&&distance(n,b)<=54);
+ if(!halls.length)return n.armoryRun?stop():(n.armoryScanAt=s.time+6,false);
+ const fits=(b,load)=>load.some(([k])=>storeRoom(s,b,k)>0);
+ let q=n.armoryRun;
+ if(q&&q.flag!==f.id||q?.until<=s.time)return stop();
+ let target=halls.find(b=>b.id===q?.store);
+ if(!target||cargo.length&&!fits(target,cargo)){
+  target=nearest(halls.filter(b=>!cargo.length||fits(b,cargo)),n);
+  if(!target)return stop();
+ }
+ if(cargo.length){
+  q=n.armoryRun={flag:f.id,store:target.id,until:q?.until??s.time+65};
+  workCargo(s,n,Object.fromEntries(cargo));
+  if(s.workPacing===1&&n.workPose?.kind==='pickup'&&n.workPose.until>s.time||!walkToWork(s,n,target,dt))return true;
+  bindMarketBag(n,n.pack);bindMarketBag(target,target.stock);
+  let delivered=0;
+  for(const [k,kQty] of cargo){
+   const taken=shift(n.pack,target.stock,k,Math.min(kQty,storeRoom(s,target,k)));
+   if(taken&&n.quality?.[k]){target.qualities??={};target.qualities[k]=Math.max(target.qualities[k]??0,n.quality[k]);}
+   if(!n.pack[k]&&n.quality)delete n.quality[k];
+   delivered+=taken;
+  }
+  const bag=n.workCargo;stop();if(delivered){startWorkPose(s,n,'drop',.28,n,bag);civicWork(s,n);}
+  return true;
+ }
+ if(!clerk)return stop();
+ // Clerks gather older stock as well, but never draw a promised caravan
+ // consignment, private shipment, or gear belonging to another banner.
+ const from=buildingsOf(s,'store',f.id).filter(b=>townArmoryStockroom(b)&&distance(n,b)<=54&&sameRealmLand(s,n,b)&&
+  things(b.stock).some(([k])=>armoryStockItem(k)&&freeAt(s,b,k)>0&&storeRoom(s,target,k)>0));
+ const source=from.find(b=>b.id===q?.source)??nearest(from,n);
+ if(!source)return stop();
+ q=n.armoryRun={flag:f.id,source:source.id,store:target.id,until:q?.until??s.time+65};
+ if(!walkToWork(s,n,source,dt))return true;
+ bindMarketBag(source,source.stock);bindMarketBag(n,n.pack);
+ let limit=12;
+ for(const [k] of things(source.stock))if(limit>0&&armoryStockItem(k)){
+  const moved=shift(source.stock,n.pack,k,Math.min(limit,freeAt(s,source,k),storeRoom(s,target,k)));
+  if(moved&&source.qualities?.[k]){n.quality??={};n.quality[k]=source.qualities[k];}
+  if(!source.stock[k]&&source.qualities)delete source.qualities[k];
+  limit-=moved;
+ }
+ if(limit===12)return stop();
+ delete q.source;q.until=s.time+65;
+ const carrying=Object.fromEntries(spare());
+ if(Object.keys(carrying).length){workCargo(s,n,carrying);startWorkPose(s,n,'pickup',.33,source,n.workCargo);}
+ return true;
+}
+
 function hauler(s,n,b,dt,isBank,idleFixtures){
  if(b.type==='granary')return granaryHauler(s,n,b,dt,idleFixtures);
  if(!isBank){bindMarketBag(b,b.stock);bindMarketBag(n,n.pack);}
@@ -10316,9 +10384,9 @@ function recruit(s,p,b,id){
  if(s.armory===1){
   if(!alive(n)||n.child||n.advisor||n.watch||n.watchRecruit||n.event||n.messenger||n.royalDuty||n.campDuty||n.construction)
    return 'Choose an available adult resident who is not already on duty.';
-  const depots=stockFor(s,b).sort((x,y)=>distance(n,x)-distance(n,y)||x.id.localeCompare(y.id));
+  const depots=realmEquipmentDepots(s,b.flag).sort((x,y)=>Number(y.type==='armory')-Number(x.type==='armory')||distance(n,x)-distance(n,y)||x.id.localeCompare(y.id));
   const kit=selectRealmKit(m.line,depots,(d,k)=>freeAt(s,d,k));const spec=ARMORY_ROLES[m.line];
-  if(!kit)return 'Recruitment requires a '+m.line+' weapon and '+display(spec.armor)+' in the settlement storehouse. Commission missing gear at the blacksmith.';
+  if(!kit)return 'Recruitment requires a '+m.line+' weapon and '+display(spec.armor)+' in the settlement armory or storehouse. Commission missing gear at the blacksmith.';
   if(count(n.pack)&&!dropBag(s,n))return 'The resident needs a dry place to unload their previous supplies.';
   if(!issueRealmKit(kit,n,(d,k)=>freeAt(s,d,k)))return 'That equipment is no longer available.';
   npcWeaponSupply(s,n,n.weapon,WEAPONS[n.weapon]??bareHand);
@@ -10335,7 +10403,7 @@ function soldier(s,n,dt){
  if(!arm||b.hp<=0){if(!usesDuels(s)||!localBattle(s,n,null,dt))npcAttack(s,n);return;}
  if(!n.weapon||!n.armor){
   const list=n.weapon?arm.armor:arm.arms,slot=n.weapon?'armor':'weapon';
-  const source=nearest(stockFor(s,b).filter(a=>list.some(k=>freeAt(s,a,k)>0)),n);
+  const source=nearest(realmEquipmentDepots(s,b.flag).filter(a=>a.type==='armory'&&list.some(k=>freeAt(s,a,k)>0)),n)??nearest(realmEquipmentDepots(s,b.flag).filter(a=>list.some(k=>freeAt(s,a,k)>0)),n);
   if(!source){walk(s,n,atBuilding(b),dt);return;}
   if(walk(s,n,atBuilding(source),dt)){
    const k=list.find(k=>freeAt(s,source,k)>0);if(k){shift(source.stock,n.pack,k,1);n[slot]=k;n.quality[k]=source.qualities[k]??1;}
@@ -14080,7 +14148,7 @@ function musterStock(s,f,pop){
 function musterKit(s,f,kind,pop){
  const stock=musterStock(s,f,pop),key=defaultWatchKit[kind],need={food:1,water:1};
  if(s.armory===1||s.earnedRealmGearVersion===1){
-  const kit=selectRealmKit(kind,stock,(b,k)=>freeAt(s,b,k)),provisions=stock.find(b=>freeAt(s,b,'food')>=1&&freeAt(s,b,'water')>=1);
+  const kit=selectRealmKit(kind,realmEquipmentDepots(s,f.id),(b,k)=>freeAt(s,b,k)),provisions=stock.find(b=>freeAt(s,b,'food')>=1&&freeAt(s,b,'water')>=1);
   return kit&&provisions?{id:provisions.id,weapon:kit.weapon.item,kit,budget:need}:null;
  }
  const arms=kind==='magic'?MILITARY.university.arms:kind==='ranged'?MILITARY.range.arms:MILITARY.barracks.arms;
@@ -14113,7 +14181,8 @@ function trainTownWatch(s,n,f,dt){
  const post=Object.values(s.people).filter(a=>a.flag===f.id&&a.watch&&alive(a)).length;
  n.job=null;releaseDuty(s,n);n.goal=null;n.bed=false;n.watch={post,issued:source.weapon,kind:q.kind,since:s.time,...(source.kit?{armory:true}:{})};
  const ammo=source.kit&&WEAPONS[source.weapon]?.ammo;
- if(ammo&&freeAt(s,depot,ammo)>0)shift(depot.stock,n.pack,ammo,Math.min(12,freeAt(s,depot,ammo)));
+ const ammunition=ammo&&findStock(s,f,ammo);
+ if(ammunition)shift(ammunition.stock,n.pack,ammo,Math.min(12,freeAt(s,ammunition,ammo)));
  delete n.watchRecruit;
  const town=Object.values(s.director?.towns??{}).find(t=>t.flag===f.id);
  noteWorld(s,'army.recruited',{town:town?.id??f.id,member:n.id,role:q.kind,weapon:source.weapon});
@@ -14390,8 +14459,8 @@ function watchPatrol(s,n,f,dt,watch,station=null){
  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return;
  if(n.watch.armory&&raw.ammo&&(n.pack[raw.ammo]??0)<option(s,'ammoUse')&&(n.watch.ammoRetry??0)<=s.time&&
     !nearCombat(s,n.x,n.y,8).some(o=>battleVisible(s,n,o,8))){
-  const depots=stockFor(s,f).filter(b=>freeAt(s,b,raw.ammo)>0&&distance(n,b)<=30&&sameRealmLand(s,n,b));
-  const depot=nearest(depots,n);
+  const depots=realmEquipmentDepots(s,f.id).filter(b=>freeAt(s,b,raw.ammo)>0&&distance(n,b)<=30&&sameRealmLand(s,n,b));
+  const depot=nearest(depots.filter(b=>b.type==='armory'),n)??nearest(depots,n);
   if(!depot||n.watch.ammoUntil<=s.time){
    n.watch.ammoRetry=s.time+6;delete n.watch.ammoUntil;
   }else{
@@ -14629,7 +14698,7 @@ function aidInterruptedByThreat(s,n){
   realmCanDetectSneak(s,n,o,2.6));
 }
 
-const requisitionApi={buildingsOf,freeAt,
+const requisitionApi={buildingsOf,freeAt,armories:(s,f)=>realmEquipmentDepots(s,f.id).filter(b=>b.type==='armory'),
  royalQuote:(s,n,f,dt,line)=>approachRoyalRequisition(s,n,f,dt,advisorApi,line),storeRoom,canSpeakToCitizen,atBuilding,walkToWork,walk,noteWorld,pushReport,depositDrop,talk:citizenExchange};
 export function createNpcArmsOrder(s,f,order,advisor=null){return createRealmNpcRequisition(s,f,order,requisitionApi,advisor);}
 const royalArmReviewApi={buildingsOf,freeAt,armoryStatus:realmArmoryStatus,commissionSummary,quoteRealmRequisition,createNpcArmsOrder,
@@ -15717,6 +15786,7 @@ function peopleTick(s,dt){
   if(n.bed){n.bed=false;if(!s.directed)n.inside=null;}
   if(routine==='relax'&&!urgent&&!mealBlocked&&civicRoutineLeisure(s,n,f,b,dt))continue;
   if(!urgent&&yardHands.get(n.id)?.flag===n.flag)continue;
+  if(!urgent&&!mealBlocked&&civicArmoryCarrier(s,n,f,b,dt))continue;
   if((!mealBlocked||order?.abort)&&order?.approval&&b?.type==='market'){
    modernMarketWorker(s,n,b,order,dt);continue;
   }
@@ -15739,7 +15809,7 @@ function peopleTick(s,dt){
   }
   // While actually on duty, pause at a relevant fixture between errands.
   // Work, personal supplies and active orders always take priority.
-  if(!urgent&&!n.customJob&&b?.hp>0&&b.type!=='store'&&b.type!=='granary'&&b.type!=='bank'&&useResidentFurnishing(s,n,f,b,dt,'work'))continue;
+  if(!urgent&&!n.customJob&&b?.hp>0&&b.type!=='store'&&b.type!=='granary'&&b.type!=='armory'&&b.type!=='bank'&&useResidentFurnishing(s,n,f,b,dt,'work'))continue;
   if(n.customJob){plantingWork(s,n,dt);continue;}
   if(s.retribution&&!f.generated&&b?.type==='builder'){
    const assigned=Object.values(s.construction??{}).some(j=>j.worker===n.id)||Object.values(s.roadJobs).some(j=>j.worker===n.id&&j.phase!=='complete');
@@ -15775,6 +15845,7 @@ function peopleTick(s,dt){
    else if(b.type==='posthouse')walkToWork(s,n,b,dt);
    else if(b.type==='gatherer')provisioner(s,n,b,dt);
    else if(b.type==='store'||b.type==='granary'||b.type==='bank')hauler(s,n,b,dt,b.type==='bank',!urgent);
+   else if(b.type==='armory')walkToWork(s,n,b,dt);
    else if(b.type==='market')marketWorker(s,n,b,dt);
    else if(b.type==='smith')smithWork(s,n,b,dt);
    else if(b.type==='school'){
@@ -16210,8 +16281,8 @@ function stepRealmPersonalSpace(s,active,dt){
 export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null,wallRate=REALM_PLAY_RATE){
  migrateLegacyRealmFood(s);
  bindRealmMarketBags(s);
- // Older realms without a preference use the new default. Explicit opt-outs stay off.
- if(s.husbandry===undefined)activateHusbandry(s);
+ // Restore legacy uninitialized and disabled saves without replacing live herds.
+ if(s.husbandry?.version!==1)activateHusbandry(s);
  if(s.goblinBands===1)registerGoblinBandEvents(s,(kind,details)=>goblinBandJournal(s,kind,details));
  const cargoBefore=cargoStoreSnapshot(s);
  beginBuildingQueries(s);
@@ -18472,21 +18543,22 @@ function applyRealmAction(s,role,a){
  case 'plant':if(houseLevel(p)||!plant(s,p,Math.floor(a.x),Math.floor(a.y),a.x,a.y))err='Plant a seed on nearby clear grass or forest soil.';break;
  case 'deposit':case 'withdraw':{
   const business=ownsPurchasedBusiness(s,p,b),atBusiness=business&&nearPrivateProperty(s,p,b);
-  if(!inventoryTransferItem(item)||!(business?atBusiness:near()&&['store','granary','bank','smith'].includes(b.type)&&
+  if(!inventoryTransferItem(item)||!(business?atBusiness:near()&&['store','granary','armory','bank','smith'].includes(b.type)&&
      !(b.type==='bank'&&item!=='gold'||b.type==='smith'&&(type!=='withdraw'||!own(GEAR,item))))){
-   err='Choose a nearby matching storehouse, granary, bank, forge output, or business you own.';break;
+   err='Choose a nearby matching storehouse, granary, armory, bank, forge output, or business you own.';break;
   }
   const owned=canInteractProperty(s,p,b),yourOrder=b.type==='smith'?(b.legacyOrders?.[p.role]?.[item]??0):0;
   if(!owned&&!(type==='withdraw'&&yourOrder)){err='That settlement’s stock is private. Buy goods from one of its vendors.';break;}
   if(type==='deposit'&&b.type==='granary'&&!isFoodItem(item)){err='The granary only accepts food and food ingredients.';break;}
+   if(type==='deposit'&&b.type==='armory'&&!armoryStockItem(item)){err='The armory only accepts weapons, armor, ammunition and tools.';break;}
   const from=type==='withdraw'?b.stock:p.pack,to=type==='withdraw'?p.pack:b.stock;
   const earmarked=b.type==='smith'&&owned?Object.entries(b.legacyOrders??{}).reduce((sum,[r,bag])=>sum+(Number(r)!==p.role?(bag[item]??0):0),0):0;
   const available=owned?Math.max(0,freeAt(s,b,item)-earmarked):Math.min(yourOrder,b.stock[item]??0);
-  const room=type==='withdraw'?packRoom(s,p,item):business&&b.type!=='granary'&&cappedCargo(s)?
+  const room=type==='withdraw'?packRoom(s,p,item):business&&!['granary','armory'].includes(b.type)&&cappedCargo(s)?
    cargoQuantity(s,item,realmStoreCapacity(b,s)-cargoWeight(b.stock,s)):storeRoom(s,b,item);
-  if(!room)return type==='withdraw'?packFull():msg(false,b.type==='granary'?'The granary is full.':'The storehouse is full.');
+  if(!room)return type==='withdraw'?packFull():msg(false,b.type==='granary'?'The granary is full.':b.type==='armory'?'The armory is full.':'The storehouse is full.');
   bindMarketBag(p,p.pack);bindMarketBag(b,b.stock);
-  const requested=inventoryTransferQuantity(a,type==='withdraw'?available:availableHeroStack(s,p,item,a));
+  const requested=inventoryTransferQuantity(a,type==='withdraw'?available:b.type==='armory'?Math.max(0,(p.pack[item]??0)-reservedOnBody(s,p,item)):availableHeroStack(s,p,item,a));
   const taken=shift(from,to,item,Math.min(room,requested));
   if(!taken){err='None available here, or it is reserved for an order.';break;}
   if(type==='withdraw'&&yourOrder){const bag=b.legacyOrders[p.role];add(bag,item,-Math.min(yourOrder,taken));if(!count(bag))delete b.legacyOrders[p.role];}
@@ -20971,7 +21043,7 @@ const warCampApi={
  canControl:(s,p,owner)=>!!(p?.role===owner||factionMemberOwner(s,s.players[owner])===p?.role&&warOffice(s,s.players[owner])?.rank==='captain'),
  armTrapper:(s,n,yard)=>{
   if(s.armory!==1)return true;
-  const free=(d,k)=>freeAt(s,d,k),kit=selectRealmKit('melee',stockFor(s,yard),free);
+  const free=(d,k)=>freeAt(s,d,k),kit=selectRealmKit('melee',realmEquipmentDepots(s,yard.flag),free);
   return !!kit&&(!count(n.pack??{})||!!dropBag(s,n))&&issueRealmKit(kit,n,free);
  },
  clearForBuilding:(s,b)=>{const plan=constructionClearance(s,b);if(!plan)return false;applyConstructionClearance(s,plan);return true;},
@@ -21591,7 +21663,46 @@ const jailHooks={
  saved:bumpMap
 };
 export const realmJailCellView=(s,p,b)=>jailCellView(s,p,b,jailHooks);
+function advisorHomeFlag(s,p,n){
+ const local=s.buildings[sector(s,p.x,p.y)],home=s.buildings[n.flag],crown=royalActorFaction(s,p);
+ const friendly=b=>b?.hp>0&&b.type==='flag'&&(ownsProperty(s,p,b)||b.faction===crown||s.director?.towns?.[b.town]?.faction===crown);
+ return [local,home,...buildingsOf(s,'flag').filter(b=>distance(p,b)<=24)].find(friendly)??null;
+}
+function prepareAdvisorMuster(s,p,n,d){
+ const f=advisorHomeFlag(s,p,n),offices=b=>b?buildingsOf(s,'posthouse',b.id).filter(o=>o.hp>0):[];
+ const office=offices(f)[0];
+ if(!f||!office)return msg(false,'A friendly settlement with a Post Office is needed to invite captains.');
+ const captains=[];
+ for(const r of Object.values(s.director?.royalRegiments??{})){
+  const cap=s.people[r.captain],mark=s.buildings[r.flag],postal=offices(mark)[0];
+  if(cap?.id===n.id||!alive(cap)||cap.rescue||r.mission||!postal||!rtsFactionPeer(s,p,cap)||!sameRealmLand(s,f,mark))continue;
+  const members=[...new Set([cap.id,...(r.members??[])])].filter(id=>alive(s.people[id])&&rtsFactionPeer(s,p,s.people[id]));
+  if(members.length<2)continue;
+  const a=captains.length*2.399963,away={x:Math.cos(a),y:Math.sin(a)};
+  const gather=atBuilding(mark),camp={x:f.x+away.x*7,y:f.y+away.y*7};
+  captains.push({id:cap.id,name:cap.name,town:mark.name??s.director?.towns?.[cap.town]?.name??'Allied settlement',office:postal.id,members,gather,camp,form:{...camp,dx:away.x,dy:away.y},route:[]});
+  if(captains.length===24)break;
+ }
+ if(!captains.length)return msg(false,'No available allied captains with a staffed postal route and a regiment were found.');
+ s.settlementMuster={leader:p.id,advisor:n.id,phase:'recruiting',rally:'new',flag:f.id,town:f.name??'our settlement',office:office.id,gate:{x:f.x,y:f.y,dx:0,dy:1},captains,requests:{}};
+ return msg(true,'Choose which captains to invite.');
+}
+function advisorReadiness(s,p,n,d){
+ const f=advisorHomeFlag(s,p,n);if(!f)return null;
+ const summary=realmArmoryStatus(s,f),regiments=Object.values(s.director?.royalRegiments??{}).filter(r=>r.flag===f.id&&alive(s.people[r.captain]));
+ const troops=new Set(regiments.flatMap(r=>[r.captain,...(r.members??[])]).filter(id=>alive(s.people[id])));
+ return {town:f.name??'Friendly settlement',regiments:regiments.length,troops:troops.size,escort:(d.escort?.members??[]).filter(id=>alive(s.people[id])).length,armories:summary.armories??0,stock:summary.stored??{},ready:summary.ready??{}};
+}
+function advisorPostPoint(s,p,n){
+ const f=advisorHomeFlag(s,p,n);if(!f||distance(p,f)>22)return null;
+ for(const r of [2,3,4])for(let i=0;i<8;i++){
+  const a=i*Math.PI/4,x=f.x+Math.cos(a)*r,y=f.y+Math.sin(a)*r;
+  if(!blocked(s,x,y)&&!roomAt(s,x,y)&&!wetPlacementTile(s,x,y)&&explored(p,x,y))return {x,y};
+ }
+ return null;
+}
 const warRtsApi={
+ prepareAdvisorMuster,advisorReadiness,advisorPostPoint,
  startJailEscort:(s,p,n)=>startJailEscort(s,p,n,jailHooks),
  tickJailEscort:(s,p,n,o,members,dt)=>tickJailEscort(s,p,n,o,members,dt,jailHooks),
  cancelJailEscort,setRoyalDetention:(s,n,p,until)=>setRoyalDetention(s,n,p,until,jailHooks),clearRoyalDetention,

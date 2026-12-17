@@ -15,6 +15,7 @@ const buildingPurpose=Object.freeze({
  lumber:'A Forester cuts nearby trees and delivers timber. Stumps that remain in the ground can regrow.',
  mine:'A Miner extracts stone and ore for construction and metalwork.',
  store:'A Hauler collects supply piles and brings them here. The settlement draws on this stock for construction, trade and daily work.',
+ armory:'Stores spare weapons, armor, ammunition and tools. Clerks bring eligible equipment from local stores. Recruits and workers draw only available town stock.',
  builder:'Assign Builders here. They can haul supplies from the storehouse to staked projects and work at the site.',
  market:'Buy and sell goods at a trading counter, or assign a Merchant and place a caravan order for another settlement.',
  bank:'Stores the settlement’s gold and funds caravan purchases. Bankers handle civic pay and collections.',
