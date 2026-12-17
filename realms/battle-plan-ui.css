@@ -48,6 +48,15 @@
 .war-maneuvers .war-btn {flex:1 1 76px}
 .war-footer {display:flex;justify-content:space-between;align-items:end;gap:.6rem;padding-top:.65rem;border-top:1px solid var(--war-rule)}
 .war-footer>.war-btn {max-width:45%}
+.war-footer {flex-wrap:wrap}
+.war-camp-staff {display:grid;gap:.24rem;flex:1 1 18rem;min-width:0;padding:.42rem .55rem;border:1px solid var(--war-rule)}
+.war-camp-staff p {margin:.14rem 0;font-size:.85rem}
+.war-camp-staff>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.45rem}
+.war-camp-staff label {display:grid;align-items:start;gap:.14rem;min-width:0}
+.war-camp-staff label>span {font-size:.87rem;font-weight:650}
+.war-camp-staff small {font-size:.77rem;line-height:1.22}
+.war-camp-staff select {min-width:0;width:100%;min-height:2rem}
+@media(pointer:coarse){.war-camp-staff select{min-height:44px}}
 .war-confirm {display:grid;gap:.55rem;width:100%;background:#ad803119;padding:.6rem .8rem;border:1px solid var(--war-rule)}
 .war-confirm strong {font-size:.95rem}
 .war-confirm>div:last-child {display:flex;gap:.4rem;justify-content:flex-end}
@@ -55,3 +64,18 @@
 @media (max-width:670px){.war-sheet{width:100%}.war-top{grid-template-columns:minmax(0,1fr) minmax(105px,160px);gap:.6rem}.war-map{grid-template-columns:minmax(0,1fr);gap:.2rem}.war-map svg{max-height:110px}.war-map figcaption{display:flex;flex-wrap:wrap;gap:.16rem .3rem}}
 @media (pointer:coarse){.war-editor .war-btn {min-height:44px}.war-row .war-radio {width:39px}.war-grid-column {grid-template-rows:auto repeat(5,minmax(44px,1fr))}}
 @media (max-width:390px){.war-editor .war-btn{font-size:.77rem}.war-top{grid-template-columns:1fr}.war-map{grid-template-columns:minmax(0,110px) 1fr}}
+
+.war-advisor-panel { display:grid; gap:.55rem; min-width:0; }
+.war-advisor-panel p { margin:.16rem 0; }
+.war-advisor-panel h3 { margin:.12rem 0 .35rem; font-size:.96rem; }
+.war-advisor-panel section { border-top:1px solid #c9a56a61; padding:.48rem 0 .16rem; }
+.war-advisor-state { display:flex; flex-wrap:wrap; gap:.25rem .8rem; }
+.war-advisor-state span { opacity:.86; }
+.war-advisor-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:.38rem; }
+.war-advisor-order { text-align:left; display:grid; align-content:start; gap:.18rem; min-height:3.3rem; min-width:0; padding:.42rem .58rem; white-space:normal; }
+.war-advisor-order span { font-size:.81rem; line-height:1.2; }
+.war-advisor-panel button:disabled { opacity:.48; }
+.war-advisor-rows { display:flex; flex-wrap:wrap; gap:.33rem; }
+.war-advisor-rows button { min-width:2.75rem; min-height:2.75rem; }
+.war-advisor-rows button[aria-pressed="true"] { outline:2px solid #d9ae70; outline-offset:-2px; }
+.war-advisor-panel summary { cursor:pointer; padding-block:.28rem; }

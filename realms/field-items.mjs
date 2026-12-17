@@ -24,7 +24,6 @@ const ordinary={
  ore:'Raw metal ore. Smelt it at a bloomery or use it in basic forge recipes.',
  crystal:'A magical material for spell implements and forge runes.',
  fiber:'Used for binding gear, making arrows, and spinning yarn.',
- food:'A ration you can eat, cook with, or stock in a settlement.',
  meat:'Fresh meat from a hunted animal. Eat it from your inventory to restore food, or trade it as a separate good.',
  water:'Drink it to restore thirst, or use it in recipes and farming.',
  seed:'Plant a tree on suitable open ground outdoors.',
@@ -71,6 +70,7 @@ const arms={
  leathers:'Leather armor reduces damage when equipped.',
  robes:'Runespun robes grant a small amount of armor defense.',
  hatchet:'A forestry tool. Equipping a modular hatchet can improve wood yield where batch harvesting applies.',
+ shepherdCrook:"A two-handed tool for herding. Hold it and say ‘let’s go’, ‘that way’, ‘stay here’, or ‘go home’ where your animals can hear.",
  pick:'A mining tool. Equipping a modular pick can improve stone yield where batch mining applies.',
  shovel:'Equip a working modular shovel to reduce the stamina cost of excavating terrain.'
 };
@@ -114,7 +114,7 @@ function equipment(s,k,data,item){
   if(k==='shovel'&&value.durability>0)stats.push(['Excavation stamina',Math.max(1,5-value.yield)]);
   if(item.sockets?.length)stats.push(['Rune slots',item.sockets.map(x=>read(GEAR_RUNES,x)?.name??'Empty').join(' · ')]);
  }else if(data.cost){
-  stats.push(s?.stationCraftingVersion===1?['Blacksmith commission',quantities(gearCommissionCost(s,k)??data.cost)]:['Basic craft',quantities(realmCost(s,data.cost,'gearCost'))]);
+  stats.push(k==='shepherdCrook'?['Workshop Table',quantities({wood:3})]:s?.stationCraftingVersion===1?['Blacksmith commission',quantities(gearCommissionCost(s,k)??data.cost)]:['Basic craft',quantities(realmCost(s,data.cost,'gearCost'))]);
   const slots=read(GEAR_BLUEPRINTS,k)?.slots;
   if(slots?.length)stats.push(['Forge parts',slots.map(x=>GEAR_PARTS[x].name).join(', ')]);
  }
@@ -157,7 +157,7 @@ export function describeRealmItem(s,key,p=null,instance=null){
   return description(info.title+' scroll','Use once to permanently learn '+info.title+'. '+info.description,info.stats);
  }
  if(read(REALM_SPELLS,k)||k==='heal'||k==='shield')return describeRealmAbility(s,k,p);
- const rec=industryRecipe(k,s),meal=read(INDUSTRY_FOOD,k),nutrient=k==='water'?'Thirst':k==='food'||meal?'Food':null,stats=[];
+ const rec=industryRecipe(k,s),meal=read(INDUSTRY_FOOD,k),nutrient=k==='water'?'Thirst':meal?'Food':null,stats=[];
  if(nutrient)stats.push([nutrient+' restored',fmt((meal??36)*opt(s,k==='water'?'waterRestore':'foodRestore'))]);
  const prop=furnitureItem(k);
  if(s?.stationCraftingVersion===1&&canHandcraftFurniture(s,prop))stats.push(['Craft by hand',quantities(handFurnitureCost(s,prop))]);
@@ -168,7 +168,7 @@ export function describeRealmItem(s,key,p=null,instance=null){
   if(k==='lockpick')stats.push(['Forge requirement',LOCKPICK_SKILL_TEXT]);
  }
  const inPack=read(p?.pack,k);if(Number.isFinite(inPack))stats.push(['In pack',inPack]);
- const text=read(ordinary,k)??(read(REALM_FORAGE,k)?'Eat this fruit or pack it into a ration for cooking, trade, or town stores.':meal?'Eat it to replenish food.':rec?'A workshop product that can be stored or traded.':read(INDUSTRY_ITEMS,k)?'A material for workshops, storage, and trade.':'Inventory item.');
+ const text=read(ordinary,k)??(read(REALM_FORAGE,k)?'Eat this fruit or store it as food.':meal?'Eat it to replenish food.':rec?'A workshop product that can be stored or traded.':read(INDUSTRY_ITEMS,k)?'A material for workshops, storage, and trade.':'Inventory item.');
  return description(display(k),text,stats);
 }
 

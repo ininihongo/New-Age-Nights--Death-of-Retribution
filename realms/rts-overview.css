@@ -1,0 +1,26 @@
+#rtsOverview[hidden],#rtsOverviewBody[hidden]{display:none!important}
+#rtsOverview{position:absolute;right:max(16px,var(--safe-right,0px));top:max(80px,calc(var(--safe-top,0px) + 62px));
+ z-index:6;width:min(172px,35vw);border:1px solid #98815a;border-radius:8px;background:#15242deb;
+ padding:4px;color:#edddb8;box-shadow:0 2px 8px #080f16a1;font-size:.72rem}
+#rtsOverview header,#rtsOverview footer{display:flex;gap:4px;align-items:center;justify-content:space-between}
+#rtsOverview header{padding:0 3px 3px 5px}
+#rtsOverview canvas{display:block;width:100%;height:auto;aspect-ratio:1;position:static;background:#192a32;
+ border:1px solid #52616c;border-radius:4px;cursor:crosshair;touch-action:none}
+#rtsOverview canvas:focus-visible,#rtsOverview button:focus-visible{outline:2px solid #efd194}
+#rtsOverview footer{padding-top:3px}
+#rtsOverview button{min-height:25px;min-width:27px;line-height:1;padding:2px 6px;text-transform:none;}
+@media (max-width:700px){
+ #rtsOverview{width:min(120px,30vw);top:max(57px,calc(var(--safe-top,0px) + 45px));right:max(8px,var(--safe-right,0px))}
+ #rtsOverview button{min-height:29px}
+}
+@media (max-height:490px){
+ #rtsOverview{width:min(102px,25vw);top:max(55px,calc(var(--safe-top,0px) + 34px))}
+}
+
+.rts-commanding #firstDayTutorial{visibility:hidden}
+.rts-overview-bookmarks button.has-view{border-color:#b49b62;color:#ffe2a5}
+.rts-overview-bookmarks button[aria-pressed=true]{outline:1px solid #f2d18e;color:#fff1c6}
+.rts-overview-bookmarks button{min-width:0;flex:1 1 0;padding-inline:4px}
+
+#rtsOverview .rts-edge-toggle{width:100%;margin-top:3px;color:#e7dec9}
+@media (pointer:coarse){#rtsOverview .rts-edge-toggle{display:none}}

@@ -1,6 +1,6 @@
 import {buildingWorkRate} from './building-levels.mjs';
 import {GEAR,display} from './rules.mjs';
-import {GEAR_BLUEPRINTS,GEAR_PARTS,gearCommissionCost,gearPartInputs} from './gear.mjs';
+import {GEAR_BLUEPRINTS,GEAR_PARTS,gearCommissionCost,gearFinePartInputs} from './gear.mjs';
 import {INDUSTRY_RECIPES,industryRecipes,industryRecipe} from './industry.mjs';
 import {bindMarketBag,stampMarketBag,withdrawMarketOrigin} from './shop.mjs';
 import {DAY,realmCalendarTime,realmDayLength,realmCost,realmOption,distance} from './world.mjs';
@@ -48,7 +48,7 @@ export function realmRequisitionRecipe(s,item){
    if(part)part.count++;
    else{
     const def=GEAR_PARTS[kind];
-    parts.set(kind,{kind,name:def.name,count:1,inputs:realmCost(s,gearPartInputs(s,kind),'gearCost')});
+    parts.set(kind,{kind,name:def.name,count:1,inputs:realmCost(s,gearFinePartInputs(s,kind),'gearCost')});
    }
   }
   return {...r,inputs:gearCommissionCost(s,item),parts:[...parts.values()],count:1,seconds:DAY*1.35/realmOption(s,'commissionSpeed')};
@@ -56,7 +56,7 @@ export function realmRequisitionRecipe(s,item){
  if(r.ammo)return {...r,inputs:realmCost(s,r.inputs,'gearCost'),count:realmOption(s,'ammoYield'),seconds:r.seconds/realmOption(s,'workSpeed')};
  return {...r,seconds:r.seconds/realmOption(s,'workSpeed')};
 }
-export function quoteRealmRequisition(s,quantities,forge=null){
+export function quoteRealmRequisition(s,quantities,forge=null,{free=s.freePlay===true}={}){
  if(!quantities||typeof quantities!=='object'||Array.isArray(quantities))return armFail('Choose a valid quantity for each item.');
  const order={},requirements={},goods={},parts={};let seconds=0,total=0;
  for(const [key,n] of Object.entries(quantities)){
@@ -67,9 +67,9 @@ export function quoteRealmRequisition(s,quantities,forge=null){
   order[key]=n;goods[key]=n*recipe.count;seconds+=n*recipe.seconds;
   if(recipe.parts?.length)parts[key]=recipe.parts.map(part=>{
    const count=n*part.count;
-   return {...part,count,inputs:Object.fromEntries(armEntries(part.inputs).map(([k,v])=>[k,v*count]))};
+   return {...part,count,inputs:free?{}:Object.fromEntries(armEntries(part.inputs).map(([k,v])=>[k,v*count]))};
   });
-  for(const [k,v] of armEntries(recipe.inputs))requirements[k]=(requirements[k]??0)+n*v;
+  if(!free)for(const [k,v] of armEntries(recipe.inputs))requirements[k]=(requirements[k]??0)+n*v;
  }
  return {ok:true,order,requirements,goods,parts,seconds,effectiveSeconds:seconds/buildingWorkRate(forge),total};
 }
@@ -96,7 +96,7 @@ const armQuoteText=(s,o)=>'Required: '+describeRequisitionBag(o.requirements)+'.
  (armTotal(o.missing)?' Short in the storehouse: '+describeRequisitionBag(o.missing)+'.':' The listed materials are available.');
 function armPlaceOrder(s,f,n,role,order,api){
  if(commissionSummary(s,f).active)return armFail('Only one requisition can be active in this town at a time.');
- const quote=quoteRealmRequisition(s,order);
+ const quote=quoteRealmRequisition(s,order,null,{free:role!=null&&s.freePlay===true});
  if(!quote.ok)return quote;
  if(!quote.total)return armFail('Select at least one item before finalizing.');
  if(!armStores(s,f,api).length)return armFail('Build a storehouse here before commissioning supplies.');

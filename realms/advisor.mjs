@@ -1,11 +1,12 @@
+import {isEdibleFood} from './food-items.mjs';
 import {naturalTalents,naturalTalentSeed,validNaturalTalent} from './special-tree.mjs';
-import {buildingHasVacancy,buildingWorkerLimit} from './building-levels.mjs';
+import {buildingHasVacancy,buildingWorkerLimit,buildingPlayerStaffCount} from './building-levels.mjs';
 import {DAY,realmCalendarTime,realmDayLength,realmSunHours,distance,hash} from './world.mjs';
 import {BUILD,GEAR,HOUSING,JOBS,MILITARY,WEAPONS,display} from './rules.mjs';
 import {ARMORY_AMMO,ARMORY_ROLES} from './armory.mjs';
 
 const adLive=n=>n&&n.hp>0&&!n.dead;
-const adWorkers=n=>adLive(n)&&!n.child&&!n.sheltering&&!n.familyDefense&&!n.leader&&!n.royalDuty&&!n.royalDeployment&&!n.royalTitle&&!n.royalDeputy&&!n.event&&!n.party&&!n.messenger&&!n.campDuty&&!n.construction&&!n.civicBuild&&!n.civicSupply;
+const adWorkers=n=>adLive(n)&&!n.child&&!n.sheltering&&!n.familyDefense&&!n.leader&&!n.warCivicAdvisor&&!n.royalDuty&&!n.royalDeployment&&!n.royalTitle&&!n.royalDeputy&&!n.event&&!n.party&&!n.messenger&&!n.campDuty&&!n.construction&&!n.civicBuild&&!n.civicSupply;
 const adCountPack=n=>Object.values(n?.pack??{}).some(v=>v>0);
 const adCarryingCargo=n=>Object.entries(n.pack??{}).some(([k,v])=>v>0&&!['hatchet','pick','shovel'].includes(k));
 const adRoom=n=>n.inside??null;
@@ -40,6 +41,10 @@ const adActiveAdvisor=(s,f)=>{
  const n=s.people[f.advisor];
  return adLive(n)&&n.advisor&&n.flag===f.id&&!n.party&&!n.unit?n:null;
 };
+export const isSettlementAdvisor=(s,n)=>!!(n&&(n.advisor||n.royalAdvisor||s.buildings?.[n.flag]?.advisor===n.id));
+export const mayTakeCrownStaffOrder=(s,n,f)=>!!(n&&adWorkers(n)&&n.flag===f?.id&&n.settled&&(n.home||n.partySettler)&&
+ !isSettlementAdvisor(s,n)&&!n.unit&&!n.watch&&!n.royalRegiment&&!n.musterDuty&&!n.musterPostalRole&&!n.postalDuty&&
+ !n.civicStall&&!s.buildings?.[n.job]?.claimedBy);
 const adReservedWorker=(s,n)=>Object.values(s.markets??{}).some(o=>
  (o.runner===n.id&&!['done','cancelled'].includes(o.phase))||Object.hasOwn(o.errands??{},n.id));
 
@@ -47,7 +52,7 @@ export function revokeAdvisor(s,n){
  if(!n.advisor)return;
  const f=s.buildings[n.flag];
  if(f?.advisor===n.id)delete f.advisor;
- delete n.advisor;delete n.counsel;
+ delete n.advisor;delete n.counsel;delete n.royalAdvisor;
 }
 
 export function designateAdvisor(s,p,n,api){
@@ -125,12 +130,12 @@ export function advisorJobSuitability(s,n,type){
  return 3*(traits[primary]??0)+(traits[secondary]??0);
 }
 const adJobsAt=(s,f,api)=>api.buildingsOf(s,null,f.id).filter(b=>Object.hasOwn(JOBS,b.type)&&!b.claimedBy&&!b.fieldCamp&&!b.estateUnclaimed);
-const adJobLimit=(s,b)=>s.buildingLevels?buildingWorkerLimit(b):b.type==='store'?4:b.type==='market'?3:b.type==='smith'?1:2;
+const adJobLimit=(s,b)=>Math.max(0,(s.buildingLevels?buildingWorkerLimit(b):b.type==='store'?4:b.type==='market'?3:b.type==='smith'?1:2)-buildingPlayerStaffCount(s,b));
 const adIsStaff=(n,b)=>adLive(n)&&!n.party&&(n.job===b.id||n.unit?.base===b.id||n.watch?.post===b.id);
 const adJobFixed=(s,n)=>s.buildings[n.job]?.hp>0&&n.advisorEmployment!==n.job;
 const adWorkCargo=(s,n)=>{
  const founder=s.director?.towns?.[n.town]?.townFounding;
- return !!(founder&&n.workCargo)||Object.entries(n.pack??{}).some(([k,v])=>v>0&&!['hatchet','pick','shovel','gold','food','water'].includes(k)&&
+ return !!(founder&&n.workCargo)||Object.entries(n.pack??{}).some(([k,v])=>v>0&&!['hatchet','pick','shovel','gold','water'].includes(k)&&!isEdibleFood(k)&&
   !(founder&&(Object.hasOwn(GEAR,k)||Object.hasOwn(WEAPONS,k)||ARMORY_AMMO.includes(k))));
 };
 const adCanSwap=(s,n,advisor=null)=>!adJobFixed(s,n)&&(!n.talking||n.talking.person===advisor?.id)&&!n.rest&&!n.customJob&&!adWorkCargo(s,n)&&
@@ -435,7 +440,7 @@ export function reviewNpcArmOrders(s,d,api){
    // An arms order may wait for a worker or a production batch, but never
    // choose one whose supply chain the town cannot build or gather.
    if(source.stations.length){f.civicForgeNeeds=source.stations;continue;}
-   if(Object.keys(source.raw).some(k=>!['wood','fiber','water','stone','food','ore','crystal','grain','hide','clay','sand'].includes(k)))continue;
+   if(Object.keys(source.raw).some(k=>!['wood','fiber','water','stone','food','ore','crystal','hide','clay','sand'].includes(k)&&!isEdibleFood(k)))continue;
   }
   if(api.createNpcArmsOrder(s,f,items,advisor)?.ok){delete f.civicForgeNeeds;break;}
  }
@@ -600,6 +605,8 @@ export function runSettlementAudience(s,n,f,dt,api,town=null){
  if(!s.settlementAudiences||!s.localDialogue||!adLive(f)||!n.settled||!adWorkers(n)||n.combat)return false;
  const advisor=adActiveAdvisor(s,f);
  if(n===advisor){
+  // Older role records and imported fixtures can preserve just the office.
+  if(n.advisor===true)n.advisor={next:s.time,briefedDay:null};
   if(adFullStorageAudience(s,n,f,dt,api,town))return true;
   const a=n.advisor,calendar=realmCalendarTime(s),day=Math.floor(calendar/DAY),hour=calendar-day*DAY;
   if(hour>=realmSunHours(s,calendar).sunrise&&a.briefedDay!==day)a.pendingBrief=day;
@@ -727,6 +734,25 @@ export function advisorTick(s,n,f,dt,api){
   }else return true;
  }
  if((a.audienceUntil??0)>s.time&&p&&adTalkRange(n,p,api,s))return true;
+ if(a.crownStaffing){
+  const order=a.crownStaffing,worker=s.people[order.worker],place=s.buildings[order.workplace];
+  const available=mayTakeCrownStaffOrder(s,worker,f)&&place?.hp>0&&place.flag===f.id&&!place.claimedBy&&
+    Object.hasOwn(JOBS,place.type)&&buildingHasVacancy(s,place,worker);
+  let result=null;
+  if(!available)result='That resident or workplace is no longer available.';
+  else if(s.time>=order.until)result='I could not reach '+worker.name+' to deliver the assignment.';
+  else if(adFollowForTalk(s,n,worker,dt,api)){
+   const reason=api.assignCrownJob(s,worker,place);
+   const profession=JOBS[place.type].toLowerCase();
+   api.talk?.(s,n,worker,1.2,{ask:'By order of the crown, report for work as '+(/^[aeiou]/i.test(profession)?'an ':'a ')+profession+'.',reply:reason?'I cannot take that post right now.':"Yes. I'll report for work."});
+   result=reason??worker.name+' accepted the '+profession+' assignment.';
+  }
+  if(result!=null){
+   delete a.crownStaffing;
+   api.pushReport?.(s,n.name,result,'counsel',{person:n.id,town:f.id,privateTo:order.role});
+  }
+  return true;
+ }
  // An apprentice's requested career takes priority over automatic aptitude
  // matching. Meet the graduate even if they cannot navigate out of school.
  const graduate=Object.values(s.people).find(v=>v!==n&&v.flag===f.id&&v.career&&v.careerPending&&!v.child&&

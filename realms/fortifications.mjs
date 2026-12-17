@@ -4,9 +4,28 @@ export const FORT_WIDTH=1.10,FORT_DECK=1.08,FORT_STAIR_RUN=2.15,FORT_STAIR_WIDTH
 export const FORT_PROJECTS=Object.freeze({
  stair:{name:'Wall staircase',cost:{wood:3,stone:4},labor:9},
  gate:{name:'Gate',cost:{wood:5,ore:1},labor:9},
+ woodGate:{name:'Wooden gate',material:'wood',cost:{wood:5,ore:1},labor:9},
+ stoneGate:{name:'Stone gate',material:'stone',cost:{wood:5,stone:9,ore:2},labor:12},
  doubleGate:{name:'Double gate',cost:{wood:8,stone:3,ore:2},labor:14},
  tower:{name:'Guard tower',cost:{wood:9,stone:16},labor:25}
 });
+
+ // Defensive gates carry much more structure than one curtain-wall segment.
+ // Upgrade older saves once while preserving the damage already taken.
+export function fortGateMax(w){
+ if(!w?.gate||w.civicPen||w.campPen||w.layer==='livestock-pen')return 0;
+ const stone=w.kind==='stone';
+ return (stone?360:260)+(w.gate.span==='double'&&!w.gate.pairedWith?100:0);
+}
+export function reinforceFortGate(w){
+ const max=fortGateMax(w);
+ if(!max||w.gate.hpVersion===1)return;
+ const previous=w.hpMax??(w.generated?(w.kind==='stone'?85:45):w.gate.dx!=null||w.warCamp?65:w.kind==='stone'?115:85);
+ w.hp=w.hp==null?max:Math.round(max*Math.max(0,Math.min(1,w.hp/previous)));
+ w.hpMax=max;
+ w.gate.hpVersion=1;
+}
+
 const fortGridWidth=4,fortGridKey=(x,y)=>Math.floor(x/fortGridWidth)+','+Math.floor(y/fortGridWidth);
 const fortIndexCache=new WeakMap();
 export function fortWallBasis(w){
@@ -36,8 +55,17 @@ export function fortWorldIndex(s){
  fortIndexCache.set(s,c);return c;
 }
 export const nearbyFortWalls=(s,x,y)=>fortWorldIndex(s).grid.get(fortGridKey(x,y))??[];
+// The projection axes depend only on endpoint coordinates, never gate state.
+const segmentBasisMemo=new WeakMap();
 export function fortSegmentGap(w,x,y){
- const b=fortWallBasis(w);if(!b)return Infinity;
+ if(!w?.a||!w?.b)return Infinity;
+ const ax=w.a.x,ay=w.a.y,bx=w.b.x,by=w.b.y;
+ let old=segmentBasisMemo.get(w);
+ if(!old||!Object.is(old.ax,ax)||!Object.is(old.ay,ay)||!Object.is(old.bx,bx)||!Object.is(old.by,by)){
+  old={ax,ay,bx,by,basis:fortWallBasis(w)};
+  segmentBasisMemo.set(w,old);
+ }
+ const b=old.basis;if(!b)return Infinity;
  const dx=x-b.x,dy=y-b.y,z=Math.max(0,Math.abs(b.ux*dx+b.uy*dy)-b.length*.5);
  return Math.hypot(z,b.nx*dx+b.ny*dy);
 }

@@ -3,6 +3,7 @@ import {recordMarketTrade} from './market-pricing.mjs';
 import {COMMODITIES,GEAR,REALM_SPELLS,display} from './rules.mjs';
 import {INDUSTRY_RECIPES,INDUSTRY_RAW} from './industry.mjs';
 import {buildingLevel,realmStoreLimit} from './building-levels.mjs';
+import {DAY,realmCalendarTime} from './world.mjs';
 
 const shopSides=['buy','sell'];
 const shopItems=new Set(COMMODITIES.filter(k=>k!=='gold'));
@@ -15,8 +16,16 @@ const shopSet=(o,k,n)=>{if(n>0)o[k]=n;else delete o[k];};
 // untouched, but only offer units with verified origin in this settlement.
 const marketMade=new Set([...Object.keys(GEAR),'arrows','bolts',...Object.values(REALM_SPELLS).map(r=>r.scroll),
  ...Object.keys(INDUSTRY_RECIPES).filter(k=>!Object.hasOwn(INDUSTRY_RAW,k))]);
+const livestockLotGoods=new Set(['farmEgg','freshMilk','rawWool','manure','meat','hide','feather','cheese','farmMeal','woolYarn','woolCloth','compost']);
+const livestockLocalGoods=new Set(['farmEgg','freshMilk','rawWool','manure']);
+const livestockShelfDays={farmEgg:5,freshMilk:2,meat:3,cheese:12,farmMeal:4};
+const cleanLivestockOrigin=(item,lot)=>livestockLotGoods.has(item)&&Number.isFinite(lot?.since)&&lot.since>=0&&lot.since<1e12?
+ {since:lot.since,grade:Number.isSafeInteger(lot.grade)?Math.max(1,Math.min(5,lot.grade)):null,
+  producer:typeof lot.producer==='string'?lot.producer.slice(0,100):null}:null;
+const livestockFresh=(item,row,now)=>!Number.isFinite(now)||!Object.hasOwn(livestockShelfDays,item)||!Number.isFinite(row.since)||
+ now-row.since<DAY*livestockShelfDays[item];
 const marketOriginHolders=new WeakMap(),marketOriginRealms=new WeakSet();
-export const marketMakes=k=>marketMade.has(k);
+export const marketMakes=k=>marketMade.has(k)||livestockLocalGoods.has(k);
 export const strictTownMarkets=s=>s.directed&&s.retribution===1;
 export function bindMarketBag(holder,bag=holder?.stock??holder?.pack){
  if(holder&&shopObject(bag))marketOriginHolders.set(bag,holder);
@@ -30,22 +39,35 @@ export function bindRealmMarketBags(s){
   if(holder.civicStall?.marketOrigins)bindMarketBag(holder.civicStall);
  }
 }
-export function stampMarketBag(holder,item,flag,amount,bag=holder?.stock??holder?.pack){
- if(typeof flag!=='string'||!flag||!marketMakes(item)||!Number.isSafeInteger(amount)||amount<=0||!shopCount(bag,item))return;
+// Optional origins are receipts for actual units, not inventory. Keep oldest
+// dates when merging lots; a carry/transfer or legacy upgrade can't refresh food.
+export function stampMarketBag(holder,item,flag,amount,bag=holder?.stock??holder?.pack,lot=null){
+ const metadata=cleanLivestockOrigin(item,lot);
+ if(!metadata&&(typeof flag!=='string'||!flag||!marketMakes(item))||!Number.isSafeInteger(amount)||amount<=0||!shopCount(bag,item))return;
+ flag=typeof flag==='string'&&flag?flag:'@wild';
  bindMarketBag(holder,bag);
  const rows=(holder.marketOrigins??={})[item]??=[];
  const marked=rows.reduce((n,row)=>n+row.amount,0),added=Math.min(amount,shopCount(bag,item)-marked);
  if(added<=0)return;
- const row=rows.find(v=>v.flag===flag);
- if(row)row.amount+=added;else rows.push({flag,amount:added});
+ const row=rows.find(v=>v.flag===flag&&(!metadata?v.since==null:
+  v.producer===metadata.producer&&v.grade===metadata.grade&&v.since===metadata.since));
+ if(row){row.amount+=added;return;}
+ if(metadata&&rows.length>=28){
+  const same=rows.find(v=>v.flag===flag&&Number.isFinite(v.since));
+  if(same){same.amount+=added;same.since=Math.min(same.since,metadata.since);same.grade=Math.min(same.grade??1,metadata.grade??1);same.producer='Pooled farm lot';return;}
+  // Once there are many distinct locations we keep the real physical count,
+  // but do not assert an origin that was not recorded.
+  if(rows.length>=48)return;
+ }
+ rows.push({flag,amount:added,...metadata});
 }
-export function withdrawMarketOrigin(bag,item,count,onlyFlag=null){
+export function withdrawMarketOrigin(bag,item,count,onlyFlag=null,freshAt=null){
  const holder=marketOriginHolders.get(bag),rows=holder?.marketOrigins?.[item],removed=[];
  if(!rows||!(count>0))return removed;
  for(const row of rows){
-  if(onlyFlag!==null&&row.flag!==onlyFlag)continue;
+  if(onlyFlag!==null&&row.flag!==onlyFlag||!livestockFresh(item,row,freshAt))continue;
   const amount=Math.min(count,row.amount);if(!amount)continue;
-  row.amount-=amount;count-=amount;removed.push({flag:row.flag,amount});if(!count)break;
+  row.amount-=amount;count-=amount;removed.push({...row,amount});if(!count)break;
  }
  const remaining=rows.filter(row=>row.amount>0);
  if(remaining.length)holder.marketOrigins[item]=remaining;else delete holder.marketOrigins[item];
@@ -54,16 +76,25 @@ export function withdrawMarketOrigin(bag,item,count,onlyFlag=null){
 }
 export function receiveMarketOrigins(bag,item,rows){
  const holder=marketOriginHolders.get(bag);
- if(holder&&rows?.length)for(const {flag,amount} of rows)stampMarketBag(holder,item,flag,amount,bag);
+ if(holder&&rows?.length)for(const row of rows)stampMarketBag(holder,item,row.flag,row.amount,bag,row);
 }
 export function copyMarketOrigins(from,holder,to=holder?.pack){
  const rows=marketOriginHolders.get(from)?.marketOrigins;
- if(rows)for(const [k,origins] of Object.entries(rows))for(const {flag,amount} of origins)stampMarketBag(holder,k,flag,amount,to);
+ if(rows)for(const [k,origins] of Object.entries(rows))for(const row of origins)stampMarketBag(holder,k,row.flag,row.amount,to,row);
+}
+export function farmGoodsReceipt(holder,bag,item,now){
+ const rows=(holder?.marketOrigins?.[item]??[]).filter(r=>Number.isFinite(r.since)),count=shopCount(bag,item);
+ if(!rows.length||count===0)return null;
+ const obsolete=rows.filter(row=>!livestockFresh(item,row,now)).reduce((n,row)=>n+row.amount,0);
+ const oldest=rows.reduce((a,b)=>a.since<=b.since?a:b);
+ return {tracked:Math.min(count,rows.reduce((n,row)=>n+row.amount,0)),obsolete:Math.min(count,obsolete),
+  grade:Math.max(1,Math.min(5,...rows.map(row=>row.grade??1))),oldestDays:Math.floor(Math.max(0,now-oldest.since)*10/DAY)/10};
 }
 export function marketMadeAvailable(s,holder,item,flag=holder?.flag,bag=holder?.stock){
- if(!strictTownMarkets(s)||!marketMakes(item))return shopCount(bag,item);
- const marked=holder?.marketOrigins?.[item]?.find(row=>row.flag===flag)?.amount??0;
- return Math.min(shopCount(bag,item),marked);
+ const count=shopCount(bag,item),rows=holder?.marketOrigins?.[item]??[],now=rows.some(v=>v.since!=null)?realmCalendarTime(s):null;
+ if(!strictTownMarkets(s)||!marketMakes(item))return Math.max(0,count-(farmGoodsReceipt(holder,bag,item,now)?.obsolete??0));
+ const marked=rows.filter(row=>row.flag===flag&&livestockFresh(item,row,now)).reduce((n,row)=>n+row.amount,0);
+ return Math.min(count,marked);
 }
 export const SHOP_STACK_LIMIT=500;
 export function newShopDraft(){return {buy:{},sell:{}};}
@@ -163,7 +194,11 @@ export function realmShopStock(s,p,id){
 export function settleTownMarket(s,flag,pack,result,canFit=()=>true){
  const {stores,banks}=marketSupply(s,flag);
  if(!stores.length)return shopError('This settlement has no working storehouse.');
- const {order,bought,sold,net,packGold}=result;
+ const {order,bought,sold,net,packGold}=result,now=realmCalendarTime(s);
+ const owner=marketOriginHolders.get(pack);
+ for(const [k,n] of Object.entries(order.sell)){
+  if(shopCount(pack,k)-(farmGoodsReceipt(owner,pack,k,now)?.obsolete??0)<n)return shopError('Some '+display(k).toLowerCase()+' has passed its market shelf life.');
+ }
  if(!canFit(bought-sold,order))return shopError('That basket would overfill your pack. Sell or store items first.');
  const draft=new Map([...stores,...banks].map(b=>{bindMarketBag(b);return [b,{...b.stock}];})),transfers=[];
  const move=(buildings,k,count,incoming)=>{
@@ -182,7 +217,7 @@ export function settleTownMarket(s,flag,pack,result,canFit=()=>true){
  const toPack=new Map();
  for(const [b,k,n,incoming] of transfers){
   if(!incoming){
-   const rows=withdrawMarketOrigin(b.stock,k,n,strictTownMarkets(s)?flag:null);
+   const rows=withdrawMarketOrigin(b.stock,k,n,strictTownMarkets(s)&&marketMakes(k)?flag:null,now);
    if(rows.length){if(!toPack.has(k))toPack.set(k,[]);toPack.get(k).push(...rows);}
   }
  }
@@ -191,7 +226,7 @@ export function settleTownMarket(s,flag,pack,result,canFit=()=>true){
   Object.assign(b.stock,bag);
  }
  for(const [k,n] of Object.entries(order.buy)){shopSet(pack,k,shopCount(pack,k)+n);receiveMarketOrigins(pack,k,toPack.get(k));}
- for(const [b,k,n,incoming] of transfers)if(incoming)receiveMarketOrigins(b.stock,k,withdrawMarketOrigin(pack,k,n));
+ for(const [b,k,n,incoming] of transfers)if(incoming)receiveMarketOrigins(b.stock,k,withdrawMarketOrigin(pack,k,n,null,now));
  for(const [k,n] of Object.entries(order.sell))shopSet(pack,k,shopCount(pack,k)-n);
  shopSet(pack,'gold',packGold-net);
  return {ok:true};

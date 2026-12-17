@@ -13,12 +13,12 @@ export const FIRST_DAY=Object.freeze([
  {id:'drink',title:'Find drinking water',steps:[
   ['water','Go to the bank of a river or look for a spring. Stand close and face the water.',false],
   ['draw','Click or tap the water to gather it. With a controller, aim at it and press the right trigger. Pause between draws.'],
-  ['drink','Open Inventory → Supplies → Provisions. Select Water and choose Drink. Keep a little for later.']
+  ['drink','Open Inventory → Supplies. Select Water and choose Drink. Keep a little for later.']
  ]},
  {id:'food',title:'Find something to eat',steps:[
   ['bush','Walk up to a fruiting bush and gather from it. Look for a second bush if the first has run out of fruit.'],
-  ['pack','In Inventory → Supplies → Provisions, select the fruit and choose Pack as provisions. This makes a ration; it doesn’t feed you yet.'],
-  ['eat','Select Food and choose Eat. Refill your Food and Water meters before either runs out.']
+  ['pack','Keep fruit in your pockets or pack. You can eat it directly without turning it into a ration.'],
+  ['eat','Select an edible item and choose Eat. Refill your Food and Water meters before either runs out.']
  ]},
  {id:'first-sack',title:'Make and equip your first sack',steps:[
   ['kit-start','Open Inventory with I or the Field Menu. Check On your body and Carry equipment. A fresh traveler usually has a lit belt torch and a quarterstaff on their back. Inhabitants keep the resident’s belongings, and Living Characters bring their own gear.'],
@@ -51,6 +51,17 @@ export const FIRST_DAY=Object.freeze([
   ['talk','Talk to a resident with E, a tap, or A/Cross. A staffed market or tavern may have supplies for sale.'],
   ['rest','Once you’re somewhere safe, eat and drink if needed. If there’s a public bed available, interact with it and choose Sleep until dawn.']
  ]},
+ {id:'husbandry-basics',title:'Optional: Get a wild animal to trust you',optional:true,steps:[
+  ['animal-offer','Put a stack of four suitable raw foods in a hand. Grain is a good first try for chickens. Approach a wild adult slowly, then crouch and stand still. Let it take its first bite on its own.'],
+  ['animal-bites','Leave enough food in your hand for all four bites, two seconds apart. Running, attacking or casting nearby can scare it away and cost one bite of progress. Wait for it to settle before trying again.',false],
+  ['animal-care','Leave feed and water in a safe place. Hold a two-handed Shepherd’s crook from a Workshop Table and say “let’s go” in Talk to lead your animals, or “stay here” to settle them.',false]
+ ]},
+ {id:'elemental-basics',title:'Optional: Cast your first cantrip',optional:true,steps:[
+  ['open-spellbook','Open the Spellbook (X or the Spellbook tab) and choose Ready elemental casting. Free both hands or equip a casting focus.'],
+  ['add-cantrip','Aim at open ground. Hold Space / Attack, then press 1 for Earth (or tap Earth in the casting controls).'],
+  ['cast-cantrip','Release Attack to cast. Try one element first. Casting with more elements slows your walk, and stronger combinations need enough mana.'],
+  ['keep-light','For light instead of a spell, release Attack without adding an element. The light stays at that strength until you Block.',false]
+ ]},
  ...TUTORIAL_RESPAWN
 ]);
 const autoStep=(group,step)=>!group.reference&&step[2]!==false;
@@ -80,7 +91,7 @@ export function tutorialActionSteps(command,reply,{gathered,supplies,equippedGea
   if(supplies.cloth>=4&&action==='carryPack'&&mode==='weaveCloth')steps.push('weave-cloth');
  }
  if(action==='eat')steps.push(item==='water'?'drink':'eat');
- if(action==='packForage')steps.push('pack');
+ if(action==='eat'&&item!=='water')steps.push('pack');
  if(action==='furnitureCraft'&&item==='furn_bench')steps.push('craft-bench');
  if(action==='furniturePlace'&&item==='furn_bench')steps.push('make-bench');
  if(action==='carryPack'&&reply.pack?.kind==='sack'){
@@ -93,7 +104,41 @@ export function tutorialActionSteps(command,reply,{gathered,supplies,equippedGea
  if(action==='sneak'&&command.enabled===true)steps.push('sneak');
  if(action==='dialogue'&&choice==='greet'&&!banner)steps.push('talk');
  if(action==='sleep')steps.push('rest');
+ if(action==='elemental'&&command.op==='add')steps.push('add-cantrip');
+ if(action==='elemental'&&command.op==='release'&&['spell','golem'].includes(reply.outcome))steps.push('cast-cantrip');
  return steps;
+}
+
+// Local and hosted views provide different private evidence for the same bite.
+export function tutorialObservationSteps(p,{animals=[],lastCast=null}={}){
+ if(!p?.id)return [];
+ const owner=p.id+'@'+(p.life??0);
+ const steps=[];
+ if(animals.some(a=>!a.dead&&!a.owner&&(a.tameProgress>0||a.taming?.owner===owner&&a.taming.count>0)))steps.push('animal-offer');
+ if(['spell','golem'].includes(lastCast?.kind))steps.push('cast-cantrip');
+ return steps;
+}
+
+// These pointers explain existing actions; they never perform them or grant permission.
+export function advisorWalkthrough({steward=false,working=false}={}){
+ return steward?[
+  {title:'Get the basics working',say:'Start with a Storehouse for supplies and a Gatherer for food and water.',how:'Open Build, choose the structure and place it on clear ground in town. At the site, deliver the listed materials, clear any blockers, and add labor.',link:'build'},
+  {title:'Give people homes and jobs',say:'Build some housing, then make sure someone is gathering and someone is hauling.',how:'Speak to a settled resident and choose “I have a job for you.” Assign them to a finished workplace. A Construction Hut with a Builder helps finish later projects.'},
+  {title:'Check what the town needs',say:'Before expanding, see what is running short and whether your workers have room to store it.',how:'Ask me for a town report. Once you have a University and a working mage, ask the mage to research an upgrade.',link:'report'}
+ ]:[
+  {title:'Get your bearings',say:'Find the Storehouse and the places people work. Use the roads to move between them.',how:'Walk close to a person or building and press E / Interact. Look for what each place sells, stores, or makes.'},
+  {title:'Pick up a shift',say:working?'You already have work. Let’s see what needs doing on your shift.':'Want to get to know the settlement? Try a shift at one of our workplaces.',how:'Ask me for work, then follow the green arrow during your shift. It can point to supplies, a task, or where to drop off your load.',link:working?'nextTask':'jobs'},
+  {title:'Find a place to rest',say:'Ask about a residential plot if you want to stay here.',how:'I can show the designated area if you qualify. Bring the materials and finish the labor when you stake your starter shelter.',link:'home'}
+ ];
+}
+
+// Optional dialogue from the civilian Settlement Advisor, not an appointment.
+export function warAdvisorWalkthrough(){
+ return [
+  {title:'Why appoint a War Advisor?',say:'I look after the town. A War Advisor leads your military: they assemble regiments, relay orders, and guard you with their own regiment.',how:'The faction can have one War Advisor at a time. If you lose them in the field, shout commands directly to nearby troops until you appoint a replacement.'},
+  {title:'Appoint a captain and call a muster',say:'Speak to one of your own eligible captains and choose “Appoint as War advisor.” Choose someone whose regiment you want by your side.',how:'Speak to your War Advisor and choose captains under “Send muster requests.” You can also send requests at the Post Office. Check replies and arrivals, then choose “Muster the troops” or say “Form up” once a regiment has arrived. Late arrivals can still join.'},
+  {title:'Lead and command the regiments',say:'Once they are formed, say “March” to bring the regiments with you and “Hold” to stop them. Your War Advisor relays the orders.',how:'Speak to the War Advisor for “Command mode” or for the spoken orders. You can address captains by number, then issue an order after they answer. Say “Break war party” when you want the captains to take their regiments home.'}
+ ];
 }
 
 export function tutorialMarkup(){

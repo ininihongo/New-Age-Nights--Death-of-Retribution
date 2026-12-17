@@ -3,6 +3,9 @@ import * as models from './assets3d.mjs';
 import {FURNITURE_ITEMS} from './architecture.mjs';
 import {BUILD,COMMODITIES,display} from './rules.mjs';
 import {GEAR_PARTS,GEAR_RUNES} from './gear.mjs';
+import {WILD_BEASTS,OOZE_PROFILES} from './wildlife.mjs';
+import {LIVESTOCK} from './husbandry.mjs';
+import {addReliefLivestock} from './husbandry-art.mjs';
 
 const names=new Set([...COMMODITIES,'sack','bag','backpack']);
 const escapeValue=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -12,7 +15,7 @@ export function previewAttributes(token,name){
 export function previewButton(token,name){
  return '<button type="button" class="object-preview-pick" aria-label="Preview '+escapeValue(name)+'"'+previewAttributes(token,name)+'><strong>'+escapeValue(name)+'</strong></button>';
 }
-const walls=new Set(['woodWall','stoneWall','fort-stair','fort-tower','fort-gate','fort-doubleGate','fort-gateDouble','fort-gatehouse']);
+const walls=new Set(['woodWall','stoneWall','fort-stair','fort-tower','fort-gate','fort-woodGate','fort-stoneGate','fort-doubleGate','fort-gateDouble','fort-gatehouse']);
 const ores={
  stone:'#87908d',ore:'#626575',crystal:'#a570de',quartz:'#e1e0dd',feldspar:'#d28b83',calcite:'#dfc579',coal:'#37383a',goldOre:'#dcb34e',
  silverOre:'#b4c9ce',copperOre:'#bf7447',zincOre:'#839c9b',granite:'#917e7e',basalt:'#57555d',gabbro:'#6a7276',mica:'#b3a180',
@@ -22,17 +25,17 @@ const ores={
 const palettes={
  blackberry:'#433858',salmonberry:'#e9826e',huckleberry:'#635d99',serviceberry:'#8c576d',gold:'#d9a14b',grain:'#d4aa5a',seed:'#946b3a',
  fiber:'#b6aa6b',cloth:'#ddd1ad',canvas:'#bea67c',dyedCloth:'#965362',fullcloth:'#677f98',leather:'#995934',hide:'#b98458',strap:'#7b4734',
- wraps:'#d7caa7',rag:'#c8b992',bandageCloth:'#c6bdad',bandageWrap:'#e6dfd1',meat:'#aa514a',bread:'#be793d',food:'#a57549',dough:'#dfc89a',
+ wraps:'#d7caa7',rag:'#c8b992',bandageCloth:'#c6bdad',bandageWrap:'#e6dfd1',meat:'#aa514a',bread:'#be793d',driedFruit:'#8c6350',dough:'#dfc89a',
 };
 const family={
  gold:'coins',grain:'seeds',seed:'seeds',fiber:'strands',yarn:'strands',thread:'strands',string:'strands',
  cloth:'fabric',canvas:'fabric',dyedCloth:'fabric',fullcloth:'fabric',leather:'hide',hide:'hide',strap:'straps',rag:'fabric',
  bandageCloth:'fabric',bandageWrap:'fabric',wrap:'fabric',lining:'fabric',binding:'straps',
- picks:'lockpick',lockpick:'lockpick',horseshoes:'horseshoes',ironFittings:'fittings',buckles:'fittings',guard:'fittings',latch:'fittings',
+ shears:"shears",picks:'lockpick',lockpick:'lockpick',horseshoes:'horseshoes',ironFittings:'fittings',buckles:'fittings',guard:'fittings',latch:'fittings',
  knuckles:'fittings',mail:'mail',ironBloom:'stone',ironBar:'ingots',brick:'bricks',blade:'blade',axeHead:'axeHead',pickHead:'pickHead',shovelHead:'shovelHead',
  timber:'logs',wood:'logs',bark:'planks',plank:'planks',stave:'planks',haft:'staff',limb:'staff',stock:'planks',frame:'frame',windlass:'windlass',
- arrows:'arrows',bolts:'arrows',barrel:'barrel',wheel:'wheel',pot:'pot',bottle:'bottle',glass:'glass',water:'water',tannin:'dye',dye:'dye',
- flour:'sack',meal:'sack',food:'loaf',bread:'loaf',dough:'loaf',stew:'pot',meat:'meat',leaves:'leaf',focus:'jewel',greaterFocus:'jewel',
+ arrows:'arrows',bolts:'arrows',barrel:'barrel',wheel:'wheel',pot:'pot',bottle:'bottle',glass:'glass',water:'water',emptyBucket:'bucket',tannin:'dye',dye:'dye',
+ flour:'sack',meal:'sack',driedFruit:'sack',bread:'loaf',dough:'loaf',stew:'pot',meat:'meat',leaves:'leaf',focus:'jewel',greaterFocus:'jewel',
  blackberry:'berries',salmonberry:'berries',huckleberry:'berries',serviceberry:'berries',
 };
 const bandageType=/bandage|wrapp|rag/i;
@@ -103,6 +106,14 @@ function smallObject(m,id,section){
    if(kind==='water'||id==='stew')prism(m,0,0,.302,.261,.261,.008,kind==='water'?'#75aeca':'#bd985c',14);
    if(kind==='barrel'){ring(m,0,0,.06,.30,.27,.055,'#5e5a51');prism(m,0,0,.321,.28,.28,.018,'#a17b52',12);}
   }
+ }else if(kind==='shears'){
+  for(const side of [-1,1]){
+   ring(m,side*.14,-.26,0,.11,.068,.045,'#7e5c40',false,12);
+   box(side*.07,-.12,.027,.055,.28,.055,'#777675',side*.36);
+   m.tri([side*.055,-.04,.076],[side*.235,.385,.065],[side*.173,.369,.04],'#aaaeb1');
+   m.tri([side*.055,-.04,.075],[side*.173,.369,.049],[side*.082,-.015,.034],'#d4d2cd');
+  }
+  prism(m,0,-.035,.07,.035,.034,.018,'#be9a60',9);
  }else if(kind==='wheel'||kind==='windlass'||kind==='horseshoes'||kind==='lockpick'){
   const shoe=kind==='horseshoes',lock=kind==='lockpick';
   if(lock){box(0,0,.07,.71,.044,.047,'#a2b4b7',.33);box(.34,.135,.07,.051,.16,.044,'#9aaeb0',-.32);box(-.32,-.11,.054,.22,.071,.062,'#906c4d',.32);}
@@ -164,7 +175,7 @@ export function objectPreviewMesh(token){
  if(category==='build'&&Object.hasOwn(BUILD,kind)){
   models.addBuildingModel(mesh,{id:'catalog:'+kind,type:kind,x:0,y:0,hp:100,radius:BUILD[kind][2],level:1,builtAt:0,angle:0},0);
  }else if(category==='build'&&walls.has(kind)){
-  models.addWorldProp(mesh,'wall',{a:{x:-1.27,y:0},b:{x:1.27,y:0},kind:kind==='woodWall'?'wood':'stone',walkable:true,
+  models.addWorldProp(mesh,'wall',{a:{x:-1.27,y:0},b:{x:1.27,y:0},kind:['woodWall','fort-woodGate'].includes(kind)?'wood':'stone',walkable:true,
    ...(kind==='fort-stair'?{stair:{side:1}}:{}),...(kind==='fort-tower'?{towerActive:true}:{}),
    ...(/gate/i.test(kind)?{gate:{span:/double|house/i.test(kind)?'double':'single',open:false}}:{})},0);
  }else if(category==='item'&&Object.hasOwn(FURNITURE_ITEMS,kind)){
@@ -191,34 +202,66 @@ const cached=key=>{
  meshCache.set(key,mesh);return mesh;
 };
 export function drawObjectPreview(canvas,token,turn=-.72){return drawStudioMesh(canvas,cached(token),turn);}
-export function drawInventoryPortrait(canvas,player,packPose,seed){
- const mesh=new RealmMesh();
- models.addActorModel(mesh,{id:player.id,role:player.role,life:player.life,familyIdentity:player.familyIdentity,child:player.child,age:player.age,x:0,y:0,hp:100,appearance:player.appearance,
-  aimX:.99,aimY:.11,bodyScale:player.bodyScale,armor:player.armor,weapon:player.weapon,offhand:player.offhand,
-  backWeapon:player.backWeapon,hipWeapon:player.hipWeapon,portableLight:player.portableLight,packPose,
-  earthHands:player.earthHands,wetSoilBucket:player.wetSoilBucket,pack:player.pack,toolPose:player.toolPose,carryIce:player.carryIce,gearEquipped:player.gearEquipped,gearItems:player.gearItems},0,0,0,seed);
- return drawStudioMesh(canvas,mesh,Math.PI/2,.85);
+const beastsByShape=Object.fromEntries(Object.entries(WILD_BEASTS).map(([kind,definition])=>[definition.shape,kind]));
+const validKind=(catalog,kind)=>typeof kind==='string'&&Object.hasOwn(catalog,kind);
+const humanStudy={pitch:.25,portraitLight:true};
+const animalStudy={pitch:.27,portraitLight:true,widthFill:.88};
+export function drawInventoryPortrait(canvas,actor,packPose,seed){
+ const mesh=new RealmMesh(),pose={...actor,x:0,y:0,hp:100,dead:false,aimX:1,aimY:0,
+  stride:0,gait:0,guardHeld:false,guardUntil:0,sneaking:false,combatCue:null,presentation:null,
+  seatPose:0,workPose:null,toolPose:null,packPose};
+ const tame=validKind(LIVESTOCK,pose.animal),wild=validKind(WILD_BEASTS,pose.wild);
+ if(tame)addReliefLivestock(mesh,pose,0,0);
+ else models.addActorModel(mesh,pose,0,0,0,seed,true);
+ // Animals are shown three-quarter side-on so their snout, legs and tail
+ // read clearly. Humans get a lower, front-facing camera and a soft fill.
+ const creature=tame||wild;
+ return drawStudioMesh(canvas,mesh,creature ? .53 : 1.38,.88,creature?animalStudy:humanStudy);
 }
-function drawStudioMesh(canvas,mesh,turn,heightFill=.72){
+export function drawRemainsPortrait(canvas,drop,seed,original=null){
+ const c=drop?.corpse;if(!c)return false;
+ const detail={...original,...c.portrait},equipment=c.equipment??{};
+ let wild=validKind(WILD_BEASTS,c.wild)?c.wild:beastsByShape[c.shape],animal=null;
+ if(c.livestock||validKind(LIVESTOCK,c.wild))animal=validKind(LIVESTOCK,c.wild)?c.wild:c.shape;
+ if(wild==='slime'&&!detail.oozeColor){
+  detail.oozeColor=Object.entries(OOZE_PROFILES).find(([,o])=>o.color===c.color||o.label===c.name)?.[0];
+ }
+ if(!wild&&!animal&&c.shape&&c.shape!=='person'){
+  // Legacy or unknown non-human remains are not given a human body.
+  const mesh=new RealmMesh();models.addWorldProp(mesh,'corpse',{x:0,y:0,corpse:{...c,angle:0}},0);
+  return drawStudioMesh(canvas,mesh,.53,.88,animalStudy);
+ }
+ const row=slot=>equipment[slot]?.item,actor={...detail,id:original?.id??drop.id,name:c.name,
+  wild,animal,stage:c.juvenile?'juvenile':detail.stage,appearance:detail.appearance??c.appearance,
+  creature:wild||animal?null:detail.creature??(!c.person&&/^(?:Orc|Goblin|Hobgoblin|Wight|Ogre|Stone Giant)\b/i.test(c.name??'')?c.name:null),
+  weapon:row('right'),offhand:row('left'),armor:row('armor'),backWeapon:row('back'),hipWeapon:row('hip')};
+ return drawInventoryPortrait(canvas,actor,{},seed);
+}
+function drawStudioMesh(canvas,mesh,turn,heightFill=.72,style=null){
  const ctx=canvas?.getContext?.('2d');
  if(!ctx)return false;
  const W=canvas.width,H=canvas.height;
  ctx.clearRect(0,0,W,H);
- if(!mesh)return false;
- const c=Math.cos(turn),s=Math.sin(turn),points=[],faces=[];
+ if(!mesh?.values?.length)return false;
+ const c=Math.cos(turn),s=Math.sin(turn),lo=style?Math.sin(style.pitch):.48,hi=style?Math.cos(style.pitch):.89,points=[],faces=[];
+ if(style?.portraitLight){
+  const wash=ctx.createRadialGradient(W*.50,H*.37,0,W*.50,H*.47,H*.58);
+  wash.addColorStop(0,'#b2a28c45');wash.addColorStop(.58,'#746a5946');wash.addColorStop(1,'#17191500');
+  ctx.fillStyle=wash;ctx.fillRect(0,0,W,H);
+ }
  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
  for(let i=0;i<mesh.values.length;i+=6){
-  const m=mesh.values,x=c*m[i]-s*m[i+1],t=s*m[i]+c*m[i+1],z=m[i+2],y=t*.48-z*.89;
-  points.push([x,y,t*.89+z*.48]);
+  const m=mesh.values,x=c*m[i]-s*m[i+1],t=s*m[i]+c*m[i+1],z=m[i+2],y=t*lo-z*hi;
+  points.push([x,y,t*hi+z*lo]);
   minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
  }
- const w=maxX-minX,h=maxY-minY,k=Math.min(W*.80/Math.max(w,.001),H*heightFill/Math.max(h,.001));
+ const w=maxX-minX,h=maxY-minY,k=Math.min(W*(style?.widthFill??.80)/Math.max(w,.001),H*heightFill/Math.max(h,.001));
  const sx=(W-k*(maxX+minX))/2,sy=(H-k*(maxY+minY))/2;
  ctx.beginPath();ctx.ellipse(W/2,Math.min(H*.91,sy+maxY*k+5),Math.min(W*.31,Math.max(17,w*k*.35)),Math.max(4,H*.055),0,0,Math.PI*2);
  ctx.fillStyle='#06090779';ctx.fill();
  for(let i=0;i<points.length;i+=3){
   const a=points[i],b=points[i+1],d=points[i+2],m=mesh.values,j=i*6+3;
-  const color=m.slice(j,j+3).map(v=>Math.max(0,Math.min(255,Math.round(v*265))));
+  const color=m.slice(j,j+3).map(v=>Math.max(0,Math.min(255,Math.round(style?.portraitLight?265*v+37*(1-v):v*265))));
   faces.push([a[2]+b[2]+d[2],a,b,d,'rgb('+color.join(',')+')']);
  }
  // Orthographic depth painter; explicit geometry, not symbols or thumbnails.

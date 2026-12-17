@@ -59,7 +59,7 @@ export function installElementalUI({
   '<div data-elemental-selection hidden><div role="listbox" aria-label="Written spells" aria-keyshortcuts="Space ArrowUp ArrowDown" class="elemental-spells" data-elemental-spells></div>'+
   '<small class="elemental-help">Select a spell, then press Attack. Space casts while this list is focused.</small></div>'+
   '<div data-elemental-cantrips hidden class="elemental-cantrip-controls"></div>'+
-  '<div class="elemental-actions"><button type="button" data-elemental-attack>Hold to channel</button><button type="button" data-elemental-cancel hidden>Interrupt</button></div>'+
+  '<div class="elemental-actions" title="Earth draws from nearby ground, Air from breathable space, Fire from a lit flame, and Water from nearby liquid water."><button type="button" data-elemental-attack>Hold to channel</button><button type="button" data-elemental-cancel hidden>Interrupt</button></div>'+
   '<small class="elemental-help" data-elemental-cap></small><small class="elemental-help" data-elemental-cooldown hidden></small>'+
   '<div class="elemental-charge" data-elemental-charge hidden><progress max="20" value="0" aria-label="Funded channel time"></progress><span></span></div>'+
   '<p data-elemental-active class="elemental-active" role="status" aria-live="polite"></p>'+
@@ -103,7 +103,7 @@ export function installElementalUI({
   const b=doc.createElement('button');b.type='button';b.dataset.elementalAdd=k;b.dataset.elementalPadControl='';
   b.style.setProperty('--elemental-accent',COLORS[k].color);
   b.setAttribute('aria-keyshortcuts',COLORS[k].key);b.setAttribute('aria-label','Add '+COLORS[k].name);
-  b.textContent=k+' · '+COLORS[k].name;b.title=COLORS[k].name+' ('+COLORS[k].key+')';
+  b.textContent=COLORS[k].key+' · '+COLORS[k].name;b.title=COLORS[k].name+' ('+COLORS[k].key+')';
   let touchAdded=-Infinity;
   const add=()=>{if(can()&&!b.disabled)void invoke('add',{element:k});};
   b.addEventListener('pointerdown',e=>{
@@ -149,7 +149,7 @@ export function installElementalUI({
  cancel.onclick=()=>{if(can()){press=null;void interrupt();}};
  root.addEventListener('contextmenu',e=>{
   if(read()?.channel&&can()){
-   e.preventDefault();e.stopPropagation();press=null;void interrupt();
+   e.preventDefault();e.stopPropagation();void invoke('defend');
   }
  });
  readied.addEventListener('click',e=>{
@@ -194,7 +194,7 @@ export function installElementalUI({
    b.type='button';b.dataset.elementalSpell=sp.id;b.dataset.elementalPadControl='';b.setAttribute('role','option');
    b.setAttribute('aria-selected',String(isSelected));
    b.tabIndex=isSelected||(!book.selectedId&&i===0)?0:-1;
-   name.textContent=sp.name;meta.textContent=(sp.elements?.length?sp.elements.join(' → '):'Unshaped')+' · '+sp.duration+' s';
+   name.textContent=sp.name;meta.textContent=(sp.elements?.length?sp.elements.map(k=>COLORS[k]?.key??k).join(' → '):'Unshaped')+' · '+sp.duration+' s';
    b.append(name,meta);frag.append(b);
   }
   list.append(frag);list.scrollTop=oldScroll;
@@ -283,12 +283,14 @@ export function installElementalUI({
   if(channel){
    const funded=finite(channel.fundedSeconds),target=finite(channel.targetSeconds,finite(channel.duration,finite(v.cap,20)));
    progress.max=Math.max(.01,target);progress.value=Math.min(funded,progress.max);
-   write(timer,dec(funded)+' s funded');
+   const pace=channel.walkPace;
+   write(timer,dec(funded)+' s funded'+(typeof pace==='number'?(pace>0?' · Walk '+Math.round(pace*100)+'%':' · Stand still'):''));
    const outcome=resolveElementalOutcome(slots,funded,{focus:channel.focus??v.focus});
-   const recipe=slots.length?slots.join(' → '):'Unshaped';
-   const message=slots.length>1&&funded<3?'Not ready · composite needs 3 s':outcome?.name??'Gathering light';
+   const recipe=slots.length?slots.map(k=>COLORS[k]?.key??k).join(' → '):'Unshaped';
+   const message=channel.defensive?(outcome?.kind==='failure'?'Ward needs more mana':outcome?.tier>=4?'Greater ward (all directions)':'Ward (cast direction)'):slots.length>1&&funded<3?'Not ready · composite needs 3 s':outcome?.name??'Gathering light';
+   const earthDepth=!channel.defensive&&slots.length===1&&slots[0]==='E'&&funded>=20?(funded>=200?' · Earthquake empowered':funded>=100?' · Ravine empowered · Earthquake at 200 s':' · Ravine at 100 s'):'';
    write(active,(channel.name?channel.name+' · ':'')+recipe+' · '+message+
-    (outcome?.kind==='golem'?' · '+(outcome.upgrades??0)+' upgrades':''));
+    (outcome?.kind==='golem'?' · '+(outcome.upgrades??0)+' upgrades':'')+earthDepth);
   }else write(active,grimoire?(v.mode?'':'Select a written spell to ready elemental casting.'):'Hold Attack, then add an element. Release to cast.');
   hide(queue,!v.queued);
   if(v.queued)write(queue,'Queued: '+(v.queued.name??book?.spells?.find(sp=>sp.id===v.queued.id)?.name??'next written spell'));
@@ -297,9 +299,9 @@ export function installElementalUI({
   if(editor?.root.isConnected)refreshEditor();
  }
  function keyboard(e){
-  if(root.hidden||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||!can())return false;
+  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||!can())return false;
   const v=read();
-  if((e.code==='Space'||e.key===' ')&&list.contains(e.target)&&v?.focus==='grimoire'){
+  if(!root.hidden&&(e.code==='Space'||e.key===' ')&&list.contains(e.target)&&v?.focus==='grimoire'){
    e.preventDefault();
    // The selector is backed by the latest realm state, which can change
    // between HUD paints (especially after selecting the first written spell).
@@ -335,7 +337,7 @@ export function installElementalUI({
  function spellbookMarkup(){
   const v=read();if(!v)return '';
   return '<section class="elemental-spellbook-intro"><h3>Elemental magic</h3><p>Hold Attack to gather mana. Add Earth, Air, Fire or Water while you channel. Release Attack to cast. A grimoire releases its written recipe automatically.</p>'+
-   '<p>On keyboard, use 1 Earth, 2 Air, 3 Fire and 4 Water while channeling. Right-click interrupts. To write a spell, open the individual grimoire from its Inventory actions.</p>'+
+   '<p>On keyboard, use 1 Earth, 2 Air, 3 Fire and 4 Water while channeling. Each element reduces walking speed by one third; three plant your feet. Release without adding an element to keep the charged light. Block fades a held light when you are not casting. Block during a cast to prepare a defensive ward instead; release to protect the cast direction. Tier 4–5 wards protect every direction. To write a spell, open the individual grimoire from its Inventory actions.</p>'+
    '<button type="button" data-act="'+modeAction+'" data-enabled="'+String(!v.mode)+'" aria-pressed="'+String(!!v.mode)+'">'+(v.mode?'Use ordinary Attack':'Ready elemental casting')+'</button>'+
    (relevantControls(v)?' <button type="button" data-act="'+focusAction+'">Focus elemental controls</button>':'')+'</section>';
  }

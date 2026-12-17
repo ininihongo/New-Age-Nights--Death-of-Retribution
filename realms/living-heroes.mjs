@@ -1,3 +1,4 @@
+import {migrateLegacyFoodBag} from './food-items.mjs';
 import {cleanWrittenGrimoire} from './elemental-channel.mjs';
 import {skillHotbars} from './reinforced-skills.mjs';
 import {safeCarryPackCopy} from './carry-packs.mjs';
@@ -25,8 +26,11 @@ export function livingProfile(p){
  if(!isLiving(p)||!appearance)return null;
  const inventory={...dict(p.pack)};
  mergePossessionScrollStack(inventory);
+ migrateLegacyFoodBag(inventory);
  const pack=fields(inventory,[...COMMODITIES,...Object.keys(FURNITURE_ITEMS)],(v,k)=>Number.isInteger(v)?num(v,1,k==='scrollPossessBody'?199998:99999):undefined);
- const packLayout=safeCarryPackCopy(p.carryPacks,livingPackItemAllowed);
+ const carrySource=p.carryPacks?structuredClone(p.carryPacks):null;
+ for(const row of Object.values(carrySource?.items??{}))migrateLegacyFoodBag(row?.pack);
+ const packLayout=safeCarryPackCopy(carrySource,livingPackItemAllowed);
  return {appearance,...(packLayout?{carryPacks:packLayout}:{}),name:heroName(p.name),hp:num(p.hp,.00001,100000,1),mana:num(p.mana,0,100000,0),stamina:num(p.stamina,0,100000,0),
   food:num(p.food,0,100000,0),water:num(p.water,0,100000,0),pack,
   quality:fields(dict(p.quality),Object.keys(GEAR),v=>num(v,1,5)),

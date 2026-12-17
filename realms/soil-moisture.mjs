@@ -57,6 +57,17 @@ function writeSoilRow(s,m,q,r,water,health,last){
  if(soilBand(health)!==oldBand||soilMoistTint(water)!==soilMoistTint(old?.[0]??0))markSoilPaint(s,q,r);
  return true;
 }
+// Compost changes the existing soil-health row without altering water volume.
+export function amendFarmSoil(s,q,r){
+ if(s.fineSoilVersion!==1||!Number.isSafeInteger(q)||!Number.isSafeInteger(r)||Math.abs(q)>2e6||Math.abs(r)>2e6)return false;
+ const m=soilState(s),old=m.bank[hexKey(q,r)],water=old?.[0]??0,health=old?.[1]??SOIL_HEALTH_BASE;
+ if(health>=930||water>=SOIL_CAP*.93)return false;
+ const key=hexKey(q,r),now=s.time??0,bank=(s.husbandry.soilCompost??={});
+ for(const id of Object.keys(bank))if(bank[id]<now)delete bank[id];
+ if(bank[key]>now||Object.keys(bank).length>=64||!writeSoilRow(s,m,q,r,water,Math.min(1000,health+180),now))return false;
+ bank[key]=now+220;
+ return true;
+}
 // Accept water atomically. Free-water deposition can refuse its excess;
 // in that case neither volume changes and the donor retains the whole amount.
 export function depositSoilWater(s,q,r,quanta,overflow){
@@ -96,7 +107,8 @@ export function tickSoil(s,{sun=false,raining=false,eligible,canWick,recycle,onH
   const [q,r]=soilCoords(key),a=soilPoint(q,r),elapsed=Math.min(180,Math.max(0,now-old[2]));
   // Preserve old plant health until the next real soil tick, not a client read.
   // Bound age catch-up after inactive regions re-enter a sweep.
-  const target=healthyTarget(old[0]),step=Math.max(0,Math.floor(elapsed*(target===0?5:target<old[1]?1.8:3.1)));
+  const compost=s.husbandry?.soilCompost?.[key]>now&&old[0]<SOIL_CAP*.84;
+  const target=Math.max(healthyTarget(old[0]),compost?910:0),step=Math.max(0,Math.floor(elapsed*(target===0?5:target<old[1]?1.8:3.1)));
   const health=old[1]+Math.max(-step,Math.min(step,target-old[1]));
   let water=old[0];
   if(water&&sun&&!raining){

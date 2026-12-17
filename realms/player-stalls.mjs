@@ -1,7 +1,9 @@
+import {isEdibleFood} from './food-items.mjs';
 import {insideMarketZone,civicRetailPrice,civicTownPolicy} from './civic-economy.mjs';
 import {COMMODITIES,display} from './rules.mjs';
 import {hash,wetPlacementFootprint} from './world.mjs';
 import {bindMarketBag,marketMadeAvailable} from './shop.mjs';
+import {realmCalendarTime} from './world.mjs';
 import {recordMarketTrade} from './market-pricing.mjs';
 import {townShift,townEmployment} from './town-shifts.mjs';
 
@@ -126,7 +128,7 @@ export function tickPlayerStalls(s,active,api){
    const wish=goods.filter(k=>psPositive(psWallet(n),k)+psPositive(n.householdGoods,k)<2&&
       civicRetailPrice(s,k,q.flag)<=psPositive(psWallet(n),'gold'));
    if(!wish.length)continue;
-   wish.sort((a,b)=>Number(['food','water'].includes(b))-Number(['food','water'].includes(a))||a.localeCompare(b));
+   wish.sort((a,b)=>Number(b==='water'||isEdibleFood(b))-Number(a==='water'||isEdibleFood(a))||a.localeCompare(b));
    const k=wish[0],seed=hash(s.seed,n.x,n.y,771),fair=civicRetailPrice(s,k,q.flag);
    n.playerMarketCustomer=Number(role);
    q.customer={id:n.id,request:++s.serial,item:k,phase:'approach',until:s.time+14,max:Math.min(psPositive(psWallet(n),'gold'),Math.max(fair,Math.floor(fair*(1+seed*.45))))};
@@ -208,7 +210,7 @@ export function applyPlayerVendor(s,p,a,api){
   if(!(amount>0))return psReply(false,'Those goods are reserved, sold out, or too heavy for you to carry.');
   if(!q)q=(s.playerMarketShifts??={})[p.role]={actor:p.id,life:p.familyIdentity??p.life??0,source:b.id,flag:f.id, stock:{}};
   bindMarketBag(q);bindMarketBag(b,b.stock);
-  const moved=api.shift(b.stock,q.stock,k,amount,q.flag);
+  const moved=api.shift(b.stock,q.stock,k,amount,q.flag,realmCalendarTime(s));
   q.last={x:p.x,y:p.y};
   return psReply(moved>0,moved?'Loaded '+moved+' '+display(k).toLowerCase()+' for your stall.':'No goods were moved.');
  }
@@ -242,7 +244,7 @@ export function applyPlayerVendor(s,p,a,api){
  till=bank?.stock??(psDepot(source)?source.stock:null);
  if(!till)return psReply(false,'There is nowhere safe to pay the settlement. Pack up and return the goods.');
  bindMarketBag(q);bindMarketBag(n,purse);
- if(api.shift(q.stock,purse,c.item,1,q.flag)!==1)return psReply(false,'That item is no longer available.');
+ if(marketMadeAvailable(s,q,c.item,q.flag)<=0||api.shift(q.stock,purse,c.item,1,q.flag,realmCalendarTime(s))!==1)return psReply(false,'That item is no longer available.');
  const rate=civicTownPolicy(f).vendorCommission,owed=(j.marketCommission??0)+rate;
  j.marketCommission=owed%100;
  const pay=Math.min(price,Math.floor(owed/100));

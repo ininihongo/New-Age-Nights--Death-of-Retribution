@@ -1,27 +1,30 @@
 /* Site styles are original interpretations of medieval building types. The
  * shape is in each building's local frame: +X is always the door approach.
  * Beveled foundations change the actual room walls, not the lot/setback. */
+export const TENT_RADIUS=.95,WAR_TENT_SCALE=1.5,WAR_TENT_RADIUS=Math.round(TENT_RADIUS*WAR_TENT_SCALE*1000)/1000;
 const architectureStyles=Object.freeze({
  flag:['Claim flag','banner',0,'#806144','#aa7256'],
  tent:['Tent','canvas',0,'#a68562','#ccb78e'],
  warTent:['War tent','canvas',0,'#807053','#ad9b75'],
  warCommand:['Command tent','canvas',0,'#80664c','#817f62'],
- posthouse:['Posthouse','gable',0,'#b8a289','#8d5144'],
+ posthouse:['Post Office','gable',0,'#b8a289','#8d5144'],
  trapperYard:['Trappers yard','shed',.16,'#907352','#775843'],
- hovel:['Hovel','thatch',0,'#be9c72','#a4874f'],
- house:['House','gable',0,'#d2b897','#9e5848'],
- home:['Home','jetty',0,'#c8ac85','#854941'],
+ hovel:['Hut','thatch',0,'#be9c72','#a4874f'],
+ house:['Hovel','gable',0,'#d2b897','#9e5848'],
+ home:['House','jetty',0,'#c8ac85','#854941'],
  gatherer:['Gatherer','shed',.25,'#baaa7a','#86845b'],
  well:['Well','open',0,'#aaa490','#5b8891'],
  lumber:['Lumberyard','shed',0,'#a17751','#966440'],
  mine:['Mineshaft','turf',.38,'#827a71','#6a734e'],
  store:['Storehouse','barn',0,'#b0946a','#7e7955'],
+ granary:['Granary','hayloft',0,'#ab895f','#947246'],
  market:['Market','pavilion',.36,'#cbad8b','#b17250'],
  bank:['Bank','buttress',.29,'#a6a192','#876f56'],
  tavern:['Tavern','hall',.16,'#c49a70','#874931'],
  school:['School','schoolbell',.16,'#c6aa78','#42625d'],
  smith:['Blacksmith','forge',.19,'#9b8a79','#645866'],
  builder:['Construction Hut','shed',.16,'#aa8b64','#746244'],
+ jail:['Jail','buttress',.16,'#8f8a80','#534b4a'],
  barracks:['Barracks','hall',0,'#a49b8c','#964f45'],
  range:['Archery range','lean',0,'#ae9869','#777d55'],
  university:['University','clerestory',.29,'#b3a9a1','#755d83'],
@@ -73,7 +76,7 @@ const houseMaterials={
 const roleExterior={
  flag:['banner','board','cloth'],warTent:['canvas','cloth','none'],warCommand:['canvas','cloth','command'],
  gatherer:['lean','board','bins'],well:['open','rubble','well'],lumber:['shed','board','timber'],mine:['turf','rubble','adit'],
- store:['barn','board','loading'],builder:['shed','frame','hoist'],market:['pavilion','frame','arcade'],bank:['buttress','ashlar','treasury'],
+ store:['barn','board','loading'],granary:['hayloft','board','hay'],builder:['shed','frame','hoist'],market:['pavilion','frame','arcade'],bank:['buttress','ashlar','treasury'],
  tavern:['hall','frame','inn'],school:['schoolbell','frame','school'],smith:['forge','rubble','anvil'],
  posthouse:['gable','frame','post'],trapperYard:['lean','board','rack'],barracks:['hall','ashlar','arms'],
  range:['lean','board','target'],university:['clerestory','ashlar','college'],tower:['crenel','ashlar','watch'],
@@ -138,9 +141,9 @@ export function architectureStyle(b,plan){
 export const residentialStyleCount=type=>residentialExteriors[type]?.length??0;
 const roleRoomAspects=Object.freeze({
  warTent:[.83,.70,.12],warCommand:[.81,.72,.19],posthouse:[.89,.62,.07],trapperYard:[.82,.72,.28],
- gatherer:[.80,.73,.26],lumber:[.92,.58,.10],mine:[.78,.74,.36],store:[.91,.59,.04],market:[.79,.74,.30],
+ gatherer:[.80,.73,.26],lumber:[.92,.58,.10],mine:[.78,.74,.36],store:[.91,.59,.04],granary:[.89,.67,.13],market:[.79,.74,.30],
  bank:[.82,.70,.33],tavern:[.90,.60,.17],school:[.84,.68,.08],smith:[.81,.71,.19],builder:[.86,.65,.25],
- barracks:[.88,.63,.14],range:[.93,.56,.04],university:[.80,.72,.32],tower:[.77,.76,.76],
+ jail:[.86,.67,.10],barracks:[.88,.63,.14],range:[.93,.56,.04],university:[.80,.72,.32],tower:[.77,.76,.76],
  bloomery:[.83,.68,.34],joinery:[.92,.56,.13],tannery:[.85,.67,.30],dyehouse:[.82,.69,.22],
  pottery:[.79,.74,.41],glassworks:[.85,.66,.39],gristmill:[.76,.77,.68],bakehouse:[.87,.64,.21],
  loomhouse:[.89,.61,.16],farmstead:[.92,.57,.06]
@@ -179,10 +182,17 @@ function planPosition(b,u,v){
 }
 // The space at the front of a canvas shelter is an entrance, never a leaf.
 export const architectureTent=b=>!!b&&(['tent','warTent','warCommand'].includes(b.type)||!!campTentProfile(b));
+export function architectureTentHeight(b,variant=architectureStyle(b).variant){
+ const camp=campTentProfile(b);
+ if(camp)return camp.height;
+ const ordinary=1.01+(variant%4)*.14;
+ return b.type==='warCommand'?1.53:b.type==='warTent'?(b.radius>=WAR_TENT_RADIUS?ordinary*WAR_TENT_SCALE:1.28):ordinary;
+}
 export const architectureDoorless=b=>architectureTent(b)&&(b.openTent===true||!!campTentProfile(b));
 export function architectureBounds(b){
  const radius=b.radius??.85,cut=architectureStyles[b.type]?.[2]??0,camp=campTentProfile(b);
  if(camp&&!b.campTent.legacy)return {w:radius*camp.w,h:radius*camp.h,gap:camp.kind==='home'?.45:.60,cut:camp.cut};
+ if(b.type==='warTent'&&radius>=WAR_TENT_RADIUS)return architectureBounds({...b,type:'tent'});
  if(b.roomDesign===1&&b.type!=='flag'&&b.type!=='well'){
   const tier=homeTierAspect[b.type],base=homeAspects[expandedStyleIndex(b)];
   const [a,c,bevel]=tier?b.roomLayout===1?[.87,.67,b.type==='tent'?.05:.10]:base.map((v,i)=>v+tier[i]):roleRoomAspects[b.type]??[.85,.68,cut];
@@ -225,7 +235,7 @@ export function entranceSign(b){
  if(b.hp<=0||b.buried||b.noSign||b.type==='flag'||!style)return null;
  const label=campTentProfile(b)?.name??style[0],a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2;
  const {w,h,cut}=architectureBounds(b),u=w+.12,v=Math.min(h*(1-cut)-.095,.51);
- return {label,u,v,x:b.x+u*Math.cos(a)-v*Math.sin(a),y:b.y+u*Math.sin(a)+v*Math.cos(a),
+ return {label,...(b.businessHiring===true?{notice:'NOW HIRING'}:{}),u,v,x:b.x+u*Math.cos(a)-v*Math.sin(a),y:b.y+u*Math.sin(a)+v*Math.cos(a),
   z:b.type==='tent'||b.type==='warTent'?.84:1.28,width:Math.max(.38,Math.min(.66,label.length*.053))};
 }
 
@@ -242,6 +252,14 @@ export function buildingSconce(b,exterior){
  const z=tent?-.29:0;
  return {id:exterior?'sconce:door':'sconce:hall',kind:'wallSconce',x:exterior?w+inset:-w+inset,y:v,z,
   angle:0,w:.20*scale,d:.27*scale,t:.98,ink:'#4e4b42',trim:'#887761',post:tent,wallX:exterior?w:-w};
+}
+// Dusk service relights integral sconces on the following realm day.
+export function buildingSconceLit(s,b,id){
+ const f=b?.magicSconceFuel?.[id];
+ if(!f)return true;
+ const cal=s?.calendar,elapsed=cal?.version===1&&Number.isFinite(cal.anchor)?
+    (cal.calendarAt??cal.anchor)+(s.time-cal.anchor)/(cal.pace??5):s.time;
+ return f.day!==Math.floor(elapsed/180)||f.left>0;
 }
 export function buildingSconceWorld(b,exterior){
  const mount=buildingSconce(b,exterior);
@@ -299,6 +317,7 @@ const expandedTentRooms=floorsGround.map((layout,i)=>{
 });
 export function residenceLayout(b,story,plan){
  if(b.roomDesign===1&&b.type==='tent')return expandedTentRooms[expandedStyleIndex(b)];
+ if(b.type==='warTent'&&b.fieldBerths===4)return [['cot',-.48,-.49],['cot',-.48,.49],['cot',.48,-.49],['cot',.48,.49]];
  if(b.type==='tent'||b.type==='warTent')return campFurnishings;
  if(b.roomDesign===1&&homeTierAspect[b.type]){
   const i=expandedStyleIndex(b),level=plan?.stories??1;
@@ -351,6 +370,7 @@ const furnishingSets=Object.freeze({
  lumber:[['bench',-.52,-.57],['logs',-.58,.55],['rack',.16,-.68],['log',.41,.63]],
  mine:[['mine',-.58,.02],['cart',-.05,-.47],['ore',.42,-.58],['rack',.20,.53]],
  store:[['crate',-.61,-.57],['crate',-.50,.52],['sack',-.14,-.60],['sack',.15,-.60],['shelf',-.13,.67],['barrel',.52,.57]],
+ granary:[['sack',-.59,-.52],['sack',-.58,.53],['basket',-.26,.56],['barrel',.21,.58],['shelf',.48,-.57],['crate',-.11,-.55]],
  market:[['counter',-.59,-.51],['basket',-.52,.55],['basket',-.14,.62],['sack',.13,.62],['scales',-.58,-.48,.48]],
  bank:[['counter',-.49,-.52],['scales',-.49,-.50,.48],['chest',-.60,.56],['table',.28,.59],['ledger',.29,.59,.36],['shelf',-.68,.04]],
  school:[['slate',-.79,0],['shelf',-.67,-.58],['books',-.69,.58],['desk',-.19,-.55],['desk',-.19,.55],['desk',.21,-.55],['desk',.21,.55],['seatBench',.61,-.55],['seatBench',.61,.55]],
@@ -395,7 +415,7 @@ const furnitureArt={
 };
 furnitureArt.hearth=[.29,.24,.42,'#605457','#db8862'];
 Object.assign(furnitureArt,{
- standingTorch:[.28,.25,1.0,'#744e2f','#756055'],wallSconce:[.20,.27,.98,'#4e4b42','#887761'],
+ feedTrough:[.76,.40,.25,'#846648','#d6b47a'],standingTorch:[.28,.25,1.0,'#744e2f','#756055'],wallSconce:[.20,.27,.98,'#4e4b42','#887761'],
  lanternPost:[.32,.32,1.31,'#654b36','#696053'],
  handTorch:[.13,.13,.44,'#714a32','#6b574b'],lantern:[.17,.17,.24,'#534b40','#a28758']
 });
@@ -418,7 +438,7 @@ const furnitureRecipes=Object.freeze({
  books:['Bookcase',{wood:3,fiber:2}],lectern:['Reading lectern',{wood:3}],crib:['Crib',{wood:3,fiber:1}],stool:['Wooden stool',{wood:2}],brazier:['Brazier',{stone:2,ore:1}],
  kiln:['Kiln fixture',{stone:4,clay:2}],vat:['Wooden vat',{wood:4}],loom:['Loom fixture',{wood:4,fiber:2}],wheel:['Potter’s wheel',{wood:3}],jar:['Clay jar',{clay:2}],millstone:['Millstone fixture',{stone:4}],
  loaf:['Display bread',{flour:1}],hearth:['Stone hearth',{stone:3}],
- standingTorch:['Standing torch',{wood:2,stone:1,fiber:1}],wallSconce:['Wall torch sconce',{wood:1,ore:1,fiber:1}],
+ feedTrough:['Livestock trough',{wood:3}],standingTorch:['Standing torch',{wood:2,stone:1,fiber:1}],wallSconce:['Wall torch sconce',{wood:1,ore:1,fiber:1}],
  lanternPost:['Roadside lantern post',{wood:4,ore:2,glass:1}],
  handTorch:['Hand torch',{wood:1,fiber:1}],lantern:['Hand lantern',{wood:1,ore:2,glass:1}]
 });
@@ -447,7 +467,7 @@ export const FURNITURE_ITEMS=Object.freeze(Object.fromEntries([
  ...Object.entries(furnitureRecipes).map(([kind,[name,cost]])=>{
   const item='furn_'+kind;
   const restrictions=Object.hasOwn(PORTABLE_LIGHTS,kind)?{portableOnly:true}:kind==='wallSconce'?{wallOnly:true}:
-    kind==='lanternPost'?{outdoorOnly:true,roadsideOnly:true}:{};
+    kind==='lanternPost'?{outdoorOnly:true,roadsideOnly:true}:kind==='feedTrough'?{outdoorOnly:true}:{};
   return [item,makeFurnishing(item,kind,name,cost,...furnitureArt[kind],restrictions)];
  }),
  ...Object.values(YARD_FURNITURE).map(row=>[row.item,row])
@@ -599,8 +619,7 @@ export function refreshRoomFurnishings(b,plan,{fromType=b.type,level=1}={}){
  const floors=plan?.stories??1,scale=furnitureScale(b);
  const capacity=residenceCapacity(b);
  if(capacity){
-  // Only a housing-tier upgrade adds another resident's set. A separate
-  // building-level upgrade is a work/condition improvement, not housing.
+  // Each step on the housing tree adds another resident's set when furnishings fit.
   const oldCapacity=residenceCapacity({type:fromType});
   if(fromType===b.type&&store.defaults.length!==0)return false;
   const prior=architectureFurnishings(b,0,plan),first=store.defaults.length?oldCapacity+1:1;
@@ -672,7 +691,11 @@ function furnitureLanternParts(box,x,y,z,w,d,t,warm=false){
 export function drawFurnitureParts(box,o,shade=(ink)=>ink){
  const {x,y,w,d,t,ink,trim,kind}=o,z=o.z??0;
  const support=(...args)=>box(...args,0,true);
- if(kind==='standingTorch'){
+ if(kind==='feedTrough'){
+  for(const dx of [-1,1])for(const dy of [-1,1])box(x+dx*w*.34,y+dy*d*.32,z,w*.12,d*.20,t*.50,ink);
+  box(x,y,z+t*.40,w,d,t*.16,ink);
+  for(const sign of [-1,1]){box(x,y+sign*d*.43,z+t*.5,w,d*.14,t*.44,trim);box(x+sign*w*.44,y,z+t*.5,w*.12,d*.78,t*.44,trim);}
+ }else if(kind==='standingTorch'){
   box(x,y,z,w,d,.085,'#6a645b',Math.PI/4);
   furnitureTorchParts(box,x,y,z+.055,w,d,t*.96);
  }else if(kind==='wallSconce'){

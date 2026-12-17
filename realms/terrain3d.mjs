@@ -193,8 +193,9 @@ function fineTintStore(s){
 function cellDye(s,q,r,bank){
  const id=waterTerrainKey(q,r);let c=bank.cells.get(id);if(c)return c;
  const m=fineTerrainMaterial(s,q,r);
- const a=m.type==='scorch'?.90:m.type==='ice'?.58:m.type==='road'?.72:m.type==='mineral'?.25:m.type==='stone'?.13:0;
- c=a&&m.ink?.startsWith('#')?[1,3,5].map(i=>parseInt(m.ink.slice(i,i+2),16)*a/255).concat(a):tintClear;
+ const a=m.type==='scorch'?.90:m.type==='ice'?.58:m.type==='road'?.72:m.type==='mineral'?.25:m.surfaceWear==='charred'?.70:m.surfaceWear==='silt'?.51:m.surfaceWear==='scuffed'?.49:m.type==='stone'?.13:0;
+ const dye=m.surfaceWearDye??m.ink;
+ c=a&&dye?.startsWith('#')?[1,3,5].map(i=>parseInt(dye.slice(i,i+2),16)*a/255).concat(a):tintClear;
  bank.cells.set(id,c);return c;
 }
 export function fineTerrainDyes(s,q,r,bank=fineTintStore(s)){
@@ -289,18 +290,21 @@ export function reliefDiamond(s,x,y,joined=true){
 }
 export const VIEW_NEAR=.07,VIEW_FAR=78;
 const keypad=['Numpad1','Numpad2','Numpad4','Numpad5','Numpad7','Numpad8'];
-export function hiddenPerspectiveKeys(reveal){
- let right=false,step=0,held=null;
+export function hiddenPerspectiveKeys(reveal,allowed=()=>true){
+ let right=false,left=false,step=0,held=null;
  const resetSequence=()=>{step=0;held=null;};
  return {
-  reset(){right=false;resetSequence();},
+  reset(){right=left=false;resetSequence();},
   key(e,down){
+   if(!allowed()){right=left=false;resetSequence();return false;}
+   if(e.code==='ControlLeft'){left=down;resetSequence();return false;}
    if(e.code==='ControlRight'){
     if(!down||!right)resetSequence();
     right=down;return false;
    }
-   if(!right)return false;
-   if(!/^Numpad/.test(e.code)){if(down)resetSequence();return false;}
+   if(!right||left||!e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.isComposing){resetSequence();return false;}
+   // Use the physical keypad positions. Their key names vary with Num Lock.
+   if(!e.code?.startsWith('Numpad')){if(down)resetSequence();return false;}
    if(e.repeat)return true;
    if(down){
     if(held||e.code!==keypad[step]){resetSequence();return true;}
@@ -356,6 +360,7 @@ export function reliefProject(cam,x,y,height){
   return {x:cam.w*.5+q.x*f,y:cam.h*.5-q.y*f,forward:q.z,depth:-q.z,pixelScale:f};
  }
  const a=x-cam.x,b=y-cam.y,h=height-(cam.h3??0),z=cam.scale;
+ if(cam.commandTopDown)return {x:cam.w*.5+a*z,y:cam.h*.5+b*z,depth:h};
  return {x:cam.w*.5+(a*COS-b*SIN)*z,y:cam.h*.5+((a*SIN+b*COS)*QUAD_TILT-h*RISE)*z,depth:(a*SIN+b*COS)*RISE+h*QUAD_TILT};
 }
 // Inverse of the fixed 45-degree yaw, reduced to the integer vectors
@@ -365,6 +370,7 @@ export function keyboardWorldAxes(x,y,relief){
  return [Math.sign(x+y),Math.sign(y-x)];
 }
 export function screenShift3d(cam,x,y){
+ if(cam.commandTopDown)return {x:x/cam.scale,y:y/cam.scale};
  const u=x/cam.scale,v=y/(cam.scale*QUAD_TILT);
  return {x:u*COS+v*SIN,y:-u*SIN+v*COS};
 }
@@ -716,6 +722,10 @@ export function fineSnowRayContact(s,cam,pt,eye,see=()=>true){
 export function reliefUnproject(s,cam,screenX,screenY,height=null){
  if(cam.fp)return perspectiveGround(s,cam,screenX,screenY,height);
  const u=(screenX-cam.w*.5)/cam.scale, v=(screenY-cam.h*.5)/cam.scale;
+ if(cam.commandTopDown){
+  const x=cam.x+u,y=cam.y+v;
+  return {x,y,surfaceHeight:height??reliefTravelHeight(s,x,y),hit:true};
+ }
  const at=q=>{
   const rise=q-(cam.h3??0),a=(v+rise*RISE)/QUAD_TILT;
   return {x:cam.x+u*COS+a*SIN,y:cam.y-u*SIN+a*COS};
@@ -1100,16 +1110,55 @@ export function reliefEditIndex(s,area){
  return index;
 }
 
+// Keep chart truth independent from any cached mesh, including hexes
+ // clipped by chart changes in the neighboring squares of the same patch.
+function retainedChart(before,after){
+ if(before==null||after==null||before===after)return true;
+ for(let i=0;i<6;i++){
+  const a=before%64,b=after%64;if((a&b)!==a)return false;
+  before=Math.floor(before/64);after=Math.floor(after/64);
+ }
+ return true;
+}
+const reliefBytes=m=>m?(m.values.byteLength??m.values.length*8)+(m.layers?.length??0)*16+160:0;
+function reliefPatchBytes(q){
+ const scenery=q.scenery;
+ let bytes=384+(q.mesh?.size??0)*64;
+ for(const model of q.mesh?.values?.()??[])bytes+=reliefBytes(model);
+ if(scenery){
+  bytes+=reliefBytes(scenery.model)+(scenery.contacts?.size??0)*384+(scenery.falls?.length??0)*192;
+  for(const row of scenery.outer??[])bytes+=reliefBytes(row.rich)+reliefBytes(row.plain)+768;
+ }
+ return bytes;
+}
+// Select dormant memory by 16x16 world chunk. Evict oldest whole groups,
+// never work needed for the current view.
+function trimDormantRelief(cache,wanted,limit){
+ const dormant=new Map();let total=0,count=0;
+ for(const [id,p] of cache)if(!wanted.has(id)){
+  const key=p.group??cellKey(Math.floor(p.x/SIDE),Math.floor(p.y/SIDE));
+  let g=dormant.get(key);
+  if(!g){g={ids:[],bytes:0};dormant.set(key,g);}
+  const bytes=p.residentBytes??reliefPatchBytes(p);g.ids.push(id);g.bytes+=bytes;total+=bytes;count++;
+ }
+ for(const g of dormant.values()){
+  if(total<=limit&&count<=1024)break;
+  for(const id of g.ids)cache.delete(id);
+  total-=g.bytes;count-=g.ids.length;
+ }
+}
 export function createReliefSchedule(){
- let active=new Map(),pending=[],wantedKey=null,world=null,hero=null,queuePlace=null,editIndex,indexArea,rev;
+ let active=new Map(),pending=[],planned=[],wantedKey=null,world=null,hero=null,queuePlace=null,editIndex,indexArea,rev;
+ let lastTime,lastFog,scope=0;
  const cache=new Map();
  return (s,p,region,key,focus,settings,callbacks)=>{
   const start=callbacks.now??(()=>performance.now());
   let changed=false,fresh=[];
-  if(world!==s||hero!==p){
-   active=new Map();pending=[];cache.clear();
+  if(world!==s||hero!==p||s.time+1e-6<lastTime||(p.fogRevision??0)<lastFog){
+   active=new Map();pending=[];cache.clear();scope++;
    wantedKey=queuePlace=null;rev=undefined;editIndex=indexArea=null;world=s;hero=p;changed=true;
   }
+  lastTime=s.time;lastFog=p.fogRevision??0;
   if(wantedKey!==key){
    wantedKey=key;queuePlace=null;
    const {x,y,r}=region;
@@ -1118,7 +1167,7 @@ export function createReliefSchedule(){
     indexArea={x,y,r:r+SIDE*3};
     editIndex=reliefEditIndex(s,indexArea);rev=s.mapRevision;
    }
-   const list=callbacks.plan(editIndex);
+   const list=planned=callbacks.plan(editIndex);
    const wanted=new Set(list.map(q=>q.id));
    for(const id of active.keys())if(!wanted.has(id)){active.delete(id);changed=true;}
    pending=[];
@@ -1128,12 +1177,14 @@ export function createReliefSchedule(){
     // after its visibility mask changes. A pure material edit may retain
     // the last render until the replacement is ready.
     const subset=(a,b)=>(a&b)===a;
-    const usable=old&&subset(old.ground,q.ground)&&subset(old.land,q.land)&&subset(old.wet,q.wet);
-    if(usable&&active.get(q.id)!==old){active.set(q.id,old);changed=true;}
+    const usable=old&&subset(old.ground,q.ground)&&subset(old.land,q.land)&&subset(old.wet,q.wet)&&retainedChart(old.sightHalo,q.sightHalo);
+    if(usable&&active.get(q.id)!==old){active.set(q.id,old);cache.delete(q.id);cache.set(q.id,old);changed=true;}
     if(!usable&&active.delete(q.id))changed=true;
     if(old?.stamp!==q.stamp)pending.push(q);
    }
    const margin=2*SIDE,reach=r+margin;
+   if(settings.retain)trimDormantRelief(cache,wanted,settings.retain);
+   else{
    const discard=[];
    for(const [id,q] of cache)if(!wanted.has(id)){
     if(q.x+RELIEF_BATCH<x-reach||q.x>x+reach||q.y+RELIEF_BATCH<y-reach||q.y>y+reach)cache.delete(id);
@@ -1142,6 +1193,7 @@ export function createReliefSchedule(){
    const maxCached=Math.max(112*SIDE*SIDE/(RELIEF_BATCH*RELIEF_BATCH),wanted.size);
    const arriving=list.filter(q=>!cache.has(q.id)).length;
    for(const id of discard)if(cache.size+arriving>maxCached)cache.delete(id);
+   }
   }
   const {x,y,fp}=focus;
   const near=settings.near;
@@ -1162,6 +1214,7 @@ export function createReliefSchedule(){
   let local=0,far=0;
   const build=q=>{
    const built={...q,...callbacks.build(q,cache.get(q.id))};
+   if(settings.retain)built.residentBytes=reliefPatchBytes(built);
    cache.delete(q.id);cache.set(q.id,built);active.set(q.id,built);
    fresh.push(built);changed=true;
   };
@@ -1176,20 +1229,20 @@ export function createReliefSchedule(){
     const q=pending.splice(current,1)[0];build(q);local+=q.count;
    }
    const deferred=[];
-   pending=pending.filter(q=>{
+   if(!settings.overviewFirst)pending=pending.filter(q=>{
     if(distance(q)>near*near)return true;
     if(local&&(local+q.count>nearCap||start()-time>=nearTime)){deferred.push(q);return false;}
     build(q);local+=q.count;return false;
    });
    const farTime=start();
    let done=0;
-   for(const q of pending){
+   if(!settings.overviewFirst)for(const q of pending){
     if(far+q.count>settings.cells||far>0&&start()-farTime>=settings.ms)break;
     build(q);far+=q.count;done++;
    }
    if(done)pending.splice(0,done);
    if(deferred.length)pending=deferred.concat(pending);
   }
-  return {active,changed,fresh,local,far,pending:pending.length,loaded:(x,y)=>active.get(batchKey(x,y))?.covers(x,y)??false};
+  return {active,planned,changed,fresh,local,far,scope,pending:pending.length,loaded:(x,y)=>active.get(batchKey(x,y))?.covers(x,y)??false};
  };
 }

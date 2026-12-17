@@ -34,8 +34,9 @@ export function brightenContact(mesh,from,ink,end=mesh.values.length){
  }
 }
 export function appendContact(mesh,source,start,end,ink){
+ if(mesh.copyVertexRange)mesh.copyVertexRange(source,start,end);
  for(let i=start;i<end;i+=18){
-  for(let k=i;k<i+18;k++)mesh.values.push(source.values[k]);
+  if(!mesh.copyVertexRange)for(let k=i;k<i+18;k++)mesh.values.push(source.values[k]);
   mesh.layers.push(source.layers[i/18]);mesh.opacity.push(source.opacity[i/18]??1);
  }
  brightenContact(mesh,mesh.values.length-end+start,ink);

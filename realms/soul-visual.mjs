@@ -1,7 +1,8 @@
+import {humanBodyPresentation} from './appearance.mjs';
 // Presentation only. Invisibility for realm operators is a separate system.
 export const soulSpectral=o=>o?.soulForm==='ghost'||o?.soulForm==='orb';
 export const soulGhostVisible=(viewer,o)=>!soulSpectral(o)||(o.id!=null&&viewer?.id===o.id)||soulSpectral(viewer);
-const female=o=>(o.soulGender??o.appearance?.gender??o.gender)==='female';
+const female=o=>humanBodyPresentation(o.soulGender??o.appearance?.gender??o.gender)==='female';
 export const soulHue=o=>o.soulForm==='orb'?'#f4fbff':female(o)?'#ff81d4':'#81ccff';
 const soulRim=o=>o.soulForm==='orb'?'#ffffff':female(o)?'#ffd2ef':'#b9eaff';
 export const soulVesselLabel=o=>o.soulVessel?(o.soulTethered||o.soulChanneling||o.channeling?'Channeling body':'Empty vessel'):null;

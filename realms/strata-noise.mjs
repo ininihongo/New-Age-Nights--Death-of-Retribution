@@ -38,10 +38,16 @@ function strPhases(m,ch){
 }
 // Signed gradient noise and its analytic first derivative in lattice space.
 // The derivative is taken before the detail octaves are added.
+function strGradient(h){
+ h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b);
+ return strVectors[(h^(h>>>16))>>>29];
+}
 function strNoise(seed,x,y,salt,slope=null){
  const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j;
- const a=strVectors[Math.floor(strHash(seed,i,j,salt)*8)],b=strVectors[Math.floor(strHash(seed,i+1,j,salt)*8)],
-  c=strVectors[Math.floor(strHash(seed,i,j+1,salt)*8)],d=strVectors[Math.floor(strHash(seed,i+1,j+1,salt)*8)];
+ const base=seed^Math.imul(salt,0xc2b2ae3d);
+ const x0=Math.imul(i,0x9e3779b1),x1=Math.imul(i+1,0x9e3779b1);
+ const y0=base^Math.imul(j,0x85ebca77),y1=base^Math.imul(j+1,0x85ebca77);
+ const a=strGradient(x0^y0),b=strGradient(x1^y0),c=strGradient(x0^y1),d=strGradient(x1^y1);
  const A=a[0]*u+a[1]*v,B=b[0]*(u-1)+b[1]*v,C=c[0]*u+c[1]*(v-1),D=d[0]*(u-1)+d[1]*(v-1);
  const f=strFade(u),g=strFade(v),p=strLerp(A,B,f),q=strLerp(C,D,f);
  if(slope){
@@ -100,6 +106,7 @@ function strTerrainAt(m,x,y){
  }
  // The initial surveyed province remains suitable for starting on foot.
  const d=Math.hypot(x,y),anchor=1-strEase((d-28)/56);
+ if(anchor===0)return h+0;
  return strLerp(h,.55+.047*strField(m,x,y,28,137,4),anchor);
 }
 function strAltitude(m,x,y){
@@ -421,6 +428,12 @@ function strWsBin(m,x,y){
   const q0=left/strWsSpacing-bottom/(2*strWsRow),q1=right/strWsSpacing-top/(2*strWsRow);
   const qr=kind.steps+(coastal?7:4),j0=Math.floor((top/strWsRow-qr)/kind.span),j1=Math.floor((bottom/strWsRow+qr)/kind.span);
   for(let j=j0;j<=j1;j++)for(let i=Math.floor((q0-qr)/kind.span);i<=Math.floor((q1+qr)/kind.span);i++){
+   // No sampled source can lie outside its lattice block (plus node jitter).
+   // Skip blocks that cannot pass the existing Euclidean reach test.
+   const q=i*kind.span,r=j*kind.span,n=kind.span-1;
+   const minX=strWsSpacing*(q+r*.5)-1.4000001,maxX=strWsSpacing*(q+n+(r+n)*.5)+1.4000001;
+   const minY=strWsRow*r-1.4000001,maxY=strWsRow*(r+n)+1.4000001;
+   if(Math.hypot(Math.max(0,left-maxX,minX-right),Math.max(0,top-maxY,minY-bottom))>pad+1e-7)continue;
    const head=(coastal?strCoastSource:strWsSource)(m,kind,i,j);
    if(!head||!strWsExtentHit(left,top,right,bottom,head.x,head.y,pad))continue;
    if(Math.hypot(Math.max(0,left-head.x,head.x-right),Math.max(0,top-head.y,head.y-bottom))>pad)continue;

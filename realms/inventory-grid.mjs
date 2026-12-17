@@ -24,7 +24,7 @@ function gridGroup(w,h,stack,names){
 }
 gridGroup(1,1,30,'fiber seed sand ash yarn');
 gridGroup(1,1,24,'arrows bolts grain');
-gridGroup(1,1,12,'food blackberry salmonberry huckleberry serviceberry bark crystal diamond charcoal flour meal');
+gridGroup(1,1,12,'driedFruit blackberry salmonberry huckleberry serviceberry bark crystal diamond charcoal flour meal');
 gridGroup(1,1,10,'dirt wetDirt snow clay quartz feldspar calcite coal mica amphibole pyroxene olivine garnet');
 gridGroup(1,1,8,'cloth dyedCloth fullcloth leather strap canvas lockpick rag clothBandage wrapping dough bread stew dye');
 gridGroup(1,1,6,'stone ore goldOre silverOre copperOre ironOre zincOre granite basalt gabbro peridotite ice ironFittings horseshoes');
@@ -35,7 +35,7 @@ gridGroup(1,2,5,'meat');
 gridGroup(1,2,4,'brick ironBloom');
 gridGroup(1,2,1,'axe sword mace club hammer dagger gauntlet hatchet sickle shortbow furn_handTorch furn_wallSconce furn_lantern furn_books');
 gridGroup(1,3,3,'wood plank');
-gridGroup(1,3,1,'quarterstaff spear polearm longbow bow greatsword greatclub spellstaff staff halberd pike pick shovel furn_log furn_standingTorch furn_lanternPost');
+gridGroup(1,3,1,'quarterstaff shepherdCrook spear polearm longbow bow greatsword greatclub spellstaff staff halberd pike pick shovel furn_log furn_standingTorch furn_lanternPost');
 gridGroup(2,2,4,'hide');
 gridGroup(2,2,1,'woodShield shield robes sack bag pack furn_sack furn_basket furn_crate furn_stool furn_chair furn_ore furn_target furn_scales furn_brazier furn_barrel barrel wheel furn_yard_baskets furn_yard_wares furn_yard_cookware furn_yard_ceramics');
 gridGroup(2,3,1,'armor leathers crossbow backpack furn_bench furn_seatBench furn_logs furn_rack furn_shelf furn_counter furn_cot furn_chest furn_crib furn_desk furn_lectern furn_table furn_anvil furn_vat furn_loom furn_wheel furn_campaignMap furn_yard_toolrack furn_yard_firewood');

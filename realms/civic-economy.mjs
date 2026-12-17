@@ -1,33 +1,35 @@
+import {firstFoodItem,foodAmount,isEdibleFood} from './food-items.mjs';
 import {territoryAt} from './territory.mjs';
 import {civicTavernReserve,civicPublicSupply,civicPublicMarket} from './civic-growth.mjs';
 import {priceAnyMarket,recordMarketTrade} from './market-pricing.mjs';
 import {buildingLevel,buildingWorkRate} from './building-levels.mjs';
 import {awardCivicLabor} from './civic-ranks.mjs';
 import {INDUSTRY_ITEMS,INDUSTRY_RECIPES} from './industry.mjs';
-import {DAY,realmCalendarTime,realmDayLength,realmSunHours,realmSunIsUp,cellKey,chunkAt,hash,wetPlacementTile,wetPlacementFootprint,nodeAt,roadTier,wallBlocks} from './world.mjs';
+import {DAY,realmCalendarTime,realmDayPhase,realmDayLength,realmSunHours,realmSunIsUp,cellKey,chunkAt,hash,wetPlacementTile,wetPlacementFootprint,nodeAt,roadTier,wallBlocks} from './world.mjs';
 import {GEAR,HOUSING,JOBS,REALM_SPELLS,realmSoulScrollStock,display,itemPrice} from './rules.mjs';
 import {bindMarketBag,stampMarketBag,withdrawMarketOrigin,receiveMarketOrigins,marketMadeAvailable,strictTownMarkets,townMarketPriceStock} from './shop.mjs';
 import {GEAR_BLUEPRINTS,gearBuild,gearCommissionCost,generateGearPart,gearEquippedItem} from './gear.mjs';
 
 const civicOk=message=>({ok:true,message});
 const civicNo=message=>({ok:false,message});
-const civicItems=['food','water','wood','fiber','stone','ore','crystal','seed','dirt',...new Set(Object.keys(INDUSTRY_ITEMS)),...Object.values(REALM_SPELLS).map(r=>r.scroll)];
+const civicItems=['farmEgg','freshMilk','water','wood','fiber','stone','ore','crystal','seed','dirt',...new Set(Object.keys(INDUSTRY_ITEMS)),...Object.values(REALM_SPELLS).map(r=>r.scroll)];
 const civForSale=new Set(civicItems);
-export const TAVERN_MENU=Object.freeze({food:3,water:5,bread:7,stew:9});
+export const TAVERN_MENU=Object.freeze({water:5,bread:7,stew:9,cheese:10,farmMeal:12,driedFruit:3,
+ blackberry:3,salmonberry:3,huckleberry:4,serviceberry:3});
 const civTavernItems=Object.keys(TAVERN_MENU);
 const civGap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const civCoins=(o,k='gold')=>Number.isSafeInteger(o?.[k])&&o[k]>0?o[k]:0;
+const civCoins=(o,k='gold')=>k==='food'?foodAmount(o):Number.isSafeInteger(o?.[k])&&o[k]>0?o[k]:0;
 const civEnsure=(o,k)=>o[k]??={};
 const civClean=(o,k,n)=>n>0?o[k]=n:delete o[k];
 const civIncrement=(o,k,n)=>civClean(o,k,civCoins(o,k)+n);
 const civNearest=(rows,to)=>rows.reduce((winner,b)=>!winner||civGap(b,to)<civGap(winner,to)?b:winner,null);
-function civMove(from,to,k,n,flag=null){
+function civMove(from,to,k,n,flag=null,freshAt=null){
  const amount=Math.min(civCoins(from,k),Math.max(0,Math.floor(n)));
- if(amount){const origins=withdrawMarketOrigin(from,k,amount,flag);civIncrement(from,k,-amount);civIncrement(to,k,amount);receiveMarketOrigins(to,k,origins);}
+ if(amount){const origins=withdrawMarketOrigin(from,k,amount,flag,freshAt);civIncrement(from,k,-amount);civIncrement(to,k,amount);receiveMarketOrigins(to,k,origins);}
  return amount;
 }
 const civByDay=s=>Math.floor(realmCalendarTime(s)/DAY);
-const civDayPhase=s=>((realmCalendarTime(s)%DAY)+DAY)%DAY;
+const civDayPhase=s=>realmDayPhase(s);
 const civDaylight=realmSunIsUp;
 function civicShift(s){
  const phase=civDayPhase(s),sun=realmSunHours(s);
@@ -117,7 +119,7 @@ export function payCivicPropertyTaxes(s,p,bank,h){
 }
 const civValidId=(o,k)=>typeof k==='string'&&o&&Object.hasOwn(o,k)?o[k]:null;
 // Mail, food and coins in a resident’s personal pack are not work freight.
-const civCountPackLoad=pack=>Object.keys(pack??{}).some(k=>!['gold','food','water'].includes(k)&&civCoins(pack,k)>0);
+const civCountPackLoad=pack=>Object.keys(pack??{}).some(k=>!['gold','water'].includes(k)&&!isEdibleFood(k)&&civCoins(pack,k)>0);
 const civStalled=(n)=>n?.civicStall?.phase==='open';
 
 export function civicWork(s,n,units=1){
@@ -133,7 +135,7 @@ export function civicEat(s,n){
  const food=civCoins(n.householdGoods,'food')?n.householdGoods:purse;
  const water=civCoins(n.householdGoods,'water')?n.householdGoods:purse;
  if(!civCoins(food,'food')||!civCoins(water,'water'))return false;
- civIncrement(food,'food',-1);civIncrement(water,'water',-1);
+ civIncrement(food,firstFoodItem(food),-1);civIncrement(water,'water',-1);
  n.mealUntil=s.time+realmDayLength(s);return true;
 }
 
@@ -322,9 +324,9 @@ export function buyTavernServing(s,p,b,k,h={}){
 }
 const civTavernStockable=(s,b,st,k,h,m)=>{
  const spendable=civSpendable(s,st,k,h);
- if(!spendable||!s.buildings[b.flag]?.generated||!['food','water'].includes(k))return spendable;
+ if(!spendable||!s.buildings[b.flag]?.generated||k!=='water'&&!isEdibleFood(k))return spendable;
  const population=m.pop.filter(n=>n.settled&&!n.child&&!n.dead&&!n.ghost).length;
- const available=m.stores.reduce((sum,bin)=>sum+civSpendable(s,bin,k,h),0);
+ const available=m.stores.reduce((sum,bin)=>sum+civSpendable(s,bin,k==='water'?'water':'food',h),0);
  return Math.min(spendable,Math.max(0,available-civicTavernReserve(population)));
 };
 function civTavernWork(s,n,b,dt,h,m){
@@ -372,7 +374,7 @@ function civBuyStall(s,p,n,k,h){
  if(staleCivicPrice(s,p,h,cost))return civicNo('The price changed. Reopen the stall to see the current price.');
  if(civCoins(purse)<cost)return civicNo('You need '+cost+' gold.');
  bindMarketBag(q);if(p.role)bindMarketBag(p,purse);
- civMove(purse,q.till,'gold',cost);civMove(q.stock,purse,k,1,strictTownMarkets(s)?n.flag:null);
+ civMove(purse,q.till,'gold',cost);civMove(q.stock,purse,k,1,strictTownMarkets(s)?n.flag:null,realmCalendarTime(s));
  civicMarketSale(s,n,cost);
  h.talk?.(s,p,n,1.2,{ask:'May I buy some '+display(k).toLowerCase()+'?',reply:'Of course. That’ll be '+cost+' gold.'});
  recordMarketTrade(s,n.flag,'buy',k,1);
@@ -574,7 +576,7 @@ function civicVendor(s,n,f,b,dt,h,m){
    }
    for(const k of civicItems){
     const want=Math.min(civicStockLimit(k)-civCoins(q.stock,k),civicDepotOffer(s,src,k,h));
-    civMove(src.stock,q.stock,k,want,strictTownMarkets(s)?q.flag:null);
+    civMove(src.stock,q.stock,k,want,strictTownMarkets(s)?q.flag:null,realmCalendarTime(s));
    }
   }
   q.phase='pitch';q.ready=null;
@@ -600,7 +602,7 @@ function civicVendor(s,n,f,b,dt,h,m){
   if(civGap(n,q)>.22||q.counter&&n.inside!==q.counter)h.walk(s,n,anchor,dt,2.8);
   if(s.time>=q.next){
    q.next=s.time+8/stallRate;
-   const replacement=civicItems.some(k=>civCoins(q.stock,k)<=(['food','water','wood'].includes(k)?2:0)&&stores.some(st=>civicDepotOffer(s,st,k,h)>0));
+   const replacement=civicItems.some(k=>civCoins(q.stock,k)<=(isEdibleFood(k)||['water','wood'].includes(k)?2:0)&&stores.some(st=>civicDepotOffer(s,st,k,h)>0));
    const inks=civicScrollOrder(s,n,f,q,h,m)&&stores.some(st=>civSpendable(s,st,'fiber',h)>0&&civSpendable(s,st,'crystal',h)>0);
    if(replacement||inks){
     q.phase='fetch';
@@ -644,7 +646,7 @@ function civicVendor(s,n,f,b,dt,h,m){
  }
  return false;
 }
-const civicStockLimit=k=>k==='food'||k==='water'?12:5;
+const civicStockLimit=k=>isEdibleFood(k)||k==='water'?12:5;
 
 function civicNightBank(s,n,f,b,dt,h,m){
  const c=civEnsure(n,'civic'),phase=civDayPhase(s),purse=civicPurse(n);
@@ -726,7 +728,8 @@ function civicShopping(s,n,f,b,dt,h,m){
  const table=[];
  for(const seller of m.pop)if(n!==seller&&civStalled(seller)&&
     (!seller.civicStall.counter||seller.inside===seller.civicStall.counter&&s.buildings[seller.civicStall.counter]?.hp>0)){
-  const k=wish.find(k=>civicStallQuantity(s,seller,k)&&civPriceOf(s,k,h,seller.flag)<=civCoins(purse));
+  const wants=wish.flatMap(k=>k==='food'?Object.keys(seller.civicStall.stock??{}).filter(isEdibleFood):[k]);
+  const k=wants.find(k=>civicStallQuantity(s,seller,k)&&civPriceOf(s,k,h,seller.flag)<=civCoins(purse));
   if(k)table.push({seller,k,pt:seller.civicStall});
  }
  const pick=civNearest(table.map(v=>({...v,x:v.pt.x,y:v.pt.y})),n);
@@ -741,7 +744,7 @@ function civicShopping(s,n,f,b,dt,h,m){
   civIncrement(wood,'wood',-1);home.civicHeatDay=civByDay(s);
   c.buyAt=s.time+4;return true;
  }
- const reserved=wish.length?civPriceOf(s,'food',h,f.id)+civPriceOf(s,'water',h,f.id):0;
+ const reserved=wish.length?civPriceOf(s,'bread',h,f.id)+civPriceOf(s,'water',h,f.id):0;
  const desire=civicGearDesire(n,b);
  const sellers=m.smiths.filter(q=>m.pop.some(a=>a.job===q.id&&a.hp>0)&&Object.keys(q.civicGear??{}).length+Object.keys(q.stock??{}).length>0);
  const rows=sellers.map(q=>({b:q,...civSmithItems(q,desire).filter(o=>civSmithPrice(s,o,h,q.flag)+reserved<=civCoins(purse)).sort((a,b)=>civSmithPrice(s,a,h,q.flag)-civSmithPrice(s,b,h,q.flag))[0]})).filter(q=>q.kind);

@@ -116,7 +116,7 @@ export function carryWaterFlow(s,x,y,u,v,drop,toSea,river=false,units=1){
  if(partner){kickFace(w,partner,{x:u,y:v},toSea?.088:.036);foamAt(w,partner,dx,dy,breaking*.33);}
  foamAt(w,{x:u,y:v},dx,dy,breaking);
 }
-function windImpulse(s,w,active,c,bedAt,linked){
+function windImpulse(s,w,active,c,bedAt,linked,terrainTile){
  if(s.time+WAVE_EPS<w.windAt)return;
  w.windAt=s.time+1.4;
  const wind=Math.max(0,c?.wind??0);if(wind<.025)return;
@@ -126,8 +126,13 @@ function windImpulse(s,w,active,c,bedAt,linked){
  const front=c?.front?.wind,weatherDirection=front&&Number.isFinite(front.x+front.y)?
   Math.abs(front.x)>=Math.abs(front.y)?[Math.sign(front.x)||1,0]:[0,Math.sign(front.y)||1]:null;
  function band(x,y,dx,dy){
-  const a=bedAt(x,y),b=bedAt(x+dx,y+dy);
-  if(s.fineWaterVersion===1&&!a.sea||a.sea!==b.sea||!linked(a,b)||seeded.has(a.id)||seeded.has(b.id))return false;
+  const fine=s.fineWaterVersion===1;
+  // Fine water uses this oscillator only for marine waves. Skip inland
+  // samples before building their bed and water head on every wind pulse.
+  if(fine){const kind=terrainTile(x,y).kind;if(kind!=='ocean'&&kind!=='sand')return false;}
+  const a=bedAt(x,y);if(fine&&!a.sea)return false;
+  const b=bedAt(x+dx,y+dy);
+  if(a.sea!==b.sea||!linked(a,b)||seeded.has(a.id)||seeded.has(b.id))return false;
   const limit=a.sea?2:1;
   let moved=false;
   for(let j=-limit;j<=limit;j++){
@@ -185,12 +190,13 @@ function waveGeometryFor(s){
  const tiles=new Map(),corners=new Map(),sills=new Map();
  const tile=(x,y)=>{
   const id=cellKey(x,y);let v=tiles.get(id);
-  if(!v){v={kind:terrain(s,x,y),floor:groundHeight(s,x+.5,y+.5)};tiles.set(id,v);}
+  if(!v){v={kind:terrain(s,x,y)};tiles.set(id,v);}
   return v;
  };
+ const floor=(x,y)=>{const t=tile(x,y);return t.floor??=groundHeight(s,x+.5,y+.5);};
  const corner=(x,y)=>{
   const id=cellKey(x,y);let n=corners.get(id);
-  if(n===undefined){n=(tile(x-1,y-1).floor+tile(x,y-1).floor+tile(x-1,y).floor+tile(x,y).floor)*.25;corners.set(id,n);}
+  if(n===undefined){n=(floor(x-1,y-1)+floor(x,y-1)+floor(x-1,y)+floor(x,y))*.25;corners.set(id,n);}
   return n;
  };
  const sill=(a,b)=>{
@@ -199,7 +205,7 @@ function waveGeometryFor(s){
   if(n===undefined){n=Math.min(corner(x,y),corner(x+Math.abs(dy),y+Math.abs(dx)));sills.set(id,n);}
   return n;
  };
- prior={rev,tile,sill,tiles};waveTerrainCache.set(s,prior);return prior;
+ prior={rev,tile,floor,sill,tiles};waveTerrainCache.set(s,prior);return prior;
 }
 // Move foam concentration along wet edges after the pressure/volume step.
 // Direction is carried with the foam; where a bank blocks the incoming
@@ -278,7 +284,7 @@ export function tickWaterWaves(s,active,climate,{blocked,writeWater}){
  const geometry=waveGeometryFor(s),cache=new Map(),openCache=new Map();
  const bedAt=(x,y)=>{
   const id=cellKey(x,y);let v=cache.get(id);if(v)return v;
-  const {floor,kind}=geometry.tile(x,y),sea=marineWaterAt(s,x,y,kind,floor);
+  const {kind}=geometry.tile(x,y),floor=geometry.floor(x,y),sea=marineWaterAt(s,x,y,kind,floor);
   const head=waterSurfaceLevel(s,x,y,floor,kind,sea);
   v={x,y,id,floor,head,sea,river:kind==='river'};cache.set(id,v);return v;
  };
@@ -289,7 +295,7 @@ export function tickWaterWaves(s,active,climate,{blocked,writeWater}){
  };
  const linked=(a,b)=>a.head!==null&&b.head!==null&&
   Math.min(a.head,b.head)>geometry.sill(a,b)+.002&&!closed(b.x,b.y,a)&&!closed(a.x,a.y);
- windImpulse(s,w,active,climate,bedAt,linked);
+ windImpulse(s,w,active,climate,bedAt,linked,geometry.tile);
  const crowded=waveCount(w)>=WAVE_MAX_CELLS*.86;
  const expansion=[];
  for(const q of Object.values(w.cells)){

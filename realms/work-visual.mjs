@@ -15,7 +15,7 @@ export function visibleWorkEquipment(o){
   const dirt=o.wetSoilBucket?'wetDirt':'dirt';
   return !o.pack||o.pack[dirt]>0||o.excavationCarry?.[dirt]>0?key:null;
  }
- return ['hatchet','pick','shovel'].includes(key)&&ownsUsableTool(o,key)?key:null;
+ return ['hatchet','pick','shovel','shepherdCrook'].includes(key)&&ownsUsableTool(o,key)?key:null;
 }
 function workTool(o,q){
  const tool=workTools[q.kind];
@@ -42,23 +42,33 @@ export function actorWorkFacing(o,pose){
  return Number.isFinite(x+y)&&x*x+y*y>.018?Math.atan2(y,x):
   Math.atan2(o.aimY??0,o.aimX??(o.face<0?-1:1));
 }
-export const withoutActorWork=o=>o.workPose||o.workCargo?{...o,workPose:null,workCargo:null,workCargoHand:null}:o;
+export const withoutActorWork=o=>o.workPose||o.workCargo||o.husbandryHand||o.husbandryOtherHand?{...o,workPose:null,workCargo:null,workCargoHand:null,husbandryHand:null,husbandryOtherHand:null}:o;
 
+const careCargo=Object.freeze({grain:'fiber',food:'forage',blackberry:'forage',huckleberry:'forage',
+ salmonberry:'forage',serviceberry:'forage',rag:'sack',furn_bowl:'sack',shears:'stone',compost:'earth',water:'water'});
 export function sampleActorWork(o,time){
  if(!o||o.ghost||o.dead||o.hp<=0||o.rescue||o.rest?.settled||!Number.isFinite(time))return null;
  const q=o.workPose, valid=q&&workKinds.has(q.kind)&&Number.isFinite(q.start+q.until)&&q.until>q.start;
  const container=visibleWorkEquipment(o);
  const handStock=o.carryPacks?.haul?.pack;
  const handCargo=handStock&&Object.keys(handStock)[0];
- const carry=container==='bucket'?'water':container==='dirtBucket'?'dirtBucket':workCargoShape(o.workCargo??handCargo);
+ const careAvailable=!o.bodyCarry&&!o.bodyCart&&!o.carryingPlayerRole;
+ const validHeld=held=>held&&['main','off'].includes(held.hand)&&Object.hasOwn(careCargo,held.item);
+ const held=careAvailable?[o.husbandryHand,o.husbandryOtherHand].filter(validHeld):[];
+ const [care,otherCare]=held;
+ const carry=container==='bucket'?'water':container==='dirtBucket'?'dirtBucket':care?careCargo[care.item]:workCargoShape(o.workCargo??handCargo);
  if(!valid||time<q.start||time>=q.until){
   if(!carry)return null;
   const swing=Math.sin(o.gait??0)*(o.stride??0)*.018;
-  const grip=container==='bucket'||container==='dirtBucket'?'both':o.workCargoHand??o.carryPacks?.haul?.hand??'both';
+  const grip=container==='bucket'||container==='dirtBucket'?'both':care?.hand??o.workCargoHand??o.carryPacks?.haul?.hand??'both';
   const side=grip==='off'?-1:grip==='main'?1:0;
-  return {kind:'carry',progress:0,blend:1,aim:actorWorkFacing(o),bend:0,weight:side?.73:1,tool:null,cargo:carry,container,sweep:0,rise:0,grip,
-   hands:side?[[-.246,side<0?.25:0,side<0?.50+swing:.426],[.246,side>0?.25:0,side>0?.50+swing:.426]]:
-    [[-.135,.29,.57+swing],[.135,.29,.57+swing]],bundle:[side*.246,side?.30:.36,(side?.47:.55)+swing]};
+  const heldWeight=h=>Math.min(.95,(h.item==='shears'?.72:.53)+Math.sqrt(Math.max(0,(h.qty??1)-1))*.06);
+  const sidePoint=i=>[i*.246,i?.30:.36,(i?.47:.55)+swing];
+  const off=otherCare?.hand==='off'||side<0,main=otherCare?.hand==='main'||side>0;
+  return {kind:'carry',progress:0,blend:1,aim:actorWorkFacing(o),bend:0,weight:side?(care?heldWeight(care):.53):1,tool:null,cargo:carry,care:care?.item,container,sweep:0,rise:0,grip,
+   hands:side?[[-.246,off?.25:0,off?.50+swing:.426],[.246,main?.25:0,main?.50+swing:.426]]:
+    [[-.135,.29,.57+swing],[.135,.29,.57+swing]],bundle:sidePoint(side),
+   ...(otherCare&&side?{extraCare:{cargo:careCargo[otherCare.item],care:otherCare.item,weight:heldWeight(otherCare),bundle:sidePoint(-side)}}:{})};
  }
  const t=(time-q.start)/(q.until-q.start),kind=q.kind;
  const pickup=kind==='pickup'||kind==='branches';

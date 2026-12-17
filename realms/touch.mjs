@@ -1,4 +1,5 @@
 export const TAP_WINDOW_MS=270,TAP_SLOP_PX=30;
+export const TOUCH_INSPECT_HOLD_MS=1000,TOUCH_INSPECT_SLOP_PX=8;
 const PINCH_SLOP_PX=10,MIN_PINCH_SPAN_PX=20;
 export const TOUCH_PAN_HOLD_MS=180;
 const PAN_SLOP_PX=8,PAN_ZOOM_SLOP_PX=5;
@@ -124,7 +125,7 @@ export function bindRealmBlockButton(button,{guard,active,canToggle,mobileTouch=
  return {cancelTap(){tap=null;}};
 }
 
-export function attachTouchControls({canvas,canPlay,canDouble=()=>true,move,tap,doubleTap,pinchZoom=()=>{},panCamera=()=>{},sprintButton=null,canSprint=canPlay,toggleSprint=()=>{},sneakButton=null,canSneak=canPlay,toggleSneak=()=>{}}){
+export function attachTouchControls({canvas,canPlay,canDouble=()=>true,canHold=()=>true,hold=()=>{},move,tap,doubleTap,pinchZoom=()=>{},panCamera=()=>{},sprintButton=null,canSprint=canPlay,toggleSprint=()=>{},sneakButton=null,canSneak=canPlay,toggleSneak=()=>{}}){
  stopNativePlayPinch(canvas);
  const root=canvas.parentElement,layer=document.createElement('div');
  layer.className='touch-controls';layer.hidden=true;
@@ -172,7 +173,8 @@ export function attachTouchControls({canvas,canPlay,canDouble=()=>true,move,tap,
  pressToggle(sneakButton,sneakVisible,toggleSneak);
  if(sprintButton||sneakButton)coarse.addEventListener?.('change',refreshActions);
  primaryTouch?.addEventListener?.('change',refreshActions);
- function clearStick(){finger=null;pad.hidden=true;move(0,0);}
+ function cancelHold(){if(finger?.holdTimer!=null){clearTimeout(finger.holdTimer);finger.holdTimer=null;}}
+ function clearStick(){cancelHold();finger=null;pad.hidden=true;move(0,0);}
  function reset(){
   if(pinchFrame)cancelAnimationFrame(pinchFrame);
   pinchFrame=0;clearStick();secondary.clear();contacts.clear();pinch=null;pinchLocked=false;gestures.clear();
@@ -217,7 +219,7 @@ export function attachTouchControls({canvas,canPlay,canDouble=()=>true,move,tap,
   canvas.setPointerCapture(id);
   if(pinchLocked)return;
   if(finger||secondary.size){
-   if(finger)finger.usedForChord=true;
+   if(finger){finger.usedForChord=true;cancelHold();}
    secondary.set(id,{x:event.clientX,y:event.clientY,dragged:false});
    if(finger&&!pinch){
     const started=performance.now();
@@ -226,7 +228,13 @@ export function attachTouchControls({canvas,canPlay,canDouble=()=>true,move,tap,
    return;
   }
   const rect=root.getBoundingClientRect();
-  finger={id,x:event.clientX,y:event.clientY,dragged:false,usedForChord:false};
+  const f=finger={id,x:event.clientX,y:event.clientY,dragged:false,usedForChord:false,inspected:false,holdTimer:null};
+  if(canHold(event))f.holdTimer=setTimeout(()=>{
+   f.holdTimer=null;
+   if(finger!==f||f.dragged||f.usedForChord||contacts.size!==1||!canPlay()||!canHold(event))return;
+   f.inspected=true;gestures.clear();
+   hold({clientX:f.x,clientY:f.y,pointerType:'touch',button:0});
+  },TOUCH_INSPECT_HOLD_MS);
   pad.style.left=((finger.x-rect.left)*root.clientWidth/Math.max(1,rect.width))+'px';
   pad.style.top=((finger.y-rect.top)*root.clientHeight/Math.max(1,rect.height))+'px';
  }
@@ -239,8 +247,8 @@ export function attachTouchControls({canvas,canPlay,canDouble=()=>true,move,tap,
   if(steerPinch(event.pointerId)||other)return;
   if(!finger||event.pointerId!==finger.id||!canPlay())return;
   const dx=event.clientX-finger.x,dy=event.clientY-finger.y,d=Math.hypot(dx,dy);
-  if(d<9&&!finger.dragged)return;
-  if(!finger.dragged)gestures.clear();
+  if(finger.inspected||d<TOUCH_INSPECT_SLOP_PX&&!finger.dragged)return;
+  if(!finger.dragged){cancelHold();gestures.clear();}
   finger.dragged=true;pad.hidden=false;
   const radius=38,scale=Math.max(radius,d);
   pad.style.setProperty('--stick-x',(dx/scale*radius)+'px');
@@ -271,7 +279,7 @@ export function attachTouchControls({canvas,canPlay,canDouble=()=>true,move,tap,
    return;
   }
   if(!finger||event.pointerId!==finger.id)return;
-  const isTap=event.type==='pointerup'&&!finger.dragged&&!finger.usedForChord;
+  const isTap=event.type==='pointerup'&&!finger.dragged&&!finger.usedForChord&&!finger.inspected;
   clearStick();
   if(isTap&&canPlay())gestures.tap(event,'primary',canDouble(event));
  }

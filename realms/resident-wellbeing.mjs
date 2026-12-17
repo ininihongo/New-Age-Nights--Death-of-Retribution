@@ -1,3 +1,4 @@
+import {FOOD_NUTRITION} from './food-items.mjs';
 // Realm-time civilian schedules and a private rolling wellbeing history.
 import {DAY,realmCalendarDate} from './world.mjs';
 import {JOBS} from './rules.mjs';
@@ -7,7 +8,7 @@ const rwClamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const rwWrap=h=>((h%24)+24)%24;
 const rwStatic={school:[22,8,12],tavern:[0,11,22],bank:[22,9,18],market:[22,8,17],merchant:[22,8,17]};
 const rwHash=id=>{let h=2166136261;for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
-const rwFood=['food','grain','meat','bread','meal','berries','stew','fish','fruit','roast','porridge','travelRation'];
+const rwFood=Object.keys(FOOD_NUTRITION);
 const rwDrink=['water','ale','cider','wine','tea','milk'];
 const rwHours=DAY/24,rwSlot=rwHours/4,rwDaySlots=96,rwSurvey=DAY/6;
 const rwCache=new WeakMap();
@@ -40,7 +41,7 @@ export function residentRoutine(s,n){
   const h=rwHash(n.id);
   return {sleep:21+h%3,work:7+(h>>>4)%3,relax:16+(h>>>6)%4};
  }
- const saved=validateResidentRoutine(n.residentRoutine);
+ const saved=validateResidentRoutine(n.residentRoutine)??validateResidentRoutine(rwOwn(s.buildings,n.job)?.businessHours);
  if(saved)return saved;
  const [sleep,work,relax]=rwOwn(rwStatic,job)??[22,7,18];
  return {sleep,work,relax};
@@ -101,7 +102,7 @@ function rwAmenitiesIndex(s,clock){
  };
  for(const b of Object.values(s.buildings)){
   if(!b?.hp||b.hp<0||b.buried||!b.flag)continue;
-  const stock=b.stock??{},available=b.type==='store'||b.type==='tavern'||b.type==='market'||b.type==='gatherer';
+  const stock=b.stock??{},available=b.type==='store'||b.type==='granary'||b.type==='tavern'||b.type==='market'||b.type==='gatherer';
   const food=available?rwFood.filter(k=>stock[k]>0):[],water=available?rwDrink.filter(k=>stock[k]>0):[];
   const job=rwOwn(JOBS,b.type)?b.type:null;
   const leisure=b.type==='tavern'?'tavern':b.type==='market'?'market':null;

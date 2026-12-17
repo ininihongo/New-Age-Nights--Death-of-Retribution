@@ -19,7 +19,8 @@ export function mountSoloToolGate({doc=document,win=window,canUnlock=()=>true,ti
   visible=true;put(sessionKey,'1');reveal();
  };
  win.addEventListener('keydown',e=>{
-  if(!e.isTrusted||!canUnlock()){resetKeys();return;}
+  // Once visible, leave the alternate Right Ctrl keypad chord for the realm camera.
+  if(visible||!e.isTrusted||!canUnlock()){resetKeys();return;}
   if(e.code==='ControlRight'){if(!right)step=0;right=true;return;}
   if(e.code==='ControlLeft'){left=true;step=0;return;}
   if(!right||left||!e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.isComposing||e.target?.closest?.(textField)){

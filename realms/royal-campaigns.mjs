@@ -99,7 +99,7 @@ export function royalCampaignActive(s,faction){
 }
 function royalRegiments(s,town,h){
  const flags=new Set(Object.values(s.director?.towns??{}).filter(t=>t.faction===town.faction&&royalUp(s,t)).map(t=>t.flag));
- return (h.regiments?.(s,town)??Object.values(s.director?.royalRegiments??{})).filter(r=>r?.id&&flags.has(r.flag)&&royalTroop(royalKing(s,r.captain))&&
+ return (h.regiments?.(s,town)??Object.values(s.director?.royalRegiments??{})).filter(r=>r?.id&&flags.has(r.flag)&&!h.reserved?.(s,r)&&royalTroop(royalKing(s,r.captain))&&
    (h.roster??royalRegimentRoster)(s,r).some(n=>royalTroop(n)&&n.id!==r.captain)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
 }
 export function requestRoyalCampaign(s,originTown,targetTown,opts={},h={}){

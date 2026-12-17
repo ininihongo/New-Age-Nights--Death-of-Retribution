@@ -333,6 +333,31 @@ export function changeFineWaterSquare(s,x,y,packets){
  }
  fwPublish(s,new Set([cellKey(x,y)]));return true;
 }
+// Draw whole spell packets from the exact, already visibility-checked liquid columns.
+export function drainFineWaterCells(s,cols,packets){
+ if(!fwUse(s)||!Number.isSafeInteger(packets)||packets<=0)return {packets:0,points:[]};
+ const m=fwState(s),starts=[],changed=new Set(),seen=new Set();
+ const limit=packets*FINE_WATER_BUCKET;
+ let stock=0;
+ for(const {q,r} of cols){
+  const c=fwMake(q,r);
+  if(seen.has(c.id)||fwMarine(s,c)||!fwImportParent(s,m,c.x0,c.y0))continue;
+  seen.add(c.id);
+  const n=m.water[c.id]??0;
+  if(n<=0)continue;
+  starts.push({c,n});stock+=n;
+  if(stock>=limit)break;
+ }
+ const drained=Math.floor(Math.min(limit,stock)/FINE_WATER_BUCKET);
+ let left=drained*FINE_WATER_BUCKET;const points=[];
+ for(const {c,n} of starts){
+  if(!left)break;
+  const use=Math.min(left,n);
+  if(points.length<8)points.push({x:c.x,y:c.y,depth:n*fwProjectedUnit(s)});
+  fwWrite(m,c,n-use);fwWakeFine(m,c.q,c.r,true);changed.add(cellKey(c.x0,c.y0));left-=use;
+ }
+ fwPublish(s,changed);return {packets:drained,points};
+}
 export function gatherFineWater(s,x,y){
  if(!fwUse(s)||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8)return false;
  const c=fwMake(...terrainHex(x,y)),m=fwState(s);

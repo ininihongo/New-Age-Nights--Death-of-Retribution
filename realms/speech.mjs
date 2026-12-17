@@ -289,28 +289,33 @@ export function createRealmSpeechOverlay(layer){
  };
 }
 
-// Only authored player Talk messages enter the session transcript. The host
-// already masks speech per listener; better clarity can update the same row.
+// Ordinary NPC chatter stays out of the transcript. The authority marks
+// camp warnings, rally calls, and all-clears as reportable shouts.
 export function createRealmTalkTranscript(){
- const ordered=[],byId=new Map();
+ const ordered=[],byId=new Map();let lastPlayer=0;
+ const compare=(a,b)=>a.order-b.order||Number(a.campCall)-Number(b.campCall)||(a.campCall?b.id-a.id:a.id-b.id);
+ function locate(row){
+  let lo=0,hi=ordered.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(compare(ordered[mid],row)<0)lo=mid+1;else hi=mid;}
+  return lo;
+ }
  return {
   get size(){return ordered.length;},
   at(i){return ordered.at(i);},
-  index(id){let lo=0,hi=ordered.length;
-   while(lo<hi){const mid=(lo+hi)>>>1;if(ordered[mid].id<id)lo=mid+1;else hi=mid;}
-   return lo;
-  },
-  clear(){ordered.length=0;byId.clear();},
+  index(id){return locate(byId.get(id)??{id,order:Math.max(0,id),campCall:false});},
+  clear(){ordered.length=0;byId.clear();lastPlayer=0;},
   receive(payload,self,nameFor){
    let dirty=false;
    for(const q of payload??[]){
-    if(!q||q.thought||!Number.isSafeInteger(q.id)||q.id<=0||typeof q.speaker!=='string'||typeof q.text!=='string'||q.text.length>1000||!(q.end>0))continue;
+    const campCall=q?.campCall===true&&q.id<0&&q.voice==='shout';
+    if(!q||q.thought||!Number.isSafeInteger(q.id)||q.id<=0&&!campCall||typeof q.speaker!=='string'||typeof q.text!=='string'||q.text.length>1000||!(q.end>0))continue;
     const clarity=Math.max(0,Math.min(100,Number.isFinite(q.clarity)?q.clarity:100));
     const prior=byId.get(q.id);
     if(prior){if(clarity>prior.clarity){prior.clarity=clarity;prior.text=q.text;dirty=true;}continue;}
     const mine=q.speaker===self;
-    const row={id:q.id,voice:realmVoice(q.voice),clarity,text:q.text,mine,name:mine?'You':(nameFor(q.speaker)??'Unknown voice')};
-    if(!ordered.length||ordered.at(-1).id<row.id)ordered.push(row);else ordered.splice(this.index(row.id),0,row);
+    if(!campCall)lastPlayer=Math.max(lastPlayer,q.id);
+    const row={id:q.id,order:campCall?lastPlayer:q.id,campCall,voice:realmVoice(q.voice),clarity,text:q.text,mine,name:mine?'You':(nameFor(q.speaker)??'Unknown voice')};
+    if(!ordered.length||compare(ordered.at(-1),row)<0)ordered.push(row);else ordered.splice(locate(row),0,row);
     byId.set(row.id,row);dirty=true;
    }
    return dirty;

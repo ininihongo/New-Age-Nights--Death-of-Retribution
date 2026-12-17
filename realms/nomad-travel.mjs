@@ -1,3 +1,4 @@
+import {firstFoodItem,foodAmount,FOOD_NUTRITION} from './food-items.mjs';
 import {REALM_FORAGE} from './industry.mjs';
 import {realmCalendarDate,realmDayLength} from './world.mjs';
 // A caravan is persisted as a small itinerary; bodies, the cart, resource
@@ -5,7 +6,7 @@ import {realmCalendarDate,realmDayLength} from './world.mjs';
 const nomadGap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const nomadLive=n=>n&&n.hp>0&&!n.dead&&!n.ghost&&!n.soulForm;
 const nomadFruit=Object.keys(REALM_FORAGE);
-const nomadCargo=['wood','fiber','stone','food','water','grain','berries','dirt',...nomadFruit];
+const nomadCargo=['wood','fiber','stone','water','dirt',...Object.keys(FOOD_NUTRITION)];
 const guestSlot=id=>id==='hero'||typeof id==='string'&&id.startsWith('hero:');
 const pairNomads=ids=>Array.from({length:Math.ceil(ids.length/2)},(_,i)=>ids.slice(i*2,i*2+2));
 const travelTentSlots=(s,j)=>nomadTribeHeroes(s,j).filter(nomadLive)
@@ -73,8 +74,7 @@ export function nomadSupplyDemand(s,j,row,cart,store,cost,omitRole=null,withRese
   const need=Math.max(4,(s.director?.towns?.[row.home]?.roster?.length??0)*2);
   addNeed('food',need);addNeed('water',need);
  }
- const freshFruit=!home?nomadFruit.reduce((n,k)=>n+(stock?.[k]??0),0):0;
- for(const k of Object.keys(out))out[k]=Math.max(0,Math.ceil(out[k]-(stock?.[k]??0)-(k==='food'?freshFruit:0)));
+ for(const k of Object.keys(out))out[k]=Math.max(0,Math.ceil(out[k]-(k==='food'?foodAmount(stock):(stock?.[k]??0))));
  if(withReservations)for(const [role,request] of Object.entries(s.nomadOrders??{})){
   const q=request.active;
   if(Number(role)===omitRole||(request.home??null)!==(row.home??null)||q?.kind!=='gather')continue;
@@ -322,7 +322,7 @@ function nomadNeeds(s,n,cart,h,dt){
  n.water=Math.max(0,(n.water??100)-.056*dt*h.option(s,'thirst'));
  if(nomadGap(n,cart)>1.55)return;
  for(const k of ['food','water'])if(n[k]<67){
-  const stock=cart.cargo[k]>0?k:k==='food'?nomadFruit.find(id=>cart.cargo[id]>0):null;
+  const stock=k==='food'?firstFoodItem(cart.cargo):cart.cargo[k]>0?k:null;
   if(stock){h.take(cart.cargo,stock,1);n[k]=Math.min(h.vital(s,n,k),n[k]+22);}
  }
 }
@@ -557,7 +557,7 @@ function nomadForage(s,j,cart,cap,driver,crew,dt,h){
   j.forageSurvey=s.time+1.5;
   const used=new Set([...nomadReservedNodes(s,j),...Object.values(targets).map(q=>q.id)]);
   const costs=h.cost(s,'tent'), needed=['wood','fiber','food','water'].sort((a,b)=>
-   ((cart.cargo[a]??0)/(costs[a]??10))-((cart.cargo[b]??0)/(costs[b]??10)));
+   ((a==='food'?foodAmount(cart.cargo):cart.cargo[a]??0)/(costs[a]??10))-((b==='food'?foodAmount(cart.cargo):cart.cargo[b]??0)/(costs[b]??10)));
   for(const [i,n] of working.entries()){
    if(targets[n.id]||nomadCargo.some(k=>(n.pack?.[k]??0)>1))continue;
    const pick=needed.slice(i%needed.length).concat(needed.slice(0,i%needed.length));
@@ -1208,6 +1208,7 @@ export function advanceNomadJourneys(s,dt,h){
   for(const [i,n] of crew.entries()){nomadNeeds(s,n,cart,h,dt);h.crewKit?.(s,j,n,i,dt);}
   const alarmed=!!j.civicDefense;
   if(h.defend?.(s,j,cart,cap,crew,dt)){
+   for(const n of crew)h.interruptRescue?.(n);
    delete cart.nomadHitch;
    if(it){it.recoverBattle=true;delete it.progress;}
    if(s.nomadCompanionOrdersVersion===1){
@@ -1227,6 +1228,7 @@ export function advanceNomadJourneys(s,dt,h){
   // Defense owns the whole company only while the alarm is active. A
   // single suspicious or injured nomad shouldn't block the rest of camp.
   const investigating=new Set(),unloading=new Set(),looting=new Set(),recovering=new Set(crew.filter(n=>{
+   if(h.rescue?.(s,n,dt))return true;
    if(h.recoverHands?.(s,n,dt))return true;
    if(h.looting?.(s,n)){looting.add(n);return true;}
    if(h.investigate?.(s,n,dt)){investigating.add(n);return true;}

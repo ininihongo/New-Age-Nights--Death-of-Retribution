@@ -6,7 +6,7 @@ const fail=message=>({ok:false,message}), ok=message=>({ok:true,message});
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const hasBody=b=>b&&b.hp>0&&!b.dead;
 const physicalOnly=['soulForm','soulGender','soulTether','soulDue','soulPossession','soulExpired',
- 'soulChannel','bandageChannel','bandageRecovery','soulLinkKind','ghost','sneaking','previewSneak','goal','task','combat','combatCue','guardHeld','guardUntil','bed','rest','rescue',
+ 'soulChannel','elementalGlow','bandageChannel','bandageRecovery','soulLinkKind','ghost','sneaking','previewSneak','goal','task','combat','combatCue','guardHeld','guardUntil','bed','rest','rescue',
  'bodyCart','bodyCarry','carryIce','iceCarryPose','carryingPlayerRole','nav','strideLease','sprinting','mouseFacing','offline','autoSprintActive','sprintExhausted',
  'deathHistory','lastRecordedDeath','deathIncident','soulExitReason','wardHP','standAfter','soulObservedDeath','soulFallen','soulLast','soulEstate','soulSuccession','soulTemplateSource','estateClaimsReleased','runEnded','soulVersion'];
 const spatial=['x','y','inside','houseHeight','houseRamp','aimX','aimY','face'];

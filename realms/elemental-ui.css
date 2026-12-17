@@ -81,7 +81,18 @@
  .elemental-writing fieldset:last-child{grid-column:auto}
  .elemental-hud button,.elemental-editor button{min-height:2.4rem}
  .elemental-spells{max-height:6.6rem}
- .minimal-shell .elemental-hud{max-height:43vh;width:min(14.75rem,82vw)}`n .minimal-shell .elemental-hud[data-hud-minimized]{width:max-content}
+ .minimal-shell .elemental-hud{max-height:43vh;width:min(14.75rem,82vw)}
+ .minimal-shell .elemental-hud[data-hud-minimized]{width:max-content}
+}
+@media (max-width:690px) and (min-height:480px),(pointer:coarse) and (orientation:portrait) and (min-height:480px){
+ /* The default touch action stack moves the hands HUD up the viewport. */
+ .minimal-shell .elemental-hud:not([data-layout-custom]){
+  bottom:calc(var(--safe-bottom,0px) + 233px);
+  max-height:max(3rem,min(43dvh,calc(100dvh - var(--safe-top,0px) - var(--safe-bottom,0px) - 233px)));
+ }
+}
+@media (pointer:coarse) and (max-height:479px){
+ .minimal-shell .elemental-hud:not([data-layout-custom]){z-index:12}
 }
 @media(pointer:coarse){
  .elemental-hud button,.elemental-editor button{min-height:2.45rem}

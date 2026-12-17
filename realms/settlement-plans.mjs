@@ -5,8 +5,8 @@ import {hash,cellKey} from './world.mjs';
 const DECKS={
  hamlet:{civic:['store','gatherer','builder'],housing:['tent','house','hovel','house','tent','hovel'],trade:['lumber','loomhouse','farmstead'],width:11,pop:9},
  village:{civic:['store','gatherer','market','builder'],housing:['home','house','home','house','tent','house','house','home','hovel','house','home'],trade:['lumber','farmstead','joinery','loomhouse','gristmill','pottery','smith'],width:18,pop:16},
- town:{civic:['store','gatherer','market','builder','barracks','smith','gatherer'],housing:['home','house','home','house','home','house','home','house','home','house','home','house','home','house','home','house','home'],trade:['lumber','bloomery','mine','joinery','bank','gristmill','bakehouse','dyehouse','tannery','range','farmstead','school'],width:27,pop:27},
- city:{civic:['store','gatherer','market','builder','barracks','smith','gatherer','range','bank','store','market'],housing:[...Array.from({length:11},()=>['home','house']).flat(),'home'],trade:['lumber','bloomery','mine','joinery','glassworks','university','bank','gristmill','bakehouse','dyehouse','tannery','loomhouse','farmstead','school'],width:34,pop:40}
+ town:{civic:['store','gatherer','market','builder','barracks','smith','gatherer','posthouse'],housing:['home','house','home','house','home','house','home','house','home','house','home','house','home','house','home','house','home'],trade:['lumber','bloomery','mine','joinery','bank','gristmill','bakehouse','dyehouse','tannery','range','farmstead','school'],width:27,pop:27},
+ city:{civic:['store','gatherer','market','builder','barracks','smith','gatherer','range','bank','store','market','posthouse'],housing:[...Array.from({length:11},()=>['home','house']).flat(),'home'],trade:['lumber','bloomery','mine','joinery','glassworks','university','bank','gristmill','bakehouse','dyehouse','tannery','loomhouse','farmstead','school'],width:34,pop:40}
 };
 const named={
  timber:['lumber','joinery','loomhouse','tannery'],grain:['farmstead','gristmill','bakehouse','loomhouse'],
@@ -47,6 +47,9 @@ export function civicParcelMask(t,lots,step=2){
   for(let j=1;j<n;j++)put(t.x+(b.x-t.x)*j/n,t.y+(b.y-t.y)*j/n,pad*.74);
   put(b.x,b.y,b.radius+pad);
  }
+ // The roads surrounding a surveyed block are part of the district. Put
+ // the perimeter outside them instead of threading gates through the loop.
+ for(const block of t.urbanProfile?.blocks??[])for(const q of block.outline)put(q.x,q.y,Math.max(2.8,pad*.72));
  // Infill only enclosed gaps: open valleys and recesses retain their
  // original shape instead of getting buried in nested circular curtains.
  const points=[...cells].map(k=>k.split(',').map(Number));

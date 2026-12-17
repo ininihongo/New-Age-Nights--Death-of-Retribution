@@ -4,13 +4,13 @@ import {foundationCapacity} from './character-foundations.mjs';
 import {DAY,realmCalendarTime,SIDE,cellKey,chunkAt,terrain,hash,distance,sitesFor,wetPlacementTile,sameRealmLand,realmLocalCoordinates} from './world.mjs';
 
 export const WILD_BEASTS=Object.freeze({
- wolf:{label:'Ash wolf',shape:'hound',color:'#77798c',accent:'#d2bc89',hp:35,damage:7,time:.96,range:1.12,sight:8.2,speed:3.35,loot:{hide:1,food:1}},
- tusker:{label:'Thornback tusker',shape:'tusk',color:'#815c47',accent:'#e6d3a3',hp:58,damage:13,time:1.53,range:1.3,sight:6,speed:2.75,loot:{hide:1,food:2}},
+ wolf:{label:'Ash wolf',shape:'hound',color:'#77798c',accent:'#d2bc89',hp:35,damage:7,time:.96,range:1.12,sight:8.2,speed:3.35,loot:{hide:1,meat:1}},
+ tusker:{label:'Thornback tusker',shape:'tusk',color:'#815c47',accent:'#e6d3a3',hp:58,damage:13,time:1.53,range:1.3,sight:6,speed:2.75,loot:{hide:1,meat:2}},
  spider:{label:'Mire silkspinner',shape:'spider',color:'#6a5881',accent:'#d6a9d9',hp:32,damage:8,time:.86,range:1.07,sight:6.7,speed:3.15,loot:{fiber:2}},
  crawler:{label:'Flint-shell crawler',shape:'shell',color:'#819398',accent:'#b9d6c2',hp:72,damage:12,time:1.65,range:1.22,sight:5.8,speed:2.35,loot:{stone:2}},
  slime:{label:'Dross ooze',shape:'ooze',color:'#668f5a',accent:'#c6d784',hp:39,damage:8,time:1.24,range:1.05,sight:5.8,speed:2.45,loot:{fiber:1}},
  manticore:{label:'Cinder manticore',shape:'stinger',color:'#a9624e',accent:'#e5a66f',hp:78,damage:16,time:1.47,range:1.4,sight:8.5,speed:3.0,loot:{hide:2,crystal:1}},
- raptor:{label:'Reed raptor',shape:'raptor',color:'#608284',accent:'#e3b76a',hp:22,damage:5,time:1.04,range:1.08,sight:7.2,speed:3.6,loot:{hide:1,food:1}},
+ raptor:{label:'Reed raptor',shape:'raptor',color:'#608284',accent:'#e3b76a',hp:22,damage:5,time:1.04,range:1.08,sight:7.2,speed:3.6,loot:{hide:1,meat:1}},
 });
 // Ooze colors are separate ecologies. A saved old dross ooze is green.
 export const OOZE_PROFILES=Object.freeze({
@@ -52,11 +52,22 @@ export function smartHostileKin(n){
  if(n?.warKind)return null;
  return /^Orc\b/.test(n?.creature??'')?'Orc':/^(?:Briar )?Goblin\b/i.test(n?.creature??'')?'Goblin':null;
 }
-// A chieftain commands and casts; the militia roster contains soldiers,
- // never the band’s chief. Existing saves are normalized in the sim ticks.
-export function equipOrcChieftain(n){
- if(!n?.chieftain||smartHostileKin(n)!=='Orc')return false;
- n.tier=3;if(!n.earnedKit)n.weapon='spellstaff';n.militia=false;
+const ORC_CHIEFTAIN_CLASSES=Object.freeze(['melee','ranged','magic']);
+const ORC_CHIEFTAIN_TIER=Object.freeze({melee:1,ranged:2,magic:3});
+export function orcChieftainClass(n){
+ if(!n?.chieftain||smartHostileKin(n)!=='Orc')return null;
+ return ORC_CHIEFTAIN_CLASSES.includes(n.chieftainClass)?n.chieftainClass:'magic';
+}
+// The office is separate from the actor's species and equipment. Fresh
+// chiefs get a persistent world/actor roll. Already-crowned legacy chiefs
+// keep their mage role and everything they genuinely own.
+export function equipOrcChieftain(n,seed=null){
+ if(!orcChieftainClass(n))return false;
+ if(!ORC_CHIEFTAIN_CLASSES.includes(n.chieftainClass)){
+  const key=wildNameSeed(String(n.id??'orc-chieftain'));
+  n.chieftainClass=seed===null?'magic':ORC_CHIEFTAIN_CLASSES[Math.floor(hash(seed,key,0,8351)*ORC_CHIEFTAIN_CLASSES.length)];
+ }
+ n.tier=ORC_CHIEFTAIN_TIER[n.chieftainClass];n.militia=false;
  return true;
 }
 const packCount=224,wildPacksPerSurvey=2,wildSpawnAudits=new WeakMap(),bandCircles=new WeakMap();
@@ -130,7 +141,7 @@ export function scoutWildPacks(s,p,blocked,spawn,finalize){
     Object.assign(n,{warKind:kin,creature:kin+' '+job,chieftain:chief,advisor:chief,bandJob:job,
      hp:WAR_KIN[kin]?.hp??49,maxHp:WAR_KIN[kin]?.hp??49,
      tier:job==='scout'?2:1,weapon:s.earnedRealmGearVersion===1?null:job==='scout'?'bow':kin==='Orc'?'greatclub':'axe'});
-    if(chief&&s.earnedRealmGearVersion!==1)equipOrcChieftain(n);
+    if(chief){n.weapon=null;equipOrcChieftain(n,s.seed);}
    }else if(beast)Object.assign(n,{wild:h.species,creature:beast.label,hp:beast.hp,maxHp:beast.hp});
    else configureOoze(s,n,h.species);
    finalize?.(n);band.members.push(key);
@@ -184,10 +195,11 @@ function endBandClash(s,band,pause=14){
  if(other?.clash?.other===band.id){delete other.clash;other.parleyUntil=s.time+pause;}
  delete band.clash;band.parleyUntil=s.time+pause;
 }
-function crownBandOrc(band,n){
+function crownBandOrc(s,band,n){
+ const newlyCrowned=!n.chieftain;
  band.leader=n.id;band.kind='orc';
  Object.assign(n,{chieftain:true,advisor:true,bandJob:'chieftain',orcJob:'chieftain',creature:'Orc chieftain'});
- equipOrcChieftain(n);
+ equipOrcChieftain(n,newlyCrowned?s.seed:null);
 }
 function takeBandSurvivors(s,winner,loser,chief){
  const incoming=bandMembers(s,loser),retinue=bandMembers(s,winner);
@@ -204,7 +216,7 @@ function takeBandSurvivors(s,winner,loser,chief){
  }
  const kin=new Set([...retinue,...incoming].map(smartHostileKin));
  if(kin.size>1)winner.mixed=true;
- if(chief)crownBandOrc(winner,chief);
+ if(chief)crownBandOrc(s,winner,chief);
 }
 function bannerWords(s,n,message,log){
  if(Object.values(s.players??{}).some(p=>!p.offline&&!p.ghost&&p.hp>0&&distance(p,n)<21))log(message);
@@ -247,7 +259,7 @@ export function wildBandDamage(s,source,target,lethal,log=()=>{}){
    attacker.bandId=losing.id;
    if(new Set([...members,attacker].map(smartHostileKin)).size>1)losing.mixed=true;
    delete attacker.battleRally;delete attacker.battleRetreat;
-   crownBandOrc(losing,attacker);
+   crownBandOrc(s,losing,attacker);
   }
   bannerWords(s,target,'An Orc took command after killing the chieftain.',log);
   return;
@@ -258,7 +270,7 @@ export function wildBandDamage(s,source,target,lethal,log=()=>{}){
    const local=realmLocalCoordinates(s,target.x,target.y);
    const pick=Math.floor(hash(local.seed,Math.floor(local.x),Math.floor(local.y),
     17411+wildNameSeed(target.id)+wildNameSeed(attacker.id))*candidates.length);
-   crownBandOrc(losing,candidates[pick]);
+   crownBandOrc(s,losing,candidates[pick]);
    bannerWords(s,target,'A Goblin slew the chief. Another Orc took command.',log);
   }else{
    delete losing.leader;
@@ -499,26 +511,140 @@ export function wildIdle(s,e,dt,blocked,walk){
 
 // Combat and age are independent requirements. Save the date of first life
 // observed and the actual credited kills, not time spent near a player.
-export const HOSTILE_MAX_LEVEL=10, HOSTILE_KILLS_PER_LEVEL=2, HOSTILE_AGE_PER_LEVEL=DAY*.16;
-export const hostileLevel=n=>Math.max(1,Math.min(HOSTILE_MAX_LEVEL,Math.floor(n?.hostileLevel??1)));
-export const hostilePower=n=>1+(hostileLevel(n)-1)/18;
-export const hostileVeteran=n=>hostileLevel(n)===HOSTILE_MAX_LEVEL;
+export const HOSTILE_VETERAN_LEVEL=10, HOSTILE_MAX_LEVEL=200, HOSTILE_KILLS_PER_LEVEL=2, HOSTILE_AGE_PER_LEVEL=DAY*.16;
+// The early veteran ranks retain their original costs; above veteran, each
+// further credited defeat can earn one level. Only evolutionary lineages can
+// rank beyond Veteran. Time lived remains a separate requirement at each level.
+const veteranWins=(HOSTILE_VETERAN_LEVEL-1)*HOSTILE_KILLS_PER_LEVEL;
+export const hostileWinsForLevel=level=>Math.min(level-1,HOSTILE_VETERAN_LEVEL-1)*HOSTILE_KILLS_PER_LEVEL+Math.max(0,level-HOSTILE_VETERAN_LEVEL);
+// Biological form is not citizenship, military office, or allegiance. The
+// same actor keeps their role, gear, inventory and camp/party memberships.
+const hostileRoutes=Object.freeze({
+ Goblin:{to:'Orc',level:80,days:13,health:.60,food:.55,water:.50},
+ Orc:{to:'Ogre',level:150,days:25,health:.72,food:.70,water:.65},
+ Ogre:{to:'Stone Giant',level:200,days:32,health:.83,food:.80,water:.75,rocky:true},
+ Hobgoblin:{to:'Bugbear',level:120,days:20,health:.65,food:.62,water:.58}
+});
+const evolutionLineage=n=>{
+ if(!n||n.role||n.wild||n.golemId)return null;
+ if(n.warKind==='Hobgoblin'||!n.warKind&&/^Hobgoblin\b/i.test(n.creature??''))return 'Hobgoblin';
+ return smartHostileKin(n);
+};
+const hostileForms=Object.freeze({
+ Goblin:['Goblin','Orc','Ogre','Stone Giant'],
+ Orc:['Orc','Ogre','Stone Giant'],Hobgoblin:['Hobgoblin','Bugbear']
+});
+export function hostileEvolutionForm(n){
+ const line=evolutionLineage(n),forms=line&&hostileForms[line];
+ return forms?.includes(n.hostileForm)?n.hostileForm:line;
+}
+const evolutionTraining=Object.freeze({
+ Goblin:['agility','perception'],Orc:['strength','endurance'],
+ Ogre:['strength','endurance'],'Stone Giant':['strength','endurance'],
+ Hobgoblin:['perception','intelligence'],Bugbear:['strength','agility']
+});
+const shapeFactor=Object.freeze({Goblin:1,Orc:1.11,Ogre:1.27,'Stone Giant':1.46,Hobgoblin:1,Bugbear:1.17});
+export function hostileEvolutionPace(n){
+ // Larger forms are stronger but not proportionately faster.
+ if(!n?.hostileForm)return 1;
+ switch(hostileEvolutionForm(n)){
+ case 'Ogre':return .83;
+ case 'Stone Giant':return .70;
+ case 'Bugbear':return .94;
+ default:return 1;
+ }
+}
+export function hostileLevel(n){
+ const level=Number.isFinite(n?.hostileLevel)?Math.max(1,Math.floor(n.hostileLevel)):1;
+ return level<=HOSTILE_VETERAN_LEVEL?level:Math.min(evolutionLineage(n)?HOSTILE_MAX_LEVEL:HOSTILE_VETERAN_LEVEL,level);
+}
+// The long evolutionary ladder adds real health and combat power on every
+// earned rank, but does not make a 200-level actor a 12x damage outlier.
+const rankPowerGain=level=>(Math.min(level,HOSTILE_VETERAN_LEVEL)-1)/18+Math.max(0,level-HOSTILE_VETERAN_LEVEL)/150;
+export function hostilePower(n){
+ const level=hostileLevel(n),standard=rankPowerGain(level),base=1+standard;
+ if(!n?.hostileForm&&!n?.hostileGrowthBonus)return base;
+ const line=evolutionLineage(n);if(!line)return base;
+ const form=hostileForms[line].includes(n.hostileForm)?n.hostileForm:line;
+ const plus=Number.isSafeInteger(n.hostileGrowthBonus)?Math.max(0,Math.min(level-1,n.hostileGrowthBonus)):0;
+ const doubled=standard-rankPowerGain(level-plus);
+ return (base+doubled)*shapeFactor[form]/shapeFactor[line];
+}
+// Cap only movement and attack tempo; rank, health and damage keep growing.
+export const hostileTempo=n=>Math.min(2,hostilePower(n));
+export const hostileVeteran=n=>hostileLevel(n)>=HOSTILE_VETERAN_LEVEL;
 export function hostileRankLabel(n){
+ const level=hostileLevel(n),form=hostileEvolutionForm(n);
+ const orcOffice=n.chieftain&&smartHostileKin(n)==='Orc',className=orcOffice?{melee:'Melee',ranged:'Ranged',magic:'Mage'}[n.chieftainClass]??'Mage':null;
+ const name=orcOffice?form+' Chieftain \u00b7 '+className:n.hostileForm&&form!==evolutionLineage(n)?form+(n.chieftain?' Chieftain':''):(n.creature??'Hostile');
+ return (hostileVeteran(n)?(n.chieftain?'Veteran ':n.eliteUnder||form==='Goblin'||form==='Hobgoblin'||form==='Bugbear'?'Elite ':'Alpha '):'')+
+  name+' · Lv '+level;
+}
+function preserveHostileVitality(n,before){
+ const ratio=hostilePower(n)/before;
+ n.maxHp=(n.maxHp??n.hp)*ratio;
+ n.hp=Math.min(foundationCapacity(n,'hp',n.maxHp),n.hp*ratio);
+}
+function evolutionChoice(s,n,form,now){
+ const stage=Object.hasOwn(hostileRoutes,form)?hostileRoutes[form]:null;
  const level=hostileLevel(n);
- return (hostileVeteran(n)?(n.chieftain?'Veteran ':n.eliteUnder||smartHostileKin(n)==='Goblin'?'Elite ':'Alpha '):'')+
-  (n.creature??'Hostile')+' · Lv '+level;
+ if(!stage||!n.id||level<stage.level)return null;
+ const state=n.hostileEvolution?.v===1&&n.hostileEvolution.form===form?n.hostileEvolution:(n.hostileEvolution={v:1,form});
+ if((state.notBefore??0)>now)return null;
+ if(!['advance','stay'].includes(state.decision)){
+  const bandSeed=wildNameSeed(String(n.id)+'|'+form);
+  const trait=hash(s.seed,bandSeed>>>0,stage.level,14537);
+  state.decision=trait<.68?'advance':'stay';
+  // This exact level's ordinary growth has happened already. The choice
+  // never reprices old levels or the rest of a just-loaded batch.
+  state.decidedLevel=level;
+ }
+ return {stage,state};
 }
 export function growHostileRank(s,n){
- if(!n||n.dead||!(n.hp>0)||hostileVeteran(n))return false;
+ if(!n||n.dead||!(n.hp>0))return false;
  const now=realmCalendarTime(s);n.hostileBirth??=now;
- const age=Math.max(0,now-n.hostileBirth),kills=n.hostileKills??0;
- const wanted=Math.min(HOSTILE_MAX_LEVEL,1+Math.floor(age/HOSTILE_AGE_PER_LEVEL+1e-9),1+Math.floor(kills/HOSTILE_KILLS_PER_LEVEL));
- if(wanted<=hostileLevel(n))return false;
- const before=hostilePower(n);
+ const form=hostileEvolutionForm(n),from=hostileLevel(n);
+ const age=Math.max(0,now-n.hostileBirth),wins=Math.max(0,Math.floor(n.hostileKills??0));
+ const combatRank=wins<=veteranWins?1+Math.floor(wins/HOSTILE_KILLS_PER_LEVEL):HOSTILE_VETERAN_LEVEL+wins-veteranWins;
+ const wanted=Math.min(form?HOSTILE_MAX_LEVEL:HOSTILE_VETERAN_LEVEL,1+Math.floor(age/HOSTILE_AGE_PER_LEVEL+1e-9),combatRank);
+ if(wanted<=from){
+  if(form&&!n.child)evolutionChoice(s,n,form,now);
+  return false;
+ }
+ const before=hostilePower(n),state=n.hostileEvolution;
+ const extra=form&&state?.v===1&&state.form===form&&state.decision==='stay'&&Number.isSafeInteger(state.decidedLevel)
+  ?Math.max(0,wanted-Math.max(from,state.decidedLevel)):0;
  n.hostileLevel=wanted;
- const after=hostilePower(n),hp=n.maxHp??n.hp;
- n.maxHp=hp/before*after;n.hp=Math.min(foundationCapacity(n,'hp',n.maxHp),n.hp*after/before);
- return true;
+ if(extra)n.hostileGrowthBonus=(Number.isSafeInteger(n.hostileGrowthBonus)?n.hostileGrowthBonus:0)+extra;
+ if(form&&!n.child){
+  const gain=wanted-from+extra;n.stats??={};
+  for(const key of evolutionTraining[form])n.stats[key]=(Number.isFinite(n.stats[key])?n.stats[key]:1)+gain;
+  evolutionChoice(s,n,form,now);
+ }
+ preserveHostileVitality(n,before);return true;
+}
+const wellEnough=(n,key,threshold,base)=>((n[key]??base)/foundationCapacity(n,key,base))+1e-9>=threshold;
+export function stepHostileEvolution(s,n,threatened=()=>false){
+ if(!n||n.dead||n.hp<=0||n.child)return null;
+ const form=hostileEvolutionForm(n);if(!form)return null;
+ const now=realmCalendarTime(s),q=evolutionChoice(s,n,form,now);
+ if(!q||q.state.decision!=='advance')return null;
+ const r=q.stage;
+ if((n.hostileKills??0)<hostileWinsForLevel(r.level)||now-(n.hostileBirth??now)+1e-9<r.days*DAY||
+    !wellEnough(n,'hp',r.health,n.maxHp??n.hp)||!wellEnough(n,'food',r.food,100)||!wellEnough(n,'water',r.water,100)||
+    n.inside||n.houseRamp||n.fortWall||n.rescue||n.arriving||n.combat||n.livestockStrike||n.spoilsStrike||
+    n.spoilsFight||n.orcChallenge||n.campHerdWork||n.battleRetreat||n.guardHeld||(n.guardUntil??0)>s.time||
+    (n.nextHit??0)>s.time||!Number.isFinite(n.x+n.y)||wetPlacementTile(s,n.x,n.y)||threatened(n))return null;
+ if(r.rocky){
+  const x=Math.floor(n.x),y=Math.floor(n.y);
+  if(![[0,0],[-1,0],[1,0],[0,-1],[0,1]].some(([u,v])=>['hill','peak'].includes(terrain(s,x+u,y+v))))return null;
+ }
+ const old=hostilePower(n);
+ n.hostileForm=r.to;
+ n.hostileEvolution={v:1,form:r.to,notBefore:now+.32*DAY};
+ preserveHostileVitality(n,old);
+ return {from:form,to:r.to,level:hostileLevel(n)};
 }
 export function creditHostileVictory(s,source){
  if(!source||source.dead||!(source.hp>0))return false;
@@ -546,7 +672,7 @@ export function promoteVeteranOrc(s,n){
  const town=s.director?.towns?.[n.camp];
  if(town?.kind==='warcamp'&&town.warKind==='Orc'){
   if(town.roster.some(id=>{const e=s.foes[id];return e?.hp>0&&!e.dead&&e.chieftain&&e.camp===town.id;}))return false;
-  crownBandOrc({leader:n.id},n);town.leader=n.id;n.leader=true;return true;
+  crownBandOrc(s,{leader:n.id},n);town.leader=n.id;n.leader=true;return true;
  }
  let band=roamingBand(s,n);
  if(!band&&!n.camp&&!n.flag&&!n.event&&!n.bandId){
@@ -555,7 +681,7 @@ export function promoteVeteranOrc(s,n){
   n.bandId=id;
  }
  if(!band||bandChief(s,band))return false;
- crownBandOrc(band,n);return true;
+ crownBandOrc(s,band,n);return true;
 }
 const alphaAudit=new WeakMap();
 function registerAlphaPack(s,n,bands){

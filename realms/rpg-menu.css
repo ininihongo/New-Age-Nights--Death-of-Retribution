@@ -192,6 +192,9 @@
 .character-create-unavailable {font-size:.75rem;color:var(--soft,#c1b8a9);text-align:center;}
 .character-create-summary {min-height:1.4rem;text-align:center;font-size:.74rem;line-height:1.3;color:#d7c3a1;padding:.1rem;}
 .character-create-turn {display:flex;gap:7px;}
+.character-create-frame {min-height:38px;padding:.25rem .65rem;line-height:1.15}
+.character-create-frame[aria-pressed="true"] {border-color:#c6a264;background:#4b3929}
+.character-create-choice:has(select[name="gender"]) {grid-column:1/-1}
 .character-create-turn .character-create-turn-button {min-width:42px;min-height:38px;padding:.2rem .65rem;line-height:1;font-size:1.12rem;}
 .character-create-fields {border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;}
 .character-create-fields legend {padding:0;margin:0 0 .5rem;color:#e8d6b7;font:500 1.05rem/1.2 var(--rpg-serifs,Georgia,serif);}
@@ -866,3 +869,184 @@
   position:static;grid-template-columns:minmax(0,1fr) auto;gap:.12rem .4rem;padding:.26rem .4rem;
  }
 }
+
+
+/* Settlement plans: a left-hand catalog, not an inventory bucket. */
+@media(min-width:761px) and (min-height:421px) and (pointer:fine){
+ .minimal-shell #dialog[data-modeless][data-sheet=build]:not([data-layout-custom]) {
+  width:min(578px,calc(100vw - 32px));max-height:calc(100dvh - max(32px,var(--safe-top)) - max(16px,var(--safe-bottom)));
+  inset:max(32px,var(--safe-top)) auto auto max(14px,var(--safe-left));margin:0;
+ }
+}
+.build-categories {margin-bottom:.58rem;min-width:0;}
+.minimal-shell .build-categories .rpg-tabs {
+ flex-wrap:nowrap;overflow:auto;overscroll-behavior-inline:contain;touch-action:pan-x;
+ scrollbar-width:thin;scrollbar-color:#aa854e #30231a;gap:4px;margin:0;padding:3px 1px 6px;
+}
+.minimal-shell .build-categories .rpg-tabs button {flex:0 0 auto;min-height:39px;white-space:nowrap;}
+.build-card-grid {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch;
+ max-height:min(59dvh,630px);overflow:auto;overscroll-behavior-block:contain;scrollbar-width:thin;
+ scrollbar-color:#aa854e #30231a;padding:3px;min-width:0;
+}
+.minimal-shell .build-catalog-card {
+ appearance:none;box-sizing:border-box;display:grid;grid-template-rows:minmax(32px,auto) auto 1fr auto;
+ min-width:0;text-align:center;line-height:1.15;white-space:normal;overflow:hidden;
+ padding:0;border:1px solid #b193628e;border-radius:4px;color:#fff0ce;
+ background:linear-gradient(155deg,#584839,#36291f);box-shadow:inset 0 0 0 1px #19120d;gap:0;
+}
+.minimal-shell button.build-catalog-card:is(:hover,:focus-visible) {
+ border-color:#e3c27c;background:linear-gradient(155deg,#685636,#4e3a25);outline-offset:-1px;
+}
+.build-card-title {
+ align-self:stretch;display:grid;place-items:center;padding:.36rem .26rem;min-height:33px;
+ background:#281c15eb;border-bottom:1px solid #ab8c5970;color:#ffe0a1;font:bold .83rem/1.13 Georgia,serif;
+}
+.catalog-portrait {
+ position:relative;display:grid;place-items:center;isolation:isolate;min-width:0;aspect-ratio:1.6;
+ background:radial-gradient(ellipse at 50% 69%,#210f0864,transparent 57%),radial-gradient(ellipse at 50% 45%,#b4977191,#6f594734 76%);
+}
+.catalog-portrait>canvas:not([hidden]){
+ display:block;width:100%;height:100%;max-width:228px;object-fit:contain;position:absolute;inset:0;margin:auto;
+}
+.catalog-preview-status {padding:.4rem;text-align:center;font-size:.71rem;line-height:1.2;color:#f0d7b5;}
+.catalog-portrait>[hidden]{display:none!important}
+.build-card-use {display:grid;place-items:center;margin:0;padding:.27rem .34rem .4rem;font-size:.74rem;color:#f1dcc1;overflow-wrap:anywhere;}
+.build-card-locked {display:block;padding:0 .4rem .35rem;font-size:.66rem;color:#e3af88;}
+.build-card-cost {
+ display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:.18rem .42rem;
+ min-height:29px;padding:.22rem .26rem;background:#201811;border-top:1px solid #aa895268;
+ color:#ffe6ae;font-size:.69rem;
+}
+.catalog-material{display:inline-flex;align-items:center;gap:.18rem;min-width:0;line-height:1.12;}
+.catalog-material .pixel-item-icon{width:15px;height:15px;flex:none;}
+.catalog-material>span {overflow-wrap:anywhere;}
+.catalog-meta{font-size:.65rem;color:#dfb67c;}
+.minimal-shell #dialog[data-sheet=build] .teardown-tools {margin-top:.58rem;}
+
+/* A searchable left index, a focused recipe and a genuine shopping plan. */
+.recipe-workspace {container-type:inline-size;}
+.recipe-layout{
+ display:grid;grid-template-columns:minmax(0,1.03fr) minmax(0,1.34fr) minmax(0,.88fr);
+ align-items:start;gap:.6rem;min-width:0;
+}
+.recipe-layout>:is(section,aside) {
+ min-width:0;padding:.6rem;border:1px solid #ba97634f;border-radius:4px;
+ background:linear-gradient(155deg,#382c23ee,#231b15ec);box-shadow:inset 0 0 0 1px #1a130f;
+}
+.recipe-layout h3 {font:750 1.03rem/1.13 Georgia,serif;color:#ffe2a6;margin:0 0 .46rem;overflow-wrap:anywhere;}
+.recipe-layout h4 {font:.79rem/1.15 ui-monospace,Consolas,monospace;color:#dfbd86;margin:.7rem 0 .24rem;}
+.recipe-browser label {display:block;color:#e5c9a1;font-size:.72rem;margin-bottom:.2rem;min-width:0;}
+.recipe-browser :is(input[type=search],select){
+ box-sizing:border-box;display:block;width:100%;min-height:35px;padding:.35rem .4rem;
+ border:1px solid #af8d597a;border-radius:3px;color:#fff0d2;background:#251c16;min-width:0;
+ font-size:.77rem;line-height:1.15;
+}
+.recipe-browser input::placeholder{color:#bea889;}
+.recipe-filters {display:grid;grid-template-columns:minmax(0,1fr);gap:.16rem;margin-top:.45rem;}
+.recipe-filters label span {display:block;margin-bottom:.2rem;}
+.recipe-filters .craftable-filter{display:flex;align-items:center;gap:.32rem;cursor:pointer;min-height:31px;margin:0;}
+.recipe-index {
+ display:grid;align-content:start;gap:3px;max-height:min(45dvh,385px);min-height:45px;overflow:auto;
+ padding:2px;overscroll-behavior-y:contain;scrollbar-width:thin;scrollbar-color:#ae8b53 #30231a;
+}
+.minimal-shell button.recipe-row {
+ display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:.32rem;text-align:left;
+ width:100%;min-height:39px;padding:4px 5px;border-radius:3px;white-space:normal;
+ background:#302620;border:1px solid #8e704a50;font-size:.79rem;line-height:1.1;
+}
+.minimal-shell button.recipe-row[aria-pressed=true] {background:linear-gradient(130deg,#6c5437,#493622);border-color:#e0b477;color:#fff2cc;}
+.minimal-shell button.recipe-row:is(:focus-visible,:hover){border-color:#ebcb92;outline-offset:-2px;}
+.recipe-row .pixel-item-icon{width:22px;height:22px;}
+.recipe-row small{display:block;color:#dbc2a0;font-size:.63rem;line-height:1.12;margin-top:2px;}
+.recipe-row>span{overflow-wrap:anywhere;}
+.minimal-shell .recipe-detail>header {
+ position:static;z-index:auto;padding:0;background:none;border:0;
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.35rem .6rem;
+}
+.recipe-detail>header>div {min-width:0;}
+.recipe-detail>header .rpg-actions {
+ max-width:100%;margin:0 0 .25rem;justify-content:flex-end;gap:.28rem;
+}
+.minimal-shell .recipe-detail>header .rpg-actions>button {
+ box-sizing:border-box;flex:0 1 auto;width:max-content;min-width:0;max-width:100%;min-height:36px;
+ padding:.38rem .65rem;line-height:1.2;font-size:.86rem;text-align:center;
+ white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;touch-action:manipulation;
+}
+.recipe-detail p,.recipe-shopping p{margin:.22rem 0 .38rem;line-height:1.34;font-size:.79rem;}
+.recipe-requirements,.recipe-planned {padding:0;margin:0;list-style:none;}
+.recipe-requirements li {
+ display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.1rem .28rem;
+ padding:.27rem 0;border-bottom:1px solid #b18c563d;font-size:.78rem;color:#f6dfba;
+}
+.recipe-requirements [data-material-short] small{color:#ffc29e;}
+.recipe-requirements small{font-size:.68rem;color:#d2c198;}
+.recipe-detail .rpg-stats {margin:.48rem 0;}
+.recipe-detail .recipe-plan-add {margin-top:.55rem;}
+.recipe-shopping figure{margin:0 0 .42rem;border:1px solid #ad8b5d84;background:#3a2b24;border-radius:3px;overflow:hidden;}
+.recipe-shopping .catalog-portrait{aspect-ratio:1.39;min-height:82px;}
+.recipe-shopping .catalog-portrait>canvas:not([hidden]){max-width:272px;}
+.recipe-shopping figcaption{text-align:center;padding:.36rem;overflow-wrap:anywhere;color:#f9d7a2;font-size:.74rem;background:#211911;}
+.recipe-planned li{display:flex;justify-content:space-between;align-items:center;gap:.23rem;flex-wrap:wrap;padding:.22rem 0;font-size:.77rem;line-height:1.13;}
+.recipe-plan-count{display:flex;align-items:center;gap:.3rem;}
+.minimal-shell .recipe-plan-count button {min-width:33px;min-height:30px;padding:2px;}
+.recipe-shopping>[data-act=clearCraftPlan]{margin-top:.55rem;}
+@container(max-width:765px){
+ .recipe-layout {grid-template-columns:minmax(0,1fr) minmax(0,1.22fr);}
+ .recipe-shopping{grid-column:1/-1;}
+ .recipe-shopping figure{float:left;width:clamp(105px,42%,225px);margin:0 .57rem .35rem 0;}
+ .recipe-shopping:after{content:'';display:block;clear:both;}
+}
+@container(max-width:620px){
+ .minimal-shell .recipe-detail>header{grid-template-columns:minmax(0,1fr);}
+ .recipe-detail>header .rpg-actions{justify-content:flex-start;}
+}
+@media(pointer:coarse){
+ .minimal-shell .recipe-detail>header .rpg-actions>button {min-height:44px;}
+}
+@container(max-width:480px){
+ .recipe-layout {grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr);gap:.28rem;}
+ .recipe-layout>:is(section,aside) {padding:.37rem;}
+ .recipe-index {overscroll-behavior-y:auto;max-height:min(36dvh,315px);}
+ .recipe-row small{font-size:.59rem;}
+ .recipe-detail .rpg-kicker {font-size:.63rem;}
+ .recipe-browser :is(input[type=search],select){padding:.3rem .25rem;font-size:16px;}
+}
+@container(max-width:235px){.recipe-layout{grid-template-columns:minmax(0,1fr);}}
+@media(max-width:760px), (pointer:coarse){
+ .build-card-grid{max-height:min(55dvh,560px);overscroll-behavior-y:auto;}
+ .minimal-shell .build-categories .rpg-tabs button{min-height:42px;}
+ .minimal-shell button.recipe-row{min-height:42px;}
+}
+
+.university-research{margin:.75rem 0;padding:.7em;border:1px solid #ab8b5b70;border-radius:.3rem}
+.university-research>h3{margin:.1em 0 .55em}
+.university-research-form{display:grid;justify-items:start;gap:.42rem;margin:.6rem 0;min-width:0}
+.university-research-form select{max-width:100%;width:min(29rem,100%);min-width:0}
+.university-research-form p{margin:0}
+.research-job-list{list-style:none;padding:0;margin:.5rem 0}
+.research-job-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2em .6em;align-items:center;padding:.4em 0}
+.research-job-list progress{grid-column:1/-1;width:100%;accent-color:#caa266}
+.research-job-list small{grid-column:1/-1}
+.blueprint-context{font-size:.84em;margin:.52rem 0 .64rem}
+
+/* A corpse uses the actual character inventory controls, with one owner on each side. */
+#dialog[data-sheet=corpse].wide-workshop{width:min(1020px,calc(100vw - 1.2rem));max-width:calc(100vw - 1.2rem);}
+.corpse-exchange{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start;}
+.corpse-owner{min-width:0;display:grid;gap:.45rem;padding:.55rem;border:1px solid #9a754b88;background:#201a15aa;border-radius:.3rem;}
+.corpse-owner>h3,.corpse-owner>h4{margin:.1rem 0;}
+.corpse-owner .paper-doll-controls:empty{display:none;}
+.corpse-owner .paper-doll-grid{grid-template-columns:minmax(38px,1fr) minmax(56px,1.5fr) minmax(38px,1fr);}
+.corpse-owner .paper-doll-grid canvas{width:100%;height:auto;}
+.corpse-owner .pixel-grid-scroll{max-width:100%;}
+.corpse-owner[data-pack-hover],.corpse-owner [data-pack-hover]{outline:2px solid #e1b87e;outline-offset:-2px;}
+.corpse-owner button[data-inventory-grid-row],.corpse-owner [data-equipment-drag-cell]{touch-action:none;}
+.settlement-roster-scroll{overflow:auto;}
+.settlement-roster{text-align:left;width:100%;border-collapse:collapse;}
+.settlement-roster :is(td,th){padding:.35rem;border-bottom:1px solid #9a754b66;}
+@media(max-width:600px){.corpse-exchange{grid-template-columns:minmax(0,1fr);gap:.6rem;}.corpse-owner .paper-doll-grid{max-width:27rem;margin-inline:auto;}}
+
+.loot-model-icon{width:100%;height:100%;max-width:42px;max-height:42px;object-fit:contain;image-rendering:auto;}
+.loot-fallback-icon:not([hidden]){display:inline-flex;}
+
+@media(min-width:601px){.corpse-exchange{align-items:stretch;}.corpse-owner{max-height:min(67vh,650px);overflow:auto;align-content:start;scrollbar-gutter:stable;}}

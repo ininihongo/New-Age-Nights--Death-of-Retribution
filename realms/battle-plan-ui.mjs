@@ -102,7 +102,9 @@ function orderCard(o,groups,row,editable){
 }
 function readOnlyPlan(state,groups){
  return '<p class="war-instructions">'+(state.gate?'Muster at the '+h(state.gate)+' gate. ':'')+
-  'This copy is read-only.</p>'+rowsMarkup(state,groups,false);
+  (state.view.plan?.advisorName?'War advisor: '+h(state.view.plan.advisorName)+'. ':'')+
+ (state.view.plan?.watchNames?campStaff.map(([key,label])=>h(label)+': '+h(state.view.plan.watchNames[key]??'Unassigned')+'. ').join(''):'')+
+ 'This copy is read-only.</p>'+rowsMarkup(state,groups,false);
 }
 function rowsMarkup(state,groups,edit=true){
  return '<section class="war-sheet" aria-label="Battle rows"'+(broken(state.view)?' data-break="true"':'')+'>'+
@@ -121,6 +123,23 @@ function rowsMarkup(state,groups,edit=true){
 }
 const rowFor=(st,id)=>st.rows.findIndex(r=>r.orders.some(o=>o.id===id));
 const orderCount=st=>st.rows.reduce((n,r)=>n+r.orders.length,0);
+const campStaff=[
+ ['guard','Gate Guard captain','Splits their regiment among the gates and handles visitors.','No Gate Guard captain (gates unguarded)'],
+ ['patrol','Patrol captain','Splits their regiment into perimeter patrols.','No Patrol captain (no patrols)']
+];
+const readWatch=v=>({guard:v?.watch?.guard??'',patrol:v?.watch?.patrol??''});
+const roleLabel=(st,id)=>st.advisor===id?'War advisor':campStaff.find(([key])=>st.watch?.[key]===id)?.[1];
+function watchAssignments(st,groups){
+ return '<section class="war-camp-staff" aria-label="Camp security"><b>Camp security</b><p>These regiments stay at camp when the battle rows march. Empty slots get no coverage.</p><div>'+
+ campStaff.map(([key,label,description,empty])=>{
+  const id=st.watch[key],options=[...groups.values()].filter(g=>!g.equipment&&g.advisorEligible!==false&&g.members?.length>1);
+  return '<label><span>'+h(label)+'</span><select data-war-duty="'+key+'" '+(st.pending?'disabled':'')+'><option value="">'+h(empty)+'</option>'+
+   options.map(g=>'<option value="'+h(g.id)+'" '+(g.id===id?'selected':st.advisor===g.id||rowFor(st,g.id)!==-1||campStaff.some(([other])=>other!==key&&st.watch[other]===g.id)?'disabled':'')+'>'+h(defaultName(g,g.id)+' · '+g.members.length+' members')+'</option>').join('')+
+   (id&&!options.some(g=>g.id===id)?'<option value="'+h(id)+'" selected>'+h(st.view.plan?.watchNames?.[key]??'Unavailable captain')+'</option>':'')+
+   '</select><small>'+h(description)+'</small></label>';
+ }).join('')+'</div></section>';
+}
+
 function palette(state,groups){
  const enabled=state.row!==null&&!state.pending,canGive=enabled&&state.picks.size>0;
  const picks=[...state.picks].filter(id=>groups.has(id));
@@ -129,8 +148,8 @@ function palette(state,groups){
   '<p class="war-instructions">'+(enabled?'Toggle one or more captains or siege engines, then assign an order.':'Select a battle row above to unlock commands.')+'</p>'+
   '<div class="war-roster" aria-label="Available captains and siege engines">'+
   ([...groups.values()].map(g=>{
-   const placed=rowFor(state,g.id),locked=placed>=0&&state.row!==placed;
-   const title=statLine(g,g.equipment)+(locked?' · Assigned to battle row '+(placed+1):'');
+   const placed=rowFor(state,g.id),duty=roleLabel(state,g.id),locked=!!duty||placed>=0&&state.row!==placed;
+   const title=statLine(g,g.equipment)+(duty?' · '+duty:locked?' · Assigned to battle row '+(placed+1):'');
    return btn(defaultName(g,g.id),'pick',{value:g.id,pressed:state.picks.has(g.id),disabled:!enabled||locked,title,
     ariaLabel:defaultName(g,g.id)+' · '+title});
   }).join('')||'<p>No eligible captains or siege engines are in the area.</p>')+
@@ -141,17 +160,22 @@ function palette(state,groups){
     pressed:current.length>0&&current.every(o=>o?.maneuver===key),title:DETAILS[key]})).join('')+'</div></div></section>';
 }
 const canFinalize=(st,groups,gates)=>st.rows.length>0&&st.rows.every(r=>r.orders.length>0)
- &&st.rows.some(r=>r.orders.some(o=>groups.has(o.id)&&!groups.get(o.id).equipment))&&gates.length>0;
+ &&st.rows.some(r=>r.orders.some(o=>groups.has(o.id)&&!groups.get(o.id).equipment))&&gates.length>0&&(!st.view?.spoken||
+  (!!st.advisor&&groups.has(st.advisor)&&!groups.get(st.advisor).equipment&&rowFor(st,st.advisor)===-1&&gates.includes(st.gate)&&!!st.view.camp.gates[st.gate]?.id&&
+   campStaff.every(([key])=>!st.watch[key]||groups.has(st.watch[key])&&!groups.get(st.watch[key]).equipment&&groups.get(st.watch[key]).advisorEligible!==false&&rowFor(st,st.watch[key])===-1&&st.watch[key]!==st.advisor)&&
+   (!st.watch.guard||st.watch.guard!==st.watch.patrol)&&orderCount(st)+1+Object.values(st.watch).filter(Boolean).length<=COMMAND_LIMIT));
 function footer(state,gates,canEdit,stale,groups){
  const proposed=state.confirm==='save'?'Finalize this battle plan? A runner from each regiment must deliver it before the muster.':
   'Break the war party? Each regiment will gather and go back to its assigned settlement after its runner brings the order.';
- const gateSelector='<div class="war-gates" role="group" aria-label="Muster gate"><b>Muster gate</b><div>'+
+ const modern=state.view?.spoken;
+ const advisors=modern?'<section class="war-gates" aria-label="War advisor"><b>War advisor</b><p>One captain and their regiment stay with you instead of joining a battle row.</p><div>'+([...groups.values()].filter(g=>!g.equipment&&g.advisorEligible!==false&&g.members?.length>1).map(g=>btn(defaultName(g,g.id),'choose-advisor',{value:g.id,pressed:state.advisor===g.id,disabled:state.pending||rowFor(state,g.id)!==-1||campStaff.some(([key])=>state.watch[key]===g.id||state.view.plan?.watch?.[key]===g.id)})).join('')||'<span>No eligible captain and escort are present.</span>')+'</div>'+(state.advisor?btn('Dismiss advisor','clear-advisor',{disabled:state.pending}):'')+'</section>':'';
+ const gateSelector=modern?'<div class="war-gates"><b>Muster gate</b><p>'+h(state.gate?upper(state.gate)+' gate selected':'No gate selected')+'</p>'+btn('Select muster gate','choose-world-gate',{disabled:state.pending||!gates.length})+'</div>':'<div class="war-gates" role="group" aria-label="Muster gate"><b>Muster gate</b><div>'+
   (gates.length?gates.map(k=>btn(upper(k),'choose-gate',{value:k,pressed:state.gate===k,disabled:state.pending})).join(''):'<span>No completed camp gate is available.</span>')+'</div></div>';
  if(state.confirm)return '<footer class="war-footer"><section class="war-confirm" aria-label="Confirm war-party order"><strong>'+h(proposed)+'</strong>'+
-  (state.confirm==='save'?gateSelector:'')+
-  '<div>'+btn('Confirm','commit',{disabled:state.pending||stale||(state.confirm==='save'&&!gates.includes(state.gate)),className:'prim'})+
+  (state.confirm==='save'?advisors+(modern?watchAssignments(state,groups):'')+gateSelector:'')+
+  '<div>'+btn('Confirm','commit',{disabled:state.pending||stale||(state.confirm==='save'&&(!gates.includes(state.gate)||modern&&!canFinalize(state,groups,gates))),className:'prim'})+
   btn('Deny','deny',{disabled:state.pending})+'</div></section></footer>';
- return '<footer class="war-footer">'+gateSelector+btn('Finalize battle plan','finalize',{className:'prim',disabled:!canEdit||stale||state.pending||!canFinalize(state,groups,gates)})+'</footer>';
+ return '<footer class="war-footer">'+advisors+(modern?watchAssignments(state,groups):'')+gateSelector+btn('Finalize battle plan','finalize',{className:'prim',disabled:!canEdit||stale||state.pending||!canFinalize(state,groups,gates)})+'</footer>';
 }
 function focusData(el){
  const d=el?.closest?.('[data-war-ui]')?.dataset;
@@ -161,18 +185,27 @@ function findFocus(host,key){
  if(key!==null)Array.from(host.querySelectorAll('[data-war-ui]:not(:disabled)')).find(e=>focusData(e)===key)?.focus({preventScroll:true});
 }
 
-export function createBattlePlanUI({submit,close=()=>{},getFeedbackPoint=()=>null,reportError=()=>false}){
+export function createBattlePlanUI({submit,close=()=>{},getFeedbackPoint=()=>null,reportError=()=>false,pickGate=null}){
  let current=null;
  function render(host,view,token){
+  if(current?.parked&&current.host===host&&view?.camp?.id===current.view?.camp?.id){current.token=token;current.parked=false;}
   if(!current||current.host!==host||current.token!==token){
-   current={host,token,view,rows:copyRows(view?.plan?.rows),gate:view?.plan?.gate??'',base:view?.plan?.revision,row:null,picks:new Set(),confirm:null,pending:false,error:'',marker:null};
+   current={host,token,view,rows:copyRows(view?.plan?.rows),gate:view?.plan?.gate??'',watch:readWatch(view?.plan),advisor:Object.hasOwn(view?.plan??{},'draftAdvisor')?(view.plan.draftAdvisor??''):(view?.plan?.advisor??''),base:view?.plan?.revision,row:null,picks:new Set(),confirm:null,pending:false,error:'',marker:null};
    // Do not interfere with standard menu clicks outside this panel.
    const pane=host.ownerDocument.createElement('div');pane.className='war-editor';
    const st=current;pane.addEventListener('click',e=>{const b=e.target.closest?.('[data-war-ui]');if(b&&!b.disabled)void click(st,b.dataset);});
+   pane.addEventListener('change',e=>{
+    const select=e.target.closest?.('[data-war-duty]'),key=select?.dataset.warDuty,id=select?.value;
+    if(!select||st!==current||st.pending||locked(st.view)||!campStaff.some(([known])=>known===key))return;
+    const unit=roster(st.view).get(id);
+    if(id&&(!unit||unit.equipment||unit.advisorEligible===false||unit.members?.length<2||rowFor(st,id)!==-1||st.advisor===id||
+      campStaff.some(([other])=>other!==key&&st.watch[other]===id)))return;
+    st.watch[key]=id;st.picks.delete(id);st.error='';draw(st,{focus:'[data-war-duty='+key+']'});
+   });
    delete host.dataset.rendered;host.replaceChildren(pane);current.pane=pane;
   }
   if((!current.view&&view)||(locked(view)&&view?.plan!==current.view?.plan)){
-   current.rows=copyRows(view?.plan?.rows);current.gate=view?.plan?.gate??'';current.base=view?.plan?.revision;
+   current.rows=copyRows(view?.plan?.rows);current.gate=view?.plan?.gate??'';current.watch=readWatch(view?.plan);current.advisor=Object.hasOwn(view?.plan??{},'draftAdvisor')?(view.plan.draftAdvisor??''):(view?.plan?.advisor??'');current.base=view?.plan?.revision;
   }
   current.view=view;
   if(!current.pane.isConnected||current.pane.parentElement!==host){
@@ -181,7 +214,7 @@ export function createBattlePlanUI({submit,close=()=>{},getFeedbackPoint=()=>nul
   draw(current);
  }
  function draw(st,options={}){
-  const {pane,view}=st,groups=roster(view),gates=gateKeys(view?.camp),canEdit=view?.canEdit!==false&&view?.camp?.nearTable!==false;
+  const {pane,view}=st,groups=roster(view),gates=gateKeys(view?.camp),canEdit=view?.canEdit!==false&&(view?.camp?.nearTable!==false||view?.camp?.nearAdvisor===true);
   const stale=st.base!==view?.plan?.revision&&!!view?.plan;
   const isRead=locked(view),hasPlan=!!view?.plan?.rows?.length;
   const rosterCheck=st.rows.some(r=>r.orders.some(o=>!groups.has(o.id)));
@@ -195,7 +228,7 @@ export function createBattlePlanUI({submit,close=()=>{},getFeedbackPoint=()=>nul
     (finite(view.plan?.delivered)?' · '+view.plan.delivered+' plans delivered':'')+'</p>'+
     (hasPlan?btn('Break War Party','break',{disabled:!canEdit||st.pending||stale||broken(view)||!['draft','resting'].includes(view.plan.phase),
      title:'The army must be at ease in camp first.',className:'war-danger'}):'')+
-    '<p class="war-instructions">Battle rows are listed front to back. The ruler starts the selected row with G after the army is prepared.</p></div>'+mapOf(view.camp,view.map)+'</div>'+
+    '<p class="war-instructions">Battle rows are listed front to back. '+(view.spoken?'Use Talk or speak to the War advisor to select rows and give orders.':'The ruler starts the selected row with G after the army is prepared.')+'</p></div>'+mapOf(view.camp,view.map)+'</div>'+
     (stale?'<p class="war-error" role="alert">The army’s confirmed plan has changed. Reload it before editing again.</p>'+btn('Reload confirmed plan','reload',{disabled:st.pending}):'')+
     (rosterCheck?'<p class="war-instructions">Some saved orders refer to units that aren’t currently available. Those orders remain in the draft until you remove them.</p>':'')+
     (st.error?'<p class="war-error" role="alert">'+h(st.error)+'</p>':'')+
@@ -215,7 +248,7 @@ export function createBattlePlanUI({submit,close=()=>{},getFeedbackPoint=()=>nul
   if(options.focus)pane.querySelector(options.focus)?.focus({preventScroll:true});else findFocus(pane,oldFocus);
  }
  async function click(st,d){
-  if(st!==current||!st.view||locked(st.view)||st.pending||st.view.canEdit===false||st.view.camp?.nearTable===false)return;
+  if(st!==current||!st.view||locked(st.view)||st.pending||st.view.canEdit===false||st.view.camp?.nearTable===false&&!st.view.camp?.nearAdvisor)return;
   const point=getFeedbackPoint();
   const fail=message=>{st.error=reportError(message,point)?'':message;};
   const action=d.warUi,id=d.warValue,i=Number(d.warX),row=st.rows[st.row],groups=roster(st.view),view=st.view;
@@ -227,12 +260,28 @@ export function createBattlePlanUI({submit,close=()=>{},getFeedbackPoint=()=>nul
    st.rows.splice(i,1);
    if(st.row===i){st.row=null;st.picks.clear();}else if(st.row!==null&&st.row>i)st.row--;
   }
-  if(action==='pick'&&row&&groups.has(id)&&[st.row,-1].includes(rowFor(st,id))){if(st.picks.has(id))st.picks.delete(id);else st.picks.add(id);}
+  if(action==='pick'&&row&&groups.has(id)&&!roleLabel(st,id)&&[st.row,-1].includes(rowFor(st,id))){if(st.picks.has(id))st.picks.delete(id);else st.picks.add(id);}
   if(action==='order-drop'&&st.rows[i])st.rows[i].orders=st.rows[i].orders.filter(o=>o.id!==id);
-  if(action==='choose-gate'&&gateKeys(view.camp).includes(id))st.gate=id;
+  if(action==='choose-gate'&&!view.spoken&&gateKeys(view.camp).includes(id))st.gate=id;
+  if((action==='choose-advisor'||action==='clear-advisor')&&view.spoken){
+   const next=action==='clear-advisor'||id===st.advisor?null:id;
+   if(next!=null&&(!groups.has(next)||groups.get(next).equipment||groups.get(next).advisorEligible===false||rowFor(st,next)!==-1||campStaff.some(([k])=>st.watch[k]===next||view.plan?.watch?.[k]===next)))return;
+   st.pending=true;st.error='';draw(st);
+   try{
+    const result=await submit({action:'warPlanAdvisor',id:next,planRevision:st.base??0});
+    if(st!==current)return;
+    if(result===true||result?.ok){st.advisor=next??'';if(next)st.picks.delete(next);}
+    else fail(result?.message||'Could not reach the selected captain.');
+   }catch{if(st===current)fail('Could not reach the selected captain.');}
+   finally{st.pending=false;if(st===current)draw(st);}
+   return;
+  }
+  if(action==='choose-world-gate'&&view.spoken&&pickGate){
+   st.parked=true;pickGate(view,chosen=>{if(gateKeys(view.camp).includes(chosen))st.gate=chosen;});return;
+  }
   if(action==='order-set'&&row){
    const field=d.warX,dict=field==='maneuver'?MANEUVERS:CHOICES.find(v=>v[0]===field)?.[2];
-   if(dict&&Object.hasOwn(dict,id))for(const key of st.picks)if(groups.has(key)){
+   if(dict&&Object.hasOwn(dict,id))for(const key of st.picks)if(groups.has(key)&&!roleLabel(st,key)){
     let o=row.orders.find(v=>v.id===key);
     if(!o&&rowFor(st,key)===-1){
      if(orderCount(st)>=COMMAND_LIMIT){fail('A battle plan can direct at most '+COMMAND_LIMIT+' regiments and siege engines.');break;}
@@ -242,7 +291,7 @@ export function createBattlePlanUI({submit,close=()=>{},getFeedbackPoint=()=>nul
    }
   }
   if(action==='reload'){
-   st.rows=copyRows(view.plan?.rows);st.gate=view.plan?.gate??'';st.base=view.plan?.revision;
+   st.rows=copyRows(view.plan?.rows);st.gate=view.plan?.gate??'';st.watch=readWatch(view.plan);st.advisor=Object.hasOwn(view.plan??{},'draftAdvisor')?(view.plan.draftAdvisor??''):(view.plan?.advisor??'');st.base=view.plan?.revision;
    st.row=null;st.picks.clear();st.confirm=null;st.error='';
   }
   if(action==='deny'){st.confirm=null;st.error='';}
@@ -254,8 +303,9 @@ export function createBattlePlanUI({submit,close=()=>{},getFeedbackPoint=()=>nul
   }
   if(action==='commit'&&st.confirm&&st.base===view.plan?.revision){
    const isSave=st.confirm==='save';
-   if(isSave&&!gateKeys(view.camp).includes(st.gate))return;
+   if(isSave&&(!gateKeys(view.camp).includes(st.gate)||view.spoken&&!canFinalize(st,groups,gateKeys(view.camp))))return;
    const payload=isSave?{action:'warPlanSave',confirm:true,rows:st.rows.map(r=>({orders:r.orders.map(orderOf)})),gate:st.gate}:{action:'warPlanBreak',confirm:true};
+   if(isSave&&view.spoken){payload.gateId=view.camp.gates[st.gate]?.id;payload.advisor=st.advisor;payload.watch={guard:st.watch.guard||null,patrol:st.watch.patrol||null};}
    if(st.base!==undefined)payload.planRevision=st.base;
    st.pending=true;st.error='';draw(st);
    try{

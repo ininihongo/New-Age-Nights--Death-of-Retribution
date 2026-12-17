@@ -1,6 +1,6 @@
 import {seedFineRiverChunk,fineRiverSurveyLevel,depositFineSnow,thawFineSnow,recycleFineSnow,landFineWater,soilGroundCanReceive,returnFineOceanWater,refillSoilFromPond} from './fine-water.mjs';
 import {tickSoil} from './soil-moisture.mjs';
-import {terrainHex,hexKey,hexCenter,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
+import {terrainHex,hexKey,hexCenter,hexCentersInRadius,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
 import {cellKey,hash,terrain,groundHeight,marineWaterAt,oceanWaterAvailable,drawOceanWater,returnOceanWater,realmOption,markWaterChanged,looseWaterAt,realmSunIsUp,wallBlocks,chunkAt,SIDE,MOBILE_WATER_LIMIT,sameRealmLand,riverCrossSection,nearbyBuildings,riverShoulderWidth,roadAt,naturalRealmTerrain,waterUnitHeight,FINE_SNOW_PER_PACKET} from './world.mjs';
 import {placeLooseWater,wakeVoxel,VOXEL_EDIT_MAX} from './voxels.mjs';
 
@@ -373,20 +373,38 @@ function hydroUpland(s,r,tick){
  // Bias toward the upper catchment without dropping every event on one summit.
  return sample.length?sample[Math.floor(hash(s.seed,tick,r.west^r.north,604)*Math.min(6,sample.length))]:null;
 }
+// Keep the persisted water catchments for vapor, rain and river surveys,
+// but don't make those square accounting regions the edge of a snowstorm.
+// These fixed kernels weight actual fine hex centers radially; even a
+// single active catchment can dust its neighbors with a soft falloff.
+function snowHexKernel(radius){
+ const offsets=[];let total=0;
+ for(const {q,r,x,y} of hexCentersInRadius(0,0,radius,TERRAIN_HEX_RADIUS)){
+  const weight=1-(x*x+y*y)/(radius*radius);
+  if(weight<=0)continue;
+  total+=weight*weight;
+  offsets.push({q,r,x,y,limit:total});
+ }
+ return {offsets,total};
+}
+const stormCover=snowHexKernel(17.5),stormDrift=snowHexKernel(5.7),stormTrack=snowHexKernel(4.1);
+function pickSnowOffset(kernel,roll){
+ const {offsets,total}=kernel,threshold=roll*total;
+ let lo=0,hi=offsets.length-1;
+ while(lo<hi){const mid=(lo+hi)>>1;if(threshold<offsets[mid].limit)hi=mid;else lo=mid+1;}
+ return offsets[lo];
+}
 function hydroFineSnow(s,r,serial,units){
- const sx=r.west,sy=r.north,sector=Math.floor(serial/60);
- const baseX=sx+hash(s.seed,sx,sy,583+sector)*HYDRO_SIDE;
- const baseY=sy+hash(s.seed,sx,sy,587+sector)*HYDRO_SIDE;
- const visited=new Set();
- let left=units;
+ const sx=r.west,sy=r.north,cx=sx+HYDRO_SIDE*.5,cy=sy+HYDRO_SIDE*.5;
+ const [q0,r0]=terrainHex(cx,cy),phase=Math.floor(serial/114),f=serial/114-phase,fade=f*f*(3-2*f);
+ const origin=pickSnowOffset(stormTrack,hash(s.seed,sx,sy,583+phase));
+ const next=pickSnowOffset(stormTrack,hash(s.seed,sx,sy,584+phase));
+ const [q1,r1]=terrainHex(cx+origin.x+(next.x-origin.x)*fade,cy+origin.y+(next.y-origin.y)*fade);
+ const visited=new Set();let left=units;
  for(let i=0;i<20&&left;i++){
-  // Correlated local patches recur during a storm, but diffuse drifts
-  // and moving storm centres eventually cover the whole catchment.
-  const salt=serial*31+i,near=i<12;
-  const a=hash(s.seed,sx,sy,5101+salt),b=hash(s.seed,sx,sy,5107+salt);
-  const x=near?Math.max(sx,Math.min(sx+15.95,baseX+(a-.5)*7)):sx+a*HYDRO_SIDE;
-  const y=near?Math.max(sy,Math.min(sy+15.95,baseY+(b-.5)*7)):sy+b*HYDRO_SIDE;
-  const [q,v]=terrainHex(x,y),k=hexKey(q,v),p=hexCenter(q,v,TERRAIN_HEX_RADIUS);
+  const salt=serial*31+i,wide=hash(s.seed,sx,sy,4919+salt)<.57;
+  const offset=pickSnowOffset(wide?stormCover:stormDrift,hash(s.seed,sx,sy,5101+salt));
+  const q=(wide?q0:q1)+offset.q,v=(wide?r0:r1)+offset.r,k=hexKey(q,v),p=hexCenter(q,v,TERRAIN_HEX_RADIUS);
   if(visited.has(k)||wallBlocks(s,p.x,p.y,.11)||nearbyBuildings(s,p.x,p.y,1)
     .some(o=>o.hp>0&&o.type!=='flag'&&(o.x-p.x)**2+(o.y-p.y)**2<(o.radius??.65)**2))continue;
   visited.add(k);

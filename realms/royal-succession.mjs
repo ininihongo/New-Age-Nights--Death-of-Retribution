@@ -124,10 +124,10 @@ export function advanceRoyalGovernors(s,dt,h={}){
  for(const t of royalTowns(s)){
   const ctl=t.occupation,flag=s.buildings?.[t.flag];if(!ctl||!t.generated||!crownAlive(flag)||ctl.by!==t.faction)continue;
   let governor=crownOwn(s.people,t.regent);
-  if(!crownAlive(governor)&&t.regent)delete t.regent;
+  if(!crownAlive(governor)&&t.regent){delete t.regent;if(ctl.manualGovernor)t.leader=null;}
   let advisor=crownOwn(s.people,flag.advisor);
   if(!crownAlive(advisor)&&(ctl.next??0)<=s.time){advisor=royalLocalAdvisor(s,t,h);ctl.next=s.time+8;}
-  if(!crownAlive(governor)){
+  if(!crownAlive(governor)&&!ctl.manualGovernor){
    governor=crownOwn(s.people,ctl.delegate);
    if(governor&&(!crownAlive(governor)||royalActorFaction(s,governor)!==t.faction)){
     if(governor.royalDuty?.kind==='govern')delete governor.royalDuty;

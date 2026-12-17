@@ -1,6 +1,8 @@
+import {isEdibleFood} from './food-items.mjs';
 // A player takes a shift, not control of the town's inventory or mobile AI.
 // Tasks are resolved from current authoritative targets; only the worker sees the card.
 import {JOBS,MILITARY,display} from './rules.mjs';
+import {townWorkerBody,townRulerKey,ownsWorkplaceSeat} from './building-levels.mjs';
 import {realmCalendarDate} from './world.mjs';
 const townOwn=(obj,k)=>obj&&Object.hasOwn(obj,k)?obj[k]:null;
 export const TOWN_JOB_LABELS=Object.freeze({...JOBS,civicMerchant:'Market stall vendor',planter:'Planter',advisor:'Advisor',
@@ -8,27 +10,29 @@ export const TOWN_JOB_LABELS=Object.freeze({...JOBS,civicMerchant:'Market stall 
 const townHours={school:[8,12],tavern:[11,22],bank:[9,17],market:[8,17],civicMerchant:[8,17],barracks:[6,18],range:[6,18],university:[6,18],trapperYard:[6,18]};
 export const townJobLabel=job=>townOwn(TOWN_JOB_LABELS,job)??'Settlement worker';
 export const townJobType=job=>job==='planter'?'store':job;
-export function townShift(s,job){
- const civil=realmCalendarDate(s),[start,end]=townOwn(townHours,job)??[7,18];
- return {open:civil.hour>=start&&civil.hour<end,start,end,day:(civil.year-1)*365+civil.yearDay};
+export function townShift(s,job,workplace=null){
+ const raw=workplace?.businessHours,hours=raw&&[raw.sleep,raw.work,raw.relax].every(v=>Number.isSafeInteger(v)&&v>=0&&v<24)&&raw.work!==raw.relax?raw:null;
+ const civil=realmCalendarDate(s),[start,end]=hours?[hours.work,hours.relax]:townOwn(townHours,job)??[7,18];
+ return {open:(civil.hour-start+24)%24<(end-start+24)%24,start,end,day:(civil.year-1)*365+civil.yearDay};
 }
-export const townWorkerBody=p=>JSON.stringify([p.life??0,p.familyIdentity??p.possessedBody??p.id]);
-export function townEmployment(s,p){
- if(!s?.townShiftsVersion||!p||p.hp<=0||p.ghost||p.offline||p.rescue||p.soulForm)return null;
+export function reservedTownEmployment(s,p){
+ if(!s?.townShiftsVersion||!p||p.dead||p.hp<=0&&!p.rescue||p.soulForm)return null;
  const q=p.townEmployment,flag=townOwn(s.buildings,q?.flag),b=townOwn(s.buildings,q?.workplace);
  if(!q||q.body!==townWorkerBody(p)||!townOwn(TOWN_JOB_LABELS,q.job)||flag?.type!=='flag'||!(flag.hp>0)||
     q.ruler!==townRulerKey(s,flag))return null;
  if(q.job==='civicMerchant'?!flag.marketZone?.slots?.length:
-    q.job==='advisor'?false:!(b?.hp>0)||b.flag!==flag.id||b.type!==townJobType(q.job)||q.proprietor!==(b.claimedBy??null))
+    q.job==='advisor'?false:!ownsWorkplaceSeat(s,p,b))
   return null;
  return q;
 }
-export const townRulerKey=(s,f)=>JSON.stringify([f.owner??null,f.ownerPerson??null,f.faction??null,f.generated??false,f.estateUnclaimed??false]);
+export function townEmployment(s,p){
+ return !p||p.offline||p.hp<=0||p.ghost||p.rescue?null:reservedTownEmployment(s,p);
+}
 export const newTownEmployment=(s,p,f,job,b)=>({body:townWorkerBody(p),flag:f.id,job,workplace:b?.id??null,ruler:townRulerKey(s,f),
  proprietor:b?.claimedBy??null,cargo:{},task:null,next:-1});
 const townCargoJobs=new Set(['store','bank','gatherer','lumber','mine']);
 export function townWorkSnapshot(s,p,a){
- const e=townEmployment(s,p),t=e?.task;if(!t||!townShift(s,e.job).open)return null;
+ const e=townEmployment(s,p),t=e?.task;if(!t||!townShift(s,e.job,s.buildings[e.workplace]).open)return null;
  if(a.action==='pickup'&&t.kind==='pickup'&&a.id===t.id||
     a.action==='gather'&&t.kind==='gather'&&String(a.target)===t.id||
     a.action==='drawWell'&&t.kind==='well'&&a.id===t.id||
@@ -37,13 +41,13 @@ export function townWorkSnapshot(s,p,a){
   return {e,items:{...p.pack},task:t};
  return null;
 }
-const townDumpKinds={bank:['gold'],gatherer:['food','water','fiber','seed','grain','meat'],lumber:['wood','bark','seed','fiber'],mine:['stone','ore','crystal','coal','clay','sand']};
+const townDumpKinds={bank:['gold'],gatherer:['water','fiber','seed'],lumber:['wood','bark','seed','fiber'],mine:['stone','ore','crystal','coal','clay','sand']};
 export function noteTownWork(s,p,a,result,before){
  if(!result?.ok||!before||townEmployment(s,p)!==before.e)return;
  const {e,items}=before;
  if(townCargoJobs.has(e.job)){
   for(const [k,n] of Object.entries(p.pack??{})){
-   const moved=n-(items[k]??0);if(moved>0&&(e.job==='store'?k!=='gold':townDumpKinds[e.job]?.includes(k)))
+   const moved=n-(items[k]??0);if(moved>0&&(e.job==='store'?k!=='gold':(townDumpKinds[e.job]?.includes(k)||e.job==='gatherer'&&isEdibleFood(k))))
     e.cargo[k]=(e.cargo[k]??0)+moved;
   }
  }else if(a.action==='plant'||a.action==='industry'&&a.mode==='claim')e.completed=(e.completed??0)+1;

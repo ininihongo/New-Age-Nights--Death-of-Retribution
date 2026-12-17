@@ -1,3 +1,4 @@
+import {TENT_RADIUS,WAR_TENT_RADIUS} from './architecture.mjs';
 import {INDUSTRY_ITEMS,INDUSTRY_RECIPES,INDUSTRY_RAW} from './industry.mjs';
 export const STATS={
  strength:['Strength','Mighty Blow','A melee strike that hits nearby foes.'],
@@ -25,6 +26,7 @@ export const GEAR={
  armor:{name:'Mail armor',slot:'armor',stat:'endurance',cost:{ore:5,fiber:2},defense:6},
  leathers:{name:'Ranger leathers',slot:'armor',stat:'agility',cost:{fiber:6,wood:2},defense:3},
  robes:{name:'Runespun robes',slot:'armor',stat:'intelligence',cost:{fiber:6,crystal:2},defense:4},
+ shepherdCrook:{name:"Shepherd’s crook",slot:"tool",stat:"charisma",cost:{wood:3}},
  hatchet:{name:'Forester’s hatchet',slot:'tool',stat:'strength',cost:{wood:2,ore:1}},
  pick:{name:'Miner’s pick',slot:'tool',stat:'strength',cost:{wood:2,ore:2}},
  shovel:{name:'Iron shovel',slot:'tool',stat:'endurance',cost:{wood:2,ore:1}}
@@ -64,29 +66,31 @@ export const BANDAGES=Object.freeze({
  clothBandage:Object.freeze({name:'Cloth bandage',cost:Object.freeze({rag:2,fiber:1}),heal:28,seconds:8,price:13,stabilize:3}),
  wrapping:Object.freeze({name:'Wrapping',cost:Object.freeze({clothBandage:4,fiber:1}),heal:56,seconds:10,price:56,stabilize:0})
 });
-export const MATERIALS=['wood','stone','dirt','wetDirt','ore','crystal','fiber','food','water','seed','gold','arrows','bolts',...Object.keys(INDUSTRY_ITEMS),...Object.keys(BANDAGES),...Object.values(REALM_SPELLS).map(v=>v.scroll)];
-export const COMMODITIES=[...MATERIALS,...Object.keys(GEAR)];
+export const MATERIALS=['farmEgg','rawWool','freshMilk','wood','stone','dirt','wetDirt','ore','crystal','fiber','water','seed','gold','arrows','bolts',...Object.keys(INDUSTRY_ITEMS),...Object.keys(BANDAGES),...Object.values(REALM_SPELLS).map(v=>v.scroll)];
+export const COMMODITIES=[...new Set([...MATERIALS,...Object.keys(GEAR)])];
 export const BUILD={
  flag:['Claim flag',{},.72],
- tent:['Tent',{wood:4,fiber:3},.95,1],
- hovel:['Hovel',{wood:9,stone:4},1.05,2],
- house:['House',{wood:15,stone:9},1.2,3],
- home:['Home',{wood:19,stone:15},1.3,4],
+ tent:['Tent',{wood:4,fiber:3},TENT_RADIUS,1],
+ hovel:['Hut',{wood:9,stone:4},1.05,2],
+ house:['Hovel',{wood:15,stone:9},1.2,3],
+ home:['House',{wood:19,stone:15},1.3,4],
  gatherer:['Gatherer',{wood:6,stone:3},1.30],
  well:['Well',{wood:6,stone:10},.78],
  lumber:['Lumberyard',{wood:8,stone:3},1.25],
  mine:['Mineshaft',{wood:8,stone:5},1.15],
  store:['Storehouse',{wood:7,stone:4},1.2],
+ granary:['Granary',{wood:9,stone:6},1.19],
  builder:['Construction Hut',{wood:6,stone:3,fiber:2},1.18],
  market:['Market',{wood:10,stone:6},1.2],
  bank:['Bank',{wood:7,stone:12},1.12],
  tavern:['Tavern',{wood:14,stone:8,fiber:4},1.8],
  school:['School',{wood:12,stone:7,fiber:2},1.55],
  smith:['Blacksmith',{wood:8,stone:12},1.2],
- posthouse:['Posthouse',{wood:10,stone:6,fiber:2},1.27],
+ posthouse:['Post Office',{wood:10,stone:6,fiber:2},1.27],
  trapperYard:['Trappers yard',{wood:8,stone:3,fiber:2},1.17],
- warTent:['War tent',{wood:3,fiber:2},.9,1],
+ warTent:['War tent',{wood:3,fiber:2},WAR_TENT_RADIUS,1],
  warCommand:['Command tent',{wood:5,fiber:4},1.22],
+ jail:['Jail',{wood:18,stone:36},2.35],
  barracks:['Barracks',{wood:13,stone:11},1.2],
  range:['Archery range',{wood:13,stone:7},1.2],
  university:['University',{wood:12,stone:13},1.15],
@@ -103,18 +107,21 @@ export const BUILD={
  farmstead:['Farmstead',{wood:10,stone:6},1.40]
 };
 // Worker-seconds, with larger housing tiers and specialized masonry taking longer.
-const BUILD_LABOR={flag:6,tent:8,hovel:14,house:23,home:36,gatherer:12,well:18,lumber:15,mine:18,store:16,market:22,bank:25,builder:13,tavern:26,school:24,smith:24,barracks:29,range:24,university:34,tower:33,posthouse:21,trapperYard:21,warTent:9,warCommand:13,bloomery:29,joinery:19,tannery:25,loomhouse:21,dyehouse:25,pottery:21,glassworks:32,gristmill:29,bakehouse:23,farmstead:21};
+const BUILD_LABOR={flag:6,tent:8,hovel:14,house:23,home:36,gatherer:12,well:18,lumber:15,mine:18,store:16,granary:18,market:22,bank:25,builder:13,tavern:26,school:24,smith:24,barracks:29,jail:46,range:24,university:34,tower:33,posthouse:21,trapperYard:21,warTent:9,warCommand:13,bloomery:29,joinery:19,tannery:25,loomhouse:21,dyehouse:25,pottery:21,glassworks:32,gristmill:29,bakehouse:23,farmstead:21};
 export const structureLabor=type=>BUILD_LABOR[type]??16;
 export const HOUSING=['tent','hovel','house','home'];
-export const JOBS={gatherer:'Gatherer',lumber:'Forester',mine:'Miner',store:'Hauler',builder:'Builder',market:'Trader',bank:'Banker',tavern:'Innkeeper',school:'Teacher',posthouse:'Messenger',smith:'Smith',bloomery:'Smelter',joinery:'Joiner',tannery:'Tanner',loomhouse:'Weaver',dyehouse:'Dyer',pottery:'Potter',glassworks:'Glassworker',gristmill:'Miller',bakehouse:'Baker',farmstead:'Farmer'};
+// Preserve serialized housing/mesh IDs: the visible chain is Tent, Hut, Hovel, House.
+export const realmHousingTier=type=>HOUSING.indexOf(type);
+export const realmHousingStudy='housing';
+export const JOBS={gatherer:'Gatherer',lumber:'Forester',mine:'Miner',store:'Hauler',granary:'Granary Hauler',builder:'Builder',market:'Trader',bank:'Banker',tavern:'Innkeeper',school:'Teacher',posthouse:'Messenger',smith:'Smith',bloomery:'Smelter',joinery:'Joiner',tannery:'Tanner',loomhouse:'Weaver',dyehouse:'Dyer',pottery:'Potter',glassworks:'Glassworker',gristmill:'Miller',bakehouse:'Baker',farmstead:'Farmer'};
 export const MILITARY={barracks:{line:'melee',arms:['quarterstaff','axe','sword','gauntlet'],armor:['armor','leathers']},
  range:{line:'ranged',arms:['bow','crossbow'],armor:['leathers','armor']},
  university:{line:'magic',arms:['wand','spellstaff','book'],armor:['robes','leathers']}};
-export const display=k=>BUILD[k]?.[0]??GEAR[k]?.name??(Object.hasOwn(INDUSTRY_ITEMS,k)?INDUSTRY_ITEMS[k][0]:undefined)??(Object.hasOwn(BANDAGES,k)?BANDAGES[k].name:undefined)??Object.values(REALM_SPELLS).find(v=>v.scroll===k)?.name?.concat(' scroll')??({furn_bench:'Workshop Table',arrows:'Arrows',bolts:'Bolts',seed:'Tree seed',wetDirt:'Wet dirt',deadTree:'Dead tree',fallenTree:'Fallen tree',deadStump:'Dead stump'})[k]??String(k).replace(/^./,x=>x.toUpperCase());
-export const PRICE={wood:2,stone:2,dirt:1,wetDirt:1,ore:6,crystal:10,fiber:2,food:3,water:2,seed:1,gold:1,arrows:1,bolts:2,...Object.fromEntries(Object.values(REALM_SPELLS).map(v=>[v.scroll,v.price])),...Object.fromEntries(Object.entries(INDUSTRY_ITEMS).map(([k,[,p]])=>[k,p])),...Object.fromEntries(Object.entries(BANDAGES).map(([k,v])=>[k,v.price]))};
+export const display=k=>BUILD[k]?.[0]??GEAR[k]?.name??(Object.hasOwn(INDUSTRY_ITEMS,k)?INDUSTRY_ITEMS[k][0]:undefined)??(Object.hasOwn(BANDAGES,k)?BANDAGES[k].name:undefined)??Object.values(REALM_SPELLS).find(v=>v.scroll===k)?.name?.concat(' scroll')??({furn_feedTrough:'Livestock trough', farmEgg:'Egg', rawWool:'Wool', freshMilk:'Fresh milk', furn_bench:'Workshop Table',arrows:'Arrows',bolts:'Bolts',seed:'Tree seed',emptyBucket:'Empty bucket',wetDirt:'Wet dirt',deadTree:'Dead tree',fallenTree:'Fallen tree',deadStump:'Dead stump'})[k]??String(k).replace(/^./,x=>x.toUpperCase());
+export const PRICE={farmEgg:3,rawWool:5,freshMilk:4,wood:2,stone:2,dirt:1,wetDirt:1,ore:6,crystal:10,fiber:2,water:2,seed:1,gold:1,arrows:1,bolts:2,...Object.fromEntries(Object.values(REALM_SPELLS).map(v=>[v.scroll,v.price])),...Object.fromEntries(Object.entries(INDUSTRY_ITEMS).map(([k,[,p]])=>[k,p])),...Object.fromEntries(Object.entries(BANDAGES).map(([k,v])=>[k,v.price]))};
 // Raw baseline reflects renewable abundance, extraction effort and rarity.
 const RAW_TRADE_PRICE=Object.freeze({
- dirt:1,water:1,wood:2,stone:2,fiber:2,seed:2,food:3,sand:1,clay:2,grain:2,
+ dirt:1,water:1,wood:2,stone:2,fiber:2,seed:2,sand:1,clay:2,grain:2,
  bark:2,ash:1,meat:5,hide:5,ore:7,crystal:12,arrows:3,bolts:4,gold:1
 });
 const NORMAL_TRADE_PRICES=new Map();

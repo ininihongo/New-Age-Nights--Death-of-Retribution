@@ -2,9 +2,9 @@
 // the first-day checklist without deliberately getting hurt or dying.
 export const TUTORIAL_RESPAWN=Object.freeze([
  {id:'respawn-downed',title:'At 0 HP: downed and rescue',reference:true,steps:[
-  ['respawn-hit-zero','If injury, hunger, or thirst drops you to 0 HP, you are downed. You cannot get up on your own. The Bleeding out bar shows the time left. A friendly healer has 3 real-time minutes to reach you.'],
-  ['respawn-stabilize','A trained Battlefield Medic can use a cloth bandage or wrapping to stop the bleeding and get you back up. The bandage keeps healing you as you move. A friendly Heal spell also stops the timer, but it leaves you on the ground.'],
-  ['respawn-bed','If a spell stabilized you, your ally can give you food and drinking water, then carry you to an available bed and use Interact. Keep both Food and Water above 25 so you recover in bed. At full health, you can get up and keep playing the same character.'],
+  ['respawn-hit-zero','If injury, hunger, or thirst drops you to 0 HP, you are downed. You cannot get up on your own. The Bleeding out bar shows the time left. You have three real-time minutes for someone to stop the bleeding.'],
+  ['respawn-stabilize','A trained Battlefield Medic can use a cloth bandage or wrapping to stop the bleeding and get you back up. The bandage keeps healing you as you move. A party companion can apply pressure without a spell. Sometimes a nearby citizen will stop to help. Applied pressure and the Heal spell stop the timer but leave you on the ground.'],
+  ['respawn-bed','If you were stabilized but are still on the ground, your ally can give you food and drinking water, then carry you to an available bed and use Interact. Keep both Food and Water above 25 so you recover in bed. At full health, you can get up and keep playing the same character.'],
   ['respawn-age','Old age skips the downed state. You cannot be rescued, but you can continue as an eligible heir.']
  ]},
  {id:'respawn-soul',title:'Ghosts, vessels, and permadeath',reference:true,steps:[

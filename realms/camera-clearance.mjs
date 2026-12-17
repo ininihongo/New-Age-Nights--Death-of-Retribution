@@ -35,6 +35,84 @@ export function objectBlocksCamera(eye,feet,part,low=false,scale=1){
  }
  return false;
 }
+
+const ROOM_EDGE_COUNT=24;
+const ROOM_EDGE_NORMALS=Array.from({length:ROOM_EDGE_COUNT},(_,i)=>{
+ const a=(i+.5)*2*Math.PI/ROOM_EDGE_COUNT;return [Math.cos(a),Math.sin(a)];
+});
+const ROOM_SIDE=Math.SQRT1_2,ROOM_DEPTH_SLOP=.018;
+
+// Sample the actual room shell along the same axis as the camera, not
+// along the actor's gaze. A doorway is a gap, not an invisible wall.
+export function roomWallWindow(eye,feet,height,part){
+ if(!part||!Number.isFinite(eye.x+eye.y+feet+height)||height<=0)return null;
+ const chest=feet+height*.50,edge=Math.min(.15,height*.18);
+ const points=[[0,.15],[0,.48],[0,.83],[-edge,.48],[edge,.48]];
+ if(!points.some(([side,y])=>rayMeshContact({
+  origin:[eye.x+side,eye.y-side,feet+height*y],direction
+ },part,height*2+.30)<Infinity))return null;
+ return {x:eye.x,y:eye.y,z:chest,radius:Math.min(.79,Math.max(.36,height*RISE*.5+.18))};
+}
+function roomPoint(v,cut){
+ const dx=v[0]-cut.x,dy=v[1]-cut.y,dz=v[2]-cut.z,forward=(dx+dy)*ROOM_SIDE;
+ return [(dx-dy)*ROOM_SIDE,forward*TILT-dz*RISE,forward*RISE+dz*TILT-ROOM_DEPTH_SLOP];
+}
+function splitRoomPoly(poly,side){
+ const pos=[],neg=[];
+ let a=poly.at(-1),i=side(a);
+ for(const b of poly){
+  const j=side(b);
+  if((i>=0)!==(j>=0)){
+   const t=i/(i-j),p=a.map((v,k)=>v+(b[k]-v)*t);pos.push(p);neg.push(p);
+  }
+  (j>=0?pos:neg).push(b);
+  a=b;i=j;
+ }
+ return [pos,neg];
+}
+
+// Clip only the completed wall triangles in camera space. Both renderers
+// get the same small circular feather, while their solid geometry, depth
+// tests, hit tests and lighting retain the original world positions.
+export function splitRoomWall(source,range,cut){
+ const mesh=()=>({values:[],layers:[],opacity:[],roomDepth:new Map()});
+ const solid=mesh(),cover=mesh();
+ let faceDepth;
+ function emit(target,poly,layer,alpha){
+  for(let i=1;i+1<poly.length;i++){
+   for(const p of [poly[0],poly[i],poly[i+1]])for(let j=0;j<6;j++)target.values.push(p[j]);
+   target.roomDepth.set(target.layers.length,faceDepth);
+   target.layers.push(layer);target.opacity.push(alpha);
+  }
+ }
+ const r=cut.radius,a=cut.amount??1;
+ for(let i=range.start;i<range.end;i+=18){
+  const buf=source.values,layer=source.layers[i/18],alpha=source.opacity[i/18]??1;
+  const tri=[i,i+6,i+12].map(j=>{const v=Array.from(buf.slice(j,j+6));return [...v,...roomPoint(v,cut)];});
+  // Keep all fragments of a source face at its original Canvas painter
+  // depth. Re-sorting by clipped centroids would move unrelated walls.
+  faceDepth=tri.reduce((sum,v)=>sum+(v[0]+v[1])*ROOM_SIDE*RISE+v[2]*TILT,0)/3;
+  const outsideAxis=k=>tri.every(v=>v[k]>r)||tri.every(v=>v[k]<-r);
+  if(outsideAxis(6)||outsideAxis(7)||tri.every(v=>v[8]<0)){
+   emit(solid,tri,layer,alpha);continue;
+  }
+  let [front,back]=splitRoomPoly(tri,v=>v[8]);emit(solid,back,layer,alpha);
+  const inset=(radius,target,opacity)=>{
+   const edge=radius*Math.cos(Math.PI/ROOM_EDGE_COUNT);
+   for(const [nx,ny] of ROOM_EDGE_NORMALS){
+    if(front.length<3)return;
+    let outside;[front,outside]=splitRoomPoly(front,v=>edge-v[6]*nx-v[7]*ny);
+    emit(target,outside,layer,alpha*opacity);
+   }
+  };
+  inset(r,solid,1);
+  inset(r*.93,cover,1-a*.34);
+  inset(r*.87,cover,1-a*.65);
+  emit(cover,front,layer,alpha*(1-a*.94));
+ }
+ return {solid,cover};
+}
+
 export function terrainBlocksCamera(eye,feet,heightAt,charted){
  // Test the feet and chest along the actual camera axis. Ignore uncharted
  // terrain and the player's own footing, and cap all samples per frame.
@@ -68,7 +146,7 @@ export function terrainCameraCoverage(cut,x,y,z){
 // of simulation rate, never part of a save or multiplayer packet.
 export function createCameraClearance(){
  let key,time,step=1,ground=0,frame=0;
- const buildings=new Map(),objects=new Map();
+ const buildings=new Map(),objects=new Map(),rooms=new Map();
  const fade=(entries,id,behind,minimum)=>{
   const old=entries.get(id);
   if(!old&&!behind)return 1;
@@ -81,7 +159,7 @@ export function createCameraClearance(){
  return {
   begin(next,now){
    if(next!==key||!Number.isFinite(time)||now<time||now-time>2){
-    buildings.clear();objects.clear();ground=0;step=.34;
+    buildings.clear();objects.clear();rooms.clear();ground=0;step=.34;
    }else step=Math.min(1,(now-time)*5);
    key=next;time=now;frame++;
   },
@@ -89,6 +167,7 @@ export function createCameraClearance(){
    if(inside){buildings.delete(id);return 1;}
    return fade(buildings,id,behind,.18);
   },
+  roomWall(id,behind){return 1-fade(rooms,id,behind,0);},
   object(id,behind){return fade(objects,id,behind,CAMERA_OBJECT_OPACITY);},
   hasObject(id){return objects.has(id);},
   clearObjects(){objects.clear();},
@@ -96,6 +175,6 @@ export function createCameraClearance(){
    ground=blocked?Math.min(1,ground+step):Math.max(0,ground-step);
    return ground>.001?{x:eye.x,y:eye.y,z:feet,amount:ground}:null;
   },
-  end(){for(const entries of [buildings,objects])for(const [id,row] of entries)if(row.frame<frame)entries.delete(id);}
+  end(){for(const entries of [buildings,objects,rooms])for(const [id,row] of entries)if(row.frame<frame)entries.delete(id);}
  };
 }

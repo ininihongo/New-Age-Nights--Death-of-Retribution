@@ -1,6 +1,6 @@
 // Presentation-only preferences. Never serialize a dialog/action object:
 // it may also contain credentials, chat, orders, or privileged controls.
-const TEXT_KEYS=['packTab','packFilter','buildTab','questTab','specialTab','gearTab','gearPartFilter','gearKind','gearFocus','bandageItem','otherPack','page'];
+const TEXT_KEYS=['packTab','packFilter','buildTab','craftCategory','craftRecipe','questTab','specialTab','gearTab','gearPartFilter','gearKind','gearFocus','bandageItem','otherPack','page'];
 const FOCUS_KEYS=['inventory','build','quests','spellbook','storage','forgeParts'];
 const SHAPES=['details','[data-panel-scroll]','.rpg-list','.rpg-detail','.object-studio-content','.shop-grid','.cart-cargo','.carry-breakdown ul',
  '.lobby-history-list','#heardNearby','[data-tutorial-list]','.war-sheet','.war-roster','.war-row-orders','.player-stall-supplies'].join(',');
@@ -30,6 +30,11 @@ function preferences(value){
   const v=own(value,k);
   if(safeString(v)&&(k!=='page'||PAGES.has(v)))out[k]=v;
  }
+ if(typeof own(value,'craftOnly')==='boolean')out.craftOnly=value.craftOnly;
+ const plan=own(value,'craftPlan');
+ if(plan&&typeof plan==='object'&&!Array.isArray(plan)){
+  out.craftPlan=Object.fromEntries(Object.entries(plan).filter(([k,n])=>safeString(k)&&k.includes(':')&&Number.isSafeInteger(n)&&n>=1&&n<=99).slice(0,20));
+ }
  if(typeof own(value,'fixtureForge')==='boolean')out.fixtureForge=value.fixtureForge;
  if(safeIndex(own(value,'hubPage')))out.hubPage=value.hubPage;
  if(['1','5','stack'].includes(own(value,'shopStep')))out.shopStep=value.shopStep;
@@ -53,7 +58,7 @@ function intoContext(ctx,p){
  if(!ctx||!p)return;
  for(const [k,v] of Object.entries(p)){
   if(k==='previewToken'||k==='objectPreviewTurn')continue;
-  if(!Object.hasOwn(ctx,k))ctx[k]=k==='rpgFocus'?{...v}:v;
+  if(!Object.hasOwn(ctx,k))ctx[k]=k==='rpgFocus'||k==='craftPlan'?{...v}:v;
  }
  if(p.previewToken&&!ctx.objectPreviewSelection){
   ctx.objectPreviewSelection={token:p.previewToken};ctx.objectPreviewTurn=p.objectPreviewTurn;

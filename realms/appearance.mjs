@@ -3,7 +3,8 @@
 function appearanceChoices(rows){
  return Object.freeze(rows.map(([id,label,color])=>Object.freeze(color?{id,label,color}:{id,label})));
 }
-export const HUMAN_APPEARANCE_OPTIONS=Object.freeze({
+// Legacy procedural looks must not change when the creator catalog expands.
+const legacyHumanAppearanceOptions=Object.freeze({
  hair:appearanceChoices([
   ['bald','Shaved'],['cropped','Close crop'],['sidepart','Side part'],['swept','Swept back'],
   ['braid','Braided'],['bun','Bun'],['ponytail','Ponytail'],['shoulder','Shoulder length'],
@@ -20,18 +21,52 @@ export const HUMAN_APPEARANCE_OPTIONS=Object.freeze({
   ['bronze','Bronze','#85533e'],['umber','Umber','#714433'],['deep','Deep brown','#57352c'],['ebony','Ebony','#422c29']
  ])
 });
+const extraAppearance=(field,rows)=>Object.freeze([...legacyHumanAppearanceOptions[field],...appearanceChoices(rows)]);
+export const HUMAN_APPEARANCE_OPTIONS=Object.freeze({
+ hair:extraAppearance('hair',[
+  ['twin-braids','Twin braids'],['crown-braid','Crown braid'],['shag','Layered shag'],['bob','Chin-length bob'],
+  ['long-waves','Long waves'],['topknot','High topknot']
+ ]),
+ head:extraAppearance('head',[['diamond','Diamond'],['pear','Pear'],['soft-square','Soft square'],['narrow','Narrow']]),
+ body:extraAppearance('body',[['willowy','Willowy'],['compact','Compact'],['stocky','Stocky'],['heavyset','Heavyset']]),
+ height:appearanceChoices(Array.from({length:29},(_,i)=>{
+  const height=140+5*Math.floor(i/2)+(i%2?2:0);
+  return [height,height+' cm'];
+ })),
+ gender:extraAppearance('gender',[['nonbinary-feminine','Nonbinary (feminine body)'],['nonbinary-masculine','Nonbinary (masculine body)']]),
+ beard:extraAppearance('beard',[['handlebar','Handlebar'],['chinstrap','Chinstrap'],['forked','Forked beard'],
+  ['muttonchops','Mutton chops'],['squared','Square-cut beard']]),
+ skin:extraAppearance('skin',[['rose','Light rose','#e5b49d'],['beige','Sand beige','#c9987c'],['honey','Honey','#bd905d'],
+  ['copper','Copper','#965541'],['redwood','Redwood','#6d3c35'],['midnight','Midnight brown','#382522']]),
+ hairColor:appearanceChoices([
+  ['natural','Natural'],['ink','Blue-black','#1e2026'],['ash-brown','Ash brown','#5e4b42'],['chestnut','Chestnut','#764333'],
+  ['copper','Copper red','#a24932'],['honey','Honey blond','#bf8f50'],['flax','Flax blond','#d9be8d'],
+  ['silver','Silver','#afadb2'],['white','White','#e0d9c9']
+ ]),
+ eyes:appearanceChoices([
+  ['natural','Natural'],['brown','Brown','#62412e'],['amber','Amber','#a97334'],['hazel','Hazel','#887946'],
+  ['green','Green','#638258'],['blue','Blue','#547b95'],['gray','Gray','#858f97'],['violet','Violet','#79618e']
+ ])
+});
 export const DEFAULT_HUMAN_APPEARANCE=Object.freeze({hair:'sidepart',head:'oval',body:'balanced',height:175,gender:'female',skin:'fair'});
+export function humanBodyPresentation(gender){
+ if(gender==='female'||gender==='nonbinary-feminine')return 'female';
+ if(gender==='male'||gender==='nonbinary-masculine')return 'male';
+ return null;
+}
+export const humanGenderLabel=gender=>gender?.startsWith?.('nonbinary-')?'Nonbinary':gender;
 const appearanceFields=Object.keys(HUMAN_APPEARANCE_OPTIONS);
+const optionalAppearanceFields=new Set(['beard','hairColor','eyes']);
 const appearanceIndex=Object.fromEntries(appearanceFields.map(field=>[field,new Map(HUMAN_APPEARANCE_OPTIONS[field].map(o=>[o.id,o]))]));
 export function validateHumanAppearance(value){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(appearanceIndex,k)))return null;
  const out={};
  for(const key of appearanceFields){
-  if(key==='beard'&&!Object.hasOwn(value,key))continue; // legacy and imported heroes stay clean-shaven
+  if(optionalAppearanceFields.has(key)&&!Object.hasOwn(value,key))continue; // Preserve old heroes without inventing new choices.
   if(!Object.hasOwn(value,key)||!appearanceIndex[key].has(value[key]))return null;
   out[key]=value[key];
  }
- if(out.beard&&out.beard!=='none'&&out.gender!=='male')return null;
+ if(out.beard&&out.beard!=='none'&&humanBodyPresentation(out.gender)!=='male')return null;
  return out;
 }
 function appearanceHash(id){
@@ -40,7 +75,7 @@ function appearanceHash(id){
 const lookId=(actor)=>actor.familyIdentity??(actor.role?actor.id+'@'+(actor.life??0):actor.id)??actor.name??'Wayfarer';
 // Render-only, stable across snapshots and resumes. No save field, stat or UI entry.
 export function adultClothedProfile(actor,look,seed=0){
- if(look?.gender!=='female'||actor.child||Number.isFinite(actor.age)&&actor.age<18)return null;
+ if(humanBodyPresentation(look?.gender)!=='female'||actor.child||Number.isFinite(actor.age)&&actor.age<18)return null;
  const n=appearanceHash(lookId(actor)+'/'+seed+'/clothing-fit');
  const amount=.030+((n>>>5)&255)/255*.029;
  const bias=.034+((n>>>18)&31)/31*.034;
@@ -55,26 +90,27 @@ export function humanAppearance(actor,seed=0){
  if(prior&&prior.seed===seed&&prior.id===id&&prior.source===stored&&prior.gender===gender)return prior.value;
  let value=validateHumanAppearance(stored);
  if(!value){
-  const sex=appearanceIndex.gender.has(gender)?gender:((appearanceHash(id)^(seed>>>0))&1?'female':'male');
-  value={};for(const key of appearanceFields){
-   const group=HUMAN_APPEARANCE_OPTIONS[key];
+  const sex=humanBodyPresentation(gender)??((appearanceHash(id)^(seed>>>0))&1?'female':'male');
+  value={};for(const [key,group] of Object.entries(legacyHumanAppearanceOptions)){
    const h=appearanceHash(id+'/'+seed+'/'+sex+'/'+key),mix=(Math.imul(h^(h>>>16),0x45d9f3b)>>>0);
-   value[key]=key==='gender'?sex:key==='beard'&&sex!=='male'?'none':group[mix%group.length].id;
+   value[key]=key==='gender'?(appearanceIndex.gender.has(gender)?gender:sex):key==='beard'&&sex!=='male'?'none':group[mix%group.length].id;
   }
  }
  value=Object.freeze(value);
  appearanceMemo.set(actor,{seed,id,source:stored,gender,value});
  return value;
 }
-const appearanceBodies=Object.freeze({slight:[.86,.84],slim:[.92,.83],balanced:[1,1],athletic:[1.13,.94],broad:[1.23,1.08],stout:[1.10,1.28]});
-const appearanceFaces=Object.freeze({oval:1,round:1.09,square:1.05,long:.90,heart:.96,angular:1.01});
+const appearanceBodies=Object.freeze({slight:[.86,.84],slim:[.92,.83],balanced:[1,1],athletic:[1.13,.94],
+ broad:[1.23,1.08],stout:[1.10,1.28],willowy:[.81,.74],compact:[.99,.90],stocky:[1.28,1.19],heavyset:[1.17,1.40]});
+const appearanceFaces=Object.freeze({oval:1,round:1.09,square:1.05,long:.90,heart:.96,angular:1.01,diamond:.96,pear:1.03,'soft-square':1.08,narrow:.85});
 const appearanceHairShades=['#211b19','#30201b','#463128','#56392b','#6b4a30','#7d5736','#975f39','#ae7443','#bc8b58'];
 export function appearancePalette(value){
  const index=appearanceIndex.skin.get(value?.skin)??appearanceIndex.skin.get(DEFAULT_HUMAN_APPEARANCE.skin);
  const skin=index.color,mode=appearanceIndex.hair.has(value?.hair)?value.hair:DEFAULT_HUMAN_APPEARANCE.hair;
- const hair=appearanceHairShades[appearanceHash(mode+'/'+index.id)%appearanceHairShades.length];
+ const hair=appearanceIndex.hairColor.get(value?.hairColor)?.color??appearanceHairShades[appearanceHash(mode+'/'+index.id)%appearanceHairShades.length];
+ const eyes=appearanceIndex.eyes.get(value?.eyes)?.color??null;
  const [shoulder,waist]=Object.hasOwn(appearanceBodies,value?.body)?appearanceBodies[value.body]:appearanceBodies.balanced;
  const face=Object.hasOwn(appearanceFaces,value?.head)?appearanceFaces[value.head]:1;
  const height=appearanceIndex.height.has(value?.height)?value.height/175:1;
- return {skin,hair,height,shoulder,waist,face};
+ return {skin,hair,eyes,height,shoulder,waist,face,presentation:humanBodyPresentation(value?.gender)};
 }

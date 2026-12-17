@@ -1,3 +1,4 @@
+import {gearCommonPartInputs,gearFinePartInputs} from './gear.mjs';
 import {previewButton} from './object-studio.mjs';
 import {renderRpgDossier,rpgButton} from './rpg-menu.mjs';
 import {GEAR,display} from './rules.mjs';
@@ -7,7 +8,7 @@ import {GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearStats,gearCraftR
 const forgeEscape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forgeButton=(label,act,props={},klass='')=>'<button type="button"'+(klass?' class="'+klass+'"':'')+' data-act="'+act+'"'+Object.entries(props).map(([k,v])=>' data-'+k+'="'+forgeEscape(v)+'"').join('')+'>'+forgeEscape(label)+'</button>';
 const forgeQty=pack=>Object.entries(pack??{}).filter(([,qty])=>qty>0).map(([k,v])=>v+' '+display(k)).join(' · ')||'No materials';
-const forgeCost=(s,raw)=>forgeQty(realmCost(s,raw??{},'gearCost'));
+const forgeCost=(s,raw)=>s.freePlay===true?'No ingredients (Free Play)':forgeQty(realmCost(s,raw??{},'gearCost'));
 const rarityName=i=>GEAR_RARITIES[i]??'Common';
 const forgeGrade=i=>'<span class="loot-grade" data-rarity="'+(Number.isInteger(i)?i:0)+'">'+forgeEscape(rarityName(i))+'</span>';
 const forgeParts=p=>Object.values(p.gearParts??{}).sort((a,b)=>b.rarity-a.rarity||a.kind.localeCompare(b.kind));
@@ -63,10 +64,14 @@ export function renderRealmWorkshopParts(s,p,site,{available=p.pack??{},button})
  if(!recipes.length)return '';
  return '<details><summary>Equipment components</summary><p class="dim">Take completed components to a forge to assemble your equipment.</p>'+
   recipes.map(([key,part])=>{
-   const cost=realmCost(s,gearPartInputs(s,key),'gearCost'),enough=Object.entries(cost).every(([item,n])=>(available[item]??0)>=n);
-   return '<div class="row"><span><strong>'+forgeEscape(part.name)+'</strong><small>'+forgeEscape(forgeQty(cost))+'</small></span>'+
-    (enough?button('Craft component',{act:'gearPart',id:site.id,part:key,
-     ...(site.fixture?{fixture:site.id,building:site.building??''}:{})}):'<button type="button" disabled>Craft component</button>')+'</div>';
+   const cost=realmCost(s,gearCommonPartInputs(s,key),'gearCost'),enough=s.freePlay===true||Object.entries(cost).every(([item,n])=>(available[item]??0)>=n);
+   const fine=realmCost(s,gearFinePartInputs(s,key),'gearCost'),fineEnough=s.freePlay===true||Object.entries(fine).every(([item,n])=>(available[item]??0)>=n);
+   const fineProps={act:'gearPart',id:site.id,part:key,material:'fine',...(site.fixture?{fixture:site.id,building:site.building??''}:{})};
+   return '<div class="row"><span><strong>'+forgeEscape(part.name)+'</strong><small>'+forgeEscape(s.freePlay===true?'No ingredients (Free Play)':forgeQty(cost))+'</small></span>'+
+    (enough?button('Craft common component',{act:'gearPart',id:site.id,part:key,
+     ...(site.fixture?{fixture:site.id,building:site.building??''}:{})}):'<button type="button" disabled>Craft common component</button>')+
+    (fineEnough?button('Craft with yarn and cloth',fineProps):'<button type="button" disabled>Craft with yarn and cloth</button>')+
+    '<small>'+forgeEscape(s.freePlay===true?'No ingredients (Free Play)':forgeQty(fine))+'</small></div>';
   }).join('')+'</details>';
 }
 export function renderRealmForge(s,p,b,state){
@@ -77,10 +82,11 @@ export function renderRealmForge(s,p,b,state){
   const filter=state.gearPartFilter??'';
   const rows=Object.entries(GEAR_PARTS).filter(([key,part])=>!filter||GEAR_BLUEPRINTS[filter]?.slots.includes(key));
   const recipes=rows.map(([key,part])=>({id:key,icon:'part',name:part.name,label:'Component recipe',
-   tag:'Rank '+gearCraftRank(p,key),info:[['Alternative to the forge',gearPartStationName(s,key)==='Blacksmith forge'?'None':gearPartStationName(s,key)],['Materials',forgeCost(s,gearPartInputs(s,key))],['Craft rank',gearCraftRank(p,key)+' / 10'],
+   tag:'Rank '+gearCraftRank(p,key),info:[['Alternative to the forge',gearPartStationName(s,key)==='Blacksmith forge'?'None':gearPartStationName(s,key)],['Common materials',forgeCost(s,gearCommonPartInputs(s,key))],['Finer materials',forgeCost(s,gearFinePartInputs(s,key))],['Craft rank',gearCraftRank(p,key)+' / 10'],
       ['Practice',fmt(p.gearSkills?.[key]??0)],...(part.stat?[['Skill',display(part.stat)]]:[])],
    desc:s.stationCraftingVersion!==1&&gearRefinedPartCost(key)?'Refined materials: '+forgeCost(s,gearRefinedPartCost(key)):null,
-   actions:[gearPartInBuilding(s,key,'smith')?rpgButton('Craft component','gearPart',{id:b.id,part:key},true):'',
+   actions:[gearPartInBuilding(s,key,'smith')?rpgButton('Craft common component','gearPart',{id:b.id,part:key},true):'',
+    gearPartInBuilding(s,key,'smith')?rpgButton('Craft with yarn and cloth','gearPart',{id:b.id,part:key,material:'fine'}):'',
     s.stationCraftingVersion!==1&&gearRefinedPartCost(key)?rpgButton('Use refined goods','gearPart',{id:b.id,part:key,material:'refined'}):'']}));
   return tabs+'<label class="forge-select">Blueprint filter <select data-gear-change="gearPartFilter"><option value="">All recipes</option>'+
    Object.keys(GEAR_BLUEPRINTS).map(k=>'<option value="'+k+'"'+(filter===k?' selected':'')+'>'+forgeEscape(GEAR[k]?.name??display(k))+'</option>').join('')+'</select></label>'+
@@ -97,7 +103,7 @@ export function renderRealmForge(s,p,b,state){
    slots.map((part,i)=>'<label class="forge-select">'+forgeEscape(GEAR_PARTS[part]?.name??display(part))+' <select required name="part" data-gear-part="'+i+'"><option value="">Choose a crafted part</option>'+
     pool.filter(g=>g.kind===part).map(g=>'<option value="'+forgeEscape(g.id)+'"'+(choice[i]===g.id?' selected':'')+'>'+forgeEscape(partCaption(g))+'</option>').join('')+'</select></label>').join('')+
    '<button class="prim" type="submit"'+(complete?'':' disabled')+'>Assemble '+forgeEscape(GEAR[kind]?.name??display(kind))+'</button></form>'+
-   (complete?'':emptyForge('Craft at least one of each required component first.'));
+   (s.freePlay===true?'<p>'+forgeButton('Assemble without ingredients','forgeWithoutParts',{id:b.id,kind})+'</p>':complete?'':emptyForge('Craft at least one of each required component first.'));
  }
  if(tab==='runes'){
   const items=forgeItems(p),g=items.find(v=>v.id===state.gearFocus)??items[0];
@@ -107,14 +113,14 @@ export function renderRealmForge(s,p,b,state){
    (g?'<article class="loot-card forge-focus" data-tip-kind="inventory" data-tip-id="gear:'+forgeEscape(g.id)+'"><strong>'+forgeEscape(forgeLabel(g))+'</strong>'+forgeGrade(g.rarity)+gearCaption(g)+
      (g.sockets??[]).map((socket,i)=>'<div class="socket-row"><b>Slot '+(i+1)+'</b>'+ (socket?forgeEscape(GEAR_RUNES[socket]?.name??socket):
       Object.entries(p.gearRunes??{}).filter(([r,n])=>n>0&&compatibleRune(r,g)).map(([r])=>forgeButton('Set '+GEAR_RUNES[r].name,'gearSocket',{id:b.id,gear:g.id,rune:r,socket:i})).join('')||'<small>No compatible crafted rune.</small>')+'</div>').join('')+
-      (g.durability<g.maxDurability?forgeButton('Repair · '+forgeQty(gearRepairCost(s,g)),'gearRepair',{id:b.id,gear:g.id}):'')+
+      (g.durability<g.maxDurability?forgeButton('Repair · '+(s.freePlay===true?'No ingredients (Free Play)':forgeQty(gearRepairCost(s,g))),'gearRepair',{id:b.id,gear:g.id}):'')+
      (!Object.values(p.gearEquipped??{}).includes(g.id)?forgeButton('Salvage gear','gearSalvage',{id:b.id,gear:g.id}):'')+'</article>':emptyForge('Assemble gear before adding runes or repairing it.'));
  }
  const smith=Object.values(s.people).find(n=>n.job===b.id&&n.settled&&n.hp>0);
  const orders=Object.values(b.gearOrders??{}).filter(o=>o.role===p.role);
  const pending=(b.queue??[]).filter(q=>q.modular&&q.role===p.role);
  return tabs+selectKind+
-  (smith?'<p>Commission '+forgeEscape(smith.name)+' to make the parts and assemble the item. Orders take in-game time.</p><p>'+forgeEscape(forgeQty(gearCommissionCost(s,kind)))+'</p>'+forgeButton('Commission '+(GEAR[kind]?.name??display(kind)),'gearCommission',{id:b.id,kind}):emptyForge('This forge has no assigned smith. You can still craft at the workbench.'))+
+  (smith?'<p>Commission '+forgeEscape(smith.name)+' to make the parts and assemble the item. Orders take in-game time.</p><p>'+forgeEscape(s.freePlay===true?'No ingredients (Free Play)':forgeQty(gearCommissionCost(s,kind)))+'</p>'+forgeButton('Commission '+(GEAR[kind]?.name??display(kind)),'gearCommission',{id:b.id,kind}):emptyForge('This forge has no assigned smith. You can still craft at the workbench.'))+
   (pending.length?'<p class="dim">'+pending.length+' in progress at this forge.</p>':'')+
   (orders.length?'<div class="loot-grid">'+orders.map(o=>'<article class="loot-card"><strong>'+forgeEscape(typeof o.item==='object'?forgeLabel(o.item):GEAR[o.item]?.name??display(o.item))+'</strong>'+forgeButton('Claim finished gear','gearClaim',{id:b.id,order:o.id})+'</article>').join('')+'</div>':'');
 }

@@ -1,9 +1,10 @@
 export const FOG_RGB=[.43,.53,.55];
 const tuning={standard:[15,34],low:[9,23]};
-export function distanceFog(mode,x,y,scale,firstPerson=false){
+export function distanceFog(mode,x,y,scale,firstPerson=false,sight=22){
  // Strategic zoom is still a map, not a window through the local mist.
  if(!Object.hasOwn(tuning,mode)||!firstPerson&&scale<7)return null;
- const [inner,outer]=tuning[mode];
+ const [near,far]=tuning[mode],extra=mode==='standard'?Math.max(0,sight+6-far):0;
+ const inner=near+Math.round(extra*.78),outer=far+extra;
  return {mode,x,y,inner,outer,
   sx:Math.floor(x/8)*8+4,sy:Math.floor(y/8)*8+4};
 }
@@ -25,7 +26,7 @@ export function tintFog(f,x,y,r,g,b){
  return [r+(FOG_RGB[0]-r)*m,g+(FOG_RGB[1]-g)*m,b+(FOG_RGB[2]-b)*m];
 }
 export function fogStamp(f){
- return f?[f.mode,f.sx,f.sy].join('/'):'clear';
+ return f?[f.mode,f.sx,f.sy,f.outer].join('/'):'clear';
 }
 export function fogRectangle(f,x0,y0,x1,y1){
  if(!f)return true;

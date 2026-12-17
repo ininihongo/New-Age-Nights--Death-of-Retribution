@@ -29,7 +29,7 @@ export function civicRankSpecial(n,stat){
  return int(n.civicRank.special?.[stat],0,Math.floor(civicRankLevel(n)/SPECIAL_EVERY));
 }
 export function isCivicCaptain(n){
- return isResident(n)&&n.militaryRank==='captain'&&(n.nomadCommissioned===1||isCivicMilitary(n)&&civicRankLevel(n)===CIVIC_MAX_LEVEL);
+ return isResident(n)&&n.militaryRank==='captain'&&(n.nomadCommissioned===1||isCivicMilitary(n)&&(n.civicCommission===n.flag||civicRankLevel(n)===CIVIC_MAX_LEVEL));
 }
 export function promoteCivicCaptain(s,n){
  if(!belongs(s,n)||!isCivicMilitary(n)||civicRankLevel(n)!==CIVIC_MAX_LEVEL||n.militaryRank==='captain')return false;

@@ -1,7 +1,7 @@
 // Carry weights are authored per whole item. Values are hundredths of one
 // weight unit, so capacity checks never depend on decimal rounding.
 const CARRY_MASS=Object.freeze({
- gold:0,wood:500,stone:250,dirt:100,wetDirt:132,ore:300,crystal:35,fiber:10,food:50,water:65,seed:5,arrows:5,bolts:8,
+ gold:0,farmEgg:12,rawWool:18,freshMilk:38,feather:5,manure:40,compost:35,cheese:22,farmMeal:37,woolYarn:20,woolCloth:36,wood:500,stone:250,dirt:100,wetDirt:132,ore:300,crystal:35,fiber:10,driedFruit:50,water:65,emptyBucket:35,seed:5,arrows:5,bolts:8,
  snow:25,ice:100,blackberry:12,salmonberry:12,huckleberry:10,serviceberry:10,meat:70,
  sand:110,clay:125,hide:100,grain:40,bark:35,ash:15,
  quartz:65,feldspar:125,calcite:125,coal:110,goldOre:375,silverOre:325,copperOre:275,zincOre:225,
@@ -11,7 +11,7 @@ const CARRY_MASS=Object.freeze({
  dye:25,dyedCloth:30,fullcloth:35,brick:155,pot:90,glass:80,bottle:35,flour:35,meal:40,dough:55,bread:55,stew:85,
  rag:12,clothBandage:22,wrapping:55,
  quarterstaff:220,axe:200,sword:185,gauntlet:65,bow:115,crossbow:325,ballista:1250,
- wand:35,spellstaff:350,book:150,armor:950,leathers:430,robes:175,hatchet:125,pick:275,shovel:210,woodShield:340,
+ wand:35,spellstaff:350,book:150,armor:950,leathers:430,robes:175,shepherdCrook:110,hatchet:125,pick:275,shovel:210,woodShield:340,
  sack:45,bag:80,backpack:125,pack:70,battlePlan:10,gear:100,rune:20,
  furn_campaignMap:450,furn_basket:65,furn_barrel:700,furn_shelf:450,furn_bowl:40,furn_slate:115,furn_desk:1350,
  furn_bench:750,furn_seatBench:830,furn_chair:550,furn_logs:950,furn_log:480,furn_rack:600,furn_mine:850,furn_cart:1400,furn_ore:500,

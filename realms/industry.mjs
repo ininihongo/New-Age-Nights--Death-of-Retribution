@@ -1,3 +1,4 @@
+import {FOOD_NUTRITION} from './food-items.mjs';
 import {buildingWorkRate} from './building-levels.mjs';
 import {GEOLOGY_GOODS} from './voxel-materials.mjs';
 import {FURNITURE_ITEMS,isWorkshopFurniture} from './architecture.mjs';
@@ -10,13 +11,19 @@ export const INDUSTRY_RAW={
  ...GEOLOGY_GOODS,
  snow:['Snow',1],ice:['Ice',2],
  ...Object.fromEntries(Object.entries(REALM_FORAGE).map(([k,[name,price]])=>[k,[name,price]])),
- meat:['Meat',4],sand:['Sand',1],clay:['Clay',2],hide:['Raw hide',4],grain:['Grain',2],bark:['Tannin bark',2],ash:['Wood ash',1]
+ driedFruit:['Dried fruit',3],meat:['Meat',4],sand:['Sand',1],clay:['Clay',2],hide:['Raw hide',4],feather:['Feathers',2],manure:['Manure',1],grain:['Grain',2],bark:['Tannin bark',2],ash:['Wood ash',1]
 };
 export const INDUSTRY_STATIONS={
  bloomery:'Bloomery',joinery:'Joinery',tannery:'Tannery',loomhouse:'Loomhouse',dyehouse:'Dyehouse',
  pottery:'Potter’s kiln',glassworks:'Glassworks',gristmill:'Gristmill',bakehouse:'Bakehouse',farmstead:'Farmstead'
 };
 const industrialRecipes=[
+ ['shepherdCrook',"Shepherd’s crook",8,'workshop','Carve a shepherd’s crook',{wood:3},1,5],
+ ['cheese','Farm cheese',9,'farmstead','Press cheese',{freshMilk:2,cloth:1},2,12],
+ ['farmMeal','Farm meal',8,'bakehouse','Cook a farm meal',{farmEgg:1,meat:1,wood:1},2,11],
+ ['woolYarn','Wool yarn',5,'loomhouse','Spin fleece',{rawWool:2},3,8],
+ ['woolCloth','Wool cloth',11,'loomhouse','Weave wool cloth',{woolYarn:3},2,12],
+ ['compost','Compost',3,'farmstead','Mix and mature compost',{manure:2,fiber:1},2,17],
  ['ash','Wood ash',1,'bloomery','Burn a small ash batch',{wood:2},2,7],
  ['bark','Tannin bark',2,'joinery','Strip tanning bark',{wood:2},2,7],
  ['charcoal','Charcoal',3,'bloomery','Charcoal clamp',{wood:3},5,12],
@@ -24,6 +31,7 @@ const industrialRecipes=[
  ['ironBar','Iron bar',16,'smith','Hammer iron bars',{ironBloom:2,charcoal:1},2,12],
  ['ironFittings','Iron fittings',19,'smith','Forge fittings',{ironBar:2,charcoal:1},2,10],
  ['horseshoes','Horseshoes',12,'smith','Forge horseshoes',{ironBar:1,charcoal:1},2,8],
+ ['shears','Hand shears',11,'smith','Forge livestock shears',{ironBar:1,wood:1},1,8],
  ['lockpick','Lockpick',15,'smith','Forge lockpicks',{ore:2,charcoal:1},2,14],
  ['plank','Sawn boards',2,'joinery','Saw boards',{wood:3},4,7],
  ['barrel','Barrel',10,'joinery','Cooper a barrel',{plank:3,ironFittings:1},2,12],
@@ -34,7 +42,7 @@ const industrialRecipes=[
  ['yarn','Spun yarn',3,'loomhouse','Spin fiber',{fiber:3},3,7],
  ['cloth','Woven cloth',7,'loomhouse','Weave cloth',{yarn:4},2,12],
  ['canvas','Canvas',9,'loomhouse','Weave heavy canvas',{yarn:5},2,12],
- ['dye','Dyestuff',3,'dyehouse','Render an ash-and-berry dye',{food:1,ash:1,water:1},2,8],
+ ['dye','Dyestuff',3,'dyehouse','Render an ash-and-berry dye',{blackberry:1,ash:1,water:1},2,8],
  ['dyedCloth','Dyed cloth',9,'dyehouse','Dye woven cloth',{cloth:2,dye:2,water:1},2,10],
  ['fullcloth','Fulled cloth',11,'dyehouse','Full woven cloth',{cloth:2,water:2,ash:1},2,10],
  ['brick','Fired bricks',3,'pottery','Fire clay bricks',{clay:3,wood:1},3,12],
@@ -45,7 +53,7 @@ const industrialRecipes=[
  ['meal','Coarse meal',2,'gristmill','Mill coarse meal',{grain:2},3,6],
  ['dough','Bread dough',3,'bakehouse','Mix and knead dough',{flour:2,water:1},3,6],
  ['bread','Bread',5,'bakehouse','Bake bread',{dough:3,wood:1},3,13],
- ['stew','Pottage',6,'bakehouse','Simmer pottage',{meal:2,food:1,water:2,wood:1},3,10],
+ ['stew','Pottage',6,'bakehouse','Simmer pottage',{meal:2,meat:1,water:2,wood:1},3,10],
  ['grain','Grain',2,'farmstead','Sow, water, and reap grain',{grain:1,water:2},5,65],
  ...Object.values(FURNITURE_ITEMS).map(o=>[o.item,o.name,o.price,'joinery','Make '+o.name.toLowerCase(),o.cost,1,5])
 ];
@@ -60,7 +68,7 @@ const industrialCanPay=(pack,cost)=>Object.entries(cost).every(([k,n])=>industri
 const industrialCanAdd=(pack,k,n)=>Number.isSafeInteger(industrialQty(pack,k)+n);
 const industrialPay=(pack,cost)=>{for(const [k,n] of Object.entries(cost))industrialSet(pack,k,industrialQty(pack,k)-n);};
 
-export const INDUSTRY_FOOD={meat:30,bread:46,stew:52,...Object.fromEntries(Object.entries(REALM_FORAGE).map(([k,[,,nutrition]])=>[k,nutrition]))};
+export const INDUSTRY_FOOD=FOOD_NUTRITION;
 export const LOCKPICK_SKILL_TEXT='Requires Perception 5, or Perception 3 and 6 crafted trigger assemblies.';
 export function lockpickCraftReady(p){
  const perception=p.stats?.perception??1,practice=p.gearSkills?.latch??0;
@@ -128,6 +136,7 @@ export function recipeStationName(station){
   industrialLookup(INDUSTRY_STATIONS,station)??'Workshop';
 }
 export function industryRecipe(k,s){
+ if(['cheese','farmMeal','woolYarn','woolCloth','compost'].includes(k)&&s?.husbandry?.version!==1)return undefined;
  return adjustedIndustryRecipe(industrialLookup(s?.stationCraftingVersion===1?currentIndustries:INDUSTRY_RECIPES,k),s);
 }
 function adjustedIndustryRecipe(r,s){
@@ -152,7 +161,8 @@ const previousIndustryByStation=industryStationIndex(INDUSTRY_RECIPES),currentIn
 const industryNoRecipes=Object.freeze([]);
 export const industryRecipes=(station,s)=>{
  const modern=s?.stationCraftingVersion===1;
- const list=(modern?currentIndustryByStation:previousIndustryByStation).get(station)??industryNoRecipes;
+ const candidates=(modern?currentIndustryByStation:previousIndustryByStation).get(station)??industryNoRecipes;
+ const list=s?.husbandry?.version===1?candidates:candidates.filter(r=>!['cheese','farmMeal','woolYarn','woolCloth','compost'].includes(r.item));
  return modern&&station==='smith'?list.map(r=>r.item==='bolts'?industryRecipe(r.item,s):r):list;
 };
 export const savedIndustryRecipe=(q,s)=>{
@@ -173,10 +183,11 @@ export function workshopAction(s,p,b,a,spend=null){
  if(a.mode==='recover'){
   const q=activeIndustryBatch(p),r=savedIndustryRecipe(q,s);
   if(!q||!r||s.buildings[q.station]?.hp>0)return industrialBad('There is no retired work order to recover.');
-  if(Object.entries(r.inputs).some(([k,n])=>!industrialCanAdd(p.pack,k,n)))return industrialBad('Your pack cannot hold the recovered ingredients.');
-  for(const [k,n] of Object.entries(r.inputs))industrialSet(p.pack,k,industrialQty(p.pack,k)+n);
+  const inputs=q.freePlay===true?{}:r.inputs;
+  if(Object.entries(inputs).some(([k,n])=>!industrialCanAdd(p.pack,k,n)))return industrialBad('Your pack cannot hold the recovered ingredients.');
+  for(const [k,n] of Object.entries(inputs))industrialSet(p.pack,k,industrialQty(p.pack,k)+n);
   delete p.industryBatch;
-  return industrialOk('Recovered the ingredients from the ruined workshop.');
+  return industrialOk(q.freePlay===true?'Closed the work order. No ingredients were paid for this batch.':'Recovered the ingredients from the ruined workshop.');
  }
  if(!b||b.hp<=0||!industryStation(b.type)||p.inside!==b.id||Math.round(p.houseHeight??0)!==0||p.houseRamp!=null||p.ghost)return industrialBad('Enter the matching workshop at street level.');
  const q=activeIndustryBatch(p);
@@ -196,7 +207,7 @@ export function workshopAction(s,p,b,a,spend=null){
   if(!industrialCanPay(p.pack,rec.inputs))return industrialBad('Bring the listed ingredients in your pack.');
   industrialPay(p.pack,rec.inputs);
  }
- p.industryBatch={station:b.id,item:rec.item,...industryJobSnapshot(s,rec),ready:s.time+industryBatchSeconds(rec,b)};
+ p.industryBatch={station:b.id,item:rec.item,...industryJobSnapshot(s,rec),...(s.freePlay===true?{freePlay:true}:{}),ready:s.time+industryBatchSeconds(rec,b)};
  return industrialOk(rec.label+' begun. Come back for the finished batch.');
 }
 

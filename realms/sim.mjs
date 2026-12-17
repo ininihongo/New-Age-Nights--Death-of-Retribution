@@ -1,19 +1,28 @@
+import {royalDetained,jailedActor,jailCanStep,jailCellView,unlockJailCell,maintainJails,stepJailGuard,startJailEscort,tickJailEscort,cancelJailEscort,setRoyalDetention,clearRoyalDetention} from './jail.mjs';
+import {chartedWorld} from './exploration-hex.mjs';
+import {makeCartCargoAppearance} from './cart-cargo-art.mjs';
+import {isFoodItem,isEdibleFood,firstFoodItem,foodAmount,migrateLegacyRealmFood,migrateLegacyFoodBag} from './food-items.mjs';
+import {livestockTroughFeedBag,LIVESTOCK,activateHusbandry,livestockButchery,livestockStartle,livestockFavorite,livestockFeedItem,livestockHandItem,heldAnimalItem,heldAnimalItems,heldAnimalStackSize,livestockAnimal,livestockTrough,tickHusbandry,livestockAction,livestockVoiceCommand,husbandryView,farmOps,livestockFitForMarket,openLivestockSale,finishLivestockSale} from './husbandry.mjs';
+import {civicPenContains,defineCivicLivestockZone,civicLivestockZoneGate,civicLivestockSpace,civicLivestockCapacity,auditCivicLivestockZones,stepCivicLivestockZone,civicLivestockTradeControl} from './settlement-livestock-zone.mjs';
+import {hostileScavengeStep,leavePredatorRemains,leaveSpoilsFight,scavengeStrikeTarget,awardSpoils} from './hostile-scavenging.mjs';
+import {campPenOwner,campPenContains,campLivestockSpace,campLivestockCapacity,campLivestockBreeder,auditCampLivestock,stepCampLivestock,interruptCampLivestock} from './camp-husbandry.mjs';
 import {REINFORCED_SKILLS,skillHotbars,applySkillHotbar} from './reinforced-skills.mjs';
 import {pickColonyFrontier,colonyFrontierTouches} from './colony-frontier.mjs';
 import {COLONY_EVENT,MIN_PARENT_RESIDENTS,MIN_COLONY_CREW,LARGE_COLONY_CREW_MIN,colonySeedKey,colonyCrew,colonyHamletTypes,colonyManifest,colonyStockPlan} from './colony-campaign.mjs';
 import {settlementHinterland,foundingTownDepot,seedTownHistoricalIndustry,stampTownWorkingLandscape} from './settlement-history.mjs';
 import {settlementBlueprint,civicParcelMask} from './settlement-plans.mjs';
 import {planSettlementStreets} from './settlement-street-network.mjs';
+import {closeSettlementBlocks,insideSettlementBlock} from './settlement-blocks.mjs';
 import {civicGrowthEnabled,civicGrowthTown,growthResident,rawExpansionGoods,constructionBalance,civicGrowthNeeds,civicGrowthAnchor,civicGrowthSite,civicSupplyPlan,chooseCivicSiteWork,CIVIC_TAVERN_MIN_POPULATION,CIVIC_TAVERN_OPENING_SERVINGS,civicTavernReserve,civicPublicMarket} from './civic-growth.mjs';
 import {enableResidentWellbeing,residentRoutineEligible,residentRoutineJob,validateResidentRoutine,residentRoutine,residentRoutinePhase,residentRoutineWorking,noteResidentTreatment,reviewResidentWellbeing,residentWellbeingLabel,townWellbeingLabel} from './resident-wellbeing.mjs';
 export {enableResidentWellbeing};
 import {STARTER_SERVICE_LIMIT,STARTER_SERVICE_ACTIVE_LIMIT,starterServiceEligible,starterServiceQuote,starterServicePlan} from './citizen-services.mjs';
-import {townEmployment,townShift,townJobLabel,townJobCandidate,townStationGuide,newTownEmployment,townWorkSnapshot,noteTownWork,limitTownCargo} from './town-shifts.mjs';
+import {reservedTownEmployment,townEmployment,townShift,townJobLabel,townJobCandidate,townStationGuide,newTownEmployment,townWorkSnapshot,noteTownWork,limitTownCargo} from './town-shifts.mjs';
 import {startNomadJourney,connectNomadHero,advanceNomadJourneys,joinNomadTribe,acceptNomadTribeInvite,nomadTribeMember,nomadOrderMember,nomadTribeHeroes,nomadReservedNodes,migrateNomadTribes,reconcileNomadTents,nomadSupplyDemand} from './nomad-travel.mjs';
 import {civicAssault,civicRetaliates,civicSelfDefense,civicCampWarn,captainDetachmentPlan,captainDetachmentCommands,advanceCivicCampDefense} from './civic-defense.mjs';
 import {applyPlayerVendor,playerStallView,playerStallLoad,tickPlayerStalls,tickPlayerMarketPatron,playerStallMarks,closePlayerStall,vendorTownGoal} from './player-stalls.mjs';
 import {tickNomadOrders,nomadOrdersAction,nomadOrderTarget,nomadOrderView,nomadOrderRecord,nomadOrderPackSnapshot,noteNomadAction,nomadSpeechForOrder} from './nomad-orders.mjs';
-import {excavateSoilWater,soilDigPlan,soilWaterlogged,WET_DIRT_TENTH} from './soil-moisture.mjs';
+import {excavateSoilWater,soilDigPlan,soilWaterlogged,amendFarmSoil,WET_DIRT_TENTH} from './soil-moisture.mjs';
 import {STUMP_MATERIAL,standingTimber,rootedTimber,fallenTimber,timberKind} from './wildwood.mjs';
 import {workedRoadAt,workedRoadLayer,roadLayerRecord,removeRoadLayer,WORKED_ROAD_PACE} from './worked-road.mjs';
 import {cargoUsesMass,cargoUnits,cargoQuantity,itemBagUnits,itemBagWeight,formatMass} from './item-mass.mjs';
@@ -22,43 +31,50 @@ import {planGroundCraft,groundCraftAvailability} from './ground-crafting.mjs';
 import {PACK_POCKET_CAPACITY,CARRY_PACK_LIMIT,physicalPackKind,freshCarryPacks,carryPackLayout,visibleCarryPackPose,safeCarryPackCopy} from './carry-packs.mjs';
 import {audibleRadius,anonymizeFootstep,FOOTSTEP_LIMIT,hearingRadius,recentFootsteps,trackFootstep} from './footsteps.mjs';
 import {separateRealmUnits} from './personal-space.mjs';
-import {gateWatchOf,npcSettlementGate,requestSettlementGate,settlementGateDuty,stationNewSettlementWatch,tickSettlementGates} from './settlement-gates.mjs';
-import {FORT_PROJECTS,FORT_WIDTH,FORT_DECK,FORT_TOWER_DECK,fortWallBasis,fortStair,fortSegmentGap,fortDeckRoute,fortJoint,pickFortWall,fortWorldIndex} from './fortifications.mjs';
-import {gatherFineWater,gatherFineWaterSquare} from './fine-water.mjs';
+import {gateWatchOf,npcSettlementGate,requestSettlementGate,settlementGateDuty,stationNewSettlementWatch,tickSettlementGates,settlementWatchGates,settlementInterior,settlementWatchRoster,settlementWatchState,assignSettlementWatch,settlementWatchReserved,settlementWatchActor,settlementWatchCourier,stepSettlementWatch} from './settlement-gates.mjs';
+import {FORT_PROJECTS,FORT_WIDTH,FORT_DECK,FORT_TOWER_DECK,fortWallBasis,fortStair,fortSegmentGap,fortDeckRoute,fortJoint,pickFortWall,fortWorldIndex,nearbyFortWalls,fortGateMax,reinforceFortGate} from './fortifications.mjs';
+import {FINE_WATER_BUCKET,fineWaterParentCells,gatherFineWater,gatherFineWaterSquare,drainFineWaterCells} from './fine-water.mjs';
 import {terrainHex,hexCenter,hexKey,neighbors,hexCorners,hexesOverRect,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
-import {constructionLotHexes,pathLotHexes,rectangleLotHexes} from './construction-footprint.mjs';
+import {constructionLotContains,constructionLotHexes,pathLotHexes,rectangleLotHexes} from './construction-footprint.mjs';
 import {fineTerrainMaterial,fineColumnHeight,fineGroundHeight,fineVoxel,FINE_LAYER,VOXEL_TENTHS,EXCAVATION_LIMIT,EXCAVATION_AIR_WATER,excavationNeighbor,excavationLayer,excavationFeet,excavationRim,excavationSolid,excavationLevel,excavationVoidFloor,excavationWaterCapacity,excavationWaterLevel,fineSnowUnits,finePackedSnowUnits,fineSnowSurface,snowTravelPace,FINE_SNOW_PER_PACKET} from './world.mjs';
 import {pourFineWater,landFineWater,returnFineOceanWater,fineWaterCell,liftFineIce,placeFineIce,meltLooseFineIce,clearFineSnow} from './fine-water.mjs';
 import {territoryAt,territoryConflicts,territoryTileConflicts,buildingClaimRadius,claimTerritoryRadius,claimTerritoryRegion,releaseHexTerritory,carryHexTerritory} from './territory.mjs';
 import {priceAnyMarket,recordMarketTrade} from './market-pricing.mjs';
 import {hasFoundationRoll,rollCharacterFoundations,foundationCapacity} from './character-foundations.mjs';
-import {buildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,buildingHasVacancy,MAX_BUILDING_LEVEL,realmStorageScale,realmStoreLimit} from './building-levels.mjs';
+import {buildingLevel,savedBuildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,buildingPlayerStaffCount,buildingHasVacancy,MAX_BUILDING_LEVEL,realmStorageScale,realmStoreLimit} from './building-levels.mjs';
 import {livingProfile as soulLivingProfile,livingPackItemAllowed} from './living-heroes.mjs';
 import {soulState,migrateSoulEstates,isSoul,soulView,soulMovement,advanceSouls,soulInteraction,beginProjection,beginHomunculus,kickRealmSoul,hurtSoulVessel,cancelSoul,soulAdmin,realmSoulRoster,recordSoulSave,occupyStartingResident} from './souls.mjs';
-import {battlePlanAction,battlePlanView,battlePlanStatus,battlePlanShout,advanceBattlePlans,battlePlanManages,battleRegimentAttached,battlePlanPaper,moveBattlePlanPapers} from './battle-plan.mjs';
-import {WAR_SIEGE_KITS,startWarCamp,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,commandWarCrews,toggleWarGate,replaceWarGate} from './war-camp.mjs';
+import {rtsEnabled,rtsCaptain,rtsPlayerLocked,rtsManages,rtsRegimentReserved,rtsHasFieldParty,rtsView,rtsAction,rtsTalk,rtsGuards,advanceRts} from './rts.mjs';
+import {reportCorpseDiscovery,advanceSettlementLedger,settlementReportDuty} from './settlement-ledger.mjs';
+import {bpAdvisorTick,battlePlanAction,battlePlanView,battlePlanStatus,battlePlanShout,advanceBattlePlans,battlePlanManages,battleMusterWalking,battleRegimentAttached,battlePlanPaper,moveBattlePlanPapers,battleCampEnemies,battleCampAssault,battleCampDetained,battleCampPolicy,battleCampVisitorSpeech,battleCampWatchView} from './battle-plan.mjs';
+import {fieldCampAccessAction,fieldCampAccessView,stepFieldCampAccess} from './field-camp-access.mjs';
+import {WAR_SIEGE_KITS,startWarCamp,startArmyFieldCamp,tickArmyCampWorker,restAtArmyCamp,socialAtArmyCamp,orderSappers,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,commandWarCrews,toggleWarGate,replaceWarGate} from './war-camp.mjs';
 import {rememberWarPostContact,rememberWarPostVisit,warPostSnapshot,applyWarPost,advanceWarPost,warPostWorkerBusy,warPostArmyRegiments,clearWarPostRegiment} from './war-post.mjs';
 import {warOffice,warGoverns,warPlayerRegiment,warRankView,applyWarOffice,revokeWarOffice,factionBodyKey,bindFactionBody,factionAttachMember,factionMemberKey,factionMemberOwner,factionMemberRows,factionTargetKey,factionDropMember} from './war-ranks.mjs';
-import {realmHearingClarity,REALM_ALERT_CLARITY,maskRealmSpeech,considerRealmNpcThought} from './speech.mjs';
+import {cleanRealmSpeech,realmHearingClarity,REALM_ALERT_CLARITY,maskRealmSpeech,considerRealmNpcThought} from './speech.mjs';
 import {BANDAGES} from './rules.mjs';
 import {BANDAGE_AID_PERK,BANDAGE_INSTANT_PERK,bandagesInstant,bandageHealing,SPECIAL_MAX,specialRank,legacySpecialRank,specialNode,specialBuff,ownsSpecial,chooseSpecial,restoreSpecialPicks,assignSpecialSlot,naturalTalentSeed,validNaturalTalent,talentFactor,signatureValues} from './special-tree.mjs';
 import {advanceCivicLife,awardCivicCombat,civicRankLevel,civicRankSpecial,isCivicCaptain} from './civic-ranks.mjs';
-import {royalRegimentRoster,advanceRoyalRegiments,royalRegimentMemberBusy,royalEscortDelaysTrade,assignRoyalRegiment,budgetRoyalRegiments,allocateRegimentBudget,regimentService,MAX_REGIMENT_UNITS} from './royal-regiments.mjs';
+import {settlementMilitaryTown,militaryWorkforceLimit,militaryAssignmentTypes,installMilitaryOffice,commissionCivicOfficers,stepCivicMilitary,recordCivicFieldReturn} from './settlement-military.mjs';
+import {startCivicFieldMission,royalRegimentRoster,advanceRoyalRegiments,royalRegimentMemberBusy,royalEscortDelaysTrade,assignRoyalRegiment,budgetRoyalRegiments,allocateRegimentBudget,regimentService,MAX_REGIMENT_UNITS} from './royal-regiments.mjs';
 import {advanceRoyalCampaigns,requestRoyalCampaign,cancelRoyalCampaign,royalCampaignActive} from './royal-campaigns.mjs';
 import {inheritSoulProperty} from './souls.mjs';
 import {royalActorFaction,recordRoyalFall,checkRoyalSuccession,royalAdoptTown,advanceRoyalGovernors} from './royal-succession.mjs';
 import {advanceBattlefieldRecovery,battlefieldActing,recordBattlefieldRecovery,releaseBattlefieldLoad} from './battlefield-recovery.mjs';
-import {elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual} from './elemental-channel.mjs';
-import {releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield} from './elemental-effects.mjs';
+import {ELEMENTAL_GLOW} from './elemental-catalog.mjs';
+import {magicAcademyAction,magicAcademyCard,magicAcademyStatus,magicStudyTick,magicTeacherTick,magicTrialElement,magicTrialLegacy,magicExamActive,magicCastInterrupted,magicCastResult,magicCastPermitted} from './magic-academy.mjs';
+import {elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
+import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,stepMaterialElements,materialElementRows} from './elemental-world.mjs';
+import {applyElementalStatus,releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalProjectileDeflection,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield,raiseElementalWard,elementalWardBlocks} from './elemental-effects.mjs';
 import {summonElementalGolem,stepElementalGolems,commandElementalGolem,elementalGolemOwner,handleElementalGolemDeath,elementalGolemActors,elementalGolemArmor,elementalGolemAffinity} from './elemental-golems.mjs';
-import {humanAppearance,validateHumanAppearance} from './appearance.mjs';
+import {humanAppearance,validateHumanAppearance,humanBodyPresentation,humanGenderLabel} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
-import {hostileLevel,hostilePower,hostileVeteran,growHostileRank,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength} from './wildlife.mjs';
-import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
-import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap,isFurnitureSeat,furnitureSeatTop} from './architecture.mjs';
-import {tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
+import {hostileLevel,hostilePower,hostileTempo,hostileVeteran,growHostileRank,stepHostileEvolution,hostileEvolutionPace,hostileEvolutionForm,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength,orcChieftainClass} from './wildlife.mjs';
+import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureTentHeight,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
+import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,buildingSconceLit,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap,isFurnitureSeat,furnitureSeatTop} from './architecture.mjs';
+import {civicTaxBalance,civicTaxForBuilding,tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {applyRealmRequisition,createRealmNpcRequisition,tickRequisitionTown,tickRequisitionWorker,quoteRealmRequisition,commissionSummary} from './requisition.mjs';
-import {designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,townDefenseBrief,advisorRecordThreat,reviewNpcArmOrders,resolveRoyalFavor,enableSettlementAudiences,closeSettlementAudience,keepSettlementAudience,runSettlementAudience,approachRoyalRequisition} from './advisor.mjs';
+import {isSettlementAdvisor,mayTakeCrownStaffOrder,designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,townDefenseBrief,advisorRecordThreat,reviewNpcArmOrders,resolveRoyalFavor,enableSettlementAudiences,closeSettlementAudience,keepSettlementAudience,runSettlementAudience,approachRoyalRequisition} from './advisor.mjs';
 import {rememberMarchBearing,marchPosition,marchPace,marchHeading,realmDirectionalPace} from './march.mjs';
 import {advanceOceanCycle,prepareRiverChunk,riverStreaming} from './hydrology.mjs';
 import {advanceWeatherEvents} from './weather.mjs';
@@ -66,10 +82,10 @@ import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_STATIONS,IND
 import {checkoutRealmShop,inspectRealmShop,settleTownMarket,townMarketStock,townMarketPriceStock,bindMarketBag,bindRealmMarketBags,stampMarketBag,receiveMarketOrigins,withdrawMarketOrigin,marketMadeAvailable,copyMarketOrigins} from './shop.mjs';
 import {radioContext,radioScript,radioMutation} from './radio.mjs';
 import {clipRoad,roadLinePoints,segmentGap,sameRoadLine} from './road-alignment.mjs';
-import {resourceNodesAt,resourceInstanceId,recordGrassClump,updateMeadowGrass,roadBodyCell,exactRoadAt,setExactRoad,STREET_WIDTH,settlementStreetWidth,roadWidthAt,bridgeLaneWidth,BRIDGE_LOOKUP_PAD,bridgeLandingHeight,roadGroundGrade,foundationTiles,roadGeometryAt,placementWallRun,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarDate,realmCalendarTime,realmCalendarYears,realmSunHours,realmSunIsUp,nextRealmSunrise,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,standingTreeCover,resourceAt,resourceNodeAt,resourcePositionAt,resourceRootStamp,plantedResourceDesign,resourceRegrowthDesign,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,mappedWaterway,plantWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,groundCornerHeight,plateDisplacement,foundationIsFlat,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
+import {resourceForInstance,resourceNodesAt,resourceInstanceId,recordGrassClump,updateMeadowGrass,roadBodyCell,exactRoadAt,setExactRoad,STREET_WIDTH,settlementStreetWidth,roadWidthAt,bridgeLaneWidth,BRIDGE_LOOKUP_PAD,bridgeLandingHeight,roadGroundGrade,foundationTiles,roadGeometryAt,placementWallRun,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarDate,realmCalendarTime,realmSolarClock,realmDayPhase,realmCalendarYears,realmSunHours,realmSunIsUp,realmNightShade,nextRealmSunrise,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,standingTreeCover,resourceAt,resourceNodeAt,resourcePositionAt,resourceRootStamp,plantedResourceDesign,resourceRegrowthDesign,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,navigationCenterStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,mappedWaterway,plantWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,groundCornerHeight,plateDisplacement,foundationIsFlat,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
 import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,localQuestContract,REPORT_RANGE} from './campaign.mjs';
-import {STATS,WEAPONS,GEAR,REALM_SPELLS,realmSoulScrollStock,canonicalPossessionSpell,canonicalPossessionScroll,mergePossessionScrollStack,COMMODITIES,BUILD,structureLabor,HOUSING,JOBS,MILITARY,display} from './rules.mjs';
+import {STATS,WEAPONS,GEAR,REALM_SPELLS,realmSoulScrollStock,canonicalPossessionSpell,canonicalPossessionScroll,mergePossessionScrollStack,COMMODITIES,BUILD,structureLabor,HOUSING,realmHousingTier,realmHousingStudy,JOBS,MILITARY,display} from './rules.mjs';
 import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearPartStation,gearPartStationName,gearPartAtFixture,gearPartInBuilding,gearBuild,generateGearPart,GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions,realmTwoHanded,realmBulkyHandCargo} from './gear.mjs';
 
 import {ARMORY_ROLES,selectRealmKit,issueRealmKit,realmArmoryOverview} from './armory.mjs';
@@ -78,7 +94,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const homeOf=(s,e)=>s.buildings[e.home];
 const own=(o,k)=>Object.hasOwn(o,k);
 const record=(o,k)=>typeof k==='string'&&own(o,k)?o[k]:null;
-const timeOf=s=>realmCalendarTime(s)%DAY;
+const timeOf=s=>realmDayPhase(s);
 const strategicPace=s=>s.calendar?.version===1?2:1;
 const option=realmOption;
 const rate=(s,seconds,key)=>seconds/Math.max(.1,option(s,key));
@@ -88,7 +104,9 @@ const foundationBase=(s,n,k)=>k==='hp'?(n?.role?option(s,'heroHealth'):(n?.maxHp
  (k==='food'||k==='water')&&n?.role?option(s,'heroNeeds'):100;
 function realmVitalMax(s,n,k){
  const projected=s.sneakServerView?n?.vitalCaps?.[k]:undefined;
- return Number.isFinite(projected)&&projected>0?projected:foundationCapacity(n,k,foundationBase(s,n,k));
+ if(Number.isFinite(projected)&&projected>0)return projected;
+ const edited=Number.isSafeInteger(n?.role)&&n.role>=2?n.developerVitals?.[k]:undefined;
+ return devNumber(edited,1,devVitalLimit)?edited:foundationCapacity(n,k,foundationBase(s,n,k));
 }
 const maxHealth=(s,n)=>realmVitalMax(s,n,'hp');
 const maxMana=(s,n)=>realmVitalMax(s,n,'mana');
@@ -96,6 +114,93 @@ const maxStamina=(s,n)=>realmVitalMax(s,n,'stamina');
 const maxNeed=(s,n,k)=>realmVitalMax(s,n,k);
 const characterVitalKeys=['hp','mana','stamina','food','water'];
 export function realmVitalCaps(s,n){return Object.fromEntries(characterVitalKeys.map(k=>[k,realmVitalMax(s,n,k)]));}
+const devVitalFields=Object.freeze({
+ hp:['hp','maxHp'],stamina:['sp','maxSp'],mana:['mp','maxMp'],food:['food','maxFood'],water:['water','maxWater']
+});
+const devVitalLimit=10000,devXpLimit=1000000,devPointLimit=10000;
+const devLevel=xp=>1+Math.floor(xp/50);
+const devPlainRecord=x=>x!==null&&typeof x==='object'&&[null,Object.prototype].includes(Object.getPrototypeOf(x));
+const devNumber=(n,lo,hi)=>Number.isFinite(n)&&n>=lo&&n<=hi;
+const devInteger=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
+function devCharacterEligible(s,p){
+ return Number.isSafeInteger(p?.role)&&p.role>=2&&s?.players?.[p.role]===p&&alive(p)&&!p.offline&&!p.rescue&&!p.runEnded&&!p.ghost;
+}
+export function devCharacterState(s,p){
+ if(!devCharacterEligible(s,p))return null;
+ const view={level:devLevel(p.xp??0),xp:p.xp??0,skillPoints:p.points??0,
+  special:Object.fromEntries(Object.keys(STATS).map(k=>[k,specialRank(p,k)]))};
+ for(const [k,[current,maximum]] of Object.entries(devVitalFields)){
+  view[maximum]=realmVitalMax(s,p,k);view[current]=p[k]??view[maximum];
+ }
+ return view;
+}
+// Internal mutation for the developer action router. The caller must enforce
+// solo developer mode or authenticated host authority before reaching here.
+export function applyDevCharacter(s,p,fields){
+ if(s?.sneakServerView||!devCharacterEligible(s,p))
+  return msg(false,'Choose a living player who is connected and not being rescued or invisible.');
+ if(!devPlainRecord(fields)||!Object.keys(fields).length||Object.keys(fields).length>15)
+  return msg(false,'Choose at least one developer character value.');
+ const known=new Set(['xp','level','skillPoints','special','refill','clearRecovery',...Object.values(devVitalFields).flat()]);
+ const unknown=Object.keys(fields).find(k=>!known.has(k));
+ if(unknown)return msg(false,'That developer character field is not supported.');
+ if(own(fields,'refill')&&typeof fields.refill!=='boolean')return msg(false,'Refill must be on or off.');
+ if(own(fields,'clearRecovery')&&typeof fields.clearRecovery!=='boolean')return msg(false,'Clear recovery must be on or off.');
+ const clearRecovery=fields.clearRecovery===true;
+ if(clearRecovery&&(attackInProgress(p,s.time)||realmActionChannel(p)))return msg(false,'Finish your current swing or channel before clearing recovery.');
+ const refill=fields.refill===true,patch={},caps={...p.developerVitals};
+ const hasCurrent=Object.values(devVitalFields).some(([current])=>own(fields,current));
+ if(refill&&hasCurrent)return msg(false,'Refill or set current values, not both.');
+ for(const [k,[current,maximum]] of Object.entries(devVitalFields)){
+  const changedCap=own(fields,maximum);
+  let cap=realmVitalMax(s,p,k);
+  if(changedCap){
+   cap=fields[maximum];
+   if(!devNumber(cap,1,devVitalLimit))return msg(false,maximum+' must be between 1 and '+devVitalLimit+'.');
+   caps[k]=cap;
+  }
+  if(own(fields,current)){
+   const floor=k==='hp'?.01:0;
+   if(!devNumber(fields[current],floor,cap))return msg(false,current+' must be between '+floor+' and '+cap+'.');
+   patch[k]=fields[current];
+  }else if(refill)patch[k]=cap;
+  else if(changedCap&&p[k]>cap)patch[k]=cap;
+ }
+ if(Object.values(devVitalFields).some(([,maximum])=>own(fields,maximum)))patch.developerVitals=caps;
+ if(own(fields,'xp')&&!devInteger(fields.xp,0,devXpLimit))return msg(false,'XP must be a whole number from 0 to '+devXpLimit+'.');
+ if(own(fields,'level')&&!devInteger(fields.level,1,devLevel(devXpLimit)))return msg(false,'Level must be a whole number from 1 to '+devLevel(devXpLimit)+'.');
+ if(own(fields,'xp')&&own(fields,'level')&&fields.level!==devLevel(fields.xp))return msg(false,'Level and XP do not match. Change one or enter a matching pair.');
+ if(own(fields,'xp'))patch.xp=fields.xp;
+ else if(own(fields,'level'))patch.xp=devLevel(p.xp??0)===fields.level?p.xp??0:(fields.level-1)*50;
+ if(own(patch,'xp')&&patch.xp!==p.xp)patch.specialXpCarry=0;
+ if(own(fields,'skillPoints')){
+  if(!devInteger(fields.skillPoints,0,devPointLimit))return msg(false,'Unspent points must be a whole number from 0 to '+devPointLimit+'.');
+  patch.points=fields.skillPoints;
+ }
+ if(own(fields,'special')){
+  if(!devPlainRecord(fields.special)||!Object.keys(fields.special).length||Object.keys(fields.special).length>Object.keys(STATS).length)
+   return msg(false,'Choose at least one SPECIAL stat to edit.');
+  const stats={...p.stats};let lowered=false;
+  for(const [k,n] of Object.entries(fields.special)){
+   if(!own(STATS,k))return msg(false,'That SPECIAL stat is not supported.');
+   if(!devInteger(n,1,SPECIAL_MAX))return msg(false,STATS[k]+' must be a whole number from 1 to '+SPECIAL_MAX+'.');
+   lowered=lowered||n<specialRank(p,k);stats[k]=n;
+  }
+  patch.stats=stats;
+  if(lowered){
+   const candidate={...p,stats,specialPicks:[]};
+   restoreSpecialPicks(candidate,p.specialPicks);
+   patch.specialPicks=candidate.specialPicks;
+   if(Array.isArray(p.specialSlots))patch.specialSlots=p.specialSlots.slice(0,3).map(id=>ownsSpecial(candidate,id)?id:null);
+   if(p.skillBars)patch.skillBars=skillHotbars(candidate,id=>qualifiedHotbarSkill(candidate,id));
+   if(p.bandageInstant===true&&!ownsSpecial(candidate,BANDAGE_INSTANT_PERK))patch.bandageInstant=false;
+  }
+ }
+ if(!clearRecovery&&!Object.keys(patch).length)return msg(false,'Choose at least one developer character value.');
+ Object.assign(p,patch);
+ if(clearRecovery){p.nextHit=Math.min(p.nextHit??s.time,s.time);p.gatherReady=Math.min(p.gatherReady??s.time,s.time);p.earthReady=Math.min(p.earthReady??s.time,s.time);}
+ return msg(true,(p.name??'Player')+(refill?' restored to full vitals.':clearRecovery?' cleared basic recovery timers.':' updated.'));
+}
 function initializeFoundations(s,n,fresh=false,clampExisting=false){
  if(s.characterFoundationVersion!==1||!n||isSoul(n))return n;
  const rolled=rollCharacterFoundations(n);
@@ -130,11 +235,30 @@ const position=(x,y)=>({x,y});
 const bags=(o={})=>({...o});
 const things=o=>Object.entries(o).filter(([,n])=>n>0);
 const count=o=>things(o).reduce((a,[,n])=>a+n,0);
-const has=(o,need)=>things(need).every(([k,n])=>(o[k]??0)>=n);
-function add(o,k,n){if(n<0)withdrawMarketOrigin(o,k,-n);const next=(o[k]??0)+n;if(next>0)o[k]=next;else delete o[k];}
-function shift(from,to,k,n,marketFlag=null){
+const ledgerQuantity=(o,k)=>k==='food'?foodAmount(o)+(o?.food??0):(o?.[k]??0);
+const has=(o,need)=>{
+ const rows=things(need),specificFood=rows.reduce((sum,[k,n])=>sum+(isEdibleFood(k)?n:0),0);
+ return rows.every(([k,n])=>ledgerQuantity(o,k)>=n+(k==='food'?specificFood:0));
+};
+function add(o,k,n){
+ if(k==='food'){
+  migrateLegacyFoodBag(o);
+  if(n<0){for(const key of Object.keys(o))if(isEdibleFood(key)&&n<0){const used=Math.min(o[key],-n);add(o,key,-used);n+=used;}return;}
+  // Legacy world paths may still request food by category; for new units use
+  // a real forage item, never a synthetic Food stack.
+  k='serviceberry';
+ }
+ if(n<0)withdrawMarketOrigin(o,k,-n);
+ const next=(o[k]??0)+n;if(next>0)o[k]=next;else delete o[k];
+}
+function shift(from,to,k,n,marketFlag=null,freshAt=null){
+ if(k==='food'){
+  migrateLegacyFoodBag(from);let moved=0;
+  for(const item of Object.keys(from))if(isEdibleFood(item)&&moved<n)moved+=shift(from,to,item,n-moved,marketFlag,freshAt);
+  return moved;
+ }
  n=Math.min(from[k]??0,n);if(n>0){
-  const origins=withdrawMarketOrigin(from,k,n,marketFlag),left=(from[k]??0)-n;
+  const origins=withdrawMarketOrigin(from,k,n,marketFlag,freshAt),left=(from[k]??0)-n;
   if(left>0)from[k]=left;else delete from[k];
   add(to,k,n);receiveMarketOrigins(to,k,origins);
  }
@@ -143,7 +267,8 @@ function shift(from,to,k,n,marketFlag=null){
 // Legacy sessions retain their old stack-space rules. Modern saves store a
 // rules marker, not altered quantities; overweight old inventories can unload.
 export const PLAYER_CARGO=100,CART_CARGO=PLAYER_CARGO*3,STOREHOUSE_CARGO=1000;
-export const realmStoreCapacity=(b,s)=>realmStoreLimit(s,b);
+export const realmStoreCapacity=(b,s)=>b?.type==='granary'?1000*buildingLevel(b):realmStoreLimit(s,b);
+export const granaryStockUnits=stock=>things(stock??{}).reduce((sum,[k,n])=>isFoodItem(k)&&Number.isFinite(n)?sum+n:sum,0);
 export const realmCartCapacity=s=>CART_CARGO*realmStorageScale(s);
 export const cargoWeight=(pack,s)=>itemBagWeight(s,pack);
 function cargoPhysicalPack(s,row){
@@ -158,7 +283,7 @@ function cargoPlayerUnits(p,s){
  return load+itemBagUnits(s,playerStallLoad(s,p)??{})+(p.warPlanPapers?.length??0)*cargoUnits(s,'battlePlan')+count(p.gearRunes??{})*cargoUnits(s,'rune');
 }
 export const playerCargo=(p,s)=>cargoPlayerUnits(p,s)/100;
-export const inventoryTransferItem=k=>typeof k==='string'&&(COMMODITIES.includes(k)||own(FURNITURE_ITEMS,k));
+export const inventoryTransferItem=k=>typeof k==='string'&&(COMMODITIES.includes(k)||!!furnitureItem(k));
 export function inventoryTransferQuantity(a,available,olderMax=500){
  const enough=Number.isFinite(available)?Math.max(0,Math.floor(available)):0;
  if(a.quantity==='stack')return enough;
@@ -214,7 +339,9 @@ const packRoom=(s,p,key)=>{
  const weight=packWeightRoom(s,p,key);
  return weight>0&&gridCargoApplies(s,p)&&key!=='gold'?realmPackGridRoom(s,p,p,key,weight):weight;
 };
-const storeRoom=(s,b,key)=>!cappedCargo(s)||b.type!=='store'?Infinity:cargoQuantity(s,key,realmStoreCapacity(b,s)-cargoWeight(b.stock,s));
+const granaryRoom=(s,b)=>Math.max(0,Math.floor(realmStoreCapacity(b,s)-granaryStockUnits(b.stock)));
+const storeRoom=(s,b,key)=>b.type==='granary'?(isFoodItem(key)?granaryRoom(s,b):0):
+ !cappedCargo(s)||b.type!=='store'?Infinity:cargoQuantity(s,key,realmStoreCapacity(b,s)-cargoWeight(b.stock,s));
 const packFull=()=>msg(false,'Your pack is full. Store or drop items before taking more.');
 // Reconcile stock that arrives through campaigns, couriers and old work orders.
 // Existing items are never removed to force a legacy save under its new limit.
@@ -295,8 +422,8 @@ export function enableCarryPacks(s,fresh=false){
 function seedBarePockets(p){
  // New travelers get emergency provisions only. Existing realm inventories
  // are deliberately left intact even when their old pockets are overfull.
- const {food=0,water=0,gold=0,quarterstaff}=p.pack??{};
- p.pack={...(food>0?{food:Math.min(food,1)}:{}),...(water>0?{water:Math.min(water,1)}:{}),
+ const {water=0,gold=0,quarterstaff}=p.pack??{},foodKey=firstFoodItem(p.pack),food=foodKey?p.pack[foodKey]:0;
+ p.pack={...(food>0?{[foodKey]:Math.min(food,1)}:{}),...(water>0?{water:Math.min(water,1)}:{}),
   ...(gold>0?{gold}:{}),...(p.weapon==='quarterstaff'&&quarterstaff?{quarterstaff:1}:{})};
 }
 export {realmTwoHanded};
@@ -339,7 +466,7 @@ export function enableStarterTorch(s,fresh=false,version=2){
 function seedMinimalStarterKit(s,p){
  if(!p||p.role<2||isSoul(p))return;
  const torch=PORTABLE_LIGHTS.handTorch;
- p.pack={food:5,water:5,[torch.item]:1};
+ p.pack={bread:5,water:5,[torch.item]:1};
  p.quality={};p.weapon=null;p.armor=null;
  p.backWeapon='quarterstaff';
  p.portableLight={kind:'handTorch',mode:'belt',litUntil:s.time+torch.duration};
@@ -354,12 +481,17 @@ export function enableMinimalStarterKit(s,fresh=false){
 // It is not a separately persisted toggle that can become desynchronized.
 const realmHeldTool=(p,kind)=>(p?.pack?.[kind]??0)>0||gearEquippedItem(p,kind)?.durability>0;
 const weaponSide=p=>p.weaponHand==='off'&&!p.auxWeapon&&!realmTwoHanded(p.weapon)?'off':'main';
+const animalHandFields=['husbandryHand','husbandryOtherHand'];
+const husbandryHeld=(p,side=null,item=null)=>heldAnimalItem(p,side,item);
+function heldAnimalField(p,hand){
+ return animalHandFields.find(k=>p?.[k]?.hand===hand&&heldAnimalStackSize(p[k])>0);
+}
 function handUseSlots(p,ignore=null){
  let main=null,off=null;
  if(!p)return {main,off};
  if(p.bodyCarry||p.carryingPlayerRole||p.bodyCart)return {main:'load',off:'load'};
  if(ignore!=='pack'&&(carryPackSlotsInUse(p).hand||p.packPose?.hand))main='pack';
- const tool=(['hatchet','pick','shovel'].includes(p.earthHands)?realmHeldTool(p,p.earthHands):
+ const tool=(['hatchet','pick','shovel','shepherdCrook'].includes(p.earthHands)?realmHeldTool(p,p.earthHands):
   ['bucket','dirtBucket'].includes(p.earthHands))&&p.earthHands;
  if(ignore!=='tool'&&tool&&!main){
   main='tool';if(realmTwoHanded(tool))off='tool';
@@ -371,6 +503,11 @@ function handUseSlots(p,ignore=null){
  if(ignore!=='auxWeapon'&&p.auxWeapon&&!off)off='auxWeapon';
  if(ignore!=='shield'&&p.offhand==='woodShield'&&(!p.pack||p.pack.woodShield>0)&&!off)off='shield';
  if(ignore!=='light'&&p.portableLight?.mode==='hand'&&!off)off='light';
+ for(const field of animalHandFields){
+  if(ignore===field)continue;
+  const care=p[field];if(!care||!livestockHandItem(care.item)||heldAnimalStackSize(care)<1)continue;
+  if(care.hand==='main'&&!main)main=field;else if(care.hand==='off'&&!off)off=field;
+ }
  if(p.carryIce||p.iceCarryPose){
   const grip=p.carryIce?.hand??p.iceCarryPose;
   if(grip==='both'){main='ice';off='ice';}
@@ -392,7 +529,7 @@ function resolveHandItems(p,{main,off}){
  const pack=main==='pack'||off==='pack'?carryPackSlotsInUse(p).hand:null;
  const item=k=>k==='weapon'?p.weapon:k==='auxWeapon'?p.auxWeapon:k==='shield'?'woodShield':k==='tool'?p.earthHands:
   k==='pack'?p.carryPacks?.items?.[pack]?.kind??p.packPose?.hand??'pack':
-  k==='light'?PORTABLE_LIGHTS[p.portableLight?.kind]?.item??'light':k==='ice'?'Ice block':k;
+  animalHandFields.includes(k)?p[k].item:k==='light'?PORTABLE_LIGHTS[p.portableLight?.kind]?.item??'light':k==='ice'?'Ice block':k;
  return {main:item(main),off:item(off)};
 }
 export function realmHandUse(p){
@@ -406,10 +543,15 @@ function handItemName(item){
  if(item==='Ice block')return 'Ice block';
  return furnitureItem(item)?.name??physicalPackKind(item)?.name??display(item);
 }
+export function livestockCrookHeld(p){
+ if(p?.earthHands!=='shepherdCrook'||!realmHeldTool(p,'shepherdCrook'))return false;
+ const held=realmHandUse(p);return held.main==='shepherdCrook'&&held.off==='shepherdCrook';
+}
 function heldHandLabel(p,slot,item){
  if(!slot)return null;
  if(slot==='load')return p.carryingPlayerRole?'Injured ally':p.bodyCart?'Handcart':'Body';
  if(slot==='root ball')return 'Plant root ball';
+ if(animalHandFields.includes(slot)){const n=heldAnimalStackSize(p[slot]);return (n>1?n+' ':'')+handItemName(item);}
  if(slot==='tool'&&item==='dirtBucket'&&p.wetSoilBucket)return 'Wet dirt bucket';
  if(slot==='haul'){
   const items=things(p.carryPacks?.haul?.pack??{});
@@ -554,10 +696,10 @@ export function realmEquipmentPose(p){
  if(p.auxWeapon)pose.auxWeapon=p.auxWeapon;
  for(const [slot,key] of Object.entries(REALM_WEAPON_MOUNTS))
   if(realmWeaponMountOptions(p[key]).includes(slot))pose[key]=p[key];
- const toolPose=['hatchet','pick','shovel'].filter(kind=>gearEquippedItem(p,kind));
+ const toolPose=['hatchet','pick','shovel','shepherdCrook'].filter(kind=>gearEquippedItem(p,kind));
  if(toolPose.length)pose.toolPose=toolPose;
  const held=p.earthHands;
- if(['hatchet','pick','shovel'].includes(held)&&realmHeldTool(p,held)||
+ if(['hatchet','pick','shovel','shepherdCrook'].includes(held)&&realmHeldTool(p,held)||
     held==='bucket'&&p.pack?.water>0||held==='dirtBucket'&&dirtInBucket(p))pose.earthHands=held;
  const light=p.portableLight,def=typeof light?.kind==='string'&&Object.hasOwn(PORTABLE_LIGHTS,light.kind)?PORTABLE_LIGHTS[light.kind]:null;
  if(def&&p.pack?.[def.item]>0&&['hand','belt'].includes(light.mode))
@@ -653,12 +795,12 @@ export function realmPackPose(s,p){return s.carryPacksVersion===1&&!isSoul(p)?p?
 function reservedOnBody(s,p,k){
  if(k==='gold')return Infinity;
  const plainAux=p.auxWeapon===k&&!gearEquippedItem(p,'auxWeapon');
- if(!cargoUsesMass(s))return Number(p.weapon===k||p.armor===k||p.offhand===k||PORTABLE_LIGHTS[p.portableLight?.kind]?.item===k)+Number(plainAux);
+ if(!cargoUsesMass(s))return Number(p.weapon===k||p.armor===k||p.offhand===k||k==='shepherdCrook'&&p.earthHands===k||PORTABLE_LIGHTS[p.portableLight?.kind]?.item===k)+Number(plainAux);
  // Modular pieces are separate records. If a plain item of the same
  // kind is also in the bag, that spare is still loose cargo.
  const plainWeapon=p.weapon===k&&!gearEquippedItem(p,'weapon');
  const plainArmor=p.armor===k&&!gearEquippedItem(p,'armor');
- const plainTool=(k==='hatchet'||k==='pick'||k==='shovel')&&p.earthHands===k&&!gearEquippedItem(p,k);
+ const plainTool=(k==='hatchet'||k==='pick'||k==='shovel'||k==='shepherdCrook')&&p.earthHands===k&&!gearEquippedItem(p,k);
  const plainShield=p.offhand===k&&!p.gearItems?.[p.gearEquipped?.offhand];
  return Number(plainWeapon||plainArmor||plainShield||plainTool||PORTABLE_LIGHTS[p.portableLight?.kind]?.item===k)+Number(plainAux);
 }
@@ -697,6 +839,8 @@ function realmInventoryGridData(s,p,pouch,kind=null){
   for(const [id,row] of Object.entries(p.gearParts??{}))put('part',id,1,'part:'+row?.kind);
   for(const [key,n] of things(p.gearRunes??{}))put('rune',key,n,'rune');
   for(const [index,paper] of (p.warPlanPapers??[]).entries())put('paper',paper?.id??paper??index,1,'battlePlan');
+  const lesson=p.magicAcademy?.life===familyIdentity(p)?p.magicAcademy.active:null;
+  if(lesson)put('paper',lesson.id,1,'scrollEmber');
  }
  return {kind:box,bag,footprint:key=>inventoryItemFootprint(shapes[key]??key),placements:realmGridContainer(p,pouch)?.gridPins};
 }
@@ -745,10 +889,10 @@ export function realmInventoryGrid(s,p,id=null){
 }
 
 const equipmentDragSlots=new Set(['left','right','armor','belt','back','hip','bodyPack','backpack']);
-const equipmentDragTools=new Set(['hatchet','pick','shovel','bucket','dirtBucket']);
+const equipmentDragTools=new Set(['hatchet','pick','shovel','shepherdCrook','bucket','dirtBucket']);
 const equipmentDragFields=['pack','quality','marketOrigins','carryPacks','gearItems','gearEquipped','equipmentStorage',
  'weapon','auxWeapon','weaponHand','armor','offhand','portableLight','earthHands','wetSoilBucket',
- 'backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins'];
+ 'backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins',...animalHandFields];
 const equipmentPackSlots={right:'hand',bodyPack:'body',backpack:'back'};
 const paperDollHand=slot=>slot==='left'?'off':slot==='right'?'main':null;
 const equipmentLightKind=k=>typeof k==='string'&&furnitureItem(k)?.portableOnly?furnitureItem(k).kind:null;
@@ -778,6 +922,7 @@ function equipmentAtSlot(p,slot){
   if(use==='shield')return ready(p.offhand,'offhand');
   if(use==='pack')return pack('hand');
   if(use==='light')return light();
+  if(animalHandFields.includes(use))return {kind:p[use].item,field:use};
   if(use==='tool'){
    const tool=p.earthHands;
    const kind=tool==='bucket'?'water':tool==='dirtBucket'?(p.wetSoilBucket?'wetDirt':'dirt'):tool;
@@ -811,12 +956,12 @@ function equipmentFitsSlot(row,slot){
  if(slot==='armor')return GEAR[row.kind]?.slot==='armor';
  if(slot==='belt')return !!equipmentLightKind(row.kind);
  if(slot==='back'||slot==='hip')return realmWeaponMountOptions(row.kind).includes(slot);
- if(slot==='left'||slot==='right')return realmWeaponMountOptions(row.kind).length>0||
+ if(slot==='left'||slot==='right')return !row.gear&&livestockHandItem(row.kind)&&(row.kind!=='water'||slot==='left')||realmWeaponMountOptions(row.kind).length>0||
   (slot==='left'&&(!row.gear&&row.kind==='woodShield'||!!equipmentLightKind(row.kind)))||
   (slot==='right'&&equipmentDragTools.has(equipmentToolKind(row.kind)));
  return false;
 }
-function equipmentUnwrap(s,p,row){
+function equipmentUnwrap(s,p,row,selectedQty=null,dest=null){
  const pending={pack:{}};
  if(row.pack||row.gear){
   if(row.field==='backWeapon'||row.field==='hipWeapon')clearRealmWeaponMount(p,row.field);
@@ -826,6 +971,14 @@ function equipmentUnwrap(s,p,row){
   return pending;
  }
  const key=row.field,k=row.kind;
+ if(animalHandFields.includes(key)){
+  const held=p[key];if(!held||held.item!==k)return null;
+  pending.pack[k]=heldAnimalStackSize(held);
+  if(held.quality)pending.quality={[k]:held.quality};
+  if(held.origins?.length)pending.marketOrigins={[k]:held.origins};
+  delete p[key];
+  return pending;
+ }
  if(key==='backWeapon'||key==='hipWeapon'){
   pending.pack[k]=1;pending.marketOrigins={[k]:p[key+'Origins']??[]};
   if(p[key+'Quality'])pending.quality={[k]:p[key+'Quality']};
@@ -835,7 +988,10 @@ function equipmentUnwrap(s,p,row){
   else if(key==='armor'){delete p.gearEquipped?.armor;p.armor=null;}
   else if(key==='earthHands'){delete p.earthHands;delete p.wetSoilBucket;}
   else if(key==='offhand'||key==='portableLight')delete p[key];
-  if(carryPackMove(row.pouch??p,pending,k,1)!==1)return null;
+  const source=row.pouch??p;
+  const free=Math.max(0,Math.floor((source.pack?.[k]??0)-(source===p?reservedOnBody(s,p,k):0)));
+  const amount=row.pouch&&paperDollHand(dest)&&livestockFeedItem(k)?Math.min(free,selectedQty??free,inventoryItemFootprint(k).stack):1;
+  if(amount<1||carryPackMove(source,pending,k,amount)!==amount)return null;
  }
  return pending;
 }
@@ -884,12 +1040,13 @@ function equipmentPutAway(s,p,row,id,pending){
   if(k.startsWith('gear:'))units+=cargoUnits(s,p.gearItems?.[k.slice(5)]?.kind??'gear');
   else if(k.startsWith('pack:')){const q=p.carryPacks.items[k.slice(5)];if(q)units+=storedPackMass(s,p,q);}
  }
- const mass=row.pack?storedPackMass(s,p,p.carryPacks.items[row.pack]):cargoUnits(s,row.kind);
+ const amount=animalHandFields.includes(row.field)?pending.pack?.[row.kind]??0:1;
+ const mass=row.pack?storedPackMass(s,p,p.carryPacks.items[row.pack]):cargoUnits(s,row.kind)*amount;
  if(units+mass>Math.round((physicalPackKind(kind)?.capacity??pocketCapacity(s))*100))return packFull();
- if(inventoryGridAddable(kind,bag,key,1,k=>k===key?inventoryItemFootprint(row.gear?'gear:'+row.kind:row.kind):footprint(k),placements)<1)
+ if(inventoryGridAddable(kind,bag,key,amount,k=>k===key?inventoryItemFootprint(row.gear?'gear:'+row.kind:row.kind):footprint(k),placements)<amount)
   return msg(false,'Make space in the destination inventory grid first.');
  if(row.gear||row.pack)equipmentSetStorage(p,row,id);
- else if(carryPackMove(pending,pouch,row.kind,1)!==1)return msg(false,'That item is no longer available.');
+ else if(carryPackMove(pending,pouch,row.kind,amount)!==amount)return msg(false,'That item is no longer available.');
  return msg(true,handItemName(row.kind)+' moved into your '+(kind==='pockets'?'pockets':handItemName(kind).toLowerCase())+'.');
 }
 function equipmentWear(s,p,row,slot,pending){
@@ -900,6 +1057,15 @@ function equipmentWear(s,p,row,slot,pending){
  }
  if(row.gear&&!(p.gearItems?.[row.gear]?.durability>0))return msg(false,'Repair this item before equipping it.');
  const k=row.kind,hand=paperDollHand(slot),tool=equipmentToolKind(k),light=equipmentLightKind(k);
+ if(hand&&!row.gear&&livestockHandItem(k)&&(k!=='water'||slot==='left')){
+  const block=handLimit(p,'hold',handItemName(k),hand),key=animalHandFields.find(k=>!p[k]);
+  if(block)return msg(false,block);
+  const qty=pending?.pack?.[k];
+  if(!key||!Number.isSafeInteger(qty)||qty<1||!livestockFeedItem(k)&&qty!==1)return msg(false,'That item is no longer available.');
+  p[key]={item:k,hand,...(qty>1?{qty}:{}),...(pending.quality?.[k]?{quality:pending.quality[k]}:{}),
+   ...(pending.marketOrigins?.[k]?.length?{origins:pending.marketOrigins[k]}:{})};
+  return msg(true,'Holding '+qty+' '+handItemName(k)+'.');
+ }
  if(pending?.pack?.[k])carryPackMove(pending,p,k,1);
  let result;
  if(slot==='armor'){
@@ -955,7 +1121,9 @@ function equipmentDrag(s,p,a){
    return msg(false,'That slot already holds '+handItemName(occupant.kind)+'. Stow it first.');
   }
  }
- const pending=equipmentUnwrap(s,draft,row);
+ const qty=src.qty==null?null:Number(src.qty);
+ if(qty!=null&&(!Number.isSafeInteger(qty)||qty<1||qty>999))return msg(false,'Choose a valid amount to hold.');
+ const pending=equipmentUnwrap(s,draft,row,qty,dest.slot);
  if(!pending)return msg(false,'That item is no longer available.');
  const result=dest.slot?equipmentWear(s,draft,row,dest.slot,pending):equipmentPutAway(s,draft,row,dest.container,pending);
  if(!result.ok)return result;
@@ -1249,7 +1417,7 @@ function carryPackAction(s,p,a){
  return fail('Choose a pack action.');
 }
 
-function pay(o,cost){if(!has(o,cost))return false;for(const [k,n] of things(cost))add(o,k,-n);return true;}
+function pay(o,cost){if(!has(o,cost))return false;for(const [k,n] of things(cost))if(k!=='food')add(o,k,-n);if(cost.food>0)add(o,'food',-cost.food);return true;}
 const stash=(s,k)=>s.buildings[k]?.stock;
 const next=(s,p)=>p+(++s.serial);
 function log(s,text){s.log.push({t:s.time,text});if(s.log.length>45)s.log.shift();}
@@ -1284,6 +1452,7 @@ function captureDeathCause(s,p,cause,detail={}){
 function recordPlayerDeath(s,p,cause,detail={},pending=null){
  if(!(p?.role>=2))return;
  releaseCarriedIce(s,p);
+ dropAllHusbandryHeld(s,p);
  const entry=pending?{...pending,outcome:'bleedout',downedWhen:pending.when,when:captureDeathCause(s,p,cause).when}:
   {...captureDeathCause(s,p,cause,detail),outcome:'died'};
  p.deathHistory=[...realmDeathLog(p).slice(0,19).reverse(),entry];
@@ -1300,7 +1469,7 @@ function actor(id,x,y,role,seed){
 }
 function starterCharacter(role,x,y,seed){
  const p=actor('p'+role,x,y,role,seed);
- p.pack={wood:13,stone:7,fiber:3,food:5,water:5,gold:10,quarterstaff:1};
+ p.pack={wood:13,stone:7,fiber:3,bread:5,water:5,gold:10,quarterstaff:1};
  p.weapon='quarterstaff';p.stats=Object.fromEntries(Object.keys(STATS).map(k=>[k,1]));
  p.points=8;p.xp=0;p.vision={};p.quests={};p.lastAbility=0;
  return p;
@@ -1324,6 +1493,7 @@ export function createRealm(seed,settlementGen=1,appearance=null){
  const p=starterCharacter(2,-.2,0,seed),a=starterCharacter(1,1.4,0,seed);
  if(appearance)finishHeroAppearance(p,appearance,seed);
  const s={v:1,seed:seed>>>0,naturalTalentsVersion:1,citizenServicesVersion:1,settlementGen,...(settlementGen>=3?{combatRules:2,surfaceGrain:1}:{}),time:30,serial:0,players:{1:a,2:p},buildings:{},claims:{},nodes:{},roads:{},roadTypes:{},roadLinks:{},footpaths:{},walls:{},roadJobs:{},drops:{},people:{},foes:{},markets:{},known:{},formations:{},ballistae:{},shots:[],fx:[],log:[],lastVisit:0,mapRevision:0,earth:{},waters:{},founding:'Ashen Company'};
+ activateHusbandry(s);
  log(s,'The Ashen Company reaches the frontier. Raise a flag on neutral land to found your settlement.');
  // Both adventurers arrive with a locally surveyed starting clearing.
  reveal(s,p,8);reveal(s,a,8);return s;
@@ -1348,8 +1518,9 @@ export function sealRealmTalents(s){
 }
 export function reveal(s,p,chart=0){
  const perceptive=(p.stats?.perception??1)>=4;
- const r=s.directed||s.options?.fogRadius!=null?option(s,'fogRadius')+(perceptive?6:0):(perceptive?7:4);
- const rad=Math.max(chart,r+specialBuff(p,'sight')+(isNight(s)?specialBuff(p,'nightSight'):0)+(p.buffs?.eye>s.time?5:0)+(p.buffs?.treeSurvey>s.time?12*talentFactor(p,'perception'):0));
+ const base=option(s,'fogRadius'),bonus=(perceptive?6:0)+specialBuff(p,'sight')+(isNight(s)?specialBuff(p,'nightSight'):0)+(p.buffs?.eye>s.time?5:0)+(p.buffs?.treeSurvey>s.time?12*talentFactor(p,'perception'):0);
+ const radius=s.directed||s.options?.fogRadius!=null?base:(perceptive?1:4);
+ const rad=Math.max(chart,radius+bonus),riverRadius=Math.max(chart,Math.min(radius,22)+bonus);
  const px=Math.round(p.x*2)/2,py=Math.round(p.y*2)/2,key=px+','+py+':'+rad;
  const stream=riverStreaming(s),firstStream=stream&&p.riverSight!==1;
  if(p.fogAt===key&&!firstStream)return;p.fogAt=key;
@@ -1363,10 +1534,12 @@ export function reveal(s,p,chart=0){
    const start=Math.max(0,first-a*SIDE),end=Math.min(SIDE-1,last-a*SIDE);
    if(end<start)continue;
    const k=cellKey(a,cy);
-   // A newly seen chunk gets its finite water before its terrain becomes
-   // visible. Existing saves also catch up on the first nearby survey.
+   // Chart the full sight range, but keep hydrology generation local as
+   // before. Walking toward a charted river still seeds its finite water.
    if(stream&&!checked.has(k)){
-    checked.add(k);prepareRiverChunk(s,a,cy);
+    checked.add(k);
+    const dx=Math.max(0,a*SIDE-px,px-(a+1)*SIDE),dy=Math.max(0,cy*SIDE-py,py-(cy+1)*SIDE);
+    if(dx*dx+dy*dy<=riverRadius*riverRadius)prepareRiverChunk(s,a,cy);
    }
    const rows=p.vision[k]??=Array(SIDE).fill(0),mask=((1<<(end-start+1))-1)<<start;
    const next=rows[row]|mask;if(next!==rows[row]){rows[row]=next;changed=true;}
@@ -1378,25 +1551,30 @@ export function reveal(s,p,chart=0){
 export function explored(p,x,y){
  const [cx,cy]=chunkAt(x,y);return !!(p.vision[cellKey(cx,cy)]?.[Math.floor(y)-cy*SIDE]&(1<<(Math.floor(x)-cx*SIDE)));
 }
-// Buildings have a constant local draw distance, not an observer's sight
-// ray, perception, exploration memory or facing. Terrain still uses fog.
-export const REALM_STRUCTURE_DRAW_RADIUS=22;
-export function realmShowsStructure(eye,o){
+// Near shells remain visible regardless of facing. Distant shells only
+// extend across charted terrain; live actors still use their own sight rules.
+export const REALM_STRUCTURE_DRAW_RADIUS=64;
+export function realmShowsStructure(eye,o,chart=eye){
  if(!eye||!o||o.buried||!Number.isFinite(eye.x+eye.y+o.x+o.y))return false;
  if(o.id&&eye.inside===o.id)return true;
- const dx=o.x-eye.x,dy=o.y-eye.y,r=(eye[spectatorEyeFlag]?eye.spectatorRadius:REALM_STRUCTURE_DRAW_RADIUS)+Math.max(0,o.radius??0);
- return dx*dx+dy*dy<=r*r;
+ const dx=o.x-eye.x,dy=o.y-eye.y,ds=dx*dx+dy*dy,margin=Math.max(0,o.radius??0);
+ if(eye[spectatorEyeFlag])return ds<=(eye.spectatorRadius+margin)**2;
+ if(ds<=(22+margin)**2)return true;
+ return ds<=(REALM_STRUCTURE_DRAW_RADIUS+margin)**2&&chartedWorld(chart,o.x,o.y);
 }
 export const buildingsOf=(s,type,flag)=>Object.values(s.buildings).filter(b=>(!type||b.type===type)&&(!flag||b.flag===flag)&&b.hp>0);
 const nearest=(xs,p)=>xs.reduce((best,x)=>!best||distance(p,x)<distance(p,best)?x:best,null);
 const buildingAt=(s,x,y,r=.2,except=null)=>nearbyBuildings(s,x,y,Math.max(0,r-.91)).find(b=>b.hp>0&&b.id!==except&&Math.hypot(b.x-x,b.y-y)<b.radius+r);
-export function blocked(s,x,y,except=null,candidates=null,ignoreTrees=false,ignoreWall=false,visionBuilding=null,gateAllows=null){
- if(s.directed&&!ignoreWall&&(wallContactAt(s,x,y,.20,gateAllows)||elementalCoverAt(s,x,y)))return true;
+export function blocked(s,x,y,except=null,candidates=null,ignoreTrees=false,ignoreWall=false,visionBuilding=null,gateAllows=null,ray=null){
+ // Sight has already checked elemental cover at this sample. Navigation
+ // reuses only the tree memo and still checks live walls and wards.
+ if(s.directed&&!ignoreWall&&(wallContactAt(s,x,y,.20,gateAllows)||(!ray||ray.navigation)&&elementalCoverAt(s,x,y)))return true;
  const u=Math.floor(x),v=Math.floor(y);
  // Only the center circle of a tree blocks movement. Don’t look up the
  // resource (and all its road/building setbacks) for probes outside it.
  const tree=()=>{
   if(ignoreTrees)return false;
+  if(ray)return rayTreeCover(s,x,y,u,v,ray);
   if(s.wildwoodVersion===1){
    for(let j=Math.floor(y-.21);j<=Math.floor(y+.21);j++)for(let i=Math.floor(x-.21);i<=Math.floor(x+.21);i++){
     const saved=s.nodes[cellKey(i,j)];
@@ -1526,6 +1704,7 @@ export function matchingHouseFloor(a,b){
 }
 function moveHouseActor(s,p,x,y){
  const pos={x,y},before=s.buildings[p.inside],b=before?.hp>0&&inRoom(before,p.x,p.y)?before:null;
+ if(!jailCanStep(b,p,x,y))return null;
  const spec=b&&houseSpec(s,b);
  if(!spec)return pos;
  const level=Math.min(spec.stories-1,houseLevel(p)),flight=spec.ramps[p.houseRamp];
@@ -1582,7 +1761,14 @@ function walkToWork(s,n,b,dt,speed=2.85){
 }
 function bedPoint(s,n,b){
  const {w,h}=roomBounds(b);
- const i=Object.values(s.people).filter(a=>a.home===b.id&&alive(a)).findIndex(a=>a.id===n.id);
+ // Preserve insertion order and current occupancy, without allocating a
+ // second list or scanning past the resident we are assigning.
+ let i=-1,slot=0;
+ for(const a of Object.values(s.people)){
+  if(a.home!==b.id||!alive(a))continue;
+  if(a.id===n.id){i=slot;break;}
+  slot++;
+ }
  const patients=Object.values(s.players).filter(p=>p.rescue?.state==='resting'&&p.rescue.bedId===b.id&&p.rescue.bedFloor===0);
  const occupied=new Set(Object.values(s.players).filter(p=>p.hp>0&&!p.ghost&&!isSoul(p)).map(p=>originResidentCot(s,p,b)).filter(Boolean));
  if(b.furniture||b.roomDesign===1||patients.length||occupied.size){
@@ -1647,6 +1833,7 @@ function combatPartyAllies(s,a,b){
   return !!(ca&&cb&&(ca.id===cb.id||combatPartyAllies(s,ca,cb)||elementalFactionAllies(s,ca,cb)));
  }
  if(a.creature||b.creature)return false;
+ if(rtsPlanAllies(s,a,b))return true;
  if(sameNomadTribe(s,a,b))return true;
  const ar=a.role??a.party,br=b.role??b.party;
  if(!(ar>=2&&br>=2))return false;
@@ -1773,7 +1960,7 @@ function civicHomeRequest(s,p,a){
  if(!zone)return msg(false,'There is no suitable space in our residential area right now. Check again after the town clears or expands it.');
  const body=familyIdentity(p);
  p.civicHomePermit={town:t.id,flag:t.flag,faction:t.faction,body};
- const instruction='Build a Level 1 Tent in the marked residential area. It becomes your private home when you finish the work.';
+ const instruction='Build a Tent in the marked residential area. It becomes your private home when you finish the work.';
  speakNomadOrder(s,n,p.name+', '+instruction);
  noteWorld(s,'advisor.home_plot',{actor:p.id,town:t.id,advisor:n.id});
  return {...msg(true,instruction),civicHome:{...zone}};
@@ -1847,7 +2034,7 @@ function privateLotsNear(s,x,y,reach){
   Math.abs(b.x-x)<=reach+b.radius*1.09+TERRAIN_HEX_RADIUS&&Math.abs(b.y-y)<=reach+b.radius*1.09+TERRAIN_HEX_RADIUS);
 }
 function crownBuild(s,p,b){
- if(!alive(b)||!p?.role||p.ghost||isSoul(p))return false;
+ if(!alive(b)||!p?.role||p.ghost||isSoul(p)||hostileSettlementCivic(s,p,b))return false;
  if(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'build'))return true;
  const court=knownBannerTown(s,b.flag??b.id);
  return !!(court&&s.crowns?.[court.faction]?.king===p.id);
@@ -1858,7 +2045,7 @@ function lotBuildProblem(s,p,hexes,{wardFlag=null,landOnly=false,oneClaim=false}
  for(const {x,y} of hexes){loX=Math.min(loX,x);hiX=Math.max(hiX,x);loY=Math.min(loY,y);hiY=Math.max(hiY,y);}
  const lots=privateLotsNear(s,(loX+hiX)*.5,(loY+hiY)*.5,Math.max(hiX-loX,hiY-loY)*.5)
   .map(b=>({keys:privateLotHexKeys(b),mine:ownPrivateLot(p,b)}));
- const grants=new Map(),first=oneClaim?sector(s,hexes[0].x,hexes[0].y):null;
+ const grants=new Map(),hostile=new Map(),first=oneClaim?sector(s,hexes[0].x,hexes[0].y):null;
  for(const {q,r,x,y} of hexes){
   const key=hexKey(q,r);let hasDeed=false;
   for(const lot of lots)if(lot.keys.has(key)){
@@ -1871,11 +2058,174 @@ function lotBuildProblem(s,p,hexes,{wardFlag=null,landOnly=false,oneClaim=false}
    if(landOnly)return 'Keep the full footprint inside your settlement.';
    continue;
   }
+  if(!hostile.has(id))hostile.set(id,hostileSettlementCivic(s,p,id));
+  if(hostile.get(id))return hostileCivicMessage;
   if(id===wardFlag||hasDeed)continue;
   if(!grants.has(id))grants.set(id,crownBuild(s,p,record(s.buildings,id)));
   if(!grants.get(id))return 'The crown owns this ground. You can build only on your property or outside faction territory.';
  }
  return null;
+}
+const researchTypes=[realmHousingStudy,...Object.keys(BUILD).filter(k=>realmHousingTier(k)<0&&!['flag','warTent','warCommand'].includes(k))];
+export const realmResearchTitle=(type,tier)=>type===realmHousingStudy?display(HOUSING[tier]??HOUSING[MAX_BUILDING_LEVEL])+' Level '+tier:display(type)+' Level '+tier;
+const measuredHousingLevel=k=>Number.isInteger(k)&&k>=1&&k<=MAX_BUILDING_LEVEL?k:0;
+const legacyHousingKnowledge=row=>Math.max(0,...HOUSING.slice(1).map(k=>measuredHousingLevel(row?.unlocked?.[k])));
+const researchType=k=>typeof k==='string'&&researchTypes.includes(k);
+const researchTown=(s,id)=>{
+ const f=record(s.buildings,id),town=f&&knownBannerTown(s,f.id);
+ return alive(f)&&f.type==='flag'&&!f.buried&&!f.estateUnclaimed&&town?.kind!=='warcamp'?f:null;
+};
+export function enableSettlementResearch(s){
+ if(s.settlementResearchVersion===1)return false;
+ s.settlementResearchVersion=1;return true;
+}
+const researchMeasuredLevel=k=>k===2||k===3?k:1;
+function researchedStructureLevel(s,flag,type){
+ if(s.settlementResearchVersion!==1||!researchType(type)||!flag)return type===realmHousingStudy?0:1;
+ const row=record(s.settlementResearch??s.settlementResearchView?.towns??{},flag);
+ if(type===realmHousingStudy)return Math.max(legacyHousingKnowledge(row),measuredHousingLevel(row?.unlocked?.[type]));
+ return researchMeasuredLevel(row?.unlocked?.[type]);
+}
+export function realmHousingBlueprint(s,x,y){
+ const flag=Number.isFinite(x+y)&&Math.abs(x)<=1e8&&Math.abs(y)<=1e8?sector(s,x,y):null;
+ return HOUSING[researchedStructureLevel(s,flag,realmHousingStudy)];
+}
+const housingStudyRow=type=>type===realmHousingStudy||realmHousingTier(type)>0;
+function researchPermission(s,p,f){
+ return !!(researchTown(s,f?.id)&&alive(p)&&p.role>=2&&!p.ghost&&!p.offline&&!p.rest&&!p.rescue&&!isSoul(p)&&
+  (crownBuild(s,p,f)||canManageFactionJobs(s,p,f)));
+}
+function qualifiedResearchMage(s,n){
+ if(!alive(n)||n.role||n.creature||n.child||n.ghost||n.offline||n.rescue||!n.settled||n.mode==='leaving'||n.unit?.kind!=='magic'||!n.unit?.base)return null;
+ const u=record(s.buildings,n.unit.base),f=researchTown(s,n.flag);
+ if(!f||!alive(u)||u.type!=='university'||u.flag!==f.id||u.buried||u.fieldCamp||u.teardownProgress||
+    s.teardowns?.['building:'+u.id]||n.unit.stage!=='active'&&(!MILITARY.university.arms.includes(n.weapon)||!MILITARY.university.armor.includes(n.armor)))return null;
+ return {u,f};
+}
+function researchCanWork(s,n){
+ return !n.paused&&!n.party&&!n.watch&&!n.answerDoor&&!n.event&&!n.messenger&&!n.campDuty&&!n.unit?.camp&&!n.royalDuty&&!n.royalDeployment&&
+  !n.royalDeputy&&!n.warGovernor&&!n.tradeEscort&&!n.tradeRunner&&!n.civicFlight&&!n.sheltering&&!n.familyDefense&&
+  !n.fortWall&&!n.battleRetreat&&!n.assignment&&!(s.warPlanning===1&&(battlePlanManages(s,n)||warPostWorkerBusy(s,n)))&&
+  !royalRegimentMemberBusy(s,n)&&!civicDefenseHeld(s,n);
+}
+const researchSkill=n=>Math.max(.75,Math.min(2.45,.78+.085*Math.max(1,Math.min(20,n?.stats?.intelligence??1))+
+ .017*Math.max(0,Math.min(23,n?.level??1)-1)+Math.min(.15,(n?.studyExperience??0)*.012)));
+const researchSpeed=(s,n,b)=>Math.max(.01,option(s,'workSpeed'))*researchSkill(n)*buildingWorkRate(b);
+const researchTotal=(type,tier)=>Math.ceil(Math.max(12,structureLabor(type===realmHousingStudy?HOUSING[tier]:type))*(tier===1?1.6:tier===2?2.7:4.3));
+const researchShift=(s,n)=>{
+ const time=realmCalendarDate(s),hour=time.hour+time.minute/60,plan=validateResidentRoutine(n.residentRoutine);
+ const start=plan?.work??7,end=plan?.relax??18;
+ return (hour-start+24)%24<(end-start+24)%24;
+};
+function researchJobView(s,j){
+ const n=record(s.people,j.mage),u=record(s.buildings,j.university);
+ return {type:housingStudyRow(j.type)?realmHousingStudy:j.type,tier:j.tier,state:j.state,progress:Math.round(j.progress*100)/100,total:j.total,
+  remaining:Math.ceil(Math.max(0,j.total-j.progress)/researchSpeed(s,n,u)),mage:j.mage,university:j.university};
+}
+function researchMageOptions(s,p,n,qualified=qualifiedResearchMage(s,n)){
+ if(!qualified||!researchPermission(s,p,qualified.f)||!canSpeakToCitizen(s,p,n))return null;
+ const {f,u}=qualified,q=record(s.settlementResearch??{},f.id),jobs=q?.jobs??[];
+ const free=researchCanWork(s,n),mine=jobs.filter(j=>j.mage===n.id).length;
+ const reason=!free?'The Mage is on another assignment.':mine>=3?'This Mage already has three studies queued.':null;
+ const options=researchTypes.map(type=>{
+  const tier=researchedStructureLevel(s,f.id,type)+1,j=jobs.find(j=>j.tier===tier&&(j.type===type||type===realmHousingStudy&&housingStudyRow(j.type)));
+  const own=qualifiedResearchMage(s,record(s.people,j?.mage)),active=j&&own?.f.id===f.id&&own?.u.id===j.university;
+  const block=reason??(tier>MAX_BUILDING_LEVEL?'All levels have been researched.':active?'Already being studied in this settlement.':
+   !j&&jobs.length>=12?'The settlement research queue is full.':null);
+  const progress=j&&!active?j.progress:0;
+  return {type,tier,duration:tier<=MAX_BUILDING_LEVEL?Math.ceil(Math.max(0,(j?.total??researchTotal(type,tier))-progress)/researchSpeed(s,n,u)):0,
+   enabled:!block,reason:block};
+ });
+ return {id:n.id,flag:f.id,university:u.id,available:!reason,reason,options};
+}
+export function realmResearchView(s,p,mageId=null){
+ if(s.settlementResearchVersion!==1||!p)return null;
+ const source=s.settlementResearchView;
+ if(source&&!s.settlementResearch)return {...source,mage:mageId?record(source.mages??{},mageId):null};
+ const towns={},mages={};
+ for(const [flag,row] of Object.entries(s.settlementResearch??{})){
+  const f=researchTown(s,flag);if(!f)continue;
+  const editable=researchPermission(s,p,f);
+  // The learned construction standard can be seen in a known settlement,
+  // but the research queue and working Mage assignments are not public.
+  if(!editable&&(distance(p,f)>39||!explored(p,f.x,f.y)&&!Object.values(s.buildings).some(b=>b.flag===flag&&ownPrivateLot(p,b))))continue;
+  const unlocked=Object.fromEntries(Object.entries(row.unlocked??{}).filter(([type])=>realmHousingTier(type)<0));
+  const housing=researchedStructureLevel(s,flag,realmHousingStudy);if(housing>0)unlocked[realmHousingStudy]=housing;
+  towns[flag]={flag,unlocked,jobs:editable?row.jobs.map(j=>researchJobView(s,j)):[]};
+ }
+ for(const u of Object.values(s.buildings??{}))if(u.type==='university'&&alive(u)&&!u.buried&&!u.fieldCamp&&!Object.hasOwn(towns,u.flag)){
+  const f=researchTown(s,u.flag);if(f&&researchPermission(s,p,f))towns[f.id]={flag:f.id,unlocked:{},jobs:[]};
+ }
+ if(mageId){const mage=researchMageOptions(s,p,record(s.people,mageId));return {towns,mages,mage};}
+ for(const n of Object.values(s.people??{}))if(n.unit?.kind==='magic'&&distance(p,n)<=2.2){
+  const view=researchMageOptions(s,p,n);if(view)mages[n.id]=view;
+ }
+ return {towns,mages,mage:null};
+}
+function settlementResearchAction(s,p,a){
+ if(s.settlementResearchVersion!==1||s.buildingLevels!==1)return msg(false,'Structure research is not available in this realm.');
+ if(p.combat||p.ghost||p.rest||p.rescue||p.offline)return msg(false,'Wait until it is safe to discuss research.');
+ if(a.mode!=='queue')return msg(false,'Choose a structure study to queue.');
+ if(!researchType(a.type))return msg(false,'Choose an upgradeable building type.');
+ const n=record(s.people,a.person),fit=qualifiedResearchMage(s,n);
+ if(!fit)return msg(false,'Choose a qualified NPC Mage employed at a completed University in their own settlement.');
+ const {f,u}=fit;
+ if(a.flag!=null&&a.flag!==f.id||a.university!=null&&a.university!==u.id)return msg(false,'That Mage does not work at the selected University.');
+ if(!researchPermission(s,p,f))return msg(false,'You need permission to build or manage jobs in that settlement.');
+ if(!canSpeakToCitizen(s,p,n))return msg(false,'Stand where you can speak to the Mage.');
+ const tier=researchedStructureLevel(s,f.id,a.type)+1;
+ if(a.tier!=null&&a.tier!==tier)return msg(false,'Study the levels in order.');
+ if(tier>MAX_BUILDING_LEVEL)return msg(false,'All levels for this structure have already been researched here.');
+ const card=researchMageOptions(s,p,n,fit),choice=card?.options.find(q=>q.type===a.type);
+ if(!choice?.enabled)return msg(false,choice?.reason??'That study cannot be queued.');
+ const store=s.settlementResearch??={},r=store[f.id]??={unlocked:{},jobs:[]};
+ const old=r.jobs.find(j=>j.tier===tier&&(j.type===a.type||a.type===realmHousingStudy&&housingStudyRow(j.type)));
+ if(old){old.mage=n.id;old.university=u.id;old.state='Queued';}
+ else r.jobs.push({type:a.type,tier,mage:n.id,university:u.id,progress:0,total:researchTotal(a.type,tier),state:'Queued'});
+ return {...msg(true,realmResearchTitle(a.type,tier)+' study queued at the University.'),research:{flag:f.id,type:a.type,tier}};
+}
+function auditSettlementResearch(s){
+ if(!s.settlementResearch||s.settlementResearchVersion!==1||(s.settlementResearchAudit??0)>s.time)return;
+ s.settlementResearchAudit=s.time+1.35;
+ for(const [flag,r] of Object.entries(s.settlementResearch)){
+  if(!s.buildings[flag]||s.buildings[flag].hp<=0){delete s.settlementResearch[flag];continue;}
+  for(const job of r.jobs){
+   const n=record(s.people,job.mage),u=record(s.buildings,job.university),fit=qualifiedResearchMage(s,n);
+   if(!alive(u)||u.buried||u.flag!==flag||u.type!=='university'||u.teardownProgress||s.teardowns?.['building:'+u.id])job.state='Paused: University unavailable';
+   else if(fit?.f.id!==flag||fit?.u.id!==job.university)job.state='Paused: Mage unavailable';
+   else if(!researchCanWork(s,n))job.state='Paused: Other duties';
+  }
+ }
+}
+function tickSettlementResearchWorker(s,n,dt){
+ if(s.settlementResearchVersion!==1||!n.flag||n.unit?.kind!=='magic')return false;
+ const r=record(s.settlementResearch??{},n.flag),job=r?.jobs.find(j=>j.mage===n.id);
+ if(!job)return false;
+ const fit=qualifiedResearchMage(s,n);
+ if(!fit||fit.u.id!==job.university||fit.f.id!==n.flag)return false;
+ if(!researchCanWork(s,n)){job.state='Paused: Other duties';return false;}
+ if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time||usesDuels(s)&&localBattle(s,n,null,dt)){
+  job.state='Paused: Danger nearby';return true;
+ }
+ if(!researchShift(s,n)){job.state='Waiting for the next shift';return false;}
+ const {u,f}=fit;n.bed=false;
+ // A Mage cannot work from the road, from a different room, or
+ // merely because their ID still appears in a restored order.
+ if(!walkToWork(s,n,u,dt,2.35)){
+  job.state='Traveling to the University';return true;
+ }
+ const legacyHouse=realmHousingTier(job.type)>=0; // Finish studies already accepted by older previews.
+ const preceding=legacyHouse?researchMeasuredLevel(r.unlocked?.[job.type]):researchedStructureLevel(s,f.id,job.type);
+ if(job.tier!==preceding+1){r.jobs=r.jobs.filter(j=>j!==job);return true;}
+ job.state='Studying';job.progress=Math.min(job.total,job.progress+dt*researchSpeed(s,n,u));
+ if(job.progress+1e-8>=job.total){
+  r.unlocked[job.type]=job.tier;r.jobs=r.jobs.filter(j=>j!==job);
+  n.studyExperience=(n.studyExperience??0)+1;
+  bumpMap(s);
+  noteWorld(s,'university.research_completed',{town:f.id,type:job.type,tier:job.tier});
+  log(s,realmResearchTitle(housingStudyRow(job.type)?realmHousingStudy:job.type,job.tier)+' has been researched.');
+ }
+ return true;
 }
 export function realmPropertyHex(s,p,x,y){
  if(!s.directed||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8)return null;
@@ -1887,21 +2237,45 @@ export function realmPropertyHex(s,p,x,y){
  const label=deeds.length===1?title+' · '+display(deeds[0].type):title;
  return {...cell,q,r,banner,kind,label};
 }
+// Civic permissions are suspended during hostilities even for a previously
+// valid deed, a public service, or a town which has already surrendered.
+const hostileCivicMessage='Capture this hostile settlement before building or using its services.';
+export function hostileSettlementCivic(s,p,target){
+ if(!p?.role||!target||!s.director?.towns)return false;
+ const flag=typeof target==='string'?target:target.flag??target.id;
+ const t=knownBannerTown(s,flag);
+ if(!t||t.stage==='cleared'||!alive(s.buildings[flag]))return false;
+ const principal=s.players?.[factionMemberOwner(s,p)]??p;
+ const faction=royalActorFaction(s,principal)??'hero:'+principal.role;
+ if(t.faction===faction)return false;
+ if(t.siegeOccupation?.attackingFaction===faction)return true;
+ if(t.kind==='warcamp')return (t.relation??0)<=-20;
+ if((t.relation??0)<=-75)return true;
+ const towns=s.director.towns;
+ const opposing=a=>towns[a]?.faction;
+ if(Object.values(s.director.wars??{}).some(w=>w.state==='active'&&
+  (opposing(w.origin)===faction&&opposing(w.target)===t.faction||
+   opposing(w.target)===faction&&opposing(w.origin)===t.faction)))return true;
+ return opposing(s.crowns?.[faction]?.campaign?.targetTown??s.crowns?.[faction]?.campaign?.target)===t.faction&&
+  !!royalCampaignActive(s,faction)||opposing(s.crowns?.[t.faction]?.campaign?.targetTown??s.crowns?.[t.faction]?.campaign?.target)===faction&&
+  !!royalCampaignActive(s,t.faction);
+}
 export function canBuildProperty(s,p,b){
- return privateLot(b)?ownPrivateLot(p,b):crownBuild(s,p,b);
+ return !hostileSettlementCivic(s,p,b)&&(privateLot(b)?ownPrivateLot(p,b):crownBuild(s,p,b));
 }
 // A generated property is still governed by its real crown or deed,
 // not by a player's role number or title alone.
 export function canUpgradeRealmBuilding(s,p,b){return canBuildProperty(s,p,b);}
 export function canInteractProperty(s,p,b){
+ if(hostileSettlementCivic(s,p,b))return false;
  if(b?.npcBusinessDeed)return ownsPurchasedBusiness(s,p,b);
  return !!(b&&b.hp>0&&!isSoul(p)&&(warGoverns(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'interact')));
 }
 export function canManageFactionJobs(s,p,flag){
- return !!(flag?.type==='flag'&&flag.hp>0&&!isSoul(p)&&(warGoverns(s,p,flag)||sharedProperty(s,p,propertyOwner(s,flag),'jobs')));
+ return !!(flag?.type==='flag'&&flag.hp>0&&!isSoul(p)&&!hostileSettlementCivic(s,p,flag)&&(warGoverns(s,p,flag)||sharedProperty(s,p,propertyOwner(s,flag),'jobs')));
 }
 export function canUseFactionService(s,p,b){
- return !isSoul(p)&&(propertyOwner(s,b)==null||canInteractProperty(s,p,b));
+ return !isSoul(p)&&!hostileSettlementCivic(s,p,b)&&(propertyOwner(s,b)==null||canInteractProperty(s,p,b));
 }
 export function canOpenFactionDoor(s,p,b){
  return !!b&&b.hp>0&&!isSoul(p)&&(originPrivateDeed(p,b)||(HOUSING.includes(b.type)?b.reservedHome===p.role&&controlsHome(s,p,b):canInteractProperty(s,p,b)));
@@ -2044,7 +2418,7 @@ export function propertyClaimStatus(s,p,b){
 }
 function releasePrivateProperty(s,b,role){
  tickCivicTaxes(s);
- if(b.claimedBy===role){delete b.claimedBy;delete b.npcBusinessDeed;if(b.civicHomeDeed?.role===role)delete b.civicHomeDeed;}
+ if(b.claimedBy===role){delete b.businessHiring;delete b.claimedBy;delete b.npcBusinessDeed;if(b.civicHomeDeed?.role===role)delete b.civicHomeDeed;}
  if(HOUSING.includes(b.type)&&b.reservedHome===role){
   delete b.reservedHome;
   const p=typeof role==='string'?s.people[role]??s.foes[role]:s.players[role];if(p?.home===b.id)delete p.home;
@@ -2165,7 +2539,7 @@ const furnitureZValid=z=>z===undefined||Number.isFinite(z)&&z>=0&&z<=furnitureZL
 // and foundation rules and therefore do not levitate when given a z value.
 const furnitureGroundOnly=prop=>['cot','handcart','warRam','warCatapult','warTrebuchet','musterBell','lanternPost','forge','hearth','kiln','mine','vat','loom','millstone','wheel'].includes(prop.kind);
 function furnitureRoomCeiling(b,parts){
- const ceiling=b.type==='warCommand'?1.53:['tent','warTent'].includes(b.type)?1.28:1.89;
+ const ceiling=architectureTent(b)?architectureTentHeight(b):1.89;
  const roof=b.type==='warCommand'||b.type==='tent'||b.type==='warTent';
  const bounds=roomBounds(b),halfDepth=Math.max(.15,bounds.h);
  return parts.some(q=>q.z+q.h>ceiling+1e-7||
@@ -2255,7 +2629,7 @@ export function outdoorFurnitureAt(s,p,x,y){
  return best;
 }
 export function canUseOutdoorFurniture(s,p,row,mode='interact'){
- if(!outdoorFurnitureActor(p)||!row)return false;
+ if(!outdoorFurnitureActor(p)||!row||hostileSettlementCivic(s,p,row.flag)||hostileSettlementCivic(s,p,sector(s,row.x,row.y)))return false;
  // The current claim protects annexed/moved property as well. The place
  // owner's rights are never replaced by unrelated incoming seat numbers.
  const liveFlag=s.buildings[sector(s,row.x,row.y)];
@@ -2462,8 +2836,8 @@ function fixtureMayStore(kind,item){
  if(kind==='ore')return ['stone','ore','crystal','ironBloom','ironBar'].includes(item);
  if(['rack','toolrack'].includes(kind))return own(GEAR,item)||['arrows','bolts'].includes(item);
  if(kind==='loaf')return item==='bread';
- if(kind==='bowl')return ['food','water'].includes(item)||own(INDUSTRY_FOOD,item);
- if(kind==='barrel'||kind==='jar'||kind==='ceramics')return item==='water'||item==='dye'||item==='tannin'||item==='food'||own(INDUSTRY_FOOD,item);
+ if(kind==='bowl')return item==='water'||isFoodItem(item);
+ if(kind==='barrel'||kind==='jar'||kind==='ceramics')return item==='water'||item==='dye'||item==='tannin'||isFoodItem(item);
  return true;
 }
 export function furnitureFixtureState(s,b,id,create=false){
@@ -2546,7 +2920,7 @@ function fixtureChild(s,p,fixture){
   childcareNear(p,child,1.8)&&distance(child,fixture)<1.55),fixture);
 }
 function availableFixtureMeals(p,fixtureKind,state){
- const food=fixtureKind==='loaf'?['bread']:['stew','bread','food',...Object.keys(INDUSTRY_FOOD).filter(k=>!['stew','bread'].includes(k)),'water'];
+ const food=fixtureKind==='loaf'?['bread']:['stew','bread',...Object.keys(INDUSTRY_FOOD).filter(k=>!['stew','bread'].includes(k)),'water'];
  return food.flatMap(item=>[
   ...(fixtureKind!=='loaf'&&p.pack[item]>0?[{mode:'eat',label:'Use '+display(item)+' from your pack',item}]:[]),
   ...(state?.stock?.[item]>0?[{mode:'serve',label:'Serve '+display(item),item}]:[])
@@ -2674,7 +3048,7 @@ function fixtureCooldown(s,p,name,seconds){
 }
 function fixtureApplyFood(s,p,item){
  const nourish=own(INDUSTRY_FOOD,item)?INDUSTRY_FOOD[item]:null,need=item==='water'?'water':'food';
- if(nourish==null&&!['water','food'].includes(item))return false;
+ if(nourish==null&&item!=='water')return false;
  p[need]=Math.min(maxNeed(s,p,need),p[need]+(nourish??36)*option(s,need==='food'?'foodRestore':'waterRestore')*
   (1+specialBuff(p,need==='food'?'foodValue':'waterValue')+(need==='water'?((p.stamina<40?specialBuff(p,'drinkTired'):0)+(p.buffs?.fortune>s.time?specialBuff(p,'luckyDrink'):0)):0)));
  return true;
@@ -2682,6 +3056,7 @@ function fixtureApplyFood(s,p,item){
 function furnitureUseAction(s,p,a){
  const b=a.building==null?null:record(s.buildings,a.building);
  if(a.building!=null&&!b)return msg(false,'That building no longer exists.');
+ if(hostileSettlementCivic(s,p,b??record(s.outdoorFurniture??{},a.id)))return msg(false,hostileCivicMessage);
  const {fixture:f,reason,craftOnly}=usableFixture(s,p,b,a.id);
  if(reason)return msg(false,reason);
  const kind=f.kind,mode=a.mode,item=a.item;
@@ -2853,6 +3228,9 @@ function furnitureAction(s,p,a){
  if(!fit.ok)return msg(false,fit.reason);
  const {fixture}=fit;
  if(fit.outdoor){
+  const trough=livestockTrough(s,fixture.id);
+  if(trough?.food||trough?.water)return msg(false,'Empty the livestock trough before packing it up.');
+  if(trough)delete s.husbandry.troughs[fixture.id];
   delete s.outdoorFurniture[fixture.id];add(p.pack,fixture.item,1);bumpMap(s);
   return msg(true,furnitureItem(fixture.item).name+' packed up.');
  }
@@ -2863,6 +3241,80 @@ function furnitureAction(s,p,a){
  b.furnishingRevision=(b.furnishingRevision??0)+1;
  add(p.pack,fixture.item,1);
  return msg(true,furnitureItem(fixture.item).name+' packed up.');
+}
+// Civic stock remains the town's property. Its senior working proprietor
+// handles employment; any separately owned deed takes priority.
+export const BUSINESS_FAVOR_REQUIRED=12;
+const civicBusinessEligible=(n,b)=>alive(n)&&n.flag===b.flag&&n.settled&&!n.child&&!n.party&&n.mode!=='leaving';
+const civicBusinessAppointable=(n,b)=>civicBusinessEligible(n,b)&&!n.paused&&!n.watch&&!n.unit&&!n.event&&!n.messenger;
+function businessProprietor(s,b){
+ if(!npcBusinessTown(s,b)||b.npcBusinessDeed||Number.isSafeInteger(b.claimedBy)||Number.isSafeInteger(b.owner))return null;
+ const deed=b.ownerPerson??b.claimedBy;
+ if(deed!=null){const n=record(s.people,deed);return civicBusinessEligible(n,b)?n:null;}
+ const incumbent=record(s.people,b.businessProprietor);
+ if(civicBusinessEligible(incumbent,b))return incumbent;
+ const staff=Object.values(s.people).filter(n=>n.job===b.id&&civicBusinessAppointable(n,b));
+ return staff.sort((a,z)=>a.id.localeCompare(z.id))[0]??null;
+}
+function businessVacancyView(s,b,except=null){
+ const limit=buildingWorkerLimit(b),staff=buildingStaffCount(s,b,except)+buildingPlayerStaffCount(s,b,except);
+ return {limit,staff,vacancies:Math.max(0,limit-staff)};
+}
+export function realmBusinessJobOffers(s,p,n){
+ if(s.sneakServerView)return n?.businessJobOffers??[];
+ if(!s.townShiftsVersion||!s.localDialogue||!alive(p)||p.offline||p.ghost||p.rescue||!canSpeakToCitizen(s,p,n)||
+   !employableTown(s,p,record(s.buildings,n.flag)))return [];
+ const current=reservedTownEmployment(s,p);
+ return buildingsOf(s,null,n.flag).filter(b=>b!==null&&businessProprietor(s,b)===n).map(b=>({
+  workplace:b.id,label:display(b.type),job:townJobLabel(b.type),...businessVacancyView(s,b),
+  favor:residentFavor(p,n),required:BUSINESS_FAVOR_REQUIRED,working:current?.workplace===b.id
+ }));
+}
+function businessManagementViewOwn(s,p,b){
+ if(!s.townShiftsVersion||!alive(p)||p.ghost||p.offline||p.rescue||p.rest||!canManagePropertyStaff(s,p,b)||!nearPrivateProperty(s,p,b))return null;
+ const staff=Object.values(s.people).filter(n=>alive(n)&&!n.party&&n.job===b.id);
+ // Do not reveal the name/location of hidden remote multiplayer seats.
+ const playerWorkers=buildingPlayerStaffCount(s,b), flag=record(s.buildings,b.flag);
+ const defaultShift=townShift(s,b.type), levy=Math.max(0,Math.floor(b.civicTaxDue??0)),cashAccess=ownsPurchasedBusiness(s,p,b)||originPrivateDeed(p,b)||ownsProperty(s,p,b);
+ const finance={taxDaily:civicTaxForBuilding(s,b),townDue:civicTaxBalance(s,p,flag),
+  unpaidWages:staff.reduce((n,w)=>n+Math.max(0,Math.floor(w.civic?.payDue??0)),0)};
+ if(cashAccess){finance.till=b.stock?.gold??0;finance.salesLevy=levy;finance.movable=Math.max(0,Math.floor(freeAt(s,b,'gold')-levy));}
+ return {...businessVacancyView(s,b),atBusiness:nearPrivateProperty(s,p,b),hiring:b.businessHiring===true,
+  playerWorkers,workers:staff.map(n=>({id:n.id,name:n.name??'Resident',shift:residentRoutine(s,n)})),finance,
+  hours:validateResidentRoutine(b.businessHours)??{sleep:b.type==='tavern'?0:22,work:defaultShift.start,relax:defaultShift.end},
+  usingDefault:!validateResidentRoutine(b.businessHours),orders:Array.isArray(b.queue)?b.queue.length:0,
+  shipment:record(s.markets,b.id)?.phase??null};
+}
+export function realmBusinessManagementView(s,p,b){
+ return s.sneakServerView?b?.businessManagementView??null:businessManagementViewOwn(s,p,b);
+}
+function changeBusinessManagement(s,p,b,a){
+ const v=businessManagementViewOwn(s,p,b);
+ if(!v||!v.atBusiness||p.combat||p.guardHeld||realmActionChannel(p))return msg(false,'Only the proprietor can manage this business at its entrance or inside at street level.');
+ if(a.mode==='hiring'){
+  if(typeof a.enabled!=='boolean')return msg(false,'Choose whether to put up the sign.');
+  if(a.enabled&&!v.vacancies)return msg(false,'All worker slots are filled.');
+  if(a.enabled)b.businessHiring=true;else delete b.businessHiring;
+  bumpMap(s);return msg(true,a.enabled?'Now hiring sign posted by the entrance.':'Now hiring sign taken down.');
+ }
+ if(a.mode==='schedule'||a.mode==='resetSchedule'){
+  const hours=a.mode==='schedule'?validateResidentRoutine(a.hours):null;
+  if(a.mode==='schedule'&&!hours)return msg(false,'Choose three distinct hours (0–23), in order from sleep to work to relaxation across the day.');
+  if(hours)b.businessHours=hours;else delete b.businessHours;
+  for(const n of v.workers){const row=s.people[n.id];if(row?.residentWellbeing)delete row.residentWellbeing.slice;}
+  for(const q of Object.values(s.players))if(reservedTownEmployment(s,q)?.workplace===b.id&&townEmployment(s,q))updateTownTask(s,q,{fast:true});
+  return msg(true,hours?'Business shift saved. Individually assigned NPC schedules still take priority.':'Restored the ordinary work hours for this business.');
+ }
+ if(!['fund','draw'].includes(a.mode))return msg(false,'Choose a business management action.');
+ if(v.finance.till==null)return msg(false,'This till is managed by the faction, not the business proprietor.');
+ if(!Number.isSafeInteger(a.quantity)||a.quantity<1||a.quantity>999)return msg(false,'Enter 1 to 999 gold.');
+ const paying=a.mode==='fund',store=b.stock??={};
+ const source=paying?(p.pack?.gold??0):v.finance.movable,room=Math.min(Number.MAX_SAFE_INTEGER-((paying?store:p.pack).gold??0),paying?storeRoom(s,b,'gold'):packRoom(s,p,'gold'));
+ if(source<a.quantity)return msg(false,paying?'You do not have that much gold.':'That gold is unavailable or reserved for taxes and orders.');
+ if(room<a.quantity)return msg(false,paying?'The business has no room for that much gold.':'Your inventory has no room for that much gold.');
+ bindMarketBag(p,p.pack);bindMarketBag(b,store);
+ const shifted=shift(paying?p.pack:store,paying?store:p.pack,'gold',a.quantity);
+ return shifted===a.quantity?msg(true,(paying?'Deposited ':'Withdrew ')+shifted+' gold.'):msg(false,'The transfer could not be completed.');
 }
 function workerAvailable(s,n){
  return alive(n)&&n.settled&&(n.home!=null||n.partySettler)&&!n.child&&!n.leader&&!n.unit&&!n.watch&&
@@ -2884,6 +3336,7 @@ function changePropertyStaff(s,p,b,n,hire){
   if(!canSpeakToCitizen(s,p,n)||n.job||n.customJob||n.civicVocation)return msg(false,'Speak to an unemployed resident on the same floor.');
   const duty=residentDuty(s,n,null);if(duty)return msg(false,duty);
   const error=assignJob(s,n,b.type,b);if(error)return msg(false,error);
+  if(b.businessHiring&&!businessVacancyView(s,b).vacancies){delete b.businessHiring;bumpMap(s);}
  }else{
   if(!nearPrivateProperty(s,p,b)||n.job!==b.id)return msg(false,'Stand near the business and choose one of its staff.');
   const duty=residentDuty(s,n,b);if(duty)return msg(false,duty);
@@ -3081,7 +3534,7 @@ function socialAction(s,p,a,type){
 }
 // A banner grants authority over stock; housing allocated to residents is private.
 export function ownsProperty(s,p,b){
- return !!p?.role&&!isSoul(p)&&(propertyOwner(s,b)===p.role||warGoverns(s,p,b));
+ return !!p?.role&&!isSoul(p)&&!hostileSettlementCivic(s,p,b)&&(propertyOwner(s,b)===p.role||warGoverns(s,p,b));
 }
 function originPrivateDeed(p,b){
  return !!(alive(p)&&!p.ghost&&!isSoul(p)&&p.role>=2&&alive(b)&&!b.buried&&(civicHousingOwnDeed(p,b)||p.originDeeds?.includes(b.id))&&
@@ -3219,7 +3672,7 @@ export function realmCraftInventory(s,p,{groundOnly=false}={}){
 function realmGearForgeFits(s,p,a,net){
  if(!cargoFits(s,p,net))return false;
  if(!gridCargoApplies(s,p)||a.action!=='gearAssemble')return true;
- const spent=Object.fromEntries(a.parts.map(id=>['part:'+id,1]));
+ const spent=Object.fromEntries((a.parts??[]).map(id=>['part:'+id,1]));
  return realmGridCanReceive(s,p,{['gear:'+a.kind+':new']:1},spent);
 }
 function spendRealmGearCraft(s,p,a,cost,outputSlots){
@@ -3227,7 +3680,14 @@ function spendRealmGearCraft(s,p,a,cost,outputSlots){
   a.action==='gearPart'?{['part:'+a.part+':new']:1}:outputSlots;
  return spendRealmCraft(s,p,cost,outputSlots,output);
 }
+
+export function setRealmFreePlay(s,enabled){
+ if(typeof enabled!=='boolean')return msg(false,'Choose whether to turn Free Play on or off.');
+ if(enabled)s.freePlay=true;else delete s.freePlay;
+ return msg(true,enabled?'Free Play enabled in this realm. Valid placements finish immediately and crafting needs no ingredients.':'Free Play disabled. Normal requirements apply to new work.');
+}
 function spendRealmCraft(s,p,cost,outputSlots=0,gridOutput=outputSlots){
+ if(s.freePlay===true)cost={};
  const keys=things(cost??{}).map(([k])=>k),carried=craftCarried(s,p);
  const ready=planGroundCraft(cost,carried,()=>craftGroundPiles(s,p,keys));
  if(!ready)return {...msg(false,'Bring the listed ingredients in your pack or leave them on the ground beside you.'),missingCraftInputs:true};
@@ -3299,7 +3759,7 @@ function rescueAllied(s,helper,patient){
   }
   return socialFriend(s.social,helper.role,patient.role)||['party','faction'].some(k=>socialGroup(s,helper.role,k)?.members.includes(patient.role));
  }
- if(helper.party===patient.role)return true;
+ if(helper.party===patient.role||combatPartyAllies(s,helper,patient))return true;
  const flag=s.buildings[helper.flag],town=helper.flag&&knownBannerTown(s,helper.flag);
  const faction=royalActorFaction(s,patient);
  const allied=town&&Object.values(s.director?.towns??{}).some(t=>t.faction===faction&&alliedTowns(s,s.director,t,town));
@@ -3310,9 +3770,10 @@ function rescueReach(s,a,b,max){
  const dx=b.x-a.x,dy=b.y-a.y,gap=Math.hypot(dx,dy);
  return gap<=max&&(gap<.2||!firstCover(s,a.x,a.y,dx/gap,dy/gap,gap-.12,null,a));
 }
+const rescuePatientReady=patient=>!!(patient?.role>=2&&patient.rescue?.state==='downed'&&patient.rescue.remaining>0&&
+ !patient.ghost&&!patient.runEnded&&patient.hp===0&&patient.deathCause!=='old age');
 export function canStabilizeRealmPlayer(s,helper,patient,{sameSpace=true,reach=6}={}){
- return !!(patient?.role>=2&&patient.rescue?.state==='downed'&&patient.rescue.remaining>0&&!patient.ghost&&
-  !patient.runEnded&&patient.hp===0&&alive(helper)&&!helper.ghost&&!helper.offline&&!helper.rest&&
+ return !!(rescuePatientReady(patient)&&alive(helper)&&!helper.ghost&&!helper.offline&&!helper.rest&&
   rescueAllied(s,helper,patient)&&(!sameSpace||rescueReach(s,helper,patient,reach)));
 }
 export function stabilizeRealmPlayer(s,helper,patient,amount,{reach=6,stand=false}={}){
@@ -3324,11 +3785,16 @@ export function stabilizeRealmPlayer(s,helper,patient,amount,{reach=6,stand=fals
   log(s,(patient.name??'A wayfarer')+' is back on their feet after a bandage stopped the bleeding.');
   return true;
  }
+ return finishRealmStabilization(s,patient,amount);
+}
+function finishRealmStabilization(s,patient,amount,assisting=null){
  const r=patient.rescue;
  r.state='stabilized';delete r.remaining;delete r.duration;delete r.fellAt;delete r.killer;
  r.maxHealth=maxHealth(s,patient);r.health=Math.min(r.maxHealth*.55,amount);
  delete patient.deathCause;delete patient.deathIncident;
- log(s,(patient.name??'A wayfarer')+' was stabilized and needs a bed, food and water.');
+ const name=patient.name??'A wayfarer';
+ const outcome=assisting?(assisting.name??'A citizen')+" stopped "+name+"'s bleeding. "+name+' still needs':name+' was stabilized and needs';
+ log(s,outcome+' a bed, food and water.');
  return true;
 }
 export const BANDAGE_REACH=1.75;
@@ -3462,7 +3928,8 @@ export function realmRescueOptions(s,actor,target){
  const at=r.state==='carried'?s.players[r.carrierRole]??target:target;
  if(!rescueReach(s,actor,at,RESCUE_REACH))return out;
  out.carry=!actor.carryingPlayerRole&&!actor.bodyCarry&&!actor.bodyCart&&['stabilized','resting'].includes(r.state);
- out.feedFood=(actor.pack?.food??0)>0&&(target.food??r.food??0)<maxNeed(s,target,'food');
+ out.feedItem=firstFoodItem(actor.pack);
+ out.feedFood=!!out.feedItem&&(target.food??r.food??0)<maxNeed(s,target,'food');
  out.feedWater=(actor.pack?.water??0)>0&&(target.water??r.water??0)<maxNeed(s,target,'water');
  return out;
 }
@@ -3520,7 +3987,7 @@ function beginRescue(s,p,cause,killer=null,detail={}){
  p.deathIncident=captureDeathCause(s,p,cause,detail);
  p.rescue={state:'downed',remaining:RESCUE_SECONDS,duration:RESCUE_SECONDS,fellAt:s.time,health:0,maxHealth:maxHealth(s,p),...(killer?{killer}:{})};
  syncRealmRescues(s);
- log(s,(p.name??'A wayfarer')+' is down! A friendly healer has three minutes to help.');
+ log(s,(p.name??'A wayfarer')+' is down! A nearby companion, healer or willing citizen has three minutes to help.');
  return true;
 }
 function tickRealmRescues(s,start,dt,active,wallRate){
@@ -3557,12 +4024,12 @@ function rescueAction(s,p,a,type){
  const target=type==='rescueDrop'||type==='rescueBed'?socialSeat(s,p.carryingPlayerRole):socialSeat(s,a.targetRole);
  const can=realmRescueOptions(s,p,target);
  if(type==='rescueGive'){
-  const k=a.item;
-  if(k!=='food'&&k!=='water')return msg(false,'Give a ration or drinking water.');
-  if(!(k==='food'?can.feedFood:can.feedWater))return msg(false,'Stand by a stabilized ally who needs this and bring it in your pack.');
-  add(p.pack,k,-1);
-  target[k]=Math.min(maxNeed(s,target,k),target[k]+36*option(s,k==='food'?'foodRestore':'waterRestore')*(1+specialBuff(target,k==='food'?'foodValue':'waterValue')));
-  return msg(true,k==='food'?'Fed your ally one ration.':'Gave your ally drinking water.');
+  const item=a.item==='food'?can.feedItem:a.item,k=item==='water'?'water':'food';
+  if(k==='food'&&!isEdibleFood(item))return msg(false,'Give an edible item or drinking water.');
+  if(!(k==='food'?can.feedFood:can.feedWater)||!(p.pack?.[item]>=1))return msg(false,'Stand by a stabilized ally who needs this and bring it in your pack.');
+  add(p.pack,item,-1);
+  target[k]=Math.min(maxNeed(s,target,k),target[k]+(INDUSTRY_FOOD[item]??36)*option(s,k==='food'?'foodRestore':'waterRestore')*(1+specialBuff(target,k==='food'?'foodValue':'waterValue')));
+  return msg(true,k==='food'?'Fed your ally '+display(item).toLowerCase()+'.':'Gave your ally drinking water.');
  }
  if(type==='rescueCarry'){
   if(!can.carry)return msg(false,'Stand near a stabilized ally with both hands free.');
@@ -3954,37 +4421,42 @@ function navWet(s,x,y){
  return (mappedWaterway(s,x,y,kind)||kind==='sand'&&wetPlacementTile(s,x,y))&&waterSurfaceLevel(s,x,y,undefined,kind)!==null;
 }
 const tileDeckAt=(s,x,y,under)=>!under&&roadSurfaceHeight(s,x,y)!==null;
-const forecastBlock=(s,x,y,gateAllows)=>gateAllows?blocked(s,x,y,null,null,false,false,null,gateAllows):blocked(s,x,y);
 function legPath(s,start,target,wagon,max=950,resume=null,quota=max,gateAllows=null){
- const foot=!wagon&&!start.role,aquatic=foot&&swimsFast(start),layer=(x,y,under)=>cellKey(x,y)+(under?'/under':'');
+ const foot=!wagon&&!start.role,aquatic=foot&&swimsFast(start);
  const sx=Math.floor(start.x),sy=Math.floor(start.y),tx=Math.floor(target.x),ty=Math.floor(target.y);
  const h=(x,y)=>Math.hypot(tx-x,ty-y)*(aquatic?.5:.63);
+ // A route can grow at most one neighboring tile per expansion. Its relative
+ // coordinates fit this window, so use unambiguous numeric tile/layer keys.
+ const width=2*(max+2)+1,tileKey=(x,y)=>(y-sy)*width+(x-sx);
  let state=resume?.state;
  if(!state){
   const open=new PathQueue(),seen=new Map();
-  const zero={x:sx,y:sy,g:0,score:h(sx,sy),under:foot&&!!start.bridgeUnder,parent:null};
-  open.add(zero);seen.set(layer(sx,sy,zero.under),0);
+  const under=foot&&!!start.bridgeUnder,heuristic=h(sx,sy);
+  const zero={x:sx,y:sy,key:Number(under),g:0,h:heuristic,score:heuristic,under,parent:null};
+  open.add(zero);seen.set(zero.key,0);
   state={open,seen,tiles:new Map(),edges:new Map(),best:zero,visited:0};
   if(resume)resume.state=state;
  }
  const {open,seen,tiles,edges}=state;
+ // Tree roots can be reused only for this synchronous slice of the search.
+ const nav={navigation:true},forecast=(x,y)=>blocked(s,x,y,null,null,false,false,null,gateAllows,nav);
  let best=state.best,done=false,spent=0;
  for(;state.visited<max&&open.a.length&&spent<quota;state.visited++,spent++){
   const cur=open.pop();
-  if(cur.g>seen.get(layer(cur.x,cur.y,cur.under)))continue;
-  if(h(cur.x,cur.y)<h(best.x,best.y))best=cur;
+  if(cur.g>seen.get(cur.key))continue;
+  if(cur.h<best.h)best=cur;
   if(cur.x===tx&&cur.y===ty){best=cur;done=true;break;}
-  for(const [dx,dy] of NAV_EDGES){
-   const x=cur.x+dx,y=cur.y+dy,k=cellKey(x,y);
+  for(let i=0;i<NAV_EDGES.length;i++){
+   const [dx,dy]=NAV_EDGES[i],x=cur.x+dx,y=cur.y+dy,k=tileKey(x,y)*2;
    let tile=tiles.get(k);
    if(!tile){
     const rd=roadAt(s,x,y),tier=s.directed?roadTier(s,x,y):null;
     tile={pace:tier?NAV_PACE[tier]:rd?.76:s.directed&&workedRoadAt(s,x+.5,y+.5)?1/WORKED_ROAD_PACE:costTile(s,x,y)*(wagon?2.1:1),wet:foot&&s.directed&&navWet(s,x,y),deck:foot&&s.directed&&!!rd&&tileDeckAt(s,x+.5,y+.5,false),
-     stop:wagon&&wagonWaterBarrier(s,x+.5,y+.5)||!(x===tx&&y===ty)&&forecastBlock(s,x+.5,y+.5,gateAllows)};
+     stop:wagon&&wagonWaterBarrier(s,x+.5,y+.5)||!(x===tx&&y===ty)&&forecast(x+.5,y+.5)};
     tiles.set(k,tile);
    }
    if(tile.stop)continue;
-   const span=dx&&dy?Math.SQRT2:1,higher=seen.get(k)??Infinity,lower=seen.get(layer(x,y,true))??Infinity;
+   const span=dx&&dy?Math.SQRT2:1,higher=seen.get(k)??Infinity,lower=foot?seen.get(k+1)??Infinity:Infinity;
    const floor=tile.wet?(aquatic?.5:tile.pace*NPC_WADE_COST):tile.pace;
    // Avoid another grade query when neither layer can improve.
    const early=cur.g+span*Math.min(tile.pace,floor);
@@ -3993,22 +4465,24 @@ function legPath(s,start,target,wagon,max=950,resume=null,quota=max,gateAllows=n
    if(s.directed){
     const ox=cur.parent?cur.x+.5:start.x,oy=cur.parent?cur.y+.5:start.y;
     const ex=x+.5,ey=y+.5;
-    const edge=cur.parent?layer(cur.x,cur.y,cur.under)+'/'+k:null;
-    let pass=edge?edges.get(edge):undefined;
+    const edge=cur.parent?cur.key*NAV_EDGES.length+i:null;
+    let pass=edge===null?undefined:edges.get(edge);
     if(pass===undefined){
      const vx=ex-ox,vy=ey-oy;
-     const surface=foot?npcBridgeStep(s,ox,oy,ex,ey,cur.under):gradeAllows(s,ox,oy,ex,ey)?0:-1;
-     pass=surface>=0&&!forecastBlock(s,ox+vx*.2,oy+vy*.2,gateAllows)&&!forecastBlock(s,ox+vx*.4,oy+vy*.4,gateAllows)&&
-      !forecastBlock(s,ox+vx*.6,oy+vy*.6,gateAllows)&&!forecastBlock(s,ox+vx*.8,oy+vy*.8,gateAllows);
+     const surface=cur.parent?navigationCenterStep(s,cur.x,cur.y,x,y,foot,cur.under):
+      foot?npcBridgeStep(s,ox,oy,ex,ey,cur.under):gradeAllows(s,ox,oy,ex,ey)?0:-1;
+     pass=surface>=0&&!forecast(ox+vx*.2,oy+vy*.2)&&!forecast(ox+vx*.4,oy+vy*.4)&&
+      !forecast(ox+vx*.6,oy+vy*.6)&&!forecast(ox+vx*.8,oy+vy*.8);
      pass=pass?surface:-1;
-     if(edge)edges.set(edge,pass);
+     if(edge!==null)edges.set(edge,pass);
     }
     if(pass<0)continue;
     under=pass===1;
    }
    const g=cur.g+span*(under||!tile.deck?floor:tile.pace);
-   const state=layer(x,y,under);if(g>=(seen.get(state)??Infinity))continue;
-   seen.set(state,g);open.add({x,y,g,under,score:g+h(x,y),parent:cur});
+   const key=k+Number(under);if(g>=(seen.get(key)??Infinity))continue;
+   const heuristic=h(x,y);
+   seen.set(key,g);open.add({x,y,key,g,h:heuristic,under,score:g+heuristic,parent:cur});
   }
  }
  if(!done&&open.a.length&&state.visited<max&&resume){
@@ -4158,24 +4632,39 @@ export function enableSharedFootPace(s){
 // callers intentionally pass a creeping pace for short formation and
 // door moves; hauling and creature-specific movement keep their rules.
 const NPC_CAREFUL_PACE=2.25;
+const militaryStride=new WeakMap();
+const CHARGE_RAMP=.42;
+const jailMoving=new WeakSet();
 export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false,facing=null,intent=null){
- if(!p.role&&battlefieldActing(s,p))return false;
- const pedestrian=s.sharedFootPace===1&&!p.role&&!p.creature&&!p.child&&!jamb;
- const onFoot=pedestrian&&!wagon&&!p.tradeCart;
+ if(!jailMoving.has(p)&&(royalDetained(s,p)||s.warSpokenMuster===1&&battleCampDetained(s,p)||!p.role&&battlefieldActing(s,p)))return false;
+ const pedestrian=s.sharedFootPace===1&&!p.role&&!p.creature&&!p.animal&&!p.child&&!jamb;
+ const onFoot=pedestrian&&!wagon&&!p.tradeCart,charge=intent?.kind==='charge';
  if(s.handcartWalkVersion===1&&p.tradeCart)speed=REALM_WALK_SPEED;
- if(onFoot&&(speed>NPC_CAREFUL_PACE||intent==='run'))speed=REALM_WALK_SPEED;
- if(!onFoot||intent!=='run'||!canRealmSprint(s,p)||p.sprintExhausted&&p.stamina<SPRINT_READY||dt<=0)
+ if(onFoot&&(speed>NPC_CAREFUL_PACE||intent==='run'||charge))speed=REALM_WALK_SPEED;
+ const sustained=onFoot||charge&&!p.role&&!p.creature&&!p.animal&&!p.child&&!wagon&&!jamb;
+ if(!sustained||(intent!=='run'&&!charge)||!canRealmSprint(s,p)||p.sprintExhausted&&p.stamina<SPRINT_READY||dt<=0)
   return walkRoute(s,p,d,dt,speed,wagon,jamb,facing);
  if(p.sprintExhausted)delete p.sprintExhausted;
  const stamina=Number.isFinite(p.stamina)?p.stamina:maxStamina(s,p),drain=realmSprintDrain(s,p);
  const running=Math.min(dt,Math.max(0,stamina)/drain);
  if(running<=0){p.sprintExhausted=true;return walkRoute(s,p,d,dt,speed,wagon,jamb,facing);}
- const {x,y}=p,previous=p.sprinting;
- p.sprinting=true;
+ const {x,y}=p,previous=p.sprinting,regularGain=realmRunGain(s,p,stamina);
+ let gain=regularGain,acceleration=1,old=0;
+ if(charge){
+  const prior=militaryStride.get(p);
+  if(prior?.key===intent.key&&s.time>=prior.at&&s.time-prior.at<=Math.max(.065,dt*1.65))old=prior.stride;
+  // A charge starts at a walk and accelerates over about 1.4 seconds of
+  // real play. Training still matters without producing a sprint lurch.
+  const ramp=Math.min(1,(old+running*.36)/CHARGE_RAMP);
+  acceleration=ramp*ramp*(3-2*ramp);
+  gain=Math.min(.54,.34+Math.max(0,regularGain-1)*.5)*acceleration;
+ }
+ p.sprinting=!charge||gain>=.13;
  try{
-  const arrived=walkRoute(s,p,d,dt,speed*(1+running/dt*realmRunGain(s,p,stamina)),wagon,jamb,facing);
+  const arrived=walkRoute(s,p,d,dt,speed*(1+running/dt*gain),wagon,jamb,facing);
   if(Math.hypot(p.x-x,p.y-y)>1e-7){
-   p.stamina=Math.max(0,stamina-running*drain);
+   if(charge)militaryStride.set(p,{key:intent.key,at:s.time,stride:Math.min(CHARGE_RAMP,old+running)});
+   p.stamina=Math.max(0,stamina-running*drain*(charge ? .48+.32*acceleration : 1));
    if(p.stamina<1e-8)p.sprintExhausted=true;
   }
   return arrived;
@@ -4186,7 +4675,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
  if(p.fortWall&&!fortExit(s,p,dt))return false;
  if(s.realmSight===1&&!p.role&&!sightActive.has(p)&&!p.familyEscape&&!p.familyDefense&&!civicDefenseHeld(s,p)){
   const q=s.sightIntel?.[p.id];
-  if(q&&q.phase!=='confirm'&&q.phase!=='quiet')return false;
+  if(q&&q.phase!=='confirm'&&q.phase!=='quiet'&&!(p.siegeDefense&&p.siegeDefense===p.royalDeployment)&&!battleMusterWalking(s,p)&&!rtsManages(s,p)&&!p.musterDuty&&!(s.settlementMuster&&p.postalDuty))return false;
  }
  // Persisted invalid waypoint coordinates can round-trip through JSON as null.
  if(!d||!Number.isFinite(d.x)||!Number.isFinite(d.y))return false;
@@ -4210,7 +4699,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
   aimToward(p,facing.x,facing.y);
   p.movingFacingUntil=s.time+.28;
  }
- if(!jamb)speed*=option(s,p.role?'playerSpeed':'npcSpeed')*hostilePower(p)*(p.creature?WAR_KIN[smartHostileKin(p)]?.speed??1:1);
+ if(!jamb)speed*=option(s,p.role?'playerSpeed':'npcSpeed')*hostileTempo(p)*(p.creature?(WAR_KIN[smartHostileKin(p)]?.speed??1)*hostileEvolutionPace(p):1);
  if(s.directed&&!jamb&&!p.bodyCart&&!p.tradeCart){
   const x=p.x,y=p.y,r=indoorWalk(s,p,d,dt,speed,facing);if(r!==null){if(p.role)rememberMarchBearing(p,p.x-x,p.y-y);return r;}
  }
@@ -4244,21 +4733,24 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
   const cutArea=p.role&&!jamb&&!wagon&&!p.inside&&!p.bodyCart&&s.fineEarth&&
    (Number.isFinite(p.excavationZ)||excavationRim(s,...terrainHex(nx,ny))||excavationRim(s,...terrainHex(p.x,p.y)));
   const support=cutArea?excavationFeet(s,p,nx,ny):null;
-  const surface=cutArea?(support===null?-1:0):jamb||p.inside?0:!p.role&&!wagon?npcBridgeStep(s,p.x,p.y,nx,ny,p.bridgeUnder):gradeAllows(s,p.x,p.y,nx,ny)?0:-1;
+  const fall=!cutArea&&!jamb&&!wagon?elementalFissureFall(s,p,nx,ny):0;
+  const surface=fall>0?0:cutArea?(support===null?-1:0):jamb||p.inside?0:!p.role&&!wagon?npcBridgeStep(s,p.x,p.y,nx,ny,p.bridgeUnder):gradeAllows(s,p.x,p.y,nx,ny)?0:-1;
   if(surface>=0&&gateAllows)requestSettlementGate(s,p,{x:nx,y:ny},gateAllows,npcGateApi);
   if(surface>=0&&!(wagon&&wagonWaterBarrier(s,nx,ny))&&
      (!blocked(s,nx,ny)&&(!s.directed||m<=.16||!blocked(s,(p.x+nx)/2,(p.y+ny)/2)&&
        (m<=.42||!blocked(s,p.x+(nx-p.x)*.25,p.y+(ny-p.y)*.25)&&!blocked(s,p.x+(nx-p.x)*.75,p.y+(ny-p.y)*.75)))||
        !s.directed&&(distance(d,{x:nx,y:ny})<.2||blocked(s,p.x,p.y)||terminalObject&&distance(d,{x:nx,y:ny})<terminalObject.radius+.15))){
+   if(!p.role&&p.inside&&!jailCanStep(s.buildings[p.inside],p,nx,ny))return;
    const housePos=s.directed&&p.role?moveHouseActor(s,p,nx,ny):{x:nx,y:ny};if(!housePos)return;
    if(p.tradeCart&&!pullTradeHandcart(s,p,housePos))return;
    const movedX=housePos.x-p.x,movedY=housePos.y-p.y;
    p.x=housePos.x;p.y=housePos.y;
+   if(fall>0)takeFissureFall(s,p,fall);
    if(cutArea&&Math.abs(support-groundHeight(s,p.x,p.y))>.012)p.excavationZ=support;
    else if(p.role&&p.excavationZ!==undefined)delete p.excavationZ;
    if(surface===1)p.bridgeUnder=true;else if(p.bridgeUnder)delete p.bridgeUnder;if(p.role)rememberMarchBearing(p,movedX,movedY);
    if(!facing&&!p.mouseFacing)aimToward(p,movedX,movedY);
-   if(s.directed){if(p.role)syncHouseRoom(s,p);else p.inside=roomAt(s,p.x,p.y)?.id??null;if(!p.role&&!p.creature&&!p.inside)recordTraffic(s,p);}
+   if(s.directed){if(p.role)syncHouseRoom(s,p);else p.inside=roomAt(s,p.x,p.y)?.id??null;if(!p.role&&!p.creature&&!p.animal&&!p.inside)recordTraffic(s,p);}
    footstepSneak(s,p,p.x-movedX,p.y-movedY);
   }
  };
@@ -4274,7 +4766,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
   const cap=Math.min(1,18/remaining);
   const end={x:p.x+(d.x-p.x)*cap,y:p.y+(d.y-p.y)*cap};
   let straight=true,under=!!p.bridgeUnder,waterCrossing=false;
-  const wetMemo=new Map();
+  const wetMemo=new Map(),nav={navigation:true};
   const checks=Math.ceil(distance(p,end)*5);
   for(let q=1;q<=checks;q++){
    const x=p.x+(end.x-p.x)*q/checks,y=p.y+(end.y-p.y)*q/checks;
@@ -4289,7 +4781,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
     if(q<checks&&wet&&!tileDeckAt(s,x,y,under))waterCrossing=true;
    }
    if(q===checks)break;
-   if(forecastBlock(s,x,y,gateAllows)&&distance(end,{x,y})>.22||wagon&&wagonWaterBarrier(s,x,y)){straight=false;break;}
+   if(blocked(s,x,y,null,null,false,false,null,gateAllows,nav)&&distance(end,{x,y})>.22||wagon&&wagonWaterBarrier(s,x,y)){straight=false;break;}
   }
   if(wagon&&remaining>3)straight=false;
   const frame=!p.role?soloRouteBudget.get(s):null;
@@ -4385,7 +4877,10 @@ function dropHostileSneak(s,n,exposed=false){
 function hostileObserverSpots(s,eye,n){
  if(eye===n||!sightObserver(eye))return false;
  const range=sightRange(s,eye);
- if((eye.x-n.x)**2+(eye.y-n.y)**2>(range+attentionLightBonus(s,n))**2||!inSameSpace(s,eye,n)||!isEnemyOf(s,n,eye))return false;
+ // Only the extra torch-lit fringe needs the expensive light calculation.
+ const gap2=(eye.x-n.x)**2+(eye.y-n.y)**2;
+ if(gap2>(range+STEADY_LIGHT_BONUS)**2||!inSameSpace(s,eye,n)||!isEnemyOf(s,n,eye)||
+    gap2>range**2&&gap2>(range+attentionLightBonus(s,n))**2)return false;
  if(s.realmSight===1)return realmCanDetectSneak(s,eye,n,range);
  if(realmSneaking(s,n))return realmCanDetectSneak(s,eye,n,range);
  // Saves without sight intelligence still have actual facing and cover.
@@ -4425,16 +4920,26 @@ function sneakRay(s,eye,x,y,sound=false){
  }
  return true;
 }
-const STEADY_LIGHT_BONUS=4,NOTICE_LIGHT_CELL=7,NOTICE_FIRE_RADIUS=3.9;
+
+function sightAmbient(s,a,time=s.time){
+ const dark=realmNightShade(s,time);
+ if(Number.isFinite(a?.excavationZ)&&!a.inside)return .045;
+ if(a?.inside)return .19+.09*(1-dark);
+ return .045+.955*(1-dark);
+}
+// Keep near sources indexed: a crowd's sight does not rescan a whole town.
+// The cache is authoritative-only and is neither saved nor sent to a peer.
+const STEADY_LIGHT_BONUS=4,NOTICE_LIGHT_CELL=10,NOTICE_FIRE_RADIUS=3.9;
 const noticeLightIndices=new WeakMap(),noticeLightActors=new WeakMap();
-const noticeLightRange=kind=>LIGHT_FIXTURES[kind]?.radius??(kind==='brazier'||kind==='hearth'?NOTICE_FIRE_RADIUS:0);
+const noticeLightRange=kind=>LIGHT_FIXTURES[kind]?.radius??(kind==='brazier'||kind==='hearth'||kind==='warFire'||kind==='campfire'?NOTICE_FIRE_RADIUS:0);
 function noticeOutdoorLights(s,x,y){
  let index=noticeLightIndices.get(s);
- if(!index||index.revision!==s.mapRevision||index.buildings!==s.buildings||index.furniture!==s.outdoorFurniture){
-  index={revision:s.mapRevision,buildings:s.buildings,furniture:s.outdoorFurniture,bins:new Map()};
-  const put=(f,radius,b=null)=>{
+ if(!index||index.revision!==s.mapRevision||index.buildings!==s.buildings||index.furniture!==s.outdoorFurniture||index.camps!==s.warCamps){
+  index={revision:s.mapRevision,buildings:s.buildings,furniture:s.outdoorFurniture,camps:s.warCamps,bins:new Map()};
+  const put=(f,radius,b=null,fire=false)=>{
+   if(!Number.isFinite(f.x+f.y))return;
    const id=cellKey(Math.floor(f.x/NOTICE_LIGHT_CELL),Math.floor(f.y/NOTICE_LIGHT_CELL));
-   const rows=index.bins.get(id)??[];rows.push({f,radius,b});index.bins.set(id,rows);
+   const rows=index.bins.get(id)??[];rows.push({f,radius,b,fire});index.bins.set(id,rows);
   };
   for(const b of Object.values(s.buildings??{})){
    const l=b.hp>0&&buildingSconceWorld(b,true);
@@ -4445,50 +4950,96 @@ function noticeOutdoorLights(s,x,y){
   for(const f of Object.values(s.outdoorFurniture??{})){
    const r=noticeLightRange(f.kind);if(r)put(f,r);
   }
+  if(s.warCamps||s.warCampObjectsView||s.warObjects)
+   for(const f of warCampObjects(s))if(f.kind==='warFire')put(f,NOTICE_FIRE_RADIUS,null,true);
   noticeLightIndices.set(s,index);
  }
  const i=Math.floor(x/NOTICE_LIGHT_CELL),j=Math.floor(y/NOTICE_LIGHT_CELL),local=[];
  for(let v=j-1;v<=j+1;v++)for(let u=i-1;u<=i+1;u++)
-  for(const a of index.bins.get(cellKey(u,v))??[])if(a.b?a.b.hp>0:a.f.state?.litUntil>s.time)local.push(a);
+  for(const a of index.bins.get(cellKey(u,v))??[])if(a.b?a.b.hp>0&&buildingSconceLit(s,a.b,a.f.id):a.fire?!a.f.magicExtinguished:a.f.state?.litUntil>s.time)local.push(a);
  return local;
 }
-function ambientNoticeLight(s,target){
- const room=target.inside??null,floor=houseLevel(target);
- if(!room&&(!isNight(s)||Number.isFinite(target.excavationZ)))return 0;
+function actorLamp(s,a){
+ if(!a||(!a.portableLight&&!a.elementalGlow&&!a.elementalVisual&&!a.elementalChannel)||!(a.hp>0)||a.dead||a.ghost||a.soulForm||a.offline||a.rest||a.bed||a.rescue)return null;
+ const portable=a.portableLight&&visiblePortableLight(s,a);
+ const steady=a.elementalGlow&&realmElementalRetainedGlow(s,a);
+ const charge=(a.elementalVisual??(a.elementalChannel?realmElementalChannelVisual(s,a):null))?.light;
+ const held=ELEMENTAL_GLOW[(steady?.tier??0)-1],charged=ELEMENTAL_GLOW[(charge??0)-1];
+ const intensity=held?held.intensity*elementalGlowStrength(s,steady,REALM_PLAY_RATE):0;
+ const mana=charged&&charged.intensity>=intensity?charged:intensity>0?{...held,intensity}:null;
+ if(!portable&&!mana)return null;
+ const strength=portable?.mode==='belt'?.79:1;
+ return {portable, mana, strength, signature:Math.max(portable?portable.radius*.75*strength:0,mana?mana.radius*mana.intensity*.72:0)};
+}
+// A point is lit by sources on its side of the wall, not by the viewer's
+// equipment alone. The viewer's own torch is simply another local source.
+function sceneExposure(s,target,eye=null){
+ const room=target.inside??null,floor=houseLevel(target),ambient=sightAmbient(s,target);
+ const own=actorLamp(s,target), signature=ambient>.80?(own?.signature??0)*.19:(own?.signature??0);
+ if(ambient>=.995)return {level:1,signature};
+ const stamp=[ambient,room,floor,target.x,target.y,target.excavationZ,signature].join('/');
  let actors=noticeLightActors.get(s);
  if(!actors){actors=new WeakMap();noticeLightActors.set(s,actors);}
  const cached=actors.get(target);
- if(cached?.at===s.time&&cached.revision===s.mapRevision&&cached.x===target.x&&cached.y===target.y&&cached.room===room&&cached.floor===floor)return cached.power;
+ const fresh=cached?.at===s.time&&cached.revision===s.mapRevision&&cached.stamp===stamp;
  const found=[];
- const pop=(f,range)=>{
-  const d2=(f.x-target.x)**2+(f.y-target.y)**2,range2=range**2;
-  if(d2>=range2)return;
-  const power=STEADY_LIGHT_BONUS*(1-d2/range2)**2;
-  if(power>.20)found.push({f,power});
+ const pop=(f,radius,power=.88)=>{
+  const d2=(f.x-target.x)**2+(f.y-target.y)**2,lim=radius*radius;
+  if(d2>=lim)return;
+  const energy=power*(1-d2/lim)**2;
+  if(energy>.025)found.push({f,energy});
  };
- if(room){
-  const b=s.buildings?.[room];
-  if(b?.hp>0){
-   const sconce=!floor&&buildingSconceWorld(b,false);
-   if(sconce)pop(sconce,LIGHT_FIXTURES.wallSconce.radius);
-   for(const f of listFurniture(s,b,floor)){
-    if(!(b.fixtureState?.[f.id]?.litUntil>s.time))continue;
-    const range=noticeLightRange(f.kind);if(range)pop(f,range);
+ let supplied;
+ if(fresh)supplied=cached.supplied;else{
+  if(s.elementalWorld)for(const f of elementalGroundFires(s,target,5))pop(f,Math.min(5,1.7+f.heat),.8);
+  if(room){
+   const b=s.buildings?.[room];
+   if(b?.hp>0){
+    const sconce=!floor&&buildingSconceWorld(b,false);
+    if(sconce&&buildingSconceLit(s,b,sconce.id))pop(sconce,LIGHT_FIXTURES.wallSconce.radius,.88);
+    for(const f of listFurniture(s,b,floor)){
+     if(!(b.fixtureState?.[f.id]?.litUntil>s.time))continue;
+     const radius=noticeLightRange(f.kind);if(radius)pop(f,radius);
+    }
    }
+  }else if(!Number.isFinite(target.excavationZ)){
+   for(const l of noticeOutdoorLights(s,target.x,target.y))pop(l.f,l.radius,l.fire?.85:.88);
   }
- }else for(const l of noticeOutdoorLights(s,target.x,target.y))pop(l.f,l.radius);
- let power=0;
- for(const l of found.sort((a,b)=>b.power-a.power).slice(0,4)){
-  if(sneakRay(s,target,l.f.x,l.f.y,true)){power=l.power;break;}
+  const sources=battleFields.get(s)?nearCombat(s,target.x,target.y,10):Object.values(s.players??{});
+  for(const a of sources){
+   if(a===target||a.id&&a.id===target.id||!sameSneakRoom(target,a)||
+      Math.abs(a.x-target.x)>10||Math.abs(a.y-target.y)>10||
+      (Number.isFinite(a.excavationZ)||Number.isFinite(target.excavationZ))&&Math.abs((a.excavationZ??groundHeight(s,a.x,a.y))-(target.excavationZ??groundHeight(s,target.x,target.y)))>.45)continue;
+   const lamp=actorLamp(s,a);if(!lamp)continue;
+   if(lamp.portable)pop(a,lamp.portable.radius,lamp.strength);
+   if(lamp.mana)pop(a,lamp.mana.radius,lamp.mana.intensity);
+  }
+  supplied=0;
+  for(const l of found.sort((a,b)=>b.energy-a.energy).slice(0,4)){
+   if(sneakRay(s,target,l.f.x,l.f.y,false)){supplied=l.energy;break;}
+  }
+  // Plain point probes are transient. Memoize actual entity rows only.
+  if(target.id)actors.set(target,{at:s.time,revision:s.mapRevision,stamp,supplied});
  }
- actors.set(target,{at:s.time,revision:s.mapRevision,x:target.x,y:target.y,room,floor,power});
- return power;
+ // An interpolated or otherwise unindexed NPC observer can still carry
+ // a lamp. Taking the brighter sample, not adding, never counts it twice.
+ if(eye&&!eye.role&&eye!==target&&sameSneakRoom(eye,target)){
+  const lamp=actorLamp(s,eye);
+  if(lamp){
+   found.length=0;
+   if(lamp.portable)pop(eye,lamp.portable.radius,lamp.strength);
+   if(lamp.mana)pop(eye,lamp.mana.radius,lamp.mana.intensity);
+   if(found.length&&sneakRay(s,target,eye.x,eye.y,false))supplied=Math.max(supplied,...found.map(l=>l.energy));
+  }
+ }
+ const self=Math.max(own?.portable?own.strength:0,own?.mana?.intensity??0);
+ return {level:Math.min(1,ambient+Math.max(self,supplied)),signature};
 }
+export const realmExposure=(s,target,eye=null)=>sceneExposure(s,target,eye).level;
 function attentionLightBonus(s,target){
- if(s.realmFootsteps!==1||!(target?.hp>0)||!target.role&&!target.creature&&!target.stats&&!target.name)return 0;
- const source=target.portableLight&&visiblePortableLight(s,target);
- const own=source?Math.min(STEADY_LIGHT_BONUS,source.radius*(isNight(s)||target.inside?1.05:.57)):0;
- return own===STEADY_LIGHT_BONUS?own:Math.max(own,ambientNoticeLight(s,target));
+ if(!(target?.hp>0))return 0;
+ const q=sceneExposure(s,target),ambient=sightAmbient(s,target);
+ return Math.min(STEADY_LIGHT_BONUS,Math.max(q.signature,(q.level-ambient)*2.2));
 }
 export function enableRealmHearing(s){
  if(s.realmFootsteps===1)return false;
@@ -4551,7 +5102,7 @@ function sightObserver(a){
 }
 function sightRange(s,a){
  if(a.role)return option(s,'fogRadius')+Math.min(6,(a.stats?.perception??1)*.22);
- const base=a.creature?wildType(a)?.sight??(a.event?10:isNight(s)?6.3:8.7):isNight(s)?(securityArmed(a)?9:6):(securityArmed(a)?13:9);
+ const base=a.creature?wildType(a)?.sight??(a.event?10:8.7):securityArmed(a)?13:9;
  // Blind oozes still only notice a collision.
  return base+(s.realmFootsteps===1&&!oozeType(a)?2.5:0);
 }
@@ -4564,9 +5115,10 @@ function sightPerception(s,a,target){
  // but no actor can skip directly from hidden to confirmed.
  const trained=Math.max(0,Math.min(36,(a.stats?.perception??1)-1))*talentFactor(a,'perception');
  const level=Math.min(12,(a.creature?hostileLevel(a):civicRankLevel(a)));
- const stealth=target.stats?realmSneakSkill(target):0;
- const spotlight=attentionLightBonus(s,target);
- return clamp((2.85/(1+trained*.037+(level-1)*.054)+(Number.isFinite(stealth)?Math.min(.95,stealth*.025):0))*(spotlight?1-spotlight*.065:1),spotlight?1.15:1.35,4.1)*sightSlow;
+ const stealth=realmSneaking(s,target)?realmSneakSkill(target):0;
+ const concealment=realmSneaking(s,target)?.24:0;
+ const exposure=sceneExposure(s,target,a),clarity=1.32-exposure.level*.39-Math.min(.22,exposure.signature*.055);
+ return clamp((2.85/(1+trained*.037+(level-1)*.054)+Math.min(.95,stealth*.025)+concealment)*clarity,1.22,5.2)*sightSlow;
 }
 function sightBetweenFloor(eye,target,structure=false){
  return structure||matchingHouseFloor(eye,target);
@@ -4580,9 +5132,16 @@ export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,i
  if(!eye.role&&!sightObserver(eye)||eye.offline||!sightBetweenFloor(eye,target,structure))return false;
  const dx=target.x-eye.x,dy=target.y-eye.y,d2=dx*dx+dy*dy;
  const crouched=!ignoreSneak&&realmSneaking(s,target);
- const base=range??sightRange(s,eye),light=attentionLightBonus(s,target);
- const reach=crouched?Math.min(base+light,realmSneakRanges(s,eye,target,base).sight+light*1.62):base+light;
- if(d2>(reach+(structure?(target.radius??0):0))**2)return false;
+ const base=range??sightRange(s,eye),maxReach=base+STEADY_LIGHT_BONUS+(structure?(target.radius??0):0);
+ if(d2>maxReach*maxReach)return false;
+ const exposure=structure?{level:1,signature:0}:sceneExposure(s,target,eye);
+ const animalNight=eye.wild==='wolf'||eye.wild==='spider'||eye.wild==='raptor';
+ const darkRange=(eye.role?.33:animalNight?.52:.28)+Math.min(.13,Math.max(0,(eye.stats?.perception??1)-1)*.005);
+ const litBase=base*(darkRange+(1-darkRange)*Math.sqrt(exposure.level));
+ const light=Math.min(STEADY_LIGHT_BONUS,exposure.signature);
+ const reach=crouched?Math.min(litBase+light,realmSneakRanges(s,eye,target,litBase).sight+light*1.30):litBase+light;
+ const near=structure?0:crouched?.48:.88;
+ if(d2>Math.max(near,reach+(structure?(target.radius??0):0))**2)return false;
  const throughCut=!structure&&!eye.inside&&!target.inside&&(Number.isFinite(eye.excavationZ)||Number.isFinite(target.excavationZ));
  if(throughCut){
   const ax=(eye.excavationZ??groundHeight(s,eye.x,eye.y))+.22,bx=(target.excavationZ??groundHeight(s,target.x,target.y))+.22;
@@ -4598,7 +5157,7 @@ export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,i
   const a=aimVector(eye);
   if(dx*a.x+dy*a.y<n*(crouched&&!light?.37:.12)&&(!light||n>1.1+light))return false;
  }
- if(!sameRealmLand(s,eye,target))return false;
+ if(!sameRealmLand(s,eye,target)||!structure&&(s.elementalGolemFields||s.elementalEffects)&&elementalSightVeil(s,eye,target))return false;
  if(!throughCut&&!eye.inside&&!houseLevel(eye)&&!houseLevel(target)&&n>.65){
   const a=fortEyeLevel(s,eye,realmSneaking(s,eye)?.52:.79),
    b=fortEyeLevel(s,target,structure?.60:crouched?.46:.69);
@@ -4628,14 +5187,16 @@ function sightScan(s,witness,candidates){
   if(s.realmFootsteps===1){const step=hearActorStep(s,witness,a);return step?{x:step[0],y:step[1]}:null;}
   return realmSneaking(s,a)&&realmHearsSneak(s,witness,a)?a.sneakStep:null;
  };
- let chosen=known&&(canSee(known)||sound(known))?known:null;
+ let chosen=null,visual=false,cue=null;
+ if(known){visual=canSee(known);cue=visual?known:sound(known);if(cue)chosen=known;}
  if(!chosen&&(!q||q.phase==='confirm'||q.phase==='quiet')){
-  let nearest=(s.realmFootsteps===1?Math.max(hearingRadius(witness),d+STEADY_LIGHT_BONUS):d)**2;
+  let nearest=Math.max(s.realmFootsteps===1?hearingRadius(witness):0,d+STEADY_LIGHT_BONUS)**2;
   for(const a of candidates){
-   if(a===witness||!isEnemyOf(s,witness,a)||!sightObserver(a))continue;
+   if(a===witness)continue;
    const dx=a.x-witness.x,dy=a.y-witness.y,dist=dx*dx+dy*dy;
-   if(dist>=nearest||q&&q.phase==='quiet'&&q.target===a.id&&q.until>s.time)continue;
-   if(canSee(a)||sound(a)){chosen=a;nearest=dist;}
+   if(dist>=nearest||q&&q.phase==='quiet'&&q.target===a.id&&q.until>s.time||!sightObserver(a)||!isEnemyOf(s,witness,a))continue;
+   const seen=canSee(a),clue=seen?a:sound(a);
+   if(clue){chosen=a;nearest=dist;visual=seen;cue=clue;}
   }
  }
  let row=q;
@@ -4646,7 +5207,8 @@ function sightScan(s,witness,candidates){
  const elapsed=clamp(s.time-row.at,0,.35);
  row.at=s.time;
  if(chosen?.id===row.target){
-  const visual=canSee(chosen),cue=visual?chosen:sound(chosen);
+  // No one moves between ranking a contact and writing its observation.
+  // Reuse the actual ray or footfall which selected it, not a second trace.
   if(cue){row.x=cue.x;row.y=cue.y;row.last=s.time;}
   if(visual&&row.phase!=='quiet'){
    row.focus=Math.min(1,row.focus+elapsed/sightPerception(s,witness,chosen));
@@ -4681,7 +5243,7 @@ function advanceSightIntelligence(s,active){
  const retain=new Set();
  for(const a of actors){
   if(!sightObserver(a)||!sightNpc(a))continue;
-  const range=sightRange(s,a),limit=s.realmFootsteps===1?Math.max(hearingRadius(a),range+STEADY_LIGHT_BONUS):range;
+  const range=sightRange(s,a),limit=Math.max(s.realmFootsteps===1?hearingRadius(a):0,range+STEADY_LIGHT_BONUS);
   const candidates=nearCombat(s,a.x,a.y,limit+.1);
   if(!rows[a.id]&&!candidates.some(target=>a!==target&&distance(a,target)<=limit&&isEnemyOf(s,a,target)))continue;
   sightScan(s,a,candidates);retain.add(a.id);
@@ -4691,7 +5253,7 @@ function advanceSightIntelligence(s,active){
 }
 function advanceSightInvestigation(s,a,dt){
  const row=s.realmSight===1?s.sightIntel?.[a.id]:null;
- if(!row||row.phase==='confirm'||row.phase==='quiet'||!sightObserver(a)||attackInProgress(a,s.time)||a.familyEscape||a.familyDefense)return false;
+ if(!row||row.phase==='confirm'||row.phase==='quiet'||!sightObserver(a)||attackInProgress(a,s.time)||a.familyEscape||a.familyDefense||a.siegeDefense&&a.siegeDefense===a.royalDeployment)return false;
  if(row.phase==='stare'){
   if(a.creature)dropHostileSneak(s,a);
   aimToward(a,row.x-a.x,row.y-a.y);
@@ -4729,7 +5291,9 @@ export function realmSightStatus(s,p){
  if(s.realmSight!==1||!sightObserver(p))return 'hidden';
  if(s.sneakServerView)return ['hidden','noticed','seen'].includes(s.sightEye)?s.sightEye:'hidden';
  let suspicious=false;
- const watch=s.realmFootsteps===1?nearCombat(s,p.x,p.y,Math.max(21,option(s,'fogRadius')+8)):[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)];
+ // Other players can see farther; nearby NPC witnesses retain their own ranges.
+ const players=Object.values(s.players);
+ const watch=s.realmFootsteps===1?[...players,...nearCombat(s,p.x,p.y,30).filter(a=>!a.role)]:[...players,...Object.values(s.people),...Object.values(s.foes)];
  const glow=attentionLightBonus(s,p);
  for(const a of watch){
   if(a===p||a?.id===p.id||!sightObserver(a)||a.offline||oozeType(a)||distance(a,p)>sightRange(s,a)+glow)continue;
@@ -4770,6 +5334,10 @@ const SPRINT_DRAIN=26,SPRINT_READY=20,AUTO_SPRINT_READY=25,REALM_STEP_LEASE=.12;
 function handcartLoadPace(s,p,ice=false){
  return p.bodyCart?(s.handcartWalkVersion===1?1:.71):(p.bodyCarry||ice&&p.carryIce ? .82 : 1);
 }
+function horseForRider(s,p){
+ const n=p.livestockMount&&livestockAnimal(s,p.livestockMount);
+ return n&&!n.dead&&n.rider===p.role&&n.animal==='horse'&&n.hp>=24&&!p.inside&&!p.bodyCarry&&!p.bodyCart&&!p.rest?n:null;
+}
 function canRealmSprint(s,p){
  return !realmSneaking(s,p)&&!(usesDuels(s)&&p.guardHeld)&&!p.ghost&&!p.bodyCart&&!p.tradeCart&&!p.bodyCarry&&!p.carryIce;
 }
@@ -4801,31 +5369,55 @@ function recoverRealmStamina(s,p,start,dt){
  // not the controlled actor. Active stationary channels all use this guard.
 export function realmActionChannel(p){
  if(p?.elementalChannel)return 'elemental';
+ if(p?.magicStudy)return 'magicStudy';
  if(p?.soulChannel)return 'homunculus';
  if(p?.soulPossession)return 'possession';
  if(p?.bandageChannel)return 'bandage';
+ if(p?.livestockHandling)return 'livestock';
  return null;
+}
+export function realmChannelBlocksMotion(p){
+ return !!realmActionChannel(p)&&elementalChannelWalkPace(p,elementalChannelApi)===null;
+}
+function sameLivestockCare(p,care){
+ const j=p?.livestockHandling;
+ return !!j&&!!care&&j.id===care.id&&j.until===care.until&&(j.serial??null)===(care.serial??null);
 }
 export function interruptRealmChannel(p,s=null,reason='interrupted'){
  const kind=realmActionChannel(p);
  if(kind==='elemental')return s?{...finishElementalChannel(s,p,reason,elementalChannelApi),interrupted:true}:null;
  if(!kind)return null;
+ if(kind==='livestock')finishLivestockHandling(s,p,msg(false,'Animal handling interrupted.'));
+ if(kind==='magicStudy')delete p.magicStudy;
+ if(kind==='homunculus'&&s)magicCastInterrupted(s,p,magicAcademyApi);
  delete p.soulChannel;delete p.soulPossession;delete p.bandageChannel;
  p.goal=null;p.task=null;p.guardHeld=false;stopRealmStride(p);
- return {ok:true,interrupted:true,message:kind==='bandage'?'Bandaging interrupted.':kind==='possession'?'Possession channel interrupted.':'Homunculus channel interrupted.'};
+ return {ok:true,interrupted:true,...(kind==='livestock'?{careSettled:true}:{}),message:kind==='magicStudy'?'Study interrupted. Use the scroll again when ready.':kind==='bandage'?'Bandaging interrupted.':kind==='livestock'?'Animal handling interrupted.':kind==='possession'?'Possession channel interrupted.':'Homunculus channel interrupted.'};
 }
-export function realmChannelActionAttempt(type,a){
- if(type==='elemental')return false;
+export function realmChannelActionAttempt(type,a,p){
+ if(type==='husbandry'&&a?.op==='handle'&&realmActionChannel(p)==='livestock'&&p.livestockHandling.id===a.id)return false;
+ if(type==='interruptChannel'&&a?.care&&!sameLivestockCare(p,a.care))return false;
+ if(type==='move'&&p?.elementalChannel&&!realmChannelBlocksMotion(p))return false;
+ if(type==='elemental')return a?.op!=='aim'&&!!p?.magicStudy;
+ if(type==='guard'||type==='skillHotbar'&&a?.op!=='use')return false;
  if(['status','livingSave','stop','keepSpeak','endSpeak','soulCancel'].includes(type))return false;
- return !(type==='guard'&&a?.held===false);
+ return true;
 }
 export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
+ if(rtsPlayerLocked(p)||royalDetained(s,p)||s.warSpokenMuster===1&&battleCampDetained(s,p)){stopRealmStride(p);return;}
  const length=Math.hypot(dx,dy);if(!length)return;
  if(p.rest||p.marketStallOpen||p.hp<=0||p.rescue)return;
- if(realmActionChannel(p)){interruptRealmChannel(p,s);return;}
+ const channelPace=elementalChannelWalkPace(p,elementalChannelApi),channel=realmActionChannel(p);
+ if(channel&&channelPace===null){interruptRealmChannel(p,s);return;}
+ if(channelPace!==null){
+  if(channelPace<=0){stopRealmStride(p);return;}
+  if(sprint!=='sneak')sprint=false;
+ }
  if(isSoul(p)){
   soulMovement(s,p,dx,dy,dt,realmSoulAPI);return;
  }
+ const horse=horseForRider(s,p);
+ if(horse)sprint=false;
  const oldX=p.x,oldY=p.y;
  const x=Math.floor(p.x),y=Math.floor(p.y),road=s.directed?!p.inside&&!p.bridgeUnder&&roadPace(s,p.x,p.y,false,false):roadAt(s,x,y);
  const haste=(p.buffs?.fleet??0)>s.time||(p.buffs?.rally??0)>s.time;
@@ -4844,12 +5436,13 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  const ready=auto?(p.autoSprintActive||stamina>=AUTO_SPRINT_READY):sprint===true&&!p.sprintExhausted;
  const drain=realmSprintDrain(s,p);
  const running=ready&&canRun?Math.min(dt,Math.max(0,stamina)/drain):0;
- const stride=dt*rate*(p.elementalStatuses?elementalPace(p,s.time):1)*(sneaking?REALM_SNEAK_PACE:1)*handcartLoadPace(s,p,true)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
+ const stride=dt*rate*(channelPace??1)*(p.elementalStatuses?elementalPace(p,s.time):1)*(sneaking?REALM_SNEAK_PACE:1)*handcartLoadPace(s,p,true)*(horse?horse.energy<28?.91:1.28+Math.min(.18,(horse.training??0)*.0018):1)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
  const facing=(!s.sneakServerView||s.directionalStride===1)&&p.mouseFacing?aimVector(p):null;
  let remaining=(facing?realmDirectionalPace(dx,dy,facing.x,facing.y):1)*(pace===1?Math.min(.22,stride):stride)*(1+(dt>0?running/dt*realmRunGain(s,p,stamina):0));
  while(remaining>1e-6){
   const step=Math.min(.22,remaining),mx=dx/length*step,my=dy/length*step;remaining-=step;
   const stepTo=(x,y)=>{
+   if(horse&&(roomAt(s,x,y)||wetPlacementTile(s,x,y)&&!Number.isFinite(roadSurfaceHeight(s,x,y))))return false;
    const height=p.houseHeight,ramp=p.houseRamp;
    const pos=s.directed?moveHouseActor(s,p,x,y):{x,y};if(!pos)return false;
    // Test the actual rail-guided step. Testing the raw diagonal first stops
@@ -4857,7 +5450,8 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
    const cutArea=!p.inside&&!p.houseRamp&&!p.bodyCart&&s.fineEarth&&
     (Number.isFinite(p.excavationZ)||excavationRim(s,...terrainHex(pos.x,pos.y))||excavationRim(s,...terrainHex(p.x,p.y)));
    const support=cutArea?excavationFeet(s,p,pos.x,pos.y):null;
-   const surface=p.inside||p.houseRamp?0:cutArea?(support===null?-1:0):
+   const fall=!horse&&!cutArea?elementalFissureFall(s,p,pos.x,pos.y):0;
+   const surface=p.inside||p.houseRamp||fall>0?0:cutArea?(support===null?-1:0):
     p.bodyCart?(gradeAllows(s,p.x,p.y,pos.x,pos.y)?0:-1):npcBridgeStep(s,p.x,p.y,pos.x,pos.y,p.bridgeUnder);
    if(blocked(s,pos.x,pos.y)||surface<0||!bodyCartStep(s,p,pos)){
     if(height===undefined)delete p.houseHeight;else p.houseHeight=height;
@@ -4865,6 +5459,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
     return false;
    }
    p.x=pos.x;p.y=pos.y;
+   if(fall>0&&s.players?.[p.role]===p&&!s.sneakServerView)takeFissureFall(s,p,fall);
    if(surface===1)p.bridgeUnder=true;else if(p.bridgeUnder)delete p.bridgeUnder;
    if(cutArea&&Math.abs(support-groundHeight(s,p.x,p.y))>.012)p.excavationZ=support;
    else if(p.excavationZ!==undefined)delete p.excavationZ;
@@ -4874,21 +5469,28 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
   if(!stepTo(p.x+mx,p.y+my)&&!(mx&&stepTo(p.x+mx,p.y))&&my)stepTo(p.x,p.y+my);
  }
  if(Math.hypot(p.x-oldX,p.y-oldY)>1e-7){
+  if(horse){horse.x=p.x;horse.y=p.y;horse.energy=Math.max(0,horse.energy-Math.hypot(p.x-oldX,p.y-oldY)*.39);}
   if(running>0){
    p.stamina=Math.max(0,stamina-running*drain);
    if(p.stamina<1e-8){p.stamina=0;p.sprintExhausted=true;delete p.autoSprintActive;}
    else if(auto)p.autoSprintActive=true;
   }else if(sprint===true&&stamina<=0)p.sprintExhausted=true;
   noteRealmStride(s,p,running>0&&p.stamina>0);
+  if(running>0&&s.husbandry&&s.players?.[p.role]===p&&(p.nextLivestockSprint??0)<=s.time){
+   p.nextLivestockSprint=s.time+.15;
+   p.livestockNoiseUntil=s.time+.27;
+   livestockStartle(s,p,realmCalendarTime(s),livestockServices(s),4.1);
+  }
   footstepSneak(s,p,oldX,oldY);
  }
  if(p.role>=2&&(p.x!==oldX||p.y!==oldY))observeQuestTravel(s,p,{x:oldX,y:oldY});
  rememberMarchBearing(p,p.x-oldX,p.y-oldY);
- if(!p.mouseFacing){if(usesDuels(s))aimToward(p,dx,dy);else if(dx)p.face=Math.sign(dx);}
+ if(!channel&&!p.mouseFacing){if(usesDuels(s))aimToward(p,dx,dy);else if(dx)p.face=Math.sign(dx);}
 }
 export function replayRealmMotion(s,p,path,budget=Infinity){
+ if(rtsPlayerLocked(p)||royalDetained(s,p)||s.warSpokenMuster===1&&battleCampDetained(s,p))path=[];
  if(p.rest||p.marketStallOpen||p.hp<=0||p.rescue)return 0;
- if(realmActionChannel(p)&&path.length&&budget>0){interruptRealmChannel(p);return 0;}
+ if(realmChannelBlocksMotion(p)&&path.length&&budget>0){interruptRealmChannel(p,p.livestockHandling?s:null);return 0;}
  let used=0;
  for(const [dx,dy,ms,sprint,heading] of path){
   let rest=Math.min(ms,budget-used);if(rest<=0)break;
@@ -4899,9 +5501,11 @@ export function replayRealmMotion(s,p,path,budget=Infinity){
  return used;
 }
 export function predictRealmGoal(s,p,dt){
- if(p.hp<=0||p.rest||p.marketStallOpen||!p.goal||isSoul(p)||realmActionChannel(p))return;
+ if(rtsPlayerLocked(p)||royalDetained(s,p)||p.hp<=0||p.rest||p.marketStallOpen||!p.goal||isSoul(p)||realmChannelBlocksMotion(p))return;
+ if(horseForRider(s,p)){p.goal=null;return;}
+ const pace=elementalChannelWalkPace(p,elementalChannelApi)??1;if(pace<=0){stopRealmStride(p);return;}
  const x=p.x,y=p.y;
- if(walk(s,p,p.goal,dt*REALM_PLAY_RATE,REALM_WALK_SPEED))p.goal=null;
+ if(walk(s,p,p.goal,dt*REALM_PLAY_RATE,REALM_WALK_SPEED*pace,false,false,p.elementalChannel?aimVector(p):null))p.goal=null;
  if(p.x!==x||p.y!==y)noteRealmStride(s,p,false);
 }
 const nodeOrders=new Map();
@@ -4961,8 +5565,983 @@ export function takeSurfaceWater(s,x,y){
  }
  refillRiverIntake(s,x,y);return true;
 }
+// All animal actions reuse the realm's inventory, vegetation, hydrology, gates
+// and collision. Livestock occupy one authoritative collection, not s.foes.
+const livestockOwnerKey=p=>p?.id&&p.role>=2?p.id+'@'+(p.life??0):null;
+function takeRealmGrass(s,x,y,q,works=false,forageDelay=1){
+ if(q?.kind!=='grass'||q.amount<1)return false;
+ const start=realmCalendarTime(s),amount=q.amount-1,growthEnd=start+2*DAY*forageDelay/Math.max(.025,option(s,'resourceRegrow'));
+ const location=resourceRootStamp(q);
+ recordGrassClump(s,x,y,q,amount?{kind:'grass',cap:q.cap,amount,design:q.design,growthStart:start,growthEnd,...location}:
+  works?{kind:'clear',ready:0}:{kind:'clear',ready:0,grassReroot:true,cap:q.cap,amount:0,
+   ...resourceRegrowthDesign(s,x,y,q.design),growthStart:start,growthEnd,...location});
+ if(!amount&&s.grassFlood)delete s.grassFlood[cellKey(x,y)];
+ bumpMap(s);
+ return true;
+}
+function livestockGround(s,p){
+ return Number.isFinite(p.x+p.y)&&!blocked(s,p.x,p.y)&&!roomAt(s,p.x,p.y)&&
+  !wetPlacementTile(s,p.x,p.y)&&terrain(s,Math.floor(p.x),Math.floor(p.y))!=='peak';
+}
+function livestockLine(s,a,b,allowWater){
+ const length=distance(a,b);
+ if(!Number.isFinite(length)||length>18)return false;
+ const steps=Math.max(1,Math.ceil(length/.22));
+ let x=a.x,y=a.y;
+ for(let i=1;i<=steps;i++){
+  const u=a.x+(b.x-a.x)*i/steps,v=a.y+(b.y-a.y)*i/steps;
+  if(blocked(s,u,v,null,null,true)||!gradeAllows(s,x,y,u,v)||(!allowWater&&wetPlacementTile(s,u,v)))return false;
+  x=u;y=v;
+ }
+ return true;
+}
+function livestockTrulyOwned(s,p,n){
+ const claim=sector(s,n.x,n.y),flag=record(s.buildings,claim),near=roomAt(s,n.x,n.y);
+ if(near&&lotOwner(near)!=null&&!ownPrivateLot(p,near))return false;
+ return !flag||ownsProperty(s,p,flag)||canInteractProperty(s,p,flag);
+}
+function livestockHabitat(s,q){
+ const x=Math.floor(q.x),y=Math.floor(q.y),tile=terrain(s,x,y);
+ if(!['grass','forest','sand','hill','plain','meadow'].includes(tile))return null;
+ if(sector(s,q.x,q.y)||!livestockGround(s,q))return null;
+ if(tile==='forest')return 'woods';
+ return tile==='sand'?'dry':'grass';
+}
+function livestockShelterPoint(s,id){
+ const b=record(s.buildings,id);
+ if(!b||!(b.hp>0)||b.buried||!['tent','hovel','farmstead'].includes(b.type))return null;
+ const pos={x:b.x,y:b.y};
+ if(blocked(s,pos.x,pos.y)||roomAt(s,pos.x,pos.y)?.id!==id)return null;
+ return {...pos,id,type:b.type,capacity:b.type==='farmstead'?6:b.type==='hovel'?4:3};
+}
+function livestockTroughPoint(s,id){
+ const b=record(s.outdoorFurniture,id);
+ return b?.item==='furn_feedTrough'&&!b.supportId&&(b.z??0)<.06?b:null;
+}
+
+function livestockWildLine(s,a,b){
+ const span=distance(a,b);
+ if(!Number.isFinite(span)||span>11)return false;
+ const start=sector(s,a.x,a.y);
+ const steps=Math.max(1,Math.ceil(span/.22));
+ let x=a.x,y=a.y;
+ for(let i=1;i<=steps;i++){
+  const u=a.x+(b.x-a.x)*i/steps,v=a.y+(b.y-a.y)*i/steps;
+  if(!livestockGround(s,{x:u,y:v})||!gradeAllows(s,x,y,u,v))return false;
+  // Crossing neutral land must not turn a grazing route into a town visit.
+  // An existing herd caught by a new claim may walk outward again.
+  if(i===steps||i%4===0){const lot=sector(s,u,v);if(lot&&lot!==start)return false;}
+  x=u;y=v;
+ }
+ return true;
+}
+function livestockWildStep(s,n,to,reach){
+ const dx=to.x-n.x,dy=to.y-n.y,length=Math.hypot(dx,dy);
+ if(length<.015||reach<=0)return false;
+ const stride=Math.min(length,reach)*snowTravelPace(s,n.x,n.y);
+ let moved=false;
+ const count=Math.max(1,Math.ceil(stride/.18)),u=dx/length*stride/count,v=dy/length*stride/count;
+ for(let i=0;i<count;i++){
+  const p={x:n.x+u,y:n.y+v};
+  if(!livestockWildLine(s,n,p))break;
+  n.x=p.x;n.y=p.y;moved=true;
+ }
+ if(moved){aimToward(n,dx,dy);n.inside=null;}
+ return moved;
+}
+function livestockFreshAt(s,wx,wy){
+ const x=Math.floor(wx),y=Math.floor(wy);
+ if(roomAt(s,wx,wy)||terrain(s,x,y)==='ocean')return false;
+ if(s.fineWaterVersion!==1)return waterAt(s,x,y)>=1&&!marineWaterAt(s,x,y);
+ const cell=fineWaterCell(s,...terrainHex(wx,wy));
+ return !cell.sea&&!cell.ice&&cell.mass>=FINE_WATER_BUCKET;
+}
+function livestockForageAccess(s,n,g,x,y){
+ if(constructionCoversNode(s,x,y))return false;
+ const claim=sector(s,g.x,g.y);
+ if(!claim)return true;
+ if(n.civicPen&&n.owner==='civic-livestock:'+claim)return civicLivestockSpace(s,n,g);
+ const p=n.owner&&liveLivestockKeeper(s,n.owner);
+ return !!p&&livestockTrulyOwned(s,p,g);
+}
+function livestockPastureSuitability(s,q,weather){
+ const tile=terrain(s,Math.floor(q.x),Math.floor(q.y));
+ const ground=tile==='sand'?.28:tile==='forest'?.80:tile==='hill'?.65:['peak','ocean'].includes(tile)?0:1;
+ const air=weather.snowCover>.09||weather.temperature< -5?.06:weather.temperature<1?.25:
+  weather.kind==='heatwave'?.48:weather.season==='Winter'?.55:1;
+ return ground*air;
+}
+function livestockForageUsable(s,q,weather){
+ const suitability=livestockPastureSuitability(s,q,weather);
+ if(q.kind==='bush')return suitability>.12&&q.food>0;
+ // Marginal ground and frozen grazing still have edible mature patches.
+ // Leave the growing shoots in place; the plant's own amount is debited.
+ const reserve=suitability<.13?Math.max(2,Math.ceil(q.cap*.75)):suitability<.31?Math.max(1,Math.ceil(q.cap*.5)):0;
+ return q.kind==='grass'&&q.amount>reserve;
+}
+function livestockPastureReport(s,point,weather){
+ let biomass=0,capacity=0,accessible=0,cells=0;
+ const x=Math.floor(point.x),y=Math.floor(point.y);
+ for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)for(const g of resourceNodesAt(s,x+i,y+j)){
+  if(g.kind!=='grass')continue;
+  capacity+=g.cap??0;biomass+=g.amount??0;if(livestockForageUsable(s,g,weather))accessible+=g.amount??0;cells++;
+ }
+ const suitability=livestockPastureSuitability(s,point,weather);
+ return {suitability:Math.round(suitability*100),biomass,capacity,accessible,cells};
+}
+const livestockSourceRings=Array.from({length:6},(_,d)=>{
+ const ring=[];
+ for(let j=-d;j<=d;j++)for(let i=-d;i<=d;i++)if(Math.max(Math.abs(i),Math.abs(j))===d)ring.push([i,j]);
+ return ring;
+});
+const livestockBanks=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]];
+const noLivestockSources=Object.freeze([]);
+function livestockWetCells(s,x,y){
+ if(waterAt(s,x,y)<1||terrain(s,x,y)==='ocean')return noLivestockSources;
+ const cells=s.fineWaterVersion===1?fineWaterParentCells(x,y):[{x:x+.5,y:y+.5,id:cellKey(x,y)}];
+ return cells.filter(wet=>livestockFreshAt(s,wet.x,wet.y));
+}
+function livestockFoodNodes(s,x,y,weather){
+ const foods=[];
+ for(const g of resourceNodesAt(s,x,y)){
+  const food=g.kind==='bush'&&g.food>0?'berries':g.kind==='grass'&&g.amount>0?'grass':null;
+  if(food&&livestockForageUsable(s,g,weather))foods.push({...g,key:resourceInstanceId(x,y,g),source:food});
+ }
+ return foods.length?foods:noLivestockSources;
+}
+function livestockSourceCells(s,x,y,water,weather,cache){
+ const k=cellKey(x,y);if(cache.has(k))return cache.get(k);
+ const cells=water?livestockWetCells(s,x,y):livestockFoodNodes(s,x,y,weather);
+ if(cache.size<512)cache.set(k,cells);
+ return cells;
+}
+function livestockSources(s,n,kind,weather,cache){
+ const result=[],u=Math.floor(n.x),v=Math.floor(n.y),water=kind==='water';
+ // Work in bounded rings. Fine-water candidates carry the exact hex to
+ // draw from; only a reachable, dry bank can serve as the animal's goal.
+ for(const ring of livestockSourceRings){
+  for(const [i,j] of ring){
+   const x=u+i,y=v+j,cells=livestockSourceCells(s,x,y,water,weather,cache);
+   if(water){
+    for(const wet of cells){
+     let best=null;
+     for(const [a,b] of livestockBanks){
+      const p={x:wet.x+a*.65,y:wet.y+b*.65};
+      if(!n.owner&&sector(s,p.x,p.y))continue;
+      if(livestockGround(s,p)&&(!best||distance(p,n)<distance(best,n))&&livestockLine(s,p,wet,true))best=p;
+     }
+     if(best)result.push({...best,key:wet.id,source:'river',wx:wet.x,wy:wet.y});
+    }
+   }else{
+    for(const g of cells)if(livestockForageAccess(s,n,g,x,y))result.push(g);
+   }
+  }
+  if(result.length>=5)break;
+ }
+ return result.sort((a,b)=>distance(n,a)-distance(n,b)||(a.key<b.key?-1:a.key>b.key?1:0)).slice(0,5);
+}
+function liveLivestockKeeper(s,key){return Object.values(s.players).find(p=>livestockOwnerKey(p)===key);}
+function constructionCoversNode(s,x,y){
+ const p={x:x+.5,y:y+.5};
+ return Object.values(s.construction??{}).some(c=>distance(c,p)<(c.radius??1)+.9&&constructionLotContains(c,p.x,p.y));
+}
+
+function liveAnimalMarket(s,b){
+ return b?.type==='market'&&alive(b)&&!b.buried&&!b.dismantled&&alive(record(s.buildings,b.flag));
+}
+function farmAnimalMarket(s,p,n,wanted=null){
+ if(p.inside||n.inside||houseLevel(p)||p.excavationZ!=null||n.isolation)return null;
+ const nearby=wanted?[record(s.buildings,wanted)]:nearbyBuildings(s,p.x,p.y,5.7);
+ return nearby.find(b=>{
+  if(!liveAnimalMarket(s,b))return false;
+  const door=doorPoint(b,.48);
+  return distance(n,door)<=3.7&&distance(p,door)<=3.7&&livestockLine(s,n,door,false)&&livestockLine(s,p,door,false);
+ })??null;
+}
+function civicLivestockBank(s,flag,around,price){
+ return nearest(buildingsOf(s,'bank',flag).filter(b=>!b.buried&&!b.dismantled&&b.claimedBy==null&&!b.ownerPerson&&!b.npcBusinessDeed&&
+  b.stock&&Number.isSafeInteger(b.stock.gold??0)&&(!price||freeAt(s,b,'gold')>=price)),around);
+}
+function livestockSellerBank(s,offer,market){
+ if(!offer.civic||!market||offer.owner!=='civic-livestock:'+market.flag)return null;
+ return civicLivestockBank(s,market.flag,market,0);
+}
+function settleAnimalGold(s,source,target,price){
+ if(!source||!target||source===target||!Number.isSafeInteger(price)||price<1||
+   !Number.isSafeInteger(source.gold??0)||(source.gold??0)<price||
+   !Number.isSafeInteger((target.gold??0)+price))return false;
+ add(source,'gold',-price);add(target,'gold',price);return true;
+}
+function resolveAnimalSeller(s,offer,n){
+ const market=record(s.buildings,offer.market);
+ if(!liveAnimalMarket(s,market)||offer.owner!==n.owner)return null;
+ if(offer.civic)return livestockSellerBank(s,offer,market)?.stock??null;
+ const player=liveLivestockKeeper(s,offer.owner);
+ return player?.hp>0&&!player.ghost&&!isSoul(player)?player.pack:null;
+}
+function civicLivestockMarketWork(s,z,plot,herd){
+ const good=n=>livestockFitForMarket(n)&&!n.civicLeash&&!n.followThreat&&n.food>=32&&n.water>=41;
+ const bank=civicLivestockBank(s,z.flag,plot,0);
+ if(!bank)return null;
+ const keep=herd.filter(n=>!n.sale&&good(n)),now=realmCalendarTime(s);
+ const kind=keep[0]?.animal,sexes=new Set(keep.filter(n=>n.animal===kind).map(n=>n.sex));
+ const wanted=sexes.size===1?(sexes.has('male')?'female':'male'):null;
+ // A purchase fills actual pen room; do not buy surplus animals only to relist them.
+ if(herd.length<plot.capacity&&(keep.length<2||wanted)){
+  const choice=Object.values(s.husbandry.animals).filter(n=>n.sale?.until>now&&good(n)&&n.owner!=='civic-livestock:'+z.flag&&
+   (!kind||n.animal===kind)&&(!wanted||n.sex===wanted)&&distance(plot,n)<50&&
+   civicLivestockBank(s,z.flag,plot,n.sale.price)&&resolveAnimalSeller(s,n.sale,n)&&
+   sameRealmLand(s,plot,n)&&farmAnimalMarket(s,n,n,n.sale.market))
+   .sort((a,b)=>a.sale.price-b.sale.price||distance(a,plot)-distance(b,plot)||a.id.localeCompare(b.id))[0];
+  if(choice)return {kind:'buyMarket',animal:choice,market:s.buildings[choice.sale.market],quote:choice.sale.id};
+ }
+ // Defend at least one compatible breeding pair and only list true surplus.
+ if(herd.length<Math.max(3,plot.capacity)||herd.some(n=>n.sale?.civic))return null;
+ const market=nearest(buildingsOf(s,'market',z.flag).filter(b=>liveAnimalMarket(s,b)&&distance(b,plot)<35&&sameRealmLand(s,plot,b)),plot);
+ if(!market)return null;
+ const animal=keep.filter(n=>keep.some(m=>m!==n&&m.animal===n.animal&&m.sex===n.sex)&&
+  keep.some(m=>m!==n&&m.animal===n.animal&&m.sex!==n.sex)&&
+  !herd.some(m=>m.stage==='juvenile'&&m.parents?.[0]===n.id&&(m.dependentUntil??0)>now))
+  .sort((a,b)=>(a.bornAt??0)-(b.bornAt??0)||a.id.localeCompare(b.id))[0];
+ return animal?{kind:'sellMarket',animal,market}:null;
+}
+const LIVESTOCK_CRATE_SPACE=16;
+function ownedFarmCart(s,p,id){
+ const c=record(s.bodyCarts??{},id);
+ return c?.ownerRole===p.role&&!c.nomadJourney&&!c.driverRole&&!c.tradeOrder&&!c.caravanBusy&&canReachBodyCart(s,p,c)?c:null;
+}
+function farmCartAnimalPose(s,id,animal){
+ const c=record(s.bodyCarts??{},id);
+ return c?.livestockLoad===animal?(bodyCartPose(c,s.players[c.driverRole])??c):null;
+}
+function safeFarmCartExit(s,p,c){
+ const base=Math.atan2(p.y-c.y,p.x-c.x);
+ for(const offset of [0,.55,-.55,1.2,-1.2,2.2,-2.2,Math.PI]){
+  const q={x:c.x+Math.cos(base+offset)*.79,y:c.y+Math.sin(base+offset)*.79};
+  if(livestockGround(s,q)&&livestockLine(s,c,q,false)&&livestockLine(s,p,q,false)&&livestockTrulyOwned(s,p,q))return q;
+ }
+ return null;
+}
+
+function dropHusbandryHeld(s,p,hand=null){
+ const r=husbandryHeld(p,hand);if(!r)return null;
+ const field=heldAnimalField(p,r.hand);
+ const entry={pack:{[r.item]:heldAnimalStackSize(r)},...(r.origins?.length?{marketOrigins:{[r.item]:r.origins}}:{})};
+ bindMarketBag(entry,entry.pack);
+ const d=cargoOverflowPile(s,p,entry.pack,p.flag,'care:'+p.id,{[r.item]:r.quality});
+ if(d)delete p[field];
+ return d;
+}
+function dropAllHusbandryHeld(s,p){
+ for(const side of ['main','off'])dropHusbandryHeld(s,p,side);
+}
+function livestockLooseFood(s,n,d,owner){
+ return !!owner&&d&&!d.reserved&&!d.corpse&&!d.carryPack&&!d.iceBlock&&!d.cartId&&!d.ownerPerson&&!d.nomadJourney&&
+  d.carriedByRole==null&&d.ownerRole===owner.role&&(n.inside??null)===(d.inside??null)&&!houseLevel(d)&&
+  livestockTrulyOwned(s,owner,d)&&Object.entries(d.pack??{}).some(([item,count])=>livestockFeedItem(item)&&count>=1);
+}
+const campHerdApi={
+ roll:(s,x,y,k)=>hash(s.seed,x,y,k),kin:n=>n.warKind??smartHostileKin(n),calendar:realmCalendarTime,changed:bumpMap,
+ land:sameRealmLand,neutral:(s,n)=>!sector(s,n.x,n.y),
+ worker:(s,n)=>!attackInProgress(n,s.time)&&!(n.guardUntil>s.time)&&!n.orcChallenge&&!n.event,
+ line:(s,a,b)=>livestockLine(s,a,b,false),
+ walk:(s,a,p,dt,pace=2.56)=>walk(s,a,p,dt,pace),
+ leashedWalk:(s,a,p,dt)=>walk(s,a,p,dt,2.05),
+ pose:(s,n,kind,where,seconds)=>startWorkPose(s,n,kind,seconds,where),
+ event:noteWorld,
+ site:(s,t,p,pts)=>{
+  const belongs=q=>{const owner=sector(s,q.x,q.y);return !owner||owner===t.flag;};
+  if(sector(s,p.x,p.y)!==t.flag||pts.some(q=>!belongs(q)||!livestockGround(s,q)||buildingAt(s,q.x,q.y,.34)||
+    roadAt(s,Math.floor(q.x),Math.floor(q.y))||wallContactAt(s,q.x,q.y,.35)||!sameRealmLand(s,p,q)))return false;
+  const exits=pts.slice(1,5);
+  if(!exits.every(q=>livestockLine(s,p,q,false)))return false;
+  if(Object.values(s.construction??{}).some(b=>b.hp!==0&&distance(p,b)<(b.radius??1)+3.45)||
+     Object.values(s.outdoorFurniture??{}).some(f=>distance(p,f)<3.45))return false;
+  // No wall goes through a trunk, the slope of a bank, or a path. Beds,
+  // farm fixtures and plans retain their ordinary occupancy rules.
+  for(let y=Math.floor(p.y-3.5);y<=p.y+3.5;y++)for(let x=Math.floor(p.x-3.5);x<=p.x+3.5;x++){
+   const q={x:x+.5,y:y+.5};
+   if(campPenContains(p,q,-.22)&&(!livestockGround(s,q)||buildingAt(s,q.x,q.y,.20)||roadAt(s,x,y)||!belongs(q)))return false;
+  }
+  return true;
+ },
+ trough:(s,p)=>{
+  const f=s.outdoorFurniture?.[p.trough],q=s.husbandry?.troughs?.[p.trough];
+  return f?.campPen===p.id&&q?.owner===campPenOwner(p.id)?q:null;
+ },
+ build:(s,p)=>{
+  for(const w of p.wallRows)s.walls[w.id]=w;
+  s.movedWalls=1;
+  (s.outdoorFurniture??={})[p.trough]={id:p.trough,item:'furn_feedTrough',kind:'feedTrough',...p.troughAt,
+   campPen:p.id,flag:p.flag,ownerRole:null,angle:Math.atan2(p.outside.y-p.y,p.outside.x-p.x)};
+  s.husbandry.troughs[p.trough]={id:p.trough,owner:campPenOwner(p.id),...p.troughAt,food:0,water:0};
+  bumpMap(s);
+ },
+ decommission:(s,p)=>{
+  const q=s.husbandry.troughs[p.trough];
+  if(q&&(q.food||q.water))depositDrop(s,q,{...livestockTroughFeedBag(q),...(q.water?{water:q.water}:{})},p.flag);
+  if(q)delete s.husbandry.troughs[p.trough];
+  if(s.outdoorFurniture?.[p.trough]?.campPen===p.id)delete s.outdoorFurniture[p.trough];
+  // Keep the physical fence as salvage. Decommissioning only removes AI
+  // control over its gate, not the spent materials or terrain occupancy.
+  for(const id of p.walls??[]){
+   const w=s.walls[id];if(w?.campPen!==p.id)continue;
+   delete w.campPen;if(w.gate)w.gate.open=true;
+  }
+  bumpMap(s);
+ },
+ stock:(s,t,p,id=null)=>{
+  if(!t)return null;
+  if(id===t.id)return {id:t.id,point:s.buildings[t.flag]??t,bag:t.basket??={}};
+  if(id){
+   const depot=s.buildings[id];if(!alive(depot)||depot.flag!==t.flag||depot.type!=='store')return null;
+   return {id,point:atBuilding(depot),bag:depot.stock??={},building:depot};
+  }
+  const b=buildingsOf(s,'store',t.flag).sort((a,b)=>distance(a,p)-distance(b,p))[0];
+  return b?{id:b.id,point:atBuilding(b),bag:b.stock??={},building:b}:{id:t.id,point:s.buildings[t.flag]??t,bag:t.basket??={}};
+ },
+ stockAmount:(s,d,k)=>k==='food'?Object.keys(d?.bag??{}).reduce((n,i)=>n+(livestockFeedItem(i)?(d?.building?freeAt(s,d.building,i):d.bag[i]):0),0):d?.building?freeAt(s,d.building,k):(d?.bag[k]??0),
+ afford:(s,d,cost)=>!!d&&Object.entries(cost).every(([k,v])=>campHerdApi.stockAmount(s,d,k)>=v),
+ take:(s,d,cost)=>{
+  if(!campHerdApi.afford(s,d,cost))return null;
+  if(d.building)bindMarketBag(d.building,d.bag);
+  const cargo={};
+  for(const [k,n] of Object.entries(cost)){
+   if(k!=='food'){shift(d.bag,cargo,k,n);continue;}
+   let got=0;for(const i of Object.keys(d.bag))if(livestockFeedItem(i)&&got<n)
+    got+=shift(d.bag,cargo,i,Math.min(n-got,d.building?freeAt(s,d.building,i):d.bag[i]));
+  }
+  return cargo;
+ },
+ deposit:(s,d,cargo)=>{
+  if(!d)return false;
+  if(d.building&&cargoWeight(d.bag,s)+cargoWeight(cargo,s)>realmStoreCapacity(d.building,s)+1e-8)return false;
+  if(d.building)bindMarketBag(d.building,d.bag);
+  for(const [k,v] of Object.entries(cargo??{}))if(v>0)add(d.bag,k,v);
+  return true;
+ },
+ recoverCargo:(s,n,cargo,flag)=>{
+  if(!count(cargo))return;
+  const d=depositDrop(s,n,cargo,flag);
+  if(!d){
+   if(n.pack)for(const [k,v] of Object.entries(cargo))add(n.pack,k,v);
+   else{
+    const t=Object.values(s.director?.towns??{}).find(t=>t.flag===flag);
+    if(t)for(const[k,v]of Object.entries(cargo))add(t.basket??={},k,v);
+   }
+  }
+ },
+ forage:(s,n,p,item)=>{
+  const access=n.flag??'wild-hostile';
+  const types=item==='wood'?[s.wildwoodVersion===1?'timber':'tree']:item==='fiber'?['grass','bush']:item==='food'?['bush']:['water'];
+  for(const type of types){
+   let route=null;
+   const q=nearNode(s,n,type,14,null,access,item==='food'?'food':null,(q,x,y)=>{
+    if(distance(p,q)>23||item==='water'&&!drinkablePool(s,x,y))return false;
+    route=campWorkStance(s,n,n,x,y,null,q);
+    return !!route;
+   });
+   if(q&&route)return {...q,at:route,key:cellKey(Math.floor(q.x),Math.floor(q.y))};
+  }
+  return null;
+ },
+ gather:(s,n,item,q)=>{
+  const old={...n.pack},mode=item==='wood'?'cut':item==='water'?'scoop':item;
+  if(harvest(s,n,q.key,mode))return null;
+  const food=item==='food'?Object.keys(n.pack).find(k=>livestockFeedItem(k)&&n.pack[k]>(old[k]??0)):item;
+  const take=food?n.pack[food]-(old[food]??0):0;if(!(take>0))return null;
+  const cargo={};shift(n.pack,cargo,food,take);return cargo;
+ },
+ hideGear:(s,n,d)=>{
+  if(s.earnedRealmGearVersion!==1)return null;
+  const kit=carriedHostileWeapon(n),weapon=hostileCraftKind(n);
+  for(const item of [!n.armor&&n.tier!==3?'leathers':null,!kit&&weapon].filter(Boolean)){
+   const raw=hostileCraftCost(s,item);if(!raw)continue;
+   // Real hide replaces the plant-fiber portion that served as the field
+   // armor panels or the binding around an ordinary melee/ranged weapon.
+   if(!raw.fiber||item!=='leathers'&&!['melee','ranged'].includes(WEAPONS[item]?.line))continue;
+   const cost={...raw,hide:1};
+   cost.fiber=Math.max(0,raw.fiber-(item==='leathers'?3:1));
+   if(!cost.fiber)delete cost.fiber;
+   if(campHerdApi.afford(s,d,cost))return {item,cost};
+  }
+  return null;
+ },
+ equip:(n,item)=>{add(n.pack,item,1);if(WEAPONS[item])n.weapon=item;else n.armor=item;delete n.fieldCraft;}
+};
+
+function civicZoneRoadSamples(s,bounds,margin){
+ const result=[],seen=new Set(),remember=q=>{
+  const key=Math.round(q.x*20)+','+Math.round(q.y*20);
+  if(!seen.has(key)&&roadPace(s,q.x,q.y,true)>1&&livestockGround(s,q)){seen.add(key);result.push(q);}
+ };
+ const rememberLine=(a,b)=>{
+  for(const t of [.02,.25,.50,.75,.98])remember({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+ };
+ for(let y=Math.floor(bounds.minY-margin);y<=bounds.maxY+margin;y++)for(let x=Math.floor(bounds.minX-margin);x<=bounds.maxX+margin;x++){
+  if(!roadAt(s,x,y)&&!workedRoadAt(s,x+.5,y+.5))continue;
+  const body=roadBodyCell(s,x,y);
+  if(body?.shape){remember(body.shape);for(const q of body.edges)rememberLine(body.shape,q);}
+  for(const line of body?.lines??[])rememberLine(...roadLinePoints({x,y,line}));
+  remember({x:x+.5,y:y+.5});
+ }
+ return result;
+}
+function civicZoneObstruction(s,f,q,plot=null,allowRoad=false,claimed=true){
+ const claim=sector(s,q.x,q.y);
+ if(claimed?claim!==f.id:claim&&claim!==f.id)return true;
+ if(!Number.isFinite(q.x+q.y)||wetPlacementTile(s,q.x,q.y)||terrain(s,Math.floor(q.x),Math.floor(q.y))==='peak'||
+    blocked(s,q.x,q.y,null,null,false,true)||buildingAt(s,q.x,q.y,.26))return true;
+ const wall=wallContactAt(s,q.x,q.y,.20);
+ if(wall&&wall.civicPen!==plot?.id)return true;
+ if(!allowRoad&&roadPace(s,q.x,q.y,true)>1)return true;
+ if(Object.values(s.construction??{}).some(p=>p.hp!==0&&nearEnoughForZonePlan(p,q)))return true;
+ if(Object.values(s.outdoorFurniture??{}).some(p=>p.civicPen!==plot?.id&&distance(p,q)<.47))return true;
+ return false;
+}
+function nearEnoughForZonePlan(site,q){
+ return distance(site,q)<(site.radius??1)+.6&&constructionLotContains(site,q.x,q.y);
+}
+const civicHerdApi={
+ id:s=>next(s,'livestock-zone'),
+ canTradeEdit:(s,p,f)=>civicHerdApi.canEdit(s,p,f)&&canManageFactionJobs(s,p,f),
+ marketWork:civicLivestockMarketWork,
+ marketById:(s,id)=>{const b=record(s.buildings,id);return liveAnimalMarket(s,b)?b:null;},
+ marketFunds:(s,flag,plot,price)=>civicLivestockBank(s,flag,plot,price),
+ marketApron:(s,b,p)=>{
+  const door=doorPoint(b,.48);
+  return [.65,.85,1.05].map(r=>doorPoint(b,r)).concat([door])
+   .find(q=>!civicPenContains(p,q)&&livestockGround(s,q)&&livestockLine(s,q,door,false));
+ },
+ buyerStance:(s,b,n,actor)=>{
+  const door=doorPoint(b,.48),face=Math.atan2(door.y-b.y,door.x-b.x);
+  const choices=[0,.48,-.48,1,-1,1.57,-1.57,2.1,-2.1,Math.PI].flatMap(turn=>[.86,1.25].map(r=>{
+   const a=face+turn;return {x:n.x+r*Math.cos(a),y:n.y+r*Math.sin(a)};
+  })).filter(q=>livestockGround(s,q)&&farmAnimalMarket(s,q,n,b.id)&&livestockLine(s,q,n,false));
+  return choices.sort((a,b)=>Number(livestockLine(s,actor,b,false))-Number(livestockLine(s,actor,a,false))||distance(a,actor)-distance(b,actor))[0]??null;
+ },
+ atMarket:(s,p,n,id)=>distance(p,n)<=1.65&&livestockLine(s,p,n,false)&&!!farmAnimalMarket(s,p,n,id),
+ listAtMarket:(s,actor,n,b)=>civicHerdApi.atMarket(s,actor,n,b.id)&&openLivestockSale(s,n,b,realmCalendarTime(s),true),
+ buyAtMarket:(s,actor,z,plot,n,b,offer)=>{
+  if(!civicHerdApi.atMarket(s,actor,n,b.id)||
+    Object.values(s.husbandry.animals).filter(t=>!t.dead&&t.civicPen===plot.id).length>=plot.capacity)return false;
+  return finishLivestockSale(s,n,'civic-livestock:'+z.flag,b,realmCalendarTime(s),offer.price,offer.id,quote=>{
+   const buyer=civicLivestockBank(s,z.flag,plot,quote.price);
+   return buyer&&settleAnimalGold(s,buyer.stock,resolveAnimalSeller(s,quote,n),quote.price);
+  },(kind,data)=>noteWorld(s,kind,data)).ok;
+ },
+ canEdit:(s,p,f)=>!!(f?.type==='flag'&&alive(f)&&alive(p)&&!p.offline&&!p.inside&&!p.ghost&&!p.rest&&!p.rescue&&!isSoul(p)&&!houseLevel(p)&&
+  distance(p,f)<=8&&canBuildProperty(s,p,f)),
+ canGate:(s,p,f,w)=>!!(alive(f)&&alive(p)&&!p.inside&&!p.ghost&&!p.rest&&!p.rescue&&!isSoul(p)&&
+  !houseLevel(p)&&fortSegmentGap(w,p.x,p.y)<1.65&&(canBuildProperty(s,p,f)||canInteractProperty(s,p,f))),
+ clearGate:(s,w)=>[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...Object.values(s.husbandry?.animals??{})]
+  .every(n=>!alive(n)||n.offline||n.ghost||n.inside||n.inCart||houseLevel(n)||fortSegmentGap(w,n.x,n.y)>.43),
+ changed:bumpMap,roads:civicZoneRoadSamples,
+ site:(s,f,q)=>!civicZoneObstruction(s,f,q),
+ apron:(s,f,q)=>!civicZoneObstruction(s,f,q,null,true,false),
+ roadAccess:(s,f,a,b,p)=>!civicPenContains(p,b)&&livestockLine(s,a,b,false)&&
+  Array.from({length:7},(_,i)=>{const t=i/6,q={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};return !civicPenContains(p,q)&&!civicZoneObstruction(s,f,q,null,true,false);}).every(Boolean),
+ line:(s,a,b)=>livestockLine(s,a,b,false),
+ walk:(s,n,q,dt)=>livestockWorkPassage(s,n,()=>walk(s,n,q,dt,REALM_WALK_SPEED)),
+ leashWalk:(s,n,q,dt)=>walk(s,n,q,dt,2.25),
+ quarry:(s,n,flag)=>alive(n)&&!n.owner&&!n.campPen&&!n.campLeash&&!n.civicPen&&!n.civicLeash&&
+  !n.inside&&!n.inCart&&!n.rider&&n.stage==='adult'&&!(n.taming?.count>0)&&
+  (!sector(s,n.x,n.y)||sector(s,n.x,n.y)===flag)&&livestockGround(s,n),
+ worker:(s,n,flag,kind)=>!!n&&alive(n)&&n.flag===flag&&n.settled&&!n.child&&!n.ghost&&!n.offline&&!n.bed&&!n.rest&&
+  !n.messenger&&!n.event&&!n.tradeRunner&&!n.tradeReceiving&&!n.tradeEscort&&!n.bodyCarry&&!n.civicDefense&&!n.familyDefense&&
+  !n.campDuty&&!n.colonyBrief&&!attackInProgress(n,s.time)&&!(n.guardUntil>s.time)&&!civicDefenseHeld(s,n)&&!battlefieldActing(s,n)&&
+  !s.construction?.[n.construction]&&!teardownWorkers.get(s)?.has(n.id)&&!royalRegimentMemberBusy(s,n)&&
+  (kind==='builder'?s.buildings[n.job]?.type==='builder'&&alive(s.buildings[n.job]):
+   n.husbandryWork?.role==='herder'&&n.job===n.husbandryWork.id&&alive(s.buildings[n.job])),
+ pose:startWorkPose,cargo:(s,n,bag,flag)=>workCargo(s,n,bag,bag?'civic-livestock:'+flag:null),
+ store:(s,flag,where,cost)=>nearest(buildingsOf(s,'store',flag)
+  .filter(b=>!b.buried&&!b.ownerPerson&&!b.claimedBy&&Object.entries(cost).every(([k,v])=>freeAt(s,b,k)>=v)),where),
+ stockById:(s,flag,id)=>{const b=own(s.buildings,id)?s.buildings[id]:null;return b?.type==='store'&&alive(b)&&b.flag===flag&&!b.buried&&!b.claimedBy&&!b.ownerPerson?b:null;},
+ atStock:(s,n,b,dt)=>livestockWorkPassage(s,n,()=>walkToWork(s,n,b,dt,2.8)),
+ available:(s,d,cost)=>!!d&&Object.entries(cost).every(([k,v])=>freeAt(s,d,k)>=v),
+ availableRoom:(s,d,bag)=>!!d&&Object.entries(bag??{}).some(([k,v])=>v>0&&storeRoom(s,d,k)>0),
+ take:(s,d,j,cost)=>{
+  bindMarketBag(d,d.stock??={});bindMarketBag(j,j.cargo);
+  for(const[k,v]of Object.entries(cost)){
+   const amount=Math.min(v,Math.floor(freeAt(s,d,k)));
+   if(amount>0)shift(d.stock,j.cargo,k,amount);
+  }
+ },
+ consume:(j,cost)=>{bindMarketBag(j,j.cargo);pay(j.cargo,cost);},
+ deposit:(s,d,j)=>{
+  bindMarketBag(d,d.stock??={});bindMarketBag(j,j.cargo);
+  for(const[k,v]of things(j.cargo))shift(j.cargo,d.stock,k,Math.min(v,storeRoom(s,d,k)));
+ },
+ recover:(s,z,at,cargo)=>recoverWorkCargo(s,z,at??s.buildings[z.flag],cargo),
+ present:(s,q,r)=>r.kind==='trough'?s.outdoorFurniture?.[r.id]?.civicPen===q.id&&s.husbandry.troughs?.[r.id]?.owner==='civic-livestock:'+q.flag:
+  s.walls[r.id]?.civicPen===q.id&&(s.walls[r.id].hp??42)>0,
+ canPlace:(s,f,q,r)=>{
+  const check=r.kind==='trough'?[r]:[r.a,r.b,r];
+  return check.every(v=>!civicZoneObstruction(s,f,v,q))&&
+   (r.kind==='trough'||[...Object.values(s.players),...Object.values(s.people),...Object.values(s.husbandry.animals)]
+    .every(n=>!alive(n)||n.ghost||n.offline||n.inside||n.inCart||fortSegmentGap(r,n.x,n.y)>.25));
+ },
+ place:(s,q,r)=>{
+  if(r.kind==='trough'){
+   const id=r.id;(s.outdoorFurniture??={})[id]={id,item:'furn_feedTrough',kind:'feedTrough',x:r.x,y:r.y,flag:q.flag,civicPen:q.id,
+    angle:Math.atan2(q.outside.y-q.inside.y,q.outside.x-q.inside.x)};
+   s.husbandry.troughs[id]={id,owner:'civic-livestock:'+q.flag,x:r.x,y:r.y,food:0,water:0};
+  }else{
+   s.walls[r.id]={id:r.id,a:r.a,b:r.b,x:r.x,y:r.y,kind:'wood',flag:q.flag,layer:'livestock-pen',civicPen:q.id,hp:42,shifted:true,
+    ...(r.kind==='gate'?{gate:{span:'single',open:false}}:{})};s.movedWalls=1;
+  }
+  bumpMap(s);
+ },
+ remove:(s,q,r)=>{
+  let contents=null;
+  if(r.kind==='trough'){
+   const t=s.husbandry.troughs[r.id];
+   contents=t?{...livestockTroughFeedBag(t),water:t.water??0}:null;
+   delete s.husbandry.troughs[r.id];delete s.outdoorFurniture[r.id];
+  }else delete s.walls[r.id];
+  bumpMap(s);return contents;
+ },
+ trough:(s,q)=>s.outdoorFurniture?.[q.trough]?.civicPen===q.id?s.husbandry.troughs?.[q.trough]:null
+};
+
+function livestockServices(s,freeShelter=false){
+ let weather,threats,herd,noisy,loose;
+ // Service lifetime is one authority slice (or one action), not the save.
+ // Cache only candidate terrain; permission, reachable banks and routing are still per actor.
+ const foodCells=new Map(),waterCells=new Map();
+ const climate=()=>weather??=realmClimate(s);
+ return {
+  hash:(x,y,k)=>hash(s.seed,x,y,k),
+  rng:id=>Array.from(id).reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))|0,0),
+  habitat:q=>livestockHabitat(s,q),dry:q=>livestockGround(s,q),playerWalk:REALM_WALK_SPEED,
+  followGround:q=>livestockGround(s,q)||!blocked(s,q.x,q.y)&&!roomAt(s,q.x,q.y)&&Number.isFinite(roadSurfaceHeight(s,q.x,q.y)),
+  followPoint:p=>{
+   const b=record(s.buildings,p.inside);
+   if(b?.hp>0){const q=doorPoint(b,.46);return livestockGround(s,q)?{...q,shelter:b.id}:null;}
+   return livestockGround(s,p)||!blocked(s,p.x,p.y)&&Number.isFinite(roadSurfaceHeight(s,p.x,p.y))?{x:p.x,y:p.y}:null;
+  },
+  wildDry:q=>!sector(s,q.x,q.y)&&livestockGround(s,q),wildLine:(a,b)=>livestockWildLine(s,a,b),
+  wildMove:(n,d,reach)=>livestockWildStep(s,n,d,reach),
+  wildDetour:(a,b,leader)=>{
+   const heading=Math.atan2(b.y-a.y,b.x-a.x);
+   for(const angle of [0,.55,-.55,1.13,-1.13,1.56,-1.56]){
+    const t=heading+angle,q={x:a.x+Math.cos(t)*.88,y:a.y+Math.sin(t)*.88};
+    if(distance(q,leader)<distance(a,leader)+.15&&livestockWildLine(s,a,q))return q;
+   }
+   return null;
+  },
+  line:(a,b,water)=>livestockLine(s,a,b,water),
+  campSpace:(n,q)=>campLivestockSpace(s,n,q)&&civicLivestockSpace(s,n,q),campCapacity:n=>campLivestockCapacity(s,n)??civicLivestockCapacity(s,n),campBreeder:n=>campLivestockBreeder(s,n),
+  pace:()=>realmClockPace(s),
+  move:(n,d,dt,speed)=>livestockWorkPassage(s,n,()=>walk(s,n,d,dt,speed)),
+  keeper:key=>{const p=liveLivestockKeeper(s,key);return p?.hp>0&&!p.offline&&!p.ghost?p:null;},
+  threat:n=>(threats??=Object.values(s.foes).filter(x=>!x.dead&&x.hp>0)).find(x=>(!n.campPen||x.camp!==n.campPen)&&x.id!==n.campLeash&&x.id!==n.civicLeash&&distance(x,n)<3.3&&livestockLine(s,n,x,false)),
+  weather:climate,
+  contacts:n=>(herd??=Object.values(s.husbandry?.animals??{})).filter(m=>m!==n&&!m.dead&&m.illness>=16&&
+   (Math.abs(n.x-m.x)<1.65&&Math.abs(n.y-m.y)<1.65||n.lastFeeder&&n.lastFeeder===m.lastFeeder)),
+  hydration:()=>climate().temperature>29?1.22:1,
+  birthPoint:(n,q)=>n.inside&&roomAt(s,q.x,q.y)?.id===n.inside&&!blocked(s,q.x,q.y)?{...q,inside:n.inside}:livestockGround(s,q)?q:null,
+  noisyNear:(n,seen)=>((seen??(noisy??=Object.values(s.players))).find(p=>
+   p.hp>0&&!p.offline&&!p.ghost&&(p.inside??null)===(n.inside??null)&&
+   (p.sprinting||p.combat||realmActionChannel(p)&&!p.livestockHandling||(p.livestockNoiseUntil??0)>s.time)&&
+   distance(p,n)<(p.sprinting?4.1:5.35)&&livestockLine(s,p,n,false))),
+  offering:p=>{
+   if(!realmSneaking(s,p)||p.sprinting||p.combat||realmActionChannel(p)||p.livestockMount||p.guardHeld||p.offline||p.ghost||p.rescue||p.rest||isSoul(p)||(p.livestockNoiseUntil??0)>s.time)return null;
+   const hands=handUseSlots(p),ready=heldAnimalItems(p).filter(o=>livestockFeedItem(o.item)&&animalHandFields.includes(hands[o.hand]));
+   return ready.length?ready:null;
+  },
+  offerClock:()=>s.time/REALM_PLAY_RATE,
+  canOfferAt:(p,n)=>!houseLevel(p)&&(p.inside??null)===(n.inside??null)&&distance(p,n)<=1.25&&livestockLine(s,p,n,false),
+  dropHeld:(p,hand)=>dropHusbandryHeld(s,p,hand),
+  takeHeld:(p,item,hand=null)=>{
+   const held=husbandryHeld(p,hand,item),field=held&&heldAnimalField(p,held.hand);
+   if(held&&handUseSlots(p)[held.hand]===field){
+    const size=heldAnimalStackSize(held);
+    if(size<=1)delete p[field];
+    else{
+     const entry={pack:{[item]:size},marketOrigins:{[item]:held.origins??[]}};
+     bindMarketBag(entry,entry.pack);add(entry.pack,item,-1);
+     held.qty=entry.pack[item];held.origins=entry.marketOrigins?.[item]??[];
+    }
+    return true;
+   }
+   // A bucket holds real water from the active inventory, not a second copy.
+   if(!hand&&item==='water'&&p.earthHands==='bucket'&&handUseSlots(p).main==='tool'&&p.pack?.water>0){
+    add(p.pack,'water',-1);if(!p.pack.water)delete p.earthHands;
+    return true;
+   }
+   return false;
+  },
+  sources:(n,kind)=>{
+   const natural=livestockSources(s,n,kind,climate(),kind==='water'?waterCells:foodCells);
+   if(kind!=='food'||!n.owner)return natural;
+   const owner=liveLivestockKeeper(s,n.owner);
+   const offered=(loose??=Object.values(s.drops??{})).filter(d=>distance(n,d)<=5&&livestockLooseFood(s,n,d,owner));
+   const nearby=offered.sort((a,b)=>distance(n,a)-distance(n,b)||a.id.localeCompare(b.id)).slice(0,5)
+    .map(d=>({x:d.x,y:d.y,key:d.id,source:'looseFeed'}));
+   return [...nearby,...natural].slice(0,8);
+  },
+  pastureReport:q=>livestockPastureReport(s,q,climate()),
+  shelter:id=>livestockShelterPoint(s,id),trough:id=>livestockTroughPoint(s,id),
+  canShelter:(p,b)=>{
+   const building=s.buildings[b.id];
+   return (p.inside===b.id||distance(p,doorPoint(building))<=1.85&&!p.inside)&&!houseLevel(p)&&
+    (lotOwner(building)!=null?ownPrivateLot(p,building):ownsProperty(s,p,building));
+  },
+  canTrough:(p,b)=>!p.inside&&!houseLevel(p)&&b.ownerRole===p.role&&distance(p,b)<=1.7&&
+   livestockTrulyOwned(s,p,b)&&livestockLine(s,p,b,false),
+  canReach:(p,n)=>!houseLevel(p)&&(p.inside??null)===(n.inside??null)&&distance(p,n)<=1.65&&
+   livestockLine(s,p,n,false)&&realmCanSee(s,p,n,{ignoreSneak:true}),
+  owner:livestockOwnerKey,calendar:()=>realmCalendarTime(s),
+  crookHeld:livestockCrookHeld,
+  hearsOrder:(p,n,voice)=>inSameSpace(s,p,n)&&!houseLevel(p)&&distance(p,n)<=13&&
+   realmHearingClarity(distance(p,n),voice)>=66&&livestockLine(s,p,n,true),
+  herdGround:(p,q)=>livestockGround(s,q)&&livestockTrulyOwned(s,p,q),
+  animalMarket:(p,n,market)=>farmAnimalMarket(s,p,n,market),
+  saleOpen:(n,offer)=>!!farmAnimalMarket(s,n,n,offer.market)&&!!resolveAnimalSeller(s,offer,n),
+  payAnimal:(p,offer,n)=>settleAnimalGold(s,p.pack,resolveAnimalSeller(s,offer,n),offer.price),
+  ownedCart:(p,id)=>ownedFarmCart(s,p,id),
+  nearCart:(p,n,c)=>!n.inside&&distance(n,c)<=1.65&&livestockLine(s,n,c,false),
+  cartRoom:c=>cargoWeight(c.cargo??{},s)+LIVESTOCK_CRATE_SPACE<=realmCartCapacity(s)+1e-8,
+  cartPosition:(id,animal)=>farmCartAnimalPose(s,id,animal),
+  clearCartAnimal:(id,animal)=>{const c=record(s.bodyCarts??{},id);if(c?.livestockLoad===animal)delete c.livestockLoad;},
+  cartExit:(p,c)=>safeFarmCartExit(s,p,c),
+  farmEvent:(kind,data)=>noteWorld(s,kind,data),
+  farmStamp:(holder,bag,item,flag,lot)=>stampMarketBag(holder,item,flag,1,bag,lot),
+  processAnimal:(p,n,farm,pack,lot)=>{
+   const b=record(s.buildings,farm.id);
+   if(!b||b.type!=='farmstead'||b.buried||b.hp<=0||p.inside!==b.id||n.inside!==b.id||
+    !livestockTrulyOwned(s,p,b)||distance(p,workPoint(s,b))>1.8)return null;
+   const output=depositDrop(s,p,pack,b.flag,0,n);
+   if(output){
+    output.qualities=Object.fromEntries(Object.keys(pack).map(k=>[k,lot.grade]));
+    for(const [k,amount] of Object.entries(pack))stampMarketBag(output,k,b.flag,amount,output.pack,lot);
+   }
+   return output;
+  },
+  spreadCompost:p=>{
+   if(p.inside||!livestockGround(s,p)||!livestockTrulyOwned(s,p,p)||!husbandryHeld(p,null,'compost')||!animalHandFields.includes(handUseSlots(p)[husbandryHeld(p,null,'compost').hand]))
+    return msg(false,'Hold compost and stand on usable ground.');
+   const [q,r]=terrainHex(p.x,p.y);
+   if(realmClimate(s).temperature<=-3||!amendFarmSoil(s,q,r))return msg(false,'This soil is already healthy, frozen, saturated or cannot be improved.');
+   if(!livestockServices(s).takeHeld?.(p,'compost'))return msg(false,'Hold a unit of compost first.');
+   bumpMap(s);
+   return msg(true,'Spread one compost on this hex; soil health improved.');
+  },
+  spend:(p,bag)=>{
+   if(freeShelter)return true;
+   if(!Object.entries(bag).every(([key,n])=>Number.isSafeInteger(n)&&n>0&&(p.pack?.[key]??0)>=n))return false;
+   for(const [key,n] of Object.entries(bag))add(p.pack,key,-n);
+   return true;
+  },
+  receive:(p,key,n,producer,lot)=>{
+   if(!p.pack||playerCargo(p,s)+cargoUnits(s,key)*n/100>packCarryCapacity(s,p)+1e-8)return false;
+   if(s.carryPacksVersion===1){
+    const pouch=carryPackTarget(p,p.carryPacks?.active??'pockets');
+    if(pouch){
+     const {kind,bag,placements,footprint}=realmInventoryGridData(s,p,pouch);
+     if(inventoryGridAddable(kind,bag,key,n,footprint,placements)<n)return false;
+    }
+   }
+   add(p.pack,key,n);
+   if(lot){
+    const source=record(s.husbandry?.animals??{},producer),shelter=source?.shelter??producer,place=s.buildings[shelter]??source??p;
+    const flag=s.buildings[shelter]?.flag??sector(s,place.x,place.y);
+    stampMarketBag(p,key,flag,n,p.pack,lot);
+    (p.quality??={})[key]=Math.max(p.quality[key]??0,lot.grade);
+   }
+   return true;
+  },
+  consume:(n,t,kind)=>{
+   if(t.source==='looseFeed'){
+    const d=record(s.drops,t.id),owner=liveLivestockKeeper(s,n.owner);
+    if(!livestockLooseFood(s,n,d,owner)||distance(n,d)>.73||!livestockLine(s,n,d,false))return false;
+    const favorite=livestockFavorite(n.animal);
+    const item=d.pack[favorite]>0?favorite:Object.keys(d.pack).find(k=>livestockFeedItem(k)&&d.pack[k]>=1);
+    if(!item)return false;
+    bindMarketBag(d,d.pack);add(d.pack,item,-1);
+    if(!d.pack[item]&&d.qualities)delete d.qualities[item];
+    if(!count(d.pack))delete s.drops[d.id];
+    return true;
+   }
+   if(kind==='water'){
+    // Validate the same freshwater hex again: a draw is not possible
+    // across solid terrain or after a source dries, freezes or turns tidal.
+    const wet={x:t.wx,y:t.wy};
+    if(!Number.isFinite(wet.x+wet.y)||distance(n,wet)>1.35||!livestockLine(s,n,wet,true)||!livestockFreshAt(s,wet.x,wet.y))return false;
+    const drank=s.fineWaterVersion===1?gatherFineWater(s,wet.x,wet.y):takeSurfaceWater(s,Math.floor(wet.x),Math.floor(wet.y));
+    if(drank)waterCells.clear(); // Another animal cannot drink the same finite volume.
+    return drank;
+   }
+   const g=resourceForInstance(s,t.id);
+   if(!g||distance(n,g)>.73||!livestockLine(s,n,g,false))return false;
+   const [x,y]=t.id.split('~')[0].split(',').map(Number);
+   if(!livestockForageAccess(s,n,g,x,y))return false;
+   if(!livestockForageUsable(s,g,climate()))return false;
+   const changed=()=>foodCells.delete(cellKey(x,y));
+   if(t.source==='berries'&&g.kind==='bush'&&g.food>0){
+    const ate=harvestResourcePatch(s,null,cellKey(x,y),x,y,'food',false)===null;
+    if(ate)changed();
+    return ate;
+   }
+   // Do not top up or create a second pasture stock. These modifiers
+   // extend this same clump's visible recovery deadline after a bite.
+   const pressure=g.amount<=1?1.55:(g.amount-1)/g.cap<.35?1.28:1;
+   const season=1/Math.max(.26,livestockPastureSuitability(s,g,climate()));
+   const ate=t.source==='grass'&&takeRealmGrass(s,x,y,g,false,Math.min(6,pressure*season));
+   if(ate)changed();
+   return ate;
+  }
+ };
+}
+
+
+const farmCareTime={treat:2.1,groom:1.5,train:2.2,collect:2,collectManure:1.2};
+function physicalCrookEquipped(p){
+ const h=realmHandUse(p);return p.earthHands==='shepherdCrook'&&h.main==='shepherdCrook'&&h.off==='shepherdCrook';
+}
+function planPhysicalLivestock(s,p,n,ride=false){
+ const held=husbandryHeld(p)?.item,mode=p.earthHands;
+ if(n.rider===p.role&&p.livestockMount===n.id)return {op:'dismount'};
+ if(ride&&n.owner===livestockOwnerKey(p)&&n.animal==='horse'&&n.stage==='adult'&&(n.training??0)>=45)return {op:'mount'};
+ if(held==='rag')return {op:'treat'};
+ if(held==='shears')return {op:'collect',good:'wool'};
+ if(held==='furn_bowl')return {op:'collect',good:'milk'};
+ if(held==='water'||mode==='bucket')return {op:'handFeed'};
+ if(held&&held!=='compost')return {op:'handFeed'};
+ if(physicalCrookEquipped(p))return {op:'train'};
+ if(mode==='shovel')return {op:'collectManure'};
+ const hands=realmHandUse(p);
+ if(hands.main||hands.off)return {op:'examineOnly'};
+ if(n.animal==='chicken'&&!realmSneaking(s,p)&&n.products?.egg>=1)return {op:'collect',good:'egg'};
+ return {op:n.owner?'groom':'examineOnly'};
+}
+function handleLivestockInWorld(s,p,id,ride=true){
+ // A repeat click/poll acknowledges the current work; it neither cancels
+ // it nor extends its deadline. Only the terminal result banks any benefits.
+ if(p.livestockHandling&&p.livestockHandling.id===id)return {ok:true,carePending:true};
+ const api=livestockServices(s),n=livestockAnimal(s,id),t=realmCalendarTime(s),owner=api.owner(p);
+ if(!owner||p.rescue||p.ghost||p.offline||p.rest||isSoul(p)||!n||n.dead||n.inCart||!api.canReach(p,n))
+  return msg(false,'Move within reach of a living animal.');
+ if(n.campLeash||n.campPen)return msg(false,'This animal is restrained by a hostile camp.');
+ if(n.sale?.until>t&&n.sale.civic&&!n.civicLeash&&api.animalMarket(p,n,n.sale.market))
+  return msg(true,'The settlement is selling this animal. Use the market counter to buy it.');
+ if(n.civicLeash||n.civicPen)return msg(false,'A settlement herder is responsible for this animal.');
+ const move=planPhysicalLivestock(s,p,n,ride);
+ if(move.op==='handFeed'&&n.owner)return livestockAction(s,p,{...move,id},t,api);
+ if(n.owner!==owner){
+  if(n.sale?.until>t&&api.animalMarket(p,n))return msg(true,'This animal is offered at the market. Use the market counter to buy it.');
+  if(!n.owner)return msg(true,'A wild animal. Hold a stack of suitable raw food, approach slowly, then stay still while crouched.');
+  return msg(true,'This animal belongs to another wayfarer.');
+ }
+ if(move.op==='examineOnly')return livestockAction(s,p,{op:'inspect',id},t,api);
+ if(!farmCareTime[move.op])return livestockAction(s,p,{...move,id},t,api);
+ if((p.lastFight??-1e9)+.5>s.time||api.threat(n)||n.followThreat&&n.activity==='Fleeing')
+  return msg(false,'Wait until the animal and the area are calm.');
+ if(move.op==='treat'&&(!(n.wounds>.5||n.illness>.5)||(n.treatedUntil??0)>t))
+  return msg(false,'There is no untreated wound or illness to bandage.');
+ if(move.op==='collect'&&(!(n.products?.[move.good]>=1)||n.stage==='juvenile'||move.good==='milk'&&(!(n.lactatesUntil>t)||n.sex!=='female')))
+  return msg(false,'This animal has no '+move.good+' ready to collect.');
+ if(move.op==='collectManure'&&!(n.manure>=1))return msg(false,'There is no manure to lift here.');
+ if(move.op==='train'&&(n.stage!=='adult'||(n.familiarity??0)<35||n.energy<30))
+  return msg(false,'Train a rested adult after building trust by grooming it.');
+ if(['train','groom'].includes(move.op)&&(n.nextSocial??0)>t)return msg(false,'Give the animal a little time before handling it again.');
+ p.goal=null;p.task=null;stopRealmStride(p);
+ p.livestockCareSerial=(Number.isSafeInteger(p.livestockCareSerial)?p.livestockCareSerial:0)+1;
+ p.livestockHandling={id,serial:p.livestockCareSerial,op:move.op,good:move.good,tool:husbandryHeld(p)?.item??p.earthHands??null,
+  x:p.x,y:p.y,hp:p.hp,started:s.time,until:s.time+farmCareTime[move.op]*REALM_PLAY_RATE};
+ n.activity=move.op==='treat'?'Being bandaged':move.op==='groom'?'Being groomed':move.op==='train'?'Handling practice':'Being tended';
+ n.socialUntil=t+farmCareTime[move.op]*REALM_PLAY_RATE/Math.max(1,realmClockPace(s))+.05;
+ startWorkPose(s,p,'pickup',farmCareTime[move.op]*REALM_PLAY_RATE,n);
+ return {...msg(true,'Handling '+(n.nickname??LIVESTOCK[n.animal]?.name??'animal')+'. Stay still to finish.'),carePending:true};
+}
+function finishLivestockHandling(s,p,result){
+ const j=p.livestockHandling;if(!j)return;
+ delete p.livestockHandling;
+ p.livestockCareResult={id:j.id,serial:j.serial,until:j.until,at:s?.time??j.started??j.until,ok:result.ok,message:result.message};
+ if(!result.ok&&p.workPose?.kind==='pickup'&&p.workPose.until===j.until)delete p.workPose;
+}
+function tickPhysicalLivestockHandling(s,p,active){
+ const j=p.livestockHandling;if(!j)return;
+ const n=livestockAnimal(s,j.id),api=livestockServices(s);
+ if(!active.includes(p.role)||p.offline||p.hp<j.hp||p.hp<=0||p.ghost||p.rescue||isSoul(p)||!n||n.dead||n.inCart||
+  (husbandryHeld(p)?.item??p.earthHands??null)!==j.tool||Math.hypot(j.x-p.x,j.y-p.y)>.065||!api.canReach(p,n)||api.threat(n)){
+  finishLivestockHandling(s,p,msg(false,'Animal handling interrupted.'));return;
+ }
+ if(s.time<j.until)return;
+ const next=planPhysicalLivestock(s,p,n);
+ if(next.op!==j.op||next.good!==j.good){
+  finishLivestockHandling(s,p,msg(false,'The animal or your equipment changed before you finished.'));return;
+ }
+ const r=livestockAction(s,p,{op:j.op,id:j.id,good:j.good},realmCalendarTime(s),api);
+ finishLivestockHandling(s,p,r);
+ if(r.ok&&j.op==='groom')livestockAction(s,p,{op:'inspect',id:j.id},realmCalendarTime(s),api);
+}
+function handlePhysicalFarmFixture(s,p,a){
+ const api=livestockServices(s),t=realmCalendarTime(s),owner=api.owner(p),h=s.husbandry;
+ if(!owner||!h||p.rescue||p.ghost||isSoul(p)||p.hp<=0||p.rest||p.offline)return msg(false,'A living wayfarer must work here.');
+ const held=(a.op==='handleGround'?husbandryHeld(p,null,'compost'):a.op==='handleTrough'?heldAnimalItems(p).find(q=>q.item==='water'||livestockFeedItem(q.item)):husbandryHeld(p))?.item??(p.earthHands==='bucket'?'water':null);
+ if(a.op==='handleGround'&&hostileSettlementCivic(s,p,sector(s,p.x,p.y))||
+    ['handleNest','handleShelter','handleTrough'].includes(a.op)&&hostileSettlementCivic(s,p,record(s.buildings,a.id)??record(s.outdoorFurniture??{},a.id)??record(s.buildings,p.inside)))
+  return msg(false,hostileCivicMessage);
+ if(a.op==='handleGround')return held==='compost'?livestockAction(s,p,{op:'spreadCompost'},t,api):msg(false,'Hold compost to spread it.');
+ if(a.op==='handleTrough'){
+  if(held!=='water'&&!livestockFeedItem(held))return msg(false,'Hold suitable feed or Water, or leave feed in the pen.');
+  return livestockAction(s,p,{op:'stock',id:a.id,good:held,qty:1},t,api);
+ }
+ if(a.op==='handleNest')return farmOps.action(s,p,{op:'farmEgg',id:a.id},livestockFarmServices(s));
+ if(!physicalCrookEquipped(p))return msg(false,'Hold a shepherd’s crook in both hands to lead animals at a fixture.');
+ const stock=Object.values(h.animals).filter(n=>!n.dead&&!n.inCart&&n.owner===owner&&api.canReach(p,n)&&(n.follow||n.isolation));
+ const nearest=stock.sort((x,y)=>distance(p,x)-distance(p,y)||x.id.localeCompare(y.id))[0];
+ if(a.op==='handleCart'){
+  const c=api.ownedCart(p,a.id);
+  if(!c)return msg(false,'Stand beside an owned unhitched cart.');
+  if(c.livestockLoad)return livestockAction(s,p,{op:'unloadLivestock',id:a.id},t,api);
+  if(!nearest)return msg(false,'Lead an eligible animal to the cart first.');
+  return livestockAction(s,p,{op:'loadLivestock',id:nearest.id,target:a.id},t,api);
+ }
+ if(a.op==='handleShelter'){
+  const site=api.shelter(a.id);
+  if(!site||!api.canShelter(p,site)||!record(h.shelters,a.id)||!nearest)return msg(false,'Lead the animal beside a fitted shelter you control first.');
+  const isolate=realmSneaking(s,p);
+  if(nearest.isolation&&!isolate)return msg(false,'Crouch and use the isolation shelter to end isolation.');
+  if(nearest.isolation&&nearest.isolation!==a.id)return msg(false,'This animal is assigned to another isolation shelter.');
+  return livestockAction(s,p,{op:isolate?'quarantine':'assign',id:nearest.id,target:a.id},t,api);
+ }
+ return msg(false,'Choose a farm fixture within reach.');
+}
+const handsOnAnimalOps=new Set(['offer','follow','stay','assign','inspect','treat','groom','train','collect','stock','empty','collectManure','mount','dismount','quarantine','loadLivestock','unloadLivestock','spreadCompost']);
+function livestockWorkPassage(s,n,step){
+ // Native requests rehydrate actors between packets. Rebuild the same
+ // ongoing doorway lane, not a fresh entrance route, on the next packet.
+ const saved=n.husbandryPassage;
+ if(saved?.until>=s.time&&!citizenPassage.has(n)&&s.buildings[saved.building]?.hp>0){
+  const {until,...lane}=saved;
+  citizenPassage.set(n,{...lane,realm:s,last:lane.last??Infinity});
+ }
+ const value=step(),q=citizenPassage.get(n);
+ if(q?.realm===s){
+  const {realm,last,progressAt,...lane}=q;
+  n.husbandryPassage={...lane,...(Number.isFinite(last)?{last}:{}),
+   progressAt:Number.isFinite(progressAt)?progressAt:s.time-2,until:s.time+4};
+ }else delete n.husbandryPassage;
+ return value;
+}
+
+function livestockFarmServices(s){
+ const core=livestockServices(s);
+ const map=(f,id,type)=>{const b=record(s.buildings,id);return b?.type===type&&b.hp>0&&!b.buried&&b.flag===f.flag?b:null;};
+ const farmer=(f)=>{const p=liveLivestockKeeper(s,f.owner);return p?.offline?{...p,offline:false}:p;};
+ const stockPoint=(f,id,type)=>{
+  const b=map(f,id,type),p=farmer(f);
+  return b&&p&&(!privateLot(b)||ownPrivateLot(p,b))&&canInteractProperty(s,p,b)&&distance(f,b)<=32&&sameRealmLand(s,f,b)?b:null;
+ };
+ const granary=(f,id)=>stockPoint(f,id,'granary');
+ const mainStore=(f,id)=>stockPoint(f,id,'store');
+ const store=(f,id)=>mainStore(f,id)??(id&&id===f.granary?granary(f,id):null);
+ const feedStores=f=>[granary(f,f.granary),mainStore(f,f.store)].filter(Boolean);
+ const trough=(f,id)=>{
+  const t=livestockTroughPoint(s,id),p=farmer(f);
+  return t&&p&&t.ownerRole===p.role&&t.flag===f.flag&&sector(s,t.x,t.y)===f.flag&&distance(f,t)<=13&&!roomAt(s,t.x,t.y)?t:null;
+ };
+ const eligible=(n,f,assigned)=>!!(alive(n)&&n.settled&&!n.child&&!n.leader&&!n.advisor&&!n.unit&&!n.watch&&!n.watchRecruit&&!n.party&&
+  !n.civicStall&&!n.customJob&&!n.royalTitle&&!n.royalDuty&&!n.tradeRunner&&!n.messenger&&n.flag===f.flag&&
+  (assigned?n.job===f.id&&n.husbandryWork?.id===f.id:!n.job&&!n.husbandryWork&&!n.event&&!n.task&&!n.colonyBrief&&!n.civicSupply&&!n.civicBuild&&!n.construction&&!n.campDuty));
+ const storeName=b=>b.label??b.name??'Storehouse';
+ return {
+  ...core,time:()=>s.time,principal:key=>liveLivestockKeeper(s,key),
+  flag:q=>s.buildings[q.id]?.flag??null,
+  label:id=>{const b=s.buildings[id];return b?titleForFarmBuilding(b):'Shelter';},
+  acting:p=>alive(p)&&!p.offline&&!p.ghost&&!p.rest&&!p.rescue&&!isSoul(p)&&!houseLevel(p),
+  unavailable:p=>p.hp<=0||p.ghost||p.rescue||isSoul(p),
+  fixture:id=>livestockTroughPoint(s,id),
+  authorization:(p,f)=>{
+   if(p.offline)p={...p,offline:false};
+   const b=s.buildings[f.id],flag=s.buildings[f.flag];
+   return b?.hp>0&&b.flag===f.flag&&flag?.hp>0&&
+    (lotOwner(b)!=null?ownPrivateLot(p,b):ownsProperty(s,p,b))&&canManageFactionJobs(s,p,flag);
+  },
+  manage:(p,f)=>!houseLevel(p)&&sector(s,p.x,p.y)===f.flag&&
+   (p.inside===f.id||!p.inside&&distance(p,f)<=7),
+  atNest:(p,f)=>p.inside===f.id&&!houseLevel(p)&&inRoom(s.buildings[f.id],p.x,p.y)&&distance(p,workPoint(s,s.buildings[f.id]))<=1.7,
+  store,mainStore,granary,feedStores,trough,worker:id=>record(s.people,id),eligible,
+  hire:(n,f,role)=>{
+   releaseDuty(s,n);n.job=f.id;n.advisorEmployment=f.id;n.husbandryWork={id:f.id,role};
+   noteWorld(s,'job.assigned',{person:n.id,town:n.town??n.flag,job:role==='keeper'?'livestock keeper':'herder',workplace:f.id});
+  },
+  onShift:n=>{const q=residentRoutinePhase(s,n);return q?q==='work':townShift(s,'farmstead').open;},
+  busy:n=>n.combat||n.familyDefense||n.civicDefense||civicDefenseHeld(s,n)||battlefieldActing(s,n)||n.event||
+   n.tradeReceiving||n.tradeEscort||n.construction||n.bed||n.royalRegiment||n.tradeRunner||n.campDuty||n.messenger||n.colonyBrief,
+  pasture:(f,p)=>!p.inside&&Number.isFinite(p.x+p.y)&&distance(p,f)<=10&&livestockGround(s,p)&&sector(s,p.x,p.y)===f.flag,
+  free:(b,k)=>Math.floor(freeAt(s,b,k)),
+  available:(b,k,ownHold)=>Math.max(0,Math.floor(ledgerQuantity(b.stock,k)-Math.max(0,reservedAt(s,b,k)-ownHold))),
+  room:(b,k)=>storeRoom(s,b,k),
+  progress:(n,q,why)=>{
+   const room=s.buildings[n.inside],destination=why==='store'||why==='nest'?s.buildings[q.id]:s.buildings[q.inside];
+   const key=why+':'+(q.id??'point');
+   if(room&&room!==destination)return [key+':exit:'+room.id,distance(n,doorPoint(room,.55))];
+   if(destination&&room!==destination)return [key+':entry:'+destination.id,distance(n,doorPoint(destination,.25))];
+   return [key,distance(n,destination&&(why==='store'||why==='nest')?workPoint(s,destination):q)];
+  },
+  walk:(n,q,why,dt)=>{
+   if(why==='store'||why==='nest')return livestockWorkPassage(s,n,()=>walkToWork(s,n,s.buildings[q.id]??q,dt,2.8));
+   const same=why==='animal'?(n.inside??null)===(q.inside??null):!n.inside;
+   const close=why==='open'?.62:why==='animal'?1.4:.69;
+   if(same&&distance(n,q)<=close&&(why==='open'||livestockLine(s,n,q,false)))return true;
+   livestockWorkPassage(s,n,()=>walk(s,n,q,dt,2.65));return false;
+  },
+  prepare:(n,j,q)=>{
+   if(j.readyAt==null){j.readyAt=s.time+.45;startWorkPose(s,n,'pickup',.45,q,j.good);return false;}
+   return s.time+1e-8>=j.readyAt;
+  },
+  pickup:(b,j,k,wanted)=>{
+   if(!(wanted>0))return 0;
+   bindMarketBag(b,b.stock);bindMarketBag(j,j.cargo);
+   return shift(b.stock,j.cargo,k,wanted);
+  },
+  deposit:(b,j)=>{
+   bindMarketBag(b,b.stock);bindMarketBag(j,j.cargo);let total=0;
+   for(const [k,v] of things(j.cargo))total+=shift(j.cargo,b.stock,k,Math.min(v,storeRoom(s,b,k)));
+   return total;
+  },
+  recover:(f,n,j)=>{
+   bindMarketBag(j,j.cargo);
+   recoverWorkCargo(s,f,n??s.buildings[f.id]??f,j.cargo);
+  },
+  pose:(n,bag,key)=>workCargo(s,n,bag,key),
+  choices:(f,kind)=>{
+   if(kind==='store'||kind==='granary')return buildingsOf(s,kind,f.flag).filter(b=>stockPoint(f,b.id,kind))
+    .sort((a,b)=>distance(a,f)-distance(b,f)||a.id.localeCompare(b.id)).slice(0,8).map(b=>({id:b.id,name:(kind==='granary'?(b.label??b.name??'Granary'):storeName(b))+' ('+Math.round(distance(b,f))+' tiles)'}));
+   if(kind==='trough')return Object.values(s.outdoorFurniture??{}).filter(q=>q.item==='furn_feedTrough'&&trough(f,q.id))
+    .sort((a,b)=>distance(a,f)-distance(b,f)||a.id.localeCompare(b.id)).slice(0,8).map(q=>({id:q.id,name:'Trough ('+Math.round(distance(q,f))+' tiles)'}));
+   return Object.values(s.people).filter(n=>eligible(n,f,false)).sort((a,b)=>distance(a,f)-distance(b,f)||a.id.localeCompare(b.id))
+    .slice(0,20).map(n=>({id:n.id,name:n.name}));
+  }
+ };
+}
+function titleForFarmBuilding(b){
+ return b.label??b.name??({tent:'Tent',hovel:'Hovel',farmstead:'Farmstead'}[b.type]??'Shelter');
+}
+export function realmFarmPanel(s,p){return farmOps.panel(s,p,livestockFarmServices(s));}
+
+export function realmHusbandryView(s,p){
+ if(!p)return null;
+ const view=husbandryView(s,o=>distance(p,o)<26&&explored(p,o.x,o.y)&&
+  ((!o.inside&&!(roomAt(s,o.x,o.y)))||(o.inside??roomAt(s,o.x,o.y)?.id)===p.inside)&&realmCanSee(s,p,o,{ignoreSneak:true}),
+  key=>key===livestockOwnerKey(p),id=>{const e=record(s.foes,id)??record(s.people,id);return !!e&&!e.dead&&e.hp>0&&distance(p,e)<26&&explored(p,e.x,e.y)&&realmCanSee(s,p,e)&&realmCanDetectSneak(s,p,e);});
+ if(view){
+  view.management=realmFarmPanel(s,p);
+  view.cartAnimals=Object.values(s.bodyCarts??{}).filter(c=>c.ownerRole===p.role&&c.livestockLoad&&distance(c,p)<24||c.driverRole===p.role&&c.livestockLoad)
+   .flatMap(c=>{const n=record(s.husbandry.animals,c.livestockLoad);return n&&!n.dead?[{cart:c.id,animal:n.animal}]:[];});
+  view.carts=Object.values(s.bodyCarts??{}).filter(c=>ownedFarmCart(s,p,c.id)&&!c.livestockLoad)
+   .map(c=>({id:c.id,name:'Handcart ('+Math.round(distance(c,p)*10)/10+' tiles)'})).slice(0,6);
+ }
+ return view;
+}
+
 function harvestResourcePatch(s,p,k,x,y,mode,works){
  const q=resourceNodeAt(s,x,y,works?{raw:true}:undefined),kind=q?.kind,amount=q?.amount??0;
+ if(!p&&(kind!=='bush'||mode!=='food'))return 'Only ripe fruit is forage.';
  if(rootedTimber(kind)||kind==='sapling'){
   if(mode!=='uproot')return 'Uproot this stump to clear the ground.';
   if(Number.isFinite(q.fellAt)&&s.time-q.fellAt<1.4)return 'Wait for the tree to finish falling.';
@@ -4982,13 +6561,12 @@ function harvestResourcePatch(s,p,k,x,y,mode,works){
   if(mode==='seed')return 'Bushes yield food first, then fiber.';
   if(mode==='food'&&!q.food)return 'This bush has no fruit left.';
  }
- // Workers still deliver normal food; players can eat or trade named fruit
- // or pack it as pantry rations for the same town and cooking loops.
- const fruit=p.role&&s.biomeEcology===1?REALM_FLORA[q.species]?.fruit:null;
- const timber=standingTimber(kind)||fallenTimber(kind),item=timber?'wood':kind==='stone'?'stone':q.food>0?(fruit??'food'):'fiber';
+ // The resource type survives harvest by either a player or a worker.
+ const fruit=s.biomeEcology===1?REALM_FLORA[q.species]?.fruit:null;
+ const timber=standingTimber(kind)||fallenTimber(kind),item=timber?'wood':kind==='stone'?'stone':q.food>0?(fruit??'serviceberry'):'fiber';
  const tool=timber?'hatchet':kind==='stone'?'pick':null;
  if(tool)gearWear(gearEquippedItem(p,tool));
- add(p.pack,item,1);
+ if(p)add(p.pack,item,1);
  if(amount>1){
   const {food,fiber,x:rootWX,y:rootWY,...record}=q;
   const saved={...record,amount:amount-1};
@@ -5028,7 +6606,8 @@ export function realmWorkView(s,n,viewer=null){
  const cargo=things(haul?.pack??{}).sort((a,b)=>Number(realmBulkyHandCargo({[b[0]]:b[1]}))-Number(realmBulkyHandCargo({[a[0]]:a[1]})))[0]?.[0]??
   (n.workCargo&&(n.workCargoJob||n.pack?.[n.workCargo]>0)?n.workCargo:null);
  const hand=grip?(grip.main==='haul'?(grip.off==='haul'?'both':'main'):grip.off==='haul'?'off':null):null;
- return {...(work?{workPose:work}:{}),...(cargo?{workCargo:cargo,...(hand?{workCargoHand:hand}:{})}:{})};
+ return {...(work?{workPose:work}:{}),...(cargo?{workCargo:cargo,...(hand?{workCargoHand:hand}:{})}:{}),
+  ...(n.husbandryWork?{farmRole:n.husbandryWork.role}: {})};
 }
 // Visuals describe what this actor actually carried when work began. A job
 // title, station, terrain type, or old saved cue never provides a free tool.
@@ -5055,7 +6634,7 @@ function workCargo(s,n,bag,key=null,selection=null){
   else delete n.defensiveHandSelection;
  }
  if(!bag){delete n.workCargo;delete n.workCargoJob;return;}
- const cargo=typeof bag==='string'?bag:things(s.defensiveHandsVersion===1&&selection?selection:bag).find(([k,v])=>!['hatchet','pick','shovel'].includes(k)&&v>0)?.[0];
+ const cargo=typeof bag==='string'?bag:things(s.defensiveHandsVersion===1&&selection?selection:bag).find(([k,v])=>!['hatchet','pick','shovel','shepherdCrook'].includes(k)&&v>0)?.[0];
  if(cargo){n.workCargo=cargo;if(key)n.workCargoJob=key;else delete n.workCargoJob;}
  else {delete n.workCargo;delete n.workCargoJob;}
 }
@@ -5112,13 +6691,8 @@ function harvestUnpaced(s,p,k,mode,works=false,exactWater=null,grassSlot=null){
   if(distance(p,pos)>1.7)return 'Walk within reach first.';
   const q=grass;if(!q)return 'There is no dry grass to gather here.';
   if(q.amount<1)return 'This grass is already depleted.';
-  const start=realmCalendarTime(s),amount=q.amount-1,growthEnd=start+2*DAY/Math.max(.025,option(s,'resourceRegrow'));
-  const location=resourceRootStamp(q);
-  recordGrassClump(s,x,y,q,amount?{kind:'grass',cap:q.cap,amount,design:q.design,growthStart:start,growthEnd,...location}:
-   works?{kind:'clear',ready:0}:{kind:'clear',ready:0,grassReroot:true,cap:q.cap,amount:0,
-    ...resourceRegrowthDesign(s,x,y,q.design),growthStart:start,growthEnd,...location});
-  if(!amount&&s.grassFlood)delete s.grassFlood[k];
-  add(p.pack,'fiber',1);bumpMap(s);return null;
+  if(!takeRealmGrass(s,x,y,q,works))return 'This grass is already depleted.';
+  add(p.pack,'fiber',1);return null;
  }
  if(distance(p,pos)>1.7)return 'Walk within reach first.';
  if(s.settlementGen>=3)return harvestResourcePatch(s,p,k,x,y,mode,works);
@@ -5136,11 +6710,11 @@ function harvestUnpaced(s,p,k,mode,works=false,exactWater=null,grassSlot=null){
  }
  const growth=kind==='bush'?realmPlantWeather(s):null;
  if((kind==='bush'&&mode==='cut')||(kind==='stone'&&mode==='haul')||(kind==='spring'&&mode==='cap')){
-  if(kind==='bush'){if(!(n?.ready>s.time))add(p.pack,'food',yieldCount(s,2*growth.food));add(p.pack,'fiber',yieldCount(s,2));}
+  if(kind==='bush'){if(!(n?.ready>s.time))add(p.pack,'serviceberry',yieldCount(s,2*growth.food));add(p.pack,'fiber',yieldCount(s,2));}
   if(kind==='stone')add(p.pack,'stone',yieldCount(s,miningTool(p,'pick',3)));
   s.nodes[k]={kind:'clear',ready:0};bumpMap(s);return null;
  }
- if(kind==='bush'){add(p.pack,'food',yieldCount(s,2*growth.food));add(p.pack,'fiber',yieldCount(s,2));s.nodes[k]={kind,ready:s.time+rate(s,18,'resourceRegrow')/growth.regrow};return null;}
+ if(kind==='bush'){add(p.pack,'serviceberry',yieldCount(s,2*growth.food));add(p.pack,'fiber',yieldCount(s,2));s.nodes[k]={kind,ready:s.time+rate(s,18,'resourceRegrow')/growth.regrow};return null;}
  if(kind==='stone'){add(p.pack,'stone',yieldCount(s,miningTool(p,'pick',3)));if(hash(s.seed,x,y,Math.floor(s.time/20))>.42)add(p.pack,'ore',yieldCount(s,1));s.nodes[k]={kind,ready:s.time+rate(s,14,'resourceRegrow')};return null;}
  return 'Nothing to gather here.';
 }
@@ -5342,6 +6916,19 @@ export const isLaborOnlyClaimFlag=(s,type)=>type==='flag'&&s.laborOnlyClaimFlags
 const claimFlagBase=(s,legacy)=>isLaborOnlyClaimFlag(s,'flag')?BUILD.flag[1]:legacy;
 const buildingBase=(s,type)=>type==='flag'?claimFlagBase(s,{wood:8,stone:4}):BUILD[type][1];
 export const realmBuildingMaterials=(s,type)=>realmCost(s,buildingBase(s,type),'constructionCost');
+function individualLevelCost(s,type,to){
+ const base=buildingBase(s,type),cost=Object.fromEntries(Object.entries(base).map(([k,n])=>[k,Math.ceil(n*(to===2?.60:.90))]));
+ return {cost:realmCost(s,cost,'constructionCost'),labor:Math.ceil(structureLabor(type)*(to===2?.75:1.2))};
+}
+export function realmBuildingPlacementQuote(s,type,x,y,civicHome=false){
+ if(typeof type!=='string'||!Object.hasOwn(BUILD,type))return null;
+ const flag=Number.isFinite(x+y)&&Math.abs(x)<=1e8&&Math.abs(y)<=1e8&&type!=='flag'?(sector(s,x,y)??null):null;
+ const house=realmHousingTier(type),tier=house>=0?house:civicHome?1:researchedStructureLevel(s,flag,type);
+ const cost={...realmBuildingMaterials(s,type)};let labor=structureLabor(type);
+ if(house>=0)return {tier,cost,labor,flag};
+ for(let to=2;to<=tier;to++){const step=individualLevelCost(s,type,to);labor+=step.labor;for(const [k,v] of things(step.cost))add(cost,k,v);}
+ return {tier,cost,labor,flag};
+}
 export function enableLaborOnlyClaimFlags(s){
  if(s.laborOnlyClaimFlags===1)return false;
  s.laborOnlyClaimFlags=1;
@@ -5463,11 +7050,17 @@ function alignedEntranceError(s,b,ignoreTrees=false){
 function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle,civicHome=false){
  const def=record(BUILD,type);
  if(!def||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||!project&&distance(p,{x,y})>7)return 'Choose a building site within seven tiles.';
- if(type!=='flag'&&HOUSING.indexOf(type)>0)return 'Build a tent first and upgrade it in place.';
  const radius=project?.radius??structureRadius(s,type),flag=sector(s,x,y),personal=!!(civicHome||project?.civicHome);
+ if(hostileSettlementCivic(s,p,flag))return hostileCivicMessage;
+ const tier=realmHousingTier(type);
+ if(tier>0&&flag&&!project&&type!==realmHousingBlueprint(s,x,y)){
+  const expected=realmHousingBlueprint(s,x,y);
+  return tier<realmHousingTier(expected)?'This blueprint was replaced here. Reopen Housing and select '+display(expected)+'.':
+   'Ask a University Mage to research '+realmResearchTitle(realmHousingStudy,tier)+' in this settlement first.';
+ }
  const ward=personal&&civicHousePermit(s,p,project);
  const residential=ward&&type===civicHousingType&&civicHouseCover(s,ward,{x,y},radius);
- if(personal&&!residential)return 'Place one Level 1 Tent completely inside your assigned residential area.';
+ if(personal&&!residential)return 'Place one Tent completely inside your assigned residential area.';
  if(personal&&!project&&(hasCivicHome(s,p)||civicHousingSite(s,p)))return 'You can have only one starter home claim and one active site.';
  if(residential&&constructionRoadTargets(s,{x,y,radius}).length)return 'Keep the residential footprint clear of town roads.';
  if(project&&(flag??null)!==project.flag)return 'The lot changed ownership before the work finished.';
@@ -5476,7 +7069,7 @@ function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle,civicHome=
  const water=buildingWaterError(s,x,y,radius);if(water)return water;
  const foundation=s.directed?foundationFootprint(s,x,y,radius,true):null;
  if(foundation&&!foundation.flat)return foundationAdvice(foundation);
- if(type==='flag'?flag||sitesFor(s,...chunkAt(x,y)):!flag)return type==='flag'?'Flags must stand on neutral, unclaimed land.':s.hexTerritory===1?'Raise a flag to claim this land first.':'Raise a flag to claim this chunk first.';
+ if(type==='flag'?flag||sitesFor(s,...chunkAt(x,y)):!flag&&type!=='tent')return type==='flag'?'Flags must stand on neutral, unclaimed land.':s.hexTerritory===1?'Raise a flag to claim this land first.':'Raise a flag to claim this chunk first.';
  if(s.directed&&wallNearLot(s,x,y,radius))return 'Keep building foundations clear of wall sections.';
  const reach=radius*1.09+.1;
  if(nearbyBuildings(s,x,y,reach).some(b=>b.hp>0&&distance(b,{x,y})<=reach+b.radius*1.09))return 'Leave more room between buildings.';
@@ -5504,14 +7097,14 @@ function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle,civicHome=
  return null;
 }
 export function inspectStructurePlacement(s,p,type,x,y,angle,checkClearing=false,civicHome=false){
- const reason=plotSiteError(s,p,type,x,y,null,angle,civicHome);
+ const reason=plotSiteError(s,p,type,x,y,null,angle,civicHome),quote=realmBuildingPlacementQuote(s,type,x,y,civicHome);
  // Affordability never colours every patch of otherwise buildable ground
  // red. The HUD/action reports materials separately.
- if(!checkClearing||!Object.hasOwn(BUILD,type)||!Number.isFinite(x+y)||distance(p,{x,y})>7)return {ok:!reason,reason};
- const ghost={type,x,y,radius:structureRadius(s,type),flag:sector(s,x,y),role:p.role,hp:100,
+ if(!checkClearing||!Object.hasOwn(BUILD,type)||!Number.isFinite(x+y)||distance(p,{x,y})>7)return {ok:!reason,reason,quote};
+ const ghost={type,x,y,radius:structureRadius(s,type),flag:sector(s,x,y),role:p.role,hp:100,buildingLevel:quote?.tier??1,
   ...plannedRoom(s,{x,y,type}),...tentArchitecture(s,{type}),angle:Number.isFinite(angle)?constructionAngle(angle):0};
  const blockers=constructionLotTargets(s,ghost).filter(q=>explored(p,q.x,q.y));
- return {ok:!reason,reason,ghost,blockers,clearance:blockers[0]};
+ return {ok:!reason,reason,ghost,quote,blockers,clearance:blockers[0]};
 }
 // Finalizing a foundation is a single transaction. Find dry, empty places
 // before committing the structure, then clear the entire collision envelope
@@ -5670,33 +7263,37 @@ function plot(s,p,type,x,y,project=null,choice=null){
  const direction=angle===undefined?{}:{angle,facing:constructionFacing(angle)};
  const flag=sector(s,x,y),radius=project?.radius??structureRadius(s,type);
  const design=plannedRoom(s,{x,y,type},project);
- const price=realmBuildingMaterials(s,type);
+ const quote=realmBuildingPlacementQuote(s,type,x,y,!!residence),price=quote.cost;
+ const housing=realmHousingTier(type),buildingTier=housing>=0?housing:project?researchMeasuredLevel(project.buildingTier):quote.tier;
+ if(project&&buildingTier>1&&project.flag!==(flag??null))return 'This paid design belongs to another settlement. Restore the claim or cancel to recover its supplies.';
  const heraldry=type==='flag'?validateFactionChoice(s,p.role,(project?.heraldry??choice)?.name,(project?.heraldry??choice)?.color):null;
  if(heraldry&&!heraldry.ok)return heraldry.error;
- if((usesConstruction(s)||isLaborOnlyClaimFlag(s,type))&&!project)return stakeConstruction(s,p,{x,y,type,flag:flag??null,radius,...design,...direction,...(residence?{civicHome:residence}:null),...(heraldry?.faction?{heraldry:heraldry.faction}:{})},price);
+ if((usesConstruction(s)||isLaborOnlyClaimFlag(s,type)||s.freePlay===true)&&!project)return stakeConstruction(s,p,{x,y,type,flag:flag??null,radius,...design,...direction,buildingTier,labor:quote.labor,...(residence?{civicHome:residence}:null),...(heraldry?.faction?{heraldry:heraldry.faction}:{})},price);
  const payment=project?[]:constructionPayment(s,p,flag,{x,y},price);
  if(!payment)return 'Not enough materials in the settlement storehouses and your pack.';
- const id=next(s,'b'),b={id,x,y,type,flag:flag??id,owner:flag?propertyOwner(s,s.buildings[flag])??p.role:p.role,radius,...design,...tentArchitecture(s,{type}),hp:type==='tower'?160:100,stock:{},qualities:{},queue:[],builtCost:{...(project?.required??price)},...direction,...newSettlementStreets(s,type),...(s.roomArchitecture!==1&&HOUSING.includes(type)?{furniture:{defaults:[]}}:{})};
+ const id=next(s,'b'),b={id,x,y,type,flag:flag??(type==='tent'?null:id),owner:flag?propertyOwner(s,s.buildings[flag])??p.role:p.role,radius,...design,...tentArchitecture(s,{type}),hp:type==='tower'?160:100,...(buildingTier>1?{buildingLevel:buildingTier}:{}),stock:{},qualities:{},queue:[],builtCost:{...(project?.required??price)},...direction,...newSettlementStreets(s,type),...(s.roomArchitecture!==1&&HOUSING.includes(type)?{furniture:{defaults:[]}}:{})};
+ b.hp=buildingHealthLimit(b);
  const clearing=constructionClearance(s,b);if(!clearing)return 'Clear a safe space beside the foundation before finishing.';
  s.buildings[id]=b;resetBuildingQueries(s);
  if(heraldry?.faction&&!playerFactionStyle(s,p.role))(s.factionStyles??={})[playerFactionKey(p.role)]=heraldry.faction;
- if(s.directed&&!attachStreet(s,b,{keep:angle!==undefined})&&angle===undefined){delete s.buildings[id];resetBuildingQueries(s);return 'No open route from this door to a town road. Leave clear ground for an entrance or lay a street first.';}
- applyConstructionClearance(s,clearing);commitConstructionPayment(payment);claim(s,b,1);
+ const useStarterStreets=s.directed&&b.type==='flag'&&b.wideStreets===1;
+ if(s.directed&&(flag||b.type==='flag')&&!useStarterStreets&&!attachStreet(s,b,{keep:angle!==undefined})&&angle===undefined){delete s.buildings[id];resetBuildingQueries(s);return 'No open route from this door to a town road. Leave clear ground for an entrance or lay a street first.';}
+ applyConstructionClearance(s,clearing);commitConstructionPayment(payment);if(b.flag)claim(s,b,1);
  if(residence){
   b.claimedBy=p.role;b.reservedHome=p.role;b.civicHomeDeed={body:residence.body,role:p.role};
   p.home=b.id;p.civicHomeClaimed={body:residence.body,building:b.id};delete p.civicHomePermit;
   if(p.spouse&&!b.furniture)b.familyCot=true;
   noteWorld(s,'property.starter_home_claimed',{actor:p.id,town:residence.town,building:b.id});
  }
- if(s.directed&&b.type==='flag')participantTown(s,b);if(s.directed)noteWorld(s,'structure.placed',{id,type,town:b.flag,x,y});grant(s,p,10);log(s,display(type)+' built.');return null;
+ if(s.directed&&b.type==='flag')participantTown(s,b,useStarterStreets);if(s.directed)noteWorld(s,'structure.placed',{id,type,town:b.flag,x,y});grant(s,p,10);log(s,display(type)+' built.');return null;
 }
 
 const profiles={
- camp:{food:18,water:14,wood:7,fiber:4,stone:3,gold:8},
- farm:{food:90,water:45,wood:12,fiber:20,stone:7,ore:8,crystal:5,gold:60},
- village:{food:65,water:40,wood:45,fiber:30,stone:24,ore:18,crystal:8,gold:135},
- town:{food:90,water:60,wood:70,fiber:35,stone:55,ore:28,crystal:13,gold:225},
- city:{food:130,water:95,wood:110,fiber:55,stone:100,ore:48,crystal:25,gold:400}
+ camp:{serviceberry:18,water:14,wood:7,fiber:4,stone:3,gold:8},
+ farm:{serviceberry:90,water:45,wood:12,fiber:20,stone:7,ore:8,crystal:5,gold:60},
+ village:{serviceberry:65,water:40,wood:45,fiber:30,stone:24,ore:18,crystal:8,gold:135},
+ town:{serviceberry:90,water:60,wood:70,fiber:35,stone:55,ore:28,crystal:13,gold:225},
+ city:{serviceberry:130,water:95,wood:110,fiber:55,stone:100,ore:48,crystal:25,gold:400}
 };
 function touchSite(s,q){
  if(s.directed){
@@ -5733,13 +7330,15 @@ function totals(s,b,type='store'){
 }
 function feed(s,p,b){
  let food=null,water=null;
- for(const a of stockFor(s,b)){if(a.stock.food)food??=a;if(a.stock.water)water??=a;}
+ for(const a of [...stockFor(s,b),...buildingsOf(s,'granary',b.flag).filter(q=>!q.claimedBy&&!q.buried)]){if(freeAt(s,a,'food')>0)food??=a;if(freeAt(s,a,'water')>0)water??=a;}
  if((!food||!water)&&s.townFoundationsVersion===1){
   const t=knownBannerTown(s,b.id),camp=t?.townFounding&&t.basket;
-  if(camp?.food)food??={stock:camp};if(camp?.water)water??={stock:camp};
+  if(ledgerQuantity(camp,'food'))food??={stock:camp};if(camp?.water)water??={stock:camp};
  }
  if(!food||!water){if(p.role==null)considerRealmNpcThought(p,s.time*1000,s,realmVitalCaps,{food,water});return false;}
- add(food.stock,'food',-1);add(water.stock,'water',-1);
+ const edible=food.id?Object.keys(food.stock).find(k=>isEdibleFood(k)&&freeAt(s,food,k)>=1):firstFoodItem(food.stock);
+ if(!edible)return false;
+ add(food.stock,edible,-1);add(water.stock,'water',-1);
  p.mealUntil=s.time+realmDayLength(s);return true;
 }
 const noms=['Sable','Bryn','Aster','Fen','Torren','Rowan','Nia','Iona','Kit','Orrin','Mira','Vale','Edda','Hal'];
@@ -5813,10 +7412,12 @@ function reservedAt(s,b,k){
  const build=b.townBuildHold&&s.director?.events?.[b.townBuildHold];
  const hold=build&&!build.finished&&['assemble','load'].includes(build.stage)?build.plan.cargo[k]??0:0;
  const colony=b.nomadColonyHold&&s.director?.events?.[b.nomadColonyHold], reserved=colony&&!colony.finished?colony.colony?.holds?.[b.id]:null;
- return Object.values(s.markets).reduce((n,o)=>n+(o.abort?0:o.reserves?.[b.id]?.[k]??0),hold+(reserved?.forge?.[k]??0)+(reserved?.cargo?.[k]??0));
+ return Object.values(s.markets).reduce((n,o)=>n+(o.abort?0:o.reserves?.[b.id]?.[k]??0),hold+(reserved?.forge?.[k]??0)+(reserved?.cargo?.[k]??0)+farmOps.reserved(s,b.id,k));
 }
-export function enableWarPlanning(s){
- if(s.warPlanning===1)return false;
+export function enableWarPlanning(s,spoken=false){
+ const patch=spoken&&s.warSpokenMuster!==1;
+ if(patch)s.warSpokenMuster=1;
+ if(s.warPlanning===1)return patch;
  s.warPlanning=1;
  for(const [id,f] of Object.entries(s.formations??{}))if(f.role>=2){
   for(const n of f.members??[])if(s.people[n]?.unit?.camp===id)s.people[n].unit.camp=null;
@@ -5843,7 +7444,7 @@ export function realmArmoryStatus(s,flag){
  return realmArmoryOverview(id?buildingsOf(s,'store',id):[],Object.values(s.people??{}).filter(n=>n.flag===id),
   (b,k)=>freeAt(s,b,k),s.buildings?.[id]);
 }
-const freeAt=(s,b,k)=>Math.max(0,(b.stock[k]??0)-reservedAt(s,b,k));
+const freeAt=(s,b,k)=>k==='food'?Math.max(0,Object.keys(b.stock??{}).reduce((n,item)=>n+(isEdibleFood(item)?Math.max(0,(b.stock[item]??0)-reservedAt(s,b,item)):0),0)-reservedAt(s,b,k)):Math.max(0,(b.stock[k]??0)-reservedAt(s,b,k));
 function findStock(s,b,k,kind='store'){return nearest(stockFor(s,b,kind).filter(f=>freeAt(s,f,k)>0),b);}
 const workerHasTool=(n,key)=>(n.pack?.[key]??0)>0||gearEquippedItem(n,key)?.durability>0;
 function demandTool(s,n,b,key,dt){
@@ -6038,7 +7639,42 @@ function haulerDefenseLoad(s,n,isBank){
  if(s.defensiveHandsVersion!==1)return null;
  return Object.fromEntries(things(n.pack).filter(([k])=>isBank?k==='gold':k!=='gold'&&!GEAR[k]&&!WEAPONS[k]&&!['arrows','bolts'].includes(k)));
 }
+function granaryHauler(s,n,b,dt,idleFixtures){
+ const release=d=>{if(d?.reserved===n.id)d.reserved=null;};
+ const load=()=>things(n.pack).filter(([k])=>isFoodItem(k));
+ const assigned=s.drops[n.task?.drop];
+ if(!granaryRoom(s,b)){release(assigned);if(n.task?.kind==='haul')n.task=null;return;}
+ bindMarketBag(b,b.stock);bindMarketBag(n,n.pack);
+ if(s.workPacing===1&&n.workPose?.kind==='pickup'&&n.workPose.until>s.time)return;
+ const carried=load();
+ if(carried.length){
+  const selected=Object.fromEntries(carried);workCargo(s,n,selected,null,selected);
+  if(!walkToWork(s,n,b,dt))return;
+  let delivered=0;
+  for(const [k,qty] of carried){const moved=shift(n.pack,b.stock,k,Math.min(qty,storeRoom(s,b,k)));
+   if(moved&&n.quality?.[k])b.qualities[k]=Math.max(n.quality[k],b.qualities[k]??0);
+   if(!n.pack[k]&&n.quality)delete n.quality[k];delivered+=moved;}
+  const cargo=n.workCargo;workCargo(s,n,null);if(cargo)startWorkPose(s,n,'drop',.28,n,cargo);
+  n.task=null;if(delivered)civicWork(s,n,delivered);return;
+ }
+ const eligible=d=>d&&!d.corpse&&!d.inside&&d.ownerRole==null&&!d.ownerPerson&&!d.unclaimed&&d.flag===b.flag&&
+  (!d.reserved||d.reserved===n.id)&&distance(d,b)<36&&things(d.pack).some(([k])=>isFoodItem(k));
+ const d=eligible(assigned)?assigned:nearest(Object.values(s.drops).filter(eligible),n);
+ if(d!==assigned)release(assigned);
+ if(!d){if(n.task?.kind==='haul')n.task=null;if(!idleFixtures||!useResidentFurnishing(s,n,s.buildings[n.flag],b,dt,'work'))walkToWork(s,n,b,dt);return;}
+ d.reserved=n.id;n.task={kind:'haul',drop:d.id};
+ if(!walk(s,n,d,dt))return;
+ bindMarketBag(d,d.pack);let room=Math.min(18,granaryRoom(s,b));
+ for(const [k,qty] of things(d.pack))if(isFoodItem(k)&&room>0){
+  const moved=shift(d.pack,n.pack,k,Math.min(qty,room));room-=moved;
+  if(moved&&d.qualities?.[k])(n.quality??={})[k]=d.qualities[k];
+ }
+ if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];else release(d);
+ const selected=Object.fromEntries(load());workCargo(s,n,selected,null,selected);if(n.workCargo)startWorkPose(s,n,'pickup',.33,d,n.workCargo);
+ n.task=null;
+}
 function hauler(s,n,b,dt,isBank,idleFixtures){
+ if(b.type==='granary')return granaryHauler(s,n,b,dt,idleFixtures);
  if(!isBank){bindMarketBag(b,b.stock);bindMarketBag(n,n.pack);}
  if(s.workPacing===1&&n.workPose?.kind==='pickup'&&n.workPose.until>s.time)return;
  if(!isBank&&!count(n.pack)&&haulWildBody(s,n,b,dt))return;
@@ -6337,14 +7973,21 @@ function stakeConstruction(s,p,job,cost){
  const sites=s.construction??={};
  if(Object.keys(sites).length>=24)return 'Finish or cancel a construction site first.';
  if(job.target&&Object.values(sites).some(q=>q.target===job.target))return 'This building already has a queued upgrade.';
- const payment=s.retribution?[]:job.civicHome?(has(p.pack,cost)?things(cost).map(([item,take])=>({stock:p.pack,item,take})):null):constructionPayment(s,p,job.flag,job,cost);
+ const free=s.freePlay===true;
+ const payment=(s.retribution||free)?[]:job.civicHome?(has(p.pack,cost)?things(cost).map(([item,take])=>({stock:p.pack,item,take})):null):constructionPayment(s,p,job.flag,job,cost);
  if(!payment)return 'Not enough materials in the settlement storehouses and your pack.';
  const id=next(s,'plot');
  commitConstructionPayment(payment);
- const sponsor=!job.civicHome&&job.flag?propertyOwner(s,s.buildings[job.flag]):null;
- sites[id]={...job,id,role:sponsor??p.role,materials:s.retribution?{}:{...cost},required:{...cost},labor:job.labor??structureLabor(job.type),work:0,
+ const sponsor=!job.civicHome&&job.flag&&!(job.housingTree&&privateLot(s.buildings[job.target]))?propertyOwner(s,s.buildings[job.flag]):null;
+ sites[id]={...job,id,role:sponsor??p.role,materials:s.retribution||free?{}:{...cost},required:free?{}:{...cost},labor:free?0:job.labor??structureLabor(job.type),work:0,
   state:s.retribution&&count(cost)?'Awaiting materials':'Waiting for labor'};
- const blocker=constructionLotTargets(s,sites[id])[0];if(blocker)sites[id].state=constructionClearingState(blocker);
+ const project=sites[id],blocker=constructionLotTargets(s,project)[0];
+ if(free){
+  const error=blocker?constructionClearingState(blocker):job.target?upgradeStructure(s,p,s.buildings[job.target],project):plot(s,p,job.type,job.x,job.y,project);
+  if(!error)noteWorld(s,'construction.finished',{site:id,town:job.flag,type:job.type,freePlay:true});
+  clearConstruction(s,project);return error;
+ }
+ if(blocker)project.state=constructionClearingState(blocker);
  bumpMap(s);noteWorld(s,'construction.staked',{site:id,town:job.flag,type:job.type,upgrade:job.target??null});
  return null;
 }
@@ -6393,22 +8036,43 @@ function constructionWaterPause(s,j){
  if(reason){j.state=reason;return true;}
  return false;
 }
-// This upgrade keeps the same ID/footprint, staff, queues, fixtures and goods.
-// Housing expansion remains a distinct construction action.
+// Both paths keep the same structure, residents, deed and inventory. Housing expands the footprint.
+const housingExpansionFlag=(s,b)=>researchTown(s,sector(s,b.x,b.y));
+function housingExpansionWard(s,p,b,radius,flag){
+ if(!civicHousingOwnDeed(p,b))return null;
+ const town=knownBannerTown(s,flag),zone=civicHomeWard(town);
+ return civicHouseCover(s,zone,b,radius)?flag:null;
+}
+function housingExpansionQuote(s,b){
+ const tier=realmHousingTier(b?.type),type=tier>=0?HOUSING[tier+1]:null;
+ if(!type||b.fieldCamp||b.campTent||b.buried)return null;
+ const from=BUILD[b.type][1],delta=Object.fromEntries(things(BUILD[type][1]).filter(([k,v])=>v>(from[k]??0)).map(([k,v])=>[k,v-(from[k]??0)]));
+ const flag=housingExpansionFlag(s,b),unlockedTier=researchedStructureLevel(s,flag?.id,realmHousingStudy),to=tier+1;
+ const reason=!flag?'Place a settlement flag so the whole lot is claimed before upgrading this Tent.':
+  to>unlockedTier?'Ask a University Mage to research '+realmResearchTitle(realmHousingStudy,to)+' in this settlement.':null;
+ return {housing:true,type,to,cost:realmCost(s,delta,'constructionCost'),labor:structureLabor(type),flag:flag?.id??null,reason,needsResearch:!!reason,unlockedTier};
+}
 export function buildingLevelQuote(s,b){
+ if(realmHousingTier(b?.type)>=0)return housingExpansionQuote(s,b);
  if(!b||!own(BUILD,b.type)||buildingLevel(b)>=MAX_BUILDING_LEVEL)return null;
- const to=buildingLevel(b)+1,base=buildingBase(s,b.type);
- const cost=Object.fromEntries(Object.entries(base).map(([k,n])=>[k,Math.ceil(n*(to===2?.60:.90))]));
- return {to,cost:realmCost(s,cost,'constructionCost'),labor:Math.ceil(structureLabor(b.type)*(to===2?.75:1.2))};
+ const to=buildingLevel(b)+1,enabled=s.settlementResearchVersion===1&&researchType(b.type)&&!b.fieldCamp;
+ const unlockedTier=enabled?researchedStructureLevel(s,b.flag,b.type):MAX_BUILDING_LEVEL;
+ const needsResearch=s.freePlay!==true&&to>unlockedTier;
+ const reason=needsResearch?(researchTown(s,b.flag)?'Ask a Mage at this settlement’s University to research '+display(b.type)+' Level '+to+'.':'This structure needs a settlement with a University before its higher levels can be researched.'):null;
+ return {to,...individualLevelCost(s,b.type,to),unlockedTier,needsResearch,reason};
 }
 function upgradeBuildingLevel(s,p,b,project=null){
+ if(realmHousingTier(b?.type)>=0&&!project)return upgradeStructure(s,p,b);
  if(!s.buildingLevels||!canUpgradeRealmBuilding(s,p,b))return 'You need building permission to upgrade this structure.';
  const boundary=lotBuildProblem(s,p,constructionLotHexes(b));if(boundary)return boundary;
  if(s.teardowns?.['building:'+b.id]||b.teardownProgress)return 'Cancel dismantling before upgrading.';
- const next=buildingLevelQuote(s,b);
+ // An older paid project may still be a same-footprint improvement. Finish its original work without granting blueprints or changing the housing stage.
+ const next=realmHousingTier(b.type)>=0&&project?.levelTo?
+  (project.levelTo===savedBuildingLevel(b)+1&&project.levelTo<=MAX_BUILDING_LEVEL?{to:project.levelTo,...individualLevelCost(s,b.type,project.levelTo)}:null):buildingLevelQuote(s,b);
  if(!next)return 'This building is already Level 3.';
+ if(!project&&next.needsResearch)return next.reason;
  if(project&&(project.levelTo!==next.to||project.type!==b.type))return 'This upgrade no longer matches the current structure.';
- if(!project&&usesConstruction(s))return stakeConstruction(s,p,{x:b.x,y:b.y,type:b.type,flag:b.flag,target:b.id,radius:b.radius,angle:b.angle,levelTo:next.to,labor:next.labor},next.cost);
+ if(!project&&(usesConstruction(s)||s.freePlay===true))return stakeConstruction(s,p,{x:b.x,y:b.y,type:b.type,flag:b.flag,target:b.id,radius:b.radius,angle:b.angle,levelTo:next.to,labor:next.labor},next.cost);
  const payment=project?[]:constructionPayment(s,p,b.flag,b,next.cost);
  if(!payment)return 'Not enough upgrade materials in the settlement storehouses and your pack.';
  const before=buildingHealthLimit(b);
@@ -6468,8 +8132,12 @@ function upgradeStructure(s,p,b,project=null){
  if(s.teardowns?.['building:'+b?.id]||b?.teardownProgress)return 'Finish dismantling this building before replacing it.';
  if(!canBuildProperty(s,p,b))
   return 'Only your settlement’s housing can be upgraded.';
- const t=HOUSING[HOUSING.indexOf(b.type)+1],def=BUILD[t];
- if(!def||project&&t!==project.type)return 'This housing cannot take that upgrade.';
+ const next=housingExpansionQuote(s,b),t=next?.type;
+ if(!next||!alive(b)||project&&t!==project.type)return 'This housing cannot take that upgrade.';
+ if(!project&&next.reason)return next.reason;
+ if(project?.housingTree&&project.flag!==next.flag)return 'This expansion no longer belongs to the original settlement. Restore that claim or cancel to recover the supplies.';
+ const flag=project?.housingTree?project.flag:next.flag??b.flag;
+ const before=buildingHealthLimit(b);
  const radius=project?.radius??structureRadius(s,t),oldType=b.type;
  // Keep existing walls and saved furniture coordinates on old housing plans.
  const design=project?plannedRoom(s,{...b,type:t},project):b.roomDesign===1&&b.roomLayout!==1?
@@ -6483,15 +8151,17 @@ function upgradeStructure(s,p,b,project=null){
  if(buildingAt(s,b.x,b.y,radius+.25,b.id)||Object.values(s.construction??{}).some(q=>q!==project&&q.target!==b.id&&distance(q,b)<radius+q.radius+.35))
   return 'Not enough space to expand.';
  if(s.directed){
-  const boundary=lotBuildProblem(s,p,constructionLotHexes({...b,radius}));if(boundary)return boundary;
+  if(wallNearLot(s,b.x,b.y,radius))return 'Keep the expanded foundation clear of wall sections.';
+  const ward=housingExpansionWard(s,p,b,radius,flag);
+  const boundary=lotBuildProblem(s,p,constructionLotHexes({...b,radius}),{wardFlag:ward,landOnly:!!(!project||project.housingTree),oneClaim:!!(!project||project.housingTree)});if(boundary)return boundary;
   const foundation=foundationFootprint(s,b.x,b.y,radius,true);
   if(!foundation.flat)return foundationAdvice(foundation);
   const water=buildingWaterError(s,b.x,b.y,radius);if(water)return water;
  }
  if(!usesConstruction(s)&&s.directed&&s.settlementGen>=3){const reason=buildObstruction(s,b.x,b.y,radius*1.09+.85,b.id);if(reason)return reason;}
- const cost=realmCost(s,def[1],'constructionCost');
- if(usesConstruction(s)&&!project)return stakeConstruction(s,p,{x:b.x,y:b.y,type:t,flag:b.flag,target:b.id,radius,...design},cost);
- const payment=project?[]:constructionPayment(s,p,b.flag,b,cost);
+ const cost=next.cost;
+ if((usesConstruction(s)||s.freePlay===true)&&!project)return stakeConstruction(s,p,{x:b.x,y:b.y,type:t,flag,target:b.id,radius,angle:b.angle,buildingTier:next.to,labor:next.labor,housingTree:true,...design},cost);
+ const payment=project?[]:constructionPayment(s,p,flag,b,cost);
  if(!payment)return 'Not enough upgrade materials in the settlement storehouses and your pack.';
  const clearing=constructionClearance(s,{...b,type:t,radius,...design});
  if(!clearing)return 'Clear a safe space beside the foundation before finishing the upgrade.';
@@ -6499,10 +8169,12 @@ function upgradeStructure(s,p,b,project=null){
  const paid={...originalStructureCost(s,b)};
  for(const [item,n] of things(project?.required??cost))add(paid,item,n);
  preserveResidenceFurnishings(b,houseSpec(s,b));
- b.builtCost=paid;b.type=t;b.radius=radius;Object.assign(b,design);
+ b.builtCost=paid;b.type=t;b.radius=radius;b.flag=flag;b.buildingLevel=realmHousingTier(t);Object.assign(b,design);
+ b.hp=Math.min(buildingHealthLimit(b),b.hp+buildingHealthLimit(b)-before);
  if(b.openTent===true&&!architectureTent(b))delete b.openTent;
  if(s.roomArchitecture===1)refreshRoomFurnishings(b,houseSpec(s,b),{fromType:oldType});
- applyConstructionClearance(s,clearing);resetBuildingQueries(s);if(s.directed)attachStreet(s,b,{keep:true});claim(s,b,1);grant(s,p,10);return null;
+ applyConstructionClearance(s,clearing);resetBuildingQueries(s);if(s.directed&&b.flag)attachStreet(s,b,{keep:true});if(b.flag)claim(s,b,1);
+ noteWorld(s,'building.level_up',{building:b.id,town:b.flag,type:b.type,level:b.buildingLevel});grant(s,p,10);return null;
 }
 const structureFixtureStates=b=>[...Object.values(b.fixtureState??{}),b.yardClutter?.state].filter(Boolean);
 function teardownBuildingBlocker(s,b){
@@ -7124,7 +8796,8 @@ export function canBuildSite(s,p,id){
  if(j){
   if(j.autonomous)return false;
   const target=j.target&&record(s.buildings,j.target);
-  return j.target?(!!target&&canBuildProperty(s,p,target)&&!lotBuildProblem(s,p,constructionLotHexes(j))):
+  const ward=j.housingTree&&target?housingExpansionWard(s,p,target,j.radius,j.flag):null;
+  return j.target?(!!target&&canBuildProperty(s,p,target)&&!lotBuildProblem(s,p,constructionLotHexes(j),{wardFlag:ward,landOnly:!!j.housingTree,oneClaim:!!j.housingTree})):
    (j.flag?canBuildProperty(s,p,s.buildings[j.flag]):j.role===p.role)&&!lotBuildProblem(s,p,constructionLotHexes(j));
  }
  return !!(r&&r.phase!=='complete'&&canBuildProperty(s,p,s.buildings[r.flag]));
@@ -7139,7 +8812,7 @@ export function canLaborTownSite(s,p,id){
   return Boolean(e?.shift.open&&e.flag===q.flag&&e.task?.kind==='construction'&&e.task.id===id);
  }
  const e=townEmployment(s,p);
- return Boolean(e?.flag===q.flag&&['builder','trapperYard'].includes(e.job)&&townShift(s,e.job).open&&
+ return Boolean(e?.flag===q.flag&&['builder','trapperYard'].includes(e.job)&&townShift(s,e.job,s.buildings[e.workplace]).open&&
   e.task?.kind==='construction'&&e.task.id===id);
 }
 function clearConstructionSpring(s,p,id){
@@ -7220,11 +8893,12 @@ function townLanes(s,flag,kind,profile=null){
  const width=profile?.width??(s.settlementGen>=3?{camp:7,farm:10,village:16,town:23,city:31}:{camp:4,farm:5,village:8,town:11,city:13})[kind]??7;
  const lane=(...cells)=>s.settlementGen>=3?curvingTrail(cells.map(p=>({x:p.x+.5,y:p.y+.5}))):cells.flatMap((p,i)=>i?trail(cells[i-1],p).slice(i===1?0:1):[]);
  if(profile){
-  const main=profile.orientation,other=(main+1)%4;
+  const main=profile.orientation,other=(main+1)%4,laid=[];
   const arms={spine:[main,(main+2)%4,other],fork:[main,(main+1)%4,(main+3)%4],crossroads:[main,other,(main+2)%4,(main+3)%4],terraces:[main,(main+2)%4,other,(other+2)%4]}[profile.plan];
   for(let i=0;i<arms.length;i++){
    const n=arms[i],[dx,dy]=mainDirs[n],[sx,sy]=mainDirs[(n+1)%4];
-   const length=i===0?width:i===1?Math.max(6,width-3):Math.max(5,Math.round(width*.69));
+   const target=i===0?width:i===1?Math.max(6,width-3):Math.max(5,Math.round(width*.69));
+   const length=profile.size==='hamlet'?Math.max(i===0?17:14,target):target;
    const bend=(hash(s.seed,Math.floor(flag.x)+i,Math.floor(flag.y),1574)>.5?1:-1)*(profile.plan==='spine'?1:profile.plan==='terraces'?4:2);
    const vertex={x:grid.x+dx*4,y:grid.y+dy*4};
    const midpoint={x:grid.x+dx*Math.round(length*.64)+sx*bend,y:grid.y+dy*Math.round(length*.64)+sy*bend};
@@ -7234,11 +8908,31 @@ function townLanes(s,flag,kind,profile=null){
    if(valid<3||!stamp(curve.slice(0,valid)))continue;
    // Keep the civic avenues' approaches distinct from residential side streets.
    if(wide)(profile.approaches??=[]).push({...curve[valid-1],dx,dy});
-   const branchAt=wide&&valid>=17?[Math.floor(valid*.43),Math.floor(valid*.79)]:[Math.floor(valid*.67)];
+   laid.push({path:curve.slice(0,valid),dir:n,side:[sx,sy],i});
+  }
+  const r=townBody(s,'house');
+  const blocks=closeSettlementBlocks({center:grid,arms:laid,curve:lane,open:(x,y)=>{
+   const p={x:x+.5,y:y+.5},owner=sector(s,p.x,p.y);
+   return (!owner||owner===flag.id)&&sameRealmLand(s,flag,p)&&clear(x,y);
+  },
+   step:(a,b)=>gradeAllows(s,a.x+.5,a.y+.5,b.x+.5,b.y+.5),
+   existing:p=>['major','town'].includes(roadTier(s,p.x,p.y)),
+   margin:r+(wide?1.1:.85),limit:profile.size==='hamlet'?1:profile.size==='village'?2:3,
+   lot:p=>legalLot(s,p.x,p.y,r,false,flag.id)});
+  profile.blocks=[];
+  for(const {path,block} of blocks)if(stamp(path))profile.blocks.push(block);
+  // Town extensions still branch, but never divide a buildable block or
+  // create a near-parallel street against the edge of another paved lane.
+  const roomBetween=r*2+(wide?2.35:1.8);
+  for(const {path:curve,side:[sx,sy],i} of laid){
+   const valid=curve.length,branchAt=wide&&valid>=roomBetween*2.8?[Math.floor(valid*.49),Math.floor(valid*.85)]:[Math.floor(valid*.75)];
+
    for(const k of branchAt)for(const side of (profile.plan==='terraces'?[i%2===0?1:-1]:[-1,1])){
     const branch=curve[k],run=profile.size==='hamlet'?(wide?5:3):6+Math.round(width*.12)+(wide?2:0);
     const spur=trail(branch,{x:branch.x+sx*side*run,y:branch.y+sy*side*run});
-    let stop=0;for(const p of spur){if(!clear(p.x,p.y))break;stop++;}
+    let stop=0;for(const p of spur){if(!clear(p.x,p.y)||stop>0&&(profile.blocks.some(block=>insideSettlementBlock({x:p.x+.5,y:p.y+.5},block))||
+     ['major','town'].includes(roadTier(s,p.x,p.y))))break;stop++;}
+    if(stop<Math.min(run,Math.ceil(roomBetween*.55)))continue;
     if(stop>=3)stamp(spur.slice(0,stop));
    }
   }
@@ -7318,7 +9012,8 @@ function continentalLotCandidates(s,t,kind,anchor){
    const axis=Math.PI/2*(p?.orientation??0),v=(x-t.x)*Math.cos(axis)+(y-t.y)*Math.sin(axis);
    const belt=p&&workshop?Math.max(0,p.width*.62-distance(t,{x,y}))*1.7:p&&prominent?distance(t,{x,y})*.35:0;
    const ward=p&&workshop?Math.max(0,-v)*.20:p&&HOUSING.includes(kind)?Math.max(0,v)*.10:0;
-   candidates.push({x,y,angle:actual,facing:(Math.round(actual/(Math.PI/2))+4)%4,score:d+belt+ward+hash(s.seed,Math.floor(x),Math.floor(y),346)*2.3});
+   const infill=p?.blocks?.some(block=>insideSettlementBlock({x,y},block,r+.5))?(workshop?8:17):0;
+   candidates.push({x,y,angle:actual,facing:(Math.round(actual/(Math.PI/2))+4)%4,score:d+belt+ward-infill+hash(s.seed,Math.floor(x),Math.floor(y),346)*2.3});
   }
  }
  return candidates.sort((a,b)=>a.score-b.score);
@@ -7485,7 +9180,7 @@ function civicTownBoundary(s,t){
  }
  // Do not fence in a settlement when terrain left no verifiable road crossing.
  if(!sections.some(w=>w.settlementGate))return;
- for(const w of sections)s.walls[w.id]=w;
+ for(const w of sections){if(w.gate)reinforceFortGate(w);s.walls[w.id]=w;}
  p.edgeRadius=Math.max(...lots.map(q=>distance(t,q)+q.radius+3));
  s.fortifications=1;t.wallLayers=[{name:'perimeter',sections:sections.length}];bumpMap(s);
 }
@@ -7533,10 +9228,9 @@ function planFortConstruction(s,p,a){
  const result=inspectFortConstruction(s,p,a.type,a.x,a.y);
  if(!result.ok)return result.reason;
  const {w,side}=result,id=next(s,'wall');
- s.roadJobs[id]={id,flag:w.flag,role:p.role,tiles:[{id:w.id,a:{...w.a},b:{...w.b},x:w.x,y:w.y}],
+ return commitRoadOrder(s,p,{id,flag:w.flag,role:p.role,tiles:[{id:w.id,a:{...w.a},b:{...w.b},x:w.x,y:w.y}],
   kind:w.kind,project:'wall',i:0,worker:null,phase:'waiting',material:{},required:fortConstructionMaterials(s,a.type),
-  due:null,fort:{id:w.id,type:a.type,side},labor:FORT_PROJECTS[a.type].labor};
- return null;
+  due:null,fort:{id:w.id,type:a.type,side},labor:FORT_PROJECTS[a.type].labor});
 }
 function fortWorkLotProblem(s,p,r,tile){
  const w=r.fort&&s.walls[r.fort.id],type=r.fort?.type,part=w??tile;
@@ -7559,7 +9253,12 @@ function finishFortConstruction(s,r){
    fortWall:w.id,radius:.87,hp:160,stock:{},qualities:{},queue:[],builtCost:{...roadNeed(r)}};
   w.towerId=id;
  }else if(type==='stair')w.stair={side};
- else w.gate={span:type==='doubleGate'?'double':'single',open:false};
+ else {
+  const material=FORT_PROJECTS[type]?.material;
+  if(material)w.kind=material;
+  w.gate={span:type==='doubleGate'?'double':'single',open:false};
+  if(material){w.hp=w.hpMax=fortGateMax(w);w.gate.hpVersion=1;}else reinforceFortGate(w);
+ }
  w.walkable=true;s.fortifications=1;w.owner??=b.owner;
  return true;
 }
@@ -7571,13 +9270,12 @@ function planWall(s,p,a){
  const tiles=placementWallRun(s,start,end).filter(t=>!s.walls[t.id]&&!Object.values(s.roadJobs).some(j=>j.project==='wall'&&j.phase!=='complete'&&j.tiles.slice(j.i).some(w=>w.id===t.id)));
  if(!tiles.length||tiles.length>48||tiles.some(t=>[0,.25,.5,.75,1].some(f=>sector(s,t.a.x+(t.b.x-t.a.x)*f,t.a.y+(t.b.y-t.a.y)*f)!==b.id)||!clearWall(s,{...t,walkable:true})))return 'Choose up to 48 wall sections on dry, claimed ground clear of buildings.';
  for(const t of tiles){const boundary=lotBuildProblem(s,p,pathLotHexes(t.a,t.b,FORT_WIDTH*.5),{wardFlag:b.id});if(boundary)return boundary;}
- if(tiles.some(t=>[.18,.5,.82].some(f=>{
-  const x=t.a.x+(t.b.x-t.a.x)*f,y=t.a.y+(t.b.y-t.a.y)*f,
-   len=distance(t.a,t.b),nx=(t.b.y-t.a.y)/len,ny=-(t.b.x-t.a.x)/len;
-  if(t.shifted){const contact=wallContactAt(s,x,y,.11);if(contact&&fortSegmentGap(contact,x,y)<=.11)return true;}
-  return [-.51,.51].every(v=>['major','town','home'].includes(roadTier(s,Math.floor(x+nx*v),Math.floor(y+ny*v))));
- })))return 'Leave an opening where the wall crosses a street or doorway approach.';
- const id=next(s,'wall');s.roadJobs[id]={id,flag:b.id,role:p.role,tiles,kind:a.kind,project:'wall',i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null,wide:true};return null;
+ if(tiles.some(t=>t.shifted&&[.18,.5,.82].some(f=>{
+  const x=t.a.x+(t.b.x-t.a.x)*f,y=t.a.y+(t.b.y-t.a.y)*f;
+  const contact=wallContactAt(s,x,y,.11);
+  return contact&&fortSegmentGap(contact,x,y)<=.11;
+ })))return 'Wall sections cannot overlap an existing wall.';
+ const id=next(s,'wall');return commitRoadOrder(s,p,{id,flag:b.id,role:p.role,tiles,kind:a.kind,project:'wall',i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null,wide:true});
 }
 function roadSiteError(s,x,y,material){
  if(outdoorFurnitureLotOverlap(s,x+.5,y+.5,.5))return 'Pack up outdoor furniture in the road’s path.';
@@ -7699,7 +9397,7 @@ function planRoad(s,p,a){
  const {ok,reason,route,tiles,tier}=inspectRoadPlacement(s,p,a);
  if(!ok)return reason;
  const b=s.buildings[a.flag];
- const id=next(s,'r');s.roadJobs[id]={id,flag:b.id,role:p.role,tiles,route:s.directed?route:null,kind:a.kind,tier,i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null};return null;
+ const id=next(s,'r');return commitRoadOrder(s,p,{id,flag:b.id,role:p.role,tiles,route:s.directed?route:null,kind:a.kind,tier,i:0,worker:null,phase:'waiting',material:{},required:roadSectionMaterials(s,a.kind),due:null});
 }
 // Roadways already suppress nodes beneath their surface and verge. A
 // procedural node hidden there is not an obstacle the player can clear.
@@ -7707,7 +9405,8 @@ function roadVergeResource(s,r,tile){
  const tx=Math.floor(tile.x),ty=Math.floor(tile.y),isWall=r.project==='wall';
  const modern=s.settlementGen>=3,verge=modern&&!isWall?RESOURCE_VERGE:[[0,0]];
  for(const [dx,dy] of verge){
-  const x=tx+dx,y=ty+dy,kind=modern&&isWall?resourceAt(s,x,y):nodeAt(s,x,y);
+  // Raw procedural nodes hidden by a road or verge are not labor blockers.
+  const x=tx+dx,y=ty+dy,kind=nodeAt(s,x,y);
   if(modern?Object.hasOwn(clearMode,kind):kind==='tree'||kind==='stump')return {x,y,kind};
  }
  return null;
@@ -7715,6 +9414,53 @@ function roadVergeResource(s,r,tile){
 function roadVergeMessage(q){
  const name=q.kind==='stone'?'stone deposit':q.kind;
  return 'Clear the nearby '+name+' at '+q.x+', '+q.y+' before building.';
+}
+function commitRoadGeometry(s,r,tile){
+ const isWall=r.project==='wall',tx=Math.floor(tile.x),ty=Math.floor(tile.y),k=cellKey(tx,ty);
+ if(isWall){
+  if(!r.fort){
+   if(r.wide)s.fortifications=1;
+   s.walls[tile.id]={...tile,kind:r.kind,flag:r.flag,...(r.wide?{walkable:true,hp:r.kind==='stone'?115:85}:{})};
+  }
+  if(tile.shifted)s.movedWalls=true;
+  bumpMap(s);
+ }
+ else if(s.directed){
+  if((Number.isFinite(tile.bridgeZ)||wetPlacementTile(s,tx,ty))&&(r.kind==='wood'||r.kind==='stone')){
+   // The legacy positive value is now a presence marker, not a pier height.
+   (s.roadBridges??={})[k]=1;
+  }
+  const legacy=!!roadAt(s,tx,ty);
+  if(streetRank(roadTier(s,tx,ty))<=streetRank(r.tier))setStreet(s,tx,ty,tile.roadMaterial??r.kind,r.tier??'town',false,r.wideStreets===1);
+  if(tile.line){setExactRoad(s,tx,ty,tile.line,legacy,tile.flatBridge?tile.bridgeZ:undefined);bumpMap(s);}
+  if(s.buildings[r.flag]&&!s.buildings[r.flag].generated)(s.roadOwners??={})[k]=r.flag;
+  const route=r.route??r.tiles,i=route.findIndex(t=>t.x===tx&&t.y===ty);
+  for(const adj of [route[i-1],route[i+1]])if(adj&&roadAt(s,adj.x,adj.y))addRoadLink(s,tile,adj);
+ }
+ else{s.roads[k]=r.kind;if(s.buildings[r.flag]&&!s.buildings[r.flag].generated)(s.roadOwners??={})[k]=r.flag;bumpMap(s);}
+}
+function finishFreeRoadOrder(s,p,job){
+ if(s.freePlay!==true)return null;
+ const isWall=job.project==='wall';
+ for(const tile of job.tiles){
+  const x=Math.floor(tile.x),y=Math.floor(tile.y);
+  const boundary=isWall?fortWorkLotProblem(s,p,job,tile):tile.line?freeRoadSiteError(s,tile,job.kind,job.tier,p):roadSiteError(s,x,y,job.kind);
+  if(boundary||isWall&&!job.fort&&!clearWall(s,job.wide?{...tile,walkable:true}:tile))return boundary??'Keep the wall path clear of obstructions.';
+  const resource=job.fort?null:roadVergeResource(s,job,tile);
+  if(resource)return roadVergeMessage(resource);
+  if(isWall&&[...Object.values(s.players),...Object.values(s.people)].some(n=>
+   alive(n)&&!n.ghost&&!n.fortWall&&segmentGap(n,tile.a,tile.b)<(job.wide||job.fort?FORT_WIDTH*.5:.24)))return 'Move people away from the wall before placing it.';
+ }
+ job.required={};job.labor=0;
+ if(job.fort&&!finishFortConstruction(s,job))return 'Fortification site is no longer clear.';
+ for(const tile of job.tiles)commitRoadGeometry(s,job,tile);
+ job.i=job.tiles.length;job.phase='complete';
+ log(s,display(job.kind)+(isWall?' wall completed.':' road completed.'));return null;
+}
+function commitRoadOrder(s,p,job){
+ if(s.freePlay!==true){s.roadJobs[job.id]=job;return null;}
+ // Finish in the same action without leaving an unpaid pending order.
+ return finishFreeRoadOrder(s,p,job);
 }
 function roadWork(s,n,r,dt,helper=null){
  const tile=r.tiles[r.i];if(!tile){n.task=null;r.worker=null;return;}
@@ -7789,27 +9535,7 @@ function roadWork(s,n,r,dt,helper=null){
  })){r.phase='waiting for a clear work area';return;}
  if(r.fort&&!finishFortConstruction(s,r)){r.phase='Fortification site is no longer clear';return;}
  for(const [item,count] of Object.entries(roadNeed(r)))add(r.material,item,-count);
- if(isWall){
-  if(!r.fort){
-   if(r.wide)s.fortifications=1;
-   s.walls[tile.id]={...tile,kind:r.kind,flag:r.flag,...(r.wide?{walkable:true,hp:r.kind==='stone'?115:85}:{})};
-  }
-  if(tile.shifted)s.movedWalls=true;
-  bumpMap(s);
- }
- else if(s.directed){
-  if((Number.isFinite(tile.bridgeZ)||wetPlacementTile(s,tx,ty))&&(r.kind==='wood'||r.kind==='stone')){
-   // The legacy positive value is now a presence marker, not a pier height.
-   (s.roadBridges??={})[k]=1;
-  }
-  const legacy=!!roadAt(s,tx,ty);
-  if(streetRank(roadTier(s,tx,ty))<=streetRank(r.tier))setStreet(s,tx,ty,tile.roadMaterial??r.kind,r.tier??'town',false,r.wideStreets===1);
-  if(tile.line){setExactRoad(s,tx,ty,tile.line,legacy,tile.flatBridge?tile.bridgeZ:undefined);bumpMap(s);}
-  if(s.buildings[r.flag]&&!s.buildings[r.flag].generated)(s.roadOwners??={})[k]=r.flag;
-  const route=r.route??r.tiles,i=route.findIndex(t=>t.x===tx&&t.y===ty);
-  for(const adj of [route[i-1],route[i+1]])if(adj&&roadAt(s,adj.x,adj.y))addRoadLink(s,tile,adj);
- }
- else{s.roads[k]=r.kind;if(s.buildings[r.flag]&&!s.buildings[r.flag].generated)(s.roadOwners??={})[k]=r.flag;bumpMap(s);}
+ commitRoadGeometry(s,r,tile);
  r.i++;r.due=null;r.work=0;if(r.frontierMarketRoad)r.frontierWorkedAt=s.time;if(!n.role&&(!delivered||workerAtSite))civicWork(s,n,1);
  if(delivered||r.i>=r.tiles.length){
   clearWorkHand(s,r);
@@ -7866,7 +9592,7 @@ function cartTrade(s,c){
 function availableTradeCart(s,o,b){
  const approved=o.approval.kind==='player'?Object.values(s.players).find(p=>p.id===o.approval.actor):null;
  return nearest(bodyCartViews(s).filter(c=>distance(c,b)<=22&&c.kind==='handcart'&&!c.driverRole&&!c.caravanBusy&&!cartTrade(s,c)&&
-  !(c.bodyIds?.length)&&!count(c.cargo??{})&&
+  !c.livestockLoad&&!(c.bodyIds?.length)&&!count(c.cargo??{})&&
   (c.ownerRole?!!approved&&sharedProperty(s,approved,c.ownerRole,'interact'):c.flag===b.flag)&&
   sameRealmLand(s,c,b)&&!wagonWaterBarrier(s,c.x,c.y)),b);
 }
@@ -7909,7 +9635,7 @@ function royalTradeOrder(s,d,t,towns){
  if(!agent)return false;
  const market=s.buildings[agent.job];
  t.tradeAt=s.time+rate(s,100*strategicPace(s),'diplomacy');
- const approval={kind:'king',actor:king.id},goods=['wood','stone','food','water','fiber','ore'];
+ const approval={kind:'king',actor:king.id},goods=['wood','stone','water','fiber','ore',...Object.keys(INDUSTRY_FOOD)];
  if(!availableTradeCart(s,{approval},market))return false;
  const peers=towns.filter(n=>n.kind!=='warcamp'&&friendlyTrade(s,d,t,n)&&distance(n,t)<=155*realmSettlementSpacing(s.settlementGen)&&sameRealmLand(s,t,n))
   .sort((a,b)=>distance(a,t)-distance(b,t));
@@ -7917,7 +9643,7 @@ function royalTradeOrder(s,d,t,towns){
   const their=buildingsOf(s,'store',peer.flag)[0];if(!their||!buildingsOf(s,'market',peer.flag).some(b=>civicPublicMarket(b,peer.flag)))continue;
   const first=t.townFounding&&!t.townFounding.trade||peer.townFounding&&!peer.townFounding.trade;
   if((t.townFounding||peer.townFounding)&&(!marketRoadOpen(s,t,peer)||!staffFrontierMarket(s,peer)))continue;
-  const qty=3,offer=goods.filter(k=>freeAt(s,store,k)>=(first&& !['food','water'].includes(k)?5:8)&&
+  const qty=3,offer=goods.filter(k=>freeAt(s,store,k)>=(first&&k!=='water'&&!isEdibleFood(k)?5:8)&&
    (first||(store.stock[k]??0)>(their.stock[k]??0)+5));
   const requests=goods.filter(k=>freeAt(s,their,k)>=8&&(first||(their.stock[k]??0)>(store.stock[k]??0)+5))
    .sort((a,b)=>Number(!!flag.civicResourceNeeds?.[b])-Number(!!flag.civicResourceNeeds?.[a])||(store.stock[a]??0)-(store.stock[b]??0));
@@ -8439,7 +10165,8 @@ function addProduct(o,q,k,grade=1,n=1){add(o,k,n);q[k]=Math.max(q[k]??0,grade);}
 function smithOrder(s,p,b,a){
  const gear=record(GEAR,a.item);
  if(!gear)return 'Choose a weapon, armor, or tool.';
- const cost=realmCost(s,gear.cost,'gearCost');
+ if(a.item==='shepherdCrook')return 'Carve this at a Workshop Table.';
+ const cost=s.freePlay===true?{}:realmCost(s,gear.cost,'gearCost');
  if(a.self){
   const paid=spendRealmCraft(s,p,cost,{[a.item]:1});if(!paid.ok)return paid.message;
   const grade=Math.min(4,1+Math.floor((p.stats[gear.stat]-1)/2));
@@ -8466,7 +10193,7 @@ function smithFabricationAction(s,p,b,a){
  if(a.mode==='collectCommission'){
   if(!q||q.forge!==b.id||!q.done)return msg(false,'No finished commission at this forge.');
   if(packRoom(s,p,q.item)<q.count)return packFull();
-  add(p.pack,q.item,q.count);stampMarketBag(p,q.item,b.flag,q.count);
+  add(p.pack,q.item,q.count);stampMarketBag(p,q.item,b.flag,q.count,p.pack,{since:realmCalendarTime(s),grade:2,producer:b.id});
   delete p.fabricationOrder;grant(s,p,4);
   return msg(true,'Collected '+q.count+' '+display(q.item)+'.');
  }
@@ -8480,7 +10207,7 @@ function smithFabricationAction(s,p,b,a){
  const paid=spendRealmCraft(s,p,r.inputs);
  if(!paid.ok)return paid;
  const id=next(s,'smith-order');
- p.fabricationOrder={id,forge:b.id,item:r.item,count:r.count,inputs:{...r.inputs}};
+ p.fabricationOrder={id,forge:b.id,item:r.item,count:r.count,inputs:s.freePlay===true?{}:{...r.inputs}};
  (b.queue??=[]).push({id,role:p.role,item:r.item,fabrication:true,progress:0,seconds:r.seconds});
  return msg(true,'The blacksmith accepted the materials. Collect your order when it is ready.');
 }
@@ -8558,7 +10285,7 @@ function smithWork(s,n,b,dt){
   // Drop the output by the forge so the usual hauler carries it to the store.
   const goods=depositDrop(s,atBuilding(b),{[recipe.item]:recipe.count},b.flag);
   if(!goods)return;
-  stampMarketBag(goods,recipe.item,b.flag,recipe.count);
+  stampMarketBag(goods,recipe.item,b.flag,recipe.count,undefined,{since:realmCalendarTime(s),grade:2,producer:b.id});
   b.civicForge.lockpickDrop=goods.id;b.queue.shift();civicWork(s,n,1);
   return;
  }
@@ -8707,7 +10434,7 @@ function quest(s,p,q,a){
  let v=p.quests[q.id];
  if(!v){
   const d={x:q.x+5+(rng*9),y:q.y+4+Math.floor(rng*7)};
-  const item=q.kind==='farm'?'stone':rng<.2?'food':'wood';
+  const item=q.kind==='farm'?'stone':rng<.2?'serviceberry':'wood';
   v=p.quests[q.id]={kind,name:kind==='hunt'?'Briar trouble':kind==='scout'?'Survey the old road':'Supplies for '+q.name,site:q.id,target:d,item,qty:5,state:'offered',foe:'q'+q.id};
  }
  if(a.choice==='accept'&&v.state==='offered'){
@@ -8724,8 +10451,9 @@ function quest(s,p,q,a){
  }
  return a.choice?'This quest is not ready for that action.':null;
 }
-function hit(s,attacker,target,w,k,mult=1,sound=true){
+function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false){
  if(combatPartyAllies(s,(attacker.role?s.players[attacker.role]:s.people[attacker.id])??attacker,target))return;
+ if(!skipWard&&blockElementalWardContact(s,target,attacker,null,w,sound))return;
  const armorItem=gearEquippedItem(target,'armor'),armor=armorItem?gearStats(armorItem).defense:GEAR[target.armor]?.defense??0;
  const guarded=(target.buffs?.guard??0)>s.time;
  const slime=oozeType(target),affinity=w.elementalProfile&&slime?
@@ -8736,6 +10464,8 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
  const tune=damageScale(s,w)*affinity*power;let force=w.elementalProfile?Math.max(0,((w.damage*mult)-armor*.45-(guarded?8:0))*tune)*treeDamage(s,author,target,w,k):(tune===0?0:Math.max(1,(w.damage*mult+(w.modular?1:attacker.quality?.[k]??1)*2+(legacySpecialRank(attacker,w.stat)+(s.royalRealms===1?civicRankSpecial(s.people[attacker.id],w.stat):0))*1.2*(attacker.role?1:talentFactor(attacker,w.stat))-armor-(guarded?8:0))*tune))*treeDamage(s,author,target,w,k);
  const earned=wasAlive&&!!hostileSource&&isEnemyOf(s,hostileSource,target);
  const hpBefore=target.hp;
+ if(w.backstab>1)force*=w.backstab;
+ if(w.comboPower)force*=w.comboPower;
  if(target.golemId){
   force*=1-Math.min(.72,elementalGolemArmor(target,s.time)*.012);
   if(w.elementalProfile?.weights)force*=Object.entries(w.elementalProfile.weights).reduce((sum,[k,v])=>sum+v*elementalGolemAffinity(target,k),0);
@@ -8745,13 +10475,15 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
  target.hp=Math.max(0,target.hp-force);
  if(landedElementalInterruption)finishElementalChannel(s,target,target.hp<=0?'death':'interrupted',elementalChannelApi);
  if(s.civicDefenseVersion===1&&force>0&&wasAlive&&usesDuels(s))civicAssault(s,target,author);
+ if(force>0&&wasAlive)markWarContact(s,author,target);
  if(force>0&&s.realmSight===1&&sightNpc(target)&&sightObserver(target)&&isEnemyOf(s,target,author)){
   const q=s.sightIntel?.[target.id];
   if(q?.target===author.id&&realmCanSee(s,target,author,{npc:true}))q.focus=Math.max(q.focus,.72);
  }
  if(force>0&&(target.role||target.soulVessel)){
   target.lastHurt=s.time;
-  if(target.soulChannel)delete target.soulChannel;
+  if(target.magicStudy)interruptRealmChannel(target,s);
+  if(target.soulChannel){magicCastInterrupted(s,target,magicAcademyApi);delete target.soulChannel;}
   if(target.soulVessel){hurtSoulVessel(s,target,realmSoulAPI);return;}
  }
 
@@ -8787,8 +10519,8 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
    log(s,attacker.creature+' absorbed '+target.creature.toLowerCase()+'.');return;
   }
   if(oozeType(attacker))attacker.food=Math.min(maxNeed(s,attacker,'food'),(attacker.food??100)+15);
-  leaveHostileBody(s,target,true,author);
-  const luckyGold=Number(!!specialBuff(author,'lootGold')&&specialBuff(author,'lootGold')>hash(s.seed,s.serial,Math.floor(s.time*20),6491))+
+  leaveHostileBody(s,target,true,author,!!w.spoilsFight);
+  const luckyGold=w.spoilsFight?0:Number(!!specialBuff(author,'lootGold')&&specialBuff(author,'lootGold')>hash(s.seed,s.serial,Math.floor(s.time*20),6491))+
    Number(!!specialBuff(author,'goldEcho')&&specialBuff(author,'goldEcho')>hash(s.seed,s.serial,Math.floor(s.time*20),6493));
   if(luckyGold){const body=s.drops[target.corpseId];if(body)add(body.pack,'gold',luckyGold);}
   if(author.role&&typeof author.xp==='number'){
@@ -8799,30 +10531,267 @@ function hit(s,attacker,target,w,k,mult=1,sound=true){
   log(s,target.creature+' defeated.');
  }
  if(target.golemId&&hpBefore>0&&target.hp<=0)handleElementalGolemDeath(s,target,elementalRuntime);
- eventPoint(s,w.line,attacker.x,attacker.y,target.x,target.y,target,'actor',sound);
+ eventPoint(s,w.line,attacker.x,attacker.y,target.x,target.y,target,w.backstab&&force>0?'backstab':w.comboCritical&&force>0?'critical':'actor',sound,null,w.comboPower?(force>0?(w.comboCritical||w.backstab>1?'critical':'normal'):'blocked'):null);
 }
 // Corpses use the normal authoritative ground-inventory channel. Keep the
 // container after it is looted, even when it was empty on death.
 const wildMeat={wolf:2,tusker:4,spider:1,manticore:3,raptor:2};
-function leaveHostileBody(s,target,hunted,slayer=null){
+// A physical body owns its belongings. A death moves, rather than copies,
+ // weapons, packs, and their contents away from the former living inventory.
+function takeBodyBelongings(s,d,n){
+ const c=d.corpse;c.actorId=n.id;c.equipment??={};
+ c.portrait={};
+ for(const k of ['creature','warKind','evolutionForm','hostileForm','tier','chieftain','chieftainClass','bodyScale','oozeColor','oozeAbsorbed','role','child','age','factionColor'])if(n[k]!=null)c.portrait[k]=n[k];
+ if(!n.creature&&!n.wild)c.portrait.appearance=humanAppearance(n,s.seed);
+ const roster=s.settlementMuster?.captains;
+ if(n.captain||n.militaryRank==='captain'||roster?.some(k=>k.id===n.id)||Object.values(s.director?.royalRegiments??{}).some(r=>r.captain===n.id))c.captain=true;
+ c.home=s.buildings?.[n.home]?.flag??s.director?.towns?.[n.town]?.flag??n.flag??null;
+ const o=n.soulEstate??n;
+  const equipment=Object.fromEntries([...equipmentDragSlots].map(k=>[k,equipmentAtSlot(o,k)]).filter(([,v])=>v));
+ const seen=new Set(),gear={...o.gearItems},parts={...o.gearParts},runes={...o.gearRunes},physical={};
+ const layout=o.carryPacks;
+ if(layout?.active){
+  const active=record(layout.items,layout.active);
+  if(active)for(const [k,q] of packGoods(s,o,o))carryPackMove(o,active,k,q);
+ }
+ for(const [k,row] of Object.entries(layout?.items??{}))
+  physical[k]={...structuredClone(row),slot:null};
+ d.corpseStorage=Object.fromEntries(Object.entries(o.equipmentStorage??{}).filter(([,id])=>own(physical,id)));
+ if(layout?.haul)for(const [k,q] of things(layout.haul.pack??{}))carryPackMove(layout.haul,d,k,q);
+ if(layout?.pockets)for(const [k,q] of things(layout.pockets.pack??{}))carryPackMove(layout.pockets,d,k,q);
+ function damaged(kind,g){
+  const def=GEAR_BLUEPRINTS[kind];
+  if(def?.slot!=='weapon'||kind==='ballista')return g;
+  const serial=++s.serial,roll=hash(s.seed,serial,902,1793);
+  if(!g){
+   const rarity=Math.min(4,Math.max(0,Math.floor(o.quality?.[kind]??n.tier??0)));
+   const id='gear-'+s.seed+'-'+serial;
+   const material=def.slots.map((slot,i)=>generateGearPart(slot,Math.max(0,rarity-Number(hash(s.seed,serial,i,705)>.66)),hash(s.seed,serial,i,903),'gear-'+s.seed+'-'+(++s.serial)));
+   g=gearBuild(kind,material,id);
+  }
+  if(!g)return null;
+  if(g.durability<=0||roll<.75){
+   g.durability=0;
+   const metal=g.parts.map((p,i)=>GEAR_PARTS[p.kind]?.cost?.ore?i:-1).filter(i=>i>=0);
+   const candidates=metal.length?metal:g.parts.map((_,i)=>i);
+   const index=candidates[Math.floor(hash(s.seed,serial,283,911)*candidates.length)];
+   if(g.parts[index])g.parts[index].broken=true;
+  }else g.durability=Math.max(1,Math.min(g.durability,Math.floor(g.maxDurability*(.09+roll*.12))));
+  return g;
+ }
+ for(const [slot,row] of Object.entries(equipment)){
+  const key=row.pack??row.gear??row.field;
+  if(seen.has(key))continue;seen.add(key);
+  let pending={pack:{}};
+  if(!row.pack&&!row.gear){
+   pending=equipmentUnwrap(s,o,row);
+   if(!pending){
+    // Some NPC issue gear was never recorded as a loose stack.
+    if(!GEAR[row.kind]||!['weapon','auxWeapon','armor'].includes(row.field))continue;
+    pending={pack:{[row.kind]:1}};
+   }
+  }
+  const existing=row.gear&&gear[row.gear];
+  const weapon=GEAR[row.kind]?.slot==='weapon'?damaged(row.kind,existing):existing;
+  if(weapon){gear[weapon.id]=weapon;c.equipment[slot]={item:row.kind,gear:weapon.id};}
+  else if(row.pack){c.equipment[slot]={item:row.kind,pack:row.pack};}
+  else {
+   const qty=pending.pack[row.kind]??0;
+   if(qty>0)c.equipment[slot]={item:row.kind,qty,quality:pending.quality?.[row.kind],origins:pending.marketOrigins?.[row.kind],light:row.light};
+  }
+ }
+ // Legacy NPCs that have a main weapon but no modern hand state still leave it.
+ if(o.weapon&&GEAR[o.weapon]?.slot==='weapon'&&!Object.values(c.equipment).some(r=>r.item===o.weapon)){
+  const g=damaged(o.weapon,gear[o.gearEquipped?.weapon]);
+  const slot=c.equipment.right?c.equipment.left?null:'left':'right';
+  if(g){
+   gear[g.id]=g;if(slot)c.equipment[slot]={item:o.weapon,gear:g.id};
+   if(!o.gearEquipped?.weapon&&o.pack?.[o.weapon]>0)add(o.pack,o.weapon,-1);
+  }
+ }
+ for(const [k,q] of things(o.pack??{}))if(inventoryTransferItem(k))carryPackMove(o,d,k,q);
+ moveBattlePlanPapers(s,o,d);
+ d.gearItems=gear;d.gearParts=parts;d.gearRunes=runes;d.carryPackItems=physical;
+ for(const k of [...equipmentDragFields,'gearParts','gearRunes'])delete o[k];
+ // Historic simulation code still expects these dictionaries on actor objects.
+ if(o===n){n.pack={};n.quality={};}
+}
+function leaveCharacterBody(s,n){
+ if(n.corpseId||!Number.isFinite(n.x+n.y))return;
+ const id=next(s,'d'),body={id,x:n.x,y:n.y,flag:null,reserved:null,unclaimed:true,pack:{},
+  corpse:{name:n.name??'Fallen wayfarer',wild:null,shape:'person',person:true,color:'#7e6352',meat:0,angle:Math.atan2(n.aimY??0,n.aimX??1),fadesAt:realmCalendarTime(s)+DAY*4}};
+ if(n.inside&&s.buildings[n.inside]?.hp>0)Object.assign(body,{inside:n.inside,houseHeight:houseLevel(n)});
+ takeBodyBelongings(s,body,n);
+ n.corpseId=id;s.drops[id]=body;
+}
+function bodyLooseRow(d,src){
+ if(src.slot)return equipmentDragSlots.has(src.slot)?record(d.corpse.equipment??{},src.slot):null;
+ const token=typeof src.item==='string'?src.item:src.gear?'gear:'+src.gear:src.pack?'pack:'+src.pack:'';
+ const occupied=Object.values(d.corpse.equipment??{});
+ if(token.startsWith('gear:')){const key=token.slice(5),o=record(d.gearItems??{},key);return o&&!record(d.corpseStorage??{},token)&&!occupied.some(r=>r.gear===key)?{item:o.kind,gear:key}:null;}
+ if(token.startsWith('pack:')){const key=token.slice(5),o=record(d.carryPackItems??{},key);return o&&!record(d.corpseStorage??{},token)&&!occupied.some(r=>r.pack===key)?{item:o.kind,pack:key}:null;}
+ if(token.startsWith('part:')){const key=token.slice(5),o=record(d.gearParts??{},key);return o?{item:'part:'+o.kind,part:key}:null;}
+ if(token.startsWith('rune:')){const key=token.slice(5);return record(d.gearRunes??{},key)>0?{item:'rune',rune:key,qty:d.gearRunes[key]}:null;}
+ if(token.startsWith('paper:')){const key=token.slice(6);return d.warPlanPapers?.includes(key)?{item:'battlePlan',paper:key}:null;}
+ const qty=inventoryTransferItem(token)?record(d.pack??{},token):0;
+ return qty>0?{item:token,qty,stack:true}:null;
+}
+function bodyGridSpecialFits(s,p,pouch,key,shape,qty){
+ const grid=realmInventoryGridData(s,p,pouch);
+ return inventoryGridAddable(grid.kind,grid.bag,key,qty,k=>k===key?inventoryItemFootprint(shape):grid.footprint(k),grid.placements)>=qty;
+}
+function corpseLootTransfer(s,p,d,a){
+ const src=a.source,dest=a.target;
+ if(!src||!dest||typeof src!=='object'||typeof dest!=='object'||
+    src.slot&&!equipmentDragSlots.has(src.slot)||dest.slot&&!equipmentDragSlots.has(dest.slot))return msg(false,'Choose a valid source and destination.');
+ const busy=equipmentCombatBlock(p);if(busy||p.offline||p.rescue||p.rest)return msg(false,busy??'Finish what you are doing first.');
+ const q=src.qty==null?null:src.qty;
+ if(q!=null&&(!Number.isSafeInteger(q)||q<1||q>999))return msg(false,'Choose a valid amount.');
+ heroCarryPacks(p);p.pack??={};
+ const keys=[...equipmentDragFields,'gearParts','gearRunes','warPlanPapers'];
+ const hero={...p,...structuredClone(Object.fromEntries(keys.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
+ const body=structuredClone(d);
+ const carry=id=>id==='pack'?activePhysicalPack(hero)?.id??'pockets':id??'pockets';
+ const equip=(row,slot,pending)=>{
+  if(equipmentAtSlot(hero,slot))return msg(false,'That equipment slot is occupied.');
+  if(!equipmentFitsSlot(row,slot))return msg(false,'That item does not fit that slot.');
+  return equipmentWear(s,hero,row,slot,pending);
+ };
+ const success=message=>{
+  for(const k of keys)if(own(hero,k))p[k]=hero[k];else delete p[k];
+  if(!body.warPlanPapers)delete d.warPlanPapers;
+  if(!body.marketOrigins)delete d.marketOrigins;
+  Object.assign(d,body);bindMarketBag(p,p.pack);bindMarketBag(d,d.pack);
+  return msg(true,message);
+ };
+ const suspended=t=>msg(false,t??'That item is no longer available.');
+ if(a.mode==='take'){
+  const raw=bodyLooseRow(body,src);
+  if(!raw||src.slot&&src.item!=null&&![raw.item,'gear:'+raw.gear,'pack:'+raw.pack].includes(src.item))return suspended();
+  const id=carry(dest.container),pouch=carryPackTarget(hero,id);
+  if(!pouch)return suspended('Choose one of your own carried inventories.');
+  const row={kind:raw.item,gear:raw.gear,pack:raw.pack,light:raw.light};
+  if(raw.gear||raw.pack){
+   const bag=raw.gear?(hero.gearItems??={}):hero.carryPacks.items;
+   const which=raw.gear??raw.pack,from=raw.gear?body.gearItems:body.carryPackItems;
+   if(!record(from,which)||own(bag,which)||Object.keys(bag).length>=(raw.gear?100:CARRY_PACK_LIMIT))return packFull();
+   bag[which]=from[which];delete from[which];
+   if(raw.pack){
+    const queue=[which],seen=new Set(queue);
+    for(let i=0;i<queue.length;i++)for(const [key,owner] of Object.entries(body.corpseStorage??{}))if(owner===queue[i]){
+     const isPack=key.startsWith('pack:'),child=key.slice(5),bank=isPack?body.carryPackItems:body.gearItems,dst=isPack?hero.carryPacks.items:(hero.gearItems??={});
+     if(!record(bank,child)||own(dst,child)||Object.keys(dst).length>=(isPack?CARRY_PACK_LIMIT:100))return packFull();
+     dst[child]=bank[child];delete bank[child];delete body.corpseStorage[key];
+     (hero.equipmentStorage??={})[key]=owner;
+     if(isPack&&!seen.has(child)){seen.add(child);queue.push(child);}
+    }
+   }
+   const got=dest.slot?equip(row,dest.slot,{pack:{}}):equipmentPutAway(s,hero,row,id,{pack:{}});
+   if(!got.ok)return got;
+  }else if(raw.rune||raw.part||raw.paper){
+   if(dest.slot||pouch!==hero)return suspended('Keep components, runes and papers in your active inventory.');
+   const qty=raw.rune?Math.min(raw.qty,q??raw.qty):1;
+   const key=raw.part?'part:'+raw.part:raw.rune?'rune:'+raw.rune:'paper:'+raw.paper;
+   if(!cargoFits(s,hero,cargoUnits(s,raw.item)*qty/100)||!bodyGridSpecialFits(s,hero,pouch,key,raw.item,qty))return packFull();
+   if(raw.part){
+    const parts=hero.gearParts??={};
+    if(own(parts,raw.part)||Object.keys(parts).length>=200)return packFull();
+    parts[raw.part]=body.gearParts[raw.part];delete body.gearParts[raw.part];
+   }else if(raw.rune){
+    if((hero.gearRunes?.[raw.rune]??0)+qty>40)return packFull();
+    add(hero.gearRunes??={},raw.rune,qty);add(body.gearRunes,raw.rune,-qty);
+   }else if(!moveBattlePlanPapers(s,body,hero,raw.paper))return suspended();
+  }else{
+   const qty=raw.stack?Math.min(raw.qty,q??raw.qty):raw.qty??1;
+   const pending={pack:{},quality:{[raw.item]:raw.quality},marketOrigins:{[raw.item]:raw.origins??[]}};
+   if(raw.stack)carryPackMove(body,pending,raw.item,qty);else pending.pack[raw.item]=qty;
+   if(dest.slot){
+    if(qty>1&&!livestockFeedItem(raw.item))return suspended('Move a single item into an equipment slot.');
+    const got=equip(row,dest.slot,pending);if(!got.ok)return got;
+   }else{
+    const model=pouch===hero?activePhysicalPack(hero):pouch;
+    const cap=physicalPackKind(model?.kind)?.capacity??pocketCapacity(s);
+    const room=pouch===hero&&raw.item==='gold'?qty:cargoQuantity(s,raw.item,cap-packUsed(s,hero,pouch));
+    if(room<qty||realmPackGridRoom(s,hero,pouch,raw.item,qty)<qty)return packFull();
+    if(carryPackMove(pending,pouch,raw.item,qty)!==qty)return suspended();
+   }
+  }
+  if(src.slot)delete body.corpse.equipment[src.slot];
+  return success('Moved loot from the body.');
+ }
+ if(a.mode!=='store')return suspended();
+ const id=carry(src.container),pouch=carryPackTarget(hero,id);
+ if(!pouch)return suspended();
+ const token=typeof src.item==='string'?src.item:'';
+ const gear=src.gear??(token.startsWith('gear:')?token.slice(5):null),pack=src.pack??(token.startsWith('pack:')?token.slice(5):null);
+ const row=src.slot?equipmentAtSlot(hero,src.slot):equipmentFromStorage(s,hero,{container:id,item:token,gear,pack});
+ const set=body.corpse.equipment??={};
+ if(dest.slot&&set[dest.slot])return suspended('That equipment slot is occupied.');
+ if(!row){
+  if(src.slot||dest.slot||pouch!==hero)return suspended();
+  if(token.startsWith('part:')){
+   const key=token.slice(5),item=record(hero.gearParts??{},key);if(!item||own(body.gearParts??{},key))return suspended();
+   (body.gearParts??={})[key]=item;delete hero.gearParts[key];
+  }else if(token.startsWith('rune:')){
+   const key=token.slice(5),have=record(hero.gearRunes??{},key)??0;if(have<1)return suspended();
+   const qty=Math.min(have,q??have);add(body.gearRunes??={},key,qty);add(hero.gearRunes,key,-qty);
+  }else if(token.startsWith('paper:')){
+   if(!moveBattlePlanPapers(s,hero,body,token.slice(6)))return suspended();
+  }else if(token==='gold'&&hero.pack.gold>0){
+   carryPackMove(hero,body,'gold',Math.min(hero.pack.gold,q??hero.pack.gold));
+  }else return suspended();
+ }else{
+  if(src.slot&&src.item&&!([row.kind,'gear:'+row.gear,'pack:'+row.pack].includes(src.item)))return suspended();
+  if(dest.slot&&!equipmentFitsSlot(row,dest.slot))return suspended('That item does not fit that slot.');
+  const pending={pack:{}};
+  if(row.gear){
+   if(own(body.gearItems??{},row.gear))return suspended();
+   if(src.slot&&!equipmentUnwrap(s,hero,row))return suspended();
+   (body.gearItems??={})[row.gear]=hero.gearItems[row.gear];delete hero.gearItems[row.gear];equipmentSetStorage(hero,row,null);
+  }else if(row.pack){
+   if(own(body.carryPackItems??{},row.pack))return suspended();
+   const physical=hero.carryPacks.items[row.pack];
+   if(physical?.slot&&!carryPackAction(s,hero,{mode:'stow',id:row.pack}).ok)return suspended('Free your hands before taking off that pack.');
+   (body.carryPackItems??={})[row.pack]=physical;
+   const queue=[row.pack],seen=new Set(queue);
+   for(let i=0;i<queue.length;i++)for(const [key,holder] of storedEquipmentInPack(hero,queue[i])){
+    const isPack=key.startsWith('pack:'),child=key.slice(5);
+    const from=isPack?hero.carryPacks.items:hero.gearItems,to=isPack?body.carryPackItems:(body.gearItems??={});
+    if(!record(from,child)||own(to,child))return suspended();
+    to[child]=from[child];delete from[child];delete hero.equipmentStorage[key];
+    (body.corpseStorage??={})[key]=holder;
+    if(isPack&&!seen.has(child)){seen.add(child);queue.push(child);}
+   }
+   delete hero.carryPacks.items[row.pack];equipmentSetStorage(hero,row,null);
+  }else if(src.slot){
+   const unwrapped=equipmentUnwrap(s,hero,row);
+   if(!unwrapped)return suspended();Object.assign(pending,unwrapped);
+  }else{
+   const have=Math.floor((pouch.pack?.[row.kind]??0)-(pouch===hero?reservedOnBody(s,hero,row.kind):0));
+   if(have<1||!carryPackMove(pouch,pending,row.kind,Math.min(have,q??have,dest.slot&&!livestockFeedItem(row.kind)?1:Infinity)))return suspended();
+  }
+  if(dest.slot)set[dest.slot]={item:row.kind,gear:row.gear,pack:row.pack,qty:pending.pack[row.kind]||1,quality:pending.quality?.[row.kind],origins:pending.marketOrigins?.[row.kind],light:row.light};
+  else if(!row.gear&&!row.pack)carryPackMove(pending,body,row.kind,pending.pack[row.kind]);
+ }
+ return success('Moved item to the body.');
+}
+
+function leaveHostileBody(s,target,hunted,slayer=null,actualBelongingsOnly=false){
  markQuestDefeat(s,target);
  if(target.corpseId)return;
- const beast=wildType(target),equipment=beast?{...beast.loot}:s.earnedRealmGearVersion===1?{}:{
+ const beast=wildType(target),equipment=beast?{...beast.loot}:actualBelongingsOnly||s.earnedRealmGearVersion===1?{}:{
   gold:4+(target.tier??1)*2,...((target.tier??1)>1?{crystal:1}:{})
  };
  if(!target.warKind&&target.creature==='Ogre hexer')equipment.hide=1;
- delete equipment.food; // edible flesh is finite, separate from carried supplies
- if(s.earnedRealmGearVersion!==1&&!beast&&hostileVeteran(target)&&target.weapon&&Object.hasOwn(GEAR,target.weapon)&&!(target.pack?.[target.weapon]>0))
-  equipment[target.weapon]=1;
+ delete equipment.meat; // Edible flesh is finite and separate from carried supplies.
  const pack=hunted?{...realmCost(s,equipment,'lootYield')}:{};
- for(const [item,n] of things(target.pack??{}))if(COMMODITIES.includes(item))add(pack,item,n);
- target.pack={};
  const id=next(s,'d'),wound=target.aimX||target.aimY?Math.atan2(target.aimY??0,target.aimX??1):hash(s.seed,Math.floor(target.x),Math.floor(target.y),2806)*Math.PI*2;
  const body={id,x:target.x,y:target.y,flag:null,reserved:null,unclaimed:true,pack,
   corpse:{name:target.creature??beast?.label??'Hostile',wild:target.wild??null,shape:beast?.shape??'person',
    color:beast?.color??(smartHostileKin(target)==='Orc'?'#795948':'#82734d'),
    meat:hunted?(record(wildMeat,target.wild)??0):0,angle:wound,fadesAt:realmCalendarTime(s)+DAY*4}};
- if(!hunted&&!count(pack))return;
+ takeBodyBelongings(s,body,target);
+ if(!hunted&&!cargoNonempty(body))return;
  if(target.inside&&s.buildings[target.inside]?.hp>0)body.inside=target.inside;
  if(body.inside&&houseLevel(target))body.houseHeight=houseLevel(target);
  target.corpseId=id;s.drops[id]=body;
@@ -8832,10 +10801,10 @@ function leaveHostileBody(s,target,hunted,slayer=null){
  }
 }
 export const corpseOnGround=d=>!d?.carriedByRole&&!d?.carriedByPerson&&!d?.cartId;
-const cargoNonempty=d=>!!d?.corpse&&((d.corpse.meat??0)>0||(d.warPlanPapers?.length??0)>0||count(d.pack??{})>0);
+const cargoNonempty=d=>!!d?.corpse&&(d.corpse.captain||(d.corpse.meat??0)>0||(d.warPlanPapers?.length??0)>0||count(d.pack??{})>0||['gearItems','gearParts','gearRunes','carryPackItems'].some(k=>Object.keys(d[k]??{}).length)||Object.keys(d.corpse.equipment??{}).length>0);
 const cartCapacity=3;
 function removeSpentCorpse(s,d){
- if(d?.corpse&&!cargoNonempty(d))delete s.drops[d.id];
+ if(d?.corpse&&!d.corpse.person&&!cargoNonempty(d))delete s.drops[d.id];
 }
 function canLandBody(s,p){
  // Bodies can be put back exactly where their carrier stands, including
@@ -8885,6 +10854,13 @@ export function bodyCartPose(c,p=null){
  if(!p||p.bodyCart!==c.id||p.ghost||p.inside||!alive(p))return null;
  const x=p.bodyCartX??c.x,y=p.bodyCartY??c.y;
  return {...c,x,y,angle:distance(p,{x,y})>.12?Math.atan2(p.y-y,p.x-x):c.angle};
+}
+export function bodyCartAppearance(s,c){
+ if(c?.cargoAppearance)return c.cargoAppearance;
+ const order=cartTrade(s,s.bodyCarts?.[c?.id]??c);
+ const livestock=c?.livestockLoad&&s.husbandry?.animals?.[c.livestockLoad];
+ return makeCartCargoAppearance(order?.cargo??c?.cargo,realmCartCapacity(s),(k,n)=>n*cargoUnits(s,k)/100,
+  livestock&&!livestock.dead?livestock.animal:null);
 }
 export function bodyCartViews(s,units=null){
  const landed=Object.values(s.bodyCarts??{}),out=[];
@@ -8937,7 +10913,7 @@ function handcartPackingReason(s,p,c){
  if(c.driverRole||Object.values(s.players).some(q=>q.bodyCart===c.id))
   return 'Unhitch the handcart before packing it.';
  if(!canReachBodyCart(s,p,c))return 'Stand beside the handcart you are allowed to handle.';
- if((c.bodyIds?.length??0)>0||count(c.cargo??{})>0||Object.values(s.drops??{}).some(d=>d.cartId===c.id))
+ if(c.livestockLoad||(c.bodyIds?.length??0)>0||count(c.cargo??{})>0||Object.values(s.drops??{}).some(d=>d.cartId===c.id))
   return 'Unload the handcart before packing it.';
  if(!packRoom(s,p,c.craftedItem))return 'Your pack cannot hold the handcart.';
  return null;
@@ -8964,7 +10940,7 @@ function looseBodyCart(s,p,a,type){
   if(!item)return msg(false,'Choose an item from the cart or your pack.');
   const live=parked(),cargo=live.cargo??={},from=store?p.pack:cargo,to=store?cargo:p.pack;
   const n=inventoryTransferQuantity(a,store?availableHeroStack(s,p,item,a):cargo[item]);
-  const space=store?cargoQuantity(s,item,realmCartCapacity(s)-cargoWeight(cargo,s)):packRoom(s,p,item);
+  const space=store?cargoQuantity(s,item,realmCartCapacity(s)-cargoWeight(cargo,s)-(live.livestockLoad?LIVESTOCK_CRATE_SPACE:0)):packRoom(s,p,item);
   if(!space)return store?msg(false,'The handcart is full.'):packFull();
   bindMarketBag(live,cargo);
   const moved=shift(from,to,item,Math.min(space,n));
@@ -8992,6 +10968,7 @@ function looseBodyCart(s,p,a,type){
   return msg(true,'Handcart hitched. Walk to move it; use the cart again to set it down.');
  }
  if(type==='loadBodyCart'){
+  if(c.livestockLoad)return msg(false,'Unload the livestock crate first.');
   if(c.bodyIds.length>=cartCapacity)return msg(false,'This handcart is full.');
   const held=corpseOnActor(s,p),current=held&&(!a.body||a.body===held.id)?held:null,d=current??record(s.drops,a.body);
   if(!cargoNonempty(d)||!current&&!canReachCorpse(s,p,d)||!canTakeDrop(s,p,d))
@@ -9036,7 +11013,7 @@ function settleOldCorpses(s){
    continue;
   }
   if(!d.corpse)continue;
-  if(!cargoNonempty(d)){delete s.drops[id];continue;}
+  if(!cargoNonempty(d)&&(!d.corpse.person||d.corpse.fadesAt<=now)){delete s.drops[id];continue;}
   if(d.reserved&&s.people[d.reserved]?.task?.drop!==id&&s.defensiveHandOwners?.[d.reserved]?.body!==id)d.reserved=null;
   if(d.carriedByRole||d.carriedByPerson){
    const carrier=d.carriedByRole?s.players[d.carriedByRole]:s.people[d.carriedByPerson];
@@ -9046,7 +11023,7 @@ function settleOldCorpses(s){
    }
   }
   if(d.cartId&&!s.bodyCarts?.[d.cartId])putDownBody(s,d,d);
-  if(corpseOnGround(d)&&d.corpse.fadesAt<=now){
+  if(corpseOnGround(d)&&!d.corpse.actorId&&d.corpse.fadesAt<=now){
    if(count(d.pack)||d.warPlanPapers?.length)delete d.corpse;else delete s.drops[id];
   }
  }
@@ -9060,8 +11037,7 @@ function settleOldCorpses(s){
  }
 }
 export function canReachCorpse(s,p,d){
- if(s.realmSight===1&&!realmCanSee(s,p,d))return false;
- return !!(p?.hp>0&&!p.ghost&&d?.corpse&&corpseOnGround(d)&&!d.reserved&&canTakeDrop(s,p,d)&&canReachDrop(s,p,d));
+ return !!(alive(p)&&!p.ghost&&!p.offline&&d?.corpse&&corpseOnGround(d)&&canReachDrop(s,p,d));
 }
 function removeFortWall(s,w){
  const tower=s.buildings[w.towerId];
@@ -9084,7 +11060,7 @@ function leaveWarPlanBody(s,n){
  moveBattlePlanPapers(s,n,body);s.drops[id]=body;
 }
 function loseSoldier(s,target){
- if(target.unit&&target.hp<=0){dropBag(s,target);target.inside=null;}
+ if(target.unit&&target.hp<=0){if(s.people[target.id]===target)leaveCharacterBody(s,target);target.inside=null;}
 }
 function launch(s,attacker,target,w,k,mult=1,splash=false){
  if(combatPartyAllies(s,attacker,target))return;
@@ -9104,17 +11080,32 @@ function launch(s,attacker,target,w,k,mult=1,splash=false){
   w,k,mult,splash,speed,expires:s.time+Math.max(1.2,distance(attacker,target)/speed+1),actor:{id:attacker.id,x:attacker.x,y:attacker.y,
   role:attacker.role,party:attacker.party,quality:attacker.quality,stats:attacker.stats}});
 }
+function realmProjectileContact(s,from,to,force,owner){
+ const ward=materialProjectileContact(s,from,to,force,owner,materialApi);
+ if(ward)return ward;
+ const pushed=elementalProjectileDeflection(s,from,to,force,owner,(a,b)=>(elementalCoverRay(s,a,b)??1)>.97);
+ if(pushed)elementalCue(s,{...pushed,mode:'impact',color:pushed.ink,radius:.42,lifetime:.39});
+ return pushed;
+}
 function projectiles(s,dt){
  const living=[];
  for(const shot of s.shots??[]){
   const target=record(s.foes,shot.id)??record(s.people,shot.id)??Object.values(s.players).find(p=>p.id===shot.id);
   if(!target||target.hp<=0||shot.expires<s.time)continue;
   const shelter=s.buildings[target.inside],t=shelter?.type==='tower'&&shelter.hp>0?shelter:target;
-  if(shot.w.line==='magic'){shot.tx=t.x;shot.ty=t.y;}
-  const dx=shot.tx-shot.x,dy=shot.ty-shot.y,d=Math.hypot(dx,dy),m=shot.speed*dt;
+  if(shot.w.line==='magic'&&!shot.diverted){shot.tx=t.x;shot.ty=t.y;}
+  const dx=shot.tx-shot.x,dy=shot.ty-shot.y,d=Math.hypot(dx,dy),m=shot.speed*dt,part=d>0?Math.min(1,m/d):0;
+  const contact=realmProjectileContact(s,shot,{...shot,x:shot.x+dx*part,y:shot.y+dy*part},shot.w.damage*shot.mult,shot.source);
+  if(contact?.type==='P'){
+   const left=Math.max(.70,d*(1-contact.t));
+   shot.x=contact.x;shot.y=contact.y;shot.tx=shot.x+Math.cos(contact.turn)*left;shot.ty=shot.y+Math.sin(contact.turn)*left;
+   shot.diverted=true;shot.deflectedUntil=s.time+.19;living.push(shot);continue;
+  }
+  if(contact)continue;
   if(d>m){
    shot.x+=dx/d*m;shot.y+=dy/d*m;living.push(shot);continue;
   }
+  if(shot.diverted)continue;
   if(distance(t,{x:shot.tx,y:shot.ty})>(t.radius??.65))continue;
   const source=record(s.people,shot.source)??record(s.foes,shot.source)??Object.values(s.players).find(p=>p.id===shot.source);
   if(combatPartyAllies(s,source??shot.actor,target))continue;
@@ -9134,13 +11125,16 @@ const usesDuels=s=>s.combatRules===2;
 const combatActors=s=>[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...Object.values(s.elementalGolems??{})].filter(n=>n.hp>0&&!n.dead&&!n.offline&&!n.ghost&&!isSoul(n)).concat(Object.values(s.soulWorld?.vessels??{}).filter(n=>n.hp>0&&!n.dead));
 const BATTLE_CELL=6;
 const battleFields=new WeakMap();
-const battleKey=(x,y)=>cellKey(Math.floor(x/BATTLE_CELL),Math.floor(y/BATTLE_CELL));
 function combatTile(map,key,obj){
  let bucket=map.get(key);if(!bucket){bucket=[];map.set(key,bucket);}bucket.push(obj);
 }
 function fieldCombat(s){
  const actors=combatActors(s),units=new Map(),walls=new Map();
- for(const a of actors)combatTile(units,battleKey(a.x,a.y),a);
+ for(const a of actors){
+  const y=Math.floor(a.y/BATTLE_CELL),x=Math.floor(a.x/BATTLE_CELL);
+  let row=units.get(y);if(!row)units.set(y,row=new Map());
+  combatTile(row,x,a);
+ }
  for(const b of Object.values(s.buildings))if(b.hp>0&&b.type!=='flag'){
   const r=b.radius*1.1+.32;
   for(let y=Math.floor((b.y-r)/BATTLE_CELL);y<=Math.floor((b.y+r)/BATTLE_CELL);y++)
@@ -9151,10 +11145,14 @@ function fieldCombat(s){
 }
 function nearCombat(s,x,y,r){
  const f=battleFields.get(s);if(!f)return combatActors(s);
- const pad=r+1.6,out=[];
- for(let y0=Math.floor((y-pad)/BATTLE_CELL);y0<=Math.floor((y+pad)/BATTLE_CELL);y0++)
-  for(let x0=Math.floor((x-pad)/BATTLE_CELL);x0<=Math.floor((x+pad)/BATTLE_CELL);x0++)
-   for(const n of f.units.get(cellKey(x0,y0))??[])if(n.hp>0&&!n.dead&&!isSoul(n))out.push(n);
+ const pad=r+1.6,out=[],left=Math.floor((x-pad)/BATTLE_CELL),right=Math.floor((x+pad)/BATTLE_CELL),bottom=Math.floor((y+pad)/BATTLE_CELL);
+ for(let y0=Math.floor((y-pad)/BATTLE_CELL);y0<=bottom;y0++){
+  const row=f.units.get(y0);if(!row)continue;
+  for(let x0=left;x0<=right;x0++){
+   const bucket=row.get(x0);if(!bucket)continue;
+   for(const n of bucket)if(n.hp>0&&!n.dead&&!isSoul(n))out.push(n);
+  }
+ }
  return out;
 }
 export function combatIsHot(s,role=2){
@@ -9172,7 +11170,7 @@ function aimToward(n,x,y){
 }
 // A hero may walk independently of a validated, explicit facing direction.
 export function setRealmFacing(p,vector){
- if(!p||p.hp<=0||realmActionChannel(p)||!Array.isArray(vector)||vector.length!==2)return false;
+ if(!p||rtsPlayerLocked(p)||p.hp<=0||realmActionChannel(p)||!Array.isArray(vector)||vector.length!==2)return false;
  const [x,y]=vector;
  if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1||Math.hypot(x,y)<.01)return false;
  aimToward(p,x,y);p.mouseFacing=true;return true;
@@ -9181,13 +11179,20 @@ function aimVector(n){
  const x=n.aimX??n.face??1,y=n.aimY??0,l=Math.hypot(x,y);
  return l>.0001?{x:x/l,y:y/l}:{x:1,y:0};
 }
+function personalGuardEnemy(s,guard,target){
+ const party=s.rts?.factions?.[guard.rtsField],q=party?.guardOrder;
+ return q?.mode==='attack'&&q.until>s.time&&party.units[guard.id]?.guard&&target.id===q.target&&
+  String(target.familyIdentity??target.id)+'@'+(target.life??0)===q.life;
+}
 function isEnemyOf(s,a,b){
- if(!a||!b||a===b||a.id===b.id||combatPartyAllies(s,a,b))return false;
+ if(!a||!b||a===b||a.id===b.id||combatPartyAllies(s,a,b)||siegeTruce(s,a,b))return false;
  if(a.golemId||b.golemId){
   const ca=a.golemId?elementalGolemOwner(s,a):a,cb=b.golemId?elementalGolemOwner(s,b):b;
   return !!(ca&&cb&&ca.id!==cb.id&&isEnemyOf(s,ca,cb));
  }
  if(s.civicDefenseVersion===1&&civicRetaliates(a,b,s.time))return true;
+ if(a.rtsField&&personalGuardEnemy(s,a,b)||b.rtsField&&personalGuardEnemy(s,b,a))return true;
+ if(rtsPlanEnemies(s,a,b)||battleCampEnemies(s,a,b)||battleCampEnemies(s,b,a))return true;
  if(wildPackAllies(s,a,b))return false;
  if(wildPackRivals(s,a,b))return true;
  if(s.royalRealms===1&&!wildType(a)&&!wildType(b)&&(a.royalDuty||b.royalDuty||Boolean(a.creature)!==Boolean(b.creature))){
@@ -9235,11 +11240,11 @@ function isEnemyOf(s,a,b){
  if(foe?.flag)return Object.values(s.director?.towns??{}).some(t=>t.flag===foe.flag&&(t.relation??0)<=-75);
  return false;
 }
-function eventPoint(s,k,x,y,tx=x,ty=y,space=null,contact=null,sound=true,material=null){
+function eventPoint(s,k,x,y,tx=x,ty=y,space=null,contact=null,sound=true,material=null,damageRing=null){
  // A dedicated sequence follows the authoritative presentation event, not
  // world generation or rendering. Old saves simply start at the first ID.
  s.impactSerial=(s.impactSerial??0)+1;
- s.fx.push({k,x,y,tx,ty,t:s.time,impactId:s.impactSerial,inside:space?.inside??null,houseHeight:space?.houseHeight??0,...(contact?{contact}:{}),...(!sound?{sound}:{}),...(material?{material}:{})});
+ s.fx.push({k,x,y,tx,ty,t:s.time,impactId:s.impactSerial,inside:space?.inside??null,houseHeight:space?.houseHeight??0,...(contact?{contact}:{}),...(!sound?{sound}:{}),...(material?{material}:{}),...(damageRing?{damageRing}:{})});
  if(s.fx.length>45)s.fx.shift();
 }
 // Gameplay has already accepted this cast. Keep effects in the same bounded
@@ -9250,6 +11255,17 @@ function abilityVisual(s,visual,at,source=at,ending=at,dir=null){
   inside:at.inside??null,houseHeight:at.houseHeight??0,sound:false,
   ...(source.ghost?{ghostRole:source.role}:{}),...(dir?{angle:Math.atan2(dir.y,dir.x)}:{})});
  if(s.fx.length>45)s.fx.shift();
+ // Spellbook casts retain their existing cast, projectile and impact art.
+ // Add the same readable, clipped release particles used for elemental magic.
+ if(source?.role&&!source.ghost&&visual.startsWith('spell:')){
+  const name=visual.slice(6),warm=name==='ember',a=dir??aimVector(source);
+  const radial=['heal','shield','possessBody','createHomunculus'].includes(name);
+  const signature=name==='shield'?'ward':name==='heal'?'healing':radial?'soul':'spell';
+  elementalCue(s,{x:at.x,y:at.y,inside:at.inside??null,houseHeight:at.houseHeight??0,ownerId:source.id,ownerRole:source.role,
+   mode:'castSignature',signature,name,letters:warm?['F']:name==='shield'?['A']:[],radius:radial?.93:1.45,radial,angle:Math.atan2(a.y,a.x),
+   tx:at.x,ty:at.y,lifetime:.72,tier:1,
+   signatureInk:name==='heal'?'#73f5b1':radial&&signature==='soul'?'#ceadff':!warm&&!radial?'#c8b0ff':null});
+ }
 }
 // This adapter keeps elemental damage, movement, terrain and permissions
 // behind the same authoritative simulation used by ordinary combat.
@@ -9267,11 +11283,11 @@ function elementalAllies(s,a,b){
  const x=a.golemId?elementalGolemOwner(s,a)??a:a,y=b.golemId?elementalGolemOwner(s,b)??b:b;
  return x===y||x.id===y.id||combatPartyAllies(s,x,y)||elementalFactionAllies(s,x,y);
 }
-function elementalCoverRay(s,from,to){
+function elementalCoverRay(s,from,to,treeTarget=null,excludedBuilding=null){
  const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
  if(len<.03)return null;
  const shot={...from,visionBuilding:null},x=dx/len,y=dy/len;
- const cover=firstCover(s,from.x,from.y,x,y,len,null,shot);
+ const cover=firstCover(s,from.x,from.y,x,y,len,excludedBuilding,shot,treeTarget);
  let contact=cover?.t??Infinity;
  if(!from.inside&&!from.fortWall&&!Number.isFinite(from.excavationZ||undefined)){
   const start=Number.isFinite(from.z)?from.z:groundHeight(s,from.x,from.y)+.85;
@@ -9298,14 +11314,15 @@ function elementalDisplace(s,p,dx,dy){
  return p.x!==x||p.y!==y;
 }
 function elementalDamage(s,source,target,amount,profile,origin,{periodic=false}={}){
- if(!source||!alive(target)||elementalAllies(s,source,target)||!(amount>0))return 0;
+ if(!source||!alive(target)||elementalAllies(s,source,target)||siegeTruce(s,source,target)||!(amount>0))return 0;
  const prior=target.hp;
+ const attacker={...source,x:origin?.x??source.x,y:origin?.y??source.y};
+ if(blockElementalWardContact(s,target,attacker,null,null,false))return 0;
  if((target.wardHP??0)>0&&!periodic){
   const paid=Math.min(target.wardHP,amount);target.wardHP-=paid;amount-=paid;
   eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield',false);
   if(amount<=0)return 0;
  }
- const attacker={...source,x:origin?.x??source.x,y:origin?.y??source.y};
  const weapon={damage:amount,line:'magic',stat:'intelligence',modular:true,elementalProfile:profile,
   elementalPeriodic:periodic,deathMethod:profile?.id??'elemental magic'};
  duelHit(s,attacker,target,weapon,'elemental',1,{x:attacker.x-target.x,y:attacker.y-target.y},false);
@@ -9365,7 +11382,522 @@ function bindLegacyElementalFocus(s,p,kind,slot){
  return {...msg(true,kind==='book'?'Grimoire opened.':''),bookId:id};
 }
 export const isElementalEquipmentAction=(type,a)=>['equipHand','handEquip','equip','stow','gearEquip','gearUnequip','backWeapon','inventoryDrop','carryPack','portableLight','earthHands','equipmentDrag'].includes(type);
+
+const MATERIAL_SOURCE_RANGE=5.5,SCONCE_MAX_FUEL=30;
+const materialSconceDay=s=>Math.floor(realmCalendarTime(s)/DAY);
+function materialSconceFuel(s,b,id){
+ const row=b.magicSconceFuel?.[id];
+ return row?.day===materialSconceDay(s)?row.left:SCONCE_MAX_FUEL;
+}
+const materialSconceBurning=(s,b,id)=>materialSconceFuel(s,b,id)>0;
+function elementalSourceChoices(s,p,letter,{quick=false,dir=aimVector(p),guard=false,scanWater=true}={}){
+ if(!physicalElements(s))return [];
+ const room=s.buildings[p.inside],floor=houseLevel(p),radius=MATERIAL_SOURCE_RANGE,rows=[];
+ const sight=q=>{
+  const d=distance(p,q);if(d>radius||!inSameSpace(s,p,q))return false;
+  if(d<=.18)return true;
+  if(room){const shot={...p,visionBuilding:room.id};return !firstCover(s,p.x,p.y,(q.x-p.x)/d,(q.y-p.y)/d,Math.max(.03,d-(q.mountedOn?.20:.08)),null,shot);}
+  if(q.mountedOn){const b=s.buildings[q.mountedOn];if(b){
+   const {x:fx,y:fy}=doorPoint(b,1),u=fx-b.x,v=fy-b.y;
+   if((p.x-q.x)*u+(p.y-q.y)*v<-.05)return false;
+   return (elementalCoverRay(s,p,{...q,z:groundHeight(s,q.x,q.y)+.9+(q.z??0)},null,b.id)??1)>.97;
+  }}
+  return (elementalCoverRay(s,p,q)??1)>.97;
+ };
+ const push=(q,kind,record,h=0,extra={})=>{if(sight(q))rows.push({point:{x:q.x,y:q.y,h,inside:q.inside??null,houseHeight:q.houseHeight??0},kind,record,...extra});};
+ if(letter==='E'){
+  if(room||p.fortWall||Number.isFinite(p.excavationZ))return rows;
+  const first=guard?.66:1.05,[ownQ,ownR]=terrainHex(p.x,p.y);
+  if(guard){const at={x:p.x+dir.x*first,y:p.y+dir.y*first};return fineEarthProtected(s,p,at.x,at.y,true)?[]:[{kind:'earth',point:{...at,h:.02,inside:null,houseHeight:0}}];}
+  const hx=p.x+dir.x*first,hy=p.y+dir.y*first;
+  const cells=[...hexesOverRect(p.x-2.1,p.y-2.1,p.x+2.1,p.y+2.1,TERRAIN_HEX_RADIUS)]
+    .filter(q=>distance(p,q)<2.03&&(q.q!==ownQ||q.r!==ownR)&&(q.x-p.x)*dir.x+(q.y-p.y)*dir.y>.28)
+    .sort((a,b)=>Math.hypot(a.x-hx,a.y-hy)-Math.hypot(b.x-hx,b.y-hy)||a.q-b.q||a.r-b.r);
+  for(const q of cells){
+   const bank=s.fineEarth??{},id=hexKey(q.q,q.r),edit=bank[id];
+   if(!sameRealmLand(s,p,q)||(!edit&&Object.keys(bank).length>=VOXEL_EDIT_MAX)||edit?.wardLift||edit?.pools||edit?.cuts||
+      (edit?.magicDraw??0)>=.33||fineEarthProtected(s,p,q.x,q.y,true)||wetPlacementTile(s,Math.floor(q.x),Math.floor(q.y)))continue;
+   push(q,'earth',q,.02);if(rows.length>=(quick?2:4))break;
+  }
+  return rows;
+ }
+ if(letter==='F'){
+  const portable=q=>{const lit=visiblePortableLight(s,q);if(lit)push(q,'portable',q,lit.height);};
+  portable(p);
+  const seen=new Set([p]);
+  for(const q of [...nearCombat(s,p.x,p.y,radius),...Object.values(s.players??{})])if(!seen.has(q)){
+   seen.add(q);portable(q);
+  }
+  for(const f of elementalGroundFires(s,p,radius))if(f.heat>=.7)push(f,'groundFire',f,.28);
+  if(room){
+   const f=!floor&&buildingSconceWorld(room,false);
+   if(f&&materialSconceBurning(s,room,f.id))push(f,'sconce',room,.9,{id:f.id});
+   for(const f of listFurniture(s,room,floor)){
+    const state=room.fixtureState?.[f.id];
+    if(state?.litUntil>s.time&&noticeLightRange(f.kind)>0)push({...f,inside:room.id,houseHeight:floor},'fixture',state,LIGHT_FIXTURES[f.kind]?.height??.4);
+   }
+  }else for(const q of noticeOutdoorLights(s,p.x,p.y)){
+   if(q.b){if(realmNightShade(s)>.02&&materialSconceBurning(s,q.b,q.f.id))push(q.f,'sconce',q.b,.9,{id:q.f.id});}
+   else if(q.fire){const f=(Object.values(s.warCamps??{}).find(c=>c.fires?.some(f=>f.id===q.f.id))?.fires??[]).find(f=>f.id===q.f.id);if(f&&!f.magicExtinguished)push(q.f,'warFire',f,.35);}
+   else if(q.f.state?.litUntil>s.time)push(q.f,'fixture',q.f.state,LIGHT_FIXTURES[q.f.kind]?.height??.4);
+  }
+  return rows;
+ }
+ if(letter!=='W')return rows;
+ const held=heldAnimalItems(p).some(q=>q?.item==='water'&&q.count!==0);
+ if((held||p.earthHands==='bucket')&&p.pack?.water>0)push(p,'heldWater',p,.42);
+ for(const d of Object.values(s.drops??{}))if(!d.reserved&&!d.vessel&&!d.corpse&&d.pack?.water>0)
+  push(d,'waterDrop',d,.18);
+ for(const t of Object.values(s.husbandry?.troughs??{}))if((t.water??0)>0)push(t,'trough',t,.28);
+ if(room||!scanWater||quick&&rows.length)return rows;
+ const cols=[...hexesOverRect(p.x-radius,p.y-radius,p.x+radius,p.y+radius,TERRAIN_HEX_RADIUS)]
+  .filter(h=>distance(p,h)<=radius).sort((a,b)=>distance(p,a)-distance(p,b)||a.q-b.q||a.r-b.r);
+ let gathered=0;
+ for(const h of cols){
+  const w=fineWaterCell(s,h.q,h.r);
+  if(w.ice||!(w.sea&&w.depth>.025||w.mass>0))continue;
+  const n=rows.length;
+  push(h,w.sea?'ocean':'hexWater',h,w.depth);
+  if(rows.length===n)continue;
+  gathered+=w.sea?FINE_WATER_BUCKET*180:w.mass;
+  if(gathered>=FINE_WATER_BUCKET*(quick?1:190))break;
+ }
+ for(const well of nearbyBuildings(s,p.x,p.y,radius))if(well.type==='well'&&canReachWell(s,p,well)){
+  const q=wellWaterStatus(s,well);
+  if(q)push(well,'well',q,.45);
+ }
+ return rows;
+}
+function localElementSource(s,p,letter){
+ if(!physicalElements(s))return null;
+ if(letter==='A'){
+  if(!p.inside&&(()=>{const w=fineWaterCell(s,...terrainHex(p.x,p.y));const z=Number.isFinite(p.excavationZ)?p.excavationZ:groundHeight(s,p.x,p.y);return !w.ice&&Number.isFinite(w.head)&&w.head>z+1.02;})())
+   return 'No air source: rise above the water to draw Air.';
+  return null;
+ }
+ if(letter==='E'){
+  const floor=houseLevel(p);
+  return floor>2?'No earth source: move nearer solid ground to draw Earth.':null;
+ }
+ if(letter==='F')return elementalSourceChoices(s,p,letter,{quick:true}).length?null:'No fire source: stand near a lit torch, hearth, campfire, or burning patch.';
+ if(letter==='W')return elementalSourceChoices(s,p,letter,{quick:true}).length?null:'No water source: move near liquid water, a filled trough, or hold water.';
+ return null;
+}
+function elementalChannelSources(s,p,c){
+ const rows={};
+ for(const e of new Set(c.elements))if(e!=='A'){
+  const list=elementalSourceChoices(s,p,e,{quick:true,dir:c.dir??aimVector(p),guard:c.defensive});
+  if(list.length)rows[e]=list.slice(0,3).map(q=>q.point);
+ }
+ return rows;
+}
+function chargeMaterials(s,p,cast,outcome){
+ if(!physicalElements(s))return null;
+ const sources={},result={sources},spells=new Set(cast.elements),guard=outcome.kind==='ward';
+ const f=elementalMaterialStrength(cast,outcome.tier);
+ const solidEarth=outcome.tier>=4&&(cast.fundedSeconds??0)>=20;
+ if(spells.has('E')){
+  const choices=elementalSourceChoices(s,p,'E',{dir:cast.dir,guard});
+  sources.E=choices.slice(0,3).map(q=>q.point);
+  if(!guard){
+   const edited=[];
+   for(const q of choices.slice(0,outcome.tier>=4?3:outcome.tier>=2?2:1)){
+    const h=q.record,id=hexKey(h.q,h.r),bank=s.fineEarth??={},old=bank[id]??{};
+    if(!solidEarth){
+     if(old.magicMaterial!=='stone'){bank[id]={...old,magicMaterial:'stone'};edited.push(q.point);}
+     continue;
+    }
+    const n=Math.min(.34-(old.magicDraw??0),.12);
+    if(n<=0)continue;
+    bank[id]={...old,magicDraw:(old.magicDraw??0)+n,magicGrade:(old.magicGrade??0)-n};
+    edited.push({...q.point,looseVolume:n});
+   }
+   sources.E=!solidEarth?choices.slice(0,2).map(q=>q.point):edited;
+   if(edited.length)materialApi.terrainChanged(s,edited);
+  }
+ }
+ if(spells.has('F')){
+  const points=[],draw=(2.5+f*.65+(cast.fundedSeconds??0)*.43)*REALM_PLAY_RATE;
+  for(const q of elementalSourceChoices(s,p,'F')){
+   const rec=q.record;points.push(q.point);
+   if(q.kind==='portable')rec.portableLight.litUntil=Math.max(s.time,rec.portableLight.litUntil-draw);
+   if(q.kind==='fixture')rec.litUntil=Math.max(s.time,rec.litUntil-draw);
+   if(q.kind==='groundFire'){
+    rec.fuel=Math.max(0,rec.fuel-draw/REALM_PLAY_RATE);
+    rec.until=Math.max(s.time,rec.until-draw);
+   }
+   if(q.kind==='warFire'){
+    rec.magicFuel=Math.max(0,(rec.magicFuel??SCONCE_MAX_FUEL)-draw/REALM_PLAY_RATE);
+    if(!rec.magicFuel)rec.magicExtinguished=true;
+   }
+   if(q.kind==='sconce')((rec.magicSconceFuel??={})[q.id]={
+    day:materialSconceDay(s),left:Math.max(0,materialSconceFuel(s,rec,q.id)-draw/REALM_PLAY_RATE),
+   });
+  }
+  sources.F=points.slice(0,8);
+  noticeLightActors.delete(s);noticeLightIndices.delete(s);
+ }
+ if(spells.has('W')){
+  const wanted=guard?Math.round(8+f*5+cast.fundedSeconds):
+    Math.round((5+f*6+cast.fundedSeconds*1.15)*cast.elements.filter(c=>c==='W').length/cast.elements.length);
+  let left=wanted;const rows=elementalSourceChoices(s,p,'W'),points=[];
+  const draw=(q,n)=>{if(n>0){left-=n;if(points.length<8)points.push(q.point);}};
+  for(const q of rows){
+   if(left<=0)break;
+   const rec=q.record;
+   if(q.kind==='heldWater'||q.kind==='waterDrop'){
+    const n=Math.min(left,Math.floor(rec.pack.water??0));if(!n)continue;
+    add(rec.pack,'water',-n);
+    // One dropped water stack is represented as one bucket in-world. Preserve
+    // the container only when all its water has been drawn away.
+    if(!rec.pack.water&&q.kind==='waterDrop')add(rec.pack,'emptyBucket',1);
+    if(!rec.pack.water&&rec.earthHands==='bucket')delete rec.earthHands;
+    draw(q,n);
+   }else if(q.kind==='trough'){
+    const n=Math.min(left,Math.floor(rec.water??0));rec.water-=n;draw(q,n);
+   }else if(q.kind==='well'){
+    let n=0;while(left>n&&takeSurfaceWater(s,rec.x,rec.y))n++;draw(q,n);
+   }
+  }
+  const fluid=rows.filter(q=>q.kind==='hexWater').map(q=>q.record);
+  if(left>0&&fluid.length){
+   const take=drainFineWaterCells(s,fluid,left);left-=take.packets;
+   for(const point of take.points)if(points.length<8)points.push({...point,h:point.depth,inside:null,houseHeight:0});
+  }
+  for(const q of rows)if(left>0&&q.kind==='ocean'){
+   let n=0;while(left>n&&gatherFineWater(s,q.point.x,q.point.y))n++;
+   draw(q,n);if(n===0)break;
+  }
+  sources.W=points;result.waterPackets=wanted-left;
+ }
+ return result;
+}
+
+function physicalStructureAllowed(s,b,c){
+ const caster=s.players?.[c?.actor?.role]??elementalActor(s,c?.sourceId);
+ if(!caster)return false;
+ const owner=s.buildings[b.flag]??b;
+ return canBuildProperty(s,caster,b)||canBuildProperty(s,caster,owner)||isEnemyOf(s,caster,b)||isEnemyOf(s,caster,owner)||b.type!=='flag'&&!b.owner&&!b.flag;
+}
+function elementalStructureDamage(s,b,damage,cast,at){
+ if(b.hp<=0||!physicalStructureAllowed(s,b,cast)||b.type==='flag')return;
+ if(damage<b.hp){b.hp-=damage;return;}
+ // Reuse ordinary evacuation and goods salvage; no duplicated stock.
+ const occupants=[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].filter(n=>n.inside===b.id);
+ const exit=doorPoint(b,.86);
+ for(const n of occupants){
+  if(n.rest&&n.role)stopRealmRest(s,n);
+  delete n.inside;delete n.houseHeight;delete n.bed;
+  n.x=exit.x;n.y=exit.y;
+ }
+ const done=finishTeardownBuilding(s,{...exit,role:cast.actor?.role??0},b);
+ if(!done.ok){
+  // A collapse may leave inaccessible stock under rubble. Do not erase it.
+  b.hp=0;b.collapsed=true;resetBuildingQueries(s);bumpMap(s);
+  for(const n of Object.values(s.people)){if(n.job===b.id){releaseDuty(s,n);n.job=null;}if(n.home===b.id)delete n.home;}
+ }
+ eventPoint(s,'burst',at.x,at.y,at.x,at.y,at,'terrain',false);
+}
+function nearMaterialTargets(s,a,r){
+ const list=nearCombat(s,a.x,a.y,r).filter(n=>alive(n)&&distance(a,n)<=r);
+ if(!a.inside)for(const n of Object.values(s.husbandry?.animals??{})){
+  if(!n.dead&&!n.inCart&&!n.inside&&n.hp>0&&distance(a,n)<=r)list.push(n);
+ }
+ return list;
+}
+function elementalFissureFall(s,p,x,y){
+ if(!s.fineEarth||p.inside||p.fortWall||p.bridgeUnder||p.bodyCart||p.tradeCart||p.houseRamp||
+    Number.isFinite(p.excavationZ)||roadSurfaceHeight(s,x,y)!=null||!sameRealmLand(s,p,{x,y}))return 0;
+ const [q,r]=terrainHex(x,y),[u,v]=terrainHex(p.x,p.y),target=s.fineEarth[hexKey(q,r)];
+ const down=groundHeight(s,p.x,p.y)-groundHeight(s,x,y);
+ if(q===u&&r===v){
+  if(target?.magicFault)return Math.max(0,down*.2);
+  // Smoothed banks begin on the rim hex. Allow approaching the real lower
+  // neighbor in that direction, but only charge impact at the edge crossing.
+  const dx=x-p.x,dy=y-p.y,len=Math.hypot(dx,dy);if(len<.000001||down<-.018)return 0;
+  const [a,b]=terrainHex(x+dx/len*.34,y+dy/len*.34),next=s.fineEarth[hexKey(a,b)];
+  return next?.magicFault&&next.magicCut>=.37&&fineColumnHeight(s,u,v)-fineColumnHeight(s,a,b)>.23?.01:0;
+ }
+ if(!target?.magicFault||target.magicCut<.37)return 0;
+ const drop=fineColumnHeight(s,u,v)-fineColumnHeight(s,q,r);
+ return drop>.23&&down>=-.025?Math.min(3.4,drop):0;
+}
+function takeFissureFall(s,p,fall){
+ if(fall<.31||(p.fissureImpactUntil??0)>s.time)return;
+ p.fissureImpactUntil=s.time+.37;
+ physicalDamage(s,p,(fall-.20)*19,'Fissure fall',p);
+}
+function physicalDamage(s,n,amount,name,at){
+ if(!alive(n)||!(amount>0)||n.ghost||n.offline)return;
+ if(n.animal&&s.husbandry?.animals?.[n.id]===n){
+  const now=realmCalendarTime(s);
+  n.wounds=Math.min(100,(n.wounds??0)+amount*.55);n.hp=Math.max(0,n.hp-amount);
+  n.evaluateAt=now;n.threatCheck=now;n.followThreat=true;
+  if(n.hp<=0){
+   n.dead=true;n.deadAt=now;n.activity=name;delete n.guide;delete n.follow;delete n.sale;delete n.birth;delete n.taming;
+   if(n.rider!=null){const p=s.players[n.rider];if(p?.livestockMount===n.id)delete p.livestockMount;delete n.rider;}
+   if(!n.corpseId)leaveLivestockCarcass(s,n,at);
+  }
+  return;
+ }
+ const actor={id:'environment:'+name,name,x:at.x,y:at.y,stats:{intelligence:1},quality:{}};
+ const letter=name==='Wildfire'?'F':name==='Wind landing'?'A':'E';
+ hit(s,actor,n,{line:'magic',stat:'intelligence',damage:amount,elementalProfile:{weights:{[letter]:1}},deathMethod:name,elementalPeriodic:true},'environment',1,false,true);
+ if(n.hp<=0)loseSoldier(s,n);
+}
+const magicFuelKind=new Set(['grass','bush','brush','reeds','sapling','berries','berry','wildWheat','tree','stump','deadTree','deadStump','fallenTree']);
+function materialVegetation(s,a){
+ const x=Math.floor(a.x),y=Math.floor(a.y),list=[];
+ for(let v=y-1;v<=y+1;v++)for(let u=x-1;u<=x+1;u++)for(const n of resourceNodesAt(s,u,v)){
+  const point=Number.isFinite(n.x+n.y)?n:resourcePositionAt(s,u,v);
+  if(magicFuelKind.has(n.kind)&&distance(a,point)<.52)list.push({n:{...n,x:point.x,y:point.y},u,v});
+ }
+ return list;
+}
+function removeMagicPlant(s,row,fallen=false){
+ const {n,u,v}=row,root=resourceRootStamp(n),base=s.nodes[cellKey(u,v)]??{};
+ if(n.kind==='grass')recordGrassClump(s,u,v,n,{kind:'clear',amount:0,ready:0,...root});
+ else if(fallen){
+  s.nodes[cellKey(u,v)]={kind:'stump',amount:10,cap:10,ready:0,regrows:false,species:n.species,design:n.design,elementalStumpAt:s.time,...root};
+ }else s.nodes[cellKey(u,v)]={kind:'clear',amount:0,ready:0,...root,...(base.grassCompanion?{grassCompanion:base.grassCompanion,meadowAnchor:base.meadowAnchor}:{})};
+ bumpMap(s);
+}
+function burnMaterial(s,a,progress,stage){
+ let fallen=false;
+ if(!a.inside){
+  for(const row of materialVegetation(s,a)){
+   const {n}=row,wood=['tree','deadTree'].includes(n.kind),thick=['stump','deadStump','fallenTree'].includes(n.kind);
+   if(wood&&progress>=3.6){
+    removeMagicPlant(s,row,true);fallen=true;
+    const dx=n.x-a.x,dy=n.y-a.y,d=Math.hypot(dx,dy)||1;
+    elementalCue(s,{x:n.x,y:n.y,tx:n.x+dx/d*1.2,ty:n.y+dy/d*1.2,mode:'worldTopple',color:'#72543b',radius:.43,lifetime:.8});
+    eventPoint(s,'burst',n.x,n.y,n.x,n.y,n,'wood',true);
+   }
+   else if(!wood&&progress>=(thick?(stage?3.25:4.5):1.35)&&s.time-(s.nodes[cellKey(row.u,row.v)]?.elementalStumpAt??-Infinity)>1.05*REALM_PLAY_RATE)removeMagicPlant(s,row);
+  }
+ }
+ const source=elementalActor(s,a.owner);
+ if(source&&progress>2.6){
+  const room=a.inside?s.buildings[a.inside]:nearbyBuildings(s,a.x,a.y,.8).find(b=>b.type!=='flag'&&b.hp>0&&inRoom(b,a.x,a.y));
+  if(room&&room.type!=='wall'&&room.type!=='tower'&&!['stoneKeep','bloomery','well'].includes(room.type))
+   elementalStructureDamage(s,room,a.heat*.78,{sourceId:a.owner,actor:source},a);
+ }
+ return fallen?'fallen':null;
+}
+
+const natureDebrisKinds=new Set(['tree','deadTree','fallenTree','sapling','bush','stone']);
+const naturalFlightType=k=>k==='stone'?'boulder':k==='bush'||k==='sapling'?'brush':'timber';
+function materialSourceActor(s,c){
+ return s.players?.[c.actor?.role]??elementalActor(s,c.sourceId)??c.actor;
+}
+function materialProperty(s,source,o,drop=false){
+ if(!source||!sameRealmLand(s,source,o))return false;
+ if(o.nomadJourney&&(!source.role||source.nomadJourney!==o.nomadJourney||!nomadTribeMember(s.nomadJourneys?.[o.nomadJourney],source)))return false;
+ if(drop&&(o.ownerRole!=null||o.ownerPerson||o.nomadJourney||o.flag&&!o.unclaimed))return canTakeDrop(s,source,o);
+ if(o.ownerRole!=null&&o.ownerRole!==source.role&&!sharedProperty(s,source,o.ownerRole,'interact'))return false;
+ const flag=s.buildings[o.flag??sector(s,o.x,o.y)];
+ return !flag||canBuildProperty(s,source,flag);
+}
+function debrisNatureCandidates(s,c,at,r,force,kind){
+ if(at.inside||c.interrupted||force<4.2)return [];
+ const source=materialSourceActor(s,c);if(!source)return [];
+ const reserve=new Set();
+ for(const j of Object.values(s.nomadJourneys??{}))for(const id of nomadReservedNodes(s,j))reserve.add(id);
+ // Sample at most 81 coarse cells and send at most three natural objects from any cast.
+ const radius=Math.min(r,3.7),left=Math.floor(at.x-radius),right=Math.floor(at.x+radius);
+ const top=Math.floor(at.y-radius),bottom=Math.floor(at.y+radius),out=[];
+ for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
+  const key=cellKey(x,y);
+  if(reserve.has(key)||s.nodes[key]?.reserved||Math.hypot(x+.5-at.x,y+.5-at.y)>radius+.55)continue;
+  const n=resourceNodeAt(s,x,y,{grassSlot:0});if(!n||!natureDebrisKinds.has(n.kind))continue;
+  const type=naturalFlightType(n.kind);
+  if(kind==='F'&&type!=='brush'||type==='boulder'&&n.amount<=0||!Number.isFinite(n.x+n.y)||distance(n,at)>radius||
+    !sameRealmLand(s,at,n)||fineEarthProtected(s,source,n.x,n.y,true))continue;
+  const weight=type==='boulder'?4.5+Math.min(4,n.amount*.10):type==='timber'?8.1+Math.min(2.8,(n.cap??5)*.06):2.8+(n.kind==='sapling'?.6:0);
+  if(force<weight*.55)continue;
+  const size=type==='timber'?Math.min(1.9,1.02+(n.cap??4)*.032):type==='boulder'?Math.min(.74,.30+n.amount*.032):.46;
+  out.push({id:'nature:'+key,kind:'debris',entity:{...n,id:'nature:'+key},weight,node:{key,x,y,type,size,n}});
+ }
+ return out;
+}
+function materialFlightLift(s,q,c){
+ if(q.kind!=='debris')return q.entity;
+ const w=s.elementalWorld,source=materialSourceActor(s,c),item=q.node;
+ if(!source||!item||!w||w.loose?.[q.id])return null;
+ if(item.type==='earthChunk'){
+  const point=q.entity;
+  return (w.loose??={})[q.id]={id:q.id,x:point.x,y:point.y,debrisKind:'earthChunk',
+   size:item.size,volume:item.volume,originX:point.x,originY:point.y,sourceId:c.sourceId};
+ }
+ const live=resourceNodeAt(s,item.x,item.y,{grassSlot:0});
+ if(!live||live.kind!==item.n.kind||fineEarthProtected(s,source,live.x,live.y,true))return null;
+ removeMagicPlant(s,{n:live,u:item.x,v:item.y});
+ if(s.grassFlood)delete s.grassFlood[item.key];
+ const {design,species,cap,amount,axes,fiberReserve}=live;
+ return (w.loose??={})[q.id]={id:q.id,x:live.x,y:live.y,debrisKind:item.type,
+   size:item.size,originX:live.x,originY:live.y,sourceId:c.sourceId,kind:live.kind,design,species,cap,amount,axes,fiberReserve};
+}
+function settleMagicDebris(s,n,j){
+ const source=elementalActor(s,j.sourceId)??j.source;
+ const attempts=[n];
+ for(const t of [.27,.60,1.1]){
+  attempts.push({x:n.x-j.dx*t,y:n.y-j.dy*t},{x:n.x-j.dy*t,y:n.y+j.dx*t},{x:n.x+j.dy*t,y:n.y-j.dx*t});
+ }
+ attempts.push({x:n.originX,y:n.originY});
+ const free=(p,forNode)=>{
+  if(!source||!sameRealmLand(s,n,p)||fineEarthProtected(s,source,p.x,p.y,true)||wetPlacementTile(s,Math.floor(p.x),Math.floor(p.y)))return false;
+  const obj=resourceNodeAt(s,Math.floor(p.x),Math.floor(p.y),{grassSlot:0});
+  return !forNode||!obj||obj.kind==='grass';
+ };
+ const at=attempts.find(p=>free(p,n.debrisKind!=='earthChunk'));
+ if(at&&n.debrisKind==='earthChunk'){
+  const [q,r]=terrainHex(at.x,at.y),k=hexKey(q,r),bank=s.fineEarth??={},old=bank[k];
+  if((old||Object.keys(bank).length<VOXEL_EDIT_MAX)&&!old?.opened&&!old?.cuts&&!old?.magicFault){
+   bank[k]={...old,magicGrade:(old?.magicGrade??0)+n.volume,magicMaterial:'stone'};materialApi.terrainChanged(s,[at]);
+  }
+ }else if(at){
+  const x=Math.floor(at.x),y=Math.floor(at.y),key=cellKey(x,y),prev=s.nodes[key],brush=n.debrisKind==='brush';
+  let amount=n.amount,cap=n.cap;
+  if(brush)amount=Math.max(0,Math.floor((amount??0)*.56));
+  const kind=n.debrisKind==='boulder'?'stone':brush?n.kind==='sapling'?'bush':n.kind:'fallenTree';
+  const root={offsetU:Math.max(.025,Math.min(.975,at.x-x)),offsetV:Math.max(.025,Math.min(.975,at.y-y))};
+  s.nodes[key]={kind,...root,amount,cap,species:n.species,design:n.design,...(n.axes?{axes:n.axes}:{}),
+   ...(n.fiberReserve?{fiberReserve:n.fiberReserve}:{}),...(brush?{growAt:s.time+12}:{}),
+   ...(prev?.grassCompanion?{grassCompanion:prev.grassCompanion,meadowAnchor:prev.meadowAnchor}:{})};
+  bumpMap(s);
+ }else if(n.debrisKind!=='earthChunk'){
+  // Fallback keeps original resource quantity if the roll ends somewhere blocked.
+  const safe=attempts.find(p=>free(p,false));if(safe){
+   const item=n.debrisKind==='boulder'?'stone':n.debrisKind==='brush'?'fiber':'wood';
+   const count=Math.max(0,Math.floor((n.amount??0)*(n.debrisKind==='brush'?.56:1)));
+   if(count)depositDrop(s,safe,{[item]:count},sector(s,safe.x,safe.y));
+  }
+ }
+ delete s.elementalWorld.loose[n.id];
+}
+function magicDebrisHits(s,n,at,j,force,radius){
+ const source=elementalActor(s,j.sourceId)??j.source;
+ if(!source)return;
+ const seen=j.hitIds??=[];
+ for(const target of nearMaterialTargets(s,at,radius)){
+  if(seen.length>=16)break;
+  if(!target.id||seen.includes(target.id)||target.id===j.sourceId||!inSameSpace(s,n,target)||elementalAllies(s,source,target)||siegeTruce(s,source,target))continue;
+  seen.push(target.id);
+  if(target.animal)physicalDamage(s,target,force,'Flying debris',at);
+  else elementalDamage(s,source,target,force,{id:'Flying debris',weights:{E:1}},at);
+ }
+}
+
+const physicalObjects={
+ actor:elementalActor,animal:(s,id)=>s.husbandry?.animals?.[id],drop:(s,id)=>s.drops?.[id],
+ cart:(s,id)=>s.bodyCarts?.[id],furniture:(s,id)=>s.outdoorFurniture?.[id],debris:(s,id)=>s.elementalWorld?.loose?.[id]
+};
+const materialApi={
+ rate:REALM_PLAY_RATE,cue:elementalCue,targets:nearMaterialTargets,damage:physicalDamage,
+ drain(s,a){const room=s.buildings[a.inside];if(!room)return null;
+  const q=doorPoint(room,.78);return {x:q.x,y:q.y};
+ },
+ clear:(s,a,b)=>(elementalCoverRay(s,a,b,cellKey(Math.floor(b.x),Math.floor(b.y)))??1)>.94,
+ object:(s,k,id)=>{const n=physicalObjects[k]?.(s,id);return n&&!n.dead&&(k!=='actor'&&k!=='animal'||alive(n))?n:null;},
+ wet(s,a){
+  if(a.inside)return false;
+  const h=fineWaterCell(s,...terrainHex(a.x,a.y));
+  return !h.ice&&(h.sea&&h.depth>.025||h.depth>.043);
+ },
+ water(s,x,y,n){
+  const h=fineWaterCell(s,...terrainHex(x,y),{legacy:false});
+  return h.ice?false:pourFineWater(s,x,y,n);
+ },
+ fuel(s,a){return a.inside?!!s.buildings[a.inside]?.hp:
+  materialVegetation(s,a).length>0||nearbyBuildings(s,a.x,a.y,.65).some(b=>b.hp>0&&b.type!=='flag'&&inRoom(b,a.x,a.y));},
+ burnNode:burnMaterial,
+ weatherGround(s,c,element,at,h,strong){
+  const source=s.players?.[c.actor?.role]??elementalActor(s,c.sourceId)??c.actor;
+  if(!source||!sameRealmLand(s,at,h)||fineEarthProtected(s,source,h.x,h.y,true))return null;
+  if(element!=='W'&&fineWaterCell(s,h.q,h.r).depth>.04)return null;
+  if((element==='F'||strong)&&!materialApi.clear(s,at,h))return null;
+  const q=fineTerrainMaterial(s,h.q,h.r);
+  return q.substrate??q.type;
+ },
+ weatherChanged(s,cells){
+  bumpMap(s);
+  const columns=new Set(cells.filter(q=>q.grade).map(q=>cellKey(Math.floor(q.x),Math.floor(q.y))));
+  if(columns.size){markWaterChanged(s);for(const key of columns){const [x,y]=key.split(',').map(Number);wakeVoxelEdit(s,x,y);}}
+ },
+ wardGround:(s,p,h)=>!fineEarthProtected(s,p,h.x,h.y,true)&&!wetPlacementTile(s,Math.floor(h.x),Math.floor(h.y)),
+ fractureAllowed(s,c,h){
+  const flag=sector(s,h.x,h.y),town=s.buildings[flag],source=s.players?.[c.actor?.role]??elementalActor(s,c.sourceId);
+  return !town||source&&(canBuildProperty(s,source,town)||isEnemyOf(s,source,town)||nearbyBuildings(s,h.x,h.y,.85).some(b=>physicalStructureAllowed(s,b,c)));
+ },
+ structures:(s,at,r)=>nearbyBuildings(s,at.x,at.y,r).filter(b=>b.hp>0&&b.type!=='flag'),
+ foundationContains:(s,b,h)=>inRoom(b,h.x,h.y)||distance(b,h)<Math.min(.68,b.radius??.55),
+ structureDamage:elementalStructureDamage,
+ breakNode(s,h,f){
+  for(const row of materialVegetation(s,h))if(distance(row.n,h)<.31)removeMagicPlant(s,row,
+   f<4.35&&['tree','deadTree'].includes(row.n.kind));
+ },
+ terrainChanged(s,cells){
+  bumpMap(s);markWaterChanged(s);
+  for(const h of cells)wakeVoxelEdit(s,Math.floor(h.x),Math.floor(h.y));
+ },
+ natural:debrisNatureCandidates,lift:materialFlightLift,debrisHits:magicDebrisHits,
+ movable(s,at,r,c,opts={}){
+  const source=c&&materialSourceActor(s,c);
+  const output=[],add=(kind,entity,weight)=>{if(entity&&distance(entity,at)<=r)output.push({id:kind+':'+entity.id,kind,entity,weight});};
+  for(const n of nearMaterialTargets(s,at,r)){
+   if(n.rest||n.fortWall||Number.isFinite(n.excavationZ)||n.livestockMount||n.rider!=null||n.bodyCart||n.rescue||n.offline)continue;
+   add(n.animal?'animal':'actor',n,n.golemId?2.9:n.animal?1.8:1.5+(n.carryIce?.mass??0)*.06);
+  }
+  for(const d of Object.values(s.drops??{})){
+   if(d.reserved||d.vessel||d.bodyBench||!corpseOnGround(d)||!materialProperty(s,source,d,true))continue;
+   add('drop',d,d.corpse?2.4:Math.min(5,.3+count(d.pack??{})*.037));
+  }
+  if(!at.inside){
+   for(const d of Object.values(s.bodyCarts??{})){
+    if(d.driverRole!=null||d.driverId||d.driver||d.hitchedBy||d.caravanBusy||d.reserved||!materialProperty(s,source,d)||cartTrade(s,d))continue;
+    add('cart',d,4.5+Math.min(7,count(d.pack??d.cargo??{})*.055));
+   }
+   for(const d of Object.values(s.outdoorFurniture??{}))
+    if(!d.anchored&&!d.supportId&&!d.state?.batch&&!d.reserved&&materialProperty(s,source,d)&&['stool','chair','bench','seatBench','bowl','crate','basket','barrel','table','cart','logs','log','workbench','workshopTable'].includes(d.kind))
+     add('furniture',d,2.3+Math.min(3,count(d.state?.stock??{})*.1));
+  }
+  return output;
+ },
+ tossed(s,n,k){
+  if(k==='actor'){
+   n.goal=null;n.dest=null;stopRealmStride(n);
+   applyElementalStatus(s,n,{id:'stagger',magnitude:1,duration:.80},{id:'wind',x:n.x,y:n.y},elementalRuntime);
+  }
+  if(k==='animal'){n.task=null;n.evaluateAt=realmCalendarTime(s)+.8*REALM_PLAY_RATE;}
+ },
+ flightStep(s,n,at,j){
+  if(!sameRealmLand(s,n,at)||wallBlocks(s,at.x,at.y,.16))return false;
+  const room=n.inside?s.buildings[n.inside]:null;
+  if(room?!inRoom(room,at.x,at.y):roomAt(s,at.x,at.y))return false;
+  if(j.kind==='cart'&&wetPlacementTile(s,Math.floor(at.x),Math.floor(at.y)))return false;
+  return !!room||groundHeight(s,at.x,at.y)-j.base<.55+Math.min(1.1,j.force*.16);
+ },
+ landed(s,n,k,force,j){
+  if(k==='debris'){
+   const radius=n.debrisKind==='timber'?1.17:n.debrisKind==='brush'?.53:.62+n.size*.38;
+   magicDebrisHits(s,n,n,j,Math.min(38,force*(n.debrisKind==='brush'?.30:.88)),radius);
+   settleMagicDebris(s,n,j);
+   elementalCue(s,{x:n.x,y:n.y,mode:'impact',color:'#ac936a',radius,lifetime:.38});
+   return;
+  }
+  if(k==='actor'||k==='animal')physicalDamage(s,n,force,'Wind landing',j);
+  else{
+   for(const target of nearMaterialTargets(s,n,.48))if(inSameSpace(s,n,target)&&target.id!==n.id)physicalDamage(s,target,force*.48,'Wind landing',n);
+   if(k==='cart'||k==='furniture')bumpMap(s);
+  }
+  elementalCue(s,{...n,mode:'impact',color:'#bbeeff',radius:.42,lifetime:.37});
+ }
+};
+
 const elementalRuntime={
+ materials:physicalElements,materialImpact:(s,c,p,a,v,fits)=>materialImpact(s,c,p,a,v,materialApi,fits),
+ projectileContact:realmProjectileContact,
+ prepareMaterials:(s,c,o)=>{const p=s.players?.[c.actor?.role];return p?.id===c.sourceId?chargeMaterials(s,p,c,o):null;},
  wallRate:REALM_PLAY_RATE,timeScale:REALM_PLAY_RATE,actor:elementalActor,
  ownerLife:familyIdentity,alive:n=>alive(n),near:nearCombat,maxHp:(s,n)=>n.golemId?n.maxHp:maxHealth(s,n),enemy:isEnemyOf,hostile:isEnemyOf,allies:elementalAllies,allied:elementalAllies,
  sameSpace:inSameSpace,cover:elementalCoverRay,sight:(s,a,b)=>realmCanSee(s,a,b,{npc:true}),
@@ -9388,6 +11920,19 @@ const elementalRuntime={
  message:(s,p,message)=>{if(p)p.elementalNotice=message;}
 };
 const elementalChannelApi={
+ missingSource:localElementSource,channelSources:elementalChannelSources,
+ castVisual:(s,p,c,o,failed)=>{
+  const kind=failed?'fizzle':o.kind;
+  if(!['spell','golem','ward','light','fizzle'].includes(kind))return;
+  const a=c.origin,d=c.dir??aimVector(p),radial=kind==='light'||kind==='golem'||kind==='ward'&&o.allDirections;
+  elementalCue(s,{...a,ownerId:p.id,ownerRole:p.role,mode:'castSignature',signature:kind,name:o.name,
+   letters:[...new Set(c.elements)].slice(0,3),angle:Math.atan2(d.y,d.x),radial,tx:a.x,ty:a.y,
+   radius:kind==='fizzle'?.32:kind==='ward'?1.08:radial?1.1:1.95,tier:o.tier,mana:c.manaSpent,
+   lifetime:kind==='fizzle'?.34:kind==='light'?.72:.85});
+ },
+ trialElement:(s,p)=>magicTrialElement(s,p,magicAcademyApi),isExam:(s,p)=>magicExamActive(s,p,magicAcademyApi),
+ permitted:(s,p,o)=>magicCastPermitted(s,p,{recipe:o.recipe,tier:o.tier},magicAcademyApi),
+ assessment:(s,p,o)=>magicCastResult(s,p,o,magicAcademyApi),
  wallRate:REALM_PLAY_RATE,hands:realmHandUse,startAllowed:(s,p)=>!p.combat&&!(p.nextHit>s.time),
  direction:(p,s)=>{
   const v=aimVector(p),miss=s&&elementalAim(p,s.time);
@@ -9399,13 +11944,95 @@ const elementalChannelApi={
  power:(s,p)=>1+Math.min(.65,(legacySpecialRank(p,'intelligence')-1)*.026+specialBuff(p,'magicDamage')),
  source:p=>({id:p.id,role:p.role,life:p.life,familyIdentity:familyIdentity(p),name:p.name,inside:p.inside,houseHeight:p.houseHeight,stats:p.stats,specialPicks:p.specialPicks,buffs:p.buffs,quality:p.quality}),
  bindLegacy:bindLegacyElementalFocus,stop:(s,p)=>{p.goal=null;p.task=null;stopRealmStride(p);},
- release:(s,cast,outcome)=>outcome.kind==='golem'?summonElementalGolem(s,cast,outcome,elementalRuntime):releaseElementalEffect(s,cast,outcome,elementalRuntime)||msg(false,'The elemental effect limit was reached.'),
- fade(s,c,outcome){elementalCue(s,{...c.origin,x:c.origin.x+c.dir.x*.7,y:c.origin.y+c.dir.y*.7,mode:'light',light:outcome.tier,name:outcome.name});}
+ ward:(s,p,cast,outcome)=>{
+  const result=raiseElementalWard(s,p,cast,outcome,elementalRuntime);
+  if(result.ok)materialWard(s,p,{...cast,materials:chargeMaterials(s,p,cast,outcome)},outcome,materialApi);
+  return result;
+ },
+ release:(s,cast,outcome)=>{
+  if(outcome.kind==='golem'){const result=summonElementalGolem(s,cast,outcome,elementalRuntime),p=s.players?.[cast.actor?.role];
+   if(result?.ok&&p?.id===cast.sourceId)chargeMaterials(s,p,cast,outcome);
+   return result;
+  }
+  return releaseElementalEffect(s,cast,outcome,elementalRuntime)||msg(false,'The elemental effect limit was reached.');
+ },
+ glowChanged(s){noticeLightActors.delete(s);}
 };
-export function realmElementalView(s,p){const v=elementalView(s,p,elementalChannelApi);if(v)v.golems=elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)).map(g=>({id:g.id,name:g.name,order:g.command}));return v;}
+export function realmElementalView(s,p){const v=elementalView(s,p,elementalChannelApi);const trial=s.magicAcademyView?.own?.active;const t=trial?.stage==='field'&&trial.kind==='element'?trial.code:magicTrialElement(s,p,magicAcademyApi);if(v&&t&&!v.known.includes(t))v.known.push(t);if(v)v.golems=elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)).map(g=>({id:g.id,name:g.name,order:g.command}));return v;}
 export function realmElementalChannelVisual(s,p){return elementalChannelVisual(s,p);}
-export function realmElementalEffects(s,p){return elementalEffectView(s,p,{...elementalRuntime,visible:(s,p,row)=>realmCanSee(s,p,row)});}
+export function realmElementalRetainedGlow(s,p){return elementalRetainedGlow(s,p,REALM_PLAY_RATE);}
+export function realmElementalEffects(s,p){
+ const api={...elementalRuntime,visible:(s,p,row)=>realmCanSee(s,p,row)};
+ return [...elementalEffectView(s,p,api),...materialElementRows(s,p,api)].slice(0,128);
+}
 
+function academyTeacherWorkshop(s,n){
+ const b=record(s.buildings,n.job??n.unit?.base);
+ return alive(b)&&b.type==='university'&&!b.buried&&!b.fieldCamp?b:null;
+}
+function academyTeacher(s,n){
+ if(!alive(n)||n.role||n.creature||n.child||n.ghost||n.offline||n.rescue||!n.settled||n.mode==='leaving')return false;
+ if(!researchTown(s,n.flag))return false;
+ return !!academyTeacherWorkshop(s,n)||n.unit?.kind==='magic'||n.nomadMagic?.length>0||
+  ['wand','spellstaff','book'].includes(n.weapon)&&learnedRealmSpells(n.learnedSpells).length>0;
+}
+function academyFocus(p){
+ const held=[p.weapon,p.auxWeapon].filter(Boolean),k=new Set(held);
+ const hands=realmHandUse(p);
+ return {hands:!hands.main&&!hands.off,magic:['wand','spellstaff','book'].some(x=>k.has(x)),
+  staff:k.has('spellstaff'),book:k.has('book'),dual:p.weapon==='wand'&&p.auxWeapon==='wand'};
+}
+function academyOutside(s,p){
+ return !p.inside&&!p.fortWall&&!Number.isFinite(p.excavationZ)&&!sector(s,p.x,p.y)&&!roomAt(s,p.x,p.y);
+}
+function academyPracticeSite(s,n,p){
+ const f=record(s.buildings,n.flag),direct=Math.atan2(n.y-f.y,n.x-f.x),candidates=[];
+ for(let i=0;i<12;i++){
+  const angle=direct+(i===0?0:(i%2?1:-1)*Math.ceil(i/2)*Math.PI/6);
+  for(let r=6;r<=78;r+=2){
+   const x=f.x+Math.cos(angle)*r,y=f.y+Math.sin(angle)*r,o={x,y};
+   if(distance(o,n)<4||!academyOutside(s,o)||!academyOutside(s,{x:x-Math.cos(angle)*2.1,y:y-Math.sin(angle)*2.1})||wetPlacementTile(s,Math.floor(x),Math.floor(y))||blocked(s,x,y)||!sameRealmLand(s,n,o))continue;
+   if(!gradeAllows(s,x,y,x+Math.cos(angle)*1.2,y+Math.sin(angle)*1.2))continue;
+   if(academyDanger(s,n,o))continue;
+   candidates.push(o);break;
+  }
+ }
+ return candidates.sort((a,b)=>distance(a,n)-distance(b,n))[0]??null;
+}
+function academyDanger(s,n,at=n){
+ return !!(!n.role&&n.combat)||nearCombat(s,at.x,at.y,4.8).some(o=>o!==n&&alive(o)&&isEnemyOf(s,n,o)&&inSameSpace(s,at,o)&&realmCanSee(s,at,o));
+}
+const magicAcademyApi={
+ life:familyIdentity,day:DAY,now:realmCalendarTime,soul:s=>!!s.soulVersion,known:elementalKnown,focus:academyFocus,
+ grantElement(p,l){if(Array.isArray(p.elementalKnown)&&!p.elementalKnown.includes(l))p.elementalKnown.push(l);},
+ grantLegacy(p,k){if(Object.hasOwn(REALM_SPELLS,k))p.learnedSpells=[...new Set([...learnedRealmSpells(p.learnedSpells),k])];},
+ npc:(s,id)=>record(s.people,id),player:(s,role)=>s.players[role],teacher:academyTeacher,speak:canSpeakToCitizen,
+ pupil:(s,p,inField=false)=>alive(p)&&p.role>=2&&!p.offline&&!p.ghost&&!p.rest&&!p.rescue&&(inField||!p.combat&&!p.guardHeld)&&!p.marketStallOpen&&
+  !p.livestockMount&&!p.bodyCarry&&!p.carryIce&&!p.carryingPlayerRole&&!p.fortWall&&!isSoul(p)&&!(p.stunnedUntil>s.time)&&!(p.frozenUntil>s.time),
+ available:(s,n)=>researchCanWork(s,n)&&!n.bed&&!n.combat&&!n.construction,
+ room:(s,p)=>packWeightRoom(s,p,'scrollEmber')>=1&&(!gridCargoApplies(s,p)||realmGridCanReceive(s,p,{'paper:lesson-test':1})),
+ stop(s,p){p.goal=null;p.task=null;stopRealmStride(p);},
+ unpause(n){delete n.talking;delete n.dest;},
+ returnPoint(s,n){const b=academyTeacherWorkshop(s,n)??record(s.buildings,n.flag);return b?atBuilding(b):{x:n.x,y:n.y};},
+ distance,outside:academyOutside,inTown:(s,a,flag)=>!!flag&&sector(s,a.x,a.y)===flag,site:academyPracticeSite,danger:academyDanger,
+ face:(n,p)=>aimToward(n,p.x-n.x,p.y-n.y),
+ lineOfSight:(s,n,p)=>inSameSpace(s,n,p)&&realmCanSee(s,n,p,{npc:true}),
+ walk:(s,n,d,dt)=>walk(s,n,d,Math.min(dt,.2),REALM_WALK_SPEED),
+ remember:(s,p,text,n)=>pushReport(s,n?.name??'Magic instructor',text,'dialogue',{privateTo:p.role}),
+ roll(s,p,k){return hash(s.seed,Math.floor(p.x+1863),Math.floor(p.y-235),++s.serial+831);}
+};
+export function realmMagicAcademyView(s,p,teacherId=null){
+ if(!p||!s.localDialogue)return null;
+ if(s.magicAcademyView){const v=s.magicAcademyView;return teacherId?{...v,teacher:v.teachers?.[teacherId]??null}:v;}
+ const own=magicAcademyStatus(s,p,magicAcademyApi);
+ if(teacherId===false)return {own};
+ if(teacherId)return {own,teacher:magicAcademyCard(s,p,record(s.people,teacherId),magicAcademyApi)};
+ const teachers={};
+ for(const n of Object.values(s.people??{}))if(distance(p,n)<=2.2){
+  const c=magicAcademyCard(s,p,n,magicAcademyApi);if(c)teachers[n.id]=c;
+ }
+ return own||Object.keys(teachers).length?{own,teachers}:null;
+}
 function healSpell(s,n,target){
  const cost=manaCost(s,17,n);if((n.mana??0)<cost)return 'Healing needs '+cost+' mana.';
  const max=maxHealth(s,target);
@@ -9442,25 +12069,31 @@ function playerSpell(s,n,spell,target){
  if(n.guardHeld)return 'Lower your guard first.';
  const spec=record(REALM_SPELLS,spell);
  if(spec){
-  if(!learnsRealmSpell(n,spell))return 'Learn this spell from a scroll first.';
+  if(!learnsRealmSpell(n,spell)&&!magicTrialLegacy(s,n,spell,magicAcademyApi))return 'Learn this spell from a scroll first.';
   if(spec.kind==='channel'){
    if(!s.soulVersion)return 'Soul magic is not available in this realm.';
    const cost=manaCost(s,spec.mana,n);
    if(n.mana<cost)return 'Not enough mana.';
    const origin={...n},paid=n.mana-cost;
+   if(!magicCastPermitted(s,n,{legacy:spell},magicAcademyApi)){n.mana=paid;return 'The unmastered spell fizzles. Retake its field test to cast reliably.';}
    n.mana=paid;
    const r=spell==='possessBody'?beginProjection(s,n,'orb',realmSoulAPI):beginHomunculus(s,n,realmSoulAPI);
-   if(!r.ok){n.mana=origin.mana;return r.message;}
+   if(!r.ok){n.mana=origin.mana;magicCastResult(s,n,{legacy:spell,ok:false},magicAcademyApi);return r.message;}
+   if(spell!=='createHomunculus')magicCastResult(s,n,{legacy:spell,ok:true},magicAcademyApi);
    breakRealmSneak(s,n);gearWear(modular);
    abilityVisual(s,'spell:'+spell,origin,origin);
    log(s,r.message);return null;
   }
   if(spell==='kickSoul'&&!s.soulVersion)return 'Soul magic is not available in this realm.';
   const err=startDuelAttack(s,n,n.weapon,projectileSpell(w,spec));
-  if(!err)gearWear(modular);
+  if(!err){n.combat.examLegacy=spell;gearWear(modular);}
   return err;
  }
  let err;
+ if((spell==='heal'||spell==='shield')&&n.mana>=manaCost(s,spell==='heal'?17:21,n)&&!magicCastPermitted(s,n,{legacy:spell},magicAcademyApi)){
+  n.mana-=manaCost(s,spell==='heal'?17:21,n);
+  return 'The unmastered spell fizzles. Retake its field test to cast reliably.';
+ }
  if(spell==='heal'){
   const a=target?(record(s.people,target)??Object.values(s.players).find(x=>x.id===target)):n;
   if(!a||isEnemyOf(s,n,a)||distance(n,a)>6||!inSameSpace(s,n,a)||s.realmSight===1&&!realmCanSee(s,n,a))return 'Healing needs a living ally within six tiles.';
@@ -9470,6 +12103,7 @@ function playerSpell(s,n,spell,target){
  if(!err){
   gearWear(modular);supportTurn(s,n,spell);
  }
+ magicCastResult(s,n,{legacy:spell,ok:!err},magicAcademyApi);
  return err;
 }
 function supportTurn(s,n,spell){
@@ -9478,11 +12112,40 @@ function supportTurn(s,n,spell){
  n.combatCue={kind:spell,start:s.time,impact:s.time+.15,end:s.time+.75,...aimVector(n)};
 }
 const MELEE_CONTACT=.125;
+// Realm time advances at REALM_PLAY_RATE by default. Spending one of those
+// units per phase gives the attack one real second to prepare, then one to swing.
+const COMBO_PHASE=REALM_PLAY_RATE,COMBO_RESET=REALM_PLAY_RATE*.25;
+const COMBO_POWER=[0,1.17,.52,.31,.20];
+const COMBO_HALF=1.08;
+function comboApplies(w,opts){return w.line==='melee'&&!opts.strong;}
+function comboCue(s,n,w,at){
+ const v=aimVector(n),impact=at+COMBO_PHASE,contactEnd=impact+COMBO_PHASE;
+ return {kind:'melee',start:at,impact,contactEnd,end:contactEnd+COMBO_RESET,
+  combo:1,half:COMBO_HALF,x:v.x,y:v.y,range:w.range};
+}
+const comboPresses=a=>a?.comboTap===true?clamp(Number.isInteger(a.comboCount)?a.comboCount:1,1,4):0;
+function addComboTap(s,n,a){
+ if(a.comboTap!==true||!n.combat?.combo||n.combat.door||s.time>=n.combat.impact||n.guardHeld)return false;
+ const q=n.combat;
+ if(q.combo<4){
+  q.combo=Math.min(4,q.combo+comboPresses(a));
+  n.combatCue.combo=q.combo;
+ }
+ return true;
+}
 function attackInProgress(n,now){
  const a=n.combat;return a&&now<(a.w?.line==='melee'?(a.contactEnd??a.impact+MELEE_CONTACT):a.impact);
 }
-function setGuard(s,n,held){
+function setGuard(s,n,held,outcome=null){
  if(!held){n.guardHeld=false;return null;}
+ // Only the authority can take an uncommitted strike out of the queue.
+ // Once contact/launch occurs, Block cannot undo the hit or recall a shot.
+ const swing=n.combat;
+ if(swing&&(swing.combo?!swing.connected&&s.time<swing.contactEnd-1e-8:!swing.contacts?.length&&s.time<(swing.hitAt??swing.impact)-1e-8)){
+  n.combat=null;
+  n.combatCue=null;
+  if(outcome)outcome.attackCancelled=true;
+ }
  const {w}=heroWeapon(n,n.weapon);
  if(!w)return 'Repair or unequip your broken weapon before blocking.';
  if(w.line!=='melee')return 'Use a melee weapon or empty hands to block.';
@@ -9531,7 +12194,7 @@ export function previewCombatCue(s,p,a,at=s.time){
     w.ammo&&(p.pack?.[w.ammo]??0)<option(s,'ammoUse')||
     w.line==='magic'&&(p.mana??0)<manaCost(s,Math.max(8,w.mana??10),p)||
     w.line==='melee'&&(p.stamina??100)<treeSwingCost(s,p))return null;
- return attackCue(s,p,gun?'ballista':p.weapon,w,at);
+ return comboApplies(w,{strong:meleeAbility})?comboCue(s,p,w,at):attackCue(s,p,gun?'ballista':p.weapon,w,at);
 }
 function startDuelAttack(s,n,k,w,options={}){
  if(attackInProgress(n,s.time)||(n.nextHit??0)>s.time)return 'Weapon is recovering.';
@@ -9545,8 +12208,17 @@ function startDuelAttack(s,n,k,w,options={}){
  if(w.ammo&&(!options.unlimited||finite)&&ammo)add(n.pack,w.ammo,-ammo);
  if(mana){n.mana-=mana;spendNpcSpellCharge(n,k,w);}
  if(w.line==='melee')n.stamina=(n.stamina??100)-treeSwingCost(s,n);
+ // A strike reveals its actor, but its committed windup may have been
+ // made in a crouch. No client field can grant an ambush.
+ const ambush=s.realmSight===1&&w.line==='melee'&&!options.door&&!options.strong&&realmSneaking(s,n)&&w!==bareHand&&!innateCreatureStrike(n,k);
  breakRealmSneak(s,n);
- const {cooldown}=strikeTiming(s,w,n),cue=attackCue(s,n,k,w,s.time),v={x:cue.x,y:cue.y};
+ const {cooldown}=strikeTiming(s,w,n),combo=comboApplies(w,options);
+ const cue=combo?comboCue(s,n,{...w,range:w.range*(options.reach??1)},s.time):attackCue(s,n,k,w,s.time),v={x:cue.x,y:cue.y};
+ if(combo&&n.role)cue.combo=options.comboCount||1;
+ if(combo&&!n.role&&!options.door&&!options.workBite){
+  const roll=hash(s.seed,Math.floor(n.x*97),Math.floor(n.y*97),Math.floor(s.time*60)+864);
+  cue.combo=roll<.49?1:roll<.76?2:roll<.93?3:4;
+ }
  const error=w.line==='melee'?0:elementalAim(n,s.time);
  if(error){
   const roll=hash(s.seed,Math.floor(n.x*24),Math.floor(n.y*24),Math.floor(s.time*100)+4205);
@@ -9555,16 +12227,17 @@ function startDuelAttack(s,n,k,w,options={}){
  }
  const strong=options.strong??false,crit=(n.buffs?.fortune??0)>s.time||consumeLoadedDice(s,n);
  const arcane=w.line==='magic'&&(n.buffs?.arcane??0)>s.time;
- if(crit)n.buffs.fortune=0;if(arcane)n.buffs.arcane=0;
- n.nextHit=s.time+cooldown;
+ if(crit&&n.buffs)n.buffs.fortune=0;if(arcane)n.buffs.arcane=0;
+ n.nextHit=combo?cue.end:s.time+cooldown;
  const spellVisual=w.line==='magic'&&!w.spit?(w.spellVisual??(['wand','spellstaff','book'].includes(k)?k:'ember')):null;
  if(spellVisual&&n.role)abilityVisual(s,'spell:'+spellVisual,n,n,n,v);
  const natural=w.line==='melee'&&innateCreatureStrike(n,k);
- n.combat={...(w.line==='melee'?{cleave:strong||natural||meleeCleaves(n,k),natural}:null),w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null,...(options.allySafe?{allySafe:true}:null)};
+ n.combat={...(w.line==='melee'?{cleave:strong||natural||meleeCleaves(n,k),natural}:null),...(combo?{combo:cue.combo,comboCritical:crit,comboSwept:0,comboHits:[]}:null),w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,...(ambush?{ambush:true}:null),mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null,...(options.allySafe?{allySafe:true}:null)};
  n.combatCue=cue;
  return null;
 }
 function playerDuelAttack(s,n,a,strong=false){
+ if(!strong&&addComboTap(s,n,a))return null;
  let k=n.weapon;
  const door=a.door?record(s.buildings,a.door):null;
  if(door&&WEAPONS[k]?.line&&WEAPONS[k].line!=='melee')return 'Equip a melee weapon to strike a door.';
@@ -9575,7 +12248,7 @@ function playerDuelAttack(s,n,a,strong=false){
  const {w,modular}=heroWeapon(n,k,gun);
  if(!w)return 'Repair the broken weapon at a forge first.';
  if(door&&(architectureDoorless(door)||!door.hp||!door.door?.hp||distance(n,doorPoint(door))>1.65||houseLevel(n)))return 'Stand within reach of a solid door.';
- const err=startDuelAttack(s,n,k,w,{strong,gun,door:door?.id,reach:w.line==='ranged'?((n.buffs?.eye??0)>s.time?(w.range+4)/w.range:1)*(1+specialBuff(n,'range')+((n.buffs?.eye??0)>s.time?specialBuff(n,'eyeRange'):0)):1});
+ const err=startDuelAttack(s,n,k,w,{strong,gun,door:door?.id,comboCount:door?1:comboPresses(a),reach:w.line==='ranged'?((n.buffs?.eye??0)>s.time?(w.range+4)/w.range:1)*(1+specialBuff(n,'range')+((n.buffs?.eye??0)>s.time?specialBuff(n,'eyeRange'):0)):1});
  if(!err)gearWear(modular);
  return err;
 }
@@ -9595,10 +12268,37 @@ function fortEyeLevel(s,n,head=.68){
  }
  return groundHeight(s,w.x,w.y)+(n.fortHeight??FORT_DECK)+head;
 }
+
+// Cache only within one synchronous ray. Felling, placement, regrowth,
+// roadwork, gates and elemental wards remain live for the very next ray.
+function rayTreeCover(s,x,y,u,v,memo){
+ if(s.wildwoodVersion!==1&&s.settlementGen<8&&!s.atlas?.length){
+  if(!(Math.hypot(x-u-.5,y-v-.5)<.21))return false;
+  if(memo.u!==u||memo.v!==v){memo.u=u;memo.v=v;memo.tree=undefined;}
+  return memo.tree??=standingTreeCover(s,u,v);
+ }
+ if(memo.u!==u||memo.v!==v){
+  memo.u=u;memo.v=v;memo.root=resourcePositionAt(s,u,v);memo.tree=undefined;
+ }
+ if(s.wildwoodVersion!==1){
+  const at=memo.root;
+  return (at.x-x)**2+(at.y-y)**2<.21**2&&(memo.tree??=standingTreeCover(s,u,v,undefined,at));
+ }
+ const left=Math.floor(x-.21),right=Math.floor(x+.21),top=Math.floor(y-.21),bottom=Math.floor(y+.21);
+ for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+  const middle=i===u&&j===v,saved=middle?undefined:s.nodes[cellKey(i,j)];
+  if(!middle&&!saved)continue;
+  const at=middle?memo.root:resourcePositionAt(s,i,j,saved);
+  if(!((at.x-x)**2+(at.y-y)**2<.21**2))continue;
+  if(middle?(memo.tree??=standingTreeCover(s,u,v,undefined,at)):standingTreeCover(s,i,j,saved,at))return true;
+ }
+ return false;
+}
 function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
  // Sample a thin swept segment rather than teleporting across doors, trees and walls on a slow update.
  if(run<.02)return null;
- const n=Math.ceil(run/.10),walls=battleFields.get(s)?.walls;
+ const n=Math.ceil(run/.10),walls=battleFields.get(s)?.walls,ray={u:NaN,v:NaN,root:null,tree:undefined};
+ let bx=NaN,by=NaN,candidates=null;
  for(let i=1;i<=n;i++){
   const t=run*i/n,nx=x+vx*t,ny=y+vy*t;
   if(shot&&houseLevel(shot)&&(!s.buildings[shot.inside]||!inRoom(s.buildings[shot.inside],nx,ny)))return {t};
@@ -9612,8 +12312,11 @@ function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
    }
   }
   if(elementalCoverAt(s,nx,ny))return {t};
-  const candidates=walls?(walls.get(battleKey(nx,ny))??[]):null;
-  if(blocked(s,nx,ny,exclude,candidates,treeTarget!=null&&cellKey(Math.floor(nx),Math.floor(ny))===treeTarget,raised,shot?.visionBuilding)){
+  if(walls){
+   const u=Math.floor(nx/BATTLE_CELL),v=Math.floor(ny/BATTLE_CELL);
+   if(bx!==u||by!==v){bx=u;by=v;candidates=walls.get(cellKey(u,v))??[];}
+  }
+  if(blocked(s,nx,ny,exclude,candidates,treeTarget!=null&&cellKey(Math.floor(nx),Math.floor(ny))===treeTarget,raised,shot?.visionBuilding,null,ray)){
    const b=candidates?candidates.find(q=>q.hp>0&&q.id!==exclude&&Math.hypot(q.x-nx,q.y-ny)<q.radius*1.10+.25):buildingAt(s,nx,ny,.25,exclude);
    return {t,b};
   }
@@ -9636,9 +12339,23 @@ function closeInArc(s,from,to,v,range,cos=.55,strict=false){
  if((from.fortWall||to.fortWall)&&Math.abs(fortEyeLevel(s,from)-fortEyeLevel(s,to))>.72)return false;
  return !firstCover(s,from.x,from.y,dx/len,dy/len,len-.12);
 }
+function markWarContact(s,a,b){
+ if((b.warPlan||b.warDefense||b.siegeDefense&&b.siegeDefense===b.royalDeployment||b.musterDuty||rtsManages(s,b))&&typeof a?.id==='string'&&isEnemyOf(s,b,a)){
+  b.warLastHostileHit=s.time;b.warLastHostileActor=a.id;
+ }
+}
+function blockElementalWardContact(s,target,attacker,incoming,w,sound){
+ const dx=incoming?.x??attacker?.x-target.x,dy=incoming?.y??attacker?.y-target.y;
+ if(!elementalWardBlocks(target,s.time,dx,dy))return false;
+ eventPoint(s,'ward',target.x,target.y,target.x,target.y,target,'shield',sound,null,w?.comboPower?'blocked':null);
+ markWarContact(s,attacker,target);
+ return true;
+}
 function duelHit(s,a,b,w,k,mult,incoming=null,sound=true){
- if(b.hp<=0||combatPartyAllies(s,a,b))return;
- if((b.warPlan||b.warDefense)&&isEnemyOf(s,a,b))b.warLastHostileHit=s.time;
+ if(b.hp<=0||combatPartyAllies(s,a,b)||siegeTruce(s,a,b))return;
+ if(blockElementalWardContact(s,b,a,incoming,w,sound))return;
+ if(s.warSpokenMuster===1)battleCampAssault(s,b,a,warBattleApi);
+ markWarContact(s,a,b);
  if(!w.elementalPeriodic&&(b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time)){
   // Incoming direction points toward the source of the contact, which may no longer be where the shooter stands.
   const v=aimVector(b),dx=incoming?.x??a.x-b.x,dy=incoming?.y??a.y-b.y,l=Math.hypot(dx,dy);
@@ -9648,20 +12365,119 @@ function duelHit(s,a,b,w,k,mult,incoming=null,sound=true){
    if(specialBuff(b,'guardRegen'))b.lastSpecialBlock=s.time;
    if(s.civicDefenseVersion===1)civicAssault(s,b,a);
    warnWarband(s,b,a);
-   if(b.stamina<=0){b.guardHeld=false;b.guardUntil=0;eventPoint(s,'break',b.x,b.y,b.x,b.y,b,'guard');}
-   else eventPoint(s,'block',b.x,b.y,b.x,b.y,b,'guard');
+   if(b.stamina<=0){b.guardHeld=false;b.guardUntil=0;eventPoint(s,'break',b.x,b.y,b.x,b.y,b,'guard',true,null,w.comboPower?'blocked':null);}
+   else eventPoint(s,'block',b.x,b.y,b.x,b.y,b,'guard',true,null,w.comboPower?'blocked':null);
    // A guard that was up at contact protects HP, even if that contact empties the stamina bar.
    return;
   }
  }
- hit(s,a,b,w,k,mult,sound);
+ hit(s,a,b,w,k,mult,sound,true);
  loseSoldier(s,b);
+}
+function realmBackstab(s,n,target){
+ if(!sightObserver(target)||target.golemId||oozeType(target)||!isEnemyOf(s,n,target))return 1;
+ const f=aimVector(target),dx=n.x-target.x,dy=n.y-target.y,gap=Math.hypot(dx,dy);
+ // This is the target's rear cone, not the attacker's aim angle. Recheck
+ // it at contact so a turn, a posted guard's warning, or a light spoils it.
+ if(gap<.27||dx*f.x+dy*f.y>-.64*gap)return 1;
+ const q=s.sightIntel?.[target.id];
+ if(q?.target===n.id&&(q.phase==='confirm'||q.phase!=='quiet'&&(q.focus??0)>=.45)||
+    realmCanSee(s,target,n,{npc:true,ignoreSneak:false})||(n.lastHurt??-Infinity)+.75>s.time)return 1;
+ return 1.5+Math.min(.35,realmSneakSkill(n)*.011);
+}
+// Sweep a thick blade from angular start to end. The target's collision
+// circle is compared to the closest ray *in this part of the stroke*, not
+// just a fixed cone at the middle. An actor may only be hit once per swing.
+function bladeContact(s,n,target,angle,lo,hi,range,natural=false){
+ const dx=target.x-n.x,dy=target.y-n.y,gap=Math.hypot(dx,dy);
+ const body=oozeType(target)?oozeRadius(target):target.animal?.32:target.creature?.32:.25;
+ const root=natural?.06:.14;
+ if(gap>range+body)return false;
+ const theta=Math.atan2(Math.sin(Math.atan2(dy,dx)-angle),Math.cos(Math.atan2(dy,dx)-angle));
+ const nearest=angle+clamp(theta,lo,hi),ux=Math.cos(nearest),uy=Math.sin(nearest);
+ const r=clamp(dx*ux+dy*uy,root,range);
+ if(Math.hypot(dx-r*ux,dy-r*uy)>body+.04)return false;
+ if(gap<.12)return true;
+ if((n.fortWall||target.fortWall)&&Math.abs(fortEyeLevel(s,n)-fortEyeLevel(s,target))>.72)return false;
+ return !firstCover(s,n.x,n.y,dx/gap,dy/gap,Math.max(0,gap-body*.65));
+}
+function finishMeleeCombo(s,n,a){
+ if(!a.comboBearing){
+  a.comboBearing=n.role?aimVector(n):a.dir;
+  if(n.combatCue){n.combatCue.x=a.comboBearing.x;n.combatCue.y=a.comboBearing.y;}
+ }
+ const bearing=a.livestockTarget?a.dir:a.comboBearing;
+ const angle=Math.atan2(bearing.y,bearing.x),count=clamp(a.combo,1,4);
+ const to=clamp((s.time-a.impact)/Math.max(1e-6,a.contactEnd-a.impact),0,1)*count;
+ const from=a.comboSwept??0;
+ if(to<=from)return;
+ for(let i=Math.floor(from);i<Math.min(count,Math.ceil(to));i++){
+  const hits=(a.comboHits[i]??=[]),sign=i%2?-1:1;
+  const turn=u=>sign*(-COMBO_HALF+2*COMBO_HALF*clamp(u-i,0,1));
+  const f=turn(from),l=turn(to),lo=Math.min(f,l),hi=Math.max(f,l);
+  const liveW={...a.w,comboPower:COMBO_POWER[count],comboCritical:a.comboCritical};
+  // Natural hunters, blind oozes and the scripted spoils duel retain
+  // their prey/relationship rules, but share the sweep and per-swing ledger.
+  if(a.livestockTarget||a.scavengeTarget||a.oozeTarget?.kind==='actor'){
+   const target=a.livestockTarget?record(s.husbandry?.animals??{},a.livestockTarget):
+    a.scavengeTarget?scavengeStrikeTarget(s,n,a.scavengeTarget,scavengerApi):oozeMeleeTouch(s,n,a.oozeTarget);
+   if(target&&target.hp>0&&!target.dead&&!hits.includes(target.id)&&bladeContact(s,n,target,angle,lo,hi,a.w.range,a.natural)){
+    hits.push(target.id);a.connected=true;
+    if(a.livestockTarget)finishLivestockBite(s,n,{...a,w:liveW,swept:true});
+    else if(a.scavengeTarget)scavengeContact(s,n,a.scavengeTarget,liveW,a.dir,a.mult,true);
+    else duelHit(s,n,target,liveW,a.k,a.mult);
+   }
+   continue;
+  }
+  const door=a.door?record(s.buildings,a.door):null;
+  if(door?.door?.hp>0&&!architectureDoorless(door)&&!hits.includes(door.id)&&rtsDoorContactAllowed(s,n,a,door)){
+   const pt=doorPoint(door),len=distance(n,pt);
+   // A door is itself cover; use reach and arc geometry without tracing into it.
+   const dir=Math.atan2(pt.y-n.y,pt.x-n.x)-angle,az=Math.atan2(Math.sin(dir),Math.cos(dir));
+   if(len<=a.w.range+.40&&!houseLevel(n)&&az>=lo-.28&&az<=hi+.28){
+    hits.push(door.id);a.connected=true;
+    door.door.hp=Math.max(0,door.door.hp-Math.max(7,a.w.damage*(1+specialBuff(n,'doorForce')))*damageScale(s,a.w)*liveW.comboPower);
+    if(!door.door.hp){door.door.open=true;door.door.locked=false;noteWorld(s,'door.broken',{building:door.id,town:door.flag});}
+    eventPoint(s,'strike',n.x,n.y,pt.x,pt.y,null,'door');
+   }
+  }
+  const canProvoke=Boolean(n.role&&!wildType(n)&&!n.warKind);
+  for(const target of nearCombat(s,n.x,n.y,a.w.range+1)){
+   if(target===n||target.hp<=0||target.dead||hits.includes(target.id)||combatPartyAllies(s,n,target)||
+      !inSameSpace(s,n,target)||(!canProvoke&&!isEnemyOf(s,n,target))||
+      !bladeContact(s,n,target,angle,lo,hi,a.w.range,a.natural))continue;
+   const surprise=a.ambush&&!a.connected?realmBackstab(s,n,target):1;
+   hits.push(target.id);a.connected=true;
+   const tower=s.buildings[target.inside];
+   if(tower?.type==='tower'&&tower.hp>0&&n.inside!==target.inside){
+    if(!hits.includes(tower.id)){hits.push(tower.id);towerHit(s,tower,a.w.damage*a.mult*liveW.comboPower*damageScale(s,a.w)*(1+specialBuff(n,'fortForce')));}
+   }else duelHit(s,n,target,surprise>1?{...liveW,backstab:surprise}:liveW,a.k,a.mult);
+  }
+ }
+ a.comboSwept=to;
+ if(to>=count-1e-7){
+  if(!a.connected&&n.role)eventPoint(s,'whiff',n.x,n.y,n.x+a.comboBearing.x*a.w.range*.69,n.y+a.comboBearing.y*a.w.range*.69,n);
+  n.combat=null;
+ }
 }
 function finishDuelAttacks(s,actors){
  for(const n of actors){
   if(n.hp<=0||n.dead)continue;
   const a=n.combat;
   if(!a||(a.hitAt??a.impact)>s.time+1e-8)continue;
+  if(a.rtsGate){n.combat=null;rtsGateContact(s,n,a);continue;}
+  if(a.combo&&(!a.oozeTarget||a.oozeTarget.kind==='actor')){finishMeleeCombo(s,n,a);continue;}
+  if(a.combo&&s.time<a.impact+COMBO_PHASE*.5)continue;
+  if(a.scavengeTarget&&a.w.line==='melee'){
+   n.combat=null;
+   scavengeContact(s,n,a.scavengeTarget,a.w,a.dir,a.mult);
+   continue;
+  }
+  if(a.livestockTarget&&a.w.line==='melee'){
+   n.combat=null;
+   finishLivestockBite(s,n,a);
+   continue;
+  }
   if(a.oozeTarget&&a.w.line==='melee'){
    n.combat=null;
    finishOozeBite(s,n,a);
@@ -9681,7 +12497,7 @@ function finishDuelAttacks(s,actors){
    }
    const natural=a.natural??innateCreatureStrike(n,a.k),cleave=a.cleave??(a.wide||natural||meleeCleaves(n,a.k));
    const door=a.door?record(s.buildings,a.door):null;
-   if((cleave||!hitIds.length)&&door?.door?.hp>0&&!architectureDoorless(door)&&!hitIds.includes(door.id)){
+   if((cleave||!hitIds.length)&&door?.door?.hp>0&&!architectureDoorless(door)&&!hitIds.includes(door.id)&&rtsDoorContactAllowed(s,n,a,door)){
     const d=doorPoint(door),dist=distance(n,d);
     if(dist<=a.w.range+.45&&!houseLevel(n)&&(dist<.1||((d.x-n.x)*dir.x+(d.y-n.y)*dir.y)/dist>.5)){
      hitIds.push(door.id);
@@ -9699,12 +12515,14 @@ function finishDuelAttacks(s,actors){
    if(!cleave&&targets.length>1){
     targets.sort((a,b)=>distance(n,a)-distance(n,b)||a.id.localeCompare(b.id));targets.length=1;
    }
+   if(a.ambush&&!hitIds.length&&targets.length>1)targets.sort((l,r)=>distance(n,l)-distance(n,r)||l.id.localeCompare(r.id));
    for(const target of targets){
+    const surprise=a.ambush&&!hitIds.length?realmBackstab(s,n,target):1;
     hitIds.push(target.id);
     const tower=s.buildings[target.inside];
     if(tower?.type==='tower'&&tower.hp>0&&n.inside!==target.inside){
      if(!hitIds.includes(tower.id)){hitIds.push(tower.id);towerHit(s,tower,a.w.damage*a.mult*damageScale(s,a.w)*(1+specialBuff(n,'fortForce')));}
-    }else duelHit(s,n,target,a.w,a.k,a.mult);
+    }else duelHit(s,n,target,surprise>1?{...a.w,backstab:surprise}:a.w,a.k,a.mult);
    }
    // Older in-flight swings can finish under their old rules.
    if(a.hitAt!=null){
@@ -9716,6 +12534,11 @@ function finishDuelAttacks(s,actors){
   n.combat=null;
   const gun=a.gun?record(s.ballistae,a.gun):null,origin=gun??n;
   if(a.gun&&(!gun||distance(gun,n)>=1.55))continue;
+  if(a.examLegacy){
+   const ok=magicCastPermitted(s,n,{legacy:a.examLegacy},magicAcademyApi);
+   magicCastResult(s,n,{legacy:a.examLegacy,ok},magicAcademyApi);
+   if(!ok){n.magicFizzleUntil=s.time+3;continue;}
+  }
   const speed=a.k==='ballista'?18:a.w.line==='ranged'?(a.w.speed??12):(a.w.speed??7.5),room=s.buildings[n.inside];
   s.shots.push({free:true,source:n.id,ref:next(s,'missile'),x:origin.x,y:origin.y,x0:origin.x,y0:origin.y,born:s.time,vx:a.dir.x,vy:a.dir.y,left:a.w.range,w:a.w,k:a.k,mult:a.mult,
    speed,skip:room?.type==='tower'?room.id:null,inside:n.inside,...(a.allySafe?{allySafe:true}:null),houseHeight:houseLevel(n),...(a.fortAim?{fortWall:n.fortWall,fortHeight:n.fortHeight,fortRay:{from:n.fortWall,x:n.x,y:n.y,high:fortEyeLevel(s,n,.79),...a.fortAim}}:{}),expires:s.time+Math.max(2,a.w.range/speed+1)});
@@ -9743,6 +12566,20 @@ function freeShot(s,shot,dt){
   if(d<range){target=o;range=d;}
  }
  const cover=firstCover(s,x,y,vx,vy,range,shot.skip,shot);
+ const barrierRun=Math.min(range,cover?.t??Infinity),barrier=realmProjectileContact(s,shot,{...shot,x:x+vx*barrierRun,y:y+vy*barrierRun},shot.w.damage*shot.mult,shot.source);
+ if(barrier){
+  if(barrier.type==='P'){
+   endShot(s,shot,barrier.x,barrier.y);
+   shot.x=shot.x0=barrier.x;shot.y=shot.y0=barrier.y;shot.born=s.time;
+   shot.vx=Math.cos(barrier.turn);shot.vy=Math.sin(barrier.turn);shot.deflectedUntil=s.time+.19;
+   shot.left-=Math.max(.08,barrier.t*barrierRun);
+   return shot.left>.02;
+  }
+  if(barrier.type==='A'){
+   const turn=barrier.turn+.67;shot.x=barrier.x;shot.y=barrier.y;shot.vx=Math.cos(turn);shot.vy=Math.sin(turn);shot.left-=Math.max(.12,barrier.t*barrierRun);return shot.left>.02;
+  }
+  endShot(s,shot,barrier.x,barrier.y);return false;
+ }
  if(!shot.veilWeakened&&shot.w.line==='ranged'&&elementalVeilBetween(s,shot,{...shot,x:x+run*vx,y:y+run*vy})){shot.mult*=.62;shot.veilWeakened=true;}
  const blast=shot.w.blast??(n.role?0:1.10),loud=shot.w.line!=='magic'||!(blast>0);
  let center;
@@ -9799,13 +12636,13 @@ function perhapsGuard(s,n,w){
  if(hash(s.seed,Math.floor(s.time*8),n.id.length,538)<.28)return false;
  aimToward(n,threatening.x-n.x,threatening.y-n.y);n.guardUntil=s.time+.53;return true;
 }
-function aimNPC(s,n,target,w,k,bonus=1,allySafe=false,confirmedReport=false){
+function aimNPC(s,n,target,w,k,bonus=1,allySafe=false,confirmedReport=false,personalDefense=false){
  if(!npcWeaponSupply(s,n,k,w))return false;
  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return false;
- if(!wildType(n)&&perhapsGuard(s,n,w))return true;
+ if(!personalDefense&&!wildType(n)&&perhapsGuard(s,n,w))return true;
  if((n.nextHit??0)>s.time)return false;
  const allies=w.line==='melee'?[]:nearCombat(s,n.x,n.y,Math.max(6,w.range*bonus)).filter(o=>o!==n&&!isEnemyOf(s,n,o)&&inSameSpace(s,n,o));
- if(w.line==='magic'){
+ if(w.line==='magic'&&!personalDefense){
   const patient=[n,...allies].filter(o=>o.hp<maxHealth(s,o)*(o.battleRetreat?.80:.70)&&distance(n,o)<=5.8&&seenWarEnemy(s,n,o)).sort((a,b)=>Number(!!b.battleRetreat)-Number(!!a.battleRetreat)||battleHealth(s,a)-battleHealth(s,b))[0];
   if(patient&&(!n.nomadMagic||n.nomadMagic.includes('heal'))&&(n.mana??0)>=manaCost(s,17)&&!healSpell(s,n,patient)){spendNpcSpellCharge(n,k,w);supportTurn(s,n,'heal');return true;}
   if((!n.nomadMagic||n.nomadMagic.includes('shield'))&&!n.wardHP&&(n.mana??0)>=manaCost(s,21)&&s.shots.some(q=>q.free&&q.source!==n.id&&rayCircle(q.x,q.y,q.vx,q.vy,Math.min(q.left,6),n,.55)<Infinity)&&!shieldSpell(s,n)){
@@ -9813,7 +12650,7 @@ function aimNPC(s,n,target,w,k,bonus=1,allySafe=false,confirmedReport=false){
   }
  }
  if(!target||distance(n,target)>w.range*bonus+.15||!inSameSpace(s,n,target)||
-    ((!confirmedReport||realmSneaking(s,target))&&!realmCanDetectSneak(s,n,target)))return false;
+    ((!confirmedReport||!personalDefense&&realmSneaking(s,target))&&!realmCanDetectSneak(s,n,target)))return false;
  aimToward(n,target.x-n.x,target.y-n.y);const v=aimVector(n);
  if(w.line!=='melee'&&allies.some(o=>(!n.fortWall||o.fortWall&&Math.abs(o.fortHeight-n.fortHeight)<.42)&&rayCircle(n.x,n.y,v.x,v.y,Math.min(w.range*bonus,distance(n,target)),o,.43)<Infinity))return false;
  if(w.line==='magic'){
@@ -9848,14 +12685,14 @@ function battleNerve(s,n){
 // Ammunition is ordinary pack stock and survives save/reload. Only NPC
 // equipment gets one small field allowance; held player gear is untouched.
 const npcFiniteWeapon=(n,k,w)=>!n.role&&!wildType(n)&&!!(n.weapon||n.watch?.issued)&&
- k!=='fist'&&(w.line==='ranged'||w.line==='magic');
+ k!=='fist'&&(w.line==='ranged'||w.line==='magic'&&orcChieftainClass(n)!=='magic');
 function npcWeaponSupply(s,n,k,w){
  if(!npcFiniteWeapon(n,k,w))return true;
  if(w.ammo){
   n.pack??={};const issued=n.npcAmmoIssued??={};
   if(!issued[w.ammo]){
    issued[w.ammo]=true;
-   if(!n.nomadKit&&!Object.hasOwn(n.pack,w.ammo)&&option(s,'ammoUse')>0)add(n.pack,w.ammo,6);
+   if(!orcChieftainClass(n)&&!n.nomadKit&&!Object.hasOwn(n.pack,w.ammo)&&option(s,'ammoUse')>0)add(n.pack,w.ammo,6);
   }
   return (n.pack[w.ammo]??0)>=option(s,'ammoUse');
  }
@@ -9869,14 +12706,14 @@ function spendNpcSpellCharge(n,k,w){
  if(npcFiniteWeapon(n,k,w)&&w.line==='magic')n.npcSpellCharges=Math.max(0,(n.npcSpellCharges??5)-1);
 }
 function effectiveNpcKit(s,n,k,w){
- if(npcWeaponSupply(s,n,k,w)&&(!npcFiniteWeapon(n,k,w)||w.line!=='magic'||
+ if(npcWeaponSupply(s,n,k,w)&&(w.line!=='magic'||!npcFiniteWeapon(n,k,w)&&orcChieftainClass(n)!=='magic'||
    (n.mana??maxMana(s,n))>=manaCost(s,Math.max(8,w.mana??10),n)))return {k,w};
  const fallback=['sword','axe','quarterstaff','polearm'].find(item=>WEAPONS[item]?.line==='melee'&&n.pack?.[item]>0&&item!==k);
  return fallback?{k:fallback,w:WEAPONS[fallback]}:{k:'fist',w:bareHand};
 }
 export function battleKit(s,n){
  const k=n.weapon??n.watch?.issued??(s.earnedRealmGearVersion===1||n.adventurer?'fist':'quarterstaff');
- if(n.creature&&n.earnedKit){const held=carriedHostileWeapon(n);if(held)npcWeaponSupply(s,n,'enemy',held);}
+ if(n.creature&&n.earnedKit&&!orcChieftainClass(n)){const held=carriedHostileWeapon(n);if(held)npcWeaponSupply(s,n,'enemy',held);}
  const weapon=n.creature?enemyStyle(n):WEAPONS[k]??bareHand;
  return effectiveNpcKit(s,n,n.creature?'enemy':k,weapon);
 }
@@ -10329,12 +13166,14 @@ function carriedHostileWeapon(n){
  if(item){const g=gearStats(item);return g?.damage>0?{...w,damage:g.damage,range:g.reach}:null;}
  return n.pack?.[n.weapon]>0?w:null;
 }
-const hostileFocus=n=>n.earnedKit&&n.chieftain&&smartHostileKin(n)==='Orc'?(carriedHostileWeapon(n)?1.2:.55):1;
+const hostileFocus=n=>orcChieftainClass(n)==='magic'?(carriedHostileWeapon(n)?1.2:.55):1;
 const craftyHostile=n=>!wildType(n)&&(!!smartHostileKin(n)||n.warKind==='Hobgoblin'||/^(Wight|Ogre)\b/.test(n.creature??''));
 const hostileGearCode=id=>{let v=0;for(const c of id)v=(Math.imul(v,31)+c.charCodeAt(0))|0;return v;};
-const chieftainWeaponKinds=Object.keys(WEAPONS).filter(k=>k!=='ballista');
+const chieftainWeaponKinds=Object.freeze(Object.fromEntries(['melee','ranged','magic'].map(line=>[line,Object.keys(WEAPONS).filter(k=>k!=='ballista'&&WEAPONS[k].line===line&&GEAR_BLUEPRINTS[k])])));
 function prepareHostileGear(s,n,fresh=false){
- if(s.earnedRealmGearVersion!==1)return n;
+ const chief=orcChieftainClass(n);
+ if(s.earnedRealmGearVersion!==1&&!chief)return n;
+ if(chief)equipOrcChieftain(n);
  if(!n.earnedKit){
   n.earnedKit=1;
   // Opening an established realm must not schedule every material search in
@@ -10344,26 +13183,30 @@ function prepareHostileGear(s,n,fresh=false){
   if(n.armor&&!(n.pack?.[n.armor]>0)&&!gearEquippedItem(n,'armor'))n.armor=null;
   // Existing saves retain everything actually in their packs. Initial loose
   // possessions only roll at spawn, after the final creature type is known.
-  if(fresh&&craftyHostile(n)){
+  if(fresh&&s.earnedRealmGearVersion===1&&craftyHostile(n)){
    const id=hostileGearCode(n.id),roll=salt=>hash(s.seed,id,0,salt);
    const purse=roll(8141);if(purse>.46)add(n.pack,'gold',1+Math.floor(25*((purse-.46)/.54)**2));
    for(const [i,item] of ['wood','fiber','stone','food','water','ore','crystal'].entries())
     if(roll(8160+i)<(i<5?.32:.11))add(n.pack,item,1+Math.floor(roll(8190+i)*(i<5?3:2)));
   }
  }
- if(n.chieftain&&smartHostileKin(n)==='Orc'&&!Object.hasOwn(WEAPONS,n.requestedWeapon??'')){
-  const id=hostileGearCode(n.id),index=Math.floor(hash(s.seed,id,0,8201)*chieftainWeaponKinds.length);
-  n.requestedWeapon=chieftainWeaponKinds[index];
+ if(chief&&(!Object.hasOwn(WEAPONS,n.requestedWeapon??'')||n.requestedWeapon==='ballista'||
+  chief!=='magic'&&WEAPONS[n.requestedWeapon].line!==chief)){
+  const choices=chieftainWeaponKinds[chief],id=hostileGearCode(n.id);
+  const equipped=carriedHostileWeapon(n);
+  const request=equipped?.line===chief?n.weapon:choices[Math.floor(hash(s.seed,id,0,8201)*choices.length)];
+  if(request!==n.requestedWeapon)delete n.fieldCraft;
+  n.requestedWeapon=request;
  }
  return n;
 }
-const hostileCraftKind=n=>n.chieftain&&smartHostileKin(n)==='Orc'?n.requestedWeapon:
+const hostileCraftKind=n=>orcChieftainClass(n)?n.requestedWeapon:
  n.tier===3?'wand':n.tier===2?'bow':smartHostileKin(n)==='Orc'?'axe':'quarterstaff';
 const hostileAmmoBudget=(s,ammo)=>realmCost(s,ammo==='bolts'?{ore:1,wood:1}:{wood:1,fiber:1},'gearCost');
 function hostileNeededItem(s,n){
  const gear=carriedHostileWeapon(n),weapon=hostileCraftKind(n);
  if(weapon&&(!gear||(n.chieftain&&weapon!==n.weapon)))return weapon;
- if(gear?.ammo&&(n.pack?.[gear.ammo]??0)<Math.max(3,option(s,'ammoUse')))return gear.ammo;
+ if(gear?.ammo&&orcChieftainClass(n)!=='magic'&&(n.pack?.[gear.ammo]??0)<Math.max(3,option(s,'ammoUse')))return gear.ammo;
  const armor=n.tier===3?'robes':n.tier===2?'leathers':'armor';
  // Ordinary packs may occasionally arm themselves, without making crafting
  // a permanent priority over roaming, combat, founding, or basic needs.
@@ -10396,15 +13239,15 @@ function hostileChiefOrder(s,n){
  if(!ids)return null;
  const chief=(ids.map(id=>s.foes[id])).find(o=>alive(o)&&o.chieftain&&smartHostileKin(o)==='Orc'&&
   (camp?o.camp===n.camp:o.bandId===n.bandId)&&distance(n,o)<=16);
- if(!chief?.requestedWeapon||chief.weapon===chief.requestedWeapon&&carriedHostileWeapon(chief))return null;
+ if(!chief)return null;
  const helpers=ids.map(id=>s.foes[id]).filter(o=>alive(o)&&smartHostileKin(o)==='Goblin'&&
   (camp?o.camp===n.camp:o.bandId===n.bandId)&&!o.event&&!o.orcChallenge&&!o.campClear&&distance(o,chief)<=16).slice(0,2);
  if(!helpers.includes(n))return null;
- const item=chief.requestedWeapon,cost=hostileCraftCost(s,item);
+ const item=hostileNeededItem(s,chief),cost=item&&hostileCraftCost(s,item);
  return cost&&!has(chief.pack,cost)?{chief,item,cost}:null;
 }
 function hostileGearStep(s,n,dt){
- if(s.earnedRealmGearVersion!==1||!craftyHostile(n)||n.arriving||n.event||n.orcChallenge||n.inside)return false;
+ if(s.earnedRealmGearVersion!==1&&!orcChieftainClass(n)||!craftyHostile(n)||n.arriving||n.event||n.orcChallenge||n.inside)return false;
  if(n.camp&&!n.chieftain&&smartHostileKin(n)==='Orc'&&!s.director?.towns[n.camp]?.flag)return false;
  const cache=n.fieldCraft;
  if(!cache&&(n.fieldCraftSearch??0)>s.time)return false;
@@ -10475,22 +13318,28 @@ function hostileGearStep(s,n,dt){
  }
  return false;
 }
-const veteranRecovery=(n,w)=>hostilePower(n)===1?w:{...w,time:w.time/hostilePower(n)};
+const veteranRecovery=(n,w)=>{const tempo=hostileTempo(n);return tempo===1?w:{...w,time:w.time/tempo};};
 function enemyStyle(e){
  const beast=wildType(e);if(beast)return veteranRecovery(e,wildWeapon(beast));
- if(e.earnedKit){
-  const kit=carriedHostileWeapon(e);
-  if(e.chieftain&&smartHostileKin(e)==='Orc'){
-   // A weapon concentrates their magic, even if it is not a dedicated focus.
+ const chief=orcChieftainClass(e);
+ if(e.earnedKit||chief){
+  const kit=carriedHostileWeapon(e),loaded=kit&&(!kit.ammo||(e.pack?.[kit.ammo]??0)>=(e.currentAmmoUse??1));
+  if(chief==='magic'){
+   // Their talent is innate. A real owned weapon focuses it, but only
+   // mana (never a gifted item or spell-charge allowance) powers it.
    const focus=kit?.line==='magic'?kit:WEAPONS.wand;
-   const damage=kit?Math.max(22,focus.damage+5):8;
    return veteranRecovery(e,{...focus,line:'magic',range:kit?Math.max(9,focus.range):5.4,
-    time:kit?focus.time:1.6,damage,stat:'intelligence',mana:kit?12:8,soulFocus:kit?1:.55});
+    time:kit?focus.time:1.6,damage:kit?Math.max(22,focus.damage+5):8,stat:'intelligence',mana:kit?12:8,soulFocus:kit?1:.55});
   }
-  if(kit&&(!kit.ammo||(e.pack?.[kit.ammo]??0)>=(e.currentAmmoUse??1)))return veteranRecovery(e,kit);
+  if(loaded&&(!chief||kit.line===chief||chief==='ranged'&&kit.line==='melee'))return veteranRecovery(e,kit);
+  if(chief){
+   // A real spare melee weapon can be used defensively; an empty bow
+   // or wrong-class staff is never treated as a projectile or a focus.
+   const spare=['sword','axe','polearm','quarterstaff','gauntlet'].find(k=>e.pack?.[k]>0&&WEAPONS[k]?.line==='melee');
+   if(spare)return veteranRecovery(e,WEAPONS[spare]);
+  }
   return veteranRecovery(e,{...bareHand,damage:smartHostileKin(e)==='Orc'?9:smartHostileKin(e)==='Goblin'?4:6});
  }
- if(e.chieftain&&smartHostileKin(e)==='Orc')return veteranRecovery(e,WEAPONS.spellstaff);
  const profile=WAR_KIN[smartHostileKin(e)];
  return veteranRecovery(e,e.tier===1?{damage:profile?.melee??9,time:profile?.recovery??1.03,line:'melee',stat:'strength',range:1.2}
  :e.tier===2?{damage:profile?.ranged??13,time:profile?.bowRecovery??1.4,line:'ranged',stat:'agility',range:7.4,ammo:'arrows'}
@@ -10652,7 +13501,7 @@ function finishOozeBite(s,n,a){
   const pocket={...n,pack:{},quality:{}};
   const mode=q.kind==='stone'?'haul':rootedTimber(q.kind)||q.kind==='sapling'?'uproot':'cut';
   if(harvest(s,pocket,t.id,mode))return;
-  n.food=Math.min(maxNeed(s,n,'food'),(n.food??100)+(pocket.pack.food??0)*18+(q.kind==='tree'?4:0));
+  n.food=Math.min(maxNeed(s,n,'food'),(n.food??100)+foodAmount(pocket.pack)*18+(q.kind==='tree'?4:0));
  }
  eventPoint(s,'strike',n.x,n.y,t.x,t.y,n,t.kind,true,t.kind==='node'?'foliage':null);
 }
@@ -10678,7 +13527,7 @@ function oozeTick(s,e,dt){
   if(target){
    const w={damage:type.damage*oozeStrength(e),time:type.time/hostilePower(e),line:'melee',range:1.5,stat:'strength',oozeBite:true};
    aimToward(e,target.x-e.x,target.y-e.y);
-   if(!startDuelAttack(s,e,'oozeBite',w))e.combat.oozeTarget=target;
+   if(!startDuelAttack(s,e,'oozeBite',w,{workBite:true}))e.combat.oozeTarget=target;
    return;
   }
  }
@@ -10794,10 +13643,10 @@ function goblinRaidAudit(s){
    if(!carry.combat&&!carry.inside){
     const drops=Object.values(s.drops).filter(o=>!o.corpse&&!o.inside&&!o.reserved&&
      (o.flag===flag.id||sector(s,o.x,o.y)===flag.id)&&distance(carry,o)<9&&
-     ['food','water','gold'].some(k=>(o.pack?.[k]??0)>0));
+     ['food','water','gold'].some(k=>ledgerQuantity(o.pack,k)>0));
     const crate=nearest(drops,carry);
     if(crate&&distance(carry,crate)<1.35&&(r.looted??0)<3){
-     const k=['food','water','gold'].find(k=>crate.pack[k]>0);
+     const k=[firstFoodItem(crate.pack),'water','gold'].find(k=>k&&crate.pack[k]>0);
      r.looted=(r.looted??0)+shift(crate.pack,carry.pack,k,1);
      if(!count(crate.pack))delete s.drops[crate.id];
      if(r.looted>=2){retreat('they carried off exposed supplies');continue;}
@@ -10819,6 +13668,13 @@ function goblinRaidAudit(s){
   band.harass={flag:town.id,home,point,phase:'approach',initial:live.length,looted:0,until:s.time+32};allowed--;
   noteWorld(s,'goblin.harass_departed',{band:band.id,town:town.id,members:live.length});
  }
+}
+
+// Both editions deliver orders only from accepted ordinary speech. Only effects, not text, are saved.
+export function realmLivestockCommandSpeech(s,p,text,voice){
+ if(!s.husbandry||!p?.role||!alive(p)||p.offline||p.ghost||p.rest||p.bed||p.livestockMount||isSoul(p))return null;
+ const utterance=cleanRealmSpeech(text);if(!utterance)return null;
+ return livestockVoiceCommand(s,p,utterance,voice,realmCalendarTime(s),livestockServices(s));
 }
 
 // A voice points listeners to where it was spoken, not to a moving
@@ -10862,13 +13718,253 @@ function investigateRealmVoice(s,e,dt){
  return true;
 }
 
+
+const livestockHunters=new Set(['wolf','tusker','spider','raptor','manticore']);
+const exposedStockHunters=new Set(['wolf','raptor','manticore']);
+function viableLivestockPrey(e,n){
+ return n&&!n.dead&&n.hp>0&&Object.hasOwn(LIVESTOCK,n.animal)&&!n.inside&&!n.inCart&&!n.campLeash&&!n.campPen&&!n.civicLeash&&!n.civicPen&&
+  !n.isolation&&(!n.owner||exposedStockHunters.has(e.wild)&&!String(n.owner).startsWith('camp:'));
+}
+function leaveLivestockCarcass(s,n,e){
+ // Use the normal physical carcass container: meat is a finite reserve,
+ // movable, butcherable and distinct from the hide/feathers left behind.
+ const [edible,hides,feathers]=livestockButchery[n.animal],juvenile=n.stage==='juvenile';
+ const scale=(juvenile?.50:1)*(n.condition<65?.67:1);
+ const portions=Math.max(1,Math.floor(edible*scale)),hide=Math.floor(hides*(juvenile?.5:1)),
+  feather=Math.floor(feathers*(juvenile?.5:1)),id=next(s,'d'),model=LIVESTOCK[n.animal];
+ const body=s.drops[id]={id,x:n.x,y:n.y,flag:null,reserved:null,unclaimed:true,
+  pack:{...(hide?{hide}:{}),...(feather?{feather}:{})},
+  corpse:{name:model.name,wild:n.animal,livestock:true,shape:n.animal,color:model.color,meat:portions,portrait:{sex:n.sex,stage:n.stage,coatTrait:n.traits?.coat??n.coatTrait},...(juvenile?{juvenile:true}:{}),
+   angle:Math.atan2(n.y-e.y,n.x-e.x),fadesAt:realmCalendarTime(s)+DAY*4}};
+ n.corpseId=id;
+ return body;
+}
+function finishLivestockBite(s,e,a){
+ if(s.husbandry?.version!==1||!livestockHunters.has(e.wild)||e.inside||houseLevel(e))return;
+ const n=record(s.husbandry.animals,a.livestockTarget);
+ if(!viableLivestockPrey(e,n)||(!a.swept&&!closeInArc(s,e,n,a.dir,a.w.range,.46))||!livestockLine(s,e,n,false))return;
+ const strike=a.w.damage*(a.mult??1)*damageScale(s,a.w)*(a.w.comboPower??1);
+ if(!(strike>0))return;
+ const now=realmCalendarTime(s);
+ n.wounds=Math.min(100,(n.wounds??0)+strike*.75);n.hp=Math.max(0,n.hp-strike);
+ n.task=null;n.evaluateAt=now;n.threatCheck=now;n.followThreat=true;
+ eventPoint(s,'melee',e.x,e.y,n.x,n.y,n,'actor',true,null,a.w.comboPower?(a.w.comboCritical?'critical':'normal'):null);
+ if(n.hp>0)return;
+ n.dead=true;n.deadAt=now;n.activity='Killed by a predator';delete n.guide;delete n.follow;
+ delete n.sale;delete n.birth;delete n.taming;
+ if(n.rider!=null){const r=s.players[n.rider];if(r?.livestockMount===n.id)delete r.livestockMount;delete n.rider;}
+ if(!n.corpseId)e.livestockMeal=leaveLivestockCarcass(s,n,e).id;
+ delete e.livestockPrey;
+ // Killing doesn't feed the predator. It must reach the body again and
+ // consume a real portion in a subsequent step; others can reach it too.
+ e.nextMeal=Math.max(e.nextMeal??0,s.time+.24);
+}
+// A watched piece of loot can start a local, two-goblin scuffle. It is
+// deliberately not a faction war, never changes whom allies attack, and uses
+// ordinary weapons, contact, stamina, and corpse recovery.
+const scavengerKin=n=>{
+ const form=hostileEvolutionForm(n);
+ return form==='Ogre'||form==='Stone Giant'?'Orc':form==='Bugbear'?'Hobgoblin':form;
+};
+function scavengedGearScore(n,item,gear,quality,held=false){
+ const def=record(GEAR,item),stat=gear&&gearStats(gear);
+ if(!def||item==='ballista')return 0;
+ if(held&&!gear&&!(n.pack?.[item]>0)||gear&&!stat?.condition)return 0;
+ if(def.slot==='weapon'){
+  const sustain=def.ammo&&!(n.pack?.[def.ammo]>0) ? .68 : 1;
+  return ((stat?.damage??def.damage)+Math.min(8,stat?.reach??def.range)*.58)/
+   Math.max(.55,def.time)**.63*sustain+Math.max(0,(quality??1)-1)*1.5;
+ }
+ if(def.slot==='tool')return (stat?.yield??1)*4+Math.max(0,(quality??1)-1)*2+(stat?.condition??100)*.007;
+ if(def.slot==='armor')return (stat?.defense??def.defense)*1.6+Math.max(0,(quality??1)-1)*1.1;
+ return 0;
+}
+function scavengeUpgrade(n,item,gear,quality){
+ const def=record(GEAR,item);
+ if(!def)return null;
+ if(item==='ballista'||!['weapon','tool','armor'].includes(def.slot))return 0;
+ const slot=def.slot==='tool'?item:def.slot,old=def.slot==='tool'?item:n[slot];
+ const rank=scavengedGearScore(n,item,gear,quality);
+ const prior=scavengedGearScore(n,old,gearEquippedItem(n,slot),n.quality?.[old],true);
+ const gain=rank-prior;
+ return gain>.07?gain:0;
+}
+function scavengingLooseGear(s,n,kind,slot,item,death=false){
+ let d=depositDrop(s,n,{},null,0,true);
+ if(!d&&death&&Number.isFinite(n.x+n.y)){
+  const id=next(s,'d');d=s.drops[id]={id,x:n.x,y:n.y,flag:null,reserved:null,pack:{},
+   ...(n.inside?{inside:n.inside,houseHeight:houseLevel(n)}:{})};
+ }
+ if(!d)return false;
+ // Other actors (and players) can pick up the old tool. The one who just
+ // threw it down can't repeatedly swap back to it.
+ d.unclaimed=true;d.scavengeDiscard={owner:n.id,until:s.time+12};
+ if(item){
+  d.modularDrop={type:'gear',key:item.id,n:1,value:item};
+  delete n.gearItems[item.id];if(n.gearEquipped?.[slot]===item.id)delete n.gearEquipped[slot];
+  if(n.scavengedModular)delete n.scavengedModular[item.id];
+ }else{
+  bindMarketBag(n,n.pack);bindMarketBag(d,d.pack);shift(n.pack,d.pack,kind,1);
+  if(n.quality?.[kind]!=null){d.qualities={[kind]:n.quality[kind]};if(!n.pack[kind])delete n.quality[kind];}
+ }
+ return true;
+}
+function dropScavengedGearOnDeath(s,n){
+ if(!n.scavengedModular)return;
+ for(const [id,slot] of Object.entries(n.scavengedModular)){
+  const item=record(n.gearItems,id);if(!item)continue;
+  scavengingLooseGear(s,n,item.kind,slot,item,true);
+ }
+}
+function takeScavenged(s,n,d,row){
+ const {item,gear,meat,improved}=row;
+ const bag=n.pack??={};
+ let amount;
+ if(improved>0){
+  const def=GEAR[item],slot=def.slot==='tool'?item:def.slot,old=def.slot==='tool'?item:n[slot],oldGear=gearEquippedItem(n,slot);
+  if(gear?((d.modularDrop?.value!==gear&&(!d.corpse||record(d.gearItems??{},gear.id)!==gear||record(d.corpseStorage??{},'gear:'+gear.id)))||Object.hasOwn(n.gearItems??{},gear.id)):!(d.pack?.[item]>0))return 0;
+  if(!(scavengeUpgrade(n,item,gear,d.qualities?.[item])>0))return 0;
+  const replaced=!!oldGear||!!old&&bag[old]>0;
+  if(scavengeRoom(s,n,item,replaced?old:null)<=0)return 0;
+  if(replaced&&!scavengingLooseGear(s,n,old,slot,oldGear))return 0;
+  if(gear){
+   (n.gearItems??={})[gear.id]=gear;(n.gearEquipped??={})[slot]=gear.id;
+   (n.scavengedModular??={})[gear.id]=slot;
+   if(d.modularDrop?.value===gear)delete d.modularDrop;
+   else{delete d.gearItems[gear.id];for(const [k,row] of Object.entries(d.corpse.equipment??{}))if(row.gear===gear.id)delete d.corpse.equipment[k];}
+   amount=1;
+  }else{
+   bindMarketBag(d,d.pack);bindMarketBag(n,bag);
+   amount=shift(d.pack,bag,item,1);
+   if(amount&&d.qualities?.[item]!=null)(n.quality??={})[item]=d.qualities[item];
+  }
+  if(def.slot!=='tool')n[slot]=item;
+  if(def.slot==='weapon')n.earnedKit=1;
+  delete n.fieldCraft;
+ }else if(meat){
+  amount=Math.min(row.amount,d.corpse?.meat??0);
+  if(amount>0){d.corpse.meat-=amount;add(bag,item,amount);}
+ }else{
+  bindMarketBag(d,d.pack);bindMarketBag(n,bag);
+  amount=shift(d.pack,bag,item,row.amount);
+  if(amount&&d.qualities?.[item]!=null)(n.quality??={})[item]=Math.max(n.quality?.[item]??0,d.qualities[item]);
+ }
+ if(!amount)return 0;
+ if(d.corpse)removeSpentCorpse(s,d);
+ else if(!count(d.pack)&&!d.modularDrop&&!d.warPlanPapers?.length)delete s.drops[d.id];
+ return amount;
+}
+function scavengeRoom(s,n,item,replacing=null){
+ const capacity=scavengerKin(n)==='Goblin'?17:27;
+ const actual=cargoWeight(n.pack??{},s)+Object.values(n.gearItems??{}).reduce((sum,g)=>sum+cargoWeight({[g.kind]:1},s),0);
+ const swapped=replacing?cargoWeight({[replacing]:1},s):0;
+ return Math.min(cargoQuantity(s,item,capacity-actual+swapped),item==='gold'?Math.max(0,100-(n.pack?.gold??0)):6);
+}
+const scavengeMelee=n=>{
+ const w=carriedHostileWeapon(n);
+ return w?.line==='melee'?w:{...bareHand,damage:4};
+};
+function scavengeSwing(s,n,other){
+ const w=scavengeMelee(n);
+ n.guardHeld=false;aimToward(n,other.x-n.x,other.y-n.y);
+ if(usesDuels(s)){
+  if(!startDuelAttack(s,n,'enemy',w)){
+   n.combat.scavengeTarget=other.id;gearWear(gearEquippedItem(n,'weapon'));
+  }
+ }else{
+  const cue=attackCue(s,n,'enemy',w,s.time);
+  n.nextHit=s.time+strikeTiming(s,w,n).cooldown;n.combatCue=cue;
+  n.spoilsStrike={w,target:other.id,at:cue.hitAt,dir:{x:cue.x,y:cue.y}};
+ }
+}
+function scavengeContact(s,n,targetId,w,dir,mult=1,swept=false){
+ const other=scavengeStrikeTarget(s,n,targetId,scavengerApi);
+ if(!other||(!swept&&!closeInArc(s,n,other,dir,w.range,.46)))return;
+ if(nearCombat(s,n.x,n.y,4.5).some(e=>e!==n&&e!==other&&alive(e)&&inSameSpace(s,n,e)&&distance(n,e)<=4.5&&isEnemyOf(s,n,e)&&seenWarEnemy(s,n,e))){
+  leaveSpoilsFight(s,n);return;
+ }
+ duelHit(s,n,other,{...w,spoilsFight:true},'enemy',mult);
+ if(other.hp<=0)awardSpoils(s,n,other,scavengerApi);
+}
+const scavengerApi={
+ kin:scavengerKin,aim:aimVector,item:k=>inventoryTransferItem(k)&&k!=='ballista',ammo:n=>carriedHostileWeapon(n)?.ammo,
+ food:k=>livestockFeedItem(k)||Object.hasOwn(INDUSTRY_FOOD,k),upgrade:scavengeUpgrade,ground:corpseOnGround,
+ line:(s,n,d)=>inSameSpace(s,n,d)&&sameRealmLand(s,n,d)&&livestockLine(s,n,d,false),
+ room:scavengeRoom,walk,melee:scavengeMelee,attack:scavengeSwing,take:takeScavenged,
+ has:(n,item)=>n.pack?.[item]>0||Object.values(n.gearItems??{}).some(g=>g.kind===item),
+ safe:(s,n)=>alive(n)&&!n.arriving&&!n.event&&!n.orcChallenge&&!n.battleRetreat&&!n.goblinFear&&!n.bodyCarry&&
+  !n.campHerdWork&&!n.bed&&!n.rest&&!battlefieldActing(s,n)&&!attackInProgress(n,s.time)&&!(n.guardUntil>s.time),
+ stagger:(s,n)=>hash(s.seed,hostileGearCode(n.id),0,8264),
+ pose:(s,n,d,k)=>startWorkPose(s,n,'pickup',.4,d,k),story:noteWorld
+};
+
+// A fleeing animal can outrun a stationary wind-up every time, even when
+// the predator has already caught it. Track the one committed prey with a
+// short moving bite; ordinary attacks and the final collision checks stay unchanged.
+function followLivestockBite(s,e,a,dt){
+ const n=record(s.husbandry?.animals??{},a?.livestockTarget),beast=wildType(e);
+ if(!beast||!viableLivestockPrey(e,n)||distance(e,n)>a.w.range+1.35||!livestockLine(s,e,n,false))return;
+ if(distance(e,n)>a.w.range*.64)walk(s,e,n,dt,beast.speed*.91);
+ aimToward(e,n.x-e.x,n.y-e.y);a.dir=aimVector(e);
+ if(e.combatCue){e.combatCue.x=a.dir.x;e.combatCue.y=a.dir.y;}
+}
+function livestockPredation(s,e,dt){
+ if(s.husbandry?.version!==1||!livestockHunters.has(e.wild)||!Number.isFinite(e.food)||e.inside||houseLevel(e))return false;
+ if(!usesDuels(s)&&e.livestockStrike){
+  if(e.livestockStrike.hitAt<=s.time){const strike=e.livestockStrike;delete e.livestockStrike;finishLivestockBite(s,e,strike);}
+  else followLivestockBite(s,e,e.livestockStrike,dt);
+  return true;
+ }
+ const h=s.husbandry,beast=wildType(e),canEat=e.food<84&&(e.water??100)>=20;
+ if(e.livestockMeal){
+  const d=record(s.drops,e.livestockMeal);
+  if(canEat&&d?.corpse?.livestock&&meatLeft(d)>0&&corpseOnGround(d)&&!d.bodyBench&&!d.reserved&&!d.inside&&
+      distance(e,d)<=8&&livestockLine(s,e,d,false)){
+   const gap=distance(e,d);
+   if(gap>.88){walk(s,e,d,dt,beast.speed*.73);return true;}
+   if((e.nextMeal??0)<=s.time){
+    aimToward(e,d.x-e.x,d.y-e.y);
+    if(eatCarcass(s,e,d))startWorkPose(s,e,'forage',.49,d,'meat');
+   }
+   return true;
+  }
+  delete e.livestockMeal;
+ }
+ if(e.food>=59||(e.water??100)<24){delete e.livestockPrey;return false;}
+ const radius=Math.min(8.5,beast.sight);
+ let n=record(h.animals,e.livestockPrey);
+ const available=q=>viableLivestockPrey(e,q)&&distance(e,q)<=radius&&livestockLine(s,e,q,false);
+ if(!available(n)){
+  delete e.livestockPrey;
+  if((e.livestockScanAt??0)>s.time)return false;
+  e.livestockScanAt=s.time+.66+hash(s.seed,Math.floor(e.x),Math.floor(e.y),6737)*.28;
+  // Check a bounded number of nearby candidates with real geometry.
+  n=Object.values(h.animals).filter(q=>viableLivestockPrey(e,q)&&Math.abs(q.x-e.x)<=radius&&Math.abs(q.y-e.y)<=radius)
+   .sort((a,b)=>distance(e,a)-distance(e,b)||a.id.localeCompare(b.id)).slice(0,6).find(available);
+  if(!n)return false;
+  e.livestockPrey=n.id;
+ }
+ const range=n.animal==='chicken'?.63:n.animal==='cattle'||n.animal==='horse'?.96:.78;
+ if(distance(e,n)>range-.11){walk(s,e,n,dt,beast.speed);return true;}
+ if((e.nextHit??0)>s.time)return true;
+ aimToward(e,n.x-e.x,n.y-e.y);
+ const damage=(e.wild==='manticore'?22:e.wild==='wolf'?15:e.wild==='raptor'?12:beast.damage)*hostilePower(e);
+ const w={line:'melee',stat:'strength',damage,range,time:Math.max(1.22,beast.time)};
+ if(usesDuels(s)){
+  if(!startDuelAttack(s,e,'bite',w))e.combat.livestockTarget=n.id;
+ }else{
+  const cue=attackCue(s,e,'bite',w,s.time);
+  e.nextHit=s.time+strikeTiming(s,w,e).cooldown;
+  e.combatCue=cue;e.livestockStrike={livestockTarget:n.id,w,hitAt:cue.hitAt,dir:{x:cue.x,y:cue.y}};
+ }
+ return true;
+}
 function duelFoes(s,dt){
  for(const e of Object.values(s.foes)){
   if(e.dead||e.hp<=0||battlefieldActing(s,e))continue;
   const kin=smartHostileKin(e),profile=WAR_KIN[kin];
   prepareHostileGear(s,e);
   if(e.earnedKit)e.currentAmmoUse=option(s,'ammoUse');
-  if(e.chieftain&&kin==='Orc')equipOrcChieftain(e);
   const oldTop=e.wild==='raptor'?33:profile?.formerHp;
   if(oldTop&&hostilePower(e)===1&&e.maxHp===oldTop){
    const top=e.wild==='raptor'?WILD_BEASTS.raptor.hp:profile.hp;
@@ -10884,7 +13980,7 @@ function duelFoes(s,dt){
   }
   if(oozeType(e)){oozeTick(s,e,dt);continue;}
   e.mana=Math.min(maxMana(s,e),(e.mana??maxMana(s,e))+2.7*dt*option(s,'manaRegen'));
-  if(recovering){dropHostileSneak(s,e);foeDrivenAt.set(e,s.time);continue;}
+  if(recovering){if(e.combat?.livestockTarget)followLivestockBite(s,e,e.combat,dt);dropHostileSneak(s,e);foeDrivenAt.set(e,s.time);continue;}
   const beast=wildType(e),{w}=battleKit(s,e),sustained=realmWildHostiles(s);
   const desperate=sustained&&Math.min(e.food??100,e.water??100)<24;
   const sight=(beast?.sight??(kin?(e.event?11:9.6):(e.event?10:7.4)))+(s.realmFootsteps===1&&!oozeType(e)?2.5:0),reach=desperate?Math.min(sight,3.4):sight;
@@ -10898,11 +13994,14 @@ function duelFoes(s,dt){
   let danger=null;
   for(const p of nearby){
    const gap=distance(p,e);
-   if(gap>=reach+(desperate?0:attentionLightBonus(s,p))||p.bed||!inSameSpace(s,e,p)||!isEnemyOf(s,e,p)||danger&&gap>=danger.gap||
+   if(gap>=reach+(desperate?0:STEADY_LIGHT_BONUS)||p.bed||danger&&gap>=danger.gap||!inSameSpace(s,e,p)||!isEnemyOf(s,e,p)||
+      gap>=reach&&gap>=reach+attentionLightBonus(s,p)||
       !realmCanDetectSneak(s,e,p,reach)||settledCamp&&!seenWarEnemy(s,e,p))continue;
    danger={p,gap};
   }
   danger=danger?.p??null;
+  if(danger&&e.spoilsFight)leaveSpoilsFight(s,e);
+  if(danger&&e.campHerdWork)interruptCampLivestock(s,e,campHerdApi);
   const harass=s.goblinBands===1&&kin==='Goblin'?s.hostileBands?.[e.bandId]?.harass:null;
   // Only a positively noticed opponent, or a band deliberately closing on
   // a hostile position, is a reason to crouch. Patrolling, retreating and
@@ -10922,8 +14021,10 @@ function duelFoes(s,dt){
    if(e.battleRetreat)dropHostileSneak(s,e);
    foeDrivenAt.set(e,s.time);continue;
   }
-  if(sustained&&(!danger||distance(e,danger)>1.5)){
-   if(!danger)shareBandRations(s,e);
+  if(!danger&&!beast&&e.spoilsFight&&hostileScavengeStep(s,e,dt,scavengerApi)){foeDrivenAt.set(e,s.time);continue;}
+  if(!danger&&beast&&livestockPredation(s,e,dt)){foeDrivenAt.set(e,s.time);continue;}
+  if((sustained||e.camp&&s.husbandry?.campPens?.[e.camp]?.built&&e.food<46)&&(!danger||distance(e,danger)>1.5)){
+   if(!danger&&sustained)shareBandRations(s,e);
    if(hostileNeeds(s,e,dt,!danger)){dropHostileSneak(s,e);foeDrivenAt.set(e,s.time);continue;}
   }
   const assist=kin?battleRallyGoal(s,e):null;
@@ -10938,7 +14039,7 @@ function duelFoes(s,dt){
    if(prey&&(!danger||distance(e,danger)>1.5))danger=prey;
   }
   if(!danger){
-   if(investigateRealmVoice(s,e,dt)||hostileGearStep(s,e,dt)){foeDrivenAt.set(e,s.time);continue;}
+   if(stepCampLivestock(s,e,dt,campHerdApi)||investigateRealmVoice(s,e,dt)||hostileScavengeStep(s,e,dt,scavengerApi)||hostileGearStep(s,e,dt)){foeDrivenAt.set(e,s.time);continue;}
    if(campStep(s,e,dt))continue;
    if(sustained&&hostileBandWalk(s,e,dt,blocked,walk))continue;
    if(beast){wildIdle(s,e,dt,blocked,walk);continue;}
@@ -10992,6 +14093,8 @@ function musterKit(s,f,kind,pop){
 }
 function trainTownWatch(s,n,f,dt){
  const q=n.watchRecruit;if(!q)return false;
+ const militaryTown=s.warPlanning===1&&f.generated&&knownBannerTown(s,f.id);
+ if(settlementMilitaryTown(militaryTown)&&!alive(s.people[militaryTown.military?.advisor])){delete n.watchRecruit;return false;}
  const depot=s.buildings[q.depot];
  if((!f.generated&&s.armory!==1)||q.flag!==f.id||n.child||n.party||n.event||n.unit||n.watch||n.advisor||!alive(depot)||s.time>q.until){
   delete n.watchRecruit;return false;
@@ -11032,9 +14135,12 @@ function watchAssignments(s){
  for(const f of batch){
   if(!f.generated&&s.people[f.advisor]?.hp>0)continue;
   const pop=districts.get(f.id)??[],roster=pop.filter(n=>n.watch||n.unit);
-  const want=f.generated?townGuardPlan(s,f,pop).total:Math.min(3,Math.floor(pop.filter(n=>!n.leader&&!n.advisor).length/4));
+  const t=f.generated&&s.warPlanning===1&&knownBannerTown(s,f.id);
+  const civic=settlementMilitaryTown(t);
+  if(civic&&!installMilitaryOffice(s,t,f,pop,civicMilitaryApi))continue;
+  const want=civic?Math.min(82,militaryWorkforceLimit(pop.length)):f.generated?townGuardPlan(s,f,pop).total:Math.min(3,Math.floor(pop.filter(n=>!n.leader&&!n.advisor).length/4));
   if(want<=roster.length)continue;
-  const candidates=pop.filter(n=>!n.watch&&!n.watchRecruit&&!n.unit&&!n.leader&&!n.captainFor&&!n.advisor&&!n.event&&!n.arriving&&
+  const candidates=pop.filter(n=>!n.watch&&!n.watchRecruit&&!n.unit&&!n.leader&&!n.captainFor&&!n.advisor&&!n.warCivicAdvisor&&!n.event&&!n.arriving&&
    !n.adventurer&&s.buildings[n.job]?.type!=='tavern'&&!n.customJob&&!n.civicVocation&&!n.civicStall&&
    n.task?.kind!=='road'&&!n.campDuty&&!n.construction&&!n.rest&&!n.bed&&
    !orders.some(a=>a.runner===n.id||own(a.errands,n.id)));
@@ -11057,9 +14163,9 @@ function watchAssignments(s){
   for(const n of roster){
    const k=n.watch?.kind??n.unit.kind;if(own(mustered,k))mustered[k]++;
   }
-  const preference=mustered.melee<2?['melee']:['ranged','magic','melee'];
+  const preference=civic?militaryAssignmentTypes(pop,civicRegimentKind):mustered.melee<2?['melee']:['ranged','magic','melee'];
   for(const kind of preference){
-   if(mustered[kind]>=plan[kind])continue;
+   if(!civic&&mustered[kind]>=plan[kind])continue;
    const kit=musterKit(s,f,kind,pop.length);if(!kit)continue;
    recruit.watchRecruit={flag:f.id,depot:kit.id,kind,until:s.time+70};
    f.nextWatchRecruit=s.time+rate(s,16*strategicPace(s),'workSpeed');
@@ -11085,6 +14191,7 @@ function npcGatePass(s,n){
  };
 }
 function gateWatchCandidate(s,n){
+ if(s.warSpokenMuster===1)return false;
  return alive(n)&&n.settled&&!n.child&&!n.creature&&!n.advisor&&!n.leader&&!n.event&&!n.party&&!n.arriving&&
   !n.royalTitle&&!n.royalDeputy&&!n.royalDuty&&!n.royalDeployment&&!n.captainFor&&!n.warPlan&&!n.warDefense&&
   !n.tradeEscort&&!n.tradeRunner&&!n.tradeReceiving&&!n.messenger&&!n.campDuty&&!n.construction&&!n.watchRecruit&&
@@ -11094,6 +14201,10 @@ function gateWatchCandidate(s,n){
 }
 const npcGateApi={
  day:realmSunIsUp,near:nearCombat,
+ underSiege:(s,w)=>{
+  const t=knownBannerTown(s,w.flag),alert=t?.military?.alert,o=t?.siegeOccupation;
+  return alert?.stage==='settlement'&&s.time-alert.seenAt<=5||o?.phase==='defending'&&s.time-o.lastPresent<=12;
+ },
  eligible:gateWatchCandidate,armed:securityArmed,
  groundActor:n=>alive(n)&&!n.offline&&!n.ghost&&!n.inside&&!n.fortWall,
  clear:(s,q)=>!blocked(s,q.x,q.y)&&!wetPlacementTile(s,q.x,q.y)&&!roomAt(s,q.x,q.y),
@@ -11157,6 +14268,7 @@ function townSecurityPath(s,f){
  return points;
 }
 function townPatrolPairs(s,npcs){
+ if(s.warSpokenMuster===1)return null;
  const memory=townSecurityData(s);
  if(!memory)return null;
  let index=securityPairs.get(s);
@@ -11212,9 +14324,13 @@ function townPatrolPairs(s,npcs){
  return index;
 }
 function securityFoe(s,n,q,f,r,station=null){
- return alive(q)&&q!==n&&!q.offline&&!q.bed&&!q.ghost&&distance(n,q)<=r+attentionLightBonus(s,q)&&
+ if(!alive(q)||q===n||q.offline||q.bed||q.ghost)return false;
+ const dist=distance(n,q);
+ // The exposure bonus never exceeds this bound. Keep the exact light,
+ // hostility and line-of-sight checks for every remaining candidate.
+ return dist<=r+STEADY_LIGHT_BONUS&&
   (distance(f,q)<=SECURITY_THREAT_RADIUS||station&&distance(n,station)<3&&distance(station,q)<=r+2)&&
-  inSameSpace(s,n,q)&&isEnemyOf(s,n,q)&&realmCanDetectSneak(s,n,q,r);
+  inSameSpace(s,n,q)&&isEnemyOf(s,n,q)&&dist<=r+attentionLightBonus(s,q)&&realmCanDetectSneak(s,n,q,r);
 }
 function securityFoeAt(s,id){
  return record(s.foes,id)??record(s.people,id)??Object.values(s.players).find(p=>p.id===id);
@@ -11387,7 +14503,7 @@ function settlementSecurityCompanies(s,d){
 
 export {enableSettlementAudiences};
 const audienceTownAt=(s,p)=>s.buildings[p.inside]?.flag??sector(s,p.x,p.y)??null;
-const advisorApi={founderEmployment:(s,n,f)=>!!knownBannerTown(s,f.id)?.townFounding,townWellbeingLabel,residentRoutineWorking,storageFull:(s,b)=>cappedCargo(s)&&cargoWeight(b.stock,s)+1e-6>=realmStoreCapacity(b,s),townAt:audienceTownAt,governs:warGoverns,canSpeak:canSpeakToCitizen,freeAt,removeStock:(b,k,n)=>add(b.stock,k,-n),armoryStatus:realmArmoryStatus,canManageFactionJobs,walk,chooseHousing,chooseWork,feed,recruit,releaseDuty,dropBag,buildingsOf,atBuilding,noteWorld,pushReport,isNight,matchingHouseFloor,civicWork,civicEat,talk:citizenExchange};
+const advisorApi={assignCrownJob:(s,n,b)=>assignJob(s,n,b.type,b),founderEmployment:(s,n,f)=>!!knownBannerTown(s,f.id)?.townFounding,townWellbeingLabel,residentRoutineWorking,storageFull:(s,b)=>cappedCargo(s)&&cargoWeight(b.stock,s)+1e-6>=realmStoreCapacity(b,s),townAt:audienceTownAt,governs:warGoverns,canSpeak:canSpeakToCitizen,freeAt,removeStock:(b,k,n)=>add(b.stock,k,-n),armoryStatus:realmArmoryStatus,canManageFactionJobs,walk,chooseHousing,chooseWork,feed,recruit,releaseDuty,dropBag,buildingsOf,atBuilding,noteWorld,pushReport,isNight,matchingHouseFloor,civicWork,civicEat,talk:citizenExchange};
 const civicApi={walk,atBuilding,workPoint,walkToWork,freeAt,drop:depositDrop,price:realmTradePrice,note:noteWorld,talk:citizenExchange,
  relax:(s,n,f,b,dt)=>useResidentFurnishing(s,n,f,b,dt)};
 const emitPlayerStallSpeech=(s,p,text)=>{
@@ -11404,61 +14520,101 @@ export function realmPlayerStallView(s,p){return playerStallView(s,p,playerVendo
 export function realmPlayerStallMarks(s){return playerStallMarks(s);}
 export function realmPlayerStallCargo(s,p){return playerStallLoad(s,p);}
 export function realmPlayerStallClose(s,p){return closePlayerStall(s,p);}
-// A downed player's rescue temporarily preempts normal NPC movement. The
-// patient stays out of the combat grid, so this does not retarget attacks.
-const NPC_RESCUE_RADIUS=11;
-const rescueApproach=new WeakMap();
-function nearbyRescueAssignments(s,npcs,care){
- if(option(s,'healingPower')<=0)return null;
- const patients=Object.values(s.players).filter(p=>p.rescue?.state==='downed'&&!p.ghost);
- if(!patients.length)return null;
- const plans=new Map();
+// The rescue coordinator assigns one real actor per downed player.
+// The authority owns the job, not a client-supplied recipient or timer.
+const NPC_RESCUE_RADIUS=11,NPC_VOLUNTEER_RADIUS=4.5,NPC_AID_SECONDS=3;
+const rescueApproach=new WeakMap(),npcRescueTick=new WeakMap();
+const npcRescueParty=(s,n,p)=>n.party===p.role||combatPartyAllies(s,n,p);
+function eligibleNpcRescuer(s,n,p){
+ return !!(n&&!n.role&&s.people[n.id]===n&&alive(n)&&!n.creature&&!n.child&&!n.offline&&!n.ghost&&!n.rest&&
+  !n.event&&!n.messenger&&!n.campDuty&&!n.arriving&&!n.royalDuty&&!n.royalDeputy&&!n.sheltering&&!n.familyDefense&&
+  !s.construction?.[n.construction]&&!n.bodyCarry&&!n.tradeCart&&!battlefieldActing(s,n)&&!royalRegimentMemberBusy(s,n)&&
+  !isEnemyOf(s,n,p));
+}
+function passingCitizenRescue(s,n,p){
+ // One stable roll for the incident, not a fresh roll every frame or
+ // an eventual guarantee just because there are many citizens nearby.
+ const willing=hash(s.seed,familyHash(familyIdentity(p)),Math.floor((p.rescue.fellAt??0)*16),820931)<.34;
+ return willing&&!!n.flag&&alive(s.buildings[n.flag])&&!n.party&&!n.unit&&!n.watch&&!n.leader&&!n.talking&&
+  (n.settled||n.mode==='visiting')&&rescueReach(s,n,p,NPC_VOLUNTEER_RADIUS)&&
+  !nearCombat(s,n.x,n.y,4).some(o=>o!==n&&isEnemyOf(s,n,o)&&distance(n,o)<3.6&&inSameSpace(s,n,o)&&realmCanDetectSneak(s,n,o,3.6));
+}
+function npcAidIdentity(a,p){
+ return !!(a&&a.role===p.role&&a.patient===familyIdentity(p)&&a.fellAt===(p.rescue.fellAt??null)&&
+  Number.isFinite(a.remaining)&&a.remaining>0&&a.remaining<=NPC_AID_SECONDS&&Number.isFinite(a.x+a.y));
+}
+function prepareNpcRescues(s,wallRate){
+ const patients=Object.values(s.players).filter(rescuePatientReady);
+ if(!patients.length){npcRescueTick.delete(s);return;}
+ const plans=new Map(),npcs=battleFields.has(s)?null:Object.values(s.people);
  for(const p of patients){
   let best=null,score=Infinity;
-  const nearby=battleFields.has(s)?nearCombat(s,p.x,p.y,NPC_RESCUE_RADIUS):npcs;
+  const nearby=npcs??nearCombat(s,p.x,p.y,NPC_RESCUE_RADIUS);
   for(const n of nearby){
-   const dx=n.x-p.x,dy=n.y-p.y,d2=dx*dx+dy*dy;
-   if(n.role||s.people[n.id]!==n||d2>NPC_RESCUE_RADIUS**2||plans.has(n.id)||!alive(n)||n.creature||n.child||n.offline||n.ghost||
-      n.event||n.messenger||n.campDuty||n.arriving||n.royalDuty||n.royalDeputy||
-      care.children.has(n.id)||care.sitters.has(n.id)||n.sheltering||n.familyDefense||
-      s.construction?.[n.construction])continue;
-   if(battleKit(s,n).w.line!=='magic'||(n.mana??100)<manaCost(s,17,n)||
-      royalRegimentMemberBusy(s,n)||!canStabilizeRealmPlayer(s,n,p,{sameSpace:false}))continue;
-   // Ordinary NPC navigation uses the ground-floor door. Do not send a
-   // ground-floor caster toward a patient they cannot reach upstairs.
-   if(!matchingHouseFloor(n,p))continue;
+   if(plans.has(n.id)||!eligibleNpcRescuer(s,n,p)||!matchingHouseFloor(n,p))continue;
+   const gap=distance(n,p);if(gap>NPC_RESCUE_RADIUS)continue;
+   // Use normal ground-floor navigation and respect a locked entrance.
    const room=s.buildings[p.inside];
-   if(n.inside!==p.inside&&room?.door?.hp>0&&room.door.locked&&n.home!==room.id)continue;
-   const readyAt=Math.max(n.nextHit??0,n.guardUntil??0,attackInProgress(n,s.time)?n.combat.contactEnd??n.combat.impact:0);
-   const gap=Math.sqrt(d2),clear=gap<=6&&canStabilizeRealmPlayer(s,n,p);
-   const prior=rescueApproach.get(n);
+   if((n.inside??null)!==(p.inside??null)&&room?.door?.hp>0&&room.door.locked&&n.home!==room.id)continue;
+   const party=npcRescueParty(s,n,p),continuing=npcAidIdentity(n.npcRescueAid,p),
+    heal=option(s,'healingPower')>0&&battleKit(s,n).w.line==='magic'&&(n.mana??100)>=manaCost(s,17,n)&&
+     canStabilizeRealmPlayer(s,n,p,{sameSpace:false});
+   const method=continuing&&party?'aid':heal?'spell':party?'aid':passingCitizenRescue(s,n,p)?'aid':null;
+   if(!method||aidInterruptedByThreat(s,n))continue;
+   const reach=method==='spell'?6:RESCUE_REACH,clear=rescueReach(s,n,p,reach),prior=rescueApproach.get(n);
    if(!clear&&prior?.target===p.id&&prior.skipUntil>s.time)continue;
-   // Favor an available line of sight over a shorter path around a wall.
-   const estimate=(clear?0:.4+Math.max(0,gap-5.8)/Math.max(.3,4.25*option(s,'npcSpeed')))+Math.max(0,readyAt-s.time);
-   if(estimate<score||estimate===score&&(!best||gap<distance(p,best)||gap===distance(p,best)&&n.id<best.id)){
-    best=n;score=estimate;
+   const readyAt=Math.max(method==='spell'?n.nextHit??0:0,n.guardUntil??0,attackInProgress(n,s.time)?n.combat.contactEnd??n.combat.impact:0);
+   const eta=(clear?0:.4+Math.max(0,gap-reach+.2)/Math.max(.3,4.25*option(s,'npcSpeed')))+Math.max(0,readyAt-s.time)+
+    (method==='aid'?(continuing?n.npcRescueAid.remaining:NPC_AID_SECONDS)*wallRate:0);
+   const rank=continuing&&method==='aid'?0:party||heal?1:2;
+   const value=rank*1000+eta;
+   if(value<score||value===score&&(!best||gap<best.gap||gap===best.gap&&n.id<best.n.id)){
+    best={n,p,method,gap};score=value;
    }
   }
-  if(best)plans.set(best.id,p);
+  if(best)plans.set(best.n.id,best);
  }
- return plans;
+ npcRescueTick.set(s,{plans,wallRate});
 }
-function answerPlayerRescue(s,n,p,dt){
- if(!p||!canStabilizeRealmPlayer(s,n,p,{sameSpace:false}))return false;
- // Old guards and companions may never have had a mana field. Only an
- // equipped caster gets this initial reserve, and explicit zero is kept.
- n.mana??=maxMana(s,n);
- if((n.mana??0)<manaCost(s,17,n))return false;
+function answerPlayerRescue(s,n,dt,care=null){
+ const planned=npcRescueTick.get(s),plan=planned?.plans.get(n.id),p=plan?.p;
+ const aide=plan?.method==='aid',party=p&&npcRescueParty(s,n,p);
+ if(!rescuePatientReady(p)||!eligibleNpcRescuer(s,n,p)||care?.children.has(n.id)||care?.sitters.has(n.id)||
+     (aide?!party&&!passingCitizenRescue(s,n,p):!canStabilizeRealmPlayer(s,n,p,{sameSpace:false}))){
+  delete n.npcRescueAid;return false;
+ }
+ if(!aide){
+  // Old guards and companions may predate mana initialization. An
+  // explicitly exhausted mage can still apply pressure when in a party.
+  n.mana??=maxMana(s,n);
+  if(n.mana<manaCost(s,17,n))return false;
+ }
  n.bed=false;
- if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return true;
- if(canStabilizeRealmPlayer(s,n,p)){
-  if((n.nextHit??0)>s.time)return true;
+ if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time||aidInterruptedByThreat(s,n)){
+  delete n.npcRescueAid;return false;
+ }
+ if(rescueReach(s,n,p,aide?RESCUE_REACH:6)){
   aimToward(n,p.x-n.x,p.y-n.y);
-  if(!healSpell(s,n,p)){
+  if(!aide){
+   if((n.nextHit??0)>s.time)return true;
+   if(healSpell(s,n,p))return false;
    supportTurn(s,n,'heal');rescueApproach.delete(n);return true;
   }
-  return false;
+  const a=n.npcRescueAid;
+  if(!npcAidIdentity(a,p)||Math.hypot(a.x-n.x,a.y-n.y)>.45||(n.inside??null)!==a.inside||houseLevel(n)!==a.floor||
+      a.hit!==(n.lastHurt??null)){
+   n.npcRescueAid={role:p.role,patient:familyIdentity(p),fellAt:p.rescue.fellAt??null,remaining:NPC_AID_SECONDS,
+    x:n.x,y:n.y,inside:n.inside??null,floor:houseLevel(n),hit:n.lastHurt??null};
+   startWorkPose(s,n,'pickup',NPC_AID_SECONDS*planned.wallRate,p);
+   rescueApproach.delete(n);
+   return true;
+  }
+  a.remaining=Math.max(0,a.remaining-dt/planned.wallRate);
+  if(a.remaining>1e-7)return true;
+  delete n.npcRescueAid;
+  return finishRealmStabilization(s,p,1,n);
  }
+ delete n.npcRescueAid;
  const old=rescueApproach.get(n),x=n.x,y=n.y;
  walk(s,n,p,dt,4.25,false,false,null,'run');
  if(Math.hypot(n.x-x,n.y-y)>.006)rescueApproach.delete(n);
@@ -11467,6 +14623,10 @@ function answerPlayerRescue(s,n,p,dt){
   rescueApproach.set(n,{target:p.id,stuck,skipUntil:stuck>=.4?s.time+.65:0});
  }
  return true;
+}
+function aidInterruptedByThreat(s,n){
+ return nearCombat(s,n.x,n.y,3).some(o=>o!==n&&isEnemyOf(s,n,o)&&distance(n,o)<2.6&&inSameSpace(s,n,o)&&
+  realmCanDetectSneak(s,n,o,2.6));
 }
 
 const requisitionApi={buildingsOf,freeAt,
@@ -11663,7 +14823,7 @@ function freeDefenseHands(s,n){
   const cargo=n.workCargo??(view?.kind==='pickup'&&!held?view.cargo:null);
   const selected=n.defensiveHandSelection??{};
   const items=ref==='pack'?[...new Set([cargo,...Object.keys(selected),!tool&&toolSlot].filter(Boolean))].map(k=>{
-   const tool=['hatchet','pick','shovel'].includes(k);
+   const tool=['hatchet','pick','shovel','shepherdCrook'].includes(k);
    const desired=selected[k]??(n.industryCargo?.item===k?n.industryCargo.amount:n.civicSupply?.item===k?n.civicSupply.cargo:
     n.warTrapper?.supplyCarry?.[k]??(tool?1:WEAPONS[k]&&k===n.weapon?0:bag[k]));
    return [k,Math.min(bag[k]??0,desired??0)];
@@ -12128,6 +15288,8 @@ const nomadTravelApi={
  fight:(s,n,dt)=>localBattle(s,n,null,dt),
  defend:(s,j,cart,cap,crew,dt)=>s.civicDefenseVersion===1&&usesDuels(s)&&advanceCivicCampDefense(s,j,cart,cap,crew,dt,s.nomadLifecycleVersion===1?nomadLifecycleDefenseApi:nomadDefenseApi),
  investigate:advanceNomadWorkSight,care:stepNomadCare,looting:battlefieldActing,recoverHands:resumeDefenseHands,
+ rescue:(s,n,dt)=>npcRescueTick.has(s)||n.npcRescueAid?answerPlayerRescue(s,n,dt):false,
+ interruptRescue:n=>{delete n.npcRescueAid;},
  cartReach:(s,n,c)=>!n.inside&&!houseLevel(n)&&sameRealmLand(s,n,c)&&
   [.25,.5,.75].every(q=>!wallBlocks(s,n.x+(c.x-n.x)*q,n.y+(c.y-n.y)*q)),
  load:nomadCartLoad,move:shift,take:(bag,k,amount)=>add(bag,k,-amount),drop:(s,p,bag)=>depositDrop(s,p,bag,null),
@@ -12145,7 +15307,7 @@ const nomadTravelApi={
   const id=next(s,'nomad'),n=actor(id,p.x,p.y,null,s.seed),name=noms[(s.serial+i*3)%noms.length];
   Object.assign(n,{name:i===0?name+' the Captain':name+' the Nomad',nomadJourney:j.id,nomadRank:i===0?'Captain':i===1?'Hauler':'Nomad',
    home:null,job:null,flag:null,settled:false,mode:'nomad',inside:null,bed:false,mealUntil:0,
-   pack:{food:2,water:2,...(i>1?{hatchet:1}:{})},leader:i===0,workAt:0});
+   pack:{bread:2,water:2,...(i>1?{hatchet:1}:{})},leader:i===0,workAt:0});
   persona(s,n);s.people[id]=initializeFoundations(s,n,true);nomadEquipCrew(s,j,n,i);return n;
  },
  cart(s,j,p,nightTents,occupants){
@@ -12156,7 +15318,7 @@ const nomadTravelApi={
   const addNeed=(type,n)=>{for(const [k,amount] of things(nomadCost(s,type)))addStock(k,amount*n);};
   // Camp beds and rations come before optional founding stock. Keep
   // room for the players' first deliveries; never discard old cargo.
-  addStock('food',Math.max(10,(occupants??0)*2));
+  addStock('bread',Math.max(10,(occupants??0)*2));
   addStock('water',Math.max(14,(occupants??0)*2+2));
   addNeed('tent',nightTents);addNeed('flag',1);addNeed('store',1);
   return (s.bodyCarts??={})[id]={id,x:p.x,y:p.y,angle:0,kind:'handcart',variant:hash(s.seed,j.seed,22,61303),cargo,
@@ -12291,20 +15453,43 @@ function civicRoutineLeisure(s,n,f,b,dt){
  }
  walk(s,n,n.civicRestPoint,dt,2);return true;
 }
+function reserveSettlementAdvisorWork(s,n){
+ if(!isSettlementAdvisor(s,n))return;
+ if(s.buildings[n.job]?.type==='posthouse'){
+  if(n.advisorEmployment===n.job)delete n.advisorEmployment;
+  n.job=null;n.goal=null;n.task=null;delete n.nav;waypointCache.delete(n);
+ }
+ delete n.postalDuty;delete n.musterPostalRole;
+}
+function ensureMusterTownAdvisor(s,npcs){
+ const q=s.settlementMuster,f=q&&s.buildings[q.flag];
+ if(!f?.hp||f.advisor&&alive(s.people[f.advisor]))return;
+ // Never take the War Advisor, a postal clerk, or a core stores worker
+ // away from their scenario duties just to fill the civilian office.
+ const t=knownBannerTown(s,f.id);
+ const pool=npcs.filter(n=>n.id!==q.advisor&&!n.musterPostalRole&&!n.postalDuty&&s.buildings[n.job]?.type!=='posthouse'&&
+   s.buildings[n.job]?.type!=='store'&&mayTakeCrownStaffOrder(s,n,f));
+ if(t&&pool.length)civicTownAdvisor(s,t,f,pool);
+}
 function peopleTick(s,dt){
+ auditSettlementResearch(s);
+ const husbandryWork=s.husbandry?.farms?livestockFarmServices(s):null;
+ if(husbandryWork)farmOps.audit(s,husbandryWork);
  if(s.townFoundationsVersion===1&&civicGrowthEnabled(s))reviewNewFoundations(s);
  if(s.soulVersion===2)for(const n of Object.values(s.people))if(n.hp<=0&&!n.estateSettled)finishNpcEstate(s,n);
  if(s.armory===1&&s.director)reviewNpcArmOrders(s,s.director,royalArmReviewApi);
  sweepCivicResidents(s,depositDrop);
  if(usesDuels(s))watchAssignments(s);
  const npcs=Object.values(s.people),security=usesDuels(s)?townSecurityData(s):null;
+ const jailReview=(s.jailReviewAt??-1)<=s.time,jails=[];
+ ensureMusterTownAdvisor(s,npcs);
  if(civicGrowthEnabled(s)&&s.director)civicReviewGrowth(s,s.director,npcs);
+ auditCivicLivestockZones(s,civicHerdApi,npcs);
  if(s.fineSnowVersion===1)roadSnowDistricts(s,npcs);
  const yardHands=new Map(Object.values(s.yardWorks??{}).filter(j=>yardHand(s,s.people[j.worker],j)).map(j=>[j.worker,j]));
  if(security&&!Number.isFinite(security.firstSight))security.firstSight=s.time;
  familyChronicle(s,npcs,dt);
  const care=runChildcare(s,dt,npcs);
- const rescues=nearbyRescueAssignments(s,npcs,care);
  if(usesDuels(s))tickSettlementGates(s,npcs,npcGateApi);
  const watch=usesDuels(s)?townPatrolPairs(s,npcs):null;
  let townsByFlag=null,roadsByFlag=null,residentsByFlag=null;
@@ -12341,6 +15526,7 @@ function peopleTick(s,dt){
   return residentsByFlag.get(flag)??0;
  };
  for(const b of Object.values(s.buildings)){
+  if(jailReview&&b.type==='jail'&&alive(b))jails.push(b);
   if(b.requisitions?.length)tickRequisitionTown(s,b,requisitionApi);
   if(b.type!=='flag'||b.hp<=0)continue;
   if(s.settlementAudiences&&(b.royalAudience||b.royalPetitioner))keepSettlementAudience(s,b,advisorApi,b.generated?townFor(b.id):null);
@@ -12352,8 +15538,14 @@ function peopleTick(s,dt){
   if(residents<rooms&&residents<36&&(!t||buildingsOf(s,'store',b.id).some(d=>has(d.stock,{food:3,water:3}))))visitor(s,b,t);
   b.nextVisitor=s.time+rate(s,t?55:8,'visitorRate');
  }
+ if(jailReview){s.jailReviewAt=s.time+1.5;if(jails.length||Object.keys(s.royalJails??{}).length)maintainJails(s,jails,npcs,jailHooks);}
  const wellbeingClock=s.residentWellbeingVersion===1?realmCalendarTime(s):null,civicCrowns=new Map();
+ const siegeTowns=new Map(Object.values(s.director?.towns??{}).filter(t=>t.siegeOccupation?.phase==='defending'||t.siegeOccupation?.phase==='surrendered').map(t=>[t.flag,t]));
  for(const n of npcs){
+  if(royalDetained(s,n)||jailedActor(s,n)||n.jailDuty&&stepJailGuard(s,n,dt,jailHooks))continue;
+  if(siegeTowns.has(n.flag)&&stepSiegeTownResident(s,n,siegeTowns.get(n.flag),dt))continue;
+  reserveSettlementAdvisorWork(s,n);
+  if(rtsManages(s,n)||settlementReportDuty(s,n))continue;
   if(n.seatPose)delete n.seatPose;
   if(wellbeingClock!==null&&residentRoutineEligible(s,n)){
    const f=s.buildings[n.flag],h=homeOf(s,n);
@@ -12362,7 +15554,10 @@ function peopleTick(s,dt){
    const asleep=!!(n.bed&&h?.hp>0&&n.inside===h.id&&!n.sheltering&&!n.combat&&!n.familyDefense&&!civicDefenseHeld(s,n));
    reviewResidentWellbeing(s,n,wellbeingClock,asleep,crown.id,crown.ruler?.role?residentFavor(crown.ruler,n):0);
   }
-  if(n.nomadJourney&&!n.settled||n.colonyBrief||civicDefenseHeld(s,n)||battlefieldActing(s,n))continue;
+  if(n.nomadJourney&&!n.settled)continue;
+  if((n.magicField||n.magicReturn)&&magicTeacherTick(s,n,dt,magicAcademyApi))continue;
+  if(n.colonyBrief||civicDefenseHeld(s,n)||battlefieldActing(s,n)){delete n.npcRescueAid;continue;}
+  if((npcRescueTick.has(s)||n.npcRescueAid)&&!teardownWorkers.get(s)?.has(n.id)&&answerPlayerRescue(s,n,dt,care))continue;
   if(n.nomadResidence&&(workingOnFounderHome(s,n)||founderHomeSleep(s,n,dt)))continue;
   if(n.nomadResidence?.site){
    const f=s.buildings[n.flag],t=townFor(n.flag);
@@ -12373,7 +15568,7 @@ function peopleTick(s,dt){
   if(s.royalRealms===1&&n.hp>0){
    const gain=advanceCivicLife(s,n);
    if(gain?.promoted)noteWorld(s,'crown.captain_promoted',{person:n.id,town:n.town??n.flag});
-   if(n.royalDuty||royalRegimentMemberBusy(s,n))continue;
+   if(n.royalDuty||royalRegimentMemberBusy(s,n)||regimentWoodOrders.get(n)?.at===s.time)continue;
    if(n.royalDeputy){
     const t=s.director?.towns[n.royalDeputy],flag=t&&s.buildings[t.flag];
     if(!alive(flag)||t.regent!==n.id){delete n.royalDeputy;n.leader=false;}
@@ -12381,7 +15576,7 @@ function peopleTick(s,dt){
    }
   }
   if(n.hp<=0&&n.bodyCarry)releaseDeadBodyLoad(s,n);
-  if(n.hp<=0&&n.warPlanPapers?.length)leaveWarPlanBody(s,n);
+  if(n.hp<=0&&!n.soulVessel)leaveCharacterBody(s,n);
   if(n.hp<=0||n.event||n.messenger||n.campDuty)continue;
   if(n.tradeReceiving){
    const key=n.tradeReceiving,o=record(s.markets,key.market),runner=o?.id===key.order?s.people[o.runner]:null;
@@ -12402,7 +15597,9 @@ function peopleTick(s,dt){
    if(alive(b)&&!citizenTalking(s,n)){modernMarketWorker(s,n,b,o,dt);continue;}
    if(alive(b))continue;
   }
-  if(s.warPlanning===1&&(battlePlanManages(s,n)||warPostWorkerBusy(s,n)))continue;
+  if(s.warPlanning===1&&(rtsManages(s,n)||battlePlanManages(s,n)||warPostWorkerBusy(s,n)||
+    n.royalDuty?.startsWith?.('civic-scout:')||n.warCivicAdvisor===n.flag&&!n.unit&&!n.watch))continue;
+  if(s.warSpokenMuster===1&&(settlementWatchActor(s,n)||settlementWatchCourier(s,n)))continue;
   if(s.warPlanning===1&&n.warGovernor){
    const t=s.director.towns[n.warGovernor],f=t&&s.buildings[t.flag];
    if(!alive(f)||t.regent!==n.id||t.occupation?.by!==t.faction){delete n.warGovernor;n.leader=false;}
@@ -12411,7 +15608,7 @@ function peopleTick(s,dt){
      if(localBattle(s,n,null,dt)||!walk(s,n,atBuilding(f),dt,2.7))continue;
      n.flag=f.id;n.town=t.id;n.job=null;n.royalDeputy=t.id;
      const r=s.director.royalRegiments?.[n.royalRegiment];
-     if(r?.captain===n.id&&!r.mission&&!battleRegimentAttached(s,r)){
+     if(r?.captain===n.id&&!r.mission&&!battleRegimentAttached(s,r)&&!rtsRegimentReserved(s,r)&&!Object.values(s.rts?.factions??{}).some(d=>d.governorCompanies?.[n.id])){
       for(const id of r.members)if(s.people[id]?.royalRegiment===r.id)delete s.people[id].royalRegiment;
       delete s.director.royalRegiments[r.id];
      }
@@ -12424,7 +15621,10 @@ function peopleTick(s,dt){
   if(s.warPlanning===1&&n.unit?.kind==='trapper'&&tickWarTrapper(s,n,dt,warCampApi))continue;
   if(care.children.has(n.id)||care.sitters.has(n.id)||familyPersonTick(s,n,dt))continue;
   if(s.construction?.[n.construction]||teardownWorkers.get(s)?.has(n.id))continue;
-  if(rescues?.has(n.id)&&answerPlayerRescue(s,n,rescues.get(n.id),dt))continue;
+  if(n.advisor?.crownStaffing&&!citizenTalking(s,n)&&!n.combat&&!n.answerDoor){
+   const townFlag=s.buildings[n.flag];
+   if(townFlag?.hp>0&&advisorTick(s,n,townFlag,dt,advisorApi))continue;
+  }
   if(s.settlementAudiences&&!n.answerDoor&&!settlementGateDuty(s,n,gateWatchCandidate)){
    const f=s.buildings[n.flag];
    if(f&&runSettlementAudience(s,n,f,dt,advisorApi,f.generated?townFor(f.id):null))continue;
@@ -12476,7 +15676,13 @@ function peopleTick(s,dt){
   if(usesDuels(s)&&n.unit&&answerSecurityCall(s,n,dt))continue;
 
   const b=s.buildings[n.job],order=s.markets[n.job],urgent=order && (order.runner===n.id||order.abort&&own(order.errands,n.id));
-  if(n.unit){n.bed=false;soldier(s,n,dt);continue;}
+  if(b?.generated&&!b.npcBusinessDeed&&b.claimedBy==null&&!b.ownerPerson&&civicBusinessAppointable(n,b)&&
+    !civicBusinessEligible(record(s.people,b.businessProprietor),b)&&businessProprietor(s,b)===n)b.businessProprietor=n.id;
+  if(n.unit){n.bed=false;if(!tickSettlementResearchWorker(s,n,dt))soldier(s,n,dt);continue;}
+  // Do not abandon a finite market itinerary (or bought stock on a lead)
+  // midway through its gate crossing for an ordinary leisure/wage errand.
+  const tradePens=s.husbandry?.civicPens,livestockTrade=tradePens&&record(tradePens,n.flag)?.job;
+  if(livestockTrade?.market&&livestockTrade.worker===n.id&&stepCivicLivestockZone(s,n,dt,civicHerdApi))continue;
   // Meals still come due when a stall proprietor or shopper is on an
   // errand. Prefer purchased supplies; the depot is the fallback.
   const routine=residentRoutinePhase(s,n),onDuty=routine?routine==='work':!isNight(s);
@@ -12517,6 +15723,8 @@ function peopleTick(s,dt){
   if(mealBlocked||!s.localDialogue&&n.mealUntil<s.time&&!feed(s,n,f)){
    const h=homeOf(s,n);if(h?.hp>0)walk(s,n,atBuilding(h),dt);else if(n.partySettler)walk(s,n,atBuilding(f),dt);continue;
   }
+  if(s.husbandry?.civicPens&&stepCivicLivestockZone(s,n,dt,civicHerdApi))continue;
+  if(husbandryWork&&n.husbandryWork&&farmOps.work(s,n,dt,realmCalendarTime(s),husbandryWork))continue;
   if(s.fineSnowVersion===1&&b?.hp>0&&b.type==='builder'&&b.flag===f.id&&
      (n.snowWork||s.time>=(n.nextRoadSnowShift??0))&&clearBuilderRoadSnow(s,n,f,dt)){
    // Alternate after a cleared patch so permanent snowfall leaves time for construction.
@@ -12524,14 +15732,14 @@ function peopleTick(s,dt){
    continue;
   }
   if(!routine&&s.townShiftsVersion===1&&!urgent&&(n.customJob||b?.hp>0&&['lumber','mine','gatherer','school',...Object.keys(INDUSTRY_STATIONS)].includes(b.type))&&
-     !townShift(s,n.customJob?'planter':b.type).open){
+     !townShift(s,n.customJob?'planter':b.type,b).open){
    const h=homeOf(s,n);if(h?.hp>0)walk(s,n,atBuilding(h),dt);
    else if(b?.hp>0)walkToWork(s,n,b,dt);
    continue;
   }
   // While actually on duty, pause at a relevant fixture between errands.
   // Work, personal supplies and active orders always take priority.
-  if(!urgent&&!n.customJob&&b?.hp>0&&b.type!=='store'&&b.type!=='bank'&&useResidentFurnishing(s,n,f,b,dt,'work'))continue;
+  if(!urgent&&!n.customJob&&b?.hp>0&&b.type!=='store'&&b.type!=='granary'&&b.type!=='bank'&&useResidentFurnishing(s,n,f,b,dt,'work'))continue;
   if(n.customJob){plantingWork(s,n,dt);continue;}
   if(s.retribution&&!f.generated&&b?.type==='builder'){
    const assigned=Object.values(s.construction??{}).some(j=>j.worker===n.id)||Object.values(s.roadJobs).some(j=>j.worker===n.id&&j.phase!=='complete');
@@ -12548,7 +15756,7 @@ function peopleTick(s,dt){
   if(!n.job){
    const r=!n.advisor&&!n.civicSupply&&!n.civicBuild&&vacantRoad(n.flag);
    if(r&&!n.partySettler&&(!s.retribution||f.generated)){r.worker=n.id;n.task={kind:'road',id:r.id};roadWork(s,n,r,dt);continue;}
-   if((!s.directed||f.generated)&&!n.partySettler&&!(alive(s.people[f.advisor])&&s.people[f.advisor].advisor&&s.people[f.advisor].flag===f.id)){
+   if(!isSettlementAdvisor(s,n)&&(!s.directed||f.generated)&&!n.partySettler&&!(alive(s.people[f.advisor])&&s.people[f.advisor].advisor&&s.people[f.advisor].flag===f.id)){
     n.job=chooseWork(s,n)?.id??null;
     if(n.job)n.advisorEmployment=n.job;
    }
@@ -12566,7 +15774,7 @@ function peopleTick(s,dt){
    else if(b.type==='mine')miner(s,n,b,dt);
    else if(b.type==='posthouse')walkToWork(s,n,b,dt);
    else if(b.type==='gatherer')provisioner(s,n,b,dt);
-   else if(b.type==='store'||b.type==='bank')hauler(s,n,b,dt,b.type==='bank',!urgent);
+   else if(b.type==='store'||b.type==='granary'||b.type==='bank')hauler(s,n,b,dt,b.type==='bank',!urgent);
    else if(b.type==='market')marketWorker(s,n,b,dt);
    else if(b.type==='smith')smithWork(s,n,b,dt);
    else if(b.type==='school'){
@@ -12592,8 +15800,9 @@ function hostileDiet(e){
 function nibbleSupplies(s,e,source=e.pack){
  let used=false;
  for(const [kind,restore] of [['water',36],['food',32]]){
-  if(e[kind]>73||(source?.[kind]??0)<1)continue;
-  add(source,kind,-1);e[kind]=Math.min(maxNeed(s,e,kind),e[kind]+restore);used=true;
+  const item=kind==='water'?'water':firstFoodItem(source);
+  if(e[kind]>73||!item||(source?.[item]??0)<1)continue;
+  add(source,item,-1);e[kind]=Math.min(maxNeed(s,e,kind),e[kind]+(INDUSTRY_FOOD[item]??restore));used=true;
  }
  if(used)e.nextMeal=s.time+1.5;
  return used;
@@ -12619,13 +15828,13 @@ function recoveryCompany(s,n){
 function recoveryPriority(s,n,item,group){
  if(!inventoryTransferItem(item)||['dirt','wetDirt','snow','ice'].includes(item))return 0;
  if(group.startsWith('forager:'))return item==='meat'&&(n.food??100)<85?10:0;
- if(item==='water'||item==='food')return (n[item]??100)<54?10:7;
+ if(item==='water'||isEdibleFood(item))return (n[item==='water'?'water':'food']??100)<54?10:7;
  if(item==='meat'||item==='gold'||item==='hide')return 8;
  if(own(GEAR,item)||item==='arrows'||item==='bolts'||item==='bandage')return 9;
  return 5;
 }
 const recoveryCostRoom=(s,n,target,item)=>{
- if(target.kind==='cart')return cargoQuantity(s,item,realmCartCapacity(s)-cargoWeight(target.stock,s));
+ if(target.kind==='cart')return cargoQuantity(s,item,realmCartCapacity(s)-cargoWeight(target.stock,s)-(target.point?.livestockLoad?LIVESTOCK_CRATE_SPACE:0));
  if(target.kind==='room')return storeRoom(s,target.room,item);
  if(target.kind==='eat')return item==='meat'&&(n.food??100)<100?Math.max(1,Math.ceil((maxNeed(s,n,'food')-(n.food??0))/32)):0;
  return packWeightRoom(s,n,item);
@@ -12729,15 +15938,21 @@ const recoveryApi={
  cleanup:removeSpentCorpse,spill:recoverySpill,spillMissing:(s,j)=>recoverySpill(s,j.last,j)
 };
 
-const meatLeft=d=>d?.corpse?.meat??(d?.wildPrey?d.pack.food??0:0);
+const meatLeft=d=>d?.corpse?.meat??(d?.wildPrey?((d.pack?.meat??0)+(d.pack?.driedFruit??0)):0);
 function hostileCorpse(s,e,r){
  return nearest(Object.values(s.drops).filter(d=>meatLeft(d)>0&&corpseOnGround(d)&&!d.reserved&&
-  distance(d,e)<=r&&matchingHouseFloor(d,e)&&(d.inside??null)===(e.inside??null)),e);
+  distance(d,e)<=r&&matchingHouseFloor(d,e)&&(d.inside??null)===(e.inside??null)&&
+  (!d.corpse?.livestock||!d.bodyBench&&livestockLine(s,e,d,false))),e);
 }
 function eatCarcass(s,e,d){
  if(meatLeft(d)<=0)return false;
- if(d.corpse){d.corpse.meat--;removeSpentCorpse(s,d);}else{
-  add(d.pack,'food',-1);if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];
+ if(d.corpse?.livestock&&(!corpseOnGround(d)||d.reserved||d.bodyBench||distance(e,d)>1.25||
+    (e.inside??null)!==(d.inside??null)||!matchingHouseFloor(e,d)||!livestockLine(s,e,d,false)))return false;
+ if(d.corpse){
+  d.corpse.meat--;
+  if(!livestockHunters.has(e.wild)||!leavePredatorRemains(s,d,{contents:cargoNonempty}))removeSpentCorpse(s,d);
+ }else{
+  add(d.pack,d.pack.meat>0?'meat':'driedFruit',-1);if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];
  }
  e.food=Math.min(maxNeed(s,e,'food'),e.food+32);e.nextMeal=s.time+1.5;return true;
 }
@@ -12769,12 +15984,15 @@ function hostileMetabolism(s,e,dt){
 }
 function shareBandRations(s,e){
  if(!e.bandId||e.camp||e.event)return;
+ // Goblin foragers rarely part with discretionary supplies. A chief's
+ // explicit work and material orders still use their ordinary authority.
+ if(smartHostileKin(e)==='Goblin'&&hash(s.seed,hostileGearCode(e.id),Math.floor(s.time/12),8258)>.16)return;
  const band=s.hostileBands?.[e.bandId];
  if(e.bandJob!=='forager'&&!band?.foragers?.includes(e.id))return;
  for(const id of band?.members??[]){
   const peer=s.foes[id];
   if(peer===e||!peer?.hp||peer.bandId!==e.bandId||distance(e,peer)>1.9)continue;
-  for(const k of ['water','food'])if(e[k]>62&&(e.pack[k]??0)>0&&peer[k]<63&&!(peer.pack[k]>0))shift(e.pack,peer.pack,k,1);
+  for(const k of ['water','food'])if(e[k]>62&&ledgerQuantity(e.pack,k)>0&&peer[k]<63&&!ledgerQuantity(peer.pack,k))shift(e.pack,peer.pack,k,1);
  }
 }
 function hostileNeeds(s,e,dt,collect=false){
@@ -12784,11 +16002,11 @@ function hostileNeeds(s,e,dt,collect=false){
  const band=collect&&!e.camp&&!e.event?s.hostileBands?.[e.bandId]:null;
  const forager=band&&!band.clash?band.foragers?.indexOf(e.id)??-1:-1;
  const reserve=forager>=0&&!hungry&&!thirsty;
- const wantFood=hungry||reserve&&(e.pack?.food??0)<2,wantWater=thirsty||reserve&&(e.pack?.water??0)<2;
+ const wantFood=hungry||reserve&&ledgerQuantity(e.pack,'food')<2,wantWater=thirsty||reserve&&(e.pack?.water??0)<2;
  if(!wantFood&&!wantWater){e.frontierNeed=null;return false;}
  let goal=e.frontierNeed;
  if(goal&&(goal.kind==='food'?!wantFood:!wantWater)){e.frontierNeed=null;goal=null;}
- if(goal&&(s.time>=goal.until||goal.stock&&!(s.buildings[goal.stock]?.stock?.[goal.kind]>0)||goal.kind==='water'&&!goal.stock&&!drinkablePool(s,Math.floor(goal.x),Math.floor(goal.y))||
+ if(goal&&(s.time>=goal.until||goal.campMeat&&!campHerdApi.stockAmount(s,campHerdApi.stock(s,s.director?.towns[e.camp],e,goal.campMeat),'meat')||goal.stock&&!ledgerQuantity(s.buildings[goal.stock]?.stock,goal.kind)||goal.kind==='water'&&!goal.stock&&!drinkablePool(s,Math.floor(goal.x),Math.floor(goal.y))||
   goal.pile&&!meatLeft(s.drops[goal.pile]))){
   e.frontierNeed=null;goal=null;
  }
@@ -12801,8 +16019,12 @@ function hostileNeeds(s,e,dt,collect=false){
   for(const kind of order){
    if(kind==='water'&&!wantWater||kind==='food'&&!wantFood)continue;
    let source=null;
-   if(e.flag){
-    const depot=buildingsOf(s,'store',e.flag).find(b=>(b.stock[kind]??0)>0);
+   if(kind==='food'&&e.camp&&s.director?.towns[e.camp]&&s.husbandry?.campPens?.[e.camp]?.built){
+    const d=campHerdApi.stock(s,s.director?.towns[e.camp],e);
+    if(campHerdApi.stockAmount(s,d,'meat')>0&&distance(e,d.point)<21)source={...d.point,campMeat:d.id};
+   }
+   if(e.flag&&!source){
+    const depot=buildingsOf(s,'store',e.flag).find(b=>freeAt(s,b,kind)>0);
     const at=depot&&atBuilding(depot);
     if(at&&distance(e,at)<21)source={...at,stock:depot.id};
    }
@@ -12829,7 +16051,12 @@ function hostileNeeds(s,e,dt,collect=false){
  if((e.nextMeal??0)>s.time)return true;
  const key=cellKey(Math.floor(goal.x),Math.floor(goal.y));
  let success=false;
- if(goal.stock){
+ if(goal.campMeat){
+  const d=campHerdApi.stock(s,s.director?.towns[e.camp],e,goal.campMeat);
+  if(campHerdApi.take(s,d,{meat:1})){
+   e.food=Math.min(maxNeed(s,e,'food'),(e.food??0)+(INDUSTRY_FOOD.meat??30));e.nextMeal=s.time+1.5;success=true;
+  }
+ }else if(goal.stock){
   const b=s.buildings[goal.stock];if(b?.hp>0&&(b.stock[goal.kind]??0)>0){shift(b.stock,e.pack,goal.kind,1);success=nibbleSupplies(s,e);}
  }else if(goal.pile){
   const pile=s.drops[goal.pile];
@@ -12853,6 +16080,9 @@ function foesTick(s,dt){
   s.hostileRankAt=s.time+2;
   for(const e of Object.values(s.foes))if(alive(e)){
    growHostileRank(s,e);
+   const evolution=stepHostileEvolution(s,e,n=>nearCombat(s,n.x,n.y,6).some(p=>alive(p)&&!p.bed&&!p.offline&&!p.ghost&&
+    distance(n,p)<=6&&inSameSpace(s,n,p)&&isEnemyOf(s,n,p)&&realmCanDetectSneak(s,n,p,6)));
+   if(evolution){noteWorld(s,'hostile.evolved',{id:e.id,...evolution,camp:e.camp??null,band:e.bandId??null});continue;}
    if(!hostileVeteran(e))continue;
    if(promoteVeteranOrc(s,e))noteWorld(s,'orc.veteran_chieftain',{id:e.id,camp:e.camp??null,band:e.bandId??null});
    const hometown=s.director?.towns[e.camp],band=s.hostileBands?.[e.bandId];
@@ -12873,15 +16103,34 @@ function foesTick(s,dt){
   if(e.dead||battlefieldActing(s,e))continue;
   if(advanceSightInvestigation(s,e,dt))continue;
   if(e.event&&stewardData(s).events[e.event]?.stage!=='resolve')continue;
-  const target=nearest([...Object.values(s.players),...Object.values(s.people).filter(n=>n.unit||n.party)].filter(p=>p.hp>0&&!p.bed&&(!p.role||!p.inside)&&distance(p,e)<5.8&&realmCanDetectSneak(s,e,p,5.8)),e);
-  if(!target){if(!investigateRealmVoice(s,e,dt)&&distance(e,{x:e.x0,y:e.y0})>.6)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);continue;}
+  const chief=orcChieftainClass(e);
+  if(chief){
+   prepareHostileGear(s,e);e.currentAmmoUse=option(s,'ammoUse');
+   if(chief==='magic')e.mana=Math.min(maxMana(s,e),(e.mana??maxMana(s,e))+2.7*dt*option(s,'manaRegen'));
+  }
+  const chiefKit=chief?battleKit(s,e):null,searchRange=Math.max(5.8,chiefKit?.w?.range??0);
+  const target=nearest([...Object.values(s.players),...Object.values(s.people).filter(n=>n.unit||n.party)].filter(p=>p.hp>0&&!p.bed&&(!p.role||!p.inside)&&distance(p,e)<searchRange&&realmCanDetectSneak(s,e,p,searchRange)),e);
+  if(target&&e.campHerdWork)interruptCampLivestock(s,e,campHerdApi);
+  if(target&&e.spoilsFight)leaveSpoilsFight(s,e);
+  if(e.spoilsStrike){
+   if(e.spoilsStrike.at>s.time&&!target)continue;
+   const swing=e.spoilsStrike;delete e.spoilsStrike;
+   if(!target)scavengeContact(s,e,swing.target,swing.w,swing.dir);
+  }
+  if(!target){if(e.camp&&s.husbandry?.campPens?.[e.camp]?.built&&e.food<46&&hostileNeeds(s,e,dt)||stepCampLivestock(s,e,dt,campHerdApi)||livestockPredation(s,e,dt)||hostileScavengeStep(s,e,dt,scavengerApi)||chief&&hostileGearStep(s,e,dt))continue;if(!investigateRealmVoice(s,e,dt)&&distance(e,{x:e.x0,y:e.y0})>.6)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);continue;}
+  delete e.livestockStrike;
   const tower=s.buildings[target.inside],d=tower?.type==='tower'&&tower.hp>0?tower:target;
-  const style=e.tier===1?'melee':e.tier===2?'ranged':'magic';
-  const w={damage:5+e.tier*2,line:style,stat:'strength',range:e.tier===1?.85:e.tier===2?4.8:5.5};
+  const style=chiefKit?.w.line??(e.tier===1?'melee':e.tier===2?'ranged':'magic');
+  const w=chiefKit?.w??{damage:5+e.tier*2,line:style,stat:'strength',range:e.tier===1?.85:e.tier===2?4.8:5.5};
   if(distance(e,d)>(d.radius??0)+w.range){walk(s,e,d,dt,2.65);continue;}
   if(e.nextHit>s.time)continue;
-  e.nextHit=s.time+(e.tier===1?1.3:1.6)*option(s,'attackRecovery');
-  if(style==='melee'&&d!==target)towerHit(s,d,(w.damage+2)*damageScale(s,w));else launch(s,e,target,w,'enemy');
+  if(chiefKit){
+   if(style!=='melee'&&!seenWarEnemy(s,e,target)){warClearShot(s,e,target,w,dt);continue;}
+   if(w.ammo){const n=option(s,'ammoUse');if((e.pack?.[w.ammo]??0)<n)continue;add(e.pack,w.ammo,-n);}
+   if(style==='magic'){const cost=manaCost(s,w.mana??8,e);if((e.mana??0)<cost)continue;e.mana-=cost;}
+  }
+  e.nextHit=s.time+(chiefKit?w.time:e.tier===1?1.3:1.6)*option(s,'attackRecovery');
+  if(style==='melee'&&d!==target)towerHit(s,d,(w.damage+2)*damageScale(s,w));else launch(s,e,target,w,chiefKit?.k??'enemy');
 
  }
 }
@@ -12921,7 +16170,8 @@ function moveDuringBattle(s,p,path,budget){
  };
 }
 export function advanceRealmCombatMotion(s,seconds,active,role,path,budget){
- const p=s.players[role],blocked=realmActionChannel(p)&&path.length&&budget>0;
+ const p=s.players[role],blocked=realmChannelBlocksMotion(p)&&path.length&&budget>0;
+ if(rtsPlayerLocked(p)||royalDetained(s,p)||s.warSpokenMuster===1&&battleCampDetained(s,p))path=[];
  if(blocked)interruptRealmChannel(p,s);
  const moves=moveDuringBattle(s,p,p.rest||p.marketStallOpen||blocked?[]:path,budget);
  advanceRealm(s,seconds*REALM_PLAY_RATE,active,false,moves);
@@ -12930,7 +16180,7 @@ export function advanceRealmCombatMotion(s,seconds,active,role,path,budget){
 }
 function stepRealmPersonalSpace(s,active,dt){
  separateRealmUnits(s,active,dt,{
-  lock:n=>!!n.tradeCart||citizenPassage.get(n)?.crossedAt===s.time||n.role&&(n.strideLease>s.time||n.goal||n.rest||n.marketStallOpen||realmActionChannel(n))||Number.isFinite(n.fortHeight),
+  lock:n=>rtsPlayerLocked(n)||royalDetained(s,n)||jailedActor(s,n)||battleCampDetained(s,n)||!!n.tradeCart||citizenPassage.get(n)?.crossedAt===s.time||n.role&&(n.strideLease>s.time||n.goal||n.rest||n.marketStallOpen||realmActionChannel(n))||Number.isFinite(n.fortHeight),
   sameLayer:(a,b)=>(a.inside??null)===(b.inside??null)&&matchingHouseFloor(a,b)&&
    !!a.fortWall===!!b.fortWall&&(!a.fortWall||Math.abs((a.fortHeight??0)-(b.fortHeight??0))<.23)&&
    !!a.bridgeUnder===!!b.bridgeUnder,
@@ -12958,7 +16208,10 @@ function stepRealmPersonalSpace(s,active,dt){
  });
 }
 export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null,wallRate=REALM_PLAY_RATE){
+ migrateLegacyRealmFood(s);
  bindRealmMarketBags(s);
+ // Older realms without a preference use the new default. Explicit opt-outs stay off.
+ if(s.husbandry===undefined)activateHusbandry(s);
  if(s.goblinBands===1)registerGoblinBandEvents(s,(kind,details)=>goblinBandJournal(s,kind,details));
  const cargoBefore=cargoStoreSnapshot(s);
  beginBuildingQueries(s);
@@ -12991,6 +16244,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   tickCivicTaxes(s);
   dynastyAging(s);
   settleOldCorpses(s);
+  advanceSettlementLedger(s,dt,{speech:warSpeech,walk,sector});
   // Resolve delayed visual transitions once, not on every renderer frame.
   if((s.resourceMaturesAfter??0)<=s.time){
    s.resourceMaturesAfter=s.time+.6;
@@ -13007,7 +16261,9 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    if(isSoul(p)){reveal(s,p);continue;}
    const strideX=p.x,strideY=p.y,strideRoom=p.inside;
    if(p.rest)checkHeroRest(s,p,dt);
-   if(!frameDriven&&p.hp>0&&!p.rest&&!p.marketStallOpen&&!realmActionChannel(p)&&p.goal&&walk(s,p,p.goal,dt,REALM_WALK_SPEED)){
+   const goalPace=p.goal&&!rtsPlayerLocked(p)?(elementalChannelWalkPace(p,elementalChannelApi)??(realmActionChannel(p)?0:1)):0;
+   if(!frameDriven&&p.hp>0&&!p.rest&&!p.marketStallOpen&&goalPace>0&&
+      walk(s,p,p.goal,dt,REALM_WALK_SPEED*goalPace,false,false,p.elementalChannel?aimVector(p):null)){
     p.goal=null;
     if(p.task){const result=applyRealm(s,i,p.task);if(!result.ok)log(s,result.message);p.task=null;}
    }
@@ -13031,7 +16287,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
      }
     }
    }
-   if(p.hp<=0){if(p.elementalChannel)finishElementalChannel(s,p,'death',elementalChannelApi);releaseDeadBodyLoad(s,p);p.goal=null;p.task=null;p.guardHeld=false;delete p.rest;continue;}
+   if(p.hp<=0){if(p.elementalChannel)finishElementalChannel(s,p,'death',elementalChannelApi);delete p.elementalGlow;releaseDeadBodyLoad(s,p);p.goal=null;p.task=null;p.guardHeld=false;delete p.rest;continue;}
    observeQuestTravel(s,p,strideRoom?null:{x:strideX,y:strideY});
    reveal(s,p);
    if((p.nextRefresh??0)<=s.time){refreshEntities(s,p);p.nextRefresh=s.time+1;}
@@ -13044,8 +16300,14 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    if(r?.state==='downed'&&r.remaining+1e-7<c.remaining&&r.remaining<=dt/wallRate)delete p.bandageChannel;
    else tickBandageChannel(s,p,dt,wallRate,active);
   }
-  for(const p of Object.values(s.players))if(p.elementalChannel)stepElementalChannel(s,p,dt/wallRate,elementalChannelApi);
+  if(s.husbandry?.version===1)for(const p of Object.values(s.players))if(p.livestockHandling)tickPhysicalLivestockHandling(s,p,active);
+  for(const p of Object.values(s.players)){
+   if(p.magicStudy)magicStudyTick(s,p,dt/wallRate,active,magicAcademyApi);
+   if(p.elementalChannel)stepElementalChannel(s,p,dt/wallRate,elementalChannelApi);
+   if(p.elementalGlow&&Number.isFinite(p.elementalGlow.fadeAt)&&elementalGlowStrength(s,p.elementalGlow,REALM_PLAY_RATE)<=0)delete p.elementalGlow;
+  }
   stepElementalEffects(s,dt/wallRate,elementalRuntime);
+  stepMaterialElements(s,dt/wallRate,materialApi);
   stepElementalGolems(s,dt/wallRate,elementalRuntime);
   tickRealmRescues(s,start,dt,active,wallRate);
   if(s.bandageMending){
@@ -13062,13 +16324,24 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    for(const n of Object.values(s.players))if(n.hp<=0&&!n.rescue&&n.warPlanPapers?.length&&
      !(s.soulVersion===2&&(n.deathCause==='bled out'||n.soulTether||realmHeirs(s,n).length)))leaveWarPlanBody(s,n);
    campaignWalkPass.add(s);
-   try{tickWarSiegeShots(s,warCampApi);advanceWarPost(s,dt,warPostApi);advanceBattlePlans(s,dt,warBattleApi);}
+   try{
+    tickWarSiegeShots(s,warCampApi);
+    stepFieldCampAccess(s,fieldCampAccessApi);
+    stepTownSiegeOccupation(s);
+    stepCivicMilitary(s,dt,civicMilitaryApi);
+    tickSettlementReinforcements(s,dt,reinforcementApi);
+    // On migration, preserve any regiments that have already physically
+    // arrived before the postal adapter retires the old muster dispatches.
+    if(rtsEnabled(s)){if(s.warSpokenMuster===1)stepSettlementWatch(s,dt,townWatchHooks);advanceRts(s,dt,warRtsApi);advanceWarPost(s,dt,warPostApi);}
+    else{advanceWarPost(s,dt,warPostApi);advanceBattlePlans(s,dt,warBattleApi);}
+   }
    finally{campaignWalkPass.delete(s);}
   }
   advanceSightIntelligence(s,active);
   if(s.civicDefenseVersion===1)tickCivicAssaults(s,f,dt);
   tickDefensiveHands(s,dt);
   advanceBattlefieldRecovery(s,dt,recoveryApi);
+  prepareNpcRescues(s,wallRate);
   if(s.nomadJourneys)advanceNomadJourneys(s,dt,nomadTravelApi);
   if(s.playerStallsVersion)tickPlayerStalls(s,active,playerVendorApi);
   constructionTick(s,dt,active);civicConstructionTick(s,dt);yardClutterTick(s,dt);teardownTick(s,dt);peopleTick(s,dt);foesTick(s,dt);
@@ -13087,6 +16360,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    }
    directedTick(s,dt,active);
   }
+  if(s.husbandry?.version===1){auditCampLivestock(s,campHerdApi);tickHusbandry(s,realmCalendarTime(s),active.map(role=>s.players[role]),livestockServices(s),dt);}
   syncRealmRescues(s);
   if(s.soulVersion){
    for(const p of Object.values(s.players))if(p.hp<=0&&!p.rescue)deadPlayerClaims(s,p);
@@ -13246,12 +16520,9 @@ const realmSoulAPI={
  notice:log,
  death(s,p,cause,detail){return recordPlayerDeath(s,p,cause,detail);},
  fall(s,p){
-  if(!Number.isFinite(p.x+p.y))return;
-  const id=next(s,'d');
-  const corpse={id,x:p.x,y:p.y,flag:null,reserved:null,unclaimed:true,pack:bags(p.pack),qualities:bags(p.quality),
-   corpse:{name:p.name??'Fallen wayfarer',wild:null,shape:'person',color:'#7e6352',meat:0,angle:Math.atan2(p.aimY??0,p.aimX??1),fadesAt:realmCalendarTime(s)+DAY*4}};
-  if(p.inside&&s.buildings[p.inside]?.hp>0)Object.assign(corpse,{inside:p.inside,houseHeight:houseLevel(p)});
-  s.drops[id]=corpse;
+  // A reused player actor ID must not suppress the next life’s body.
+  if(p.corpseId)delete p.corpseId;
+  leaveCharacterBody(s,p);
  },
  importSave(s,a){
   if(!/^browser:[a-f0-9]{32}:\d{1,6}$/.test(a.id??''))return null;
@@ -13279,7 +16550,7 @@ const realmSoulAPI={
 };
 
 
-export const RESIDENT_GIFT_ITEMS=Object.freeze(['food','water','wood','fiber','gold']);
+export const RESIDENT_GIFT_ITEMS=Object.freeze(['water','wood','fiber','gold',...Object.keys(INDUSTRY_FOOD)]);
 const NPC_QUEST_FAVOR=30, ROYAL_REQUEST_FAVOR=15;
 function residentFavorEntry(p,n){
  const k=typeof n==='string'?n:n?.id;
@@ -13372,7 +16643,7 @@ function familyIdentity(n){return n.familyIdentity??(n.role?n.id+'@'+(n.life??0)
 export function realmGender(s,n){
  if(!n||n.wild==='slime'||oozeType(n))return null;
  const base=validateHumanAppearance(n.appearance);
- return base?.gender??(n.gender==='male'||n.gender==='female'?n.gender:(familyHash(familyIdentity(n))^(s.seed>>>0))&1?'female':'male');
+ return humanBodyPresentation(base?.gender??n.gender)??((familyHash(familyIdentity(n))^(s.seed>>>0))&1?'female':'male');
 }
 function familyAdults(s,a,b){
  return a!==b&&alive(a)&&alive(b)&&!a.child&&!b.child&&!a.creature&&!b.creature&&
@@ -13519,7 +16790,7 @@ function childcareNeeds(s,n,dt,parents,supervised=false){
  for(const k of ['food','water']){
   const drains=k==='food'?.14:.20,rate=attended?drains*.45:drains;
   n[k]=Math.max(0,(Number.isFinite(n[k])?n[k]:maxNeed(s,n,k))-elapsed*rate);
-  if(n[k]<=34&&(payer?.pack?.[k]??0)>=1){add(payer.pack,k,-1);n[k]=Math.min(maxNeed(s,n,k),n[k]+(k==='food'?36:45));}
+  if(n[k]<=34&&ledgerQuantity(payer?.pack,k)>=1){add(payer.pack,k,-1);n[k]=Math.min(maxNeed(s,n,k),n[k]+(k==='food'?36:45));}
  }
  const deprivation=(n.food<=0?.13:0)+(n.water<=0?.21:0);
  if(!deprivation)return;
@@ -13708,7 +16979,7 @@ export function familyOptions(s,p,n){
  if(!familyLocal(s,n)||n.child||n.creature)return null;
  const partner=familyMember(s,n.spouse),heroPartner=familyMember(s,p.spouse),married=familyBond(p,n);
  const free=familyAdults(s,p,n)&&!alive(partner)&&!alive(heroPartner),favor=residentFavor(p,n),attracted=free&&favor>=FAMILY_TRUST;
- return {gender:realmGender(s,n),canAskChild:married&&s.dynasty===1,courting:n.court?.to===familyIdentity(p),married,partner:alive(partner)?partner.name??'the wayfarer':null,attracted,
+ return {gender:humanGenderLabel(n.appearance?.gender??n.gender)??realmGender(s,n),canAskChild:married&&s.dynasty===1,courting:n.court?.to===familyIdentity(p),married,partner:alive(partner)?partner.name??'the wayfarer':null,attracted,
   free,favor,required:FAMILY_TRUST};
 }
 function familyPlayerChoice(s,p,n,a){
@@ -13819,11 +17090,11 @@ function familyChronicle(s,npcs,dt){
 }
 function familyContribution(s,from,to){
  const purse=from.civic?.purse,preferred=persona(s,to).trade;
- const key=[preferred,'food','water','fiber','wood','gold'].find(k=>RESIDENT_GIFT_ITEMS.includes(k)&&((k==='gold'?purse:from.householdGoods)?.[k]??0)>=1);
+ const key=[preferred,firstFoodItem(from.householdGoods),'water','fiber','wood','gold'].find(k=>RESIDENT_GIFT_ITEMS.includes(k)&&ledgerQuantity(k==='gold'?purse:from.householdGoods,k)>=1);
  const source=key==='gold'?purse:from.householdGoods;
  if(key)shift(source,key==='gold'?((to.civic??={}).purse??={}):(to.householdGoods??={}),key,1);
  else {
-  const good=['food','water','fiber','wood'].find(k=>(from.pack?.[k]??0)>=2&&!(to.householdGoods?.[k]>0));
+  const good=['food','water','fiber','wood'].find(k=>ledgerQuantity(from.pack,k)>=2&&!ledgerQuantity(to.householdGoods,k));
   // Deliver a personal request from spare carried goods; never use haul cargo.
   if(good&&!from.job&&!from.task)shift(from.pack,to.householdGoods??={},good,1);
  }
@@ -13849,6 +17120,106 @@ function familyVisitTick(s,n,dt){
  }
  return true;
 }
+
+const siegeResidentRoster=new WeakMap(),siegeResidentOrders=new WeakMap();
+function siegeResidentOnRoll(o,id){
+ if(!Array.isArray(o.residents))return false;
+ let roster=siegeResidentRoster.get(o);
+ if(roster?.source!==o.residents||roster?.size!==o.residents.length){
+  roster={source:o.residents,size:o.residents.length,ids:new Set(o.residents)};siegeResidentRoster.set(o,roster);
+ }
+ return roster.ids.has(id);
+}
+function siegeResidentEnemy(s,n,target,o){
+ if(!alive(target)||target.offline||target.ghost||target.rescue||target.child||target.bed||isSoul(target))return false;
+ if(target.id!==o.leader&&!(target.role||target.rtsField||target.warPlan||target.unit||target.watch))return false;
+ return (target.id===o.leader||rtsFactionOf(s,target)===o.attackingFaction)&&isEnemyOf(s,n,target);
+}
+function siegeResidentContact(s,n,o,q){
+ const prior=q.target&&securityFoeAt(s,q.target);
+ if((q.checkAt??0)>s.time&&(!q.target||prior&&siegeResidentEnemy(s,n,prior,o)&&inSameSpace(s,n,prior)&&distance(n,prior)<10))return prior||null;
+ // Stagger the inexpensive local contact scan. Line of sight is tested only
+ // on a few nearby members of the assault, never on all armies or neighbors.
+ q.checkAt=s.time+.34+q.slot*.17;q.target=null;
+ const choices=nearCombat(s,n.x,n.y,10).filter(a=>a!==n&&distance(n,a)<=10&&inSameSpace(s,n,a)&&siegeResidentEnemy(s,n,a,o))
+  .sort((a,b)=>distance(n,a)-distance(n,b)||a.id.localeCompare(b.id)).slice(0,4);
+ const target=choices.find(a=>civicDefenseCanSee(s,n,a,10));
+ if(target)q.target=target.id;
+ return target??null;
+}
+function siegeResidentShelter(s,n,t,q,enemy=null){
+ const f=s.buildings[n.flag],home=s.buildings[n.home],inside=s.buildings[n.inside];
+ if(alive(inside)&&inside.flag===n.flag&&inside!==s.buildings[enemy?.inside]&&
+    !nearCombat(s,n.x,n.y,4).some(a=>a.inside===inside.id&&distance(n,a)<4&&siegeResidentEnemy(s,n,a,t.siegeOccupation)))return null;
+ if(!q.refuge||distance(n,q.refuge)>16||enemy?.inside===q.refuge.inside){
+  const safe=b=>alive(b)&&b.flag===n.flag&&b.id!==enemy?.inside&&b.type!=='flag'&&(!enemy||distance(b,enemy)>2.1);
+  const refuge=(safe(home)&&distance(n,home)<15?home:null)??nearbyBuildings(s,n.x,n.y,13).find(b=>safe(b)&&
+   ['house','hovel','hut','tent','hall','tavern'].includes(b.type));
+  if(refuge)q.refuge={...roomWorld(refuge,-.26,0),inside:refuge.id,houseHeight:0};
+  else if(alive(f)){
+   const dx=n.x-(enemy?.x??f.x),dy=n.y-(enemy?.y??f.y),angle=Math.atan2(dy,dx)+q.slot*.9;
+   q.refuge=[1.5,2.6,3.6].map(d=>({x:n.x+Math.cos(angle)*d,y:n.y+Math.sin(angle)*d,inside:null}))
+    .find(p=>sector(s,p.x,p.y)===n.flag&&npcGateApi.clear(s,p))??null;
+  }
+ }
+ return q.refuge;
+}
+function stepSiegeTownResident(s,n,t,dt){
+ const o=t?.siegeOccupation;
+ if(!o||!['defending','surrendered'].includes(o.phase)||!alive(n)||n.offline||n.ghost||n.rescue||n.creature||
+    !siegeResidentOnRoll(o,n.id))return false;
+ let q=siegeResidentOrders.get(n);
+ if(q?.siege!==o){q={siege:o,slot:hash(s.seed,n.x*32|0,n.y*32|0,String(n.id).length+31)};siegeResidentOrders.set(n,q);}
+ if(o.phase==='surrendered'){
+  // Do not let a swing already being prepared finish after the surrender, or
+  // local combat/retaliation restart it on the same tick.
+  n.combat=null;delete n.combatCue;n.guardHeld=false;n.guardUntil=0;
+  delete n.civicAssault;delete n.civicFlight;delete n.familyDefense;delete n.sheltering;
+  return true;
+ }
+ if(rtsManages(s,n)||battlePlanManages(s,n)||settlementWatchActor(s,n)||
+    royalRegimentMemberBusy(s,n)||n.royalDuty||n.event||n.campDuty||n.messenger)return false;
+ if(n.prisoner||n.captured||n.arriving)return false;
+ const enemy=siegeResidentContact(s,n,o,q);
+ if(n.child||n.hp<maxHealth(s,n)*.16){
+  if(n.combat){n.combat=null;delete n.combatCue;n.guardHeld=false;n.guardUntil=0;}
+  n.bed=false;
+  const refuge=siegeResidentShelter(s,n,t,q,enemy);
+  if(refuge&&(distance(n,refuge)>.32||n.inside!==refuge.inside))walk(s,n,refuge,dt,REALM_WALK_SPEED,false,false,null,'run');
+  if(n.child)childcareNeeds(s,n,dt,childcareParents(s,n));
+  return true;
+ }
+ if(q.awoken!==true||enemy){
+  n.bed=false;
+  if(n.workPose)delete n.workPose;
+  if(n.npcRescueAid)delete n.npcRescueAid;
+  if(n.talking)delete n.talking;
+  if(!q.awoken||defensiveHandsWork(s,n))freeDefenseHands(s,n);
+  q.awoken=true;
+ }
+ if(attackInProgress(n,s.time)||(n.stunnedUntil??0)>s.time||(n.frozenUntil??0)>s.time)return true;
+ if(enemy){
+  const gap=distance(n,enemy);
+  if(!warResponseStrike(s,n,enemy)&&gap>Math.max(.55,battleKit(s,n).w.range*.78)){
+   const safe=Math.min(.68,gap*.72),tow={...enemy,x:enemy.x+(n.x-enemy.x)*safe/gap,y:enemy.y+(n.y-enemy.y)*safe/gap};
+   walkEscort(s,n,tow,dt,REALM_WALK_SPEED,false,false,{x:(enemy.x-n.x)/gap,y:(enemy.y-n.y)/gap});
+  }
+  return true;
+ }
+ // Those without direct contact take staggered posts near the banner, not
+ // the attacker's unseen position. Building occupants only engage a foe on
+ // their actual floor/room, so no combat through walls.
+ if(!q.post){
+  const f=s.buildings[n.flag],ang=q.slot*2*Math.PI,rad=2.4+q.slot*4;
+  if(alive(f)){
+   q.post=[0,.34,-.34,.71,-.71,.99].map(a=>({x:f.x+Math.cos(ang+a)*rad,y:f.y+Math.sin(ang+a)*rad,inside:null}))
+    .find(p=>npcGateApi.clear(s,p))??atBuilding(f);
+  }
+ }
+ if(q.post&&(n.inside||distance(n,q.post)>.85))walkEscort(s,n,q.post,dt,REALM_WALK_SPEED);
+ return true;
+}
+
 function familyPersonTick(s,n,dt){
  if(!familyLocal(s,true))return false;
  const f=s.buildings[n.flag],home=s.buildings[n.home],bell=alive(f)&&f.familyBellUntil>s.time&&(f.familyBellTargets??[]).some(id=>{const e=securityFoeAt(s,id);return alive(e)&&distance(e,f)<SECURITY_THREAT_RADIUS;});
@@ -13986,7 +17357,7 @@ function dynastyRemember(s,n){
  if(s.dynasty!==1||!n)return;
  const id=familyIdentity(n),keys=s.lineages??={};
  const prior=record(keys,id),living=alive(n)||!!n.rescue;
- keys[id]={id,name:n.name??n.creature??'Wayfarer',gender:realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,
+ keys[id]={id,name:n.name??n.creature??'Wayfarer',gender:humanGenderLabel(n.appearance?.gender??n.gender)??realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,
   parents:[...(n.parents??[])],spouse:n.spouse??null,talentSeed:n.talentSeed??prior?.talentSeed,alive:living,...(living?{}:{ageAtDeath:prior?.ageAtDeath??realmAge(s,n),cause:n.deathCause??prior?.cause??'fallen'})};
 }
 function dynastyRecords(s){
@@ -13994,7 +17365,7 @@ function dynastyRecords(s){
  for(const n of [...Object.values(s.players),...Object.values(s.people)])if(n.role||n.parents||n.children||n.spouse){
   const id=familyIdentity(n),prior=ledger.get(id);
   ledger.set(id,{id,name:n.name??prior?.name??'Wayfarer',parents:n.parents??[],spouse:n.spouse??null,
-   gender:realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,talentSeed:n.talentSeed??prior?.talentSeed,alive:alive(n)||!!n.rescue,actor:n,
+   gender:humanGenderLabel(n.appearance?.gender??n.gender)??realmGender(s,n),ageOrigin:n.ageOrigin??prior?.ageOrigin,talentSeed:n.talentSeed??prior?.talentSeed,alive:alive(n)||!!n.rescue,actor:n,
    ageAtDeath:prior?.ageAtDeath});
  }
  return ledger;
@@ -14191,6 +17562,7 @@ function npcEstateHeirs(s,n){
 }
 function finishNpcEstate(s,n,detachedResident=false){
  if(n.hp<=0&&s.battlefieldRecovery?.jobs?.[n.id])releaseBattlefieldLoad(s,n,recoveryApi);
+ if(n.hp<=0&&!n.soulVessel&&(detachedResident||s.people[n.id]===n))leaveCharacterBody(s,n);
  if(s.soulVersion!==2||Number.isSafeInteger(n.role)&&n.role>=1||n.soulVessel||n.hp>0||n.estateSettled)return;
  n.estateSettled=true;
  // No family can possibly belong to a mindless animal or ooze.
@@ -14297,6 +17669,7 @@ function continueAfterDeath(s,p,a){
  if(!['advisor','heir','new'].includes(a.choice))return msg(false,'Choose a new character, an adult heir, or an available advisor.');
  const successor=heir??advisor,spawn=successor??freshArrival(s,role);
  if(!spawn)return msg(false,'No dry arrival point is available for a new character.');
+ dropAllHusbandryHeld(s,p);
  const replacement=starterCharacter(role,spawn.x,spawn.y,s.seed);
  if(p.livingId??p.soulEstate?.livingId)replacement.livingId=p.livingId??p.soulEstate?.livingId;
  replacement.life=(p.life??p.soulEstate?.life??0)+1;
@@ -14367,7 +17740,7 @@ function continueAfterDeath(s,p,a){
   replacement.talentSeed=naturalTalentSeed(s.seed,familyIdentity(replacement));
   finishHeroAppearance(replacement,look,s.seed);
   if(s.characterFoundationVersion!==1){replacement.hp=maxHealth(s,replacement);replacement.food=replacement.water=option(s,'heroNeeds');}
-  replacement.pack={...realmCost(s,{food:2,water:2},'startingSupplies'),...(s.earnedRealmGearVersion===1?{}:{quarterstaff:1})};
+  replacement.pack={...realmCost(s,{bread:2,water:2},'startingSupplies'),...(s.earnedRealmGearVersion===1?{}:{quarterstaff:1})};
   if(s.earnedRealmGearVersion===1)replacement.weapon=null;
  }
  if(Array.isArray(p.deathHistory)&&p.deathHistory.length)replacement.deathHistory=p.deathHistory.slice(-20);
@@ -14462,7 +17835,9 @@ const handGatherAction=a=>a.action==='gather'||a.action==='drawWell'||a.action==
 // Only authored, authority-checked interactions become conversations. Never
 // echo arbitrary request text or create a real public chat message for the player.
 const serviceQuestions={
- dialogue:{work:'What work do you do?',town:'How is the town doing?',trade:'Where can I trade?',
+ dialogue:{greet:'Good day.',work:'What work do you do?',town:'How is the town doing?',trade:'Where can I trade?',
+  letter:'What message do you bring?',accept:'I accept your proposal.',decline:'I must decline.',negotiate:'May we negotiate?',
+  declareWar:'We are at war.',offerTruce:'Will you agree to a truce?',reinforcements:'Can you spare reinforcements?',pact:'Will you agree to a pact?',
   job:'Would you take this job?',career:'Would you pursue this profession?',counsel:'How is our settlement doing?',
   royalCounsel:'How is our settlement doing?',royalFavor:'Is there something you need?',
   royalFavorHelp:'Can we help with your request?',royalFavorDecline:'Can it wait?',
@@ -14483,6 +17858,7 @@ function serviceConversation(s,p,a){
  let ask=typeof authored==='string'?authored:authored&&Object.hasOwn(authored,select)?authored[select]:null;
  if(ask&&['civicStallBuy','tavernBuy'].includes(a.action)&&COMMODITIES.includes(a.item))ask='Can I buy '+display(a.item).toLowerCase()+'?';
  if(ask&&a.action==='dialogue'&&a.choice==='job'&&Object.hasOwn(JOBS,a.job))ask='Would you work as a '+JOBS[a.job].toLowerCase()+'?';
+ if(ask&&a.action==='dialogue'&&a.choice==='gift'&&COMMODITIES.includes(a.item))ask='I offer '+display(a.item).toLowerCase()+'.';
  if(!ask||a.banner)return null;
  const people=s.people;
  let ids,building;
@@ -14498,8 +17874,14 @@ function serviceConversation(s,p,a){
  return actor?{actor,ask}:null;
 }
 export function applyRealm(s,role,a){
+ migrateLegacyRealmFood(s);
  const p=s.players[role],scene=serviceConversation(s,p,a),nomadBefore=nomadOrderPackSnapshot(s,p,a),townBefore=townWorkSnapshot(s,p,a??{});
  const result=applyRealmWithCargo(s,role,a);
+ if(p&&result?.ok&&s.husbandry&&(['attack','spell','ability','specialMove','reinforcedUse'].includes(a?.action)||
+  a?.action==='elemental'&&(p.elementalChannel||/^(cast|release|begin|start|channel)/.test(String(a.op??'')))||a?.action==='skillHotbar'&&a?.op==='use')){
+  p.livestockNoiseUntil=s.time+.54;
+  livestockStartle(s,p,realmCalendarTime(s),livestockServices(s));
+ }
  const employment=townEmployment(s,p);if(employment&&result?.ok&&!townBefore&&count(employment.cargo??{}))townJobCargoLimit(s,p,employment);
  if(nomadBefore)noteNomadAction(s,p,a,result,nomadBefore,nomadOrderApi);
  if(townBefore){noteTownWork(s,p,a,result,townBefore);if(result?.ok)updateTownTask(s,p,{fast:true});}
@@ -14510,6 +17892,7 @@ export function applyRealm(s,role,a){
  if(a.action==='armsRequisition'&&status==='waiting'&&!scene.actor.advisor)response='I can do it, but I’ll need time. '+response;
  if(a.action==='armsRequisition'&&result.ok&&scene.actor.advisor&&scene.actor.talking?.role===p.role)delete scene.actor.talking;
  if(a.action==='businessConversation')holdCitizenTalk(s,scene.actor,p,Math.max(REALM_PLAY_RATE*2,(scene.actor.talking?.until??0)-s.time));
+ if(s.warSpokenMuster===1&&!result.warSpoken&&a?.choice!=='greet'){warSpeech(s,p,scene.ask,'talk');warSpeech(s,scene.actor,response,'talk',REALM_PLAY_RATE*.65);}
  return {...result,conversation:{speaker:scene.actor.name,ask:scene.ask,reply:response,status}};
 }
 function applyRealmWithCargo(s,role,a){
@@ -14571,9 +17954,48 @@ function applyRealmWithCargo(s,role,a){
  }
  return result;
 }
+const civicTargetedActions=new Set([
+ 'drawWell','furnitureUse','furniturePlace','furniturePack','businessManagement','businessPurchase','businessConversation',
+ 'propertyClaim','propertyStaff','reserveHome','settlementStaffing','residentSchedule','settlementPolicy','payPropertyTax','armsRequisition',
+ 'settlementResearch','magicLesson','advisorHome','townWork','upgrade','upgradeBuildingLevel','deliverConstruction',
+ 'clearConstructionSpring','cancelConstruction','demolish','scheduleTeardown','workTeardown','cancelTeardown','market','marketZone',
+ 'market-zone','livestockZone','livestockZoneGate','livestockZoneTrade','civicStallBuy','tavernBuy','civicSmithBuy','shopCheckout',
+ 'industry','gearPart','gearAssemble','gearCommission','gearClaim','gearRepair','gearScrapPart','forge','ammo','shieldCraft',
+ 'deposit','withdraw','visit','quest','recruit','commissionRegiment','dialogue','hubOffer','npcQuest','warPostSend','warPostReply',
+ 'warPostRespond','warPostIntroduce','fortification','road','wall','cancelRoad'
+]);
+function blockedCivicTarget(s,p,a,type){
+ if(type==='townWork'&&a.mode==='leave'||type==='industry'&&a.mode==='recover')return false;
+ if(type==='plant'||type==='packPlant'||type==='replantRootBall')
+  return Number.isFinite(a.x+a.y)&&hostileSettlementCivic(s,p,sector(s,a.x,a.y));
+ if(!civicTargetedActions.has(type))return false;
+ const known=id=>record(s.buildings,id)??record(s.people,id)??record(s.construction??{},id)??record(s.roadJobs??{},id)??record(s.walls??{},id);
+ for(const id of [a.id,a.flag,a.person,a.teacher,a.building,a.workplace,a.office,a.mage,a.university])if(hostileSettlementCivic(s,p,known(id)))return true;
+ if(['furnitureUse','furniturePack'].includes(type)&&hostileSettlementCivic(s,p,record(s.outdoorFurniture??{},a.id)))return true;
+ if(type==='townWork'&&hostileSettlementCivic(s,p,p.townEmployment?.flag))return true;
+ if(type==='npcQuest'&&!['cancel','abandon'].includes(a.choice)){
+  const q=record(p.quests??{},a.id);
+  if(hostileSettlementCivic(s,p,q?.giverFlag??known(q?.person)))return true;
+ }
+ if(type==='furniturePlace'&&Number.isFinite(a.x+a.y)&&hostileSettlementCivic(s,p,sector(s,a.x,a.y)))return true;
+ // A nearby banner, a previously selected target or a construction preview
+ // is not authority. This also catches room-only services with no object ID.
+ return ['furnitureUse','industry','shopCheckout','warPostSend','warPostReply','warPostRespond','warPostIntroduce'].includes(type)&&hostileSettlementCivic(s,p,known(p.inside));
+}
 function applyRealmAction(s,role,a){
+ if(s.warSpokenMuster===1&&battleCampDetained(s,s.players[role])&&['move','attack','spell','ability','specialMove','elemental','reinforcedUse'].includes(a?.action))return msg(false,'You are under guard.');
  if(!a||typeof a!=='object'||!s.players[role])return msg(false,'Invalid action.');
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
+ if((royalDetained(s,p)||jailedActor(s,p))&&['move','specialMove','spell','ability','elemental','reinforcedUse','skillHotbar','husbandry','door','teardown','devMove','teleport'].includes(type)){
+  if(type!=='move'||!jailedActor(s,p))return msg(false,jailedActor(s,p)?'You are locked in a jail cell.':'You are under guard.');
+ }
+ if(type==='jailUnlock')return alive(p)?unlockJailCell(s,p,b,a.cell,jailHooks):msg(false,'A living person must unlock the cell.');
+ if(blockedCivicTarget(s,p,a,type))return msg(false,hostileCivicMessage);
+ if(type==='rtsCommand')return rtsAction(s,p,a,warRtsApi);
+ if(rtsEnabled(s)&&rtsPlayerLocked(p)&&!['status','stop','keepSpeak','endSpeak','livingSave'].includes(type))
+  return msg(false,'Leave Command mode to control your character.');
+ if(rtsEnabled(s)&&type.startsWith('warPlan'))
+  return msg(false,'War parties use the War Advisor and the Post Office now.');
  const wasElemental=!!p.elementalChannel;
  if(type==='acceptBuildGuide'){
   if(!alive(p)||p.offline||p.ghost||isSoul(p))return msg(false,'A living wayfarer can open the build menu.');
@@ -14583,10 +18005,32 @@ function applyRealmAction(s,role,a){
  if(p.marketStallOpen&&!['playerStallToggle','playerStallReply','guard','keepSpeak','endSpeak','stop','livingSave'].includes(type))
   return msg(false,'Pack up your stall by pressing E before moving or working elsewhere.');
  if(p.marketStallOpen&&type==='guard'&&a.held!==false)return msg(false,'Pack up your stall before guarding.');
- if(type==='interruptChannel')return interruptRealmChannel(p,s)??msg(false,'You are not channeling.');
+ if(type==='interruptChannel'){
+  // A late cancel from an older snapshot must not report failure after
+  // successful care, or clear a newer/unrelated channel.
+  if(a.care&&!sameLivestockCare(p,a.care))return {ok:true,careSettled:true};
+  return interruptRealmChannel(p,s)??msg(false,'You are not channeling.');
+ }
+ // While casting, Block changes the pending spell, not the physical
+ // guard state. Latch it until release (including automatic written casts).
+ if(type==='guard'&&typeof a.held==='boolean'&&usesDuels(s)&&p.hp>0&&!p.runEnded&&!p.ghost&&!p.offline&&!isSoul(p)&&!p.rescue){
+  if(p.elementalChannel){
+   if(a.held)guardElementalChannel(p);
+   return {...msg(true,a.held?'Ward prepared. Release to cast or finish the written channel.':''),spellGuard:true};
+  }
+  if(a.held&&extinguishElementalGlow(s,p,elementalChannelApi)&&!realmActionChannel(p)){
+   const outcome={};
+   if(!p.rest&&!p.carryIce&&!carryPackSlotsInUse(p).hand&&(s.realmHandsVersion!==1||fieldWeaponHandsReady(p)))setGuard(s,p,true,outcome);
+   return {...msg(true,''),...outcome,lightOnly:!p.guardHeld};
+  }
+ }
+ if(realmActionChannel(p)&&type==='guard'&&typeof a.held==='boolean'){
+  if(!a.held)p.guardHeld=false;
+  return {...msg(true,''),guardRaised:false};
+ }
  if(realmActionChannel(p)){
   if(type==='soulCancel'&&p.bandageChannel)return interruptRealmChannel(p,s);
-  if(realmChannelActionAttempt(type,a)){
+  if(realmChannelActionAttempt(type,a,p)){
    const stopped=interruptRealmChannel(p,s);
    if(!(p.hp>0)||!['equipHand','handEquip','equip','stow','gearEquip','gearUnequip','backWeapon','inventoryDrop','carryPack','portableLight','earthHands','equipmentDrag'].includes(type)||!wasElemental||!stopped||stopped.interrupted!==true||!isElementalEquipmentAction(type,a))
     return {...stopped,ok:false};
@@ -14595,7 +18039,13 @@ function applyRealmAction(s,role,a){
   }
  }
  if(s.soulVersion){
-  if(type==='soulCancel')return cancelSoul(s,p,realmSoulAPI);
+  if(type==='soulCancel'){
+   const c=p.soulChannel?.kind==='homunculus',ready=c&&realmCalendarTime(s)>=p.soulChannel.until;
+   const result=cancelSoul(s,p,realmSoulAPI);
+   if(c){if(ready)magicCastResult(s,p,{legacy:'createHomunculus',ok:result.ok},magicAcademyApi);
+    else if(result.ok)magicCastInterrupted(s,p,magicAcademyApi);}
+   return result;
+  }
   if(type==='soulProject')return msg(false,'Learn Possess Body from a market scroll and cast it from your spellbook to enter Ghost Mode.');
   if(type==='soulPossess')return soulInteraction(s,p,a.id,realmSoulAPI);
   if(type==='succession'&&isSoul(p)&&p.soulSuccession&&!p.soulTether&&a.choice==='heir')return continueAfterDeath(s,p,a);
@@ -14603,6 +18053,7 @@ function applyRealmAction(s,role,a){
   if(p.soulChannel||p.bandageChannel)return msg(false,'Finish or interrupt your channel first.');
  }
  if(s.warPlanning===1&&type==='warFactionOffice')return applyWarOffice(s,p,a);
+ if(rtsEnabled(s)&&type==='muster')return msg(false,'Send a War Party request from the Post Office.');
  if(type==='sneak'){
   if(p.runEnded||!usePlayerSneak(s,p,a.enabled))return msg(false,'You cannot crouch while resting, fighting, or hauling.');
   p.goal=null;
@@ -14628,6 +18079,8 @@ function applyRealmAction(s,role,a){
  if(type==='guard'&&a.held===false){p.guardHeld=false;return msg(true,'');}
  if(p.ghost&&(hotbarCast||['attack','guard','spell','ability','specialMove'].includes(type)))return msg(false,'Disable invisibility before fighting.');
  if(p.hp<=0)return msg(false,p.rescue?'This character is incapacitated and needs help.':'This character has fallen. Choose who will continue.');
+ if(p.livestockMount&&horseForRider(s,p)&&['rest','rescueCarry','hitchBodyCart','carryCorpse','pickupIce','door'].includes(type))
+  return msg(false,'Dismount before carrying a load, going inside, or resting.');
  if(['nomadAsk','nomadDeliver','nomadRequestSettlement','nomadCapture','nomadLeave'].includes(type)||
     (type==='captureCamp'||type==='warCaptureTown')&&nomadOrderRecord(s,p)){
   if(p.ghost||p.offline||p.rescue||p.fortWall||p.combat||(p.stunnedUntil??0)>s.time||(p.frozenUntil??0)>s.time)
@@ -14635,14 +18088,30 @@ function applyRealmAction(s,role,a){
   const order=['captureCamp','warCaptureTown'].includes(type)?{...a,action:'nomadCapture'}:a;
   return nomadOrdersAction(s,p,order,nomadOrderApi);
  }
+ if(type==='magicLesson')return s.localDialogue?magicAcademyAction(s,p,a,magicAcademyApi):msg(false,'Magic lessons require a living settlement.');
  if(type==='elemental'){
   if(p.ghost||p.offline||isSoul(p)||p.rescue)return msg(false,'Only a living wayfarer can use elemental magic.');
   return elementalAction(s,p,a,elementalChannelApi);
  }
  if(type==='elementalGolem')return commandElementalGolem(s,p,a,elementalRuntime);
+ if(type==='settlementResearch')return settlementResearchAction(s,p,a);
  if(type==='townWork')return townWorkAction(s,p,a);
  if(type==='packPlant'||type==='replantRootBall')return soilGardenAction(s,p,a,type);
  if(type==='equipmentDrag')return equipmentDrag(s,p,a);
+ if(type==='husbandry'){
+  if(a.op==='handle')return handleLivestockInWorld(s,p,a.id,a.ride!==false);
+  if(['pair','breeding'].includes(a.op)){
+   const n=livestockAnimal(s,a.id),f=n?.shelter&&record(s.husbandry?.farms??{},n.shelter);
+   const b=f&&record(s.buildings,f.id),peer=a.op==='pair'&&a.target!=='none'?livestockAnimal(s,a.target):null;
+   if(!b||b.hp<=0||p.inside!==b.id||n.inside!==b.id||f.owner!==livestockOwnerKey(p)||distance(p,workPoint(s,b))>1.8||
+     peer&&(peer.shelter!==b.id||peer.inside!==b.id))
+    return msg(false,'Stand at the owned farm work area with the affected animals in the shelter.');
+  }
+  if(['handleGround','handleTrough','handleNest','handleCart','handleShelter'].includes(a.op))return handlePhysicalFarmFixture(s,p,a);
+  if(handsOnAnimalOps.has(a.op)||a.op==='farmEgg')return msg(false,'Use the animal or fixture directly with the appropriate item in hand.');
+  return typeof a.op==='string'&&a.op.startsWith('farm')?farmOps.action(s,p,a,livestockFarmServices(s)):
+   livestockAction(s,p,a,realmCalendarTime(s),livestockServices(s,s.freePlay===true&&a.op==='shelter'));
+ }
  if(type==='carryPack')return carryPackAction(s,p,a);
  if(type==='carryIceBlock')return carryIceBlock(s,p,a);
  if(type==='dropIceBlock')return dropIceBlock(s,p,a);
@@ -14679,7 +18148,9 @@ function applyRealmAction(s,role,a){
    d.unclaimed=true;delete d.ownerRole;
    moveBattlePlanPapers(s,p,d,a.id);return msg(true,'Battle plan dropped.');
   }
-  return battlePlanAction(s,p,a,warBattleApi);
+  const r=battlePlanAction(s,p,a,warBattleApi);
+  if(r.ok&&s.warSpokenMuster===1&&['warPlanSave','warPlanBreak'].includes(type))warSpeech(s,p,type==='warPlanSave'?'Deliver these orders to the captains.':'Break the war party. Return to your settlements.','talk');
+  return r;
  }
  if(s.warPlanning===1&&type.startsWith('warPost')&&!p.ghost)return applyWarPost(s,p,a,warPostApi);
  if(s.warPlanning===1&&type==='warContact'){
@@ -14687,11 +18158,17 @@ function applyRealmAction(s,role,a){
   if(!socialNear(s,p,other)||!realmCanDetectSneak(s,p,other))return msg(false,'Stand beside them to talk.');
   rememberWarPostContact(s,p,other,warPostApi);return msg(true,'');
  }
+ if(s.warSpokenMuster===1&&['settlementDefenseRead','settlementDefenseSave'].includes(type))return settlementDefenseAction(s,p,a);
+ if(s.warSpokenMuster===1&&type==='warGatePolicy'){
+  return battleCampPolicy(s,p,a,warBattleApi);
+ }
  if(s.warPlanning===1&&type==='warCampSetup')return s.warCommandContexts===1?msg(false,'Speak directly to an allied Trapper while in a war party.'):startWarCamp(s,p,warCampApi,a.size);
  if(s.warPlanning===1&&type==='warCampCrew')return s.warCommandContexts===1?msg(false,'Speak directly to an allied Trapper.'):commandWarCrews(s,p,a.mode,warCampApi);
  if(s.warPlanning===1&&type==='warCaptureTown')return warCaptureTown(s,p,b);
  if(s.warPlanning===1&&type==='warAppointGovernor')return warAppointGovernor(s,p,b,a.person);
+ if(s.warPlanning===1&&['fieldCampEntryRequest','fieldCampEntryPolicy'].includes(type))return fieldCampAccessAction(s,p,a,fieldCampAccessApi);
  if(type==='warCampGate'){
+  if(s.warPlanning===1){const managed=fieldCampAccessAction(s,p,a,fieldCampAccessApi);if(managed)return managed;}
   const w=s.walls?.[a.id],b=s.buildings[w?.flag];
   if(w?.walkable&&!w.warCamp){
    if(!w.gate||!alive(p)||p.ghost||p.inside||distance(w,p)>1.7||!(w.owner===p.role||b&&canInteractProperty(s,p,b)))return msg(false,'Stand outside beside a gate your faction allows you to operate.');
@@ -14801,6 +18278,21 @@ function applyRealmAction(s,role,a){
    return {...msg(true,'I can help. Come inside the '+place+' first.'),conversationStatus:'waiting'};
   return {...msg(true,'Of course. What would you like?'),service:work.id};
  }
+ case 'settlementStaffing':{
+  const advisor=record(s.people,a.id),worker=record(s.people,a.person),place=record(s.buildings,a.workplace),f=advisor&&s.buildings[advisor.flag];
+  if(!canManageCivicTown(s,p,advisor)||!canSpeakToCitizen(s,p,advisor)||!canManageFactionJobs(s,p,f))
+   return msg(false,'Speak to your settlement advisor in person to give staffing orders.');
+  if(!mayTakeCrownStaffOrder(s,worker,f)||!alive(place)||place.flag!==f.id||place.claimedBy||!own(JOBS,place.type)||
+     !buildingHasVacancy(s,place,worker)||worker.job===place.id)
+   return msg(false,'Choose an available resident and a workplace with a vacancy.');
+  if(typeof advisor.advisor!=='object')advisor.advisor={next:s.time};
+  if(advisor.advisor.crownStaffing)return msg(false,'I am already delivering a staffing order.');
+  advisor.advisor.crownStaffing={worker:worker.id,workplace:place.id,role:p.role,until:s.time+95};
+  warSpeech(s,p,'Assign '+worker.name+' to the '+display(place.type).toLowerCase()+'.','talk');
+  warSpeech(s,advisor,'I will speak with them and report back.','talk',REALM_PLAY_RATE*.55);
+  noteWorld(s,'advisor.staffing_order',{advisor:advisor.id,person:worker.id,workplace:place.id,town:f.id});
+  return msg(true,'Your advisor will speak to '+worker.name+' and report back.');
+ }
  case 'residentSchedule':return setRealmResidentSchedule(s,p,a);
  case 'settlementPolicy':{
   const n=record(s.people,a.id);
@@ -14845,7 +18337,7 @@ function applyRealmAction(s,role,a){
   }
   if(a.mode==='bucket'&&p.pack.water>=1)p.earthHands='bucket';
   else if(a.mode==='dirtBucket'&&dirtInBucket(p,a.material==='wetDirt')){p.earthHands='dirtBucket';p.wetSoilBucket=a.material==='wetDirt';}
-  else if(['hatchet','pick','shovel'].includes(a.mode)&&fieldEarthTool(p,a.mode))p.earthHands=a.mode;
+  else if(['hatchet','pick','shovel','shepherdCrook'].includes(a.mode)&&fieldEarthTool(p,a.mode))p.earthHands=a.mode;
   else err='Equip a working tool, dirt bucket, or water bucket from your pack first.';
   break;
  }
@@ -14878,23 +18370,25 @@ function applyRealmAction(s,role,a){
   break;
  }
  case 'industry':{
+  if(a.mode==='start'&&a.item==='shepherdCrook')return msg(false,'Carve this at a Workshop Table.');
  const product=a.mode==='claim'?savedIndustryRecipe(p.industryBatch,s):null;
   if(s.stationCraftingVersion===1&&['commission','collectCommission','recoverCommission'].includes(a.mode))
    return smithFabricationAction(s,p,b,a);
   if(a.mode!=='recover'&&!canUseFactionService(s,p,b)&&!townJobStation(s,p,b))return msg(false,'This faction has not given you Interaction permission.');
   if(product&&(s.stationCraftingVersion===1||furnitureItem(product.item))&&packRoom(s,p,product.item)<product.count)return packFull();
   if(s.stationCraftingVersion===1&&a.mode==='recover'&&p.industryBatch){
-   const r=savedIndustryRecipe(p.industryBatch,s);
-   if(!cargoFits(s,p,cargoWeight(r?.inputs,s))||gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,r?.inputs??{}))return packFull();
+   const r=savedIndustryRecipe(p.industryBatch,s),inputs=p.industryBatch.freePlay===true?{}:r?.inputs??{};
+   if(!cargoFits(s,p,cargoWeight(inputs,s))||gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,inputs))return packFull();
   }
   const result=workshopAction(s,p,b,a,cost=>spendRealmCraft(s,p,cost));
   if(!result.ok)err=result.message;
-  else {if(product){stampMarketBag(p,product.item,b.flag,product.count);grant(s,p,4);}dialogue=result;}
+  else {if(product){stampMarketBag(p,product.item,b.flag,product.count,p.pack,{since:realmCalendarTime(s),grade:2,producer:b.id});grant(s,p,4);}dialogue=result;}
   break;
  }
  case 'portableLight':return portableLightAction(s,p,a);
  case 'furnitureUse':return furnitureUseAction(s,p,a);
  case 'furnitureCraft':case 'furniturePlace':case 'furniturePack':return furnitureAction(s,p,a);
+ case 'businessManagement':return changeBusinessManagement(s,p,b,a);
  case 'businessPurchase':return buyNpcBusiness(s,p,b,a.quote);
  case 'propertyClaim':return changePropertyClaim(s,p,b,a.release===true);
  case 'propertyStaff':{
@@ -14923,7 +18417,7 @@ function applyRealmAction(s,role,a){
  }
  case 'stop':p.goal=null;p.task=null;break;
  case 'advisorHome':return civicHomeRequest(s,p,a);
- case 'build':err=a.angle!==undefined&&!Number.isFinite(a.angle)?'Choose a valid building rotation.':plot(s,p,a.type,Number(a.x),Number(a.y),null,{angle:a.angle,civicHome:a.civicHome===true,...(a.type==='flag'?{name:a.factionName,color:a.factionColor}:{})});if(!err&&(usesConstruction(s)||isLaborOnlyClaimFlag(s,a.type)))dialogue=msg(true,isLaborOnlyClaimFlag(s,a.type)?'Claim flag staked. Clear the footprint if needed, then stand nearby to raise it. No materials are needed.':a.civicHome===true?'Starter home staked. Clear the footprint, supply the site, and work within reach.':s.retribution?'Site staked for free. Clear any resources first, or assign a Builder at a Construction Hut to clear the site and build.':'Site staked. Stand nearby to work, or let a resident builder finish it.');break;
+ case 'build':err=a.angle!==undefined&&!Number.isFinite(a.angle)?'Choose a valid building rotation.':plot(s,p,a.type,Number(a.x),Number(a.y),null,{angle:a.angle,civicHome:a.civicHome===true,...(a.type==='flag'?{name:a.factionName,color:a.factionColor}:{})});if(!err&&s.freePlay===true)dialogue=msg(true,'Built in Free Play.');else if(!err&&(usesConstruction(s)||isLaborOnlyClaimFlag(s,a.type)))dialogue=msg(true,isLaborOnlyClaimFlag(s,a.type)?'Claim flag staked. Clear the footprint if needed, then stand nearby to raise it. No materials are needed.':a.civicHome===true?'Starter home staked. Clear the footprint, supply the site, and work within reach.':s.retribution?'Site staked for free. Clear any resources first, or assign a Builder at a Construction Hut to clear the site and build.':'Site staked. Stand nearby to work, or let a resident builder finish it.');break;
  case 'clearConstructionSpring':err=clearConstructionSpring(s,p,a.id);if(!err)dialogue=msg(true,'Spring capped for the foundation.');break;
  case 'deliverConstruction':err=depositBuildingMaterials(s,p,a.id);if(!err)dialogue=msg(true,'Materials unloaded at the site.');break;
  case 'demolish':return teardownAction(s,p,{kind:'building',id:a.id,action:'scheduleTeardown'});
@@ -14933,14 +18427,16 @@ function applyRealmAction(s,role,a){
   const openAir=b&&['well','flag'].includes(b.type)&&!p.inside&&!houseLevel(p)&&sameRealmLand(s,p,b)&&distance(p,b)<=1.8;
   if(!b||(!near()&&!beside&&!openAir)){err='Stand inside or beside the building to upgrade it.';break;}
   err=upgradeBuildingLevel(s,p,b);
-  if(!err&&usesConstruction(s))dialogue=msg(true,isLaborOnlyClaimFlag(s,s.buildings[a.id]?.type)?'Flag upgrade staked. Stand nearby to work, or assign a Builder. No materials are needed.':'Level upgrade staked. Deliver supplies and work at the site, or assign a Builder.');
+  if(!err&&s.freePlay===true)dialogue=msg(true,'Level upgrade completed in Free Play.');
+  else if(!err&&usesConstruction(s))dialogue=msg(true,isLaborOnlyClaimFlag(s,s.buildings[a.id]?.type)?'Flag upgrade staked. Stand nearby to work, or assign a Builder. No materials are needed.':'Level upgrade staked. Deliver supplies and work at the site, or assign a Builder.');
   break;
  }
  case 'upgrade':{
   const beside=b&&!p.inside&&!houseLevel(p)&&sameRealmLand(s,p,b)&&distance(p,doorPoint(b))<=1.35;
-  if(!b||(!near()&&!beside)||!canUpgradeRealmBuilding(s,p,b)||!HOUSING.includes(b.type)||b.type==='home'){err='Choose nearby housing you can upgrade.';break;}
+  if(!b||(!near()&&!beside)||!canUpgradeRealmBuilding(s,p,b)||!housingExpansionQuote(s,b)){err='Choose nearby housing you can upgrade.';break;}
   err=upgradeStructure(s,p,b);
-  if(!err&&usesConstruction(s))dialogue=msg(true,'Upgrade staked. Work within reach or let a resident builder finish it.');
+  if(!err&&s.freePlay===true)dialogue=msg(true,'Housing upgrade completed in Free Play.');
+  else if(!err&&usesConstruction(s))dialogue=msg(true,'Upgrade staked. Work within reach or let a resident builder finish it.');
   break;
  }
  case 'cancelConstruction':{
@@ -14976,18 +18472,19 @@ function applyRealmAction(s,role,a){
  case 'plant':if(houseLevel(p)||!plant(s,p,Math.floor(a.x),Math.floor(a.y),a.x,a.y))err='Plant a seed on nearby clear grass or forest soil.';break;
  case 'deposit':case 'withdraw':{
   const business=ownsPurchasedBusiness(s,p,b),atBusiness=business&&nearPrivateProperty(s,p,b);
-  if(!inventoryTransferItem(item)||!(business?atBusiness:near()&&['store','bank','smith'].includes(b.type)&&
+  if(!inventoryTransferItem(item)||!(business?atBusiness:near()&&['store','granary','bank','smith'].includes(b.type)&&
      !(b.type==='bank'&&item!=='gold'||b.type==='smith'&&(type!=='withdraw'||!own(GEAR,item))))){
-   err='Choose a nearby matching storehouse, bank, forge output, or business you own.';break;
+   err='Choose a nearby matching storehouse, granary, bank, forge output, or business you own.';break;
   }
   const owned=canInteractProperty(s,p,b),yourOrder=b.type==='smith'?(b.legacyOrders?.[p.role]?.[item]??0):0;
   if(!owned&&!(type==='withdraw'&&yourOrder)){err='That settlement’s stock is private. Buy goods from one of its vendors.';break;}
+  if(type==='deposit'&&b.type==='granary'&&!isFoodItem(item)){err='The granary only accepts food and food ingredients.';break;}
   const from=type==='withdraw'?b.stock:p.pack,to=type==='withdraw'?p.pack:b.stock;
   const earmarked=b.type==='smith'&&owned?Object.entries(b.legacyOrders??{}).reduce((sum,[r,bag])=>sum+(Number(r)!==p.role?(bag[item]??0):0),0):0;
   const available=owned?Math.max(0,freeAt(s,b,item)-earmarked):Math.min(yourOrder,b.stock[item]??0);
-  const room=type==='withdraw'?packRoom(s,p,item):business&&cappedCargo(s)?
+  const room=type==='withdraw'?packRoom(s,p,item):business&&b.type!=='granary'&&cappedCargo(s)?
    cargoQuantity(s,item,realmStoreCapacity(b,s)-cargoWeight(b.stock,s)):storeRoom(s,b,item);
-  if(!room)return type==='withdraw'?packFull():msg(false,'The storehouse is full.');
+  if(!room)return type==='withdraw'?packFull():msg(false,b.type==='granary'?'The granary is full.':'The storehouse is full.');
   bindMarketBag(p,p.pack);bindMarketBag(b,b.stock);
   const requested=inventoryTransferQuantity(a,type==='withdraw'?available:availableHeroStack(s,p,item,a));
   const taken=shift(from,to,item,Math.min(room,requested));
@@ -15001,7 +18498,7 @@ function applyRealmAction(s,role,a){
  case 'carryCorpse':{
   if(p.carryingPlayerRole)return msg(false,'Set your ally down before carrying a body.');
   const d=record(s.drops,a.id);
-  if(!canReachCorpse(s,p,d))return msg(false,'Stand within reach of an unreserved body you are allowed to move.');
+  if(!canReachCorpse(s,p,d)||d.reserved)return msg(false,'Stand within reach of an unreserved body you are allowed to move.');
   if(p.bodyCart)return msg(false,'Unhitch the cart before carrying a body.');
   if(!holdBody(s,p,d))return msg(false,'You can carry only one body.');
   return msg(true,'Body carried. Press Attack to put it down, use the Field Menu, or bring it to a handcart.');
@@ -15009,9 +18506,19 @@ function applyRealmAction(s,role,a){
  case 'dropCorpse':return dropHeldCorpse(s,p);
  case 'hitchBodyCart':case 'loadBodyCart':case 'unloadBodyCart':case 'cartStore':case 'cartTake':case 'packBodyCart':
   return looseBodyCart(s,p,a,type);
- case 'corpseLoot':case 'harvestCorpse':{
+ case 'corpseInspect':case 'corpseLoot':case 'harvestCorpse':{
   const d=record(s.drops,a.id);
   if(!canReachCorpse(s,p,d))return msg(false,'Stand within reach of the body on the same floor to scavenge.');
+  if(type==='corpseInspect'||type==='corpseLoot'){
+   if(d.corpse.captain){
+    const seen=p.inspectedCorpses??={};
+    if(!own(seen,d.id)&&Object.keys(seen).length>=500)delete seen[Object.keys(seen)[0]];
+    seen[d.id]=true;
+   }
+   reportCorpseDiscovery(s,p,d);
+   if(type==='corpseInspect')return msg(true,'');
+   if(a.mode)return corpseLootTransfer(s,p,d,a);
+  }
   if(type==='harvestCorpse'){
    if(gatheringBusy(s,p))return msg(false,gatherWait);
    if(!harvestCanCarry(s,p,'meat'))return packFull();
@@ -15035,7 +18542,7 @@ function applyRealmAction(s,role,a){
   if(d?.iceBlock)return carryIceBlock(s,p,a);
   if(d?.corpse)return msg(false,'Open the body’s loot inventory first.');
   if(!d||d.reserved||!canReachDrop(s,p,d)){err='Walk to an unreserved pile.';break;}
-  const employment=townEmployment(s,p),townPickup=employment&&townShift(s,employment.job).open&&employment.task?.kind==='pickup'&&employment.task.id===d.id&&townJobDrop(s,p,d,employment);
+  const employment=townEmployment(s,p),townPickup=employment&&townShift(s,employment.job,s.buildings[employment.workplace]).open&&employment.task?.kind==='pickup'&&employment.task.id===d.id&&townJobDrop(s,p,d,employment);
   if(!townPickup&&!canTakeDrop(s,p,d)){err='Those belongings are not yours to take.';break;}
   if(gatheringBusy(s,p))return msg(false,gatherWait);
   if(d.modularDrop){
@@ -15072,14 +18579,11 @@ function applyRealmAction(s,role,a){
   if(!p.pack[item]&&p.weapon===item&&!gearEquippedItem(p,'weapon'))p.weapon=null;if(!p.pack[item]&&p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
   break;
  }
- case 'packForage':{
-  if(!item||!own(REALM_FORAGE,item)||!pay(p.pack,{[item]:1}))return msg(false,'Gather fruit before packing provisions.');
-  add(p.pack,'food',1);return msg(true,'Packed one ration for cooking, trade or town stores.');
- }
+ case 'packForage':return msg(false,'Food keeps its own name. Eat or trade it directly.');
  case 'eat':{
   const meal=Object.hasOwn(INDUSTRY_FOOD,item)?INDUSTRY_FOOD[item]:null;
   const need=item==='water'?'water':'food';
-  if((!['water','food'].includes(item)&&!meal)||!p.pack[item]){err='No food or water in your pack.';break;}
+  if((item!=='water'&&!meal)||!p.pack[item]){err='No food or water in your pack.';break;}
   add(p.pack,item,-1);
   p[need]=Math.min(maxNeed(s,p,need),p[need]+(meal??36)*option(s,need==='food'?'foodRestore':'waterRestore')*(1+specialBuff(p,need==='food'?'foodValue':'waterValue')+(need==='water'?((p.stamina<40?specialBuff(p,'drinkTired'):0)+(p.buffs?.fortune>s.time?specialBuff(p,'luckyDrink'):0)):0)));break;
  }
@@ -15150,7 +18654,7 @@ function applyRealmAction(s,role,a){
   }
   const kind=p.gearItems?.[a.gear]?.kind;
   if(s.realmHandsVersion===1&&a.action==='gearEquip'){
-   const slot=['hatchet','pick','shovel'].includes(kind)?'tool':GEAR[kind]?.slot;
+   const slot=['hatchet','pick','shovel','shepherdCrook'].includes(kind)?'tool':GEAR[kind]?.slot;
    if(slot==='weapon'&&p.gearEquipped?.auxWeapon===a.gear)return msg(false,'That weapon is already equipped in your left hand.');
    if(slot==='weapon'||slot==='tool'){
     const blocked=handLimit(p,'equip',handItemName(kind),realmTwoHanded(kind)?'both':slot==='weapon'&&p.weapon?weaponSide(p):'main',slot);
@@ -15160,7 +18664,7 @@ function applyRealmAction(s,role,a){
   const result=gearEquipAction(p,a);
   if(!result.ok)err=result.message;else {
    const tool=p.gearItems?.[a.gear]?.kind;
-   if(a.action==='gearEquip'&&['hatchet','pick','shovel'].includes(tool))p.earthHands=tool;
+   if(a.action==='gearEquip'&&['hatchet','pick','shovel','shepherdCrook'].includes(tool))p.earthHands=tool;
    if(a.action==='gearUnequip'&&p.earthHands===a.slot)delete p.earthHands;
    dialogue=msg(true,result.message);
   }
@@ -15224,7 +18728,12 @@ function applyRealmAction(s,role,a){
   break;
  }
  case 'attack':err=usesDuels(s)?playerDuelAttack(s,p,a):playerAttack(s,p,a.target);break;
- case 'guard':err=usesDuels(s)&&typeof a.held==='boolean'?setGuard(s,p,a.held):'Guard is not available.';break;
+ case 'guard':{
+  const outcome={};
+  err=usesDuels(s)&&typeof a.held==='boolean'?setGuard(s,p,a.held,outcome):'Guard is not available.';
+  if(outcome.attackCancelled)return {...msg(true,err?'Attack canceled. '+err:''),...outcome,guardRaised:!!p.guardHeld};
+  break;
+ }
  case 'learnSpell':{
   const spell=canonicalPossessionSpell(a.spell),spec=record(REALM_SPELLS,spell),known=learnedRealmSpells(p.learnedSpells);
   if(!spec)return msg(false,'This scroll does not describe a known spell.');
@@ -15235,14 +18744,14 @@ function applyRealmAction(s,role,a){
  }
  case 'readySpell':{
   const spell=canonicalPossessionSpell(a.spell);
-  if(spell!==null&&!learnsRealmSpell(p,spell))return msg(false,'Learn this spell first.');
+  if(spell!==null&&(!Object.hasOwn(REALM_SPELLS,spell)||!learnsRealmSpell(p,spell)&&!magicTrialLegacy(s,p,spell,magicAcademyApi)))return msg(false,'Learn this spell first.');
   if(spell===null)delete p.readySpell;else p.readySpell=spell;
   return msg(true,spell===null?'Primary attack restored.':REALM_SPELLS[spell].name+' ready on your primary attack.');
  }
  case 'spell':err=usesDuels(s)?playerSpell(s,p,a.spell,a.target):'Combat spells are not available.';break;
  case 'revive':
  case 'aid':err='Fallen characters do not revive. Continue with a new character or advisor.';break;
- case 'road':err=planRoad(s,p,a);if(!err&&s.retribution)dialogue=msg(true,'Road staked for free. Start at the first marker.');break;
+ case 'road':err=planRoad(s,p,a);if(!err&&s.freePlay===true)dialogue=msg(true,'Road finished in Free Play.');else if(!err&&s.retribution)dialogue=msg(true,'Road staked for free. Start at the first marker.');break;
  case 'cancelRoad':{
   const job=record(s.roadJobs,a.id),point=job&&draftRoad(s,job),flag=s.buildings[job?.flag];
   if(!s.retribution||!point||!flag||!canBuildSite(s,p,a.id)||!nearSiteWork(s,p,{...point,waterWork:job.kind!=='dirt'&&(Number.isFinite(job.tiles[job.i]?.bridgeZ)||wetPlacementTile(s,point.x,point.y))})){err='Stand beside the active segment of your own project.';break;}
@@ -15253,6 +18762,9 @@ function applyRealmAction(s,role,a){
  case 'playerStallStock':case 'playerStallToggle':case 'playerStallReturn':case 'playerStallReply':
   return applyPlayerVendor(s,p,a,playerVendorApi);
  case 'marketZone':return defineMarketZone(s,p,a.flag,a.points,canBuildProperty);
+ case 'livestockZone':return defineCivicLivestockZone(s,p,a.flag,a.points,civicHerdApi);
+ case 'livestockZoneGate':return civicLivestockZoneGate(s,p,a.id,civicHerdApi);
+  case 'livestockZoneTrade':return civicLivestockTradeControl(s,p,a.id,a.enabled,civicHerdApi);
  case 'civicStallBuy':if(!packRoom(s,p,a.item))return packFull();return buyCivicStall(s,p,a.id,a.item,{...civicApi,quote:a.quote});
  case 'tavernBuy':if(!packRoom(s,p,a.item))return packFull();return buyTavernServing(s,p,b,a.item,{...civicApi,quote:a.quote});
  case 'civicSmithBuy':if(!packRoom(s,p,b?.civicGear?.[a.gear]?.kind??a.gear))return packFull();return buyCivicSmithGear(s,p,b,a.gear,{...civicApi,quote:a.quote});
@@ -15420,18 +18932,18 @@ function wellStand(s,n,b){
 const CIVIC_BUSH_RANGE=15,CIVIC_WATER_RANGE=27;
 function provisioner(s,n,b,dt){
  if(gatheringBusy(s,n))return;
- const bag=(n.pack.food??0)+(n.pack.water??0),basket=YARD_FURNITURE.baskets.item;
+ const bag=ledgerQuantity(n.pack,'food')+(n.pack.water??0),basket=YARD_FURNITURE.baskets.item;
  const useBasket=s.stationCraftingVersion===1&&(n.pack[basket]??0)>0;
  if(s.stationCraftingVersion===1&&!bag&&!n.task&&demandTool(s,n,b,basket,dt))return;
  if(bag>=(useBasket?14:9)||n.task?.kind==='supply-return'){
   if(n.task?.kind==='supply-return'&&(n.workAt??0)>s.time)return;
   n.task={kind:'supply-return'};workCargo(s,n,n.pack,null,s.defensiveHandsVersion===1?
-   Object.fromEntries(things(n.pack).filter(([k])=>['food','water','fiber'].includes(k))):null);
+   Object.fromEntries(things(n.pack).filter(([k])=>k==='water'||k==='fiber'||isEdibleFood(k))):null);
   if(walk(s,n,atBuilding(b),dt)){
-   const old={};for(const k of ['food','water','fiber'])shift(n.pack,old,k,n.pack[k]??0);
+   const old={};for(const [k,nq] of things(n.pack))if(k==='water'||k==='fiber'||isEdibleFood(k))shift(n.pack,old,k,nq);
    const units=count(old);
    if(units&&!depositDrop(s,n,old,n.flag)){
-    for(const k of ['food','water','fiber'])shift(old,n.pack,k,old[k]??0);
+    for(const [k,nq] of things(old))shift(old,n.pack,k,nq);
     n.workAt=s.time+1.5;return;
    }
    const cargo=n.workCargo;workCargo(s,n,null);if(cargo)startWorkPose(s,n,'drop',.28,n,cargo);
@@ -15441,7 +18953,7 @@ function provisioner(s,n,b,dt){
  }
  if(processWildBody(s,n,b,dt))return;
  // Balance the basket without waiting forever when one source is absent.
- const waterFirst=(n.pack.water??0)<4&&(n.pack.water??0)<=(n.pack.food??0);
+ const waterFirst=(n.pack.water??0)<4&&(n.pack.water??0)<=ledgerQuantity(n.pack,'food');
  const order=waterFirst?['water','bush']:['bush','water'];
  let kind=n.task?.kind,goal=['water','bush','well-water'].includes(kind)?n.task.goal:null;
  if(kind==='well-water'&&(!wellWaterStatus(s,s.buildings[goal?.well])||n.task.until<s.time)){
@@ -15721,9 +19233,9 @@ function finishTownSurvey(s,t,flag,q,regional,pending,budget){
   }
   const depotIndex=t.structures.reduce((n,id)=>n+Number(s.buildings[id]?.type==='store'),0);
   const st=k==='store'?(t.urbanProfile?foundingTownDepot(s,t,t.hinterland??=settlementHinterland(s,t),depotIndex):
-   q.kind==='camp'?{food:12,water:10,wood:6,stone:3}:{food:85,water:85,wood:26,stone:16,gold:4}):
+   q.kind==='camp'?{serviceberry:12,water:10,wood:6,stone:3}:{serviceberry:85,water:85,wood:26,stone:16,gold:4}):
    k==='bank'?{gold:t.urbanProfile?Math.max(5,Math.floor((t.urbanProfile.pop??8)*(t.hinterland?.roadAccess?1.1:.52)*t.urbanProfile.stockScale)):95}:
-   k==='market'&&!s.directed?{food:12,water:12,wood:10}:{};
+   k==='market'&&!s.directed?{serviceberry:12,water:12,wood:10}:{};
   if(!t.urbanProfile&&s.directed&&k==='store'&&i===1&&q.kind==='village')Object.assign(st,{fiber:10,crystal:5});
   const b=townHouse(s,t,k,x,y,st,facing,angle);
   if(b&&tavernDepots)fillOpeningTavern(s,tavernDepots,b);
@@ -15756,9 +19268,12 @@ function finishTownSurvey(s,t,flag,q,regional,pending,budget){
  // Real beds limit starting population; leave some room for the first arrivals.
  const householdLimit=slots?Math.max(1,slots.length-(slots.length>=8?Math.ceil(slots.length*.08):0)):36;
  const headcount=Math.max(1,Math.min(52,householdLimit,Math.round(count)));
+ const residentNames=new Set();
  for(let i=0;i<headcount;i++){
   const h=(slots?slots[i]:houses[i%houses.length])??flag,id='resident:'+q.id+':'+i;
-  const name=noms[Math.floor(hash(s.seed,i,Math.floor(q.x)*61+Math.floor(q.y),118)*noms.length)]+' '+roleNames[i%roleNames.length];
+  const initial=Math.floor(hash(s.seed,i,Math.floor(q.x)*61+Math.floor(q.y),118)*noms.length),title=roleNames[i%roleNames.length];
+  const name=Array.from({length:noms.length},(_,j)=>noms[(initial+j)%noms.length]+' '+title).find(n=>!residentNames.has(n));
+  residentNames.add(name);
   const n=actor(id,h.x,h.y,null,s.seed);
   const offset=i>0&&jobs.length?(i-1)%jobs.length:0,preferred=firstJobs[i-1];
   const job=i&&jobs.length?[...(preferred?[preferred]:[]),...jobs.slice(offset),...jobs.slice(0,offset)]
@@ -15772,7 +19287,7 @@ function finishTownSurvey(s,t,flag,q,regional,pending,budget){
    if(inRoom(inn,position.x,position.y))Object.assign(n,position,{inside:inn.id});
   }
   if(i===0)t.leader=id;
-  n.pack={gold:2+(i%3),food:1};
+  n.pack={gold:2+(i%3),bread:1};
   persona(s,n);
   if(n.job)n.advisorEmployment=n.job;
   s.people[id]=initializeFoundations(s,n,true);t.roster.push(id);
@@ -15816,12 +19331,18 @@ function planTradeSpur(s,b){
   }
  }
 }
-function participantTown(s,b){
+function participantTown(s,b,starter=false){
  const d=stewardData(s);
  if(b.generated||b.captured)return Object.values(d.towns).find(t=>t.flag===b.id);
  if(d.towns[b.id]){const t=d.towns[b.id];t.faction??='hero:'+(b.owner??2);return t;}
  const t=d.towns[b.id]={id:b.id,flag:b.id,x:b.x,y:b.y,roster:[],structures:[],name:s.founding,kind:'settlement',leader:'p'+(b.owner??2),faction:'hero:'+(b.owner??2),generated:false,
   ...(b.wideStreets===1?{streetPlan:3}:{})};
+ if(starter){
+  // Use the nomad street planner only once, on the authoritative flag
+  // completion. Do not enroll owned towns in autonomous NPC founding.
+  const plan={streets:0,nextStreet:0};
+  if(buildFoundingStreets(s,t,b,[],plan,true))t.playerStarterStreets={version:1,approaches:plan.approaches};
+ }
  if(s.settlementGen>=2)planTradeSpur(s,b);
  noteWorld(s,'town.founded',{town:t.id,name:t.name,x:b.x,y:b.y,leader:t.leader});return t;
 }
@@ -15832,7 +19353,7 @@ function chooseCampaignEvent(s,d){
  const running=Object.values(d.events).filter(e=>!e.finished);
  if(running.length>=3)return;
  const candidates=Object.values(d.towns).filter(t=>t.generated&&t.kind!=='warcamp'&&!running.some(e=>e.plan.origin===t.id)&&
-   buildingsOf(s,'store',t.flag).some(b=>b.stock.food>=3));
+   buildingsOf(s,'store',t.flag).some(b=>freeAt(s,b,'food')>=3));
  if(!candidates.length)return;
  const roll=hash(s.seed,Math.floor(s.time),d.serial,31);
  const t=candidates[Math.floor(roll*candidates.length)],store=buildingsOf(s,'store',t.flag)[0];
@@ -15884,7 +19405,7 @@ function clearTavernStop(s,e){
 }
 function expeditionTavern(s,d,e,t,roster,dt){
  if(!s.localDialogue||e.plan.kind!=='adventure'||!['outbound','return'].includes(e.stage))return false;
- const calendar=realmCalendarTime(s),phase=((calendar%DAY)+DAY)%DAY,sunset=realmSunHours(s,calendar).sunset;
+ const calendar=realmCalendarTime(s),phase=realmDayPhase(s,calendar),sunset=realmSunHours(s,calendar).sunset;
  let stop=e.tavernStop;
  if(!stop){
   if(phase<sunset-9||phase>sunset+14||e.lodgedDay===Math.floor(calendar/DAY)||(e.tavernRetry??0)>s.time)return false;
@@ -15893,7 +19414,7 @@ function expeditionTavern(s,d,e,t,roster,dt){
    !Object.values(b.tavernGuests??{}).some(v=>v>s.time)&&
    listFurniture(s,b,0).filter(o=>o.kind==='cot'&&!rescueOccupied(s,{id:b.id,floor:0,furniture:o.id})).length>=roster.length&&
    !Object.values(d.towns).some(other=>other.kind==='warcamp'&&other.flag===b.flag)&&
-   b.stock.water>=roster.length&&Math.max(0,b.stock.food??0)+Math.max(0,b.stock.bread??0)+Math.max(0,b.stock.stew??0)>=roster.length&&
+   b.stock.water>=roster.length&&foodAmount(b.stock)>=roster.length&&
    Object.values(s.people).some(n=>alive(n)&&n.job===b.id&&!n.event&&!n.party&&!n.unit));
   const inn=nearest(inns,roster[0]);if(!inn)return false;
   stop=e.tavernStop={inn:inn.id,walkUntil:s.time+28,wake:s.worldCalendar?.version===1?nextRealmSunrise(s,calendar):(Math.floor(calendar/DAY)+1)*DAY+10,guests:{},slots:roster.map(n=>n.id)};
@@ -15913,7 +19434,7 @@ function expeditionTavern(s,d,e,t,roster,dt){
   if(!state){
    // Check the wallets the two purchases will use before spending any gold.
    const purse=n.civic?.purse?.gold??0,pack=n.pack?.gold??0,drinkCost=tavernPrice(s,inn,'water');
-   const food=['stew','bread','food'].find(k=>{
+   const food=['stew','bread',...Object.keys(INDUSTRY_FOOD).filter(k=>!['stew','bread'].includes(k))].find(k=>{
     const price=tavernPrice(s,inn,k);
     if(!(inn.stock[k]>0))return false;
     if(purse>=price)return purse-price>=drinkCost||pack>=drinkCost;
@@ -15958,7 +19479,7 @@ function marchBreadCrumb(m,lead,back){
  }
  return {x:x-m.hx*back,y:y-m.hy*back};
 }
-function marchTownCompany(s,e,roster,point,dt,pace){
+function marchTownCompany(s,e,roster,point,dt,pace,stepWalk=walk){
  const marchers=roster.filter(n=>!n.battleRetreat);
  let readyWounded=0;
  for(const n of roster)if(n.battleRetreat){
@@ -15983,7 +19504,7 @@ function marchTownCompany(s,e,roster,point,dt,pace){
   const place=tail++;
   return !n.frontierNeed&&distance(n,lead)>3.5+Math.floor(place/2)*.79;
  });
- if(gap>.47&&!attackInProgress(lead,s.time))walk(s,lead,point,dt,pace*(slack&&!tight?.52:.84));
+ if(gap>.47&&!attackInProgress(lead,s.time))stepWalk(s,lead,point,dt,pace*(slack&&!tight?.52:.84));
  const step=distance(lead,previous);
  if(step>.012){
   const last=m.trail.at(-1);
@@ -16009,7 +19530,7 @@ function marchTownCompany(s,e,roster,point,dt,pace){
    const file=marchBreadCrumb(m,lead,1.03+index*.72);
    dest=marchOpen(s,n,file.x,file.y)?file:lead;
   }
-  if(distance(n,dest)>.23&&!attackInProgress(n,s.time))walk(s,n,dest,dt,pace*1.09);
+  if(distance(n,dest)>.23&&!attackInProgress(n,s.time))stepWalk(s,n,dest,dt,pace*1.09);
   if(arrived&&(distance(n,dest)<.53||distance(n,lead)<1.55&&m.narrow))ready++;
  }
  return ready;
@@ -16133,7 +19654,7 @@ function runCampaignEvent(s,d,e,dt){
   if(plan.kind==='raid'||plan.kind==='war'){
    if(!e.campaignSupplied){
     e.campaignSupplied=true;
-    if(e.cargo.food)add(e.cargo,'food',-Math.min(e.cargo.food,Math.ceil(roster.length/2)));
+    if(ledgerQuantity(e.cargo,'food'))add(e.cargo,'food',-Math.ceil(roster.length/2));
     if(e.cargo.water)add(e.cargo,'water',-Math.min(e.cargo.water,Math.ceil(roster.length/2)));
    }
    if(plan.kind==='raid')fightRaid(s,d,e,roster,dt);else territorialClash(s,d,e,roster,dt);
@@ -16235,7 +19756,7 @@ function runCampaignEvent(s,d,e,dt){
    e.outcome='the gathering took place';e.cargo={};
    log(s,t.name+' held a gathering in the square.');
   }else if(plan.kind==='survey'){
-   e.outcome='returned with a surveyed frontier';delete e.cargo.food;delete e.cargo.water;
+   e.outcome='returned with a surveyed frontier';add(e.cargo,'food',-ledgerQuantity(e.cargo,'food'));delete e.cargo.water;
    const k=cellKey(...chunkAt(plan.destination.x,plan.destination.y));d.regional[k]={surveyedBy:t.id,t:s.time};
    noteWorld(s,'survey.completed',{origin:t.id,event:plan.id,chunk:k});
   }else if(plan.kind==='envoy'){
@@ -16243,7 +19764,7 @@ function runCampaignEvent(s,d,e,dt){
    const available=peer&&(s.people[peer.leader]??s.foes[peer.leader])?.hp>0&&s.buildings[peer.flag]?.hp>0;
    if(available&&war?.state!=='active'&&t.faction!==peer.faction){
     e.pact={originFaction:t.faction,targetFaction:peer.faction};
-    delete e.cargo.food;delete e.cargo.water;e.outcome='the leaders agreed to an alliance';
+    add(e.cargo,'food',-ledgerQuantity(e.cargo,'food'));delete e.cargo.water;e.outcome='the leaders agreed to an alliance';
    }else e.outcome='no treaty could be agreed';
   }else if(plan.kind==='raid'){
    e.outcome=e.outcome??'the band withdrew';
@@ -16816,8 +20337,129 @@ function populateRegionalTowns(s,d,players){
 }
 // Royal actors share the ordinary movement, contact, settlement, and cargo
 // systems, but get exactly one movement owner while under orders.
+const civicRegimentKind=n=>n.unit?.kind??n.watch?.kind??WEAPONS[n.weapon??n.watch?.issued]?.line??'melee';
+function civicMilitaryKit(n){
+ const weapon=gearEquippedItem(n,'weapon'),armor=gearEquippedItem(n,'armor');
+ return !!WEAPONS[n.weapon??n.watch?.issued]&&!(weapon?.durability<=0)&&!(armor?.durability<=0);
+}
+const civicMilitaryApi={
+ isCivicAdvisor:isSettlementAdvisor,release:releaseDuty,note:noteWorld,speak:warSpeech,captain:isCivicCaptain,kitted:civicMilitaryKit,
+ field:(s,n)=>rtsManages(s,n)||!!n.warPlan||!!n.warDefense||!!n.musterDuty,kind:civicRegimentKind,
+ flagAt:(s,n)=>knownBannerTown(s,sector(s,n.x,n.y)),town:knownBannerTown,
+ faction:royalActorFaction,near:nearCombat,enemy:isEnemyOf,walk:walkEscort,
+ siegeDefenseEnabled:rtsEnabled,defenseGate:(s,t,a)=>rtsEnabled(s)?warDefensiveGate(s,t,a):null,
+ formed:(s,n)=>rtsEnabled(s)&&(rtsManages(s,n)||n.role>=2&&rtsHasFieldParty(s,n,warRtsApi)),
+ musterReach:(s,t)=>defenseFort(s,t).reach,
+ musterNear:(s,t,n)=>defenseFort(s,t).border.some(w=>Math.abs(w.x-n.x)<=25&&Math.abs(w.y-n.y)<=25&&fortSegmentGap(w,n.x,n.y)<=24),
+ settlementReach:(s,t)=>Math.max(12,...defenseFort(s,t).gates.map(g=>distance(t,g)+5)),gates:(s,t)=>defenseFort(s,t).gates,clear:(s,p)=>npcGateApi.clear(s,p),
+ reserved:(s,r)=>royalRegimentApi.reserved(s,r),fieldReserved:(s,r)=>royalRegimentApi.fieldReserved(s,r),
+ start:(s,r,kind,goal)=>startCivicFieldMission(s,r,kind,goal,royalRegimentApi).ok
+};
+// A few belted torch bearers prepare fuel before dusk. Torchwood is real
+// inventory and each refill pays for a normal-length burn, even on winter nights.
+const regimentTorchClock=new WeakMap(),regimentWoodOrders=new WeakMap();
+function regimentTorchWindow(s){
+ const old=regimentTorchClock.get(s);if(old?.at===s.time)return old.window;
+ const clock=realmCalendarTime(s),solar=realmSolarClock(s,clock),start=Math.floor(solar/DAY)*DAY-(solar-clock),day=realmSunHours(s,clock),phase=realmDayPhase(s,clock),daylight=realmSunIsUp(s,clock);
+ const dusk=daylight&&day.sunset-phase<=DAY/8,night=!daylight;
+ const dawn=night?(phase<day.sunrise?start+day.sunrise:start+DAY+realmSunHours(s,start+DAY).sunrise):
+  start+DAY+realmSunHours(s,start+DAY).sunrise;
+ const cleanup=daylight&&(phase-day.sunrise<=1.8||!old||old.window?.night||Math.floor(s.time/3)>Math.floor(old.at/3));
+ const window=dusk||night||cleanup?{dusk,night,remaining:(dawn-clock)*realmClockPace(s),required:Math.ceil((dawn-(night?clock:start+day.sunset))*realmClockPace(s)/PORTABLE_LIGHTS.handTorch.duration),day:start}:null;
+ regimentTorchClock.set(s,{at:s.time,window});return window;
+}
+function regimentTorchSafe(s,n){
+ return alive(n)&&!n.downed&&!n.rescue&&!n.dead&&!n.ghost&&!n.offline&&!n.inside&&!n.rest&&!n.bed&&
+  !n.fortWall&&!n.tradeCart&&!n.bodyCarry&&!n.sheltering&&!n.battleRetreat&&!n.familyDefense&&
+  !attackInProgress(n,s.time)&&!(n.warLastHostileHit>s.time-3)&&
+  !nearCombat(s,n.x,n.y,7).some(q=>q!==n&&alive(q)&&distance(n,q)<=7&&isEnemyOf(s,n,q)&&realmCanSee(s,n,q,{range:7,npc:true}));
+}
+function regimentTorchOnWatch(s,n,window=regimentTorchWindow(s)){
+ return !!(window?.night&&(n.regimentTorchDay===window.day||
+  n.regimentTorchDay===window.day-DAY&&realmCalendarTime(s)-window.day<realmSunHours(s).sunrise)&&
+  n.pack?.[PORTABLE_LIGHTS.handTorch.item]>0&&(n.pack.wood>0||visiblePortableLight(s,n)));
+}
+function regimentTorchDuty(s,roster,dt,mayGather=()=>false){
+ const window=regimentTorchWindow(s),working=new Set();
+ if(!window||roster.length<1)return working;
+ const def=PORTABLE_LIGHTS.handTorch,eligible=roster.filter(n=>alive(n)&&!n.downed&&!n.rescue&&!n.offline&&!n.ghost);
+ if(window.night){
+  for(const n of eligible)if(regimentTorchOnWatch(s,n,window)){
+   if(n.rest||n.portableLight&&n.portableLight.kind!=='handTorch')continue;
+   if(n.fieldAsleep){n.bed=false;delete n.fieldAsleep;}
+   if(n.bed)continue;
+   n.portableLight??={kind:'handTorch',mode:'belt',litUntil:0};
+   const a=n.portableLight;
+   if((a.litUntil??0)<=s.time){
+    if(portableLightAction(s,n,{item:def.item,mode:'light'}).ok)n.regimentTorchLit=true;
+   }else if(n.regimentTorchLit&&a.litUntil-s.time<=.7&&window.remaining>a.litUntil-s.time&&pay(n.pack,{[def.fuel]:1})){
+    a.litUntil+=def.duration;
+   }
+  }
+  return working;
+ }
+ for(const n of roster)if(n.regimentTorchLit||n.musterTorchDay){
+  if(n.portableLight?.kind==='handTorch')n.portableLight.litUntil=0;
+  delete n.regimentTorchLit;delete n.musterTorchDay;
+ }
+ if(!window.dusk||eligible.length<2)return working;
+ const count=Math.min(2,Math.ceil(eligible.length/8));
+ const chosen=eligible.filter(n=>n.regimentTorchDay===window.day);
+ for(const n of eligible){
+  if(chosen.length>=count)break;
+  if(chosen.includes(n)||n.portableLight&&n.portableLight.kind!=='handTorch'||!mayGather(n))continue;
+  n.regimentTorchDay=window.day;
+  // Issued once as uniform equipment, never as free nightly fuel.
+  if(!n.regimentTorchIssued){
+   n.regimentTorchIssued=true;n.pack??={};if(!n.pack[def.item])add(n.pack,def.item,1);
+  }
+  chosen.push(n);
+ }
+ for(const n of chosen.slice(0,count)){
+  const reserve=Math.max(1,window.required);
+  if((n.pack?.[def.fuel]??0)>=reserve||!mayGather(n)||!regimentTorchSafe(s,n)){regimentWoodOrders.delete(n);continue;}
+  let job=regimentWoodOrders.get(n);
+  if(!job||job.day!==window.day){job={day:window.day,anchor:{x:n.x,y:n.y},retry:0};regimentWoodOrders.set(n,job);}
+  if(!job.node&&job.retry<=s.time){
+   const forbidden=new Set(chosen.flatMap(a=>a!==n&&regimentWoodOrders.get(a)?.node?[regimentWoodOrders.get(a).node.key]:[]));
+   let key=null;
+   const filter=(a,x,y)=>{const k=cellKey(x,y);if(forbidden.has(k)||!sameRealmLand(s,n,a)||roomAt(s,a.x,a.y))return false;key=k;return true;};
+   const node=nearNode(s,job.anchor,'fallenTree',8,null,null,null,filter)??nearNode(s,job.anchor,'timber',9,null,null,null,filter);
+   job.node=node?{...node,key}:null;job.retry=s.time+5;job.expires=s.time+10;
+  }
+  const at=job.node;if(!at)continue;
+  if(s.time>job.expires){job.node=null;continue;}
+  if(distance(n,at)<1.52){
+   if(!gatheringBusy(s,n)&&harvest(s,n,at.key,'gather')){job.node=null;job.retry=s.time+2;}
+  }else walkEscort(s,n,at,dt,2.15);
+  job.at=s.time;working.add(n.id);
+ }
+ return working;
+}
 const royalRegimentApi={
- reserved:(s,r)=>s.warPlanning===1&&battleRegimentAttached(s,r),
+ regimentTorchWindow,regimentTorchDuty,regimentCollect:(s,n)=>!civicDefenseHeld(s,n)&&!settlementGateDuty(s,n,gateWatchCandidate)&&!n.watch?.target&&!n.royalDuty,
+ siegeDefenseEnabled:rtsEnabled,defensePace:REALM_WALK_SPEED,defenseGate:warDefensiveGate,defenseFlagPoint:(_s,flag)=>atBuilding(flag),
+ defenseGround:(s,p)=>npcGateApi.clear(s,p),defenseOutside:(s,t,p)=>settlementInterior(s,t,p,defenseFort(s,t).border)!==true,defenseActor:townDefenseActor,defenseStrike:warResponseStrike,defenseVisible:siegeCanSee,defenseFace:aimToward,defenseAttacking:(s,n)=>!!attackInProgress(n,s.time),
+ defenseWalk:(s,n,d,dt,pace,face=null,charge=null)=>walkEscort(s,n,d,dt,pace,false,false,face,charge?{kind:'charge',key:charge}:null),
+ defenseRoute:(s,n,goal)=>{
+  const path=legPath(s,n,goal,false,3600,null,undefined,npcGatePass(s,n));
+  return path.length&&distance(path.at(-1),goal)<.25?path:null;
+ },
+ defenseRelay:(s,n,text)=>{if(alive(n))warSpeech(s,n,text,'shout',.35*REALM_PLAY_RATE,true);},
+ defenseOrder:(s,n)=>s.rts?.factions?.[n.rtsField]?.units?.[n.id]?.order==='charge',
+ defenseOpen:(s,t,id)=>{
+  const w=s.walls?.[id];if(!w?.gate||w.flag!==t.flag)return;
+  let changed=false;
+  for(const leaf of [w,s.walls[w.gate.pairedWith]])if(leaf?.gate&&leaf.flag===t.flag){
+   leaf.gate.npcHoldUntil=Math.max(leaf.gate.npcHoldUntil??0,s.time+2);
+   if(!leaf.gate.open){leaf.gate.open=true;changed=true;}
+  }
+  if(changed)bumpMap(s);
+ },
+ defenseCue:(s,t,n,text,cue)=>{if(alive(n))warSpeech(s,n,text,'shout',0,true);if(cue==='muster'){const f=s.buildings[t.flag];eventPoint(s,'townBell',f.x,f.y,f.x,f.y,null,'muster');}if(cue)noteWorld(s,'town.siege_'+cue,{town:t.id,flag:t.flag});},
+ fieldReserved:(s,r)=>s.warPlanning===1&&(rtsRegimentReserved(s,r)||battleRegimentAttached(s,r)||r.members.some(id=>s.people[id]?.musterDuty||rtsManages(s,s.people[id]))),
+ civicReturned:(s,r,m,outcome,arrived)=>recordCivicFieldReturn(s,r,m,civicMilitaryApi,outcome,arrived),
+ reserved:(s,r)=>s.warPlanning===1&&(rtsRegimentReserved(s,r)||battleRegimentAttached(s,r)||s.warSpokenMuster===1&&settlementWatchReserved(s,r)),
  buildingsOf,atBuilding,walk,blocked,sameRealmLand,isEnemyOf,engage,campaignFightProgress,
  freeAt,depositDrop,noteWorld,pushReport,isNight,isCaptain:(s,n)=>isCivicCaptain(n),marchTownCompany,
  nearCombat,battleVisible,friendlyTrade,unitKind:(_s,n)=>n.unit?.kind??n.watch?.kind??WEAPONS[n.weapon??n.watch?.issued]?.line??'melee',
@@ -16833,39 +20475,45 @@ function warKing(s,p){
 }
 function warCanCommand(s,p){return warKing(s,p)||warOffice(s,p)?.rank==='captain';}
 function hasCommandWarParty(s,p){
+ if(rtsEnabled(s))return rtsHasFieldParty(s,p,warRtsApi);
  const plan=s.battlePlans?.plans?.[p.role];
  if(plan?.king===p.id&&plan.phase!=='disbanding'&&Object.values(plan.units??{}).some(r=>!r.goingHome&&r.members.some(id=>alive(s.people[id]))))return true;
  return warPostArmyRegiments(s,p).some(r=>alive(s.people[r.captain])&&r.members.some(id=>alive(s.people[id])));
 }
-function warGround(s,p,x,y,r){
+function warGround(s,p,x,y,r,connected=null){
  if(!Number.isFinite(x+y+r)||r<0)return false;
  const base=groundHeight(s,x,y);
  for(const [u,v] of [[x,y],[x+r,y],[x-r,y],[x,y+r],[x,y-r]]){
   const flag=s.buildings[sector(s,u+.5,v+.5)];
   if(alive(flag)&&!ownsProperty(s,p,flag)||wetPlacementTile(s,u,v)||roadAt(s,Math.floor(u),Math.floor(v))||
-     wallBlocks(s,u,v,.2)||Math.abs(groundHeight(s,u,v)-base)>.35)return false;
+     (connected?nearbyFortWalls(s,u,v).some(w=>!w.gate?.open&&!connected(w)&&fortSegmentGap(w,u,v)<=FORT_WIDTH*.5):wallBlocks(s,u,v,.2))||Math.abs(groundHeight(s,u,v)-base)>.35)return false;
  }
  return !nearbyBuildings(s,x,y,r+4).some(b=>alive(b)&&distance(b,{x,y})<(b.radius??.7)+r+.22);
 }
-function warSpeech(s,n,text,voice){
+function warSpeech(s,n,text,voice,delay=0,campCall=false){
  if(!alive(n)||typeof text!=='string'||!text)return;
  const id=-(s.warSpeechSerial=(s.warSpeechSerial??0)+1),lines=s.warSpeech??=[];
  while(lines.length&&lines[0].until<=s.time)lines.shift();
- lines.push({id,speaker:n.id,text:text.slice(0,170),voice,until:s.time+REALM_PLAY_RATE*4});
+ lines.push({id,speaker:n.id,text:text.slice(0,170),voice,start:s.time+delay,until:s.time+delay+REALM_PLAY_RATE*4,...(campCall?{campCall:true}:{})});
  if(lines.length>70)lines.splice(0,lines.length-70);
  s.warSpeech=lines;
- if(voice==='shout')alertRealmSpeech(s,n,voice);
+ if(voice==='shout'){
+  alertRealmSpeech(s,n,voice);
+  if(!n.role)rtsGuards(s,n,text,voice,warRtsApi);
+ }
 }
 export function realmWarSpeechView(s,eye){
  if(!eye||eye.ghost||isSoul(eye))return [];
  return [...(s.warPlanning===1?s.warSpeech??[]:[]),...(s.civicSpeech?.rows??[])].flatMap(o=>{
   if(o.privateTo!=null&&o.privateTo!==eye.role)return [];
   const n=s.people[o.speaker]??s.foes[o.speaker]??Object.values(s.players).find(p=>p.id===o.speaker);
-  if(!alive(n)||n.ghost||n.offline||o.start>s.time||o.until<=s.time||!inSameSpace(s,eye,n)||!realmCanDetectSneak(s,eye,n))return [];
+  if(!alive(n)||n.ghost||n.offline||o.start>s.time||o.until<=s.time)return [];
+  const ownWatch=o.campCall&&o.voice==='shout'&&n.warPlan?.role===eye.role;
+  if(!ownWatch&&(!inSameSpace(s,eye,n)||!realmCanDetectSneak(s,eye,n)))return [];
   const clarity=realmHearingClarity(distance(eye,n),o.voice);
-  if(clarity==null)return [];
+  if(clarity==null||ownWatch&&clarity<=0)return [];
   const end=(o.until-s.time)/REALM_PLAY_RATE*1000;
-  return [{id:o.id,speaker:o.speaker,text:maskRealmSpeech(o.text,o.id,clarity),voice:o.voice,clarity,end,hold:Math.max(0,end-330)}];
+  return [{id:o.id,speaker:o.speaker,text:maskRealmSpeech(o.text,o.id,clarity),voice:o.voice,clarity,end,hold:Math.max(0,end-330),...(o.campCall?{campCall:true}:{})}];
  });
 }
 function warHostileBuilding(s,p,b){
@@ -16928,6 +20576,30 @@ function warStrike(s,n,foe){
  }
  return aimNPC(s,n,foe,w,k);
 }
+function warResponseStrike(s,n,foe){
+ if(!alive(foe)||!isEnemyOf(s,n,foe)||!inSameSpace(s,n,foe)||attackInProgress(n,s.time)||(n.nextHit??0)>s.time)return false;
+ // A constantly renewed formation guard must not starve a real response.
+ if(n.guardHeld)n.guardHeld=false;
+ const guards=n.guardUntil;
+ n.guardUntil=0;
+ try{
+  const {w,k}=battleKit(s,n);
+  if(aimNPC(s,n,foe,w,k,1,true,true,true))return true;
+  return w.line!=='melee'&&distance(n,foe)<=bareHand.range+.14&&aimNPC(s,n,foe,bareHand,'fist',1,true,true,true);
+ }finally{if(!attackInProgress(n,s.time))n.guardUntil=Math.max(guards??0,n.guardUntil??0);}
+}
+function siegeCanSee(s,n,foe,range){
+ return alive(foe)&&isEnemyOf(s,n,foe)&&inSameSpace(s,n,foe)&&distance(n,foe)<=range&&
+  (realmSneaking(s,foe)?realmCanDetectSneak(s,n,foe,range):realmCanSee(s,n,foe,{range,npc:false}));
+}
+function siegeDuel(s,n,foe,dt){
+ if(!siegeCanSee(s,n,foe,20))return false;
+ const {w,k}=battleKit(s,n);
+ if(attackInProgress(n,s.time))return true;
+ if(aimNPC(s,n,foe,w,k,1,true,true))return true;
+ if(distance(n,foe)>Math.max(.63,w.range*.83))walk(s,n,foe,dt,3.8,false,false,null,'run');
+ return true;
+}
 function warFight(s,n,foe,dt){
  if(!foe||!alive(foe))return false;
  if(realmCanDetectSneak(s,n,foe)&&!warStrike(s,n,foe)&&!attackInProgress(n,s.time))walk(s,n,foe,dt,3.45);
@@ -16948,23 +20620,95 @@ function warGroupRoster(s,p){
  }
  return out;
 }
+const townFortIndex=new WeakMap();
+function defenseFort(s,t){
+ let cache=townFortIndex.get(s);if(!cache||cache.revision!==s.mapRevision){cache={revision:s.mapRevision,rows:new Map()};townFortIndex.set(s,cache);}
+ let out=cache.rows.get(t.flag);
+ if(!out){
+  const gates=settlementWatchGates(s,t),border=Object.values(s.walls??{}).filter(w=>w.flag===t.flag&&w.layer==='perimeter');
+  out={gates,border,reach:Math.min(88,Math.max(0,...border.map(w=>distance(t,w)))+24),byGate:new Map(gates.map(g=>[g.id,g]))};cache.rows.set(t.flag,out);
+ }
+ return out;
+}
+function townDefenseAdvisor(s,t){
+ const b=s.buildings[t.flag];
+ return [s.people[b?.advisor],s.people[t.advisor],s.people[t.regent],s.people[t.leader]].find(n=>alive(n)&&!n.role&&!n.bed)??null;
+}
+function townDefenseActor(s,id){return securityFoeAt(s,id);}
+const townWatchHooks={
+ claimed:(s,r)=>battleRegimentAttached(s,r)||rtsRegimentReserved(s,r)||r?.members?.some(id=>s.people[id]?.musterDuty||rtsManages(s,s.people[id])),
+ crew:(s,t)=>settlementWatchRoster(s,t,townWatchHooks),fort:defenseFort,
+ clear:(s,a)=>npcGateApi.clear(s,a),near:nearCombat,advisor:townDefenseAdvisor,actor:townDefenseActor,
+ territory:(s,t,a)=>sector(s,a.x,a.y)===t.flag||(!s.hexTerritory&&distance(a,t)<12),
+ hears:(s,l,n)=>inSameSpace(s,l,n)&&realmHearingClarity(distance(l,n),'shout')>=45,
+ sameRoom:inSameSpace,walk,face:aimToward,
+ routes:(s,t,f,interior)=>{
+  const streets=townSecurityPath(s,s.buildings[t.flag]).filter(interior);
+  if(streets.length)return streets;
+  return [[2,0],[-2,0],[0,2],[0,-2]].map(([x,y])=>({x:t.x+x,y:t.y+y,inside:null})).filter(p=>interior(p)&&npcGateApi.clear(s,p));
+ },
+ enemy:(s,n,r,t)=>nearCombat(s,n.x,n.y,r).filter(o=>o!==n&&alive(o)&&!o.offline&&!o.bed&&!o.ghost&&!o.inside&&
+  (o.creature||o.warPlan||o.unit||o.watch||o.role)&&isEnemyOf(s,n,o)&&distance(n,o)<=r&&battleVisible(s,n,o,r))
+  .sort((a,b)=>distance(n,a)-distance(n,b))[0],
+ localDefense:(s,n,dt)=>{
+  const enemy=nearCombat(s,n.x,n.y,2.3).find(o=>o!==n&&alive(o)&&distance(n,o)<2.3&&battleVisible(s,n,o,2.3));
+  if(!enemy)return false;
+  warStrike(s,n,enemy,dt);return true;
+ },
+ shout:(s,n,line)=>warSpeech(s,n,line,'shout',0,true),
+ report:(s,t,n,foe)=>{
+  warSpeech(s,n,'Captains, to the gate! Hostiles have reached the settlement!','shout',0,true);
+  noteWorld(s,'town.watch_reported',{town:t.id,flag:t.flag,advisor:n.id,foe:foe.id});
+ }
+};
+function settlementDefenseAction(s,p,a){
+ const n=record(s.people,a.id);
+ if(!n||!canManageCivicTown(s,p,n))return msg(false,'Speak with your settlement advisor to assign the watch.');
+ const t=knownBannerTown(s,n.flag)??participantTown(s,s.buildings[n.flag]);
+ if(!t||t.kind==='warcamp')return msg(false,'This advisor does not manage a settlement watch.');
+ const choices=settlementWatchRoster(s,t,townWatchHooks),state=settlementWatchState(s,t,townWatchHooks,choices);
+ if(a.action==='settlementDefenseSave'&&!assignSettlementWatch(s,t,a.watch,townWatchHooks))
+  return msg(false,'Choose two different available captains, or leave a post unassigned.');
+ const view={guard:state.guard,patrol:state.patrol,gates:defenseFort(s,t).gates.length,
+  choices:choices.map(r=>({id:r.id,name:r.cap.name,size:r.members.length}))};
+ return {ok:true,message:a.action==='settlementDefenseSave'?'The advisor has assigned the settlement watch.':'',settlementDefense:view};
+}
+function townInnerDefenders(s,target){
+ const t=s.director?.towns?.[target.id];if(!t)return [];
+ const watch=settlementWatchState(s,t,townWatchHooks);
+ return [watch.guard,watch.patrol].flatMap(id=>(s.director.royalRegiments?.[id]?.members??[])
+  .map(id=>s.people[id]).filter(n=>alive(n)&&!n.downed&&!n.ghost&&!n.warPlan&&!n.royalDeployment&&n.flag===target.flag&&distance(n,t)<100));
+}
+function warBreachDefenseGate(s,p,target,gate,n,dt){
+ const w=s.walls[gate.id];if(!w?.gate||w.gate.open||(w.hp??45)<=0||w.flag!==target.flag||!warHostileBuilding(s,p,w))return false;
+ const apron={x:w.x+gate.dx*1.0,y:w.y+gate.dy*1.0,inside:null};
+ if(distance(n,w)>1.55){walk(s,n,apron,dt,3.8);return true;}
+ if((n.warGateHitAt??0)>s.time)return true;
+ const {w:equipped}=battleKit(s,n),weapon=equipped.line==='melee'?equipped:bareHand;
+ n.warGateHitAt=s.time+.65;
+ aimToward(n,w.x-n.x,w.y-n.y);
+ if(damageFortSection(s,w,warFootGateForce(s,weapon)))eventPoint(s,'strike',n.x,n.y,w.x,w.y,n,'wall',true,'wood');
+ return true;
+}
 function warDefensiveTarget(s,p,q){
- const anchor=q.anchor,heading=q.heading;
- if(!anchor||!heading)return null;
+ const anchor=q.anchor??p,heading=q.heading??{x:p.marchX??p.aimX??1,y:p.marchY??p.aimY??0};
+ const scanningBeforeBell=['draft','resting'].includes(q.phase);
  return Object.values(s.director?.towns??{}).flatMap(t=>{
-  const b=s.buildings[t.flag];if(!alive(b)||!t.generated||!warHostileBuilding(s,p,b)||!sameRealmLand(s,anchor,b))return [];
+  const b=s.buildings[t.flag];if(!alive(b)||t.kind==='warcamp'||!warHostileBuilding(s,p,b)||!sameRealmLand(s,anchor,b))return [];
+  const report=t.civicWatch?.report,seen=report?.phase==='reported'&&report.until>s.time&&townDefenseActor(s,report.foe),confirmed=!!(seen&&(seen.id===p.id||seen.warPlan?.id===q.id));
   const gap=distance(anchor,b),forward=(b.x-anchor.x)*heading.x+(b.y-anchor.y)*heading.y;
-  if(gap>315||forward<Math.max(3,gap*.78))return [];
-  return [{id:t.id,flag:b.id,name:explored(p,b.x,b.y)?t.name:'Hostile settlement',x:b.x,y:b.y,radius:18,gap}];
- }).sort((a,b)=>a.gap-b.gap||a.id.localeCompare(b.id))[0]??null;
+  if(gap>315||scanningBeforeBell&&!confirmed||!confirmed&&forward<Math.max(3,gap*.37))return [];
+  return [{id:t.id,flag:b.id,name:explored(p,b.x,b.y)?t.name:'Hostile settlement',x:b.x,y:b.y,radius:t.urbanProfile?.edgeRadius??18,gap,confirmed}];
+ }).sort((a,b)=>Number(b.confirmed)-Number(a.confirmed)||a.gap-b.gap||a.id.localeCompare(b.id))[0]??null;
 }
 function warDefenderRegiments(s,target){
  const t=s.director.towns[target.id];
  if(!t)return [];
+ const watch=s.warSpokenMuster===1?settlementWatchState(s,t,townWatchHooks):null;
  const found=Object.values(s.director.royalRegiments??{}).flatMap(r=>{
   const c=s.people[r.captain],f=s.buildings[r.flag];
-  if(r.flag!==target.flag||!alive(f)||!alive(c)||c.warPlan||c.warDefense||r.mission||distance(c,f)>52)return [];
-  const members=r.members.filter(id=>{const n=s.people[id];return alive(n)&&!n.child&&!n.warPlan&&!n.warDefense&&(n.unit||n.watch)&&distance(n,f)<66;});
+  if(r.flag!==target.flag||!alive(f)||!alive(c)||c.warPlan||c.warDefense||r.mission||watch&&(watch.guard===r.id||watch.patrol===r.id)||distance(c,f)>85)return [];
+  const members=r.members.filter(id=>{const n=s.people[id];return alive(n)&&!n.child&&!n.warPlan&&!n.warDefense&&(n.unit||n.watch)&&distance(n,f)<93;});
   if(members.length<2||!members.includes(c.id))return [];
   const kind=c.unit?.kind??c.watch?.kind??'melee';
   return [{id:r.id,captain:c.id,flag:r.flag,kind,members}];
@@ -16974,7 +20718,15 @@ function warDefenderRegiments(s,target){
  return out;
 }
 function warDefensiveGate(s,target,approach){
- return Object.values(s.walls??{}).filter(w=>w.gate&&w.flag===target.flag&&(w.hp??1)>0).sort((a,b)=>distance(a,approach)-distance(b,approach))[0]??null;
+ const t=s.director?.towns?.[target.id]??target;
+ const gates=defenseFort(s,t).gates;
+ const score=g=>{
+  const out={x:g.x+g.dx*2.2,y:g.y+g.dy*2.2},into={x:g.x-g.dx*2.2,y:g.y-g.dy*2.2};
+  const clear=[out,into,{x:g.x+g.dx*8,y:g.y+g.dy*8}].reduce((sum,a)=>sum+Number(npcGateApi.clear(s,a)),0);
+  const outward=((approach.x-g.x)*g.dx+(approach.y-g.y)*g.dy)/Math.max(1,distance(g,approach));
+  return distance(g,approach)+(3-clear)*25+(outward<0?12:0);
+ };
+ return gates.slice().sort((a,b)=>score(a)-score(b))[0]??null;
 }
 function warFieldPlan(s,p,at){
  const q=s.battlePlans?.plans?.[p.role],target=q?.defense?.target??(q&&warDefensiveTarget(s,p,q));
@@ -17000,30 +20752,217 @@ function warStartFieldSiege(s,p,q){
  }
  return started;
 }
+const siegePoll=new WeakMap(),siegeFortShape=new WeakMap();
+const siegeFighter=n=>alive(n)&&!n.offline&&!n.rescue&&!n.downed&&!n.child&&!n.battleRetreat&&!n.prisoner;
+const siegeActorFaction=(s,n)=>n?(n.rtsField??(n.role>=2?rtsFactionOf(s,n):royalActorFaction(s,n))):null;
+function siegeTruce(s,a,b){
+ const qa=a?.siegeParley,qb=b?.siegeParley;
+ return !!(qa&&(!qa.withdrawal||a.royalDeployment===qa.withdrawal)&&qa.by===siegeActorFaction(s,b)||
+  qb&&(!qb.withdrawal||b.royalDeployment===qb.withdrawal)&&qb.by===siegeActorFaction(s,a));
+}
+function siegeTownExists(t,b){
+ return !!(t?.generated&&t.kind!=='warcamp'&&!t.regionalBuild&&b?.type==='flag'&&alive(b));
+}
+function siegeTownAllowed(t,b){
+ return siegeTownExists(t,b)&&t.capturable!==false&&b.capturable!==false;
+}
+function siegeTownShape(s,t){
+ const fort=defenseFort(s,t);let shape=siegeFortShape.get(fort);
+ if(shape)return shape;
+ // Keep the original wall line when a gate is broken out of the fort grid.
+ shape={walls:fort.border.map(w=>({a:w.a,b:w.b})),gates:fort.gates.map(g=>({id:g.id,x:g.x,y:g.y,dx:g.dx,dy:g.dy})),reach:Math.max(26,t.urbanProfile?.edgeRadius??0,...fort.gates.map(g=>distance(t,g)))};
+ siegeFortShape.set(fort,shape);return shape;
+}
+function siegeInside(s,t,q,n){
+ if(n.inside&&s.buildings[n.inside]?.flag===t.flag)return true;
+ if(q.gates?.length){
+  const interior=settlementInterior(s,t,n,q.walls);
+  if(interior)return true;
+  // Some older forts have a gap or incomplete perimeter. A soldier on
+  // the town side of a destroyed/open gate still breached it physically.
+  return q.gates.some(g=>{
+   const w=s.walls[g.id],dx=n.x-g.x,dy=n.y-g.y;
+   const along=dx*g.dx+dy*g.dy,across=Math.abs(dx*g.dy-dy*g.dx);
+   return (!w||w.gate?.open||w.hp<=0)&&along<-.8&&along>=-5.5&&across<1.9;
+  });
+ }
+ return distance(t,n)<=Math.min(20,Math.max(8,(t.urbanProfile?.edgeRadius??18)*.64))&&sector(s,n.x,n.y)===t.flag;
+}
+function siegeSetAside(s,n){
+ n.goal=null;n.bed=false;n.combat=null;n.combatCue=null;n.guardHeld=false;
+ delete n.guardUntil;delete n.warLastHostileHit;delete n.warLastHostileActor;
+}
+function surrenderSiegeTown(s,t,q){
+ q.phase='surrendered';q.surrenderedAt=s.time;delete q.walls;delete q.gates;
+ if(t.military){delete t.military.alert;delete t.military.defenseLine;}
+ if(t.civicWatch){delete t.civicWatch.report;delete t.civicWatch.pending;}
+ const residents=q.residents.map(id=>s.people[id]).filter(alive);
+ for(const n of residents){n.siegeParley={flag:t.flag,by:q.attackingFaction};siegeSetAside(s,n);}
+ // Relief companies do not count against the town's census. They also
+ // cease fire against the occupiers while walking back to their own town.
+ for(const r of Object.values(s.director.royalRegiments??{}))if(r.mission?.kind==='incursion'&&r.mission.alarmTown===t.id){
+  for(const id of r.mission.roster){const n=s.people[id];if(!alive(n)||n.flag===t.flag)continue;
+   n.siegeParley={flag:t.flag,by:q.attackingFaction,withdrawal:r.mission.id};siegeSetAside(s,n);
+  }
+ }
+ const speaker=[s.people[t.leader],s.people[t.advisor],...residents].find(n=>siegeFighter(n)&&!n.inside)??residents.find(siegeFighter);
+ if(speaker)warSpeech(s,speaker,'We yield! Lay down your arms!','shout',0,true);
+ noteWorld(s,'siege.settlement_surrendered',{flag:t.flag,faction:q.attackingFaction});
+}
+function stepTownSiegeOccupation(s,force=false){
+ if(!rtsEnabled(s)||!s.director?.towns||!s.rts?.factions)return;
+ const last=siegePoll.get(s);if(!force&&last!=null&&s.time>=last&&s.time-last<.32)return;
+ siegePoll.set(s,s.time);
+ const teams=Object.values(s.rts.factions).flatMap(d=>{
+  const leader=Object.values(s.players).find(p=>p.id===d.leader);
+  if(!siegeFighter(leader)||d.life!==String(leader.familyIdentity??leader.id)+'@'+(leader.life??0))return [];
+  const troops=Object.values(d.units).filter(u=>!u.guard&&!u.campDuty).map(u=>s.people[u.id]).filter(siegeFighter);
+  return troops.length?[{d,leader,troops}]:[];
+ });
+ for(const t of Object.values(s.director.towns)){
+  const b=s.buildings[t.flag];if(!siegeTownExists(t,b))continue;
+  let q=t.siegeOccupation;if(q?.phase==='surrendered')continue;
+  const near=teams.filter(({leader,troops,d})=>(!q||q.attackingFaction===d.id)&&
+   (distance(leader,t)<110||troops.some(n=>distance(n,t)<85))&&warHostileBuilding(s,leader,b));
+  if(!q&&!near.length)continue;
+  const shape=q??siegeTownShape(s,t),reach=(shape.reach??28)+12;
+  for(const {d,leader,troops} of near){
+   const bulk=troops.filter(n=>distance(n,t)<reach);
+   if(bulk.length<2&&(!bulk.length||distance(leader,t)>=reach))continue;
+   const attackers=distance(leader,t)<reach?[leader,...bulk]:bulk;
+   if(!q){
+    const residents=Object.values(s.people).filter(n=>alive(n)&&!n.role&&!n.creature&&!n.animal&&
+      (n.flag===t.flag||n.town===t.id)&&(n.settled||n.child||n.militaryRank||n.unit||n.watch||n.leader||n.advisor||n.royalAdvisor)).map(n=>n.id);
+    if(!residents.length)break;
+    q=t.siegeOccupation={phase:'approaching',attackingFaction:d.id,leader:leader.id,flag:t.flag,originalFaction:t.faction,
+     residents,fallen:{},started:s.time,lastPresent:s.time,...shape};
+   }else q.lastPresent=s.time;
+   if(q.phase==='approaching'&&attackers.some(n=>siegeInside(s,t,q,n))){
+    q.phase='defending';q.breachedAt=s.time;
+    noteWorld(s,'siege.settlement_breached',{flag:t.flag,faction:d.id});
+   }
+   break;
+  }
+  if(!q)continue;
+  // Never interpret a vanished/unloaded or downed actor as a casualty.
+  // Lock the denominator when the army arrives, not as people fall or flee.
+  q.fallen??={};
+  for(const id of q.residents){
+   const n=s.people[id];
+   if(n&&(n.dead||n.hp<=0&&!n.rescue&&!n.downed))q.fallen[id]=true;
+  }
+  if(q.phase==='defending'&&Object.keys(q.fallen).length*4>=q.residents.length*3){surrenderSiegeTown(s,t,q);continue;}
+  if(s.time-q.lastPresent>150)delete t.siegeOccupation;
+ }
+}
+function warRtsBannerReach(s,p,b,t,team){
+ if(!rtsEnabled(s)||!siegeFighter(p)||p.inside||rtsPlayerLocked(p)||!siegeTownAllowed(t,b)||
+    distance(p,b)>2.4||!warHostileBuilding(s,p,b))return false;
+ const q=t.siegeOccupation;
+ return !!(q?.phase==='surrendered'&&team?.leader===p.id&&q.originalFaction===t.faction&&q.attackingFaction===team.id&&
+   team.life===String(p.familyIdentity??p.id)+'@'+(p.life??0));
+}
+function warRtsBannerReady(s,p){
+ if(!siegeFighter(p)||p.inside||rtsPlayerLocked(p))return null;
+ const d=s.rts?.factions?.[rtsFactionOf(s,p)];
+ if(!d||d.leader!==p.id)return null;
+ for(const b of nearbyBuildings(s,p.x,p.y,3)){
+  if(b.type==='flag'&&warRtsBannerReach(s,p,b,knownBannerTown(s,b.id),d))return b.id;
+ }
+ return null;
+}
 function warCaptureTown(s,p,b){
- const q=s.battlePlans?.plans?.[p.role],t=b&&knownBannerTown(s,b.id);
- if(!warKing(s,p)||!t?.generated||q?.king!==p.id||q.siegeVictory?.flag!==b.id||p.ghost||p.inside||distance(p,b)>2.4||!warHostileBuilding(s,p,b))
-  return msg(false,'A king must stand at a defeated hostile settlement’s banner.');
- if(territorialDefenders(s,t).some(n=>alive(n)&&distance(n,b)<=48))
-  return msg(false,'There are still defenders near this settlement.');
- if(!royalAdoptTown(s,t,'hero:'+p.role,royalWorldApi))return msg(false,'The banner cannot be claimed.');
+ const q=s.battlePlans?.plans?.[p.role],t=b&&knownBannerTown(s,b.id),team=s.rts?.factions?.[rtsFactionOf(s,p)];
+ const withRts=rtsEnabled(s),eligible=withRts?warRtsBannerReach(s,p,b,t,team):
+  warKing(s,p)&&t?.generated&&q?.king===p.id&&q.siegeVictory?.flag===b.id&&!p.ghost&&!p.inside&&distance(p,b)<=2.4&&warHostileBuilding(s,p,b);
+ if(!eligible)return msg(false,withRts?'The town must surrender before its besieging war party leader can claim the banner.':'A king must stand at a defeated hostile settlement\'s banner.');
+ if(!withRts&&territorialDefenders(s,t).some(n=>alive(n)&&distance(n,b)<=48))return msg(false,'There are still defenders near this settlement.');
+ const winner=withRts?team.id:'hero:'+p.role,occupation=t.siegeOccupation;
+ if(!royalAdoptTown(s,t,winner,royalWorldApi))return msg(false,'The banner cannot be claimed.');
  b.captured=true;
- for(const w of Object.values(s.walls??{}))if(w.flag===b.id){w.owner=p.role;w.generated=false;}
- delete q.siegeVictory;
+ // A player captures the territory, not an automatic local stand-in.
+ t.occupation.manualGovernor=true;t.leader=null;
+ const owner=winner.startsWith('hero:')?Number(winner.slice(5)):0;
+ for(const w of Object.values(s.walls??{}))if(w.flag===b.id){w.owner=owner;w.generated=false;}
+ if(q)delete q.siegeVictory;
+ if(occupation){
+  for(const id of occupation.residents){const n=s.people[id];if(n?.siegeParley?.flag===b.id)delete n.siegeParley;}
+  delete t.siegeOccupation;
+ }
  reconcileRoyalTerritory(s,new Set([t.id]),t.faction);
- return msg(true,t.name+' is yours. You can appoint a surviving Captain at the banner.');
+ return msg(true,t.name+' joined your faction. The stand-in seat is vacant unless its king appoints a Captain.');
+}
+function warGovernorKing(s,p,t){
+ return siegeFighter(p)&&!!t?.occupation&&t.occupation.by===t.faction&&
+  (s.crowns?.[t.faction]?.king===p.id||t.faction==='hero:'+p.role&&warKing(s,p));
+}
+function warGovernorCandidates(s,p,t){
+ if(!warGovernorKing(s,p,t))return [];
+ const team=s.rts?.factions?.[t.faction],ids=new Set(Object.values(team?.units??{}).filter(u=>u.captain&&!u.guard).map(u=>u.id));
+ for(const r of Object.values(s.director?.royalRegiments??{})){
+  const n=s.people[r.captain];if(n&&siegeActorFaction(s,n)===t.faction)ids.add(n.id);
+ }
+ return [...ids].map(id=>s.people[id]).filter(n=>siegeFighter(n)&&n.id!==team?.advisor&&
+  !s.director.royalRegiments?.[n.royalRegiment]?.mission&&(!n.musterDuty||team?.units[n.id]?.captain)&&
+  (!n.warGovernor||n.warGovernor===t.id)&&(!n.royalDeputy||n.royalDeputy===t.id))
+  .sort((a,b)=>a.name.localeCompare(b.name)).map(n=>({id:n.id,name:n.name}));
+}
+function warGovernorView(s,p){
+ if(!siegeFighter(p)||p.inside||rtsPlayerLocked(p))return null;
+ for(const b of nearbyBuildings(s,p.x,p.y,3)){
+  const t=b.type==='flag'&&knownBannerTown(s,b.id);
+  if(!t||!warGovernorKing(s,p,t)||distance(p,b)>2.4)continue;
+  return {flag:b.id,regent:t.regent??null,candidates:warGovernorCandidates(s,p,t)};
+ }
+ return null;
 }
 function warAppointGovernor(s,p,b,id){
- const t=b&&knownBannerTown(s,b.id),n=record(s.people,id),r=n&&s.director?.royalRegiments?.[n.royalRegiment];
- if(!warKing(s,p)||!t?.occupation||!ownsProperty(s,p,b)||p.ghost||p.inside||distance(p,b)>2.4||!alive(n)||r?.captain!==id||
-  !ownsProperty(s,p,s.buildings[r.flag]))return msg(false,'Choose a surviving Captain of your army at an occupied settlement’s banner.');
- if(t.regent&&s.people[t.regent]?.warGovernor===t.id){delete s.people[t.regent].warGovernor;s.people[t.regent].leader=false;}
+ const t=b&&knownBannerTown(s,b.id),n=record(s.people,id);
+ if(!b||!warGovernorKing(s,p,t)||p.inside||rtsPlayerLocked(p)||distance(p,b)>2.4||
+    id!==null&&(!n||!warGovernorCandidates(s,p,t).some(o=>o.id===id)))
+  return msg(false,'Only the faction king may choose a stand-in at the claimed settlement banner.');
+ if(t.regent&&t.regent!==id){
+  const old=s.people[t.regent];
+  if(old?.warGovernor===t.id)delete old.warGovernor;
+  if(old?.royalDeputy===t.id)delete old.royalDeputy;
+  if(old&&!old.royalTitle)old.leader=false;
+ }
+ const replacement=s.people[t.occupation.delegate];if(replacement?.royalDuty?.kind==='govern'&&replacement.royalDuty.id===t.id)delete replacement.royalDuty;
+ delete t.occupation.delegate;t.occupation.manualGovernor=true;
+ if(id===null){
+  delete t.regent;t.leader=null;
+  const advisor=s.people[b.advisor];if(advisor?.advisor&&typeof advisor.advisor==='object')delete advisor.advisor.governor;
+  noteWorld(s,'war_plan.governor_vacant',{town:t.id,king:p.id});
+  return msg(true,t.name+' remains yours and has no stand-in king.');
+ }
+ const team=s.rts?.factions?.[t.faction];
+ if(team?.units[id]){
+  const field=team.units[id],reg=Object.values(s.director?.royalRegiments??{}).find(r=>r.captain===id);
+  (team.governorCompanies??={})[id]={home:reg?.flag??n.flag,source:reg?.id??field.source,
+   members:[id,...Object.values(team.units).filter(u=>!u.guard&&(u.commander===id||!u.commander&&field.source&&u.source===field.source)&&u.id!==id).map(u=>u.id)]};
+  delete team.units[id];delete n.rtsField;delete n.marchFacing;
+  if(team.followOffsets)delete team.followOffsets[id];
+  for(const u of Object.values(team.units))if(u.commander===id)u.commander=null;
+ }
+ releaseDuty(s,n);delete n.musterDuty;
  t.regent=n.id;t.leader=n.id;n.warGovernor=t.id;n.leader=true;
  noteWorld(s,'war_plan.governor',{town:t.id,captain:n.id,king:p.id});
  return msg(true,n.name+' now governs '+t.name+' as its stand-in king.');
 }
+const fieldCampAccessApi={rate:REALM_PLAY_RATE,night:isNight,speech:warSpeech,bumpMap,nearCombat,isEnemyOf,
+ friend:(s,p,n)=>combatPartyAllies(s,p,n)||rtsFactionPeer(s,p,n),sameRoom:inSameSpace};
 const warCampApi={
  canCommand:warCanCommand,canGround:warGround,walk,harvest,startWorkPose,workLoopPose,workCargo,gatheringBusy,bumpMap,noteWorld,atBuilding,blocked,freeAt,dropBag,releaseDuty,
+ perimeterGround:(s,p,x,y,r,c,q)=>warGround(s,p,x,y,r,w=>w.warCamp===c.id&&[q.a,q.b].some(a=>[w.a,w.b].some(b=>distance(a,b)<.01))),
+ night:isNight,fieldBeds:(s,b)=>listFurniture(s,b,0).filter(q=>q.kind==='cot'),
+ sapperTarget:(s,p)=>{
+  const target=s.buildings[s.siegeCampaign?.target];
+  if(alive(target)&&warHostileBuilding(s,p,target)&&sameRealmLand(s,p,target)){
+   const town=Object.values(s.director?.towns??{}).find(t=>t.flag===target.id);
+   return town?warDefensiveGate(s,town,p)??target:target;
+  }
+  const town=warDefensiveTarget(s,p,p);return town?warDefensiveGate(s,town,p)??town:null;
+ },speech:warSpeech,
  siegeFieldPlan:warFieldPlan,siegeRollGround:(s,p,x,y,r)=>{
   const a=groundHeight(s,x,y);
   return [[1,0],[0,1],[-1,0],[0,-1]].every(([i,j])=>Math.abs(a-groundHeight(s,x+i*r,y+j*r))<=.38);
@@ -17048,14 +20987,18 @@ const warCampApi={
   const actors=nearCombat(s,q.x,q.y,r).filter(o=>within(o)&&isEnemyOf(s,p,o)&&realmCanDetectSneak(s,p,o,r));
   const buildings=nearbyBuildings(s,q.x,q.y,r+1).filter(b=>within(b)&&b.type!=='flag'&&warHostileBuilding(s,p,b));
   const walls=Object.values(s.walls??{}).filter(w=>(w.hp??45)>0&&within({...w,hp:w.hp??45})&&warHostileBuilding(s,p,w));
+  if(q.kind==='warRam'){
+   const gate=nearest(walls.filter(w=>fortGateMax(w)&&!w.gate.open&&rtsBreachHostile(s,p,w)),q);
+   if(gate)return gate;
+  }
   return nearest(buildings.length||walls.length?[...buildings,...walls]:actors,q);
  },
  siegeHit:(s,q,target,impact)=>{
   const p=s.players[q.owner];if(!alive(p)||!target)return false;
   if(s.walls[target.id]===target){
-   if((target.hp??45)<=0||!warHostileBuilding(s,p,target))return false;
-   target.hp=Math.max(0,(target.hp??(target.kind==='stone'?85:45))-impact);
-   if(!target.hp)removeFortWall(s,target);
+   if(!rtsBreachHostile(s,p,target))return false;
+   const ram=q.kind==='warRam'&&fortGateMax(target)&&!target.gate.open;
+   if(!damageFortSection(s,target,ram?impact*5:impact))return false;
   }else if(s.buildings[target.id]===target){
    if(!alive(target)||!warHostileBuilding(s,p,target))return false;
    target.hp=Math.max(0,target.hp-impact);
@@ -17069,7 +21012,34 @@ const warCampApi={
  fight:warFight,strike:warStrike,hostileBuilding:warHostileBuilding,
  effect:(s,n,x,y,k)=>eventPoint(s,'strike',n.x,n.y,x,y,n,k)
 };
+const reinforcementApi={
+ offices:(s,flag)=>buildingsOf(s,'posthouse',flag).filter(alive),
+ sameLand:sameRealmLand,reserved:(s,r)=>(royalRegimentApi.fieldReserved??royalRegimentApi.reserved)(s,r),speak:warSpeech,note:noteWorld,
+ get postal(){return warPostApi;},
+ apron:(s,t,cap,alert)=>{
+  const g=warDefensiveGate(s,t,alert.position),flag=s.buildings[t.flag];
+  if(rtsEnabled(s))return flag?atBuilding(flag):null;
+  if(g){
+   const index=Object.keys(t.military.reinforcement?.posted??{}).indexOf(cap.id),shift=index%2?2.2:-2.2;
+   const outside=[4,2.1,5.3].flatMap(d=>[shift,0,-shift].map(i=>({x:g.x+g.dx*d-g.dy*i,y:g.y+g.dy*d+g.dx*i,inside:null})));
+   const point=outside.find(q=>npcGateApi.clear(s,q));
+   if(point)return point;
+  }
+  const a=Math.atan2(alert.position.y-flag.y,alert.position.x-flag.x);
+  return [9,7,5,3].flatMap(d=>[0,.4,-.4,.8,-.8].map(i=>({x:flag.x+Math.cos(a+i)*d,y:flag.y+Math.sin(a+i)*d,inside:null})))
+   .find(q=>npcGateApi.clear(s,q))??null;
+ },
+ depart:(s,r,t,point,alert)=>startCivicFieldMission(s,r,'incursion',{point,alarmTown:t.id,foe:alert.foe},royalRegimentApi).ok,
+};
 const warPostApi={
+ receiveReinforcement:(s,o,n)=>receiveSettlementReinforcement(s,o,n,reinforcementApi),
+ sector,isTalking:citizenTalking,speakNpc:warSpeech,canSpeak:canSpeakToCitizen,
+ mayRequestWarParty:(s,p,n)=>{
+  if(!warCanCommand(s,p)||n.role>=2)return false;
+  const target=knownBannerTown(s,n.flag),base=warOffice(s,p)?.flag;
+  return !!(n.flag&&((base===n.flag||ownsProperty(s,p,s.buildings[n.flag]))||target&&Object.values(s.director?.towns??{}).some(t=>
+    (t.flag===base||ownsProperty(s,p,s.buildings[t.flag]))&&alliedTowns(s,s.director,t,target))));
+ },
  buildingsOf,atBuilding,walk,walkToWork,inSameSpace,noteWorld,pushReport,sameRealmLand,marchTownCompany,nearCombat,isEnemyOf,engage,campaignFightProgress,
  regimentHooks:royalRegimentApi,canGovern:(s,p,f)=>alive(f)&&ownsProperty(s,p,f),playerCaptain:warOffice,playerRegiment:warPlayerRegiment,
  knownBannerTown,alliedTowns,heroAtWar,distance,packRoom,battleVisible,battleRegimentAttached,
@@ -17082,30 +21052,696 @@ const warBattleApi={
   if(npcSettlementGate(s,w))w.gate.npcHoldUntil=Math.max(w.gate.npcHoldUntil??0,s.time+8);
   if(!w.gate.open){w.gate.open=true;if(!npcSettlementGate(s,w))bumpMap(s);}
  }},
- onDefenseMuster:(s,target,q)=>eventPoint(s,'townBell',target.x,target.y,target.x,target.y,null,'muster'),
+ onDefenseMuster:(s,target,q)=>{
+  const t=s.director?.towns?.[target.id],n=t&&townDefenseAdvisor(s,t);
+  if(n)warSpeech(s,n,'Captains, muster outside the gate. Hold until they commit!','shout',0,true);
+  eventPoint(s,'townBell',target.x,target.y,target.x,target.y,null,'muster');
+ },
+ townWatch:(s,dt)=>stepSettlementWatch(s,dt,townWatchHooks),
+ innerDefenders:townInnerDefenders,breachDefenseGate:warBreachDefenseGate,
+ siegeVisible:siegeCanSee,siegeFight:siegeDuel,
+ onDefenseBreach:(s,target,q)=>noteWorld(s,'war_plan.city_breach',{camp:q.camp,town:target.id,flag:target.flag}),
  walk,nearCombat,isEnemyOf,strike:warStrike,fight:warFight,raze:warRaze,plunder:warPlunder,engage,atBuilding,doorPoint,knownBannerTown,explored,
  speakNpc:warSpeech,face:aimToward,guard:(s,n)=>{if(!attackInProgress(n,s.time)&&(n.stamina??100)>0)n.guardUntil=Math.max(n.guardUntil??0,s.time+.23);n.warGuardAt=s.time;},
  lastHostileHit:(s,n)=>n.warLastHostileHit,
+ musterStrike:warResponseStrike,
+ escortRadius:(s,p)=>realmListeningRadius(s,p)||hearingRadius(p),
+ escortPerceives:(s,p,foe,range)=>siegeCanSee(s,p,foe,range)||!!hearActorStep(s,p,foe),
+ escortReach:(s,n)=>{const {w}=battleKit(s,n);return w.line==='melee'?Math.max(.64,w.range-.12):Math.max(.7,Math.min(4.2,w.range*.67));},
+ escortWithdraw:(s,n,foe,dt)=>{const {w}=battleKit(s,n);return fallBackBattle(s,n,w,foe?[foe]:[],dt,!!foe);},
+ musterAttackBusy:(s,n)=>attackInProgress(n,s.time),musterContactVisible:siegeCanSee,
+ reactionVisible:(s,n,foe)=>{
+  const gap=distance(n,foe);
+  if(siegeCanSee(s,n,foe,Math.max(1.4,gap+.1)))return true;
+  return gap<=1.85&&inSameSpace(s,n,foe)&&
+    (gap<.16||!firstCover(s,n.x,n.y,(foe.x-n.x)/gap,(foe.y-n.y)/gap,gap-.12));
+ },
+ musterWaypoint:(s,n,dest)=>{
+  const nav=waypointCache.get(n)??n.nav;
+  if(nav?.expires>s.time&&Math.hypot(dest.x-nav.targetX,dest.y-nav.targetY)<.45)
+   return nav.path.find(foot=>distance(n,foot)>.17)??dest;
+  if(n.inside&&roomAt(s,dest.x,dest.y)?.id!==n.inside&&alive(s.buildings[n.inside]))return doorPoint(s.buildings[n.inside]);
+  return dest;
+ },
  upkeep:(s,n,dt)=>{if(n.mana!=null)n.mana=Math.min(maxMana(s,n),n.mana+dt*3.5*option(s,'manaRegen'));},
  armyRegiments:warGroupRoster,battleCamp:(s,p)=>warCampForActor(s,p,warCampApi),campStation:(s,p,kind)=>warCampStation(s,p,kind,warCampApi),halfBeat:REALM_PLAY_RATE/2,
- battleSiege:(s,p)=>warSiegeView(s,p,warCampApi),clear:(s,x,y)=>!blocked(s,x,y)&&!wetPlacementTile(s,x,y),battleVisible,
+ battleSiege:(s,p)=>warSiegeView(s,p,warCampApi),clear:(s,x,y)=>!blocked(s,x,y)&&(!wetPlacementTile(s,x,y)||tileDeckAt(s,x,y,false)),battleVisible,
+ musterStep:(s,a,b)=>{
+  let old=a,under=!!a.bridgeUnder;
+  const steps=Math.max(1,Math.ceil(distance(a,b)/.28));
+  if(steps>80)return false;
+  for(let i=1;i<=steps;i++){
+   const u=i/steps,q={x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u};
+   if(blocked(s,q.x,q.y)||wetPlacementTile(s,q.x,q.y)&&!tileDeckAt(s,q.x,q.y,under))return false;
+   const layer=npcBridgeStep(s,old.x,old.y,q.x,q.y,under);
+   if(layer<0)return false;under=layer===1;old=q;
+  }
+  return true;
+ },
  canPlan:warKing,canCommandRegiment:(s,p,r)=>warGroupRoster(s,p).some(o=>o.id===r.id),
  courierAtTable:(s,n,c)=>n.inside===c.command?.id,
  sameRoom:inSameSpace,
- openMusterGate:(s,c,gate)=>{const id=gate?.id??gate?.gate?.id;const w=s.walls[id];if(w?.gate&&!w.gate.open){w.gate.open=true;bumpMap(s);}},
+ openMusterGate:(s,c,gate)=>{const id=gate?.id??gate?.gate?.id,w=s.walls[id];let opened=false;for(const door of [w,s.walls[w?.gate?.pairedWith]])if(door?.gate){delete door.gate.closeStart;delete door.gate.closeAt;if(!door.gate.open){door.gate.open=true;opened=true;}}if(opened)bumpMap(s);},
+ campFriendly:(s,p,n)=>combatPartyAllies(s,p,n)||n.role&&factionMemberOwner(s,n)===p.role||!n.role&&n.flag&&ownsProperty(s,p,s.buildings[n.flag]),
+ campTravellers:(s,g,r)=>nearCombat(s,g.x,g.y,r),
+ closeCampGate:(s,c,g)=>{
+  const w=s.walls[g.id];if(!w?.gate||w.warCamp&&w.warCamp!==c.id)return false;
+  const linked=[w,s.walls[w.gate.pairedWith]].filter(v=>v?.gate);
+  if(linked.some(v=>nearCombat(s,v.x,v.y,.76).some(n=>alive(n)&&!n.inside&&distance(n,v)<.76)))return false;
+  let changed=false,unfinished=false;
+  for(const v of linked)if(v.gate.open){
+   if(!v.gate.closeStart){v.gate.closeStart=s.time||.00001;v.gate.closeAt=s.time+REALM_PLAY_RATE*1.25;}
+   if(s.time+1e-6<v.gate.closeAt){unfinished=true;continue;}
+   v.gate.open=false;delete v.gate.closeAt;delete v.gate.closeStart;changed=true;
+  }
+  if(changed)bumpMap(s);return !unfinished;
+ },
+ detain:(s,n)=>{n.goal=null;n.route=null;n.sprinting=false;if(n.role)stopRealmStride(n);},
  musterBell:(s,p,c)=>eventPoint(s,'townBell',c.bell.x,c.bell.y,c.bell.x,c.bell.y,null,'muster'),
  releaseRegiment:(s,p,r)=>{const source=s.director?.royalRegiments?.[r.id];if(source)clearWarPostRegiment(s,source);},
- campView:(s,p)=>warCampView(s,p,warCampApi),siegeView:(s,p)=>warSiegeView(s,p,warCampApi),
+ councilPost:(s,c,kind)=>{
+  const b=s.buildings[c.command?.id];if(!alive(b))return null;
+  const {w,gap,h}=roomBounds(b),side=roomLocal(b,c.bell.x,c.bell.y).v>=0?-1:1;
+  if(kind==='advisor')return {...roomWorld(b,-.30,side*.32),inside:b.id};
+  if(kind==='exit')return {...doorPoint(b,1.15),inside:null};
+  if(kind==='bell'){
+   const a=Math.atan2(c.bell.y-b.y,c.bell.x-b.x),at=Array.from({length:8},(_,i)=>({x:c.bell.x+.49*Math.cos(a+i*Math.PI/4),y:c.bell.y+.49*Math.sin(a+i*Math.PI/4)}))
+    .find(q=>!blocked(s,q.x,q.y)&&!wetPlacementTile(s,q.x,q.y));
+   return {...(at??c.bell),inside:null};
+  }
+  const u=w+.40,v=side*Math.min(h+.22,gap+.31);
+  const chosen=[roomWorld(b,u,v),roomWorld(b,u,-v),roomWorld(b,u+.28,v)].find(q=>!blocked(s,q.x,q.y)&&!wetPlacementTile(s,q.x,q.y));
+  return {...(chosen??roomWorld(b,u,v)),inside:null};
+ },
+ bellVisible:(s,guard,p)=>inSameSpace(s,guard,p)&&realmCanSee(s,guard,p,{range:5.5}),
+ campView:(s,p)=>warCampView(s,p,{...warCampApi,planAccess:true}),siegeView:(s,p)=>warSiegeView(s,p,warCampApi),
  orderSiege:(s,p,id,order)=>orderWarSiege(s,p,id,order,warCampApi),
  isKing:warKing,near:(a,b)=>distance(a,b)<2.2,
  removeWarPostRegiment:(s,r)=>clearWarPostRegiment(s,s.director?.royalRegiments?.[r.id]??r),
  noteWorld,pushReport,
 };
+
+function rtsFactionOf(s,p){
+ if(!p)return null;
+ const owner=p.role>=2?factionMemberOwner(s,p):null;
+ const partyOwner=owner>=2?s.players[owner]:null;
+ if(partyOwner&&partyOwner!==p)return royalActorFaction(s,partyOwner)??'hero:'+partyOwner.role;
+ return royalActorFaction(s,p)??(p.role>=2&&warCanCommand(s,p)?'hero:'+p.role:null);
+}
+function rtsFactionPeer(s,p,n){
+ const key=rtsFactionOf(s,p);
+ return !!key&&(key===rtsFactionOf(s,n)||n.flag&&ownsProperty(s,p,s.buildings[n.flag]));
+}
+function rtsPlanAllies(s,a,b){
+ if(!rtsEnabled(s)||!a.rtsField&&!b.rtsField)return false;
+ if(a.rtsField&&a.rtsField===b.rtsField)return true;
+ const left=a.rtsField?s.rts?.factions?.[a.rtsField]:null,right=b.rtsField?s.rts?.factions?.[b.rtsField]:null;
+ return !!(left&&(b.id===left.leader||rtsFactionOf(s,b)===left.id)||right&&(a.id===right.leader||rtsFactionOf(s,a)===right.id));
+}
+function rtsPlanEnemies(s,a,b){
+ if(!rtsEnabled(s)||!a.rtsField&&!b.rtsField)return false;
+ const left=a.rtsField?s.rts?.factions?.[a.rtsField]:null,right=b.rtsField?s.rts?.factions?.[b.rtsField]:null;
+ const hero=d=>d&&Object.values(s.players).find(p=>p.id===d.leader);
+ const x=hero(left),y=hero(right);
+ return !!(x&&b.flag&&warHostileBuilding(s,x,s.buildings[b.flag]??{})||
+  y&&a.flag&&warHostileBuilding(s,y,s.buildings[a.flag]??{}));
+}
+
+function rtsCommandStructure(s,id){
+ const b=record(s.buildings,id),w=record(s.walls,id);
+ if(b&&b.type!=='flag'&&alive(b))return b;
+ return (w?.walkable||fortGateMax(w))&&(!w.gate||!w.gate.open)&&w.hp!==0&&fortWallBasis(w)?w:null;
+}
+function rtsWallFront(w,eye,clearance=.08){
+ const f=fortWallBasis(w);if(!f)return null;
+ const dx=eye.x-f.x,dy=eye.y-f.y,
+  u=Math.max(-f.length*.42,Math.min(f.length*.42,dx*f.ux+dy*f.uy)),
+  side=dx*f.nx+dy*f.ny>=0?1:-1,v=side*(FORT_WIDTH*.5+clearance);
+ return {x:f.x+u*f.ux+v*f.nx,y:f.y+u*f.uy+v*f.ny,inside:null};
+}
+function rtsStructureVisible(s,n,obj){
+ if(!obj||!n||n.inside||n.fortWall||houseLevel(n))return false;
+ if(s.walls[obj.id]===obj){
+  const q=rtsWallFront(obj,n);
+  return !!q&&realmCanSee(s,n,q,{structure:true});
+ }
+ return realmCanSee(s,n,obj,{structure:true});
+}
+function rtsCommandKind(s,p,n,visible){
+ if(!alive(p)||!n)return null;
+ const sObj=rtsCommandStructure(s,n.id)===n;
+ if(sObj){
+  if(!warHostileBuilding(s,p,n)||visible&&(!explored(p,n.x,n.y)||!rtsStructureVisible(s,p,n)))return null;
+  return 'structure';
+ }
+ if(!alive(n)||n.ghost||n.offline||n.buried||n.rescue||isSoul(n))return null;
+ const ally=n.golemId?elementalGolemOwner(s,n):n;
+ const kind=isEnemyOf(s,p,n)?'hostile':ally&&(ally===p||combatPartyAllies(s,p,ally)||rtsPlanAllies(s,p,ally)||rtsFactionPeer(s,p,ally))?'ally':null;
+ // For player observers on the current sight rules, DetectSneak calls
+ // this identical CanSee ray. Older rules already route CanSee through
+ // DetectSneak. Only NPC observers can have an additional confirmation gate.
+ if(!kind||visible&&(!explored(p,n.x,n.y)||!realmCanSee(s,p,n)||
+    s.realmSight===1&&!p.role&&!realmCanDetectSneak(s,p,n)))return null;
+ return kind;
+}
+function rtsCommandCandidates(s,p,range){
+ const close=n=>Number.isFinite(n?.x+n?.y)&&distance(n,p)<=range;
+ const actors=nearCombat(s,p.x,p.y,range).filter(close);
+ // A tactical view may show structures without being able to strike all of
+ // them. The same ordinary line-of-sight and declared-war rules govern both.
+ const structures=[...nearbyBuildings(s,p.x,p.y,range).filter(b=>close(b)&&b.type!=='flag'&&warHostileBuilding(s,p,b)),
+  ...Object.values(s.walls??{}).filter(w=>close(w)&&(w.walkable||fortGateMax(w))&&(!w.gate||!w.gate.open)&&w.hp!==0&&warHostileBuilding(s,p,w))];
+ return [p,...actors.sort((a,b)=>distance(a,p)-distance(b,p)),...structures.sort((a,b)=>distance(a,p)-distance(b,p))];
+}
+const rtsBreachHostile=(s,p,b)=>warHostileBuilding(s,p,b)&&knownBannerTown(s,b.flag)?.siegeOccupation?.phase!=='surrendered';
+function rtsDoorContactAllowed(s,n,a,b){
+ if(a.rtsBreachRole==null)return true;
+ if(n.inside&&n.inside!==b.id)return false;
+ const p=s.players[a.rtsBreachRole],d=s.rts?.factions?.[n.rtsField],u=d?.units?.[n.id];
+ return d?.leader===p?.id&&u?.order==='charge'&&u.charge?.breach?.id===b.id&&!passableDoor(b)&&rtsBreachHostile(s,p,b);
+}
+// Charge may encounter the wall at the side of a building, not at its
+// door. Test the ordered heading against real room footprints, then use
+// the building's actual front entrance rather than cutting through a wall.
+function rtsChargeBuilding(s,p,n,q){
+ const reach=Math.min(3.45,Math.max(.42,distance(n,q.point)+.12)),{x,y}=q.heading;
+ let result=null,first=Infinity;
+ for(const b of nearbyBuildings(s,n.x+x*reach*.5,n.y+y*reach*.5,reach+2)){
+  if(!alive(b)||b.type==='flag'||b.type==='well'||b.fortWall||q.cleared?.includes(b.id))continue;
+  for(let k=.22;k<=reach&&k<first;k+=.22)if(inRoom(b,n.x+x*k,n.y+y*k)){
+   if(rtsBreachHostile(s,p,b)&&sameRealmLand(s,n,b)){result=b;first=k;}
+   break;
+  }
+ }
+ return result;
+}
+const rtsBreachWalks=new WeakMap();
+function rtsBreachOutside(s,n,b,to,dt,stayOutside=false){
+ const pace=3.45;
+ if(distance(n,b)>7)return walk(s,n,to,dt,pace);
+ let q=rtsBreachWalks.get(n);
+ if(q?.building!==b||q.realm!==s||distance(q.to,to)>.06||q.at+.8<s.time){
+  q={realm:s,building:b,to,at:s.time,path:citizenDoorDetour(s,n,b,to)};
+  rtsBreachWalks.set(n,q);
+ }
+ while(q.path?.length>1&&distance(n,q.path[0])<.20)q.path.shift();
+ return q.path?.length||!stayOutside?walk(s,n,q.path?.[0]??to,dt,pace):false;
+}
+
+function rtsGateCrossing(s,p,n,q,dt){
+ if(n.inside||n.fortWall||houseLevel(n))return false;
+ let lane=q.gate,w=lane&&s.walls[lane.id];
+ if(w&&!rtsBreachHostile(s,p,w)){delete q.gate;return false;}
+ if(!lane){
+  if(s.time<(q.gateProbe??0))return false;
+  q.gateProbe=s.time+.23+hash(s.seed,Math.floor(n.x*20),Math.floor(n.y*20),9541)*.11;
+  const h=q.heading,reach=Math.min(3.85,Math.max(.75,distance(n,q.point)+.42));
+  let wall=null;
+  for(let d=.38;d<=reach;d+=.46){
+   wall=wallContactAt(s,n.x+h.x*d,n.y+h.y*d);
+   if(wall)break;
+  }
+  if(!wall||!wall.flag||!rtsBreachHostile(s,p,wall))return false;
+  if(fortGateMax(wall))w=wall;
+  else{
+   // Soldiers whose lane meets the solid wall assist at a nearby gate.
+   w=(fortWorldIndex(s).byFlag.get(wall.flag)??[]).filter(g=>fortGateMax(g)&&
+    distance(wall,g)<=7.5&&sameRealmLand(s,n,g)).sort((a,b)=>distance(n,a)-distance(n,b)||a.id.localeCompare(b.id))[0];
+  }
+  const f=fortWallBasis(w);if(!f||!rtsBreachHostile(s,p,w))return false;
+  const side=(n.x-f.x)*f.nx+(n.y-f.y)*f.ny<0?-1:1;
+  const outside={x:f.x+f.nx*side*1.14,y:f.y+f.ny*side*1.14,inside:null};
+  const inside={x:f.x-f.nx*side*1.20,y:f.y-f.ny*side*1.20,inside:null};
+  if(!w.gate.open&&w.hp!==0||!blocked(s,inside.x,inside.y)){
+   lane=q.gate={id:w.id,outside,inside,nx:f.nx*side,ny:f.ny*side,x:f.x,y:f.y,here:{x:n.x,y:n.y},progress:s.time};
+  }else return false;
+ }
+ if(distance(n,lane.here)>.19){lane.here={x:n.x,y:n.y};lane.progress=s.time;}
+ if(w?.gate&&!w.gate.open&&w.hp!==0){
+  const status=rtsStructureStep(s,p,n,w,dt);
+  if(status==='engaged'){lane.progress=s.time;return true;}
+  if(status==='moving'&&s.time-lane.progress<7)return true;
+ }else if((n.x-lane.x)*lane.nx+(n.y-lane.y)*lane.ny>-.72&&s.time-lane.progress<7){
+  // Cross the real gap before resuming the existing charge direction.
+  const to=distance(n,lane.outside)>.26&&((n.x-lane.x)*lane.nx+(n.y-lane.y)*lane.ny)>.94?lane.outside:lane.inside;
+  walk(s,n,to,dt,3.75);return true;
+ }
+ delete q.gate;
+ return false;
+}
+
+function rtsChargeClear(s,p,n,q,dt){
+ if(!s.directed||!alive(p))return false;
+ if((q.gate||!q.breach&&!q.bypass)&&rtsGateCrossing(s,p,n,q,dt))return true;
+ if(q.bypass){
+  const b=s.buildings[q.bypass.id],still=alive(b)&&!n.inside&&distance(n,q.point)>.28&&s.time<q.bypass.until;
+  if(still){rtsBreachOutside(s,n,b,q.point,dt,true);return true;}
+  delete q.bypass;
+ }
+ let raid=q.breach,b=raid&&s.buildings[raid.id];
+ if(raid&&(!alive(b)||!rtsBreachHostile(s,p,b))){
+  delete q.breach;
+  if(b&&knownBannerTown(s,b.flag)?.siegeOccupation?.phase==='surrendered'){q.standDown=true;return true;}
+  return false;
+ }
+ if(!raid){
+  if(n.inside||n.fortWall||s.time<(q.doorProbe??0))return false;
+  q.doorProbe=s.time+.24+hash(s.seed,Math.floor(n.x*20),Math.floor(n.y*20),9438)*.12;
+  b=rtsChargeBuilding(s,p,n,q);
+  if(!b)return false;
+  raid=q.breach={id:b.id,phase:'entry',progress:s.time,here:{x:n.x,y:n.y},sweep:0};
+ }
+ const done=(bypass=false)=>{
+  if(bypass&&!n.inside){
+   // Resume the original charge heading beyond the cleared house
+   // rather than treating the old waypoint inside it as a new entrance.
+   const x=q.heading.x,y=q.heading.y,edge=(b.radius??1)+.45;
+   const shift=edge-(q.point.x-b.x)*x-(q.point.y-b.y)*y;
+   if(shift>0){q.point={x:q.point.x+x*shift,y:q.point.y+y*shift};}
+   q.bypass={id:b.id,until:s.time+10};
+  }
+  delete q.breach;q.cleared=[...(q.cleared??[]),b.id].slice(-12);
+  rtsBreachWalks.delete(n);escortExitRoute.delete(n);
+  return false;
+ };
+ const advance=()=>{
+  raid.here={x:n.x,y:n.y};raid.progress=s.time;
+ };
+ if(distance(n,raid.here)>.22)advance();
+ n.bed=false;delete n.talking;
+ const {w,h}=roomBounds(b),open=()=>passableDoor(b);
+ const clear=(v)=>roomAt(s,v.x,v.y)?.id===b.id&&!blocked(s,v.x,v.y);
+ const entry=[doorPoint(b,-.71),roomWorld(b,w-.75,-.29),roomWorld(b,w-.75,.29),{x:b.x,y:b.y}].find(clear);
+ if(raid.phase==='exit'){
+  if(n.inside!==b.id)return done(true);
+  if(!guideEscortToJamb(s,n,b,dt,3.45))walk(s,n,doorPoint(b,.78),dt,3.45);
+  // A newly blocked threshold waits rather than phasing through a wall.
+  return s.time-raid.progress<12?true:done();
+ }
+ if(n.inside!==b.id){
+  if(raid.phase==='sweep')return done();
+  // A doorless tent or already-open door needs no damage.
+  if(open()){
+   if(!entry||s.time-raid.progress>12)return done();
+   walk(s,n,{...entry,inside:b.id},dt,3.75);
+   return true;
+  }
+  if(n.inside||s.time-raid.progress>12)return done();
+  b.door??={hp:45,open:false,locked:false};
+  const lane=citizenDoorRoute(s,n,b,true,null);
+  if(!lane)return done();
+  const pt=doorPoint(b),at=roomLocal(b,n.x,n.y);
+  const {w:equipped,k}=battleKit(s,n);
+  const weapon=equipped.line==='melee'?equipped:bareHand,kick=equipped.line==='melee'?k:'fist';
+  if(at.u<w-.03||Math.abs(at.v)>.60||distance(n,pt)>Math.min(1.24,weapon.range+.21)){
+   rtsBreachOutside(s,n,b,lane.approach,dt);return true;
+  }
+  if(attackInProgress(n,s.time)||(n.nextHit??0)>s.time||!b.door?.hp)return true;
+  aimToward(n,pt.x-n.x,pt.y-n.y);
+  const err=startDuelAttack(s,n,kick,weapon,{door:b.id,allySafe:true});
+  if(!err){n.combat.rtsBreachRole=p.role;advance();}
+  return true;
+ }
+ if(raid.phase!=='sweep'){raid.phase='sweep';advance();}
+ // Clear only visible live hostiles from the room, not neutral visitors,
+ // allies, the incapacitated, or someone beyond an interior wall.
+ const visible=o=>alive(o)&&o!==n&&!o.offline&&!o.ghost&&!o.buried&&!o.rescue&&o.inside===b.id&&
+  isEnemyOf(s,n,o)&&inSameSpace(s,n,o)&&realmCanSee(s,n,o,{range:Math.max(5,w+h),npc:false});
+ const former=raid.foe&&(record(s.people,raid.foe)??record(s.foes,raid.foe)??Object.values(s.players).find(o=>o.id===raid.foe));
+ let foe=former&&visible(former)?former:null;
+ if(!foe&&s.time>=(raid.scan??0)){
+  raid.scan=s.time+.22;
+  foe=nearCombat(s,n.x,n.y,Math.max(5,w+h)).filter(visible).sort((a,b)=>distance(n,a)-distance(n,b)||a.id.localeCompare(b.id))[0];
+ }
+ if(foe){
+  raid.foe=foe.id;
+  if(!attackInProgress(n,s.time)&&warResponseStrike(s,n,foe))advance();
+  else if(!attackInProgress(n,s.time))walk(s,n,foe,dt,3.45);
+  return true;
+ }
+ delete raid.foe;
+ if(attackInProgress(n,s.time))return true;
+ const points=[roomWorld(b,w*.45,0),roomWorld(b,-w*.35,-h*.44),roomWorld(b,-w*.35,h*.44),entry].filter(v=>v&&clear(v));
+ const next=points[raid.sweep];
+ if(!next||s.time-raid.progress>4){raid.phase='exit';advance();return true;}
+ if(distance(n,next)<.58){raid.sweep++;advance();}
+ else walk(s,n,{...next,inside:b.id},dt,3.25);
+ return true;
+}
+
+function damageFortSection(s,w,impact){
+ reinforceFortGate(w);
+ const before=w.hp??(w.kind==='stone'?85:45);
+ if(before<=0||!(impact>0))return false;
+ w.hp=Math.max(0,before-impact);
+ if(!w.hp){
+  if(w.gate)noteWorld(s,'siege.gate_breached',{flag:w.flag,gate:w.id});
+  const partner=s.walls[w.gate?.pairedWith];
+  if(partner?.gate?.pairedWith===w.id)delete partner.gate.pairedWith;
+  removeFortWall(s,w);
+ }
+ return true;
+}
+function rtsGateContact(s,n,a){
+ const p=s.players[a.rtsGate.role],d=s.rts?.factions?.[n.rtsField],u=d?.units?.[n.id],w=s.walls[a.rtsGate.id];
+ if(!p||d?.leader!==p.id||!u||!fortGateMax(w)||w.gate.open||w.hp===0||!rtsBreachHostile(s,p,w)||
+    !((u.order==='charge'&&u.charge?.gate?.id===w.id)||(u.command?.op==='attack'&&u.command.target===w.id)))return;
+ const pt=rtsWallFront(w,n);
+ if(!pt||distance(n,pt)>Math.max(.66,a.w.range+.15)||!rtsStructureVisible(s,n,w))return;
+ if(damageFortSection(s,w,warFootGateForce(s,a.w)))eventPoint(s,'strike',n.x,n.y,pt.x,pt.y,n,'wall',true,'wood');
+}
+function warFootGateForce(s,w){return Math.max(1,w.damage*.29*damageScale(s,w));}
+
+function rtsStructureStep(s,p,n,obj,dt){
+ if(!p||rtsCommandStructure(s,obj.id)!==obj||!rtsBreachHostile(s,p,obj))return 'done';
+ const wall=s.walls[obj.id]===obj,{w,k}=battleKit(s,n),weapon=w.line==='melee'?w:bareHand;
+ const front=wall?rtsWallFront(obj,n):obj;
+ const edge=wall?distance(n,front):Math.max(0,distance(n,obj)-(obj.radius??.9));
+ if(edge<Math.max(.65,weapon.range*.88)&&rtsStructureVisible(s,n,obj)){
+  if(attackInProgress(n,s.time)||s.time<Math.max(n.rtsStructureStrikeAt??0,n.nextHit??0))return 'engaged';
+  aimToward(n,front.x-n.x,front.y-n.y);
+  if(wall&&fortGateMax(obj)){
+   n.guardHeld=false;
+   const err=startDuelAttack(s,n,weapon===bareHand?'fist':k,weapon,{strong:true,allySafe:true});
+   if(!err){n.combat.rtsGate={id:obj.id,role:p.role};reinforceFortGate(obj);}
+   return 'engaged';
+  }
+  n.rtsStructureStrikeAt=s.time+Math.max(.65,(weapon.time??1)*.65);
+  // This is an exact-target contact strike routed through existing siege
+  // damage. Bows and foci cannot damage structures from a distance.
+  warCampApi.siegeHit(s,{owner:p.role,kind:'footBreach',x:n.x,y:n.y},obj,Math.max(1,weapon.damage*.45*damageScale(s,weapon)));
+  return 'engaged';
+ }
+ let target;
+ const legal=q=>q&&!blocked(s,q.x,q.y)&&(!wetPlacementTile(s,q.x,q.y)||tileDeckAt(s,q.x,q.y,false))&&sameRealmLand(s,n,q);
+ if(wall)target=[rtsWallFront(obj,n,.24),rtsWallFront(obj,n,.46),rtsWallFront(obj,n,.85)].find(legal);
+ else{
+  const heading=Math.atan2(n.y-obj.y,n.x-obj.x);
+  const options=[doorPoint(obj,.4),...Array.from({length:12},(_,i)=>{
+   const angle=heading+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/6,rad=(obj.radius??.9)+.26;
+   return {x:obj.x+Math.cos(angle)*rad,y:obj.y+Math.sin(angle)*rad};
+  })];
+  target=options.filter(legal).sort((a,b)=>distance(n,a)-distance(n,b))[0];
+ }
+ if(target)walk(s,n,target,dt,3.65);
+ return 'moving';
+}
+
+import {commissionMusterMail} from './postal.mjs';
+import {tickSettlementReinforcements,receiveSettlementReinforcement} from './settlement-reinforcements.mjs';
+// Escort offsets can flip as the leader turns through a narrow gate.
+ // At the actual gate, finish the physical crossing on its centreline before
+ // resuming the ordinary path. Never move through a closed or hostile gate.
+const escortGatePassage=new WeakMap(),escortDoorDetour=new WeakMap(),escortExitRoute=new WeakMap();
+function guideEscortToJamb(s,n,b,dt,pace){
+ const lane=citizenDoorRoute(s,n,b,false,null);
+ if(!lane)return false;
+ let q=escortExitRoute.get(n);
+ if(q?.building===b&&q.aligned){citizenPassage.set(n,q.lane);return false;}
+ if(!q||q.building!==b||q.at+1.2<s.time&&!q.path?.length){
+  const {w}=roomBounds(b),{v}=roomLocal(b,n.x,n.y),g=lane.approach;
+  const clear=(a,z)=>{
+   const steps=Math.max(1,Math.ceil(distance(a,z)/.13));
+   for(let i=1;i<=steps;i++){
+    const x=a.x+(z.x-a.x)*i/steps,y=a.y+(z.y-a.y)*i/steps;
+    if(!inRoom(b,x,y)||blocked(s,x,y))return false;
+   }
+   return true;
+  };
+  const routes=[[g]];
+  for(const dep of [.60,.92,1.42,1.92,2.5])for(const side of [lane.offset,.45,-.45,v]){
+   const a=roomWorld(b,w-dep,side),z=roomWorld(b,w-dep,lane.offset);
+   routes.push([a,g],[a,z,g]);
+  }
+  const path=routes.find(seq=>seq.every((z,i)=>clear(i?seq[i-1]:n,z)))??[];
+  q={building:b,at:s.time,path,lane};escortExitRoute.set(n,q);
+ }
+ const a=q.path[0];
+ if(!a)return false;
+ const gap=distance(n,a);
+ if(gap>.045){
+  // Guide one short collision-checked step on the room side of the door;
+  // the normal citizen door crossing still opens the real door.
+  const len=Math.min(gap,dt*pace,.19),x=n.x+(a.x-n.x)*len/gap,y=n.y+(a.y-n.y)*len/gap;
+  if(blocked(s,x,y)||!inRoom(b,x,y)){q.path=[];return false;}
+  aimToward(n,x-n.x,y-n.y);const old={x:n.x,y:n.y};n.x=x;n.y=y;footstepSneak(s,n,old.x,old.y);
+  q.lane.crossedAt=s.time;citizenPassage.set(n,q.lane);
+  return true;
+ }
+ q.path.shift();
+ if(q.path.length)return true;
+ q.aligned=true;citizenPassage.set(n,q.lane);return false;
+}
+function walkEscort(s,n,d,dt,pace,wagon=false,jamb=false,face=null,intent=null){
+ const b=d?.outsideBuilding&&s.buildings[d.outsideBuilding];
+ if(alive(b)&&!n.fortWall){
+  if(n.inside===b.id){
+   escortDoorDetour.delete(n);
+   if(guideEscortToJamb(s,n,b,dt,pace))return false;
+   return walk(s,n,doorPoint(b,.73),dt,pace,wagon,jamb,face,intent);
+  }
+  escortExitRoute.delete(n);
+  if(!n.inside&&distance(n,b)<7){
+   let q=escortDoorDetour.get(n);
+   if(q?.realm!==s||q.target!==d||q.at+.85<s.time){
+    q={realm:s,target:d,at:s.time,path:citizenDoorDetour(s,n,b,d)};
+    escortDoorDetour.set(n,q);
+   }
+   while(q.path?.length>1&&distance(n,q.path[0])<.19)q.path.shift();
+   if(q.path?.length){
+    // Skirt the room even if the door is open rather than taking an
+    // indoor shortcut to the assigned outside waiting post.
+    return walk(s,n,q.path[0],dt,pace,wagon,jamb,face,intent);
+   }
+   return false;
+  }
+ }else{escortDoorDetour.delete(n);escortExitRoute.delete(n);}
+ if(!d||n.inside||n.fortWall){escortGatePassage.delete(n);return walk(s,n,d,dt,pace,wagon,jamb,face,intent);}
+ const use=(w,b,side)=>{
+  const depth=(n.x-b.x)*b.nx+(n.y-b.y)*b.ny;
+  if(!w.gate?.open||Math.abs(depth)>2.8||depth*side>.69){escortGatePassage.delete(n);return null;}
+  const along=(n.x-b.x)*b.ux+(n.y-b.y)*b.uy;
+  const nearSide=depth*side<0&&Math.abs(along)>.21;
+  const offset=nearSide?-side*Math.max(.66,Math.min(2.3,Math.abs(depth))):side*1.08;
+  const point={x:b.x+b.nx*offset,y:b.y+b.ny*offset};
+  if(blocked(s,point.x,point.y)){escortGatePassage.delete(n);return null;}
+  if(npcSettlementGate(s,w))w.gate.npcHoldUntil=Math.max(w.gate.npcHoldUntil??0,s.time+2);
+  walk(s,n,point,dt,Math.max(pace,3.45),false,false,face,intent);
+  return false;
+ };
+ const saved=escortGatePassage.get(n);
+ if(saved?.realm===s&&s.walls[saved.w.id]===saved.w){
+  const side=((d.x-saved.b.x)*saved.b.nx+(d.y-saved.b.y)*saved.b.ny)*saved.side;
+  if(side>.34){const result=use(saved.w,saved.b,saved.side);if(result!==null)return result;}
+  escortGatePassage.delete(n);
+ }
+ const allows=npcGatePass(s,n);
+ for(const w of nearbyFortWalls(s,n.x,n.y)){
+  if(!w.gate?.open||!(w.flag&&w.flag===n.flag||allows?.(w)))continue;
+  const b=fortWallBasis(w);if(!b)continue;
+  const nx=n.x-b.x,ny=n.y-b.y,dx=d.x-b.x,dy=d.y-b.y;
+  const near=nx*b.nx+ny*b.ny,far=dx*b.nx+dy*b.ny,along=nx*b.ux+ny*b.uy;
+  if(Math.abs(near)>2.25||Math.abs(along)>b.length*.5+.45||Math.abs(far)<.75||near*far>=0)continue;
+  const side=Math.sign(far);escortGatePassage.set(n,{realm:s,w,b,side});
+  const result=use(w,b,side);if(result!==null)return result;
+ }
+ return walk(s,n,d,dt,pace,wagon,jamb,face,intent);
+}
+
+// Door-side waiting posts are shared by escorts of a building. Build them on
+// real clear outside ground and route to them normally, including on exit.
+const outsideEscortPosts=new WeakMap();
+function outsideEscort(s,p,i){
+ const b=s.buildings[p.inside];if(!alive(b))return null;
+ const revision=s.mapRevision??0,old=outsideEscortPosts.get(b);
+ let posts=old?.revision===revision?old.posts:null;
+ if(!posts){
+  const edge=roomBounds(b).w;
+  posts=[];
+  for(let row=0;row<9&&posts.length<26;row++)for(const side of [-1,1,-2,2]){
+   const a=roomWorld(b,edge+1.10+row*.73,side*.89);
+   if(!roomAt(s,a.x,a.y)&&!blocked(s,a.x,a.y)&&(!wetPlacementTile(s,a.x,a.y)||tileDeckAt(s,a.x,a.y,false)))
+    posts.push({...a,inside:null,outsideBuilding:b.id});
+  }
+  outsideEscortPosts.set(b,{revision,posts});
+ }
+ return posts.length?posts[i%posts.length]:{...doorPoint(b,.62),inside:null,outsideBuilding:b.id};
+}
+const jailHooks={
+ own:(s,p,b)=>alive(s.buildings[b.flag])&&!!rtsFactionOf(s,p)&&
+  (s.crowns?.[rtsFactionOf(s,p)]?.king===p.id||warKing(s,p))&&
+  (knownBannerTown(s,b.flag)?.faction===rtsFactionOf(s,p)||ownsProperty(s,p,s.buildings[b.flag])),
+ free:(s,n,b)=>alive(n)&&!n.role&&!n.creature&&!n.child&&n.unit?.kind==='melee'&&(!b||n.flag===b.flag)&&
+  !n.royalDuty&&!n.warPlan&&!n.rtsField&&!n.campDuty&&!n.warDefense&&!n.watch&&!n.royalDeputy&&
+  !s.director?.royalRegiments?.[n.royalRegiment]?.mission&&!battlefieldActing(s,n)&&!royalDetained(s,n)&&!jailedActor(s,n),
+ staffed:(s,b)=>(b.jailGuards??[]).some(id=>s.people[id]?.jailDuty===b.id&&jailHooks.free(s,s.people[id],b)),
+ stop:(s,n)=>{
+  if(n.role){stopRealmRest(s,n);stopRealmStride(n);
+   const mount=s.husbandry?.animals?.[n.livestockMount];if(mount?.rider===n.role)delete mount.rider;delete n.livestockMount;
+  }
+  n.bed=false;n.goal=null;n.task=null;n.route=null;n.nav=null;n.sprinting=false;
+ },
+ walk:walkEscort,face:(n,q)=>aimToward(n,q.x-n.x,q.y-n.y),
+ defend:(s,n,dt)=>localBattle(s,n,null,dt),
+ force:(s,n,d,dt,pace,b)=>{
+  if(distance(n,doorPoint(b))<1.6&&b.door?.hp>0){b.door.open=true;b.door.closeAt=s.time+1.4;}
+  const aiming=n.mouseFacing;n.mouseFacing=false;jailMoving.add(n);
+  try{return walk(s,n,d,dt,pace);}finally{jailMoving.delete(n);if(aiming===undefined)delete n.mouseFacing;else n.mouseFacing=aiming;}
+ },
+ saved:bumpMap
+};
+export const realmJailCellView=(s,p,b)=>jailCellView(s,p,b,jailHooks);
+const warRtsApi={
+ startJailEscort:(s,p,n)=>startJailEscort(s,p,n,jailHooks),
+ tickJailEscort:(s,p,n,o,members,dt)=>tickJailEscort(s,p,n,o,members,dt,jailHooks),
+ cancelJailEscort,setRoyalDetention:(s,n,p,until)=>setRoyalDetention(s,n,p,until,jailHooks),clearRoyalDetention,
+ startFieldCamp:(s,p,field,escort)=>startArmyFieldCamp(s,p,field,escort,warCampApi),
+ tickFieldCamp:(s,n,dt)=>tickArmyCampWorker(s,n,dt,warCampApi),
+ restFieldCamp:(s,p,n,dt)=>restAtArmyCamp(s,p,n,dt,warCampApi),
+ socialFieldCamp:(s,p,n,point,dt)=>socialAtArmyCamp(s,p,n,point,dt,warCampApi),
+ campTable:(s,p)=>warCampStation(s,p,'table',warCampApi),
+ fieldCampNight:isNight,fieldCampFight:warFight,
+ fieldGateOpen:(s,c,g,n)=>{
+  const w=s.walls[g.id];
+  if(w?.warCamp!==c.id||!w.gate||distance(g,n)>3.8)return false;
+  const lease=c.security.openUntil??={};
+  lease[g.id]=Math.max(lease[g.id]??0,s.time+REALM_PLAY_RATE*10);
+  if(!w.gate.open){w.gate.open=true;bumpMap(s);}
+  return true;
+ },
+ sapperOrder:(s,p,mode)=>orderSappers(s,p,mode,warCampApi),
+ breakupStopCamp:(s,n)=>{
+  if(n.fieldCampDuty){delete n.warTrapper;workCargo(s,n,null);}
+ },
+ breakupGate:(s,d,n,target,p)=>{
+  // Let dismissing friendly troops and runners leave their own closed field camp
+  // or pass an allied town gate. Never reopen a hostile gate.
+  const camp=p&&warCampForActor(s,p,warCampApi);
+  let changed=false;
+  for(const w of nearbyFortWalls(s,n.x,n.y)){
+   if(!w.gate||!w.b||fortSegmentGap(w,n.x,n.y)>2.9)continue;
+   const t=w.flag&&knownBannerTown(s,w.flag);
+   if(!(camp?.army&&w.warCamp===camp.id)&&t?.faction!==d.id)continue;
+   const g=fortWallBasis(w);if(!g)continue;
+   const a=(n.x-g.x)*g.nx+(n.y-g.y)*g.ny,b=(target.x-g.x)*g.nx+(target.y-g.y)*g.ny;
+   if(a*b>0&&Math.abs(a)>.55)continue;
+   for(const door of [w,s.walls[w.gate.pairedWith]])if(door?.gate){
+    door.gate.npcHoldUntil=Math.max(door.gate.npcHoldUntil??0,s.time+2);
+    if(camp?.army&&door.warCamp===camp.id){
+     const lease=(camp.security??={}).openUntil??={};lease[door.id]=Math.max(lease[door.id]??0,s.time+2);
+    }
+    if(!door.gate.open){door.gate.open=true;changed=true;}
+   }
+  }
+  if(changed)bumpMap(s);
+ },
+ musterMail:(s,p,c,q)=>commissionMusterMail(s,p,c,q,warPostApi),
+ musterWalk:walkEscort,
+ musterMarch:(s,e,roster,point,dt,pace)=>marchTownCompany(s,e,roster,point,dt,pace,walkEscort),
+ musterMapChanged:bumpMap,
+ musterNight:s=>isNight(s),
+ musterTownGround:(s,o,flag)=>sector(s,o.x,o.y)===flag&&!roomAt(s,o.x,o.y)&&!roadAt(s,Math.floor(o.x),Math.floor(o.y)),
+ regimentTorchWindow,regimentTorchDuty,regimentTorchOnWatch,
+ ...warBattleApi,beat:REALM_PLAY_RATE,nearCombat,faction:rtsFactionOf,canLead:(s,p)=>warCanCommand(s,p)||s.crowns?.[royalActorFaction(s,p)]?.king===p.id,
+ isRuler:(s,p,key)=>s.crowns?.[key]?.king===p.id||key==='hero:'+p.role&&warKing(s,p),
+ sameFaction:rtsFactionPeer,sameRoom:inSameSpace,canSpeak:canSpeakToCitizen,
+ speech:warSpeech,hearsOrder:(s,n,from,voice)=>inSameSpace(s,n,from)&&realmHearingClarity(distance(n,from),voice)>=45,
+ escort:(s,q,r,cap,members,p,dt,h,courier)=>bpAdvisorTick(s,q,r,cap,members,p,dt,{...h,walk:walkEscort},courier),atBuilding, camp:(s,p)=>warCampForActor(s,p,warCampApi),
+ canEnter:(s,p)=>!p.rest&&!p.combat&&!p.marketStallOpen&&!p.livestockMount&&!realmActionChannel(p)&&!battleCampDetained(s,p)&&(p.stunnedUntil??0)<=s.time&&(p.frozenUntil??0)<=s.time,
+ stopPlayer:(_s,p)=>{p.goal=null;p.task=null;p.guardHeld=false;stopRealmStride(p);},
+ known:(s,p,n)=>explored(p,n.x,n.y)&&(!realmSneaking(s,n)||realmCanDetectSneak(s,p,n)),
+ targetCandidates:rtsCommandCandidates,targetKind:rtsCommandKind,structure:rtsCommandStructure,
+ stepStructure:rtsStructureStep,chargeBreach:rtsChargeClear,
+ unitCanFollow:(s,n,a)=>inSameSpace(s,n,a)&&realmCanSee(s,n,a,{range:18}),
+ destinationKnown:(s,p,at)=>explored(p,at.x,at.y),
+ canRecruit:(s,p,n)=>rtsFactionPeer(s,p,n)||Object.values(s.director?.towns??{}).some(t=>rtsFactionOf(s,p)===t.faction&&
+  !!knownBannerTown(s,n.flag)&&alliedTowns(s,s.director,t,knownBannerTown(s,n.flag))),
+ legacyArmy:warPostArmyRegiments,
+ retireLegacyPost:s=>{
+  for(const l of Object.values(s.warPost?.letters??{})){
+   if(!['returned','lost','cancelled'].includes(l.phase)){
+    l.phase='cancelled';l.result='Archived when the new Post Office opened. Send a new note to continue.';
+   }
+   const worker=s.people[l.worker];if(worker?.warCourier===l.id)delete worker.warCourier;
+  }
+  for(const id of Object.keys(s.warPost?.columns??{})){
+   const r=s.director?.royalRegiments?.[id];
+   if(r&&!rtsRegimentReserved(s,r))clearWarPostRegiment(s,r);
+   delete s.warPost.columns[id];
+  }
+ },
+ postKey:p=>'p:'+p.role+':'+(p.familyIdentity??p.id)+':'+(p.life??0),
+ onEnlist:(_s,_p,n)=>{delete n.talking;n.bed=false;},
+ engagementReach:(s,n)=>Math.max(.55,battleKit(s,n).w.range),
+ guardTargetVisible:(s,p,n)=>inSameSpace(s,p,n)&&distance(p,n)<=26&&explored(p,n.x,n.y)&&realmCanSee(s,p,n,{range:26}),
+ guardAttackAllowed:(s,p,n)=>!combatPartyAllies(s,p,n)&&!rtsFactionPeer(s,p,n)&&!siegeTruce(s,p,n),
+ guardPost:(s,n,q)=>!blocked(s,q.x,q.y)&&(roomAt(s,q.x,q.y)?.id??null)===(n.inside??null),
+ guardReady:(s,n)=>{if((n.stamina??90)>0)n.guardUntil=Math.max(n.guardUntil??0,s.time+REALM_PLAY_RATE*.45);},
+ outsideEscort,
+ indoorEscort:(s,p,n,i,facing)=>{
+  const b=s.buildings[p.inside];if(!alive(b))return null;
+  const d=facing??aimVector(p),v=i===0?1:-1,m=i===0?.76:.58+Math.floor((i-1)/2)*.30;
+  const x=p.x-d.y*v*m-d.x*(i===0?.05:.63),y=p.y+d.x*v*m-d.y*(i===0?.05:.63);
+  return roomAt(s,x,y)?.id===b.id?{x,y,inside:b.id,houseHeight:p.houseHeight??0}:p;
+ },
+};
+export const realmRtsCaptain=rtsCaptain;
+export function clearRealmCommandMode(p){if(p){delete p.rtsCommandMode;delete p.rtsCommandUntil;}}
+function warAddressedDialogue(s,p,text,voice){
+ if(!['talk','shout'].includes(voice)||typeof text!=='string')return null;
+ const m=/^([^,:]{1,70})[:,]\s+(.+)$/u.exec(text.trim());if(!m)return null;
+ const norm=v=>String(v).toLowerCase().trim().replace(/[.!?]+$/u,'');
+ const name=norm(m[1]),phrase=norm(m[2]);
+ const officer=Object.values(s.players).find(n=>n!==p&&alive(n)&&!n.offline&&norm(n.name)===name&&socialNear(s,p,n));
+ const appointment=/^assign regiment (.+)$/u.exec(phrase);
+ if(officer&&appointment){
+  const reg=Object.values(s.director?.royalRegiments??{}).find(r=>r.id===appointment[1]||norm(s.people[r.captain]?.name)===appointment[1]);
+  const current=warOffice(s,officer);
+  if(!reg||!current?.flag)return msg(false,'Assign the captain a home settlement first and name a commissioned regiment there.');
+  return applyWarOffice(s,p,{target:officer.role,rank:'captain',flag:current.flag,regiment:reg.id});
+ }
+ const n=Object.values(s.people).find(n=>alive(n)&&distance(n,p)<2.8&&inSameSpace(s,n,p)&&(norm(n.name)===name||name==='trapper'&&n.unit?.kind==='trapper'));
+ if(!n)return null;
+ if(phrase==='commission a regiment'){
+  const result=applyRealmAction(s,p.role,{action:'commissionRegiment',id:n.id});
+  if(result?.message)warSpeech(s,n,result.message,'talk',REALM_PLAY_RATE*.60);return result;
+ }
+ if(!rtsEnabled(s)&&['form up','form up behind me','go home'].includes(phrase)&&!n.warPlan){
+  const c=Object.values(s.warPost?.columns??{}).find(c=>s.director?.royalRegiments?.[c.regiment]?.captain===n.id);
+  if(c){const r=applyWarPost(s,p,{action:'warPostCaptain',id:c.regiment,mode:phrase==='go home'?'home':'follow'},warPostApi);
+   if(r?.message)warSpeech(s,n,r.message,'talk',REALM_PLAY_RATE*.60);return r;}
+ }
+ const order=/^set up (?:a )?(small|medium|large) siege camp$/u.exec(phrase);
+ if(order||['call trappers to follow','dismiss trapper escort'].includes(phrase)){
+  if(!canSpeakToCitizen(s,p,n)||n.unit?.kind!=='trapper')return null;
+  holdCitizenTalk(s,n,p,35);
+  const r=chooseDialogue(s,p,{action:'dialogue',id:n.id,choice:'warTrapperOrder',order:order?'setup':phrase.startsWith('call')?'follow':'dismiss',size:order?.[1]});
+  if(r?.message)warSpeech(s,n,r.message,'talk',REALM_PLAY_RATE*.60);
+  return r;
+ }
+ const choice=Object.entries(serviceQuestions.dialogue).find(([k,t])=>norm(t)===phrase&&
+  !['job','career','gift','warTrapperOrder','declareWar','offerTruce','reinforcements','pact'].includes(k))?.[0];
+ const job=/^would you work as (?:an? )?(.+)$/u.exec(phrase);
+ const entry=job&&Object.entries(JOBS).find(([k,title])=>norm(title)===job[1]);
+ const offered=/^i offer (.+)$/u.exec(phrase),gift=offered&&COMMODITIES.find(k=>norm(k)===offered[1]||norm(display(k))===offered[1]);
+ if(!choice&&!entry&&!gift)return null;
+ const r=chooseDialogue(s,p,{action:'dialogue',id:n.id,choice:entry?'job':gift?'gift':choice,job:entry?.[0],item:gift});
+ if(r?.message)warSpeech(s,n,r.message,'talk',REALM_PLAY_RATE*.60);
+ return r;
+}
+
 export function realmWarCommandSpeech(s,p,text,voice){
- return s.warPlanning===1?battlePlanShout(s,p,text,voice,warBattleApi):null;
+ if(s.warPlanning!==1)return null;
+ if(rtsEnabled(s)){const out=rtsTalk(s,p,text,voice,warRtsApi);if(out)return out;return warAddressedDialogue(s,p,text,voice);}
+ if(s.warSpokenMuster===1){
+  const visitor=battleCampVisitorSpeech(s,p,text,voice,warBattleApi);if(visitor)return visitor;
+  const addressed=warAddressedDialogue(s,p,text,voice);if(addressed)return addressed;
+ }
+ return battlePlanShout(s,p,text,voice,warBattleApi);
 }
 export function realmWarPostView(s,p){return s.warPlanning===1&&p?warPostSnapshot(s,p,warPostApi):null;}
 export function realmWarStatus(s,p){
+ if(rtsEnabled(s))return null;
  const v=s.warPlanning===1&&p?battlePlanStatus(s,p):null;
  if(!v)return null;
  const units=s.battlePlans?.plans?.[p.role]?.units??{};
@@ -17118,9 +21754,11 @@ export function realmWarCampObjects(s,p){
  if(s.warPlanning!==1||!p)return [];
  return warCampObjects(s).filter(o=>explored(p,o.x,o.y)).map(({id,x,y,angle,kind,progress,labor,hp,needCrew,lastFired,radius})=>({id,x,y,angle,kind,progress,labor,hp,needCrew,lastFired,radius}));
 }
-export function realmWarControls(s,p){
+export function realmWarControls(s,p,opts){
  if(s.warPlanning!==1||!p)return null;
- return {canCommand:warCanCommand(s,p),canKing:warKing(s,p),hasWarParty:hasCommandWarParty(s,p),camp:warCampView(s,p,{...warCampApi,overview:true}),status:realmWarStatus(s,p)};
+ const rts=rtsView(s,p,warRtsApi,opts);
+ if(rts)rts.capturable=warRtsBannerReady(s,p);
+ return {canCommand:warCanCommand(s,p),canKing:warKing(s,p),governor:warGovernorView(s,p),hasWarParty:hasCommandWarParty(s,p),rts,camp:warCampView(s,p,{...warCampApi,overview:true}),status:realmWarStatus(s,p),access:fieldCampAccessView(s,p,fieldCampAccessApi),watch:s.warSpokenMuster===1?battleCampWatchView(s,p):null};
 }
 function royalCampaignFoes(s,crown,c,t){
  const flag=s.buildings[t?.flag]??t,king=s.people[crown.king];
@@ -17171,7 +21809,11 @@ const royalWorldApi={
  foes:royalCampaignFoes,capture:royalCaptureTown,reconcile:reconcileRoyalTerritory,releaseDuty,revokeAdvisor,
  finish:(s,crown,c,outcome)=>{
   const wars=s.director.wars??={},w=wars[c.war??warKey(s.director.towns[c.origin]?.flag??c.origin,s.director.towns[c.target]?.flag??c.target)];
-  if(w?.royal&&(!w.event||w.event===c.id)){w.state='truce';w.tension=0;w.after=s.time+realmDayLength(s)*2;w.outcome=outcome??'The armies returned home';}
+  if(w?.royal&&(!w.event||w.event===c.id)){
+   if(w.declaredByPlayer&&w.state==='active'){
+    delete w.royal;delete w.event;w.replyAfter=s.time+realmDayLength(s);w.countermarchOutcome=outcome??'The regiments returned';
+   }else{w.state='truce';w.tension=0;w.after=s.time+realmDayLength(s)*2;w.outcome=outcome??'The armies returned home';}
+  }
  },
  cancel:(s,crown,reason)=>cancelRoyalCampaign(s,crown,reason,royalWorldApi)
 };
@@ -17183,7 +21825,7 @@ function nomadDemandMaterial(s,p,x,y,allowFruit){
  if((!kind||kind==='spring')&&waterAt(s,x,y)>=1)
   return {item:'water',amount:7,node:kind==='spring'?node:null,byHand:true};
  if(!node||node.amount<1)return null;
- const fruit=kind==='bush'&&node.food>0&&s.biomeEcology===1?REALM_FLORA[node.species]?.fruit:null;
+ const fruit=kind==='bush'&&node.food>0?(s.biomeEcology===1?REALM_FLORA[node.species]?.fruit:null)??'serviceberry':null;
  if(fruit&&!allowFruit)return null;
  const item=kind==='grass'||kind==='bush'&&!(node.food>0)?'fiber':
   standingTimber(kind)||fallenTimber(kind)?'wood':
@@ -17202,7 +21844,7 @@ function nomadWantedGather(s,p,j,row,cart,store,only=null,remaining=6){
   if(n>=1)capacities.set(item,n);
  };
  for(const [item,wanted] of Object.entries(demand))offer(item,wanted);
- if(!store&&s.biomeEcology===1&&demand.food)for(const fruit of Object.keys(REALM_FORAGE))offer(fruit,demand.food);
+ if(demand.food)for(const fruit of Object.keys(REALM_FORAGE))offer(fruit,demand.food);
  if(!capacities.size)return null;
  const used=nomadReservedNodes(s,j,p.role);
  for(const [id,node] of Object.entries(j.foraging??{}))if(id!=='hero')used.add(node?.id);
@@ -17210,7 +21852,7 @@ function nomadWantedGather(s,p,j,row,cart,store,only=null,remaining=6){
  const candidates=[],px=Math.floor(p.x),py=Math.floor(p.y);
  for(let y=py-6;y<=py+6;y++)for(let x=px-6;x<=px+6;x++){
   const id=cellKey(x,y);if(used.has(id)||!explored(p,x+.5,y+.5))continue;
-  const q=nomadDemandMaterial(s,p,x,y,!store);
+  const q=nomadDemandMaterial(s,p,x,y,true);
   if(!q||!capacities.has(q.item))continue;
   const need=q.need??q.item;
   const qty=Math.floor(Math.min(capacities.get(q.item),q.amount));
@@ -17295,7 +21937,7 @@ const nomadOrderApi={
    const distanceTo=distance(p,root);
    if(distanceTo>6.5||distanceTo<.25||blockedSegment(s,p,root,.72))continue;
    if(row.home?!store||!cargoQuantity(s,item,realmStoreCapacity(store,s)-cargoWeight(store.stock,s)):
-       !cargoQuantity(s,item,realmCartCapacity(s)-cargoWeight(cart.cargo??{},s)))continue;
+       !cargoQuantity(s,item,realmCartCapacity(s)-cargoWeight(cart.cargo??{},s)-(cart.livestockLoad?LIVESTOCK_CRATE_SPACE:0)))continue;
    around.push({kind:'gather',item,x:root.x,y:root.y,target:id,qty:1,stage:'collect',delivery:row.home?'king':'cart',distanceTo});
   }
   if(around.length){
@@ -17438,7 +22080,7 @@ function townWorkPoint(b,kind,label,detail){
 }
 function employableTown(s,p,f){
  const t=f&&knownBannerTown(s,f.id);
- return f?.type==='flag'&&f.hp>0&&!f.estateUnclaimed&&!f.fieldCamp&&!['Orc','Goblin'].includes(t?.warKind)&&
+ return f?.type==='flag'&&f.hp>0&&!f.estateUnclaimed&&!f.fieldCamp&&!hostileSettlementCivic(s,p,f)&&!['Orc','Goblin'].includes(t?.warKind)&&
    (canManageFactionJobs(s,p,f)||f.generated&&t?.kind!=='warcamp'&&(t?.relation??0)>-50);
 }
 function townHiringResident(s,p,n){
@@ -17453,7 +22095,7 @@ export function realmTownJobOptions(s,p,n){
  if(!s.townShiftsVersion||!alive(p)||isSoul(p)||p.offline||p.ghost||p.rescue)return [];
  const f=n?.type==='flag'&&canManageFactionJobs(s,p,n)?n:townHiringResident(s,p,n);if(!f)return [];
  const jobs=buildingsOf(s,null,f.id).filter(b=>townJobCandidate(b)&&
-  (b.claimedBy==null||canManagePropertyStaff(s,p,b))&&buildingHasVacancy(s,b,p)&&(!s.buildingLevels||buildingStaffCount(s,b)+Object.values(s.players).filter(x=>x!==p&&townEmployment(s,x)?.workplace===b.id).length<buildingWorkerLimit(b)));
+  (!f.generated||!npcBusinessTown(s,b))&&(b.claimedBy==null||canManagePropertyStaff(s,p,b))&&buildingHasVacancy(s,b,p));
  const seen=new Set(),options=[];
  const add=(job,b)=>{if(!seen.has(job)){seen.add(job);options.push({job,label:townJobLabel(job),workplace:b?.id??null});}};
  for(const b of jobs.sort((a,b)=>distance(p,a)-distance(p,b)||a.id.localeCompare(b.id)))add(b.type,b);
@@ -17468,13 +22110,13 @@ function townJobDrop(s,p,d,e){
 }
 function townJobStation(s,p,b){
  const e=townEmployment(s,p);
- return b?.id&&e?.workplace===b.id&&townShift(s,e.job).open;
+ return b?.id&&e?.workplace===b.id&&townShift(s,e.job,s.buildings[e.workplace]).open;
 }
 function townJobCargoLimit(s,p,e){
  return limitTownCargo(p,e,(_,k)=>availableHeroStack(s,p,k,{quantity:'stack'}));
 }
 function pickTownTask(s,p,e){
- const f=s.buildings[e.flag],b=s.buildings[e.workplace],active=townShift(s,e.job);
+ const f=s.buildings[e.flag],b=s.buildings[e.workplace],active=townShift(s,e.job,s.buildings[e.workplace]);
  if(!active.open&&e.job!=='civicMerchant'){
   const cargo=townJobCargoLimit(s,p,e),d=count(cargo)&&townWorkStorage(s,e.flag,p,e.job==='bank'?'bank':'store',cargo);
   return d?townWorkPoint(d,'deposit','Return work supplies','Deliver any remaining work supplies before the next shift.'):null;
@@ -17575,7 +22217,7 @@ export function realmTownWorkView(s,p){
  if(s.sneakServerView)return s.townWork??null;
  const e=townEmployment(s,p);
  if(!e)return null;
- const f=s.buildings[e.flag],shift=townShift(s,e.job),q=shift.open||e.task?.kind==='deposit'||e.task?.kind==='marketReturn'?e.task:null,
+ const f=s.buildings[e.flag],shift=townShift(s,e.job,s.buildings[e.workplace]),q=shift.open||e.task?.kind==='deposit'||e.task?.kind==='marketReturn'?e.task:null,
   task=q&&Number.isFinite(q.x+q.y)&&explored(p,q.x,q.y)?q:null;
  const b=s.buildings[e.workplace];
  return {job:e.job,label:townJobLabel(e.job),flag:e.flag,town:f.factionName??knownBannerTown(s,f.id)?.name??'Settlement',
@@ -17592,6 +22234,25 @@ function townWorkAction(s,p,a){
   delete p.townEmployment;return msg(true,'You have left your settlement job.');
  }
  const n=record(s.people,a.id),b=record(s.buildings,a.id);
+ if(a.mode==='businessJoin'){
+  const place=record(s.buildings,a.workplace),flag=record(s.buildings,place?.flag);
+  if(!s.localDialogue||!place||!n||!canSpeakToCitizen(s,p,n)||!employableTown(s,p,flag)||businessProprietor(s,place)!==n)
+   return msg(false,'Find the proprietor of that business and speak face to face.');
+  const say=(ok,line)=>{holdCitizenTalk(s,n,p,35);return {...msg(ok,line),conversation:{
+   speaker:n.name,ask:'Are you hiring at the '+display(place.type).toLowerCase()+'?',reply:line,status:ok?'agreed':'refused'}};};
+  if(n.combat||n.guardHeld)return say(false,'Come back when it is safe to talk.');
+  if(n.paused||n.watch||n.unit||n.event||n.messenger)return say(false,'I am tied up right now. Ask me about the business when my other duties are done.');
+  if(e?.workplace===place.id)return say(false,'You already have a shift here.');
+  if(!businessVacancyView(s,place,p).vacancies)return say(false,'All my worker slots are filled right now.');
+  if(residentFavor(p,n)<BUSINESS_FAVOR_REQUIRED)return say(false,'I need to know you a little better first. Help me with a request or offer a small gift.');
+  if(count(playerStallLoad(s,p)??{})||p.marketStallOpen||e&&count(townJobCargoLimit(s,p,e)))return say(false,'Finish returning your old shift supplies before taking this job.');
+  const contract=newTownEmployment(s,p,flag,place.type,place);contract.businessHire=true;
+  p.townEmployment=contract;updateTownTask(s,p,{fast:true});
+  if(place.businessHiring&&!businessVacancyView(s,place).vacancies){delete place.businessHiring;bumpMap(s);}
+  const shift=townShift(s,place.type,place);
+  noteWorld(s,'job.hero_hired',{actor:p.id,person:n.id,town:flag.id,workplace:place.id,job:place.type});
+  return say(true,'You’re hired as '+townJobLabel(place.type)+'. We work '+shift.start+':00–'+shift.end+':00. Look for the green arrow when you report for work.');
+ }
  if(a.mode==='join'){
   const ownBanner=b?.type==='flag'&&canManageFactionJobs(s,p,b)&&!p.inside&&!houseLevel(p)&&distance(b,p)<=2.7;
   if(!ownBanner&&!canSpeakToCitizen(s,p,n))return msg(false,'Speak face to face with an advisor or settlement leader, or stand at your own banner.');
@@ -17599,12 +22260,13 @@ function townWorkAction(s,p,a){
   const option=realmTownJobOptions(s,p,contact).find(o=>o.job===a.job&&o.workplace===(a.workplace??null));
   if(!option)return msg(false,'That role has no available workplace or is not hiring.');
   if(count(playerStallLoad(s,p)??{})||p.marketStallOpen||e&&count(townJobCargoLimit(s,p,e)))return msg(false,'Finish returning your old shift’s goods before changing jobs.');
-  p.townEmployment=newTownEmployment(s,p,ownBanner?b:s.buildings[n.flag],option.job,s.buildings[option.workplace]);
+  const place=s.buildings[option.workplace];p.townEmployment=newTownEmployment(s,p,ownBanner?b:s.buildings[n.flag],option.job,place);
+  if(place?.businessHiring&&!businessVacancyView(s,place).vacancies){delete place.businessHiring;bumpMap(s);}
   updateTownTask(s,p,{fast:true});
-  const shift=townShift(s,option.job),message='You are now working as '+townJobLabel(option.job)+'. Daily shift: '+shift.start+':00–'+shift.end+':00.';
+  const shift=townShift(s,option.job,s.buildings[option.workplace]),message='You are now working as '+townJobLabel(option.job)+'. Daily shift: '+shift.start+':00–'+shift.end+':00.';
   return ownBanner?msg(true,message):{...msg(true,message),conversation:{speaker:n.name,ask:'Do you have work for me?',reply:message,status:'agreed'}};
  }
- if(!e||!townShift(s,e.job).open&&a.mode!=='deliver')return msg(false,'You are not on shift. Check your daily hours.');
+ if(!e||!townShift(s,e.job,s.buildings[e.workplace]).open&&a.mode!=='deliver')return msg(false,'You are not on shift. Check your daily hours.');
  if(a.mode==='ask'){
   if(!canSpeakToCitizen(s,p,n)||n.flag!==e.flag||!n.settled)return msg(false,'Ask a nearby resident of the town you work for.');
   updateTownTask(s,p,{fast:true});
@@ -17612,16 +22274,16 @@ function townWorkAction(s,p,a){
   return {...msg(true,reply),conversation:{speaker:n.name,ask:'What needs doing on my shift?',reply,status:'agreed'}};
  }
  if(a.mode==='teach'){
-  const day=townShift(s,e.job).day;
+  const day=townShift(s,e.job,s.buildings[e.workplace]).day;
   if(e.job!=='school'||!n?.child||n.inside!==e.workplace||n.playerLessonDay===day||!canSpeakToCitizen(s,p,n))
    return msg(false,'Speak to a pupil in your classroom who has not yet had today’s lesson.');
   n.playerLessonDay=day;grant(s,p,2);e.completed=(e.completed??0)+1;updateTownTask(s,p,{fast:true});
   return {...msg(true,'Lesson delivered.'),conversation:{speaker:n.name,ask:'Ready for your lesson?',reply:'Yes! I’ll practice what we learned today.',status:'agreed'}};
  }
  if(a.mode==='seed'){
-  if(e.job!=='planter'||e.workplace!==b?.id||!nearPrivateProperty(s,p,b)||p.pack.seed||e.seedIssuedDay===townShift(s,e.job).day||freeAt(s,b,'seed')<1||packRoom(s,p,'seed')<1)
+  if(e.job!=='planter'||e.workplace!==b?.id||!nearPrivateProperty(s,p,b)||p.pack.seed||e.seedIssuedDay===townShift(s,e.job,s.buildings[e.workplace]).day||freeAt(s,b,'seed')<1||packRoom(s,p,'seed')<1)
    return msg(false,'Collect a seed at your assigned storehouse when you have space and no seeds.');
-  bindMarketBag(b,b.stock);bindMarketBag(p,p.pack);shift(b.stock,p.pack,'seed',1);e.seedIssuedDay=townShift(s,e.job).day;updateTownTask(s,p,{fast:true});
+  bindMarketBag(b,b.stock);bindMarketBag(p,p.pack);shift(b.stock,p.pack,'seed',1);e.seedIssuedDay=townShift(s,e.job,s.buildings[e.workplace]).day;updateTownTask(s,p,{fast:true});
   return msg(true,'One seed issued for planting on the marked ground.');
  }
  if(a.mode==='deliver'){
@@ -17657,14 +22319,22 @@ function royalCommissionRegiments(s,d){
   staffed.set(t.flag,{t,flag,king,people:[],regiments:[],captain:false});
  }
  if(!staffed.size)return;
+ const civicResidents=new Map();
  for(const n of Object.values(s.people)){
-  const row=staffed.get(n.flag);if(!row||!alive(n)||!n.settled||!n.unit&&!n.watch)continue;
+  const row=staffed.get(n.flag);if(!row||!alive(n)||!n.settled)continue;
+  let population=civicResidents.get(n.flag);if(!population)civicResidents.set(n.flag,population=[]);population.push(n);
+  if(!n.unit&&!n.watch)continue;
   row.people.push(n);
   if(isCivicCaptain(n))row.captain=true;
  }
  for(const r of Object.values(d.royalRegiments??{}))staffed.get(r.flag)?.regiments.push(r);
  for(const {t,flag,king,people,regiments,captain} of staffed.values()){
-  if(captain)budgetRoyalRegiments(s,t,flag,king,people,regiments,royalRegimentApi);
+  const civic=s.warPlanning===1&&settlementMilitaryTown(t);
+  if(civic){
+   const residents=civicResidents.get(flag.id)??people;
+   if(!commissionCivicOfficers(s,t,flag,residents,regiments,civicMilitaryApi))continue;
+   budgetRoyalRegiments(s,t,flag,king,people.filter(n=>n.id!==t.military.advisor&&civicMilitaryKit(n)),regiments,royalRegimentApi);
+  }else if(captain)budgetRoyalRegiments(s,t,flag,king,people,regiments,royalRegimentApi);
   else for(const n of people)regimentService(s,n,t.faction);
  }
 }
@@ -17717,7 +22387,7 @@ function directedTick(s,dt,active=[2]){
   if(t.generated||!t.occupation||!t.faction?.startsWith('hero:')||t.occupation.by!==t.faction||(t.occupation.next??0)>s.time)continue;
   const f=s.buildings[t.flag];if(!alive(f))continue;
   t.occupation.next=s.time+8;
-  if(t.regent&&!alive(s.people[t.regent])){delete t.regent;t.leader='p'+f.owner;}
+  if(t.regent&&!alive(s.people[t.regent])){delete t.regent;t.leader=t.occupation.manualGovernor?null:'p'+f.owner;}
   if(!alive(s.people[f.advisor])){
    const n=Object.values(s.people).find(n=>n.flag===f.id&&alive(n)&&n.settled&&!n.child&&!n.unit&&!n.watch&&!n.royalTitle&&!n.warGovernor);
    if(n){releaseDuty(s,n);n.advisor={next:s.time,briefedDay:null};f.advisor=t.advisor=n.id;
@@ -17945,9 +22615,9 @@ function townLeisure(s,n,dt){
  if(!l.trade){
   l.trade=true;
   const visitors=Object.values(s.people).filter(a=>a!==n&&a.inside===place.id&&a.hp>0);
-  const barter=visitors.find(a=>a.pack.food>1&&n.pack.gold);
+  const barter=visitors.find(a=>ledgerQuantity(a.pack,'food')>1&&n.pack.gold);
   if(barter){shift(n.pack,barter.pack,'gold',1);shift(barter.pack,n.pack,'food',1);}
-  else if(n.pack.gold&&place.stock.food>0){shift(n.pack,place.stock,'gold',1);shift(place.stock,n.pack,'food',1);}
+  else if(n.pack.gold&&ledgerQuantity(place.stock,'food')>0){shift(n.pack,place.stock,'gold',1);shift(place.stock,n.pack,'food',1);}
  }
  if(s.time-l.arrived<6)return true;
  n.leisure=null;n.inside=null;n.socialAt=s.time+46+Math.floor(hash(s.seed,Math.floor(n.x),n.id.length,82)*48);
@@ -18164,6 +22834,7 @@ function assignJob(s,n,id,workplace=null){
  if(n.event||n.party||n.unit||n.messenger||Object.values(s.markets).some(o=>o.runner===n.id&&!['done','cancelled'].includes(o.phase)||own(o.errands,n.id)))return 'They are already committed to another duty.';
  if((n.home==null&&!n.partySettler)||!n.settled||n.leader)return 'Choose a settled, available worker.';
  if(count(n.pack)&&!dropBag(s,n))return 'Their supplies must be unloaded on dry ground before they change jobs.';
+ if(n.husbandryWork)farmOps.releaseWorker(s,n,livestockFarmServices(s));
  n.pack={};releaseDuty(s,n);n.job=b.id;n.customJob=definition?.id??null;n.askedJob=false;
  noteWorld(s,'job.assigned',{person:n.id,town:n.town??n.flag,job:id,workplace:b.id});return null;
 }
@@ -18249,7 +22920,7 @@ function citizenServiceOffer(s,p,n,ignoreLimit=false){
  const profession=n.advisor||n.leader?'advisor':n.civicVocation==='merchant'?'market':n.customJob==='planter'?'planter':
   starterServicePlan(job?.type)?job.type:({melee:'barracks',ranged:'range',magic:'university',trapper:'trapperYard'})[n.unit?.kind]??(n.watch?'barracks':'household');
  const plan=starterServicePlan(profession);
- const prefer={advisor:['posthouse','bank','school','market','builder','tavern'],market:['market','store'],
+ const prefer={advisor:['bank','school','market','builder','tavern'],market:['market','store'],
   planter:['store','farmstead'],household:['gatherer','store','builder','tavern','joinery']};
  const unrestricted=b=>alive(b)&&!b.buried&&b.flag===n.flag&&(b.claimedBy==null||canInteractProperty(s,p,b))&&
   (b.reservedHome==null||b.reservedHome===p.role)&&canUseFactionService(s,p,b);
@@ -18725,7 +23396,7 @@ function fineEarthProtected(s,p,x,y,exactRoad=false,propertyChecked=false){
 }
 function writeFineEarth(s,q,r,data){
  const bank=s.fineEarth??={},key=hexKey(q,r);
- if(data.n||data.grade||data.magicGrade||data.magicLift||data.magicMaterial||data.magicCut||Object.keys(data.layers??{}).length||data.cuts||data.fill||data.roadLayers)bank[key]=data;else delete bank[key];
+ if(data.n||data.grade||data.magicSeams||data.magicGrade||data.magicLift||data.wardLift||data.magicMaterial||data.magicCut||data.surfaceWear||Object.keys(data.layers??{}).length||data.cuts||data.fill||data.roadLayers)bank[key]=data;else delete bank[key];
 }
 function fineBankCave(s,p,q,r,recipient,m){
  if(!realmOption(s,'voxelDynamics')||m.type==='stone'||m.type==='mineral')return false;
@@ -19094,7 +23765,7 @@ function alterGround(s,p,a){
  return worked();
 }
 
-function warKey(a,b){return [a,b].sort().join('|');}
+function warKey(a,b){return typeof a==='string'&&typeof b==='string'?(a<=b?a+'|'+b:b+'|'+a):[a,b].sort().join('|');}
 const livingEvent=(d,check)=>Object.values(d.events).some(e=>!e.finished&&check(e.plan));
 const knownTerritory=(d,id)=>typeof id==='string'&&own(d.towns,id)?d.towns[id]:null;
 function closeCampaign(s,d,e,outcome){
@@ -19174,12 +23845,20 @@ function startFactionWar(s,d,origin,target){
     !sameRealmLand(s,origin,target)||origin.faction===target.faction||distance(origin,target)>1180)return false;
  const wars=d.wars??={},key=warKey(origin.flag,target.flag),prior=wars[key];
  const answering=prior?.state==='active'&&prior.declaredByPlayer&&!prior.event&&!target.generated;
+ // A declared siege is already the response for this town. Do not start a
+ // competing crown expedition that needs those same regiments or owns that war.
+ if(answering&&(prior.replyAfter??0)>s.time)return false;
+ if(answering&&s.warSpokenMuster===1&&Object.values(s.battlePlans?.plans??{}).some(q=>{
+  const p=s.players[q.role],camp=s.warCamps?.[q.role];
+  return p&&royalActorFaction(s,p)===target.faction&&camp&&camp.id===q.camp&&q.spoken&&q.phase!=='disbanding'&&
+    (q.defense?.target?.flag===origin.flag&&!q.defense.outcome||!q.defense&&distance(camp,origin)<315);
+ }))return false;
  if(prior?.state==='active'&&!answering||(prior?.after??0)>s.time||Object.values(wars).some(w=>w!==prior&&w.state==='active'&&
   [origin.id,target.id].some(id=>w.origin===id||w.target===id)))return false;
  if(livingEvent(d,p=>p.kind==='raid'&&[origin.id,target.id].includes(p.destination.town)))return false;
  if(s.royalRealms===1&&s.crowns?.[origin.faction]){
   if(!requestRoyalCampaign(s,origin,target,{cause:'war',war:key},royalWorldApi))return false;
-  wars[key]={origin:origin.id,target:target.id,state:'active',tension:1,royal:true,event:royalCampaignActive(s,origin.faction)?.id,since:s.time};
+  wars[key]={...(answering?prior:{origin:origin.id,target:target.id,since:s.time}),state:'active',tension:1,royal:true,event:royalCampaignActive(s,origin.faction)?.id};
   return true;
  }
  const soldiers=armedResidents(s,origin).sort((a,b)=>Number(!!b.unit)-Number(!!a.unit)||a.id.localeCompare(b.id));
@@ -19356,26 +24035,43 @@ function reviewNewFoundations(s){
   }
  }
 }
-function buildFoundingStreets(s,t,f,contractLots=[]){
- const plan=t.townFounding,stage=plan.streets;
+function buildFoundingStreets(s,t,f,contractLots=[],plan=t.townFounding,playerStarter=false){
+ const stage=plan.streets;
  if((plan.nextStreet??0)>s.time)return false;
  plan.nextStreet=s.time+(stage?28:8);
  const wide=f.wideStreets===1,blockedLots=[...contractLots,...Object.values(s.construction??{})].filter(j=>distance(j,f)<70);
+ const protectedRoads=playerStarter?new Set(Object.values(s.roadJobs??{}).filter(j=>j.phase!=='complete')
+  .flatMap(j=>(j.tiles??[]).slice(j.i??0).filter(q=>distance(q,f)<55).map(q=>cellKey(q.x,q.y)))):null;
  const open=(x,y)=>{
   const key=cellKey(x,y),point={x:x+.5,y:y+.5},owner=sector(s,point.x,point.y);
   if(s.removedRoads?.[key]||owner&&owner!==f.id||distance(f,point)<f.radius+.72||civicMarketFootprint(f,point,1.15)||
      blockedLots.some(j=>distance(j,point)<j.radius*1.09+(wide?settlementStreetWidth('town'):STREET_WIDTH.town)*.5+Math.SQRT1_2)||terrain(s,x,y)==='peak')return false;
+  if(playerStarter){
+   const width=settlementStreetWidth('town')*.5;
+   if(protectedRoads.has(key)||!sameRealmLand(s,f,point)||clearanceDirections.some(([a,b])=>{
+    const owner=sector(s,point.x+a*width,point.y+b*width);return owner&&owner!==f.id;
+   }))return false;
+   // A free starter street may run over native ground cover, but never
+   // suppress a saved resource, such as a planted tree or reserved spring.
+   if(!roadAt(s,x,y)&&RESOURCE_VERGE.some(([a,b])=>s.nodes?.[cellKey(x+a,y+b)]&&Object.hasOwn(clearMode,resourceAt(s,x+a,y+b))))return false;
+  }
   return settlementLaneClear(s,x,y,wide);
  };
  const origins=[];
  for(let y=Math.floor(f.y)-9;y<=Math.floor(f.y)+9;y++)for(let x=Math.floor(f.x)-9;x<=Math.floor(f.x)+9;x++){
   const range=distance(f,{x:x+.5,y:y+.5});if(range<=10&&roadAt(s,x,y)&&open(x,y))origins.push({x,y,range});
  }
- const center=origins.sort((a,b)=>a.range-b.range)[0]??
-  clearanceDirections.map(([dx,dy])=>({x:Math.floor(f.x+dx*(f.radius+2.5)),y:Math.floor(f.y+dy*(f.radius+2.5))})).find(p=>open(p.x,p.y));
+ const centers=origins.sort((a,b)=>a.range-b.range);
+ const fallback=clearanceDirections.map(([dx,dy])=>({x:Math.floor(f.x+dx*(f.radius+2.5)),y:Math.floor(f.y+dy*(f.radius+2.5))}));
+ let center=centers[0]??fallback.find(p=>open(p.x,p.y));
  if(!center)return false;
  const grade=(a,b)=>gradeAllows(s,a.x+.5,a.y+.5,b.x+.5,b.y+.5);
- const result=planSettlementStreets({center,seed:s.seed,stage,approaches:plan.approaches??[],open,grade,maxTiles:stage?75:122});
+ const make=()=>planSettlementStreets({center,seed:s.seed,stage,approaches:plan.approaches??[],open,grade,maxTiles:stage?75:122});
+ let result=make();
+ if(playerStarter&&!result.paths.length){
+  const other=[...centers.slice(1,3),...fallback].find(p=>distance(p,center)>=2&&open(p.x,p.y));
+  if(other){center=other;result=make();}
+ }
  if(!result.paths.length)return false;
  let count=0;
  for(const path of result.paths)for(const [i,p] of path.entries()){
@@ -20023,7 +24719,7 @@ function newWanderer(s,t,order,loc,hostile){
    n.hp=n.maxHp=WAR_KIN[kind]?.hp??49;
    if(role==='scout'){n.tier=2;if(s.earnedRealmGearVersion!==1)n.weapon='bow';}
    else if(s.earnedRealmGearVersion!==1)n.weapon=kind==='Orc'?'greatclub':'axe';
-   if(n.chieftain&&s.earnedRealmGearVersion!==1)equipOrcChieftain(n);
+   if(n.chieftain){n.weapon=null;equipOrcChieftain(n,s.seed);}
   }
  }
  else n.name=noms[s.serial%noms.length]+' the Pioneer';
@@ -20279,7 +24975,7 @@ function campWorkCircuit(s,t,n,dt){
 function fieldGather(s,t,n,stock,item,dt,timber=false,crew=null){
  if(gatheringBusy(s,n))return;
  if(!item&&!hostileCargoCount(s,n)){n.laborTarget=null;return;}
- if(!item||(n.pack[item]??0)>=2||hostileCargoCount(s,n)>=8){
+ if(!item||ledgerQuantity(n.pack,item)>=2||hostileCargoCount(s,n)>=8){
   if(crew)n.laborTarget=null;
   const depot=buildingsOf(s,'store',t.flag||'unfounded')[0],door=depot?atBuilding(depot):t;
   const at=crew&&(blocked(s,door.x,door.y)||wetPlacementTile(s,door.x,door.y))?
@@ -20496,7 +25192,7 @@ function orcRecruit(s,d,t,live,capacity,dt){
  });
  const stray=nearest(free,t);if(!stray)return;
  const depot=buildingsOf(s,'store',t.flag)[0];
- if((depot.stock.food??0)<2||(depot.stock.water??0)<2)return;
+ if(freeAt(s,depot,'food')<2||(depot.stock.water??0)<2)return;
  const worker=live.find(n=>n.orcJob==='scout'&&!n.leader&&!n.frontierNeed&&!n.task&&!n.event&&!n.orcChallenge&&!n.arriving)??live.find(n=>!n.leader&&!n.frontierNeed&&!n.task&&!n.event&&!n.orcChallenge&&!n.militia&&!n.arriving);
  // The farther ring requires a physical recruiter; a nearby willing Orc
  // can see the lights and walk in themselves.
@@ -20585,16 +25281,16 @@ function campForageOrder(s,t,n,stock,need,dt,crew,site=null){
  const role=s.buildings[n.job]?.type;
  const first=role==='lumber'?'wood':role==='gatherer'?((campLaborSeed(n.id)&1)?'food':'water'):
    role==='market'?'fiber':null;
- const outstanding=k=>(need[k]??0)>(stock[k]??0)&&!(n.campResourceMissing?.[k]>s.time);
+ const outstanding=k=>(need[k]??0)>ledgerQuantity(stock,k)&&!(n.campResourceMissing?.[k]>s.time);
  const valid=n.laborTarget?.item,held=hostileCargoCount(s,n),active=held>=8?null:valid&&outstanding(valid)?valid:null;
  const work=Object.keys(need).filter(outstanding).sort((a,b)=>{
-  const priority=k=>((site?.required?.[k]??0)>(site?.materials?.[k]??0)+(site?.haul?.bag?.[k]??0)+(stock[k]??0)?5:0)+
+  const priority=k=>((site?.required?.[k]??0)>(site?.materials?.[k]??0)+(site?.haul?.bag?.[k]??0)+ledgerQuantity(stock,k)?5:0)+
    (k===first?2:0)-(crew.errands.get(k)??0)*1.45;
   return priority(b)-priority(a)||a.localeCompare(b);
  });
  const item=active??(held>=2?null:work[0]);
  if(item)crew.errands.set(item,(crew.errands.get(item)??0)+1);
- if(held>=8||held&&!item||item&&(n.pack[item]??0)>=2){
+ if(held>=8||held&&!item||item&&ledgerQuantity(n.pack,item)>=2){
   campDirective(s,t,n,'deposit',{x:t.x,y:t.y});
  }else if(item)campDirective(s,t,n,'gather',{item,x:n.laborTarget?.x??t.x,y:n.laborTarget?.y??t.y});
  fieldGather(s,t,n,stock,item,dt,true,crew);
@@ -20822,7 +25518,7 @@ function campWatchRoute(s,t,phase,buildings){
  return geometry;
 }
 function campWatchFree(s,n){
- return !n.event&&!n.arriving&&!n.frontierNeed&&!n.orcChallenge&&!n.battleRetreat&&!(n.battleRally?.until>s.time)&&!attackInProgress(n,s.time)&&
+ return !n.campHerdWork&&!n.event&&!n.arriving&&!n.frontierNeed&&!n.orcChallenge&&!n.battleRetreat&&!(n.battleRally?.until>s.time)&&!attackInProgress(n,s.time)&&
   !(n.guardUntil>s.time)&&foeDrivenAt.get(n)!==s.time;
 }
 function orcCampWatch(s,t,live,flag){
@@ -20963,7 +25659,8 @@ function livingFactionWork(s,d,dt){
    t.orcSociety=1;
    const chief=s.foes[t.leader];
    if(!t.parent&&alive(chief)&&chief.leader){
-    chief.chieftain=true;chief.advisor=true;chief.orcJob='chieftain';equipOrcChieftain(chief);
+    const newlyCrowned=!chief.chieftain;
+    chief.chieftain=true;chief.advisor=true;chief.orcJob='chieftain';equipOrcChieftain(chief,newlyCrowned?s.seed:null);
    }
    const parent=d.towns[t.parent];
    t.faction=parent&&(parent.warKind==='Orc'||parent.faction==='Broken Tusk')?(parent.faction?.startsWith('orc:')?parent.faction:'orc:'+parent.id):'orc:'+t.id;
@@ -20994,7 +25691,7 @@ function livingFactionWork(s,d,dt){
   }
   orcCampWatch(s,t,live,flag);
   const hands=live.filter(n=>!n.event&&!n.orcChallenge&&!n.arriving&&!n.frontierNeed&&!n.watch&&!n.unit&&!n.militia&&
-   (!t.goblinWorkforce||t.warKind!=='Orc'||smartHostileKin(n)==='Goblin')&&n.id!==t.recruiting?.worker&&!(n.id===t.leader&&t.claiming));
+   (!t.goblinWorkforce||t.warKind!=='Orc'||smartHostileKin(n)==='Goblin')&&n.id!==t.recruiting?.worker&&!n.campHerdWork&&!(n.id===t.leader&&t.claiming));
   if(!hands.length)continue;
   t.basket??={};
   const depot=flag&&buildingsOf(s,'store',t.flag)[0],stock=depot?.stock??t.basket;
@@ -21223,7 +25920,7 @@ function livingFactionWork(s,d,dt){
    const need={wood:flag?17:0,stone:flag&&!timber?11:0,food:flag?15:0,water:flag?15:0,fiber:flag?7:0};
    for(const [k,v] of things(costs))need[k]=Math.max(need[k]??0,timber?Math.max(0,v-(t.project?.materials?.[k]??0)-(t.project?.haul?.bag?.[k]??0)):v);
    if(chiefPlan){campForageOrder(s,t,n,stock,need,dt,crew,t.project);continue;}
-   let items=Object.keys(need).filter(k=>need[k]>(stock[k]??0));
+   let items=Object.keys(need).filter(k=>need[k]>ledgerQuantity(stock,k));
    if(timber){
     // A barren source must not force the whole workforce to request the
     // same missing good. Let it stock the other shelter and pantry supplies.
@@ -21310,7 +26007,7 @@ function tradeMission(s,d,t,towns){
   !Object.values(s.markets).some(o=>o.runner===n.id||own(o.errands,n.id)));
  if(!agent)return false;
  t.tradeAt=s.time+rate(s,100*strategicPace(s),'diplomacy');
- const goods=['wood','stone','food','water','fiber','ore'];
+ const goods=['wood','stone','water','fiber','ore',...Object.keys(INDUSTRY_FOOD)];
  const peers=towns.filter(n=>friendlyTrade(s,d,t,n)&&distance(n,t)<=155*realmSettlementSpacing(s.settlementGen)&&sameRealmLand(s,t,n)).sort((a,b)=>distance(a,t)-distance(b,t));
  for(const peer of peers){
   const their=buildingsOf(s,'store',peer.flag)[0];if(!their)continue;
@@ -22137,7 +26834,7 @@ function orcCoalition(s,d,camps,towns){
   if(war?.state==='active'){
    const e=d.events[war.event];
    if(e&&!e.finished){
-    if(!e.cargo.food&&!e.cargo.water&&e.stage==='assemble')closeCampaign(s,d,e,'The chiefs agreed on a common foe');
+    if(!ledgerQuantity(e.cargo,'food')&&!e.cargo.water&&e.stage==='assemble')closeCampaign(s,d,e,'The chiefs agreed on a common foe');
     else{e.outcome='The chiefs agreed on a common foe';eventStage(e,'return',s.time);}
    }
   }

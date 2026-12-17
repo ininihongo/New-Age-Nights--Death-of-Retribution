@@ -32,7 +32,7 @@ export const REALM_OPTIONS=Object.freeze({
  tideStrength:scale('Tide strength','Time and environment','Controls how far sea level rises and falls.'),
  voxelDynamics:sandboxRule('Material flow','Time and environment',0,1,1,1,'Let water flow and quake-stressed ground settle or fracture. 0 pauses material flow without undoing edits.'),
  rainfall:scale('Precipitation and recharge','Time and environment','How much ocean-fed rain and snow is deposited during wet weather.',0,3),
- fogRadius:sandboxRule('Base sight distance (tiles)','Travel and exploration',4,64,1,22,'Number of tiles a normal hero reveals while walking. Already surveyed map stays visible.'),
+ fogRadius:sandboxRule('Base sight distance (tiles)','Travel and exploration',4,64,1,64,'Number of tiles a normal hero reveals while walking. Already surveyed map stays visible.'),
  playerSpeed:scale('Hero movement','Travel and exploration','Walking rate for keyboard controls and routes.',.3,3),
  npcSpeed:scale('NPC movement','Travel and exploration','Walking rate for residents, foes, workers and caravans.',.3,3),
  heroHealth:sandboxRule('Maximum hero health','Survival',25,400,5,100,'Upper bound on hero healing. Increasing this does not grant free healing.'),
@@ -101,6 +101,15 @@ const WORLD_WEEKDAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturd
 const SEASON_STARTS=[59,151,243,334,424];
 const worldMod=(n,d)=>(n%d+d)%d;
 const worldCalendarOn=s=>s?.worldCalendar?.version===1&&Number.isSafeInteger(s.worldCalendar.offset);
+// Only civil/solar time is shifted by developer calendar edits. Deadlines and
+// character age continue to use realmCalendarTime, even if the clock is set back.
+export function realmSolarClock(s,calendarTime=realmCalendarTime(s)){
+ const offset=s.worldCalendar?.devMinuteOffset;
+ return offset>0&&offset<CLOCK_DAY_MINUTES&&Number.isInteger(offset)&&worldCalendarOn(s)?calendarTime+offset*DAY/CLOCK_DAY_MINUTES:calendarTime;
+}
+export function realmDayPhase(s,calendarTime=realmCalendarTime(s)){
+ return worldMod(realmSolarClock(s,calendarTime),DAY);
+}
 function seasonalDay(absolute){
  const cycle=Math.floor((absolute-59)/WORLD_YEAR_DAYS),within=absolute-cycle*WORLD_YEAR_DAYS;
  let index=0;while(index<3&&within>=SEASON_STARTS[index+1])index++;
@@ -162,20 +171,21 @@ function sunForOrdinal(absolute){
 }
 const legacySun=Object.freeze({sunrise:10,sunset:140,dawn:0,dusk:152});
 export function realmSunHours(s,calendarTime=realmCalendarTime(s)){
- return worldCalendarOn(s)?sunForOrdinal(Math.floor(calendarTime/DAY)+s.worldCalendar.offset):legacySun;
+ return worldCalendarOn(s)?sunForOrdinal(Math.floor(realmSolarClock(s,calendarTime)/DAY)+s.worldCalendar.offset):legacySun;
 }
 export function realmSunIsUp(s,calendarTime=realmCalendarTime(s)){
- const day=realmSunHours(s,calendarTime),phase=worldMod(calendarTime,DAY);
+ const day=realmSunHours(s,calendarTime),phase=realmDayPhase(s,calendarTime);
  return phase>=day.sunrise&&phase<day.sunset;
 }
 export function nextRealmSunrise(s,calendarTime=realmCalendarTime(s)){
- const start=Math.floor(calendarTime/DAY)*DAY;
+ const solar=realmSolarClock(s,calendarTime),shift=solar-calendarTime;
+ const start=Math.floor(solar/DAY)*DAY-shift;
  const today=start+(worldCalendarOn(s)?realmSunHours(s,calendarTime).sunrise:17);
  if(today>calendarTime+.04)return today;
- return start+DAY+(worldCalendarOn(s)?realmSunHours(s,start+DAY).sunrise:17);
+ return start+DAY+(worldCalendarOn(s)?realmSunHours(s,start+DAY+.000001).sunrise:17);
 }
 export function realmCalendarDate(s,calendarTime=realmCalendarTime(s)){
- const standard=Math.floor(calendarTime/DAY*CLOCK_DAY_MINUTES+1e-7),day=Math.floor(standard/CLOCK_DAY_MINUTES);
+ const standard=Math.floor(realmSolarClock(s,calendarTime)/DAY*CLOCK_DAY_MINUTES+1e-7),day=Math.floor(standard/CLOCK_DAY_MINUTES);
  const shifted=worldCalendarOn(s),ordinal=day+(shifted?s.worldCalendar.offset:0),standardMinute=worldMod(standard,CLOCK_DAY_MINUTES);
  const dst=shifted&&summerTime(ordinal,standardMinute),civil=standardMinute+(dst?60:0);
  const civilOrdinal=ordinal+Math.floor(civil/CLOCK_DAY_MINUTES);
@@ -188,7 +198,7 @@ export function realmCalendarDate(s,calendarTime=realmCalendarTime(s)){
  return {...date,hour:Math.floor(minute/60),minute:minute%60,dst,sunrise:localTime(sun.sunrise),sunset:localTime(sun.sunset),isDay:realmSunIsUp(s,calendarTime)};
 }
 export function realmNightShade(s,time=s.time){
- const clock=realmCalendarTime(s)+(time-s.time)/realmClockPace(s),q=worldMod(clock,DAY);
+ const clock=realmCalendarTime(s)+(time-s.time)/realmClockPace(s),q=realmDayPhase(s,clock);
  const smooth=x=>{
   const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);
  };
@@ -197,6 +207,74 @@ export function realmNightShade(s,time=s.time){
  return Math.max(1-smooth((q-dawn)/(sunrise-dawn)),smooth((q-sunset)/(dusk-sunset)));
 }
 export const realmDayLength=s=>DAY*realmClockPace(s);
+
+const DEV_WORLD_KEYS=new Set(['year','month','day','hour','rate','season','weatherIntensity','rainfall']);
+const DEV_WORLD_SEASON_MONTH=Object.freeze({Spring:3,Summer:6,Fall:9,Winter:12});
+export function devWorldState(s){
+ const d=realmCalendarDate(s),c=realmClimate(s);
+ return {year:d.year,month:d.month,day:d.monthDay,hour:d.hour+d.minute/60,minute:d.minute,season:c.season,
+  rate:5/realmClockPace(s),weather:c.weather,weatherIntensity:realmOption(s,'weatherIntensity'),rainfall:realmOption(s,'rainfall')};
+}
+export function applyDevWorld(s,fields){
+ const fail=message=>({ok:false,message});
+ if(!Number.isFinite(s?.time)||!fields||typeof fields!=='object'||Array.isArray(fields))return fail('Choose valid world settings.');
+ const keys=Object.keys(fields),has=key=>Object.hasOwn(fields,key);
+ if(!keys.length||keys.some(key=>!DEV_WORLD_KEYS.has(key)))return fail('Choose at least one supported world setting.');
+ const nextOptions={...s.options};
+ for(const key of ['weatherIntensity','rainfall']){
+  if(!has(key))continue;
+  const v=fields[key],def=REALM_OPTIONS[key],steps=Number.isFinite(v)?(v-def.min)/def.step:NaN;
+  if(!Number.isFinite(v)||v<def.min||v>def.max||Math.abs(steps-Math.round(steps))>1e-7)return fail(def.label+' must be '+def.min+' to '+def.max+' in steps of '+def.step+'.');
+  const normalized=Number((def.min+Math.round(steps)*def.step).toFixed(6));
+  if(normalized===def.default)delete nextOptions[key];else nextOptions[key]=normalized;
+ }
+ let nextCalendar, nextWorld;
+ const elapsed=realmCalendarTime(s);
+ if(has('rate')){
+  const rate=fields.rate;
+  if(!Number.isFinite(rate)||rate<.25||rate>5)return fail('Clock rate must be between 0.25x and 5x.');
+  nextCalendar={...s.calendar,version:1,anchor:s.time,calendarAt:elapsed,pace:5/rate};
+  if(rate===1)delete nextOptions.dayLengthMinutes;else nextOptions.dayLengthMinutes=15/rate;
+ }
+ if(keys.some(key=>['year','month','day','hour','season'].includes(key))){
+  const current=realmCalendarDate(s);
+  if(has('season')&&(typeof fields.season!=='string'||!Object.hasOwn(DEV_WORLD_SEASON_MONTH,fields.season)))return fail('Choose Spring, Summer, Fall or Winter.');
+  const year=has('year')?fields.year:current.year;
+  const month=has('month')?fields.month:has('season')?DEV_WORLD_SEASON_MONTH[fields.season]:current.month;
+  const day=has('day')?fields.day:has('season')?1:current.monthDay;
+  const hour=has('hour')?fields.hour:current.hour+current.minute/60;
+  if(!Number.isInteger(year)||year<1||year>9999||!Number.isInteger(month)||month<1||month>12||
+    !Number.isInteger(day)||day<1||day>MONTH_STARTS[month]-MONTH_STARTS[month-1])return fail('Choose a valid date in year 1 through 9999.');
+  const minute=Number.isFinite(hour)?Math.round(hour*60):NaN;
+  if(!Number.isFinite(hour)||minute<0||minute>=CLOCK_DAY_MINUTES||Math.abs(hour*60-minute)>1e-7)return fail('Choose a time from 00:00 to 23:59.');
+  const ordinal=(year-1)*WORLD_YEAR_DAYS+MONTH_STARTS[month-1]+day-1;
+  if(has('season')&&ASHEN_SEASONS[worldMod(Math.floor(seasonalDay(ordinal).phase),4)]!==fields.season)
+   return fail('That date does not match the selected season.');
+  const civil=ordinal*CLOCK_DAY_MINUTES+minute;
+  // Match the game's normal daylight-saving display, including 00:00 dates
+  // whose standard time is 23:00 on the prior day and repeated fall hours.
+  const candidate=[civil,civil-60].find(v=>{
+   const d=Math.floor(v/CLOCK_DAY_MINUTES);
+   return v+(summerTime(d,worldMod(v,CLOCK_DAY_MINUTES))?60:0)===civil;
+  });
+  if(candidate===undefined)return fail('That hour is skipped by daylight saving time.');
+  const currentStandard=Math.floor(elapsed/DAY*CLOCK_DAY_MINUTES+1e-7);
+  const targetStandard=worldMod(candidate,CLOCK_DAY_MINUTES);
+  const devMinuteOffset=worldMod(targetStandard-currentStandard,CLOCK_DAY_MINUTES);
+  const worldOffset=Math.floor(candidate/CLOCK_DAY_MINUTES)-Math.floor((currentStandard+devMinuteOffset)/CLOCK_DAY_MINUTES);
+  // Preserve saved age anchors. Create them for old saves without otherwise
+  // migrating/mutating the realm until all submitted fields are valid.
+  nextWorld={...s.worldCalendar,version:1,offset:worldOffset,devMinuteOffset,
+   ageDay:worldCalendarOn(s)?s.worldCalendar.ageDay:elapsed/DAY,
+   ageYear:worldCalendarOn(s)?s.worldCalendar.ageYear:realmCalendarYears(s)};
+  delete nextWorld.legacyWeather;
+ }
+ if(nextCalendar)s.calendar=nextCalendar;
+ if(nextWorld)s.worldCalendar=nextWorld;
+ if(has('rate')||has('weatherIntensity')||has('rainfall'))s.options=nextOptions;
+ return {ok:true,message:'World settings applied.'};
+}
+
 export function retimeRealmCalendar(s,pace){
  const old=realmClockPace(s),at=s.time,d=s.director,legacy=s.calendar?.version!==1,ratio=pace/old;
  if(!Number.isFinite(at)||!Number.isFinite(pace)||pace<1)return false;
@@ -308,10 +386,10 @@ function effectiveSky(raw,rain,snow,hail,t){
  return skyWater(raw)>0?'overcast':raw;
 }
 export function realmClimate(s){
- const day=Math.max(0,(realmCalendarTime(s)||0)/DAY),phase=climatePhase(s,day);
+ const day=Math.max(0,(realmSolarClock(s)||0)/DAY),phase=climatePhase(s,day);
  const {season,i,progress,mix,next,thermal}=seasonalThermal(phase);
  const slot=climateSlot(day),age=day*4-slot,transition=climateEase(age/.20),intensity=realmOption(s,'weatherIntensity');
- const key=[s.seed,slot,intensity,realmOption(s,'seasonLengthDays'),s.seasonAnchor?.day,s.seasonAnchor?.phase,s.worldCalendar?.offset].join('/');
+ const key=[s.seed,slot,intensity,realmOption(s,'seasonLengthDays'),s.seasonAnchor?.day,s.seasonAnchor?.phase,s.worldCalendar?.offset,s.worldCalendar?.devMinuteOffset].join('/');
  let v=climateHistory.get(s);
  if(v?.key!==key){
   // Let the active seeded weather block finish on migrated saves rather
@@ -1963,11 +2041,16 @@ export function roadBridgeCandidates(s,i,j){
  }
  return near;
 }
-function roadBridgeSurface(s,x,y){
- const i=Math.floor(x),j=Math.floor(y),q=roadBridgeAt(s,i,j);
+function roadBridgeSurface(s,x,y,probe=null){
+ const i=Math.floor(x),j=Math.floor(y);
+ let q;
+ if(probe){
+  if(probe.x!==i||probe.y!==j){probe.x=i;probe.y=j;probe.near=null;probe.deck=roadBridgeAt(s,i,j);}
+  q=probe.deck;
+ }else q=roadBridgeAt(s,i,j);
  let best=bridgeSurfaceIn(q,x,y);
  if(best!==null)return best;
- for(const candidate of roadBridgeCandidates(s,i,j)){
+ for(const candidate of probe?(probe.near??=roadBridgeCandidates(s,i,j)):roadBridgeCandidates(s,i,j)){
    const pick=bridgeSurfaceIn(candidate,x,y);
    if(pick&&(!best||pick.gap<best.gap))best=pick;
   }
@@ -2172,7 +2255,7 @@ export function riverCrossSection(s,x,y,kind=terrain(s,x,y)){
  const legacyDepth=compact&&kind==='river'?(channelCentre?1:1-terrainFade((width-.22)/.78)):deep;
  return {surface:target,units,legacyUnits:3+Math.round(29*legacyDepth),centre:channelCentre};
 }
-export const tideLevel=time=>.10*(typeof time==='number'?1:realmOption(time,'tideStrength'))*Math.sin((typeof time==='number'?time:realmCalendarTime(time))*Math.PI/110);
+export const tideLevel=time=>.10*(typeof time==='number'?1:realmOption(time,'tideStrength'))*Math.sin((typeof time==='number'?time:realmSolarClock(time))*Math.PI/110);
 function legacyColumnHeight(s,x,y,natural){
  const tile=cellKey(Math.floor(x),Math.floor(y));
  const geo=geologyAt(s,x,y);
@@ -2391,7 +2474,7 @@ function fineMemo(s){
   m={map:s.mapRevision,geo:s.geology?.revision,data:s.fineEarth,base:new Map(),nature:fineNatureMemo(s),raw:new Map(),heights:new Map(),corners:new Map(),edited:new Set(),open:new Set()};
   for(const id of Object.keys(s.fineEarth??{})){
    const edit=s.fineEarth[id];
-   if(!edit.n&&!edit.grade&&!edit.magicGrade&&!edit.magicLift&&!edit.magicMaterial&&!edit.magicTransient&&!edit.opened&&!edit.cuts&&!edit.fill&&!Object.keys(edit.layers??{}).length)continue;
+   if(!edit.n&&!edit.grade&&!edit.magicGrade&&!edit.magicLift&&!edit.wardLift&&!edit.magicMaterial&&!edit.magicTransient&&!edit.surfaceWear&&!edit.opened&&!edit.cuts&&!edit.fill&&!Object.keys(edit.layers??{}).length)continue;
    const {x,y}=hexCenter(...id.split(',').map(Number),TERRAIN_HEX_RADIUS);
    for(let v=Math.floor(y)-1;v<=Math.floor(y)+1;v++)for(let u=Math.floor(x)-1;u<=Math.floor(x)+1;u++){
     const local=cellKey(u,v);m.edited.add(local);if(s.fineEarth[id].opened)m.open.add(local);
@@ -2467,7 +2550,7 @@ export function fineColumnHeight(s,q,r,m=fineMemo(s)){
   // Keep the zero-height coastline datum stable.
   h=h>0?Math.max(.01,softened):Math.min(-.01,softened);
  }
- h+=((e?.n??0)-(e?.cuts?.[e.n]??0)/VOXEL_TENTHS)*FINE_LAYER+(e?.grade??0)+(e?.magicGrade??0)+(e?.magicLift??0);
+ h+=((e?.n??0)-(e?.cuts?.[e.n]??0)/VOXEL_TENTHS)*FINE_LAYER+(e?.grade??0)+(e?.magicGrade??0)+(e?.magicLift??0)+(e?.wardLift??0);
  m.heights.set(k,h);return h;
 }
 const fineCornerNeighbors=[[5,0],[0,1],[1,2],[2,3],[3,4],[4,5]];
@@ -2504,12 +2587,17 @@ export function groundHeight(s,x,y){
 export function fineTerrainMaterial(s,q,r,below=0){
  const column=s.fineEarth?.[hexKey(q,r)],cut=Math.max(0,Math.round((column?.magicCut??0)/FINE_LAYER));
  const base=fineSubstrateMaterial(s,q,r,below+cut);
- const material=column?.magicTransient??column?.magicMaterial;
+ const material=column?.wardLift>.04?'stone':column?.magicTransient??column?.magicMaterial;
  if(below===0&&material){
   const magic={scorch:['scorch','#423334'],stone:['stone','#777982'],frost:['ice','#bbddeb']}[material];
   if(magic)return {...base,type:magic[0],ink:magic[1],substrate:base.type};
  }
- return workedRoadLayer(column,(column?.n??0)-below)?{...base,type:'road',ink:WORKED_ROAD_INK,substrate:base.type}:base;
+ if(workedRoadLayer(column,(column?.n??0)-below))return {...base,type:'road',ink:WORKED_ROAD_INK,substrate:base.type};
+ if(below===0&&column?.surfaceWear){
+  const wear=column.surfaceWear,dye=wear==='scuffed'?'#a09576':wear==='charred'?'#52443a':wear==='silt'?'#75644f':null;
+  if(dye)return {...base,surfaceWear:wear,surfaceWearDye:dye};
+ }
+ return base;
 }
 function fineSubstrateMaterial(s,q,r,below=0){
  const {x,y}=hexCenter(q,r,TERRAIN_HEX_RADIUS),key=hexKey(q,r),e=s.fineEarth?.[key],level=(e?.n??0)-below;
@@ -2590,10 +2678,10 @@ export function gradeAllows(s,x,y,u,v){
  if(!s.retribution)return true;
  const dx=u-x,dy=v-y,l=Math.hypot(dx,dy);if(l<1e-7)return true;
  if(l>2.5)return false;
- const memo=gradeSampler(s),n=Math.ceil(l/.13);
- let h=Math.max(roadBridgeSurface(s,x,y)?.height??-Infinity,gradeGround(s,memo,x,y));
+ const memo=gradeSampler(s),n=Math.ceil(l/.13),bridgeProbe={};
+ let h=Math.max(roadBridgeSurface(s,x,y,bridgeProbe)?.height??-Infinity,gradeGround(s,memo,x,y));
  for(let i=1;i<=n;i++){
-  const a=x+dx*i/n,b=y+dy*i/n,bridge=roadBridgeSurface(s,a,b),z=Math.max(bridge?.height??-Infinity,gradeGround(s,memo,a,b));
+  const a=x+dx*i/n,b=y+dy*i/n,bridge=roadBridgeSurface(s,a,b,bridgeProbe),z=Math.max(bridge?.height??-Infinity,gradeGround(s,memo,a,b));
   if(Math.abs(z-h)>GRADE_LIMIT*l/n+1e-6)return false;
   h=z;
  }
@@ -2605,7 +2693,8 @@ export function gradeAllows(s,x,y,u,v){
 export function npcBridgeStep(s,x,y,u,v,under=false){
  if(!s.retribution)return 0;
  if(!under&&gradeAllows(s,x,y,u,v))return 0;
- const start=roadBridgeSurface(s,x,y);
+ // Adjacent points of one synchronous stride can share candidate geometry, not the footprint test.
+ const bridgeProbe={},start=roadBridgeSurface(s,x,y,bridgeProbe);
  if(under&&!start&&gradeAllows(s,x,y,u,v))return 0;
  const len=Math.hypot(u-x,v-y);
  if(len>2.5)return -1;
@@ -2616,7 +2705,7 @@ export function npcBridgeStep(s,x,y,u,v,under=false){
  for(let i=1;i<=n;i++){
   const a=x+(u-x)*i/n,b=y+(v-y)*i/n,z=gradeGround(s,memo,a,b);
   if(Math.abs(z-h)>GRADE_LIMIT*len/n+1e-6)return -1;
-  last=roadBridgeSurface(s,a,b);
+  last=roadBridgeSurface(s,a,b,bridgeProbe);
   if(last){
    if(last.height-z<clearance)return -1;
    hadCover=true;
@@ -2624,6 +2713,28 @@ export function npcBridgeStep(s,x,y,u,v,under=false){
   h=z;
  }
  return hadCover?(last?1:0):-1;
+}
+// A* revisits the same adjacent tile-center edge for many different
+// citizens. Only the terrain/deck result is shared. Actor permissions,
+// obstacles and actual movement are evaluated live for each actor.
+const centerEdgeMemos=new WeakMap();
+export function navigationCenterStep(s,x,y,u,v,foot,under=false){
+ const dir=(u-x+1)*3+(v-y+1),revision=s.mapRevision??0,g=s.geology?.revision;
+ let memo=centerEdgeMemos.get(s);
+ const topology=roadTopology.get(s);
+ if(!memo||memo.revision!==revision||memo.geo!==g||memo.atlas!==s.atlas||memo.earth!==s.fineEarth||
+    memo.bridges!==s.roadBridges||memo.roads!==s.roads||memo.topology!==topology||memo.geology!==s.geology){
+  memo={revision,geo:g,atlas:s.atlas,earth:s.fineEarth,bridges:s.roadBridges,roads:s.roads,topology,geology:s.geology,edges:new Map()};
+  centerEdgeMemos.set(s,memo);
+ }
+ const key=cellKey(x,y)+'/'+(dir*3+(foot?(under?2:1):0));
+ let value=memo.edges.get(key);
+ if(value===undefined){
+  value=foot?npcBridgeStep(s,x+.5,y+.5,u+.5,v+.5,under):gradeAllows(s,x+.5,y+.5,u+.5,v+.5)?0:-1;
+  if(memo.edges.size>=65536)memo.edges.clear();
+  memo.edges.set(key,value);
+ }
+ return value;
 }
 export const FOUNDATION_GRADE=.15;
 export function roadGroundGrade(s,a,b,width){

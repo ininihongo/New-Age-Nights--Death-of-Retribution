@@ -1,15 +1,18 @@
+import {jailLayout} from './jail.mjs';
 import {realmTwoHanded} from './gear.mjs';
 import {realmStrideAxes} from './march.mjs';
 import {rootedTimber,woodyDebris} from './wildwood.mjs';
 import {resourceBaseDesign,resourceDesignStyle} from './resource-designs.mjs';
 import {sculptResource,sculptGrass} from './resource-art.mjs';
 import {FORT_WIDTH,FORT_DECK,FORT_STAIR_RUN,FORT_STAIR_WIDTH,FORT_TOWER_DECK} from './fortifications.mjs';
+import {addChieftainRegalia,addKinDetail,chieftainArt,hostileBodyArt} from './hostile-visuals.mjs';
+import {addCartCargo,paintFlatCartCargo} from './cart-cargo-art.mjs';
 import {sampleActorWork,workCargoInk,visibleWorkEquipment} from './work-visual.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
 import {humanAppearance,appearancePalette,adultClothedProfile} from './appearance.mjs';
 import {REALM_FLORA} from './world.mjs';
 import {wildType,oozeMass,oozeTint} from './wildlife.mjs';
-import {architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,architectureTent,campTentProfile,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts} from './architecture.mjs';
+import {architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,architectureTent,architectureTentHeight,campTentProfile,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts} from './architecture.mjs';
 // Original, dependency-free low-poly meshes. X/Y are the terrain plane, H is up.
 const tau=Math.PI*2;
 const rings=Array.from({length:13},(_,n)=>Array.from({length:n},(_,i)=>[Math.cos(tau*i/n),Math.sin(tau*i/n)]));
@@ -32,7 +35,20 @@ const mixColor=(a,b,t)=>{
  for(const j of [16,8,0])out+=Math.round(ratio(t,(c>>j)&255,(d>>j)&255)).toString(16).padStart(2,'0');
  return out;
 };
-const shade=(a,t)=>t>=0?mixColor(a,'#fff5d9',t):mixColor(a,'#1e2732',-t);
+const shadePalette=new Map();
+const shade=(a,t)=>{
+ let levels=shadePalette.get(a);
+ if(!levels){
+  if(shadePalette.size>=1024)shadePalette.clear();
+  shadePalette.set(a,levels=new Map());
+ }
+ let ink=levels.get(t);
+ if(ink===undefined){
+  ink=t>=0?mixColor(a,'#fff5d9',t):mixColor(a,'#1e2732',-t);
+  if(levels.size>=64)levels.clear();levels.set(t,ink);
+ }
+ return ink;
+};
 const phase=(s,i)=>{const a=Math.sin((s+.37)*337.729+i*178.673)*43587.63;return a-Math.floor(a);};
 const lists=Object.values(palettes);
 function palette(c){
@@ -190,10 +206,20 @@ function idNumber(v){
 }
 function actorForward(o){if(Number.isFinite(o.aimX)&&Number.isFinite(o.aimY)&&(o.aimX||o.aimY))return Math.atan2(o.aimY,o.aimX);return o.face<0?Math.PI:0;}
 // A player swing is authored in body space. NPC tells retain their aim.
-export function meleeVisualHeading(o,cue){return o.role?actorForward(o):Math.atan2(cue.y,cue.x);}
+export function meleeVisualHeading(o,cue,time=Infinity){return o.role&&(!cue.combo||time<cue.impact)?actorForward(o):Math.atan2(cue.y,cue.x);}
+export function meleeComboPose(cue,clock){
+ if(!cue?.combo)return null;
+ const half=cue.half??1.08,max=Math.max(1,Math.min(4,cue.combo));
+ const at=minmax((clock-cue.impact)/Math.max(.001,cue.contactEnd-cue.impact),0,1)*max;
+ const i=Math.min(max-1,Math.floor(at)),cut=at-i,dir=i%2?-1:1,from=-half*dir;
+ const settle=minmax((clock-cue.contactEnd)/Math.max(.001,cue.end-cue.contactEnd),0,1);
+ const preparation=minmax((clock-cue.start)/Math.max(.001,cue.impact-cue.start),0,1);
+ return {i,cut,dir,from,settle,phase:clock<cue.impact?ratio(preparation,-.32,-half):ratio(settle,from+2*half*dir*cut,.35)};
+}
 // Sample the sweep and recovery at 2x speed, anchored to the server's
 // impact/release time. No hitboxes, missiles, cooldowns or world time move.
 export function attackAnimationClock(cue,time){
+ if(cue?.combo)return time;
  if(!cue||!(cue.kind==='melee'||cue.kind==='ranged'||cue.kind==='magic'))return time;
  const anchor=cue.hitAt??cue.impact;
  if(cue.kind==='melee'&&cue.hitAt!=null&&cue.impact>cue.start){
@@ -213,8 +239,10 @@ function addBeastModel(mesh,o,h,spec,time,combatTime){
  const color=spec.shape==='ooze'?oozeTint(spec.color,o):spec.color,light=spec.accent,shadow=shade(color,-.23),gait=Math.sin(o.gait??time*14)*(o.stride??0)*.10;
  if(o.dead||o.hp<=0){gem(0,0,0,.38,.25,.12,shadow);return;}
  const cue=o.presentation?o.presentation.cue:o.combatCue,clock=attackAnimationClock(cue,o.presentation?.time??combatTime);
- const start=cue?.hitAt!=null?cue.impact:cue?.start;
- const snap=cue&&clock>=start&&clock<(cue.contactEnd??0)? .12*Math.sin(Math.PI*minmax((clock-start)/(cue.contactEnd-start),0,1)):0;
+ const start=cue?.combo||cue?.hitAt!=null?cue.impact:cue?.start;
+ const work=o.workPose?.cargo==='meat'&&sampleActorWork(o,combatTime),feed=work?.kind==='forage'?work.bend/.36:0;
+ const combo=meleeComboPose(cue,clock);
+ const snap=feed*.075+(combo&&clock>=start&&clock<cue.contactEnd?.12*Math.sin(Math.PI*combo.cut):!combo&&cue&&clock>=start&&clock<(cue.contactEnd??0)? .12*Math.sin(Math.PI*minmax((clock-start)/(cue.contactEnd-start),0,1)):0);
  const eye=(a,b,z)=>box(a,b,z,.039,.033,.025,'#ffe09d');
  if(spec.shape==='ooze'){
   const k=oozeMass(o),wobble=.04*Math.sin(1.6*time+idNumber(o.id)%17);
@@ -227,12 +255,12 @@ function addBeastModel(mesh,o,h,spec,time,combatTime){
   gel(-.05,0,.17,.075,.09,.10,light,5);return;
  }
  if(spec.shape==='spider'){
-  gem(-.144,0,.16,.31,.29,.39,color);gem(.195+snap,0,.14,.17,.16,.22,shadow);
+  gem(-.144,0,.16,.31,.29,.39,color);gem(.195+snap,0,.14-feed*.105,.17,.16,.22,shadow);
   for(const d of [-1,1])for(let i=0;i<4;i++){
    const b=d*(.39+.045*(i===1||i===2)),u=(i-1.6)*.18+gait*(i%2?1:-1);
    limb(u,b,.017,.032,.036,.22,shadow);
    box(u,d*.26,.205,.059,.26,.05,color);
-   eye(.315,d*(.046+i*.027),.257);
+   eye(.315+snap,d*(.046+i*.027),.257-feed*.108);
   }
   gem(-.2,0,.45,.076,.13,.05,light,5);return;
  }
@@ -251,14 +279,14 @@ function addBeastModel(mesh,o,h,spec,time,combatTime){
   limb(fore+d*gait*(fore<0?-1:1),d*(tusk?.17:.14),0,.054,.061,tall*.64,shadow);
   box(fore+.038+d*gait*(fore<0?-1:1),d*.15,0,.12,.11,.047,shadow);
  }
- const z=tall*.91+(raptor?.05:0);
+ const z=tall*.91+(raptor?.05:0)-feed*(raptor?.33:.21);
  if(raptor){gem(.17,0,tall*.63,.16,.12,.38,color,6);gem(-.50,0,tall*.54,.34,.061,.13,shadow,5);}
  gem(.30+snap,0,z-.15,raptor?.16:.21,tusk?.16:.145,.28,light,6);
  box(.47+snap,0,z-.075,.18,.15,.098,tusk?color:shadow);
  for(const d of [-1,1]){
   eye(.423+snap,d*.097,z+.02);
   if(tusk)gem(.52+snap,d*.107,z-.12,.09,.034,.13,'#ead3a1',4);
-  else if(!raptor)gem(.235,d*.108,z+.075,.047,.059,.142,color,4);
+  else if(!raptor)gem(.235+snap,d*.108,z+.075,.047,.059,.142,color,4);
  }
  if(stinger){
   for(let i=0;i<5;i++)gem(-.41-.13*Math.sin(i*.51),0,.33+i*.105,.115-i*.01,.085-i*.009,.19,color,5);
@@ -269,7 +297,8 @@ function addBeastModel(mesh,o,h,spec,time,combatTime){
 // proportions drive the 3D actor and the classic-map avatar.
 const heads={
  oval:[.88,1,1.03,.99],round:[1.01,1.08,.91,.94],square:[1.14,1.04,.95,.96],
- long:[.93,.91,1.12,1.07],heart:[.72,1.08,1.01,.99],angular:[1.02,.94,1.05,1.04]
+ long:[.93,.91,1.12,1.07],heart:[.72,1.08,1.01,.99],angular:[1.02,.94,1.05,1.04],
+ diamond:[.73,.91,1.07,1.12],pear:[1.14,.89,.98,1.01],'soft-square':[1.04,1.01,.90,.97],narrow:[.81,.89,1.11,1.02]
 };
 export function humanHeadShape(look){return Object.hasOwn(heads,look.head)?heads[look.head]:heads.oval;}
 // Motion interpolation builds fresh actor objects every frame. Keep stable
@@ -289,7 +318,7 @@ export function humanVisual(o,seed=0){
  return next;
 }
 export function actorVisualHeight(o,seed=0){
- if(o.creature||o.dead)return 1;
+ if(o.creature||o.dead)return hostileBodyArt(o)?.height??1;
  return (o.child?.66:1)*humanVisual(o,seed).visual.height;
 }
 function humanHair(joint,box,style,tone,lean,width,cap,n,detail){
@@ -299,6 +328,39 @@ function humanHair(joint,box,style,tone,lean,width,cap,n,detail){
  const tuft=(a,b,z,w,d,h,c=tone,turn=0)=>box(a*width,b+lean,z+n,w*width,d,h,c,turn);
  if(style==='cropped'){
   band(0,0,.914,.106*cap,.103,.075*cap,.072,.046,tone,detail?7:5);tuft(0,-.067,.866,.139,.050,.069,shadow);return;
+ }
+ // These styles keep their defining outline at either geometry detail level.
+ if(style==='twin-braids'||style==='crown-braid'||style==='shag'||style==='bob'||style==='long-waves'||style==='topknot'){
+  const crown=style==='crown-braid',knot=style==='topknot';
+  band(0,-.014,.915,.109*cap,.106,.075*cap,.076,knot?.059:.072,tone,detail?8:5);
+  if(style==='twin-braids'){
+   for(const side of [-1,1]){
+    tuft(side*.092,-.065,.711,.054,.064,.219,shadow,side*.16);
+    if(detail)for(let i=0;i<4;i++)tuft(side*(.091+i*.006),-.067-i*.003,.875-i*.052,.068,.067,.035,i%2?tone:highlight,side*(i%2?-.25:.20));
+    tuft(side*.11,-.077,.715,.056,.062,.017,'#b58a54');
+   }
+  }else if(crown){
+   for(let i=0;i<(detail?8:4);i++){
+    const phi=i*tau/(detail?8:4);
+    band(Math.sin(phi)*.078,Math.cos(phi)*.062,.961,.036,.034,.033,.029,.043,i%2?highlight:shadow,detail?6:5);
+   }
+  }else if(knot){
+   tuft(0,-.073,.867,.141,.056,.055,shadow);
+   band(0,-.031,1.007,.047,.050,.039,.038,.076,highlight,detail?7:5);
+   tuft(0,-.031,1.005,.083,.081,.015,'#b8965a');
+  }else{
+   const shag=style==='shag',long=style==='long-waves',z=long?.647:shag?.796:.744;
+   tuft(0,-.080,z,.161,.059,long?.277:shag?.12:.165,shadow);
+   for(const side of [-1,1]){
+    tuft(side*.087,-.023,z,.059,.131,long?.257:shag?.126:.142,tone,side*(shag?.32:.07));
+    if(detail&&long){
+     band(side*.116,-.043,.655,.037,.034,.032,.031,.125,highlight,6);
+     band(side*.097,-.039,.610,.029,.033,.035,.034,.061,tone,6);
+    }
+   }
+   tuft(shag?.045:-.038,.072,.908,shag?.122:.095,.086,shag?.066:.048,highlight,shag?.36:-.21);
+  }
+  return;
  }
  if(!detail){
   // Keep the bulk/outline from each style; merge the small braids, coils and
@@ -399,6 +461,7 @@ function addActorWorkGear(mesh,work,p,scale,yaw){
    }
   }
  }
+ if(work.extraCare)addActorWorkGear(mesh,{...work,...work.extraCare,extraCare:null,tool:null,container:null},p,scale,yaw);
  if(!work.cargo||!work.bundle||work.weight<.035)return;
  const [a,b,z]=work.bundle,[x,y,up]=p(a,b,z),[tone,trim]=workCargoInk[work.cargo],size=Math.max(.24,work.weight);
  const box=(a,b,z,w,d,t,color,angle=0)=>{
@@ -410,7 +473,27 @@ function addActorWorkGear(mesh,work,p,scale,yaw){
  // The center is anchored to the interpolating hands, not a marker above the actor.
  const at=(d,f,z,w,h,t,color,angle=0)=>box(a/size+d,b/size+f,work.bundle[2]/size+z,w,h,t,color,angle);
  const chunk=(d,f,z,r,h,t,color)=>gem(a/size+d,b/size+f,work.bundle[2]/size+z,r,h,t,color);
- if(work.cargo==='wood'||work.cargo==='planks'){
+ if(work.care==='furn_bowl'){
+  prism(mesh,x,y,up-.038*scale*size,.087*size,.075*size,.145*size,.119*size,.10*size*scale,'#aa7541',8,yaw,'#795232');
+  chunk(0,0,.048,.119,.093,.015,'#c99657');
+ }else if(work.care==='shears'){
+  at(0,-.07,.02,.27,.052,.047,'#9faeb3',.32);
+  at(0,.07,.04,.27,.052,.047,'#c4cfd0',-.32);
+  at(-.10,-.05,.046,.11,.055,.054,'#5a4a3e');
+  at(-.10,.05,.039,.11,.055,.054,'#5a4a3e');
+ }else if(work.care==='rag'){
+  at(.019,0,.007,.26,.186,.065,'#d6c7a4',.24);
+  at(-.014,.010,.061,.19,.15,.051,'#e7dac0',.11);
+ }else if(work.care==='grain'){
+  for(const d of [-1,0,1])at(d*.058,.01,.038+d*.011,.23,.040,.045,d===0?'#e4c070':'#bc9150',d*.21);
+ }else if(work.care==='compost'){
+  chunk(-.04,.031,.028,.13,.10,.071,'#5b4732');
+  chunk(.081,-.026,.042,.102,.079,.056,'#876345');
+ }else if(work.care==='blackberry'||work.care==='huckleberry'||work.care==='salmonberry'||work.care==='serviceberry'){
+  const berry=work.care==='salmonberry'?'#c96e45':work.care==='blackberry'?'#544568':work.care==='huckleberry'?'#788ac2':'#a15098';
+  chunk(0,0,-.008,.12,.096,.048,'#648548');
+  for(const i of [-1,0,1])chunk(i*.089,.02*Math.abs(i),.038,.053,.052,.052,berry);
+ }else if(work.cargo==='wood'||work.cargo==='planks'){
   for(let i=-1;i<=1;i++){
    const offset=i*.071,angle=Math.PI/2+i*.093;
    at(offset,0,-.045+Math.abs(i)*.024,.30,.051,.056,tone,angle);
@@ -476,6 +559,31 @@ function clothedChest(mesh,p,lean,profile,color){
 function humanBeard(joint,box,style,tone,lean,width,rise,detail){
  if(!style||style==='none')return;
  const trim=shade(tone,-.09),t=(a,b,z,w,d,h,c=tone,turn=0)=>box(a*width,b+lean,z+rise,w*width,d,h,c,turn);
+ if(style==='handlebar'){
+  for(const side of [-1,1]){
+   t(side*.034,.128,.781,.068,.025,.019,trim,side*.20);
+   t(side*.068,.126,.792,.017,.026,.034,tone,side*.31);
+  }
+  return;
+ }
+ if(style==='chinstrap'||style==='muttonchops'){
+  for(const side of [-1,1])t(side*.069,.082,.747,.043,.064,style==='chinstrap'?.037:.076,trim,side*.24);
+  if(style==='chinstrap')t(0,.106,.745,.116,.026,.022,tone);
+  return;
+ }
+ if(style==='forked'){
+  t(0,.103,.724,.117,.058,.078,trim);
+  for(const side of [-1,1]){
+   t(side*.036,.090,.651,.051,.064,.118,tone,side*.16);
+   if(detail)t(side*.037,.104,.674,.045,.045,.017,'#ad9056');
+  }
+  return;
+ }
+ if(style==='squared'){
+  t(0,.099,.697,.133,.069,.120,tone);
+  if(detail)for(const side of [-1,1])t(side*.067,.073,.752,.041,.07,.052,trim,side*.06);
+  return;
+ }
  if(style==='mustache'||style==='goatee'){
   for(const a of [-1,1])t(a*.024,.125,.784,.053,.020,.016,tone,a*.13);
   if(style==='goatee')joint(0,.096+lean,.711+rise,.030,.028*width,.029,.036*width,.076,trim,5);
@@ -495,6 +603,7 @@ function humanBeard(joint,box,style,tone,lean,width,rise,detail){
  }
 }
 export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true){
+ const crowd=detail==='crowd';if(crowd)detail=false;
  const beast=wildType(o);if(beast){addBeastModel(mesh,o,h,beast,time,combatTime);return;}
  const cue=o.presentation?o.presentation.cue:o.combatCue,clock=attackAnimationClock(cue,o.presentation?.time??combatTime);
  const active=cue&&clock>=cue.start-.03&&clock<cue.end;
@@ -503,15 +612,16 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const x=o.x,y=o.y,num=idNumber(o.succeededAdvisor??(o.life?(o.id+':life:'+o.life):o.id??o.name)),yaw=work?.aim??actorForward(o);
  const sideX=-Math.sin(yaw),sideY=Math.cos(yaw),faceX=Math.cos(yaw),faceY=Math.sin(yaw);
  const role=o.role,monster=!!o.creature||!!o.dead,watch=!!(o.watch||o.unit);
- const orc=o.warKind==='Orc',hob=o.warKind==='Hobgoblin';
- const ogre=monster&&(orc||!o.warKind&&(o.tier>=3||/ogre/i.test(o.creature??''))),wight=monster&&!ogre&&!o.warKind&&(o.tier===2||/wight/i.test(o.creature??''));
+ const morphology=monster?hostileBodyArt(o):null,regalia=monster?chieftainArt(o):null;
+ const orc=morphology?.kind==='Orc',hob=morphology?.kind==='Hobgoblin';
+ const ogre=monster&&(orc||morphology?.kind==='Ogre'||morphology?.kind==='Stone Giant'||!o.warKind&&(o.tier>=3||/ogre/i.test(o.creature??''))),wight=monster&&!ogre&&!morphology&&!o.warKind&&(o.tier===2||/wight/i.test(o.creature??''));
  const {look,visual,fit,adult}=!monster?humanVisual(o,seed):{};
  const skinColor=visual?.skin??skin[num%skin.length];
- const goblin=monster&&!ogre&&!wight,scale=(o.child?.66:orc?1.16:ogre?1.37:hob?1.04:goblin?.79:1)*(visual?.height??1)*(o.sneaking?.69:1)*foundationBodyScale(o);
- const build=visual?(o.child?.75:1)*visual.shoulder:(o.child?.75:ogre?1.23:hob?1.08:goblin?.94:.89+(num%7)*.035);
- const waist=visual?visual.waist/visual.shoulder:1,hips=waist*(look?.gender==='female'?1.06:1);
+ const goblin=monster&&!ogre&&!wight,scale=(o.child?.66:morphology?.height??(ogre?1.37:goblin?.79:1))*(visual?.height??1)*(o.sneaking?.69:1)*foundationBodyScale(o);
+ const build=visual?(o.child?.75:1)*visual.shoulder:(o.child?.75:morphology?.width??(ogre?1.23:goblin?.94:.89+(num%7)*.035))*(regalia?.width??1);
+ const waist=visual?visual.waist/visual.shoulder:1,hips=waist*(visual?.presentation==='female'?1.06:1);
  const leather=o.armor==='leathers',robe=o.armor==='robes',plate=o.armor==='armor';
- const hue=o.ghost?'#91c2cf':o.factionColor??(monster?(orc?'#783e38':hob?'#76604f':ogre?'#786751':wight?'#565889':'#806845'):role===2?'#bd713f':role?'#428878':watch?'#49647c':cloth[num%cloth.length]),hairColor=visual?.hair??hair[(num>>>5)%hair.length];
+ const hue=o.ghost?'#91c2cf':regalia?.cloth??o.factionColor??(monster?(morphology?.body??(ogre?'#786751':wight?'#565889':'#806845')):role===2?'#bd713f':role?'#428878':watch?'#49647c':cloth[num%cloth.length]),hairColor=visual?.hair??hair[(num>>>5)%hair.length];
  const sx=(a,b)=>x+sideX*a*build+faceX*b,sy=(a,b)=>y+sideY*a*build+faceY*b;
  const bend=work?.bend??0,workHands=[];
  const sitting=!active&&!guard&&!work&&Number.isFinite(o.seatPose)&&o.seatPose>0;
@@ -520,7 +630,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const p=(a,b,z)=>[sx(a,b),sy(a,b),h+(z-bodyDrop(z))*scale];
  const reach=(a,b,z)=>[sx(a,b),sy(a,b),h+z*scale];
  const box=(a,b,z,w,d,t,color,turn=0)=>mesh.box(sx(a,b),sy(a,b),h+(z-bodyDrop(z))*scale,d,w*build,t*scale,color,yaw+turn);
- const joint=(a,b,z,rx,ry,rx2,ry2,t,color,n=6)=>prism(mesh,sx(a,b),sy(a,b),h+(z-bodyDrop(z))*scale,rx,ry*build,rx2,ry2*build,t*scale,color,n,yaw);
+ const joint=(a,b,z,rx,ry,rx2,ry2,t,color,n=6)=>prism(mesh,sx(a,b),sy(a,b),h+(z-bodyDrop(z))*scale,rx,ry*build,rx2,ry2*build,t*scale,color,crowd?Math.max(4,n-2):n,yaw);
  if(o.rescue){
   const carried=o.rescue.state==='carried',resting=o.rescue.state==='resting';
   const z=carried?.58:resting?.22:.04,turn=carried?Math.PI/2:.35;
@@ -542,9 +652,34 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  }
  const phase=o.gait??0,span=(o.stride??0)*.055;
  const axes=realmStrideAxes(o.gaitX??faceX,o.gaitY??faceY,faceX,faceY),steps=[-.105*hips,.105*hips];
+ // A compact world mesh for small upright humanoids seen directly from
+ // above. Preserve gait, facing, colors, lit gear and full active combat
+ // poses. Close orthographic views, portraits and beasts use their normal art.
+ if(detail==='tactical'){
+  if(!active&&!work&&!sitting&&!o.ghost){
+   const boot=regalia?.boot??'#494242',face=regalia?.skin??morphology?.skin??skinColor;
+   for(const [i,a] of steps.entries()){
+    const stride=Math.sin(phase+i*Math.PI)*span;
+    box(a+stride*axes.side,stride*axes.fore,.03,.113,.17,.35,boot);
+   }
+   box(0,0,.32,.33,.22,.35,plate?'#8592a0':leather?'#855c44':robe?'#655187':hue);
+   for(const a of [-1,1])box(a*.20,guard?.07:0,.40,.08,.13,.24,shade(hue,-.07));
+   box(0,.027,.68,.17,.166,.205,plate?'#9aabb8':face);
+   box(0,.101,.811,.10,.057,.031,plate?'#b2c0ca':shade(face,.16));
+   const kit=actorEquipment(o,combatTime);
+   if(kit.main||kit.off){
+    const a=kit.weaponSide==='off'?-.23:.23;
+    const ink=kit.main==='bow'||kit.main==='crossbow'?'#a98658':/wand|staff|book|grimoire/i.test(kit.main??'')?'#8894bb':'#b9bdc0';
+    box(a,.12,guard?.60:.49,.042,.34,.035,ink,guard?.95:.14);
+   }
+   if(kit.lit)box(.20,.088,.63,.075,.075,.11,'#ffcc71');
+   return;
+  }
+  detail=false;
+ }
  const gait=span*Math.sin(phase)*axes.fore*.9;
- const boot=monster?'#4c442f':'#494242',pants=o.armor==='armor'?'#78838e':shade(hue,-.36);
- const face=orc?'#78904e':hob?'#ae7758':ogre?'#9a9463':wight?'#c0c5bc':goblin?'#849d4f':skinColor;
+ const boot=regalia?.boot??(monster?'#4c442f':'#494242'),pants=o.armor==='armor'?'#78838e':shade(hue,-.36);
+ const face=regalia?.skin??morphology?.skin??(ogre?'#9a9463':wight?'#c0c5bc':goblin?'#849d4f':skinColor);
  for(let i=0;i<2;i++){
   const a=steps[i],cycle=phase+i*Math.PI,swing=span*Math.sin(cycle);
   const fore=swing*axes.fore,side=swing*axes.side,raise=Math.max(0,Math.cos(cycle))*span*.38;
@@ -558,13 +693,15 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   }
  }
 
+ const kit=actorEquipment(o,combatTime),side=[sideX,sideY,0],activeSide=kit.weaponSide==='off'?-1:1;
  const swing=active&&cue.kind==='melee';
- const direction=swing?meleeVisualHeading(o,cue)-yaw:0;
+ const direction=swing?meleeVisualHeading(o,cue,clock)-yaw:0;
+ const combo=swing?meleeComboPose(cue,clock):null;
  const strikeEnd=swing?(cue.contactEnd??cue.impact+.125):0;
  const prepare=swing?minmax((clock-cue.start)/Math.max(.001,cue.impact-cue.start),0,1):0;
- const contact=swing?minmax((clock-cue.impact)/Math.max(.001,strikeEnd-cue.impact),0,1):0;
+ const contact=combo?combo.cut:swing?minmax((clock-cue.impact)/Math.max(.001,strikeEnd-cue.impact),0,1):0;
  const settle=swing?minmax((clock-strikeEnd)/Math.max(.001,cue.end-strikeEnd),0,1):0;
- const angle=direction+(guard?1.36:swing&&clock<cue.impact?ratio(prepare,.38,1.08):ratio(settle,ratio(contact,1.08,-1.08),.32));
+ const angle=guard?direction+1.36:combo?(direction+combo.phase)*activeSide:direction+(swing&&clock<cue.impact?ratio(prepare,.38,1.08):ratio(settle,ratio(contact,1.08,-1.08),.32));
  const dx=Math.sin(angle),dy=Math.cos(angle);
  const handA=swing||guard?dx*(guard?.13:.22):.282,handB=swing||guard?(guard?.30:.12+dy*.22):.032;
  const handH=guard?.58:swing?ratio(settle,ratio(contact,.66,.50),.51):.46;
@@ -580,8 +717,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  if(fit&&detail&&!plate)clothedChest(mesh,p,lean,fit,chestLow); // rigid armor keeps its own shape
  box(0,0,.404,.314*waist,.253,.045,'#544436');
  box(.004,.133,.403,.055,.030,.049,role?'#d5aa5c':'#8c835d');
- const kit=actorEquipment(o,combatTime),side=[sideX,sideY,0];
- const activeSide=kit.weaponSide==='off'?-1:1;
+
  const twoHands=!work&&!kit.off&&realmTwoHanded(kit.main),supporting=twoHands&&kit.main!=='bucket'&&kit.main!=='dirtBucket';
  const show=(kind,a,b,z,opt={})=>kind&&addEquipmentModel(mesh,kind,{
   origin:p(a,b,z),yaw,right:side,scale,detail,...opt
@@ -663,7 +799,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    box(0,.115+lean,.797+rise,.035*width,.035,.042,shade(face,.04));
    box(0,.114+lean,.788+rise,.055*width,.011,.009,shade(face,-.34));
    for(const a of [-1,1]){
-    box(a*.043*width,.115+lean,.841+rise,.024*width,.023,.016,'#352a29');
+    box(a*.043*width,.115+lean,.841+rise,.024*width,.023,.016,visual.eyes??'#352a29');
     joint(a*.094*brow*width,.007+lean,.813,.029,.018*width,.021,.014*width,.042,shade(face,-.08),5);
    }
   }else{
@@ -671,7 +807,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    joint(0,.019+lean,.751,.079,.072*jaw*width,.098,.105*brow*width,.116*cheek,face,5);
    joint(0,.015+lean,.751+.116*cheek,.098,.105*brow*width,.065,.071*width,.096+rise,face,5);
   }
-  if(adult&&look.gender==='male')humanBeard(joint,box,look.beard,hairColor,lean,width,rise,detail);
+  if(adult&&visual.presentation==='male')humanBeard(joint,box,look.beard,hairColor,lean,width,rise,detail);
   if(plate){
    joint(0,lean,.869+rise,.121,.120*brow*width,.118,.122*brow*width,.063,'#83949f',8);
    joint(0,lean,.932+rise,.118,.122*brow*width,.081,.084*width,.062,'#a3afb5',8);
@@ -710,7 +846,9 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   if(ogre)for(const a of [-1,1])joint(a*.063,.115+lean,.777,.014,.013,.008,.008,.068,'#e6d6a8',5);
  }
  }
- if(role||o.party){
+ addKinDetail(mesh,morphology,{p,box,joint,lean});
+ addChieftainRegalia(mesh,regalia,{p,box,joint,lean,step:gait,look:o});
+ if((role||o.party)&&!regalia){
   const cape=o.factionColor??(role===2?'#a94139':role?'#377e75':'#6e8277');
   mesh.quad(p(-.14,-.112,.665),p(.14,-.112,.665),p(.175,-.171,.31),p(-.175,-.171,.31),cape);
   mesh.quad(p(-.175,-.171,.31),p(.175,-.171,.31),p(.14,-.112,.665),p(-.14,-.112,.665),shade(cape,-.07));
@@ -732,7 +870,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   if(kit.main&&!workUsesEquipment(work,kit.main)){
    if(!work.tool&&!work.bundle&&o.packPose?.hand&&workHands[1])show(kit.main,...workHands[1],{scale:scale*.88});
    else{
-    const large=['quarterstaff','spellstaff','bow','crossbow','pick','shovel'].includes(kit.main);
+    const large=['quarterstaff','spellstaff','bow','crossbow','pick','shovel','shepherdCrook'].includes(kit.main);
     show(kit.main,large?.23:.262,large?kit.pack?-.405:-.231:-.084,.421,
      {axis:[sideX*.32,sideY*.32,large?.88:-.90],short:true,scale:scale*(large?.73:.61)});
    }
@@ -740,7 +878,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   const b=work.bundle,f=work.blend,bundle=b&&[b[0]*f,b[1]*f,ratio(f,.425,b[2])];
   addActorWorkGear(mesh,{...work,hands:workHands,bundle},reach,scale,yaw);return;
  }
- const weapon=(activeSide<0?kit.off:kit.main)??(monster?(ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
+ const weapon=(activeSide<0?kit.off:kit.main)??(monster&&!regalia&&!o.earnedKit?(ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
  if(!weapon)return;
  const holdActive=guard||active,aa=activeSide*(holdActive?(swing||guard?handA:.22-charge*.11):.249);
  const bb=holdActive?(swing||guard?handB:bowDraw?.25-charge*.15:.19):gait*.80;
@@ -767,7 +905,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
 // first-person hands and inventory displays. Canonical coordinates are relative
 // to the grip of implements, not their geometric center.
 const equipmentAliases=Object.freeze({furn_handTorch:'handTorch',furn_lantern:'lantern',furn_bucket:'bucket',furn_sack:'sack'});
-const equipmentKinds=new Set(['quarterstaff','spellstaff','greatclub','wand','sword','axe','hatchet','pick','shovel','hammer','sickle','knife','gauntlet','bow','crossbow','ballista','book','armor','leathers','robes','woodShield','sack','bag','backpack','handTorch','lantern','bucket','dirtBucket']);
+const equipmentKinds=new Set(['shepherdCrook','quarterstaff','spellstaff','greatclub','wand','sword','axe','hatchet','pick','shovel','hammer','sickle','knife','gauntlet','bow','crossbow','ballista','book','armor','leathers','robes','woodShield','sack','bag','backpack','handTorch','lantern','bucket','dirtBucket']);
 const earthVisualKinds=new Set(['pick','shovel','bucket','dirtBucket','hatchet']);
 const trimWood='#c9a176',oak='#855937',deepWood='#563821',steel='#aebec1',brightSteel='#d9e3dd',wornBrass='#b98c55';
 const gearMeshCache=new Map();
@@ -794,7 +932,12 @@ function sculptEquipment(mesh,kind,short,lit,detail,opened){
   }
  };
  const leather='#694a36',sienna='#9a6c45';
- if(['quarterstaff','spellstaff','greatclub','wand'].includes(kind)){
+ if(kind==='shepherdCrook'){
+  cylinder(-.49,.018,.017,.99,oak,detail?6:4);
+  cylinder(-.102,.026,.026,.224,deepWood,6);
+  const hook=[[0,.492],[.012,.552],[.052,.597],[.112,.605],[.161,.578],[.184,.523],[.176,.469]];
+  for(let i=0;i<hook.length-1;i++)horiz(hook[i],hook[i+1],.019,0,i<3?oak:trimWood,.017);
+ }else if(['quarterstaff','spellstaff','greatclub','wand'].includes(kind)){
   const wand=kind==='wand',club=kind==='greatclub',magic=wand||kind==='spellstaff';
   const low=wand?-.069:club?-.225:-.47,reach=wand?.333:club?.43:kind==='spellstaff'?.56:.64;
   cylinder(low,club?.025:.020,club?.05:wand?.011:.019,reach-low,kind==='quarterstaff'?trimWood:oak,detail?6:4);
@@ -1029,8 +1172,9 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
  const cue=o.presentation?o.presentation.cue:o.combatCue,clock=attackAnimationClock(cue,o.presentation?.time??time);
  const active=cue&&clock>=cue.start-.03&&clock<cue.end,guard=o.guardHeld||(o.guardUntil??0)>time;
  const melee=active&&cue.kind==='melee',u=melee?minmax((clock-cue.start)/Math.max(.08,cue.end-cue.start),0,1):0;
- const arc=melee?Math.sin(u*Math.PI)*.19:guard?.13:0;
- const swing=melee?ratio(u,-.6,1):0;
+ const combo=melee?meleeComboPose(cue,clock):null;
+ const arc=combo?Math.sin(combo.cut*Math.PI)*.19:melee?Math.sin(u*Math.PI)*.19:guard?.13:0;
+ const swing=combo?Math.sin(combo.phase):melee?ratio(u,-.6,1):0;
  const vertical=cam.h3??0,drift=Math.sin(o.gait??0)*(o.stride??0)*.015;
  const aspect=Math.max(.38,Math.min(1,(cam.w??1)/(cam.h??1)*1.55)),cp=view.cp??1,sp=view.sp??0;
  const {visual}=humanVisual(o,seed)??{},handInk=visual?.skin??'#c09070';
@@ -1088,7 +1232,14 @@ export function drawEntrancePlaque(ctx,sign,x,y,zoom,offset=0){
  }
  ctx.fillStyle='#34251d';ctx.fillRect(x-width*.5,yy-height*.5,width,height);
  ctx.strokeStyle='#b38e58';ctx.lineWidth=1;ctx.strokeRect(x-width*.5+.5,yy-height*.5+.5,width-1,height-1);
- ctx.textBaseline='middle';ctx.fillStyle='#f8e6be';ctx.fillText(text,x,yy+.25);ctx.restore();
+ ctx.textBaseline='middle';ctx.fillStyle='#f8e6be';ctx.fillText(text,x,yy+.25);
+ if(sign.notice){
+  const w=Math.max(sign.notice.length*font*.54,ctx.measureText?.(sign.notice)?.width??0)+9,v=yy+height+.5;
+  ctx.fillStyle='#34251d';ctx.fillRect(x-w*.5,v-height*.5,w,height);
+  ctx.strokeStyle='#b38e58';ctx.strokeRect(x-w*.5+.5,v-height*.5+.5,w-1,height-1);
+  ctx.fillStyle='#f8e6be';ctx.fillText(sign.notice,x,v+.25);
+ }
+ ctx.restore();
 }
 
 export {architectureFurnishings};
@@ -1212,6 +1363,10 @@ function addSignHardware(box,b){
  box(u-.07,v,z+.16,.25,.055,.060,metal);
  for(const d of [-1,1])box(u+.035,v+d*width*.32,z+.084,.025,.029,.107,metal);
  box(u+.035,v,z-.074,.065,width,.168,'#533b2b');
+ if(sign.notice){
+  for(const d of [-1,1])box(u+.035,v+d*width*.28,z-.154,.027,.028,.055,metal);
+  box(u+.035,v,z-.274,.067,Math.max(width,.59),.146,'#644223');
+ }
 }
 function deck(mesh,at,poly,h,t,c){
  for(let i=0;i<poly.length;i++){
@@ -1492,7 +1647,7 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
  if(architectureTent(b)){
   const c=Math.cos(a),z=Math.sin(a),vtx=(u,v,t)=>[b.x+u*c-v*z,b.y+u*z+v*c,h+t];
   const vari=style.variant,doorless=architectureDoorless(b);
-  const camp=campTentProfile(b),tall=camp?.height??(type==='warCommand'?1.53:type==='warTent'?1.28:1.01+(vari%4)*.14),
+  const camp=campTentProfile(b),tall=architectureTentHeight(b,vari),
    cloth=mixColor(style.tiles,'#e8e6dc',snow*.42);
   const backTop=style.landmark==='wedge'?tall*.43:tall;
   const bow=style.landmark==='bow',aw=style.landmark==='awning';
@@ -1557,11 +1712,13 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
    mesh.tri(vtx(-w,-d,.08),vtx(-w,d,.08),vtx(-w,0,backTop),shade(cloth,-.15));
    box(0,0,tall-.014,w*2+.1,.049,.036,'#ad8c62');
   }else{
+   const walls=mesh.values.length;
    if(view?.mode==='section'){
     const outline=view.wallMesh?localBoxes(view.wallMesh,b.x,b.y,h,a):box;
     shell(outline,poly,0,.045,.60,shade(cloth,-.10),'#76523b',v);
    }
    else for(const side of [-1,1])box(0,side*d,.03,w*2,.042,.23,shade(cloth,side*.05));
+   if(mesh.values.length>walls)mesh.roomWall={start:walls,end:mesh.values.length};
    interiorStuff(box,b,0,plan,mesh);
   }
   if(exterior&&view?.furniture)interiorStuff(box,b,0,plan,mesh);
@@ -1614,11 +1771,26 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
    edgeBox(box,x*.96,y*.96,u*.96,v*.96,.032,.014,shade(board,.19),.035);
   }
   {
-   const section=view?.mode==='section';
+   const section=view?.mode==='section',walls=mesh.values.length;
    const wallBox=section&&view.wallMesh?localBoxes(view.wallMesh,b.x,b.y,h+level*2,a):box;
    shell(wallBox,poly,level,.036,section||view?.mode==='inside'?1.81:1.01,material,timber,v,view?.mode!=='inside'&&!section,section?windows:[]);
+   if(mesh.values.length>walls)mesh.roomWall={start:walls,end:mesh.values.length};
   }
   interiorStuff(box,b,level,plan,mesh);
+  if(b.type==='jail'&&level===0){
+   for(const c of jailLayout(b)){
+    const half=c.hi-c.lo;
+    if(c.hi===0)box((c.front+c.back)*.5,0,.02,c.front-c.back,.10,1.18,'#777068');
+    const widths=c.closed?[[c.lo,c.hi]]:[[c.lo,c.mid-c.half],[c.mid+c.half,c.hi]];
+    for(const [a,z] of widths){
+     if(z-a<.025)continue;
+     box(c.front,(a+z)*.5,.25,.058,z-a,.05,'#4e5154');
+     box(c.front,(a+z)*.5,1.12,.064,z-a,.07,'#62666b');
+     for(let v=a+.045;v<z;v+=.16)box(c.front,v,.03,.046,.048,1.13,'#46494d');
+    }
+    if(c.closed)box(c.front+.044,c.mid,.68,.08,.13,.14,'#b89852');
+   }
+  }
  }
  if(level===0&&b.door?.hp!==0){
   const doorMesh=doorLayer??view?.doorMesh??mesh,doorBox=doorMesh===mesh?box:localBoxes(doorMesh,b.x,b.y,h,a);
@@ -1664,8 +1836,8 @@ export function addYardProp(mesh,o,h){
    const th=i*Math.PI/3;box(.33*Math.cos(th),.33*Math.sin(th),0,.15,.15,.105,'#79776e',th);
   }
   for(const w of [-.07,.07])box(0,w,.041,.58,.075,.07,'#78543c',w*14);
-  prism(mesh,x,y,h+.1,.21,.20,.047,.053,.31,'#db763b',7,0,'#f5b34b');
-  prism(mesh,x+.04,y-.03,h+.12,.13,.10,.011,.017,.34,'#f6a849',7,.31,'#f7cf73');return;
+  if(!o.magicExtinguished){prism(mesh,x,y,h+.1,.21,.20,.047,.053,.31,'#db763b',7,0,'#f5b34b');
+   prism(mesh,x+.04,y-.03,h+.12,.13,.10,.011,.017,.34,'#f6a849',7,.31,'#f7cf73');}return;
  }
  if(['warRam','warCatapult','warTrebuchet'].includes(kind)){
   const ram=kind==='warRam',large=kind==='warTrebuchet',depth=large?.61:ram?.44:.51,l=large?1.95:1.72;
@@ -1715,7 +1887,7 @@ export function addYardProp(mesh,o,h){
    }
    box(0,w,.252,.097,.079,.093,wood);
   }
-  if(v>.37){vessel(-.18,0,.348,.133,'#aa7f54');box(.09,.06,.351,.21,.20,.15,'#86613b');}
+  if(o.cargoAppearance)addCartCargo(mesh,o,h,addEquipmentModel);
   return;
  }
  if(kind==='timber'||kind==='firewood'){
@@ -1762,7 +1934,7 @@ export function drawYardProp(ctx,o,x,y,z){
   rect(-.35,0,.12,.34,wood);rect(.35,0,.12,.34,wood);rect(0,0,.87,.105,wood);disc(0,0,.18,'#c09546');disc(0,0,.10,'#9b6e35');
  }else if(o.kind==='warFire'){
   for(let i=0;i<6;i++){const a=i*Math.PI/3;disc(.32*Math.cos(a),.32*Math.sin(a),.086,'#858177');}
-  disc(0,0,.21,'#bf6335');disc(-.033,0,.115,'#f7b552');disc(.05,-.03,.078,'#f8d986');
+  if(o.magicExtinguished){disc(0,0,.21,'#524036');}else{disc(0,0,.21,'#bf6335');disc(-.033,0,.115,'#f7b552');disc(.05,-.03,.078,'#f8d986');}
  }else if(['warRam','warCatapult','warTrebuchet'].includes(o.kind)){
   const ram=o.kind==='warRam',large=o.kind==='warTrebuchet',d=large?.56:ram?.40:.49;
   for(const w of [-d,d]){
@@ -1780,7 +1952,7 @@ export function drawYardProp(ctx,o,x,y,z){
   for(const w of [-.198,-.065,.065,.198])rect(-.09,w,.86,.122,wood);
   for(const w of [-.267,.267])rect(-.09,w,.88,.056,'#ba9666');
   for(const u of [-.52,.34])rect(u,0,.065,.58,'#b48e5d');
-  if(v>.37){pot(-.19,0,.126,'#ba8e5e');rect(.10,.065,.19,.18,'#a17a4a');}
+  if(o.cargoAppearance)paintFlatCartCargo(ctx,o.id,o.cargoAppearance);
  }else if(o.kind==='firewood'||o.kind==='timber'){
   const l=o.kind==='timber'?1:.60;
   for(const w of [-.15,0,.15]){
@@ -1870,7 +2042,14 @@ export function addWorldProp(mesh,kind,o,h){
    const side=length*.5-.07;
    for(const x of [-side,side])box(x,0,0,.16,.22,1.25,'#684a36');
    box(0,0,1.14,length,.18,.12,'#85593c');
-   if(o.gate.open){
+   if(o.gate.open&&o.gateClose){
+    const theta=(1-o.gateClose)*Math.PI/2,leaf=side*.92;
+    for(const sign of [-1,1]){
+     const x=sign*(side-Math.cos(theta)*leaf*.5),y=Math.sin(theta)*leaf*.5,angle=-sign*theta;
+     box(x,y,.05,leaf,.135,1.03,'#9e7350',angle);
+     for(const z of [.34,.78])box(x,y+.045,z,leaf*.94,.05,.075,'#54493e',angle);
+    }
+   }else if(o.gate.open){
     for(const x of [-side,side])box(x,.37,.05,.13,.75,.99,'#9e7350');
    }else{
     for(let i=0;i<8;i++)box((i-3.5)*length/9,0,.04,length/9-.01,.14,1.08,i%2?'#9e7350':'#8a603f');
@@ -1905,21 +2084,32 @@ export function addWorldProp(mesh,kind,o,h){
    jewel(mesh,x+Math.cos(a)*.35,y+Math.sin(a)*.35,h+.016,.112,.11,.18,'#8c895c',6,a);
    return;
   }
-  const big=['tusk','stinger','shell'].includes(c.shape)?1.16:.90;
+  const livestockSize=c.shape==='chicken'?.52:['cattle','horse'].includes(c.shape)?1.25:c.shape==='goat'?.82:1;
+  const big=c.livestock?livestockSize*(c.juvenile?.69:1):['tusk','stinger','shell'].includes(c.shape)?1.16:.90;
   const p=(u,v)=>[x+Math.cos(a)*u-Math.sin(a)*v,y+Math.sin(a)*u+Math.cos(a)*v];
   const [hx,hy]=p(.39*big,.03);
-  jewel(mesh,x,y,h+.016,.43*big,.255*big,.24,shade(col,-.14),7,a);
-  jewel(mesh,hx,hy,h+.009,.18*big,.135*big,.14,shade(col,.04),6,a);
+  jewel(mesh,x,y,h+.016,.43*big,.255*big,.24*(c.livestock?big:1),shade(col,-.14),7,a);
+  jewel(mesh,hx,hy,h+.009,.18*big,.135*big,.14*(c.livestock?big:1),shade(col,.04),6,a);
   if(c.shape!=='shell'){
-   const legs=c.shape==='spider'?4:2;
+   const legs=c.shape==='spider'?4:c.shape==='chicken'?1:2;
    for(const side of [-1,1])for(let j=0;j<legs;j++)
     box((j-(legs-1)/2)*.24*big,side*.26*big,.014,.074,.23*big,.065,shade(col,-.35),side*(j%2?.22:-.30));
   }
   if(c.shape==='tusk')for(const sign of [-1,1])box(.55*big,sign*.094,.052,.121,.030,.038,'#d7c4a0',sign*.36);
-  if(['hound','raptor','stinger'].includes(c.shape))box(-.53*big,.077,.025,.31*big,.070,.075,shade(col,-.30),-.33);
+  if(['hound','raptor','stinger','horse'].includes(c.shape))box(-.53*big,.077,.025,.31*big,.070,.075,shade(col,-.30),-.33);
+  if(c.livestock&&['goat','cattle'].includes(c.shape))for(const sign of [-1,1])box(.39*big,sign*.14*big,.063,.085*big,.036,.040,'#decaa7',sign*.57);
+  if(c.livestock&&c.shape==='chicken')box(.54*big,.016,.04,.11,.044,.036,'#d6ad58');
   return;
  }
  if(kind==='drop'){
+  if(!o.reserved&&!o.carryPack&&(o.pack?.emptyBucket>0||o.pack?.water>0)&&Object.keys(o.pack).length===1){
+   const filled=o.pack.water>0;
+   prism(mesh,x,y,h,.16,.15,.188,.177,.28,'#936747',10,0,filled?'#68aeb7':'#413023');
+   mesh.box(x,y,h+.22,.37,.035,.05,'#665b4b');
+   mesh.box(x,y,h+.35,.23,.035,.035,'#766b5b');
+   for(const i of [-1,1])mesh.box(x+i*.104,y,h+.26,.035,.035,.10,'#766b5b');
+   return;
+  }
   if(o.iceBlock){addCarvedIceModel(mesh,x,y,h,.245,.135,.24);return;}
   if(o.carryPack){
    const k=o.carryPack.kind,size=k==='backpack'?.31:k==='bag'?.245:.20,tone=k==='backpack'?'#745039':k==='bag'?'#a07850':'#c0a578';

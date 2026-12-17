@@ -2,7 +2,7 @@ import {cleanWrittenGrimoire} from './elemental-channel.mjs';
 import {cargoUsesMass,itemMassTicks} from './item-mass.mjs';
 import {GEAR} from './rules.mjs';
 
-const TWO_HANDED_REALM_GEAR=new Set(['quarterstaff','bow','crossbow','ballista','spellstaff','pick','shovel','bucket','dirtBucket']);
+const TWO_HANDED_REALM_GEAR=new Set(['quarterstaff','bow','crossbow','ballista','spellstaff','pick','shovel','shepherdCrook','bucket','dirtBucket']);
 export const realmTwoHanded=kind=>TWO_HANDED_REALM_GEAR.has(kind);
 const twoHandedRawFreight=new Set(['wood','plank','stone','ore','granite','basalt','gabbro','peridotite','water','dirt','wetDirt','sand','clay','ice','ironBloom']);
 export const realmBulkyHandCargo=pack=>Object.entries(pack??{}).some(([item,n])=>n>0&&(twoHandedRawFreight.has(item)||n>=5));
@@ -96,6 +96,18 @@ export function gearRefinedPartCost(part){return gearOwn(GEAR_REFINED_PARTS,part
 export function gearPartInputs(s,part,raw=false){
  return !raw&&s?.stationCraftingVersion===1?gearRefinedPartCost(part)??gearOwn(GEAR_PARTS,part)?.cost:gearOwn(GEAR_PARTS,part)?.cost;
 }
+// A common component may benefit from available refined base shape, but
+// only paid yarn and cloth make a new item eligible for a higher grade.
+export function gearCommonPartInputs(s,part){
+ const raw=gearOwn(GEAR_PARTS,part)?.cost;
+ return raw?.fiber?raw:gearPartInputs(s,part);
+}
+export function gearFinePartInputs(s,part){
+ const base=gearPartInputs(s,part);if(!base)return null;
+ const materials={...base,yarn:(base.yarn??0)+1,cloth:(base.cloth??0)+1};
+ if(materials.fiber){materials.yarn+=Math.ceil(materials.fiber/2);delete materials.fiber;}
+ return materials;
+}
 // Components can come from different crafts; complete modular gear is still assembled at a forge.
 const componentCraftStation=Object.freeze({
  wrap:'hand',string:'hand',lining:'hand',cloth:'hand',thread:'hand',leaves:'hand',
@@ -119,7 +131,7 @@ export const gearPartStationName=(s,kind)=>({
 export function gearCommissionCost(s,kind,raw=false){
  const d=gearOwn(GEAR_BLUEPRINTS,kind);if(!d)return null;
  const out={};for(const part of d.slots)
-  for(const [k,n] of Object.entries(realmCost(s,gearPartInputs(s,part,raw),'gearCost')))out[k]=(out[k]??0)+n;
+  for(const [k,n] of Object.entries(realmCost(s,raw?gearPartInputs(s,part,true):gearFinePartInputs(s,part),'gearCost')))out[k]=(out[k]??0)+n;
  return out;
 }
 function baseDurability(parts){
@@ -190,26 +202,31 @@ export function gearForgeAction(s,p,b,a,canFit=()=>true,spend=null){
  if(a.action==='gearPart'){
   const part=gearOwn(GEAR_PARTS,a.part);if(!part)return gearBad('Choose a valid component.');
   if(Object.keys(p.gearParts??{}).length>=GEAR_PART_LIMIT)return gearBad('Assemble some components before making more.');
-  const cost=s.stationCraftingVersion===1?gearPartInputs(s,a.part):a.material==='refined'?gearRefinedPartCost(a.part):part.cost;
+  const fine=a.material==='fine';
+  const cost=fine?gearFinePartInputs(s,a.part):s.stationCraftingVersion===1?gearCommonPartInputs(s,a.part):a.material==='refined'?gearRefinedPartCost(a.part):part.cost;
   if(!cost)return gearBad('That component has no refined-material recipe.');
   const materials=realmCost(s,cost,'gearCost');
   const paid=materialsFor(materials,'component','part:'+a.part);if(!paid.ok)return paid;
   const rank=gearCraftRank(p,a.part),id=gearId(s);
-  const rarity=partRarity(rank,gearRoll(s,s.serial,a.part,612));
+  const rarity=fine?partRarity(rank,gearRoll(s,s.serial,a.part,612)):0;
   const entry=generateGearPart(a.part,rarity,gearRoll(s,s.serial,a.part,621),id);
+  if(s.freePlay===true)entry.freePlay=true;
   (p.gearParts??={})[id]=entry;
   const skills=p.gearSkills??={};skills[a.part]=Math.min(60,(skills[a.part]??0)+1);
   return gearGood(GEAR_RARITIES[rarity]+' '+part.name+' crafted.',3);
  }
  if(a.action==='gearAssemble'){
   const def=gearOwn(GEAR_BLUEPRINTS,a.kind);
-  if(!def||!Array.isArray(a.parts)||a.parts.length!==def.slots.length)return gearBad('Choose a blueprint and a component for every slot.');
+  const free=s.freePlay===true&&Array.isArray(a.parts)&&a.parts.length===0;
+  if(!def||!Array.isArray(a.parts)||!free&&a.parts.length!==def.slots.length)return gearBad('Choose a blueprint and a component for every slot.');
   if(Object.keys(p.gearItems??{}).length>=GEAR_PACK_LIMIT)return gearBad('Your modular gear pack is full.');
-  const ids=a.parts,parts=ids.map(v=>gearOwn(p.gearParts,v));
+  const ids=a.parts,parts=free?def.slots.map((slot,i)=>({...generateGearPart(slot,0,.5,'part-'+i),freePlay:true})):ids.map(v=>gearOwn(p.gearParts,v));
+  if(parts.some(part=>part?.broken))return gearBad('Replace each broken component before reassembling the weapon. Melt broken metal components down at the forge.');
   const entry=gearBuild(a.kind,parts,'');
   if(!entry)return gearBad('Each slot needs a distinct, matching component from your pack.');
-  if(cargoUsesMass(s)&&typeof canFit==='function'&&!canFit((itemMassTicks(a.kind)-parts.reduce((n,part)=>n+itemMassTicks('part:'+part.kind),0))/100))return gearBad('Make room in your pack first.');
-  entry.id=gearId(s);for(const id of ids)delete p.gearParts[id];
+  if((cargoUsesMass(s)||free)&&typeof canFit==='function'&&!canFit(cargoUsesMass(s)?(itemMassTicks(a.kind)-(free?0:parts.reduce((n,part)=>n+itemMassTicks('part:'+part.kind),0)))/100:1))return gearBad('Make room in your pack first.');
+  entry.id=gearId(s);if(free)for(const part of entry.parts)part.id=gearId(s);
+  for(const id of ids)delete p.gearParts[id];
   (p.gearItems??={})[entry.id]=entry;
   return gearGood(GEAR_RARITIES[entry.rarity]+' '+def.name+' assembled.',10);
  }
@@ -224,15 +241,27 @@ export function gearForgeAction(s,p,b,a,canFit=()=>true,spend=null){
  if(a.action==='gearScrapPart'){
   const part=gearOwn(p.gearParts,a.part);
   if(!part)return gearBad('Choose a component to dismantle.');
+  const smelt=part.broken===true&&!!GEAR_PARTS[part.kind].cost.ore;
+  if(smelt&&cargoUsesMass(s)&&!canFit((itemMassTicks('ironBar')-itemMassTicks('part:'+part.kind))/100))return gearBad('Make room for the reclaimed iron bar first.');
   delete p.gearParts[part.id];
-  const material=Object.keys(GEAR_PARTS[part.kind].cost)[0];p.pack[material]=(p.pack[material]??0)+1;
-  return gearGood('Component dismantled. Recovered one '+material+'.');
+  if(part.freePlay===true)return gearGood('Component dismantled. No ingredients were paid for it.');
+  const material=smelt?'ironBar':Object.keys(GEAR_PARTS[part.kind].cost)[0];p.pack[material]=(p.pack[material]??0)+1;
+  return gearGood(smelt?'Melted down the broken component and recovered one Iron Bar.':'Component dismantled. Recovered one '+material+'.');
  }
  const entry=gearOwn(p.gearItems,a.gear);
  if(!entry)return gearBad('Choose modular gear from your pack.');
  if(a.action==='gearSalvage'){
   if(Object.values(p.gearEquipped??{}).includes(entry.id))return gearBad('Unequip this gear before dismantling it.');
+  if(entry.parts.some(part=>part.broken)){
+   const box=p.gearParts??={};
+   if(Object.keys(box).length+entry.parts.length>GEAR_PART_LIMIT||entry.parts.some(part=>gearOwn(box,part.id)))return gearBad('Make room for the dismantled components first.');
+   if(cargoUsesMass(s)&&!canFit((entry.parts.reduce((weight,part)=>weight+itemMassTicks('part:'+part.kind),0)-itemMassTicks(entry.kind))/100))return gearBad('Make room for the dismantled components first.');
+   for(const part of entry.parts)box[part.id]=part;
+   delete p.gearItems[entry.id];delete p.equipmentStorage?.['gear:'+entry.id];
+   return gearGood('Weapon dismantled. Replace the marked broken part, then reassemble. Fitted runes cannot be reused.');
+  }
   delete p.gearItems[entry.id];
+  if(entry.parts[0].freePlay===true)return gearGood('Gear dismantled. No ingredients were paid for its salvageable component.');
   const material=Object.keys(GEAR_PARTS[entry.parts[0].kind].cost)[0];p.pack[material]=(p.pack[material]??0)+1;
   return gearGood('Gear dismantled. Recovered one '+material+'. Fitted runes cannot be reused.');
  }
@@ -247,6 +276,7 @@ export function gearForgeAction(s,p,b,a,canFit=()=>true,spend=null){
   return gearGood(r.name+' fitted.',3);
  }
  if(a.action==='gearRepair'){
+  if(entry.parts.some(part=>part.broken))return gearBad('Dismantle this weapon and replace its broken component before reassembling it.');
   if(entry.durability===entry.maxDurability)return gearBad('This gear does not need repairs.');
   const cost=gearRepairCost(s,entry);
   const paid=spend?spend(cost,0):gearPay(p,cost)?{ok:true}:gearBad('Bring the required repair material.');
@@ -287,12 +317,12 @@ export function gearClaimOrder(p,b,a){
  return gearGood(GEAR[order.item.kind].name+' collected.');
 }
 export function gearForgeCommission(s,p,b,kind,spend=null){
- const d=gearOwn(GEAR_BLUEPRINTS,kind),req=gearCommissionCost(s,kind);
+ const free=s.freePlay===true,d=gearOwn(GEAR_BLUEPRINTS,kind),req=free?{}:gearCommissionCost(s,kind);
  if(!d)return gearBad('Choose gear to commission.');
  if(b.queue.length+Object.keys(b.gearOrders??{}).length>=12)return gearBad('Collect completed orders once the forge queue is full.');
  const paid=spend?spend(req):gearPay(p,req)?{ok:true}:gearBad('Your pack lacks the full commission materials.');
  if(!paid.ok)return paid;
- b.queue.push({id:gearId(s),modular:true,item:kind,req,loaded:{...req},progress:0,role:p.role,parts:[]});
+ b.queue.push({id:gearId(s),modular:true,item:kind,req,loaded:{...req},progress:0,role:p.role,parts:[],...(free?{freePlay:true}:{})});
  return gearGood('Commission queued. The smith will make each component before assembling it.');
 }
 export function gearFinishCommission(s,b,o,duration){
@@ -300,7 +330,8 @@ export function gearFinishCommission(s,b,o,duration){
  const parts=o.parts??=[],limit=Math.min(def.slots.length,Math.floor(o.progress/duration*(def.slots.length+1)));
  for(let i=parts.length;i<limit;i++){
   const kind=def.slots[i],id=gearId(s);
-  parts.push(generateGearPart(kind,4,gearRoll(s,s.serial,kind,639),id));
+  const part=generateGearPart(kind,4,gearRoll(s,s.serial,kind,639),id);
+  if(o.freePlay===true)part.freePlay=true;parts.push(part);
  }
  if(o.progress<duration||parts.length!==def.slots.length)return false;
  const item=gearBuild(o.item,parts,gearId(s));if(!item)return false;
@@ -314,7 +345,7 @@ function restorePart(id,part){
  const low=generateGearPart(part?.kind,part?.rarity,0,id),high=generateGearPart(part?.kind,part?.rarity,1,id);
  if(!gearTransferId(id)||!low||!Number.isFinite(part.potency)||part.potency<low.potency||part.potency>high.potency||
     !Number.isInteger(part.durability)||part.durability<low.durability||part.durability>high.durability)return null;
- return {...low,potency:gearRound(part.potency),durability:part.durability};
+ return {...low,potency:gearRound(part.potency),durability:part.durability,...(part.freePlay===true?{freePlay:true}:{}),...(part.broken===true?{broken:true}:{})};
 }
 export function restoreModularGear(p,source){
  const parts={},items={},runes={},skills={},equipped={},consumed=new Set();
@@ -330,6 +361,7 @@ export function restoreModularGear(p,source){
    }
   }
   item.durability=Number.isInteger(row.durability)?gearClamp(row.durability,0,item.maxDurability):item.maxDurability;
+  if(item.parts.some(part=>part.broken))item.durability=0;
   if(Number.isInteger(row.excavationWear)&&row.excavationWear>0&&row.excavationWear<10)item.excavationWear=row.excavationWear;
   if(item.kind==='book'&&row.elementalBook){
    item.elementalBook=cleanWrittenGrimoire(row.elementalBook);

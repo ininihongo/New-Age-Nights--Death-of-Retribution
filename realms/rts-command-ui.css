@@ -1,0 +1,40 @@
+/* Map navigation and selection controls only; orders live in Talk. */
+#rtsCommand[hidden],.rts-commanding #abilityBar,.rts-commanding .combat-tools,.rts-commanding #focus,
+.rts-commanding #warField,.rts-commanding #openMenu,.rts-commanding #touchSprint,.rts-commanding #touchSneak{display:none!important}
+body:has(.rts-commanding) .skill-hotbars{display:none!important}
+.rts-commanding #map{cursor:crosshair;touch-action:none}
+#rtsCommand{pointer-events:auto;display:grid;gap:.28rem;width:min(46rem,100%);box-sizing:border-box;
+ background:#14232bf2;border:1px solid #a58a58;border-radius:.5rem;color:#f8e3b6;text-align:left;padding:.45rem;
+ box-shadow:0 2px 14px #08090abd}
+.rts-commanding .play-bottom .action-wrap{width:min(48rem,calc(100vw - 120px));max-width:calc(100vw - 120px)}
+.rts-head,.rts-actions{display:flex;gap:.25rem;align-items:center;min-width:0;flex-wrap:wrap}
+.rts-selection{flex:1;min-width:7rem;font-weight:700;font-size:.85rem;overflow-wrap:anywhere;padding:.25rem}
+#rtsCommand button{background:#273539;color:#fff0ce;border-color:#7e7359;font-size:.82rem;min-height:34px;padding:.3rem .45rem}
+#rtsCommand button[aria-pressed=true]{outline:2px solid #d5c050}
+#rtsCommand button:focus-visible{outline:2px solid #f8db99}
+#rtsCommand button:disabled{opacity:.48}
+#rtsCommand kbd{margin-inline-start:.35rem;font-size:.62rem;white-space:nowrap;color:#ddd0ae}
+.rts-actions button{flex:1 1 auto}
+.rts-message{font-size:.76rem;max-width:100%;overflow-wrap:anywhere;color:#e4e6d4;padding-inline:.2rem}
+@media (any-pointer:coarse){#rtsCommand button{min-height:44px}.rts-message{font-size:.71rem}}
+@media (max-width:700px){.rts-commanding .play-bottom .action-wrap{width:calc(100vw - 24px);max-width:calc(100vw - 24px);bottom:calc(var(--safe-bottom) + 52px)}#rtsCommand kbd{display:none}}
+
+/* Group keys stay accessible without crowding the map. */
+.rts-select-tools button{flex:0 1 auto}
+.rts-control-groups{min-width:0}
+.rts-control-groups summary{cursor:pointer;font-size:.75rem;color:#e8d4ad;padding:.18rem 0}
+.rts-group-numbers{display:flex;align-items:center;gap:.26rem;flex-wrap:wrap}
+#rtsCommand .rts-group-numbers button[data-rts-group]{min-width:2rem;padding:.2rem .4rem;font-weight:650;opacity:.72}
+#rtsCommand .rts-group-numbers button[data-filled=true]{color:#ffe6ad;border-color:#c3ae80;opacity:1}
+.rts-touch-control{display:none}
+@media (any-pointer:coarse){.rts-touch-control{display:inline-block}.rts-control-groups summary{min-height:36px}}
+@media (max-width:700px){#rtsCommand{max-height:min(56vh,28rem);overflow-y:auto}.rts-selection{flex-basis:40%;min-width:4rem}.rts-select-tools button,.rts-primary button{font-size:.72rem}.rts-head{gap:.22rem}}
+
+.rts-advisor-orders details{margin:.3rem 0;border-top:1px solid #a58a5870}
+.rts-advisor-orders summary{cursor:pointer;padding:.38rem 0;font-weight:650}
+.rts-advisor-orders details .replyChoices{margin:.25rem 0 .45rem}
+.rts-address-list{display:flex;flex-wrap:wrap;gap:.35rem .8rem;max-height:11rem;overflow:auto;margin:.3rem 0}
+.rts-address-list label{display:inline-flex;align-items:center;gap:.25rem;min-height:27px}
+@media (any-pointer:coarse){.rts-advisor-orders summary,.rts-address-list label{min-height:44px;box-sizing:border-box}}
+
+.minimal-shell .rts-advisor-orders .replyChoices{grid-template-columns:repeat(2,minmax(0,1fr))}

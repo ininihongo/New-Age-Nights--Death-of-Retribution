@@ -1,6 +1,9 @@
+import {gearCommonPartInputs,gearFinePartInputs} from './gear.mjs';
+import {isFoodItem} from './food-items.mjs';
+import {livestockHandItem,livestockFeedItem} from './husbandry.mjs';
 import {elementalBookAction,elementalLegacyBookAction} from './elemental-ui.mjs';
-import {moveInventoryGridStack} from './inventory-grid.mjs';
-import {previewAttributes,previewButton} from './object-studio.mjs';
+import {moveInventoryGridStack,inventoryItemFootprint} from './inventory-grid.mjs';
+import {previewAttributes,previewButton,drawObjectPreview} from './object-studio.mjs';
 import {FURNITURE_ITEMS,PORTABLE_LIGHTS,lightingItem} from './architecture.mjs';
 import {BANDAGES,GEAR,REALM_SPELLS,WOOD_SHIELD_COST,display} from './rules.mjs';
 import {bandagesInstant,bandageHealing} from './special-tree.mjs';
@@ -43,9 +46,9 @@ export const rpgTabs=(options,active,act,label)=>'<nav class="loot-tabs rpg-tabs
 const rpgQty=n=>Number.isFinite(n)?Math.round(n*10)/10:0;
 const grades=['','Plain','Fine','Superior','Masterwork','Legendary'];
 const scrolls=Object.fromEntries(Object.entries(REALM_SPELLS).map(([k,v])=>[v.scroll,k]));
-const foods=k=>k==='food'||k==='water'||own(INDUSTRY_FOOD,k);
-const materialGroup=k=>lightingItem(k)?'lighting':own(FURNITURE_ITEMS,k)?'furniture':foods(k)||own(REALM_FORAGE,k)?'provisions':own(scrolls,k)?'scrolls':(['arrows','bolts','seed','gold','lockpick'].includes(k)||own(BANDAGES,k))?'field':'materials';
-const materialNames={provisions:'Provisions',field:'Field supplies',materials:'Materials',scrolls:'Scrolls',furniture:'Furniture',lighting:'Lighting'};
+const foods=k=>k==='water'||own(INDUSTRY_FOOD,k);
+const materialGroup=k=>lightingItem(k)?'lighting':own(FURNITURE_ITEMS,k)?'furniture':k==='water'?'water':isFoodItem(k)?'provisions':own(scrolls,k)?'scrolls':(['arrows','bolts','seed','gold','lockpick'].includes(k)||own(BANDAGES,k))?'field':'materials';
+const materialNames={provisions:'Food',water:'Water',field:'Field supplies',materials:'Materials',scrolls:'Scrolls',furniture:'Furniture',lighting:'Lighting'};
 const equipmentNames={armor:'Armor',packs:'Packs',offhand:'Shields',tool:'Tools',weapon:'Weapons'};
 const rarityName=rank=>GEAR_RARITIES[rank]??'Common';
 const stat=(k,v)=>[k,String(v)];
@@ -110,15 +113,63 @@ const pixelKind=(token,icon)=>{
 };
 const pixelCache=new Map();
 function pixelIcon(token,icon){
- const kind=pixelKind(token,icon);if(pixelCache.has(kind))return pixelCache.get(kind);
+ const kind=pixelKind(token,icon),identity=token??kind;if(pixelCache.has(identity))return pixelCache.get(identity);
+ const mark=[...identity].reduce((h,x)=>(Math.imul(h,16777619)^x.charCodeAt(0))>>>0,2166136261);
  const sprite=pixelSprites[kind].split('|'),c=pixelInk[kind],glyph=['#251b16',...c],symbols='#+o*';
  const parts=glyph.map((fill,i)=>{let d='';for(let y=0;y<sprite.length;y++){
   const row=sprite[y];for(let x=0;x<row.length;){if(row[x]!==symbols[i]){x++;continue;}let j=x+1;
    while(j<row.length&&row[j]===symbols[i])j++;d+='M'+x+' '+(y+Math.floor((16-sprite.length)/2))+'h'+(j-x)+'v1h-'+(j-x)+'z';x=j;
   }}return '<path fill="'+fill+'" d="'+d+'"/>';}).join('');
- const svg='<svg class="pixel-item-icon" aria-hidden="true" viewBox="0 0 16 16" shape-rendering="crispEdges">'+parts+'</svg>';
- pixelCache.set(kind,svg);return svg;
+ const svg='<svg class="pixel-item-icon" aria-hidden="true" viewBox="0 0 16 16" shape-rendering="crispEdges">'+parts+(token?'<path d="M0 14h4v2H0z" fill="hsl('+(mark%360)+' 68% 67%)"/><path d="M4 14h2v2H4z" fill="hsl('+((mark>>>11)%360)+' 54% 52%)"/>':'')+'</svg>';
+ if(pixelCache.size>640)pixelCache.clear();pixelCache.set(identity,svg);return svg;
 };
+
+const catalogPortrait=(token,w,h)=>'<span class="catalog-portrait"><canvas width="'+w+'" height="'+h+'" data-catalog-preview="'+rpgEsc(token)+'" aria-hidden="true" hidden></canvas><small class="catalog-preview-status">Loading preview…</small></span>';
+// Passive redraws reuse painted portraits without rotating every catalog card.
+// The canvas belongs to the panel; the small cached images never touch saves.
+const portraitCache=new Map(),paintedCatalog=new WeakSet();
+export function paintCatalogPreviews(root){
+ for(const canvas of root.querySelectorAll('[data-catalog-preview]')){
+  if(paintedCatalog.has(canvas))continue;
+  paintedCatalog.add(canvas);
+  const token=canvas.dataset.catalogPreview,key=token+'/'+canvas.width+'/'+canvas.height;
+  let model=portraitCache.get(key);
+  if(model===undefined){
+   model=root.ownerDocument.createElement('canvas');
+   model.width=canvas.width;model.height=canvas.height;
+   if(!drawObjectPreview(model,token))model=null;
+   if(portraitCache.size>=84)portraitCache.delete(portraitCache.keys().next().value);
+   portraitCache.set(key,model);
+  }
+  const ctx=model&&canvas.getContext('2d'),status=canvas.nextElementSibling;
+  if(ctx){
+   ctx.drawImage(model,0,0);
+   canvas.hidden=false;
+   status.hidden=true;
+  }else if(!status.classList.contains('loot-fallback-icon'))status.textContent='Preview unavailable';
+ }
+}
+const catalogData=(act,props)=>' data-act="'+rpgEsc(act)+'"'+Object.entries(props).map(([k,v])=>' data-'+k+'="'+rpgEsc(v)+'"').join('');
+const positiveCosts=cost=>Object.entries(cost??{}).filter(([,n])=>Number.isFinite(n)&&n>0).sort((a,b)=>abc(display(a[0]),display(b[0])));
+const costIcon=(key,n)=>'<span class="catalog-material" title="'+rpgEsc(n+' '+display(key))+'">'+pixelIcon('item:'+key,'pack')+
+ '<span>'+rpgEsc(n+' '+display(key))+'</span></span>';
+export function renderRpgBuild(entries,category){
+ return '<section class="build-catalog" aria-label="Structures"><div class="build-card-grid" data-panel-scroll="build-grid:'+rpgEsc(category)+'">'+entries.map(entry=>{
+  const materials=positiveCosts(entry.cost);
+  const cost=entry.free?'Free Play':materials.length?materials.map(([k,n])=>costIcon(k,n)).join(''):entry.labor?'Labor only':'No materials';
+  const meta=(entry.perSection?'<span class="catalog-meta">Per section</span>':'')+
+   (entry.labor&&!entry.free?'<span class="catalog-meta">'+rpgEsc(entry.labor+' s labor')+'</span>':'');
+  const {action}=entry,tag=action?'button':'article';
+  const spoken=[entry.purpose,entry.unavailable,entry.free?'Free Play, no materials or labor':materials.length?materials.map(([k,n])=>n+' '+display(k)).join(', '):'No materials',entry.perSection?'Per section':'',entry.labor&&!entry.free?entry.labor+' seconds of labor':''].filter(Boolean).join('. ');
+  return '<'+tag+' class="build-catalog-card" data-construction-card="'+rpgEsc(entry.id)+'" aria-description="'+rpgEsc(spoken)+'"'+
+   (action?' type="button" aria-label="'+rpgEsc(action.label)+'"'+catalogData(action.act,action.props):' aria-label="'+rpgEsc(entry.name)+'"')+'>'+
+   '<span class="build-card-title">'+rpgEsc(entry.name)+'</span>'+
+   catalogPortrait('build:'+entry.id,228,158)+
+   '<span class="build-card-use">'+rpgEsc(entry.purpose)+'</span>'+
+   (entry.unavailable?'<span class="build-card-locked">'+rpgEsc(entry.unavailable)+'</span>':'')+
+   '<span class="build-card-cost" aria-label="'+(entry.free?'No materials or labor':'Cost')+'">'+meta+cost+'</span></'+tag+'>';
+ }).join('')+'</div></section>';
+}
 
 function itemText(item,section){
  return '<div class="rpg-kicker">'+rpgEsc(item.label??'')+'</div><h3>'+rpgEsc(item.name)+'</h3>'+
@@ -137,26 +188,27 @@ const itemKey=k=>/^(gear|part|rune|pack|paper):/.test(k)?k:'stack:'+k;
 const storageKindCaption={pockets:'Pockets',sack:'Sack',bag:'Bag',backpack:'Backpack'};
 const pos=(name,n)=>'--grid-'+name+':'+n+';';
 const gridRowAttrs=c=>' data-inventory-grid-row="'+rpgEsc(JSON.stringify([c.item,c.stackIndex,c.x??-1,c.y??-1,c.w,c.h,c.n,c.rotation??0]))+'"';
-const inventoryMenuAttrs=section=>section==='inventory'||section==='inventoryAccessory'||section.startsWith('inventory-')||section.startsWith('physicalPack')?' data-inventory-item aria-description="Click for information; right-click or hold for actions."':'';
-function pixelCell(item,section,index,c=null,normal=false,editable=false){
+const inventoryMenuAttrs=section=>section==='inventory'||section==='inventoryAccessory'||section.startsWith('inventory-')||(section.startsWith('physicalPack')||section.startsWith('corpseLoot'))?' data-inventory-item aria-description="Click for information; right-click or hold for actions."':'';
+const lootIcon=(token,icon,objectIcons)=>objectIcons&&token?'<canvas class="loot-model-icon" width="62" height="62" data-catalog-preview="'+rpgEsc(token)+'" aria-hidden="true" hidden></canvas><span class="loot-fallback-icon">'+pixelIcon(token,icon)+'</span>':pixelIcon(token,icon);
+function pixelCell(item,section,index,c=null,normal=false,editable=false,objectIcons=false){
  const stamp=section+':'+item.id+':'+(normal?c.stackIndex:index),amount=c?.n??item.n??0,preview=item.object??null;
  const hand=section==='inventory'&&item.handDrag?' data-hand-drag="'+rpgEsc(JSON.stringify(item.handDrag))+'"':'';
  const coords=normal?' style="'+pos('x',c.x+1)+pos('y',c.y+1)+pos('w',c.w)+pos('h',c.h)+'"':'';
  return '<button type="button" class="pixel-cell'+(normal?' pixel-cell-placed':'')+'" data-item-popup="'+rpgEsc(stamp)+'" data-act="rpgFocus" data-section="'+section+'" data-id="'+rpgEsc(item.id)+'" aria-label="'+rpgEsc(item.name+(amount>1?' × '+amount:''))+'"'+
-  (preview?previewAttributes(preview,item.name):'')+coords+hand+inventoryMenuAttrs(section)+(editable&&c?gridRowAttrs(c)+(normal?' aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"':''):'')+'>'+pixelIcon(preview,item.icon)+
+  (preview?previewAttributes(preview,item.name):'')+coords+hand+inventoryMenuAttrs(section)+(editable&&c?gridRowAttrs(c)+(normal?' aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"':''):'')+'>' +lootIcon(preview,item.icon,objectIcons)+
   (amount>1?'<span class="pixel-stack" aria-hidden="true">'+amount+'</span>':'')+(item.marked?'<span class="pixel-equipped" aria-hidden="true">✓</span>':'')+'</button>'+itemTemplate(item,section,stamp,c?.n);
 }
 export function renderInventoryAccessory(item){return pixelCell(item,'inventoryAccessory',0);}
-export function renderInventoryGrid(grid,allItems,section='inventory',{filter=null,unpacked=false,transfer=null}={}){
+export function renderInventoryGrid(grid,allItems,section='inventory',{filter=null,unpacked=false,transfer=null,objectIcons=false}={}){
  if(!grid)return '';
  const grouped=new Map(allItems.map(v=>[v.id,v])),match=item=>!filter||filter.has(item.id),used=new Set(),dragStacks=grid.editable||transfer;
  const lookup=entry=>{const key=entry.key??itemKey(entry.item);return grouped.get(key)??(unpacked?{id:key,object:'item:'+entry.item,name:display(entry.item),icon:'pack',label:'Stored item',info:[['Quantity',entry.n]]}:null);};
  const toCell=(entry,i)=>{const item=lookup(entry);if(item)used.add(item.id);
-  return item&&match(item)?pixelCell(item,section,i,entry,true,dragStacks):'<span'+(grid.editable?gridRowAttrs(entry):'')+' aria-hidden="true" class="pixel-cell pixel-cell-placed pixel-cell-muted" style="'+pos('x',entry.x+1)+pos('y',entry.y+1)+pos('w',entry.w)+pos('h',entry.h)+'"></span>';
+  return item&&match(item)?pixelCell(item,section,i,entry,true,dragStacks,objectIcons):'<span'+(grid.editable?gridRowAttrs(entry):'')+' aria-hidden="true" class="pixel-cell pixel-cell-placed pixel-cell-muted" style="'+pos('x',entry.x+1)+pos('y',entry.y+1)+pos('w',entry.w)+pos('h',entry.h)+'"></span>';
  };
  const ordered=entries=>[...entries].sort((a,b)=>abc(lookup(a)?.name??a.item,lookup(b)?.name??b.item)||a.stackIndex-b.stackIndex);
  const rows=ordered(grid.entries).map(toCell).join('');
- const overflow=ordered(grid.overflow).flatMap((e,i)=>{const item=lookup(e);if(item)used.add(item.id);return item&&match(item)?[pixelCell(item,section,'overflow-'+i,e,false,dragStacks)]:[];}).join('');
+ const overflow=ordered(grid.overflow).flatMap((e,i)=>{const item=lookup(e);if(item)used.add(item.id);return item&&match(item)?[pixelCell(item,section,'overflow-'+i,e,false,dragStacks,objectIcons)]:[];}).join('');
  const extras=allItems.filter(item=>!used.has(item.id)&&match(item)).sort(rpgByName);
  const extra=extras.length?'<section class="pixel-carry-extra"><h3>Equipped &amp; separate items</h3><div class="pixel-cell-strip">'+extras.map((item,i)=>pixelCell(item,section,'extra-'+i)).join('')+'</div></section>':'';
  return '<section class="pixel-carry" data-inventory-shell><div class="pixel-carry-cap"><strong>'+rpgEsc(storageKindCaption[grid.kind]??storageKindCaption.pockets)+'</strong><span>'+grid.used+' / '+grid.total+' spaces</span></div><div class="pixel-grid-scroll" data-panel-scroll="pixel-gear:'+rpgEsc(grid.container??section)+'">'+
@@ -168,7 +220,7 @@ export function renderInventoryGrid(grid,allItems,section='inventory',{filter=nu
 
 // Pointer handling is delegated to the character window so item actions,
 // live container replacements and mouse/touch all share the same behavior.
-export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoWorld,equipIntoSlot,equipmentSource,transferBetween,isWorldTarget,onError}){
+export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoWorld,equipIntoSlot,equipmentSource,transferBetween,externalTransfer,isWorldTarget,onError}){
  const doc=root.ownerDocument,win=doc.defaultView;
  const cellSelector='[data-inventory-grid-row]',equipmentSelector='[data-equipment-slot]';
  const pointerSource=cellSelector+',button[data-id^="pack:"],button[data-equip-drag],[data-equipment-drag-cell]';
@@ -235,8 +287,9 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
  }
  function paint(e){
   const top=doc.elementFromPoint(e.clientX,e.clientY),target=slotFor(top,drag);
-  drag.target=styleTarget(drag.target,target,'data-hand-hover');
-  const transfer=storageFor(top,drag)??peerFor(top,drag);
+  drag.external=externalTransfer?.(top,drag)??null;
+  drag.target=styleTarget(drag.target,drag.external?null:target,'data-hand-hover');
+  const transfer=drag.external?.node??storageFor(top,drag)??peerFor(top,drag);
   drag.transfer=styleTarget(drag.transfer,transfer,'data-pack-hover');
   const inGrid=reorders(drag.grid)&&find(top,'[data-inventory-container]')===drag.grid;
   const {source,preview}=drag;
@@ -255,6 +308,11 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
  }
  function dragTray(step){
   const tray=doc.createElement('div');tray.className='hand-drop-tray equipment-drop-tray';tray.setAttribute('aria-hidden','true');
+  const side=step.node.closest('[data-loot-owner]')?.dataset.lootOwner;
+  if(side){
+   const to=doc.createElement('span');to.dataset.lootOwner=side==='player'?'corpse':'player';to.textContent=side==='player'?'To remains':'To your inventory';
+   tray.append(to);doc.body.append(tray);step.tray=tray;return;
+  }
   const slot=step.equipment?.slot;
   if(step.equipment)for(const target of root.querySelectorAll('.paper-doll-grid '+equipmentSelector)){
    if(target.dataset.equipmentSlot===slot||step.pointerType!=='touch'&&targetOnScreen(target))continue;
@@ -313,6 +371,7 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   if(commit){e.preventDefault();paint(e);skipClickUntil=win.performance.now()+450;}
   cleanup();
   if(!commit)return;
+  if(step.external){perform(()=>step.external.run(e));return;}
   if(step.target){const target={slot:step.target.dataset.equipmentSlot};perform(()=>equipIntoSlot(target,step.equipment,e));return;}
   if(step.transfer&&step.wornCell){
    const target={container:step.transfer.dataset.inventoryPeer};
@@ -380,7 +439,7 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
    const selected=p.earthHands==='dirtBucket'&&Boolean(p.wetSoilBucket)===(k==='wetDirt');
    actions.push(rpgButton(selected?'Stow bucket':k==='wetDirt'?'Equip wet dirt bucket':'Equip dirt bucket','earthHands',{mode:selected?'stow':'dirtBucket',material:k}));
   }
-  if(k==='hatchet'||k==='pick'||k==='shovel')actions.push(rpgButton(p.earthHands===k?'Stow tool':'Hold in hand','earthHands',{mode:p.earthHands===k?'stow':k}));
+  if(k==='hatchet'||k==='pick'||k==='shovel'||k==='shepherdCrook')actions.push(rpgButton(p.earthHands===k?'Stow tool':k==='shepherdCrook'?'Hold in both hands':'Hold in hand','earthHands',{mode:p.earthHands===k?'stow':k}));
   if(foods(k))actions.push(rpgButton(k==='water'?'Drink':'Eat','eat',{item:k},true));
   if(k==='book')actions.unshift(elementalLegacyBookAction());
   const plainSide=p.auxWeapon===k&&!p.gearEquipped?.auxWeapon?'auxWeapon':g?.slot;
@@ -388,7 +447,6 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
    (p[plainSide]===k&&!p.gearEquipped?.[plainSide]?rpgButton('Unequip','gearUnequip',{slot:plainSide}):rpgButton('Equip','equip',{item:k},true)):'');
   if(g?.slot==='weapon')actions.push(...inventoryMountActions(k));
   if(bandage)actions.push(rpgButton('Apply to yourself','bandageHeal',{item:k},true));
-  if(own(REALM_FORAGE,k))actions.push(rpgButton('Pack as provisions','packForage',{item:k},true));
   if(own(scrolls,k)&&!learned)actions.push(rpgButton('Learn spell','learnSpell',{spell:scrolls[k]},true));
   actions.push(rpgQuantity('drop',k,n,'Drop'));
   const info=[stat('In pack',n)];
@@ -413,7 +471,7 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
     light?light.description:
     furniture?furniture.wallOnly?'Place beside a substantial wall in a building you have claimed. The sconce aligns itself.':
      (furniture.roadsideOnly?'Place beside a road on clear ground. ':furniture.outdoorOnly?'Place outdoors on clear ground. ':'Place outdoors or in a building you have claimed. ')+'Hold R to rotate, or Shift+R to turn the other way.':
-    own(REALM_FORAGE,k)?'Pack this forage into provisions you can eat.':g?.slot==='tool'?'Used automatically for suitable work while carried.':'',actions});
+    own(REALM_FORAGE,k)?'Eat this fruit or store it as food.':g?.slot==='tool'?'Used automatically for suitable work while carried.':'',actions});
  }
  if(tab==='supplies'&&(filter==='all'||filter==='materials'))for(const k of ['dirt','wetDirt'])if(!p.pack?.[k]&&p.excavationCarry?.[k]>0){
   const selected=p.earthHands==='dirtBucket'&&Boolean(p.wetSoilBucket)===(k==='wetDirt'),n=(p.excavationCarry[k]/10).toFixed(1);
@@ -467,11 +525,11 @@ export function renderRpgDossier(entries,selected,{section,empty='Nothing record
   (item.actions?.filter(Boolean).length?'<div class="rpg-actions">'+item.actions.join('')+'</div>':'')+'</section></div>';
 }
 // Every slot shows its live load. The original action handlers still own equips and transfers.
-export function renderPaperDoll(name,slots,controls){
- const slot=({key,label,item,icon='kit',kind=null,actions=[],handDrag=null})=>{
-  const stamp='equipped:'+key,object=kind?'item:'+kind:null;
+export function renderPaperDoll(name,slots,controls,{scope='equipped',objectIcons=false}={}){
+ const slot=({key,label,item,icon='kit',kind=null,actions=[],handDrag=null,info=[]})=>{
+  const stamp=scope+':'+key,object=kind?'item:'+kind:null;
   const thumb=item?'<button type="button" class="pixel-worn" data-inventory-item aria-description="Click for information; right-click or hold for actions." aria-label="'+rpgEsc(label+': '+item)+'" data-item-popup="'+rpgEsc(stamp)+'"'+
-   (object?previewAttributes(object,item):'')+(handDrag?' data-hand-drag="'+rpgEsc(JSON.stringify(handDrag))+'"':'')+'>'+pixelIcon(object,icon)+'</button>'+itemTemplate({name:item,label:'Equipped · '+label,actions},'equipment',stamp):rpgGlyph(icon);
+   (object?previewAttributes(object,item):'')+(handDrag?' data-hand-drag="'+rpgEsc(JSON.stringify(handDrag))+'"':'')+'>' +lootIcon(object,icon,objectIcons)+'</button>'+itemTemplate({name:item,info,label:'Equipped · '+label,actions},'equipment',stamp):rpgGlyph(icon);
   return '<li data-slot="'+rpgEsc(key)+'" data-equipment-slot="'+rpgEsc(key)+'" data-slot-label="'+rpgEsc(label)+'"'+(key==='left'||key==='right'?' data-hand-side="'+(key==='left'?'off':'main')+'"':key==='back'?' data-weapon-mount="back"':'')+
    (item?' data-equipment-drag-cell':'')+' data-equipped="'+String(!!item)+'" aria-label="'+rpgEsc(label+': '+(item||'Empty'))+'">'+thumb+'<small>'+rpgEsc(label)+'</small>'+(!item?'<span class="pixel-empty-slot">Empty</span>':'')+'</li>';
  };
@@ -481,7 +539,7 @@ export function renderPaperDoll(name,slots,controls){
 }
 export function renderRpgPack(p,state){
  const tabs={all:'All items',supplies:'Supplies',equipment:'Equipment',parts:'Components',runes:'Runes'};
- const t=own(tabs,state.packTab)?state.packTab:'all';
+ const t=!state.lootView&&own(tabs,state.packTab)?state.packTab:'all';
  const categories=t==='supplies'?materialNames:t==='equipment'?equipmentNames:null;
  const filter=categories&&own(categories,state.packFilter)?state.packFilter:'all';
  const types=['supplies','equipment','parts','runes'],power=state.bandageHealingPower??1,time=state.realmTime??0;
@@ -500,7 +558,13 @@ export function renderRpgPack(p,state){
     if(e.id?.startsWith('stack:')){
      const k=e.id.slice(6),n=row.actor.pack?.[k]??0;
      const transfer=row.peers.map(q=>rpgQuantity('carryPack',k,n,'Move to '+q.name,{mode:'take',id:row.id,other:q.id})).filter(Boolean);
-     return {...e,...(!row.active?{handDrag:null,marked:false}:null),actions:[...(row.active?e.actions??[]:[]),...transfer]};
+     const physical=livestockHandItem(k)?(k==='water'?
+      [rpgButton('Hold one Water in left hand','holdAnimalItem',{container:row.id,item:k,slot:'left'})]:
+      livestockFeedItem(k)?['right','left'].flatMap(slot=>[rpgButton('Hold stack in '+slot+' hand','holdAnimalItem',{container:row.id,item:k,slot}),
+       ...(n>1?[rpgQuantity('holdAnimalItem',k,Math.min(n,inventoryItemFootprint(k).stack),'Hold in '+slot+' hand',{container:row.id,slot,available:Math.min(n,inventoryItemFootprint(k).stack)})]:[])]):
+      [rpgButton('Hold one in right hand','holdAnimalItem',{container:row.id,item:k,slot:'right'}),
+       rpgButton('Hold one in left hand','holdAnimalItem',{container:row.id,item:k,slot:'left'})]):[];
+     return {...e,...(!row.active?{handDrag:null,marked:false}:null),actions:[...physical,...(row.active?e.actions??[]:[]),...transfer]};
     }
     const unique=/^(gear|pack):(.+)$/.exec(e.id??'');
     if(!unique)return e;
@@ -511,17 +575,16 @@ export function renderRpgPack(p,state){
    });
    return '<section class="character-inventory-container" aria-label="'+rpgEsc(row.name)+' inventory" data-personal-container="'+rpgEsc(row.id)+'">'+
     '<header class="character-container-heading"><strong>'+rpgEsc(row.name)+'</strong><small>'+rpgEsc(row.detail+(row.active?' · Receives gathered items':''))+'</small><span>'+rpgEsc(row.mass)+'</span></header>'+
-    renderInventoryGrid(row.grid,all,row.active?'inventory':'inventory-'+row.id,{filter:shown,transfer:{side:'inline',peer:row.id}})+'</section>';
+    renderInventoryGrid(row.grid,all,row.active?'inventory':'inventory-'+row.id,{filter:shown,objectIcons:state.objectIcons,transfer:{side:'inline',peer:row.id}})+'</section>';
   };
-  return header+'<div class="character-inventory-stock" aria-label="Personal inventories">'+state.containers.map(render).join('')+'</div>';
+  return (state.lootView?'':header)+'<div class="character-inventory-stock" aria-label="Personal inventories">'+state.containers.map(render).join('')+'</div>';
  }
  const {all,items,shown}=contents(p,state.extraEntries);
- return header+(state.grid?renderInventoryGrid(state.grid,all,'inventory',{filter:shown}):renderRpgDossier(items,state.rpgFocus?.inventory,{section:'inventory',empty:filter==='all'?'Nothing in this part of your pack.':'No '+(categories?.[filter]??'matching items').toLowerCase()+' in your pack.',name:'Inventory items',buckets:true,floating:true,iconsOnly:true}));
+ return (state.lootView?'':header)+(state.grid?renderInventoryGrid(state.grid,all,'inventory',{filter:shown,objectIcons:state.objectIcons}):renderRpgDossier(items,state.rpgFocus?.inventory,{section:'inventory',empty:filter==='all'?'Nothing in this part of your pack.':'No '+(categories?.[filter]??'matching items').toLowerCase()+' in your pack.',name:'Inventory items',buckets:true,floating:true,iconsOnly:true}));
 }
 
 
 const disabledCraft=(label='Craft')=>'<button type="button" disabled>'+rpgEsc(label)+'</button>';
-const recordedCost=cost=>Object.entries(cost).sort((a,b)=>abc(display(a[0]),display(b[0]))).map(([k,n])=>n+' '+display(k)).join(', ');
 export function renderRpgCraft(p,state,packRecipes=[]){
  const supplies=state.craftInventory??p.pack??{};
  const groups=[
@@ -531,11 +594,11 @@ export function renderRpgCraft(p,state,packRecipes=[]){
  ];
  const find=id=>groups.find(g=>g[0]===id)[2];
  const recipe=(item,name,cost,{label='Make',act=null,props={},desc='',locked='',object='item:'+item}={})=>{
-  const short=Object.entries(cost).filter(([k,n])=>(supplies[k]??0)<n).map(([k,n])=>[k,n-(supplies[k]??0)]);
-  return {id:item,name,object,icon:item.startsWith('part:')?'part':'pack',label:locked||'Recipe',
-   info:Object.keys(cost).length?[['Ingredients',recordedCost(cost)]]:[],
-   desc:locked||[desc,act&&short.length?'Missing '+recordedCost(Object.fromEntries(short))+'.':''].filter(Boolean).join(' '),
-   actions:act?[short.length||locked?disabledCraft(label):rpgButton(label,act,props,true)]:[]};
+  const free=state.freePlay===true&&act!=='plant';
+  const short=(free?[]:Object.entries(cost)).filter(([k,n])=>(supplies[k]??0)<n).map(([k,n])=>[k,n-(supplies[k]??0)]);
+  return {id:item,name,object,icon:item.startsWith('part:')?'part':'pack',station:locked||'By hand',
+   ingredients:free?{}:cost,free,available:!!act&&!locked&&!short.length,
+   desc,actions:act?[short.length||locked?disabledCraft(label):rpgButton(label,act,props,true)]:[]};
  };
  find('ammunition').push(recipe('arrows','Arrows',state.arrowCost??{wood:1,fiber:1}, {act:'ammo',props:{item:'arrows'},label:'Make '+(state.ammoYield??8)+' arrows'}),
   recipe('bolts','Bolts',state.stationCraftingVersion===1?(industryRecipe('bolts',state)?.inputs??{}):state.boltCost??{wood:1,ore:1},
@@ -547,9 +610,12 @@ export function renderRpgCraft(p,state,packRecipes=[]){
   find('bandages').push(recipe(item,def.name,def.cost,{act:'bandageCraft',props:{item},label:'Craft',desc:use}));
  }
  if(state.stationCraftingVersion===1)for(const [part,def] of Object.entries(GEAR_PARTS)){
-  const cost=realmCost(state,gearPartInputs(state,part),'gearCost');
+  const cost=realmCost(state,gearCommonPartInputs(state,part),'gearCost');
   const hand=gearPartStation(state,part)==='hand';
-  find('components').push(recipe('part:'+part,def.name,cost,hand?{act:'gearPart',props:{part},label:'Craft component',object:'part:'+part}:
+  find('components').push(recipe('part:'+part,def.name,cost,hand?{act:'gearPart',props:{part},label:'Craft common component',object:'part:'+part}:
+   {locked:'Made at: '+gearPartStationName(state,part)+'.',object:'part:'+part}));
+  const finer=realmCost(state,gearFinePartInputs(state,part),'gearCost');
+  find('components').push(recipe('fine-part:'+part,def.name+' (fine textiles)',finer,hand?{act:'gearPart',props:{part,material:'fine'},label:'Craft with yarn and cloth',object:'part:'+part,desc:'Can roll a higher grade based on skill.'}:
    {locked:'Made at: '+gearPartStationName(state,part)+'.',object:'part:'+part}));
  }
  const siege=new Set(['warRam','warCatapult','warTrebuchet','musterBell']);
@@ -570,8 +636,52 @@ export function renderRpgCraft(p,state,packRecipes=[]){
   if(r)find('products').push(recipe(item,r.name,r.inputs,{locked:'Made at: '+recipeStationName(r.station)+
    (r.station==='joinery'?' or Workshop Table':'')+(item==='cloth'?'; simple cloth can also be woven by hand in Packs & cloth':'')+'.'}));
  }
- return '<p class="dim">Select a recipe icon for ingredients, its station, and available actions.</p>'+groups.sort((a,b)=>abc(a[1],b[1])).filter(([, ,items])=>items.length).map(([id,label,items])=>
-  '<details class="rpg-fieldcraft" data-craft-category="'+id+'" data-memory-key="craft-'+id+'"'+(state.craftGroups?.[id]?' open':'')+'><summary>'+rpgEsc(label)+'</summary>'+
-  (id==='packs'?'<p class="dim">No workbench needed. Weave cloth and make packs by hand. Accessible loose supplies nearby also count.</p>':'')+
-  renderRpgDossier([...items].sort(rpgByName),null,{section:'craft-'+id,name:label,floating:true,iconsOnly:true})+'</details>').join('');
+ const populated=groups.filter(([, ,items])=>items.length),all=populated.flatMap(([id,label,items])=>
+  items.map(entry=>({...entry,key:id+':'+entry.id,group:id,groupLabel:label}))).sort(rpgByName);
+ const categories={all:'All categories',...rpgCategories(Object.fromEntries(populated.map(([id,label])=>[id,label])))};
+ const category=own(categories,state.craftCategory)?state.craftCategory:'all';
+ const query=String(state.craftSearch??'').slice(0,90);
+ const search=query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+ const active=all.filter(v=>(category==='all'||v.group===category)&&(!state.craftOnly||v.available)&&
+   search.every(term=>(v.name+' '+v.groupLabel+' '+(v.station??'')).toLocaleLowerCase().includes(term)));
+ const chosen=active.find(v=>v.key===state.craftRecipe)??active[0]??null;
+ const plan=all.filter(v=>Number.isSafeInteger(state.craftPlan?.[v.key])&&state.craftPlan[v.key]>0)
+  .slice(0,20).map(v=>[v,Math.min(99,state.craftPlan[v.key])]);
+ const planTotal=new Map();
+ for(const [row,qty] of plan)for(const [k,n] of positiveCosts(row.ingredients))planTotal.set(k,(planTotal.get(k)??0)+n*qty);
+ const needs=(cost,where)=>positiveCosts(cost).map(([k,n])=>{
+  const have=supplies[k]??0,short=Math.max(0,n-have);
+  return '<li '+(short?'data-material-short':'')+'>'+costIcon(k,n)+'<small>'+rpgEsc(where==='plan'?(short?Math.ceil(short)+' more needed':'In reach'):have+' available')+'</small></li>';
+ }).join('');
+ const planControl=(name,entry,mode,disabled=false)=>'<button type="button"'+(disabled?' disabled':'')+
+  catalogData('craftPlanChange',{id:entry.key,mode})+' aria-label="'+rpgEsc(name)+'">'+(mode==='remove'?'-':'+')+'</button>';
+ const options=Object.entries(categories).map(([id,label])=>'<option value="'+rpgEsc(id)+'"'+(id===category?' selected':'')+'>'+rpgEsc(label)+'</option>').join('');
+ const browser='<section class="recipe-browser" aria-label="Recipe list"><header><h3>Recipes</h3></header>'+
+  '<label for="recipeSearch">Search recipes</label><input id="recipeSearch" type="search" maxlength="90" value="'+rpgEsc(query)+'" placeholder="Search by name, type or station">'+
+  '<div class="recipe-filters"><label for="recipeCategory"><span>Category</span><select id="recipeCategory" data-craft-category="'+rpgEsc(category)+'">'+options+'</select></label>'+
+  '<label class="craftable-filter"><input id="recipeOnly" type="checkbox"'+(state.craftOnly?' checked':'')+'> Craftable now</label></div>'+
+  '<div class="recipe-index" data-panel-scroll="craft-recipes:'+rpgEsc(category)+'" role="group" aria-label="Choose a recipe">'+
+  active.map(v=>'<button type="button" class="recipe-row"'+catalogData('selectCraftRecipe',{id:v.key})+' aria-pressed="'+String(v===chosen)+'">'+pixelIcon(v.object,v.icon)+
+   '<span>'+rpgEsc(v.name)+'<small>'+rpgEsc(v.groupLabel)+'</small></span></button>').join('')+
+  (!active.length?'<p class="dim">No recipes match. Try a wider search or filter.</p>':'')+'</div></section>';
+ const detail=chosen?'<section class="recipe-detail" aria-label="Selected recipe" tabindex="-1">'+
+  '<header><div><span class="rpg-kicker">'+rpgEsc(chosen.groupLabel)+'</span><h3>'+rpgEsc(chosen.name)+'</h3></div>'+
+  (chosen.actions?.length?'<div class="rpg-actions">'+chosen.actions.join('')+'</div>':'')+'</header>'+
+  (chosen.desc?'<p class="recipe-description">'+rpgEsc(chosen.desc)+'</p>':'')+
+  '<h4>Requirements</h4>'+(positiveCosts(chosen.ingredients).length?'<ul class="recipe-requirements">'+needs(chosen.ingredients,'recipe')+'</ul>':
+   '<p class="dim">'+(chosen.free?'No ingredients in Free Play.':'No ingredients listed.')+'</p>')+
+  (chosen.info?.filter(([k])=>k!=='Ingredients').length?'<dl class="rpg-stats">'+chosen.info.filter(([k])=>k!=='Ingredients').map(([k,v])=>'<div><dt>'+rpgEsc(k)+'</dt><dd>'+rpgEsc(v)+'</dd></div>').join('')+'</dl>':'')+
+  '<h4>Tools &amp; station</h4><p class="dim">'+rpgEsc(chosen.station??'By hand')+'</p>'+
+  (chosen.id==='seed'?'':
+   '<button type="button" class="recipe-plan-add"'+catalogData('craftPlanChange',{id:chosen.key,mode:'add'})+
+   ((!state.craftPlan?.[chosen.key]&&plan.length>=20)||(state.craftPlan?.[chosen.key]??0)>=99?' disabled':'')+'>Add to shopping list</button>')+
+  '</section>':'<section class="recipe-detail" aria-label="Selected recipe"><h3>Recipe details</h3><p>Choose a matching recipe to see how to make it.</p></section>';
+ const shopping='<aside class="recipe-shopping" aria-label="Shopping list"><h3>Shopping list</h3>'+
+  (chosen?'<figure aria-label="'+rpgEsc(chosen.name+' preview')+'">'+catalogPortrait(chosen.object,272,210)+'<figcaption>'+rpgEsc(chosen.name)+'</figcaption></figure>':'')+
+  (plan.length?'<ul class="recipe-planned">'+plan.map(([v,n])=>'<li><span>'+rpgEsc(v.name)+'</span><span class="recipe-plan-count">'+
+   planControl('Remove one '+v.name,v,'remove')+'<b>'+n+'</b>'+planControl('Add one '+v.name,v,'add',n>=99)+'</span></li>').join('')+'</ul>'+
+   '<h4>Total materials</h4>'+(planTotal.size?'<ul class="recipe-requirements">'+needs(Object.fromEntries(planTotal),'plan')+'</ul>':'<p class="dim">No materials required.</p>')+
+   '<p class="dim">Planning does not reserve materials.</p><button type="button" data-act="clearCraftPlan">Clear list</button>':'')+'</aside>';
+ return '<div class="recipe-workspace"><div class="recipe-layout">'+browser+detail+shopping+'</div></div>';
+
 }

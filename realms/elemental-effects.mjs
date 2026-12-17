@@ -45,6 +45,20 @@ function colorOf(c){
 
 const HARMFUL=Object.freeze(['burn','slow','root','stagger','aim','healBlock','wet']);
 const KNOWN=new Set([...HARMFUL,'haste','shield','ignite','extinguish']);
+export function raiseElementalWard(s,p,cast,o,api={}){
+ if(!alive(p))return {ok:false,message:'You cannot raise a ward in this state.'};
+ const facing=unit(cast.dir.x,cast.dir.y),tier=num(o.tier,1,1,5),all=!!o.allDirections;
+ const seconds=2+tier;
+ p.elementalWard={x:facing.x,y:facing.y,all,tier,color:colorOf({...cast,profile:o.profile}),
+  at:s.time,until:s.time+seconds*scale(api),mana:cast.manaSpent};
+ return {ok:true,message:all?'Greater ward raised in all directions.':'Directional ward raised.'};
+}
+export function elementalWardBlocks(p,time,dx,dy){
+ const w=p?.elementalWard;if(!w||!alive(p)||p.rescue||w.until<=time)return false;
+ if(w.all)return true;
+ const d=Math.hypot(dx,dy);
+ return d>1e-5&&(dx*w.x+dy*w.y)/d>=-1e-8;
+}
 export function elementalStatus(actor,id,time){
  const row=actor?.elementalStatuses?.[id];
  return row?.until>time?row:null;
@@ -75,11 +89,56 @@ export function cleanseElementalStatus(actor,time,count=1){
  }
  return n;
 }
+// Short-lived, bounded moving pressure pockets. They affect projectile
+// trajectories, not terrain, object ownership, or the source of damage.
+function influence(s,c,at,v,api,head=false){
+ const state=family(s),key=head?'deflectHead':'deflectRelease';
+ let row=c[key],list=state.deflections??=[];
+ if(row&&!list.includes(row)){
+  row=list.find(q=>q.id===row.id)??null; // JSON checkpoints do not retain object identity.
+  if(row)c[key]=row;
+ }
+ if(!row){
+  list=state.deflections=list.filter(q=>q.until>s.time);
+  if(list.length>=36)return;
+  row=c[key]={id:c.id+(head?':flight':':release'),owner:c.sourceId};list.push(row);
+ }
+ const space=head?null:api.cover?.(s,at,forward(at,v,.84));
+ const length=head?0:Number.isFinite(space)&&space>=0&&space<=1?Math.max(0,.84*space-.10):.84;
+ Object.assign(row,{...forward(at,v,length),vx:v.x,vy:v.y,until:s.time+(head?.19:.95)*scale(api),
+  r:head?.43+.07*(c.tier??1):.80+.05*(c.tier??1),power:.73+.13*(c.tier??1),
+  ink:c.color??'#bee9ff'});
+}
+export function elementalProjectileDeflection(s,from,to,force,owner,clear=null){
+ const list=peek(s)?.deflections;
+ if(!list?.length||!validPoint(from)||!validPoint(to)||(from.deflectedUntil??0)>s.time||!(force>0))return null;
+ const dx=to.x-from.x,dy=to.y-from.y,a=dx*dx+dy*dy;if(a<1e-10)return null;
+ const path=unit(dx,dy);let contact=null;
+ for(const p of list){
+  if(p.until<=s.time||p.owner===owner||(p.inside??null)!==(from.inside??null)||
+     Math.abs((p.houseHeight??0)-(from.houseHeight??0))>.48)continue;
+  if(Number.isFinite(from.z)&&from.z-groundHeight(s,p.x,p.y)>1.75)continue;
+  const ox=from.x-p.x,oy=from.y-p.y;
+  if(Math.abs(ox)>p.r+Math.abs(dx)||Math.abs(oy)>p.r+Math.abs(dy))continue;
+  const dot=ox*dx+oy*dy,n=ox*ox+oy*oy-p.r*p.r,disc=dot*dot-a*n;
+  if(dot>=0||disc<0)continue;
+  const hit=n<=0?0:(-dot-Math.sqrt(disc))/a;
+  if(hit<0||hit>1||contact&&hit>=contact.t)continue;
+  const hitPoint=point(from,from.x+dx*hit,from.y+dy*hit);
+  if(clear&&clear(p,hitPoint)===false)continue;
+  const cross=path.x*p.vy-path.y*p.vx;
+  const side=Math.abs(cross)>.035?Math.sign(cross):(from.x*p.vy-from.y*p.vx>=p.x*p.vy-p.y*p.vx?1:-1);
+  const a0=Math.atan2(path.y,path.x),a1=a0+side*clamp(.29+p.power*.41/(1+force*.030),.32,.82);
+  contact={x:from.x+dx*hit+Math.cos(a1)*.035,y:from.y+dy*hit+Math.sin(a1)*.035,t:hit,type:'P',turn:a1,
+   inside:from.inside??null,houseHeight:from.houseHeight??0,ink:p.ink};
+ }
+ return contact;
+}
 function sourceOf(s,c,api){return api.actor?.(s,c.sourceId)??c.actor??{...c.origin,id:c.sourceId};}
 function cue(s,c,p,from,to,mode,api,more={}){
  const row={id:p.id??c.id,mode,color:c.color,name:c.name,x:from.x,y:from.y,
   tx:to.x,ty:to.y,inside:from.inside??null,houseHeight:from.houseHeight??0,
-  radius:p.radius??.3,width:p.width??.25,time:s.time,...more};
+  radius:p.radius??.3,width:p.width??.25,tier:c.tier,mana:c.mana,time:s.time,...more};
  api.cue?.(s,row);
 }
 function positionSnapshot(p){
@@ -216,9 +275,25 @@ export function releaseElementalEffect(s,cast,outcome,api={}){
  const healBudget=num(outcome.effect.healBudget,Math.max(0,...phases.map(q=>num(q.healBudget,q.heal,0,L.restoration))),0,L.restoration);
  const c={id,name:outcome.name,recipe:outcome.recipe,profile:outcome.profile,elements:outcome.elements,origin,v,
   aim:validPoint(cast.aim)?{x:cast.aim.x,y:cast.aim.y}:null,sourceId:cast.sourceId??source?.id,
-  actor:actorSnapshot(source,origin),power,healBudget:Math.min(healBudget*power,L.restoration),
-  jobCount:0,phases,color:null};
+  actor:actorSnapshot(source,origin),power,tier:outcome.tier,seconds:cast.fundedSeconds,mana:cast.manaSpent,interrupted:cast.interrupted===true,healBudget:Math.min(healBudget*power,L.restoration),
+  jobCount:0,phases,color:null,materials:api.prepareMaterials?.(s,cast,outcome)??null};
  c.color=colorOf(c);state.casts[id]=c;
+ influence(s,c,origin,v,api);
+ if(api.materials?.(s)&&!c.interrupted&&c.elements?.includes('E')&&!origin.inside&&!origin.fortWall&&!Number.isFinite(origin.excavationZ)){
+  if(c.seconds>=100){
+   openRavine(s,c,api);
+   if(c.seconds>=200){
+    const epicenter=forward(origin,v,6.2),surplus=clamp((c.seconds-200)/100,0,1),radius=6.4+surplus;
+    if(startTerrain(s,state,c,{kind:'quake',radius,height:1.27+.23*surplus,duration:5.2+2*surplus},epicenter,v,api)){
+     cue(s,c,phases[0],epicenter,forward(epicenter,v,.4),'earthQuake',api,{lifetime:2.25,radius:radius-.3});
+     for(const n of nearby(s,c,epicenter,5.4,api,'enemy').slice(0,14))
+      if(!n.inside&&!n.fortWall&&api.terrainAllowed?.(s,sourceOf(s,c,api),n.x,n.y))
+       applyElementalStatus(s,n,{id:'stagger',duration:.85,magnitude:1},sourceOf(s,c,api),api);
+    }
+   }
+  }
+  else if(c.tier>=4&&c.seconds>=20)startTerrain(s,state,c,{kind:'ripple',train:true,radius:c.tier>=5?4.2:3.8,height:c.tier>=5?1.12:.81,duration:c.tier>=5?3.35:2.8},forward(origin,v,.82),v,api);
+ }
  for(const p of phases)if(p.trigger==='release')schedule(s,state,c,p,null,v,api,null);
  drainStarts(s,state,api);
  return id;
@@ -284,7 +359,10 @@ function restoreActor(s,state,c,p,t,api){
  }
 }
 function terrainPhase(s,state,c,p,at,v,api){
- if(p.terrain)startTerrain(s,state,c,p.terrain,at,v,api);
+ if(!p.terrain||api.materials?.(s))return; // Current realms use funded Earth or material-specific terrain.
+ if((c.seconds??0)<20&&!['scorch','frost','water'].includes(p.terrain.kind))return;
+ if(p.terrain.kind==='fissures'&&(c.seconds??0)<100)return;
+ startTerrain(s,state,c,p.terrain,at,v,api);
 }
 function localLight(s,c,p,at,v,api){
  for(const q of p.status){
@@ -319,7 +397,8 @@ function areaPulse(s,state,c,p,at,v,api,mul=1,already=null,event=null){
    restoreActor(s,state,c,p,t,api);
   }
  const tip=p.mode==='cone'||p.mode==='line'?forward(at,v,p.range):at;
- if(p.loose)nudgeLoose(s,c,at,v,p,fits,api);
+ if(api.materials?.(s))api.materialImpact?.(s,c,p,at,v,fits);
+ else if(p.loose)nudgeLoose(s,c,at,v,p,fits,api);
  cue(s,c,p,at,tip,p.telegraph?'telegraph':p.mode,api,{lifetime:p.telegraph?1.14:.30});
  localLight(s,c,p,at,v,api);terrainPhase(s,state,c,p,at,v,api);
 }
@@ -333,6 +412,7 @@ function chainPulse(s,state,c,p,at,v,api,exclude=null){
   cue(s,c,p,here,q,'chain',api,{lifetime:.22});seen.push(q.id);here=positionSnapshot(q);
  }
  if(!touched)cue(s,c,p,at,forward(at,v,.22),'chain',api,{lifetime:.20});
+ api.materialImpact?.(s,c,p,here,v);
  terrainPhase(s,state,c,p,at,v,api);
 }
 function scatterPulse(s,state,c,p,at,v,api,ordinal){
@@ -400,6 +480,7 @@ function bounceVector(s,at,v,api){
 function stopMoving(s,state,c,p,j,end,api,reason){
  if(j.done)return false;
  j.done=true;runTriggers(s,state,c,j,'end',end,api,reason);
+ api.materialImpact?.(s,c,p,end,j.v);
  if(!j.seen.length||reason!=='enemy')cue(s,c,p,end,end,reason==='terrain'?'ground':'end',api,{lifetime:.25});
  if(p.terrain&&(!p.terrain.travel&&p.mode!=='wave'||j.terrainAt<=state.clock))terrainPhase(s,state,c,p,end,j.v,api);
  const trail=c.phases.find(q=>q.index===p.trailPhase);
@@ -411,7 +492,7 @@ function stepMoving(s,state,c,p,j,dt,api){
  const was=j.at;j.age+=dt;
  if(j.age>j.life+EPS)return stopMoving(s,state,c,p,j,was,api,'fuse');
  let v=j.v;
- if(p.homing>0&&!p.trajectory){
+ if(p.homing>0&&!p.trajectory&&!j.turned){
   const target=nearby(s,c,was,p.homing,api,'enemy').find(q=>!j.seen.includes(q.id)&&!obstructed(s,was,q,api));
   if(target){
    const aim=unit(target.x-was.x,target.y-was.y),weight=clamp(dt*4,.02,.63);
@@ -429,6 +510,19 @@ function stepMoving(s,state,c,p,j,dt,api){
  }
  const d=Math.min(Math.max(0,j.range-j.distance),j.speed*dt),next=forward(was,v,d);
  if(d<EPS)return stopMoving(s,state,c,p,j,was,api,'range');
+ const contact=api.projectileContact?.(s,{...was,deflectedUntil:j.deflectedUntil,z:j.z},next,Math.max(1,p.damage*c.power),c.sourceId);
+ if(contact?.type==='P'){
+  j.v=unit(Math.cos(contact.turn),Math.sin(contact.turn));j.at=point(was,contact.x,contact.y);
+  j.distance+=Math.max(.065,d*contact.t);j.hold=0;j.turned=true;j.deflectedUntil=s.time+.19;
+  if(j.land)j.land=forward(j.at,j.v,Math.max(0,j.range-j.distance));
+  return true;
+ }
+ if(contact){
+  if(contact.type==='W')return false;
+  // Deflect out of the gale instead of homing immediately back into it.
+  j.v=unit(Math.cos(contact.turn+.67),Math.sin(contact.turn+.67));j.at=point(was,contact.x,contact.y);
+  j.distance+=Math.max(.15,d*contact.t);j.hold=0;j.turned=true;return true;
+ }
  let face=api.cover?.(s,was,next),high=false;
  if(p.trajectory){
   const travel=clamp((j.distance+d)/j.range,0,1),landZ=groundHeight(s,j.land.x,j.land.y);
@@ -482,8 +576,11 @@ function stepMoving(s,state,c,p,j,dt,api){
   return stopMoving(s,state,c,p,j,at,api,'terrain');
  }
  j.at=next;j.distance+=d;
+ influence(s,c,next,v,api,true);
  runTriggers(s,state,c,j,'along',next,api);
- if(p.loose)nudgeLoose(s,c,next,v,{...p,radius:p.width},q=>dist(next,q)<=p.width&&dot(was,q,v)>=-.25,api,j.looseSeen);
+ if(p.mode==='wave'&&api.materials?.(s)&&(j.materialAt??0)<=state.clock){
+  j.materialAt=state.clock+.30;api.materialImpact?.(s,c,{...p,radius:p.width},next,v);
+ }else if(p.loose&&!api.materials?.(s))nudgeLoose(s,c,next,v,{...p,radius:p.width},q=>dist(next,q)<=p.width&&dot(was,q,v)>=-.25,api,j.looseSeen);
  if(p.terrain&&(p.terrain.travel||p.mode==='wave')&&j.terrainAt<=state.clock){
   j.terrainAt=state.clock+Math.max(.46,p.interval);
   terrainPhase(s,state,c,p,next,v,api);
@@ -526,12 +623,12 @@ function stepPulse(s,state,c,p,j,dt,api){
  return j.remaining>0||state.clock<j.until;
 }
 
-const styles=new Set(['ripple','crater','fissures','ridge','cover','scorch','frost','water']);
+const styles=new Set(['ripple','crater','fissures','ridge','cover','scorch','frost','water','quake']);
 function elevationBump(s){
  s.mapRevision=(s.mapRevision??0)+1;
 }
 function cleanupRow(s,k,row){
- if(!row.magicGrade&&!row.magicLift&&!row.magicMaterial&&!row.magicTransient&&!row.magicCut&&
+ if(!row.magicSeams&&!row.magicGrade&&!row.magicLift&&!row.wardLift&&!row.magicMaterial&&!row.magicTransient&&!row.magicCut&&!row.surfaceWear&&
    !row.n&&!row.grade&&!row.cuts&&!row.opened&&!row.fill&&!row.roadLayers&&!row.pools&&!Object.keys(row.layers??{}).length){
   delete s.fineEarth[k];
  }else s.fineEarth[k]=row;
@@ -549,15 +646,65 @@ function terrainCells(s,c,style,at,v,opts,api){
  }
  return places.sort((a,b)=>a.d-b.d||a.q-b.q||a.r-b.r).slice(0,L.terrainCells);
 }
+// A deep Earth cast opens a bounded, connected gully in the aim direction.
+ // Sample narrow strips along the spine/branches rather than painting a large disc.
+function openRavine(s,c,api){
+ const a=c.origin,v=c.v,right={x:-v.y,y:v.x},from=sourceOf(s,c,api);
+ const reach=clamp(11+(c.seconds-100)*.08,11,19),depth=clamp(1.19+(c.seconds-100)*.016,1.19,2.30);
+ const sign=(Math.floor(a.x*13+a.y*29)&1)?-1:1;
+ const allow=p=>sameRealmLand(s,a,p)&&api.terrainAllowed?.(s,from,p.x,p.y)===true;
+ const centers=new Map(),diggable=new Map();
+ const cellAllowed=(cell,k)=>{if(!diggable.has(k))diggable.set(k,allow(cell));return diggable.get(k);};
+ const soften=(value)=>{const n=clamp(value,0,1);return n*n*(3-2*n);};
+ function carve(origin,dir,side,len,weight,bend){
+  let misses=0;
+  for(let t=0;t<len;t+=.36){
+   const taper=soften((t+.18)/1.22)*soften((len-t)/2.15);
+   const x=origin.x+dir.x*t+side.x*bend(t),y=origin.y+dir.y*t+side.y*bend(t),p={x,y};
+   if(!allow(p)){if(++misses>=2)break;continue;}
+   misses=0;
+   const width=(.48+taper*.62)*Math.sqrt(weight);
+   for(const h of hexCentersInRadius(x,y,width+.13,TERRAIN_HEX_RADIUS)){
+    const k=hexKey(h.q,h.r);
+    if(dot(a,h,v)<.85||!cellAllowed(h,k))continue; // Never cut below the caster; hold protected tiles and foundations.
+    const n=soften(1-Math.hypot(x-h.x,y-h.y)/(width+.13))*taper*weight;
+    const old=centers.get(k);
+    if(n>.08&&(!old||old.n<n)&&centers.size<196)centers.set(k,{...h,n});
+   }
+  }
+ }
+ const base=forward(a,v,.97);
+ const bends=t=>sign*(.30*Math.sin(t*.68)+.16*Math.sin(t*1.21));
+ carve(base,v,right,reach,1,bends);
+ for(const [root,angle] of [[3.45,.48],[6.1,-.55]]){
+  const start={x:base.x+v.x*root+right.x*bends(root),y:base.y+v.y*root+right.y*bends(root)};
+  const nearest=centers.get(hexKey(...terrainHex(start.x,start.y)));
+  if(!nearest)continue;
+  const dir=turn(v,angle*sign);
+  carve(start,dir,{x:-dir.y,y:dir.x},Math.min(3.6,reach*.32),.70,t=>.14*Math.sin(t*1.9));
+ }
+ const bank=s.fineEarth??={},changed=[];
+ let slots=VOXEL_EDIT_MAX-Object.keys(bank).length;
+ for(const [k,h] of centers){
+  const old=bank[k],cut=Math.round(h.n*depth*80)/80;
+  if((!old&&slots<=0)||cut<=.075)continue;
+  if(!old)slots--;
+  bank[k]={...old,magicFault:true,magicMaterial:'stone',
+   magicGrade:clamp((old?.magicGrade??0)-cut,-L.terrainDelta,L.terrainDelta),
+   magicCut:clamp((old?.magicCut??0)+cut,0,L.terrainDelta)};
+  changed.push(h);
+ }
+ if(changed.length){elevationBump(s);api.terrainChanged?.(s,changed,true);}
+}
 function startTerrain(s,state,c,t,at,v,api){
  if(!styles.has(t?.kind)||at.inside||at.fortWall||!validPoint(at))return false;
  const kind=t.kind;
- const opts={radius:num(t.radius,2,.40,kind==='ripple'?4.7:4.85),height:num(t.height,kind==='crater'?.40:kind==='ripple'?.35:.55,0,1.50),
+ const opts={train:t.train===true,radius:num(t.radius,2,.40,kind==='quake'?7.4:kind==='ripple'?4.7:4.85),height:num(t.height,kind==='crater'?.40:kind==='ripple'?.35:.55,0,1.50),
   depth:num(t.depth,kind==='crater'?.87:.13,0,1.65),asymmetric:t.asymmetric!==false,duration:num(t.duration,kind==='ripple'?1.35:5,.35,18),
   volume:Math.trunc(num(t.volume,5,1,20)),ring:t.ring===true,pillars:t.pillars===true,sourceId:c.sourceId,origin:at,direction:v};
  const cells=terrainCells(s,c,kind,at,v,opts,api);
  if(!cells.length)return false;
- if(kind==='ripple'||kind==='ridge'||kind==='cover'||kind==='frost'||(kind==='fissures'&&t.permanent!==true)){
+ if(kind==='quake'||kind==='ripple'||kind==='ridge'||kind==='cover'||kind==='frost'||(kind==='crater'&&t.temporary)||(kind==='fissures'&&t.permanent!==true)){
   if(state.terrain.length>=L.terrainJobs)return false;
   state.terrain.push({id:++state.serial,kind,born:state.clock,end:state.clock+opts.duration,opts,cells});
   state.refreshAt=0;
@@ -605,12 +752,26 @@ function startTerrain(s,state,c,t,at,v,api){
 function temporaryRow(t,h,at){
  const duration=t.end-t.born,f=clamp((at-t.born)/duration,0,1),o=t.opts,proximity=clamp(1-h.d/o.radius,0,1);
  let lift=0,material=null;
- if(t.kind==='ripple'){
+ if(t.kind==='quake'){
+  const range=o.radius*(.18+.82*f),pass=Math.abs(h.d-range),front=Math.max(0,1-pass/1.85);
+  const taper=Math.min(1,f*10,(1-f)*7);
+  lift=o.height*front*taper*Math.sin(h.d*2.5-f*20)*Math.max(.28,proximity);
+  if(lift>.25)material='stone';
+ }else if(t.kind==='ripple'){
   const front=-.24+o.radius*1.98*f,lead=front-h.along,flank=clamp(1-Math.abs(h.lateral)/(o.radius*.87),0,1);
   // A rising crest and a following trough both move in the incoming
   // direction. At the tail the surface returns to its exact saved elevation.
   const crest=Math.max(0,1-Math.abs(lead-.08)/.57),trough=Math.max(0,1-Math.abs(lead-.67)/.46);
-  lift=o.height*flank*(crest-trough*.50);
+  if(o.train){
+   const envelope=Math.min(1,f*8,(1-f)*8);
+   const bank=offset=>Math.max(0,1-Math.abs(lead-offset)/.84)**1.4;
+   lift=o.height*flank*envelope*(bank(.06)+.71*bank(1.46)+.43*bank(2.68)-.15*bank(.78));
+   if(lift>.18)material='stone';
+  }else lift=o.height*flank*(crest-trough*.50);
+ }else if(t.kind==='crater'){
+  const u=h.along/(o.radius*.78),l=h.lateral/(o.radius*.59),bowl=Math.hypot(u,l);
+  const hole=-o.depth*Math.max(0,1-bowl**1.9),rim=o.height*Math.max(0,1-Math.abs(h.d/o.radius-.76)/.22);
+  lift=(hole+rim)*Math.min(1,(1-f)*4);if(proximity>.13)material='scorch';
  }else if(t.kind==='cover'||t.kind==='ridge'){
   const ridge=t.kind==='ridge'?Math.max(0,1-Math.abs(h.lateral)/(o.radius*.58)):1;
   const taper=Math.min(1,.30+f*16,(1-f)*8),ring=o.ring?Math.max(0,1-Math.abs(h.d/o.radius-.78)/.19):1;
@@ -660,9 +821,9 @@ function refreshTerrain(s,state,api){
  if(next.length){elevationBump(s);api.terrainChanged?.(s,next,false);}
 }
 export function elementalCoverAt(s,x,y){
- if(!peek(s)?.lifts.length)return 0;
+ if(!peek(s)?.lifts.length&&!s.elementalWorld?.solidWard)return 0;
  const row=s.fineEarth?.[hexKey(...terrainHex(x,y))];
- return row?.magicTransient==='stone'?Math.max(0,row.magicLift??0):0;
+ return Math.max(row?.wardLift??0,row?.magicTransient==='stone'?row.magicLift??0:0);
 }
 export function elementalVeilBetween(s,from,to){
  const state=peek(s);
@@ -717,18 +878,28 @@ export function stepElementalEffects(s,dt,api={}){
  for(const id of Object.keys(state.casts))if(!pending.has(id))delete state.casts[id];
 }
 export function elementalEffectView(s,viewer=null,api={}){
- const state=peek(s);if(!state)return [];
- const result=[];
- for(const j of state.jobs){
+ const state=peek(s),result=[];
+ for(const p of Object.values(s.players??{})){
+  const w=p.elementalWard;
+  if(!w||w.until<=s.time||!alive(p)||p.rescue||viewer&&(dist(viewer,p)>30||api.sameSpace?.(s,viewer,p)===false||api.visible?.(s,viewer,p)===false))continue;
+  result.push({id:'ward:'+p.id,mode:'elementalWard',x:p.x,y:p.y,color:w.color,all:w.all,angle:Math.atan2(w.y,w.x),
+   radius:w.all?1.15:.96,tier:w.tier,mana:w.mana,opacity:Math.min(1,(w.until-s.time)/.17),inside:p.inside??null,houseHeight:p.houseHeight??0,fortWall:p.fortWall??null});
+ }
+ for(const j of state?.jobs??[]){
   if(!['projectile','wave','pulse'].includes(j.type))continue;
   if(viewer&&(dist(viewer,j.at)>44||api.sameSpace?.(s,viewer,j.at)===false||api.visible?.(s,viewer,j.at)===false))continue;
   const c=state.casts[j.cast],p=c?.phases?.find(q=>q.index===j.phase);if(!p)continue;
   const previous=forward(j.at,j.v,-Math.min(j.distance??0,j.type==='wave'?1.1:Math.max(.25,j.speed??0)*.073));
   const extent=(p.mode==='cone'||p.mode==='line')&&j.type==='pulse'?forward(j.at,j.v,p.range):previous;
+  const stone=j.type==='wave'&&(c.name==='Boulder Rush'?'boulder':c.name==='Stonewave'?'crest':null);
+  const chipped=stone==='boulder'?c.materials?.sources?.E?.[0]:null;
+  const stoneSource=validPoint(chipped)&&(!viewer||validPoint(viewer)&&dist(viewer,chipped)<44&&
+   api.sameSpace?.(s,viewer,chipped)!==false&&api.visible?.(s,viewer,chipped)!==false)?chipped:null;
   result.push({id:j.id,mode:j.type==='pulse'?p.mode:j.type,color:c.color,name:c.name,x:j.at.x,y:j.at.y,tx:extent.x,ty:extent.y,
+   ...(stone?{stone,stoneSource,travel:j.distance??0}:{}),
    radius:j.type==='wave'?p.width:p.radius,width:p.width,angle:Math.atan2(j.v.y,j.v.x),arc:p.angle,
    inside:j.at.inside??null,houseHeight:j.at.houseHeight??0,fortWall:j.at.fortWall??null,
-   z:j.z??null,age:j.age??0,visualLife:j.life??Math.max(.1,j.until-j.born),veil:p.veil});
+   z:j.z??null,age:j.age??0,tier:c.tier,mana:c.mana,visualLife:j.life??Math.max(.1,j.until-j.born),veil:p.veil});
  }
  return result.slice(0,88);
 }
@@ -749,87 +920,333 @@ function nudgeLoose(s,c,at,v,p,fits,api,seen=[]){
 }
 
 export function elementalEffectsActive(s,viewer=null){
+ const field=s.elementalWorld;
+ if(field&&(field.wards.some(j=>j.until>s.time&&(!viewer||dist(j,viewer)<30))||field.flights.some(j=>!viewer||dist(j,viewer)<30)||Object.values(field.fires).some(j=>!viewer||dist(j,viewer)<16)))return true;
  const state=peek(s);if(!state)return false;
  return state.jobs.some(j=>j.type!=='regen'&&(!viewer||dist(j.at??viewer,viewer)<32))||
   state.terrain.some(j=>!viewer||dist(j.opts.origin,viewer)<32);
 }
 
-// The presentation samples authoritative positions. Each renderer supplies
-// its own projection (including relief elevation and current camera).
-export function drawElementalEffects(ctx,rows,project,time,{filter=null,clockScale=.3}={}){
- const live=Array.isArray(rows)?rows:[];
- if(!live.length)return;
- ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
- for(const row of live.slice(0,138)){
-  if(filter&&!filter(row))continue;
-  const burst=Number.isFinite(row.at),age=burst?Math.max(0,(time-row.at)/clockScale):(row.age??0);
-  const life=num(row.lifetime,burst?.33:1.8,.04,32);
-  if(burst&&age>life)continue;
-  const fade=burst?clamp(1-age/life,.0,1):.85;
-  const size=mode=>mode==='projectile'?.48:mode==='wave'?.18:0;
-  const from=project(row.x,row.y,size(row.mode),row);
-  if(!from||!Number.isFinite(from.x+from.y))continue;
-  const to=project(row.tx??row.x,row.ty??row.y,size(row.mode),row)??from;
-  const px=num(from.pixelScale,12,2,130),ink=typeof row.color==='string'?row.color:row.mode==='restore'?'#83ffbe':'#f4e9d1';
-  ctx.globalAlpha=fade*.74;ctx.strokeStyle=ink;ctx.fillStyle=ink;
-  const r=clamp((row.radius??.32)*px,1.8,144);
-  const cx=from.x,cy=from.y,tx=to.x,ty=to.y;
-  if(row.mode==='projectile'||row.mode==='projectileRelease'||row.mode==='chain'||row.mode==='orbit'){
-   ctx.beginPath();ctx.moveTo(tx,ty);
-   if(row.mode==='chain'){
-    const bend=Math.sin((row.id??0)*13)*px*.34;
-    ctx.lineTo(tx*.67+cx*.33+bend,ty*.67+cy*.33-bend);
-    ctx.lineTo(tx*.30+cx*.70-bend,ty*.30+cy*.70+bend);
-   }
-   ctx.lineTo(cx,cy);ctx.lineWidth=clamp(r*.65,1.5,14);ctx.stroke();
-   if(row.mode!=='projectileRelease'){
-    ctx.beginPath();ctx.arc(cx,cy,clamp(r,2,17),0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#fff9ee';ctx.globalAlpha=fade*.8;ctx.beginPath();ctx.arc(cx,cy,clamp(r*.36,1.1,6),0,Math.PI*2);ctx.fill();
-   }
-   continue;
-  }
-  if(row.mode==='line'||row.mode==='cone'||row.mode==='wave'||row.mode==='waveRelease'){
-   const direction=row.angle??Math.atan2((row.ty??row.y)-row.y,(row.tx??row.x)-row.x),width=row.mode==='wave'?row.radius:row.width;
-   const reach=Math.hypot((row.tx??row.x)-row.x,(row.ty??row.y)-row.y);
-   const map=(x,y)=>project(x,y,0,{...row,z:null});
-   const right=turn(unit(Math.cos(direction),Math.sin(direction)),Math.PI/2);
-   const shape=row.mode==='wave'?[
-    map(row.x+right.x*width,row.y+right.y*width),from,
-    map(row.x-right.x*width,row.y-right.y*width),to
-   ]:row.mode==='cone'?[
-    from,map(row.x+Math.cos(direction-(row.arc??1)/2)*reach,row.y+Math.sin(direction-(row.arc??1)/2)*reach),to,
-    map(row.x+Math.cos(direction+(row.arc??1)/2)*reach,row.y+Math.sin(direction+(row.arc??1)/2)*reach)
-   ]:[from,to];
-   const points=shape.filter(q=>Number.isFinite(q?.x+q?.y));
-   if(points.length<2)continue;
-   ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);
-   for(const q of points.slice(1))ctx.lineTo(q.x,q.y);
-   ctx.lineWidth=row.mode==='line'?clamp((width??.5)*px,.9,12):clamp(px*.10,1,7);
-   if(points.length>2){ctx.closePath();ctx.globalAlpha=fade*.20;ctx.fill();ctx.globalAlpha=fade*.78;}ctx.stroke();
-   continue;
-  }
-  const ground=row.mode==='field'||row.mode==='area'||row.mode==='telegraph';
-  const spread=row.mode==='impact'||row.mode==='end'||row.mode==='restore'?r*(.38+age/life*.8):r;
-  if(ground){
-   const radius=num(row.radius,1,.05,8),points=[];
-   for(let i=0;i<18;i++){
-    const a=i*Math.PI/9;points.push(project(row.x+Math.cos(a)*radius,row.y+Math.sin(a)*radius,0,{...row,z:null}));
-   }
-   if(points.every(q=>Number.isFinite(q?.x+q?.y))){
-    ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);for(const q of points.slice(1))ctx.lineTo(q.x,q.y);ctx.closePath();
-    ctx.globalAlpha=fade*(row.veil?.33:.12);ctx.fill();ctx.globalAlpha=fade*(row.mode==='telegraph'?.97:.62);
-    ctx.lineWidth=row.mode==='telegraph'?2.1:1.4;ctx.stroke();
-   }
-   if(row.mode==='telegraph')continue;
-  }
-  ctx.globalAlpha=fade*.65;ctx.lineWidth=clamp(px*.09,1,4);ctx.beginPath();
-  ctx.ellipse(cx,cy,clamp(spread,2,82),clamp(spread*(ground?.48:.72),1,56),0,0,Math.PI*2);ctx.stroke();
-  if(!ground)for(let i=0;i<5;i++){
-   const a=i*2.39996+(age*(row.mode==='restore'?1:3)),far=clamp(spread*.82,2,39),tail=far*.48;
-   ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*tail,cy+Math.sin(a)*tail);
-   ctx.lineTo(cx+Math.cos(a)*far,cy+Math.sin(a)*far);ctx.stroke();
+// Deterministic, presentation-only emitters. Motes move in 3D world space
+// and use the same game projection in either view; no flat spell masks.
+const TAU=Math.PI*2;
+const primary={A:'#d8f3ff',E:'#b79672',F:'#ff7147',W:'#53bedb'};
+const bright={A:'#edfaff',E:'#e4c5a0',F:'#ffdb89',W:'#a9e8ff',M:'#fff9e7'};
+const cycle=t=>t-Math.floor(t);
+const lerp=(a,b,t)=>a+(b-a)*t;
+const salt=id=>{const a=String(id??'');let h=2166136261;for(let j=0;j<a.length;j++)h=Math.imul(h^a.charCodeAt(j),16777619);return h;};
+const rand=(seed,index,lane)=>{let v=(seed+Math.imul(index+1,0x9e3779b1)+Math.imul(lane+1,0x85ebca6b))|0;v=Math.imul(v^(v>>>16),0x7feb352d);v=Math.imul(v^(v>>>15),0x846ca68b);return ((v^(v>>>16))>>>0)/4294967296;};
+const styleOf=row=>{
+ if(row.element&&primary[row.element])return row.element;
+ const ink=typeof row.color==='string'?row.color.toLowerCase():'';
+ if(['airWall','airLift','ambientAir'].includes(row.mode)||/^(#bee9ff|#c7eaff|#c4e2ff|#d8f3ff)$/.test(ink)||row.name==='Air')return 'A';
+ if(row.mode==='worldFlame'||/^(#f47741|#ff8051|#fa633b)$/.test(ink)||row.name==='Fire')return 'F';
+ if(row.mode==='waterWall'||/^(#4bbfd1|#50bad9)$/.test(ink)||row.name==='Water')return 'W';
+ if(row.mode==='earthSeam'||row.mode==='worldTopple'||/^(#c49867|#ae8c65|#c6a985)$/.test(ink)||row.name==='Earth')return 'E';
+ return 'M';
+};
+export function elementalChannelRows(eff,actor){
+ if(!eff||eff.light||!validPoint(eff.origin)||!validPoint(eff.dir))return [];
+ const elements=[...new Set((eff.elements??[]).filter(e=>Object.hasOwn(primary,e)))].slice(0,3);
+ const focus=eff.focus==='staff'?{distance:.73,height:1.00}:eff.focus==='wand'?{distance:.76,height:.92}:
+  eff.focus==='grimoire'?{distance:.54,height:.88}:{distance:.55,height:.91};
+ const x=eff.origin.x+focus.distance*eff.dir.x,y=eff.origin.y+focus.distance*eff.dir.y;
+ return elements.map((element,i)=>{
+  const source=eff.sources?.[element]??(Array.isArray(eff.sources)?eff.sources.filter(o=>o?.element===element):null);
+  const sources=(Array.isArray(source)?source:Array.isArray(source?.points)?source.points:[source]).filter(validPoint).slice(0,3);
+  return {...eff.origin,id:'channel:'+actor.id+':'+element,ownerId:actor.id,element,mode:'elementGather',x,y,ox:eff.origin.x,oy:eff.origin.y,
+   color:primary[element],radius:Math.min(.66,.25+Math.max(0,eff.seconds??0)*.012),height:focus.height,
+   source:sources[0]??null,sources,tier:eff.tier,mana:eff.mana,letterIndex:i,opacity:eff.defensive?.93:.82};
+ });
+}
+export function elementalAmbientAirRow(actor){
+ return actor&&validPoint(actor)&&!actor.inside&&!actor.ghost&&!actor.soulForm&&!actor.dead&&!actor.rescue&&actor.hp>0?
+  {id:'ambient-air',mode:'ambientAir',x:actor.x,y:actor.y,color:primary.A,element:'A',radius:4.4}:null;
+}
+function ambientRows(row,clock,count,visit){
+ const x=row.ox??row.x,y=row.oy??row.y,bx=Math.floor(x/3),by=Math.floor(y/3);
+ for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++){
+  const q=bx+u,r=by+v,seed=Math.imul(q,139801)^Math.imul(r,918377);
+  for(let i=0;i<count;i++){
+   const drift=clock*.84+rand(seed,i,0)*TAU;
+   const px=q*3+rand(seed,i,1)*3+Math.sin(drift)*.43;
+   const py=r*3+rand(seed,i,2)*3+Math.cos(drift*.83)*.39;
+   const h=.28+rand(seed,i,3)*1.65+Math.sin(drift*.52)*.19,d=Math.hypot(px-x,py-y);
+   if(d<=4.4)visit(px,py,h,seed,i,Math.min(1,(4.4-d)*.85),drift);
   }
  }
- ctx.restore();
+}
+// Large stone particles use faceted bodies and grounding shadows, not a flat
+// colored stamp. They follow the authoritative wave and never drive collision.
+function detachedRock(ctx,project,meta,x,y,lift,size,heading,tilt,ink,inkSeed,opacity){
+ const floor=project(x,y,.02,meta),center=project(x,y,lift,meta);
+ if(!floor||!center||floor.behind||center.behind||!Number.isFinite(floor.x+floor.y+center.x+center.y))return;
+ const px=num(center.pixelScale??floor.pixelScale,12,2,130);
+ if(px<6)return;
+ ctx.globalAlpha=.23*opacity;ctx.fillStyle='#33271e';
+ ctx.beginPath();ctx.ellipse(floor.x,floor.y,size*px*.75,Math.max(1,size*px*.31),0,0,TAU);ctx.fill();
+ const cos=Math.cos(heading),sin=Math.sin(heading),roll=Math.cos(tilt),tumble=Math.sin(tilt);
+ const coords=(u,v,h)=>project(x+cos*(u*roll+h*tumble)-sin*v,y+sin*(u*roll+h*tumble)+cos*v,Math.max(.035,lift+h*roll-u*tumble),meta);
+ const base=[],crown=[];
+ for(let i=0;i<6;i++){
+  const a=(i+.08)*TAU/6,r=size*(.82+.26*rand(inkSeed,i,3)),u=Math.cos(a)*r,v=Math.sin(a)*r;
+  base.push(coords(u,v,-size*.37));
+  crown.push(coords(u*.76-size*.13,v*.75,size*(.45+.20*rand(inkSeed,i,0))));
+ }
+ if([...base,...crown].some(q=>!q||q.behind||!Number.isFinite(q.x+q.y)))return;
+ const sides=base.map((q,i)=>[q,base[(i+1)%6],crown[(i+1)%6],crown[i],i])
+  .sort((a,b)=>(a[0].y+a[1].y)-(b[0].y+b[1].y));
+ const polygon=(p,fill)=>{
+  ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(p[0].x,p[0].y);
+  for(let i=1;i<p.length;i++)ctx.lineTo(p[i].x,p[i].y);
+  ctx.closePath();ctx.fill();
+ };
+ ctx.globalAlpha=.96*opacity;
+ const shades=ink==='boulder'?['#51483e','#756452','#655448']:['#53483b','#8c7660','#6b594b'];
+ for(const [a,b,c,d,i] of sides)polygon([a,b,c,d],shades[i%shades.length]);
+ polygon(crown,ink==='boulder'?'#a4947a':'#b5a081');
+ const top=coords(-size*.12,size*.06,size*.62);
+ if(top&&!top.behind)polygon([crown[0],crown[1],crown[2],top],ink==='boulder'?'#c4b08f':'#cfb89a');
+}
+export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVisible=null,sourceVisible=null,clockScale=.3,motionTime=null,low=false,pixelCap=null}={}){
+ if(!Array.isArray(rows)||!rows.length)return;
+ const clock=Number.isFinite(motionTime)?motionTime:time/clockScale;
+ let budget=low?154:420,attempts=low?315:860;
+ const width=pixelCap?.w??Infinity,height=pixelCap?.h??Infinity;
+ ctx.save();ctx.lineCap='round';
+ try{
+ for(const row of rows.slice(0,140)){
+  if(!row||!validPoint(row)||budget<=0||attempts<=0||filter&&!filter(row))continue;
+  const mode=row.mode,burst=Number.isFinite(row.at),age=burst?Math.max(0,(time-row.at)/clockScale):Math.max(0,row.age??0);
+  const life=num(row.lifetime,burst?.33:1.8,.04,32);
+  if(burst&&age>life)continue;
+  const progress=clamp(age/life,0,1);
+  // Visual emphasis spends the existing budget, not additional simulation work.
+  const intensity=row.tier!=null||Number.isFinite(row.mana)?
+   .78+.36*clamp((row.tier??1)/5,0,1)+.43*(1-Math.exp(-Math.max(0,row.mana??0)/32)):1;
+  const fade=(burst?Math.pow(1-progress,.72):.88)*clamp(row.opacity??1,0,1)*Math.sqrt(intensity);
+  const style=styleOf(row),ink=row.color??primary[style]??'#e2d7ff';
+  const seed=salt(row.id??mode+':'+row.x+':'+row.y),radius=num(row.radius,.36,.03,8);
+  const canSee=(x,y)=>!pointVisible||pointVisible(x,y,row);
+  const emitter=(x,y,h,size,alpha,index,alternate=false,letter=style,paint=null)=>{
+   if(budget<=0||attempts--<=0||alpha<.025||!canSee(x,y))return;
+   if(Number.isFinite(row.z)&&['projectile','airLift'].includes(mode))meta.z=row.z+h;
+   else meta.z=null;
+   const q=project(x,y,h,meta);
+   if(!q||q.behind||!Number.isFinite(q.x+q.y)||q.x<-30||q.y<-30||q.x>width+30||q.y>height+30)return;
+   --budget;
+   const px=num(q.pixelScale,12,2,130),sig=mode==='castSignature',r=clamp(size*px*Math.sqrt(intensity),letter==='A'?.56:.68,sig?7.5:letter==='A'?4.5:5.6);
+   ctx.globalAlpha=clamp(alpha*fade,0,.98);
+   ctx.fillStyle=paint??(alternate?(bright[letter]??bright.M):letter!==style?primary[letter]:ink);
+   if(letter==='A'){
+    const angle=rand(seed,index,7)*TAU+clock*.7,dx=Math.cos(angle)*r,dy=Math.sin(angle)*r*.60;
+    ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=Math.max(.7,r*.58);
+    ctx.beginPath();ctx.moveTo(q.x-dx,q.y-dy);ctx.quadraticCurveTo(q.x+dy*.38,q.y-dx*.38,q.x+dx,q.y+dy);ctx.stroke();
+   }else if(letter==='E'){
+    const a=rand(seed,index,6)*TAU+clock*2.6,dx=Math.cos(a)*r,dy=Math.sin(a)*r;
+    ctx.beginPath();ctx.moveTo(q.x+dx,q.y+dy);ctx.lineTo(q.x+dy*.67,q.y-dx*.67);
+    ctx.lineTo(q.x-dx,q.y-dy);ctx.lineTo(q.x-dy*.67,q.y+dx*.67);ctx.fill();
+   }else{
+    ctx.beginPath();ctx.arc(q.x,q.y,r,0,TAU);ctx.fill();
+   }
+  };
+  const meta={...row,z:null};
+  const loop=(n,fn)=>{const max=Math.max(3,Math.ceil(n*intensity*(low?.55:1)));for(let i=0;i<max&&budget>0&&attempts>0;i++)fn(i,max);};
+  if(mode==='castSignature'){
+   const letters=row.signature==='fizzle'?['M']:row.letters?.filter(e=>['E','A','F','W'].includes(e))??[];
+   if(!letters.length)letters.push('M');
+   const ownHalo=['light','golem','healing','soul'].includes(row.signature),ward=row.signature==='ward',bad=row.signature==='fizzle';
+   const direction=row.angle??0,grow=1-Math.pow(1-progress,1.65);
+   const colors={E:'#bb8754',A:'#d7f6ff',F:'#ff723a',W:'#3ed9ff',M:bad?'#a5a4a8':row.signatureInk??'#ffeb9f'};
+   const light={E:'#ffe0ab',A:'#ffffff',F:'#ffda69',W:'#e6ffff',M:bad?'#d5d3d1':'#fffbe0'};
+   loop(bad?13:letters.length>1?42:35,(i,n)=>{
+    const letter=letters[i%letters.length],v=rand(seed,i,1),w=rand(seed,i,3),lane=(rand(seed,i,4)-.5)*2;
+    const p=clamp((progress-w*.21)/(.79+w*.2),0,1);
+    const sweep=row.radial?direction+i/n*TAU:direction+lane*(ward?1.43:bad?.47:.36+.15*(letter==='A'));
+    const drip=letter==='F'?.68:letter==='A'?.31:letter==='W'?.39:.16;
+    const run=ward?Math.max(.33,radius*(.69+.30*p)+lane*.12):radius*(.14+.86*grow)*(.43+.70*v);
+    const x=row.x+Math.cos(sweep)*run,y=row.y+Math.sin(sweep)*run;
+    const h=(ownHalo?1.02:ward?.86:.66)+lane*.20+Math.sin(p*Math.PI)*drip-progress*(letter==='E'?.38:letter==='W'?.28:.05);
+    emitter(x,y,Math.max(.09,h),bad?.046:.074+.068*v,(bad?.46:.91)*(1-p*.46),i,i%4===0,letter,i%4===0?light[letter]:colors[letter]);
+    if(!bad&&i%4===0){
+     const vx=Math.cos(sweep),vy=Math.sin(sweep);
+     emitter(x-vx*.18,y-vy*.18,Math.max(.09,h-.06),.038,.58*(1-p),i+44,true,letter,light[letter]);
+    }
+   });
+   continue;
+  }
+  if(mode==='earthQuake'){
+   loop(45,(i,n)=>{
+    const a=i/n*TAU+rand(seed,i,4)*.24,reach=radius*(.17+progress*.82),h=.09+Math.sin(progress*Math.PI)*(.12+rand(seed,i,3)*.52);
+    emitter(row.x+Math.cos(a)*reach,row.y+Math.sin(a)*reach,h,.044+rand(seed,i,0)*.073,.80,i,i%4===0,'E');
+   });
+   continue;
+  }
+  if(mode==='ambientAir'){
+   ambientRows(row,clock,low?1:2,(x,y,h,s,i,opacity)=>emitter(x,y,h,.048+rand(s,i,4)*.034,opacity*(.15+rand(s,i,5)*.08),s+i));
+   continue;
+  }
+  if(mode==='elementGather'){
+   const z=num(row.height,.86,.16,2.2),phase=row.letterIndex??0;
+   const pull=(sx,sy,sz,u,a,j,opacity)=>{
+    const turn=a+u*TAU*1.45+clock*1.15,meet=1-Math.pow(1-u,1.21);
+    const flare=Math.sin(Math.PI*u)*(.18+(style==='A'?.24:.075)),curl=flare*(1-u*.40);
+    const x=lerp(sx,row.x,meet)+Math.cos(turn)*curl,y=lerp(sy,row.y,meet)+Math.sin(turn)*curl;
+    const h=lerp(sz,z,meet)+Math.sin(2*turn)*curl*.30+Math.sin(Math.PI*u)*.24;
+    emitter(x,y,h,.036+rand(seed,j,4)*.044,opacity*(.28+.67*Math.sin(Math.PI*u)),j,j%3===0);
+   };
+   if(style==='A'){
+    ambientRows(row,clock,low?1:2,(x,y,h,s,i,opacity,drift)=>{
+     const u=cycle(clock*.68+rand(s,i,6));pull(x,y,h,u,drift,s+i,opacity*.59);
+    });
+   }else if(row.sources?.length||row.source){
+    const visibleSources=(row.sources??[row.source]).filter(q=>!sourceVisible||sourceVisible(q,row));
+    if(visibleSources.length)loop(17,(i,n)=>{
+     const q=visibleSources[i%visibleSources.length],heightFrom=num(q.h??q.height,style==='F'?.58:style==='W'?.055:.035,0,3);
+     const u=cycle(clock*(style==='E'?.82:1.23)+i/n),a=rand(seed,i,2)*TAU,dr=.10+rand(seed,i,3)*.17;
+     pull(q.x+Math.cos(a)*dr,q.y+Math.sin(a)*dr,heightFrom,u,a,i,.93);
+    });
+   }
+   loop(13,(i,n)=>{
+    const a=clock*(style==='A'?6.1:4.6)+i*TAU/n+phase*1.47,v=rand(seed,i,1),r=radius*(.25+.65*v),b=clock*3.9+i;
+    emitter(row.x+Math.cos(a)*r,row.y+Math.sin(a)*r,z+Math.sin(b)*r*.79,.034+v*.045,style==='A'?.53:.92,i,i%3===0);
+   });
+   continue;
+  }
+  const ax=row.x,ay=row.y,bx=row.tx??ax,by=row.ty??ay;
+  const length=Math.hypot(bx-ax,by-ay),forward=unit(bx-ax,by-ay),heading=row.angle??Math.atan2(forward.y,forward.x);
+  if(mode==='projectile'||mode==='chain'||mode==='orbit'){
+   const projectile=mode==='projectile';
+   loop(projectile?18:25,(i,n)=>{
+    const u=projectile?Math.pow(i/n,.72):i/(n-1),a=rand(seed,i,0)*TAU+clock*8,spread=Math.min(.61,radius)*(.24+u*.88);
+    const lateral=Math.sin(a)*spread;
+    const x=lerp(ax,bx,u)+forward.y*lateral,y=lerp(ay,by,u)-forward.x*lateral;
+    emitter(x,y,(projectile&&Number.isFinite(row.z)?0:.43)+Math.cos(a)*spread,.032+rand(seed,i,2)*.064,(1-u*.78)*(style==='A'?.61:.99),i,i%4===0);
+   });
+   continue;
+  }
+  if(['cone','line','wave','waveRelease','projectileRelease','materialRelease'].includes(mode)){
+   const release=burst&&['projectileRelease','waveRelease','materialRelease'].includes(mode);
+   const activeWave=!burst&&mode==='wave';
+   const w=num(row.width??row.radius,.46,.04,7);
+   if(activeWave&&row.stone&&budget>=6){
+    const source=row.stoneSource&&(!sourceVisible||sourceVisible(row.stoneSource))?row.stoneSource:null;
+    if(row.stone==='boulder'){
+     const rise=clamp(age/.34,0,1),lift=.38+.22*Math.sin(Math.PI*rise)+.10*Math.abs(Math.sin(age*11));
+     const x=source?lerp(source.x,ax,rise):ax,y=source?lerp(source.y,ay,rise):ay;
+     if(canSee(x,y)){detachedRock(ctx,project,meta,x,y,Math.max(.15,lift*(.36+.64*rise)),.46,heading,age*8.5,'boulder',seed,1);budget-=6;}
+    }else{
+     const travel=Math.max(0,row.travel??0),forwardX=Math.cos(heading),forwardY=Math.sin(heading);
+     for(let i=2;i>=0;i--){
+      const back=i*.57;
+      if(travel<back-.05||budget<6)continue;
+      const spread=Math.min(w*.36,.58),turn=i===1?-1:1,offset=i===0?.075:turn*(spread+.07*(rand(seed,i,3)-.5));
+      const x=ax-forwardX*back-forwardY*offset,y=ay-forwardY*back+forwardX*offset;
+      const raise=i===0?.39:i===1?.47:.25;
+      if(!canSee(x,y))continue;
+      detachedRock(ctx,project,meta,x,y,raise+.16*Math.sin(clock*12+i*.92),i===2?.27:.35,
+       heading+(i-1)*.29,.22*Math.sin(clock*8+i),'crest',seed+i,1);budget-=6;
+     }
+    }
+   }
+   loop(activeWave?(row.stone?19:24):35,(i,n)=>{
+    const velocity=.5+rand(seed,i,0)*.5;
+    const spread=(rand(seed,i,1)*2-1),s=release?Math.max(.04,progress*velocity):burst?clamp(.12+progress*.86+spread*.10,0,1):cycle(clock*.78+i/n);
+    const tone=burst?progress:cycle(clock*1.22+rand(seed,i,3));
+    const travel=activeWave?length*tone:release?Math.max(.035,progress*Math.min(length,7))*velocity:length*s;
+    const a=mode==='cone'?heading+spread*(row.arc??1)*.5:heading;
+    const lateral=mode==='cone'?0:spread*(activeWave?radius:w)*(.21+.79*Math.max(s,.27));
+    emitter(ax+Math.cos(a)*travel-Math.sin(a)*lateral,ay+Math.sin(a)*travel+Math.cos(a)*lateral,
+     (activeWave?.20:.12)+Math.sin(tone*Math.PI)*(.26+(style==='W'?.38:.48)),.035+velocity*.062,
+     (style==='A'?.57:.95)*(.52+.48*Math.sin(Math.PI*tone)),i,i%5===0);
+   });
+   continue;
+  }
+  if(mode==='elementalWard'||mode==='waterWall'||mode==='airWall'){
+   const extent=row.all?TAU:mode==='elementalWard'?Math.PI:Math.PI*.91;
+   const start=(row.angle??0)-extent*.5;
+   loop(mode==='elementalWard'?31:37,(i,n)=>{
+    const u=cycle(clock*(style==='A'?.63:.48)+i/n),a=start+extent*u;
+    const f=cycle(clock*(style==='W'?1.49:.82)+rand(seed,i,2)),r=radius+(rand(seed,i,1)-.5)*.29;
+    emitter(ax+Math.cos(a)*r,ay+Math.sin(a)*r,.08+f*(mode==='waterWall'?1.19:row.all?1:.79),
+     .033+rand(seed,i,4)*.053,(style==='A'?.55:.81)*(.42+.58*Math.sin(Math.PI*f)),i,i%4===0);
+   });
+   continue;
+  }
+  if(mode==='earthSeam'){
+   // Persistent physical seam in the terrain; not a lingering spell decal.
+   if(!canSee(ax,ay)||!canSee(bx,by))continue;
+   const a=project(ax,ay,.015,meta),b=project(bx,by,.015,meta),px=a?.pixelScale??0;
+   if(!a||!b||a.behind||b.behind||px<7||!Number.isFinite(a.x+a.y+b.x+b.y))continue;
+   ctx.globalAlpha=.64;ctx.lineWidth=Math.max(.75,px*.034);ctx.strokeStyle='#35271d';
+   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();continue;
+  }
+
+  if(mode==='worldDebris'){
+   if(!canSee(ax,ay))continue;
+   const pt=project(ax,ay,row.lift??0,meta);
+   if(!pt||pt.behind||!Number.isFinite(pt.x+pt.y))continue;
+   const px=num(pt.pixelScale,12,2,130),r=clamp((row.size??.44)*px*.43,2.1,70);
+   ctx.save();ctx.translate(pt.x,pt.y);ctx.rotate(row.spin??0);ctx.globalAlpha=.97;
+   if(row.debrisKind==='timber'){
+    const len=r*2.1;
+    ctx.lineWidth=Math.max(2,r*.36);ctx.strokeStyle='#4c3523';
+    ctx.beginPath();ctx.moveTo(-len,0);ctx.lineTo(len*.8,0);
+    for(let k=0;k<4;k++){const x=(k*.32-.4)*len;ctx.moveTo(x,0);ctx.lineTo(x+len*.34,(k%2?-1:1)*r*.62);}
+    ctx.stroke();
+    ctx.lineWidth=Math.max(1,r*.13);ctx.strokeStyle='#a27d4f';
+    ctx.beginPath();ctx.moveTo(-len,-r*.045);ctx.lineTo(len*.75,-r*.045);ctx.stroke();
+    ctx.fillStyle='#445743';
+    for(let k=0;k<3;k++){ctx.beginPath();ctx.ellipse(len*(.41+k*.18),(k-1)*r*.25,r*.39,r*.53,0,0,TAU);ctx.fill();}
+   }else if(row.debrisKind==='brush'){
+    ctx.strokeStyle='#7a634a';ctx.lineWidth=Math.max(1,r*.20);
+    ctx.beginPath();ctx.moveTo(-r*.65,r*.45);ctx.lineTo(r*.75,-r*.56);ctx.moveTo(-r*.35,r*.04);ctx.lineTo(-r*.31,-r*.76);ctx.stroke();
+    for(let k=0;k<4;k++){ctx.fillStyle=k%2?'#66804a':'#455e42';ctx.beginPath();ctx.ellipse((k-1.5)*r*.37,(k%2?-.24:.19)*r,r*.43,r*.31,0,0,TAU);ctx.fill();}
+   }else{
+    ctx.fillStyle='#888277';ctx.strokeStyle='#4c473e';ctx.lineWidth=Math.max(1,r*.12);
+    ctx.beginPath();
+    for(let k=0;k<7;k++){const a=k*TAU/7,f=.73+.27*rand(seed,k,33),x=Math.cos(a)*r*f,y=Math.sin(a)*r*f*.82;if(k)ctx.lineTo(x,y);else ctx.moveTo(x,y);}
+    ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#bdb3a0';ctx.beginPath();ctx.moveTo(-r*.62,-r*.2);ctx.lineTo(-r*.26,-r*.62);ctx.lineTo(r*.48,-r*.43);ctx.lineTo(r*.16,-r*.05);ctx.closePath();ctx.fill();
+   }
+   ctx.restore();budget--;
+   loop(4,(i,n)=>{const a=rand(seed,i,8)*TAU,f=cycle(clock*1.8+i/n);
+    emitter(ax+Math.cos(a)*f*.25,ay+Math.sin(a)*f*.25,Math.max(0,(row.lift??0)-f*.32),
+     .025+f*.038,.62*(1-f),i,false,'E',row.debrisKind==='brush'?'#89985c':'#a59173');
+   });
+   continue;
+  }
+  if(mode==='worldTopple'){
+   // Model state draws the timber. Kicked-up particles only.
+   loop(14,(i,n)=>{
+    const u=(i+.4)/n,a=rand(seed,i,2)*TAU+clock,f=cycle(clock*.68+rand(seed,i,4));
+    const r=.32*f;
+    emitter(lerp(ax,bx,u)+Math.cos(a)*r,lerp(ay,by,u)+Math.sin(a)*r,.025+f*.30,.022+.042*f,
+     .74*Math.sin(Math.PI*f),i,i%3===0);
+   });
+   continue;
+  }
+  if(mode==='worldFlame'){
+   const heat=num(row.heat,1,.25,6);
+   loop(15,(i,n)=>{
+    const f=cycle(clock*(1.26+heat*.12)+i/n),a=rand(seed,i,2)*TAU+clock*2.6;
+    const r=radius*(.26+.59*f)*rand(seed,i,1);
+    emitter(ax+Math.cos(a)*r+f*.15,ay+Math.sin(a)*r,.04+f*(.36+heat*.15),.095-.055*f,
+     .92*(1-f*.86),i,i%3===0);
+   });
+   continue;
+  }
+  const field=mode==='field'||mode==='area'||mode==='telegraph';
+  loop(mode==='orb'?23:field?27:16,(i,n)=>{
+   const u=rand(seed,i,0),v=rand(seed,i,1),f=cycle(clock*(mode==='orb'?.82:1.12)+i/n);
+   const a=u*TAU+(mode==='orb'?clock*5.1:clock*.88);
+   const distance=radius*(field?(mode==='telegraph'?.80+.17*v:Math.sqrt(v)):mode==='orb'?.28+.58*v:.26+progress*.74)*(.72+.25*f);
+   const h=mode==='orb'?num(row.height,.86,.1,2.4)+Math.sin(clock*5+i)*radius*.58:
+    mode==='airLift'?Math.max(.12,row.lift??.3)+Math.sin(a)*.23:.08+Math.sin(f*Math.PI)*(field?.24:.56);
+   emitter(ax+Math.cos(a)*distance,ay+Math.sin(a)*distance,h,.035+v*.062,
+    (style==='A'?.49:.93)*(.44+.56*Math.sin(Math.PI*f)),i,i%4===0);
+  });
+ }
+ }finally{ctx.restore();}
 }
 export const drawClassicElementalEffects=drawElementalEffects;

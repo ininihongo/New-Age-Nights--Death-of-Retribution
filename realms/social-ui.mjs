@@ -1,3 +1,4 @@
+import {humanGenderLabel} from './appearance.mjs';
 const kinds={party:'Party',faction:'Faction',friend:'Friendship',marriage:'Marriage'};
 const valid=role=>Number.isSafeInteger(role)&&role>=2&&role<=10;
 const fresh=r=>r&&Array.isArray(r.incoming)&&Array.isArray(r.outgoing)&&Array.isArray(r.friends);
@@ -65,7 +66,7 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
   const p=peers?.[i],who=p?.online?'Online':'Offline';
   const region=Array.isArray(p?.region)&&p.region.length===2&&p.region.every(Number.isSafeInteger)?' · Region '+p.region.join(' / '):' · Region unknown';
   const ping=p?.online&&Number.isFinite(p?.ping)?' · '+p.ping+' ms':'';
-  const hero=[p?.gender,Number.isSafeInteger(p?.level)?'Lvl '+p.level:null].filter(Boolean).join(' · ');
+  const hero=[humanGenderLabel(p?.gender),Number.isSafeInteger(p?.level)?'Lvl '+p.level:null].filter(Boolean).join(' · ');
   return '<li><b>'+esc(name(i))+'</b><p>'+esc(who+ping+region+(hero?' · '+hero:''))+'</p>'+button('Remove friend',{act:'socialLeave',kind:'friend',target:i})+'</li>';
  }).join('')+'</ul>';
  for(const kind of ['party','faction']){

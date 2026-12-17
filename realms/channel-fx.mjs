@@ -1,5 +1,6 @@
 // The channel state is the lifetime. No timers, saved FX, or particle emitters.
 const colors={
+ magicStudy:['#a196fa','#e6deff'],
  bandage:['#74dfaa','#e1ffe8'],
  homunculus:['#e4bb91','#fff3da'],
  possession:['#8aa8ff','#dce8ff'],
@@ -10,8 +11,8 @@ export function channelVisualKind(o){
  if(!o||o.dead||o.hp<=0||o.rescue)return null;
  if(o.soulVessel)return o.soulChanneling||o.soulTetherRole!=null?'tether':null;
  if(o.offline||o.ghost||o.bed||o.rest)return null;
- return o.soulChannel?'homunculus':o.soulPossession?'possession':o.bandageChannel?'bandage':
-  ['homunculus','possession','bandage'].includes(o.channelVisual)?o.channelVisual:null;
+ return o.magicStudy?'magicStudy':o.soulChannel?'homunculus':o.soulPossession?'possession':o.bandageChannel?'bandage':
+  ['homunculus','possession','bandage','magicStudy'].includes(o.channelVisual)?o.channelVisual:null;
 }
 function phase(o,t){return (t*1.35+(o.x+o.y)*.19)%TAU;}
 function point(ctx,x,y,r,fill,alpha){

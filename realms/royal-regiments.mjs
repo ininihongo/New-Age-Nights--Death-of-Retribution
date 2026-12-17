@@ -1,3 +1,5 @@
+import {civicRegimentCap,civicCaptainBudget} from './settlement-military.mjs';
+import {firstFoodItem,foodAmount,isEdibleFood} from './food-items.mjs';
 import {territoryAt} from './territory.mjs';
 import {distance,hash,realmDayLength,terrain,foundationFootprint,waterTile,surfaceAt,waterAt,resourceAt,roadAt,cellKey,chunkAt,DAY,realmCalendarTime} from './world.mjs';
 
@@ -7,7 +9,7 @@ const rrOk=message=>({ok:true,message});
 const rrNo=message=>({ok:false,message});
 const rrOwn=(m,id)=>typeof id==='string'&&m&&Object.hasOwn(m,id)?m[id]:null;
 const rrRec=s=>s.director?.royalRegiments??{};
-const rrTown=(s,f)=>Object.values(s.director?.towns??{}).find(t=>t.flag===f.id);
+const rrTown=(s,f)=>f&&Object.values(s.director?.towns??{}).find(t=>t.flag===f.id);
 const rrNext=(s,label)=>'royal:'+label+':'+(++s.director.serial);
 const rrWindow=4;
 export const MAX_REGIMENT_UNITS=20;
@@ -39,7 +41,7 @@ export function allocateRegimentBudget(commanders,troops,{cap=MAX_REGIMENT_UNITS
  }
  for(const c of commanders){
   if(rows.some(r=>r.captain===c.unit.id))continue;
-  rows.push({captain:c.unit.id,leader:c.unit,kind:c.kind,weight:regimentCommandWeight(c),members:[c.unit],limit:1,retained:c.retained??[]});
+  rows.push({captain:c.unit.id,leader:c.unit,kind:c.kind,weight:regimentCommandWeight(c),members:[c.unit],limit:1,max:Math.min(max,c.cap??max),retained:c.retained??[]});
  }
  rows.sort((a,b)=>b.weight-a.weight||rrOrder(a.leader,b.leader));
  // Give a field-ready pair to each commander when possible. Subsequent
@@ -52,7 +54,7 @@ export function allocateRegimentBudget(commanders,troops,{cap=MAX_REGIMENT_UNITS
   while(i<available.length){
    let winner=null,score=-Infinity;
    for(const r of lane){
-    if(r.limit>=max)continue;
+    if(r.limit>=r.max)continue;
     const vote=r.weight/(r.limit-1);
     if(vote>score){score=vote;winner=r;}
    }
@@ -70,7 +72,7 @@ export function allocateRegimentBudget(commanders,troops,{cap=MAX_REGIMENT_UNITS
   const remaining=supplies.values();
   for(const r of lane)while(r.members.length<r.limit)r.members.push(remaining.next().value);
  }
- return rows.map(({limit,retained,...row})=>row);
+ return rows.map(({limit,retained,max,...row})=>row);
 }
 const rrCaptain=(h,s,n)=>rrLive(n)&&(h.isCaptain?.(s,n)??n.militaryRank==='captain');
 const rrArm=n=>!!(n.unit&&n.weapon||n.watch&&(n.weapon||n.watch.issued));
@@ -91,7 +93,7 @@ const rrNotify=(s,h,r,line)=>{if(h.pushReport&&rrLive(s.people[r.captain]))
 const rrSetStock=(o,k,n)=>{if(n>0)o[k]=n;else delete o[k];};
 const rrSpend=(o,k,n)=>rrSetStock(o,k,(o[k]??0)-n);
 const rrAdd=(o,k,n)=>rrSetStock(o,k,(o[k]??0)+n);
-const rrHolds=(o,items)=>Object.entries(items).every(([k,n])=>(o?.[k]??0)>=n);
+const rrHolds=(o,items)=>Object.entries(items).every(([k,n])=>(k==='food'?foodAmount(o):(o?.[k]??0))>=n);
 const rrCount=o=>Object.values(o??{}).reduce((a,b)=>a+(Number.isFinite(b)?b:0),0);
 
 export function royalRegimentCandidates(s,f,h,except=null){
@@ -161,6 +163,7 @@ function rrCommission(s,p,f,cap,members,h,old){
 export function budgetRoyalRegiments(s,t,f,king,residents,commissioned,h){
  if(!t.generated||t.kind==='warcamp'||typeof t.faction!=='string'||t.faction.startsWith('hero:')||king?.role>=2||
     !rrCanKing(s,king,f,h))return [];
+ const civic=!!t.military?.advisor;
  const fixed=r=>!!(r.mission||r.hold||r.reserveUntil>s.time||h.reserved?.(s,r)||r.members.some(id=>{
   const n=s.people[id];return n&&(n.event||n.royalDuty||n.royalDeployment||n.warPlan||n.warDefense);
  }));
@@ -182,10 +185,10 @@ export function budgetRoyalRegiments(s,t,f,king,residents,commissioned,h){
   const kind=h.unitKind?.(s,n)??rrRole(n),special=n.civicRank?.special??{},r=byCaptain.get(n.id);
   return {unit:n,kind,level:n.civicRank?.level??10,
    skill:(special[kind==='ranged'?'perception':kind==='magic'?'intelligence':'strength']??0)+(special.endurance??0)*.65+(special.charisma??0)*1.3,
-   days:regimentService(s,n,t.faction),standing:1+Number(n.id===t.captain)+Number(n.captainFor===t.flag),
-   tours:r?.tours??(r?.last?1:0),retained:r?.members};
+   days:regimentService(s,n,t.faction),standing:civic?Math.min(4,1+(n.warAdvisorFavor??0)*.3):1+Number(n.id===t.captain)+Number(n.captainFor===t.flag),
+   tours:r?.tours??(r?.last?1:0),retained:r?.members,cap:civic?civicRegimentCap(n):undefined};
  }).sort((a,b)=>regimentCommandWeight(b)-regimentCommandWeight(a)||rrOrder(a.unit,b.unit))
-  .slice(0,Math.max(0,8-locked.length));
+  .slice(0,Math.max(0,(civic?civicCaptainBudget(local.length-reserve.size):8)-locked.length));
  const orders=allocateRegimentBudget(officers,soldiers.map(unit=>({unit,kind:h.unitKind?.(s,unit)??rrRole(unit)})));
  const liveOrders=orders.filter(r=>r.members.length>=2);
  const wanted=new Map(liveOrders.map(r=>[r.captain,r]));
@@ -213,6 +216,8 @@ function rrFreed(s,r,m){
  for(const id of m.roster){
   const n=s.people[id];
   if(n?.royalDeployment===m.id)delete n.royalDeployment;
+  if(n?.siegeDefense===m.id)delete n.siegeDefense;
+  if(n?.siegeParley?.withdrawal===m.id)delete n.siegeParley;
   if(n?.royalDuty===m.id||n?.royalDuty?.id===m.id||n?.royalDuty?.campaign===m.id)delete n.royalDuty;
  }
 }
@@ -253,6 +258,7 @@ function rrComplete(s,r,m,h,outcome,roster=[],depot=null){
  const casualties=m.roster.filter(id=>s.people[id]?.hp===0||s.people[id]?.dead).length;
  if(m.served)r.tours=Math.min(16,(r.tours??0)+1);
  r.last={id:m.id,kind:m.kind,outcome,at:s.time,casualties,unaccounted:Math.max(0,m.roster.length-roster.length-casualties)};
+ h.civicReturned?.(s,r,m,outcome,roster);
  rrNote(s,h,'royal.regiment_mission_finished',{regiment:r.id,captain:r.captain,flag:r.flag,...r.last});
  r.nextAt=s.time+Math.max(20,realmDayLength(s)*.14);
  delete r.mission;delete r.assembledAt;
@@ -274,8 +280,8 @@ function rrAvailability(s,r){
 function rrRegister(s,r,kind,goal,h,request=null){
  const f=rrOwn(s.buildings,r.flag),captain=rrOwn(s.people,r.captain),roster=rrAvailability(s,r);
  if(!rrLive(f)||!rrCaptain(h,s,captain)||!roster.length)return rrNo('The Captain and a second free soldier must be ready while the home watch remains staffed.');
- const ration=Math.max(2,Math.ceil(roster.length/2)),needed=request?{}:kind==='camp'?{food:ration+1,water:ration+1,wood:4,fiber:3}:{food:ration,water:ration};
- const depot=rrSource(s,f,h,needed);
+ const ration=Math.max(2,Math.ceil(roster.length/2)),needed=request||kind==='incursion'?{}:kind==='camp'?{food:ration+1,water:ration+1,wood:4,fiber:3}:{food:ration,water:ration};
+ const depot=rrSource(s,f,h,needed)??(kind==='incursion'?f:null);
  if(!depot)return rrNo('The regiment needs enough unreserved food and water at its storehouse, plus wood and fiber for a field camp.');
  const mission={id:request?.id??rrNext(s,'mission'),...(request?{crown:request.crown,external:true}:{}),kind,stage:'assemble',at:s.time,
   roster:roster.map(n=>n.id),depot:depot.id,needed,supplies:{},goal:goal?.point??null,foe:goal?.foe??null,trade:goal?.trade??null,
@@ -285,6 +291,13 @@ function rrRegister(s,r,kind,goal,h,request=null){
  if(goal?.record){goal.record.royalEscort=mission.id;}
  rrNote(s,h,'royal.regiment_mission_started',{regiment:r.id,flag:r.flag,captain:r.captain,mission:mission.id,kind});
  return rrOk('The Captain has called the regiment to its storehouse.');
+}
+export function startCivicFieldMission(s,r,kind,goal,h){
+ if(r.mission||(kind==='incursion'?(h.fieldReserved??h.reserved)?.(s,r):h.reserved?.(s,r)))return rrNo('The regiment is already on duty.');
+ const made=rrRegister(s,r,kind,goal,h);
+ if(made.ok){const m=r.mission;m.advisorOrder=kind==='civicConquest';m.backup=goal.backup??null;m.hostileCamp=goal.hostileCamp??null;m.alarmTown=goal.alarmTown??null;m.gate=goal.gate??null;
+  if(kind==='incursion'){m.served=true;rrStage(s,m,'outbound');}}
+ return made;
 }
 export function prepareRoyalRegiment(s,r,request,h){
  if(!r||!request||typeof request.id!=='string'||!request.id||rrRec(s)[r.id]!==r)return rrNo('There is no commissioned regiment to muster.');
@@ -408,7 +421,7 @@ function rrEat(s,m,force=false){
  if(!rrHolds(m.supplies,{food:1,water:1}))return false;
  if(!force&&(m.mealAt??0)>s.time)return true;
  m.mealAt=s.time+Math.max(25,realmDayLength(s)*.11);
- rrSpend(m.supplies,'food',1);rrSpend(m.supplies,'water',1);return true;
+ rrSpend(m.supplies,firstFoodItem(m.supplies),1);rrSpend(m.supplies,'water',1);return true;
 }
 function rrEscort(s,r,m,roster,dt,h){
  const o=rrTradeRecord(s,m),track=m.trade;
@@ -451,13 +464,22 @@ function rrEscort(s,r,m,roster,dt,h){
  }
 }
 function rrHunt(s,r,m,roster,dt,h){
- const o=rrFoe(s,m.foe);
+ let o=rrFoe(s,m.foe);
+ if(m.advisorOrder&&!rrLive(o)&&m.hostileCamp){
+  const q=(h.nearCombat?.(s,m.goal.x,m.goal.y,24)??[]).find(n=>n.camp===m.hostileCamp&&rrEnemy(s,roster[0],n,h));
+  if(q){m.foe=q.id;o=q;}
+ }
  if(!rrLive(o)||!rrEnemy(s,roster[0],o,h)){
+  if(m.advisorOrder&&!rrLive(o)&&m.engaged)m.victory=true;
   let outcome=!rrLive(o)?m.engaged?'The regiment helped clear the threat.':'The threat was already gone.':'The hostile withdrew from the area.';
   recallRoyalRegiment(s,r,m.id,outcome);return;
  }
  const banner=s.buildings[r.flag];
- if(distance(o,banner)>42||s.time-m.at>115){recallRoyalRegiment(s,r,m.id,'The hunt ended without reaching the hostile.');return;}
+ if(distance(o,banner)>(m.advisorOrder?72:42)||s.time-m.at>115){recallRoyalRegiment(s,r,m.id,'The hunt ended without reaching the hostile.');return;}
+ if(m.advisorOrder&&m.backup){
+  const partner=rrRec(s)[m.backup]?.mission;
+  if(partner?.stage==='assemble'&&s.time-m.at<15)return;
+ }
  if(roster.some(n=>distance(n,o)<11&&(!h.battleVisible||h.battleVisible(s,n,o,11)))){
   if(h.campaignFightProgress&&!h.campaignFightProgress(s,m.fight??={},roster,[o])){
    recallRoyalRegiment(s,r,m.id,'The hostile remained out of reach.');return;
@@ -505,6 +527,217 @@ function rrCamp(s,r,m,roster,dt,h){
   if(!h.blocked?.(s,pin.x,pin.y)&&distance(n,pin)>.46)h.walk(s,n,pin,dt,2.2);
  }
 }
+
+const rsdKinds=['melee','ranged','magic'];
+const rsdPoint=(o,f,d,l=0)=>({x:o.x+f.x*d-f.y*l,y:o.y+f.y*d+f.x*l,inside:null});
+const rsdDepth=(o,f,n)=>(n.x-o.x)*f.x+(n.y-o.y)*f.y;
+const rsdLineCache=new WeakMap();
+
+function rsdFront(s,t,m,h){
+ const flag=s.buildings[t.flag],alert=t.military?.alert;
+ if(!flag||!alert||!h.defenseGate)return null;
+ const prior=t.military.defenseLine;
+ if(prior?.gateFacing&&s.time-prior.last<12&&(prior.gate==null||s.walls[prior.gate]?.gate&&(s.walls[prior.gate].hp??45)>0)){prior.last=s.time;return prior;}
+ const g=h.defenseGate(s,t,alert.position),bearing=(a,b,f)=>{const d=distance(a,b);return d>.25?{x:(b.x-a.x)/d,y:(b.y-a.y)/d}:f;};
+ const toward=bearing(flag,alert.position,{x:1,y:0});
+ let gateFacing=g?{x:g.dx,y:g.dy}:toward;
+ if(g&&h.defenseOutside?.(s,t,rsdPoint(g,gateFacing,2))===false&&h.defenseOutside?.(s,t,rsdPoint(g,gateFacing,-2))===true)
+  gateFacing={x:-gateFacing.x,y:-gateFacing.y};
+ const points=g?[9,12,6,15].flatMap(d=>[0,3,-3,5,-5].map(v=>rsdPoint(g,gateFacing,d,v))):
+  [10,13,7,16].flatMap(d=>[0,2,-2,5,-5].map(v=>rsdPoint(flag,toward,d,v)));
+ const valid=p=>h.defenseGround(s,p)&&h.defenseOutside?.(s,t,p)!==false;
+ let center=null,best=-Infinity;
+ for(const [i,p] of points.entries()){
+  if(!valid(p))continue;
+  const aim=bearing(p,alert.position,toward);
+  const space=[-7,-4,4,7].filter(d=>valid(rsdPoint(p,aim,0,d))).length;
+  const score=space*10-i*.7;
+  if(score>best){center=p;best=score;}
+ }
+ center??=rsdPoint(g??flag,gateFacing,g?8.5:5);
+ const face=bearing(center,alert.position,toward);
+ const line={id:t.id+':'+s.time,gate:g?.id??null,front:g?{x:g.x,y:g.y}:null,center,face,gateFacing,last:s.time,started:s.time,phase:'forming'};
+ t.military.defenseLine=line;
+ return line;
+}
+function rsdRoster(s,t){
+ return Object.values(s.director?.royalRegiments??{}).filter(r=>r.mission?.kind==='incursion'&&r.mission?.alarmTown===t.id&&r.mission?.stage==='outbound')
+ .sort((a,b)=>a.id.localeCompare(b.id));
+}
+function rsdBuildState(s,t,line,h){
+ let state=rsdLineCache.get(line);
+ if(!state)rsdLineCache.set(line,state={});
+ if((state.refreshAt??-Infinity)>s.time)return state;
+ state.refreshAt=s.time+.75;
+ const pending=rsdRoster(s,t).filter(r=>r.flag===t.flag||r.mission.reinforcementFlag);
+ const stamp=pending.map(r=>r.mission.id).join('|');
+ if(stamp!==state.stamp){
+  state.stamp=stamp;state.slots=new Map();
+  const used=[];
+  for(const [tier,kind] of rsdKinds.entries()){
+   const orders=pending.filter(r=>(h.unitKind(s,s.people[r.captain])??'melee')===kind);
+   const widths=orders.map(r=>Math.min(8,r.mission.roster.length)*.86+1.8);
+   let cursor=-widths.reduce((a,b)=>a+b,0)/2;
+   for(const [oi,r] of orders.entries()){
+    const ids=r.mission.roster.slice(),count=ids.length,mid=cursor+widths[oi]*.5;cursor+=widths[oi];
+    const lead=ids.indexOf(r.captain),front=Math.floor((Math.min(8,count)-1)/2);
+    if(lead>=0&&front!==lead)[ids[front],ids[lead]]=[ids[lead],ids[front]];
+    for(const [i,id] of ids.entries()){
+     const col=i%8,row=Math.floor(i/8),wide=Math.min(8,count-row*8);
+     const lateral=mid+(col-(wide-1)/2)*.86;
+     const initial=(2-tier)*3.55-row*.92;
+     let at=null;
+     for(const dd of [0,-.75,.75,-1.5,1.5,-2.25,2.25,-3,3,-4.2,4.2]){
+      for(const dl of [0,.52,-.52,1.02,-1.02,1.65,-1.65]){
+       const p=rsdPoint(line.center,line.face,initial+dd,lateral+dl);
+       if((!line.front||h.defenseOutside?.(s,t,p)!==false)&&h.defenseGround(s,p)&&!used.some(v=>distance(v,p)<.62)){at=p;break;}
+      }
+      if(at)break;
+     }
+     if(!at)continue;
+     used.push(at);state.slots.set(id,at);
+    }
+   }
+  }
+ }
+ const ref=s.people[t.military.advisor];
+ const local=h.nearCombat(s,line.center.x,line.center.y,35);
+ const sentries=[...new Map(pending.flatMap(r=>[r.captain,...r.mission.roster.filter(id=>r.mission.defenseCrossed?.[id]).slice(0,5)]).map(id=>[id,s.people[id]])).values()].filter(n=>rrLive(n)&&!n.inside&&distance(n,line.center)<20);
+ state.foes=local.filter(n=>rrLive(n)&&!n.offline&&!n.inside&&!n.bed&&ref&&h.isEnemyOf(s,ref,n)&&
+  distance(n,line.center)<35&&(n.role||n.rtsField||n.unit||n.watch||n.creature))
+  .filter(n=>sentries.filter(a=>distance(a,n)<=29).sort((a,b)=>distance(a,n)-distance(b,n)).slice(0,4).some(a=>h.defenseVisible(s,a,n,29)));
+ const previous=state.foeTrend??new Map(),next=new Map();
+ let decided=null;
+ for(const n of state.foes){
+  const range=distance(n,line.center),towardTown=distance(n,s.buildings[t.flag]),prior=previous.get(n.id);
+  const initial=[Math.max(range,prior?.[0]??range),Math.max(towardTown,prior?.[1]??towardTown)];
+  next.set(n.id,initial);
+  const advance=Math.max(initial[0]-range,initial[1]-towardTown);
+  if(h.defenseOrder?.(s,n)&&range<27&&advance>=.65||range<7&&advance>=2.8)decided=n;
+ }
+ state.foeTrend=next;
+ if(!line.counter&&decided&&line.phase==='holding')rsdCounter(s,t,line,state,decided,h);
+ if(line.counter&&line.counter.move==='advance'){
+  const lead=state.foes.slice().sort((a,b)=>distance(a,line.center)-distance(b,line.center))[0];
+  const projected=lead?rsdDepth(line.center,line.counter.face??line.face,lead):line.counter.distance;
+  line.counter.distance=Math.max(line.counter.progress??0,Math.min(14,projected-2.4));
+ }
+ return state;
+}
+function rsdCounter(s,t,line,state,foe,h){
+ if(line.counter)return;
+ const gap=distance(line.center,foe),strength=state.foes.length,ready=state.slots?.size??0;
+ const move=gap<12||gap<18&&strength<ready*.67?'charge':'advance';
+ const face=gap>.35?{x:(foe.x-line.center.x)/gap,y:(foe.y-line.center.y)/gap}:line.face;
+ line.phase=move;line.counter={move,at:s.time,foe:foe.id,face,distance:Math.min(move==='charge'?18:14,Math.max(2.5,gap-1.25)),progress:0};
+ const n=s.people[t.military.advisor];
+ h.defenseCue(s,t,n,move==='charge'?'They have committed. Captains, charge!':'They are advancing. Captains, advance in formation!',move);
+}
+
+function rsdRallyLeg(s,line,m,cap,n,inside,h){
+ if(distance(n,inside)<3.3)return inside;
+ let route=m.defenseApproach;
+ if(!route&&n===cap&&!n.inside){
+  route=m.defenseApproach={next:s.time+8,nodes:h.defenseRoute?.(s,cap,inside),step:{}};
+ }
+ if(route&&!route.nodes&&route.next<=s.time&&n===cap&&!cap.inside){
+  route.next=s.time+12;route.nodes=h.defenseRoute?.(s,cap,inside);
+ }
+ if(!route?.nodes?.length)return inside;
+ const {nodes}=route;
+ let i=route.step[n.id];
+ if(i==null){
+  let best=Infinity;i=0;
+  for(let j=0;j<nodes.length;j++){const gap=distance(n,nodes[j]);if(gap<best){i=j;best=gap;}}
+  // Too far laterally: approach the closest part of the traveled corridor.
+  if(best<.45)i++;
+ }
+ while(i<nodes.length&&distance(n,nodes[i])<.35)i++;
+ route.step[n.id]=i;
+ return nodes[i]??inside;
+}
+function rsdIncursion(s,r,m,roster,dt,h){
+ if(!h.siegeDefenseEnabled?.(s))return false;
+ const t=s.director?.towns?.[m.alarmTown],alert=t?.military?.alert,flag=s.buildings[t?.flag];
+ if(!flag||!t.military||!alert||alert.stage!=='settlement')return false;
+ const line=rsdFront(s,t,m,h);
+ if(!line)return false;
+ if(!m.defenseRaised){
+  m.defenseRaised=s.time;
+  if(!t.military.defenseBellAt||s.time-t.military.defenseBellAt>12){t.military.defenseBellAt=s.time;h.defenseCue(s,t,s.people[t.military.advisor],'Regiments, form lines beyond the front gate! Hold until they make their move.','muster');}
+ }
+ const allied=r.flag!==t.flag,hits=(m.siegeHealth??={});
+ for(const n of roster)n.siegeDefense=m.id;
+ if(allied&&!m.reinforcementFlag){
+  const reporter=roster[0],approach=h.defenseFlagPoint?.(s,flag)??flag;
+  if(!reporter.inside&&distance(reporter,approach)<2.15){
+   m.reinforcementFlag=s.time||.00001;
+   h.defenseCue(s,t,reporter,'Reinforcements at the flag. Regiment, on to the front gate!',null);
+  }else{
+   if(line.gate&&roster.some(n=>distance(n,line.front)<5))h.defenseOpen(s,t,line.gate);
+   rrMarch(s,m,roster,approach,dt,h,2.95);
+   return true;
+  }
+ }
+ const state=rsdBuildState(s,t,line,h);
+ if(m.defenseLineKey!==line.id){m.defenseLineKey=line.id;delete m.defenseHold;delete m.defenseCrossed;delete m.defenseLane;delete m.defenseApproach;}
+ const held=m.defenseHold??={},lanes=m.defenseCrossed??={},counter=line.counter,gf=line.gateFacing;
+ const normalPace=h.defensePace,forward=counter?Math.min(counter.distance,Math.max(0,s.time-counter.at)*(counter.move==='charge'?normalPace*1.42:normalPace*.71)):0;
+ if(counter){
+  counter.progress=forward;
+  if(m.defenseCommand!==counter.at){m.defenseCommand=counter.at;h.defenseRelay(s,s.people[r.captain],counter.move==='charge'?'Regiment, charge!':'Regiment, advance. Hold the line!');}
+ }
+ for(const n of roster){
+  const impact=n.warLastHostileHit>=m.defenseRaised&&n.warLastHostileHit>(hits[n.id]?.hit??-1)||n.hp<(hits[n.id]?.hp??n.hp);
+  hits[n.id]={hp:n.hp,hit:n.warLastHostileHit??-1};
+  const attacker=impact&&h.defenseActor(s,n.warLastHostileActor);
+  if(attacker&&h.isEnemyOf(s,n,attacker)){
+   if(line.phase==='holding')rsdCounter(s,t,line,state,attacker,h);
+   h.defenseStrike(s,n,attacker);
+  }
+  const slot=state.slots.get(n.id);
+  // Enter via the same physical gate in a narrow column, then fan out;
+  // choosing a point straight across the wall leaves distant slots blocked.
+  if(line.front&&!lanes[n.id]&&!n.inside&&h.defenseOutside?.(s,t,n)!==false)lanes[n.id]=true;
+  if(line.front&&!lanes[n.id]){
+   const near=distance(n,line.front),inside=rsdPoint(line.front,gf,-2.1),outer=rsdPoint(line.front,gf,2.15);
+   const inLane=(m.defenseLane??={});
+   if(near<=3.3&&distance(n,inside)<1.5)inLane[n.id]=true;
+   const goal=inLane[n.id]?outer:rsdRallyLeg(s,line,m,roster[0],n,inside,h);
+   if(near<5)h.defenseOpen(s,t,line.gate);
+   h.defenseWalk(s,n,goal,dt,normalPace);continue;
+  }
+  if(!slot)continue;
+  let dest=slot;
+  const face=counter?.face??line.face;
+  if(counter&&forward>0){
+   const ahead=rsdDepth(line.center,line.face,slot),side=(slot.y-line.center.y)*line.face.x-(slot.x-line.center.x)*line.face.y;
+   for(const d of [forward,forward-.6,forward-1.4,forward-2.4].filter(d=>d>0)){
+    const q=counter.move==='advance'?rsdPoint(line.center,face,ahead+d,side):rsdPoint(slot,face,d);
+    if(h.defenseGround(s,q)){dest=q;break;}
+   }
+   let contact=null,d0=Infinity;
+   const previous=Number.isFinite(n.warLastHostileHit)&&s.time-n.warLastHostileHit<2&&h.defenseActor(s,n.warLastHostileActor);
+   for(const foe of previous?[previous,...state.foes]:state.foes){
+    const d=distance(foe,n);if(d<d0&&d<14){d0=d;contact=foe;}
+   }
+   if(contact&&h.defenseVisible(s,n,contact,14))h.defenseStrike(s,n,contact);
+  }
+  const locking=!line.counter&&distance(n,slot)<=.62;
+  if(locking){if(!h.defenseAttacking(s,n))h.defenseFace(n,line.face.x,line.face.y);held[n.id]=true;continue;}
+  if(!line.counter)delete held[n.id];
+  if(h.defenseAttacking(s,n))continue;
+  if(distance(n,dest)>.34||n.inside)h.defenseWalk(s,n,dest,dt,normalPace,face,counter?.move==='charge'&&counter);
+  else h.defenseFace(n,face.x,face.y);
+ }
+ if(!line.counter&&line.phase!=='holding'&&state.slots.size>0&&s.time>=(state.checkAt??0)){
+  state.checkAt=s.time+.65;
+  if(rsdRoster(s,t).filter(r=>r.flag===t.flag||r.mission.reinforcementFlag).every(r=>
+   {const ids=r.mission.roster.filter(id=>rrLive(s.people[id]));return r.mission.defenseHold?.[r.captain]&&ids.filter(id=>r.mission.defenseHold?.[id]).length>=Math.ceil(ids.length*.70);}))line.phase='holding';
+ }
+ return true;
+}
+
 function rrTickMission(s,r,m,dt,h){
  const members=royalRegimentRoster(s,r).filter(n=>m.roster.includes(n.id)&&n.royalDeployment===m.id&&!n.prisoner&&!n.captured&&(!n.event||m.external)),
   depot=rrOwn(s.buildings,m.depot),f=rrOwn(s.buildings,r.flag),lead=members[0];
@@ -515,7 +748,7 @@ function rrTickMission(s,r,m,dt,h){
   rrComplete(s,r,m,h,'The regiment was lost in the field.');return;
  }
  m.last={x:lead.x,y:lead.y};
- if((!rrLive(f)||!rrLive(s.people[r.captain]))&&!['return','breakCamp','external'].includes(m.stage))recallRoyalRegiment(s,r,m.id,'The survivors withdrew after losing command.');
+ if((!rrLive(f)||!rrLive(s.people[r.captain]))&&!['return','breakCamp','external','civicReport'].includes(m.stage))recallRoyalRegiment(s,r,m.id,'The survivors withdrew after losing command.');
  if(m.stage==='external'){
   const operation=s.crowns?.[m.crown]?.campaign;
   if(!rrDead(s.people[r.captain])||operation?.id===m.id&&operation.phase!=='resolved')return;
@@ -531,7 +764,14 @@ function rrTickMission(s,r,m,dt,h){
   if(!Object.entries(m.needed).every(([k,n])=>(h.freeAt?.(s,depot,k)??depot.stock[k]??0)>=n)){
    recallRoyalRegiment(s,r,m.id,'Reserved rations were unavailable when the company gathered.');return;
   }
-  for(const [k,n] of Object.entries(m.needed)){rrSpend(depot.stock,k,n);rrAdd(m.supplies,k,n);}
+  for(const [k,n] of Object.entries(m.needed)){
+   if(k!=='food'){rrSpend(depot.stock,k,n);rrAdd(m.supplies,k,n);continue;}
+   let left=n;
+   for(const item of Object.keys(depot.stock))if(isEdibleFood(item)&&left>0){
+    const take=Math.min(left,h.freeAt?.(s,depot,item)??depot.stock[item]);if(take<=0)continue;
+    rrSpend(depot.stock,item,take);rrAdd(m.supplies,item,take);left-=take;
+   }
+  }
   m.served=true;rrStage(s,m,'outbound');m.mealAt=s.time+Math.max(25,realmDayLength(s)*.11);return;
  }
  if(m.stage==='breakCamp'){
@@ -553,25 +793,49 @@ function rrTickMission(s,r,m,dt,h){
   rrCampRemove(s,m,h);rrAdd(m.supplies,'wood',2);rrAdd(m.supplies,'fiber',1);
   rrStage(s,m,'return');return;
  }
+ if(m.stage==='civicReport'){
+  const advisor=s.people[rrTown(s,f)?.military?.advisor],cap=s.people[r.captain];
+  if(rrLive(cap)&&rrLive(advisor)&&distance(cap,advisor)>2.1&&s.time-m.at<36){
+   h.walk(s,cap,advisor,dt,2.75);return;
+  }
+  if(!rrLive(advisor)||!rrLive(cap)||distance(cap,advisor)>2.1){
+   const outcome=rrLive(cap)?'The captain returned but could not find the War Advisor.':m.outcome;
+   if(rrLive(cap))m.victory=false;
+   rrComplete(s,r,m,h,outcome,rrLive(cap)?members:[],rrLive(depot)?depot:null);return;
+  }
+  rrComplete(s,r,m,h,m.outcome??'Reported to the War Advisor.',members,rrLive(depot)?depot:null);return;
+ }
  if(m.stage==='return'){
   const home=rrLive(depot)?depot:rrLive(f)?f:null;
   if(!home){rrComplete(s,r,m,h,m.outcome??'No safe home remained.',members);return;}
   if(rrMarch(s,m,members,h.atBuilding(home),dt,h,3.05)){
+   if(m.advisorOrder&&rrLive(s.people[r.captain])){rrStage(s,m,'civicReport');return;}
    rrComplete(s,r,m,h,m.outcome??'Returned to the settlement.',members,home===depot?depot:null);
   }else if(s.time-m.at>Math.max(95,Math.min(900,distance(lead,home)/1.4+65)))rrComplete(s,r,m,h,'The survivors could not reach home.',members);
   return;
  }
+ if(m.kind==='incursion'){
+  const t=s.director?.towns?.[m.alarmTown],alert=t?.military?.alert;
+  if(!alert||alert.stage!=='settlement'&&(h.siegeDefenseEnabled?.(s)||m.flag===t.flag||r.flag===t.flag)){recallRoyalRegiment(s,r,m.id,'The hostile force has withdrawn.');return;}
+  if(rsdIncursion(s,r,m,members,dt,h))return;
+  const foes=rrContacts(s,members,m.goal,h);
+  if(foes.length&&members.some(n=>distance(n,m.goal)<7)){h.engage(s,members,foes,m.goal,dt);return;}
+  rrMarch(s,m,members,m.goal,dt,h);return;
+ }
  if(!rrEat(s,m)&&m.mealAt<=s.time){recallRoyalRegiment(s,r,m.id,'The regiment returned when rations ran low.');return;}
  if(m.kind==='escort')rrEscort(s,r,m,members,dt,h);
- else if(m.kind==='hunt')rrHunt(s,r,m,members,dt,h);
+ else if(m.kind==='hunt'||m.kind==='civicConquest')rrHunt(s,r,m,members,dt,h);
  else if(m.kind==='camp')rrCamp(s,r,m,members,dt,h);
 }
 export function advanceRoyalRegiments(s,dt,h){
  const rows=Object.values(rrRec(s));
  for(const r of rows){
-  if(h.reserved?.(s,r))continue;
+  if(r.mission?.kind==='incursion'?(h.fieldReserved??h.reserved)?.(s,r):h.reserved?.(s,r))continue;
+  if(h.regimentTorchWindow?.(s))h.regimentTorchDuty(s,royalRegimentRoster(s,r).filter(n=>n.id!==r.captain),dt,n=>!r.mission&&h.regimentCollect?.(s,n));
   if(r.mission){rrTickMission(s,r,r.mission,dt,h);continue;}
   if(rrDead(s.people[r.captain])){rrDisband(s,r,h,'Captain died; the soldiers returned to the settlement’s roster.');continue;}
+  const flag=rrOwn(s.buildings,r.flag),town=flag&&rrTown(s,flag);
+  if(town?.military?.advisor&&!town.faction?.startsWith('hero:'))continue;
   if(r.hold||s.time<(r.nextAt??0)||s.time<(r.reserveUntil??0)||h.isNight?.(s))continue;
   const f=rrOwn(s.buildings,r.flag),captain=rrOwn(s.people,r.captain);
   if(!rrLive(f)||!rrCaptain(h,s,captain)||!rrPeacetime(s,f))continue;

@@ -1,3 +1,4 @@
+import {isFoodItem} from './food-items.mjs';
 import {COMMODITIES,GEAR,itemPrice} from './rules.mjs';
 import {DAY,realmCalendarTime,realmOption} from './world.mjs';
 
@@ -33,7 +34,7 @@ export function priceAnyMarket(s,k,mode='buy',location=null,stock=null,quantity=
   return mode==='sell'?Math.max(1,Math.floor(base*.8*realmOption(s,'sellPrice'))):Math.max(1,Math.round(base*realmOption(s,'buyPrice')));
  }
  const relative=mode==='sell'?-1:1;
- const target=GEAR[k]||k.startsWith('scroll')?4:['water','food','wood','stone','fiber','dirt'].includes(k)?20:10;
+ const target=GEAR[k]||k.startsWith('scroll')?4:(isFoodItem(k)||['water','wood','stone','fiber','dirt'].includes(k))?20:10;
  const halfLot=relative*marketPriceCount(quantity)/2;
  const available=Math.max(0,marketPriceCount(stock?.[k])-halfLot);
  const net=marketPressureAt(s,location,k)+halfLot;

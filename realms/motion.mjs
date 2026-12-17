@@ -108,12 +108,20 @@ export function createCombatPresentation(){
    awaiting=0;
    if(!ok){if(note?.id===id)note=null;return;}
    // Compare authoritative starts, not references: snapshots may deserialize the same cue repeatedly.
-   if(serverCue){consumed=serverCue.start;if(note?.cue.hitAt!=null&&serverCue.hitAt!=null)note.confirmed=serverCue;}
+   if(serverCue){consumed=serverCue.start;if(note?.cue.combo&&serverCue.combo||note?.cue.hitAt!=null&&serverCue.hitAt!=null)note.confirmed=serverCue;}
   },
   frame(now,serverCue,renderTime){
    if(note){
     const at=note.cue.start+Math.max(0,now-note.at)*REALM_PLAY_RATE/1000;
-    if(note.cue.hitAt!=null&&Number.isFinite(renderTime)){
+    if(note.cue.combo&&Number.isFinite(renderTime)){
+     // Advance confirmed animation with the same world clock as contacts.
+     // A same-start snapshot may still contain a newly accepted tap count.
+     if(serverCue?.start===consumed&&serverCue.combo)note.confirmed=serverCue;
+     const c=note.confirmed,lead=Math.min(at,note.cue.impact);
+     if(!c)return {cue:note.cue,time:lead};
+     const visual=Math.max(renderTime,c.start+lead-note.cue.start);
+     if(visual<c.end)return {cue:c,time:visual};
+    }else if(note.cue.hitAt!=null&&Number.isFinite(renderTime)){
      // Predict the lead-in only. The actual stroke and confirmed hit FX
      // use the same buffered clock as the server event.
      const c=note.confirmed,prep=note.cue.hitAt-(note.cue.hitAt-note.cue.impact)*.5;
@@ -161,10 +169,11 @@ export function realmActorAtPair(id,a,b,history,w,fallback){
 const motionSampleRadius=cam=>Math.max(88,Math.min(500,(cam.w+cam.h)*.55/Math.max(.65,cam.scale)+24));
 export function realmActorSamples(s,cam,hero){
  const r=motionSampleRadius(cam),samples=new Map();
- for(const bank of [s.players,s.foes,s.people])for(const o of Object.values(bank??{})){
+ for(const bank of [s.players,s.foes,s.people,s.husbandry?.animals])for(const o of Object.values(bank??{})){
   // The player may snap the camera back from a free pan on the next input.
   if(o!==hero&&(Math.abs(o.x-cam.x)>r||Math.abs(o.y-cam.y)>r)&&
    !(hero&&Math.abs(o.x-hero.x)<32&&Math.abs(o.y-hero.y)<32))continue;
+  if(o.dead)continue;
   samples.set(o.id,{x:o.x,y:o.y,inside:o.inside??null,houseHeight:o.houseHeight??0,clearanceMove:o.clearanceMove});
  }
  return samples;
@@ -184,7 +193,8 @@ export function createSoloResidentPlayback(){
    if(last&&now<=last.at){if(now===last.at)return;frames.length=0;}
    else if(last&&now-last.at>=550)frames.length=0;
    const r=motionSampleRadius(cam),poses=new Map();
-   for(const o of Object.values(s.people??{})){
+   for(const bank of [s.people,s.husbandry?.animals])for(const o of Object.values(bank??{})){
+    if(o.dead)continue;
     if((Math.abs(o.x-cam.x)>r||Math.abs(o.y-cam.y)>r)&&
        !(hero&&Math.abs(o.x-hero.x)<32&&Math.abs(o.y-hero.y)<32))continue;
     poses.set(o.id,{x:o.x,y:o.y,inside:o.inside??null,houseHeight:o.houseHeight??0,
@@ -272,14 +282,25 @@ export function createRealmPlayback(pace=1){
 }
 export function createRealmTransport({request,apply,motion,canPoll=()=>true,inCombat=()=>false,getAim=()=>null,hasPeers=()=>false,local=false,getRtt=()=>0,clock=()=>performance.now()}){
 
- let serial=Promise.resolve(), key=null, running=false, queued=0, at=0, timer=null,seq=0;
+ let serial=Promise.resolve(), key=null, running=false, queued=0, at=0, timer=null,seq=0,tapBatch=null;
  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
  async function send(a,gameplay=false){
   if(!running)return null;
+  const taps=gameplay&&a.action==='attack'&&a.comboTap===true&&!a.door;
+  if(taps&&tapBatch){tapBatch.count=Math.min(4,tapBatch.count+1);return tapBatch.promise;}
+  // Coalesce only as-yet-unsent taps. Once sent, nonce and count are
+  // immutable across retries so a lost reply cannot add a hit twice.
+  const batch=taps?{count:1,promise:null}:null;
+  tapBatch=batch;
   const nonce=gameplay?id+'-'+(++seq):undefined;
   queued++;
   const exec=async()=>{
    try{
+    if(batch){
+     await new Promise(resolve=>setTimeout(resolve,55));
+     if(tapBatch===batch)tapBatch=null;
+     a={...a,comboCount:batch.count};
+    }
     const attempts=gameplay?2:1;
     for(let i=0;i<attempts;i++){
      if(!running)return null;
@@ -300,7 +321,7 @@ export function createRealmTransport({request,apply,motion,canPoll=()=>true,inCo
     }
    }finally{queued--;}
   };
-  const out=serial.then(exec);serial=out.catch(()=>null);return out;
+  const out=serial.then(exec);if(batch)batch.promise=out;serial=out.catch(()=>null);return out;
  }
  async function poll(){
   if(!running||queued||!canPoll())return;

@@ -1,5 +1,30 @@
 import {resolveElementalOutcome,ELEMENTAL_LETTERS,ELEMENTAL_FOCUSES,SINGLE_THRESHOLDS,COMPOSITE_THRESHOLDS} from './elemental-catalog.mjs';
 
+// Latched light stays at its last funded tier. Only Block starts its fade.
+const GLOW_FADE_SECONDS=.75;
+const canHoldGlow=p=>p?.hp>0&&!p.dead&&!p.offline&&!p.ghost&&!p.soulForm&&!p.rescue;
+export function elementalRetainedGlow(s,p,wallRate=.3){
+ const g=p?.elementalGlow;
+ if(!g||!canHoldGlow(p)||!Number.isInteger(g.tier)||g.tier<1||g.tier>5)return null;
+ const fading=Number.isFinite(g.fadeAt);
+ if(fading&&s.time>=g.fadeAt+GLOW_FADE_SECONDS*wallRate)return null;
+ return fading?{tier:g.tier,fadeAt:g.fadeAt}:{tier:g.tier};
+}
+export function elementalGlowStrength(s,g,wallRate=.3){
+ return g?(Number.isFinite(g.fadeAt)?clamp(1-(s.time-g.fadeAt)/(GLOW_FADE_SECONDS*wallRate),0,1):1):0;
+}
+export function extinguishElementalGlow(s,p,api){
+ if(!canHoldGlow(p))return false;
+ const g=elementalRetainedGlow(s,p,api?.wallRate),c=p.elementalChannel;
+ const charging=c&&!c.elements.length?resolveElementalOutcome([],c.fundedSeconds,{focus:c.focus})?.tier??0:0;
+ const tier=Math.max(charging,g?.tier??0);
+ if(!tier)return false;
+ if(charging||!Number.isFinite(g?.fadeAt)){
+  p.elementalGlow={tier,fadeAt:s.time};
+  api?.glowChanged?.(s,p);
+ }
+ return true;
+}
 export const ELEMENTAL_BALANCE=Object.freeze({
  activation:3,manaPerSecond:4,wandCooldown:ELEMENTAL_FOCUSES.wand.cooldown,maxWritten:32,
  focus:Object.freeze({
@@ -11,7 +36,7 @@ export const ELEMENTAL_BALANCE=Object.freeze({
 });
 const kinds={wand:'wand',spellstaff:'staff',book:'grimoire'};
 const heldSlots=['weapon','auxWeapon'];
-const allowed=new Set(['start','release','interrupt','add','saveSpell','removeSpell','selectSpell','toggle','focus','bindLegacyBook']);
+const allowed=new Set(['start','aim','release','interrupt','defend','add','saveSpell','removeSpell','selectSpell','toggle','focus','bindLegacyBook']);
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const owns=(o,k)=>typeof k==='string'&&Object.hasOwn(o??{},k)?o[k]:null;
 const finite=(x,d=0)=>Number.isFinite(x)?x:d;
@@ -60,6 +85,14 @@ function rates(s,p,f,api){
  const scale=clamp(finite(api?.manaScale?.(s,p),1),.15,5);
  return {activationMana:ELEMENTAL_BALANCE.activation*scale,manaPerSecond:ELEMENTAL_BALANCE.manaPerSecond*scale*(f?.rate??1)};
 }
+export function guardElementalChannel(p){
+ const c=p?.elementalChannel;if(!c)return false;
+ c.defensive=true;return true;
+}
+export function elementalGuardOutcome(o){
+ const major=o?.tier>=4;
+ return {...o,kind:'ward',name:major?'Greater elemental ward':'Directional elemental ward',allDirections:major};
+}
 function spellFor(p,f){
  const b=f?.kind==='grimoire'&&exactBook(p,f.id),data=b&&bookData(b);
  const row=data&&data.spells.find(r=>r.id===data.selectedId);
@@ -79,7 +112,8 @@ export function elementalView(s,p,api){
  return {mode:p.elementalMode===true,focus:f?.kind??null,focusSlot:f?.slot,focusOptions,focusLabel:f?.label??'No casting focus',
   capacity:f?.capacity??0,cap:f?.cap??null,bookId:f?.kind==='grimoire'?f.id:null,books:b,known:elementalKnown(p),mana:finite(p.mana),
   ...rates(s,p,f,api),grimoireManaPerSecond:rates(s,p,ELEMENTAL_BALANCE.focus.grimoire,api).manaPerSecond,cooldown:expiry(s,f,p,api),
-  channel:c?{focus:c.focus,elements:c.elements,fundedSeconds:c.fundedSeconds,id:c.spellId,name:c.name,duration:c.limit,targetSeconds:c.limit}:null,
+  channel:c?{focus:c.focus,elements:c.elements,fundedSeconds:c.fundedSeconds,defensive:!!c.defensive,id:c.spellId,name:c.name,duration:c.limit,targetSeconds:c.limit,
+   walkPace:elementalChannelWalkPace(p,api)}:null,
   queued:p.elementalQueue?{name:p.elementalQueue.name,id:p.elementalQueue.id}:null,last:p.elementalLast??null};
 }
 function point(p,api,s,a){
@@ -88,13 +122,53 @@ function point(p,api,s,a){
  const origin={x:p.x,y:p.y,inside:p.inside??null,houseHeight:p.houseHeight??0,fortWall:p.fortWall??null,fortHeight:p.fortHeight??null,excavationZ:p.excavationZ??null,bridgeUnder:p.bridgeUnder??null};
  const maxAim=26,hasAim=Number.isFinite(a?.x)&&Number.isFinite(a?.y),dx=hasAim?a.x-p.x:dir.x*8,dy=hasAim?a.y-p.y:dir.y*8;
  const dist=Math.hypot(dx,dy),f=dist>maxAim?maxAim/dist:1;
- return {origin,dir,aim:{x:p.x+dx*f,y:p.y+dy*f}};
+ return {origin,dir,aim:{x:p.x+dx*f,y:p.y+dy*f},aimKind:hasAim?'point':'bearing'};
+}
+// Moving the mouse is not another cast or a channel interruption. Only a
+// current channel can be steered; the server owns the origin and the range.
+function retarget(p,c,raw,api,s){
+ if(!c||!raw||typeof raw!=='object'||p.hp<=0||p.dead||p.offline)return false;
+ const pt=point(p,api,s,null);
+ let dx,dy;
+ if(Number.isFinite(raw.x)&&Number.isFinite(raw.y)){dx=raw.x-p.x;dy=raw.y-p.y;}
+ else if(Array.isArray(raw.dir)&&raw.dir.length===2&&raw.dir.every(n=>Number.isFinite(n)&&Math.abs(n)<=1)){[dx,dy]=raw.dir;}
+ else return false;
+ const distance=Math.hypot(dx,dy);if(!Number.isFinite(distance)||distance<.025)return false;
+ const dir={x:dx/distance,y:dy/distance};
+ const hasPoint=Number.isFinite(raw.x)&&Number.isFinite(raw.y),r=hasPoint?Math.min(26,distance):8;
+ Object.assign(c,{origin:pt.origin,dir,aimKind:hasPoint?'point':'bearing',aim:{x:p.x+dir.x*r,y:p.y+dir.y*r}});
+ p.aimX=dir.x;p.aimY=dir.y;p.mouseFacing=true;
+ if(Math.abs(dir.x)>.02)p.face=Math.sign(dir.x);
+ return true;
 }
 function lockedFocus(p,c,api){
  const f=c.slot?focusRow(p,api,c.slot):getFocus(p,api);
  if(!f||c.focus!==f.kind||c.focusId!==f.id||c.slot!==f.slot||
   c.focus==='wand'&&c.elements.length>f.capacity)return false;
  return true;
+}
+// All elemental focuses can walk. Each accepted element takes one third
+// of the ordinary walking pace; a three-element cast plants both feet.
+// Null still means this is not a valid elemental walking channel.
+export function elementalChannelWalkPace(p,api){
+ const c=p?.elementalChannel;
+ if(!c||!lockedFocus(p,c,api))return null;
+ return Math.max(0,3-c.elements.length)/3;
+}
+function mobileCastPoint(p,c){
+ const {origin,dir,aim}=c;
+ // A locked target or bearing is retained; the spell itself originates at
+ // the caster's current position and spatial layer.
+ if(!Number.isFinite(p?.x+p?.y))return {origin,dir,aim};
+ if(p.x===origin.x&&p.y===origin.y&&(p.inside??null)===origin.inside&&
+    (p.houseHeight??0)===origin.houseHeight&&(p.excavationZ??null)===origin.excavationZ&&
+    (p.fortWall??null)===origin.fortWall&&(p.fortHeight??null)===origin.fortHeight&&(p.bridgeUnder??null)===origin.bridgeUnder)
+  return {origin,dir,aim};
+ const now={x:p.x,y:p.y,inside:p.inside??null,houseHeight:p.houseHeight??0,fortWall:p.fortWall??null,
+  fortHeight:p.fortHeight??null,excavationZ:p.excavationZ??null,bridgeUnder:p.bridgeUnder??null};
+ if(c.aimKind!=='point')return {origin:now,dir,aim:{x:aim.x+p.x-origin.x,y:aim.y+p.y-origin.y}};
+ const dx=aim.x-p.x,dy=aim.y-p.y,d=Math.hypot(dx,dy),m=d>26?26/d:1;
+ return {origin:now,dir:d>1e-6?{x:dx/d,y:dy/d}:dir,aim:{x:p.x+dx*m,y:p.y+dy*m}};
 }
 function usable(s,p,api){
  return p?.hp>0&&!p.dead&&!p.offline&&!p.ghost&&!p.rest&&!p.rescue&&!p.runEnded&&
@@ -111,9 +185,13 @@ function issue(s,p,a,api,forced=null){
   f=getFocus(p,api);
  }
  if(expiry(s,f,p,api)>0)return bad('That wand is still cooling down.');
- const known=elementalKnown(p),picked=f.kind==='grimoire'?spellFor(p,f):null;
+ const known=elementalKnown(p),trial=api?.trialElement?.(s,p),picked=f.kind==='grimoire'?spellFor(p,f):null;
+ if(trial&&!known.includes(trial))known.push(trial);
  if(f.kind==='grimoire'&&!picked)return bad('Open this grimoire from Inventory and write a spell first.');
  if(picked&&!picked.elements.every(x=>known.includes(x)))return bad('You no longer know all of the written cantrips.');
+ for(const letter of new Set(picked?.elements??[])){
+  const missing=api?.missingSource?.(s,p,letter);if(missing)return bad(missing);
+ }
  if(forced&&(forced.book!==f.id||forced.id!==picked?.id))return bad('The queued grimoire spell is no longer selected.');
  const {activationMana,manaPerSecond}=rates(s,p,f,api);
  if(!(p.mana>=activationMana))return bad('Not enough mana to start channeling.');
@@ -122,10 +200,16 @@ function issue(s,p,a,api,forced=null){
   limit:picked?.duration??f.cap,capacity:f.capacity,elements:picked?.elements??[],activationMana,manaPerSecond,
   manaSpent:activationMana,fundedSeconds:0,focusPower:f.power,ownerRole:p.role,sourceId:p.id,
   ownerLife:api?.ownerLife?.(p),...point(p,api,s,a),...(picked?{spellId:picked.id,name:picked.name}:{})};
+ retarget(p,c,a.castAim,api,s);
+ refreshSources(s,p,c,api);
  api?.stop?.(s,p);
  delete p.elementalLast;
  if(c.limit===0)return finishElementalChannel(s,p,'automatic',api);
  return ok();
+}
+function refreshSources(s,p,c,api){
+ if(!api?.channelSources||!c.elements.length)return;
+ c.sources=api.channelSources(s,p,c);c.nextSourceRefresh=s.time+.27;
 }
 function queue(s,p,a,api){
  const channel=p.elementalChannel,f=getFocus(p,api);
@@ -133,11 +217,16 @@ function queue(s,p,a,api){
  if(p.elementalQueue)return bad('One spell is already queued.');
  const row=spellFor(p,f);
  if(!row)return bad('Select a spell to queue.');
- p.elementalQueue={book:f.id,id:row.id,name:row.name,x:a.x,y:a.y};
+ const queued={book:f.id,id:row.id,name:row.name};
+ if(Number.isFinite(a.x)&&Number.isFinite(a.y)){const fixed=point(p,api,s,a);queued.x=fixed.aim.x;queued.y=fixed.aim.y;}
+ const aim={};
+ if(retarget({...p},aim,a.castAim,api,s))queued.castAim=aim.aimKind==='point'?aim.aim:{dir:[aim.dir.x,aim.dir.y]};
+ p.elementalQueue=queued;
  return ok();
 }
 export function finishElementalChannel(s,p,reason,api){
  const c=p?.elementalChannel;if(!c)return bad('You are not channeling elemental mana.');
+ const spatial=mobileCastPoint(p,c);
  // Clear before callbacks: damage, death, and a summon may synchronously
  // invoke another game action. The old cast can never be resolved twice.
  delete p.elementalChannel;
@@ -147,22 +236,33 @@ export function finishElementalChannel(s,p,reason,api){
  if(wand)wand.elementalReadyAt=s.time+ELEMENTAL_BALANCE.wandCooldown*(api?.wallRate??.3);
  // Correct only accumulated floating-point error at a funded threshold.
  // A display rounded to the next second never changes the cast.
- const precision=Number.EPSILON*Math.max(1,c.fundedSeconds)*24;
- const n=(c.elements.length<2?SINGLE_THRESHOLDS:[...COMPOSITE_THRESHOLDS,...Array.from({length:26},(_,i)=>23+i*3)])
+ const precision=Number.EPSILON*Math.max(1,c.fundedSeconds)*64;
+ const n=(c.elements.length<2?[...SINGLE_THRESHOLDS,100,200]:[...COMPOSITE_THRESHOLDS,...Array.from({length:26},(_,i)=>23+i*3)])
   .find(t=>Math.abs(c.fundedSeconds-t)<=precision);
  if(n!=null)c.fundedSeconds=n;
- const outcome=resolveElementalOutcome(c.elements,c.fundedSeconds,{focus:c.focus,interrupted});
+ const assessing=api?.isExam?.(s,p)===true;
+ const original=interrupted&&(assessing||c.defensive)?{kind:'cancel',name:'Elemental channel interrupted'}:resolveElementalOutcome(c.elements,c.fundedSeconds,{focus:c.focus,interrupted});
+ const outcome=!interrupted&&c.defensive&&['spell','golem','light'].includes(original?.kind)?elementalGuardOutcome(original):original;
  const name=outcome?.name??'Elemental cast';
- let applied=null;
- if(outcome?.kind==='spell'||outcome?.kind==='golem'){
+ const missing=['spell','golem','ward'].includes(outcome?.kind)&&c.elements.map(e=>api?.missingSource?.(s,p,e)).find(Boolean);
+ let applied=missing?bad(missing):null;
+ if(missing){ /* The source was lost after imbuing. No effect is released. */ }
+ else if(outcome?.kind==='spell'||outcome?.kind==='golem'){
   const stat=clamp(finite(api?.power?.(s,p),1),.25,3);
   const budget=Math.min(.6,Math.max(0,c.fundedSeconds-finite(outcome.threshold))*.031);
   const power=c.focusPower*stat*(1+budget)*clamp(c.manaSpent/(c.activationMana+c.manaPerSecond*c.fundedSeconds),.2,1);
-  applied=api?.release?.(s,{...c,power,actor:api?.source?.(p)??{id:p.id,role:p.role,name:p.name}},outcome);
- }else if(outcome?.kind==='light')api?.fade?.(s,c,outcome);
+  applied=api?.permitted?.(s,p,outcome)===false?bad('The unmastered spell fizzles. Retake its field test to cast reliably.'):
+   api?.release?.(s,{...c,...spatial,power,interrupted,actor:api?.source?.(p)??{id:p.id,role:p.role,name:p.name}},outcome);
+ }else if(outcome?.kind==='ward'){
+  applied=api?.ward?.(s,p,{...c,...spatial},outcome)??bad('Could not raise the elemental ward.');
+ }else if(outcome?.kind==='light'&&canHoldGlow(p)){
+  p.elementalGlow={tier:outcome.tier};api?.glowChanged?.(s,p);
+ }
  const failed=outcome?.kind==='failure'||applied===false||applied?.ok===false;
+ if(outcome&&outcome.kind!=='cancel')api?.castVisual?.(s,p,{...c,...spatial},outcome,failed);
  const message=failed?(applied?.message??'Fails: insufficient channel time.'):outcome?.kind==='cancel'?'Elemental channel interrupted.':applied?.message??name;
  p.elementalLast={kind:failed?'failure':outcome?.kind??'cancel',name,message,fundedSeconds:c.fundedSeconds,reason,at:s.time,id:c.id};
+ api?.assessment?.(s,p,{interrupted,ok:!failed&&['spell','golem'].includes(outcome?.kind),recipe:outcome?.recipe,tier:outcome?.tier});
  if(!interrupted&&queued&&usable(s,p,api)){
   // A queued spell was selected at the time the button was pressed. Subsequent
   // browsing may change the next selection but not that queued spell.
@@ -188,6 +288,7 @@ export function stepElementalChannel(s,p,dt,api){
  c.fundedSeconds=part===left?c.limit:c.fundedSeconds+part;
  const paid=Math.min(p.mana,part*c.manaPerSecond);
  c.manaSpent+=paid;p.mana=Math.max(0,p.mana-paid);
+ if((c.nextSourceRefresh??0)<=s.time)refreshSources(s,p,c,api);
  if(part===left)return finishElementalChannel(s,p,'automatic',api);
  if(part===have)return finishElementalChannel(s,p,'exhaustion',api);
 }
@@ -208,15 +309,21 @@ export function elementalAction(s,p,a,api){
  case 'start':
   if(!p.elementalMode)return bad('Enable elemental casting in Spellbook first.');
   return c?queue(s,p,a,api):issue(s,p,a,api);
+ case 'aim':
+  if(c&&c.id===a.channel)retarget(p,c,a.castAim,api,s);
+  return ok();
  case 'release':
-  return c&&c.focus!=='grimoire'?finishElementalChannel(s,p,'release',api):ok();
+  if(c&&c.focus!=='grimoire'){retarget(p,c,a.castAim,api,s);return finishElementalChannel(s,p,'release',api);}
+  return ok();
  case 'interrupt':return c?finishElementalChannel(s,p,'interrupted',api):ok();
+ case 'defend':return guardElementalChannel(p)?ok():bad('Start channeling to prepare a ward.');
  case 'add':{
   if(!c)return bad('Hold Attack to form the casting point first.');
   if(c.focus==='grimoire')return bad('A written spell cannot be edited while it is casting.');
-  if(!elementalKnown(p).includes(a.element))return bad('That cantrip is not known.');
+  if(!elementalKnown(p).includes(a.element)&&api?.trialElement?.(s,p)!==a.element)return bad('That cantrip is not known.');
   if(c.elements.length>=c.capacity)return bad(c.capacity===1&&getFocus(p,api)?.dual?'Two wands cannot channel composites.':'This casting focus has no free cantrip slots.');
-  c.elements.push(a.element);return ok();
+  const missing=api?.missingSource?.(s,p,a.element);if(missing)return bad(missing);
+  c.elements.push(a.element);refreshSources(s,p,c,api);return ok();
  }
  default:{
   const book=exactBook(p,a.book);
@@ -251,7 +358,8 @@ export function elementalAction(s,p,a,api){
 }
 export function elementalChannelVisual(s,p){
  const c=p?.elementalChannel;if(!c)return null;
- const out=resolveElementalOutcome(c.elements,c.fundedSeconds,{focus:c.focus});
- return {id:c.id,focus:c.focus,elements:c.elements,seconds:c.fundedSeconds,kind:out?.kind,
-  golemId:out?.golemId,name:out?.name,upgrades:out?.upgrades??0,origin:c.origin,dir:c.dir,aim:c.aim,light:out?.kind==='light'?out.tier:0};
+ const base=resolveElementalOutcome(c.elements,c.fundedSeconds,{focus:c.focus});
+ const out=c.defensive&&base?.kind!=='failure'?elementalGuardOutcome(base):base;
+ return {id:c.id,focus:c.focus,elements:c.elements,seconds:c.fundedSeconds,defensive:!!c.defensive,kind:out?.kind,sources:c.sources,tier:out?.tier??0,mana:c.manaSpent,
+  golemId:out?.golemId,name:out?.name,upgrades:out?.upgrades??0,...mobileCastPoint(p,c),light:out?.kind==='light'?out.tier:0};
 }

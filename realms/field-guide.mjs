@@ -1,9 +1,10 @@
+import {LIVESTOCK,livestockFavorite,livestockSymptoms,heldAnimalItem} from './husbandry.mjs';
 import {civicRankLevel,isCivicCaptain} from './civic-ranks.mjs';
-import {hostileLevel,hostileVeteran} from './wildlife.mjs';
+import {hostileLevel,hostileVeteran,hostileEvolutionForm,orcChieftainClass} from './wildlife.mjs';
 import {BUILD,STATS,WEAPONS,display} from './rules.mjs';
 import {INDUSTRY_RECIPES,industryBatchSeconds,LOCKPICK_SKILL_TEXT} from './industry.mjs';
 import {GEAR_PARTS,GEAR_RUNES} from './gear.mjs';
-import {REALM_BIOMES,REALM_FLORA,REALM_OPTIONS,realmOption,realmBiomeAt,groundHeight,waterAt,waterHarvestInfo,nodeAt,roadAt,roadTier,terrain,distance,cellKey,realmClimate} from './world.mjs';
+import {REALM_BIOMES,REALM_FLORA,REALM_OPTIONS,realmOption,realmBiomeAt,groundHeight,waterAt,waterHarvestInfo,nodeAt,roadAt,roadTier,terrain,distance,cellKey,realmClimate,realmCalendarTime} from './world.mjs';
 import {realmGender,residentFavor,workSite,roomAt,houseSpec,canTakeDrop,canUseBed,realmVitalCaps,REALM_PLAY_RATE} from './sim.mjs';
 import {describeRealmBuilding} from './field-buildings.mjs';
 import {buildingHealthLimit} from './building-levels.mjs';
@@ -22,13 +23,12 @@ const notes={
  hp:['Health','Reaching zero ends this character’s life. Food, rest, and healing can help you recover.'],
  mana:['Mana','Casting uses mana. It gradually regenerates when spent.'],
  stamina:['Stamina','Sprint, block, and swing with stamina. Walking recovers it; standing still recovers it faster.'],
- food:['Food','Eat when hungry. Running out can damage your health.'],
  water:['Water','Drink to stay hydrated. Running out can damage your health.'],
  xp:['Experience','Earn experience through play. Every 50 XP advances your level.']
 };
 const buttonHelp={
  live:'Create a realm on this host for multiplayer.',solo:'Start a new single-player world in this browser.',resume:'Continue the most recent realm saved in this browser.',
- interact:'Talk to someone, use a nearby door, or use the selected object.',block:'Hold to guard against incoming attacks. Blocking consumes stamina.',attack:'Attack in the direction you face with your equipped weapon.',
+ interact:'Talk to someone, use a nearby door, or use the selected object.',block:'Block cancels your attack before it connects. Hold with a melee weapon or empty hands to guard; guarding uses stamina.',attack:'Attack in the direction you face with your equipped weapon.',
  touchSprint:'Toggle automatic sprinting. It starts again at 25 stamina and stops at zero.',fullscreen:'Switch between full-screen and windowed play.',
  openMenu:'Open inventory, building, quests, and game settings.',menuClose:'Close the field menu.',menuBack:'Go back to the previous page.',close:'Close this window.',
  pack:'Inspect and use your supplies, equipment, crafting components, and runes.',spellbook:'Review learned spells and ready a spell for your primary attack.',
@@ -43,7 +43,7 @@ const actionHelp={
  gearEquip:'Equip this gear.',gearRepair:'Restore this gear’s durability at the forge.',gearSalvage:'Break this gear down at the forge.',
  deploy:'Place the mini-ballista on suitable ground.',readySpell:'Use this spell for your primary attack.',learnSpell:'Learn the spell written on this scroll.',
  deposit:'Move goods into this building’s storage.',withdraw:'Take goods out of this building’s storage.',party:'Invite this resident or release your companion.',
- goto:'Set a walking destination to this spot.',residentGift:'Give this resident one item to earn favor.',packForage:'Turn this edible wild resource into ordinary food provisions.',
+ goto:'Set a walking destination to this spot.',residentGift:'Give this resident one item to earn favor.',
  forge:'Order equipment at the forge.',gearPart:'Make one component at the forge.',gearRune:'Craft a rune that can be installed in compatible equipment.',
  move:'Move this stack into or out of the trade basket.',commit:'Confirm the staged transactions and exchange the goods and gold.',
  inspect:'Inspect the next tile you tap.',h:'Cast Heal with an equipped magical weapon.',r:'Cast a ward with an equipped magical weapon.'
@@ -186,7 +186,7 @@ function groundCard(s,px,py,fine){
 }
 export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
  if(!o){
-  const x=Math.floor(tile.x),y=Math.floor(tile.y),b=roomAt(s,tile.x,tile.y);
+  const x=Math.floor(tile.x),y=Math.floor(tile.y),b=!tile.forceTerrain&&roomAt(s,tile.x,tile.y);
   if(b){const card=worldBuildingCard(s,b.type,b);return card?{...card,key:'building:'+b.id}:null;}
   const fine=realmHexWaterReadout(s,tile.x,tile.y);
   return {...groundCard(s,tile.x,tile.y,fine),key:'terrain:'+(fine?fine.q+','+fine.r:x+','+y)};
@@ -198,6 +198,24 @@ export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
   const condition=b?.door?.hp!=null?b.door.hp<=0?'Broken':b.door.locked?'Locked':b.door.open?'Open':'Closed':null;
   card=caption(display(b?.type??'Building')+' door',condition==='Locked'?'Knock, use a lockpick, or break it down.':'Interact to open or close this entrance.',
    [['State',condition],['Condition',realmConditionRating(b?.door?.hp,b?.door?.maxHp??100)],['Building',b?display(b.type):null]]);
+ }
+ if(sel==='livestock'){
+  const model=LIVESTOCK[o.animal],owner=p.id+'@'+(p.life??0),yours=o.owner===owner,favorite=o.favoriteFood??livestockFavorite(o.animal);
+  const held=heldAnimalItem(p)?.item,signs=o.symptoms??livestockSymptoms(o),startled=o.startled??o.startledUntil>realmCalendarTime(s);
+  const captive=o.campCaptive||o.campPen||String(o.owner??'').startsWith('camp:');
+  const civic=o.civicCaptive||o.civicPen||String(o.owner??'').startsWith('civic-livestock:');
+  const tethered=Boolean(o.campLeash||o.campBeingLed||o.civicLeash);
+  const context=held==='rag'?'Use nearby and stand still to bandage.':held==='shears'?'Use nearby to shear a full fleece.':
+   held==='furn_bowl'?'Use nearby to milk a lactating animal.':p.earthHands==='shepherdCrook'?'Talk to lead the herd. Use nearby to practice handling.':
+   yours&&o.animal==='horse'&&o.training>=45?'Face it and use Interact to ride. Click or tap with free hands to groom.':
+   yours?'Click or tap with free hands to groom in any stance. Leave food in the pen or fill its trough.':'Hold a stack of suitable raw feed. Approach slowly, crouch, and stay still; it will come to you.';
+  card=caption(o.nickname?o.nickname+' ('+(model?.name??'Livestock')+')':model?.name??'Livestock',
+   tethered?(o.civicLeash?'A settlement herder is leading this animal.':'A camp herder is leading this animal.'):civic?'Livestock kept by this settlement.':captive?'Livestock kept by a hostile camp.':!o.owner?context:yours?context:o.sale?'Inquire at the nearby market.':'Belongs to another wayfarer.',
+   [['State',tethered?'On a lead':startled?(o.activity==='Fleeing'?'Spooked, fleeing':'Spooked'):o.activity],['Age',o.stage],['Health',realmConditionRating(o.hp,100)],
+    ...(!o.owner&&!tethered&&!captive&&!civic?[['Favorite food',favorite?display(favorite):null],['Trust offers',((o.taming?.owner===owner?o.taming.count:o.tameProgress)??0)+'/4']]:[]),
+    ...(yours?[['Trust',Math.floor(o.familiarity??0)+'%'],['Training',Math.floor(o.training??0)+'%'],
+     ['Hunger',(o.food??0)<30?'Hungry':(o.food??0)<64?'Could eat':'Fed'],['Water',(o.water??0)<35?'Thirsty':'Adequate']]:[]),
+    ['Signs',signs.length?signs.join(', '):null],['Condition',yours&&o.diagnosed?'Herd sickness':null]]);
  }
  if(sel==='person')card=personCard(s,p,own(s.people,id)??o);
  if(sel==='partner'||sel==='hero'||sel==='rescue'){
@@ -237,16 +255,22 @@ export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
  }
  if(sel==='corpse'){
   const d=own(s.drops,id)??o;
-  card=caption(d.corpse?.name??'Remains','Open the body to loot, harvest, or carry it. A handcart holds three bodies. A carcass is gone when all its contents are taken.',
-   [['Loot',quantities(d.pack)||null],['Meat',d.corpse?.meat>0?d.corpse.meat:null]]);
+  const unseen=d.corpse?.captain&&!p?.inspectedCorpses?.[d.id];
+  card=caption(unseen?'Unexamined remains':d.corpse?.name??'Remains','Open the body to loot, harvest, or carry it. A handcart holds three bodies. A carcass is gone when all its contents are taken.',
+   [['Loot',unseen?null:quantities(d.pack)||null],['Meat',d.corpse?.meat>0?d.corpse.meat:null]]);
  }
  if(sel==='enemy'){
-  const n=own(s.foes,id)??o,name=n.creature??o.label??'Hostile';
-  const hints=[[/Chieftain/i,'A spellcaster who leads foragers and can rally rival warband survivors.'],[/Goblin/i,'Quick and lightly built. Nearby allies may answer a shout.'],[/Orc/i,'A strong fighter. Nearby warband members can rally to it.'],
+  const n=own(s.foes,id)??o,cls=orcChieftainClass(n),form=hostileEvolutionForm(n);
+  const classLabel={melee:'Melee',ranged:'Ranged',magic:'Mage'}[cls];
+  const raw=n.creature??o.label??'Hostile',name=cls?(form??'Orc')+' Chieftain · '+classLabel:n.hostileForm&&form?form:raw;
+  const classIntro={melee:'A close-range commander who fights with real weapons and can lead a warband.',ranged:'A ranged commander who shoots with carried ammunition and falls back to melee if needed.',magic:'A spellcasting commander. A carried focus makes its spells stronger.'};
+  const hints=[[/Bugbear/i,'A broader and stronger form of Hobgoblin.'],[/Stone Giant/i,'A massive, slow-moving form with a rocky hide.'],[/Ogre/i,'A slower, heavier form built for strength.'],
+   [/Goblin/i,'Quick and lightly built. Nearby allies may answer a shout.'],[/Orc/i,'A strong fighter. Nearby warband members can rally to it.'],
    [/ooze/i,'Attacks on contact and can absorb another ooze it defeats.'],[/raptor/i,'Often moves and hunts in a group.']];
-  card=caption(name,hints.find(([re])=>re.test(name))?.[1]??'A hostile creature. Watch its movement before engaging.',[['Gender',realmGender(s,n)??'Genderless'],['Condition',realmConditionRating(n.hp,realmVitalCaps(s,n).hp)],['Level',hostileLevel(n)+' / 10'],
-   ['Rank',hostileVeteran(n)?n.chieftain?'Veteran chieftain':n.eliteUnder||/Goblin/i.test(name)?'Elite':'Alpha':null],
-   ['Fighting style',n.tier===1?'Melee':n.tier===2?'Ranged':n.tier===3?'Magic':null],['Distance',number(distance(p,o))+' tiles']]);
+  card=caption(name,classIntro[cls]??hints.find(([re])=>re.test(name))?.[1]??'A hostile creature. Watch its movement before engaging.',
+   [['Gender',realmGender(s,n)??'Genderless'],['Condition',realmConditionRating(n.hp,realmVitalCaps(s,n).hp)],['Level',hostileLevel(n)+' / 10'],
+    ['Rank',hostileVeteran(n)?n.chieftain?'Veteran chieftain':n.eliteUnder||/Goblin|Bugbear/i.test(name)?'Elite':'Alpha':null],
+    ['Fighting style',classLabel??(n.tier===1?'Melee':n.tier===2?'Ranged':n.tier===3?'Magic':null)],['Distance',number(distance(p,o))+' tiles']]);
  }
  if(sel==='drop'){
   const drop=own(s.drops,id)??o;

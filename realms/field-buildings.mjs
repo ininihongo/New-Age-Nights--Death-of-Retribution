@@ -23,8 +23,8 @@ const buildingPurpose=Object.freeze({
  smith:'Forge and repair equipment, order supplies for town workers and recruits, or process iron at the workshop.',
  barracks:'Enlist and equip melee recruits for this settlement.',
  range:'Enlist and equip ranged recruits for this settlement.',
- university:'Enlist and equip magic recruits for this settlement.',
- posthouse:'House messengers here. The local ruler sends letters and requests through a clerk who walks the message to the recipient.',
+ university:'Enlist mages and ask them to study building upgrades for this settlement.',
+ posthouse:'Send letters through staffed Post Offices. Local workers deliver notes and carry responses back.',
  trapperYard:'Train Trappers using an available melee kit. They clear campsites, build fortifications and crew siege engines.',
  warTent:'Canvas quarters arranged around a field campfire.',
  warCommand:'The field command tent houses the campaign map and the battle plan table.',
@@ -58,6 +58,8 @@ export function describeRealmBuilding(world,key,entity=null){
  if(typeof key!=='string'||!Object.hasOwn(BUILD,key))return null;
  const def=BUILD[key],stats=[],s=world??{},title=def[0];
  const stage=Number.isFinite(entity?.labor)&&entity.labor>0;
+ const tier=stage?entity?.levelTo??entity?.buildingTier:entity?.buildingLevel;
+ if(tier===2||tier===3)stats.push(['Building level',String(tier)]);
  const laborOnly=isLaborOnlyClaimFlag(s,key);
  const timed=usesConstruction(s)||stage||laborOnly;
  if(stage){
@@ -70,7 +72,7 @@ export function describeRealmBuilding(world,key,entity=null){
   if(entity.state)stats.push(['Status',String(entity.state)]);
   if(done<entity.labor)stats.push(['Active work remaining',buildingWorkTime(s,entity.labor-done)]);
  }else{
-  stats.push(['Materials',laborOnly?'None · labor only':buildingQuantity(realmBuildingMaterials(s,key))]);
+  stats.push(['Materials',laborOnly?'None · labor only':buildingQuantity(entity?.builtCost??realmBuildingMaterials(s,key))]);
   if(timed)stats.push(['Labor',structureLabor(key)+' worker-seconds'],
    ['Estimated build time',buildingWorkTime(s,structureLabor(key))]);
   else stats.push(['Build time','Immediate once the site and materials are approved']);
