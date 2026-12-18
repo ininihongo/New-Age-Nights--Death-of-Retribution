@@ -108,8 +108,8 @@ const gridOverlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
 const gridInside=(r,width,height)=>Number.isSafeInteger(r.x)&&Number.isSafeInteger(r.y)&&r.x>=0&&r.y>=0&&r.x+r.w<=width&&r.y+r.h<=height;
 
 /** A deterministic projection; placed stacks may be moved without changing quantities. */
-export function packInventoryGrid(kind,bag,footprint=inventoryItemFootprint,placements=null){
- const {width,height}=inventoryGridSize(kind),total=width*height,entries=[],overflow=[];
+export function packInventoryGrid(kind,bag,footprint=inventoryItemFootprint,placements=null,displaySize=null){
+ const {width,height}=displaySize??inventoryGridSize(kind),total=width*height,entries=[],overflow=[];
  const cells=new Uint8Array(total),items=[];
  let used=0;
  for(const [item,qty] of Object.entries(bag??{})){

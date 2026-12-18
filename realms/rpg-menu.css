@@ -1051,3 +1051,19 @@
 .loot-fallback-icon:not([hidden]){display:inline-flex;}
 
 @media(min-width:601px){.corpse-exchange{align-items:stretch;}.corpse-owner{max-height:min(67vh,650px);overflow:auto;align-content:start;scrollbar-gutter:stable;}}
+
+/* The same bucket grid for carts, fixtures, structures, packs and ground stock. */
+.bucket-exchange{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;align-items:start;}
+.bucket-column{min-width:0;display:grid;gap:.28rem;align-content:start;border:1px solid #9a754b88;border-radius:4px;padding:.35rem;}
+.bucket-column>h3{margin:0;overflow-wrap:anywhere;}
+.bucket-column select{max-width:100%;min-width:0;}
+.bucket-column .pixel-carry{--cell:clamp(25px,4.1vw,42px);min-width:0;padding:.45rem;}
+.bucket-column .pixel-carry-cap{padding:0 4px 4px;margin:0 1px 4px;gap:3px;flex-wrap:wrap;}
+.bucket-column .pixel-carry-cap::before,.bucket-column .pixel-carry-cap::after{display:none;}
+.bucket-column .pixel-carry-cap span{font-size:.68rem;}
+.bucket-column .pixel-grid-scroll{max-width:100%;max-height:min(42vh,385px);}
+.bucket-column button[data-inventory-grid-row]{touch-action:none!important;}
+.bucket-column .pixel-bag-grid[data-pack-hover],.bucket-column[data-pack-hover]{outline:2px solid #a6d98c;outline-offset:1px;}
+.equipment-drop-tray [data-bucket-proxy]{min-height:42px;display:grid;place-items:center;padding:3px 10px;border:1px solid #ac875a;background:#3d3226;border-radius:3px;}
+.equipment-drop-tray [data-bucket-proxy][data-pack-hover]{outline:2px solid #abe394;}
+@media(max-width:600px){.bucket-exchange{gap:.35rem;}.bucket-column{padding:.2rem;}.bucket-column .pixel-carry{--cell:24px;padding:.25rem;}.bucket-column h3{font-size:.94rem;}}

@@ -188,7 +188,7 @@ const itemKey=k=>/^(gear|part|rune|pack|paper):/.test(k)?k:'stack:'+k;
 const storageKindCaption={pockets:'Pockets',sack:'Sack',bag:'Bag',backpack:'Backpack'};
 const pos=(name,n)=>'--grid-'+name+':'+n+';';
 const gridRowAttrs=c=>' data-inventory-grid-row="'+rpgEsc(JSON.stringify([c.item,c.stackIndex,c.x??-1,c.y??-1,c.w,c.h,c.n,c.rotation??0]))+'"';
-const inventoryMenuAttrs=section=>section==='inventory'||section==='inventoryAccessory'||section.startsWith('inventory-')||(section.startsWith('physicalPack')||section.startsWith('corpseLoot'))?' data-inventory-item aria-description="Click for information; right-click or hold for actions."':'';
+const inventoryMenuAttrs=section=>section==='inventory'||section==='inventoryAccessory'||section.startsWith('inventory-')||(section.startsWith('physicalPack')||section.startsWith('corpseLoot')||section.startsWith('bucketInventory'))?' data-inventory-item aria-description="Click for information; right-click or hold for actions."':'';
 const lootIcon=(token,icon,objectIcons)=>objectIcons&&token?'<canvas class="loot-model-icon" width="62" height="62" data-catalog-preview="'+rpgEsc(token)+'" aria-hidden="true" hidden></canvas><span class="loot-fallback-icon">'+pixelIcon(token,icon)+'</span>':pixelIcon(token,icon);
 function pixelCell(item,section,index,c=null,normal=false,editable=false,objectIcons=false){
  const stamp=section+':'+item.id+':'+(normal?c.stackIndex:index),amount=c?.n??item.n??0,preview=item.object??null;
@@ -199,7 +199,7 @@ function pixelCell(item,section,index,c=null,normal=false,editable=false,objectI
   (amount>1?'<span class="pixel-stack" aria-hidden="true">'+amount+'</span>':'')+(item.marked?'<span class="pixel-equipped" aria-hidden="true">✓</span>':'')+'</button>'+itemTemplate(item,section,stamp,c?.n);
 }
 export function renderInventoryAccessory(item){return pixelCell(item,'inventoryAccessory',0);}
-export function renderInventoryGrid(grid,allItems,section='inventory',{filter=null,unpacked=false,transfer=null,objectIcons=false}={}){
+export function renderInventoryGrid(grid,allItems,section='inventory',{filter=null,unpacked=false,transfer=null,objectIcons=false,caption=null,counter=null}={}){
  if(!grid)return '';
  const grouped=new Map(allItems.map(v=>[v.id,v])),match=item=>!filter||filter.has(item.id),used=new Set(),dragStacks=grid.editable||transfer;
  const lookup=entry=>{const key=entry.key??itemKey(entry.item);return grouped.get(key)??(unpacked?{id:key,object:'item:'+entry.item,name:display(entry.item),icon:'pack',label:'Stored item',info:[['Quantity',entry.n]]}:null);};
@@ -211,7 +211,7 @@ export function renderInventoryGrid(grid,allItems,section='inventory',{filter=nu
  const overflow=ordered(grid.overflow).flatMap((e,i)=>{const item=lookup(e);if(item)used.add(item.id);return item&&match(item)?[pixelCell(item,section,'overflow-'+i,e,false,dragStacks,objectIcons)]:[];}).join('');
  const extras=allItems.filter(item=>!used.has(item.id)&&match(item)).sort(rpgByName);
  const extra=extras.length?'<section class="pixel-carry-extra"><h3>Equipped &amp; separate items</h3><div class="pixel-cell-strip">'+extras.map((item,i)=>pixelCell(item,section,'extra-'+i)).join('')+'</div></section>':'';
- return '<section class="pixel-carry" data-inventory-shell><div class="pixel-carry-cap"><strong>'+rpgEsc(storageKindCaption[grid.kind]??storageKindCaption.pockets)+'</strong><span>'+grid.used+' / '+grid.total+' spaces</span></div><div class="pixel-grid-scroll" data-panel-scroll="pixel-gear:'+rpgEsc(grid.container??section)+'">'+
+ return '<section class="pixel-carry" data-inventory-shell><div class="pixel-carry-cap"><strong>'+rpgEsc(caption??storageKindCaption[grid.kind]??storageKindCaption.pockets)+'</strong><span>'+rpgEsc(counter??(grid.used+' / '+grid.total+' spaces'))+'</span></div><div class="pixel-grid-scroll" data-panel-scroll="pixel-gear:'+rpgEsc(grid.container??section)+'">'+
   '<div class="pixel-bag-grid" role="group" aria-label="'+rpgEsc(grid.width+' by '+grid.height+' inventory grid')+'"'+(dragStacks?' data-inventory-container="'+rpgEsc(grid.container)+'" data-grid-width="'+grid.width+'" data-grid-height="'+grid.height+'"':'')+
   (!grid.editable?' data-grid-reorder-disabled':'')+(transfer?' data-inventory-transfer="'+rpgEsc(transfer.side)+'" data-inventory-peer="'+rpgEsc(transfer.peer)+'"':'')+' style="'+pos('cols',grid.width)+pos('rows',grid.height)+'">'+rows+'</div></div>'+
   (overflow?'<section class="pixel-carry-extra pixel-overflow"><h3>Overflow</h3><p class="dim">These saved items are still yours. Clear room or move them to another container.</p><div class="pixel-cell-strip">'+overflow+'</div></section>':'')+extra+'</section>';
@@ -313,6 +313,11 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   const tray=doc.createElement('div');tray.className='hand-drop-tray equipment-drop-tray';tray.setAttribute('aria-hidden','true');
   if(step.handDrop&&step.pointerType==='touch'){
    const ground=doc.createElement('span');ground.dataset.handGroundDrop='';ground.textContent='Drop on ground';tray.append(ground);
+  }
+  const bucket=step.node.closest('[data-bucket-owner]')?.dataset.bucketOwner;
+  if(bucket){
+   const to=doc.createElement('span');to.dataset.bucketOwner=bucket==='player'?'stock':'player';to.dataset.bucketProxy='';
+   to.textContent=bucket==='player'?'To this storage':'To your inventory';tray.append(to);doc.body.append(tray);step.tray=tray;return;
   }
   const side=step.node.closest('[data-loot-owner]')?.dataset.lootOwner;
   if(side){

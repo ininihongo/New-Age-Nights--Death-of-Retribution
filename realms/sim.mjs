@@ -3093,7 +3093,7 @@ export function furnitureUseOptions(s,p,b,id){
   actions:craftOnly?actions.filter(a=>a.mode==='claim'):actions,recipes,reason:null,forge:kind==='forge'||kind==='anvil',
   ...(batch?{batch:{item:batch.item,at:batch.ready,ready:s.time>=batch.ready}}:{}),...(fixtureNotes.has(kind)?{canWrite:pocket,text:pocket?state.text??'':''}:{}),
   ...(capacity?{storage:{capacity,used:count(state.stock??{}),contents:things(state.stock??{}).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty})),
-    pack:things(p.pack).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty}))}}:{})};
+    accepts:COMMODITIES.filter(item=>fixtureMayStore(kind,item)),pack:things(p.pack).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty}))}}:{})};
 }
 // Carry a light in the off hand (full range) or on the belt. The
 // item remains in inventory and can still be traded or dropped normally.
@@ -3279,23 +3279,24 @@ function furnitureUseAction(s,p,a){
  if(mode==='deposit'||mode==='withdraw'){
   const cap=pocket?(fixtureStorage[kind]??0)*realmStorageScale(s):0;
   if(!cap||!fixtureMayStore(kind,item))return blocked('This fixture cannot store that item for you.');
-  const state=write(),stock=state.stock??={},quality=state.quality??={};bindMarketBag(state,stock);
+  const pouch=quickPersonalCargo(s,p,a);
+  if(!pouch)return blocked('Choose one of your carried inventories.');
+  const state=write(),stock=state.stock??={},quality=state.quality??={},storing=mode==='deposit';
+  const from=storing?pouch.pack:stock,to=storing?stock:pouch.pack;
+  bindMarketBag(state,stock);bindMarketBag(pouch,pouch.pack);
   const qty=Number.isSafeInteger(a.qty)&&a.qty>0?Math.min(a.qty,cargoUsesMass(s)?999:cap):1;
-  const moved=mode==='deposit'?shift(p.pack,stock,item,Math.min(qty,cargoUsesMass(s)?cargoQuantity(s,item,cap-cargoWeight(stock,s)):Math.max(0,cap-count(stock)))):
-   shift(stock,p.pack,item,Math.min(qty,packRoom(s,p,item)));
-  if(!moved)return blocked(mode==='deposit'?'No room, or none of that item in your pack.':'No matching stock, or no room in your pack.');
-  if(mode==='deposit'){
-   if(p.quality?.[item]!=null)quality[item]=Math.max(quality[item]??0,p.quality[item]);
-   if(!p.pack[item]){
-    if(p.quality)delete p.quality[item];
-    if(p.weapon===item&&!gearEquippedItem(p,'weapon'))p.weapon=null;
-    if(p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
-   }
-  }else if(quality[item]!=null){
-   const q=p.quality??={};q[item]=Math.max(q[item]??0,quality[item]);
-   if(!stock[item])delete quality[item];
+  const available=storing&&pouch===p?availableHeroStack(s,p,item,a):from[item]??0;
+  const space=storing?(cargoUsesMass(s)?cargoQuantity(s,item,cap-cargoWeight(stock,s)):Math.max(0,cap-count(stock))):quickPersonalRoom(s,p,pouch,item);
+  const moved=shift(from,to,item,Math.min(qty,available,space));
+  if(!moved)return blocked(storing?'No room, or none of that loose item in your pack.':'No matching stock, or no room in your pack.');
+  const src=storing?(pouch.quality??={}):quality,dst=storing?quality:(pouch.quality??={});
+  if(src[item]!=null)dst[item]=Math.max(dst[item]??0,src[item]);
+  if(!from[item])delete src[item];
+  if(storing&&pouch===p){
+   if(!p.pack[item]&&p.weapon===item&&!gearEquippedItem(p,'weapon'))p.weapon=null;
+   if(!p.pack[item]&&p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
   }
-  return msg(true,(mode==='deposit'?'Stored ':'Withdrew ')+moved+' '+display(item)+'.');
+  return {...msg(true,(storing?'Stored ':'Withdrew ')+moved+' '+display(item)+'.'),transferred:moved};
  }
  return blocked();
 }
@@ -19194,6 +19195,30 @@ function applyRealmAction(s,role,a){
    if(moved&&d.qualities?.[k])p.quality[k]=Math.max(p.quality[k]??0,d.qualities[k]);
   }
   removeSpentCorpse(s,d);return taken?msg(true,'Moved loot into your inventory.'):packFull();
+ }
+ case 'bucketPile':{
+  const d=record(s.drops,a.id),storing=a.mode==='store';
+  if(!d?.pack||d.reserved||d.corpse||d.carryPack||d.iceBlock||d.modularDrop||d.cartId||d.carriedByRole!=null||
+     !canReachDrop(s,p,d)||!canTakeDrop(s,p,d))return msg(false,'Stand beside an available pile you can use.');
+  if(!storing&&a.mode!=='take'||!inventoryTransferItem(item))return msg(false,'Choose a loose item to transfer.');
+  if(gatheringBusy(s,p))return msg(false,gatherWait);
+  const pouch=quickPersonalCargo(s,p,a);
+  if(!pouch)return msg(false,'Choose one of your carried inventories.');
+  const from=storing?pouch.pack:d.pack,to=storing?d.pack:pouch.pack;
+  const available=storing&&pouch===p?availableHeroStack(s,p,item,a):from[item]??0;
+  const space=storing?Number.MAX_SAFE_INTEGER-(to[item]??0):quickPersonalRoom(s,p,pouch,item);
+  bindMarketBag(d,d.pack);bindMarketBag(pouch,pouch.pack);
+  const moved=shift(from,to,item,Math.min(space,inventoryTransferQuantity(a,available)));
+  if(!moved)return msg(false,available?'There is no room for that stack.':'None of that loose item is available.');
+  const qualities=d.qualities??={},held=pouch.quality??={},source=storing?held:qualities,dest=storing?qualities:held;
+  if(source[item]!=null)dest[item]=Math.max(dest[item]??0,source[item]);
+  if(!from[item])delete source[item];
+  if(pouch===p&&storing){
+   if(!p.pack[item]&&p.weapon===item&&!gearEquippedItem(p,'weapon'))p.weapon=null;
+   if(!p.pack[item]&&p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
+  }
+  if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];
+  return {...msg(true,(storing?'Set down ':'Picked up ')+moved+' '+display(item)+'.'),transferred:moved};
  }
  case 'pickup':{
   const d=record(s.drops,a.id);if(d?.carryPack)return carryPackAction(s,p,{...a,mode:'inspect'});

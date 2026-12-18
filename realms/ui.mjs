@@ -4327,7 +4327,7 @@ function physicalPackPanel(p,q){
   (otherIds.length?'<label>Transfer to or from <select id="physicalPackTransfer">'+otherIds.map(id=>{
    const row=v?.packs?.find(z=>z.id===id),name=id==='pockets'?'Pockets':carryPackLabel(row?.kind)+' · '+(row?.equipped??'stowed')+' · '+cargoLabel(row?.used,row?.capacity);
    return '<option value="'+esc(id)+'"'+(id===current?' selected':'')+'>'+esc(name)+'</option>';
-  }).join('')+'</select></label><p class="dim">Drag a stack to the other grid to transfer it, or use the item menu for a quantity.</p>'+section('In this pack',q,'take')+section('From '+(other?.name??'your other pack'),other,'store'):
+  }).join('')+'</select></label><p class="dim">Drag a stack to the other grid to transfer it, or use the item menu for a quantity.</p><div class="bucket-exchange"><div class="bucket-column">'+section(other?.name??'Your inventory',other,'store')+'</div><div class="bucket-column">'+section('In this pack',q,'take')+'</div></div>':
    '<p class="dim">Carry another pack to transfer between containers.</p>')+
   (!q.ground&&q.id!=='pockets'?'<p>'+carryPackAct('Put down','drop',{id:q.id})+'</p>':'');
 }
@@ -4541,14 +4541,47 @@ async function corpseTransferAction(request,event,here=dialogContext){
  else interfaceError(reply?.message??'Could not transfer that item.',event);
 }
 
+function bucketCarried(p,preferred=null){
+ const view=realmPackView(s,p);
+ if(!view)return [{id:null,name:'Your pack',bag:p.pack??{},grid:realmInventoryGrid(s,p)}];
+ const slots=['pockets',...(view.packs??[]).filter(x=>x.equipped&&x.id!=='pockets').map(x=>x.id)];
+ return slots.map(id=>{
+  const v=realmPackView(s,p,id),active=id===(view.active??'pockets');
+  const bag=Object.fromEntries((v?.contents??[]).map(({item,qty})=>[item,qty]));
+  if(p.pack?.gold>0)bag.gold=p.pack.gold;
+  return {id,name:id==='pockets'?'Pockets':carryPackLabel(v?.kind)+' ('+carryPackSlot(v?.equipped)+')',
+   bag,grid:v?.grid??realmInventoryGrid(s,p,id),preferred:id===preferred||(!preferred&&active)};
+ });
+}
+function compactBucketGrid(bag,width=5){
+ const size=Math.max(4,Math.ceil(Object.keys(bag).reduce((sum,k)=>{const p=inventoryItemFootprint(k);return sum+Math.max(1,p.w*p.h);},0)/width)+2);
+ return packInventoryGrid('backpack',bag,k=>({...k==='gold'?{w:1,h:1}:inventoryItemFootprint(k),stack:Math.min(10000,bag[k]??999)}),null,{width,height:Math.min(72,size)});
+}
+function bucketStockPanel(p,title,stock,{accept=inventoryTransferItem,incoming=true,titles='Items'}={}){
+ const choices=bucketCarried(p,dialogContext?.bucketContainer),carried=choices.find(x=>x.preferred)??choices[0];
+ const section=(side,label,bag,board,counter)=> {
+  const take=side==='stock',id=(take?'external:':'personal:')+(carried.id??'pack'),rows=Object.entries(bag).filter(([k,n])=>inventoryTransferItem(k)&&n>0);
+  const entries=rows.map(([k,n])=>({id:'stack:'+k,object:'item:'+k,name:display(k),n,icon:k==='gold'?'coin':'pack',
+   info:[['Quantity',n]],actions:[take||incoming&&accept(k)?rpgQuantity('bucketMove',k,n,take?'Take':'Store',{mode:take?'take':'store'}):'']}));
+  const gold=!take&&bag.gold>0;
+  const visible=board?{...board,container:id,editable:false}:null;
+  const markup=renderInventoryGrid(visible,entries.filter(row=>!gold||row.id!=='stack:gold'),'bucketInventory-'+side,
+   {transfer:{side:'bucket',peer:id},caption:label,counter});
+  const purse=gold?renderInventoryGrid({container:id,editable:false,kind:'pockets',width:1,height:1,entries:[{item:'gold',stackIndex:0,x:0,y:0,w:1,h:1,n:bag.gold}],overflow:[],used:1,total:1},
+   entries.filter(row=>row.id==='stack:gold'),'bucketInventory-purse',{transfer:{side:'bucket',peer:id},caption:'Coins',counter:' ' } ):'';
+  return markup+purse;
+ };
+ const payload=Object.fromEntries(Object.entries(stock??{}).filter(([k,n])=>inventoryTransferItem(k)&&Number.isSafeInteger(n)&&n>0));
+ const board=carried.grid??compactBucketGrid(carried.bag,4);
+ return '<p class="dim">Drag stacks between the grids, or use the item menu to move a quantity.'+(incoming?'':' This storage only allows taking its available output.')+'</p>'+
+  '<div class="bucket-exchange"><section class="bucket-column" data-bucket-owner="player" data-bucket-container="'+esc(carried.id??'')+'" aria-label="Your inventory"><h3>Your inventory</h3>'+
+  (choices.length>1?'<select aria-label="Choose your inventory" data-bucket-select>'+choices.map(q=>'<option value="'+esc(q.id)+'"'+(q.id===carried.id?' selected':'')+'>'+esc(q.name)+'</option>').join('')+'</select>':'')+
+  section('player',carried.name,carried.bag,board,null)+'</section><section class="bucket-column" data-bucket-owner="stock" aria-label="'+esc(title)+'"><h3>'+esc(title)+'</h3>'+
+  section('stock',titles,payload,compactBucketGrid(payload),Object.keys(payload).length+' item '+(Object.keys(payload).length===1?'type':'types'))+'</section></div>';
+}
 function cartCargoPanel(c,p){
  if(s.cargoCapacityVersion!==1)return '';
- const row=(k,n,act)=>'<li><strong'+(act==='cartTake'?' data-quick-stock="'+esc(k)+'" title="Shift-click to take into your open inventory"':'')+'>'+esc(display(k))+' × '+n+'</strong> '+rpgQuantity(act,k,n,act==='cartStore'?'Load':'Take',{id:c.id})+'</li>';
- const section=(title,pack,act)=>{const rows=Object.entries(pack??{}).filter(([k,n])=>n>0&&inventoryTransferItem(k));
-  return '<details'+((dialogContext?.cargoDetails?.[act]??(act==='cartTake'))?' open':'')+' data-cart-section="'+act+'"><summary>'+title+'</summary>'+
-   (rows.length?'<ul class="cart-cargo">'+rows.map(([k,n])=>row(k,n,act)).join('')+'</ul>':'<p class="dim">No items here.</p>')+'</details>';};
- return '<h3>Handcart cargo</h3>'+cargoMeter(cargoWeight(c.cargo,s),realmCartCapacity(s))+
-  section('In the cart',c.cargo,'cartTake')+section('Load from your pack ('+cargoLabel(playerCargo(p,s),packCarryCapacity(s,p))+')',p.pack,'cartStore');
+ return cargoMeter(cargoWeight(c.cargo,s),realmCartCapacity(s))+bucketStockPanel(p,'Handcart cargo',c.cargo,{titles:'Cargo'});
 }
 function realmSpellbook(p){
  const known=Object.entries(REALM_SPELLS).filter(([k])=>p.learnedSpells?.includes(k)||magicTrialSpellForUI()===k).sort((a,b)=>rpgByName(a[1],b[1]));
@@ -4582,13 +4615,11 @@ function storageContents(b,privateBusiness=false){
  const meter=granary?'<p class="dim"><strong>'+granaryStockUnits(b.stock).toLocaleString('en-US')+' / '+realmStoreCapacity(b,s).toLocaleString('en-US')+' food units</strong>. Food and food ingredients only.</p>':
   armory?cargoMeter(cargoWeight(b.stock,s),realmStoreCapacity(b,s))+'<p class="dim">Weapons, armor, ammunition and tools. Clerks transfer surplus from settlement stock.</p>':
   b.type==='store'&&s.cargoCapacityVersion===1?cargoMeter(cargoWeight(b.stock,s),realmStoreCapacity(b,s)):'';
- const items=privateBusiness?[...new Set([...Object.keys(p.pack),...Object.keys(b.stock??{})])].filter(k=>inventoryTransferItem(k)):b.type==='bank'?['gold']:b.type==='smith'?Object.keys(b.stock):COMMODITIES.filter(k=>(!granary||isFoodItem(k))&&(p.pack[k]||b.stock[k]));
- return meter+'<span data-quick-stock-container hidden></span>'+renderRpgDossier(items.filter(k=>!armory||armoryStockItem(k)||b.stock[k]>0).map(k=>({id:k,name:display(k),icon:k==='gold'?'coin':'pack',label:'Stored goods',
-  tag:'×'+(b.stock[k]??0),info:[['In storage',b.stock[k]??0],['In your pack',p.pack[k]??0]],
-  actions:[p.pack[k]&&permitted&&(!granary||isFoodItem(k))&&(!armory||armoryStockItem(k))&&(privateBusiness||b.type!=='smith')?rpgQuantity('deposit',k,p.pack[k],'Deposit',{id:b.id}):'',
-   b.stock[k]&&permitted?rpgQuantity('withdraw',k,b.stock[k],'Withdraw',{id:b.id}):'']})),
-  dialogContext.rpgFocus?.storage,{section:'storage',name:'Stored goods',empty:'Inventory is empty.',art:false});
+ return meter+'<span data-quick-stock-container hidden></span>'+bucketStockPanel(p,display(b.type),b.stock,{
+  accept:k=>(!granary||isFoodItem(k))&&(!armory||armoryStockItem(k))&&(b.type!=='bank'||k==='gold'),
+  incoming:privateBusiness||b.type!=='smith',titles:'Stock'});
 }
+
 function localForge(b){
  const old=(b.queue??[]).filter(o=>!o.modular),legacy=Object.entries(b.stock??{}).some(([key,n])=>n>0&&GEAR[key]);
  const smith=s.armory===1?Object.values(s.people).find(n=>n.job===b.id&&canOpenRequisition(s,me(),n)):null;
@@ -4717,6 +4748,14 @@ function furnishingPanel(b){
   (list.length?list.map(f=>'<div class="row"><span>'+esc(display(f.item))+'</span>'+
    (distance(hero,f)<=2.3?button('Use',{act:'furnitureOpen',id:f.id,building:b.id}):'<small>Move closer</small>')+'</div>').join(''):'<p>No furniture on this floor.</p>')+'</details>';
 }
+function fixtureBucketContents(p,f,storage){
+ const goods=Object.fromEntries((storage.contents??[]).map(({item,qty})=>[item,qty]));
+ return '<p class="dim">'+esc(storage.used)+' / '+esc(storage.capacity)+' stored</p>'+
+  bucketStockPanel(p,display(f.item),goods,{accept:k=>storage.accepts?.includes(k)===true,titles:'Contents'});
+}
+function pileBucketContents(p,pile){
+ return pile&&canTakeDrop(s,p,pile)?bucketStockPanel(p,'Ground pile',pile.pack,{titles:'Contents'}):'<p class="dim">This pile is no longer accessible.</p>';
+}
 function furnitureUsePanel(context){
  const p=me(),b=context?.inside?s.buildings[context.inside]:null,id=context?.id;
  const result=furnitureUseOptions(s,p,b,id),f=result?.fixture;
@@ -4735,10 +4774,7 @@ function furnitureUsePanel(context){
  }
  const storage=result.storage;
  if(storage){
-  const transfer=(list,verb,mode)=>list.length?list.map(({item,qty})=>'<div class="row"><span>'+esc(display(item)+' ×'+qty)+'</span>'+
-   act(verb+' 1',mode,{item,qty:1})+(qty>1?' '+act(verb+' up to '+Math.min(qty,99),mode,{item,qty:Math.min(qty,99)}):'')+'</div>').join(''):'<p class="dim">Empty.</p>';
-  out+='<details open><summary>Storage · '+esc(storage.used)+'/'+esc(storage.capacity)+'</summary>'+transfer(storage.contents??[],'Take','withdraw')+
-   '<details><summary>From your pack</summary>'+transfer(storage.pack??[],'Store','deposit')+'</details></details>';
+  out+=liveStockRegion('fixture',fixtureBucketContents(p,f,storage));
  }
  if(result.recipes?.length){
   out+='<details open><summary>Recipes</summary>'+result.recipes.map(q=>{
@@ -5038,7 +5074,7 @@ function buildingPane(b){
  const mayBuild=canBuildProperty(s,me(),b),mayUse=canUseFactionService(s,me(),b)||realmTownWorkView(s,me())?.workplace===b.id&&realmTownWorkView(s,me())?.shift.open;
  let top=townWorkBuilding(me(),b)+(s.buildingLevels?buildingUpgradePane(b,mayBuild):'<p class="dim">Health '+Math.ceil(b.hp)+' · '+n.length+' assigned or resident</p>')+propertyStaffing(b)+businessManagementPanel(b)+hostClaimControl(b)+furnishingPanel(b)+propertyTaxPanel(b);
  if(b.type==='university')top+=universityResearchLedger(b);
- if(ownsPurchasedBusiness(s,me(),b))top+='<details><summary>My business stock</summary>'+storage(b,true)+'</details>';
+ if(ownsPurchasedBusiness(s,me(),b))top='<details open><summary>My business stock</summary>'+storage(b,true)+'</details>'+top;
  if(!mayUse&&!['flag','tavern','school','well'].includes(b.type)&&!HOUSING.includes(b.type))
   return b.type==='market'?top+'<p class="dim">Public livestock offers. Other market services require faction permission.</p>'+animalCounter(b):top+'<p>This faction has not given you Interaction permission.</p>';
  if(b.type==='jail'){
@@ -5101,7 +5137,7 @@ function buildingPane(b){
   return top+'<p>This building belongs to '+esc(t?.name??'the local leader')+'.</p>'+(b.type==='market'?animalCounter(b):'');
  }
  if(b.type==='market')return top+market(b);
- if(['store','granary','bank','armory'].includes(b.type))return top+(b.type==='bank'&&s.localDialogue?'<p class="dim">Deposit gold to fund wages. Workers collect at dusk; any unpaid balance carries forward.</p>':'')+storage(b);
+ if(['store','granary','bank','armory'].includes(b.type))return storage(b)+top+(b.type==='bank'&&s.localDialogue?'<p class="dim">Deposit gold to fund wages. Workers collect at dusk; any unpaid balance carries forward.</p>':'');
  if(b.type==='smith'){
   return top+'<p>Self-forge from your pack, or commission legendary work. A smith gathers storehouse materials on foot and works over several days.</p>'+
    (b.queue.length?'<p>'+b.queue.length+' queued · '+esc(display(b.queue[0].item))+' · '+Math.floor(b.queue[0].progress/realmCommissionSeconds(s)*100)+'%</p>':'')+
@@ -5989,6 +6025,11 @@ function refreshParkedInventory(state,root){
    if(cart&&canReachBodyCart(s,p,cart))markup=cartCargoPanel(cart,p);
   }
   if(kind==='physicalPack')markup=physicalPackPanel(p,id?.ground?id:realmPackView(s,p,id?.id));
+  if(kind==='pile')markup=pileBucketContents(p,s.drops[id]);
+  if(kind==='fixture'){
+   const v=furnitureUseOptions(s,p,id?.inside?s.buildings[id.inside]:null,id?.id);
+   if(v?.fixture&&v.storage)markup=fixtureBucketContents(p,v.fixture,v.storage);
+  }
   if((kind==='storage'||kind==='privateStorage')&&s.buildings[id]?.hp>0)
    markup=storageContents(s.buildings[id],kind==='privateStorage');
  }finally{dialogContext=active;}
@@ -6055,10 +6096,67 @@ async function quickStockTransfer(stock,state,item,qty,container,inward,event){
   inventoryChanged(state);
  }else interfaceError(reply?.message??'Could not transfer that item.',event);
 }
+function bucketStockTarget(state){
+ const id=state?.context,p=me();
+ if(state?.which==='building'){
+  const b=s.buildings[id];
+  if(!b?.hp||!canInteractProperty(s,p,b))return null;
+  return {id,bag:b.stock??{},store:b.type!=='smith'||ownsPurchasedBusiness(s,p,b),request:(inward)=>({action:inward?'withdraw':'deposit',id})};
+ }
+ if(state?.which==='bodyCart'){
+  const c=bodyCartViews(s).find(x=>x.id===id);
+  return c&&canReachBodyCart(s,p,c)?{id,bag:c.cargo??{},store:true,request:inward=>({action:inward?'cartTake':'cartStore',id})}:null;
+ }
+ if(state?.which==='furniture'){
+  const result=furnitureUseOptions(s,p,id?.inside?s.buildings[id.inside]:null,id?.id);
+  if(!result?.storage)return null;
+  return {id:id.id,bag:Object.fromEntries(result.storage.contents.map(r=>[r.item,r.qty])),store:true,accept:k=>result.storage.accepts.includes(k),
+   request:inward=>({action:'furnitureUse',mode:inward?'withdraw':'deposit',id:id.id,...(id.inside?{building:id.inside}:{})})};
+ }
+ if(state?.which==='groundPile'){
+  const pile=s.drops[id];
+  return pile&&!pile.modularDrop&&canTakeDrop(s,p,pile)?{id,bag:pile.pack??{},store:true,request:inward=>({action:'bucketPile',mode:inward?'take':'store',id})}:null;
+ }
+ return null;
+}
+async function moveBucketStack(state,source,inward,container,event){
+ const stock=bucketStockTarget(state);
+ if(!stock||!inventoryTransferItem(source.item))return interfaceError('This storage cannot move that item.',event);
+ if(!inward&&(!stock.store||stock.accept&&!stock.accept(source.item)))return interfaceError('This storage does not accept that item.',event);
+ let reply;
+ const qty=Math.floor(Math.min(999,source.n));
+ if(!(qty>0))return;
+ const ok=await action({...stock.request(inward),item:source.item,qty,quantity:'custom',...(container&&source.item!=='gold'?{container}:{})},true,res=>{reply=res;});
+ if(ok)inventoryChanged(state);
+ else interfaceError(reply?.message??'Could not transfer that stack.',event);
+}
+function bucketTransferTarget(top,step){
+ if(!step.source)return null;
+ const owned=step.node.closest('[data-bucket-owner]'),other=top?.closest?.('[data-bucket-owner]'),here=inventoryPane(step.node);
+ const target=top?.closest?.('[data-inventory-container]')??top?.closest?.('[data-personal-container]')?.querySelector('[data-inventory-container]');
+ if(!owned&&other?.dataset.bucketOwner==='stock'&&!other.hasAttribute('data-bucket-proxy')&&here?.which==='pack'){
+  const state=inventoryPane(other),container=step.grid?.dataset.inventoryContainer;
+  if(bucketStockTarget(state))return {node:target??other,run:e=>moveBucketStack(state,step.source,false,container,e)};
+ }
+ if(owned?.dataset.bucketOwner==='stock'&&!other&&target&&inventoryPane(target)?.which==='pack'){
+  if(bucketStockTarget(here))return {node:target,run:e=>moveBucketStack(here,step.source,true,target.dataset.inventoryContainer,e)};
+ }
+ if(!owned||!other||owned.dataset.bucketOwner===other.dataset.bucketOwner)return null;
+ if(!other.hasAttribute('data-bucket-proxy')&&inventoryPane(other)!==here)return null;
+ if(!bucketStockTarget(here))return null;
+ const home=owned.dataset.bucketOwner==='player'?owned:other,container=home.dataset.bucketContainer??
+  owned.closest('.bucket-exchange')?.querySelector('[data-bucket-owner=player]')?.dataset.bucketContainer;
+ return {node:target??other,run:e=>moveBucketStack(here,step.source,owned.dataset.bucketOwner==='stock',container,e)};
+}
 function inventoryQuickTransfer(step){
  const windows=typeof realmWindows!=='undefined'?realmWindows:null,here=inventoryPane(step.node);
  const pane=windows?.elementFor(here)??($('body').contains(step.node)?$('body'):null);
  if(!pane)return null;
+ const bucket=step.node.closest('[data-bucket-owner]');
+ if(bucket){
+  const opposite=bucket.closest('.bucket-exchange')?.querySelector('[data-bucket-owner="'+(bucket.dataset.bucketOwner==='player'?'stock':'player')+'"]');
+  return opposite?bucketTransferTarget(opposite,step)?.run??null:null;
+ }
  const contexts=windows?.contexts()??[here];
  if(step.stock){
   if(!contexts.some(state=>state.which==='pack'))return null;
@@ -6112,7 +6210,7 @@ function inventoryExternalTransfer(top,step){
   if(token)return skillHud.weaponDrop(top,token);
   return {node:top.closest('[data-skill-slot]'),run:e=>interfaceError('Only a weapon from your inventory can be assigned here.',e)};
  }
- return corpseTransferTarget(top,step);
+ return bucketTransferTarget(top,step)??corpseTransferTarget(top,step);
 }
 async function inventoryDragAction(operation,id,move,event,node){
  const here=inventoryPane(node);let reply;
@@ -6169,7 +6267,7 @@ async function dropWornHand(source,event,node){
 }
 const inventoryDrag=mountInventoryDrag(document.body,{
  externalTransfer:inventoryExternalTransfer,quickTransfer:inventoryQuickTransfer,
- canMove:(node,quick)=>!!mode&&!criticalSheet()&&!layoutEditor.active()&&!itemPopups.heldActions()&&(quick?['pack','physicalPack','corpse','building','bodyCart']:['pack','physicalPack','corpse']).includes(inventoryPane(node)?.which),
+ canMove:(node,quick)=>!!mode&&!criticalSheet()&&!layoutEditor.active()&&!itemPopups.heldActions()&&(node.closest?.('[data-bucket-owner]')|| (quick?['pack','physicalPack','corpse','building','bodyCart']:['pack','physicalPack','corpse']).includes(inventoryPane(node)?.which)),
  hideDetails:()=>itemPopups.close(),onError:interfaceError,equipIntoSlot:equipInventorySlot,equipmentSource:inventoryEquipmentSource,transferBetween:transferInventoryStack,
  isWorldTarget:target=>target===canvas,
  dropWornIntoWorld:dropWornHand,
@@ -6179,7 +6277,7 @@ const inventoryDrag=mountInventoryDrag(document.body,{
 let paintedInventoryAvatar=null;
 const corpsePortraits=new WeakSet();
 function body(keepDrafts=false){
- if(['pack','physicalPack','corpse'].includes(dialogContext?.which)&&inventoryDrag.pending())return;
+ if((['pack','physicalPack','corpse'].includes(dialogContext?.which)||$('body').querySelector('[data-bucket-owner]'))&&inventoryDrag.pending())return;
  if(!dialogContext||hudSheet.hasAttribute('data-sheet-minimized'))return;
  if(dialogContext.error&&dialogContext.line){
   const point=interfaceFeedback.current()??dialogContext.feedbackPoint??
@@ -6254,9 +6352,10 @@ function body(keepDrafts=false){
   const pile=s.drops[context],rows=pile&&canTakeDrop(s,p,pile)?list(pile.pack).filter(([k])=>inventoryTransferItem(k)):[];
   const modular=pile?.modularDropView??realmModularDropView(s,p,pile);
   if(modular)out='<div class="row"><strong>'+esc(modular.name+(modular.n>1?' × '+modular.n:''))+'</strong>'+button('Take item',{act:'pickup',id:context})+'</div>';
-  else   out=(rows.length?rows.map(([k,n])=>'<div class="row"><strong>'+esc(display(k)+' × '+n)+'</strong>'+rpgQuantity('pickup',k,n,'Take',{id:context})+'</div>').join(''):
-   '<p class="dim">Nothing to take here.</p>')+(rows.length||pile?.warPlanPapers?.length?button('Take what fits',{act:'pickup',id:context}):'')+
+  else out=liveStockRegion('pile',pileBucketContents(p,pile))+
+   (rows.length||pile?.warPlanPapers?.length?button('Take what fits',{act:'pickup',id:context}):'')+
    (s.carryPacksVersion===1&&rows.some(([k])=>k==='wood')?carryPackAct('Carry logs by hand','liftLogs',{drop:context}):'');
+
  }
  if(which==='corpse'){
   const c=corpse?.corpse;
@@ -6564,7 +6663,7 @@ function body(keepDrafts=false){
  if(redrawn&&earlierStudy)freshStudy.replaceWith(earlierStudy);
  objectStudio.sync(dialogContext,redrawn);
  if(which==='build'||which==='crafting'||which==='corpse')paintCatalogPreviews(h);
- itemPopups.sync(dialogContext,['pack','crafting','physicalPack','corpse','build','spellbook','quests'].includes(which));
+ itemPopups.sync(dialogContext,(['pack','crafting','physicalPack','corpse','build','spellbook','quests'].includes(which)||!!$('body').querySelector('[data-bucket-owner]')));
  const avatar=which==='pack'?h.querySelector('[data-paper-avatar]'):which==='corpse'?h.querySelector('[data-loot-owner=player] [data-paper-avatar]'):null;
  const remains=which==='corpse'?h.querySelector('[data-loot-owner=corpse] [data-paper-avatar]'):null;
  if(remains&&corpse&&!corpsePortraits.has(remains)){
@@ -6735,6 +6834,12 @@ if(act==='livestockAction'){
    const available=Math.min(999,Number(a.available)||1);
    const take=a.quantity==='one'?1:a.quantity==='half'?Math.max(1,Math.floor(available*.5)):a.quantity==='stack'?available:qty;
    itemPopups.close();await equipInventorySlot({slot:a.slot},{container:a.container,item:a.item,qty:take},e);return;
+  }
+  if(a.op==='bucketMove'){
+   const available=Number(group.closest('[data-grid-stack-size]')?.dataset.gridStackSize);
+   const amount=a.quantity==='one'?1:a.quantity==='half'?Math.max(1,Math.floor(available*.5)):a.quantity==='stack'?available:qty;
+   const pane=realmWindows.elementFor(here)??$('body'),container=pane.querySelector('[data-bucket-owner=player]')?.dataset.bucketContainer;
+   itemPopups.close();await moveBucketStack(here,{item:a.item,n:amount},a.mode==='take',container,e);return;
   }
   if(!['drop','deposit','withdraw','cartStore','cartTake','corpseLoot','give','carryPack','pickup'].includes(a.op))return;
   const stackSize=Number(group.closest('[data-grid-stack-size]')?.dataset.gridStackSize);
@@ -7451,6 +7556,7 @@ if(act==='livestockAction'){
  }
 });
 $('body').addEventListener('input',e=>{
+ if(e.target.hasAttribute?.('data-bucket-select')&&dialogContext){dialogContext.bucketContainer=e.target.value;body(true);$('body').querySelector('[data-bucket-select]')?.focus({preventScroll:true});return;}
  if(e.target.id==='physicalPackTransfer'&&dialogContext?.which==='physicalPack'){dialogContext.otherPack=e.target.value;body();$('physicalPackTransfer')?.focus({preventScroll:true});return;}
  if(e.target.id==='ruleFilter'&&dialogContext?.which==='gameOptions'){dialogContext.ruleFilter=e.target.value;filterGameOptions();}
 });
