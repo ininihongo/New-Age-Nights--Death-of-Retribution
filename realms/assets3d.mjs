@@ -3,12 +3,12 @@ import {realmTwoHanded} from './gear.mjs';
 import {realmStrideAxes} from './march.mjs';
 import {rootedTimber,woodyDebris} from './wildwood.mjs';
 import {resourceBaseDesign,resourceDesignStyle} from './resource-designs.mjs';
-import {sculptResource,sculptGrass} from './resource-art.mjs';
 import {FORT_WIDTH,FORT_DECK,FORT_STAIR_RUN,FORT_STAIR_WIDTH,FORT_TOWER_DECK} from './fortifications.mjs';
 import {addChieftainRegalia,addKinDetail,chieftainArt,hostileBodyArt} from './hostile-visuals.mjs';
 import {addCartCargo,paintFlatCartCargo} from './cart-cargo-art.mjs';
 import {sampleActorWork,workCargoInk,visibleWorkEquipment} from './work-visual.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
+import {resourceBundle,sculptBundle,sculptResource,sculptGrass} from './resource-art.mjs';
 import {humanAppearance,appearancePalette,adultClothedProfile} from './appearance.mjs';
 import {REALM_FLORA} from './world.mjs';
 import {wildType,oozeMass,oozeTint} from './wildlife.mjs';
@@ -82,7 +82,7 @@ function localBoxes(mesh,x,y,h,yaw){
 export const TREE_FALL_SECONDS=1.4;
 export function resourceVisualScale(node){
  const cap=node?.treeCap??node?.cap;
- return (Number.isFinite(cap)&&cap>0?minmax(cap<=11?.61+.067*cap:1.347+Math.log2(cap/11)*.13,.68,1.62):1)*(node?.form??1);
+ return (Number.isFinite(cap)&&cap>0?minmax(cap<=11?.61+.067*cap:1.347+Math.log2(cap/11)*.13,.68,1.62):1)*(node?.form??1)*(node?.kind==='bush'&&node.form!=null?1.08:1);
 }
 export function treeFallPose(node,time,variation=.5){
  if(!rootedTimber(node?.kind)||!Number.isFinite(node.fellAt))return null;
@@ -1952,7 +1952,7 @@ export function drawYardProp(ctx,o,x,y,z){
   for(const w of [-.198,-.065,.065,.198])rect(-.09,w,.86,.122,wood);
   for(const w of [-.267,.267])rect(-.09,w,.88,.056,'#ba9666');
   for(const u of [-.52,.34])rect(u,0,.065,.58,'#b48e5d');
-  if(o.cargoAppearance)paintFlatCartCargo(ctx,o.id,o.cargoAppearance);
+  if(o.cargoAppearance)paintFlatCartCargo(ctx,o.id,o.cargoAppearance,addEquipmentModel);
  }else if(o.kind==='firewood'||o.kind==='timber'){
   const l=o.kind==='timber'?1:.60;
   for(const w of [-.15,0,.15]){
@@ -1970,7 +1970,7 @@ export function drawYardProp(ctx,o,x,y,z){
  ctx.restore();
 }
 
-export function addWorldProp(mesh,kind,o,h){
+export function addWorldProp(mesh,kind,o,h,detail=0){
  if(kind==='wall'||kind==='roadWall'){
   const a=o.a,b=o.b;if(!a||!b)return;
   const yaw=Math.atan2(b.y-a.y,b.x-a.x),length=Math.hypot(b.x-a.x,b.y-a.y);
@@ -2118,6 +2118,10 @@ export function addWorldProp(mesh,kind,o,h){
    if(k!=='sack')mesh.box(x,y,h+size*.65,size*1.14,size*.83,size*.15,k==='backpack'?'#936744':'#c4a575',.4);
    return;
   }
+  const raw=detail&&!o.reserved&&resourceBundle(o.pack);
+  if(raw&&sculptBundle({tri(a,b,c,color){
+   const at=([i,j,z])=>[x+i,y+j,h+z];mesh.tri(at(a),at(b),at(c),color);
+  }},raw,idNumber(o.id)/4294967296,1))return;
   const cols=o.reserved?['#91866d','#b0a087']:['#9b7650','#d5a175'];
   jewel(mesh,x,y,h,.21,.165,.28,cols[0],7,.4);
   mesh.box(x,y,h+.191,.125,.11,.058,cols[1],.4);

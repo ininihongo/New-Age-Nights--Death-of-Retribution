@@ -43,18 +43,18 @@
 }
 .minimal-shell .skill-hotbar-window[data-layout-width] .skill-hotbar-slots {width:100%}
 .minimal-shell button.skill-hotbar-slot,
-.minimal-shell #dialog button.skill-source {
+.minimal-shell :is(#dialog,[data-realm-window]) button.skill-source {
  display:grid;place-items:center;position:relative;margin:0;min-width:0;
  aspect-ratio:1/1;min-height:0;block-size:auto;padding:0;border-radius:.24rem;
  border:1px solid #7a807564;background:linear-gradient(155deg,#293746,#1a2026);color:#c0d4ef;isolation:isolate;
 }
 .minimal-shell button.skill-hotbar-slot[data-skill-filled=false] {color:#606f72;background:#161e20}
 .minimal-shell button.skill-hotbar-slot[data-skill-category=reinforced],
-.minimal-shell #dialog [data-skill-category=reinforced] button.skill-source {color:#c6f4ad;border-color:#83b875a8}
+.minimal-shell :is(#dialog,[data-realm-window]) [data-skill-category=reinforced] button.skill-source {color:#c6f4ad;border-color:#83b875a8}
 .minimal-shell :is(#abilityBar,.skill-hotbar-deck)[data-skill-editing] .skill-hotbar-slot {border-style:dashed}
 .minimal-shell :is(#abilityBar,.skill-hotbar-deck) .skill-hotbar-slot[data-skill-hover],
-.minimal-shell #dialog button.skill-source[aria-pressed=true] {outline:2px solid #b5ed9d;outline-offset:-2px;background:#354b41}
-.minimal-shell .skill-hotbar-slot svg,.minimal-shell #dialog .skill-source svg,.skill-drag-ghost svg {width:68%;height:68%}
+.minimal-shell :is(#dialog,[data-realm-window]) button.skill-source[aria-pressed=true] {outline:2px solid #b5ed9d;outline-offset:-2px;background:#354b41}
+.minimal-shell .skill-hotbar-slot svg,.minimal-shell :is(#dialog,[data-realm-window]) .skill-source svg,.skill-drag-ghost svg {width:68%;height:68%}
 .minimal-shell .skill-hotbar-slot kbd {
  position:absolute;bottom:0;right:1px;border:0;padding:0 1px;background:#080b0ecc;font-size:.54rem;color:#e2e6df;pointer-events:none;
 }
@@ -63,9 +63,9 @@
  position:absolute;inset:0;display:grid;align-content:center;background:#141e27bb;color:#fff8e5;
  font-size:.73rem;font-weight:bold;pointer-events:none;
 }
-.minimal-shell #dialog[data-sheet=skills][open] {display:flex;flex-direction:column;overflow:hidden}
-.minimal-shell #dialog[data-sheet=skills] > header {flex:0 0 auto}
-.minimal-shell #dialog[data-sheet=skills] > #body {display:flex;min-height:0;overflow:hidden}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=skills][open] {display:flex;flex-direction:column;overflow:hidden}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=skills] > header {flex:0 0 auto}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=skills] > :is(#body,[data-realm-window-body]) {display:flex;min-height:0;overflow:hidden}
 .minimal-shell .skill-collection {display:grid;gap:.6rem;min-width:0;width:100%;overflow:auto;overscroll-behavior:contain}
 .minimal-shell .skill-collection p {margin:.15rem 0;color:#e1d8c3}
 .minimal-shell .skill-collection summary {color:#f1d59e;font-weight:700;cursor:pointer}
@@ -75,8 +75,8 @@
  display:grid;grid-template-columns:43px minmax(0,1fr);align-items:start;gap:.5rem;
  min-width:0;background:#211f1a;border:1px solid #7561407c;border-radius:.35rem;padding:.42rem;
 }
-.minimal-shell #dialog button.skill-source {touch-action:none;width:42px;cursor:grab;user-select:none;-webkit-user-select:none}
-.minimal-shell #dialog .skill-source > * {pointer-events:none;touch-action:none}
+.minimal-shell :is(#dialog,[data-realm-window]) button.skill-source {touch-action:none;width:42px;cursor:grab;user-select:none;-webkit-user-select:none}
+.minimal-shell :is(#dialog,[data-realm-window]) .skill-source > * {pointer-events:none;touch-action:none}
 .minimal-shell .skill-source[aria-pressed=true] {cursor:grabbing}
 .minimal-shell .skill-collection-card strong {color:#f0dcac;font-size:.87rem}
 .minimal-shell .skill-collection-card p {font-size:.79rem;overflow-wrap:anywhere}
@@ -90,7 +90,7 @@
  border:2px solid #9bc4a1;background:#20362edf;color:#d4efce;
 }
 
-.minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #dialog[data-sheet=skills][data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
+.minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) :is(#dialog,[data-realm-window])[data-sheet=skills][data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
  --skill-space:min(var(--skill-deck-ground,165px),max(0px,calc(100dvh - 210px)));
  max-height:min(60dvh,calc(100dvh - var(--safe-top) - var(--skill-space)));
  bottom:var(--skill-space);
@@ -110,7 +110,7 @@
  .minimal-shell .skill-hotbar-controls button,.minimal-shell .skill-hotbar-reopen button {min-height:30px;min-width:30px}
  .minimal-shell .skill-hotbar-controls label {min-height:30px}
  .minimal-shell .skill-hotbar-controls input {inline-size:1rem;block-size:1rem}
- .minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #dialog[data-sheet=skills][data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
+ .minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) :is(#dialog,[data-realm-window])[data-sheet=skills][data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
   --skill-space:min(var(--skill-deck-ground,165px),max(0px,calc(100dvh - 210px)));
   max-height:min(56dvh,calc(100dvh - clamp(32px,8dvh,68px) - var(--skill-space)));
   bottom:auto

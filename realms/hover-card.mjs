@@ -1,6 +1,6 @@
 export const REALM_HOVER_DELAY=1000,WORLD_INSPECTION_IDLE_MS=5000;
 const pointerSlop=5;
-const interactive='button,summary,a[href],select,output,[data-meter],[data-tip-id],[data-stat-tip],[data-rule-search],.loot-card,.rpg-balance,.rpg-entry,.rpg-detail,#phase,#climate,#region,#heroTitle,#heroLevel,#zoomLabel';
+const interactive='button,summary,a[href],select,output,[data-meter],[data-tip-id],[data-stat-tip],[data-rule-search],.loot-card,.rpg-balance,.rpg-entry,.rpg-detail,#phase,#climate,#region,#heroTitle,#heroLevel';
 export function hoverCardPosition(point,size,viewport){
  const gap=14,edge=8;
  const clamp=(x,low,high)=>Math.min(Math.max(low,high),Math.max(low,x));

@@ -177,7 +177,7 @@ function civMarketLayout(s,f,input,check=null){
  const points=[];
  for(const o of input){
   if(!o||typeof o.x!=='number'||typeof o.y!=='number'||!Number.isFinite(o.x+o.y))return civicNo('Choose valid flag positions.');
-  const q={x:Math.floor(o.x)+.5,y:Math.floor(o.y)+.5};
+  const q=s.floatObjects===1?{x:o.x,y:o.y}:{x:Math.floor(o.x)+.5,y:Math.floor(o.y)+.5};
   if(wetPlacementTile(s,q.x,q.y)||!civOwns(s,f,q.x,q.y)||civGap(q,f)>18||points.some(a=>civGap(q,a)<.9))
    return civicNo('Use separate flags on claimed tiles within 18 tiles of the banner.');
   points.push(q);

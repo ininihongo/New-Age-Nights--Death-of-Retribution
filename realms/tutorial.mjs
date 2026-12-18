@@ -57,7 +57,7 @@ export const FIRST_DAY=Object.freeze([
   ['animal-care','Leave feed and water in a safe place. Hold a two-handed Shepherd’s crook from a Workshop Table and say “let’s go” in Talk to lead your animals, or “stay here” to settle them.',false]
  ]},
  {id:'elemental-basics',title:'Optional: Cast your first cantrip',optional:true,steps:[
-  ['open-spellbook','Open the Spellbook (X or the Spellbook tab) and choose Ready elemental casting. Free both hands or equip a casting focus.'],
+  ['ready-magic','Press X to switch to Magic mode. On touch, use the three-line menu → Spellbook → Ready elemental casting. Free both hands or equip a casting focus.'],
   ['add-cantrip','Aim at open ground. Hold Space / Attack, then press 1 for Earth (or tap Earth in the casting controls).'],
   ['cast-cantrip','Release Attack to cast. Try one element first. Casting with more elements slows your walk, and stronger combinations need enough mana.'],
   ['keep-light','For light instead of a spell, release Attack without adding an element. The light stays at that strength until you Block.',false]
@@ -115,7 +115,8 @@ export function tutorialObservationSteps(p,{animals=[],lastCast=null}={}){
  const owner=p.id+'@'+(p.life??0);
  const steps=[];
  if(animals.some(a=>!a.dead&&!a.owner&&(a.tameProgress>0||a.taming?.owner===owner&&a.taming.count>0)))steps.push('animal-offer');
- if(['spell','golem'].includes(lastCast?.kind))steps.push('cast-cantrip');
+ if(p.elementalMode===true)steps.push('ready-magic');
+ if(['spell','golem'].includes(lastCast?.kind))steps.push('ready-magic','cast-cantrip');
  return steps;
 }
 

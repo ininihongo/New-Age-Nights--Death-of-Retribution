@@ -215,7 +215,7 @@ html[data-pad-nav=true] .minimal-shell :is(dialog,#gameMenu,#lobby) :is(button,i
 /* On phones the open sheet covers almost the entire HUD. Dim only the
  * old writing underneath it, not the game canvas or the active sheet. */
 @media(max-width:620px) {
-  .minimal-shell:has(#dialog[open]) :is(.hero-hud,.world-readout,.nearby-chat,.play-bottom button,.shell-actions button) {opacity:.34}
+  .minimal-shell:has(:is(#dialog,[data-realm-window])[open]) :is(.hero-hud,.world-readout,.nearby-chat,.play-bottom button,.shell-actions button) {opacity:.34}
 }
 .minimal-shell dialog header {
   background:var(--paper-fiber),var(--paper-sheet),#efd4aacc;
@@ -234,10 +234,10 @@ html[data-pad-nav=true] .minimal-shell :is(dialog,#gameMenu,#lobby) :is(button,i
 .minimal-shell dialog :is(.loot-grade[data-rarity="2"],.rpg-entry-tag[data-rarity="2"]){color:#224d68!important}
 .minimal-shell dialog :is(.loot-grade[data-rarity="3"],.rpg-entry-tag[data-rarity="3"]){color:#61336d!important}
 .minimal-shell dialog :is(.loot-grade[data-rarity="4"],.rpg-entry-tag[data-rarity="4"]){color:#78430c!important}
-.minimal-shell #body :is(h3,details>summary,.shop-side h3,.audience-card h3){color:var(--ink)}
+.minimal-shell :is(#body,[data-realm-window-body]) :is(h3,details>summary,.shop-side h3,.audience-card h3){color:var(--ink)}
 .minimal-shell .dialog-result{color:var(--ink-safe)!important;background:#24523917;border-color:#2c654f5a}
 .minimal-shell :is(.dialog-result.error,.war-editor .war-error){color:var(--ink-danger)!important;background:#b542171c;border-color:#863d3a6f}
-.minimal-shell #body .audience-actions :is([data-choice=royalCounsel],[data-choice=royalFavorHelp]) {color:var(--ink);background:var(--paint-mark);border-color:transparent}
+.minimal-shell :is(#body,[data-realm-window-body]) .audience-actions :is([data-choice=royalCounsel],[data-choice=royalFavorHelp]) {color:var(--ink);background:var(--paint-mark);border-color:transparent}
 .minimal-shell dialog .special-unknown{background:#271d16d4;color:#edddbc;border-color:#3c241b}
 .minimal-shell .character-create-preview{
   background:radial-gradient(ellipse at 50% 45%,#f8e4ab66,#6b482115 70%);

@@ -126,7 +126,7 @@ export function installElementalUI({
   if(e.button!==0||!can()||attack.disabled)return;
   pointerClick=true;
   const v=read();
-  if(v?.focus==='grimoire'){void Promise.resolve(start()).catch(()=>{});return;}
+  if(v?.focus==='grimoire'&&!v.readiedSpell){void Promise.resolve(start()).catch(()=>{});return;}
   if(press)return;
   const pointer=e.pointerId;
   press={pointer,started:Promise.resolve(start())};
@@ -141,7 +141,7 @@ export function installElementalUI({
  attack.onclick=e=>{
   if(e.detail>0||pointerClick){pointerClick=false;return;}
   if(!can()||attack.disabled)return;
-  const book=read()?.focus==='grimoire';
+  const v=read(),book=v?.focus==='grimoire'&&!v.readiedSpell;
   void Promise.resolve(start()).then(ok=>{if(ok!==false&&!book)return stop();}).catch(()=>{});
  };
  // Some touch browsers omit the synthetic click when capture is cancelled.
@@ -253,10 +253,10 @@ export function installElementalUI({
   if(!casting){write(title,'Elemental golems');if(editor?.root.isConnected)refreshEditor();return;}
   updateFocusList(v);
   const earlierFocus=root.contains(doc.activeElement)?doc.activeElement:null;
-  const grimoire=v.focus==='grimoire',book=selectedBook(v),channel=v.channel??null,manual=v.mode&&!grimoire&&!!v.focus,slots=channel?.elements??[];
+  const legacy=Boolean(v.mode&&v.readiedSpell),grimoire=!legacy&&v.focus==='grimoire',book=selectedBook(v),channel=v.channel??null,manual=v.mode&&!legacy&&!grimoire&&!!v.focus,slots=channel?.elements??[];
   const limit=Math.max(0,finite(v.capacity,grimoire?3:v.focus==='hands'?1:2));
   const cooling=finite(v.cooldown)>0;
-  write(title,grimoire?'Grimoire · '+(book?.name??'Written spells'):'Elemental casting · '+(v.focusLabel??(v.focus==='hands'?'Bare hands':v.focus==='wand'?'Wand':v.focus==='staff'?'Staff':'No free focus')));
+  write(title,legacy?'Magic casting: '+v.readiedSpell:grimoire?'Grimoire · '+(book?.name??'Written spells'):'Elemental casting · '+(v.focusLabel??(v.focus==='hands'?'Bare hands':v.focus==='wand'?'Wand':v.focus==='staff'?'Staff':'No free focus')));
   hide(selection,!grimoire);if(grimoire)updateBookList(book);
   hide(choices,!manual);
   if(manual)for(const b of choices.children){
@@ -265,8 +265,8 @@ export function installElementalUI({
    hide(b,!known);
    b.disabled=!channel||slots.length>=limit||channel.focus==='grimoire';
   }
-  attack.disabled=!v.focus||cooling||!v.mode||(grimoire&&(!book?.selectedId||!!v.queued))||(!grimoire&&!!channel&&!press);
-  write(attack,grimoire?(v.queued?'Next cast queued':channel?'Queue selected spell':'Cast selected spell'):press?'Release to cast':'Hold to channel');
+  attack.disabled=!v.mode||!legacy&&(!v.focus||cooling||(grimoire&&(!book?.selectedId||!!v.queued))||(!grimoire&&!!channel&&!press));
+  write(attack,legacy?'Cast '+v.readiedSpell:grimoire?(v.queued?'Next cast queued':channel?'Queue selected spell':'Cast selected spell'):press?'Release to cast':'Hold to channel');
   hide(cancel,!channel&&!v.queued);
   // Switching from held Attack to element selection must not eject controller
   // focus. The selected cantrip also becomes disabled when capacity is reached.
@@ -274,11 +274,11 @@ export function installElementalUI({
    const next=manual?choices.querySelector('button:not([disabled],[hidden])'):null;
    (next??(!cancel.hidden?cancel:!attack.disabled?attack:fold)).focus({preventScroll:true});
   }
-  write(cap,grimoire?'Written channel · 0–99 s · up to three cantrips':
+  write(cap,legacy?'Clear the readied spell in your Spellbook to channel elements.':grimoire?'Written channel · 0–99 s · up to three cantrips':
    !v.focus?'Free your hands or equip a casting focus.':
    limit===1&&v.focus==='wand'?'Two wands held: one cantrip only · 3 s maximum':
    (v.cap==null?'No fixed time limit':finite(v.cap)+' s maximum')+' · '+limit+(limit===1?' cantrip':' cantrips'));
-  hide(cooldown,!cooling);if(cooling)write(cooldown,'This focus is recharging · '+Math.ceil(finite(v.cooldown)*10)/10+' s');
+  hide(cooldown,!cooling||legacy);if(cooling&&!legacy)write(cooldown,'This focus is recharging · '+Math.ceil(finite(v.cooldown)*10)/10+' s');
   hide(charge,!channel);
   if(channel){
    const funded=finite(channel.fundedSeconds),target=finite(channel.targetSeconds,finite(channel.duration,finite(v.cap,20)));
@@ -336,7 +336,7 @@ export function installElementalUI({
  }
  function spellbookMarkup(){
   const v=read();if(!v)return '';
-  return '<section class="elemental-spellbook-intro"><h3>Elemental magic</h3><p>Hold Attack to gather mana. Add Earth, Air, Fire or Water while you channel. Release Attack to cast. A grimoire releases its written recipe automatically.</p>'+
+  return '<section class="elemental-spellbook-intro"><h3>Elemental magic</h3><p>Press X to switch between normal attacks and magic casting. Hold Attack to gather mana. Add Earth, Air, Fire or Water while you channel. Release Attack to cast. A grimoire releases its written recipe automatically.</p>'+
    '<p>On keyboard, use 1 Earth, 2 Air, 3 Fire and 4 Water while channeling. Each element reduces walking speed by one third; three plant your feet. Release without adding an element to keep the charged light. Block fades a held light when you are not casting. Block during a cast to prepare a defensive ward instead; release to protect the cast direction. Tier 4–5 wards protect every direction. To write a spell, open the individual grimoire from its Inventory actions.</p>'+
    '<button type="button" data-act="'+modeAction+'" data-enabled="'+String(!v.mode)+'" aria-pressed="'+String(!!v.mode)+'">'+(v.mode?'Use ordinary Attack':'Ready elemental casting')+'</button>'+
    (relevantControls(v)?' <button type="button" data-act="'+focusAction+'">Focus elemental controls</button>':'')+'</section>';

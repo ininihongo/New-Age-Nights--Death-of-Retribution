@@ -220,7 +220,7 @@ export function renderInventoryGrid(grid,allItems,section='inventory',{filter=nu
 
 // Pointer handling is delegated to the character window so item actions,
 // live container replacements and mouse/touch all share the same behavior.
-export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoWorld,equipIntoSlot,equipmentSource,transferBetween,externalTransfer,isWorldTarget,onError}){
+export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoWorld,equipIntoSlot,equipmentSource,transferBetween,externalTransfer,quickTransfer,isWorldTarget,onError}){
  const doc=root.ownerDocument,win=doc.defaultView;
  const cellSelector='[data-inventory-grid-row]',equipmentSelector='[data-equipment-slot]';
  const pointerSource=cellSelector+',button[data-id^="pack:"],button[data-equip-drag],[data-equipment-drag-cell]';
@@ -239,7 +239,7 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
  };
  const layout=grid=>({width:Number(grid.dataset.gridWidth),height:Number(grid.dataset.gridHeight),
   entries:[...grid.querySelectorAll(cellSelector)].map(cell)});
- const current=()=>drag?.node?.isConnected&&(!drag.grid||drag.grid.isConnected)&&canMove();
+ const current=()=>drag?.node?.isConnected&&(!drag.grid||drag.grid.isConnected)&&canMove(drag.node);
  const peerFor=(top,step)=>{
   const grid=dropGrid(top),origin=step.grid;
   if(!grid||grid===origin||!step.source||!transferBetween)return null;
@@ -277,12 +277,12 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   return {item:source.item,index:source.stackIndex,fromX:source.x,fromY:source.y,amount:source.n,x,y};
  }
  async function send(grid,source,x,y,e){
-  if(busy||!canMove()||!grid.isConnected||!reorders(grid))return;
+  if(busy||!canMove(grid)||!grid.isConnected||!reorders(grid))return;
   const move=request(source,x,y),plan=moveInventoryGridStack(layout(grid),move);
   if(!plan.ok){onError(plan.message,e);return;}
   if(plan.same)return;
   busy=true;
-  try{await rearrange(grid.dataset.inventoryContainer,move,e);}
+  try{await rearrange(grid.dataset.inventoryContainer,move,e,grid);}
   finally{busy=false;}
  }
  function paint(e){
@@ -329,7 +329,11 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   if(tray.childElementCount){doc.body.append(tray);step.tray=tray;}
  }
  root.addEventListener('pointerdown',e=>{
-  if(e.button!==0||!e.isPrimary||busy||drag||!canMove())return;
+  if(e.button!==0||!e.isPrimary||busy||drag||!canMove(e.target,!!e.shiftKey))return;
+  if(e.shiftKey){
+   if(quick(e))skipClickUntil=win.performance.now()+450;
+   return;
+  }
   const wornCell=find(e.target,'[data-equipment-drag-cell]');
   const node=wornCell?.querySelector('button.pixel-worn')??find(e.target,'button'+cellSelector+',button[data-id^="pack:"],button[data-equip-drag]');
   if(!node||node.disabled)return;
@@ -372,24 +376,24 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   cleanup();
   if(!commit)return;
   if(step.external){perform(()=>step.external.run(e));return;}
-  if(step.target){const target={slot:step.target.dataset.equipmentSlot};perform(()=>equipIntoSlot(target,step.equipment,e));return;}
+  if(step.target){const target={slot:step.target.dataset.equipmentSlot};perform(()=>equipIntoSlot(target,step.equipment,e,step.node));return;}
   if(step.transfer&&step.wornCell){
    const target={container:step.transfer.dataset.inventoryPeer};
-   perform(()=>equipIntoSlot(target,step.equipment,e));return;
+   perform(()=>equipIntoSlot(target,step.equipment,e,step.node));return;
   }
   if(!step.source)return;
   if(step.transfer){
    const {inventoryTransfer,inventoryPeer}=step.grid.dataset;
-   perform(()=>transferBetween(inventoryTransfer,inventoryPeer,step.source,e,step.transfer.dataset.inventoryPeer));return;
+   perform(()=>transferBetween(inventoryTransfer,inventoryPeer,step.source,e,step.transfer.dataset.inventoryPeer,step.node));return;
   }
   if(find(at,'[data-inventory-container]')===step.grid){if(step.source.x>=0)void send(step.grid,step.source,step.x,step.y,e);return;}
-  if(reorders(step.grid)&&isWorldTarget(at))perform(()=>dropIntoWorld(step.grid.dataset.inventoryContainer,request(step.source,0,0),e));
+  if(reorders(step.grid)&&isWorldTarget(at))perform(()=>dropIntoWorld(step.grid.dataset.inventoryContainer,request(step.source,0,0),e,step.node));
  },true);
  win.addEventListener('pointercancel',e=>{if(e.pointerId===drag?.id)cleanup();},true);
  win.addEventListener('blur',cleanup);
  doc.addEventListener('keydown',e=>{
   if(drag?.preview&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cleanup();return;}
-  if(!canMove()||!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.repeat)return;
+  if(!canMove(e.target)||!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.repeat)return;
   const shift={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
   if(!shift)return;
   const node=find(e.target,'button'+cellSelector),grid=find(node,'[data-inventory-container]');
@@ -399,11 +403,23 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
  },true);
  root.addEventListener('dragstart',e=>{if(find(e.target,pointerSource))e.preventDefault();},true);
  root.addEventListener('click',e=>{
-  if(e.detail&&win.performance.now()<=skipClickUntil&&(e.target===root||find(e.target,'[data-inventory-shell],'+equipmentSelector+','+pointerSource))){
-   skipClickUntil=0;e.preventDefault();e.stopImmediatePropagation();
+  if(e.detail&&win.performance.now()<=skipClickUntil&&(e.shiftKey||e.target===root||find(e.target,'[data-inventory-shell],'+equipmentSelector+','+pointerSource))){
+   skipClickUntil=0;e.preventDefault();e.stopImmediatePropagation();return;
   }
+  if(!e.detail)quick(e);
  },true);
- return {active:()=>!!drag?.preview};
+ function quick(e){
+  if(!e.shiftKey||e.altKey||e.metaKey||e.ctrlKey||!canMove(e.target,true))return;
+  const node=find(e.target,'button'+cellSelector),grid=node?find(node,'[data-inventory-container]')??find(node,'[data-inventory-shell]')?.querySelector('[data-inventory-container]'):null;
+  const stock=find(e.target,'[data-quick-stock],[data-section="storage"][data-id]');
+  if(!stock&&(!node||!grid||node.disabled))return;
+  const step=stock?{node:stock,stock}:{node,grid,source:cell(node)};
+  const custom=quickTransfer?.(step);
+  const run=custom;
+  if(!run)return;
+  e.preventDefault();e.stopImmediatePropagation();hideDetails();perform(()=>run(e));return true;
+ }
+ return {active:()=>!!drag?.preview,pending:()=>!!drag};
 }
 
 export function portableLightMenu(p,k,time=0){

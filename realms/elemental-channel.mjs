@@ -307,7 +307,7 @@ export function elementalAction(s,p,a,api){
  }
  case 'bindLegacyBook':return api?.bindLegacy?.(s,p,'book',null)??bad('No unbound grimoire in your inventory.');
  case 'start':
-  if(!p.elementalMode)return bad('Enable elemental casting in Spellbook first.');
+  if(!p.elementalMode)return bad('Press X or enable casting in Spellbook first.');
   return c?queue(s,p,a,api):issue(s,p,a,api);
  case 'aim':
   if(c&&c.id===a.channel)retarget(p,c,a.castAim,api,s);

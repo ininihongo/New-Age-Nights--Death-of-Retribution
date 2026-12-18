@@ -14,15 +14,15 @@ import {soilShadeBand,soilWetShadeBand,soilPaintRevision} from './soil-moisture.
 import {classicGroundBump} from './ground-bump.mjs';
 import {fineSnowSurface,withBuildingQueries} from './world.mjs';
 import {fineSnowRelief,snowDiamondPlan,connectedSnowPlan} from './terrain3d.mjs';
+import {drawResourceSprite,resourceBundle} from './resource-art.mjs';
 import {appendExplorationHexPath,chartedHex,chartedWorld,settledSnowHexes} from './exploration-hex.mjs';
-import {drawResourceSprite} from './resource-art.mjs';
 import {resourceBaseDesign,resourceDesignSeed,resourceDesignStyle} from './resource-designs.mjs';
 import {contactPaint,createFlatContact} from './object-contact.mjs';
 import {FORT_WIDTH,fortStair} from './fortifications.mjs';
 import {sampleActorWork,workCargoInk,withoutActorWork} from './work-visual.mjs';
 import {fineWaterCell,fineWaterParentCells,fineWaterView} from './fine-water.mjs';
 import {excavationSolid,excavationWaterLevel,excavationLevel,fineTerrainActive,fineColumnHeight,fineCornerColumns,fineTerrainMaterial,groundHeight} from './world.mjs';
-import {createSightFades,sightViewKey,drawSightEye,sampleSightStatus} from './sight-fades.mjs';
+import {createSightFades,sightViewKey} from './sight-fades.mjs';
 import {territoryAt,territoryCells} from './territory.mjs';
 import {hexKey,hexesOverRect,hexCenter,hexCorners,neighbors as groundHexNeighbors,streamingHex,terrainHex,worldHex,CHUNK_HEX_RADIUS,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
@@ -42,8 +42,8 @@ import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wil
 import {architectureStyle,architectureOutline,architectureDoorless,architectureTent,campTentProfile,entranceSign,buildingSconce,buildingSconceWorld} from './architecture.mjs';
 import {addEquipmentModel,actorEquipment,workUsesEquipment,attackAnimationClock,meleeVisualHeading,meleeComboPose,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
-import {roadBodyCell,bridgeJointWidth,DAY,realmCalendarTime,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,resourceNodesAt,resourceForInstance,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,roadSurfaceHeight} from './world.mjs';
-import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,realmSightStatus,visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance,RESCUE_SECONDS} from './sim.mjs';
+import {roadBodyCell,bridgeJointWidth,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,resourceNodesAt,resourceForInstance,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,realmCalendarTime,DAY,roadSurfaceHeight} from './world.mjs';
+import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance,RESCUE_SECONDS} from './sim.mjs';
 import {fineWaterDrawLevel,fineWaterFootprint,fineOceanCrest,fineTerrainDyes,tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
 const seasonGround=[
@@ -668,7 +668,7 @@ function paintClassicResource(ctx,s,node,u,v,x,y,cam,c,ink){
  }
  const art=(kind,size,hasFruit,deposit,stage)=>{
   const plant=REALM_FLORA[node.species],variation=resourceDesignSeed(node,stage);
-  if((z>=(cam.mist?.mode==='low'?19:12))&&drawResourceSprite(ctx,kind,x,y,size,variation,c,plant,hasFruit,deposit))return;
+  if(classicRichArt(z,cam.mist?.mode==='low')&&drawResourceSprite(ctx,kind,x,y,size,variation,c,plant,hasFruit,deposit))return;
   nodeDraw(ctx,kind==='drySpring'?'stone':kind,x,y,size,terrain(s,u,v),plants,snow,plant,hasFruit,deposit,variation);
  };
  const growing=(n==='stump'||n==='sapling')&&node.growth>0;
@@ -783,6 +783,12 @@ function classicGround(ctx,s,p,owner,cam,shade,x0,y0,x1,y1){
  layer.putImageData(pixels,0,0);
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(surface,ox,oy,w*scale/n,h*scale/n);ctx.restore();
 }
+// Classic art is selected by projected size rather than a world-space
+// radius. Half the old pixel threshold keeps sprites detailed twice as
+// far into zoom-out without changing explored tiles or scenery presence.
+export function classicRichArt(scale,lowPower=false,drop=false){
+ return scale>=(drop?8:lowPower?11.5:7);
+}
 function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
  const width=cam.w,height=cam.h,z=cam.scale;
  const X=x=>(x-cam.x)*z+width/2,Y=y=>(y-cam.y)*z+height/2;
@@ -842,7 +848,7 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
  // ground bounds. Widen only this cheap, explored resource pass, not the
  // ground raster, road pass or the scheduler's per-frame paint budget.
  if(z>=8){
-  const rich=z>=(mist?.mode==='low'?19:12);
+  const rich=classicRichArt(z,mist?.mode==='low');
   const rows=rich?CLASSIC_RESOURCE_ROWS:1,side=rich?2:1,ink={snow,plants};
   for(let y=y0;y<=y1+rows;y++){
    const plantsAtY=[];
@@ -851,7 +857,7 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
      for(const node of resourceNodesAt(s,x,y)){
       if(y>y1+1&&!timberKind(node.kind))continue;
       const rx=node.x??x+.5,ry=node.y??y+.5;
-      if(explored(p,rx,ry))plantsAtY.push({x,y,rx,ry,node});
+      if(chartedWorld(p,rx,ry))plantsAtY.push({x,y,rx,ry,node});
      }
    }
    // The hover probe picks the frontmost root by these same coordinates.
@@ -2282,6 +2288,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
    }
    ctx.restore();return;
   }
+
   if(!d.reserved&&!d.carryPack&&(d.pack?.emptyBucket>0||d.pack?.water>0)&&Object.keys(d.pack).length===1){
    const x=X(d.x),y=Y(d.y),a=Math.max(2.5,z*.18);
    ellipse(ctx,x,y+a*.22,a,a*.58,'#735137');
@@ -2290,6 +2297,8 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
    stroke(ctx,x-a*.69,y-a*.08,x+a*.69,y-a*.08,'#766b5b',Math.max(1,a*.18));return;
   }
   if(d.iceBlock){drawClassicIceBlock(ctx,X(d.x),Y(d.y),Math.max(2.8,z*.22));return;}
+  const raw=classicRichArt(z,cam.mist?.mode==='low',true)&&!d.reserved&&resourceBundle(d.pack);
+  if(raw&&drawResourceSprite(ctx,'bundle',X(d.x),Y(d.y),z,hash(s.seed,Math.floor(d.x),Math.floor(d.y),901),{},null,true,null,raw))return;
   if(d.carryPack){
    const k=d.carryPack.kind,x=X(d.x),y=Y(d.y),r=Math.max(3,z*(k==='backpack'?.33:k==='bag'?.27:.22));
    ellipse(ctx,x,y+r*.18,r,r*.43,'#38291880');
@@ -2371,7 +2380,6 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   const x=X(o.x),y=Y(o.y);ctx.save();ctx.globalAlpha=o.fadeAlpha??1;drawClassicSoul(ctx,o,x,y,z,time);ctx.restore();
   if(!hudless&&o.id===eye.id&&z>=13)label(ctx,'YOU · GHOST',x,y-z*.91,Math.max(9,Math.min(z*.36,13)),soulHue(o));
  }
- if(!hudless&&s.realmSight===1&&eye.hp>0&&!soulSpectral(eye)&&z>=6)drawSightEye(ctx,X(eye.x),Y(eye.y)-Math.max(23,z*.89),sampleSightStatus(canvas,s,p,time/REALM_PLAY_RATE,realmSightStatus),Math.max(11,Math.min(17,z*.49)));
  for(const {o,alpha} of channels)drawClassicChannel(ctx,o,X(o.x),Y(o.y),z,time,alpha);
  for(const {x,y,o} of soulLabels)label(ctx,soulVesselLabel(o),x,y-z*.58,Math.max(9,Math.min(z*.37,13)),'#e7d1a7');
  for(const {x,y,timer} of rescueLabels)drawDownedCountdown(ctx,x,y,z,timer);

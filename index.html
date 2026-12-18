@@ -8,7 +8,6 @@
 </section>
 <div class="world-readout" data-in-play><div><strong id="region">Wilderness</strong><span id="phase">Day 1</span></div><small id="climate">Spring</small></div>
 <div class="play-bottom" data-in-play>
-<div class="zoom-tools" aria-label="Map zoom" data-in-play><button id="zoomOut" aria-label="Zoom out">−</button><output id="zoomLabel">Travel</output><button id="zoomIn" aria-label="Zoom in">+</button></div>
 <div class="action-wrap" data-in-play><div id="focus"></div><div id="abilityBar" aria-label="Unlocked SPECIAL moves" class="ability-bar" hidden></div></div>
 <div class="combat-tools" aria-label="Nearby actions" data-in-play>
  <button data-touch-action="undoFlag" id="undoFlag" hidden>Undo flag</button><button data-touch-action="escape" id="cancelAction" hidden>Cancel</button><button id="interior" hidden>Use room</button>
@@ -98,7 +97,9 @@
  <p id="releaseCheckStatus" role="status"></p>
 </div>
 <div class="lobby-history-list" role="region" aria-label="Scrollable patch notes" tabindex="0">
-<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 265">265</span><span>New Main Menu, War Advisor and Armory</span></summary>
+<details class="lobby-patch" open><summary><span class="lobby-patch-version" aria-label="Preview 267">267</span><span>Windows, Hotbars and Hosted Combat</span></summary>
+<ul><li>Keep gameplay windows open together. Click a window to bring it forward, or use the window switcher on touchscreens.</li><li>With two inventories open, Shift-click an item to move it. Drag a weapon onto a hotbar slot to equip or stow it with a one-second cooldown.</li><li>Press X to switch between weapon attacks and magic. Find the Spellbook under the three-line menu. Double-click a world target to inspect it.</li><li>The visibility eye sits beside the three-line menu. The on-screen zoom buttons are gone; wheel, pinch and keyboard zoom still work.</li><li>Hosted attacks show their windup on repeat swings. Handcarts show full-size cargo arranged loosely, and empty carts look empty.</li><li>Fixed missing troop assignment helpers on the Windows host and fixed errors when using the ground or casting around plants.</li></ul></details>
+<details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 265">265</span><span>New Main Menu, War Advisor and Armory</span></summary>
 <ul><li>The tavern main menu highlights Animal Husbandry, Global Warfare and Elemental Magic. Play controls are on the left and patch notes are on the right on desktop.</li><li>The updated interface gives menus, inventory and the HUD a brass, leather and parchment style.</li><li>After a war party stands down, press E near your War Advisor to invite captains again, assign the escort to the settlement flag, or check troops and Armory readiness.</li><li>Build an Armory under Defense. Clerks move surplus equipment from communal stores, and blacksmiths send eligible orders there. Equipped, private and reserved items stay put.</li><li>Animal husbandry is always on, including in older saves. There is no enable button.</li></ul></details>
 <details class="lobby-patch"><summary><span class="lobby-patch-version" aria-label="Preview 263">263</span><span>Husbandry, Global Warfare &amp; Elemental Magic</span></summary>
 <ul><li>Animal Husbandry: tame, train, ride, manage herds and pastures, and trade livestock.</li><li>Global Warfare: appoint a War Advisor, muster regiments, command formations, build field camps, and lay siege.</li><li>Elemental Magic: channel Earth, Air, Fire, and Water from the world; stronger spells can reshape terrain.</li><li>Ask the Settlement Advisor for a short War Advisor walkthrough. Advancing units close on enemies, then return to their formation.</li><li>Terrain and settlements load more smoothly, and battle formations keep each captain with their regiment.</li></ul></details>
@@ -574,6 +575,7 @@
 <button id="captureScreenshot" class="icon-control" type="button" data-in-play aria-label="Take a HUDless screenshot" title="Take a HUDless screenshot"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h4l2-2h4l2 2h4v12H4z"/><circle cx="12" cy="13" r="3.3"/></svg></button>
 <a id="downloadScreenshot" class="screenshot-download" data-in-play download hidden>Download PNG</a>
 <button id="layoutToggle" class="icon-control" type="button" data-in-play aria-label="Toggle interface layout editing" aria-pressed="false" title="Move interface panels"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg></button>
+<output id="sightIndicator" class="sight-indicator" title="Visibility" role="status" aria-live="polite" aria-atomic="true" data-in-play hidden><canvas id="sightIndicatorArt" width="48" height="48" aria-hidden="true"></canvas><span id="sightIndicatorText" class="sight-indicator-text">Visibility</span></output>
 <button id="openMenu" class="open-menu" type="button" data-in-play aria-label="Quick controls" aria-expanded="false" aria-controls="gameMenu"><span aria-hidden="true">☰</span></button>
 </div>
 <section id="firstDayTutorial" class="first-day-tutorial ui-surface" aria-labelledby="firstDayTitle" data-in-play hidden>
@@ -582,7 +584,7 @@
 </section>
 <nav class="game-menu ui-surface" id="gameMenu" aria-label="Quick controls" hidden>
  <div class="menu-heading"><button id="openInGame" type="button">In-game menu</button><button id="menuClose" type="button" aria-label="Close quick controls">×</button></div>
- <div data-in-play class="menu-section"><h2>Character</h2><div><button id="pack">Inventory <kbd>I</kbd></button><button id="spellbook">Spellbook <kbd>X</kbd></button><button id="special">SPECIAL</button><button id="quests">Quests</button></div></div>
+ <div data-in-play class="menu-section"><h2>Character</h2><div><button id="pack">Inventory <kbd>I</kbd></button><button id="spellbook">Spellbook</button><button id="special">SPECIAL</button><button id="quests">Quests</button></div></div>
  <div data-in-play class="menu-section"><h2>World</h2><div><button id="build">Build <kbd>B</kbd></button><button id="nearbyHeights" type="button" aria-pressed="false">Nearby terrain height: Off</button><button id="ledger">Town ledger</button><button id="chronicle">Chronicle</button></div></div>
  <div class="menu-section"><h2>Session</h2><div><button id="talk" data-in-play>Talk <kbd>Enter</kbd></button><button id="friendsMenu" data-in-play type="button" hidden>Friends</button><button id="soulCancel" type="button" hidden>Return to body</button><button id="unstuck" data-in-play type="button">Unstuck</button><button id="recentChanges" type="button">Recent changes</button><button id="layoutMenu" type="button" data-in-play aria-pressed="false">Move interface <kbd>F8</kbd></button><button id="layoutReset" type="button" hidden>Reset all positions</button></div></div>
  <p class="menu-section dim">For bug reports, visit the game’s itch.io project page.</p>

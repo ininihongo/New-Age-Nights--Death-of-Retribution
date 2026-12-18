@@ -114,9 +114,13 @@ html[data-display=windowed] .minimal-shell .viewport{border-radius:7px}
 .minimal-shell kbd{font:10px/1.4 system-ui;color:#c4c9c2;border:1px solid #8c9d9a64;border-radius:3px;padding:0 3px}
 .minimal-shell .ui-surface{background:var(--ui);border:1px solid var(--ui-line);box-shadow:0 12px 28px #02090c51;border-radius:8px}
 .minimal-shell .shell-actions{position:absolute;top:var(--safe-top);right:var(--safe-right);display:flex;gap:6px;z-index:8}
-.minimal-shell .shell-actions button,.minimal-shell .zoom-tools button,.minimal-shell .combat-tools button{background:var(--ui-dark);box-shadow:0 2px 12px #040a0b42;min-height:40px}
+.minimal-shell .shell-actions button,.minimal-shell .combat-tools button{background:var(--ui-dark);box-shadow:0 2px 12px #040a0b42;min-height:40px}
 .minimal-shell .icon-control{width:42px;display:grid;place-items:center;padding:0}
 .minimal-shell .icon-control svg{width:20px;height:20px}
+.minimal-shell .sight-indicator{position:relative;display:grid;place-items:center;align-self:start;width:36px;height:40px;margin:0}
+.minimal-shell .sight-indicator[hidden]{display:none}
+.minimal-shell .sight-indicator canvas{width:26px;height:26px;display:block}
+.minimal-shell .sight-indicator-text{position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 .minimal-shell .open-menu{display:flex;align-items:center;gap:.48rem;font-weight:650}
 .minimal-shell .open-menu span{font-size:1rem;color:var(--gold)}
 .minimal-shell .hero-hud{position:absolute;z-index:3;top:var(--safe-top);left:var(--safe-left);width:clamp(181px,21vw,252px);padding:9px 10px;pointer-events:none}
@@ -135,9 +139,6 @@ html[data-display=windowed] .minimal-shell .viewport{border-radius:7px}
 .minimal-shell .world-readout div>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .minimal-shell .world-readout small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#ced8d4;font-size:10px}
 .minimal-shell .world-readout .weather-warning{color:#f6c39c}
-.minimal-shell .zoom-tools{position:absolute;bottom:var(--safe-bottom);left:var(--safe-left);z-index:4;display:flex;gap:4px;align-items:center}
-.minimal-shell .zoom-tools button{min-width:34px;padding:0 8px;font-size:17px}
-.minimal-shell .zoom-tools output{display:none}
 .minimal-shell .combat-tools{position:absolute;bottom:var(--safe-bottom);right:var(--safe-right);z-index:5;display:flex;gap:5px;align-items:flex-end}
 .minimal-shell .combat-tools button{padding:0 10px;max-width:135px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .minimal-shell .combat-tools button[aria-pressed=true]{border-color:var(--gold);color:#ffd88d;background:#343228}
@@ -183,16 +184,16 @@ html[data-display=windowed] .minimal-shell .viewport{border-radius:7px}
 .minimal-shell dialog header{position:sticky;z-index:5;top:0;display:flex;align-items:center;justify-content:start;gap:9px;padding:9px 13px;background:#161f21;border-bottom:1px solid var(--ui-line)}
 .minimal-shell dialog header h2{margin:0;flex:1;font:620 1.13rem/1.25 system-ui,sans-serif}
 .minimal-shell dialog header button{width:34px;min-height:32px;padding:0;font-size:18px}
-.minimal-shell #body{padding:12px 14px;overflow-wrap:anywhere}
-.minimal-shell #body>p:first-child{margin-top:0}
-.minimal-shell #body .row{gap:8px;min-height:41px;border-color:var(--ui-line)}
-.minimal-shell #body .row small{color:var(--soft)}
-.minimal-shell #body .row button{font-size:.86rem}
-.minimal-shell #body h3{font-size:1rem;margin:13px 0 6px}
-.minimal-shell #body details{border:1px solid var(--ui-line);border-radius:6px;padding:8px;margin:7px 0}
-.minimal-shell #body details>summary{font-weight:620;color:var(--ink)}
-.minimal-shell #body .settings-links,.minimal-shell #body .build-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.minimal-shell #body .settings-links button{text-align:left}
+.minimal-shell :is(#body,[data-realm-window-body]){padding:12px 14px;overflow-wrap:anywhere}
+.minimal-shell :is(#body,[data-realm-window-body])>p:first-child{margin-top:0}
+.minimal-shell :is(#body,[data-realm-window-body]) .row{gap:8px;min-height:41px;border-color:var(--ui-line)}
+.minimal-shell :is(#body,[data-realm-window-body]) .row small{color:var(--soft)}
+.minimal-shell :is(#body,[data-realm-window-body]) .row button{font-size:.86rem}
+.minimal-shell :is(#body,[data-realm-window-body]) h3{font-size:1rem;margin:13px 0 6px}
+.minimal-shell :is(#body,[data-realm-window-body]) details{border:1px solid var(--ui-line);border-radius:6px;padding:8px;margin:7px 0}
+.minimal-shell :is(#body,[data-realm-window-body]) details>summary{font-weight:620;color:var(--ink)}
+.minimal-shell :is(#body,[data-realm-window-body]) .settings-links,.minimal-shell :is(#body,[data-realm-window-body]) .build-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.minimal-shell :is(#body,[data-realm-window-body]) .settings-links button{text-align:left}
 .minimal-shell .build-grid .row{display:grid;grid-template-columns:1fr auto;align-items:center;border:1px solid var(--ui-line);border-radius:6px;padding:7px}
 .minimal-shell .touch-controls{z-index:2}
 @media(max-width:750px){
@@ -204,8 +205,7 @@ html[data-display=windowed] .minimal-shell .viewport{border-radius:7px}
  .minimal-shell .ability-slot{width:clamp(34px,11vw,45px);height:44px}
  .minimal-shell .ability-slot kbd{display:none}
  .minimal-shell .ability-bar{gap:3px;padding:3px}
- .minimal-shell .combat-tools button,.minimal-shell .zoom-tools button{min-height:44px}
- .minimal-shell .zoom-tools button{min-width:41px}
+ .minimal-shell .combat-tools button{min-height:44px}
 }
 @media(max-height:550px) and (max-width:860px) and (orientation:landscape){
  .minimal-shell .hero-hud{width:172px;padding:5px 7px}
@@ -215,7 +215,7 @@ html[data-display=windowed] .minimal-shell .viewport{border-radius:7px}
  .minimal-shell .lobby{place-items:start center}
 }
 @media(max-width:390px){
- .minimal-shell #body .build-grid{grid-template-columns:1fr}
+ .minimal-shell :is(#body,[data-realm-window-body]) .build-grid{grid-template-columns:1fr}
 }
 
 html[data-viewport-fit=true] .minimal-shell main.game-shell{padding:0}
@@ -223,7 +223,7 @@ html[data-viewport-fit=true] .minimal-shell .viewport{border-radius:0}
 .minimal-shell .chronicle-list{margin:0;padding-left:1.4em}
 .minimal-shell .chronicle-list li{padding:5px 0;border-bottom:1px solid var(--ui-line)}
 .minimal-shell .unlocked-label{color:var(--gold);font-size:11px}
-.minimal-shell #body .settings-links button{min-height:47px}
+.minimal-shell :is(#body,[data-realm-window-body]) .settings-links button{min-height:47px}
 
 .minimal-shell .viewport canvas:focus-visible{outline:1px solid #dfbb7750;outline-offset:-2px}
 @media(max-width:355px){.minimal-shell .hero-hud{width:166px}}
@@ -607,12 +607,12 @@ html[data-pad-nav="true"] .minimal-shell :is(dialog,#gameMenu,#lobby) :is(button
 
 /* Keep the default modeless sheet above the hands, including long inventory lists.
    Custom layouts remain free to use any part of the screen. */
-.minimal-shell:has(.hand-status:not([hidden],[data-layout-custom])) #dialog[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
+.minimal-shell:has(.hand-status:not([hidden],[data-layout-custom])) :is(#dialog,[data-realm-window])[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
  top:var(--safe-top);bottom:calc(var(--safe-bottom) + 125px);
  max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 125px);
 }
 @media (pointer:coarse),(max-width:690px) {
- .minimal-shell:has(.hand-status:not([hidden],[data-layout-custom])) #dialog[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
+ .minimal-shell:has(.hand-status:not([hidden],[data-layout-custom])) :is(#dialog,[data-realm-window])[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
   top:clamp(32px,8dvh,68px);bottom:auto;
   max-height:min(68dvh,calc(100dvh - clamp(32px,8dvh,68px) - var(--safe-bottom) - 139px));
  }

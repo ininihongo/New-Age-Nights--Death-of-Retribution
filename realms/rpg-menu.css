@@ -58,14 +58,14 @@
 .minimal-shell dialog header #close {grid-column:3;}
 .minimal-shell dialog header h2 {font:400 clamp(1.4rem,3vw,2.08rem)/1.1 var(--rpg-serifs);letter-spacing:-.025em;overflow-wrap:anywhere;margin:.2rem 0 0;}
 .minimal-shell dialog header button {min-height:36px;width:36px;background:transparent;}
-.minimal-shell #body {padding:clamp(14px,3vw,26px);color:var(--ink);min-width:0;}
-.minimal-shell #body h3 {color:#efdfc6;font:400 1.18rem/1.25 var(--rpg-serifs);margin:1.15rem 0 .55rem;}
-.minimal-shell #body :is(p,.dim) {color:var(--soft);}
-.minimal-shell #body :is(p,.dim) b,.minimal-shell #body strong {color:var(--ink);}
-.minimal-shell #body .row {border-bottom:1px solid var(--line);padding:.45rem .1rem;min-height:43px;}
-.minimal-shell #body .row :is(span,small) {min-width:0;overflow-wrap:anywhere;}
-.minimal-shell #body details {border-width:1px 0 0;border-radius:0;padding:.7rem 0;margin:.8rem 0 0;background:transparent;}
-.minimal-shell #body details>summary {color:#e4c895;}
+.minimal-shell :is(#body,[data-realm-window-body]) {padding:clamp(14px,3vw,26px);color:var(--ink);min-width:0;}
+.minimal-shell :is(#body,[data-realm-window-body]) h3 {color:#efdfc6;font:400 1.18rem/1.25 var(--rpg-serifs);margin:1.15rem 0 .55rem;}
+.minimal-shell :is(#body,[data-realm-window-body]) :is(p,.dim) {color:var(--soft);}
+.minimal-shell :is(#body,[data-realm-window-body]) :is(p,.dim) b,.minimal-shell :is(#body,[data-realm-window-body]) strong {color:var(--ink);}
+.minimal-shell :is(#body,[data-realm-window-body]) .row {border-bottom:1px solid var(--line);padding:.45rem .1rem;min-height:43px;}
+.minimal-shell :is(#body,[data-realm-window-body]) .row :is(span,small) {min-width:0;overflow-wrap:anywhere;}
+.minimal-shell :is(#body,[data-realm-window-body]) details {border-width:1px 0 0;border-radius:0;padding:.7rem 0;margin:.8rem 0 0;background:transparent;}
+.minimal-shell :is(#body,[data-realm-window-body]) details>summary {color:#e4c895;}
 .minimal-shell .replyChoices {display:grid;grid-template-columns:1fr;gap:3px;}
 .minimal-shell .replyChoices button {text-align:left;min-height:39px;background:#d2b0750b;border-color:#c5a77a33;}
 .minimal-shell .replyChoices button:not(:disabled)::before {content:'›';color:var(--gold);margin-right:.55rem;}
@@ -106,7 +106,7 @@
 .rpg-equipped {color:#dac08f!important;font-size:.76rem;}
 .rpg-detail {position:relative;min-width:0;padding:clamp(12px,2.4vw,20px);border:1px solid var(--line);background:#211e1ad9;}
 .rpg-detail .rpg-kicker {padding-top:.25rem;}
-.minimal-shell #body .rpg-detail h3 {font-size:1.52rem;color:var(--ink);margin:.2rem 0 .55rem;line-height:1.15;}
+.minimal-shell :is(#body,[data-realm-window-body]) .rpg-detail h3 {font-size:1.52rem;color:var(--ink);margin:.2rem 0 .55rem;line-height:1.15;}
 .rpg-detail>p {margin:.6rem 0;}
 .rpg-sigil {display:grid;place-items:center;float:right;aspect-ratio:1;width:50px;border:1px solid #b195645f;background:#aa895416;margin:0 0 .4rem .7rem;color:var(--gold);}
 .rpg-sigil .rpg-glyph {width:30px;height:30px;}
@@ -118,9 +118,9 @@
 .rpg-components ul {margin-bottom:.15rem;padding-left:1.15rem;color:var(--soft);}
 .rpg-footnote {margin:1rem 0 0;font-size:.82rem;}
 .minimal-shell .empty-inventory {background:#201c171f;border-color:#b7966760;border-radius:2px;}
-.minimal-shell #body .loot-card {background:#c1a7780b;border-color:var(--line);border-radius:2px;box-shadow:none;gap:.35rem;}
-.minimal-shell #body .loot-card small {color:var(--soft);}
-.minimal-shell #body .forge-focus {background:#1e1b17;}
+.minimal-shell :is(#body,[data-realm-window-body]) .loot-card {background:#c1a7780b;border-color:var(--line);border-radius:2px;box-shadow:none;gap:.35rem;}
+.minimal-shell :is(#body,[data-realm-window-body]) .loot-card small {color:var(--soft);}
+.minimal-shell :is(#body,[data-realm-window-body]) .forge-focus {background:#1e1b17;}
 .minimal-shell .shop-counter {--shop-edge:var(--line);--shop-canvas:#211e1a;--shop-amber:#dfbd83;}
 .minimal-shell .shop-side,.minimal-shell .shop-checkout {border-radius:2px;background:#211d19;}
 .minimal-shell .shop-side {min-height:125px;}
@@ -141,7 +141,7 @@
   width:min(calc(100vw - 14px),610px);max-height:calc(100dvh - 16px);
  }
  .minimal-shell dialog header {padding:9px 13px;gap:8px;}
- .minimal-shell #body {padding:12px;}
+ .minimal-shell :is(#body,[data-realm-window-body]) {padding:12px;}
  .rpg-dossier {grid-template-columns:minmax(0,1fr);gap:.65rem;}
  .rpg-list {max-height:clamp(144px,31dvh,270px);}
  .minimal-shell .rpg-entry,.minimal-shell .loot-tabs button,.minimal-shell .rpg-actions button {min-height:44px;}
@@ -271,7 +271,7 @@
  .minimal-shell .shell-actions .open-menu {gap:4px;padding-inline:7px;}
 }
 @media(max-width:620px) {
- .minimal-shell.layout-editing #dialog,.minimal-shell #dialog[data-layout-custom] {
+ .minimal-shell.layout-editing :is(#dialog,[data-realm-window]),.minimal-shell :is(#dialog,[data-realm-window])[data-layout-custom] {
   width:min(88vw,610px);
   max-height:calc(100dvh - clamp(65px,14dvh,115px));
  }
@@ -297,16 +297,16 @@
 }
 
 /* Bring time-sensitive conversations above the ordinary resident actions. */
-#body .audience-card{border:1px solid #796446;border-inline-start:3px solid #d5af73;border-radius:.4rem;background:rgba(96,72,39,.21);padding:.9rem;margin:0 0 .85rem;overflow-wrap:anywhere}
-#body .audience-card h3{font-size:1.17rem;color:#f1d3a0;margin:.22rem 0 .5rem}
-#body .audience-kicker{display:block;color:#e1bf89;font-size:.72rem;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
-#body .audience-report{margin:.4rem 0 .8rem}
-#body .audience-report div{border-top:1px solid rgba(208,174,118,.25);padding:.48rem 0}
-#body .audience-report dt{font-weight:700;color:#edcc95}
-#body .audience-report dd{margin:.13rem 0 0;line-height:1.4}
-#body .audience-need{display:flex;flex-wrap:wrap;gap:.5rem;color:#f1d3a0}
-#body .audience-actions{margin-top:.65rem}
-#body .audience-actions [data-choice=royalCounsel],#body .audience-actions [data-choice=royalFavorHelp]{background:#d8b77c;border-color:#f0d096;color:#211a10;font-weight:700}
+:is(#body,[data-realm-window-body]) .audience-card{border:1px solid #796446;border-inline-start:3px solid #d5af73;border-radius:.4rem;background:rgba(96,72,39,.21);padding:.9rem;margin:0 0 .85rem;overflow-wrap:anywhere}
+:is(#body,[data-realm-window-body]) .audience-card h3{font-size:1.17rem;color:#f1d3a0;margin:.22rem 0 .5rem}
+:is(#body,[data-realm-window-body]) .audience-kicker{display:block;color:#e1bf89;font-size:.72rem;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
+:is(#body,[data-realm-window-body]) .audience-report{margin:.4rem 0 .8rem}
+:is(#body,[data-realm-window-body]) .audience-report div{border-top:1px solid rgba(208,174,118,.25);padding:.48rem 0}
+:is(#body,[data-realm-window-body]) .audience-report dt{font-weight:700;color:#edcc95}
+:is(#body,[data-realm-window-body]) .audience-report dd{margin:.13rem 0 0;line-height:1.4}
+:is(#body,[data-realm-window-body]) .audience-need{display:flex;flex-wrap:wrap;gap:.5rem;color:#f1d3a0}
+:is(#body,[data-realm-window-body]) .audience-actions{margin-top:.65rem}
+:is(#body,[data-realm-window-body]) .audience-actions [data-choice=royalCounsel],:is(#body,[data-realm-window-body]) .audience-actions [data-choice=royalFavorHelp]{background:#d8b77c;border-color:#f0d096;color:#211a10;font-weight:700}
 
 /* A small session menu, separate from the quick-access gameplay controls. */
 .minimal-shell .main-menu-label{margin:.25rem 0 .4rem}
@@ -402,7 +402,7 @@
   display:flex;flex-direction:column;overflow:hidden;width:min(calc(100vw - 22px),716px);
  }
  .minimal-shell dialog.object-studio-sheet > header {flex:none;}
- .minimal-shell dialog.object-studio-sheet > #body {display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden;}
+ .minimal-shell dialog.object-studio-sheet > :is(#body,[data-realm-window-body]) {display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden;}
  .object-studio {display:flex;flex:1;flex-direction:column;align-items:stretch;min-height:0;gap:.7rem;}
  .object-studio-content {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 2px 3px;scrollbar-color:#866f48 #211e19;}
  .object-studio-content .rpg-list {max-height:none;overflow:visible;}
@@ -471,26 +471,26 @@
 }
 
 /* One character book, with independent pages and an actual outfitted paper doll. */
-.minimal-shell #dialog[data-character-window] {
+.minimal-shell :is(#dialog,[data-realm-window])[data-character-window] {
  width:min(calc(100vw - 32px),1130px);
 }
-.minimal-shell #dialog[data-character-window] > header {padding-bottom:0;row-gap:.55rem;}
+.minimal-shell :is(#dialog,[data-realm-window])[data-character-window] > header {padding-bottom:0;row-gap:.55rem;}
 .character-bookmarks {
  grid-column:1/-1;display:flex;align-items:end;gap:4px;min-width:0;
  overflow:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;
  scrollbar-color:#91754d transparent;padding:3px 3px 0;
 }
 .character-bookmarks[hidden] {display:none;}
-.minimal-shell #dialog .character-bookmarks button {
+.minimal-shell :is(#dialog,[data-realm-window]) .character-bookmarks button {
  display:block;flex:0 0 auto;width:auto;min-height:38px;padding:.45rem .8rem;
  border:1px solid #8d704766;border-bottom:0;border-radius:5px 5px 0 0;
  background:#2d261d;color:#d2b991;white-space:nowrap;font-size:.86rem;
 }
-.minimal-shell #dialog .character-bookmarks button[aria-selected=true] {
+.minimal-shell :is(#dialog,[data-realm-window]) .character-bookmarks button[aria-selected=true] {
  background:linear-gradient(#745936,#463723);border-color:#caab72;
  color:#fff2d4;box-shadow:inset 0 2px #e5c88b;
 }
-.minimal-shell #dialog .character-bookmarks button:focus-visible {outline-offset:-3px;}
+.minimal-shell :is(#dialog,[data-realm-window]) .character-bookmarks button:focus-visible {outline-offset:-3px;}
 .character-inventory {
  display:grid;grid-template-columns:minmax(255px,1.13fr) minmax(0,2.10fr);
  align-items:start;gap:clamp(.66rem,1.8vw,1.15rem);
@@ -530,7 +530,7 @@
 .character-inventory .object-studio {
  grid-template-columns:minmax(127px,.86fr) minmax(0,2.08fr);gap:.64rem;
 }
-#dialog[data-character-window] .object-study {top:7.15rem;}
+:is(#dialog,[data-realm-window])[data-character-window] .object-study {top:7.15rem;}
 .minimal-shell .inventory-buckets {display:grid;grid-template-columns:minmax(0,1fr);gap:.54rem;}
 .inventory-buckets .rpg-list {
  display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));align-content:start;
@@ -563,9 +563,9 @@
  .character-inventory .object-study-caption {grid-column:1;grid-row:2;border-top:0;}
 }
 @media(max-width:760px) {
- .minimal-shell #dialog[data-character-window] {width:min(calc(100vw - 12px),723px);}
- .minimal-shell #dialog .character-bookmarks button {min-height:44px;padding-inline:.65rem;}
- .minimal-shell #dialog[data-sheet=pack] > #body {display:block;overflow:auto;}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-character-window] {width:min(calc(100vw - 12px),723px);}
+ .minimal-shell :is(#dialog,[data-realm-window]) .character-bookmarks button {min-height:44px;padding-inline:.65rem;}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=pack] > :is(#body,[data-realm-window-body]) {display:block;overflow:auto;}
  .character-inventory .object-studio-content {overflow:visible;}
 }
 @media(max-width:590px) {
@@ -577,41 +577,41 @@
 }
 @media(max-width:400px) {
  .character-bookmarks {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;overflow:visible;}
- .minimal-shell #dialog .character-bookmarks button {width:100%;min-width:0;padding-inline:.25rem;}
- .minimal-shell #dialog[data-character-window] > header {row-gap:.35rem;}
+ .minimal-shell :is(#dialog,[data-realm-window]) .character-bookmarks button {width:100%;min-width:0;padding-inline:.25rem;}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-character-window] > header {row-gap:.35rem;}
 }
 
 /* Leather satchel and iron-blue cell liners, drawn without image assets. */
-.minimal-shell #dialog[data-character-window],
-.minimal-shell #dialog[data-sheet=physicalPack] {
+.minimal-shell :is(#dialog,[data-realm-window])[data-character-window],
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=physicalPack] {
  border:2px solid #be925b; border-right-color:#644327;border-bottom-color:#4e361f;
  border-radius:5px;box-shadow:0 20px 70px #090604d9,inset 0 0 0 2px #321d14;
  background:
   repeating-linear-gradient(138deg,#e9c99308 0 1px,transparent 1px 5px),
   linear-gradient(155deg,#653b24e8 0%,#52321eeb 26%,#352419e8 68%,#291c14e5);
 }
-.minimal-shell #dialog[data-character-window] > header,
-.minimal-shell #dialog[data-sheet=physicalPack] > header {
+.minimal-shell :is(#dialog,[data-realm-window])[data-character-window] > header,
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=physicalPack] > header {
  border-bottom:2px solid #2c1b13;
  background:
   repeating-linear-gradient(146deg,#edc89510 0 1px,transparent 1px 4px),
   linear-gradient(#a86a3eea,#754529ef 72%,#633b26ec);
  box-shadow:inset 0 -1px #c49354b7,inset 0 2px #ecc4885c,0 4px 8px #1d110e91;
 }
-.minimal-shell #dialog[data-character-window] > header::after {
+.minimal-shell :is(#dialog,[data-realm-window])[data-character-window] > header::after {
  content:'';pointer-events:none;position:absolute;inset:4px 5px;border:1px dashed #e6b574a2;border-bottom:0;border-radius:3px 3px 0 0;
 }
-.minimal-shell #dialog[data-character-window] :is(#title,.rpg-kicker,.paper-doll-caption strong),
-.minimal-shell #dialog[data-sheet=physicalPack] #title {font-family:ui-monospace,Consolas,monospace;text-shadow:1px 2px #27160f;}
-.minimal-shell #dialog[data-character-window] #title {
+.minimal-shell :is(#dialog,[data-realm-window])[data-character-window] :is(:is(#title,[data-realm-window-id="title"]),.rpg-kicker,.paper-doll-caption strong),
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=physicalPack] :is(#title,[data-realm-window-id="title"]) {font-family:ui-monospace,Consolas,monospace;text-shadow:1px 2px #27160f;}
+.minimal-shell :is(#dialog,[data-realm-window])[data-character-window] :is(#title,[data-realm-window-id="title"]) {
  color:#fff0cc;letter-spacing:-.07em;font-weight:750;
 }
-.minimal-shell #dialog .character-bookmarks button {
+.minimal-shell :is(#dialog,[data-realm-window]) .character-bookmarks button {
  color:#e4c49a;background:linear-gradient(#473027,#322119);
  border-color:#c4936078;border-radius:3px 3px 0 0;
  font-family:ui-monospace,Consolas,monospace;
 }
-.minimal-shell #dialog .character-bookmarks button[aria-selected=true] {
+.minimal-shell :is(#dialog,[data-realm-window]) .character-bookmarks button[aria-selected=true] {
  background:linear-gradient(#503323,#382318);
  border-color:#ffdb91;color:#fff2cc;box-shadow:inset 0 2px #f3d393;
 }
@@ -623,14 +623,14 @@
 }
 .character-cargo {min-width:0;}
 .character-cargo .rpg-inventory-bar {margin:0 0 .35rem;}
-#dialog[data-sheet=pack] .paper-doll-stage {
+:is(#dialog,[data-realm-window])[data-sheet=pack] .paper-doll-stage {
  border-color:#ad7b4b;
  background:radial-gradient(ellipse at 48% 50%,#6c543b70,transparent 63%),linear-gradient(#3f2e24,#201b18);
  box-shadow:inset 0 0 0 2px #21160e,0 .5rem 1.4rem #29160e55;
 }
-#dialog[data-sheet=pack] .paper-doll-grid {padding:7px;}
-#dialog[data-sheet=pack] .paper-doll-grid li {background:#242222;border-color:#9a754bbe;box-shadow:inset 0 0 0 2px #141310;}
-#dialog[data-sheet=pack] .paper-doll-grid li[data-equipped=true] {background:#3d301f;border-color:#d6a469;}
+:is(#dialog,[data-realm-window])[data-sheet=pack] .paper-doll-grid {padding:7px;}
+:is(#dialog,[data-realm-window])[data-sheet=pack] .paper-doll-grid li {background:#242222;border-color:#9a754bbe;box-shadow:inset 0 0 0 2px #141310;}
+:is(#dialog,[data-realm-window])[data-sheet=pack] .paper-doll-grid li[data-equipped=true] {background:#3d301f;border-color:#d6a469;}
 .pixel-carry {
  --cell:52px;position:relative;isolation:isolate;min-width:0;padding:1rem clamp(.55rem,2vw,1.1rem) .8rem;
  border:2px solid #a97948;border-right-color:#6a4224;border-bottom-color:#4f301d;border-radius:8px;
@@ -666,23 +666,23 @@
   radial-gradient(ellipse at 44% 40%,#343439,#252225 60%,#1d1b1c);
  background-size:var(--cell) var(--cell);
 }
-.minimal-shell #body .pixel-cell {
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-cell {
  padding:0;display:grid;place-items:center;position:relative;min-height:0;min-width:0;
  border-radius:1px;border:1px solid #af8750;
  background:linear-gradient(155deg,#35363d,#211e23);
  box-shadow:inset 0 0 0 1px #171315,inset 1px 1px #dfbb7142,1px 2px #0d0a0a;
 }
-.minimal-shell #body .pixel-cell:is(:hover,:focus-visible,[aria-expanded=true]) {
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-cell:is(:hover,:focus-visible,[aria-expanded=true]) {
  border-color:#ffe3a3;background:linear-gradient(155deg,#57504c,#292923);outline-offset:-2px;
 }
-.minimal-shell #body .pixel-cell-placed {
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-cell-placed {
  grid-column:var(--grid-x)/span var(--grid-w);grid-row:var(--grid-y)/span var(--grid-h);margin:2px;
 }
-.minimal-shell #body .pixel-cell-muted {
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-cell-muted {
  opacity:.33;pointer-events:none;border-color:#bb977450;
  background:repeating-linear-gradient(150deg,#241a1a 0 5px,#422d27 5px 6px);
 }
-.minimal-shell #body .pixel-cell .pixel-item-icon {
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-cell .pixel-item-icon {
  display:block;image-rendering:pixelated;width:78%;height:78%;max-width:104px;max-height: calc(var(--cell)*1.36);
  pointer-events:none;filter:drop-shadow(1px 2px 0 #080606);
 }
@@ -693,15 +693,15 @@
 .pixel-equipped {bottom:auto;top:2px;color:#f4d799;}
 .pixel-cell-strip {display:flex;flex-wrap:wrap;gap:5px;margin:.25rem 0;}
 .pixel-cell-strip .pixel-cell {width:var(--cell);height:var(--cell);}
-.minimal-shell #body .pixel-carry-extra h3 {
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-carry-extra h3 {
  margin:.7rem 0 .18rem;color:#ffe0a1;text-shadow:1px 1px #452816;
  font:700 .77rem/1.2 ui-monospace,Consolas,monospace;
 }
-.minimal-shell #body .pixel-overflow p {font-size:.74rem;color:#ffdfb2;margin:.27rem 0;}
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-overflow p {font-size:.74rem;color:#ffdfb2;margin:.27rem 0;}
 .pixel-catalog {display:grid;grid-template-columns:repeat(auto-fit,minmax(164px,1fr));gap:5px;}
 .minimal-shell .pixel-catalog-entry {min-height:52px;border:1px solid #a27b49;background:#2d2724;}
 .pixel-catalog-entry .pixel-item-icon {width:31px;height:31px;}
-.minimal-shell #body .pixel-item-popover {
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-item-popover {
  padding:.65rem .75rem .7rem;position:fixed;inset:auto;margin:0;z-index:180;
  border:2px solid #d0a76f;border-right-color:#705035;border-bottom-color:#5e3c27;border-radius:2px;
  color:#ffedcc;background:linear-gradient(135deg,#2d231c,#211b18);
@@ -714,7 +714,7 @@
  float:left;width:74px;height:62px;margin:.15rem .62rem .32rem 0;background:#15120f;
  padding:1px;border:1px solid #b28a586d;image-rendering:pixelated;
 }
-.minimal-shell #body .pixel-item-popover h3 {
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-item-popover h3 {
  margin:.09rem 1.75rem .33rem 0;color:#ffe0a8;font:700 .96rem/1.23 ui-monospace,Consolas,monospace;
 }
 .pixel-item-popover .rpg-kicker {color:#e6c58d;font-size:.64rem;margin:.12rem 1.3rem 0 0;}
@@ -723,7 +723,7 @@
 .pixel-popover-details > p {margin:.3rem 0;font-size:.8rem;}
 .pixel-item-popover .rpg-actions {clear:both;gap:.32rem;margin:.52rem 0 0;}
 .pixel-item-popover .rpg-actions[hidden] {display:none;}
-.minimal-shell #body .pixel-item-popover .pixel-popover-close {
+.minimal-shell :is(#body,[data-realm-window-body]) .pixel-item-popover .pixel-popover-close {
  position:absolute;right:4px;top:4px;display:grid;place-items:center;min-height:28px;min-width:28px;padding:0;font-size:.94rem;
 }
 .pixel-popup-mass,.pixel-popup-hint {color:#d5bea0;font-size:.7rem;clear:both;margin:.28rem 0 0;}
@@ -735,8 +735,8 @@
  .pixel-grid-scroll {padding-inline:0;}
 }
 @media(pointer:coarse){
- .minimal-shell #body .pixel-item-popover .pixel-popover-close {min-width:44px;min-height:44px;}
- .pixel-item-popover .rpg-kicker,.minimal-shell #body .pixel-item-popover h3 {margin-right:2.9rem;}
+ .minimal-shell :is(#body,[data-realm-window-body]) .pixel-item-popover .pixel-popover-close {min-width:44px;min-height:44px;}
+ .pixel-item-popover .rpg-kicker,.minimal-shell :is(#body,[data-realm-window-body]) .pixel-item-popover h3 {margin-right:2.9rem;}
 }
 
 .character-inventory {grid-template-areas:'doll cargo';}
@@ -747,10 +747,10 @@
  .character-cargo .carry-breakdown > p.dim {display:none;}
 }
 
-#dialog[data-sheet=pack] .paper-doll-grid li {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;}
-#dialog[data-sheet=pack] .paper-doll-grid li small {font-size:.65rem;}
+:is(#dialog,[data-realm-window])[data-sheet=pack] .paper-doll-grid li {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;}
+:is(#dialog,[data-realm-window])[data-sheet=pack] .paper-doll-grid li small {font-size:.65rem;}
 .paper-doll-grid .pixel-empty-slot {font-size:.55rem;color:#b7a990;}
-.minimal-shell #dialog[data-sheet=pack] .paper-doll-grid .pixel-worn {padding:0;border:0;background:none;min-height:33px;min-width:32px;line-height:0;}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=pack] .paper-doll-grid .pixel-worn {padding:0;border:0;background:none;min-height:33px;min-width:32px;line-height:0;}
 .paper-doll-grid .pixel-worn .pixel-item-icon {width:27px;height:27px;image-rendering:pixelated;filter:drop-shadow(1px 2px 0 #130d0c);}
 
 /* Hand recipes live in an Inventory drawer, not a separate character bookmark. */
@@ -761,10 +761,10 @@
 .character-create-choice[hidden] { display:none !important; }
 
 /* An inventory tile is both an ordinary item button and a draggable stack. */
-.minimal-shell #body [data-inventory-shell] button[data-inventory-grid-row] {
+.minimal-shell :is(#body,[data-realm-window-body]) [data-inventory-shell] button[data-inventory-grid-row] {
  cursor:grab;touch-action:none;user-select:none;-webkit-user-drag:none;
 }
-.minimal-shell #body [data-inventory-shell] button[data-grid-moving] {
+.minimal-shell :is(#body,[data-realm-window-body]) [data-inventory-shell] button[data-grid-moving] {
  opacity:.42;cursor:grabbing;
 }
 .pixel-grid-drop-target {
@@ -786,9 +786,9 @@
 .pixel-grid-drag-ghost[hidden] {display:none!important;}
 
 .paper-doll-grid [data-hand-hover]{outline:2px solid #e1b87e;outline-offset:-2px;}
-#body button[data-hand-drag],#body [data-equipment-drag-cell]{touch-action:none!important;}
-#body [data-equipment-drag-cell]{cursor:grab;user-select:none;-webkit-user-drag:none;}
-#body [data-equipment-drag-cell][data-grid-moving]{opacity:.55;cursor:grabbing;}
+:is(#body,[data-realm-window-body]) button[data-hand-drag],:is(#body,[data-realm-window-body]) [data-equipment-drag-cell]{touch-action:none!important;}
+:is(#body,[data-realm-window-body]) [data-equipment-drag-cell]{cursor:grab;user-select:none;-webkit-user-drag:none;}
+:is(#body,[data-realm-window-body]) [data-equipment-drag-cell][data-grid-moving]{opacity:.55;cursor:grabbing;}
 .hand-drop-tray{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
  display:flex;gap:6px;padding:5px;background:#22201aef;border:1px solid #d5b079;border-radius:5px;z-index:499;
  pointer-events:auto;color:#fff2d1;box-shadow:0 5px 12px #000a;}
@@ -821,51 +821,51 @@
 /* A compact character window scrolls its content, not its title bar. This
    includes short landscape viewports and cached desktop HUD dimensions. */
 @media (pointer:coarse) and (max-width:1000px),(max-width:760px),(max-height:420px) {
- .minimal-shell[data-playing=true] #dialog[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]):not([data-sheet-minimized]) {
+ .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]):not([data-sheet-minimized]) {
   display:flex;flex-direction:column;overflow:hidden;overflow:clip;box-sizing:border-box;
   max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom));
   max-width:calc(100vw - var(--safe-left) - var(--safe-right));
  }
- html:not([data-play-visual-zoom=true]) .minimal-shell[data-playing=true] #dialog[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]):not([data-sheet-minimized],[data-layout-custom]) {
+ html:not([data-play-visual-zoom=true]) .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]):not([data-sheet-minimized],[data-layout-custom]) {
   inset:var(--safe-top) var(--safe-right) auto var(--safe-left);margin:0 auto;
   width:min(760px,calc(100vw - var(--safe-left) - var(--safe-right)));
  }
- html[data-play-visual-zoom=true] .minimal-shell[data-playing=true] #dialog[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]):not([data-sheet-minimized]) {
+ html[data-play-visual-zoom=true] .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]):not([data-sheet-minimized]) {
   max-width:calc(var(--play-vv-w) / var(--play-vv-inverse) - var(--safe-left) - var(--safe-right));
   max-height:calc(var(--play-vv-h) / var(--play-vv-inverse) - var(--safe-top) - var(--safe-bottom));
  }
- .minimal-shell[data-playing=true] #dialog[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]) > header {
+ .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]) > header {
   flex:none;position:relative;inset:auto;padding:5px 8px 0;row-gap:2px;
  }
- .minimal-shell[data-playing=true] #dialog[open] > header .character-bookmarks {
+ .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open] > header .character-bookmarks {
   display:flex;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;align-items:stretch;gap:3px;padding:1px 0 0;
  }
- .minimal-shell[data-playing=true] #dialog[open] > header .character-bookmarks[hidden] {display:none;}
- .minimal-shell[data-playing=true] #dialog[open] > header .character-bookmarks button {
+ .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open] > header .character-bookmarks[hidden] {display:none;}
+ .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open] > header .character-bookmarks button {
   flex:0 0 auto;width:auto;min-height:38px;padding:4px 8px;
  }
- .minimal-shell[data-playing=true] #dialog[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]) > header #title {
+ .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]) > header :is(#title,[data-realm-window-id="title"]) {
   margin:0;font-size:clamp(1rem,4.5vw,1.28rem);
  }
- .minimal-shell[data-playing=true] #dialog[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]) > header #sheetSection {display:none;}
- .minimal-shell[data-playing=true] #dialog[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]) > #body {
+ .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]) > header :is(#sheetSection,[data-realm-window-id="sheetSection"]) {display:none;}
+ .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[open]:is([data-character-window]:not([data-sheet=skills]),[data-sheet=physicalPack]) > :is(#body,[data-realm-window-body]) {
   flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;
   touch-action:pan-x pan-y;scroll-padding-block:5px;
  }
- .minimal-shell[data-playing=true] #dialog:is([data-sheet=pack],[data-sheet=physicalPack]) .pixel-grid-scroll {
+ .minimal-shell[data-playing=true] :is(#dialog,[data-realm-window]):is([data-sheet=pack],[data-sheet=physicalPack]) .pixel-grid-scroll {
   overscroll-behavior-x:contain;overscroll-behavior-y:auto;
  }
- .minimal-shell #dialog[data-sheet=pack] .character-cargo {display:flex;flex-direction:column;min-width:0;}
- .minimal-shell #dialog[data-sheet=pack] .character-cargo > .carry-breakdown {order:2;margin:.6rem 0;}
- .minimal-shell #dialog[data-sheet=pack] .rpg-inventory-bar {flex-wrap:nowrap;min-width:0;gap:5px;}
- .minimal-shell #dialog[data-sheet=pack] .character-cargo .loot-tabs {
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=pack] .character-cargo {display:flex;flex-direction:column;min-width:0;}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=pack] .character-cargo > .carry-breakdown {order:2;margin:.6rem 0;}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=pack] .rpg-inventory-bar {flex-wrap:nowrap;min-width:0;gap:5px;}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=pack] .character-cargo .loot-tabs {
   min-width:0;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;touch-action:pan-x;scrollbar-width:thin;
  }
- .minimal-shell #dialog[data-sheet=pack] .character-cargo .loot-tabs button {
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=pack] .character-cargo .loot-tabs button {
   flex:0 0 auto;min-height:36px;padding:3px 5px;white-space:nowrap;
  }
- .minimal-shell #dialog[data-sheet=pack] .rpg-balance {flex:none;gap:3px;font-size:.77rem;}
- .minimal-shell #dialog[data-sheet=pack] .character-container-heading {
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=pack] .rpg-balance {flex:none;gap:3px;font-size:.77rem;}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=pack] .character-container-heading {
   position:static;grid-template-columns:minmax(0,1fr) auto;gap:.12rem .4rem;padding:.26rem .4rem;
  }
 }
@@ -873,7 +873,7 @@
 
 /* Settlement plans: a left-hand catalog, not an inventory bucket. */
 @media(min-width:761px) and (min-height:421px) and (pointer:fine){
- .minimal-shell #dialog[data-modeless][data-sheet=build]:not([data-layout-custom]) {
+ .minimal-shell :is(#dialog,[data-realm-window])[data-modeless][data-sheet=build]:not([data-layout-custom]) {
   width:min(578px,calc(100vw - 32px));max-height:calc(100dvh - max(32px,var(--safe-top)) - max(16px,var(--safe-bottom)));
   inset:max(32px,var(--safe-top)) auto auto max(14px,var(--safe-left));margin:0;
  }
@@ -922,7 +922,7 @@
 .catalog-material .pixel-item-icon{width:15px;height:15px;flex:none;}
 .catalog-material>span {overflow-wrap:anywhere;}
 .catalog-meta{font-size:.65rem;color:#dfb67c;}
-.minimal-shell #dialog[data-sheet=build] .teardown-tools {margin-top:.58rem;}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=build] .teardown-tools {margin-top:.58rem;}
 
 /* A searchable left index, a focused recipe and a genuine shopping plan. */
 .recipe-workspace {container-type:inline-size;}
@@ -1031,7 +1031,7 @@
 .blueprint-context{font-size:.84em;margin:.52rem 0 .64rem}
 
 /* A corpse uses the actual character inventory controls, with one owner on each side. */
-#dialog[data-sheet=corpse].wide-workshop{width:min(1020px,calc(100vw - 1.2rem));max-width:calc(100vw - 1.2rem);}
+:is(#dialog,[data-realm-window])[data-sheet=corpse].wide-workshop{width:min(1020px,calc(100vw - 1.2rem));max-width:calc(100vw - 1.2rem);}
 .corpse-exchange{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start;}
 .corpse-owner{min-width:0;display:grid;gap:.45rem;padding:.55rem;border:1px solid #9a754b88;background:#201a15aa;border-radius:.3rem;}
 .corpse-owner>h3,.corpse-owner>h4{margin:.1rem 0;}

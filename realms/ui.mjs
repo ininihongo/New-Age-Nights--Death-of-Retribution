@@ -16,7 +16,7 @@ import {enablePlayerStalls,realmPlayerStallView} from './sim.mjs';
 import {enableNomadCompanionOrders,enableCaptainTents,enableCivicDefense,enableNomadLifecycle,enableSharedFootPace,enableSharedNomadTribes,realmNomadOrderView,realmNomadOrderTarget} from './sim.mjs';
 import {enableSoilHydrology,soilMoistureText,soilHealthAt,soilWaterlogged} from './soil-moisture.mjs';
 import {enableRoomArchitecture,structureRadius} from './sim.mjs';
-import {enableWildwoodResources} from './world.mjs';
+import {enableWildwoodResources,withBuildingQueries} from './world.mjs';
 import {standingTimber,rootedTimber,fallenTimber,timberKind} from './wildwood.mjs';
 import {workedRoadHex} from './worked-road.mjs';
 import {mountObjectStudio,objectStudioMarkup,previewButton,drawInventoryPortrait,drawRemainsPortrait,mountInventoryPopups} from './object-studio.mjs';
@@ -36,7 +36,7 @@ import {formatMass} from './item-mass.mjs';
 import {inspectFortConstruction,fortConstructionMaterials} from './sim.mjs';
 import {fineWaterCell,syncFineWaterPatch} from './fine-water.mjs';
 import {excavationLayer,excavationNeighbor,excavationLevel,excavationSolid,excavationWaterLevel,fineColumnHeight,fineTerrainMaterial} from './world.mjs';
-import {sightLabel,sampleSightStatus} from './sight-fades.mjs';
+import {drawSightEye,sightLabel,sampleSightStatus} from './sight-fades.mjs';
 import {enableHexTerritory,territoryAt,territoryCount} from './territory.mjs';
 import {hexKey,hexCenter,hexCorners,hexesOverRect,streamingHex,terrainHex,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
 import {enableMarketEconomy} from './market-pricing.mjs';
@@ -71,7 +71,7 @@ import {realmControlCard,realmWorldCard,realmHexWaterReadout} from './field-guid
 import {factionVisuals,playerFactionStyle,playerFactionKey,cleanFactionName,cleanFactionColor} from './factions.mjs';
 import {SPEECH_LIMIT,REALM_VOICES,realmVoice,cleanRealmSpeech,createRealmSpeechStore,createRealmSpeechOverlay,createRealmHearingLog,createRealmTalkFeed,createRealmThoughts,realmEnvironmentThought,quietRealmFeedback} from './speech.mjs';
 import {metersHTML} from './hud-ui.mjs';
-import {availableSkills,skillHotbars,MAX_SKILL_HOTBARS} from './reinforced-skills.mjs';
+import {availableSkills,skillHotbars,MAX_SKILL_HOTBARS,hotbarWeapon,HOTBAR_WEAPON_COOLDOWN} from './reinforced-skills.mjs';
 import {renderSkillCollection,installSkillHotbars,shiftSkillSlot} from './skill-hotbars.mjs';
 import {distanceFog,fogShown} from './distance-fog.mjs';
 import {attachTouchControls,touchFacingBearing,touchTravelBearing,bindRealmBlockButton} from './touch.mjs';
@@ -80,6 +80,7 @@ import {advisorWalkthrough,warAdvisorWalkthrough,mountFirstDayTutorial,tutorialA
 import {PAD,createRealmGamepad,createRealmPadMenus} from './gamepad.mjs';
 import {installLayoutEditor,isCompactHudSheet} from './layout-editor.mjs';
 import {installHudDock,directHudInput} from './hud-dock.mjs';
+import {createRealmWindows} from './realm-windows.mjs';
 import {socialPane,inviteHudMarkup} from './social-ui.mjs';
 import {realmIncomingInvitations,realmNpcInviteKind,realmSocialView,canSpeakToCitizen} from './sim.mjs';
 import {createImpactAudio,createImpactReader,impactSettings} from './impact-audio.mjs';
@@ -120,6 +121,7 @@ import {excavationRay,fineSnowRayContact,reliefContactRay,reliefVertical,reliefH
 import {createDisplay} from './display.mjs';
 import {realmMotionVector,realmTravelOffset,realmTravelFrame,motionBuffer,createRealmTransport,realmPeerDelay,realmActorAtPair,realmActorSamples,createRealmPlayback,createCombatPresentation,sampleRealmGait,createSoloResidentPlayback} from './motion.mjs';
 const $=id=>document.getElementById(id),canvas=$('map'),ctx=canvas.getContext('2d',{alpha:true});
+const sightIndicator=$('sightIndicator'),sightText=$('sightIndicatorText'),sightArt=$('sightIndicatorArt'),sightInk=sightArt.getContext('2d');
 canvas.setAttribute('aria-label','Explorable map. WASD moves. Left-click selects. Hold left mouse on a resource to gather. Hold Space to attack repeatedly. Right-click cancels a placement; otherwise hold it to block. Escape opens the In-game menu when nothing else needs it. E opens doors or talks. Middle-drag pans. Use arrow keys to zoom.');
 const landscape3d=createRealm3d(canvas),characterCreator=createCharacterCreator({drawPreview:drawHeroPreview});
 const originPicker=createOriginPicker(),modernHostedOrigins=document.documentElement.dataset.characterOrigins==='true';
@@ -1190,7 +1192,7 @@ function action(a,quiet=false,capture=null){
      const p=me(),actor={...p,...(localPose?{x:localPose.x,y:localPose.y,aimX:localPose.aimX??p.aimX,aimY:localPose.aimY??p.aimY,face:localPose.face??p.face,inside:localPose.inside,houseHeight:localPose.houseHeight}:{}),guardHeld:guardKey};
      setRealmFacing(actor,aim);
      const cue=previewCombatCue(s,actor,a,s.time+Math.min(.36,Math.max(0,mark-arrival)*.001)*REALM_PLAY_RATE);
-     feedback=combatPresentation.begin(cue,mark);
+     feedback=combatPresentation.begin(cue,mark,p.combatCue);
      if(touchOwnsFacing&&feedback!=null&&['melee','ranged','magic'].includes(cue?.kind))
       touchStrike=strike={aim:[cue.x,cue.y]};
     }
@@ -1475,7 +1477,7 @@ let characterStation=null;
 const characterTabs=document.createElement('nav');
 characterTabs.className='character-bookmarks';characterTabs.setAttribute('role','tablist');
 characterTabs.setAttribute('aria-label','Character window');characterTabs.hidden=true;
-const characterTabButtons=Object.entries(characterPages).map(([which,label])=>{
+const characterTabButtons=Object.entries(characterPages).filter(([which])=>which!=='spellbook').map(([which,label])=>{
  const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.characterTab=which;
  b.setAttribute('role','tab');b.setAttribute('aria-controls','body');
  b.onclick=()=>{if(!layoutEditor.active()&&dialogContext?.which!==which)open(which);};characterTabs.append(b);return b;
@@ -1564,7 +1566,6 @@ function refreshHandStatus(p,spirit){
 }
 const hudPanels=[
  ['hero','hero status',$('heroHud')],['world','world status',document.querySelector('.world-readout')],
- ['zoom','zoom controls',document.querySelector('.zoom-tools')],
  ['actions','combat controls',document.querySelector('.combat-tools')],['chat','nearby chat',$('nearbyChat')],
  ['tutorial','tutorial',$('firstDayTutorial')],['field','quick controls',quickMenu],
  ['notices','notifications',$('noticePanel')],['patch','patch banner',$('patchPanel')],
@@ -1615,6 +1616,14 @@ const skillHotbarRoot=$('abilityBar');
   registerPanel:(node,id)=>layoutEditor.register(node,id),syncLayout:()=>layoutEditor.sync(),
   player:()=>mode&&!spectator&&me()?.hp>0&&!realmIsSoul(me())&&!me().ghost?me():null,
   gameTime:()=>s?.time??0,skills:activeSkills,layout:skillHotbars,
+  items:(p,time,bars)=>[...new Set(bars.flat())].flatMap(id=>{
+   const w=hotbarWeapon(id);if(!w)return [];
+   const gear=w.type==='gear'?p?.gearItems?.[w.key]:null;
+   return [{id,name:gear?.name??(w.type==='item'?display(w.key):gear?.kind?display(gear.kind):'Missing weapon'),
+    category:'Weapon',remaining:Math.max(0,((p?.cooldowns?.[HOTBAR_WEAPON_COOLDOWN]??0)-time)/REALM_PLAY_RATE)}];
+  }),
+  mayUseItem:()=>!!mode&&!placing&&!quickOpen()&&!commandCamera&&!commandTransition&&!criticalSheet()&&!layoutEditor.active()&&!talkActive&&
+   !directHudInput(document.activeElement)&&!me().ghost&&!realmIsSoul(me())&&me().hp>0&&!me().rest&&!me().rescue&&!realmActionChannel(me()),
   inCollection:()=>hudDock.sheetVisible()&&dialogContext?.which==='skills',
   mayEdit:()=>!!mode&&!spectator&&!layoutEditor.active()&&!me().ghost&&!realmIsSoul(me())&&me().hp>0&&!me().rescue,
   mayUse:()=>!!mode&&!placing&&!quickOpen()&&!hudDock.sheetVisible()&&gameplayControlsFree()&&
@@ -1737,7 +1746,7 @@ function trackTutorialTravel(t){
 }
 let tutorialPracticeAt=0;
 function trackTutorialPractice(t,p){
- if(!mode||!p||t<tutorialPracticeAt||!firstDay.needs('animal-offer')&&!firstDay.needs('cast-cantrip'))return;
+ if(!mode||!p||t<tutorialPracticeAt||!firstDay.needs('animal-offer')&&!firstDay.needs('ready-magic')&&!firstDay.needs('cast-cantrip'))return;
  tutorialPracticeAt=t+600;
  firstDay.mark(...tutorialObservationSteps(p,{
   animals:firstDay.needs('animal-offer')?livestockAnimals(s):[],
@@ -1745,6 +1754,7 @@ function trackTutorialPractice(t,p){
  }));
 }
 function playLayout(){
+ realmWindows.clear();
  rtsNextHeartbeat=0;rtsViewAt=0;
  if(mode==="solo"){delete me().rtsCommandMode;delete me().rtsCommandUntil;}
  clearInspection();
@@ -1956,6 +1966,38 @@ function tooFarFromWorldSheet(scope,p=spatialSheetActor()){
   default:return false;
  }
 }
+
+const realmWindows=createRealmWindows({
+ sheet:hudSheet,body:sheetBody,current:()=>dialogContext,visible:()=>hudDock.sheetVisible()&&!criticalSheet(),
+ canFocus:()=>!!mode&&!layoutEditor.active()&&!placing&&!sheetBlocksMovement(),
+ activate:record=>activateRealmWindow(record),refresh:state=>{if(dialogContext===state)body(true);},refreshParked:refreshParkedInventory
+});
+function realmWindowKey(state){
+ if(!state)return null;
+ if(isCharacterPage(state.which))return 'character-window';
+ return panelMemoryKey(state.which,state.context,(s?.realmId??s?.seed??'menu')+'/'+(mode??'title'));
+}
+function parkRealmWindow(){
+ if(!mode||!dialogContext||criticalSheet()||dialogContext.exiting||!hudDock.sheetVisible())return false;
+ captureSheet();
+ return realmWindows.store(realmWindowKey(dialogContext),dialogContext,pageTrail,panelFrame);
+}
+function activateRealmWindow(record){
+ if(!mode||tooFarFromWorldSheet(record.state)||sheetBlocksMovement())return false;
+ if(realmIsSoul(me())&&corporealPanels.has(record.state.which))return false;
+ const shown=realmWindows.take(record.key);if(!shown)return false;
+ parkRealmWindow();
+ releaseRoyalAudience();endTalk();closeTalkOverlay();interactiveMenu();
+ dialogContext=shown.state;panelFrame=shown.frame;
+ pageTrail.splice(0,pageTrail.length,...shown.pages);
+ $('menuBack').hidden=!pageTrail.length;
+ $('close').hidden=false;
+ hudDock.resetSheet();
+ realmWindows.restore(shown);
+ syncCharacterTabs(dialogContext.which);
+ layoutEditor.syncDialog();hudDock.sync();
+ return true;
+}
 function currentCharacterStation(p=spatialSheetActor()){
  if(characterStation&&(characterStation.session!==thoughtSession||tooFarFromWorldSheet({which:'packStation',context:characterStation.station},p)))characterStation=null;
  return characterStation?.station??null;
@@ -1969,7 +2011,7 @@ function closeDistantWorldSheets(){
   captureSheet();
   hudSheet.close(); // existing close handler releases dialogue and restores focus
  }
- hudDock.pruneSheets(state=>!distant(state));
+ hudDock.pruneSheets(state=>!distant(state));realmWindows.prune(state=>!distant(state));
 }
 $('menuBack').onclick=()=>{
  while(pageTrail.length&&tooFarFromWorldSheet(pageTrail.at(-1)))pageTrail.pop();
@@ -1997,11 +2039,21 @@ function open(which,context=null,back=false,restore=null){
   return open('buildGuide',null,back);
  clearTouchBlock();
  if(cam.fp&&document.pointerLockElement===canvas)document.exitPointerLock?.();
- if(which==='fallen')layoutEditor.lock();
+ if(which==='fallen'){layoutEditor.lock();realmWindows.clear();}
+ const key=realmWindowKey(nextSheet),sameKey=key===realmWindowKey(dialogContext);
+ if(!back&&!sameKey&&!criticalSheet(which)&&realmWindows.has(key)){
+  const existing=realmWindows.contexts().find(state=>realmWindowKey(state)===key);
+  if(existing&&activateRealmWindow({key,state:existing})){
+   if(dialogContext.which===which||!isCharacterPage(which))return true;
+   return open(which,context,true,restore);
+  }
+ }
  if(dialogContext?.audience&&(which!=='resident'||context!==dialogContext.context)&&!restore?.audience)
   releaseRoyalAudience();
  if(which!=='resident'||context!==talkSession)endTalk();
- const modal=hudDock.sheetVisible(),fromMenu=quickOpen();
+ const parked=which!=='fallen'&&!back&&!sameKey&&parkRealmWindow();
+ if(parked){pageTrail.length=0;realmWindows.clearPosition();}
+ const modal=hudDock.sheetVisible()&&!parked,fromMenu=quickOpen();
  if(!back&&!(isCharacterPage(which)&&isCharacterPage(dialogContext?.which))){
   if(!modal){pageTrail.length=0;if(fromMenu)pageTrail.push('menu');}
   else if(dialogContext?.which!==which||dialogContext?.context!==context)pageTrail.push(dialogContext);
@@ -2022,10 +2074,11 @@ function open(which,context=null,back=false,restore=null){
  hudSheet.scrollTop=0;sheetBody.scrollTop=0;
  if(!hudSheet.open){if(blocking)hudSheet.showModal();else hudSheet.show();}
  body();layoutEditor.syncDialog();hudDock.sync();
+ if(blocking)realmWindows.clearPosition();
+ else if(parked||!sameKey&&!back)realmWindows.positionNew();
  if(hudSheet.open&&which==='pack')firstDay.mark('kit-start');
  if(hudSheet.open&&which==='crafting')markPacksViewed();
  if(hudSheet.open&&which==='familyTree')firstDay.mark('view-family-tree');
- if(hudSheet.open&&which==='spellbook')firstDay.mark('open-spellbook');
  if(which==='inGame')$('body').querySelector('[data-act=resumeGame]')?.focus({preventScroll:true});
  if(which==='connections')void refreshBackupStatus();
  return true;
@@ -2040,7 +2093,7 @@ function toggleHudFromShortcut(which){
 }
 $('close').onclick=()=>{if(!dialogContext?.exiting){captureSheet();$('dialog').close();}};
 $('dialog').addEventListener('cancel',e=>{if(layoutEditor.active()){e.preventDefault();layoutEditor.lock();}else if(dialogContext?.which==='fallen'||dialogContext?.exiting)e.preventDefault();});
-$('dialog').addEventListener('close',()=>{if($('dialog').open)return;captureSheet();panelFrame=null;releaseRoyalAudience();clearTalkDraft();endTalk();dialogContext=null;canvas.focus({preventScroll:true});});
+$('dialog').addEventListener('close',()=>{if($('dialog').open)return;captureSheet();panelFrame=null;releaseRoyalAudience();clearTalkDraft();endTalk();dialogContext=null;realmWindows.clearPosition();canvas.focus({preventScroll:true});});
 function commands(){
  const info=$('warFieldState');if(!info)return;
  const w=warControls(),state=w?.status,challenge=w?.watch?.encounter;
@@ -2163,12 +2216,28 @@ function openLocalDeveloperOptions(){
  if(mode==='solo'){open('party');void refreshSoulRoster();}
  else open('developerTools');
 }
-let elementalPress=null;
+let elementalPress=null,attackModePending=false;
+function readiedAttackSpell(p=me()){
+ const spell=p.readySpell;
+ return p.elementalMode&&WEAPONS[p.weapon]?.line==='magic'&&typeof spell==='string'&&Object.hasOwn(REALM_SPELLS,spell)&&
+  (p.learnedSpells?.includes(spell)||magicTrialSpellForUI()===spell)?spell:null;
+}
+async function toggleAttackMode(){
+ if(attackModePending||!mode||placing||quickOpen()||!gameplayControlsFree()||
+    me().hp<=0||me().rest||me().rescue||realmIsSoul(me()))return false;
+ attackModePending=true;
+ const enabled=!me().elementalMode;
+ heldAttack=null;
+ if(!enabled)elementalPress=null;
+ try{return await action({action:'elemental',op:'toggle',enabled});}
+ finally{attackModePending=false;}
+}
 function elementalAttackStart(from,aim=null){
  if(!mode||!me().elementalMode||me().carryIce||me().bodyCarry||me().carryingPlayerRole||placing)return false;
- if(elementalPress&&elementalPress.from===from&&realmElementalView(s,me())?.focus!=='grimoire')return true;
- const v=aim??aimHero(me()),picked=targetNow();
- elementalPress={from,role,id:me().id};
+ if(elementalPress&&elementalPress.from===from&&(elementalPress.legacy||realmElementalView(s,me())?.focus!=='grimoire'))return true;
+ const v=aim??aimHero(me()),picked=targetNow(),spell=readiedAttackSpell();
+ elementalPress={from,role,id:me().id,legacy:!!spell};
+ if(spell){void primaryCombat(v??undefined);return true;}
  void action({action:'elemental',op:'start',aim:v??undefined,...(picked&&Number.isFinite(picked.x+picked.y)?{x:picked.x,y:picked.y}:{}),castAim:elementalCursorAim()?.castAim});
  return true;
 }
@@ -2176,17 +2245,23 @@ function elementalAttackEnd(from){
  const old=elementalPress;
  if(!old||from&&from!==old.from)return false;
  elementalPress=null;
- if(mode&&role===old.role&&me().id===old.id)void action({action:'elemental',op:'release',castAim:elementalCursorAim()?.castAim});
+ if(!old.legacy&&mode&&role===old.role&&me().id===old.id)void action({action:'elemental',op:'release',castAim:elementalCursorAim()?.castAim});
  return true;
 }
 function elementalAbortInput(){
  if(!mode||!elementalPress&&!me().elementalChannel)return false;
+ const legacy=!!elementalPress?.legacy;
  elementalPress=null;
+ if(legacy&&!me().elementalChannel)return true;
  void action({action:'elemental',op:'interrupt'});
  return true;
 }
 const elementalUI=installElementalUI({
- viewport,view:()=>mode&&!spectator&&!realmIsSoul(me())?realmElementalView(s,me()):null,
+ viewport,view:()=>{
+  if(!mode||spectator||realmIsSoul(me()))return null;
+  const v=realmElementalView(s,me()),spell=readiedAttackSpell();
+  return spell&&v?{...v,readiedSpell:REALM_SPELLS[spell].name}:v;
+ },
  dispatch:a=>action(a),canUse:()=>!!mode&&gameplayControlsFree()&&!placing&&!quickOpen()&&me().hp>0,
  registerPanel:(node,id)=>layoutEditor.register(node,id),syncLayout:()=>layoutEditor.sync(),
  aim:()=>localAim??aimHero(me()),openEditor:id=>open('elementalGrimoire',id),closeEditor:()=>hudSheet.close(),
@@ -2287,7 +2362,6 @@ function zoom(dir){if(movingInput())sample(performance.now());
  const before=cam.f;cam.f=Math.min(1,Math.max(0,cam.f+dir*.046));
  if(cam.f!==before)firstDay.mark('zoom');
 }
-$('zoomOut').onclick=()=>zoom(-1);$('zoomIn').onclick=()=>zoom(1);
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(layoutEditor.active())return;zoom(Math.sign(-e.deltaY));},{passive:false});
  // Consume field presses across mouse, pen, and touch before the map
  // handlers can select, attack, start a drag, or lock pointer controls.
@@ -2308,6 +2382,9 @@ canvas.addEventListener('wheel',e=>{e.preventDefault();if(layoutEditor.active())
   if(interruptChannelFromInput()){e.preventDefault();e.stopImmediatePropagation();}
  },{capture:true,passive:false});
 function screen(e){
+ return drawingRelief||cam.fp?withBuildingQueries(s,()=>screenPoint(e)):screenPoint(e);
+}
+function screenPoint(e){
  if(cam.fp){
   const px=cam.w*.5,py=cam.h*.5,eye={...me(),...interpolated.get(me().id)};
   const plane=eye.inside?realmVisualHeight(s,eye):null;
@@ -2623,6 +2700,30 @@ function canSeeGameTarget(eye,o){
 const objectContacts=createObjectContacts();
 const contactRealm=()=>[mode,role,s?.seed,s?.realmId??''].join('/');
 const markContact=target=>objectContacts.press(target,performance.now(),contactRealm());
+const WORLD_DOUBLE_CLICK_MS=350,WORLD_DOUBLE_CLICK_SLOP=7;
+let worldClick=null;
+function forgetWorldClick(){
+ if(worldClick?.timer!=null)clearTimeout(worldClick.timer);
+ worldClick=null;
+}
+function continuesWorldClick(e){
+ const q=worldClick,elapsed=e.timeStamp-q?.at;
+ return !!q&&q.session===thoughtSession&&q.owner===contactRealm()&&q.body===me().id&&q.life===me().life&&q.fp===!!cam.fp&&
+  elapsed>=0&&elapsed<=WORLD_DOUBLE_CLICK_MS&&q.alt===!!e.altKey&&
+  Math.hypot(e.clientX-q.x,e.clientY-q.y)<=WORLD_DOUBLE_CLICK_SLOP;
+}
+function rememberWorldClick(e,id,run){
+ const q={x:e.clientX,y:e.clientY,at:e.timeStamp,alt:!!e.altKey,session:thoughtSession,owner:contactRealm(),
+  body:me().id,life:me().life,fp:!!cam.fp,id,timer:null};
+ worldClick=q;
+ if(run)q.timer=setTimeout(()=>{
+  if(worldClick!==q)return;
+  forgetWorldClick();
+  if(mode&&q.session===thoughtSession&&q.owner===contactRealm()&&q.body===me().id&&q.life===me().life&&
+     q.fp===!!cam.fp&&(!cam.fp||document.pointerLockElement===canvas)&&!document.hidden&&gameplayControlsFree()&&
+     !guardKey&&!guardPickActive()&&!commandCamera&&!commandTransition&&!placing&&!layoutEditor.active())run();
+ },WORLD_DOUBLE_CLICK_MS);
+}
 // Keep a lightweight identity, not a frozen object snapshot. The same
 // interpolated actor/fixture pose used by the renderer anchors this card.
 let inspection=null;
@@ -2782,6 +2883,9 @@ function inspectionActorVisible(eye,o){
  return realmSneakVisible(s,eye,o)&&matchingHouseFloor(eye,o)&&(!houseSpec(s,house)||eye.inside===house.id||distance(eye,house)<=house.radius+1.15&&cam.scale>=12);
 }
 function targetAt(pt){
+ return withBuildingQueries(s,()=>targetAtPoint(pt));
+}
+function targetAtPoint(pt){
  const x=Math.floor(pt.x),y=Math.floor(pt.y);
  if(!Number.isFinite(x+y))return null;
  const eye={...me(),...interpolated.get(me().id)},authed=o=>(!o.inside||eye.inside===o.inside)&&inspectionActorVisible(eye,o);
@@ -3017,7 +3121,7 @@ function mapPress(e,isPointer=false){
  drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,travel:false,button:e.button,touch:e.pointerType==='touch'};
  if(e.button===1)e.preventDefault();
  if(isPointer)canvas.setPointerCapture(e.pointerId);
- else if(e.button===0&&!e.sourceCapabilities?.firesTouchEvents)beginHeldGather(e);
+ else if(e.button===0&&!e.sourceCapabilities?.firesTouchEvents&&!continuesWorldClick(e))beginHeldGather(e);
 
 }
 canvas.addEventListener('mousedown',e=>{
@@ -3111,17 +3215,18 @@ function frontActor(eye,aim){
  const weapon=WEAPONS[me().weapon],reach=(weapon?.range??1.4)+(weapon?.line==='ranged'&&eye.buffs?.eye>s.time?4:0);
  let best=null;
  for(const n of Object.values(s.foes)){
-  if(n.dead||n.hp<=0||(eye.inside??null)!==(n.inside??null)||!matchingHouseFloor(eye,n)||!explored(eye,n.x,n.y)||s.realmSight===1&&!realmSneakVisible(s,eye,n))continue;
+  if(n.dead||n.hp<=0||(eye.inside??null)!==(n.inside??null)||!matchingHouseFloor(eye,n))continue;
   const d=inFront(eye,aim,n.x,n.y,reach);
-  if(Number.isFinite(d)&&(!best||d<best.d))best={...n,sel:'enemy',d};
+  if(!Number.isFinite(d)||best&&d>=best.d||!explored(eye,n.x,n.y)||s.realmSight===1&&!realmSneakVisible(s,eye,n))continue;
+  best={...n,sel:'enemy',d};
  }
  return best;
 }
-function pointedPool(e,eye){
+function pointedPool(e,eye,point=null){
  const feet=eye.excavationZ??groundHeight(s,eye.x,eye.y);
  if(eye.inside||eye.fortWall||eye.ghost||eye.soulForm)return null;
  if(!Number.isFinite(eye.excavationZ)&&!cam.fp)return null;
- const pt=screen(e);
+ const pt=point??screen(e);
  let hit=null;
  if(drawingRelief)hit=excavationRay(s,cam,pt.px,pt.py,feet,{pool:true});
  else if(Number.isFinite(pt.x+pt.y)&&distance(eye,pt)<=1.22&&!excavationSolid(s,pt.x,pt.y,feet+.04)){
@@ -3130,9 +3235,9 @@ function pointedPool(e,eye){
  }
  return hit&&distance(eye,hit)<=1.7&&explored(eye,hit.x,hit.y)?hit:null;
 }
-function scoopPointedPool(e){
+function scoopPointedPool(e,point=null){
  if(gatherPending)return false;
- const {eye,aim}=lookingAround(),hit=pointedPool(e,eye);
+ const {eye,aim}=lookingAround(),hit=pointedPool(e,eye,point);
  if(!hit)return false;
  gatherPending=true;
  void action({action:'gather',mode:'scoop',target:cellKey(Math.floor(hit.x),Math.floor(hit.y)),aim,...hit})
@@ -3210,7 +3315,7 @@ function pulseHeldGather(t){
  if(hold.rejected&&t<hold.rejected.until)return;
  if(!drag.gatherConsumed){
   drag.gatherConsumed=true;
-  canvas.focus({preventScroll:true});markContact(node);inspectTarget(node);selected=null;hud(true);
+  forgetWorldClick();canvas.focus({preventScroll:true});markContact(node);selected=null;hud(true);
  }
  // gatherReady is private to this seat and uses the authority's world
  // clock in solo and multiplayer; no speculative repeated requests.
@@ -3239,15 +3344,14 @@ function dropBodyWithAttack(aim){
 function primaryCombat(aim,quiet=false){
  if(mode&&realmIsSoul(me()))return false;
  if(dropBodyWithAttack(aim))return true;
- const spell=me().readySpell;
- const readied=typeof spell==='string'&&Object.hasOwn(REALM_SPELLS,spell)&&(me().learnedSpells?.includes(spell)||magicTrialSpellForUI()===spell);
- return action(readied?{action:'spell',spell,aim}:{action:'attack',aim,comboTap:true},quiet);
+ const spell=readiedAttackSpell();
+ return action(spell?{action:'spell',spell,aim}:{action:'attack',aim,comboTap:true},quiet);
 }
 function primaryAction(picked,allowCombat=true){
  if(realmIsSoul(me())||me().hp<=0||me().rest||!allowCombat&&picked?.sel==='enemy')return false;
  if(allowCombat&&picked?.sel!=='node'&&dropBodyWithAttack())return true;
  if(guardKey)return;
- const {eye,aim}=lookingAround(),foe=frontActor(eye,aim);
+ const {eye,aim}=lookingAround();
  if(picked?.sel==='node'){
   const d=distance(eye,picked);
   if(!eye.inside&&!houseLevel(eye)&&d<=(picked.kind==='snowCover'?2.15:1.7)){
@@ -3259,6 +3363,7 @@ function primaryAction(picked,allowCombat=true){
   if(!allowCombat)return thoughtNote('Move closer to gather this resource.');
  }
  if(!allowCombat)return false;
+ const foe=frontActor(eye,aim);
  if(picked?.sel==='enemy'&&foe&&s.combatRules===2)return primaryCombat(aim);
  const node=nearbyResources(eye,aim).filter(q=>!(foe&&q.kind==='grass')).sort((a,b)=>a.d-b.d)[0];
  if(node&&(!foe||node.d<foe.d))return gatherClick(node,aim);
@@ -3423,28 +3528,56 @@ function mapRelease(e){
   pointer=null;
   return;
  }
- if(touchInspect){touchInspect=false;const pt=screen(e);if(explored(me(),pt.x,pt.y))open('terrain',{x:pt.x,y:pt.y});return;}
+ if(touchInspect){
+  if(e.button!==0||e.sourceCapabilities?.firesTouchEvents||e.shiftKey)return;
+  if(!continuesWorldClick(e)||worldClick.id!=='inspect-terrain'){forgetWorldClick();rememberWorldClick(e,'inspect-terrain',null);return;}
+  forgetWorldClick();touchInspect=false;
+  const pt=screen(e);if(Number.isFinite(pt.x+pt.y)&&explored(me(),pt.x,pt.y)&&fogShown(cam.mist,pt.x,pt.y,2))open('terrain',{x:pt.x,y:pt.y});return;
+ }
  if(e.shiftKey)return;
- if(e.altKey||press.touch){
-  const pt=screen(e);
-  const tile={sel:'ground',label:'Terrain',x:pt.x,y:pt.y};
+ if(press.touch){
+  const pt=screen(e),tile={sel:'ground',label:'Terrain',x:pt.x,y:pt.y};
   selected=targetAt(pt)??tile;markContact(selected);inspectTarget(inspectionAt(pt,selected.sel==='ground'?null:selected)??tile);
   hud(true);
-  if(press.touch&&selected?.sel==='node')void primaryAction(selected);
+  if(selected?.sel==='node')void primaryAction(selected);
   return;
  }
- if(guardKey)return;
+ if(guardKey||e.button!==0||e.sourceCapabilities?.firesTouchEvents)return;
  const point=screen(e),picked=targetAt(point);
- if((!picked||picked.kind==='water')&&!e.altKey&&s.fineEarth&&me().hp>0&&scoopPointedPool(e))return;
- markContact(picked);inspectTarget(inspectionAt(point,picked));
- selected=picked?.sel==='node'?null:picked;hud(true);
- if(['building','drop','corpse','bodyCart','ballista','site','project','bed','furniture','rescue','livestock'].includes(picked?.sel)||picked?.sel==='door'&&s.buildings[picked.id]?.door?.locked)void useSelected();
- // Mouse/pen selection may gather nearby materials, never swing or cast.
- else if(!['door','person','partner'].includes(picked?.sel))void primaryAction(picked,false);
+ const tile={sel:'ground',label:'Terrain',x:point.x,y:point.y,forceTerrain:true};
+ const id=picked?JSON.stringify([picked.sel,picked.id,picked.kind]):'terrain';
+ const inspect=continuesWorldClick(e)&&worldClick.id===id;
+ forgetWorldClick();
+ markContact(picked);
+ if(inspect){
+  const target=inspectionAt(point,picked);
+  const visible=Number.isFinite(point.x+point.y)&&(!cam.fp||point.hit)&&explored(me(),point.x,point.y)&&fogShown(cam.mist,point.x,point.y,2);
+  inspectTarget(target??(visible?tile:null));
+  return;
+ }
+ if(inspection&&(inspection.ref.sel!==picked?.sel||inspection.ref.id!==picked?.id))clearInspection();
+ const next=e.altKey?(picked??tile):picked?.sel==='node'?null:picked;
+ if(next||selected){selected=next;hud(true);}
+ // A quick action waits just long enough to distinguish it from inspection.
+ // Keyboard, touch and hold-to-gather do not wait for a second click.
+ let run=null;
+ if(!e.altKey){
+  const use=['building','drop','corpse','bodyCart','ballista','site','project','bed','furniture','rescue','livestock'].includes(picked?.sel)||picked?.sel==='door'&&s.buildings[picked.id]?.door?.locked;
+  const mayScoop=(!picked||picked.kind==='water')&&s.fineEarth&&me().hp>0&&(cam.fp||Number.isFinite(me().excavationZ));
+  if(use||mayScoop||picked?.sel==='node')run=()=>{
+   if(selected!==next)return;
+   if(mayScoop&&scoopPointedPool(e,point))return;
+   if(use)void useSelected();
+   else if(picked?.sel==='node')void primaryAction(picked,false);
+  };
+ }
+ rememberWorldClick(e,id,run);
 }
 window.addEventListener('mouseup',e=>{if(e.button===0)earthPress=null;if(e.button===2)blockInput('mouse',false);else mapRelease(e);});
 canvas.addEventListener('pointerup',e=>{if(e.pointerType==='pen'){earthPress=null;mapRelease(e);}});
-canvas.addEventListener('pointercancel',()=>{earthPress=null;drag=null;pointer=null;blockInput('mouse',false);});
+canvas.addEventListener('pointercancel',()=>{forgetWorldClick();earthPress=null;drag=null;pointer=null;blockInput('mouse',false);});
+window.addEventListener('blur',forgetWorldClick);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)forgetWorldClick();});
 canvas.addEventListener('pointerleave',()=>{pointer=null;if(!cam.fp&&drag?.gatherHold)drag.gatherHold.point=null;});
 for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
  if(drag?.gatherHold&&['Alt','Control','Meta','Shift'].includes(e.key))
@@ -3666,7 +3799,10 @@ function useSelected(){
   hint('Click the object you want to use, or press E to talk or open a door.');return;
  }
  if(a.kind==='snowCover')return open('terrain',a);
- if(a.sel==='ground')return w?.camp?.nearSupply&&distance(a,w.camp.supplyAt??w.camp)<.8?open('warCamp'):open('terrain',a);
+ if(a.sel==='ground'){
+  const camp=warControls()?.camp;
+  return camp?.nearSupply&&distance(a,camp.supplyAt??camp)<.8?open('warCamp'):open('terrain',a);
+ }
  if(a.sel==='teardown')return workTeardown(a);
  const {eye}=lookingAround();
  const plot=a.sel==='project'&&s.construction?.[a.id];
@@ -3736,7 +3872,6 @@ async function useTarget(a,ride=false){
   return open('building',a.id);
  }
  if(a.sel==='livestock'){
-  inspectTarget(a);
   const n=livestockAnimal(s,a.id),market=n?.sale&&s.buildings[n.sale.market],p=me();
   if(market?.type==='market'&&!p.inside&&!n.inside&&distance(p,n)<=1.65&&n.sale.until>realmCalendarTime(s)){
    return open('building',market.id);
@@ -3942,7 +4077,6 @@ function hud(force=false){
  $('undoFlag').hidden=!isPolygonZone(placing)||!placing.points.length;
  $('cancelAction').hidden=!placing&&!p.rest&&!touchInspect;
  $('cancelAction').textContent=p.rest?'Wake':'Cancel';
- $('zoomLabel').textContent=cam.fp?'FIRST PERSON':drawingRelief?'3D RELIEF':cam.f<.14?'CLOUDMAP':cam.f>.69?'2D TACTICAL':'2D MAP';
  const orient=canRotatePlacement(placing);
  $('rotatePlacement').hidden=!orient;
  $('reversePlacement').hidden=!orient;
@@ -4150,6 +4284,11 @@ function personalInventorySections(p){
  });
  return sections.map(row=>({...row,peers:sections.filter(q=>q.id!==row.id).map(q=>({id:q.id, name:labels.get(q.id)}))}));
 }
+function packInventoryContents(p){
+ const held=corpseOnActor(s,p);
+ return (p.carryIce?'<p>Carrying one ice block. '+button('Set ice in hex ahead',{act:'dropIceBlock'})+'</p>':'')+
+  (held?'<p>Carrying '+esc(corpseName(p,held))+'. '+button('Put down body',{act:'dropCorpse'})+'</p>':'')+warPaperInventory(p)+inventory(p);
+}
 function inventory(p){
  const containers=personalInventorySections(p),stock=containers?.length?{containers}:{grid:realmInventoryGrid(s,p),extraEntries:inventoryExtraItems(p)};
  return (s.stationCraftingVersion===1&&p.fabricationOrder&&!(s.buildings[p.fabricationOrder.forge]?.hp>0)?
@@ -4231,7 +4370,7 @@ function corpseInventoryPanel(p,d){
   renderPaperDoll(corpseName(p,d),slots,'',{scope:'remains',objectIcons:true})+renderInventoryGrid(grid,items,'corpseLoot-remains',{objectIcons:true,transfer:{side:'take',peer:d.id}})+'</section></div>';
 }
 function corpseTransferTarget(top,drag){
- const here=dialogContext;
+ const here=inventoryPane(drag.node);
  if(here?.which!=='corpse')return null;
  const receiver=top?.closest?.('[data-loot-owner]'),sender=drag.node.closest('[data-loot-owner]');
  if(!receiver||!sender||receiver.dataset.lootOwner===sender.dataset.lootOwner)return null;
@@ -4247,21 +4386,19 @@ function corpseTransferTarget(top,drag){
  const target=taking?{container:grid?.dataset.inventoryContainer??playerContainer,
   ...(equipped?{slot:equipped.dataset.equipmentSlot}:{})}:equipped?{slot:equipped.dataset.equipmentSlot}:{};
  const amount=Math.max(1,Math.min(999,source.qty??1));
- return {node:grid??equipped??receiver,run:e=>corpseTransferAction({id:here.context,mode:taking?'take':'store',source:{...source,qty:amount},target},e)};
+ return {node:grid??equipped??receiver,run:e=>corpseTransferAction({id:here.context,mode:taking?'take':'store',source:{...source,qty:amount},target},e,here)};
 }
-async function corpseTransferAction(request,event){
- const here=dialogContext;
+async function corpseTransferAction(request,event,here=dialogContext){
  if(here?.which!=='corpse'||here.context!==request.id)return;
  let reply;
  const ok=await action({action:'corpseLoot',...request},true,res=>{reply=res;});
- if(here!==dialogContext)return;
- if(ok)body(true);
+ if(ok)inventoryChanged(here);
  else interfaceError(reply?.message??'Could not transfer that item.',event);
 }
 
 function cartCargoPanel(c,p){
  if(s.cargoCapacityVersion!==1)return '';
- const row=(k,n,act)=>'<li><strong>'+esc(display(k))+' × '+n+'</strong> '+rpgQuantity(act,k,n,act==='cartStore'?'Load':'Take',{id:c.id})+'</li>';
+ const row=(k,n,act)=>'<li><strong'+(act==='cartTake'?' data-quick-stock="'+esc(k)+'" title="Shift-click to take into your open inventory"':'')+'>'+esc(display(k))+' × '+n+'</strong> '+rpgQuantity(act,k,n,act==='cartStore'?'Load':'Take',{id:c.id})+'</li>';
  const section=(title,pack,act)=>{const rows=Object.entries(pack??{}).filter(([k,n])=>n>0&&inventoryTransferItem(k));
   return '<details'+((dialogContext?.cargoDetails?.[act]??(act==='cartTake'))?' open':'')+' data-cart-section="'+act+'"><summary>'+title+'</summary>'+
    (rows.length?'<ul class="cart-cargo">'+rows.map(([k,n])=>row(k,n,act)).join('')+'</ul>':'<p class="dim">No items here.</p>')+'</details>';};
@@ -4277,7 +4414,7 @@ function realmSpellbook(p){
  return renderRpgDossier(entries,dialogContext.rpgFocus?.spellbook,{section:'spellbook',name:'Learned spells',floating:true,iconsOnly:true,
   empty:'No learned spells. Buy a scroll at a market, then choose Learn spell in your pack.'})+
   elementalUI.spellbookMarkup()+
-  (known.length?'<p class="rpg-footnote">Equip a magical weapon. Your readied spell replaces your primary attack. Press Space on desktop; left-click still gathers.</p>':'');
+  (known.length?'<p class="rpg-footnote">Equip a magical weapon. In Magic mode, Attack casts the readied spell. Clear it to return to elemental channeling. Press X to switch back to normal attacks.</p>':'');
 }
 
 function propertyTaxPanel(b){
@@ -4291,7 +4428,8 @@ function propertyTaxPanel(b){
   return '<p class="dim">Property tax: '+rate+' gold per day · '+due+' gold due in this settlement. Pay at the town bank.</p>';
  return '';
 }
-function storage(b,privateBusiness=false){
+function storage(b,privateBusiness=false){return liveStockRegion(privateBusiness?'privateStorage':'storage',storageContents(b,privateBusiness));}
+function storageContents(b,privateBusiness=false){
  const armory=b.type==='armory';
  const p=me(),permitted=canInteractProperty(s,p,b);
  if(!permitted)return '<p>This inventory is private. Use the business’s counter or workshop for its public services.</p>';
@@ -4300,7 +4438,7 @@ function storage(b,privateBusiness=false){
   armory?cargoMeter(cargoWeight(b.stock,s),realmStoreCapacity(b,s))+'<p class="dim">Weapons, armor, ammunition and tools. Clerks transfer surplus from settlement stock.</p>':
   b.type==='store'&&s.cargoCapacityVersion===1?cargoMeter(cargoWeight(b.stock,s),realmStoreCapacity(b,s)):'';
  const items=privateBusiness?[...new Set([...Object.keys(p.pack),...Object.keys(b.stock??{})])].filter(k=>inventoryTransferItem(k)):b.type==='bank'?['gold']:b.type==='smith'?Object.keys(b.stock):COMMODITIES.filter(k=>(!granary||isFoodItem(k))&&(p.pack[k]||b.stock[k]));
- return meter+renderRpgDossier(items.filter(k=>!armory||armoryStockItem(k)||b.stock[k]>0).map(k=>({id:k,name:display(k),icon:k==='gold'?'coin':'pack',label:'Stored goods',
+ return meter+'<span data-quick-stock-container hidden></span>'+renderRpgDossier(items.filter(k=>!armory||armoryStockItem(k)||b.stock[k]>0).map(k=>({id:k,name:display(k),icon:k==='gold'?'coin':'pack',label:'Stored goods',
   tag:'×'+(b.stock[k]??0),info:[['In storage',b.stock[k]??0],['In your pack',p.pack[k]??0]],
   actions:[p.pack[k]&&permitted&&(!granary||isFoodItem(k))&&(!armory||armoryStockItem(k))&&(privateBusiness||b.type!=='smith')?rpgQuantity('deposit',k,p.pack[k],'Deposit',{id:b.id}):'',
    b.stock[k]&&permitted?rpgQuantity('withdraw',k,b.stock[k],'Withdraw',{id:b.id}):'']})),
@@ -5677,16 +5815,149 @@ function inventoryMassLabel(token){
 }
 const objectStudio=mountObjectStudio($('body'),{massLabel:inventoryMassLabel});
 const itemPopups=mountInventoryPopups($('body'),{massLabel:inventoryMassLabel,canOpen:()=>!!mode&&!layoutEditor.active()&&!inventoryDrag.active()});
-async function inventoryDragAction(operation,id,move,event){
- const here=dialogContext;let reply;
+function inventoryPane(node){
+ const windows=typeof realmWindows!=='undefined'?realmWindows:null;
+ return node?windows?.contextAt(node)??($('body').contains(node)?dialogContext:null):dialogContext;
+}
+function liveStockRegion(kind,markup){
+ return '<div data-realm-live-stock="'+kind+'">'+markup+'</div>';
+}
+// Update just the visible stock portion of a parked window after a confirmed
+// transfer. Do not run body() (which owns foreground focus, tabs and previews).
+function refreshParkedInventory(state,root){
+ if(!mode||tooFarFromWorldSheet(state))return false;
+ const stock=root.querySelector('[data-realm-live-stock]');
+ if(!stock)return false;
+ const p=me(),id=state.context,active=dialogContext;
+ let markup;
+ try{
+  // These existing markup generators consult only the pane's UI preferences.
+  // Swap that state synchronously; never touch the foreground DOM.
+  dialogContext=state;
+  const kind=stock.dataset.realmLiveStock;
+  if(kind==='pack')markup='<div class="character-cargo">'+packInventoryContents(p)+'</div>'+inventoryDoll(p);
+  if(kind==='corpse'&&s.drops[id]?.corpse&&canReachCorpse(s,p,s.drops[id]))markup=corpseInventoryPanel(p,s.drops[id]);
+  if(kind==='cart'){
+   const cart=bodyCartViews(s).find(c=>c.id===id);
+   if(cart&&canReachBodyCart(s,p,cart))markup=cartCargoPanel(cart,p);
+  }
+  if(kind==='physicalPack')markup=physicalPackPanel(p,id?.ground?id:realmPackView(s,p,id?.id));
+  if((kind==='storage'||kind==='privateStorage')&&s.buildings[id]?.hp>0)
+   markup=storageContents(s.buildings[id],kind==='privateStorage');
+ }finally{dialogContext=active;}
+ if(markup==null)return false;
+ if(stock.dataset.rendered!==markup){
+  const prior=stock.querySelector('[data-realm-live-stock-scroll]');
+  const scroll=prior?[prior.scrollLeft,prior.scrollTop]:null;
+  renderSheetMarkup(stock,markup,true);
+  if(scroll){const q=stock.querySelector('[data-realm-live-stock-scroll]');if(q){q.scrollLeft=scroll[0];q.scrollTop=scroll[1];}}
+  if(state.which==='corpse')paintCatalogPreviews(stock);
+ }
+ return true;
+}
+function inventoryChanged(here){
+ const windows=typeof realmWindows!=='undefined'?realmWindows:null;
+ for(const state of windows?.contexts()??[here]){
+  if(state!==dialogContext)windows?.invalidate(state);
+ }
+ if(dialogContext&&hudDock.sheetVisible())body(true);
+}
+const associatedInventory=new WeakMap();
+function quickStockOf(state){
+ if(state?.which==='bodyCart'){
+  const c=bodyCartViews(s).find(q=>q.id===state.context);
+  if(c&&canReachBodyCart(s,me(),c))return {id:c.id,stock:c.cargo??{},store:'cartStore',take:'cartTake'};
+ }
+ if(state?.which==='building'){
+  const b=s.buildings[state.context];
+  if(b&&canInteractProperty(s,me(),b))return {id:b.id,stock:b.stock??{},store:'deposit',take:'withdraw'};
+ }
+ return null;
+}
+async function quickStockTransfer(stock,state,item,qty,container,inward,event){
+ let reply;
+ const ok=await action({action:stock[inward?'take':'store'],id:stock.id,item,qty,quantity:'custom',container},true,res=>{reply=res;});
+ if(ok){
+  const moves=associatedInventory.get(state)??new Map();
+  if(!inward){
+   const prior=moves.get(item);
+   moves.set(item,{container,qty:(prior?.container===container?prior.qty:0)+(reply?.transferred??qty)});
+  }else if(moves.has(item)){
+   const prior=moves.get(item),remaining=prior.qty-(reply?.transferred??qty);
+   if(remaining>0)moves.set(item,{container,qty:remaining});else moves.delete(item);
+  }
+  associatedInventory.set(state,moves);
+  inventoryChanged(state);
+ }else interfaceError(reply?.message??'Could not transfer that item.',event);
+}
+function inventoryQuickTransfer(step){
+ const windows=typeof realmWindows!=='undefined'?realmWindows:null,here=inventoryPane(step.node);
+ const pane=windows?.elementFor(here)??($('body').contains(step.node)?$('body'):null);
+ if(!pane)return null;
+ const contexts=windows?.contexts()??[here];
+ if(step.stock){
+  if(!contexts.some(state=>state.which==='pack'))return null;
+  const stock=quickStockOf(here),item=step.stock.dataset.quickStock??step.stock.dataset.id;
+  const qty=stock?.stock[item]??0;
+  if(!stock||!qty||!inventoryTransferItem(item))return null;
+  const prior=associatedInventory.get(here)?.get(item);
+  const container=prior?.container??realmPackView(s,me())?.active??'pockets';
+  return e=>quickStockTransfer(stock,here,item,Math.min(999,qty,prior?.qty??Infinity),container,true,e);
+ }
+ if(here?.which==='pack'&&inventoryTransferItem(step.source.item)){
+  for(const state of contexts){
+   const stock=quickStockOf(state);
+   const element=windows?.elementFor(state);
+   if(!stock||!element?.querySelector('[data-quick-stock-container],[data-cart-section="cartTake"]'))continue;
+   const container=step.grid.dataset.inventoryContainer??realmPackView(s,me())?.active??'pockets';
+   return e=>quickStockTransfer(stock,state,step.source.item,Math.min(999,step.source.n),container,false,e);
+  }
+ }
+ if(here?.which==='corpse'){
+  const side=step.node.closest('[data-loot-owner]')?.dataset.lootOwner;
+  const opposite=side==='corpse'?'player':side==='player'?'corpse':null;
+  if(opposite){
+   const receiver=pane.querySelector('[data-loot-owner="'+opposite+'"]');
+   const active=realmPackView(s,me())?.active??'pockets';
+   const target=opposite==='player'?[...receiver?.querySelectorAll('[data-inventory-container]')??[]].find(n=>n.dataset.inventoryContainer===active)??receiver:receiver;
+   const move=target&&corpseTransferTarget(target,step);
+   if(move)return move.run;
+  }
+ }
+ const {inventoryTransfer:side,inventoryPeer:from}=step.grid.dataset;
+ const peers=[...pane.querySelectorAll('[data-inventory-transfer]')].filter(grid=>grid!==step.grid);
+ const other=peers.find(grid=>{
+  const {inventoryTransfer,inventoryPeer}=grid.dataset;
+  return side==='inline'&&inventoryTransfer==='inline'&&inventoryPeer!==from||
+   inventoryPeer===from&&(side==='take'&&inventoryTransfer==='store'||side==='store'&&inventoryTransfer==='take');
+ });
+ return other?e=>transferInventoryStack(side,from,step.source,e,other.dataset.inventoryPeer,step.node):null;
+}
+function inventoryExternalTransfer(top,step){
+ const here=inventoryPane(step.node);
+ const personal=here?.which==='pack'||here?.which==='corpse'&&step.node.closest('[data-loot-owner="player"]');
+ if(personal&&top?.closest('[data-skill-slot]')){
+  let worn=null;
+  try{if(step.wornCell)worn=JSON.parse(step.node.dataset.handDrag??'null');}catch{}
+  const key=step.source?.item??worn?.item??step.node.dataset.id;
+  const gear=key?.startsWith('gear:')?key.slice(5):worn?.gear;
+  const kind=gear?me().gearItems?.[gear]?.kind:key;
+  const token=kind&&Object.hasOwn(WEAPONS,kind)&&realmWeaponMountOptions(kind).length?
+   (gear?'weapon:gear:'+gear:'weapon:item:'+kind):null;
+  if(token)return skillHud.weaponDrop(top,token);
+  return {node:top.closest('[data-skill-slot]'),run:e=>interfaceError('Only a weapon from your inventory can be assigned here.',e)};
+ }
+ return corpseTransferTarget(top,step);
+}
+async function inventoryDragAction(operation,id,move,event,node){
+ const here=inventoryPane(node);let reply;
  const ok=await action({action:'carryPack',mode:operation,id,...move},true,res=>{reply=res;});
- if(dialogContext!==here)return;
  if(!ok){interfaceError(reply?.message||(operation==='dropGrid'?'Could not drop the selected item.':'Could not rearrange the inventory.'),event);return;}
- if(here.which==='physicalPack'&&here.context?.id===id&&reply?.pack)here.context=reply.pack;
- body(true);
+ if(here?.which==='physicalPack'&&here.context?.id===id&&reply?.pack)here.context=reply.pack;
+ inventoryChanged(here);
 }
 function inventoryEquipmentSource(grid,stack,node){
- if(dialogContext?.which!=='pack')return null;
+ if(inventoryPane(node)?.which!=='pack')return null;
  const container=grid?.dataset.inventoryContainer??(realmPackView(s,me())?.active??'pockets');
  if(grid?.hasAttribute('data-grid-reorder-disabled'))return null;
  const key=stack?.item??node?.dataset.id;
@@ -5697,48 +5968,46 @@ function inventoryEquipmentSource(grid,stack,node){
  if(livestockHandItem(key)||Object.hasOwn(GEAR,key)||Object.hasOwn(WEAPONS,key)||FURNITURE_ITEMS[key]?.portableOnly||['water','dirt','wetDirt'].includes(key))return {container,item:key};
  return null;
 }
-async function transferInventoryStack(mode,other,source,event,destination){
- const here=dialogContext;
+async function transferInventoryStack(mode,other,source,event,destination,node){
+ const here=inventoryPane(node);
  if(mode==='inline'){
   if(here?.which!=='pack'||!other||!destination||other===destination)return;
   const gear=source.item.startsWith('gear:')?{gear:source.item.slice(5)}:source.item.startsWith('pack:')?{pack:source.item.slice(5)}:null;
-  if(gear)return equipInventorySlot({container:destination},{container:other,...gear},event);
+  if(gear)return equipInventorySlot({container:destination},{container:other,...gear},event,node);
   if(!inventoryTransferItem(source.item))return;
   let reply;
   const ok=await action({action:'carryPack',mode:'take',id:other,other:destination,item:source.item,
    qty:Math.min(999,source.n)},true,res=>{reply=res;});
-  if(dialogContext!==here)return;
   if(!ok){interfaceError(reply?.message??'Could not move that stack.',event);return;}
-  body(true);return;
+  inventoryChanged(here);return;
  }
  const id=here?.context?.id;
  if(here?.which!=='physicalPack'||!id||!other||other===id||!['take','store'].includes(mode)||!inventoryTransferItem(source.item))return;
  let reply;
  const ok=await action({action:'carryPack',mode,id,other,item:source.item,qty:Math.min(999,source.n)},true,res=>{reply=res;});
- if(dialogContext!==here)return;
  if(!ok){interfaceError(reply?.message??'Could not move that stack.',event);return;}
  if(reply?.pack)here.context=reply.pack;
- body(true);
+ inventoryChanged(here);
 }
-async function equipInventorySlot(target,source,event){
- if(dialogContext?.which!=='pack'||!source)return;
- const here=dialogContext;let reply;
+async function equipInventorySlot(target,source,event,node){
+ const here=inventoryPane(node);if(here?.which!=='pack'||!source)return;
+ let reply;
  const ok=await action({action:'equipmentDrag',target,source},true,res=>{reply=res;});
- if(dialogContext!==here)return;
  if(!ok){interfaceError(reply?.message??'That item cannot be moved there.',event);return;}
- body(true);
+ inventoryChanged(here);
 }
-const inventoryDrag=mountInventoryDrag($('body'),{
- externalTransfer:corpseTransferTarget,
- canMove:()=>!!mode&&hudDock.sheetVisible()&&!layoutEditor.active()&&!itemPopups.heldActions()&&['pack','physicalPack','corpse'].includes(dialogContext?.which),
+const inventoryDrag=mountInventoryDrag(document.body,{
+ externalTransfer:inventoryExternalTransfer,quickTransfer:inventoryQuickTransfer,
+ canMove:(node,quick)=>!!mode&&!criticalSheet()&&!layoutEditor.active()&&!itemPopups.heldActions()&&(quick?['pack','physicalPack','corpse','building','bodyCart']:['pack','physicalPack','corpse']).includes(inventoryPane(node)?.which),
  hideDetails:()=>itemPopups.close(),onError:interfaceError,equipIntoSlot:equipInventorySlot,equipmentSource:inventoryEquipmentSource,transferBetween:transferInventoryStack,
  isWorldTarget:target=>target===canvas,
- rearrange:(id,move,event)=>inventoryDragAction('rearrange',id,move,event),
- dropIntoWorld:(id,move,event)=>inventoryDragAction('dropGrid',id,move,event)
+ rearrange:(id,move,event,node)=>inventoryDragAction('rearrange',id,move,event,node),
+ dropIntoWorld:(id,move,event,node)=>inventoryDragAction('dropGrid',id,move,event,node)
 });
 let paintedInventoryAvatar=null;
 const corpsePortraits=new WeakSet();
 function body(keepDrafts=false){
+ if(['pack','physicalPack','corpse'].includes(dialogContext?.which)&&inventoryDrag.pending())return;
  if(!dialogContext||hudSheet.hasAttribute('data-sheet-minimized'))return;
  if(dialogContext.error&&dialogContext.line){
   const point=interfaceFeedback.current()??dialogContext.feedbackPoint??
@@ -5820,7 +6089,7 @@ function body(keepDrafts=false){
   const c=corpse?.corpse;
   const accessible=c&&canReachCorpse(s,p,corpse);
   out=!c?'<p class="dim">The body is no longer here.</p>':!accessible?'<p class="dim">Stand within reach of the remains to take anything.</p>':
-   corpseInventoryPanel(p,corpse)+
+   liveStockRegion('corpse',corpseInventoryPanel(p,corpse))+
    (c.meat>0?'<p><strong>Meat available: '+c.meat+'</strong></p>'+button('Harvest 1 Meat',{act:'harvestCorpse',id:context}):'')+
    '<p>'+(!p.bodyCarry&&!p.bodyCart?button('Carry body',{act:'carryCorpse',id:context}):'')+
     bodyCartViews(s).filter(q=>canReachBodyCart(s,p,q)&&distance(q,corpse)<=2.2&&(q.bodyIds?.length??0)<3).slice(0,1)
@@ -5836,7 +6105,7 @@ function body(keepDrafts=false){
     'The nomad hauler pulls this cart. You can load or take supplies here.':
     button(p.bodyCart===c.id?'Unhitch cart':'Hitch cart',{act:'hitchBodyCart',id:context}))+
     (held&&bodies.length<3&&!civicCartCargo(s,p,c)?' '+button('Load carried body',{act:'loadBodyCart',id:context}):'')+'</p>'+
-    cartCargoPanel(c,p)+((mode==='solo'?c.livestockLoad:(s.husbandry?.cartAnimals??[]).some(o=>o.cart===c.id))?
+    liveStockRegion('cart',cartCargoPanel(c,p))+((mode==='solo'?c.livestockLoad:(s.husbandry?.cartAnimals??[]).some(o=>o.cart===c.id))?
     '<p>Livestock crate: 16 cargo space. Use the cart while holding your crook to unload.</p>':'')+(canPackBodyCart(s,p,c)?'<p>'+button('Pack up empty handcart',{act:'packBodyCart',id:context})+'</p>':'')+bodies.map(d=>'<article class="loot-card"><strong>'+esc(corpseName(p,d))+'</strong>'+button('Unload at your feet',{act:'unloadBodyCart',id:context,body:d.id})+'</article>').join(''):
     '<p class="dim">Stand within reach of a handcart you are allowed to use.</p>');
  }
@@ -5859,7 +6128,7 @@ function body(keepDrafts=false){
    (firstPersonDeveloper()?'<p class="dim">Developer first person: select Orthographic 3D. In the realm, with menus closed, hold <kbd>Right Ctrl</kbd> and tap and release <kbd>1</kbd>, <kbd>2</kbd>, <kbd>4</kbd>, <kbd>5</kbd>, <kbd>7</kbd>, <kbd>8</kbd> on the number pad. Release <kbd>Right Ctrl</kbd> and press <kbd>V</kbd> to switch views.</p>':'')+
    '<button class="prim" type="submit">Apply display settings</button><p id="displayResult" role="status"></p></form>';
  }
- if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>C</kbd>, press <kbd>D-pad Down</kbd> on a controller, or tap <b>Sneak</b> beside Sprint on a mobile touchscreen. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd>, the wheel, or the zoom buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target. Hold the left mouse button and move between nearby resources. Each cooldown gathers from the eligible resource under the cursor. Release to stop. Use <kbd>E</kbd> for nearby people and doors. Hold <kbd>Shift</kbd> + left click with a pickaxe or shovel to excavate. <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Press <kbd>Escape</kbd> or right-click to cancel a placement (right-click removes the last flag when marking a market). Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Click or tap frozen water to lift one ice block with a free hand. Aim ahead and use Attack to set it in the next hex. Hold right-click or <kbd>Q</kbd> to guard on desktop. On mobile, tap <b>Block</b> to raise or lower your guard. Pressing Block before your attack lands cancels it, but the normal recovery still applies. <kbd>X</kbd> opens the Spellbook; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Interact with the command table inside the command tent to edit the battle plan. After Prepare for battle, say “Battle row 3” (or another number), then “Attack!” to start that row from its own place. Swapping to the front is optional.</p></details><details><summary>Menus</summary><p>Press <kbd>Escape</kbd> when nothing else needs it to open the In-game menu. On a controller, Back also works, or open quick controls with Menu and choose <b>In-game menu</b>. On touch, use the ☰ button.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
+ if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>C</kbd>, press <kbd>D-pad Down</kbd> on a controller, or tap <b>Sneak</b> beside Sprint on a mobile touchscreen. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd> or the wheel to zoom. On touch, pinch to zoom. On controllers, use the shoulder buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target to interact. On desktop, double-click a world object or terrain to inspect it. On touch, hold still on a terrain hex to inspect it. Hold the left mouse button and move between nearby resources. Each cooldown gathers from the eligible resource under the cursor. Release to stop. Use <kbd>E</kbd> for nearby people and doors. Hold <kbd>Shift</kbd> + left click with a pickaxe or shovel to excavate. <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Press <kbd>Escape</kbd> or right-click to cancel a placement (right-click removes the last flag when marking a market). Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Click or tap frozen water to lift one ice block with a free hand. Aim ahead and use Attack to set it in the next hex. Hold right-click or <kbd>Q</kbd> to guard on desktop. On mobile, tap <b>Block</b> to raise or lower your guard. Pressing Block before your attack lands cancels it, but the normal recovery still applies. <kbd>X</kbd> toggles normal attacks and magic casting. Open the Spellbook from the three-line menu; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Interact with the command table inside the command tent to edit the battle plan. After Prepare for battle, say “Battle row 3” (or another number), then “Attack!” to start that row from its own place. Swapping to the front is optional.</p></details><details><summary>Menus</summary><p>Press <kbd>Escape</kbd> when nothing else needs it to open the In-game menu. On a controller, Back also works, or open quick controls with Menu and choose <b>In-game menu</b>. On touch, use the ☰ button.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
 
  if(which==='help'&&isRtsRules())out=out.replace('<details><summary>Menus','<details><summary>Command mode</summary><p>Talk to your War advisor to enter Command mode. Left-click or drag a box to select. Right-click to move; right-drag sets facing. On touch, select or drag, then double-tap to move. Use Set facing to drag a destination and bearing. Open Talk with Enter or talk to your War advisor for groups of spoken orders. Call “Captain 1, 2” or “Melee + ranged”, wait for “Sir!”, then give the order. Right-click a hostile unit to charge in its direction. Troops stop for nearby enemies on ordinary moves and resume their destination. Hold Shift to queue a map order. Ctrl + a number saves a control group. Use the minimap or arrow keys to pan. Escape returns to your character. Say March on foot to form up in columns behind you, or Hold to leave the troops where they stand. If the War Advisor falls, use Shout to give orders directly to troops who can hear you. Recruit from a Post Office.</p></details><details><summary>Menus');
  if(which==='sound')out='<form class="display-settings" id="soundForm"><label><input name="muted" type="checkbox"'+(audioPref.muted?' checked':'')+'> Mute sound effects</label><label>Sound volume <input name="volume" type="range" min="0" max="100" value="'+audioPref.volume+'"></label><button class="prim" type="submit">Save sound settings</button><p class="dim">Applies to this browser, not the realm or other players.</p></form>';
@@ -5979,13 +6248,9 @@ function body(keepDrafts=false){
    '<details><summary>Placement and materials</summary><p>Level the footprint first. You can stake a site and deliver supplies even when it is obstructed. Red marks show what is in the way of labor: clear resource nodes or let Construction Hut workers clear them, pull up roads that obstruct ordinary buildings, and pack up outdoor furniture. Walls and gates can be built over a road without removing it. For compacted trails, equip a shovel and select Work road hexes in the Roads category or Work road hex in the terrain inspector. Use a shovel to physically excavate a compacted road. Existing roads and bridge construction stay as they were.</p></details>';
  }
  if(which==='saves')out=((get(LIVE+'-guest')??[]).map((r,i)=>'<div class="row"><span>Guest of realm '+esc(r.seed)+'</span>'+button('Rejoin',{act:'rejoinGuest',index:i})+'</div>').join('')+(get(ARCHIVE)??[]).map((r,i)=>'<div class="row"><span>'+esc(r.seed?'Realm '+r.seed:'Earlier cloud realm')+(r.gen>=3?' · Continental frontier':r.gen===2?' · Wide frontier':' · Original geography')+'</span>'+button('Continue',{act:'loadEarlier',index:i})+'</div>').join(''))||'<p>No earlier cloud worlds are stored in this browser.</p>';
- if(which==='pack'){
-  const held=corpseOnActor(s,p);
-  out=(p.carryIce?'<p>Carrying one ice block. '+button('Set ice in hex ahead',{act:'dropIceBlock'})+'</p>':'')+
-   (held?'<p>Carrying '+esc(corpseName(p,held))+'. '+button('Put down body',{act:'dropCorpse'})+'</p>':'')+warPaperInventory(p)+inventory(p);
- }
+ if(which==='pack')out=packInventoryContents(p);
  if(which==='crafting')out=characterCrafting(p);
- if(which==='physicalPack')out=physicalPackPanel(p,context?.ground?context:realmPackView(s,p,context?.id));
+ if(which==='physicalPack')out=liveStockRegion('physicalPack',physicalPackPanel(p,context?.ground?context:realmPackView(s,p,context?.id)));
  if(which==='spellbook')out=realmSpellbook(p);
  if(which==='skills')out=renderSkillCollection(activeSkills(p,s.time));
  if(which==='special')out=renderSpecialTree(p,dialogContext.specialTab,{
@@ -6098,7 +6363,7 @@ function body(keepDrafts=false){
  shell.classList.toggle('object-studio-sheet',objects);
  const earlierStudy=objects?h.querySelector('.object-study'):null;
  if(objects)out=objectStudioMarkup(out);
- if(which==='pack')out='<div class="character-inventory"><div class="character-cargo">'+out+'</div>'+inventoryDoll(p)+'</div>';
+ if(which==='pack')out='<div class="character-inventory" data-realm-live-stock="pack"><div class="character-cargo">'+out+'</div>'+inventoryDoll(p)+'</div>';
  const exchange=dialogContext.conversation;
  const dialogue=exchange?'<aside class="service-conversation" aria-live="polite"><p><b>You:</b> '+esc(exchange.ask)+'</p>'+
   '<p><b>'+esc(exchange.speaker)+':</b> '+esc(exchange.reply)+'</p></aside>':'';
@@ -7361,13 +7626,13 @@ function keydown(e){
  }
  const skillSlot=shiftSkillSlot(e);
  if(skillSlot!==null){
-  const focused=e.target?.closest?.('button,input,select,textarea,summary,a,[role="tab"],[role="button"],[contenteditable="true"]')||
-   document.activeElement?.closest?.('button,input,select,textarea,summary,a,[role="tab"],[role="button"],[contenteditable="true"]');
-  if(!placing&&!quickOpen()&&!hudDock.sheetVisible()&&!focused){e.preventDefault();if(!e.repeat)skillHud.useSlot(skillSlot);}
+  const focused=directHudInput(e.target)||directHudInput(document.activeElement)||criticalSheet()||$('characterCreator')?.open;
+  if(!placing&&!quickOpen()&&!focused&&!e.repeat&&skillHud.useSlot(skillSlot))e.preventDefault();
   return;
  }
  // Toggle exactly one sheet per press, never while typing or placing.
- const hudShortcut=k==='i'?'pack':k==='b'?'build':k==='x'?'spellbook':null;
+ if(k==='x'&&!e.shiftKey&&!placing){e.preventDefault();if(!e.repeat)void toggleAttackMode();return;}
+ const hudShortcut=k==='i'?'pack':k==='b'?'build':null;
  if(hudShortcut&&!placing){
   e.preventDefault();if(!e.repeat)toggleHudFromShortcut(hudShortcut);return;
  }
@@ -7450,7 +7715,7 @@ const touchControls=attachTouchControls({
  document.querySelectorAll('[data-touch-action]').forEach(button=>{
   button.onclick=()=>{
    const key=button.dataset.touchAction;interactiveMenu();
-   if(key==='inspect'){if(!placing){touchInspect=true;hint('Hold a terrain hex for one second on touch, or click it with a mouse.');}return;}
+   if(key==='inspect'){if(!placing){touchInspect=true;hint('Hold a terrain hex for one second on touch, double-click with a mouse, or confirm with your controller.');}return;}
    if(key==='undoFlag'){if(isPolygonZone(placing)&&!placing.pending&&placing.points.length){placing.points.pop();hud();}return;}
    keydown({key,target:canvas,synthetic:true,preventDefault(){}});hud();
   };
@@ -7545,7 +7810,6 @@ function pollRealmGamepad(now){
   if(padMenus.update(state,null))return;
   if(root===hudSheet&&!sheetBlocksMovement()&&!directHudInput(focused)&&!placing){
    if(state.pushed(PAD.inventory)){toggleHudFromShortcut('pack');return;}
-   if(state.pushed(PAD.spells)){toggleHudFromShortcut('spellbook');return;}
   }
   if(state.pushed(PAD.back)||state.pushed(PAD.menu)){
    if(root===origins){$('originPickerBack').click();return;}
@@ -7601,7 +7865,7 @@ function pollRealmGamepad(now){
  if(state.pushed(PAD.spells)){
   if(isPolygonZone(placing))void interact();
   else if(furnitureAxisEnabled(placing))adjustFurnitureHeight(0);
-  else if(!placing){toggleHudFromShortcut('spellbook');return;}
+  else if(!placing){void toggleAttackMode();return;}
  }
  // Only a developer with an unlocked view can enter first person. Once enabled,
  // the pad can drive it without a mouse pointer lock.
@@ -8180,12 +8444,20 @@ function frame(t){
   else if(!pan){const ease=1-Math.exp(-renderDt*18);cam.x+=(v.x-cam.x)*ease;cam.y+=(v.y-cam.y)*ease;}
   const combatClock=mode==='live'?renderTime:s.time;
   const visualTime=t/1000*REALM_PLAY_RATE;
-  if(s.realmSight===1){
+  const sightEnabled=!!mode&&!spectator&&s.realmSight===1&&p.hp>0&&!realmIsSoul(p);
+  if(sightIndicator.hidden===sightEnabled)sightIndicator.hidden=!sightEnabled;
+  if(sightEnabled){
    const status=sampleSightStatus(canvas,s,p,t/1000,realmSightStatus);
-   if(canvas.dataset.sightStatus!==status){
-    canvas.dataset.sightStatus=status;
-    canvas.setAttribute('aria-label','Game world · '+sightLabel(status));
+   if(sightIndicator.dataset.status!==status){
+    canvas.dataset.sightStatus=sightIndicator.dataset.status=status;
+    const label='Visibility: '+sightLabel(status);
+    sightText.textContent=sightIndicator.title=label;
+    sightInk.clearRect(0,0,sightArt.width,sightArt.height);
+    drawSightEye(sightInk,24,24,status,31);
    }
+  }else if(sightIndicator.dataset.status){
+   delete canvas.dataset.sightStatus;
+   delete sightIndicator.dataset.status;
   }
   const facing=Math.atan2(v.aimY??0,v.aimX??1);
   for(const o of impacts.read(s.fx,s.impactSerial,combatClock,{...p,...v},(x,y)=>explored(p,x,y))){

@@ -91,7 +91,7 @@ export function cleanseElementalStatus(actor,time,count=1){
 }
 // Short-lived, bounded moving pressure pockets. They affect projectile
 // trajectories, not terrain, object ownership, or the source of damage.
-function influence(s,c,at,v,api,head=false){
+function influence(s,c,at,v,api,head=false,windWidth=0){
  const state=family(s),key=head?'deflectHead':'deflectRelease';
  let row=c[key],list=state.deflections??=[];
  if(row&&!list.includes(row)){
@@ -106,7 +106,7 @@ function influence(s,c,at,v,api,head=false){
  const space=head?null:api.cover?.(s,at,forward(at,v,.84));
  const length=head?0:Number.isFinite(space)&&space>=0&&space<=1?Math.max(0,.84*space-.10):.84;
  Object.assign(row,{...forward(at,v,length),vx:v.x,vy:v.y,until:s.time+(head?.19:.95)*scale(api),
-  r:head?.43+.07*(c.tier??1):.80+.05*(c.tier??1),power:.73+.13*(c.tier??1),
+  r:head?.43+.07*(c.tier??1):.80+.05*(c.tier??1),windWidth,power:.73+.13*(c.tier??1),
   ink:c.color??'#bee9ff'});
 }
 export function elementalProjectileDeflection(s,from,to,force,owner,clear=null){
@@ -118,11 +118,18 @@ export function elementalProjectileDeflection(s,from,to,force,owner,clear=null){
   if(p.until<=s.time||p.owner===owner||(p.inside??null)!==(from.inside??null)||
      Math.abs((p.houseHeight??0)-(from.houseHeight??0))>.48)continue;
   if(Number.isFinite(from.z)&&from.z-groundHeight(s,p.x,p.y)>1.75)continue;
-  const ox=from.x-p.x,oy=from.y-p.y;
-  if(Math.abs(ox)>p.r+Math.abs(dx)||Math.abs(oy)>p.r+Math.abs(dy))continue;
-  const dot=ox*dx+oy*dy,n=ox*ox+oy*oy-p.r*p.r,disc=dot*dot-a*n;
-  if(dot>=0||disc<0)continue;
-  const hit=n<=0?0:(-dot-Math.sqrt(disc))/a;
+  const ox=from.x-p.x,oy=from.y-p.y,wide=Math.max(p.r,p.windWidth??0);
+  if(Math.abs(ox)>wide+Math.abs(dx)||Math.abs(oy)>wide+Math.abs(dy))continue;
+  let u=ox,v=oy,du=dx,dv=dy;
+  if(p.windWidth>0){
+   // A front is wide across its crest, not a huge ball in front of it.
+   const aspect=p.r/p.windWidth;
+   u=ox*p.vx+oy*p.vy;v=(oy*p.vx-ox*p.vy)*aspect;
+   du=dx*p.vx+dy*p.vy;dv=(dy*p.vx-dx*p.vy)*aspect;
+  }
+  const ray=du*du+dv*dv,dot=u*du+v*dv,n=u*u+v*v-p.r*p.r,disc=dot*dot-ray*n;
+  if(dot>=0||disc<0||ray<1e-12)continue;
+  const hit=n<=0?0:(-dot-Math.sqrt(disc))/ray;
   if(hit<0||hit>1||contact&&hit>=contact.t)continue;
   const hitPoint=point(from,from.x+dx*hit,from.y+dy*hit);
   if(clear&&clear(p,hitPoint)===false)continue;
@@ -292,7 +299,8 @@ export function releaseElementalEffect(s,cast,outcome,api={}){
     }
    }
   }
-  else if(c.tier>=4&&c.seconds>=20)startTerrain(s,state,c,{kind:'ripple',train:true,radius:c.tier>=5?4.2:3.8,height:c.tier>=5?1.12:.81,duration:c.tier>=5?3.35:2.8},forward(origin,v,.82),v,api);
+  else if(c.tier>=4&&c.seconds>=20&&(c.elements.length===1||!phases.some(q=>['cover','ridge','ripple','crater'].includes(q.terrain?.kind))))
+   startTerrain(s,state,c,{kind:'ripple',train:true,radius:c.tier>=5?4.2:3.8,height:c.tier>=5?1.12:.81,duration:c.tier>=5?3.35:2.8},forward(origin,v,.82),v,api);
  }
  for(const p of phases)if(p.trigger==='release')schedule(s,state,c,p,null,v,api,null);
  drainStarts(s,state,api);
@@ -310,7 +318,9 @@ function nearby(s,c,at,r,api,which){
  if(which==='ally'&&alive(from)&&api.sameSpace?.(s,at,from)!==false&&dist(from,at)<=r&&!found.some(q=>q.id===from.id))found.push(from);
  return found.sort((a,b)=>dist(a,at)-dist(b,at)||idCompare(a,b)).slice(0,L.targets);
 }
-const obstructed=(s,a,b,api)=>{const v=api.cover?.(s,a,b);return v!=null&&v>=0&&v<.98;};
+const coverFor=(s,a,b,api,p)=>p?.earthCrest&&api.crestCover?api.crestCover(s,a,b):p?.wind&&api.airCover?api.airCover(s,a,b):api.cover?.(s,a,b);
+const obstructed=(s,a,b,api,p=null)=>{const v=coverFor(s,a,b,api,p);return v!=null&&v>=0&&v<.98;};
+const windWidthAt=(p,travel)=>p.width*(.42+.58*clamp(travel/3.7,0,1));
 function impulse(s,c,t,at,dir,p,api){
  if(!p.push)return;
  let v=dir;
@@ -347,11 +357,18 @@ function restoreActor(s,state,c,p,t,api){
  for(const q of [...p.status.filter(q=>q.id==='haste'||q.id==='shield'||p.applyAllies&&q.id==='wet'),...(p.allyStatus??[])])applyElementalStatus(s,t,q,source,api);
  const need=Math.min(c.healBudget,p.heal*c.power),mayHeal=elementalHealing(t,s.time)>0;
  if(!(need>EPS&&mayHeal))return;
- if(p.healMode==='regen'&&alive(t)){
-  // Reservation is against this cast once, not once per pulse. A removed or
-  // fully restored recipient never reroutes an unspent scheduled dose.
+ if(p.healMode==='regen'){
+  if(!alive(t)||t.rescue)return;
+  // Spend restoration on actual missing health, not healthy allies
+  // or health already covered by another dose of this cast.
+  const max=api.maxHp?.(s,t)??t.maxHp,ledger=c.regenReserved??={},key=':'+t.id;
+  const missing=Number.isFinite(max)?Math.max(0,max-t.hp-(ledger[key]??0)):Infinity;
+  const dose=Math.min(need,missing);
+  if(!(dose>EPS))return;
   const installment=Math.min(5,Math.max(2,Math.round(p.duration*.8)));
-  if(setJob(state,c,{type:'regen',target:t.id,left:installment,amount:need/installment,due:state.clock+.35,phase:p.index}))c.healBudget-=need;
+  if(setJob(state,c,{type:'regen',target:t.id,left:installment,amount:dose/installment,due:state.clock+.35,phase:p.index})){
+   c.healBudget-=dose;ledger[key]=(ledger[key]??0)+dose;
+  }
  }else{
   const amount=num(api.heal?.(s,source,t,need,{cap:Math.min(need,c.healBudget)}),0,0,need);
   c.healBudget-=amount;
@@ -359,10 +376,22 @@ function restoreActor(s,state,c,p,t,api){
  }
 }
 function terrainPhase(s,state,c,p,at,v,api){
- if(!p.terrain||api.materials?.(s))return; // Current realms use funded Earth or material-specific terrain.
- if((c.seconds??0)<20&&!['scorch','frost','water'].includes(p.terrain.kind))return;
- if(p.terrain.kind==='fissures'&&(c.seconds??0)<100)return;
- startTerrain(s,state,c,p.terrain,at,v,api);
+ const t=p.terrain,seconds=c.seconds??0;
+ if(!t||c.interrupted)return;
+ const construct=Boolean(c.actor?.golemId),constructCover=construct&&(t.kind==='cover'||t.kind==='frost');
+ if(api.materials?.(s)){
+  // Water and fire still use their physical source budgets; permanent
+  // fissures still come from the funded 100-second Earth fracture path.
+  if(['water','scorch','fissures'].includes(t.kind)||Number.isFinite(at.excavationZ))return;
+  if(construct&&!constructCover)return;
+  if(c.elements?.length===1&&c.elements[0]==='E'&&t.kind==='ripple')return;
+ }
+ if(seconds<20&&!constructCover&&!['scorch','frost','water'].includes(t.kind))return;
+ if(t.kind==='fissures'&&seconds<100)return;
+ const fixed=!['wave','projectile','scatter'].includes(p.mode)&&p.speed===0&&!p.pattern;
+ const grounded=c.signatureTerrain??=[];
+ if(fixed&&grounded.includes(p.index))return;
+ if(startTerrain(s,state,c,t,at,v,api)&&fixed)grounded.push(p.index);
 }
 function localLight(s,c,p,at,v,api){
  for(const q of p.status){
@@ -382,7 +411,7 @@ function lineContains(at,t,v,p){
 function areaPulse(s,state,c,p,at,v,api,mul=1,already=null,event=null){
  const reach=p.mode==='cone'||p.mode==='line'?p.range:p.radius;
  const fits=t=>p.mode==='cone'?coneContains(at,t,v,p):p.mode==='line'?lineContains(at,t,v,p):dist(at,t)<=p.radius+.2&&(!(p.innerRadius>0)||dist(at,t)>=p.innerRadius-.10);
- const allow=t=>fits(t)&&(!already||!already.includes(t.id))&&!obstructed(s,at,t,api);
+ const allow=t=>fits(t)&&(!already||!already.includes(t.id))&&!obstructed(s,at,t,api,p);
  let first=null;
  for(const t of nearby(s,c,at,reach,api,'enemy')){
   if(!allow(t))continue;
@@ -393,7 +422,7 @@ function areaPulse(s,state,c,p,at,v,api,mul=1,already=null,event=null){
  if(first&&event)runTriggers(s,state,c,{...event,ownerTrigger:p.trigger,v},'impact',positionSnapshot(first),api,'enemy',first.id);
  if(p.heal||p.cleanse||p.allyStatus?.length||p.applyAllies||p.status.some(q=>q.id==='haste'||q.id==='shield'))
   for(const t of nearby(s,c,at,reach,api,'ally')){
-   if(!fits(t)||obstructed(s,at,t,api))continue;
+   if(!fits(t)||obstructed(s,at,t,api,p))continue;
    restoreActor(s,state,c,p,t,api);
   }
  const tip=p.mode==='cone'||p.mode==='line'?forward(at,v,p.range):at;
@@ -523,7 +552,8 @@ function stepMoving(s,state,c,p,j,dt,api){
   j.v=unit(Math.cos(contact.turn+.67),Math.sin(contact.turn+.67));j.at=point(was,contact.x,contact.y);
   j.distance+=Math.max(.15,d*contact.t);j.hold=0;j.turned=true;return true;
  }
- let face=api.cover?.(s,was,next),high=false;
+ const front=p.wind&&p.mode==='wave',crest=p.earthCrest&&p.mode==='wave';
+ let face=coverFor(s,was,next,api,p),high=false;
  if(p.trajectory){
   const travel=clamp((j.distance+d)/j.range,0,1),landZ=groundHeight(s,j.land.x,j.land.y);
   const originZ=groundHeight(s,j.origin.x,j.origin.y)+.52;
@@ -547,8 +577,10 @@ function stepMoving(s,state,c,p,j,dt,api){
  const hits=[];
  if(!high||p.mode==='wave')for(const q of nearby(s,c,was,d+(p.mode==='wave'?p.width:p.radius),api,'enemy')){
   if(j.seen.includes(q.id))continue;
-  const t=fractionOnRay(was,v,d,q,p.mode==='wave'?p.width+.24:p.radius+.17);
-  if(t<=Math.min(d,stop)&&!obstructed(s,was,q,api))hits.push({t,q});
+  const ahead=front||crest?dot(was,q,v):0,half=crest?.68:.46;
+  const t=front||crest?ahead< -half||Math.abs(side(was,q,v))>(crest?p.width:windWidthAt(p,j.distance+Math.max(0,ahead)))+.24?Infinity:Math.max(0,ahead-half):
+   fractionOnRay(was,v,d,q,p.mode==='wave'?p.width+.24:p.radius+.17);
+  if(t<=Math.min(d,stop)&&!obstructed(s,was,q,api,p))hits.push({t,q});
  }
  hits.sort((a,b)=>a.t-b.t||idCompare(a.q,b.q));
  for(const {t,q} of hits){
@@ -576,14 +608,16 @@ function stepMoving(s,state,c,p,j,dt,api){
   return stopMoving(s,state,c,p,j,at,api,'terrain');
  }
  j.at=next;j.distance+=d;
- influence(s,c,next,v,api,true);
+ influence(s,c,next,v,api,true,front?windWidthAt(p,j.distance):0);
  runTriggers(s,state,c,j,'along',next,api);
  if(p.mode==='wave'&&api.materials?.(s)&&(j.materialAt??0)<=state.clock){
-  j.materialAt=state.clock+.30;api.materialImpact?.(s,c,{...p,radius:p.width},next,v);
+  j.materialAt=state.clock+.30;api.materialImpact?.(s,c,{...p,radius:front?windWidthAt(p,j.distance):p.width},next,v);
  }else if(p.loose&&!api.materials?.(s))nudgeLoose(s,c,next,v,{...p,radius:p.width},q=>dist(next,q)<=p.width&&dot(was,q,v)>=-.25,api,j.looseSeen);
  if(p.terrain&&(p.terrain.travel||p.mode==='wave')&&j.terrainAt<=state.clock){
   j.terrainAt=state.clock+Math.max(.46,p.interval);
-  terrainPhase(s,state,c,p,next,v,api);
+  const lag=api.materials?.(s)&&['cover','ridge','ripple','crater'].includes(p.terrain.kind)?(p.terrain.radius??2)*1.42+.26:0;
+  // Keep raised terrain behind the advancing spell instead of blocking its own leading edge.
+  if(j.distance>=lag)terrainPhase(s,state,c,p,lag?forward(next,v,-lag):next,v,api);
  }
  if(j.distance>=j.range-EPS||j.age>=j.life-EPS)return stopMoving(s,state,c,p,j,next,api,'range');
  return true;
@@ -820,10 +854,13 @@ function refreshTerrain(s,state,api){
  state.lifts=[...cells.values()].filter(h=>allowed.has(h.k));
  if(next.length){elevationBump(s);api.terrainChanged?.(s,next,false);}
 }
-export function elementalCoverAt(s,x,y){
- if(!peek(s)?.lifts.length&&!s.elementalWorld?.solidWard)return 0;
- const row=s.fineEarth?.[hexKey(...terrainHex(x,y))];
- return Math.max(row?.wardLift??0,row?.magicTransient==='stone'?row.magicLift??0:0);
+export function elementalCoverAt(s,x,y,groundWave=false){
+ const state=peek(s);
+ if(!state?.lifts.length&&!s.elementalWorld?.solidWard)return 0;
+ const k=hexKey(...terrainHex(x,y)),row=s.fineEarth?.[k];
+ const lift=row?.magicTransient==='stone'?row.magicLift??0:0;
+ if(groundWave&&lift>0&&!state?.terrain.some(t=>(t.kind==='cover'||t.kind==='ridge')&&t.cells.some(h=>h.k===k)))return row?.wardLift??0;
+ return Math.max(row?.wardLift??0,lift);
 }
 export function elementalVeilBetween(s,from,to){
  const state=peek(s);
@@ -862,8 +899,9 @@ export function stepElementalEffects(s,dt,api={}){
    else if(j.type==='regen'){
     if(state.clock<j.due)keep=true;
     else{
-     const t=api.actor?.(s,j.target);
-     if(alive(t)){
+     const t=api.actor?.(s,j.target),key=':'+j.target,ledger=c.regenReserved;
+     if(ledger?.[key]!=null){ledger[key]-=j.amount;if(ledger[key]<=EPS)delete ledger[key];}
+     if(alive(t)&&!t.rescue){
       const got=api.heal?.(s,sourceOf(s,c,api),t,j.amount,{cap:j.amount});
       if(got>0)cue(s,c,p,t,t,'restore',api,{lifetime:.36});
       keep=--j.left>0;j.due+=.40;
@@ -895,7 +933,9 @@ export function elementalEffectView(s,viewer=null,api={}){
   const chipped=stone==='boulder'?c.materials?.sources?.E?.[0]:null;
   const stoneSource=validPoint(chipped)&&(!viewer||validPoint(viewer)&&dist(viewer,chipped)<44&&
    api.sameSpace?.(s,viewer,chipped)!==false&&api.visible?.(s,viewer,chipped)!==false)?chipped:null;
+  const pressure=j.type==='wave'&&p.wind?windWidthAt(p,j.distance??0):0;
   result.push({id:j.id,mode:j.type==='pulse'?p.mode:j.type,color:c.color,name:c.name,x:j.at.x,y:j.at.y,tx:extent.x,ty:extent.y,
+   ...(pressure?{pressure,travel:j.distance??0}:{}),
    ...(stone?{stone,stoneSource,travel:j.distance??0}:{}),
    radius:j.type==='wave'?p.width:p.radius,width:p.width,angle:Math.atan2(j.v.y,j.v.x),arc:p.angle,
    inside:j.at.inside??null,houseHeight:j.at.houseHeight??0,fortWall:j.at.fortWall??null,
@@ -1122,6 +1162,23 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
     const lateral=Math.sin(a)*spread;
     const x=lerp(ax,bx,u)+forward.y*lateral,y=lerp(ay,by,u)-forward.x*lateral;
     emitter(x,y,(projectile&&Number.isFinite(row.z)?0:.43)+Math.cos(a)*spread,.032+rand(seed,i,2)*.064,(1-u*.78)*(style==='A'?.61:.99),i,i%4===0);
+   });
+   continue;
+  }
+  if(mode==='wave'&&!burst&&row.pressure>0){
+   const ux=Math.cos(heading),uy=Math.sin(heading),across=row.pressure,trail=Math.min(row.travel??0,2.45);
+   // A bowed, bright crest leads the cast; loose streamers roll behind it.
+   // The standard particle/visibility budget still applies in both views.
+   loop(31,(i,n)=>{
+    const side=(i/(n-1)*2-1)+(rand(seed,i,0)-.5)*.06,tick=cycle(clock*1.25+rand(seed,i,1));
+    const lateral=side*across,back=Math.min(row.travel??0,side*side*.36+tick*.25);
+    emitter(ax-ux*back-uy*lateral,ay-uy*back+ux*lateral,.16+Math.sin(tick*Math.PI)*(.70-.21*Math.abs(side)),.052+tick*.06,
+     (.90-.19*Math.abs(side))*(.66+.34*Math.sin(tick*Math.PI)),i,i%3===0,'A');
+   });
+   if(trail>.12)loop(22,(i,n)=>{
+    const tick=cycle(clock*1.6+i/n),back=tick*trail,lateral=(rand(seed,i,2)*2-1)*across*(.65+tick*.35);
+    emitter(ax-ux*back-uy*lateral,ay-uy*back+ux*lateral,.10+Math.sin(tick*Math.PI)*.52,
+     .033+(1-tick)*.065,.70*(1-tick),31+i,i%4===0,'A');
    });
    continue;
   }

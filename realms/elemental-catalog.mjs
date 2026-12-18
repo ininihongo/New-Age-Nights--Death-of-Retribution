@@ -61,14 +61,14 @@ export const SINGLE_CANTRIP_CATALOGUE = {
     spell("Pebble Shot","Throw a small, fast stone.",bolt(7,{range:11,speed:20})),
     spell("Stone Lance","Drive a thin stone lance through its targets.",bolt(12,{pierce:3,range:13,radius:.18,speed:18})),
     spell("Boulder Rush","A rolling boulder shoves foes along its path.",wave(17,{width:1.4,range:10,speed:5.8,push:1.3,terrain:topo("ripple",1.2,{height:.16,duration:.8})})),
-    spell("Stonewave","Sequential ground eruptions lift and stagger.",wave(22,{range:13,width:2.15,speed:5.3,push:.65,status:[stagger(1.1)],terrain:topo("ripple",1.6,{height:.43,duration:.95})})),
+    spell("Stonewave","A rolling earth crest slams, shoves and staggers foes in its path.",wave(36,{range:14,width:2.30,speed:5.7,push:1.30,earthCrest:true,status:[stagger(1.30)],terrain:topo("ripple",1.6,{height:.43,duration:.95})})),
   ],
   A:[
-    spell("Air Puff","Push gently and disturb loose objects.",cone(1,{range:2.2,angle:1.35,push:.55,loose:true})),
-    spell("Air Bullet","Launch a narrow pressure shot.",bolt(7,{speed:24,radius:.16,range:13})),
-    spell("Gust Blast","Drive a forceful cone of wind.",cone(12,{range:5,angle:1.25,push:1.35,loose:true})),
-    spell("Gale Front","Push with a broad traveling pressure wave.",wave(16,{range:12,width:4.2,speed:8,push:1.25,loose:true})),
-    spell("Chronal Squall","Leave a brief time-slowing zone behind a wind burst.",wave(18,{range:9,width:3.4,push:1.05}),end(field(0,{radius:3.4,duration:5,interval:1,status:[slow(1.35,.5)]}))),
+    spell("Air Puff","Push gently and disturb loose objects.",cone(1,{range:3.2,angle:1.35,push:.68,loose:true,wind:true})),
+    spell("Air Bullet","Launch a narrow pressure shot.",bolt(7,{speed:24,radius:.17,range:14,push:.52,wind:true})),
+    spell("Gust Blast","Drive a forceful cone of wind.",cone(12,{range:7,angle:1.25,push:1.65,loose:true,wind:true})),
+    spell("Gale Front","An advancing wall of wind drives back foes and turns incoming shots.",wave(16,{range:17,width:3.55,speed:8,push:2.20,status:[stagger(.50)],loose:true,wind:true})),
+    spell("Chronal Squall","Leave a brief time-slowing zone behind a wind burst.",wave(18,{range:15,width:3.85,speed:7,push:1.7,loose:true,wind:true}),end(field(0,{radius:3.4,duration:5,interval:1,status:[slow(1.35,.5)]}))),
   ],
   F:[
     spell("Spark","Scorch on contact and ignite suitable tinder.",cone(3,{range:1.55,angle:.64,status:[spark]})),
@@ -106,7 +106,7 @@ export const TWO_CANTRIP_CATALOGUE = {
     spell("Fireball","A burning projectile explodes on impact.",bolt(7,{range:13,radius:.32,speed:14,status:[burn(2,1.2)]}),end(area(15,{radius:2.1,status:[burn(2.6,1.4),spark]}))),
     spell("Meteor","A large penetrating meteor explodes at terrain, range or fuse.",bolt(14,{range:18,radius:.67,speed:10,pierce:7,duration:1.8}),end(area(20,{radius:3.0,push:.85,status:[burn(2.85,1.5),stagger()]}))),
     spell("Bolide","A penetrating meteor creates a terrain shockwave as it explodes.",bolt(16,{range:20,radius:.77,speed:11,pierce:8,duration:1.82}),end(area(22,{radius:3.35,push:.9,status:[burn(3,1.7)]})),end(wave(17,{range:8.8,width:3.5,speed:5,push:1.2,status:[stagger(1.05)],terrain:topo("ripple",1.94,{height:.6,duration:.92})}))),
-    spell("Asteroid","A steep impact excavates an asymmetric crater with a higher downrange rim.",bolt(0,{range:21,radius:.83,speed:13,trajectory:"steep",height:8}),end(area(32,{radius:4.1,push:1.3,status:[burn(3.2,1.8),stagger(1.15)],terrain:topo("crater",4.1,{depth:1.35,height:.52,asymmetric:true,expose:true,duration:0})})),end(area(0,{radius:4.1,terrain:topo("scorch",4.1,{duration:28})}))),
+    spell("Asteroid","A steep impact slams into the ground and blasts nearby enemies.",bolt(0,{range:21,radius:.83,speed:13,trajectory:"steep",height:8}),end(area(32,{radius:4.1,push:1.3,status:[burn(3.2,1.8),stagger(1.15)],terrain:topo("crater",4.1,{depth:1.35,height:.52,asymmetric:true,expose:true,duration:0})})),end(area(0,{radius:4.1,terrain:topo("scorch",4.1,{duration:28})}))),
     spell("Cataclysm Asteroid","An asymmetric crater opens fissures and leaves lingering scorched ground.",bolt(0,{range:24,radius:1.05,speed:13,trajectory:"shallow",height:6.5}),end(CATACLYSM_IMPACT),end(line(15,{range:8.7,width:1.2,delay:1.35,pulses:3,interval:1.05,status:[burn(2.8,1.75),stagger()],terrain:topo("fissures",3.35,{duration:16,depth:.25})})),end(field(3,{radius:4.5,duration:6.4,interval:1.6,status:[burn(1.2,.9)],terrain:topo("scorch",4.5,{duration:36})}))),
   ],
   EW:[
@@ -117,10 +117,10 @@ export const TWO_CANTRIP_CATALOGUE = {
     spell("Verdant Quake","Root and stone ridges erupt in succession and leave living cover.",wave(27,{range:11,width:3.05,speed:4,status:[root(1.5),stagger()],terrain:topo("ridge",1.25,{height:.38,duration:8})}),end(area(12,{radius:2.75,delay:.35,status:[root(2.15)],terrain:topo("cover",2.45,{height:.65,duration:11})}))),
   ],
   AA:[
-    spell("Air Needle","A tight and fast pressure shot.",bolt(12,{speed:25,radius:.12,range:14})),
+    spell("Air Needle","A tight and fast pressure shot.",bolt(12,{speed:25,radius:.13,range:15,push:.65,wind:true})),
     spell("Vortex Bolt","Pull in nearby enemies on impact.",bolt(9,{speed:15,range:12}),end(area(11,{radius:2.55,push:-1.15}))),
     spell("Echo Blast","A pressure impact echoes after a short delay.",area(23,{radius:2.5,push:.8}),area(14,{radius:2.65,push:.5,delay:.85})),
-    spell("Gale Front","A wide traveling wall of wind.",wave(27,{range:13,width:5.1,speed:7,push:1.62,loose:true})),
+    spell("Gale Front","A wider advancing wind front shoves foes aside and scatters incoming shots.",wave(27,{range:19,width:4.25,speed:8.3,push:2.50,status:[stagger(.65)],loose:true,wind:true})),
     spell("Storm Eye","A vortex repeatedly pulls and releases enemies as it slows them.",field(8,{radius:4,duration:4.9,interval:1,push:-1,status:[slow(1.3,.43)]}),field(4,{radius:3.2,duration:4.1,delay:.53,interval:1,push:.92,status:[slow(1.2,.38)]})),
   ],
   AF:[

@@ -99,16 +99,18 @@ export function sampleRealmGait(pose,dx,dy,dt){
 export function createCombatPresentation(){
  let seq=0,note=null,awaiting=0,consumed=null;
  return {
-  begin(cue,now){
+  begin(cue,now,priorCue=null){
    if(!cue||awaiting||note&&now-note.at<Math.min(700,(note.cue.end-note.cue.start)*1000/REALM_PLAY_RATE))return null;
-   const id=++seq;awaiting=id;note={cue,at:now,id};return id;
+   const id=++seq;awaiting=id;note={cue,at:now,id,priorStart:priorCue?.start??consumed};return id;
   },
   settle(id,ok,serverCue){
    if(id==null||awaiting!==id)return;
    awaiting=0;
    if(!ok){if(note?.id===id)note=null;return;}
    // Compare authoritative starts, not references: snapshots may deserialize the same cue repeatedly.
-   if(serverCue){consumed=serverCue.start;if(note?.cue.combo&&serverCue.combo||note?.cue.hitAt!=null&&serverCue.hitAt!=null)note.confirmed=serverCue;}
+   if(!serverCue||serverCue.start===note?.priorStart){if(note?.id===id)note=null;return;}
+   consumed=serverCue.start;
+   if(note?.id===id&&(note.cue.combo&&serverCue.combo||note.cue.hitAt!=null&&serverCue.hitAt!=null))note.confirmed=serverCue;
   },
   frame(now,serverCue,renderTime){
    if(note){
@@ -116,7 +118,7 @@ export function createCombatPresentation(){
     if(note.cue.combo&&Number.isFinite(renderTime)){
      // Advance confirmed animation with the same world clock as contacts.
      // A same-start snapshot may still contain a newly accepted tap count.
-     if(serverCue?.start===consumed&&serverCue.combo)note.confirmed=serverCue;
+     if(note.confirmed&&serverCue?.start===note.confirmed.start&&serverCue.combo)note.confirmed=serverCue;
      const c=note.confirmed,lead=Math.min(at,note.cue.impact);
      if(!c)return {cue:note.cue,time:lead};
      const visual=Math.max(renderTime,c.start+lead-note.cue.start);

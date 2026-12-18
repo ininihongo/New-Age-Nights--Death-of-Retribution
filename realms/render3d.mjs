@@ -21,7 +21,7 @@ import {fineWaterParentCells,fineWaterView} from './fine-water.mjs';
 import {fineOceanCrest,fineWaterRelief} from './terrain3d.mjs';
 import {fineTerrainActive} from './world.mjs';
 import {fineTerrainFacets,excavationFaces} from './terrain3d.mjs';
-import {createSightFades,sightViewKey,drawSightEye,sampleSightStatus} from './sight-fades.mjs';
+import {createSightFades,sightViewKey} from './sight-fades.mjs';
 import {territoryAt,territoryCells} from './territory.mjs';
 import {hexCenter,neighbors as snowHexNeighbors,streamingHex,hexKey as excavationChunkKey,splitReliefHexes,hexCorners,hexesOverRect,cutReliefPolygon,terrainHex,TERRAIN_HEX_RADIUS,CHUNK_HEX_RADIUS} from './hex-grid.mjs';
 import {soulSceneActors,soulSpectral,soulGhostVisible,soulHue,soulVesselLabel,addReliefSoul} from './soul-visual.mjs';
@@ -39,7 +39,7 @@ import {fogShown,fogStamp,fogRectangle,tintFog,fogOpacity,FOG_RGB} from './dista
 import {entranceSign,architectureTent} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {roadBodyCell,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodesAt,resourceInstanceId,terrain,tidalCell,waterAt,waterTile,voxelType,roadAt,roadTier,realmClimate,realmNightShade,tideLevel,hash,distance,withBuildingQueries} from './world.mjs';
-import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,realmSightStatus,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance} from './sim.mjs';
+import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance} from './sim.mjs';
 import {houseView,roomPresentation,drawSky,drawRallyCall,drawComboDots,comboRingHue,makeGroundShading,groundSoilStamp,downedCountdown,drawDownedCountdown,drawCaptainChevron} from './render.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
 import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,addFurnitureModel,drawEntrancePlaque,addFirstPersonEquipment} from './assets3d.mjs';
@@ -2648,10 +2648,6 @@ export function createRealm3d(canvas){
    const label='YOU · GHOST';
    ctx.strokeStyle='#1a262bcc';ctx.lineWidth=3;ctx.strokeText(label,q.x,q.y);
    ctx.fillStyle=soulHue(o);ctx.fillText(label,q.x,q.y);
-  }
-  if(!hudless&&s.realmSight===1&&eye.hp>0&&!soulSpectral(eye)&&z>=6){
-   const dot=cam.fp?{x:cam.w*.5,y:cam.h*.46}:reliefProject(cam,eye.x,eye.y,realmVisualHeight(s,eye,1.54*actorVisualHeight(eye,s.seed)));
-   if(!dot.behind)drawSightEye(ctx,dot.x,dot.y,sampleSightStatus(canvas,s,p,t/REALM_PLAY_RATE,realmSightStatus),Math.max(11,Math.min(17,z*.50)));
   }
   for(const {o,h,timer} of rescueLabels){
    const yaw=Math.atan2(o.aimY??0,o.aimX??o.face??1)+.35;

@@ -352,15 +352,14 @@ export function drawResourceSprite(ctx,kind,x,y,size,variation,climate,plant=nul
   shade.addColorStop(0,'#17271bb0');shade.addColorStop(1,'#17271b00');
   c.save();c.translate(SIZE/2+4,BASE+2);c.scale(1,.46);c.translate(-SIZE/2-4,-BASE-2);c.fillStyle=shade;c.fillRect(65,BASE-45,97,90);c.restore();
   faces.sort((a,b)=>a.depth-b.depth);
-  spriteFaces.set(sprite,Float32Array.from(faces.flatMap(f=>[...f.p,...f.q,...f.r])));
   for(const {p,q,r,color} of faces){
    c.fillStyle=color;c.strokeStyle=color;c.lineWidth=.55;c.beginPath();c.moveTo(...p);c.lineTo(...q);c.lineTo(...r);c.closePath();c.fill();c.stroke();
   }
   if(spriteBank.size>=144){const first=spriteBank.keys().next().value,old=spriteBank.get(first);spriteBank.delete(first);old.width=old.height=1;}
+  spriteFaces.set(sprite,Float32Array.from(faces.flatMap(f=>[...f.p,...f.q,...f.r])));
   spriteBank.set(id,sprite);
  }else{spriteBank.delete(id);spriteBank.set(id,sprite);}
  const k=size/UNIT,left=x-SIZE*.5*k,top=y-BASE*k;
- if(ctx.contactSprite)ctx.contactSprite(spriteFaces.get(sprite)??[],left,top,k,SIZE);
- else ctx.drawImage(sprite,left,top,SIZE*k,SIZE*k);
+ if(ctx.contactSprite)ctx.contactSprite(spriteFaces.get(sprite)??[],left,top,k,SIZE);else ctx.drawImage(sprite,left,top,SIZE*k,SIZE*k);
  return true;
 }

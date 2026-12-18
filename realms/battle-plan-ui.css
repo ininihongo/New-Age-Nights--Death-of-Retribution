@@ -34,7 +34,7 @@
 .war-add {display:grid;place-items:center;padding:.35rem}
 .war-editor .war-add-button {font-size:1.45rem;width:43px;min-height:43px;padding:0}
 .war-palette {display:grid;gap:.35rem;min-width:0}
-.minimal-shell #body .war-palette h3 {margin:.15rem 0}
+.minimal-shell :is(#body,[data-realm-window-body]) .war-palette h3 {margin:.15rem 0}
 .war-palette .war-instructions {margin:0 0 .22rem}
 .war-roster {padding:.2rem 2px .45rem}
 .war-roster .war-btn {flex:0 0 auto;max-width:min(210px,70vw);padding:.35rem .6rem}

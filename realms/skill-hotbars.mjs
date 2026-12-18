@@ -3,13 +3,14 @@ const esc=(value='')=>String(value).replace(/[&<>"']/g,x=>entities[x]);
 const categories={
  reinforced:{name:'Reinforced Skills',path:'M12 2l2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8zM4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3'},
  signature:{name:'Signature abilities',path:'m12 3 8 4v7l-8 7-8-7V7zm0 5 3 4-3 4-3-4z'},
+ weapon:{name:'Weapon',path:'M3 21l6-6m-4-3 7 7m-3-7 10-10 3 0 0 3-10 10'},
  classic:{name:'Core abilities',path:'M12 3v18M3 12h18M6 6l12 12M6 18 18 6'}
 };
 const fromCategory=value=>{
  const key=String(value??'').toLowerCase();
  return key.includes('reinforced')?'reinforced':key.includes('signature')?'signature':key.includes('classic')||key.includes('core')?'classic':'other';
 };
-const skillCategory=move=>move?.id?.startsWith('reinforced-')?'reinforced':move?.id?.startsWith('classic-')?'classic':fromCategory(move?.category);
+const skillCategory=move=>move?.id?.startsWith('weapon:')?'weapon':move?.id?.startsWith('reinforced-')?'reinforced':move?.id?.startsWith('classic-')?'classic':fromCategory(move?.category);
 const svg=(category,key)=>{
  const c=categories[category];
  return c?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="'+c.path+'"/></svg>':
@@ -43,7 +44,7 @@ export function renderSkillCollection(moves=[]){
 }
 const focusSelector='[data-skill-open],[data-skill-add],[data-skill-select],[data-skill-slot],[data-skill-minimize],[data-skill-close],[data-skill-reopen]';
 const foldedKey='nan-skill-hotbar-folded-v1';
-export function installSkillHotbars({root,viewport,avoidPanel,collection,player,gameTime,skills,layout,limit=6,registerPanel,syncLayout,mayEdit,mayUse,inCollection,openCollection,dispatch}){
+export function installSkillHotbars({root,viewport,avoidPanel,collection,player,gameTime,skills,items=()=>[],layout,limit=6,registerPanel,syncLayout,mayEdit,mayUse,mayUseItem=mayUse,inCollection,openCollection,dispatch}){
  const doc=root.ownerDocument,win=doc.defaultView;
  const deck=doc.createElement('div');deck.className='skill-hotbar-deck';deck.hidden=true;viewport.append(deck);
  const primary=doc.createElement('section');primary.className='skill-hotbar';primary.dataset.skillRow='0';
@@ -133,7 +134,7 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
    if(drag)cancelDrag();selected=null;clear=false;return;
   }
   const {active,bars,closed=[]}=v;
-  const moves=skills(p,gameTime()),known=new Map(moves.map(q=>[q.id,q]));
+  const moves=[...skills(p,gameTime()),...items(p,gameTime(),bars)],known=new Map(moves.map(q=>[q.id,q]));
   const key=JSON.stringify([active,bars,closed,[...folded],moves.filter(q=>bars.some(row=>row.includes(q.id))).map(q=>[q.id,q.name,q.category])]);
   if(key!==signature){
    if(drag?.moved)repaint=true;
@@ -192,10 +193,13 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
  }
  function useSlot(slot,expectedBar=null){
   const state=actual();
-  if(!mayUse()||!state||!Number.isInteger(slot)||slot<0||slot>9||
+  if(!state||!Number.isInteger(slot)||slot<0||slot>9||
     expectedBar!==null&&Number(expectedBar)!==state.active||!state.bars[state.active]?.[slot])return false;
-  const entry=skills(player(),gameTime()).find(q=>q.id===state.bars[state.active][slot]);
-  if(!entry||Number(entry.remaining)>0)return false;
+  const id=state.bars[state.active][slot],weapon=id.startsWith('weapon:');
+  if(!(weapon?mayUseItem():mayUse()))return false;
+  const entry=(weapon?items(player(),gameTime(),state.bars):skills(player(),gameTime())).find(q=>q.id===id);
+  if(!entry)return false;
+  if(Number(entry.remaining)>0)return true;
   void send('use',{bar:state.active,slot});return true;
  }
  const slotAt=(x,y)=>{
@@ -305,5 +309,9 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
    }else useSlot(slot,bar);
   }
  },true);
- return {update,useSlot};
+ return {update,useSlot,weaponDrop(node,id){
+  const slot=node?.closest('[data-skill-slot]');
+  if(!slot||!owns(slot)||slot.closest('[hidden]')||!mayEdit())return null;
+  return {node:slot,run:()=>send('assign',{bar:Number(slot.dataset.skillBar),slot:Number(slot.dataset.skillSlot),id})};
+ }};
 }

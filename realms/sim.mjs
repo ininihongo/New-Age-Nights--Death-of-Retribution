@@ -6,7 +6,7 @@ import {livestockTroughFeedBag,LIVESTOCK,activateHusbandry,livestockButchery,liv
 import {civicPenContains,defineCivicLivestockZone,civicLivestockZoneGate,civicLivestockSpace,civicLivestockCapacity,auditCivicLivestockZones,stepCivicLivestockZone,civicLivestockTradeControl} from './settlement-livestock-zone.mjs';
 import {hostileScavengeStep,leavePredatorRemains,leaveSpoilsFight,scavengeStrikeTarget,awardSpoils} from './hostile-scavenging.mjs';
 import {campPenOwner,campPenContains,campLivestockSpace,campLivestockCapacity,campLivestockBreeder,auditCampLivestock,stepCampLivestock,interruptCampLivestock} from './camp-husbandry.mjs';
-import {REINFORCED_SKILLS,skillHotbars,applySkillHotbar} from './reinforced-skills.mjs';
+import {REINFORCED_SKILLS,skillHotbars,applySkillHotbar,hotbarWeapon,HOTBAR_WEAPON_COOLDOWN} from './reinforced-skills.mjs';
 import {pickColonyFrontier,colonyFrontierTouches} from './colony-frontier.mjs';
 import {COLONY_EVENT,MIN_PARENT_RESIDENTS,MIN_COLONY_CREW,LARGE_COLONY_CREW_MIN,colonySeedKey,colonyCrew,colonyHamletTypes,colonyManifest,colonyStockPlan} from './colony-campaign.mjs';
 import {settlementHinterland,foundingTownDepot,seedTownHistoricalIndustry,stampTownWorkingLandscape} from './settlement-history.mjs';
@@ -11006,21 +11006,23 @@ function looseBodyCart(s,p,a,type){
   if(!cappedCargo(s))return msg(false,'Item cargo is not enabled in this realm.');
   const store=type==='cartStore',item=inventoryTransferItem(a.item)?a.item:null;
   if(!item)return msg(false,'Choose an item from the cart or your pack.');
-  const live=parked(),cargo=live.cargo??={},from=store?p.pack:cargo,to=store?cargo:p.pack;
-  const n=inventoryTransferQuantity(a,store?availableHeroStack(s,p,item,a):cargo[item]);
-  const space=store?cargoQuantity(s,item,realmCartCapacity(s)-cargoWeight(cargo,s)-(live.livestockLoad?LIVESTOCK_CRATE_SPACE:0)):packRoom(s,p,item);
+  const pouch=quickPersonalCargo(s,p,a);
+  if(!pouch)return msg(false,'Choose one of your carried inventories.');
+  const live=parked(),cargo=live.cargo??={},from=store?pouch.pack:cargo,to=store?cargo:pouch.pack;
+  const n=inventoryTransferQuantity(a,store?(pouch===p?availableHeroStack(s,p,item,a):pouch.pack?.[item]):cargo[item]);
+  const space=store?cargoQuantity(s,item,realmCartCapacity(s)-cargoWeight(cargo,s)-(live.livestockLoad?LIVESTOCK_CRATE_SPACE:0)):quickPersonalRoom(s,p,pouch,item);
   if(!space)return store?msg(false,'The handcart is full.'):packFull();
-  bindMarketBag(live,cargo);
+  bindMarketBag(live,cargo);bindMarketBag(pouch,pouch.pack);
   const moved=shift(from,to,item,Math.min(space,n));
   if(!moved)return msg(false,'None of that item is available to move.');
-  const qualities=live.cargoQualities??={},src=store?(p.quality??={}):qualities,dst=store?qualities:(p.quality??={});
+  const qualities=live.cargoQualities??={},src=store?(pouch.quality??={}):qualities,dst=store?qualities:(pouch.quality??={});
   if(src[item])dst[item]=Math.max(dst[item]??0,src[item]);
   if(!from[item])delete src[item];
-  if(store){
+  if(store&&pouch===p){
    if(!p.pack[item]&&p.weapon===item&&!gearEquippedItem(p,'weapon'))p.weapon=null;
    if(!p.pack[item]&&p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
   }
-  return msg(true,(store?'Loaded ':'Unloaded ')+moved+' '+display(item)+'.');
+  return {...msg(true,(store?'Loaded ':'Unloaded ')+moved+' '+display(item)+'.'),transferred:moved};
  }
  if(!canTakeDrop(s,p,c)&&civicCartCargo(s,p,c))return msg(false,'Members can load or take supplies here. The town keeps control of its handcart.');
  if(type==='hitchBodyCart'){
@@ -11151,7 +11153,7 @@ function launch(s,attacker,target,w,k,mult=1,splash=false){
 function realmProjectileContact(s,from,to,force,owner){
  const ward=materialProjectileContact(s,from,to,force,owner,materialApi);
  if(ward)return ward;
- const pushed=elementalProjectileDeflection(s,from,to,force,owner,(a,b)=>(elementalCoverRay(s,a,b)??1)>.97);
+ const pushed=elementalProjectileDeflection(s,from,to,force,owner,(a,b)=>(elementalCoverRay(s,a,b,null,null,a.windWidth>0)??1)>.97);
  if(pushed)elementalCue(s,{...pushed,mode:'impact',color:pushed.ink,radius:.42,lifetime:.39});
  return pushed;
 }
@@ -11351,10 +11353,10 @@ function elementalAllies(s,a,b){
  const x=a.golemId?elementalGolemOwner(s,a)??a:a,y=b.golemId?elementalGolemOwner(s,b)??b:b;
  return x===y||x.id===y.id||combatPartyAllies(s,x,y)||elementalFactionAllies(s,x,y);
 }
-function elementalCoverRay(s,from,to,treeTarget=null,excludedBuilding=null){
+function elementalCoverRay(s,from,to,treeTarget=null,excludedBuilding=null,windThroughFoliage=false,groundWave=false){
  const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
  if(len<.03)return null;
- const shot={...from,visionBuilding:null},x=dx/len,y=dy/len;
+ const shot={...from,visionBuilding:null,windThroughFoliage,groundWave},x=dx/len,y=dy/len;
  const cover=firstCover(s,from.x,from.y,x,y,len,excludedBuilding,shot,treeTarget);
  let contact=cover?.t??Infinity;
  if(!from.inside&&!from.fortWall&&!Number.isFinite(from.excavationZ||undefined)){
@@ -11968,7 +11970,7 @@ const elementalRuntime={
  prepareMaterials:(s,c,o)=>{const p=s.players?.[c.actor?.role];return p?.id===c.sourceId?chargeMaterials(s,p,c,o):null;},
  wallRate:REALM_PLAY_RATE,timeScale:REALM_PLAY_RATE,actor:elementalActor,
  ownerLife:familyIdentity,alive:n=>alive(n),near:nearCombat,maxHp:(s,n)=>n.golemId?n.maxHp:maxHealth(s,n),enemy:isEnemyOf,hostile:isEnemyOf,allies:elementalAllies,allied:elementalAllies,
- sameSpace:inSameSpace,cover:elementalCoverRay,sight:(s,a,b)=>realmCanSee(s,a,b,{npc:true}),
+ sameSpace:inSameSpace,cover:elementalCoverRay,airCover:(s,a,b)=>elementalCoverRay(s,a,b,null,null,true),crestCover:(s,a,b)=>elementalCoverRay(s,a,b,null,null,true,true),sight:(s,a,b)=>realmCanSee(s,a,b,{npc:true}),
  damage:elementalDamage,hit:elementalDamage,heal:elementalHeal,displace:elementalDisplace,
  walk:(s,p,d,wallDt,speed)=>walk(s,p,d,wallDt*REALM_PLAY_RATE,speed),
  blocked:(s,x,y)=>blocked(s,x,y)||!!roomAt(s,x,y),
@@ -12379,12 +12381,12 @@ function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
     raised=true;
    }
   }
-  if(elementalCoverAt(s,nx,ny))return {t};
+  if(elementalCoverAt(s,nx,ny,shot?.groundWave===true))return {t};
   if(walls){
    const u=Math.floor(nx/BATTLE_CELL),v=Math.floor(ny/BATTLE_CELL);
    if(bx!==u||by!==v){bx=u;by=v;candidates=walls.get(cellKey(u,v))??[];}
   }
-  if(blocked(s,nx,ny,exclude,candidates,treeTarget!=null&&cellKey(Math.floor(nx),Math.floor(ny))===treeTarget,raised,shot?.visionBuilding,null,ray)){
+  if(blocked(s,nx,ny,exclude,candidates,shot?.windThroughFoliage||treeTarget!=null&&cellKey(Math.floor(nx),Math.floor(ny))===treeTarget,raised,shot?.visionBuilding,null,ray)){
    const b=candidates?candidates.find(q=>q.hp>0&&q.id!==exclude&&Math.hypot(q.x-nx,q.y-ny)<q.radius*1.10+.25):buildingAt(s,nx,ny,.25,exclude);
    return {t,b};
   }
@@ -13069,7 +13071,57 @@ function consumeLoadedDice(s,p){
  if(!(p.buffs?.treeDice>s.time)||!(p.treeDiceLeft>0))return false;
  p.treeDiceLeft--;return true;
 }
+function quickPersonalCargo(s,p,a){
+ if(a.container==null)return p;
+ return weaponHotbarContainers(p).includes(a.container)?carryPackTarget(p,a.container):null;
+}
+function quickPersonalRoom(s,p,pouch,item){
+ if(pouch===p)return packRoom(s,p,item);
+ const capacity=physicalPackKind(pouch.kind)?.capacity??pocketCapacity(s);
+ return realmPackGridRoom(s,p,pouch,item,cargoQuantity(s,item,capacity-packUsed(s,p,pouch)));
+}
+function weaponHotbarContainers(p){
+ const slots=carryPackSlotsInUse(p);
+ return [...new Set(['pockets',...['back','body','hand'].map(slot=>slots[slot]).filter(Boolean)])];
+}
+function weaponHotbarLocate(p,id){
+ const w=hotbarWeapon(id);
+ if(!w)return null;
+ const k=w.type==='gear'?record(p.gearItems??{},w.key)?.kind:w.key;
+ if(!k||!own(WEAPONS,k)||!realmWeaponMountOptions(k).length)return null;
+ const matches=row=>row?.kind===k&&(w.type==='gear'?row.gear===w.key:!row.gear);
+ for(const slot of ['right','left','hip','back']){
+  const row=equipmentAtSlot(p,slot);
+  if(matches(row))return {slot,item:k,gear:row.gear??null};
+ }
+ const containers=weaponHotbarContainers(p);
+ if(w.type==='gear'){
+  const container=equipmentStoredIn(p,'gear:'+w.key);
+  if(containers.includes(container)&&!Object.values(p.gearEquipped??{}).includes(w.key))return{container,item:k,gear:w.key};
+ }else for(const container of containers){
+  if((carryPackTarget(p,container)?.pack?.[k]??0)>0)return{container,item:k};
+ }
+ return null;
+}
+function useWeaponHotbar(s,p,id){
+ if((p.cooldowns?.[HOTBAR_WEAPON_COOLDOWN]??0)>s.time)return msg(false,'Wait a second before changing weapons.');
+ const source=weaponHotbarLocate(p,id);
+ if(!source)return msg(false,'That weapon is no longer in your carried inventory.');
+ const held=source.slot==='left'||source.slot==='right';
+ const targets=held?weaponHotbarContainers(p).map(container=>({container})):[{slot:'right'},...(!realmTwoHanded(source.item)?[{slot:'left'}]:[])];
+ let result=null,first=null;
+ for(const target of targets){
+  result=equipmentDrag(s,p,{source,target});
+  first??=result;
+  if(result.ok){
+   (p.cooldowns??={})[HOTBAR_WEAPON_COOLDOWN]=s.time+REALM_PLAY_RATE;
+   return result;
+  }
+ }
+ return first??msg(false,'No space for that weapon.');
+}
 function qualifiedHotbarSkill(p,id){
+ if(hotbarWeapon(id))return !!weaponHotbarLocate(p,id);
  if(typeof id!=='string')return false;
  if(Object.hasOwn(REINFORCED_SKILLS,id))return ownsSpecial(p,id);
  if(id.startsWith('classic-')){
@@ -13138,6 +13190,7 @@ function hotbarSkillAction(s,p,a){
  if(result.error)return msg(false,result.error);
  if(!result.skill)return msg(true,'');
  const id=result.skill;
+ if(hotbarWeapon(id))return useWeaponHotbar(s,p,id);
  const error=Object.hasOwn(REINFORCED_SKILLS,id)?useReinforcedSkill(s,p,id):
   id.startsWith('classic-')?ability(s,p,{stat:id.slice(8),target:a.target}):useTreeMove(s,p,id);
  return msg(!error,error??'');
@@ -18551,20 +18604,26 @@ function applyRealmAction(s,role,a){
   if(!owned&&!(type==='withdraw'&&yourOrder)){err='That settlement’s stock is private. Buy goods from one of its vendors.';break;}
   if(type==='deposit'&&b.type==='granary'&&!isFoodItem(item)){err='The granary only accepts food and food ingredients.';break;}
    if(type==='deposit'&&b.type==='armory'&&!armoryStockItem(item)){err='The armory only accepts weapons, armor, ammunition and tools.';break;}
-  const from=type==='withdraw'?b.stock:p.pack,to=type==='withdraw'?p.pack:b.stock;
+  const pouch=quickPersonalCargo(s,p,a);
+  if(!pouch)return msg(false,'Choose one of your carried inventories.');
+  const from=type==='withdraw'?b.stock:pouch.pack,to=type==='withdraw'?pouch.pack:b.stock;
   const earmarked=b.type==='smith'&&owned?Object.entries(b.legacyOrders??{}).reduce((sum,[r,bag])=>sum+(Number(r)!==p.role?(bag[item]??0):0),0):0;
   const available=owned?Math.max(0,freeAt(s,b,item)-earmarked):Math.min(yourOrder,b.stock[item]??0);
-  const room=type==='withdraw'?packRoom(s,p,item):business&&!['granary','armory'].includes(b.type)&&cappedCargo(s)?
+  const room=type==='withdraw'?quickPersonalRoom(s,p,pouch,item):business&&!['granary','armory'].includes(b.type)&&cappedCargo(s)?
    cargoQuantity(s,item,realmStoreCapacity(b,s)-cargoWeight(b.stock,s)):storeRoom(s,b,item);
   if(!room)return type==='withdraw'?packFull():msg(false,b.type==='granary'?'The granary is full.':b.type==='armory'?'The armory is full.':'The storehouse is full.');
-  bindMarketBag(p,p.pack);bindMarketBag(b,b.stock);
-  const requested=inventoryTransferQuantity(a,type==='withdraw'?available:b.type==='armory'?Math.max(0,(p.pack[item]??0)-reservedOnBody(s,p,item)):availableHeroStack(s,p,item,a));
+  bindMarketBag(pouch,pouch.pack);bindMarketBag(b,b.stock);
+  const requested=inventoryTransferQuantity(a,type==='withdraw'?available:pouch!==p?pouch.pack?.[item]:b.type==='armory'?Math.max(0,(p.pack[item]??0)-reservedOnBody(s,p,item)):availableHeroStack(s,p,item,a));
   const taken=shift(from,to,item,Math.min(room,requested));
   if(!taken){err='None available here, or it is reserved for an order.';break;}
   if(type==='withdraw'&&yourOrder){const bag=b.legacyOrders[p.role];add(bag,item,-Math.min(yourOrder,taken));if(!count(bag))delete b.legacyOrders[p.role];}
-  if(type==='withdraw'&&b.qualities[item])p.quality[item]=b.qualities[item];
-  if(type==='deposit'&&p.quality[item])b.qualities[item]=p.quality[item];
-  if(!p.pack[item]&&p.weapon===item&&!gearEquippedItem(p,'weapon'))p.weapon=null;if(!p.pack[item]&&p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
+  if(type==='withdraw'&&b.qualities[item])(pouch.quality??={})[item]=b.qualities[item];
+  if(type==='deposit'&&pouch.quality?.[item])b.qualities[item]=pouch.quality[item];
+  if(pouch===p){
+   if(!p.pack[item]&&p.weapon===item&&!gearEquippedItem(p,'weapon'))p.weapon=null;
+   if(!p.pack[item]&&p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
+  }
+  if(a.container!=null)return {...msg(true,''),transferred:taken};
   break;
  }
  case 'carryCorpse':{
@@ -18812,13 +18871,13 @@ function applyRealmAction(s,role,a){
   if(known.includes(spell))return msg(false,'You already know '+spec.name+'.');
   if(spell==='possessBody')mergePossessionScrollStack(p.pack);
   if(!pay(p.pack,{[spec.scroll]:1}))return msg(false,'Keep a '+spec.name+' scroll in your pack.');
-  p.learnedSpells=[...known,spell];return msg(true,'Learned '+spec.name+'. Press X to open your spellbook.');
+  p.learnedSpells=[...known,spell];return msg(true,'Learned '+spec.name+'. Open Spellbook from the three-line menu.');
  }
  case 'readySpell':{
   const spell=canonicalPossessionSpell(a.spell);
   if(spell!==null&&(!Object.hasOwn(REALM_SPELLS,spell)||!learnsRealmSpell(p,spell)&&!magicTrialLegacy(s,p,spell,magicAcademyApi)))return msg(false,'Learn this spell first.');
-  if(spell===null)delete p.readySpell;else p.readySpell=spell;
-  return msg(true,spell===null?'Primary attack restored.':REALM_SPELLS[spell].name+' ready on your primary attack.');
+  if(spell===null)delete p.readySpell;else{p.readySpell=spell;p.elementalMode=true;}
+  return msg(true,spell===null?'Readied spell cleared.':REALM_SPELLS[spell].name+' ready in Magic mode.');
  }
  case 'spell':err=usesDuels(s)?playerSpell(s,p,a.spell,a.target):'Combat spells are not available.';break;
  case 'revive':

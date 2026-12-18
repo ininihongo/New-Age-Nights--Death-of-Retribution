@@ -1,11 +1,11 @@
 /* SPECIAL's selected attribute spreads into a branching, scrollable diagram. */
 .special-tree {--tree-slate:#89b6d6;--tree-active:#83d8af;min-width:0}
 .special-tree .special-tabs {gap:5px;margin:0 0 .8rem}
-.minimal-shell #body .special-tree .special-tabs button {
+.minimal-shell :is(#body,[data-realm-window-body]) .special-tree .special-tabs button {
  min-height:44px;gap:0;padding:.32rem .12rem;line-height:1.06;
  background:linear-gradient(#343039,#211e21);border:1px solid #716b6f;border-radius:6px;color:#e4d4c5;
 }
-.minimal-shell #body .special-tree .special-tabs button[aria-pressed=true] {
+.minimal-shell :is(#body,[data-realm-window-body]) .special-tree .special-tabs button[aria-pressed=true] {
  background:linear-gradient(#405b6e,#2d3840);border-color:#96c2dc;color:#f6e9d8;box-shadow:inset 0 0 0 1px #aacfe742;
 }
 .special-tree .special-tabs b {font-family:ui-monospace,Consolas,monospace;font-size:.98rem}
@@ -43,12 +43,12 @@
 }
 .special-graph-root small {font-size:.57rem;position:absolute;bottom:1px;color:#f7e5ca;line-height:1}
 .special-graph-root svg {position:relative;top:-3px}
-.minimal-shell #body button.special-graph-node {
+.minimal-shell :is(#body,[data-realm-window-body]) button.special-graph-node {
  position:absolute;left:var(--node-x);top:calc(var(--node-y) - 25px);transform:translateX(-50%);
  border:0;border-radius:8px;background:none;color:#d2e1e9;box-shadow:none;outline-offset:-1px;min-width:0;
  width:80px;min-height:70px;padding:3px 0 1px;display:flex;flex-direction:column;align-items:center;justify-content:start;gap:4px;
 }
-.minimal-shell #body button.special-graph-node:focus-visible {outline:2px solid #f2dbaa;outline-offset:-1px}
+.minimal-shell :is(#body,[data-realm-window-body]) button.special-graph-node:focus-visible {outline:2px solid #f2dbaa;outline-offset:-1px}
 .special-orb {
  position:relative;display:grid;place-content:center;width:44px;height:44px;flex:0 0 auto;box-sizing:border-box;
  border-radius:50%;border:1px solid #7fa2b3;background:linear-gradient(#527183,#354b5b);
@@ -88,8 +88,8 @@
 }
 .special-inspector-copy {min-width:0;color:#eee4d7}
 .special-inspector-copy>small {font-size:.71rem;color:#b9d7de}
-.minimal-shell #body .special-inspector-copy h3 {font-size:1.02rem;color:#fbe1aa;margin:.14rem 0 .28rem;line-height:1.2}
-.minimal-shell #body .special-inspector-copy p {font-size:.8rem;line-height:1.35;margin:.18rem 0 .38rem;color:#ebe3d6}
+.minimal-shell :is(#body,[data-realm-window-body]) .special-inspector-copy h3 {font-size:1.02rem;color:#fbe1aa;margin:.14rem 0 .28rem;line-height:1.2}
+.minimal-shell :is(#body,[data-realm-window-body]) .special-inspector-copy p {font-size:.8rem;line-height:1.35;margin:.18rem 0 .38rem;color:#ebe3d6}
 .special-prerequisites strong {color:#efc992}
 .special-inspector-actions,.special-inspector-actions .special-card-actions {display:flex;gap:.32rem;align-items:center;flex-wrap:wrap}
 .special-inspector-actions button,.special-inspector-close {min-height:38px;padding:.32rem .52rem;font-size:.78rem}
@@ -131,14 +131,14 @@
 /* Leave room for the tree itself on the smallest touch sheets. All character
    bookmarks remain in their original order and can swipe in a single row. */
 @media(max-width:520px){
- .minimal-shell #dialog[data-sheet=special] #title {white-space:nowrap;font-size:clamp(.98rem,5.6vw,1.27rem)}
- .minimal-shell #dialog[data-sheet=special] .character-bookmarks {
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] :is(#title,[data-realm-window-id="title"]) {white-space:nowrap;font-size:clamp(.98rem,5.6vw,1.27rem)}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] .character-bookmarks {
   display:flex;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;align-items:end;gap:3px;
  }
- .minimal-shell #dialog[data-sheet=special] .character-bookmarks button {
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] .character-bookmarks button {
   width:auto;flex:0 0 auto;min-width:0;padding:.3rem .54rem;min-height:42px;white-space:nowrap;
  }
- .minimal-shell #dialog[data-sheet=special] #body {padding:9px}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] :is(#body,[data-realm-window-body]) {padding:9px}
  .special-tree .special-tabs {margin-bottom:.5rem}
  .special-tree .special-heading h2 small {display:inline}
  .special-tree .special-hint {font-size:.72rem;line-height:1.3;margin:.4rem 0 .55rem}

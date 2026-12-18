@@ -14,8 +14,13 @@ export const REINFORCED_SKILLS=Object.freeze(Object.fromEntries(rows.map(([stat,
  const id='reinforced-'+stat;
  return [id,Object.freeze({id,stat,other,name,category,description,cooldown,cost,range,visual})];
 })));
+export const HOTBAR_WEAPON_COOLDOWN='weaponHotbar';
+export function hotbarWeapon(id){
+ const match=typeof id==='string'&&/^weapon:(item|gear):([A-Za-z0-9._:-]{1,140})$/.exec(id);
+ return match?{type:match[1],key:match[2]}:null;
+}
 const nativeSlot=()=>Array(SKILL_HOTBAR_SLOTS).fill(null);
-const hotbarSkillId=id=>typeof id==='string'&&/^(?:classic|reinforced)-(?:strength|perception|endurance|charisma|intelligence|agility|luck)$/.test(id)||
+const hotbarSkillId=id=>!!hotbarWeapon(id)||typeof id==='string'&&/^(?:classic|reinforced)-(?:strength|perception|endurance|charisma|intelligence|agility|luck)$/.test(id)||
  typeof id==='string'&&/^(?:strength|perception|endurance|charisma|intelligence|agility|luck)-[0-9]{1,3}$/.test(id);
 const hotbarIndex=(n,length)=>Number.isInteger(n)&&n>=0&&n<length;
 
@@ -103,14 +108,14 @@ export function applySkillHotbar(p,a,allowed){
   break;
  case 'assign':
   if(!hotbarIndex(bar,layout.bars.length)||layout.closed?.includes(bar)||!hotbarIndex(slot,SKILL_HOTBAR_SLOTS))return fail('That hotbar slot does not exist.');
-  if(a.id!==null&&(!hotbarSkillId(a.id)||!allowed(a.id)))return fail('Learn that ability before assigning it.');
+  if(a.id!==null&&(!hotbarSkillId(a.id)||!allowed(a.id)))return fail(hotbarWeapon(a.id)?'Keep that weapon in your equipment or carried inventory before assigning it.':'Learn that ability before assigning it.');
   layout.bars[bar][slot]=a.id;
   break;
  case 'use':{
   if(bar!==undefined&&bar!==layout.active)return fail('Select that hotbar before using it.');
   if(!hotbarIndex(slot,SKILL_HOTBAR_SLOTS))return fail('Choose a skill slot from 1 to 0.');
   const id=layout.bars[layout.active][slot];
-  if(!id||!allowed(id))return fail('No learned ability is assigned to this slot.');
+  if(!id||!allowed(id))return fail(hotbarWeapon(id)?'That weapon is no longer in your carried inventory.':'No learned ability is assigned to this slot.');
   return {skill:id};
  }
  default:return fail('Choose a hotbar action.');
