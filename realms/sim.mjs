@@ -59,6 +59,7 @@ import {settlementMilitaryTown,militaryWorkforceLimit,militaryAssignmentTypes,in
 import {startCivicFieldMission,royalRegimentRoster,advanceRoyalRegiments,royalRegimentMemberBusy,royalEscortDelaysTrade,assignRoyalRegiment,budgetRoyalRegiments,allocateRegimentBudget,regimentService,MAX_REGIMENT_UNITS} from './royal-regiments.mjs';
 import {advanceRoyalCampaigns,requestRoyalCampaign,cancelRoyalCampaign,royalCampaignActive} from './royal-campaigns.mjs';
 import {inheritSoulProperty} from './souls.mjs';
+import {updateCemeteries,stepCemeteryWorker,cemeteryReserved,readCemeteryScene} from './cemetery.mjs';
 import {royalActorFaction,recordRoyalFall,checkRoyalSuccession,royalAdoptTown,advanceRoyalGovernors} from './royal-succession.mjs';
 import {advanceBattlefieldRecovery,battlefieldActing,recordBattlefieldRecovery,releaseBattlefieldLoad} from './battlefield-recovery.mjs';
 import {ELEMENTAL_GLOW} from './elemental-catalog.mjs';
@@ -2229,6 +2230,7 @@ function lotBuildProblem(s,p,hexes,{wardFlag=null,landOnly=false,oneClaim=false}
  const grants=new Map(),hostile=new Map(),first=oneClaim?sector(s,hexes[0].x,hexes[0].y):null;
  for(const {q,r,x,y} of hexes){
   const key=hexKey(q,r);let hasDeed=false;
+  if(cemeteryReserved(s,q,r))return 'That ground is reserved for an active grave.';
   for(const lot of lots)if(lot.keys.has(key)){
    if(!lot.mine)return 'The footprint overlaps another character’s private property.';
    hasDeed=true;
@@ -3817,7 +3819,7 @@ function canCollectCivicDrop(s,p,d){
  return !HOUSING.includes(room.type)||room.publicBeds||room.id===p.home;
 }
 export function canTakeDrop(s,p,d){
- if(!d||!p?.role||isSoul(p))return false;
+ if(!d||!p?.role||isSoul(p)||d.cemeteryInTransit)return false;
  if(d.nomadJourney)return d.nomadJourney===p.nomadJourney&&(s.sneakServerView||nomadTribeMember(s.nomadJourneys?.[d.nomadJourney],p));
  if(d.ownerRole!=null)return d.ownerRole===p.role||sharedProperty(s,p,d.ownerRole,'pickup');
  if(d.ownerPerson)return d.ownerPerson===familyIdentity(p);
@@ -7201,9 +7203,96 @@ function individualLevelCost(s,type,to){
  const base=buildingBase(s,type),cost=Object.fromEntries(Object.entries(base).map(([k,n])=>[k,Math.ceil(n*(to===2?.60:.90))]));
  return {cost:realmCost(s,cost,'constructionCost'),labor:Math.ceil(structureLabor(type)*(to===2?.75:1.2))};
 }
+// Cemetery grounds are a civic service, not a new suburb. Link the lodge to
+// a real flag without turning its grave corridor into civic expansion land.
+const cemeteryReach=84,cemeteryWidth=12,cemeteryLength=95;
+const cemeteryBoundsCache=new WeakMap();
+function cemeteryBorder(s,f){
+ const pending=Object.values(s.roadJobs??{}).filter(j=>j.flag===f.id&&j.project==='wall'&&j.phase!=='complete').flatMap(j=>j.tiles.slice(j.i));
+ const walls=Object.values(s.walls??{}).filter(w=>w.flag===f.id&&(w.hp??1)>0);
+ const lots=buildingsOf(s,null,f.id).filter(b=>b.type!=='cemetery'&&b.type!=='flag');
+ return {segments:[...walls,...pending],lots};
+}
+function cemeterySector(s,x,y){
+ const hit=sector(s,x,y);
+ if(hit)return hit;
+ const near=nearbyBuildings(s,x,y,cemeteryReach)
+   .filter(f=>f.type==='flag'&&alive(f)&&!f.estateUnclaimed&&!f.fieldCamp&&distance(f,{x,y})<=cemeteryReach);
+ return nearest(near,{x,y})?.id??null;
+}
+function cemeteryProjection(f,q){
+ const gap=distance(f,q);
+ if(!(gap>0))return null;
+ return {ux:(q.x-f.x)/gap,uy:(q.y-f.y)/gap,gap};
+}
+function cemeteryOuterEdge(f,point,{segments,lots}){
+ const p=cemeteryProjection(f,point);if(!p)return Infinity;
+ const {ux,uy}=p,project=(x,y,r=0,wall=false)=>{
+  const dx=x-f.x,dy=y-f.y,d=dx*ux+dy*uy,v=Math.abs(-dx*uy+dy*ux);
+  return d>=0&&v<(wall?8.5:5.25)+r+Math.min(5,d*.10)?d+r:0;
+ };
+ let edge=9;
+ for(const s of segments)if(s.a&&s.b)edge=Math.max(edge,
+   project(s.a.x,s.a.y,.4,true),project(s.b.x,s.b.y,.4,true),project((s.a.x+s.b.x)*.5,(s.a.y+s.b.y)*.5,.5,true));
+ for(const b of lots)edge=Math.max(edge,project(b.x,b.y,b.radius??1));
+ return edge;
+}
+function cemeterySiteError(s,f,point,radius,project=null,border=null){
+ if(!f?.hp||f.type!=='flag'||f.estateUnclaimed||f.fieldCamp||distance(f,point)>cemeteryReach)
+  return 'Choose the outskirts of a nearby founded settlement.';
+ if(buildingsOf(s,'cemetery',f.id).length||Object.values(s.construction??{}).some(j=>j!==project&&j.type==='cemetery'&&j.flag===f.id))
+  return 'This settlement already has a cemetery or a staked cemetery site.';
+ if(distance(f,point)<cemeteryOuterEdge(f,point,border??cemeteryBorder(s,f))+radius+2.2)
+  return 'Build the cemetery beyond the settlement outskirts and outside its walls.';
+ if(!sameRealmLand(s,f,point))return 'Build the cemetery on the same land as the settlement.';
+ const p=cemeteryProjection(f,point);
+ // Require some actual dry burial ground outside the lodge. The service
+ // picks exact hexes later and can skip irregular or occupied ground.
+ const side=[-2.5,0,2.5],rows=[7.5,10,12.5];
+ let usable=0;
+ for(const u of rows)for(const v of side){
+  const x=point.x+p.ux*u-p.uy*v,y=point.y+p.uy*u+p.ux*v;
+  const k=sector(s,x,y);
+  if((!k||k===f.id)&&!wetPlacementTile(s,x,y)&&terrain(s,x,y)!=='peak'&&!buildingAt(s,x,y,.60)&&!wallBlocks(s,x,y,.60)&&
+    !['major','town','home'].includes(roadTier(s,Math.floor(x),Math.floor(y))))usable++;
+ }
+ return usable>=4?null:'Leave open, dry burial ground outward from the cemetery.';
+}
+function cemeteryReservations(s){
+ const key=s.mapRevision??0,old=cemeteryBoundsCache.get(s);
+ if(old?.key===key)return old.rows;
+ const rows=[];
+ for(const c of [...buildingsOf(s,'cemetery'),...Object.values(s.construction??{}).filter(j=>j.type==='cemetery')]){
+  const f=s.buildings[c.flag],p=f&&cemeteryProjection(f,c);
+  if(p)rows.push({x:c.x,y:c.y,...p});
+ }
+ cemeteryBoundsCache.set(s,{key,rows});return rows;
+}
+function cemeteryGrowthZone(s,x,y,r=0){
+ for(const {x:cx,y:cy,ux,uy} of cemeteryReservations(s)){
+  const dx=x-cx,dy=y-cy,u=dx*ux+dy*uy,v=Math.abs(-dx*uy+dy*ux);
+  if(u>=-4-r&&u<=cemeteryLength+r&&v<=cemeteryWidth+r)return true;
+ }
+ return false;
+}
+function cemeterySurveyLots(s,t){
+ const f=s.buildings[t.flag];if(!f)return [];
+ const border=cemeteryBorder(s,f),radius=townBody(s,'cemetery'),points=[],rotation=hash(s.seed,Math.floor(f.x),Math.floor(f.y),2519)*Math.PI*2;
+ for(let i=0;i<24;i++){
+  const a=i*Math.PI/12+rotation,ux=Math.cos(a),uy=Math.sin(a);
+  const edge=cemeteryOuterEdge(f,{x:f.x+ux,y:f.y+uy},border);
+  for(const off of [0,2.5,5,8,12,17,24]){
+   const r=edge+radius+3.1+off;
+   if(r>cemeteryReach)continue;
+   const x=Math.floor(f.x+ux*r)+.5,y=Math.floor(f.y+uy*r)+.5,angle=constructionAngle(a+Math.PI);
+   points.push({x,y,angle,facing:constructionFacing(angle),score:r+hash(s.seed,Math.floor(x),Math.floor(y),2520)*2});
+  }
+ }
+ return points.sort((a,b)=>a.score-b.score);
+}
 export function realmBuildingPlacementQuote(s,type,x,y,civicHome=false){
  if(typeof type!=='string'||!Object.hasOwn(BUILD,type))return null;
- const flag=Number.isFinite(x+y)&&Math.abs(x)<=1e8&&Math.abs(y)<=1e8&&type!=='flag'?(sector(s,x,y)??null):null;
+ const flag=Number.isFinite(x+y)&&Math.abs(x)<=1e8&&Math.abs(y)<=1e8&&type!=='flag'?((type==='cemetery'?cemeterySector(s,x,y):sector(s,x,y))??null):null;
  const house=realmHousingTier(type),tier=house>=0?house:civicHome?1:researchedStructureLevel(s,flag,type);
  const cost={...realmBuildingMaterials(s,type)};let labor=structureLabor(type);
  if(house>=0)return {tier,cost,labor,flag};
@@ -7331,8 +7420,13 @@ function alignedEntranceError(s,b,ignoreTrees=false){
 function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle,civicHome=false){
  const def=record(BUILD,type);
  if(!def||!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||!project&&distance(p,{x,y})>7)return 'Choose a building site within seven tiles.';
- const radius=project?.radius??structureRadius(s,type),flag=sector(s,x,y),personal=!!(civicHome||project?.civicHome);
+ const radius=project?.radius??structureRadius(s,type),flag=type==='cemetery'?cemeterySector(s,x,y):sector(s,x,y),personal=!!(civicHome||project?.civicHome);
  if(hostileSettlementCivic(s,p,flag))return hostileCivicMessage;
+ if(type==='cemetery'){
+  const reason=cemeterySiteError(s,s.buildings[flag],{x,y},radius,project);if(reason)return reason;
+  if(!canBuildProperty(s,p,s.buildings[flag]))return 'Only the settlement crown or a member with Building permission can stake a cemetery.';
+  if(territoryConflicts(s,{x,y},{x,y},radius+.15,id=>id!==flag))return 'Keep the cemetery clear of neighboring territory.';
+ }else if(cemeteryGrowthZone(s,x,y,radius))return 'Keep the cemetery grounds open for new graves.';
  const tier=realmHousingTier(type);
  if(tier>0&&flag&&!project&&type!==realmHousingBlueprint(s,x,y)){
   const expected=realmHousingBlueprint(s,x,y);
@@ -7384,7 +7478,7 @@ export function inspectStructurePlacement(s,p,type,x,y,angle,checkClearing=false
  // Affordability never colours every patch of otherwise buildable ground
  // red. The HUD/action reports materials separately.
  if(!checkClearing||!Object.hasOwn(BUILD,type)||!Number.isFinite(x+y)||distance(p,{x,y})>7)return {ok:!reason,reason,quote};
- const ghost={type,x,y,radius:structureRadius(s,type),flag:sector(s,x,y),role:p.role,hp:100,buildingLevel:quote?.tier??1,
+ const ghost={type,x,y,radius:structureRadius(s,type),flag:quote?.flag??null,role:p.role,hp:100,buildingLevel:quote?.tier??1,
   ...plannedRoom(s,{x,y,type}),...tentArchitecture(s,{type}),angle:Number.isFinite(angle)?constructionAngle(angle):0};
  const blockers=constructionLotTargets(s,ghost).filter(q=>explored(p,q.x,q.y));
  return {ok:!reason,reason,ghost,quote,blockers,clearance:blockers[0]};
@@ -7544,7 +7638,7 @@ function plot(s,p,type,x,y,project=null,choice=null){
  const blocker=project&&constructionLotTargets(s,project)[0];if(blocker)return constructionClearingState(blocker);
  const angle=requested===undefined?undefined:constructionAngle(requested);
  const direction=angle===undefined?{}:{angle,facing:constructionFacing(angle)};
- const flag=sector(s,x,y),radius=project?.radius??structureRadius(s,type);
+ const flag=type==='cemetery'?cemeterySector(s,x,y):sector(s,x,y),radius=project?.radius??structureRadius(s,type);
  const design=plannedRoom(s,{x,y,type},project);
  const quote=realmBuildingPlacementQuote(s,type,x,y,!!residence),price=quote.cost;
  const housing=realmHousingTier(type),buildingTier=housing>=0?housing:project?researchMeasuredLevel(project.buildingTier):quote.tier;
@@ -7560,8 +7654,8 @@ function plot(s,p,type,x,y,project=null,choice=null){
  s.buildings[id]=b;resetBuildingQueries(s);
  if(heraldry?.faction&&!playerFactionStyle(s,p.role))(s.factionStyles??={})[playerFactionKey(p.role)]=heraldry.faction;
  const useStarterStreets=s.directed&&b.type==='flag'&&b.wideStreets===1;
- if(s.directed&&(flag||b.type==='flag')&&!useStarterStreets&&!attachStreet(s,b,{keep:angle!==undefined})&&angle===undefined){delete s.buildings[id];resetBuildingQueries(s);return 'No open route from this door to a town road. Leave clear ground for an entrance or lay a street first.';}
- applyConstructionClearance(s,clearing);commitConstructionPayment(payment);if(b.flag)claim(s,b,1);
+ if(s.directed&&type!=='cemetery'&&(flag||b.type==='flag')&&!useStarterStreets&&!attachStreet(s,b,{keep:angle!==undefined})&&angle===undefined){delete s.buildings[id];resetBuildingQueries(s);return 'No open route from this door to a town road. Leave clear ground for an entrance or lay a street first.';}
+ applyConstructionClearance(s,clearing);commitConstructionPayment(payment);if(b.flag&&b.type!=='cemetery')claim(s,b,1);
  if(residence){
   b.claimedBy=p.role;b.reservedHome=p.role;b.civicHomeDeed={body:residence.body,role:p.role};
   p.home=b.id;p.civicHomeClaimed={body:residence.body,building:b.id};delete p.civicHomePermit;
@@ -8168,7 +8262,7 @@ function roadClear(s,x,y,except=null){
  return !outdoorFurnitureLotOverlap(s,x+.5,y+.5,.52)&&!buildingAt(s,x+.5,y+.5,.08,except)&&!wallBlocks(s,x+.5,y+.5,.68)&&!wetPlacementTile(s,x,y);
 }
 function settlementLaneClear(s,x,y,wide=false,ignore=null){
- if(!roadClear(s,x,y,ignore))return false;
+ if(!roadClear(s,x,y,ignore)||cemeteryGrowthZone(s,x+.5,y+.5,.8))return false;
  if(!wide)return true;
  const cx=x+.5,cy=y+.5,half=settlementStreetWidth('town')*.5;
  return !buildingAt(s,cx,cy,half,ignore)&&!outdoorFurnitureLotOverlap(s,cx,cy,half)&&
@@ -9384,7 +9478,7 @@ function wallNearLot(s,x,y,r){
  });
 }
 function legalLotSpace(s,x,y,r,prepare,flag){
- if(buildingAt(s,x,y,r+.35)||wallNearLot(s,x,y,r))return false;
+ if(cemeteryGrowthZone(s,x,y,r)||buildingAt(s,x,y,r+.35)||wallNearLot(s,x,y,r))return false;
  if(Object.values(s.construction??{}).some(j=>j.civicGrowth&&(j.x-x)**2+(j.y-y)**2<(r+j.radius+.55)**2))return false;
  if(territoryConflicts(s,{x,y},{x,y},r+.17,id=>id!==flag))return false;
  if(s.buildings[flag]?.wideStreets===1&&builtRoadTouchesLot(s,x,y,r+.16,true))return false;
@@ -9463,6 +9557,7 @@ function continentalLot(s,t,kind,anchor,prepare){
  return best;
 }
 function findLot(s,t,kind,anchor=t,prepare=false){
+ if(kind==='cemetery')return cemeterySurveyLots(s,t).find(point=>civicLotValid(s,t,kind,point,Object.values(s.construction??{})))??null;
  if(s.settlementGen>=3)return continentalLot(s,t,kind,anchor,prepare);
  const r=townBody(s,kind);
  const candidates=[];
@@ -9514,7 +9609,7 @@ function wallContour(s,t,lots,cx,cy,radius,padding,belt){
 }
 function ringWalls(s,t){
  if(!['city','town'].includes(t.kind)||t.wallLayers)return;
- const lots=t.structures.map(id=>s.buildings[id]).filter(Boolean);
+ const lots=t.structures.map(id=>s.buildings[id]).filter(b=>b&&b.type!=='cemetery');
  const city=t.kind==='city',roll=hash(s.seed,Math.floor(t.x),Math.floor(t.y),621);
  const layers=[{cx:t.x,cy:t.y,lots,radius:city?15:10,padding:4,name:'outer'}];
  if(roll<(city?.8:.42)){
@@ -9531,6 +9626,7 @@ function ringWalls(s,t){
  t.wallLayers=[];
  for(const [belt,p] of layers.entries()){
   const draft=wallContour(s,t,p.lots,p.cx,p.cy,p.radius,p.padding,belt);
+  if(draft.some(w=>cemeteryGrowthZone(s,w.x,w.y,1.4)))continue;
   if(draft.length<4)continue;
   t.wallLayers.push({name:p.name,sections:draft.length});
   for(const w of draft){s.walls[w.id]={...w,kind:p.name==='ward'?'wood':'stone',flag:t.flag,generated:true,layer:p.name};bumpMap(s);}
@@ -9539,14 +9635,14 @@ function ringWalls(s,t){
 function civicTownBoundary(s,t){
  const p=t.urbanProfile;if(!p||t.perimeterVersion)return;
  t.perimeterVersion=1;
- const lots=t.structures.map(id=>s.buildings[id]).filter(b=>alive(b));
- const footprints=[...lots,...Object.values(s.construction??{}).filter(j=>j.flag===t.flag&&j.civicGrowth)];
+ const lots=t.structures.map(id=>s.buildings[id]).filter(b=>alive(b)&&b.type!=='cemetery');
+ const footprints=[...lots,...Object.values(s.construction??{}).filter(j=>j.flag===t.flag&&j.civicGrowth&&j.type!=='cemetery')];
  const shape=civicParcelMask(t,footprints),{step,bounds}=shape;
  const inside=(x,y)=>shape.cells.has(cellKey(Math.floor(x/step),Math.floor(y/step)));
  if(s.hexTerritory===1){
   const home=cellKey(...chunkAt(t.x,t.y)),allowed=new Map();
   const added=claimTerritoryRegion(s,bounds,t.flag,(x,y)=>{
-   if(!inside(x,y)||!sameRealmLand(s,t,{x,y}))return false;
+   if(!inside(x,y)||cemeteryGrowthZone(s,x,y,.5)||!sameRealmLand(s,t,{x,y}))return false;
    const chunk=chunkAt(x,y),key=cellKey(...chunk);
    if(!allowed.has(key))allowed.set(key,key===home||key===t.id||!sitesFor(s,...chunk,s.settlementGen));
    return allowed.get(key);
@@ -9587,6 +9683,7 @@ function civicTownBoundary(s,t){
  const sections=[];
  for(const e of shape.edges){
   const [w]=wallRun(e.a,e.b);if(!w||s.walls[w.id])continue;
+  if(cemeteryGrowthZone(s,w.x,w.y,1.4))return;
   const gate=gateRoad(w);
   if(!sameRealmLand(s,t,w)||!clearWall(s,{...w,walkable:true})||
     territoryConflicts(s,w.a,w.b,FORT_WIDTH*.5,owner=>owner!==t.flag))continue;
@@ -9683,6 +9780,7 @@ function planWall(s,p,a){
  const start={x:a.sx,y:a.sy},end={x:a.x,y:a.y};
  if(!Number.isFinite(start.x+start.y+end.x+end.y)||distance(start,b)>95||distance(end,b)>95||distance(p,b)>8&&distance(p,start)>8)return 'Choose a start near you and a wall run within 95 tiles of the banner.';
  const tiles=placementWallRun(s,start,end).filter(t=>!s.walls[t.id]&&!Object.values(s.roadJobs).some(j=>j.project==='wall'&&j.phase!=='complete'&&j.tiles.slice(j.i).some(w=>w.id===t.id)));
+ if(tiles.some(t=>cemeteryGrowthZone(s,t.x,t.y,1.4)))return 'Keep cemetery grounds outside the walls.';
  if(!tiles.length||tiles.length>48||tiles.some(t=>[0,.25,.5,.75,1].some(f=>sector(s,t.a.x+(t.b.x-t.a.x)*f,t.a.y+(t.b.y-t.a.y)*f)!==b.id)||!clearWall(s,{...t,walkable:true})))return 'Choose up to 48 wall sections on dry, claimed ground clear of buildings.';
  for(const t of tiles){const boundary=lotBuildProblem(s,p,pathLotHexes(t.a,t.b,FORT_WIDTH*.5),{wardFlag:b.id});if(boundary)return boundary;}
  if(tiles.some(t=>t.shifted&&[.18,.5,.82].some(f=>{
@@ -11223,7 +11321,7 @@ function leaveHostileBody(s,target,hunted,slayer=null,actualBelongingsOnly=false
   if(isEnemyOf(s,npc,target))recordBattlefieldRecovery(s,body,npc,recoveryCompany(s,npc));
  }
 }
-export const corpseOnGround=d=>!d?.carriedByRole&&!d?.carriedByPerson&&!d?.cartId;
+export const corpseOnGround=d=>!d?.burial&&!d?.carriedByRole&&!d?.carriedByPerson&&!d?.cartId;
 const cargoNonempty=d=>!!d?.corpse&&(d.corpse.captain||(d.corpse.meat??0)>0||(d.warPlanPapers?.length??0)>0||count(d.pack??{})>0||['gearItems','gearParts','gearRunes','carryPackItems'].some(k=>Object.keys(d[k]??{}).length)||Object.keys(d.corpse.equipment??{}).length>0);
 const cartCapacity=3;
 function removeSpentCorpse(s,d){
@@ -11438,7 +11536,7 @@ function settleOldCorpses(s){
    if(canMelt&&validIceMass(d.iceBlock)&&meltLooseFineIce(s,d.x,d.y,d.iceBlock))delete s.drops[id];
    continue;
   }
-  if(!d.corpse)continue;
+  if(!d.corpse||d.burial||d.cemeteryWorker)continue;
   if(!cargoNonempty(d)&&(!d.corpse.person||d.corpse.fadesAt<=now)){delete s.drops[id];continue;}
   if(d.reserved&&s.people[d.reserved]?.task?.drop!==id&&s.defensiveHandOwners?.[d.reserved]?.body!==id)d.reserved=null;
   if(d.carriedByRole||d.carriedByPerson){
@@ -11463,7 +11561,7 @@ function settleOldCorpses(s){
  }
 }
 export function canReachCorpse(s,p,d){
- return !!(alive(p)&&!p.ghost&&!p.offline&&d?.corpse&&corpseOnGround(d)&&canReachDrop(s,p,d));
+ return !!(alive(p)&&!p.ghost&&!p.offline&&d?.corpse&&!d.cemeteryWorker&&corpseOnGround(d)&&canReachDrop(s,p,d));
 }
 function removeFortWall(s,w){
  const tower=s.buildings[w.towerId];
@@ -16131,7 +16229,134 @@ function ensureMusterTownAdvisor(s,npcs){
    s.buildings[n.job]?.type!=='store'&&mayTakeCrownStaffOrder(s,n,f));
  if(t&&pool.length)civicTownAdvisor(s,t,f,pool);
 }
+// All cemetery inventory moves go through the existing ground and store
+// records. A recoverable ghost's personal estate never leaves soul escrow.
+function cemeterySpill(s,b,d){
+ const c=d.corpse;if(!c)return false;
+ const equipment=Object.values(c.equipment??{}),slots=equipment.filter(r=>!r.gear&&!r.pack&&r.item&&(r.qty??0)>0);
+ const typed=[...Object.entries(d.gearItems??{}).map(([key,value])=>({type:'gear',key,value,n:1})),
+  ...Object.entries(d.gearParts??{}).map(([key,value])=>({type:'part',key,value,n:1})),
+  ...things(d.gearRunes??{}).map(([key,n])=>({type:'rune',key,n}))];
+ const packs=Object.entries(d.carryPackItems??{}),need=Object.keys(d.pack??{}).length||slots.length||typed.length||packs.length||d.warPlanPapers?.length;
+ if(!need){c.equipment={};delete d.corpseStorage;return true;}
+ const loot=depositDrop(s,d,{},b.flag,.18,true);if(!loot)return false;
+ loot.cemeterySalvage=b.flag;loot.label='Personal belongings recovered by a cemetery worker';
+ loot.qualities={};bindMarketBag(loot,loot.pack);bindMarketBag(d,d.pack??={});
+ for(const [k,n] of things(d.pack)){
+  const quality=d.qualities?.[k];carryPackMove(d,loot,k,n);if(quality)loot.qualities[k]=quality;
+ }
+ for(const r of slots){
+  const source={pack:{[r.item]:r.qty},...(r.quality?{quality:{[r.item]:r.quality}}:{}),...(r.origins?.length?{marketOrigins:{[r.item]:r.origins}}:{})};
+  carryPackMove(source,loot,r.item,r.qty);
+  if(r.quality)loot.qualities[r.item]=Math.max(loot.qualities[r.item]??0,r.quality);
+ }
+ if(d.warPlanPapers?.length)moveBattlePlanPapers(s,d,loot);
+ const linked={x:loot.x,y:loot.y,flag:b.flag,inside:loot.inside,houseHeight:loot.houseHeight,reserved:null,pack:{},cemeterySalvage:b.flag};
+ for(const row of typed){const id=next(s,'d');s.drops[id]={...linked,id,modularDrop:row};}
+ for(const [id0,pack] of packs){const id=next(s,'d');s.drops[id]={...linked,id,carryPack:{...pack,id:id0,slot:null}};}
+ if(!count(loot.pack)&&!loot.warPlanPapers?.length)delete s.drops[loot.id];
+ c.equipment={};for(const k of ['gearItems','gearParts','gearRunes','carryPackItems','corpseStorage'])delete d[k];
+ return true;
+}
+function cemeteryGhostGone(s,d,now){
+ const c=d.corpse;
+ if(c.estatePending){
+  const p=Object.values(s.players).find(p=>p.id===c.actorId);
+  if(isSoul(p)&&!p.soulExpired&&(p.corpseId===d.id||p.soulLast?.corpseId===d.id))return false;
+  // A new vessel has the soul and its property, not this discarded body.
+  return true;
+ }
+ return now>=(c.graveUntil??((c.fadesAt??now+DAY*4)-DAY));
+}
+function cemeteryGround(s,g,phase){
+ const k=g.key,e=s.fineEarth?.[k];
+ const depth=phase==='empty'?-.21:phase==='collapsed'?-.12:0;
+ if(depth){const rows=s.fineEarth??={};(rows[k]??={}).graveDepth=depth;}
+ else if(e&&Object.hasOwn(e,'graveDepth')){
+  delete e.graveDepth;if(!Object.keys(e).length)delete s.fineEarth[k];
+ }
+}
+const cemeteryIsUsable=(s,b,p)=>!!(alive(p)&&!p.child&&p.hp>0&&!p.ghost&&!p.rescue&&p.job===b.id&&!p.event&&!p.messenger&&
+ !p.combat&&!p.royalDeployment&&!p.royalDuty&&!p.seated&&!p.bed&&!p.sheltering&&!p.familyDefense&&!civicDefenseHeld(s,p)&&
+ !rtsManages(s,p)&&!battlefieldActing(s,p)&&(!p.bodyCarry||!!p.cemeteryCarrier)&&!citizenTalking(s,p));
+const cemeteryBodyTools={
+ now:realmCalendarTime,day:DAY,hex:terrainHex,center:(q,r)=>hexCenter(q,r,TERRAIN_HEX_RADIUS),
+ available:cemeteryIsUsable,note:noteWorld,changed:bumpMap,terrain:cemeteryGround,
+ ours:(s,b,d)=>sector(s,d.x,d.y)===b.flag,
+ pileClear:(s,b,p)=>!wetPlacementTile(s,p.x,p.y)&&!blocked(s,p.x,p.y)&&!roomAt(s,p.x,p.y)&&
+    !roadAt(s,Math.floor(p.x),Math.floor(p.y))&&sameRealmLand(s,b,p),
+ graveClear:(s,b,p)=>!wetPlacementTile(s,p.x,p.y)&&!blocked(s,p.x,p.y)&&!roomAt(s,p.x,p.y)&&
+    !roadAt(s,Math.floor(p.x),Math.floor(p.y))&&sameRealmLand(s,b,p)&&
+    (!sector(s,p.x,p.y)||sector(s,p.x,p.y)===b.flag),
+ nearestBody:(s,b,n,test)=>nearest(Object.values(s.drops).filter(d=>test(d)&&d.corpse?.meat<=0&&
+  distance(d,b)<=150&&sector(s,d.x,d.y)===b.flag&&sameRealmLand(s,n,d)),n),
+ approach:(s,n,p,dt,within)=>{
+  if(distance(n,p)<=within&&(n.inside??null)===(p.inside??null)&&matchingHouseFloor(n,p))return true;
+  walk(s,n,p,dt,n.bodyCarry?2.3:2.75);return false;
+ },
+ pose:(s,n,p,k)=>{if(!gatheringBusy(s,n))startWorkPose(s,n,k==='clear'?'pickup':k==='set'?'drop':'shovel',.38,p,k==='clear'||k==='set'?null:'dirt');},
+ spill:cemeterySpill,collapse:cemeteryGhostGone,
+ lift:(s,n,d)=>{
+  if(n.bodyCarry||d.carriedByRole||d.carriedByPerson||d.cartId||!d.corpse)return false;
+  d.corpse.graveUntil??=(d.corpse.fadesAt??realmCalendarTime(s)+DAY*4)-DAY;n.bodyCarry=d.id;n.cemeteryCarrier=d.id;d.carriedByPerson=n.id;d.cemeteryWorker=n.id;d.reserved=n.id;
+  delete d.bodyBench;return true;
+ },
+ land:(s,d,p)=>{
+  if(!Number.isFinite(p?.x+p?.y))return;
+  const n=s.people[d.carriedByPerson];if(n?.cemeteryCarrier===d.id)delete n.cemeteryCarrier;
+  d.x=p.x;d.y=p.y;d.reserved=null;
+  delete d.carriedByRole;delete d.carriedByPerson;delete d.cartId;delete d.inside;delete d.houseHeight;
+  if(p.inside){d.inside=p.inside;d.houseHeight=houseLevel(p);}
+  if(d.corpse)d.corpse.fadesAt=Math.max(d.corpse.fadesAt??0,realmCalendarTime(s)+DAY);
+ }
+};
+export function cemeteryScene(s,eye=null){
+ return readCemeteryScene(s,eye,eye?p=>!eye.inside&&explored(eye,p.x,p.y)&&(s.realmSight!==1||realmCanSee(s,eye,p)):null);
+}
+// Serialized equipment and packs stay whole. The hauler takes the actual
+// pile to their workplace; ordinary stock that fits is unloaded into it.
+function cemeteryHauler(s,n,b,dt){
+ if(!alive(n)||n.bodyCarry||n.combat||n.bed)return false;
+ let d=record(s.drops,n.cemeteryHaul);
+ const eligible=o=>o?.cemeterySalvage===b.flag&&!o.cemeteryDelivered&&(!o.reserved||o.reserved===n.id)&&
+   (o.modularDrop||o.carryPack||o.warPlanPapers?.length||!things(o.pack??{}).some(([k])=>k!=='gold')&&o.pack?.gold>0);
+ if(!eligible(d)){
+  if(d?.reserved===n.id)d.reserved=null;
+  delete n.cemeteryHaul;delete n.cemeteryLoad;
+  if((n.cemeteryHaulAt??0)>s.time)return false;n.cemeteryHaulAt=s.time+2;
+  d=nearest(Object.values(s.drops).filter(o=>eligible(o)&&distance(o,b)<=150&&sameRealmLand(s,n,o)),n);
+  if(!d)return false;
+  n.cemeteryHaul=d.id;d.reserved=n.id;
+ }
+ if(n.cemeteryLoad!==d.id){
+  if(!cemeteryBodyTools.approach(s,n,d,dt,.7))return true;
+  n.cemeteryLoad=d.id;d.cemeteryInTransit=n.id;
+  startWorkPose(s,n,'pickup',.28,d,d.modularDrop?.value?.kind??d.carryPack?.kind??'goods');
+  return true;
+ }
+ d.x=n.x;d.y=n.y;
+ if(n.inside){d.inside=n.inside;d.houseHeight=houseLevel(n);}else{delete d.inside;delete d.houseHeight;}
+ if(!walkToWork(s,n,b,dt))return true;
+ if(d.pack?.gold>0&&!d.warPlanPapers?.length&&!d.modularDrop&&!d.carryPack){
+  b.qualities??={};bindMarketBag(d,d.pack);bindMarketBag(b,b.stock);shift(d.pack,b.stock,'gold',Math.min(d.pack.gold,storeRoom(s,b,'gold')));
+ }
+ d.reserved=null;d.cemeteryDelivered=true;delete d.cemeteryInTransit;
+ if(!d.modularDrop&&!d.carryPack&&!d.warPlanPapers?.length&&!count(d.pack??{}))delete s.drops[d.id];
+ delete n.cemeteryHaul;delete n.cemeteryLoad;civicWork(s,n);startWorkPose(s,n,'drop',.3,n,'goods');
+ return true;
+}
+function settleCemeteryCargo(s){
+ if((s.cemeteryCargoSweep??-1)>s.time)return;s.cemeteryCargoSweep=s.time+2;
+ for(const d of Object.values(s.drops))if(d.cemeteryInTransit){
+  const n=s.people[d.cemeteryInTransit];
+  if(!alive(n)||n.cemeteryLoad!==d.id||!['store','bank','granary'].includes(s.buildings[n.job]?.type)){
+   delete d.cemeteryInTransit;d.reserved=null;
+   if(n){delete n.cemeteryLoad;delete n.cemeteryHaul;}
+  }
+ }
+}
 function peopleTick(s,dt){
+ updateCemeteries(s,cemeteryBodyTools);if(s.cemeteries)settleCemeteryCargo(s);
  auditSettlementResearch(s);
  const husbandryWork=s.husbandry?.farms?livestockFarmServices(s):null;
  if(husbandryWork)farmOps.audit(s,husbandryWork);
@@ -16438,7 +16663,8 @@ function peopleTick(s,dt){
    else if(b.type==='mine')miner(s,n,b,dt);
    else if(b.type==='posthouse')walkToWork(s,n,b,dt);
    else if(b.type==='gatherer')provisioner(s,n,b,dt);
-   else if(b.type==='store'||b.type==='granary'||b.type==='bank')hauler(s,n,b,dt,b.type==='bank',!urgent);
+   else if(b.type==='cemetery'){if(!stepCemeteryWorker(s,b,n,dt,cemeteryBodyTools))walkToWork(s,n,b,dt);}
+else if(b.type==='store'||b.type==='granary'||b.type==='bank'){if(!s.cemeteries||!cemeteryHauler(s,n,b,dt))hauler(s,n,b,dt,b.type==='bank',!urgent);}
    else if(b.type==='armory')walkToWork(s,n,b,dt);
    else if(b.type==='market')marketWorker(s,n,b,dt);
    else if(b.type==='smith')smithWork(s,n,b,dt);
@@ -19924,7 +20150,9 @@ export function enableDirector(s,{combat=false}={}){
 const townBody=(s,k)=>(k==='flag'?1:k==='tent'?1.28:k==='tower'?1.42:s.settlementGen>=3?(k==='market'||k==='barracks'?2.55:2.25):2.05)*(expandedRoom(s,k)?1.5:1);
 function townHouse(s,t,kind,x,y,stock={},facing=null,angle=null,project=null){
  if(unableToClaim(s,t)&&(kind==='flag'||!t.flag||sector(s,x,y)!==t.flag))return null;
- const r=project?.radius??townBody(s,kind);if(wetBuildingFootprint(s,x,y,r)||territoryConflicts(s,{x,y},{x,y},r+.12,id=>id!==t.flag))return null;
+ const r=project?.radius??townBody(s,kind);
+ if(kind==='cemetery'&&cemeterySiteError(s,s.buildings[t.flag],{x,y},r,project))return null;
+ if(wetBuildingFootprint(s,x,y,r)||territoryConflicts(s,{x,y},{x,y},r+.12,id=>id!==t.flag))return null;
  const id='g'+t.id+':'+(++t.count);
  const canvas=project?.campTent&&campTentProfile({type:kind,campTent:project.campTent});
  const b={id,type:kind,x,y,flag:t.flag??id,radius:r,...tentArchitecture(s,{type:kind}),hp:kind==='tower'?160:100,stock,qualities:{},queue:[],generated:true,...newSettlementStreets(s,t.kind==='warcamp'?null:kind),
@@ -19932,11 +20160,11 @@ function townHouse(s,t,kind,x,y,stock={},facing=null,angle=null,project=null){
  if(canvas||s.directed&&kind!=='flag'){if(facing!=null)b.facing=facing;if(Number.isFinite(angle))b.angle=angle;}
  const clearing=constructionClearance(s,b);if(!clearing)return null;
  s.buildings[id]=b;resetBuildingQueries(s);t.structures.push(id);if(kind==='flag'){t.flag=id;b.flag=id;b.nextVisitor=Infinity;}
- if(s.directed&&kind!=='flag'&&!canvas&&!project?.colonyFoundation){
+ if(s.directed&&kind!=='flag'&&kind!=='cemetery'&&!canvas&&!project?.colonyFoundation){
   if(!attachStreet(s,b,{keep:facing!=null,ownerOnly:project?.founderAnnex===true})){delete s.buildings[id];resetBuildingQueries(s);t.structures.pop();return null;}
  }
  applyConstructionClearance(s,clearing);
- if(!unableToClaim(s,t))claim(s,b,t.warKind==='Orc'&&kind==='flag'?0:1);return b;
+ if(!unableToClaim(s,t)&&kind!=='cemetery')claim(s,b,t.warKind==='Orc'&&kind==='flag'?0:1);return b;
 }
 // The continental atlas remains untouched. The local frontier adds a compact
 // settled district and actual roads around the starting clearing once per save.
@@ -24461,6 +24689,7 @@ function excavateRealm(s,p,a){
  const [q,r]=mode==='shovel'||snowHand?terrainHex(a.x,a.y):ahead;
  const at=hexCenter(q,r,TERRAIN_HEX_RADIUS),{x,y}=at,k=hexKey(q,r);
  if(distance(p,at)>2.15||!sameRealmLand(s,p,at)||!explored(p,x,y))return fail('Choose a visible hex within reach.');
+ if(!snowOnly&&cemeteryReserved(s,q,r))return fail('That ground is reserved for an active grave.');
  const snow=fineSnowUnits(s,q,r);
  if(snowOnly&&!snow)return fail('No snow is left to clear.');
  if(snow&&workRoad)return fail('Shovel away the snow before working a road here.');
@@ -25088,6 +25317,10 @@ function recordFoundingCommerce(s,a,b){
 
 function civicLotValid(s,t,type,point,drafts){
  const r=townBody(s,type),plot={...point,type,radius:r,flag:t.flag,...roomDesign(s,{...point,type})};
+ if(type==='cemetery')return !cemeterySiteError(s,s.buildings[t.flag],point,r)&&
+   legalLot(s,point.x,point.y,r,false,t.flag)&&!outdoorFurnitureLotOverlap(s,point.x,point.y,r+.22)&&
+   !constructionRoadTargets(s,plot).length&&!drafts.some(j=>j.flag&&distance(j,plot)<j.radius+r+.55)&&
+   !alignedEntranceError(s,plot,true);
  return !civicMarketFootprint(s.buildings[t.flag],point,r+1.02)&&sameRealmLand(s,t,point)&&legalLot(s,point.x,point.y,r,false,t.flag)&&
    !outdoorFurnitureLotOverlap(s,point.x,point.y,r+.22)&&
    (!t.townFounding||!constructionRoadTargets(s,plot).length)&&
@@ -25133,7 +25366,7 @@ function civicPlotSlice(s,t,type,anchor,drafts,founder=false){
  if(!scan||scan.type!==type||t.townFounding&&!sameAnchor){
   const extension=founder&&t.founderHousingInfill,zone=type===civicHousingType&&!extension&&civicHomeWard(t),radius=townBody(s,type);
   const frontage=extension?buildingsOf(s,null,t.flag):[];
-  const planned=continentalLotCandidates(s,t,type,zone||anchor);
+  const planned=type==='cemetery'?cemeterySurveyLots(s,t):continentalLotCandidates(s,t,type,zone||anchor);
   if(extension){
    const seen=new Set(planned.map(p=>Math.floor(p.x*4)+','+Math.floor(p.y*4)));
    const blocks=frontage.slice().sort((a,b)=>distance(a,t)-distance(b,t)||a.id.localeCompare(b.id)).slice(0,12);
@@ -25574,6 +25807,7 @@ function growthNeeds(s,t,buildings,people,depot){
  if(staples<Math.max(3,Math.ceil(pop*.22)))return need;
  if(!type('tent')&&!beds||unhoused>=2&&beds<pop+1)add(pop>=12?'house':'tent','Residents need housing');
  if(!type('market')&&pop>=6)add('market','Trade for missing goods');
+ if(!type('cemetery')&&pop>=6)add('cemetery','Set aside an exterior burial ground');
  if(!type('builder')&&pop>=8)add('builder','Support larger civic works');
  if(!type('smith')&&pop>=9)add('smith','Tools and equipment for residents');
  if(!type('barracks')&&pop>=8&&buildings.length>=7)add('barracks','Train a standing guard');
@@ -27091,7 +27325,7 @@ function scheduleColonyRoad(s,d,t,parent){
  const open=(x,y)=>{
   const id=cellKey(x,y);if(allowed.has(id))return allowed.get(id);
   const xx=x+.5,yy=y+.5,claim=sector(s,xx,yy),built=roadAt(s,x,y);
-  const pass=(!claim||claim===a.id||claim===b.id)&&
+  const pass=(built||!cemeteryGrowthZone(s,xx,yy,.8))&&(!claim||claim===a.id||claim===b.id)&&
    (built&&!gate(x,y)&&!buildingAt(s,xx,yy,.10)&&!outdoorFurnitureLotOverlap(s,xx,yy,.35)||
     dry({x,y})&&!buildingAt(s,xx,yy,.48)&&
     !drafts.some(j=>distance(j,{x:xx,y:yy})<(j.radius??0)+.62));
@@ -27167,7 +27401,7 @@ export function scheduleSettlementConnector(s,d,a,b,{frontierMarket=false}={}){
  const works=frontierMarket?Object.values(s.construction??{}):[];
  const open=(x,y)=>{
   const point={x:x+.5,y:y+.5},claim=sector(s,point.x,point.y);
-  if(claim&&claim!==a.flag&&claim!==b.flag||civicMarketFootprint(aFlag,point,1.15)||civicMarketFootprint(bFlag,point,1.15))return false;
+  if(cemeteryGrowthZone(s,point.x,point.y,1)||claim&&claim!==a.flag&&claim!==b.flag||civicMarketFootprint(aFlag,point,1.15)||civicMarketFootprint(bFlag,point,1.15))return false;
   if(frontierMarket&&(s.removedRoads?.[cellKey(x,y)]||works.some(j=>distance(j,{x:x+.5,y:y+.5})<j.radius+.5)))return false;
   return roadClear(s,x,y)||!!roadBridgeAt(s,x,y)?.deck;
  };

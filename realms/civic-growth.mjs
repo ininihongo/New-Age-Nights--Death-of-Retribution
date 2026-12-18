@@ -49,6 +49,7 @@ export function civicGrowthNeeds(s,t,buildings,people,projects,stock,capacity,pr
  if(developing&&adequate&&pop>=6&&!have('market')&&['gatherer','lumber','store'].every(k=>buildings.some(b=>b.type===k)))
   plans.unshift({type:'market',reason:'Open trade with a nearby settlement'});
  if(!adequate||!developing&&needBeds&&!homeInProgress)return plans;
+ if(!have('cemetery')&&have('store')&&pop>=6)add('cemetery','Assign cemetery workers to tend burials outside town');
  if(!have('builder')&&pop>=4)add('builder','The town needs regular builders');
  if(!have('well')&&pop>=6&&stock('water')<pop)add('well','Gatherers need a closer water source');
  if(!have('tavern')&&pressure.tavernReady===true)add('tavern','Set aside a stocked inn for travelers');

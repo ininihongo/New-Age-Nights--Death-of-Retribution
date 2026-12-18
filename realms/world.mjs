@@ -2474,7 +2474,7 @@ function fineMemo(s){
   m={map:s.mapRevision,geo:s.geology?.revision,data:s.fineEarth,base:new Map(),nature:fineNatureMemo(s),raw:new Map(),heights:new Map(),corners:new Map(),edited:new Set(),open:new Set()};
   for(const id of Object.keys(s.fineEarth??{})){
    const edit=s.fineEarth[id];
-   if(!edit.n&&!edit.grade&&!edit.magicGrade&&!edit.magicLift&&!edit.wardLift&&!edit.magicMaterial&&!edit.magicTransient&&!edit.surfaceWear&&!edit.opened&&!edit.cuts&&!edit.fill&&!Object.keys(edit.layers??{}).length)continue;
+   if(!edit.n&&!edit.grade&&!edit.magicGrade&&!edit.magicLift&&!edit.wardLift&&!edit.graveDepth&&!edit.magicMaterial&&!edit.magicTransient&&!edit.surfaceWear&&!edit.opened&&!edit.cuts&&!edit.fill&&!Object.keys(edit.layers??{}).length)continue;
    const {x,y}=hexCenter(...id.split(',').map(Number),TERRAIN_HEX_RADIUS);
    for(let v=Math.floor(y)-1;v<=Math.floor(y)+1;v++)for(let u=Math.floor(x)-1;u<=Math.floor(x)+1;u++){
     const local=cellKey(u,v);m.edited.add(local);if(s.fineEarth[id].opened)m.open.add(local);
@@ -2550,7 +2550,7 @@ export function fineColumnHeight(s,q,r,m=fineMemo(s)){
   // Keep the zero-height coastline datum stable.
   h=h>0?Math.max(.01,softened):Math.min(-.01,softened);
  }
- h+=((e?.n??0)-(e?.cuts?.[e.n]??0)/VOXEL_TENTHS)*FINE_LAYER+(e?.grade??0)+(e?.magicGrade??0)+(e?.magicLift??0)+(e?.wardLift??0);
+ h+=((e?.n??0)-(e?.cuts?.[e.n]??0)/VOXEL_TENTHS)*FINE_LAYER+(e?.grade??0)+(e?.magicGrade??0)+(e?.magicLift??0)+(e?.wardLift??0)+(e?.graveDepth??0);
  m.heights.set(k,h);return h;
 }
 const fineCornerNeighbors=[[5,0],[0,1],[1,2],[2,3],[3,4],[4,5]];

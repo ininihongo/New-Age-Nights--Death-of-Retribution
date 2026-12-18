@@ -1,3 +1,4 @@
+import {cemeteryScene} from './sim.mjs';
 import {realmJailCellView} from './sim.mjs';
 import {isFoodItem,isEdibleFood,migrateLegacyRealmFood} from './food-items.mjs';
 import {LIVESTOCK,livestockHandItem,livestockFeedItem,heldAnimalItem,heldAnimalItems,livestockAnimals,livestockAnimal,livestockShelter,livestockTrough,livestockSymptoms,TROUGH_CAP} from './husbandry.mjs';
@@ -4848,6 +4849,7 @@ function warCampPanel(){
 }
 const buildPurpose={
  jail:'Two lockable cells, staffed by available infantry.' ,
+ cemetery:'Employs cemetery workers. Place on the outskirts, beyond the town walls.' ,
  flag:'Claim land and found a settlement.',tent:'Shelter for one resident, even without a claim flag.',hovel:'House two residents.',house:'House three residents.',home:'House four residents.',
  gatherer:'Gather food and water.',well:'Draw water from freshwater.',lumber:'Harvest and deliver timber.',mine:'Extract stone and ore.',
  store:'Store supplies and hire haulers.',granary:'Store food and hire haulers to bring it in.',builder:'Assign builders and supply sites.',market:'Trade goods and send caravans.',bank:'Keep gold and fund civic pay.',
@@ -5086,6 +5088,14 @@ function buildingPane(b){
  if(ownsPurchasedBusiness(s,me(),b))top='<details open><summary>My business stock</summary>'+storage(b,true)+'</details>'+top;
  if(!mayUse&&!['flag','tavern','school','well'].includes(b.type)&&!HOUSING.includes(b.type))
   return b.type==='market'?top+'<p class="dim">Public livestock offers. Other market services require faction permission.</p>'+animalCounter(b):top+'<p>This faction has not given you Interaction permission.</p>';
+ if(b.type==='cemetery'){
+  const marks=(Array.isArray(s.cemeteryScene)?s.cemeteryScene:cemeteryScene(s,me())).filter(g=>g.id.startsWith(b.id+':'));
+  const piles=marks.filter(g=>g.kind==='pile'),graves=marks.filter(g=>g.kind==='grave');
+  return top+'<p>Cemetery workers collect the dead, leave their belongings for haulers, and tend the graves beyond town.</p>'+
+   (piles.length?'<p><b>Body piles:</b> '+piles.map(q=>Math.min(10,q.count??0)+'/10').join(' · ')+'</p>':'')+
+   (graves.length?'<p><b>Visible graves:</b> '+graves.filter(q=>q.state==='occupied').length+' occupied · '+
+    graves.filter(q=>q.state==='empty').length+' empty · '+graves.filter(q=>q.state==='collapsed').length+' collapsed</p>':'');
+ }
  if(b.type==='jail'){
   const cells=realmJailCellView(s,me(),b);
   return top+'<p>Available melee soldiers are posted here. Unlock occupied cells from beside their doors in the corridor.</p>'+cells.filter(c=>c.locked).map(c=>button('Unlock cell '+(c.i+1),{act:'jailUnlock',id:b.id,cell:c.i})).join(' ');

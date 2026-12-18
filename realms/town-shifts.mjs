@@ -61,6 +61,7 @@ export function limitTownCargo(p,e,available){
  return e.cargo;
 }
 const townWorkListings={
+ cemetery:['Cemetery lodge','Cemetery workers carry the dead from faction land and tend the graves beyond the wall.'],
  market:['Trade counter','Review the settlement’s market orders. Use the trade counter to plan a shipment and load its goods.'],
  tavern:['Tavern counter','Prepare meals and see to the guests at the tavern counter.'],
  smith:['Forge workbench','Bring the order’s materials to the forge. Make or collect the commissioned work at your station.'],

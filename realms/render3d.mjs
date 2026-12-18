@@ -40,7 +40,7 @@ import {entranceSign,architectureTent} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {roadBodyCell,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodesAt,resourceInstanceId,terrain,tidalCell,waterAt,waterTile,voxelType,roadAt,roadTier,realmClimate,realmNightShade,tideLevel,hash,distance,withBuildingQueries} from './world.mjs';
 import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance} from './sim.mjs';
-import {houseView,roomPresentation,drawSky,drawRallyCall,drawComboDots,comboRingHue,makeGroundShading,groundSoilStamp,downedCountdown,drawDownedCountdown,drawCaptainChevron} from './render.mjs';
+import {visibleCemeteryRows,cemeteryArtCount,addCemeteryArt,houseView,roomPresentation,drawSky,drawRallyCall,drawComboDots,comboRingHue,makeGroundShading,groundSoilStamp,downedCountdown,drawDownedCountdown,drawCaptainChevron} from './render.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
 import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,addFurnitureModel,drawEntrancePlaque,addFirstPersonEquipment} from './assets3d.mjs';
 import {ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
@@ -1924,7 +1924,7 @@ export function createRealm3d(canvas){
  let constructionGhostModel=null,primer=null,groupScope=null,keptTerrain=0;
  const dynamicStores=[{},{}];let nextDynamicStore=0;
  let contactWorld=null,contactRoots=new Map(),contactThings=new Map(),contactBlockers=[],contactPassThrough=new Set();
- const bodyCartModels=new Map(),outdoorFurnitureModels=new Map(),buildingModels=new Map(),siteModels=new Map(),linearModels=new Map(),wallModels=new Map(),schedule=createReliefSchedule(),terrainOverview=createReliefOverview(),groups=new Map(),blank=new RealmMesh();
+ const cemeteryModels=new Map(),bodyCartModels=new Map(),outdoorFurnitureModels=new Map(),buildingModels=new Map(),siteModels=new Map(),linearModels=new Map(),wallModels=new Map(),schedule=createReliefSchedule(),terrainOverview=createReliefOverview(),groups=new Map(),blank=new RealmMesh();
  const ready=()=>{
   if(!backend){
    try{
@@ -2405,6 +2405,21 @@ export function createRealm3d(canvas){
    const bounds=row.contactBounds??=renderedBounds(row.model);
    bounds.inspection??={id:o.id,sel:'wall',x,y};contactBlockers.push(bounds);
   }
+
+  if(!eye.inside&&(z>=6||cam.fp)){
+   const detail=z>=12||cam.fp;
+   for(const o of visibleCemeteryRows(s,eye,seenAt)){
+    const h=reliefHeight(s,o.x,o.y),mark=[o.x,o.y,o.kind,o.state,cemeteryArtCount(o),h,detail].join('/');
+    let cached=cemeteryModels.get(o.id);
+    if(cached?.mark!==mark){
+     const model=new RealmMesh();addCemeteryArt(model,o,h,detail);
+     if(!cached&&cemeteryModels.size>=192)cemeteryModels.delete(cemeteryModels.keys().next().value);
+     cached={mark,model};cemeteryModels.set(o.id,cached);
+    }
+    scene.append(cached.model);
+   }
+  }
+
   if(z>=8||cam.fp)for(const prop of warCampObjects(s))if(visible(prop)&&distance(eye,prop)<105)
    paintProp('camp:'+(prop.id??prop.x+':'+prop.y+':'+prop.kind)+(prop.magicExtinguished?':out':''),prop,m=>addYardProp(m,prop,reliefHeight(s,prop.x,prop.y)));
   for(const id of buildingModels.keys()){

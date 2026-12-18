@@ -4,7 +4,7 @@ import {livestockAnimals} from './husbandry.mjs';
 import {drawClassicLivestock,livestockLeashPairs,drawClassicLivestockLeash} from './husbandry-art.mjs';
 import {drawElementalEffects,elementalChannelRows,elementalAmbientAirRow} from './elemental-effects.mjs';
 import {elementalGolemActors,drawClassicGolem,addReliefGolem,elementalGolemProjection,elementalGolemPoint} from './elemental-golems.mjs';
-import {realmElementalChannelVisual,realmElementalEffects} from './sim.mjs';
+import {cemeteryScene,realmElementalChannelVisual,realmElementalEffects} from './sim.mjs';
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,siteArtStamp,linearArtStamp} from './construction-art.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
 import {createCameraClearance} from './camera-clearance.mjs';
@@ -1931,6 +1931,72 @@ export function drawClassicConstructionArt(ctx,X,Y,scale,paint,stamp=null){
  }
  for(const {pts,ink} of faces)shape(ctx,pts.map(([x,y,z])=>[X(x),Y(y)-z*scale*.49]),ink);
 }
+
+export function visibleCemeteryRows(s,eye,seenAt){
+ const rows=Array.isArray(s.cemeteryScene)?s.cemeteryScene:cemeteryScene(s,eye);
+ return rows.filter(o=>(o.kind==='grave'&&(o.state==='empty'||o.state==='occupied'||o.state==='collapsed')||o.kind==='pile')&&
+  Number.isFinite(o.x)&&Number.isFinite(o.y)&&Math.hypot(o.x-eye.x,o.y-eye.y)<88&&seenAt(o));
+}
+export const cemeteryArtCount=o=>o.kind==='pile'?Math.min(10,Math.max(0,Math.floor(Number(o.count)||0))):0;
+export function addCemeteryArt(mesh,o,h=0,detail=true){
+ // Ground dressing only. One gravesite fits one half-unit terrain hex.
+ const {x,y}=o;
+ const face=(a,b,c,ink)=>mesh.tri(a,b,c,ink);
+ const quad=(a,b,c,d,ink)=>{face(a,b,c,ink);face(a,c,d,ink);};
+ if(o.kind==='grave'){
+  const rim=[[-.118,-.218],[.118,-.218],[.161,-.162],[.161,.164],[.11,.214],[-.11,.214],[-.161,.164],[-.161,-.163]];
+  const high=rim.map(([u,v])=>[x+u,y+v,h+.026]);
+  const occupied=o.state==='occupied',collapsed=o.state==='collapsed';
+  const lo=rim.map(([u,v],i)=>[x+u*(collapsed?.63:.74)+(collapsed&&i<4?.022:0),y+v*(collapsed?.69:.77),h+(occupied?.066:collapsed?.016:.012)]);
+  for(let i=0;i<8;i++){
+   const j=(i+1)%8;
+   quad(high[i],high[j],lo[j],lo[i],occupied?(i%2?'#79523b':'#8a6044'):collapsed?(i%2?'#563c30':'#77503a'):(i%2?'#73503c':'#9b7050'));
+   face([x,y,h+(occupied?.094:.015)],lo[i],lo[j],occupied?(i%2?'#906448':'#a27453'):collapsed?(i%2?'#584034':'#664735'):'#342821');
+  }
+  if(occupied){
+   mesh.box(x,y-.148,h+.055,.057,.052,.365,'#8b633f');
+   mesh.box(x,y-.148,h+.270,.195,.051,.057,'#ab8156');
+  }else if(collapsed&&detail){
+   mesh.box(x+.066,y+.061,h+.02,.095,.055,.019,'#604637',-.7);
+   mesh.box(x-.068,y-.054,h+.023,.041,.090,.025,'#7d5845',.52);
+  }
+  return;
+ }
+ if(o.kind!=='pile')return;
+ const count=cemeteryArtCount(o);
+ // Bare earth at zero, otherwise irregular stacks of shrouded silhouettes.
+ const corners=[[-.55,-.26],[-.43,-.37],[.43,-.37],[.55,-.26],[.55,.26],[.43,.37],[-.43,.37],[-.55,.26]];
+ for(let i=0;i<8;i++){
+  const a=corners[i],b=corners[(i+1)%8];
+  face([x,y,h+.013],[x+a[0],y+a[1],h+.013],[x+b[0],y+b[1],h+.013],i%2?'#77664e':'#7c6c53');
+ }
+ if(!count)return;
+ if(!detail){
+  mesh.box(x,y,h+.025,.91,.63,Math.ceil(count/3)*.112,'#a89a7a',.14);
+  return;
+ }
+ for(let i=0;i<count;i++){
+  const level=Math.floor(i/3),slot=i%3,px=x+((i*7%11)-5)*.025,py=y+(slot-1)*.225+((i*5%7)-3)*.014;
+  const ang=(i%2?-.21:.16)+(slot-1)*.07,lift=h+.025+level*.123,wide=.9+(i%3)*.047,depth=.207;
+  const cs=Math.cos(ang),sn=Math.sin(ang),p=(a,b,k)=>[px+a*cs-b*sn,py+a*sn+b*cs,lift+k];
+  // Tapered wrapped shoulder/feet profile. Faceted cloth without texture or custom shaders.
+  const bands=[[-.50,.25,.042],[-.38,.79,.087],[-.16,1,.136],[.23,.70,.099],[.50,.23,.045]].map(([a,w,k])=>[
+   p(a*wide,-depth*w*.5,.008),p(a*wide,-depth*w*.28,k),p(a*wide,depth*w*.28,k*.95),p(a*wide,depth*w*.5,.008)
+  ]);
+  const color=[['#9b8f7d','#c3b7a4','#b2a18a'],['#8e8177','#bfb2a3','#ac9a87'],['#a69984','#ccbfab','#b6a68b']][i%3];
+  for(let r=1;r<5;r++){
+   const a=bands[r-1],b=bands[r];
+   for(let side=0;side<3;side++)quad(a[side],b[side],b[side+1],a[side+1],color[side]);
+  }
+  quad(...bands[0],'#a59885');
+  quad(...bands[4].slice().reverse(),'#978777');
+ }
+}
+function drawClassicCemeteryArt(ctx,X,Y,scale,o){
+ const detail=scale>=12,stamp='cemetery/'+o.kind+'/'+(o.kind==='grave'?o.state:cemeteryArtCount(o))+'/'+detail;
+ drawClassicConstructionArt(ctx,u=>X(o.x+u),v=>Y(o.y+v),scale,mesh=>addCemeteryArt(mesh,{...o,x:0,y:0},0,detail),stamp);
+}
+
 export function drawSky(ctx,s,c,cam,time,sheltered,relief=false,night=0){
  const w=cam.w,h=cam.h,z=cam.scale;
  if(sheltered&&(cam.fp||z>9))return;
@@ -2174,6 +2240,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   stroke(ctx,x,y,u,v,m.kind==='stone'?'#a7a99c':'#af8151',width);
   if(z>9)for(const q of [0,.5,1])dot(ctx,x+(u-x)*q,y+(v-y)*q,width*.58,m.kind==='stone'?'#bdbaaa':'#795033');
  }
+ if(!eye.inside&&z>=6)for(const o of visibleCemeteryRows(s,eye,seenAt))drawClassicCemeteryArt(ctx,X,Y,z,o);
  if(z>=8)for(const prop of warCampObjects(s))if(visible(prop)&&distance(eye,prop)<105)drawYardProp(ctx,prop,X(prop.x),Y(prop.y),z);
  if(z>=8)for(const b of Object.values(s.buildings))if(b.hp>0&&!b.buried&&b.yardClutter&&b.yardClutter.kind!=='handcart'){
   const p=yardPropAt(b);if(visible(p)&&distance(eye,p)<105&&!roadAt(s,Math.floor(p.x),Math.floor(p.y)))drawYardProp(ctx,p,X(p.x),Y(p.y),z);

@@ -8,6 +8,7 @@ const architectureStyles=Object.freeze({
  warTent:['War tent','canvas',0,'#807053','#ad9b75'],
  warCommand:['Command tent','canvas',0,'#80664c','#817f62'],
  posthouse:['Post Office','gable',0,'#b8a289','#8d5144'],
+ cemetery:['Cemetery lodge','gable',.10,'#a59a83','#57574d'],
  trapperYard:['Trappers yard','shed',.16,'#907352','#775843'],
  hovel:['Hut','thatch',0,'#be9c72','#a4874f'],
  house:['Hovel','gable',0,'#d2b897','#9e5848'],
@@ -79,7 +80,7 @@ const roleExterior={
  gatherer:['lean','board','bins'],well:['open','rubble','well'],lumber:['shed','board','timber'],mine:['turf','rubble','adit'],
  store:['barn','board','loading'],granary:['hayloft','board','hay'],armory:['buttress','ashlar','treasury'],builder:['shed','frame','hoist'],market:['pavilion','frame','arcade'],bank:['buttress','ashlar','treasury'],
  tavern:['hall','frame','inn'],school:['schoolbell','frame','school'],smith:['forge','rubble','anvil'],
- posthouse:['gable','frame','post'],trapperYard:['lean','board','rack'],barracks:['hall','ashlar','arms'],
+ cemetery:['gable','ashlar','none'],posthouse:['gable','frame','post'],trapperYard:['lean','board','rack'],barracks:['hall','ashlar','arms'],
  range:['lean','board','target'],university:['clerestory','ashlar','college'],tower:['crenel','ashlar','watch'],
  bloomery:['forge','rubble','smelt'],joinery:['shed','frame','bench'],tannery:['lean','board','vats'],
  loomhouse:['jetty','frame','loom'],dyehouse:['clerestory','rubble','drying'],pottery:['kiln','brick','pots'],
@@ -141,7 +142,7 @@ export function architectureStyle(b,plan){
 }
 export const residentialStyleCount=type=>residentialExteriors[type]?.length??0;
 const roleRoomAspects=Object.freeze({
- warTent:[.83,.70,.12],warCommand:[.81,.72,.19],posthouse:[.89,.62,.07],trapperYard:[.82,.72,.28],
+ warTent:[.83,.70,.12],warCommand:[.81,.72,.19],cemetery:[.90,.60,.12],posthouse:[.89,.62,.07],trapperYard:[.82,.72,.28],
  gatherer:[.80,.73,.26],lumber:[.92,.58,.10],mine:[.78,.74,.36],store:[.91,.59,.04],granary:[.89,.67,.13],armory:[.86,.73,.18],market:[.79,.74,.30],
  bank:[.82,.70,.33],tavern:[.90,.60,.17],school:[.84,.68,.08],smith:[.81,.71,.19],builder:[.86,.65,.25],
  jail:[.86,.67,.10],barracks:[.88,.63,.14],range:[.93,.56,.04],university:[.80,.72,.32],tower:[.77,.76,.76],
