@@ -4738,7 +4738,14 @@ const NPC_CAREFUL_PACE=2.25;
 const militaryStride=new WeakMap();
 const CHARGE_RAMP=.42;
 const jailMoving=new WeakSet();
+// One pace calculation serves predicted input and server-authoritative goal walking.
+// The recovery after the last swing is not part of the slowdown.
+function playerAttackMovementPace(p,now){
+ const cue=p.combatCue;
+ return cue?.kind==='melee'&&now>=cue.start&&now<cue.contactEnd ? .55 : 1;
+}
 export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false,facing=null,intent=null){
+ if(p.role)speed*=playerAttackMovementPace(p,s.time);
  if(!jailMoving.has(p)&&(royalDetained(s,p)||s.warSpokenMuster===1&&battleCampDetained(s,p)||!p.role&&battlefieldActing(s,p)))return false;
  const pedestrian=s.sharedFootPace===1&&!p.role&&!p.creature&&!p.animal&&!p.child&&!jamb;
  const onFoot=pedestrian&&!wagon&&!p.tradeCart,charge=intent?.kind==='charge';
@@ -5534,12 +5541,13 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  if(wantsSneak&&!realmSneaking(s,p))usePlayerSneak(s,p,true);
  else if(!wantsSneak&&p.sneaking)usePlayerSneak(s,p,false);
  const sneaking=realmSneaking(s,p);
- const auto=sprint==='auto',canRun=canRealmSprint(s,p);
+ const attackPace=playerAttackMovementPace(p,s.time);
+ const auto=sprint==='auto',canRun=attackPace===1&&canRealmSprint(s,p);
  if(!auto||!canRun||stamina<=0)delete p.autoSprintActive;
  const ready=auto?(p.autoSprintActive||stamina>=AUTO_SPRINT_READY):sprint===true&&!p.sprintExhausted;
  const drain=realmSprintDrain(s,p);
  const running=ready&&canRun?Math.min(dt,Math.max(0,stamina)/drain):0;
- const stride=dt*rate*(channelPace??1)*(p.elementalStatuses?elementalPace(p,s.time):1)*(sneaking?REALM_SNEAK_PACE:1)*handcartLoadPace(s,p,true)*(horse?horse.energy<28?.91:1.28+Math.min(.18,(horse.training??0)*.0018):1)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
+ const stride=dt*rate*attackPace*(channelPace??1)*(p.elementalStatuses?elementalPace(p,s.time):1)*(sneaking?REALM_SNEAK_PACE:1)*handcartLoadPace(s,p,true)*(horse?horse.energy<28?.91:1.28+Math.min(.18,(horse.training??0)*.0018):1)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
  const facing=(!s.sneakServerView||s.directionalStride===1)&&p.mouseFacing?aimVector(p):null;
  let remaining=(facing?realmDirectionalPace(dx,dy,facing.x,facing.y):1)*(pace===1?Math.min(.22,stride):stride)*(1+(dt>0?running/dt*realmRunGain(s,p,stamina):0));
  while(remaining>1e-6){
