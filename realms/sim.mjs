@@ -2104,7 +2104,7 @@ function sharedProperty(s,p,owner,mode){
  return !!s.socialView?.grants?.[mode]?.includes(owner);
 }
 function propertyOwner(s,b){
- if(!b||b.generated)return null;
+ if(!b||b.generated||b.estateLoose===true)return null;
  const f=s.buildings[b.flag??b.id];
  if(f?.generated||f?.estateUnclaimed||f?.ownerPerson||b.estateUnclaimed||b.ownerPerson)return null;
  if(f?.type==='flag')return f.owner??2;
@@ -2735,11 +2735,14 @@ export function canUseOutdoorFurniture(s,p,row,mode='interact'){
  if(liveFlag?.hp>0&&(!row.flag||liveFlag.id!==row.flag)&&
     !warGoverns(s,p,liveFlag)&&!sharedProperty(s,p,propertyOwner(s,liveFlag),mode))return false;
  if(p.role===row.ownerRole&&Number.isSafeInteger(row.ownerRole))return true;
+ if(row.ownerPerson)return familyIdentity(p)===row.ownerPerson;
+ if(row.unclaimed&&!row.ownerRole&&mode==='interact')return true;
  if(mode==='build'){
   const prop=outdoorFurnitureView(row);
   if(prop&&lotBuildProblem(s,p,rectangleLotHexes(furnitureCorners(prop))))return false;
  }
  const b=s.buildings[row.flag];
+ if(row.unclaimed===true&&!row.ownerRole&&!row.ownerPerson&&mode==='interact')return true;
  if(b?.hp>0)return mode==='build'?canBuildProperty(s,p,b):canInteractProperty(s,p,b);
  return !row.ownerRole&&mode==='interact';
 }
@@ -2962,7 +2965,7 @@ function furniturePocketAccess(s,p,b,o){
  if(proprietary!=null)return p.role===proprietary||(sharedHeroHome(s,p,b)&&!p.offline);
  return canInteractProperty(s,p,b);
 }
-function ownFixtureBatch(p,batch){return !!batch&&!!p&&!isSoul(p)&&(batch.ownerRole!=null?batch.ownerRole===p.role:batch.owner===familyIdentity(p));}
+function ownFixtureBatch(p,batch){return !!batch&&!!p&&!isSoul(p)&&(batch.unclaimed===true||(batch.ownerRole!=null?batch.ownerRole===p.role:batch.owner===familyIdentity(p)));}
 export function furnitureStateView(s,p,b,state,id){
  if(!state)return state;
  const obj=b?null:rawOutsideFixture(s,id);
@@ -3733,7 +3736,7 @@ export function canTakeDrop(s,p,d){
  if(!d||!p?.role||isSoul(p))return false;
  if(d.nomadJourney)return d.nomadJourney===p.nomadJourney&&(s.sneakServerView||nomadTribeMember(s.nomadJourneys?.[d.nomadJourney],p));
  if(d.ownerRole!=null)return d.ownerRole===p.role||sharedProperty(s,p,d.ownerRole,'pickup');
- if(d.ownerPerson)return false;
+ if(d.ownerPerson)return d.ownerPerson===familyIdentity(p);
  if(d.unclaimed===true)return true;
  if(canCollectCivicDrop(s,p,d))return true;
  const b=s.buildings[d.flag??d.inside]??(s.directed?roomAt(s,d.x,d.y):null);
@@ -10866,12 +10869,15 @@ function takeBodyBelongings(s,d,n){
  // Historic simulation code still expects these dictionaries on actor objects.
  if(o===n){n.pack={};n.quality={};}
 }
-function leaveCharacterBody(s,n){
+function leaveCharacterBody(s,n,deferEstate=false){
  if(n.corpseId||!Number.isFinite(n.x+n.y))return;
  const id=next(s,'d'),body={id,x:n.x,y:n.y,flag:null,reserved:null,unclaimed:true,pack:{},
   corpse:{name:n.name??'Fallen wayfarer',wild:null,shape:'person',person:true,color:'#7e6352',meat:0,angle:Math.atan2(n.aimY??0,n.aimX??1),fadesAt:realmCalendarTime(s)+DAY*4}};
  if(n.inside&&s.buildings[n.inside]?.hp>0)Object.assign(body,{inside:n.inside,houseHeight:houseLevel(n)});
- takeBodyBelongings(s,body,n);
+ if(deferEstate){
+  takeBodyBelongings(s,body,{...n,soulEstate:{},weapon:null,auxWeapon:null});
+  body.corpse.estatePending=true;
+ }else takeBodyBelongings(s,body,n);
  n.corpseId=id;s.drops[id]=body;
 }
 function bodyLooseRow(d,src){
@@ -11158,7 +11164,7 @@ function placeFurnitureHandcart(s,p,fit,id){
 }
 function handcartPackingReason(s,p,c){
  if(c?.nomadJourney&&s.nomadJourneys?.[c.nomadJourney]?.phase!=='settled')return 'This cart carries the caravan’s camp.';
- if(!c||c.craftedItem!==YARD_FURNITURE.handcart.item||!sharedProperty(s,p,c.ownerRole,'build'))
+ if(!c||c.craftedItem!==YARD_FURNITURE.handcart.item||!sharedProperty(s,p,c.ownerRole,'build')&&!(c.unclaimed&&!c.ownerRole&&!c.ownerPerson)&&c.ownerPerson!==familyIdentity(p))
   return 'Only a handcart you own or can build for can be packed.';
  if(c.driverRole||Object.values(s.players).some(q=>q.bodyCart===c.id))
   return 'Unhitch the handcart before packing it.';
@@ -11215,7 +11221,8 @@ function looseBodyCart(s,p,a,type){
    return msg(false,'Hitch the handcart from firm, even ground.');
   const dx=p.x-c.x,dy=p.y-c.y,gap=Math.hypot(dx,dy);
   if(gap>.24){p.marchX=dx/gap;p.marchY=dy/gap;}
-  parked().driverRole=p.role;p.bodyCart=c.id;p.bodyCartX=c.x;p.bodyCartY=c.y;p.goal=null;p.task=null;
+  const cart=parked();if(cart.unclaimed&&!cart.ownerRole&&!cart.ownerPerson){cart.ownerRole=p.role;delete cart.unclaimed;}
+  cart.driverRole=p.role;p.bodyCart=c.id;p.bodyCartX=c.x;p.bodyCartY=c.y;p.goal=null;p.task=null;
   if(s.handcartWalkVersion===1){stopRealmStride(p);breakRealmSneak(s,p);}
   return msg(true,'Handcart hitched. Walk to move it; use the cart again to set it down.');
  }
@@ -15907,7 +15914,7 @@ function peopleTick(s,dt){
  const husbandryWork=s.husbandry?.farms?livestockFarmServices(s):null;
  if(husbandryWork)farmOps.audit(s,husbandryWork);
  if(s.townFoundationsVersion===1&&civicGrowthEnabled(s))reviewNewFoundations(s);
- if(s.soulVersion===2)for(const n of Object.values(s.people))if(n.hp<=0&&!n.estateSettled)finishNpcEstate(s,n);
+ for(const n of Object.values(s.people))if(n.hp<=0&&!n.estateSettled)finishNpcEstate(s,n);
  if(s.armory===1&&s.director)reviewNpcArmOrders(s,s.director,royalArmReviewApi);
  sweepCivicResidents(s,depositDrop);
  if(usesDuels(s))watchAssignments(s);
@@ -16813,6 +16820,8 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
     }
    }
   }
+  for(const p of Object.values(s.players))if(p.hp<=0&&!p.rescue)deadPlayerClaims(s,p);
+  releaseExtinctNomadCompanies(s);
   dynastyFinishFalls(s);
   if(s.fx.length)s.fx=s.fx.filter(e=>e.t+1>s.time);
   if(s.elementalCues?.length)s.elementalCues=s.elementalCues.filter(e=>e.at+Math.min(3,e.lifetime??.8)*REALM_PLAY_RATE>s.time);
@@ -16958,7 +16967,7 @@ const realmSoulAPI={
  fall(s,p){
   // A reused player actor ID must not suppress the next life’s body.
   if(p.corpseId)delete p.corpseId;
-  leaveCharacterBody(s,p);
+  leaveCharacterBody(s,p,true);
  },
  importSave(s,a){
   if(!/^browser:[a-f0-9]{32}:\d{1,6}$/.test(a.id??''))return null;
@@ -17930,16 +17939,147 @@ const dynastyTerminalFrames=new WeakMap();
 export function dynastyFallSnapshots(s){return dynastyTerminalFrames.get(s)??{};}
 // Personal deeds and title to movable goods are separate from the contents
 // of a town's storehouses. A family line never inherits someone's delivery cargo.
+// A vacant banner owns nothing until a living traveler claims it. Store its
+// former borders apart from the active territory indexes, not as a ghost faction.
+function openEstateBanner(s,b){
+ if(!b||b.type!=='flag'||b.vacantEstate)return;
+ const parts={hex:{},legacy:[]},flag=b.id;
+ for(const [key,id] of Object.entries(s.claims??{}))if(id===flag){parts.legacy.push(key);delete s.claims[key];}
+ releaseHexTerritory(s,id=>id===flag,(row,key)=>{(parts.hex[key]??=[]).push([row[0],row[1]]);return false;});
+ const town=knownBannerTown(s,flag);
+ b.vacantEstate=true;b.estateUnclaimed=true;b.owner=null;delete b.ownerPerson;delete b.advisor;delete b.nomadSteward;
+ (s.vacantEstateLand??={})[flag]=parts;
+ if(town){
+  town.vacantStage=town.stage;town.stage='cleared';town.lost=true;
+  town.faction='vacant:'+flag;town.leader=null;
+  for(const k of ['occupation','regent','playerSteward','military','siegeOccupation','settlementDefense','civicDefense','civicWarning'])delete town[k];
+ }
+ bumpMap(s);resetBuildingQueries(s);
+}
+function restoreEstateBannerLand(s,b){
+ const f=b.id,t=s.vacantEstateLand?.[f];
+ if(!t){claim(s,b,1);return;}
+ s.claims??={};for(const key of t.legacy??[])if(!s.claims[key])s.claims[key]=f;
+ s.hexClaims??={};
+ for(const [key,spans] of Object.entries(t.hex??{})){
+  const current=s.hexClaims[key]??[],add=[];
+  for(const [lo,hi] of spans){
+   let next=lo;
+   for(const [a,z] of current){
+    if(z<next)continue;if(a>hi)break;
+    if(a>next)add.push([next,a-1,f]);
+    next=Math.max(next,z+1);if(next>hi)break;
+   }
+   if(next<=hi)add.push([next,hi,f]);
+  }
+  if(add.length)s.hexClaims[key]=current.concat(add).sort((a,z)=>a[0]-z[0]);
+ }
+ delete s.vacantEstateLand[f];
+}
+function estateBannerClaim(s,p,b){
+ if(!b?.estateUnclaimed||b.type!=='flag'||!alive(b)||b.buried||!alive(p)||p.role<2||
+    p.offline||p.ghost||p.rescue||isSoul(p)||p.inside||houseLevel(p)||rtsPlayerLocked(p)||
+    distance(p,b)>2.4||!sameRealmLand(s,p,b)||s.realmSight===1&&!realmCanSee(s,p,b))
+  return msg(false,'Stand outside beside the vacant banner to reclaim it.');
+ const flag=b.id,j=Object.values(s.nomadJourneys??{}).find(o=>o.flag===flag&&o.estateReleased);
+ // Single authoritative transaction. Old private deeds held by a different
+ // living owner are not faction property and are not part of this estate.
+ const loose=o=>o.flag===flag||j&&o.nomadJourney===j.id;
+ b.owner=p.role;b.generated=false;delete b.vacantEstate;delete b.estateUnclaimed;delete b.ownerPerson;
+ for(const row of Object.values(s.buildings))if(row.flag===flag&&row!==b){
+  row.owner=p.role;row.generated=false;
+ }
+ for(const row of Object.values(s.walls??{}))if(row.flag===flag){row.owner=p.role;row.generated=false;}
+ for(const row of Object.values(s.roadJobs??{}))if(row.flag===flag){row.role=p.role;if('owner' in row)row.owner=p.role;}
+ for(const row of Object.values(s.construction??{}))if(loose(row)){
+  row.flag=flag;row.role=p.role;delete row.nomadJourney;delete row.sharedTribe;delete row.autonomous;
+ }
+ for(const rows of [s.bodyCarts,s.outdoorFurniture,s.ballistae,s.drops])for(const row of Object.values(rows??{})){
+  if(!loose(row)||row.corpse||row.ownerRole!=null||row.ownerPerson||row.tradeOrder)continue;
+  row.ownerRole=p.role;row.flag=flag;delete row.unclaimed;delete row.nomadJourney;delete row.nomadHitch;
+ }
+ const herdOwner='civic-livestock:'+flag,
+  keeper=livestockOwnerKey(p);
+ for(const animal of Object.values(s.husbandry?.animals??{}))if(!animal.dead&&(animal.owner===herdOwner||animal.vacantHerd===flag)){
+  animal.owner=keeper;animal.group=keeper+':'+animal.animal;
+  delete animal.vacantHerd;delete animal.civicPen;delete animal.sale;delete animal.follow;
+ }
+ const town=knownBannerTown(s,flag),faction='hero:'+p.role;
+ if(town){
+  town.faction=faction;town.stage=town.vacantStage==='cleared'?'founded':town.vacantStage??'founded';
+  delete town.vacantStage;delete town.lost;town.generated=false;town.relation=0;
+  town.leader=p.id;
+ }
+ restoreEstateBannerLand(s,b);bumpMap(s);resetBuildingQueries(s);
+ noteWorld(s,'property.estate_banner_claimed',{actor:p.id,flag});
+ return msg(true,'You claimed the banner, its land, and all unowned settlement property.');
+}
+function estateClaimProperty(s,p,b){
+ if(!(b?.estateUnclaimed||b?.estateLoose)||b.type==='flag'||b.flag!=null||!alive(b)||!alive(p)||p.role<2||
+    p.offline||p.ghost||p.rescue||isSoul(p)||!nearPrivateProperty(s,p,b)||
+    hostileSettlementCivic(s,p,sector(s,b.x,b.y)))
+  return msg(false,'Stand beside an unclaimed property to take ownership.');
+ b.owner=p.role;b.generated=false;delete b.estateUnclaimed;delete b.estateLoose;delete b.ownerPerson;
+ if(HOUSING.includes(b.type)){b.reservedHome=p.role;b.claimedBy=p.role;}
+ bumpMap(s);resetBuildingQueries(s);
+ return msg(true,'You claimed the abandoned property and its contents.');
+}
+function tribeMemberSurvives(n){
+ // A downed character, a logged-out survivor and a spirit that can still
+ // return to life do not forfeit their company.
+ return !!n&&(alive(n)||n.rescue||isSoul(n)&&!n.soulExpired&&!!(n.soulTether||n.soulDue));
+}
+function releaseExtinctNomadCompanies(s){
+ if(!s.nomadJourneys||(s.nomadEstateAudit??-1)>s.time)return;
+ s.nomadEstateAudit=s.time+1;
+ for(const j of Object.values(s.nomadJourneys)){
+  if(j.estateReleased||!j.members?.length)continue;
+  if(j.members.some(id=>tribeMemberSurvives(s.people[id]))||nomadTribeHeroes(s,j).some(tribeMemberSurvives))continue;
+  const town=s.director?.towns?.[j.town],banner=s.buildings[town?.flag??j.flag];
+  // A living resident or a parent faction remains an owner, as does any
+  // later purchaser or captor. Don't confiscate either when founders die.
+  if(town&&(town.founderTown||town.occupation||town.capturedFrom||banner?.captured||
+      Object.values(s.people).some(n=>tribeMemberSurvives(n)&&n.settled&&(n.town===town.id||n.flag===town.flag))||
+      Object.values(s.players).some(p=>tribeMemberSurvives(p)&&(p.nomadHome===town.flag||p.inhabitantAffiliation?.flag===town.flag))))continue;
+  j.estateReleased=true;j.phase='lost';j.since=s.time;
+  if(alive(banner)){j.flag=banner.id;openEstateBanner(s,banner);}
+  const f=alive(banner)?banner.id:null;
+  if(f)for(const animal of Object.values(s.husbandry?.animals??{}))if(!animal.dead&&animal.owner==='civic-livestock:'+f){
+   animal.owner=null;animal.vacantHerd=f;delete animal.sale;delete animal.follow;delete animal.civicPen;
+  }
+  if(f&&town&&count(town.basket??{})){
+   const stock=depositDrop(s,banner,town.basket,f,.3);
+   if(stock){stock.unclaimed=true;stock.label='Abandoned settlement supplies';town.basket={};}
+  }
+  const eligible=o=>o.nomadJourney===j.id||f&&o.flag===f;
+  const cart=s.bodyCarts?.[j.cart];
+  if(cart&&!cart.tradeOrder&&!cart.ownerRole&&!cart.ownerPerson){delete cart.nomadJourney;delete cart.nomadHitch;cart.flag=f;cart.unclaimed=true;}
+  for(const b of Object.values(s.buildings))if(b!==banner&&eligible(b)){
+   if(b.claimedBy!=null||b.reservedHome!=null||b.ownerPerson||b.owner>1)continue;
+   b.owner=null;b.generated=false;b.flag=f;delete b.nomadJourney;delete b.nomadCots;delete b.nomadBedRole;
+   if(!f)b.estateUnclaimed=true;
+  }
+  for(const rows of [s.outdoorFurniture,s.ballistae,s.drops])for(const o of Object.values(rows??{}))
+   if(eligible(o)&&!o.ownerRole&&!o.ownerPerson&&!o.corpse){o.unclaimed=true;o.flag=f;delete o.nomadJourney;}
+  for(const o of Object.values(s.construction??{}))if(eligible(o)){
+   delete o.nomadJourney;delete o.sharedTribe;delete o.autonomous;o.role=null;o.flag=f;o.state='Abandoned';
+  }
+  noteWorld(s,'nomad.estate_released',{journey:j.id,flag:f});
+  bumpMap(s);resetBuildingQueries(s);
+ }
+}
+
 function rebindEstateClaims(s,dead,heir=null){
  const seat=n=>Number.isSafeInteger(n?.role)&&n.role>=1?n.role:null;
  const old=seat(dead)??dead.id,person=typeof old==='string',heirRole=seat(heir),dest=heir&&(heirRole??heir.id);
  const flags=new Set();
  for(const b of Object.values(s.buildings)){
-  if((person&&b.ownerPerson===old)||(!person&&b.type==='flag'&&!b.generated&&!b.estateUnclaimed&&(b.owner??2)===old)){
+  if((person&&b.ownerPerson===old)||(!person&&!b.generated&&!b.estateUnclaimed&&!b.estateLoose&&
+    (b.type==='flag'?(b.owner??2)===old:!b.flag&&b.owner===old))){
    if(b.type==='flag')flags.add(b.id);
    if(heir){if(heirRole){b.owner=heirRole;delete b.ownerPerson;}else{b.owner=null;b.ownerPerson=dest;}}
    else if(b.type==='flag'){b.owner=null;delete b.ownerPerson;b.estateUnclaimed=true;}
-   else delete b.ownerPerson;
+   else{delete b.ownerPerson;if(!b.flag){b.owner=null;b.estateLoose=true;}}
   }
   // A dwelling is personal only when reserved/claimed. Ordinary town
   // housing remains available to whoever is already living in it.
@@ -17949,11 +18089,35 @@ function rebindEstateClaims(s,dead,heir=null){
    if(b.civicHomeDeed?.role===old)b.civicHomeDeed=heirRole?{body:familyIdentity(heir),role:heirRole}:undefined;
   }else releasePrivateProperty(s,b,old);
  }
- for(const rows of [s.drops,s.outdoorFurniture,s.bodyCarts,s.ballistae])for(const n of Object.values(rows??{})){
+ for(const rows of [s.drops,s.outdoorFurniture,s.bodyCarts])for(const n of Object.values(rows??{})){
   if(person?n.ownerPerson!==old:n.ownerRole!==old)continue;
   delete n.ownerRole;delete n.ownerPerson;
-  if(heir){if(heirRole)n.ownerRole=dest;else n.ownerPerson=dest;}
-  else if(rows===s.drops)n.unclaimed=true;
+  if(heir){if(heirRole)n.ownerRole=dest;else n.ownerPerson=dest;delete n.unclaimed;}
+  else{n.unclaimed=true;delete n.reserved;}
+ }
+ for(const gun of Object.values(s.ballistae??{}))if(person?gun.ownerPerson===old:gun.role===old){
+  gun.role=heirRole;delete gun.ownerPerson;gun.aim=false;
+  if(heir){if(!heirRole)gun.ownerPerson=dest;delete gun.unclaimed;}
+  else gun.unclaimed=true;
+ }
+ const animalKey=person?old:dead.id+'@'+(dead.soulEstate?.life??dead.soulSuccession?.life??dead.life??0);
+ const animalHeir=heir&&(livestockOwnerKey(heir)??familyIdentity(heir));
+ const recordedOwner=dead.soulEstate?.fixtureOwner??dead.soulSuccession?.familyIdentity??familyIdentity(dead);
+ const rebindBatch=state=>{
+  const b=state?.batch;
+  if(!b||!(b.ownerRole===old||b.ownerRole==null&&(b.owner===old||b.owner===recordedOwner)))return;
+  delete b.ownerRole;delete b.owner;
+  if(heirRole)b.ownerRole=heirRole;
+  else if(heir)b.owner=familyIdentity(heir);
+  else b.unclaimed=true;
+ };
+ for(const b of Object.values(s.buildings)){rebindBatch(b.yardClutter?.state);for(const q of Object.values(b.fixtureState??{}))rebindBatch(q);}
+ for(const n of Object.values(s.outdoorFurniture??{}))rebindBatch(n.state);
+ for(const rows of [s.husbandry?.animals,s.husbandry?.farms,s.husbandry?.shelters,s.husbandry?.troughs]){
+  for(const n of Object.values(rows??{}))if(n.owner===animalKey){
+   n.owner=animalHeir??null;
+   if(rows===s.husbandry.animals){delete n.shearer;delete n.sale;delete n.guide;delete n.order;}
+  }
  }
  if(flags.size){
   const owned=f=>flags.has(f.flag??f.id);
@@ -17967,60 +18131,96 @@ function rebindEstateClaims(s,dead,heir=null){
    else{town.faction='vacant:'+town.flag;town.leader=null;delete town.occupation;delete town.regent;}
   }
   if(!heir){
-   for(const [tile,flag] of Object.entries(s.claims))if(flags.has(flag))delete s.claims[tile];
-   releaseHexTerritory(s,id=>flags.has(id));
+   for(const flag of flags)openEstateBanner(s,s.buildings[flag]);
    for(const x of Object.keys(s.social?.warOffices??{}))if(s.social.warOffices[x].owner===old)revokeWarOffice(s,x);
   }
   bumpMap(s);
  }
  if(!person&&!heir)revokeWarOffice(s,old);
 }
-function deadPlayerClaims(s,p){
- if(s.soulVersion!==2||p.role<2||p.rescue)return;
- if(isSoul(p)?!p.soulSuccession:p.hp>0)return;
- if(p.soulTether&&!isSoul(p)&&s.soulWorld?.vessels?.[p.soulTether]?.hp>0)return;
- if(p.estateClaimsReleased||realmHeirs(s,p).length)return;
- p.estateClaimsReleased=true;rebindEstateClaims(s,p);
+// Wills name a character, never the co-op seat that character happens to occupy.
+function estateNamedRecipient(s,p){
+ const will=p.soulEstate?.estateWill??p.estateWill??p.soulLast?.estateWill;
+ if(typeof will?.identity!=='string')return null;
+ const n=familyMember(s,will.identity);
+ return n&&n!==p&&alive(n)&&!n.rescue&&!n.ghost&&!isSoul(n)&&!n.soulVessel?n:null;
+}
+function changeEstateWill(s,p,a){
+ if(p.role<2||!alive(p)||p.rescue||p.ghost||p.offline||isSoul(p)||p.soulTether)return msg(false,'Only your living character can change their will.');
+ if(a.target===null){delete p.estateWill;return msg(true,'Will cleared. Anything you still own will become unclaimed on permanent death.');}
+ const n=record(s.people,a.target)??Object.values(s.players).find(q=>q.id===a.target);
+ if(!n||n===p||n.role===1||n.wild||n.creature||n.rescue||n.ghost||n.soulVessel||isSoul(n)||n.offline||!canSpeakToCitizen(s,p,n))
+  return msg(false,'Stand beside a living character to name them in your will.');
+ p.estateWill={identity:familyIdentity(n),name:n.name??'Wayfarer'};
+ return msg(true,(n.name??'That character')+' will inherit your personal belongings if they survive you.');
+}
+function probatePersonalEstate(s,n,heir){
+ const from=n.soulEstate??n;
+ if(heir){
+  // Use the existing one-way inventory merge. Mundane items stored as a
+  // separate hand stack or carried earth are moved to the heir's pack.
+  for(const row of animalHandFields.map(k=>from[k]).filter(q=>heldAnimalStackSize(q)>0)){
+   const bag={pack:{[row.item]:heldAnimalStackSize(row)},...(row.quality?{quality:{[row.item]:row.quality}}:{}),...(row.origins?.length?{marketOrigins:{[row.item]:row.origins}}:{})};
+   bindMarketBag(bag,bag.pack);bindMarketBag(heir,heir.pack??={});carryPackMove(bag,heir,row.item,bag.pack[row.item]);
+   if(row.quality)(heir.quality??={})[row.item]=Math.max(heir.quality?.[row.item]??0,row.quality);
+  }
+  for(const k of animalHandFields)delete from[k];
+  // Earth and water containers are represented by their backing stacks.
+  delete from.earthHands;delete from.wetSoilBucket;
+  inheritSoulProperty(s,heir,n);
+ }
+ // The genuine bleed-out creates an empty marker while a ghost can still
+ // recover. On final death fill that same marker, not a duplicate corpse.
+ let d=record(s.drops,n.corpseId);
+ if(!d&&!(n.creature||n.wild)){
+  delete n.corpseId;leaveCharacterBody(s,n,!!heir);d=record(s.drops,n.corpseId);
+ }else if(d?.corpse?.estatePending&&!heir)takeBodyBelongings(s,d,n);
+ if(d?.corpse){delete d.corpse.estatePending;d.unclaimed=true;}
+ const order=from.industryBatch,recipe=!heir&&savedIndustryRecipe(order,s);
+ if(d&&recipe){
+  if(s.time>=order.ready)add(d.pack,recipe.item,recipe.count);
+  else if(!order.freePlay)for(const [k,v] of things(recipe.inputs))add(d.pack,k,v);
+ }
+ if(!heir&&order)delete from.industryBatch;
+ const purse=n.civic?.purse,goods=n.householdGoods;
+ const owner=heir&&(heir.role>=2?(heir.pack??={}):((heir.civic??={}).purse??={}))||d?.pack;
+ if(owner)for(const [k,v] of things(purse??{}))add(owner,k,v);
+ const storage=heir&&(heir.role>=2?(heir.pack??={}):(heir.householdGoods??={}))||d?.pack;
+ if(storage)for(const [k,v] of things(goods??{}))add(storage,k,v);
+ if(purse)delete n.civic.purse;if(goods)delete n.householdGoods;
+ delete n.estateWill;if(n.soulEstate)delete n.soulEstate.estateWill;
+}
+function deadPlayerClaims(s,p,final=false){
+ if(p.role<2||p.rescue||p.estateClaimsReleased)return;
+ if(isSoul(p)?!final||!p.soulSuccession||p.soulTether:p.hp>0)return;
+ if(p.soulTether&&s.soulWorld?.vessels?.[p.soulTether]?.hp>0)return;
+ if(s.soulVersion&&!final&&!p.soulExpired&&p.deathCause==='bled out')return;
+ if(p.bodyCart)haltBodyCart(s,p);
+ if(p.carryIce)releaseCarriedIce(s,p);
+ if(p.bodyCarry)releaseDeadBodyLoad(s,p);
+ const heir=estateNamedRecipient(s,p);
+ p.estateClaimsReleased=true;rebindEstateClaims(s,p,heir);probatePersonalEstate(s,p,heir);
  // The spirit can still recover portable possessions through Soulcraft,
  // but a former house address is no longer part of that inheritance.
  if(p.soulEstate)delete p.soulEstate.home;
  if(p.soulLast)delete p.soulLast.home;
  delete p.home;
- noteWorld(s,'property.estate_released',{actor:p.id});
-}
-function npcEstateHeirs(s,n){
- if(!n.children?.length&&!n.parents?.length&&!Object.values(s.people).some(q=>q.parents?.includes(familyIdentity(n)))&&
-   !Object.values(s.players).some(q=>q.parents?.includes(familyIdentity(n))))return [];
- const source={...n,lineageRoot:familyIdentity(n)},records=dynastyRecords(s);
- return familyTree(s,source).filter(row=>row.id!==familyIdentity(n)&&['Child','Grandchild','Descendant'].includes(row.relation))
-  .map(row=>records.get(row.id)?.actor).filter(q=>alive(q)&&!q.ghost&&!isSoul(q)&&!q.rescue)
-  .sort((a,b)=>familyIdentity(a).localeCompare(familyIdentity(b)));
+ noteWorld(s,heir?'property.estate_inherited':'property.estate_released',{actor:p.id,...(heir?{heir:heir.id}:null)});
 }
 function finishNpcEstate(s,n,detachedResident=false){
- if(n.hp<=0&&s.battlefieldRecovery?.jobs?.[n.id])releaseBattlefieldLoad(s,n,recoveryApi);
- if(n.hp<=0&&!n.soulVessel&&(detachedResident||s.people[n.id]===n))leaveCharacterBody(s,n);
- if(s.soulVersion!==2||Number.isSafeInteger(n.role)&&n.role>=1||n.soulVessel||n.hp>0||n.estateSettled)return;
+ if(!n||n.hp>0||n.rescue||n.downed||n.estateSettled)return;
+ if(s.battlefieldRecovery?.jobs?.[n.id])releaseBattlefieldLoad(s,n,recoveryApi);
+ if(Number.isSafeInteger(n.role)&&n.role>=1||n.soulVessel)return;
  n.estateSettled=true;
- // No family can possibly belong to a mindless animal or ooze.
- const people=detachedResident||s.people[n.id]===n||n.children?.length||n.parents?.length;
- if(!people&&!n.warKind)return;
- const heirs=people?npcEstateHeirs(s,n):[];
- const heir=heirs[Math.floor(hash(s.seed,familyHash(familyIdentity(n)),familyDay(s),7309)*heirs.length)];
- if(!heir){rebindEstateClaims(s,n);return;}
- n.estateHeir=heir.id;
+ if((n.animal||n.creature&&!n.warKind)&&!n.estateWill)return;
+ const heir=estateNamedRecipient(s,n);
+ if(heir)n.estateHeir=heir.id;
  rebindEstateClaims(s,n,heir);
- inheritSoulProperty(s,heir,n);
- if(n.civic?.purse){
-  const purse=heir.role>=2?(heir.pack??={}):((heir.civic??={}).purse??={});
-  for(const [k,v] of things(n.civic.purse))add(purse,k,v);
-  delete n.civic.purse;
- }
- if(n.householdGoods){
-  const goods=heir.role>=2?(heir.pack??={}):(heir.householdGoods??={});
-  for(const [k,v] of things(n.householdGoods))add(goods,k,v);
-  delete n.householdGoods;
- }
- noteWorld(s,'property.estate_inherited',{actor:n.id,heir:heir.id});
+ // Wild/war carcasses are supplied by their own combat paths. Only
+ // people and detached residents use the human estate and remains flow.
+ if(detachedResident||s.people[n.id]===n)probatePersonalEstate(s,n,heir);
+ else if(heir)inheritSoulProperty(s,heir,n);
+ if(heir)noteWorld(s,'property.estate_inherited',{actor:n.id,heir:heir.id});
 }
 function dynastyFinishFalls(s){
  if(s.dynasty!==1||!Object.values(s.players).some(p=>p.role!==1&&p.hp<=0&&!p.rescue&&!p.runEnded))return;
@@ -18099,12 +18299,11 @@ function continueAfterDeath(s,p,a){
  const heir=a.choice==='heir'?realmHeirs(s,p).find(n=>n.id===a.id):null;
  const advisor=a.choice==='advisor'?successionAdvisors(s,p).find(n=>n.id===a.id):null;
  if(a.choice==='heir'&&!heir)return msg(false,'That heir is no longer alive.');
- if(s.soulVersion===2&&!heir)deadPlayerClaims(s,p);
- if(!heir&&p.warPlanPapers?.length)leaveWarPlanBody(s,p);
  if(a.choice==='advisor'&&!advisor)return msg(false,'That advisor is no longer available.');
  if(!['advisor','heir','new'].includes(a.choice))return msg(false,'Choose a new character, an adult heir, or an available advisor.');
  const successor=heir??advisor,spawn=successor??freshArrival(s,role);
  if(!spawn)return msg(false,'No dry arrival point is available for a new character.');
+ deadPlayerClaims(s,p,true);
  dropAllHusbandryHeld(s,p);
  const replacement=starterCharacter(role,spawn.x,spawn.y,s.seed);
  if(p.livingId??p.soulEstate?.livingId)replacement.livingId=p.livingId??p.soulEstate?.livingId;
@@ -18146,12 +18345,11 @@ function continueAfterDeath(s,p,a){
   if(successor.children)replacement.children=[...successor.children];
   replacement.heirs=(successor.children??[]).filter(id=>alive(s.people[id]));
   if(s.soulVersion===2&&heir){
-   // Adopt any deeds the heir already owns and pass the former hero's
-   // estate to the successor in the same authenticated seat.
+   // Move to the heir's own body and belongings. Probate above is
+   // independent of who the player now chooses to control.
    rebindEstateClaims(s,successor,replacement);
    if(successor.civic?.purse)for(const [k,v] of things(successor.civic.purse))add(replacement.pack,k,v);
    if(successor.householdGoods)for(const [k,v] of things(successor.householdGoods))add(replacement.pack,k,v);
-   inheritSoulProperty(s,replacement,p);
    const dead=p.soulSuccession??p,oldBody=factionBodyKey(dead),raw=s.social;
    const member=Object.keys(raw?.factionBodies??{}).find(k=>raw.factionBodies[k].id===oldBody);
    if(member!=null)raw.factionBodies[member]={id:factionBodyKey(replacement),name:replacement.name??'Wayfarer'};
@@ -18538,6 +18736,7 @@ function applyRealmAction(s,role,a){
   const order=['captureCamp','warCaptureTown'].includes(type)?{...a,action:'nomadCapture'}:a;
   return nomadOrdersAction(s,p,order,nomadOrderApi);
  }
+ if(type==='estateWill')return changeEstateWill(s,p,a);
  if(type==='magicLesson')return s.localDialogue?magicAcademyAction(s,p,a,magicAcademyApi):msg(false,'Magic lessons require a living settlement.');
  if(type==='elemental'){
   if(p.ghost||p.offline||isSoul(p)||p.rescue)return msg(false,'Only a living wayfarer can use elemental magic.');
@@ -18614,6 +18813,8 @@ function applyRealmAction(s,role,a){
  }
  if(s.warPlanning===1&&type==='warCampSetup')return s.warCommandContexts===1?msg(false,'Speak directly to an allied Trapper while in a war party.'):startWarCamp(s,p,warCampApi,a.size);
  if(s.warPlanning===1&&type==='warCampCrew')return s.warCommandContexts===1?msg(false,'Speak directly to an allied Trapper.'):commandWarCrews(s,p,a.mode,warCampApi);
+ if(type==='estateClaimBanner')return estateBannerClaim(s,p,b);
+ if(type==='estateClaimProperty')return estateClaimProperty(s,p,b);
  if(s.warPlanning===1&&type==='warCaptureTown')return warCaptureTown(s,p,b);
  if(s.warPlanning===1&&type==='warAppointGovernor')return warAppointGovernor(s,p,b,a.person);
  if(s.warPlanning===1&&['fieldCampEntryRequest','fieldCampEntryPolicy'].includes(type))return fieldCampAccessAction(s,p,a,fieldCampAccessApi);
@@ -19177,7 +19378,13 @@ function applyRealmAction(s,role,a){
   const id=next(s,'g');s.ballistae[id]={id,role,x:p.x+.75,y:p.y,aim:true,ready:0,...(modular?{gearItem:modular}:{})};break;
  }
  case 'ballista':{
-  const g=record(s.ballistae,a.id);if(!g||g.role!==role||distance(g,p)>1.5){err='Stand beside your deployed ballista.';break;}
+  const g=record(s.ballistae,a.id);
+  if(a.mode==='claim'){
+   if(!g?.unclaimed||g.role!=null||g.ownerPerson||p.inside||houseLevel(p)||distance(g,p)>1.5||
+      s.realmSight===1&&!realmCanSee(s,p,g))return msg(false,'Stand outside beside an unclaimed ballista you can see.');
+   g.role=role;g.aim=false;delete g.unclaimed;return msg(true,'Claimed the ballista.');
+  }
+  if(!g||g.role!==role||distance(g,p)>1.5){err='Stand beside your deployed ballista.';break;}
   if(a.mode==='pack'){
    if(!packRoom(s,p,'ballista'))return packFull();
    if(g.gearItem)(p.gearItems??={})[g.gearItem.id]=g.gearItem;else add(p.pack,'ballista',1);

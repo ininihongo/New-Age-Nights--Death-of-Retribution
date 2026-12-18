@@ -23,7 +23,7 @@ function snapshot(p){
 // disembodied the seat cannot exercise their rights. Move portable property
 // out of the physical body so another soul cannot claim the same items.
 const estateKeys=['pack','marketOrigins','quality','gearItems','gearParts','gearEquipped','gearRunes','weapon','weaponHand','auxWeapon','armor','offhand','backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins','portableLight','carryPacks',
- 'warPlanPapers','industryBatch','fixtureUses','home','livingId','life','quests','localQuests','residentFavor','learnedSpells','readySpell','gearSkills'];
+ 'warPlanPapers','industryBatch','fixtureUses','home','estateWill','husbandryHand','husbandryOtherHand','earthHands','wetSoilBucket','equipmentStorage','livingId','life','quests','localQuests','residentFavor','learnedSpells','readySpell','gearSkills'];
 function takeEstate(p){
  const estate={};
  for(const key of estateKeys)if(p[key]!==undefined){estate[key]=p[key];delete p[key];}
@@ -138,6 +138,7 @@ function restoreEstate(s,q,p,inherit=false){
  }
  if(e.home!=null)q.home=e.home;else if(!inherit)delete q.home;
  if(!inherit){
+  for(const k of ['estateWill','husbandryHand','husbandryOtherHand','earthHands','wetSoilBucket','equipmentStorage'])if(e[k]!==undefined)q[k]=e[k];
   delete q.livingId;delete q.life;
   if(e.livingId)q.livingId=e.livingId;
   if(e.life!=null||e.livingId)q.life=Math.max(e.life??0,p.soulFallen?.id===e.livingId?(p.soulFallen?.life??-1)+1:0);

@@ -3847,6 +3847,8 @@ function interactionTarget(eye,aim,{peopleOnly=false}={}){
  for(const d of Object.values(s.drops))if(canReachCorpse(s,eye,d))consider(d,'corpse',1.7,{label:corpseName(eye,d)});
  for(const n of livestockAnimals(s))if((eye.inside??null)===(n.inside??null)&&matchingHouseFloor(eye,n))consider(n,'livestock',1.65,{label:LIVESTOCK[n.animal]?.name??'Livestock'});
  for(const c of bodyCartViews(s,interpolated))if(canReachBodyCart(s,eye,c))consider(c,'bodyCart',1.85,{label:'Handcart'});
+ if(!eye.inside&&!houseLevel(eye))for(const b of Object.values(s.buildings))
+  if(b.hp>0&&b.type==='flag'&&b.estateUnclaimed)consider(b,'building',2.4,{label:'Vacant banner'});
  if(!houseLevel(eye)){
   for(const b of Object.values(s.buildings))if(b.hp>0&&b.type!=='flag'&&!architectureDoorless(b)&&b.door?.hp!==0){
    if(eye.inside&&b.id!==eye.inside)continue;
@@ -4003,7 +4005,7 @@ async function useTarget(a,ride=false){
    const assigned=await action({action:'husbandry',op:'handleShelter',id:a.id},true);
    if(assigned)return;
   }
-  if(['tavern','well','school'].includes(s.buildings[a.id]?.type))return open('building',a.id);
+  if(s.buildings[a.id]?.estateUnclaimed||s.buildings[a.id]?.estateLoose||['tavern','well','school'].includes(s.buildings[a.id]?.type))return open('building',a.id);
   if(a.generated&&(!s.buildings[a.id]||s.buildings[a.id].type==='flag')){if((warControls()?.rts?.capturable??warControls()?.status?.capturable)===a.id||Object.values(s.director?.towns??{}).some(t=>t.flag===a.id&&t.kind==='warcamp'))return open('building',a.id);await talkTo(a.id,true);return;}
   return open('building',a.id);
  }
@@ -5020,6 +5022,8 @@ function settlementLivestockPanel(b){
 }
 
 function buildingPane(b){
+ if(b?.type==='flag'&&b.estateUnclaimed&&b.hp>0)return '<p>This banner is vacant. Claim its former territory and remaining settlement property.</p>'+button('Claim abandoned settlement',{act:'estateClaimBanner',id:b.id});
+ if((b?.estateUnclaimed||b?.estateLoose)&&b.flag==null&&b.hp>0)return '<p>This property has no owner.</p>'+button('Claim abandoned property',{act:'estateClaimProperty',id:b.id});
  if(!b)return '<p>This structure no longer exists.</p>';
  const n=Object.values(s.people).filter(n=>n.job===b.id||n.home===b.id||n.unit?.base===b.id);
  if(b.hp<=0)return '<p>This building has been demolished or destroyed.</p>';
@@ -5789,7 +5793,7 @@ function familyChart(p,fallen=false){
    (spouse?'<p><b>Spouse:</b> '+esc(spouse.name??'Unnamed')+'</p>':'')+
    (offspring.length?'<p><b>Children:</b> '+esc(offspring.map(name).join(', '))+'</p>':'')+
    (!fallen&&r.alive&&s.people[r.id]?.child?childCarePanel(p,s.people[r.id],true)+residentTalents(r):'')+
-   (fallen&&successor?'<small>Your heir inherits your belongings, claims, and some base stats, but starts with a fresh SPECIAL perk tree.</small>'+button('Continue as '+(r.name??'this heir'),{act:'succession',choice:'heir',id:r.id}):'')+'</article>';
+   (fallen&&successor?'<small>Your heir keeps their own belongings, receives some base stats, and starts with a fresh SPECIAL perk tree. Property follows your will.</small>'+button('Continue as '+(r.name??'this heir'),{act:'succession',choice:'heir',id:r.id}):'')+'</article>';
  };
  const groups=[...boards.entries()].sort(([a],[b])=>(a<0?Infinity:a)-(b<0?Infinity:b));
  const roster=groups.map(([g,members])=>{
@@ -6278,9 +6282,15 @@ function body(keepDrafts=false){
     '<p>Livestock crate: 16 cargo space. Use the cart while holding your crook to unload.</p>':'')+(canPackBodyCart(s,p,c)?'<p>'+button('Pack up empty handcart',{act:'packBodyCart',id:context})+'</p>':'')+bodies.map(d=>'<article class="loot-card"><strong>'+esc(corpseName(p,d))+'</strong>'+button('Unload at your feet',{act:'unloadBodyCart',id:context,body:d.id})+'</article>').join(''):
     '<p class="dim">Stand within reach of a handcart you are allowed to use.</p>');
  }
- if(which==='familyTree')out='<p class="dim">Follow parents and children across generations. A living heir can carry on your run after your death.</p>'+familyChart(p);
+ if(which==='familyTree'){
+  const kin=[...Object.values(s.people),...Object.values(s.players)].filter(n=>n!==p&&n.hp>0&&!n.dead&&!n.creature&&!n.wild&&!n.rescue&&!n.ghost&&!realmIsSoul(n)&&canSpeakToCitizen(s,p,n));
+  out='<p class="dim">A living heir can carry on your run. Continuing as an heir is separate from inheriting belongings.</p>'+
+   '<details><summary>Last will and testament</summary><p>Name a living character beside you to inherit your personal belongings on permanent death. Gifts already made stay with their owners. Without a surviving recipient, the estate becomes unclaimed.</p>'+
+   (p.estateWill?'<p>Named recipient: <b>'+esc(p.estateWill.name)+'</b></p>'+button('Clear will',{act:'estateWill'}):'<p>No recipient named.</p>')+
+   (kin.length?'<div class="replyChoices">'+kin.sort((a,b)=>distance(p,a)-distance(p,b)).slice(0,16).map(n=>button('Name '+(n.name??'Wayfarer'),{act:'estateWill',target:n.id})).join(' ')+'</div>':'<p>Stand beside the person you wish to name, then open this menu.</p>')+'</details>'+familyChart(p);
+ }
  if(which==='fallen')out=showFallen(p);
- if(which==='soulSuccession')out=deathBriefing(p)+'<p>Choose a living heir to take over. Your heir inherits your belongings and claims. Or close this screen to remain a ghost.</p>'+familyChart(p,true);
+ if(which==='soulSuccession')out=deathBriefing(p)+'<p>Choose a living heir to take over. Property follows your will, not your choice of character. Or close this screen to remain a ghost.</p>'+familyChart(p,true);
  if(which==='rescue')out=rescuePane(context);
  if(which==='display'){
   const d=screenSettings.current(),pick=(value,label,current)=>'<option value="'+value+'"'+(value===current?' selected':'')+'>'+label+'</option>';
@@ -6518,7 +6528,8 @@ function body(keepDrafts=false){
    (!stagedBush&&kind==='bush'&&stock?.amount>0?button('Gather 1 fiber',{act:'gather',target:context.id,mode:'fiber'})+' '+
     button('Gather 1 seed',{act:'gather',target:context.id,mode:'seed'}):'');
  }
- if(which==='ballista')out='<p>Stand beside it, face the target, toggle aim, and press Space. Uses bolts.</p>'+button('Toggle aim',{act:'ballista',id:context})+' '+button('Pack up',{act:'ballista',id:context,mode:'pack'});
+ if(which==='ballista')out=s.ballistae?.[context]?.unclaimed?'<p>This ballista has no owner.</p>'+button('Claim ballista',{act:'ballista',id:context,mode:'claim'}):
+  '<p>Stand beside it, face the target, toggle aim, and press Space. Uses bolts.</p>'+button('Toggle aim',{act:'ballista',id:context})+' '+button('Pack up',{act:'ballista',id:context,mode:'pack'});
  if(which==='furniture'){
   out=furnitureUsePanel(context);
   if(s.husbandry?.version===1&&context?.item==='furn_feedTrough'){
@@ -6665,7 +6676,13 @@ installCaravanOrder($('body'),{getOrder:()=>dialogContext?.orderDraft,price:(k,s
 $('body').addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const {act,...a}=b.dataset;
- if(act==='warCaptureTown'||act==='warAppointGovernor'){
+ if(act==='estateWill'){
+  const recipient=a.target&&(Object.values(s.players).find(n=>n.id===a.target)??s.people[a.target]);
+  if(!confirm(recipient?'Name '+(recipient.name??'this character')+' to receive your estate on permanent death?':'Clear your will? Your unassigned property will become neutral on permanent death.'))return;
+  if(await action({action:'estateWill',target:a.target??null},false))body();
+  return;
+ }
+ if(act==='estateClaimBanner'||act==='estateClaimProperty'||act==='warCaptureTown'||act==='warAppointGovernor'){
   const here=dialogContext;
   if(await action({action:act,id:a.id,...(a.person?{person:a.person==='vacant'?null:a.person}:{})},false)&&here===dialogContext)body();
   return;
