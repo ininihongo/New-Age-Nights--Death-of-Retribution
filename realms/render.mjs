@@ -454,7 +454,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  const {look,visual:ink}=!o.creature&&!o.dead?humanVisual(o,seed):{};
  const morphology=o.creature?hostileBodyArt(o):null,regalia=chieftainArt(o);
  if(ink)z*=ink.height;else if(morphology)z*=morphology.height;
- const r=z*.29,d=o.face??1,weapon=o.weapon??o.watch?.issued??(o.creature&&!regalia&&!o.earnedKit&&Number.isFinite(combatTime)?(o.tier===1?'axe':o.tier===2?'bow':'wand'):null);
+ const r=z*.29,d=o.face??1,weapon=o.role>=2?null:o.weapon??o.watch?.issued??(o.creature&&!regalia&&!o.earnedKit&&Number.isFinite(combatTime)?(o.tier===1?'axe':o.tier===2?'bow':'wand'):null);
  const guarded=o.guardHeld||(o.guardUntil??0)>combatTime;
  const cue=o.presentation?o.presentation.cue:o.combatCue,workClock=o.presentation?.time??combatTime;
  combatTime=attackAnimationClock(cue,workClock);
@@ -525,7 +525,8 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  }
  if(work){
   if(kit.main&&!workUsesEquipment(work,kit.main)){
-   if(o.packPose?.hand&&!work.bundle&&!work.tool)wear(kit.main,.250,.073,.460,{scale:.86});
+   if(o.role>=2&&work.hands?.[1])wear(kit.main,...work.hands[1],{axis:[fx*.18,fy*.18,1],lit:kit.lit,scale:.86});
+   else if(o.packPose?.hand&&!work.bundle&&!work.tool)wear(kit.main,.250,.073,.460,{scale:.86});
    else{
     const long=['quarterstaff','spellstaff','bow','crossbow','pick','shovel','shepherdCrook'].includes(kit.main);
     wear(kit.main,.265,long?kit.pack?-.411:-.250:-.10,.480,{axis:[-fy*.37,fx*.37,long?.85:-.92],scale:long?.70:.58,short:true});
@@ -2354,7 +2355,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
    const d=corpseCarryPose(held,o);
    ellipse(ctx,X(d.x),Y(d.y)-z*.22,Math.max(2,z*.40),Math.max(1,z*.13),d.corpse.color??'#665c4b');
   }
-  if(z>=10&&o.hp>0&&!o.workCargo&&carriers.has(o.id)){ctx.fillStyle='#c59b61';ctx.fillRect(x-z*.12,y-z*.02,z*.24,z*.15);}
+  if(z>=10&&o.hp>0&&!(o.role>=2)&&!o.workCargo&&carriers.has(o.id)){ctx.fillStyle='#c59b61';ctx.fillRect(x-z*.12,y-z*.02,z*.24,z*.15);}
   ctx.globalAlpha=1;
   if(!hudless&&o.id===eye.id)drawComboDots(ctx,x,y-Math.max(18,z*.66),z,o,combatTime);
   if(!hudless&&cam.captainIds?.has(o.id)&&o.hp>0&&!o.rescue&&!o.bed&&!o.ghost){

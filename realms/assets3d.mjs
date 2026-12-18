@@ -7,6 +7,7 @@ import {FORT_WIDTH,FORT_DECK,FORT_STAIR_RUN,FORT_STAIR_WIDTH,FORT_TOWER_DECK} fr
 import {addChieftainRegalia,addKinDetail,chieftainArt,hostileBodyArt} from './hostile-visuals.mjs';
 import {addCartCargo,paintFlatCartCargo} from './cart-cargo-art.mjs';
 import {sampleActorWork,workCargoInk,workLogStack,visibleWorkEquipment} from './work-visual.mjs';
+import {realmHandPresentation} from './sim.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
 import {resourceBundle,sculptBundle,sculptResource,sculptGrass} from './resource-art.mjs';
 import {humanAppearance,appearancePalette,adultClothedProfile} from './appearance.mjs';
@@ -880,7 +881,8 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   // The pose's working tool replaces the idle tool, not the other hand's
   // torch, and not equipment fastened to the back or belt.
   if(kit.main&&!workUsesEquipment(work,kit.main)){
-   if(!work.tool&&!work.bundle&&o.packPose?.hand&&workHands[1])show(kit.main,...workHands[1],{scale:scale*.88});
+   if(o.role>=2&&workHands[1])show(kit.main,...workHands[1],{axis:[faceX*.18,faceY*.18,1],lit:kit.lit,scale:scale*.88});
+   else if(!work.tool&&!work.bundle&&o.packPose?.hand&&workHands[1])show(kit.main,...workHands[1],{scale:scale*.88});
    else{
     const large=['quarterstaff','spellstaff','bow','crossbow','pick','shovel','shepherdCrook'].includes(kit.main);
     show(kit.main,large?.23:.262,large?kit.pack?-.405:-.231:-.084,.421,
@@ -890,7 +892,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   const b=work.bundle,f=work.blend,bundle=b&&[b[0]*f,b[1]*f,ratio(f,.425,b[2])];
   addActorWorkGear(mesh,{...work,hands:workHands,bundle},reach,scale,yaw);return;
  }
- const weapon=(activeSide<0?kit.off:kit.main)??(monster&&!regalia&&!o.earnedKit?(ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
+ const weapon=(activeSide<0?kit.off:kit.main)??(!(o.role>=2)&&monster&&!regalia&&!o.earnedKit?(ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
  if(!weapon)return;
  const holdActive=guard||active,aa=activeSide*(holdActive?(swing||guard?handA:.22-charge*.11):.249);
  const bb=holdActive?(swing||guard?handB:bowDraw?.25-charge*.15:.19):gait*.80;
@@ -1166,11 +1168,15 @@ export function workUsesEquipment(work,kind){
   (work.container===kind&&(work.cargo==='water'&&kind==='bucket'||work.cargo==='dirtBucket'&&kind==='dirtBucket'));
 }
 export function actorEquipment(o,time=0){
- const tool=visibleWorkEquipment(o);
+ const grip=o.role>=2?realmHandPresentation(o):null;
+ const tool=grip?[grip.main,grip.off].find(h=>h?.slot==='tool')?.item:visibleWorkEquipment(o);
  const light=!o.ghost&&['handTorch','lantern'].includes(o.portableLight?.kind)&&['hand','belt'].includes(o.portableLight?.mode)?o.portableLight:null;
- const weaponSide=o.weaponHand==='off'&&!o.auxWeapon&&!realmTwoHanded(o.weapon)?'off':'main';
- const main=o.packPose?.hand||tool||(weaponSide==='main'?o.weapon:null)||o.watch?.issued||null;
- const off=o.auxWeapon||(weaponSide==='off'?o.weapon:null)||(o.offhand==='woodShield'?'woodShield':light?.mode==='hand'?light.kind:null);
+ const weaponSide=grip?(grip.off?.slot==='weapon'&&grip.main?.slot!=='weapon'?'off':'main'):
+  o.weaponHand==='off'&&!o.auxWeapon&&!realmTwoHanded(o.weapon)?'off':'main';
+ const model=h=>h&&['tool','pack','weapon','auxWeapon','shield','light'].includes(h.slot)?h.model??h.item:null;
+ const main=grip?model(grip.main):o.packPose?.hand||tool||(weaponSide==='main'?o.weapon:null)||o.watch?.issued||null;
+ const off=grip?(grip.main&&grip.off&&grip.off.slot===grip.main.slot?null:model(grip.off)):
+  o.auxWeapon||(weaponSide==='off'?o.weapon:null)||(o.offhand==='woodShield'?'woodShield':light?.mode==='hand'?light.kind:null);
  const hip=o.hipWeapon??null,back=o.backWeapon??null,body=o.packPose?.body??null,pack=o.packPose?.back??null;
  const holstered=(Array.isArray(o.toolPose)?o.toolPose:['hatchet','pick','shovel'].filter(k=>o.gearEquipped?.[k]))
   .filter(k=>earthVisualKinds.has(k)&&k!==tool).slice(0,3);
@@ -1210,7 +1216,7 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
   addActorWorkGear(mesh,work,place,.76,yaw);
   drawn=true;
  }
- for(const [kind,side] of [[work&&(work.grip==='both'||work.grip==='main'||workUsesEquipment(work,e.main)||work.kind!=='carry')?null:e.main,1],
+ for(const [kind,side] of [[work&&(work.grip==='both'||work.grip==='main'||workUsesEquipment(work,e.main)||work.kind!=='carry'&&!(o.role>=2))?null:e.main,1],
                          [work&&(work.grip==='both'||work.grip==='off')?null:e.off,-1]]){
   if(!kind)continue;
   const wielding=side===(e.weaponSide==='off'?-1:1);

@@ -45,7 +45,7 @@ import {buildingLevelQuote,enableLaborOnlyClaimFlags,isLaborOnlyClaimFlag,realmB
 import {enableBuildingLevels,buildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,buildingHasVacancy,MAX_BUILDING_LEVEL,enableExpandedStorage} from './building-levels.mjs';
 import {enableRealmSouls,realmIsSoul} from './sim.mjs';
 import {livingId,newLivingId,isLiving,livingEnded,heroName,livingProfile,livingCopy,createLivingRoster} from './living-heroes.mjs';
-import {restoreLivingHero,realmAge as livingRealmAge,enableCharacterFoundations,enableEarnedRealmGear,enableSettlementAudiences,realmVitalCaps,enableRealmHands,enableStarterTorch,enableMinimalStarterKit,enableTraderCaravans,realmHandStatus,realmHandUse,snowHandAvailable,realmTwoHanded,realmCraftInventory} from './sim.mjs';
+import {restoreLivingHero,realmAge as livingRealmAge,enableCharacterFoundations,enableEarnedRealmGear,enableSettlementAudiences,realmVitalCaps,enableRealmHands,enableStarterTorch,enableMinimalStarterKit,enableTraderCaravans,realmHandStatus,realmHandUse,realmHandPresentation,snowHandAvailable,realmTwoHanded,realmCraftInventory} from './sim.mjs';
 import {enableWarPlanning,realmWarControls,realmWarPostView,realmWarCommandSpeech,realmWarSpeechView,realmLivestockCommandSpeech} from './sim.mjs';
 import {createBattlePlanUI} from './battle-plan-ui.mjs';
 import {warPostPanel,warPostNoteMarkup,warPostCaptainMarkup,installWarPostUI} from './war-post-ui.mjs';
@@ -4062,6 +4062,7 @@ function hud(force=false){
  trackTutorialPractice(performance.now(),p);
  const spirit=realmIsSoul(p),channel=realmActionChannel(p);
  refreshHandStatus(p,spirit);
+ syncHandInventory(p);
  if(guardInputs.has('touch-block')&&(spirit||channel&&channel!=='elemental'||p.ghost||p.rest||p.rescue||p.hp<=0||p.stamina<=0))clearTouchBlock();
  presentSelfCountdown(p);
  if(spirit){
@@ -4338,12 +4339,12 @@ function inventory(p){
   carryingBreakdown(p)+renderRpgPack(p,{...inventoryState(p),...stock,objectIcons:dialogContext?.which==='corpse'});
 }
 function inventoryDoll(p,loot=false){
- const hands=realmHandStatus(p),use=realmHandUse(p),packs=realmPackPose(s,p)??{},light=p.portableLight?.mode==='belt'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null;
+ const hands=realmHandStatus(p),use=realmHandUse(p),grips=realmHandPresentation(p),packs=realmPackPose(s,p)??{},light=p.portableLight?.mode==='belt'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null;
  const item=k=>k?display(k):null,slot=(key,label,item,icon,kind,actions=[],handDrag=null,handDrop=null)=>({key,label,item,icon,kind,actions,handDrag,handDrop});
  const mountedDrag=(source,kind)=>kind?{source,item:kind,gear:p.gearEquipped?.[source+'Weapon']??null}:null;
  const activeDrag=(side,k)=>k&&(k===p.weapon||k===p.auxWeapon)&&realmWeaponMountOptions(k).length?
   {source:'active',fromHand:side,item:k,gear:p.gearEquipped?.[side==='off'&&p.auxWeapon?'auxWeapon':'weapon']??null}:null;
- const visual=k=>k==='bucket'?'water':k==='dirtBucket'?p.wetSoilBucket?'wetDirt':'dirt':k==='haul'?Object.keys(p.carryPacks?.haul?.pack??{})[0]:k;
+ const visual=grip=>!grip?null:grip.item==='bucket'?'water':grip.item==='dirtBucket'?grip.wet?'wetDirt':'dirt':grip.item;
  const owned=realmPackView(s,p)?.packs??[];
  const gearPack=where=>{const q=owned.find(row=>row.equipped===where);return q?carryPackCommands(q):[];};
  const unequip=where=>[rpgButton('Unequip','gearUnequip',{slot:where})];
@@ -4367,10 +4368,10 @@ function inventoryDoll(p,loot=false){
  };
  return renderPaperDoll(p.name,[
   slot('armor','Armor',item(p.armor),'armor',p.armor,p.armor?unequip('armor'):[]),
-  slot('left','Left hand',hands.off,'kit',visual(use.off),handActions('off',use.off),activeDrag('off',use.off),handDrop('off',use.off)),
+  slot('left','Left hand',hands.off,'kit',visual(grips.off),handActions('off',use.off),activeDrag('off',use.off),handDrop('off',use.off)),
   slot('bodyPack','Body bag',item(packs.body),'pack',packs.body,gearPack('body')),slot('belt','Belt light',item(light),'rune',light,lightActions(light)),
   slot('back','Back sling',item(p.backWeapon),'kit',p.backWeapon,mounted('back',p.backWeapon),mountedDrag('back',p.backWeapon)),
-  slot('right','Right hand',hands.main,'kit',visual(use.main),handActions('main',use.main),activeDrag('main',use.main),handDrop('main',use.main)),
+  slot('right','Right hand',hands.main,'kit',visual(grips.main),handActions('main',use.main),activeDrag('main',use.main),handDrop('main',use.main)),
   slot('hip','Hip loop',item(p.hipWeapon),'kit',p.hipWeapon,mounted('hip',p.hipWeapon),mountedDrag('hip',p.hipWeapon)),
   slot('backpack','Backpack',item(packs.back),'pack',packs.back,gearPack('back'))
  ],loot?'':bodySlotsPanel(p)+packSlotsPanel(p),{objectIcons:loot});
@@ -5900,8 +5901,26 @@ function refreshParkedInventory(state,root){
   renderSheetMarkup(stock,markup,true);
   if(scroll){const q=stock.querySelector('[data-realm-live-stock-scroll]');if(q){q.scrollLeft=scroll[0];q.scrollTop=scroll[1];}}
   if(state.which==='corpse')paintCatalogPreviews(stock);
+  const avatar=state.which==='pack'?stock.querySelector('[data-paper-avatar]'):
+   state.which==='corpse'?stock.querySelector('[data-loot-owner=player] [data-paper-avatar]'):null;
+  if(avatar)drawInventoryPortrait(avatar,p,realmPackPose(s,p),s.seed);
  }
  return true;
+}
+// A keybind or a server-side action can change hands while a button in the
+// inventory still owns focus. Redraw the open doll on grip changes only.
+const visibleHandSignatures=new WeakMap();
+function syncHandInventory(p){
+ if(!mode||!p||inventoryDrag.pending())return;
+ const panels=realmWindows.contexts().filter(state=>state.which==='pack'||state.which==='corpse');
+ if(!panels.length)return;
+ const grip=realmHandPresentation(p),key=JSON.stringify([p.id,p.life,grip,p.gearEquipped?.weapon,p.gearEquipped?.auxWeapon]);
+ for(const state of panels){
+  if(visibleHandSignatures.get(state)===key)continue;
+  visibleHandSignatures.set(state,key);
+  if(state===dialogContext){if(hudDock.sheetVisible())body(true);}
+  else realmWindows.invalidate(state);
+ }
 }
 function inventoryChanged(here){
  const windows=typeof realmWindows!=='undefined'?realmWindows:null;

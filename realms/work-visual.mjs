@@ -1,5 +1,6 @@
 // Work effects follow realm time, not combat's retimed hit/swing clock.
 import {gearEquippedItem} from './gear.mjs';
+import {realmHandPresentation} from './sim.mjs';
 
 // Log axes are transverse to the carrier: depth first, then height.
 const singleLog=Object.freeze([Object.freeze([0,0])]);
@@ -47,29 +48,43 @@ export function actorWorkFacing(o,pose){
  return Number.isFinite(x+y)&&x*x+y*y>.018?Math.atan2(y,x):
   Math.atan2(o.aimY??0,o.aimX??(o.face<0?-1:1));
 }
-export const withoutActorWork=o=>o.workPose||o.workCargo||o.husbandryHand||o.husbandryOtherHand?{...o,workPose:null,workCargo:null,workCargoHand:null,workCargoQty:null,husbandryHand:null,husbandryOtherHand:null}:o;
+export const withoutActorWork=o=>{
+ const hiddenGrip=h=>h&&['haul','animal'].includes(h.slot)?null:h;
+ const {workPose,workCargo,workCargoHand,husbandryHand,husbandryOtherHand,carryPacks,handPresentation}=o;
+ if(!workPose&&!workCargo&&!workCargoHand&&!husbandryHand&&!husbandryOtherHand&&!carryPacks?.haul&&
+   hiddenGrip(handPresentation?.main)===handPresentation?.main&&hiddenGrip(handPresentation?.off)===handPresentation?.off)return o;
+ return {...o,workPose:null,workCargo:null,workCargoHand:null,workCargoQty:null,husbandryHand:null,husbandryOtherHand:null,
+  ...(carryPacks?.haul?{carryPacks:{...carryPacks,haul:null}}:{}),
+  ...(handPresentation?{handPresentation:{main:hiddenGrip(handPresentation.main),off:hiddenGrip(handPresentation.off)}}:{})};
+};
 
 const careCargo=Object.freeze({grain:'fiber',food:'forage',blackberry:'forage',huckleberry:'forage',
  salmonberry:'forage',serviceberry:'forage',rag:'sack',furn_bowl:'sack',shears:'stone',compost:'earth',water:'water'});
 export function sampleActorWork(o,time){
  if(!o||o.ghost||o.dead||o.hp<=0||o.rescue||o.rest?.settled||!Number.isFinite(time))return null;
  const q=o.workPose, valid=q&&workKinds.has(q.kind)&&Number.isFinite(q.start+q.until)&&q.until>q.start;
- const container=visibleWorkEquipment(o);
- const handStock=o.carryPacks?.haul?.pack;
- const handCargo=Object.keys(handStock??{}).find(item=>handStock[item]>0);
+ const player=o.role>=2,grips=player?realmHandPresentation(o):null;
+ const has=(slot)=>grips?.main?.slot===slot?grips.main:grips?.off?.slot===slot?grips.off:null;
+ const equippedTool=player?has('tool')?.item:visibleWorkEquipment(o);
+ const container=equippedTool==='bucket'||equippedTool==='dirtBucket'?equippedTool:null;
+ const handStock=player?null:o.carryPacks?.haul?.pack,haul=has('haul');
+ const handCargo=haul?.item??Object.keys(handStock??{}).find(item=>handStock[item]>0);
  const careAvailable=!o.bodyCarry&&!o.bodyCart&&!o.carryingPlayerRole;
  const validHeld=held=>held&&['main','off'].includes(held.hand)&&Object.hasOwn(careCargo,held.item);
- const held=careAvailable?[o.husbandryHand,o.husbandryOtherHand].filter(validHeld):[];
+ const held=player?['main','off'].flatMap(hand=>grips[hand]?.slot==='animal'?[{...grips[hand],hand}]:[]).filter(validHeld):
+  careAvailable?[o.husbandryHand,o.husbandryOtherHand].filter(validHeld):[];
  const [care,otherCare]=held;
- // Player workCargo may linger after a pickup went into the pack. Only a
- // physical hand load or a projected hand grip can keep the prop visible.
- const carriedCargo=handCargo??(o.workCargoHand||!(o.role>=2)?o.workCargo:null);
- const logQty=Math.max(1,Math.min(3,Math.floor(handStock?.wood??(o.workCargoHand?o.workCargoQty??1:1))));
+ // The work marker is not inventory. The current grip is authoritative for
+ // players even while a pickup, forage, drop or previous network cue plays.
+ const legacyPeer=player&&!o.pack&&!o.handPresentation&&o.workCargoHand;
+ const carriedCargo=handCargo??(legacyPeer||!player?o.workCargo:null);
+ const logQty=Math.max(1,Math.min(3,Math.floor(haul?.item==='wood'?haul.qty:handStock?.wood??(legacyPeer?o.workCargoQty??1:1))));
  const carry=container==='bucket'?'water':container==='dirtBucket'?'dirtBucket':care?careCargo[care.item]:workCargoShape(carriedCargo);
- if(!valid||time<q.start||time>=q.until){
+ if(!valid||time<q.start||time>=q.until||player&&carry){
   if(!carry)return null;
   const swing=Math.sin(o.gait??0)*(o.stride??0)*.018;
-  const grip=container==='bucket'||container==='dirtBucket'?'both':care?.hand??o.workCargoHand??o.carryPacks?.haul?.hand??'both';
+  const grip=container?'both':care?.hand??(haul?(grips.main?.slot==='haul'?(grips.off?.slot==='haul'?'both':'main'):'off'):
+   (!player||legacyPeer?o.workCargoHand??o.carryPacks?.haul?.hand:null))??'both';
   const side=grip==='off'?-1:grip==='main'?1:0;
   const heldWeight=h=>Math.min(.95,(h.item==='shears'?.72:.53)+Math.sqrt(Math.max(0,(h.qty??1)-1))*.06);
   const sidePoint=i=>[i*.246,i?.30:.36,(i?.47:.55)+swing];
@@ -80,6 +95,7 @@ export function sampleActorWork(o,time){
    ...(otherCare&&side?{extraCare:{cargo:careCargo[otherCare.item],care:otherCare.item,weight:heldWeight(otherCare),bundle:sidePoint(-side)}}:{})};
  }
  const t=(time-q.start)/(q.until-q.start),kind=q.kind;
+ if(player&&!carry&&['pickup','drop','branches'].includes(kind))return null;
  const pickup=kind==='pickup'||kind==='branches';
  const blend=curve(t/.13)*(pickup&&carry?1:kind==='drop'&&t<.35?1:curve((1-t)/.17)),aim=actorWorkFacing(o,q);
  let bend=0,tool=null,cargo=null,weight=0,sweep=0,rise=0,hands,bundle,contact=0;
@@ -92,7 +108,7 @@ export function sampleActorWork(o,time){
   const push=curve(p<.57?p/.57:(1-p)/.43);
   const up=curve(p<.32?p/.32:Math.max(0,(.58-p)/.26));
   contact=curve(1-Math.abs(p-.57)/.13)*blend;
-  tool=workTool(o,q);
+  tool=!player||has('tool')&&({axe:'hatchet',pick:'pick',shovel:'shovel'})[q.tool]===has('tool').item?workTool(o,q):null;
   if(!tool){
    // Reach, pull, position, or press the material using both hands rather
    // than swinging an invisible implement.
@@ -125,5 +141,8 @@ export function sampleActorWork(o,time){
   weight=dropping?1-curve((t-.48)/.13):curve((t-.44)/.15)*blend;
   hands=[[-.14,.28+bend*.14,h],[.14,.28+bend*.14,h]];bundle=[0,.36+bend*.16,h-.017];
  }
+ // Preserve the timed body movement for gathering empty-handed, but no
+ // hypothetical bundle, bucket or material is ever attached to those hands.
+ if(player&&!carry){cargo=null;bundle=null;weight=0;}
  return {kind,progress:t,blend,aim,bend,tool,cargo,logQty,container,weight,sweep,rise,hands,bundle,contact};
 }

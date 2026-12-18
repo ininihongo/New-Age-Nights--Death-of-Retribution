@@ -493,7 +493,8 @@ function handUseSlots(p,ignore=null){
  if(p.bodyCarry||p.carryingPlayerRole||p.bodyCart)return {main:'load',off:'load'};
  if(ignore!=='pack'&&(carryPackSlotsInUse(p).hand||p.packPose?.hand))main='pack';
  const tool=(['hatchet','pick','shovel','shepherdCrook'].includes(p.earthHands)?realmHeldTool(p,p.earthHands):
-  ['bucket','dirtBucket'].includes(p.earthHands))&&p.earthHands;
+  p.earthHands==='bucket'?(!p.pack||p.pack.water>0):
+  p.earthHands==='dirtBucket'&&(!p.pack||dirtInBucket(p)))&&p.earthHands;
  if(ignore!=='tool'&&tool&&!main){
   main='tool';if(realmTwoHanded(tool))off='tool';
  }
@@ -503,7 +504,8 @@ function handUseSlots(p,ignore=null){
  }
  if(ignore!=='auxWeapon'&&p.auxWeapon&&!off)off='auxWeapon';
  if(ignore!=='shield'&&p.offhand==='woodShield'&&(!p.pack||p.pack.woodShield>0)&&!off)off='shield';
- if(ignore!=='light'&&p.portableLight?.mode==='hand'&&!off)off='light';
+ const lamp=PORTABLE_LIGHTS[p.portableLight?.kind];
+ if(ignore!=='light'&&lamp&&p.portableLight.mode==='hand'&&(!p.pack||p.pack[lamp.item]>0)&&!off)off='light';
  for(const field of animalHandFields){
   if(ignore===field)continue;
   const care=p[field];if(!care||!livestockHandItem(care.item)||heldAnimalStackSize(care)<1)continue;
@@ -532,6 +534,24 @@ function resolveHandItems(p,{main,off}){
   k==='pack'?p.carryPacks?.items?.[pack]?.kind??p.packPose?.hand??'pack':
   animalHandFields.includes(k)?p[k].item:k==='light'?PORTABLE_LIGHTS[p.portableLight?.kind]?.item??'light':k==='ice'?'Ice block':k;
  return {main:item(main),off:item(off)};
+}
+// One presentation contract for the paper doll and every player renderer.
+ // Guests get only these currently occupied grips, never inventory records.
+export function realmHandPresentation(p){
+ if(!p||p.ghost||p.dead||p.hp<=0||p.rescue||isSoul(p))return {main:null,off:null};
+ if(!p.pack&&p.handPresentation)return p.handPresentation;
+ const slots=handUseSlots(p),items=resolveHandItems(p,slots),haul=p.carryPacks?.haul;
+ const cargo=slots.main==='haul'||slots.off==='haul'?things(haul?.pack??{}).find(([k,n])=>n>0&&realmBulkyHandCargo({[k]:n}))??things(haul?.pack??{})[0]:null;
+ const grip=side=>{
+  const slot=slots[side],item=items[side];
+  if(!item)return null;
+  if(slot==='haul')return cargo?{slot,item:cargo[0],qty:Math.min(999,cargo[1])}:null;
+  if(animalHandFields.includes(slot))return {slot:'animal',item,qty:Math.min(999,heldAnimalStackSize(p[slot]))};
+  if(slot==='light')return {slot,item,model:p.portableLight.kind};
+  if(slot==='tool'&&item==='dirtBucket'&&p.wetSoilBucket)return {slot,item,model:item,wet:true};
+  return {slot,item};
+ };
+ return {main:grip('main'),off:grip('off')};
 }
 export function realmHandUse(p){
  return resolveHandItems(p,handUseSlots(p));
@@ -562,9 +582,11 @@ function heldHandLabel(p,slot,item){
 }
 export function realmHandStatus(p){
  const slots=handUseSlots(p);
- if(!slots.main&&!slots.off)return {main:null,off:null,both:false};
+ const grip=realmHandPresentation(p);
+ if(!grip.main&&!grip.off)return {main:null,off:null,both:false};
  const {main,off}=resolveHandItems(p,slots);
- return {main:heldHandLabel(p,slots.main,main),off:heldHandLabel(p,slots.off,off),both:!!slots.main&&slots.main===slots.off};
+ return {main:grip.main?heldHandLabel(p,slots.main,main):null,off:grip.off?heldHandLabel(p,slots.off,off):null,
+  both:!!grip.main&&!!grip.off&&slots.main===slots.off};
 }
 function handLimit(p,verb,item,required,replace=null){
  const slots=handUseSlots(p,replace),sides=required==='main'||required==='off'?[required]:['main','off'];
@@ -692,7 +714,7 @@ function restoreRealmWeaponMounts(p,source){
 }
 export function realmEquipmentPose(p){
  if(!p||isSoul(p))return {};
- const pose={};
+ const pose={...(p.role>=2?{handPresentation:realmHandPresentation(p)}:{})};
  if(p.weapon&&weaponSide(p)==='off')pose.weaponHand='off';
  if(p.auxWeapon)pose.auxWeapon=p.auxWeapon;
  for(const [slot,key] of Object.entries(REALM_WEAPON_MOUNTS))

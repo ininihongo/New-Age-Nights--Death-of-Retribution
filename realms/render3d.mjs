@@ -2540,7 +2540,7 @@ export function createRealm3d(canvas){
     }
     const held=corpseOnActor(s,o);
     if(held)addWorldProp(scene,'corpse',corpseCarryPose(held,o),h+.43);
-    if(o.hp>0&&!o.workCargo&&carriers.has(o.id))scene.box(o.x+(o.aimX??1)*.21,o.y+(o.aimY??0)*.21,h+.39,.30,.23,.22,'#bf965c');
+    if(o.hp>0&&!(o.role>=2)&&!o.workCargo&&carriers.has(o.id))scene.box(o.x+(o.aimX??1)*.21,o.y+(o.aimY??0)*.21,h+.39,.30,.23,.22,'#bf965c');
     if(o.wardHP>0)wards.push({o,h});
     if(!hudless&&o.advisor&&o.hp>0&&z>=7)advisors.push({o,h});
     if(!hudless&&cam.captainIds?.has(o.id)&&o.hp>0&&!o.rescue&&!o.ghost)captainLabels.push({o,h,alpha});
