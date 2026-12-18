@@ -3439,13 +3439,13 @@ function furnitureAction(s,p,a){
 export const BUSINESS_FAVOR_REQUIRED=12;
 const civicBusinessEligible=(n,b)=>alive(n)&&n.flag===b.flag&&n.settled&&!n.child&&!n.party&&n.mode!=='leaving';
 const civicBusinessAppointable=(n,b)=>civicBusinessEligible(n,b)&&!n.paused&&!n.watch&&!n.unit&&!n.event&&!n.messenger;
-function businessProprietor(s,b){
+function businessProprietor(s,b,workers=null){
  if(!npcBusinessTown(s,b)||b.npcBusinessDeed||Number.isSafeInteger(b.claimedBy)||Number.isSafeInteger(b.owner))return null;
  const deed=b.ownerPerson??b.claimedBy;
  if(deed!=null){const n=record(s.people,deed);return civicBusinessEligible(n,b)?n:null;}
  const incumbent=record(s.people,b.businessProprietor);
  if(civicBusinessEligible(incumbent,b))return incumbent;
- const staff=Object.values(s.people).filter(n=>n.job===b.id&&civicBusinessAppointable(n,b));
+ const staff=(workers??Object.values(s.people)).filter(n=>n.job===b.id&&civicBusinessAppointable(n,b));
  return staff.sort((a,z)=>a.id.localeCompare(z.id))[0]??null;
 }
 function businessVacancyView(s,b,except=null){
@@ -23283,10 +23283,29 @@ function townWorkStorage(s,flag,p,type='store',cargo=null){
  return nearest(buildingsOf(s,type,flag).filter(b=>(b.claimedBy==null||canInteractProperty(s,p,b))&&
   (!cargo||Object.keys(cargo).some(k=>storeRoom(s,b,k)>0))),p);
 }
+function jobDirectoryRoster(s){
+ const rows=new Map();let built=false;
+ return id=>{
+  if(!built){
+   built=true;
+   for(const n of Object.values(s.people??{}))if(n.job){let group=rows.get(n.job);if(!group)rows.set(n.job,group=[]);group.push(n);}
+  }
+  return rows.get(id)??[];
+ };
+}
+// Listing a business never waives the proprietor's approval or favor.
+function townJobOffice(s,p,b,roster){
+ if(s.sneakServerView)return b.workplaceJobRoute??'unavailable';
+ const titled=b.npcBusinessDeed||b.claimedBy!=null||b.ownerPerson!=null;
+ if(titled&&canManagePropertyStaff(s,p,b))return 'civic';
+ const business=npcBusinessTown(s,b);
+ if(business&&businessProprietor(s,b,roster(b.id)))return 'proprietor';
+ return titled||business&&Number.isSafeInteger(b.owner)?'private':'civic';
+}
 // Keep the host's full counts without disclosing worker identities.
 export function realmStaffingProjection(s,p){
  if(!p||isSoul(p)||p.ghost)return {};
- const maySee=new Map(),out=Object.create(null);let counts;
+ const maySee=new Map(),out=Object.create(null),roster=jobDirectoryRoster(s);let counts;
  for(const b of Object.values(s.buildings??{}))if(townJobCandidate(b)){
   if(!maySee.has(b.flag)){
    const f=s.buildings[b.flag],near=!!f&&distance(p,f)<=135;
@@ -23294,24 +23313,25 @@ export function realmStaffingProjection(s,p){
   }
   if(!maySee.get(b.flag)&&(distance(p,b)>135||!explored(p,b.x,b.y)))continue;
   const staff=(counts??=buildingStaffIndex(s)).get(b.id)??0,limit=buildingWorkerLimit(b);
-  out[b.id]={staff,limit,vacancies:Math.max(0,limit-staff)};
+  out[b.id]={staff,limit,vacancies:Math.max(0,limit-staff),route:townJobOffice(s,p,b,roster)};
  }
  return out;
 }
 export function realmTownJobOptions(s,p,n,includeFull=false){
  if(!s.townShiftsVersion||!alive(p)||isSoul(p)||p.offline||p.ghost||p.rescue)return [];
  const f=n?.type==='flag'&&canManageFactionJobs(s,p,n)?n:townHiringResident(s,p,n);if(!f)return [];
- const sites=buildingsOf(s,null,f.id).filter(b=>townJobCandidate(b)&&
-  (!f.generated||!npcBusinessTown(s,b))&&(b.claimedBy==null||canManagePropertyStaff(s,p,b)));
- const options=[];
- const add=(job,b)=>{const staffing=b?workplaceStaffing(s,b):null;
-  const available=!b||(!s.sneakServerView?buildingHasVacancy(s,b,p):!!staffing?.vacancies||ownsWorkplaceSeat(s,p,b));
-  if(includeFull||available)options.push({job,label:townJobLabel(job),workplace:b?.id??null,staffing,available});
+ const sites=buildingsOf(s,null,f.id).filter(b=>townJobCandidate(b)&&!b.buried&&!b.fieldCamp);
+ const options=[],roster=jobDirectoryRoster(s);
+ const add=(job,b,route='civic')=>{const staffing=b?workplaceStaffing(s,b):null;
+  const available=route==='civic'&&(!b||(!s.sneakServerView?buildingHasVacancy(s,b,p):!!staffing?.vacancies||ownsWorkplaceSeat(s,p,b)));
+  if(includeFull||available)options.push({job,label:townJobLabel(job),workplace:b?.id??null,staffing,available,
+   ...(route==='civic'?{}:{route})});
  };
- for(const b of sites){add(b.type,b);if(b.type==='store')add('planter',b);}
+ for(const b of sites){const route=townJobOffice(s,p,b,roster);add(b.type,b,route);if(b.type==='store'&&route==='civic')add('planter',b);}
  if(f.marketZone?.slots?.length&&townWorkStorage(s,f.id,p))add('civicMerchant');
  if(canManageFactionJobs(s,p,f))add('advisor');
- return options.sort((a,b)=>Number(b.available)-Number(a.available)||a.label.localeCompare(b.label)||
+ const rank=o=>o.available?2:o.route==='proprietor'&&o.staffing?.vacancies?1:0;
+ return options.sort((a,b)=>rank(b)-rank(a)||a.label.localeCompare(b.label)||
   distance(p,s.buildings[a.workplace]??p)-distance(p,s.buildings[b.workplace]??p)||String(a.workplace).localeCompare(String(b.workplace)));
 }
 function townJobDrop(s,p,d,e){
@@ -23468,7 +23488,12 @@ function townWorkAction(s,p,a){
   if(!ownBanner&&!canSpeakToCitizen(s,p,n))return msg(false,'Speak face to face with an advisor or settlement leader, or stand at your own banner.');
   const contact=ownBanner?b:n;
   const option=realmTownJobOptions(s,p,contact).find(o=>o.job===a.job&&o.workplace===(a.workplace??null));
-  if(!option)return msg(false,'That role has no available workplace or is not hiring.');
+  if(!option){
+   const listed=realmTownJobOptions(s,p,contact,true).find(o=>o.job===a.job&&o.workplace===(a.workplace??null));
+   return msg(false,listed?.route==='proprietor'&&listed.staffing?.vacancies?
+    'Speak face to face with the proprietor to apply for this job.':
+    'That role has no available workplace or is not hiring.');
+  }
   if(count(playerStallLoad(s,p)??{})||p.marketStallOpen||e&&count(townJobCargoLimit(s,p,e)))return msg(false,'Finish returning your old shift’s goods before changing jobs.');
   const place=s.buildings[option.workplace];p.townEmployment=newTownEmployment(s,p,ownBanner?b:s.buildings[n.flag],option.job,place);
   if(place?.businessHiring&&!businessVacancyView(s,place).vacancies){delete place.businessHiring;bumpMap(s);}

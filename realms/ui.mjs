@@ -5449,7 +5449,12 @@ function workplaceButton(label,data,available,highlight=false){
 }
 function townJobButtons(rows,id){
  return rows.map(o=>{const b=s.buildings[o.workplace],a={act:'townWork',mode:'join',id,job:o.job,...(o.workplace?{workplace:o.workplace}:{})};
-  return b?workplaceRow(b,o.label,o.staffing,workplaceButton(o.available?'Take this job':o.staffing?'Full':'Unavailable',a,o.available,o.available&&!!o.staffing?.vacancies)):workplaceButton(o.label,a,o.available);
+  if(!b)return workplaceButton(o.label,a,o.available);
+  const managed=o.route==='proprietor'&&o.staffing?.vacancies?
+   '<span class="workplace-apply">Ask the proprietor about this opening.</span>':o.route==='private'?
+   '<span class="workplace-apply">Privately managed</span>':'';
+  return workplaceRow(b,o.label,o.staffing,managed||workplaceButton(o.available?'Take this job':
+   o.staffing&&o.staffing.vacancies===0?'Full':'Unavailable',a,o.available,o.available&&!!o.staffing?.vacancies));
  }).join('');
 }
 function settlementStaffingPanel(n,f){
@@ -5530,7 +5535,7 @@ function townResidentWork(n,p){
  }
  if(dialogContext.page==='townWorker'){
   return audienceCard('Daily work','Take a settlement job',
-   '<p>Work follows the realm clock. The green arrow shows your next task or where to return a load.</p>',
+   '<p>Open jobs are highlighted. You can take settlement-run jobs here; apply to the proprietor for other openings. When you’re on shift, the green arrow shows your next task or delivery.</p>',
    townJobButtons(jobs,n.id)+
    ' '+button('Back to conversation',{act:'talkPage',kind:''}));
  }

@@ -662,3 +662,4 @@ html[data-pad-nav="true"] .minimal-shell :is(dialog,#gameMenu,#lobby) :is(button
 .workplace-row{flex-wrap:wrap;gap:.35rem .55rem}
 .workplace-staff{font-size:.9em;overflow-wrap:anywhere}
 .workplace-vacant{display:inline-block;padding:.15em .45em;border-radius:.3em;background:#324529;color:#f1ffe6;font-weight:700}
+.workplace-apply{font-size:.88em;color:#e0dcba;overflow-wrap:anywhere}
