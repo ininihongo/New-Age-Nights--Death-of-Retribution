@@ -35,7 +35,7 @@ import {gateWatchOf,npcSettlementGate,requestSettlementGate,settlementGateDuty,s
 import {FORT_PROJECTS,FORT_WIDTH,FORT_DECK,FORT_TOWER_DECK,fortWallBasis,fortStair,fortSegmentGap,fortDeckRoute,fortJoint,pickFortWall,fortWorldIndex,nearbyFortWalls,fortGateMax,reinforceFortGate} from './fortifications.mjs';
 import {FINE_WATER_BUCKET,fineWaterParentCells,gatherFineWater,gatherFineWaterSquare,drainFineWaterCells} from './fine-water.mjs';
 import {terrainHex,hexCenter,hexKey,neighbors,hexCorners,hexesOverRect,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
-import {constructionLotContains,constructionLotHexes,pathLotHexes,rectangleLotHexes} from './construction-footprint.mjs';
+import {constructionLotContains,constructionLotHexes,constructionLotHalfWithin,pathLotHexes,rectangleLotHexes} from './construction-footprint.mjs';
 import {fineTerrainMaterial,fineColumnHeight,fineGroundHeight,fineVoxel,FINE_LAYER,VOXEL_TENTHS,EXCAVATION_LIMIT,EXCAVATION_AIR_WATER,excavationNeighbor,excavationLayer,excavationFeet,excavationRim,excavationSolid,excavationLevel,excavationVoidFloor,excavationWaterCapacity,excavationWaterLevel,fineSnowUnits,finePackedSnowUnits,fineSnowSurface,snowTravelPace,FINE_SNOW_PER_PACKET} from './world.mjs';
 import {pourFineWater,landFineWater,returnFineOceanWater,fineWaterCell,liftFineIce,placeFineIce,meltLooseFineIce,clearFineSnow} from './fine-water.mjs';
 import {territoryAt,territoryConflicts,territoryTileConflicts,buildingClaimRadius,claimTerritoryRadius,claimTerritoryRegion,releaseHexTerritory,carryHexTerritory} from './territory.mjs';
@@ -2004,11 +2004,18 @@ function civicHousePermit(s,p,project=null){
   (!project||project.type===civicHousingType&&!project.target&&project.role===p.role&&q?.town===a.town&&q.body===a.body)&&
   p.civicHomeClaimed?.body!==a.body?{...a,...w,town:t.id,body:a.body}:null;
 }
-function civicHouseCover(s,zone,pt,r){
+function civicHouseClaims(s,zone,pt,r){
  const edge=r*1.09+.12;
- return !!zone&&distance(zone,pt)+edge<=zone.radius&&sector(s,pt.x,pt.y)===zone.flag&&
+ return !!zone&&sector(s,pt.x,pt.y)===zone.flag&&
   !territoryConflicts(s,pt,pt,edge,id=>id!==zone.flag)&&
   mainDirs.every(([u,v])=>sector(s,pt.x+u*edge,pt.y+v*edge)===zone.flag);
+}
+function civicHouseCover(s,zone,pt,r){
+ // NPC surveys still prefer a fully interior plot.
+ return !!zone&&distance(zone,pt)+r*1.09+.12<=zone.radius&&civicHouseClaims(s,zone,pt,r);
+}
+function civicHousePermitCovers(s,zone,site){
+ return constructionLotHalfWithin(constructionLotHexes(site),zone)&&civicHouseClaims(s,zone,site,site.radius);
 }
 function setCivicHomeWard(t,q){
  return t.civicResidence={x:q.x,y:q.y,radius:civicHousingRadius,flag:t.flag,faction:t.faction};
@@ -2052,7 +2059,7 @@ function civicHomeRequest(s,p,a){
  if(!zone)return msg(false,'There is no suitable space in our residential area right now. Check again after the town clears or expands it.');
  const body=familyIdentity(p);
  p.civicHomePermit={town:t.id,flag:t.flag,faction:t.faction,body};
- const instruction='Build a Tent in the marked residential area. It becomes your private home when you finish the work.';
+ const instruction='Place at least half your Tent inside the marked residential area. It becomes your private home when you finish the work.';
  speakNomadOrder(s,n,p.name+', '+instruction);
  noteWorld(s,'advisor.home_plot',{actor:p.id,town:t.id,advisor:n.id});
  return {...msg(true,instruction),civicHome:{...zone}};
@@ -7154,13 +7161,15 @@ function plotSiteError(s,p,type,x,y,project=null,angle=project?.angle,civicHome=
   return tier<realmHousingTier(expected)?'This blueprint was replaced here. Reopen Housing and select '+display(expected)+'.':
    'Ask a University Mage to research '+realmResearchTitle(realmHousingStudy,tier)+' in this settlement first.';
  }
- const ward=personal&&civicHousePermit(s,p,project);
- const residential=ward&&type===civicHousingType&&civicHouseCover(s,ward,{x,y},radius);
- if(personal&&!residential)return 'Place one Tent completely inside your assigned residential area.';
+ const ward=personal&&civicHousePermit(s,p,project),lot=constructionLotHexes({x,y,radius});
+ if(personal&&(!ward||type!==civicHousingType))return 'Your residential permit is for one starter Tent in this settlement.';
+ if(personal&&!constructionLotHalfWithin(lot,ward))return 'Place at least half the Tent inside your assigned residential area.';
+ if(personal&&!civicHouseClaims(s,ward,{x,y},radius))return 'Keep the whole footprint on one side of the claim boundary.';
+ const residential=!!ward;
  if(personal&&!project&&(hasCivicHome(s,p)||civicHousingSite(s,p)))return 'You can have only one starter home claim and one active site.';
  if(residential&&constructionRoadTargets(s,{x,y,radius}).length)return 'Keep the residential footprint clear of town roads.';
  if(project&&(flag??null)!==project.flag)return 'The lot changed ownership before the work finished.';
- const boundary=lotBuildProblem(s,p,constructionLotHexes({x,y,radius}),{wardFlag:residential?flag:null});if(boundary)return boundary;
+ const boundary=lotBuildProblem(s,p,lot,{wardFlag:residential?flag:null});if(boundary)return boundary;
  if(s.directed&&flag&&!residential&&!canBuildProperty(s,p,s.buildings[flag]))return 'Only the crown or a member with Building permission may start a new structure here.';
  const water=buildingWaterError(s,x,y,radius);if(water)return water;
  const foundation=s.directed?foundationFootprint(s,x,y,radius,true):null;
@@ -8206,7 +8215,7 @@ const housingExpansionFlag=(s,b)=>researchTown(s,sector(s,b.x,b.y));
 function housingExpansionWard(s,p,b,radius,flag){
  if(!civicHousingOwnDeed(p,b))return null;
  const town=knownBannerTown(s,flag),zone=civicHomeWard(town);
- return civicHouseCover(s,zone,b,radius)?flag:null;
+ return civicHousePermitCovers(s,zone,{x:b.x,y:b.y,radius})?flag:null;
 }
 function housingExpansionQuote(s,b){
  const tier=realmHousingTier(b?.type),type=tier>=0?HOUSING[tier+1]:null;
@@ -8957,7 +8966,7 @@ export function canBuildSite(s,p,id){
  if(!p||p.ghost)return false;
  const j=record(s.construction??{},id),r=record(s.roadJobs??{},id);
  if(j?.nomadJourney)return p.nomadJourney===j.nomadJourney&&(s.sneakServerView?(j.sharedTribe||j.role===p.role):nomadTribeMember(s.nomadJourneys?.[j.nomadJourney],p));
- if(j?.civicHome){const ward=civicHousePermit(s,p,j);return j.role===p.role&&!!ward&&civicHouseCover(s,ward,j,j.radius);}
+ if(j?.civicHome){const ward=civicHousePermit(s,p,j);return j.role===p.role&&!!ward&&civicHousePermitCovers(s,ward,j);}
  if(j){
   if(j.autonomous)return false;
   const target=j.target&&record(s.buildings,j.target);

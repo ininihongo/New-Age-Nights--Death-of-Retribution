@@ -5418,7 +5418,7 @@ function civicHomeAdvisorPanel(n,p){
  if(!result)return '';
  const description=result.built?'You have already received your starter home claim.':
   result.site?'Your starter site is recorded. Clear it, deliver its materials, and finish the labor to receive the deed.':
-  'The advisor sets aside a residential area for settlers. Stake one Tent there; supply the usual materials and labor, and the finished home will be yours.';
+  'The advisor sets aside a residential area for settlers. Place at least half your Tent inside it. Supply the usual materials and labor, and the finished home will be yours.';
  const ask=result.built||result.site?'':button(result.permitted?'Show residential area':'Request a starter home plot',{act:'advisorHome',id:n.id});
  return audienceCard('Residential planning','A first home','<p>'+esc(description)+'</p>',ask);
 }
@@ -8045,7 +8045,7 @@ function enterStarterPlacement(zone){
  cursor=null;placementPreview=null;
  placing={type:'tent',angle:0,civicHome:true,zone};
  $('dialog').close();
- hint('Stake your Tent inside the outlined residential area. Clear, supply and build it to receive your deed.');
+ hint('Place at least half your Tent inside the outlined residential area. Clear, supply and build it to receive your deed.');
 }
 function roadChoice(plan,pt){
  return {flag:plan.id,kind:plan.kind,tier:plan.tier,sx:plan.start?.x,sy:plan.start?.y,x:pt.x,y:pt.y};

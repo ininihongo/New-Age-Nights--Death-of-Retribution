@@ -31,6 +31,17 @@ export function constructionLotHexes(site){
  return tiles;
 }
 
+// Compare the actual occupied terrain hexes, using their centers against the
+// same outline shown to the player. A center on the boundary counts as in.
+export function constructionLotHalfWithin(tiles,zone){
+ if(!tiles.length||!zone||!(zone.radius>0)||!Number.isFinite(zone.x+zone.y+zone.radius))return false;
+ const threshold=Math.ceil(tiles.length/2),r2=zone.radius**2+1e-9;
+ let inside=0;
+ for(const {x,y} of tiles)
+  if((x-zone.x)**2+(y-zone.y)**2<=r2&&++inside>=threshold)return true;
+ return false;
+}
+
 // Use real surface extents, not corner-only sampling. Touching at one
 // point or edge does not reserve either property's neighbouring cell.
 const cross=(a,b,p)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
