@@ -6682,6 +6682,7 @@ function harvestResourcePatch(s,p,k,x,y,mode,works){
    ...(modern?{cap:STUMP_MATERIAL,amount:STUMP_MATERIAL,treeCap:q.cap}:{cap:q.cap}),
    ready:regrows?s.time+Math.max(2,rate(s,115,'resourceRegrow')/realmPlantWeather(s).regrow):0,
    regrows,fellAt:s.time,fallX:length>.01?dx/length:1,fallY:length>.01?dy/length:0};
+   treeFallSound(s,root);
  }else if(kind==='bush'&&mode!=='cut'&&!works){
   const growthStart=realmCalendarTime(s);
   s.nodes[k]={kind:'bushDormant',...resourceRootStamp(q),...(q.species?{species:q.species}:{}),...resourceRegrowthDesign(s,x,y,q.design),
@@ -6804,7 +6805,10 @@ function harvestUnpaced(s,p,k,mode,works=false,exactWater=null,grassSlot=null){
  if(n?.ready>s.time&&!['cut','uproot','haul','cap'].includes(mode))return 'This resource is still replenishing.';
 
  if(kind==='tree'){
-  if(mode==='cut'){s.nodes[k]={kind:'stump',ready:0};bumpMap(s);add(p.pack,'wood',yieldCount(s,miningTool(p,'hatchet',3,2)));add(p.pack,'seed',yieldCount(s,1));return null;}
+  if(mode==='cut'){
+   s.nodes[k]={kind:'stump',ready:0};bumpMap(s);treeFallSound(s,pos);
+   add(p.pack,'wood',yieldCount(s,miningTool(p,'hatchet',3,2)));add(p.pack,'seed',yieldCount(s,1));return null;
+  }
   add(p.pack,'wood',yieldCount(s,1));add(p.pack,'seed',yieldCount(s,1));s.nodes[k]={kind,ready:s.time+rate(s,14,'resourceRegrow')};return null;
  }
  if(kind==='stump'||kind==='sapling'){
@@ -11487,6 +11491,9 @@ function eventPoint(s,k,x,y,tx=x,ty=y,space=null,contact=null,sound=true,materia
  s.fx.push({k,x,y,tx,ty,t:s.time,impactId:s.impactSerial,inside:space?.inside??null,houseHeight:space?.houseHeight??0,...(contact?{contact}:{}),...(!sound?{sound}:{}),...(material?{material}:{}),...(damageRing?{damageRing}:{})});
  if(s.fx.length>45)s.fx.shift();
 }
+// Only a confirmed fall gets this separate sound; a chop, stump removal, or
+// placement of already-fallen timber must not sound like a tree came down.
+function treeFallSound(s,p){eventPoint(s,'treeFall',p.x,p.y);}
 // Gameplay has already accepted this cast. Keep effects in the same bounded
 // authoritative stream as impacts, so peers never render a client-only fake.
 function abilityVisual(s,visual,at,source=at,ending=at,dir=null){
@@ -11899,6 +11906,7 @@ function removeMagicPlant(s,row,fallen=false){
  if(n.kind==='grass')recordGrassClump(s,u,v,n,{kind:'clear',amount:0,ready:0,...root});
  else if(fallen){
   s.nodes[cellKey(u,v)]={kind:'stump',amount:10,cap:10,ready:0,regrows:false,species:n.species,design:n.design,elementalStumpAt:s.time,...root};
+   if(standingTimber(n.kind))treeFallSound(s,n);
  }else s.nodes[cellKey(u,v)]={kind:'clear',amount:0,ready:0,...root,...(base.grassCompanion?{grassCompanion:base.grassCompanion,meadowAnchor:base.meadowAnchor}:{})};
  bumpMap(s);
 }
@@ -11911,7 +11919,7 @@ function burnMaterial(s,a,progress,stage){
     removeMagicPlant(s,row,true);fallen=true;
     const dx=n.x-a.x,dy=n.y-a.y,d=Math.hypot(dx,dy)||1;
     elementalCue(s,{x:n.x,y:n.y,tx:n.x+dx/d*1.2,ty:n.y+dy/d*1.2,mode:'worldTopple',color:'#72543b',radius:.43,lifetime:.8});
-    eventPoint(s,'burst',n.x,n.y,n.x,n.y,n,'wood',true);
+    eventPoint(s,'burst',n.x,n.y,n.x,n.y,n,'wood',false);
    }
    else if(!wood&&progress>=(thick?(stage?3.25:4.5):1.35)&&s.time-(s.nodes[cellKey(row.u,row.v)]?.elementalStumpAt??-Infinity)>1.05*REALM_PLAY_RATE)removeMagicPlant(s,row);
   }
@@ -12122,6 +12130,7 @@ const materialApi={
    const radius=n.debrisKind==='timber'?1.17:n.debrisKind==='brush'?.53:.62+n.size*.38;
    magicDebrisHits(s,n,n,j,Math.min(38,force*(n.debrisKind==='brush'?.30:.88)),radius);
    settleMagicDebris(s,n,j);
+    if(n.debrisKind==='timber'&&standingTimber(n.kind))treeFallSound(s,n);
    elementalCue(s,{x:n.x,y:n.y,mode:'impact',color:'#ac936a',radius,lifetime:.38});
    return;
   }
@@ -14701,7 +14710,7 @@ function securitySight(s,n,f,t,dt,urgent=false){
  const retained=recent?(p.targets??[]).filter(id=>{
   const o=securityFoeAt(s,id);return alive(o)&&distance(o,lead)<12&&isEnemyOf(s,n,o);
  }):[];
- q.alarm={x:lead.x,y:lead.y,target:lead.id,targets:[...new Set([...members,...retained])].slice(0,SECURITY_MAX_CONTACTS),
+ q.alarm={seenAt:s.time,x:lead.x,y:lead.y,target:lead.id,targets:[...new Set([...members,...retained])].slice(0,SECURITY_MAX_CONTACTS),
    strength:threat,maxSeen:strongest,source:n.id,until:s.time+24};
  const escalate=threat>=SECURITY_LARGE&&(!recent||p.maxSeen<SECURITY_LARGE);
  if(threat>=SECURITY_LARGE){
@@ -14800,7 +14809,7 @@ function settlementSecurityCompanies(s,d){
    captain=military.find(securityFree);t.captain=captain?.id??null;
   }
   const policy=t.security,alarm=policy?.alarm;
-  if(!alarm||alarm.until<=s.time)continue;
+  if(!alarm||alarm.until<=s.time||t.settlementDefenseOrder)continue;
   const f=s.buildings[t.flag],lead=alarm.targets.map(id=>securityFoeAt(s,id)).find(o=>alive(o)&&!o.ghost&&!o.offline&&
    distance(o,f)<=SECURITY_THREAT_RADIUS&&military.some(n=>isEnemyOf(s,n,o)));
   if(!lead)continue;
@@ -15321,6 +15330,77 @@ function humanDefenseCamps(s){
 function humanCampFor(s,n){
  return humanDefenseCamps(s).find(t=>n.flag&&n.flag===t.flag||n.town===t.id||n.originAllegiance===t.id)??null;
 }
+// A nomad company ceases to be a camp when its charter takes effect.
+// Keep its new town's civilian defense separate from the traveling captain's
+// duties. The settlement advisor (or ruler until there is one) issues the order.
+const foundedDefenseTown=t=>t?.id?.startsWith('nomad-hold:')&&t.kind!=='camp'&&t.kind!=='warcamp'&&t.stage!=='cleared';
+const foundedDefenseResident=(s,n)=>alive(n)&&!n.creature&&!n.child&&!n.rescue&&!n.ghost&&n.settled&&
+ !n.arriving&&!n.event&&!n.party&&!n.messenger&&!n.sheltering&&!n.paused&&!n.prisoner&&!n.captured&&!childcareDeclinesNewWork(s,n)&&
+ !n.royalDuty&&!n.royalDeployment&&!n.unit?.camp&&!n.warPlan&&!n.warDefense&&!royalRegimentMemberBusy(s,n)&&
+ !rtsManages(s,n)&&!battlefieldActing(s,n)&&!royalDetained(s,n)&&!jailedActor(s,n)&&!n.jailDuty;
+function tickFoundedSettlementDefense(s,frame,dt){
+ if(!usesDuels(s))return;
+ const towns=new Map();
+ for(const t of Object.values(s.director?.towns??{})){
+  const f=s.buildings[t.flag];
+  if(foundedDefenseTown(t)&&alive(f)&&!['defending','surrendered'].includes(t.siegeOccupation?.phase))towns.set(f.id,{t,f,crew:[]});
+ }
+ if(!towns.size)return;
+ for(const n of frame.actors){
+  const town=towns.get(n.flag);
+  if(town&&s.people[n.id]===n&&foundedDefenseResident(s,n)&&distance(n,town.f)<=SECURITY_THREAT_RADIUS)town.crew.push(n);
+ }
+ for(const {t,f,crew} of towns.values()){
+  // Do this before work, sleep and advisor dispatch can bypass detection.
+  // securitySight staggers the physical vision checks, and ordinary watch
+  // logic remains the authority for recognized contacts and hostile relations.
+  for(const n of crew)securitySight(s,n,f,t,dt);
+  const a=t.security?.alarm,prior=t.settlementDefenseOrder;
+  const commander=[f.advisor,t.advisor,t.regent,t.leader,t.captain].map(id=>s.people[id]).find(n=>crew.includes(n)&&n.hp/maxHealth(s,n)>.27);
+  const targets=commander&&(a?.seenAt??-Infinity)+3.5>s.time?(a.targets??[]).map(id=>securityFoeAt(s,id)).filter(o=>
+   alive(o)&&!o.offline&&!o.ghost&&!o.rescue&&!o.rest&&!o.bed&&distance(o,f)<=SECURITY_THREAT_RADIUS&&isEnemyOf(s,commander,o)):[];
+  const lead=targets[0];
+  if(!lead){
+   if(prior){
+    delete t.settlementDefenseOrder;
+    const speaker=s.people[prior.commander];
+    if(crew.includes(speaker))civicDefenseApi.say(s,speaker,'All clear! Return to your duties.',{voice:'shout'});
+    noteWorld(s,'town.civilian_defense_clear',{town:t.id,flag:f.id});
+   }
+   continue;
+  }
+  const capable=crew.filter(n=>n.hp/maxHealth(s,n)>.27&&!n.civicFlight);
+  if(!prior||prior.commander!==commander.id){
+   t.settlementDefenseOrder={commander:commander.id,since:s.time};
+   civicDefenseApi.say(s,commander,'Hostiles spotted! Defend the settlement. Guards, hold your posts!');
+   noteWorld(s,'town.civilian_defense',{town:t.id,flag:f.id,advisor:commander.id,target:lead.id,responders:capable.length});
+  }
+  // An alarm can supply the last *observed* position, not the enemy's
+  // current unseen coordinates. Attack attempts require personal sight.
+  for(const n of capable){
+   const station=settlementGateDuty(s,n,gateWatchCandidate);
+   if(station&&distance(station,a)>7)continue; // preserve the gate reserve
+   civicDefenseApi.hold(s,n);
+   if(civicDefenseApi.busy(s,n))continue;
+   civicDefenseApi.awake(s,n);
+   if(n.mana!=null)n.mana=Math.min(maxMana(s,n),n.mana+dt*3.5*option(s,'manaRegen'));
+   const {k,w}=civicDefenseKit(s,n),reach=Math.max(8,w.range),gap=distance(n,a);
+   let target=targets.find(o=>civicDefenseCanSee(s,n,o,reach)&&seenWarEnemy(s,n,o));
+   if(!target&&gap<reach){
+    civicDefenseApi.look(s,n,a);
+    target=targets.find(o=>civicDefenseCanSee(s,n,o,reach)&&seenWarEnemy(s,n,o));
+   }
+   if(target&&distance(n,target)<=w.range+.1){
+    if(!aimNPC(s,n,target,w,k,1,true,true,false)&&w.line!=='melee')warClearShot(s,n,target,w,dt);
+    continue;
+   }
+   const point=target??a;
+   if(station&&distance(station,point)>5){holdTownGate(s,n,station,dt);continue;}
+   const d=distance(n,point),stop=target?Math.min(.8,w.range*.61):.85;
+   if(d>stop+.1)civicDefenseApi.walk(s,n,{x:point.x+(n.x-point.x)*stop/d,y:point.y+(n.y-point.y)*stop/d},dt,2.95);
+  }
+ }
+}
 function tickCivicAssaults(s,f,dt){
  const defend=new Set();civicDefenseActors.set(s,defend);
  if(!f)return;
@@ -15335,6 +15415,7 @@ function tickCivicAssaults(s,f,dt){
   const crew=(t.roster??[]).map(id=>s.people[id]).filter(n=>available(n)&&distance(n,center)<23);
   advanceCivicCampDefense(s,t,center,captain,crew,dt,civicDefenseApi);
  }
+ tickFoundedSettlementDefense(s,f,dt);
  for(const n of f.actors){
   if(s.people[n.id]!==n||defend.has(n)||!n.civicAssault&&!n.civicFlight&&!defensiveHandsWork(s,n))continue;
   if(!available(n)||n.nomadJourney&&!n.settled)continue;
@@ -16006,7 +16087,10 @@ function peopleTick(s,dt){
     n.homeSearch=s.time+(n.partySettler?8:38);
   }
   if(usesDuels(s)&&n.watchRecruit&&trainTownWatch(s,n,f,dt))continue;
-  if(usesDuels(s))securitySight(s,n,f,townFor(f.id),dt);
+  if(usesDuels(s)){
+   const town=townFor(f.id);
+   if(!(s.civicDefenseVersion===1&&foundedDefenseTown(town)&&foundedDefenseResident(s,n)&&distance(n,f)<=SECURITY_THREAT_RADIUS))securitySight(s,n,f,town,dt);
+  }
   const gateDuty=usesDuels(s)?settlementGateDuty(s,n,gateWatchCandidate):null;
   if(usesDuels(s)&&n.watch){n.bed=false;if(gateDuty||!fortifyDefender(s,n,dt))watchPatrol(s,n,f,dt,watch,gateDuty);continue;}
   if(gateDuty){
@@ -24921,6 +25005,7 @@ function civicConstructionTick(s,dt){
    if(!(order?worker===owner:growthResident(worker))||worker.flag!==j.flag||worker.civicBuild!==j.id)releaseWorkCargo(s,j,j);
   }
   let n=s.people[j.worker];
+  if(civicDefenseHeld(s,n))continue; // pause the site without releasing the worker or its delivery reservation
   const free=a=>order?a===owner&&founderHomeAvailable(s,a,f)&&!a.workCargo:civicCrewFree(s,a,j.flag);
   const available=a=>free(a)&&!a.civicSupply&&(!a.civicBuild||a.civicBuild===j.id);
   // A carrier really carrying cargo is allowed to finish their own trip.

@@ -2744,6 +2744,7 @@ export function createRealm3d(canvas){
     sourceVisible:o=>same(o)&&inView(o)&&chartedWorld(p,o.x,o.y)&&(s.realmSight!==1||realmCanSee(s,eye,o))});
   let castBudget=z>=8?12:0;
   for(const f of s.fx){
+   if(f.k==='treeFall')continue; // Audio-only, never a combat ring.
    if(f.k==='abilityVisual'){
     if(castBudget>0&&impactSpace(f,eye)&&(!f.ghostRole||f.ghostRole===p.role||p.role===2)&&same(f)&&visible(f)){
      const anchor=realmVisualHeight(s,f,.04),room=f.inside?s.buildings[f.inside]:null;

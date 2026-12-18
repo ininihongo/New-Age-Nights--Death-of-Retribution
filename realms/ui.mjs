@@ -56,7 +56,7 @@ import {childcareOptions,babysitterOptions} from './sim.mjs';
 import {FURNITURE_ITEMS,PORTABLE_LIGHTS,architectureOutline,architectureDoorless,furniturePreview,lightingItem,furnitureSolidParts,furnitureContains} from './architecture.mjs';
 import {canFurnishRoom,inspectFurniturePlacement,listFurniture,canPackFurniture,furnitureUseOptions,outdoorFurnitureView,npcYardFixture,npcYardFixtures,canPackBodyCart,roomBounds,inRoom,inspectTeardown,teardownAt} from './sim.mjs';
 import {createFootSplashes} from './foot-splash.mjs';
-import {createFootstepOverlay} from './footsteps.mjs';
+import {createFootstepOverlay,recentFootsteps,FOOTSTEP_LIFE} from './footsteps.mjs';
 import {enableRealmHearing,realmListeningRadius,realmHeardFootsteps} from './sim.mjs';
 import {renderSpecialTree} from './special-panel.mjs';
 import {equippedSpecial,naturalTalents,specialNode,specialDescription} from './special-tree.mjs';
@@ -199,11 +199,64 @@ async function saveLiving(download=false,quiet=false,showStatus=false){
 function inspectLiving(now){
  if(!mode||now<nextLivingCheck)return;nextLivingCheck=now+2000;markLostHero(me());
 }
+import {furnitureFixtureState,visiblePortableLight} from './sim.mjs';
 const AUDIO_PREF=KEY+'-audio';
 const impacts=createImpactReader(),impactAudio=createImpactAudio();
 let audioPref=impactSettings(get(AUDIO_PREF)),contactUntil=0,contactTone=null,animalAudioAt=0,animalAudioSerial=0;
 impactAudio.settings(audioPref);
 for(const kind of ['pointerdown','keydown'])window.addEventListener(kind,e=>{if(e.isTrusted)impactAudio.unlock();},{capture:true,passive:true});
+let ambienceAt=0,ambienceActive=false,realmAudioContact=-Infinity;
+const ambientOffsets=[[0,0],[2,0],[-2,0],[0,2],[0,-2],[3,3],[3,-3],[-3,3],[-3,-3]];
+const stopRealmAmbience=()=>{
+ ambienceAt=0;
+ if(ambienceActive){ambienceActive=false;impactAudio.ambience?.({});}
+};
+function realmAudioPlaying(now){
+ return !!mode&&!document.hidden&&!audioPref.muted&&audioPref.volume>0&&
+  document.body.dataset.spectating!=='true'&&!quickOpen()&&
+  !['inGame','sound','display','gameOptions','connections','saves','fallen'].includes(dialogContext?.which)&&
+  (mode!=='live'||navigator.onLine!==false&&now-realmAudioContact<5500);
+}
+function updateRealmAmbience(now){
+ if(!impactAudio.ambience)return;
+ if(!realmAudioPlaying(now)){stopRealmAmbience();return;}
+ if(now<ambienceAt)return;ambienceAt=now+650;
+ const eye=me();if(!eye||eye.ghost||realmIsSoul(eye)){stopRealmAmbience();return;}
+ const climate=realmClimate(s),indoors=!!eye.inside,room=indoors?s.buildings[eye.inside]:null;
+ const beds={windBed:Math.min(.64,.10+climate.wind*.6)*(indoors?.09:1),
+  rainBed:Math.min(.74,climate.rain*1.5)*(indoors?.30:1),
+  fireBed:visiblePortableLight(s,eye)?.kind==='torch'?.14:0,forestBed:0,riverBed:0,oceanBed:0};
+ if(room){
+  for(const prop of listFurniture(s,room,houseLevel(eye))){
+   if(!['fire','fireplace','hearth','campfire','brazier','torch','sconce','wallTorch'].includes(prop.kind)||
+      !(furnitureFixtureState(s,room,prop.id)?.litUntil>s.time))continue;
+   beds.fireBed=Math.max(beds.fireBed,.47*Math.max(0,1-distance(eye,prop)/6));
+  }
+ }else if(!indoors&&!houseLevel(eye)&&!Number.isFinite(eye.excavationZ)){
+  const x=Math.floor(eye.x),y=Math.floor(eye.y);
+  for(const [dx,dy] of ambientOffsets){
+   const u=x+dx,v=y+dy;
+   if(!explored(eye,u+.5,v+.5))continue;
+   const ground=terrain(s,u,v),amount=1-Math.hypot(dx,dy)/6;
+   if(ground==='forest')beds.forestBed=Math.max(beds.forestBed,.29*amount);
+   if(ground==='river')beds.riverBed=Math.max(beds.riverBed,.51*amount);
+   if(ground==='ocean')beds.oceanBed=Math.max(beds.oceanBed,.58*amount);
+  }
+ }
+ ambienceActive=true;impactAudio.ambience(beds);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRealmAmbience();});
+window.addEventListener('offline',()=>{if(mode==='live')stopRealmAmbience();});
+window.addEventListener('pagehide',stopRealmAmbience);
+function soundRealmAction(a,res){
+ const kind=a.action==='eat'?(a.item==='water'?'drink':'eat'):
+  a.action==='drink'?'drink':
+  ['equip','gearEquip','gearUnequip','handEquip','weaponReady','backWeapon'].includes(a.action)||
+  a.action==='equipmentDrag'&&a.target?.slot||a.action==='carryPack'&&['equip','unequip'].includes(a.mode)?'equip':
+  ['furnitureCraft','gearPart','gearAssemble','craft','shieldCraft'].includes(a.action)||a.action==='carryPack'&&a.mode==='craft'?'paperPlans':
+  ['build','furniturePlace','road','marketZone'].includes(a.action)?'paperConfirm':a.action==='shopCheckout'?'trade':null;
+ if(kind&&res.ok)impactAudio.play(kind,.66);
+}
 const VIEW_PREF=KEY+'-view-style';
 let viewStyle=get(VIEW_PREF)==='flat'?'flat':'relief',drawingRelief=false;
 const FOG_PREF=KEY+'-distance-fog';
@@ -266,13 +319,45 @@ let serverWork={},replyTransfer=0,replyDecode=0;
 let fps=60,frameMs=0,maxFrameMs=0,simMs=0,maxSimMs=0,rtt=0,walkFrames=0,walkMoved=0,walkPeak=0;
 const footSplashes=createFootSplashes(),audibleOverlay=createFootstepOverlay();
 let heardFootsteps=[],heardFootstepsAt=-Infinity;
-function resetFootstepOverlay(){heardFootsteps=[];heardFootstepsAt=-Infinity;audibleOverlay.clear();}
+const playedFootsteps=new Map();
+function footstepSound(eye,x,y){
+ if(eye.inside)return 'footstepWood';
+ const kind=terrain(s,Math.floor(x),Math.floor(y));
+ if(waterTile(kind))return 'water';
+ if(kind==='swamp'||kind==='mud')return 'footstepMud';
+ if(kind==='rock'||kind==='mountain'||kind==='stone')return 'footstepStone';
+ if(kind==='forest'||kind==='grass')return 'footstepForest';
+ return 'footstepBoot';
+}
+function playHeardFootsteps(now,eye,radius){
+ if(!realmAudioPlaying(now*1000))return;
+ const play=(id,at,x,y,power)=>{
+  if(playedFootsteps.size>=96)playedFootsteps.delete(playedFootsteps.keys().next().value);
+  playedFootsteps.set(id,at);
+  const bearing=Math.atan2(eye.aimY??0,eye.aimX??1),dx=x-eye.x,dy=y-eye.y;
+  const kind=explored(eye,x,y)?footstepSound(eye,x,y):'footstepBoot';
+  impactAudio.play(kind,power*(kind==='water'?.55:1),(dx*Math.sin(bearing)-dy*Math.cos(bearing))/Math.max(1,radius));
+ };
+ for(const q of recentFootsteps(me(),s.time,eye.inside??null,houseLevel(eye))){
+  const id='own:'+q[2]+':'+q[3];
+  if(!playedFootsteps.has(id))play(id,q[2],q[0],q[1],Math.min(.25,q[5]*.22));
+ }
+ let fresh=0;
+ for(const q of heardFootsteps){
+  if(playedFootsteps.has(q.id)||s.time-q.at>=FOOTSTEP_LIFE||q.at-s.time>.03||
+     Math.hypot(q.x-eye.x,q.y-eye.y)>radius+.8)continue;
+  play(q.id,q.at,q.x,q.y,Math.min(.31,q.power*.34));
+  if(++fresh>=3)break;
+ }
+}
+function resetFootstepOverlay(){heardFootsteps=[];heardFootstepsAt=-Infinity;playedFootsteps.clear();audibleOverlay.clear();}
 function paintHeardFootsteps(now,eye){
  const radius=realmListeningRadius(s,me());
  if(radius<=0||(!cam.fp&&cam.scale<6))return;
  if(s.sneakServerView||now-heardFootstepsAt>.1){
   heardFootstepsAt=now;heardFootsteps=realmHeardFootsteps(s,me());
  }
+ playHeardFootsteps(now,eye,radius);
  const elevations=new Map();
  audibleOverlay.paint(ctx,now,s.time,eye,radius,heardFootsteps,(x,y,cx,cy)=>{
   if(!drawingRelief)return {x:(x-cam.x)*cam.scale+cam.w/2,y:(y-cam.y)*cam.scale+cam.h/2};
@@ -893,6 +978,7 @@ async function request(a,gameplay=false){
  return v;
 }
 function receive(v,a={}){
+ if(v.ok)realmAudioContact=performance.now();
  if(!v.ok){
   if(v.accessRevoked){changePerspective(false);revealFirst.reset();net?.close();net=null;mode=null;playLayout();guestRoom=null;travel.reset();$('dialog').close();$('lobby').hidden=false;$('lobbyStatus').textContent=v.error;}
   else if(a.action!=='status'&&!interfaceRequests.has(a))hint(v.error||'Network request failed.');
@@ -1259,6 +1345,7 @@ function action(a,quiet=false,capture=null){
    }
    if(res?.ok&&(a.action.startsWith('soul')||a.action.startsWith('partySoul')||['possessBody','createHomunculus'].includes(a.spell)))hud(true);
    if(res?.ok&&mode===fromMode&&key===fromKey&&fromSession===thoughtSession){
+    soundRealmAction(a,res);
     const supplies=tutorialSupplyActions.has(a.action)&&(firstDay.needs('gather-wood')||
       a.action==='carryPack'&&a.mode==='weaveCloth'&&firstDay.needs('weave-cloth'))?realmCraftInventory(s,me()):undefined;
     const equippedGearId=a.action==='gearEquip'&&firstDay.needs('unpack-weapon')?gearEquippedItem(me(),'weapon')?.id:undefined;
@@ -1511,6 +1598,10 @@ const rtsHud=installRtsCommand({canvas,hotbar:$('abilityBar'),viewport,read:rtsV
  closeOverlay:()=>{if(talkActive){closeTalkOverlay(true);return true;}if($('dialog').open){$('dialog').close();canvas.focus({preventScroll:true});return true;}return false;}});
 const rtsOverview=mountRtsOverview({viewport,read:rtsMapFrame,known:rtsMapKnown,tile:rtsMapTile,center:centerRtsCamera,
  movement:(at,options)=>rtsHud.orderGround?.(at,options),zoom,home:()=>centerRtsCamera(me())});
+$('rtsOverview').addEventListener('click',e=>{
+ const button=e.target.closest?.('button');
+ if(button&&!button.disabled)impactAudio.play('paperTurn',.49);
+});
 
 const hudSheet=$('dialog');
 const characterPages=Object.freeze({pack:'Inventory',crafting:'Crafting',build:'Build',quests:'Quests',special:'SPECIAL',skills:'Skills',spellbook:'Spellbook'});
@@ -1740,6 +1831,7 @@ invitationList.addEventListener('click',async e=>{
  finally{if(inviteRequest===job)inviteRequest=null;updateInviteHud();}
 });
 function interactiveMenu(open=false,focus=false){
+ if(open)stopRealmAmbience();
  if(open)hudDock.reveal('field');
  quickMenu.hidden=!open&&(!mode||!hudDock.minimized('field'));
  $('openMenu').setAttribute('aria-expanded',String(quickOpen()));
@@ -1796,6 +1888,7 @@ function trackTutorialPractice(t,p){
  }));
 }
 function playLayout(){
+ stopRealmAmbience();
  realmWindows.clear();
  rtsNextHeartbeat=0;rtsViewAt=0;
  if(mode==="solo"){delete me().rtsCommandMode;delete me().rtsCommandUntil;}
@@ -1811,8 +1904,8 @@ function playLayout(){
  if(mode!=='live')$('friendsMenu').hidden=!mode||!(me().npcFactionMembership||me().nomadJourney);else $('friendsMenu').hidden=!s.socialView;
  if(!mode){layoutEditor.lock();interactiveMenu();hudDock.resetSheet(true);}
 }
-$('openMenu').onclick=()=>interactiveMenu(!quickOpen());
-$('menuClose').onclick=()=>interactiveMenu(false,true);
+$('openMenu').onclick=()=>{const showing=!quickOpen();interactiveMenu(showing);impactAudio.play(showing?'scrollUnroll':'scrollFoldAway',.57);};
+$('menuClose').onclick=()=>{interactiveMenu(false,true);impactAudio.play('scrollFoldAway',.54);};
  $('unstuck').onclick=async()=>{
   if(!mode||layoutEditor.active())return;
   const b=$('unstuck');b.disabled=true;
@@ -2123,6 +2216,7 @@ function open(which,context=null,back=false,restore=null){
  if(hudSheet.open&&which==='familyTree')firstDay.mark('view-family-tree');
  if(which==='inGame')$('body').querySelector('[data-act=resumeGame]')?.focus({preventScroll:true});
  if(which==='connections')void refreshBackupStatus();
+ if(!back&&!sameKey)impactAudio.play(which==='pack'||which==='physicalPack'?'paperShuffle':which==='crafting'?'paperPlans':'scrollUnroll',.60);
  return true;
 }
 function toggleHudFromShortcut(which){
@@ -2133,7 +2227,7 @@ function toggleHudFromShortcut(which){
  }
  open(which);
 }
-$('close').onclick=()=>{if(!dialogContext?.exiting){captureSheet();$('dialog').close();}};
+$('close').onclick=()=>{if(!dialogContext?.exiting){captureSheet();$('dialog').close();impactAudio.play('scrollFoldAway',.54);}};
 $('dialog').addEventListener('cancel',e=>{if(layoutEditor.active()){e.preventDefault();layoutEditor.lock();}else if(dialogContext?.which==='fallen'||dialogContext?.exiting)e.preventDefault();});
 $('dialog').addEventListener('close',()=>{if($('dialog').open)return;captureSheet();panelFrame=null;releaseRoyalAudience();clearTalkDraft();endTalk();dialogContext=null;realmWindows.clearPosition();if(!talkActive&&!directHudInput(document.activeElement))canvas.focus({preventScroll:true});});
 function commands(){
@@ -6206,7 +6300,7 @@ function body(keepDrafts=false){
  if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>C</kbd>, press <kbd>D-pad Down</kbd> on a controller, or tap <b>Sneak</b> beside Sprint on a mobile touchscreen. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd> or the wheel to zoom. On touch, pinch to zoom. On controllers, use the shoulder buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target to interact. On desktop, double-click a world object or terrain to inspect it. On touch, hold still on a terrain hex to inspect it. Hold the left mouse button and move between nearby resources. Each cooldown gathers from the eligible resource under the cursor. Release to stop. Use <kbd>E</kbd> for nearby people and doors. Hold <kbd>Shift</kbd> + left click with a pickaxe or shovel to excavate. <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Press <kbd>Escape</kbd> or right-click to cancel a placement (right-click removes the last flag when marking a market). Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Click or tap frozen water to lift one ice block with a free hand. Aim ahead and use Attack to set it in the next hex. Hold right-click or <kbd>Q</kbd> to guard on desktop. On mobile, tap <b>Block</b> to raise or lower your guard. Pressing Block before your attack lands cancels it, but the normal recovery still applies. <kbd>X</kbd> toggles normal attacks and magic casting. Open the Spellbook from the three-line menu; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Interact with the command table inside the command tent to edit the battle plan. After Prepare for battle, say “Battle row 3” (or another number), then “Attack!” to start that row from its own place. Swapping to the front is optional.</p></details><details><summary>Menus</summary><p>Press <kbd>Escape</kbd> when nothing else needs it to open the In-game menu. On a controller, Back also works, or open quick controls with Menu and choose <b>In-game menu</b>. On touch, use the ☰ button.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
 
  if(which==='help'&&isRtsRules())out=out.replace('<details><summary>Menus','<details><summary>Command mode</summary><p>Talk to your War advisor to enter Command mode. Left-click or drag a box to select. Right-click to move; right-drag sets facing. On touch, select or drag, then double-tap to move. Use Set facing to drag a destination and bearing. Open Talk with Enter or talk to your War advisor for groups of spoken orders. Call “Captain 1, 2” or “Melee + ranged”, wait for “Sir!”, then give the order. Right-click a hostile unit to charge in its direction. Troops stop for nearby enemies on ordinary moves and resume their destination. Hold Shift to queue a map order. Ctrl + a number saves a control group. Use the minimap or arrow keys to pan. Escape returns to your character. Say March on foot to form up in columns behind you, or Hold to leave the troops where they stand. If the War Advisor falls, use Shout to give orders directly to troops who can hear you. Recruit from a Post Office.</p></details><details><summary>Menus');
- if(which==='sound')out='<form class="display-settings" id="soundForm"><label><input name="muted" type="checkbox"'+(audioPref.muted?' checked':'')+'> Mute sound effects</label><label>Sound volume <input name="volume" type="range" min="0" max="100" value="'+audioPref.volume+'"></label><button class="prim" type="submit">Save sound settings</button><p class="dim">Applies to this browser, not the realm or other players.</p></form>';
+ if(which==='sound')out='<form class="display-settings" id="soundForm"><label><input name="muted" type="checkbox"'+(audioPref.muted?' checked':'')+'> Mute sound effects</label><label>Sound volume <input name="volume" type="range" min="0" max="100" value="'+audioPref.volume+'"></label><button class="prim" type="submit">Save sound settings</button><p class="dim">Applies to this browser, not the realm or other players. <a target="_blank" rel="noopener" href="'+esc(new URL('./realm-sound-credits.html',import.meta.url).href)+'">Sound credits</a></p></form>';
  if(which==='inGame')out='<div class="realm-session-menu"'+(dialogContext.exiting?' aria-busy="true"':'')+'>'+[
   ['Resume','resumeGame'],['Save','openSave'],['Settings','settings'],['Exit realm','exitRealm']
  ].map(([label,act])=>dialogContext.exiting?'<button type="button" disabled>'+esc(label)+'</button>':button(label,{act})).join('')+'</div><p class="realm-session-note dim">Exit realm saves your progress and returns to the main menu.</p>';
@@ -6942,6 +7036,7 @@ if(act==='livestockAction'){
   return;
  }
  if(dialogContext?.which==='crafting'&&['selectCraftRecipe','craftPlanChange','clearCraftPlan'].includes(act)){
+  impactAudio.play('paperPlans',.52);
   if(act==='selectCraftRecipe'){
    dialogContext.craftRecipe=a.id;
    body();return;
@@ -6957,6 +7052,7 @@ if(act==='livestockAction'){
   body();return;
  }
  if(['buildTab','questTab','packFilter'].includes(act)){
+  impactAudio.play(act==='packFilter'?'paperShuffle':'paperTurn',.49);
   dialogContext[act]=a.kind;body();
   if(act==='questTab'&&a.kind==='leads'&&dialogContext.which==='quests')firstDay.mark('leads');
   [...$('body').querySelectorAll('[aria-pressed=true]')].find(n=>n.dataset.act===act&&n.dataset.kind===a.kind)?.focus({preventScroll:true});
@@ -7487,6 +7583,7 @@ $('body').addEventListener('submit',e=>{
  e.preventDefault();const data=new FormData(e.target);
  audioPref=impactSettings({muted:data.has('muted'),volume:Number(data.get('volume'))});
  put(AUDIO_PREF,audioPref);impactAudio.settings(audioPref);impactAudio.unlock();
+ stopRealmAmbience();impactAudio.play('paperConfirm',.60);
  dialogContext.line='Sound settings saved.';body();
 });
 $('body').addEventListener('change',e=>{
@@ -7562,6 +7659,7 @@ function cancelPlacement(){
  if(!placing)return false;
  // A submitted placement cannot be withdrawn before the server replies.
  if(placing.pending)return true;
+ impactAudio.play('scrollFoldAway',.54);
  const kind=placing.type;
  if(kind==='musterGate'){resumeMusterGatePick();return true;}
  placing=null;cursor=null;placementPreview=null;rotatingPlacement=null;drag=null;
@@ -8379,6 +8477,7 @@ let lastSpiritDeathNotice=null;
 let nextFixturePanelCheck=0,nextServicePanelCheck=0,phoneDrawSlowUntil=0;
 let lastLivestockResult=null;
 function frame(t){
+ updateRealmAmbience(t);
  if(commandCamera&&(!mode||commandCamera.scope!==thoughtSession||!commandTransition&&(me().hp<=0||me().rescue||rtsView()?.active===false)))restoreRtsCamera();
  const result=mode&&me().livestockCareResult;
  if(result){

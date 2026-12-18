@@ -2452,6 +2452,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
    pointVisible:(x,y)=>chartedWorld(p,x,y)&&fogShown(cam.mist,x,y,2),sourceVisible:o=>visibleActor(o)&&seenAt(o)});
  let castBudget=z>=8?12:0;
  for(const f of s.fx){
+  if(f.k==='treeFall')continue; // Audio-only, never a combat ring.
   if(!visibleActor(f))continue;
   if(f.k==='abilityVisual'){
    if(castBudget>0&&impactSpace(f,eye)&&(!f.ghostRole||f.ghostRole===p.role||p.role===2)&&visible(f)){
