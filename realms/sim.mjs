@@ -41,7 +41,7 @@ import {pourFineWater,landFineWater,returnFineOceanWater,fineWaterCell,liftFineI
 import {territoryAt,territoryConflicts,territoryTileConflicts,buildingClaimRadius,claimTerritoryRadius,claimTerritoryRegion,releaseHexTerritory,carryHexTerritory} from './territory.mjs';
 import {priceAnyMarket,recordMarketTrade} from './market-pricing.mjs';
 import {hasFoundationRoll,rollCharacterFoundations,foundationCapacity} from './character-foundations.mjs';
-import {buildingLevel,savedBuildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,buildingPlayerStaffCount,buildingHasVacancy,MAX_BUILDING_LEVEL,realmStorageScale,realmStoreLimit} from './building-levels.mjs';
+import {buildingLevel,savedBuildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,buildingPlayerStaffCount,buildingHasVacancy,workplaceStaffing,buildingStaffIndex,ownsWorkplaceSeat,MAX_BUILDING_LEVEL,realmStorageScale,realmStoreLimit} from './building-levels.mjs';
 import {livingProfile as soulLivingProfile,livingPackItemAllowed} from './living-heroes.mjs';
 import {soulState,migrateSoulEstates,isSoul,soulView,soulMovement,advanceSouls,soulInteraction,beginProjection,beginHomunculus,kickRealmSoul,hurtSoulVessel,cancelSoul,soulAdmin,realmSoulRoster,recordSoulSave,occupyStartingResident} from './souls.mjs';
 import {rtsEnabled,rtsCaptain,rtsPlayerLocked,rtsManages,rtsRegimentReserved,rtsHasFieldParty,rtsView,rtsAction,rtsTalk,rtsGuards,advanceRts} from './rts.mjs';
@@ -11139,6 +11139,10 @@ function leaveCharacterBody(s,n,deferEstate=false){
  const id=next(s,'d'),body={id,x:n.x,y:n.y,flag:null,reserved:null,unclaimed:true,pack:{},
   corpse:{name:n.name??'Fallen wayfarer',wild:null,shape:'person',person:true,color:'#7e6352',meat:0,angle:Math.atan2(n.aimY??0,n.aimX??1),fadesAt:realmCalendarTime(s)+DAY*4}};
  if(n.inside&&s.buildings[n.inside]?.hp>0)Object.assign(body,{inside:n.inside,houseHeight:houseLevel(n)});
+ if(!n.role&&!deferEstate&&n.flag){
+  body.corpse.originBanner=n.flag;
+  if(n.unit||n.watch)body.corpse.troopType='Enemy troops';
+ }
  if(deferEstate){
   takeBodyBelongings(s,body,{...n,soulEstate:{},weapon:null,auxWeapon:null});
   body.corpse.estatePending=true;
@@ -11309,6 +11313,7 @@ function leaveHostileBody(s,target,hunted,slayer=null,actualBelongingsOnly=false
  const id=next(s,'d'),wound=target.aimX||target.aimY?Math.atan2(target.aimY??0,target.aimX??1):hash(s.seed,Math.floor(target.x),Math.floor(target.y),2806)*Math.PI*2;
  const body={id,x:target.x,y:target.y,flag:null,reserved:null,unclaimed:true,pack,
   corpse:{name:target.creature??beast?.label??'Hostile',wild:target.wild??null,shape:beast?.shape??'person',
+   hostileType:beast?.label??smartHostileKin(target)??target.warKind??target.creature??'Hostile',originCamp:target.camp??null,
    color:beast?.color??(smartHostileKin(target)==='Orc'?'#795948':'#82734d'),
    meat:hunted?(record(wildMeat,target.wild)??0):0,angle:wound,fadesAt:realmCalendarTime(s)+DAY*4}};
  takeBodyBelongings(s,body,target);
@@ -16009,7 +16014,7 @@ const nomadTravelApi={
  colonyCanClaim,colonyBuildLot,colonyFinalize,
  colonyClear:(s,j,hands,targets,dt)=>workCampClearing(s,hands,targets,dt,{flag:j.flag,colony:true}),
  speak:(s,cap,n,q,j)=>{
-  if(!alive(cap)||!alive(n)||!inSameSpace(s,cap,n)||realmHearingClarity(distance(n,cap),'talk')<100||
+  if(q.kind==='rally'||!alive(cap)||!alive(n)||!inSameSpace(s,cap,n)||realmHearingClarity(distance(n,cap),'talk')<100||
      nomadOrderSpeechBusy(s,cap))return false;
   // NPC duties resolve earlier in the tick. After an NPC order, let an
   // eligible nearby player be next in the same audible conversation.
@@ -16231,13 +16236,28 @@ function ensureMusterTownAdvisor(s,npcs){
 }
 // All cemetery inventory moves go through the existing ground and store
 // records. A recoverable ghost's personal estate never leaves soul escrow.
-function cemeterySpill(s,b,d){
+function cemeteryHostileType(s,b,d){
+ const c=d.corpse;
+ if(!c||c.livestock||c.estatePending||c.captain||c.actorId)return null;
+ const local=knownBannerTown(s,b.flag),from=s.director?.towns?.[c.originCamp];
+ if(from&&(from.flag===b.flag||local&&(from.faction===local.faction||alliedTowns(s,s.director,local,from))))return null;
+ if(c.hostileType)return c.hostileType;
+ const beast=record(WILD_BEASTS,c.wild);if(beast)return beast.label;
+ if(c.troopType&&c.originBanner&&c.originBanner!==b.flag){
+  if(s.director?.wars?.[warKey(b.flag,c.originBanner)]?.state==='active')return c.troopType;
+  const owner=s.players?.[s.buildings[b.flag]?.owner];
+  if(owner&&hostileSettlementCivic(s,owner,c.originBanner))return c.troopType;
+ }
+ return null;
+}
+function cemeterySpill(s,b,d,process=false){
  const c=d.corpse;if(!c)return false;
+ const meat=process?Math.max(0,Math.floor(c.meat??0)):0;
  const equipment=Object.values(c.equipment??{}),slots=equipment.filter(r=>!r.gear&&!r.pack&&r.item&&(r.qty??0)>0);
  const typed=[...Object.entries(d.gearItems??{}).map(([key,value])=>({type:'gear',key,value,n:1})),
   ...Object.entries(d.gearParts??{}).map(([key,value])=>({type:'part',key,value,n:1})),
   ...things(d.gearRunes??{}).map(([key,n])=>({type:'rune',key,n}))];
- const packs=Object.entries(d.carryPackItems??{}),need=Object.keys(d.pack??{}).length||slots.length||typed.length||packs.length||d.warPlanPapers?.length;
+ const packs=Object.entries(d.carryPackItems??{}),need=meat||Object.keys(d.pack??{}).length||slots.length||typed.length||packs.length||d.warPlanPapers?.length;
  if(!need){c.equipment={};delete d.corpseStorage;return true;}
  const loot=depositDrop(s,d,{},b.flag,.18,true);if(!loot)return false;
  loot.cemeterySalvage=b.flag;loot.label='Personal belongings recovered by a cemetery worker';
@@ -16250,6 +16270,7 @@ function cemeterySpill(s,b,d){
   carryPackMove(source,loot,r.item,r.qty);
   if(r.quality)loot.qualities[r.item]=Math.max(loot.qualities[r.item]??0,r.quality);
  }
+ if(meat){add(loot.pack,'meat',meat);c.meat=0;}
  if(d.warPlanPapers?.length)moveBattlePlanPapers(s,d,loot);
  const linked={x:loot.x,y:loot.y,flag:b.flag,inside:loot.inside,houseHeight:loot.houseHeight,reserved:null,pack:{},cemeterySalvage:b.flag};
  for(const row of typed){const id=next(s,'d');s.drops[id]={...linked,id,modularDrop:row};}
@@ -16288,13 +16309,14 @@ const cemeteryBodyTools={
  graveClear:(s,b,p)=>!wetPlacementTile(s,p.x,p.y)&&!blocked(s,p.x,p.y)&&!roomAt(s,p.x,p.y)&&
     !roadAt(s,Math.floor(p.x),Math.floor(p.y))&&sameRealmLand(s,b,p)&&
     (!sector(s,p.x,p.y)||sector(s,p.x,p.y)===b.flag),
- nearestBody:(s,b,n,test)=>nearest(Object.values(s.drops).filter(d=>test(d)&&d.corpse?.meat<=0&&
+ hostileType:cemeteryHostileType,
+ nearestBody:(s,b,n,test)=>nearest(Object.values(s.drops).filter(d=>d.corpse&&test(d)&&
   distance(d,b)<=150&&sector(s,d.x,d.y)===b.flag&&sameRealmLand(s,n,d)),n),
  approach:(s,n,p,dt,within)=>{
   if(distance(n,p)<=within&&(n.inside??null)===(p.inside??null)&&matchingHouseFloor(n,p))return true;
   walk(s,n,p,dt,n.bodyCarry?2.3:2.75);return false;
  },
- pose:(s,n,p,k)=>{if(!gatheringBusy(s,n))startWorkPose(s,n,k==='clear'?'pickup':k==='set'?'drop':'shovel',.38,p,k==='clear'||k==='set'?null:'dirt');},
+ pose:(s,n,p,k)=>{if(!gatheringBusy(s,n))startWorkPose(s,n,k==='clear'?'pickup':k==='set'?'drop':k==='process'?'butcher':'shovel',.38,p,k==='clear'||k==='set'?null:k==='process'?'meat':'dirt');},
  spill:cemeterySpill,collapse:cemeteryGhostGone,
  lift:(s,n,d)=>{
   if(n.bodyCarry||d.carriedByRole||d.carriedByPerson||d.cartId||!d.corpse)return false;
@@ -23085,17 +23107,7 @@ const nomadOrderApi={
     const request=nomadWantedGather(s,p,j,row,cart,store);
     if(request)return request;
    }
-   // Don't direct somebody away from their assigned bed during rest.
-   if(['rest','breakCamp'].includes(j.phase)&&!row.home)return null;
-   const toward=j.phase==='camp'||j.phase==='found'?cart:(crossing?j.itinerary?.leg:null)??j.site??king??cart;
-   const angle=toward?Math.atan2(toward.y-p.y,toward.x-p.x):0;
-   for(const dist of [4.2,2.3])for(let i=0;i<8;i++){
-    const heading=angle+(crossing?i:((i+(row.serial??0))%8))*Math.PI/4;
-    const q={x:p.x+Math.cos(heading)*dist,y:p.y+Math.sin(heading)*dist};
-    if(!explored(p,q.x,q.y)||!sameRealmLand(s,p,q)||blocked(s,q.x,q.y)||wetPlacementTile(s,q.x,q.y)||roomAt(s,q.x,q.y)||
-      blockedSegment(s,p,q,.45))continue;
-    return {kind:'rally',x:q.x,y:q.y};
-   }
+   // Keep traveling or watching camp until an actual task is available.
    return null;
   }
    const assigned=nomadReservedNodes(s,j,p.role);
@@ -23271,18 +23283,36 @@ function townWorkStorage(s,flag,p,type='store',cargo=null){
  return nearest(buildingsOf(s,type,flag).filter(b=>(b.claimedBy==null||canInteractProperty(s,p,b))&&
   (!cargo||Object.keys(cargo).some(k=>storeRoom(s,b,k)>0))),p);
 }
-export function realmTownJobOptions(s,p,n){
+// Keep the host's full counts without disclosing worker identities.
+export function realmStaffingProjection(s,p){
+ if(!p||isSoul(p)||p.ghost)return {};
+ const maySee=new Map(),out=Object.create(null);let counts;
+ for(const b of Object.values(s.buildings??{}))if(townJobCandidate(b)){
+  if(!maySee.has(b.flag)){
+   const f=s.buildings[b.flag],near=!!f&&distance(p,f)<=135;
+   maySee.set(b.flag,!!f&&(near&&explored(p,f.x,f.y)||canManageFactionJobs(s,p,f)));
+  }
+  if(!maySee.get(b.flag)&&(distance(p,b)>135||!explored(p,b.x,b.y)))continue;
+  const staff=(counts??=buildingStaffIndex(s)).get(b.id)??0,limit=buildingWorkerLimit(b);
+  out[b.id]={staff,limit,vacancies:Math.max(0,limit-staff)};
+ }
+ return out;
+}
+export function realmTownJobOptions(s,p,n,includeFull=false){
  if(!s.townShiftsVersion||!alive(p)||isSoul(p)||p.offline||p.ghost||p.rescue)return [];
  const f=n?.type==='flag'&&canManageFactionJobs(s,p,n)?n:townHiringResident(s,p,n);if(!f)return [];
- const jobs=buildingsOf(s,null,f.id).filter(b=>townJobCandidate(b)&&
-  (!f.generated||!npcBusinessTown(s,b))&&(b.claimedBy==null||canManagePropertyStaff(s,p,b))&&buildingHasVacancy(s,b,p));
- const seen=new Set(),options=[];
- const add=(job,b)=>{if(!seen.has(job)){seen.add(job);options.push({job,label:townJobLabel(job),workplace:b?.id??null});}};
- for(const b of jobs.sort((a,b)=>distance(p,a)-distance(p,b)||a.id.localeCompare(b.id)))add(b.type,b);
- if(jobs.some(b=>b.type==='store'))add('planter',jobs.find(b=>b.type==='store'));
+ const sites=buildingsOf(s,null,f.id).filter(b=>townJobCandidate(b)&&
+  (!f.generated||!npcBusinessTown(s,b))&&(b.claimedBy==null||canManagePropertyStaff(s,p,b)));
+ const options=[];
+ const add=(job,b)=>{const staffing=b?workplaceStaffing(s,b):null;
+  const available=!b||(!s.sneakServerView?buildingHasVacancy(s,b,p):!!staffing?.vacancies||ownsWorkplaceSeat(s,p,b));
+  if(includeFull||available)options.push({job,label:townJobLabel(job),workplace:b?.id??null,staffing,available});
+ };
+ for(const b of sites){add(b.type,b);if(b.type==='store')add('planter',b);}
  if(f.marketZone?.slots?.length&&townWorkStorage(s,f.id,p))add('civicMerchant');
  if(canManageFactionJobs(s,p,f))add('advisor');
- return options.sort((a,b)=>a.label.localeCompare(b.label));
+ return options.sort((a,b)=>Number(b.available)-Number(a.available)||a.label.localeCompare(b.label)||
+  distance(p,s.buildings[a.workplace]??p)-distance(p,s.buildings[b.workplace]??p)||String(a.workplace).localeCompare(String(b.workplace)));
 }
 function townJobDrop(s,p,d,e){
  return !!(e&&['store','bank'].includes(e.job)&&!d?.inside&&!d?.corpse&&!d?.iceBlock&&!d?.carryPack&&d?.ownerRole==null&&
@@ -23976,7 +24006,8 @@ function chooseDialogue(s,p,a){
   }
   const type=a.job==='planter'?'store':a.job;
   const available=buildingsOf(s,type,n.flag).filter(b=>!b.claimedBy||canManagePropertyStaff(s,p,b));
-  const error=available.length?assignJob(s,n,a.job,nearest(available.filter(b=>buildingHasVacancy(s,b,n)),n)??nearest(available,n)):'That job needs an available workplace in their settlement.';
+  const exact=a.workplace===undefined?null:available.find(b=>b.id===a.workplace);
+  const error=a.workplace!==undefined&&!exact?'That workplace is not available in their settlement.':available.length?assignJob(s,n,a.job,exact??nearest(available.filter(b=>buildingHasVacancy(s,b,n)),n)??nearest(available,n)):'That job needs an available workplace in their settlement.';
   if(error){if(registered)delete d.jobs.planter;return msg(false,error);}
   if(n.royalFavor?.kind==='job')delete n.royalFavor;
   return say('I’ll get to work as '+(a.job==='planter'?'a planter':'the '+JOBS[a.job].toLowerCase())+'.',true);

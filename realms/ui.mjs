@@ -43,7 +43,7 @@ import {hexKey,hexCenter,hexCorners,hexesOverRect,streamingHex,terrainHex,TERRAI
 import {enableMarketEconomy} from './market-pricing.mjs';
 import {realmCaravanQuote} from './sim.mjs';
 import {buildingLevelQuote,enableLaborOnlyClaimFlags,isLaborOnlyClaimFlag,realmBuildingMaterials,realmBuildingPlacementQuote,realmResearchView,realmResearchTitle,realmHousingBlueprint,enableSettlementResearch} from './sim.mjs';
-import {enableBuildingLevels,buildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,buildingHasVacancy,MAX_BUILDING_LEVEL,enableExpandedStorage} from './building-levels.mjs';
+import {enableBuildingLevels,buildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,buildingHasVacancy,workplaceStaffing,MAX_BUILDING_LEVEL,enableExpandedStorage} from './building-levels.mjs';
 import {enableRealmSouls,realmIsSoul} from './sim.mjs';
 import {livingId,newLivingId,isLiving,livingEnded,heroName,livingProfile,livingCopy,createLivingRoster} from './living-heroes.mjs';
 import {restoreLivingHero,realmAge as livingRealmAge,enableCharacterFoundations,enableEarnedRealmGear,enableSettlementAudiences,realmVitalCaps,enableRealmHands,enableStarterTorch,enableMinimalStarterKit,enableTraderCaravans,realmHandStatus,realmHandUse,realmHandPresentation,snowHandAvailable,realmTwoHanded,realmCraftInventory} from './sim.mjs';
@@ -336,7 +336,7 @@ function playHeardFootsteps(now,eye,radius){
   if(playedFootsteps.size>=96)playedFootsteps.delete(playedFootsteps.keys().next().value);
   playedFootsteps.set(id,at);
   const bearing=Math.atan2(eye.aimY??0,eye.aimX??1),dx=x-eye.x,dy=y-eye.y;
-  const kind=explored(eye,x,y)?footstepSound(eye,x,y):'footstepBoot';
+  const kind=explored(me(),x,y)?footstepSound(eye,x,y):'footstepBoot';
   impactAudio.play(kind,power*(kind==='water'?.55:1),(dx*Math.sin(bearing)-dy*Math.cos(bearing))/Math.max(1,radius));
  };
  for(const q of recentFootsteps(me(),s.time,eye.inside??null,houseLevel(eye))){
@@ -5033,9 +5033,9 @@ function buildingUpgradePane(b,allowed){
  if(!s.buildingLevels)return '';
  const l=buildingLevel(b),job=Object.values(s.construction??{}).find(q=>q.target===b.id),next=buildingLevelQuote(s,b);
  const service=JOBS[b.type]||MILITARY[b.type]||b.type==='trapperYard';
- const slots=buildingStaffCount(s,b),limit=buildingWorkerLimit(b);
+ const staffing=service&&workplaceStaffing(s,b);
  const housing=realmHousingTier(b.type),lines=[housing===0?'Canvas shelter (no level)':'Level '+l+' / '+MAX_BUILDING_LEVEL];
- if(service)lines.push(slots+' / '+limit+' worker slots'+(slots>limit?' (existing staff retained)':''));
+ if(staffing)lines.push(workplaceStaffLabel(staffing));
  if(service||b.type==='well')lines.push('Work rate '+Math.round(buildingWorkRate(b)*100)+'%');
  lines.push('Health '+Math.ceil(b.hp)+' / '+buildingHealthLimit(b));
  const allowedUpgrade=allowed&&canUpgradeRealmBuilding(s,me(),b);
@@ -5090,9 +5090,12 @@ function buildingPane(b){
   return b.type==='market'?top+'<p class="dim">Public livestock offers. Other market services require faction permission.</p>'+animalCounter(b):top+'<p>This faction has not given you Interaction permission.</p>';
  if(b.type==='cemetery'){
   const marks=(Array.isArray(s.cemeteryScene)?s.cemeteryScene:cemeteryScene(s,me())).filter(g=>g.id.startsWith(b.id+':'));
-  const piles=marks.filter(g=>g.kind==='pile'),graves=marks.filter(g=>g.kind==='grave');
+  const piles=marks.filter(g=>g.kind==='pile'&&!g.type),hostiles=marks.filter(g=>g.kind==='pile'&&g.type),graves=marks.filter(g=>g.kind==='grave');
+  const hostileTypes=new Map();
+  for(const row of hostiles)hostileTypes.set(row.type,(hostileTypes.get(row.type)??0)+row.count);
   return top+'<p>Cemetery workers collect the dead, leave their belongings for haulers, and tend the graves beyond town.</p>'+
    (piles.length?'<p><b>Body piles:</b> '+piles.map(q=>Math.min(10,q.count??0)+'/10').join(' · ')+'</p>':'')+
+   (hostileTypes.size?'<p><b>Awaiting processing:</b> '+[...hostileTypes].map(([type,n])=>esc(type)+' '+n).join(' · ')+'</p>':'')+
    (graves.length?'<p><b>Visible graves:</b> '+graves.filter(q=>q.state==='occupied').length+' occupied · '+
     graves.filter(q=>q.state==='empty').length+' empty · '+graves.filter(q=>q.state==='collapsed').length+' collapsed</p>':'');
  }
@@ -5102,9 +5105,9 @@ function buildingPane(b){
  }
  if(b.type==='posthouse'&&s.warPlanning===1)return top+button('Speak to a Post Office worker',{act:'warOpenPost',id:b.id});
  if(b.type==='flag'){
-  const roles=realmTownJobOptions(s,me(),b);
+  const roles=realmTownJobOptions(s,me(),b,true);
   if(roles.length)top+='<details><summary>Take a shift</summary><p>Choose a job for your own character at this settlement.</p>'+
-   roles.map(o=>button(o.label,{act:'townWork',mode:'join',id:b.id,job:o.job,...(o.workplace?{workplace:o.workplace}:{})})).join(' ')+'</details>';
+   townJobButtons(roles,b.id)+'</details>';
   const style=factionVisuals(s).banner(b.id);
   if(style)top+='<p><span style="color:'+style.color+'">&#9670;</span> <b>'+esc(style.name)+'</b></p>';
   const w=warControls(),town=Object.values(s.director?.towns??{}).find(t=>t.flag===b.id),camp=town?.kind==='warcamp'?town:null;
@@ -5229,7 +5232,7 @@ function summary(){
  const names=camps.map(b=>'<h3>'+esc(s.founding)+' · Banner '+b.id+'</h3><p>'+
    Object.values(s.people).filter(n=>n.settled&&!n.party&&n.flag===b.id&&n.hp>0).length+' residents · '+
    buildingsOf(s,null,b.id).length+' structures</p>'+
-   buildingsOf(s,null,b.id).map(a=>'<div class="row"><span>'+display(a.type)+' · '+nice(a.x)+', '+nice(a.y)+'</span>'+button('Walk there',{act:'goto',x:doorPoint(a,.65).x,y:doorPoint(a,.65).y})+
+   buildingsOf(s,null,b.id).map(a=>'<div class="row"><span>'+display(a.type)+' · '+nice(a.x)+', '+nice(a.y)+(JOBS[a.type]?'<small>'+workplaceStaffBadge(workplaceStaffing(s,a))+'</small>':'')+'</span>'+button('Walk there',{act:'goto',x:doorPoint(a,.65).x,y:doorPoint(a,.65).y})+
    button('View',{act:'view',id:a.id})+'</div>').join('')+
    Object.values(s.people).filter(n=>n.flag===b.id).map(n=>'<p>'+esc(n.name)+' · '+esc(n.bed?'Resting':n.party?'Party companion':n.unit?n.unit.kind:n.advisor?'Advisor':n.civicMerchant?'Market vendor':n.inside?'Indoors':n.task?.kind??(s.buildings[n.job]?display(s.buildings[n.job].type):n.mode))+'</p>').join(''));
  return queue+(names.join('')||'<p>Build a claim flag to found a settlement.</p>');
@@ -5429,18 +5432,41 @@ $('body').addEventListener('submit',async e=>{
   if(r.ok&&r.settlementDefense&&dialogContext===here){here.settlementWatch=r.settlementDefense;body();}
  }finally{here.watchBusy=false;if(submit.isConnected)submit.disabled=false;}
 });
+function workplaceStaffLabel(q){
+ return q?q.staff+' / '+q.limit+' employed · '+(q.vacancies?q.vacancies+' vacant':q.staff>q.limit?'Full (existing staff retained)':'Full'):'Staffing unavailable';
+}
+function workplaceStaffBadge(q){
+ return '<span class="workplace-staff'+(q?.vacancies?' workplace-vacant':'')+'">'+esc(workplaceStaffLabel(q))+'</span>';
+}
+function workplaceLocation(b){return '('+Math.floor(b.x)+', '+Math.floor(b.y)+')';}
+function workplaceTitle(b){return display(b.type)+' '+workplaceLocation(b);}
+function workplaceRow(b,label,q,action=''){
+ return '<div class="row workplace-row"><span>'+esc(label)+'<small>'+esc(label===display(b.type)?workplaceLocation(b):workplaceTitle(b))+'</small></span>'+workplaceStaffBadge(q)+action+'</div>';
+}
+function workplaceButton(label,data,available,highlight=false){
+ return '<button type="button"'+(highlight?' class="primary"':'')+(available?'':' disabled')+' '+
+  Object.entries(data).map(([key,val])=>'data-'+key+'="'+esc(val)+'"').join(' ')+'>'+esc(label)+'</button>';
+}
+function townJobButtons(rows,id){
+ return rows.map(o=>{const b=s.buildings[o.workplace],a={act:'townWork',mode:'join',id,job:o.job,...(o.workplace?{workplace:o.workplace}:{})};
+  return b?workplaceRow(b,o.label,o.staffing,workplaceButton(o.available?'Take this job':o.staffing?'Full':'Unavailable',a,o.available,o.available&&!!o.staffing?.vacancies)):workplaceButton(o.label,a,o.available);
+ }).join('');
+}
 function settlementStaffingPanel(n,f){
  const staff=Object.values(s.people??{}).filter(a=>a.flag===f.id&&a.hp>0&&a.settled&&(a.home||a.partySettler)&&
    a!==n&&!a.advisor&&!a.royalAdvisor&&!a.child&&!a.leader&&!a.party&&!a.unit&&!a.watch&&!a.royalRegiment&&
    !a.musterDuty&&!a.musterPostalRole&&!a.postalDuty&&!s.buildings[a.job]?.claimedBy)
   .sort((a,b)=>a.name.localeCompare(b.name));
- const jobs=buildingsOf(s,null,f.id).filter(b=>JOBS[b.type]&&!b.claimedBy&&buildingHasVacancy(s,b))
-  .sort((a,b)=>display(a.type).localeCompare(display(b.type)));
+ const places=buildingsOf(s,null,f.id).filter(b=>Object.hasOwn(JOBS,b.type))
+  .map(b=>({b,id:b.id,q:workplaceStaffing(s,b)}))
+  .sort((a,b)=>Number(!!b.q?.vacancies)-Number(!!a.q?.vacancies)||display(a.b.type).localeCompare(display(b.b.type))||a.id.localeCompare(b.id));
+ const openings=places.filter(({b,q})=>!b.claimedBy&&q?.vacancies>0);
  const opts=(rows,label)=>rows.map(o=>'<option value="'+esc(o.id)+'">'+esc(label(o))+'</option>').join('');
  return '<details><summary>Staffing orders</summary><p>Ask your advisor to speak to a resident and assign them to a workplace.</p>'+
-  (staff.length&&jobs.length?'<form id="settlementStaffingForm"><label>Resident <select name="person" required><option value="">Choose a resident</option>'+
+  (places.length?'<div class="workplace-list">'+places.map(({b,q})=>workplaceRow(b,display(b.type),q)).join('')+'</div>':'<p>No workplaces have been built yet.</p>')+
+  (staff.length&&openings.length?'<form id="settlementStaffingForm"><label>Resident <select name="person" required><option value="">Choose a resident</option>'+
    opts(staff,o=>o.name)+'</select></label><label>Workplace <select name="workplace" required><option value="">Choose a workplace</option>'+
-   opts(jobs,o=>display(o.type)+' ('+Math.floor(o.x)+', '+Math.floor(o.y)+')')+'</select></label><button type="submit">Give staffing order</button></form>':
+   opts(openings,o=>workplaceTitle(o.b)+' · '+workplaceStaffLabel(o.q))+'</select></label><button type="submit">Give staffing order</button></form>':
    '<p>No available residents or open workplaces at the moment.</p>')+'</details>';
 }
 $('body').addEventListener('submit',async e=>{
@@ -5495,9 +5521,9 @@ function townWorkPanel(p){
 function townResidentWork(n,p){
  const w=realmTownWorkView(s,p);
  const businesses=realmBusinessJobOffers(s,p,n);
- const jobs=realmTownJobOptions(s,p,n);
+ const jobs=realmTownJobOptions(s,p,n,true);
  if(dialogContext.page==='businessJobs'){
-  const options=businesses.map(r=>'<div class="row"><span>'+esc(r.label)+'<small>'+esc(r.job)+' · '+r.vacancies+' vacant · Favor '+r.favor+' / '+r.required+(r.working?' · You already work here':'')+'</small></span>'+
+  const options=businesses.map(r=>'<div class="row"><span>'+esc(r.label)+'<small>'+esc(r.job)+' · '+r.staff+' / '+r.limit+' employed · '+r.vacancies+' vacant · Favor '+r.favor+' / '+r.required+(r.working?' · You already work here':'')+'</small></span>'+
    button('Apply as '+r.job,{act:'townWork',mode:'businessJoin',id:n.id,workplace:r.workplace})+'</div>').join('');
   return audienceCard('Proprietor','Ask for a job',options||'<p>They are no longer hiring for this workplace.</p>',
    button('Back to conversation',{act:'talkPage',kind:''}));
@@ -5505,7 +5531,7 @@ function townResidentWork(n,p){
  if(dialogContext.page==='townWorker'){
   return audienceCard('Daily work','Take a settlement job',
    '<p>Work follows the realm clock. The green arrow shows your next task or where to return a load.</p>',
-   jobs.map(o=>button(o.label,{act:'townWork',mode:'join',id:n.id,job:o.job,...(o.workplace?{workplace:o.workplace}:{})})).join(' ')+
+   townJobButtons(jobs,n.id)+
    ' '+button('Back to conversation',{act:'talkPage',kind:''}));
  }
  return (businesses.length?button('Ask for a job',{act:'talkPage',kind:'businessJobs'})+' ':'')+(jobs.length?button('Ask for work for myself',{act:'talkPage',kind:'townWorker'})+' ':'')+
@@ -5639,9 +5665,15 @@ function localResident(n,qs,p){
  if(mission?.phase==='returning')return '<p>I’m on my way home with your answer.</p>'+back;
  if(scope.page==='jobs'){
   if(!jobAccess)return '<p>This faction has not given you Jobs permission.</p>'+button('Back to conversation',{act:'talkPage',kind:''});
-  const types={...JOBS,planter:'Planter',...(jobAccess?{advisor:'Advisor',...(town.marketZone?{civicMerchant:'Market stall vendor'}:{})}:{})};
-  return '<p>Choose a job. The resident walks to the workplace and carries out its normal duties.</p>'+
-   Object.entries(types).filter(([k])=>['advisor','civicMerchant'].includes(k)||buildingsOf(s,k==='planter'?'store':k,n.flag).some(b=>!b.claimedBy||canManagePropertyStaff(s,p,b))) .map(([k,label])=>choice(label,n.id,'job',{job:k})).join(' ')+
+  const rows=buildingsOf(s,null,n.flag).filter(b=>Object.hasOwn(JOBS,b.type)&&(!b.claimedBy||canManagePropertyStaff(s,p,b)))
+   .map(b=>({b,q:workplaceStaffing(s,b)})).sort((a,b)=>Number(!!b.q?.vacancies)-Number(!!a.q?.vacancies)||
+    display(a.b.type).localeCompare(display(b.b.type))||a.b.id.localeCompare(b.b.id));
+  return '<p>Choose a workplace. The resident walks there and carries out its normal duties.</p>'+
+   '<div class="workplace-list">'+rows.map(({b,q})=>{
+    const current=n.job===b.id,available=!!q?.vacancies||current,action=(label,job)=>workplaceButton(label,
+     {act:'localReply',id:n.id,choice:'job',job,workplace:b.id},available,!!q?.vacancies&&!current);
+    return workplaceRow(b,JOBS[b.type],q,action(current?'Already assigned':available?'Assign':q?'Full':'Unavailable',b.type)+(b.type==='store'?action('Assign as Planter','planter'):''));
+   }).join('')+'</div>'+choice('Advisor',n.id,'job',{job:'advisor'})+' '+(town.marketZone?choice('Market stall vendor',n.id,'job',{job:'civicMerchant'}):'')+
    '<p>'+button('Back to conversation',{act:'talkPage',kind:''})+'</p>';
  }
  if(scope.page==='quests')return hubResidentChoices(n,p,scope)+(qs.map(q=>questPanelRow(q,p)).join('')||'<p>They have no work for you right now.</p>')+
@@ -7357,7 +7389,7 @@ if(act==='livestockAction'){
    }
    return;
   }
-  const ok=await action({action:'dialogue',id:a.id,banner:a.banner==='yes',choice:a.choice,job:a.job,...(a.parent?{parent:a.parent}:{}),...(a.child?{child:a.child}:{})});
+  const ok=await action({action:'dialogue',id:a.id,banner:a.banner==='yes',choice:a.choice,job:a.job,...(a.workplace?{workplace:a.workplace}:{}),...(a.parent?{parent:a.parent}:{}),...(a.child?{child:a.child}:{})});
   if(ok&&here===dialogContext){
    if(a.choice==='tryChild')$('dialog').close();
    else if(a.choice==='job'&&here?.page==='jobs'){here.page='';body();}

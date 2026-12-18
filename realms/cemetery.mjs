@@ -25,6 +25,25 @@ function makeSite(s,b,h){
  }
  return {id:b.id,flag:b.flag,origin,out,piles,plots:{},jobs:{},nextRow:0,nextDig:0,started:false};
 }
+// Hostile processing stays outside the lodge, off the burial grid. Each
+// marked bay holds only one base species / enemy troop type.
+const hostileBays=t=>t.hostilePiles??=[];
+const pileLoad=(t,p)=>p.bodies.length+Object.values(t.jobs).filter(j=>j.pile===p.id&&
+ ['collectHostile','carryHostile'].includes(j.mode)).length;
+function hostileBay(s,b,t,type,h){
+ const bays=hostileBays(t),same=bays.find(p=>p.type===type&&pileLoad(t,p)<BODY_LIMIT);
+ if(same)return same;
+ const vacant=bays.find(p=>!pileLoad(t,p));
+ if(vacant){vacant.type=type;return vacant;}
+ if(bays.length>=20)return null;
+ const all=t.piles.concat(bays);
+ for(const depth of [3.8,5.7,7.6,9.5,11.4,13.3,15.2])for(const side of [-4.2,4.2,-6.1,6.1]){
+  const q=workPoint(b,t.out,side,depth);
+  if(all.some(p=>gap(p,q)<1.55)||Object.values(t.plots).some(g=>gap(g,q)<.9)||!h.pileClear(s,b,q))continue;
+  const next={...q,id:b.id+':hostile:'+bays.length,type,bodies:[]};bays.push(next);return next;
+ }
+ return null;
+}
 function addGrid(s,b,t,state,h){
  const base=Math.max(8,(b.radius??2.5)+4);
  const [q0,r0]=h.hex(b.x,b.y),links=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
@@ -42,7 +61,8 @@ function addGrid(s,b,t,state,h){
    const x=q+row*forward[0]+col*side[0],y=r+row*forward[1]+col*side[1],key=x+','+y;
    const pt=h.center(x,y);
    const outward=(pt.x-b.x)*t.out.x+(pt.y-b.y)*t.out.y;
-   if(outward<5||outward>91||own(state.claims,key)||find.some(o=>o.key===key)||!h.graveClear(s,b,pt))continue;
+   if(outward<5||outward>91||own(state.claims,key)||find.some(o=>o.key===key)||
+     hostileBays(t).some(p=>gap(p,pt)<.85)||!h.graveClear(s,b,pt))continue;
    find.push({...pt,q:x,r:y,key,row});if(find.length===BATCH)break;
   }
  }
@@ -62,7 +82,7 @@ function cleanup(s,t,n,job,h){
 }
 function releaseSite(s,book,t,h){
  for(const j of Object.values(t.jobs))cleanup(s,t,own(s.people,j.worker),j,h);
- const rows=t.piles.flatMap(p=>p.bodies).concat(Object.values(t.plots).map(g=>g.body).filter(Boolean));
+ const rows=t.piles.concat(hostileBays(t)).flatMap(p=>p.bodies).concat(Object.values(t.plots).map(g=>g.body).filter(Boolean));
  for(const id of rows){
   const d=own(s.drops,id);if(!d?.corpse)continue;
   delete d.burial;h.land(s,d,d);d.corpse.fadesAt=Math.max(d.corpse.fadesAt??0,h.now(s)+h.day);
@@ -85,7 +105,7 @@ export function updateCemeteries(s,h){
    const n=own(s.people,id),d=own(s.drops,job.body);
    if(!h.available(s,b,n)||job.until<=s.time||job.body&&!d?.corpse)cleanup(s,t,n,job,h);
   }
-  for(const p of t.piles)p.bodies=p.bodies.filter(id=>own(s.drops,id)?.burial?.site===t.id);
+  for(const p of t.piles.concat(hostileBays(t)))p.bodies=p.bodies.filter(id=>own(s.drops,id)?.burial?.pile===p.id);
   for(const g of Object.values(t.plots)){
    const d=own(s.drops,g.body);
    if(g.state==='occupied'&&(!d?.corpse||h.collapse(s,d,clock))){
@@ -120,10 +140,21 @@ function chooseJob(s,t,b,n,h){
  if(dig)return {mode:'dig',plot:dig.key};
  const returning=plot(g=>g.state==='empty'&&clock-(g.emptyAt??clock)>=h.day*3);
  if(returning)return {mode:'fill',plot:returning.key};
+ const reserved=id=>Object.values(t.jobs).some(q=>q.body===id);
+ const enemyPiles=hostileBays(t);
+ const process=(p)=>p&&{mode:'process',body:p.bodies.find(id=>!reserved(id)),pile:p.id};
+ const ready=enemyPiles.find(p=>p.bodies.length>=3&&p.bodies.some(id=>!reserved(id)));
+ if(ready)return process(ready);
+ const hostile=d=>h.hostileType?.(s,b,d);
+ const d=h.nearestBody(s,b,n,d=>ground(d)&&!d.reserved&&!d.cemeteryWorker&&!!hostile(d));
+ if(d){
+  const bay=hostileBay(s,b,t,hostile(d),h);
+  if(bay)return {mode:'collectHostile',body:d.id,pile:bay.id};
+ }
  const room=t.piles.find(p=>p.bodies.length+Object.values(t.jobs).filter(q=>q.pile===p.id&&['collect','carry'].includes(q.mode)).length<BODY_LIMIT);
- if(!room)return null;
- const d=h.nearestBody(s,b,n,d=>ground(d)&&humanoid(d)&&!d.reserved&&!d.cemeteryWorker);
- return d?{mode:'collect',body:d.id,pile:room.id}:null;
+ const local=room&&h.nearestBody(s,b,n,d=>ground(d)&&humanoid(d)&&!d.reserved&&!d.cemeteryWorker&&!hostile(d));
+ if(local)return {mode:'collect',body:local.id,pile:room.id};
+ return process(enemyPiles.find(p=>p.bodies.some(id=>!reserved(id))))??null;
 }
 export function stepCemeteryWorker(s,b,n,dt,h){
  if(!h.available(s,b,n))return false;
@@ -135,13 +166,36 @@ export function stepCemeteryWorker(s,b,n,dt,h){
   j=t.jobs[n.id]={...next,worker:n.id,until:s.time+90,work:0};
   const g=own(t.plots,j.plot),d=own(s.drops,j.body);
   if(g)g.worker=n.id;
-  if(j.mode==='collect'&&d){d.cemeteryWorker=n.id;d.reserved=n.id;}
+  if((j.mode==='collect'||j.mode==='collectHostile')&&d){d.cemeteryWorker=n.id;d.reserved=n.id;}
  }
- const g=own(t.plots,j.plot),d=own(s.drops,j.body),pile=t.piles.find(p=>p.id===j.pile);
+ const g=own(t.plots,j.plot),d=own(s.drops,j.body),pile=t.piles.concat(hostileBays(t)).find(p=>p.id===j.pile);
  const reset=()=>cleanup(s,t,n,j,h);
  const move=(p,within=.75)=>h.approach(s,n,p,dt,within);
  const labor=(p,action,required)=>{if(!p||!move(p))return false;h.pose(s,n,p,action);j.work+=dt;return j.work>=required;};
  switch(j.mode){
+ case 'collectHostile':
+  if(!d?.corpse||!ground(d)||!pile||h.hostileType(s,b,d)!==pile.type||!h.ours(s,b,d)){reset();break;}
+  if(labor(d,'clear',1.1)){
+   if(!h.lift(s,n,d)){reset();break;}
+   j.mode='carryHostile';j.until=s.time+90;j.work=0;
+  }
+  break;
+ case 'carryHostile':
+  if(!pile||!d?.corpse||d.carriedByPerson!==n.id||pile.bodies.length>=BODY_LIMIT){reset();break;}
+  if(move(pile)){
+   h.land(s,d,pile);d.burial={site:t.id,pile:pile.id,processing:true};pile.bodies.push(d.id);
+   h.pose(s,n,pile,'set');h.changed(s);reset();
+  }
+  break;
+ case 'process':
+  if(!pile||d?.burial?.pile!==pile.id||!d.burial.processing){reset();break;}
+  if(labor(pile,'process',4.2)){
+   if(!h.spill(s,b,d,true)){j.work=0;break;}
+   pile.bodies=pile.bodies.filter(id=>id!==d.id);
+   delete s.drops[d.id];h.changed(s);
+   h.note(s,'cemetery.hostile_processed',{site:b.id,type:pile.type});reset();
+  }
+  break;
  case 'collect':
   if(!d?.corpse||!ground(d)||!humanoid(d)||!h.ours(s,b,d)){reset();break;}
   if(labor(d,'clear',1.6)){
@@ -194,6 +248,8 @@ export function readCemeteryScene(s,eye,visible){
  for(const site of Object.values(s.cemeteries.sites)){
   if(eye&&gap(site.origin,eye)>180)continue;
   for(const p of site.piles)if(!visible||visible(p))out.push({id:p.id,kind:'pile',x:p.x,y:p.y,count:p.bodies.length});
+  for(const p of site.hostilePiles??[])if(p.bodies.length&&(!visible||visible(p)))
+   out.push({id:p.id,kind:'pile',type:p.type,x:p.x,y:p.y,count:p.bodies.length});
   for(const g of Object.values(site.plots))if(g.state!=='planned'&&(!visible||visible(g)))
    out.push({id:g.id,kind:'grave',x:g.x,y:g.y,state:g.state});
  }

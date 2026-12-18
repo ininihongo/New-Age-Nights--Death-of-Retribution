@@ -381,7 +381,12 @@ function rememberNomadCompanion(s,j,n,q,status){
   target:q.target??q.node?.id??null,serial:q.serial});
  if(log.length>64)log.splice(0,log.length-64);
 }
-const nomadCompanionRow=(j,n)=>(j.companionOrders??={})[n.id]??={serial:0,next:0,active:null};
+function nomadCompanionRow(j,n){
+ const row=(j.companionOrders??={})[n.id]??={serial:0,next:0,active:null};
+ // Existing orders from older builds are retired without changing work outcomes.
+ if(row.active?.kind==='rally')row.active=null;
+ return row;
+}
 function nomadCompanionStop(s,j,n,h,completed=false){
  const row=nomadCompanionRow(j,n),q=row.active;
  if(!q)return;
@@ -389,7 +394,7 @@ function nomadCompanionStop(s,j,n,h,completed=false){
   if(q.kind==='gather')nomadCredit(j,n);
   rememberNomadCompanion(s,j,n,q,'complete');
  }
- row.active=null;row.next=s.time+(completed&&q.kind!=='rally'?NOMAD_COMPANION_WORK_PAUSE:NOMAD_COMPANION_PAUSE);
+ row.active=null;row.next=s.time+(completed?NOMAD_COMPANION_WORK_PAUSE:NOMAD_COMPANION_PAUSE);
 }
 function nomadCompanionOrder(s,j,n,cap,h,details){
  const row=nomadCompanionRow(j,n);
@@ -444,32 +449,8 @@ function nomadTendCart(s,j,driver,cart,h,dt,area){
 }
 function nomadCompanionPosition(s,j,n,cap,h,dt,i,post=cap){
  const row=nomadCompanionRow(j,n);
- if(row.active&&row.active.kind!=='rally')return false;
- let q=row.active;
- if(!q&&row.next<=s.time){
-  const turn=(j.heading??0)+Math.PI;
-  const angles=[-.55,.55,-1,1,-1.55,1.55];
-  for(let step=0;step<angles.length;step++){
-   const angle=angles[(step+row.serial+i)%angles.length];
-   const p=nomadOffset(cap,2.5+(i%3)*.59,turn+angle);
-   if(nomadGap(n,p)<.90||!h.travel(s,p)||!nomadLine(s,cap,p,h))continue;
-   q=nomadCompanionOrder(s,j,n,cap,h,{kind:'rally',...p});break;
-  }
-  if(!q)row.next=s.time+2;
- }
- if(q){
-  if(!nomadHearCompanion(s,j,n,cap,h,q)){
-   if(s.time-q.issued>9){nomadCompanionStop(s,j,n,h);return false;}
-   nomadWatch(s,j,n,post,h,dt,i,j.phase==='travel');
-   return true;
-  }
-  nomadDuty(j,n,'rally');
-  if(nomadGap(n,q)<.72)nomadCompanionStop(s,j,n,h,true);
-  else if(nomadGap(n,cap)>8||s.time-q.issued>14||!h.travel(s,q))nomadCompanionStop(s,j,n,h);
-  else nomadWalk(s,n,q,dt,h);
-  return true;
- }
- // Maintaining a formation or a lookout during the wait is not another order.
+ if(row.active)return false;
+ // Keep escort/lookout movement, but don't send a separate positional order.
  nomadWatch(s,j,n,post,h,dt,i,j.phase==='travel');
  return true;
 }

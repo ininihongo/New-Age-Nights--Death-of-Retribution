@@ -257,7 +257,11 @@ export function createRealmPlayback(pace=1){
      this.reset();
     }else{
      gaps.push(Math.min(750,wall));if(gaps.length>8)gaps.shift();
-     buffer=(Math.max(...gaps)+82)/1000;
+     // A single stalled packet should not keep the entire fight nearly a
+     // second in the past. Normal cadence and sustained jitter still count.
+     const ordered=gaps.slice().sort((a,b)=>a-b);
+     const cadence=ordered[Math.floor((ordered.length-1)*.75)];
+     buffer=Math.min(.52,(cadence+68)/1000);
      rate=speed>pace*2?Math.min(speed,pace*12):pace; // Sleep is deliberately accelerated.
     }
    }

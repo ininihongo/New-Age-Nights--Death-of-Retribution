@@ -5,12 +5,13 @@ const noOwn=(map,key)=>key!=null&&map&&Object.hasOwn(map,key)?map[key]:null;
 const noLive=n=>!!n&&n.hp>0&&!n.dead&&!n.ghost&&!n.soulForm;
 const noBody=p=>String(p.familyIdentity??p.id)+':'+(p.life??0);
 const noGap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const noCurrentTask=q=>q?.kind==='rally'?null:q??null;
 const NO_TRAVEL={travel:1,forage:1,camp:1,rest:1,breakCamp:1,found:1};
 export const NOMAD_OFFICE_FAVOR=60;
 const NO_START=16.5,NO_HANDOFF=28,NO_PAUSE=14,NO_WORK_PAUSE=7.5;
 const noItems={wood:'wood',fiber:'fiber',water:'water',food:'food',stone:'stone'};
-export const nomadSpeechForOrder=q=>q.kind==='clear'?'Clear the ground at the marked construction site.':
- q.kind==='haul'?'Carry the requested supplies from the handcart to the marked construction site.':q.kind==='rally'?'Move to the marked position and wait for my next order.':q.kind==='survey'?'Walk to the marked ground and scout it for us.':
+export const nomadSpeechForOrder=q=>!noCurrentTask(q)?null:q.kind==='clear'?'Clear the ground at the marked construction site.':
+ q.kind==='haul'?'Carry the requested supplies from the handcart to the marked construction site.':q.kind==='survey'?'Walk to the marked ground and scout it for us.':
  q.kind==='build'?'Help raise '+(q.site==='flag'?'the claim flag':'that tent')+'. Stand by the stakes once the materials are in.':
  'Gather '+q.qty+' '+(q.itemLabel??q.item)+(q.byHand?' by hand':'')+' from the marked spot, then '+(q.delivery==='king'?'bring it back to me.':'load it onto our handcart.');
 export function nomadOrderRecord(s,p){
@@ -85,7 +86,7 @@ function noCompleteFoundation(s,p,row,j,api){
 }
 function noOffer(s,p,j,row,api){
  const target=api.choose(s,p,j,row);
- if(!target||!Number.isFinite(target.x+target.y))return false;
+ if(!noCurrentTask(target)||!Number.isFinite(target.x+target.y))return false;
  row.lastOffered=s.time;
  const serial=(row.serial??0)+1;row.serial=serial;
  row.active={...target,serial,phase:j.phase,issued:s.time,by:s.time+NO_START,started:null,progress:0,last:s.time};
@@ -101,6 +102,7 @@ export function tickNomadOrders(s,dt,active,api){
  // retire its collect order. The crew can already take the node this step.
  // A reconnect before the realm ever advanced can still resume it.
  for(const [role,row] of Object.entries(s.nomadOrders??{})){
+  if(row.active?.kind==='rally'){row.role=Number(role);noStop(noOwn(s.nomadJourneys,row.journey),row,s.time,0);continue;}
   if(row.active?.kind!=='gather'||row.active.stage==='deliver')continue;
   const p=s.players[role],j=noOwn(s.nomadJourneys,row.journey);
   if(noLive(p)&&!p.offline&&!p.rescue&&row.body===noBody(p)&&nomadOrderMember(j,p))continue;
@@ -142,18 +144,13 @@ export function tickNomadOrders(s,dt,active,api){
     const place=q.delivery==='king'?leader:api.cart(s,j);
     if(place){q.x=place.x;q.y=place.y;}
    }
-   if(q.started==null&&(s.time>q.by||q.phase!==j.phase&&!row.home&&['survey','rally'].includes(q.kind))){
+   if(q.started==null&&(s.time>q.by||q.phase!==j.phase&&!row.home&&q.kind==='survey')){
     noStop(j,row,s.time);continue;
    }
    const state=api.required(s,p,j,row,q);
    if(state==='complete'){noCredit(s,p,j,row,api);continue;}
    if(state==='fulfilled'){noStop(j,row,s.time);continue;}
    if(q.kind==='gather'&&q.stage==='deliver')noReleaseNode(j,row);
-   if(q.kind==='rally'&&q.heard&&noGap(p,q)<=.9&&!p.inside){
-    // A positioning order isn't supply work and can't be farmed for
-    // favor. Reaching it early doesn't cause another order to fire.
-    noStop(j,row,s.time);continue;
-   }
    if(state==='gone'&&(q.started==null||s.time-q.last>NO_HANDOFF)){
     noStop(j,row,s.time);continue;
    }
@@ -226,8 +223,8 @@ function noCandidate(s,row,t,home){
  return row.favor>=noMerit(row,noLive(incumbent)?incumbent:null);
 }
 export function nomadOrderTarget(s,p){
- if(s.sneakServerView)return s.nomadOrder?.task??null;
- const q=nomadOrderRecord(s,p)?.active;
+ if(s.sneakServerView)return noCurrentTask(s.nomadOrder?.task);
+ const q=noCurrentTask(nomadOrderRecord(s,p)?.active);
  if(s.captainTentsVersion===1&&noLive(p)){
   const j=noFind(s,p),key=j?.heroes?'hero:'+p.role:'hero';
   const lot=j&&['camp','rest'].includes(j.phase)&&j.campSites?.find(v=>v.playerOnly&&v.ids.includes(key));
@@ -239,11 +236,13 @@ export function nomadOrderTarget(s,p){
  }
  return q?.heard&&Number.isFinite(q.x+q.y)?{serial:q.serial,kind:q.kind,item:q.item,x:q.x,y:q.y,stage:q.stage,qty:q.qty,
   progress:q.progress,started:q.started!=null,remaining:q.started==null?Math.max(0,q.by-s.time):null,
-  label:q.kind==='rally'?'Move to the marked position':q.kind==='survey'?'Scout the marked ground':q.kind==='build'?q.site==='flag'?'Help raise the claim flag':'Help raise the tent':
+  label:q.kind==='survey'?'Scout the marked ground':q.kind==='build'?q.site==='flag'?'Help raise the claim flag':'Help raise the tent':
    q.stage==='deliver'?(q.delivery==='king'?'Bring supplies to the king':'Load the caravan handcart'):'Gather '+q.qty+' '+(q.itemLabel??q.item)+(q.byHand?' by hand':'')}:null;
 }
 export function nomadOrderView(s,p){
- if(s.sneakServerView)return s.nomadOrder??null;
+ if(s.sneakServerView){
+  const view=s.nomadOrder;return view?.task?.kind==='rally'?{...view,task:null}:view??null;
+ }
  if(!noLive(p))return null;
  const row=nomadOrderRecord(s,p),j=row?noOwn(s.nomadJourneys,row.journey):noFind(s,p);
  if(!j)return null;
@@ -277,8 +276,9 @@ export function nomadOrdersAction(s,p,a,api){
  if(!row||row.journey!==j.id)return {ok:false,message:'You are not serving this caravan.'};
  const done=message=>({ok:true,message}),fail=message=>({ok:false,message});
  if(a.action==='nomadAsk'){
+  if(row.active?.kind==='rally')noStop(j,row,s.time,0);
   if(row.active)return done(nomadSpeechForOrder(row.active));
-  if(s.captainTentsVersion===1&&s.time<row.next)return done('Hold your position. I’ll give the next order when it is time.');
+  if(s.captainTentsVersion===1&&s.time<row.next)return done('No new work yet. I’ll let you know when there is.');
   row.next=s.time;
   return done('I’ll give you a task as soon as there is reachable work.');
  }

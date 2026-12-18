@@ -18,6 +18,22 @@ export function ownsWorkplaceSeat(s,p,b){
   (q.businessHire||q.proprietor===(b.claimedBy??null)));
 }
 export const buildingPlayerStaffCount=(s,b,except=null)=>!b?.id?0:Object.values(s.players??{}).filter(p=>p!==except&&ownsWorkplaceSeat(s,p,b)).length;
+// Numeric staffing only: offline/remote player seats still count.
+export function workplaceStaffing(s,b){
+ if(!b?.id||!(b.hp>0))return null;
+ if(s.sneakServerView)return b.workplaceStaffing??null;
+ const staff=buildingStaffCount(s,b)+buildingPlayerStaffCount(s,b),limit=buildingWorkerLimit(b);
+ return {staff,limit,vacancies:Math.max(0,limit-staff)};
+}
+export function buildingStaffIndex(s){
+ const counts=new Map(),add=id=>{if(id)counts.set(id,(counts.get(id)??0)+1);};
+ for(const n of Object.values(s.people??{}))if(n.hp>0&&!n.dead&&!n.party){
+  const job=n.job,base=n.unit?.base,post=n.watch?.post;
+  add(job);if(base!==job)add(base);if(post!==job&&post!==base)add(post);
+ }
+ for(const p of Object.values(s.players??{}))if(ownsWorkplaceSeat(s,p,s.buildings?.[p?.townEmployment?.workplace]))add(p.townEmployment.workplace);
+ return counts;
+}
 export function buildingHasVacancy(s,b,n=null){
  if(!b||b.hp<=0)return false;
  if(n?.job===b.id||n?.unit?.base===b.id||n?.watch?.post===b.id)return true;

@@ -1983,7 +1983,8 @@ export function addCemeteryArt(mesh,o,h=0,detail=true){
   const bands=[[-.50,.25,.042],[-.38,.79,.087],[-.16,1,.136],[.23,.70,.099],[.50,.23,.045]].map(([a,w,k])=>[
    p(a*wide,-depth*w*.5,.008),p(a*wide,-depth*w*.28,k),p(a*wide,depth*w*.28,k*.95),p(a*wide,depth*w*.5,.008)
   ]);
-  const color=[['#9b8f7d','#c3b7a4','#b2a18a'],['#8e8177','#bfb2a3','#ac9a87'],['#a69984','#ccbfab','#b6a68b']][i%3];
+  const color=(o.type?[['#6d6055','#a68c79','#827267'],['#61584e','#9a806d','#7c6a59'],['#726358','#ac917a','#887468']]:
+    [['#9b8f7d','#c3b7a4','#b2a18a'],['#8e8177','#bfb2a3','#ac9a87'],['#a69984','#ccbfab','#b6a68b']])[i%3];
   for(let r=1;r<5;r++){
    const a=bands[r-1],b=bands[r];
    for(let side=0;side<3;side++)quad(a[side],b[side],b[side+1],a[side+1],color[side]);
@@ -1993,7 +1994,7 @@ export function addCemeteryArt(mesh,o,h=0,detail=true){
  }
 }
 function drawClassicCemeteryArt(ctx,X,Y,scale,o){
- const detail=scale>=12,stamp='cemetery/'+o.kind+'/'+(o.kind==='grave'?o.state:cemeteryArtCount(o))+'/'+detail;
+ const detail=scale>=12,stamp='cemetery/'+o.kind+'/'+(o.kind==='grave'?o.state:cemeteryArtCount(o))+'/'+detail+'/'+Boolean(o.type);
  drawClassicConstructionArt(ctx,u=>X(o.x+u),v=>Y(o.y+v),scale,mesh=>addCemeteryArt(mesh,{...o,x:0,y:0},0,detail),stamp);
 }
 

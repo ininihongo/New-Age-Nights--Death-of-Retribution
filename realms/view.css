@@ -656,3 +656,9 @@ html[data-pad-nav="true"] .minimal-shell :is(dialog,#gameMenu,#lobby) :is(button
 .realm-world-inspection .inspection-close:hover,.realm-world-inspection .inspection-close:focus-visible {
  border-color:#a28758;
 }
+
+/* Settlement staffing: status is identified by words as well as color. */
+.workplace-list{display:grid;gap:.25rem;margin:.45rem 0}
+.workplace-row{flex-wrap:wrap;gap:.35rem .55rem}
+.workplace-staff{font-size:.9em;overflow-wrap:anywhere}
+.workplace-vacant{display:inline-block;padding:.15em .45em;border-radius:.3em;background:#324529;color:#f1ffe6;font-weight:700}

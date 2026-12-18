@@ -2409,7 +2409,7 @@ export function createRealm3d(canvas){
   if(!eye.inside&&(z>=6||cam.fp)){
    const detail=z>=12||cam.fp;
    for(const o of visibleCemeteryRows(s,eye,seenAt)){
-    const h=reliefHeight(s,o.x,o.y),mark=[o.x,o.y,o.kind,o.state,cemeteryArtCount(o),h,detail].join('/');
+    const h=reliefHeight(s,o.x,o.y),mark=[o.x,o.y,o.kind,o.state,cemeteryArtCount(o),h,detail,Boolean(o.type)].join('/');
     let cached=cemeteryModels.get(o.id);
     if(cached?.mark!==mark){
      const model=new RealmMesh();addCemeteryArt(model,o,h,detail);
