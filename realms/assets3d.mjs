@@ -741,6 +741,11 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   show(kit.back,0,behind,.53,{axis:[sideX*.48,sideY*.48,.82],short:true,scale:scale*(wide?.90:.85)});
   box(.137,behind+.024,.629,.055,.061,.038,'#7b533c',.17);
  }
+ for(const [k,row] of Object.entries(kit.wornCargo??{})){
+  const back=k==='back',n=row.item==='wood'?Math.min(3,row.qty??1):1;
+  for(let i=0;i<n;i++)show(row.item,(back?0:-.262)+(i-(n-1)/2)*.082,back?(kit.pack?-.39:-.267):-.041,back?.57:.43,
+   {axis:[(back?.44:-.26)*sideX,(back?.44:-.26)*sideY,back?.85:-.90],short:!back,scale:scale*(back?.86:.69)});
+ }
  if(kit.hip)show(kit.hip,-.235,-.030,.391,{
   axis:[-sideX*.23,-sideY*.23,-.89],short:true,scale:scale*.67
  });
@@ -919,7 +924,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
 // first-person hands and inventory displays. Canonical coordinates are relative
 // to the grip of implements, not their geometric center.
 const equipmentAliases=Object.freeze({furn_handTorch:'handTorch',furn_lantern:'lantern',furn_bucket:'bucket',furn_sack:'sack'});
-const equipmentKinds=new Set(['shepherdCrook','quarterstaff','spellstaff','greatclub','wand','sword','axe','hatchet','pick','shovel','hammer','sickle','knife','gauntlet','bow','crossbow','ballista','book','armor','leathers','robes','woodShield','sack','bag','backpack','handTorch','lantern','bucket','dirtBucket']);
+const equipmentKinds=new Set(['shepherdCrook','quarterstaff','spellstaff','greatclub','wand','sword','axe','hatchet','pick','shovel','hammer','sickle','knife','gauntlet','bow','crossbow','ballista','book','armor','leathers','robes','woodShield','sack','bag','backpack','handTorch','lantern','bucket','dirtBucket','wood']);
 const earthVisualKinds=new Set(['pick','shovel','bucket','dirtBucket','hatchet']);
 const trimWood='#c9a176',oak='#855937',deepWood='#563821',steel='#aebec1',brightSteel='#d9e3dd',wornBrass='#b98c55';
 const gearMeshCache=new Map();
@@ -946,7 +951,12 @@ function sculptEquipment(mesh,kind,short,lit,detail,opened){
   }
  };
  const leather='#694a36',sienna='#9a6c45';
- if(kind==='shepherdCrook'){
+ if(kind==='wood'){
+  const length=short?.45:.65;
+  cylinder(-length/2,.053,.065,length,'#865936',detail?8:5);
+  cylinder(length/2-.007,.046,.046,.009,'#c7965a',detail?8:5);
+  cylinder(-length/2-.003,.047,.047,.009,'#bd8951',detail?8:5);
+ }else if(kind==='shepherdCrook'){
   cylinder(-.49,.018,.017,.99,oak,detail?6:4);
   cylinder(-.102,.026,.026,.224,deepWood,6);
   const hook=[[0,.492],[.012,.552],[.052,.597],[.112,.605],[.161,.578],[.184,.523],[.176,.469]];
@@ -1180,7 +1190,8 @@ export function actorEquipment(o,time=0){
  const hip=o.hipWeapon??null,back=o.backWeapon??null,body=o.packPose?.body??null,pack=o.packPose?.back??null;
  const holstered=(Array.isArray(o.toolPose)?o.toolPose:['hatchet','pick','shovel'].filter(k=>o.gearEquipped?.[k]))
   .filter(k=>earthVisualKinds.has(k)&&k!==tool).slice(0,3);
- return {main,off,weaponSide,hip,back,body,pack,holstered,light,beltLight:light?.mode==='belt'?light.kind:null,lit:!!light&&light.litUntil>time};
+ const wornCargo=o.wornCargo??Object.fromEntries(['back','hip'].flatMap(k=>o.carriedSlots?.[k]?[[k,o.carriedSlots[k]]]:[]));
+ return {main,off,weaponSide,hip,back,body,pack,holstered,wornCargo,light,beltLight:light?.mode==='belt'?light.kind:null,lit:!!light&&light.litUntil>time};
 }
 // The fixed camera hides the torso, so only draw items actually in the
 // player's hands. They exist in the same camera-space scene, not as UI icons.

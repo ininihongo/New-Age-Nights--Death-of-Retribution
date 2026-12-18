@@ -498,6 +498,11 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  if(kit.pack)wear(kit.pack,0,-.25,.825,{scale:.95});
  if(kit.back)wear(kit.back,0,kit.pack?-.382:-.240,.571,{axis:[-fy*.40,fx*.40,.78],short:true,scale:.84});
  if(kit.hip)wear(kit.hip,-.291,-.060,.447,{axis:[fy*.31,-fx*.31,-.90],short:true,scale:.66});
+ for(const [k,row] of Object.entries(kit.wornCargo??{})){
+  const back=k==='back',n=row.item==='wood'?Math.min(3,row.qty??1):1;
+  for(let i=0;i<n;i++)wear(row.item,(back?0:-.291)+(i-(n-1)/2)*.077,back?(kit.pack?-.385:-.262):-.040,back?.59:.45,
+   {axis:back?[-fy*.40,fx*.40,.80]:[fy*.31,-fx*.31,-.90],short:!back,scale:back?.86:.65});
+ }
  for(let i=0;i<kit.holstered.length;i++)if(!workUsesEquipment(work,kit.holstered[i]))wear(kit.holstered[i],i===0&&!kit.hip&&!kit.body?-.25:.275+i*.043,-.071-i*.022,.373,
   {axis:[fx*.33,fy*.33,-1],short:true,scale:.50});
  const shirt=regalia?.cloth??(o.armor==='armor'?'#98abb1':o.armor==='robes'?'#584b8e':ink&&o.armor==='leathers'?'#84573c':morphology?.body??color);

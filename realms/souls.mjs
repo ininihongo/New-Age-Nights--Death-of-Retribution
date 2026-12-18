@@ -22,7 +22,7 @@ function snapshot(p){
 // Deeds and territory remain registered to the authenticated seat. While
 // disembodied the seat cannot exercise their rights. Move portable property
 // out of the physical body so another soul cannot claim the same items.
-const estateKeys=['pack','marketOrigins','quality','gearItems','gearParts','gearEquipped','gearRunes','weapon','weaponHand','auxWeapon','armor','offhand','backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins','portableLight','carryPacks',
+const estateKeys=['carriedSlots','pack','marketOrigins','quality','gearItems','gearParts','gearEquipped','gearRunes','weapon','weaponHand','auxWeapon','armor','offhand','backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins','portableLight','carryPacks',
  'warPlanPapers','industryBatch','fixtureUses','home','estateWill','husbandryHand','husbandryOtherHand','earthHands','wetSoilBucket','equipmentStorage','livingId','life','quests','localQuests','residentFavor','learnedSpells','readySpell','gearSkills'];
 function takeEstate(p){
  const estate={};
@@ -69,6 +69,17 @@ function estateOrigins(q,e){
 }
 function restoreEstate(s,q,p,inherit=false){
  const e=p.soulEstate;if(!e)return;
+ const carried=e.carriedSlots??{};
+ if(inherit){
+  // Inheritance yields loose belongings, not automatic armor or held gear.
+  for(const row of Object.values(carried))if(row.component)(e.gearParts??={})[row.component.id]=row.component;
+  else if(row.rune){e.gearRunes??={};e.gearRunes[row.rune]=(e.gearRunes[row.rune]??0)+row.qty;}
+  else if(row.item&&!row.gear&&!row.pack&&(row.qty??0)>0){
+   e.pack??={};e.pack[row.item]=(e.pack[row.item]??0)+row.qty;
+   if(row.quality){e.quality??={};e.quality[row.item]=Math.max(row.quality,e.quality[row.item]??0);}
+   if(row.origins?.length){e.marketOrigins??={};(e.marketOrigins[row.item]??=[]).push(...row.origins);}
+  }
+ }
  // Current effective gear, owned belongings and learned spells come with
  // the soul. Keepsake items already present in an unowned vessel are merged.
  graftInheritedPacks(s,q,e,!inherit);
@@ -119,6 +130,14 @@ function restoreEstate(s,q,p,inherit=false){
     ...(e[key+'Origins']?.length?{marketOrigins:{[kind]:e[key+'Origins']}}:{}),label:'Inherited equipment'};
   }
  }
+ if(!inherit&&Object.keys(carried).length){
+  q.carriedSlots={};for(const [slot,row] of Object.entries(carried)){
+   const kind=row.gear?remap.get(row.gear):null;
+   if(row.gear&&!kind)continue;
+   if(row.pack&&!q.carryPacks?.items?.[row.pack])continue;
+   q.carriedSlots[slot]={...row,...(kind?{gear:kind}:{})};
+  }
+ }
  if(e.portableLight)q.portableLight=e.portableLight;
  if(e.industryBatch)q.industryBatch=e.industryBatch;
  if(e.fixtureUses)q.fixtureUses=combineMax(q.fixtureUses,e.fixtureUses);
@@ -156,7 +175,7 @@ function restoreEstate(s,q,p,inherit=false){
 // An inheritance consumes the original assets once. Skill learned in a
 // lifetime is not a possession: the heir uses their own perks and spells.
 export function inheritSoulProperty(s,q,p){
- const keys=['pack','marketOrigins','quality','gearItems','gearParts','gearEquipped','gearRunes','weapon','weaponHand','auxWeapon','armor','offhand','backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins','portableLight','carryPacks',
+ const keys=['carriedSlots','pack','marketOrigins','quality','gearItems','gearParts','gearEquipped','gearRunes','weapon','weaponHand','auxWeapon','armor','offhand','backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins','portableLight','carryPacks',
   'warPlanPapers','industryBatch','fixtureUses','home'];
  const from=p.soulEstate??p,e={};
  for(const k of keys)if(from[k]!==undefined){e[k]=from[k];delete from[k];}

@@ -4447,8 +4447,8 @@ function inventoryDoll(p,loot=false){
  const mounted=(where,k)=>k?[button(where==='back'?'Take off back':'Take off hip',{act:'backWeapon',mode:'remove',slot:where,item:k}),
   button(realmTwoHanded(k)?'Draw to both hands':'Draw to right hand',{act:'backWeapon',mode:'draw',slot:where,item:k})]:[];
  const lightActions=k=>portableLightMenu(p,k,s.time)?.actions??[];
- const handDrop=(side,k)=>k&&(heldAnimalItem(p,side,k)||k==='haul'||activeDrag(side,k)||side==='main'&&packs.hand||p.earthHands===k||k==='woodShield'||p.portableLight?.mode==='hand'&&PORTABLE_LIGHTS[p.portableLight.kind]?.item===k)?
-  {slot:side==='main'?'right':'left',item:k,...(activeDrag(side,k)?.gear?{gear:activeDrag(side,k).gear}:{})}:null;
+ const handDrop=(side,k)=>k&&(grips[side]?.slot==='haul'||heldAnimalItem(p,side,k)||k==='haul'||activeDrag(side,k)||side==='main'&&packs.hand||p.earthHands===k||k==='woodShield'||p.portableLight?.mode==='hand'&&PORTABLE_LIGHTS[p.portableLight.kind]?.item===k)?
+  {slot:side==='main'?'right':'left',item:grips[side]?.slot==='haul'?grips[side].item:k,...(activeDrag(side,k)?.gear?{gear:activeDrag(side,k).gear}:{})}:null;
  const handBaseActions=(side,k)=>heldAnimalItem(p,side,k)?
   [rpgButton('Put into inventory','stowAnimalItem',{slot:side==='main'?'right':'left'})]:
   k==='haul'?[carryPackAct('Store hand load','storeHand')]:
@@ -4462,7 +4462,7 @@ function inventoryDoll(p,loot=false){
   const drop=handDrop(side,k),base=handBaseActions(side,k);
   return drop?[...base,rpgButton('Drop from hands','dropWornHand',drop)]:base;
  };
- return renderPaperDoll(p.name,[
+ const slots=[
   slot('armor','Armor',item(p.armor),'armor',p.armor,p.armor?unequip('armor'):[]),
   slot('left','Left hand',hands.off,'kit',visual(grips.off),handActions('off',use.off),activeDrag('off',use.off),handDrop('off',use.off)),
   slot('bodyPack','Body bag',item(packs.body),'pack',packs.body,gearPack('body')),slot('belt','Belt light',item(light),'rune',light,lightActions(light)),
@@ -4470,7 +4470,16 @@ function inventoryDoll(p,loot=false){
   slot('right','Right hand',hands.main,'kit',visual(grips.main),handActions('main',use.main),activeDrag('main',use.main),handDrop('main',use.main)),
   slot('hip','Hip loop',item(p.hipWeapon),'kit',p.hipWeapon,mounted('hip',p.hipWeapon),mountedDrag('hip',p.hipWeapon)),
   slot('backpack','Backpack',item(packs.back),'pack',packs.back,gearPack('back'))
- ],loot?'':bodySlotsPanel(p)+packSlotsPanel(p),{objectIcons:loot});
+ ];
+ const parked=p.carriedSlots??{};
+ for(const q of slots){
+  const ob=parked[q.key]??(['left','right'].includes(q.key)?Object.values(parked).find(o=>o.grip==='both'):null);
+  if(!ob)continue;
+  const held={slot:q.key,item:ob.item,...(ob.gear?{gear:ob.gear}:{}),...(ob.pack?{pack:ob.pack}:{})};
+  Object.assign(q,{kind:ob.item,item:(ob.qty>1?ob.qty+' ':'')+display(ob.item),handDrag:null,handDrop:held,
+   actions:[rpgButton('Put in pockets','stowCarriedSlot',held),rpgButton('Set down','dropWornHand',held)]});
+ }
+ return renderPaperDoll(p.name,slots,loot?'':bodySlotsPanel(p)+packSlotsPanel(p),{objectIcons:loot});
 }
 
 function corpseName(p,d){return d?.corpse?.captain&&!p?.inspectedCorpses?.[d.id]?'Unexamined remains':d?.corpse?.name??'Remains';}
@@ -6227,8 +6236,7 @@ function inventoryEquipmentSource(grid,stack,node){
  if(!key)return null;
  if(key.startsWith('gear:'))return {container,gear:key.slice(5)};
  if(key.startsWith('pack:'))return {container,pack:key.slice(5)};
- if(livestockFeedItem(key))return {container,item:key,...(Number.isSafeInteger(stack?.n)&&stack.n>0?{qty:Math.min(999,stack.n)}:{})};
- if(livestockHandItem(key)||Object.hasOwn(GEAR,key)||Object.hasOwn(WEAPONS,key)||FURNITURE_ITEMS[key]?.portableOnly||['water','dirt','wetDirt'].includes(key))return {container,item:key};
+ if(inventoryTransferItem(key)||key.startsWith('part:')||key.startsWith('rune:'))return {container,item:key,...(Number.isSafeInteger(stack?.n)&&stack.n>0?{qty:Math.min(999,stack.n)}:{})};
  return null;
 }
 async function transferInventoryStack(mode,other,source,event,destination,node){
@@ -6791,8 +6799,14 @@ $('body').addEventListener('click',async e=>{
   const target=act==='holdAnimalItem'?{slot:a.slot}:{container:realmPackView(s,me())?.active??'pockets'};
   itemPopups.close();await equipInventorySlot(target,source,e);return;
  }
+ if(act==='stowCarriedSlot'){
+  const here=inventoryPane(b);itemPopups.close();
+  const source={slot:a.slot,item:a.item,...(a.gear?{gear:a.gear}:{}),...(a.pack?{pack:a.pack}:{})};
+  let reply;const ok=await action({action:'equipmentDrag',source,target:{container:'pockets'}},true,r=>{reply=r;});
+  if(ok)inventoryChanged(here);else interfaceError(reply?.message??'No room in your pockets.',e);return;
+ }
  if(act==='dropWornHand'){
-  const source={slot:a.slot,item:a.item,...(a.gear?{gear:a.gear}:{})};
+  const source={slot:a.slot,item:a.item,...(a.gear?{gear:a.gear}:{}),...(a.pack?{pack:a.pack}:{})};
   const node=b.closest('[data-loot-owner]')??$('body');itemPopups.close();await dropWornHand(source,e,node);return;
  }
  if(act==='dropAnimalItem'){

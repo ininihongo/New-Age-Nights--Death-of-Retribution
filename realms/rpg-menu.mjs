@@ -350,9 +350,9 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   if(!node||node.disabled)return;
   const grid=node.matches(cellSelector)?find(node,'[data-inventory-container]')??find(node,'[data-inventory-shell]')?.querySelector('[data-inventory-container]'):null;
   const source=grid?cell(node):null,[x,y]=grid?pointerCell(grid,e.clientX,e.clientY):[0,0];
-  const equipment=wornCell?{slot:wornCell.dataset.equipmentSlot}:equipmentSource?.(grid,source,node);
-  if(!grid&&!equipment)return;
   let handDrop=null;try{if(wornCell)handDrop=JSON.parse(node.dataset.handDrop??'null');}catch{}
+  const equipment=wornCell?{...handDrop,slot:wornCell.dataset.equipmentSlot}:equipmentSource?.(grid,source,node);
+  if(!grid&&!equipment)return;
   skipClickUntil=0;
   drag={id:e.pointerId,node,wornCell,grid,source,equipment,handDrop,width:Number(grid?.dataset.gridWidth),height:Number(grid?.dataset.gridHeight),
    pointerType:e.pointerType,startX:e.clientX,startY:e.clientY,offsetX:source?Math.max(0,Math.min(source.w-1,x-source.x)):0,offsetY:source?Math.max(0,Math.min(source.h-1,y-source.y)):0};
@@ -556,7 +556,7 @@ export function renderRpgDossier(entries,selected,{section,empty='Nothing record
 // Every slot shows its live load. The original action handlers still own equips and transfers.
 export function renderPaperDoll(name,slots,controls,{scope='equipped',objectIcons=false}={}){
  const slot=({key,label,item,icon='kit',kind=null,actions=[],handDrag=null,handDrop=null,info=[]})=>{
-  const stamp=scope+':'+key,object=kind?'item:'+kind:null;
+  const stamp=scope+':'+key,object=kind?kind.startsWith('part:')||kind.startsWith('rune:')?kind:'item:'+kind:null;
   const thumb=item?'<button type="button" class="pixel-worn" data-inventory-item aria-description="Click for information; right-click or hold for actions." aria-label="'+rpgEsc(label+': '+item)+'" data-item-popup="'+rpgEsc(stamp)+'"'+
    (object?previewAttributes(object,item):'')+(handDrag?' data-hand-drag="'+rpgEsc(JSON.stringify(handDrag))+'"':'')+(handDrop?' data-hand-drop="'+rpgEsc(JSON.stringify(handDrop))+'"':'')+'>' +lootIcon(object,icon,objectIcons)+'</button>'+itemTemplate({name:item,info,label:'Equipped · '+label,actions},'equipment',stamp):rpgGlyph(icon);
   return '<li data-slot="'+rpgEsc(key)+'" data-equipment-slot="'+rpgEsc(key)+'" data-slot-label="'+rpgEsc(label)+'"'+(key==='left'||key==='right'?' data-hand-side="'+(key==='left'?'off':'main')+'"':key==='back'?' data-weapon-mount="back"':'')+

@@ -278,6 +278,7 @@ function cargoPlayerUnits(p,s){
  const equipped=new Set(Object.values(p.gearEquipped??{}));
  let load=p.carryPacks?packGoods(s,p,p).reduce((n,[k,q])=>n+q*cargoUnits(s,k),0):itemBagUnits(s,p.pack);
  if(p.carryPacks)for(const row of Object.values(p.carryPacks.items??{}))if(!row.slot)load+=cargoPhysicalPack(s,row);
+ for(const row of Object.values(p.carriedSlots??{}))if(!row.gear&&!row.pack)load+=cargoUnits(s,row.rune?'rune':row.item)*(row.qty??1);
  for(const [id,row] of Object.entries(p.gearItems??{}))if(!p.carryPacks||!equipped.has(id))load+=cargoUnits(s,row?.kind??'gear');
  for(const row of Object.values(p.gearParts??{}))load+=cargoUnits(s,'part:'+row?.kind);
  return load+itemBagUnits(s,playerStallLoad(s,p)??{})+(p.warPlanPapers?.length??0)*cargoUnits(s,'battlePlan')+count(p.gearRunes??{})*cargoUnits(s,'rune');
@@ -520,6 +521,9 @@ function handUseSlots(p,ignore=null){
  if(p.soilRootBall){
   if(p.soilRootBall.hand==='off'&&!off)off='root ball';else if(!main)main='root ball';else if(!off)off='root ball';
  }
+ const parked=p.carriedSlots??{};
+ if(parked.right&&ignore!=='carry:right'&&!main){main='carry:right';if(parked.right.grip==='both'&&!off)off=main;}
+ if(parked.left&&ignore!=='carry:left'&&!off){off='carry:left';if(parked.left.grip==='both'&&!main)main=off;}
  const haul=p.carryPacks?.haul;
  if(ignore!=='haul'&&count(haul?.pack??{})){
   if(haul.hand==='both'||!haul.hand&&!main&&!off){main??='haul';off??='haul';}
@@ -530,7 +534,7 @@ function handUseSlots(p,ignore=null){
 }
 function resolveHandItems(p,{main,off}){
  const pack=main==='pack'||off==='pack'?carryPackSlotsInUse(p).hand:null;
- const item=k=>k==='weapon'?p.weapon:k==='auxWeapon'?p.auxWeapon:k==='shield'?'woodShield':k==='tool'?p.earthHands:
+ const item=k=>typeof k==='string'&&k.startsWith('carry:')?p.carriedSlots?.[k.slice(6)]?.item:k==='weapon'?p.weapon:k==='auxWeapon'?p.auxWeapon:k==='shield'?'woodShield':k==='tool'?p.earthHands:
   k==='pack'?p.carryPacks?.items?.[pack]?.kind??p.packPose?.hand??'pack':
   animalHandFields.includes(k)?p[k].item:k==='light'?PORTABLE_LIGHTS[p.portableLight?.kind]?.item??'light':k==='ice'?'Ice block':k;
  return {main:item(main),off:item(off)};
@@ -545,6 +549,7 @@ export function realmHandPresentation(p){
  const grip=side=>{
   const slot=slots[side],item=items[side];
   if(!item)return null;
+  if(slot.startsWith('carry:'))return {slot:'haul',item,qty:Math.min(999,p.carriedSlots?.[slot.slice(6)]?.qty??1)};
   if(slot==='haul')return cargo?{slot,item:cargo[0],qty:Math.min(999,cargo[1])}:null;
   if(animalHandFields.includes(slot))return {slot:'animal',item,qty:Math.min(999,heldAnimalStackSize(p[slot]))};
   if(slot==='light')return {slot,item,model:p.portableLight.kind};
@@ -572,6 +577,7 @@ function heldHandLabel(p,slot,item){
  if(!slot)return null;
  if(slot==='load')return p.carryingPlayerRole?'Injured ally':p.bodyCart?'Handcart':'Body';
  if(slot==='root ball')return 'Plant root ball';
+ if(slot.startsWith('carry:')){const qty=p.carriedSlots?.[slot.slice(6)]?.qty??1;return (qty>1?qty+' ':'')+handItemName(item);}
  if(animalHandFields.includes(slot)){const n=heldAnimalStackSize(p[slot]);return (n>1?n+' ':'')+handItemName(item);}
  if(slot==='tool'&&item==='dirtBucket'&&p.wetSoilBucket)return 'Wet dirt bucket';
  if(slot==='haul'){
@@ -715,6 +721,8 @@ function restoreRealmWeaponMounts(p,source){
 export function realmEquipmentPose(p){
  if(!p||isSoul(p))return {};
  const pose={...(p.role>=2?{handPresentation:realmHandPresentation(p)}:{})};
+ const worn=Object.fromEntries(['back','hip'].flatMap(k=>{const x=p.carriedSlots?.[k];return x?[ [k,{item:x.item,qty:Math.min(3,x.qty??1)}] ]:[];}));
+ if(Object.keys(worn).length)pose.wornCargo=worn;
  if(p.weapon&&weaponSide(p)==='off')pose.weaponHand='off';
  if(p.auxWeapon)pose.auxWeapon=p.auxWeapon;
  for(const [slot,key] of Object.entries(REALM_WEAPON_MOUNTS))
@@ -734,6 +742,7 @@ function moveBackWeapon(s,p,a){
  const combatBlock=equipmentCombatBlock(p);if(combatBlock)return msg(false,combatBlock);
  const slot=a.slot===undefined?'back':a.slot,key=typeof slot==='string'&&Object.hasOwn(REALM_WEAPON_MOUNTS,slot)?REALM_WEAPON_MOUNTS[slot]:null;
  if(!key)return msg(false,'Choose your back or hip.');
+ if(p.carriedSlots?.[slot])return msg(false,'Make room on your '+slot+' first.');
  let draggedHand=null;
  if(a.mode==='drag'){
   // The visual address is only a hint. Re-resolve the exact slot/instance
@@ -855,9 +864,9 @@ function realmInventoryGridData(s,p,pouch,kind=null){
  const bag=Object.fromEntries(packGoods(s,p,pouch).filter(([item])=>item!=='gold'));
  const shapes=Object.create(null);
  const put=(type,id,n,key)=>{const item=type+':'+id;bag[item]=n;shapes[item]=key;};
- const id=equipmentContainerId(p,pouch),wearing=new Set(Object.values(p.gearEquipped??{}));
+ const id=equipmentContainerId(p,pouch),wearing=new Set([...Object.values(p.gearEquipped??{}),...Object.values(p.carriedSlots??{}).map(o=>o.gear).filter(Boolean)]);
  for(const [key,row] of Object.entries(p.gearItems??{}))if(!wearing.has(key)&&equipmentStoredIn(p,'gear:'+key)===id)put('gear',key,1,'gear:'+(row?.kind??'gear'));
- for(const [key,row] of Object.entries(p.carryPacks?.items??{}))if(!row.slot&&equipmentStoredIn(p,'pack:'+key)===id)put('pack',key,1,row.kind);
+ for(const [key,row] of Object.entries(p.carryPacks?.items??{}))if(!row.slot&&!equipmentCargoHas(p,'pack',key)&&equipmentStoredIn(p,'pack:'+key)===id)put('pack',key,1,row.kind);
  if(active){
   for(const [id,row] of Object.entries(p.gearParts??{}))put('part',id,1,'part:'+row?.kind);
   for(const [key,n] of things(p.gearRunes??{}))put('rune',key,n,'rune');
@@ -913,7 +922,7 @@ export function realmInventoryGrid(s,p,id=null){
 
 const equipmentDragSlots=new Set(['left','right','armor','belt','back','hip','bodyPack','backpack']);
 const equipmentDragTools=new Set(['hatchet','pick','shovel','shepherdCrook','bucket','dirtBucket']);
-const equipmentDragFields=['pack','quality','marketOrigins','carryPacks','gearItems','gearEquipped','equipmentStorage',
+const equipmentDragFields=['carriedSlots','hotbarHandSwap','pack','quality','marketOrigins','carryPacks','gearItems','gearParts','gearRunes','gearEquipped','equipmentStorage',
  'weapon','auxWeapon','weaponHand','armor','offhand','portableLight','earthHands','wetSoilBucket',
  'backWeapon','backWeaponQuality','backWeaponOrigins','hipWeapon','hipWeaponQuality','hipWeaponOrigins',...animalHandFields];
 const equipmentPackSlots={right:'hand',bodyPack:'body',backpack:'back'};
@@ -936,6 +945,13 @@ function equipmentSetStorage(p,row,id){
 }
 function equipmentAtSlot(p,slot){
  const side=paperDollHand(slot);
+ const direct=record(p.carriedSlots??{},slot),slotOf=side?handUseSlots(p)[side]:null;
+ const carrySlot=typeof slotOf==='string'&&slotOf.startsWith('carry:')?slotOf.slice(6):direct?slot:null;
+ const carry=carrySlot&&record(p.carriedSlots,carrySlot);
+ if(carry)return {kind:carry.item,field:'carry:'+carrySlot,carrySlot,gear:carry.gear,pack:carry.pack,light:carry.light,component:carry.component,rune:carry.rune};
+ if(slotOf==='haul'){
+  const entry=things(p.carryPacks?.haul?.pack??{})[0];return entry?{kind:entry[0],field:'haul'}:null;
+ }
  const ready=(kind,field,key=field)=>kind?{kind,field,gear:gearEquippedItem(p,key)?.id}:null;
  const pack=slot=>{const id=record(carryPackSlotsInUse(p),slot),q=record(p.carryPacks?.items??{},id);return q?{kind:q.kind,pack:q.id}:null;};
  const light=()=>{const data=p.portableLight,def=PORTABLE_LIGHTS[data?.kind];return def&&p.pack?.[def.item]>0?{kind:def.item,field:'portableLight',light:{...data}}:null;};
@@ -958,23 +974,30 @@ function equipmentAtSlot(p,slot){
  if(slot==='bodyPack'||slot==='backpack')return pack(equipmentPackSlots[slot]);
  return slot==='belt'&&p.portableLight?.mode==='belt'?light():null;
 }
+const equipmentCargoHas=(p,type,id)=>Object.values(p.carriedSlots??{}).some(o=>o[type]===id);
 function equipmentFromStorage(s,p,src){
  const pouch=carryPackTarget(p,src.container);
  if(!pouch)return null;
  if(src.gear){
   const q=record(p.gearItems??{},src.gear);
-  return q&&equipmentStoredIn(p,'gear:'+q.id)===src.container&&!Object.values(p.gearEquipped??{}).includes(q.id)?
+  return q&&!equipmentCargoHas(p,'gear',q.id)&&equipmentStoredIn(p,'gear:'+q.id)===src.container&&!Object.values(p.gearEquipped??{}).includes(q.id)?
    {kind:q.kind,gear:q.id,pouch}:null;
  }
  if(src.pack){
   const q=record(p.carryPacks?.items??{},src.pack);
-  return q&&!q.slot&&equipmentStoredIn(p,'pack:'+q.id)===src.container?
+  return q&&!q.slot&&!equipmentCargoHas(p,'pack',q.id)&&equipmentStoredIn(p,'pack:'+q.id)===src.container?
    {kind:q.kind,pack:q.id,pouch}:null;
+ }
+ if(pouch===p&&typeof src.item==='string'&&src.item.startsWith('part:')){
+  const component=record(p.gearParts??{},src.item.slice(5));return component?{kind:'part:'+component.kind,component,pouch}:null;
+ }
+ if(pouch===p&&typeof src.item==='string'&&src.item.startsWith('rune:')){
+  const rune=src.item.slice(5);return own(GEAR_RUNES,rune)&&p.gearRunes?.[rune]>0?{kind:src.item,rune,pouch}:null;
  }
  const k=src.item;
  return typeof k==='string'&&own(pouch.pack??{},k)&&(pouch.pack[k]??0)>(pouch===p?reservedOnBody(s,p,k):0)?{kind:k,pouch}:null;
 }
-function equipmentFitsSlot(row,slot){
+function equipmentFunctionFits(row,slot){
  if(row.pack)return physicalPackKind(row.kind)?.slots.includes(record(equipmentPackSlots,slot))===true;
  if(slot==='armor')return GEAR[row.kind]?.slot==='armor';
  if(slot==='belt')return !!equipmentLightKind(row.kind);
@@ -984,8 +1007,33 @@ function equipmentFitsSlot(row,slot){
   (slot==='right'&&equipmentDragTools.has(equipmentToolKind(row.kind)));
  return false;
 }
+// Any inventory item can occupy a carry slot. Only the normal fit rules
+// allow gear to supply combat, tools, light, armor or active bag functions.
+function equipmentFitsSlot(row,slot){return !!row&&equipmentDragSlots.has(slot);}
 function equipmentUnwrap(s,p,row,selectedQty=null,dest=null){
  const pending={pack:{}};
+ if(row.carrySlot){
+  const held=record(p.carriedSlots??{},row.carrySlot);
+  if(!held||held.item!==row.kind)return null;
+  delete p.carriedSlots[row.carrySlot];
+  if(held.component)pending.component=held.component;
+  else if(held.rune)pending.rune={id:held.rune,qty:held.qty};
+  else if(!held.pack&&!held.gear){
+   pending.pack[row.kind]=held.qty??1;
+   if(held.quality)pending.quality={[row.kind]:held.quality};
+   if(held.origins?.length)pending.marketOrigins={[row.kind]:held.origins};
+  }
+  return pending;
+ }
+ if(row.component&&row.pouch){pending.component=row.component;delete p.gearParts[row.component.id];return pending;}
+ if(row.rune&&row.pouch){const qty=Math.min(p.gearRunes[row.rune],selectedQty??p.gearRunes[row.rune],inventoryItemFootprint('rune').stack);
+  if(!(qty>0))return null;pending.rune={id:row.rune,qty};add(p.gearRunes,row.rune,-qty);return pending;}
+ if(row.field==='haul'){
+  const haul=p.carryPacks?.haul,n=haul?.pack?.[row.kind]??0;
+  if(!n||carryPackMove(haul,pending,row.kind,n)!==n)return null;
+  if(!count(haul.pack))delete p.carryPacks.haul;
+  return pending;
+ }
  if(row.pack||row.gear){
   if(row.field==='backWeapon'||row.field==='hipWeapon')clearRealmWeaponMount(p,row.field);
   else if(row.field==='weapon'||row.field==='auxWeapon')unsetHandWeapon(p,row.field);
@@ -1013,7 +1061,10 @@ function equipmentUnwrap(s,p,row,selectedQty=null,dest=null){
   else if(key==='offhand'||key==='portableLight')delete p[key];
   const source=row.pouch??p;
   const free=Math.max(0,Math.floor((source.pack?.[k]??0)-(source===p?reservedOnBody(s,p,k):0)));
-  const amount=row.pouch&&paperDollHand(dest)&&livestockFeedItem(k)?Math.min(free,selectedQty??free,inventoryItemFootprint(k).stack):1;
+  const direct=dest!=null&&equipmentFunctionFits(row,dest);
+ const max=paperDollHand(dest)&&k==='wood'?HAND_LOG_LIMIT:inventoryItemFootprint(k).stack;
+ const amount=row.pouch&&(!direct||paperDollHand(dest)&&livestockFeedItem(k))?
+  Math.min(free,selectedQty??(dest?free:1),max):1;
   if(amount<1||carryPackMove(source,pending,k,amount)!==amount)return null;
  }
  return pending;
@@ -1052,7 +1103,8 @@ function equipmentPutAway(s,p,row,id,pending){
  }
  // Taking off the active pack can switch the container behind p.pack.
  const pouch=carryPackTarget(p,id),{kind,bag,footprint,placements}=realmInventoryGridData(s,p,pouch);
- const key=row.gear?'gear:'+row.gear:row.pack?'pack:'+row.pack:row.kind;
+ const key=row.gear?'gear:'+row.gear:row.pack?'pack:'+row.pack:pending.component?'part:'+pending.component.id:row.kind;
+ if((pending.rune||pending.component)&&pouch!==p)return msg(false,'Components and runes go in your active inventory.');
 
  // The freshly unequipped instance might already appear in the default
  // grid during the draft. Remove it provisionally to check whether it fits
@@ -1063,16 +1115,40 @@ function equipmentPutAway(s,p,row,id,pending){
   if(k.startsWith('gear:'))units+=cargoUnits(s,p.gearItems?.[k.slice(5)]?.kind??'gear');
   else if(k.startsWith('pack:')){const q=p.carryPacks.items[k.slice(5)];if(q)units+=storedPackMass(s,p,q);}
  }
- const amount=animalHandFields.includes(row.field)?pending.pack?.[row.kind]??0:1;
- const mass=row.pack?storedPackMass(s,p,p.carryPacks.items[row.pack]):cargoUnits(s,row.kind)*amount;
+ const amount=row.pack||row.gear||pending.component?1:pending.rune?.qty??pending.pack?.[row.kind]??0;
+ const mass=row.pack?storedPackMass(s,p,p.carryPacks.items[row.pack]):cargoUnits(s,pending.rune?'rune':row.kind)*amount;
  if(units+mass>Math.round((physicalPackKind(kind)?.capacity??pocketCapacity(s))*100))return packFull();
  if(inventoryGridAddable(kind,bag,key,amount,k=>k===key?inventoryItemFootprint(row.gear?'gear:'+row.kind:row.kind):footprint(k),placements)<amount)
   return msg(false,'Make space in the destination inventory grid first.');
  if(row.gear||row.pack)equipmentSetStorage(p,row,id);
+ else if(pending.component)(p.gearParts??={})[pending.component.id]=pending.component;
+ else if(pending.rune)add(p.gearRunes??={},pending.rune.id,amount);
  else if(carryPackMove(pending,pouch,row.kind,amount)!==amount)return msg(false,'That item is no longer available.');
  return msg(true,handItemName(row.kind)+' moved into your '+(kind==='pockets'?'pockets':handItemName(kind).toLowerCase())+'.');
 }
 function equipmentWear(s,p,row,slot,pending){
+ if(equipmentAtSlot(p,slot))return msg(false,'That slot is occupied.');
+ if(!equipmentFunctionFits(row,slot)){
+  if(row.pack){
+   const pack=record(p.carryPacks?.items??{},row.pack);
+   if(pack?.slot){
+    const removed=carryPackAction(s,p,{mode:'stow',id:row.pack});if(!removed.ok)return removed;
+   }
+  }
+  const hand=paperDollHand(slot),k=row.kind,n=row.pack||row.gear||pending?.component?1:pending?.rune?.qty??pending?.pack?.[k]??0;
+  if(n<1)return msg(false,'That item is no longer available.');
+  if(hand){
+   const two=k==='wood'||['bucket','dirtBucket'].includes(k);
+   const block=handLimit(p,'hold',handItemName(k),two?'both':hand);if(block)return msg(false,block);
+   if(k==='wood'&&n>HAND_LOG_LIMIT)return msg(false,'You can hold only three logs in your hands.');
+  }
+  (p.carriedSlots??={})[slot]={item:k,qty:n,...(hand&&(k==='wood'||['bucket','dirtBucket'].includes(k))?{grip:'both'}:{}),
+   ...(row.gear?{gear:row.gear}:{}),...(row.pack?{pack:row.pack}:{}),...(row.light?{light:{...row.light}}:{}),
+   ...(pending.component?{component:pending.component}:{}),...(pending.rune?{rune:pending.rune.id}:{}),
+   ...(pending?.quality?.[k]?{quality:pending.quality[k]}:{}),...(pending?.marketOrigins?.[k]?.length?{origins:pending.marketOrigins[k]}:{})};
+  equipmentSetStorage(p,row,null);
+  return msg(true,handItemName(k)+' moved to '+slot+'.');
+ }
  if(row.pack){
   const worn=carryPackAction(s,p,{mode:'equip',id:row.pack,slot:equipmentPackSlots[slot]});
   if(worn.ok)equipmentSetStorage(p,row,null);
@@ -1118,9 +1194,10 @@ function equipmentWear(s,p,row,slot,pending){
 }
 function equipmentDropFromHand(s,p,src,strictGround=false){
  const hand=paperDollHand(src?.slot);
- if(!hand)return msg(false,'Choose something held in your hands.');
- const use=handUseSlots(p)[hand],held=realmHandUse(p)[hand];
- if(!held||src.item!==held)return msg(false,'That hand no longer holds the selected item.');
+ const carried=equipmentAtSlot(p,src?.slot);
+ if(!hand&&!carried)return msg(false,'Choose equipment to set down.');
+ const use=hand&&handUseSlots(p)[hand],held=hand&&realmHandUse(p)[hand];
+ if(src.item!==held&&src.item!==carried?.kind)return msg(false,'That slot no longer holds the selected item.');
  // Use the established hand drop paths for a bundle, a pack, or a loose
  // resource held in one hand. The pointer and right-click use this same action.
  if(strictGround&&(use==='haul'||animalHandFields.includes(use))){
@@ -1140,12 +1217,14 @@ function equipmentDropFromHand(s,p,src,strictGround=false){
  if(animalHandFields.includes(use))return dropHusbandryHeld(s,p,hand)?msg(true,'Set the held item on the ground.'):msg(false,'No clear ground to set that down.');
  const row=equipmentAtSlot(p,src.slot);
  if(!row||src.gear!=null&&src.gear!==row.gear)return msg(false,'That hand cannot drop this item.');
- if(row.pack)return carryPackAction(s,p,{mode:'drop',id:row.pack});
+ if(row.pack){const out=carryPackAction(s,p,{mode:'drop',id:row.pack});if(out.ok&&row.carrySlot)delete p.carriedSlots[row.carrySlot];return out;}
  if(!houseLevel(p)&&wetPlacementTile(s,Math.floor(p.x+.27),Math.floor(p.y)))return msg(false,'Move onto dry ground before dropping equipment.');
  const draft={...p,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
  const cargo=equipmentUnwrap(s,draft,row);if(!cargo)return msg(false,'That item is no longer available.');
- if(row.gear){
-  const out=putModularGroundItem(s,draft,{actionKind:'gear',actionItem:row.gear,n:1});if(!out.ok)return out;
+ if(row.gear||cargo.component||cargo.rune){
+  if(cargo.component)(draft.gearParts??={})[cargo.component.id]=cargo.component;
+  if(cargo.rune)add(draft.gearRunes??={},cargo.rune.id,cargo.rune.qty);
+  const out=putModularGroundItem(s,draft,cargo.component?{actionKind:'part',actionItem:cargo.component.id,n:1}:cargo.rune?{actionKind:'rune',actionItem:cargo.rune.id,n:cargo.rune.qty}:{actionKind:'gear',actionItem:row.gear,n:1});if(!out.ok)return out;
  }else{
   bindMarketBag(cargo,cargo.pack);
   const drop=depositDrop(s,p,cargo.pack,sector(s,p.x,p.y),.27);if(!drop)return msg(false,'No clear ground to set that down.');
@@ -1155,7 +1234,7 @@ function equipmentDropFromHand(s,p,src,strictGround=false){
  for(const k of equipmentDragFields)if(own(draft,k))p[k]=draft[k];else delete p[k];
  if(draft.workPose!==p.workPose)p.workPose=draft.workPose;
  bindMarketBag(p,p.pack);
- if(p.workCargo===row.kind&&!p.pack[row.kind])workCargo(s,p,null);
+ if(p.workCargo===row.kind&&!p.pack?.[row.kind])workCargo(s,p,null);
  return msg(true,'Set '+handItemName(row.kind)+' on the ground.');
 }
 function equipmentDrag(s,p,a){
@@ -1172,27 +1251,28 @@ function equipmentDrag(s,p,a){
  // the source, touch world drops, or consume the item's provenance or fuel.
  const draft={...p,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
  const row=src.slot?equipmentAtSlot(draft,src.slot):equipmentFromStorage(s,draft,src);
- if(!row||src.item!=null&&![row.kind,row.pack&&'pack:'+row.pack,row.gear&&'gear:'+row.gear].includes(src.item)||
+ if(!row||src.item!=null&&![row.kind,row.pack&&'pack:'+row.pack,row.gear&&'gear:'+row.gear,row.component&&'part:'+row.component.id].includes(src.item)||
     ('gear' in src&&src.gear!==undefined&&(src.gear??null)!==(row.gear??null))||
     ('pack' in src&&src.pack!==undefined&&(src.pack??null)!==(row.pack??null)))
   return msg(false,'That slot no longer holds the selected item.');
  if(src.slot&&src.slot===dest.slot||src.container&&src.container===dest.container)return msg(true,'');
  if(!dest.slot&&!src.slot&&!row.gear&&!row.pack)return msg(false,'Select an equipment item to move.');
- if(dest.slot){
-  if(!equipmentFitsSlot(row,dest.slot))return msg(false,handItemName(row.kind)+' does not fit in that slot.');
-  const occupant=equipmentAtSlot(draft,dest.slot);
-  if(occupant){
-   if(src.slot&&paperDollHand(src.slot)&&paperDollHand(dest.slot)&&row.field===occupant.field&&realmTwoHanded(row.kind))
-    return msg(true,handItemName(row.kind)+' is already held in both hands.');
-   return msg(false,'That slot already holds '+handItemName(occupant.kind)+'. Stow it first.');
-  }
- }
+ const occupant=dest.slot?equipmentAtSlot(draft,dest.slot):null;
+ if(occupant&&src.slot&&paperDollHand(src.slot)&&paperDollHand(dest.slot)&&row.field===occupant.field&&
+    (realmTwoHanded(row.kind)||row.field==='haul'||row.carrySlot&&draft.carriedSlots[row.carrySlot]?.grip==='both'))
+  return msg(true,handItemName(row.kind)+' is already held in both hands.');
  const qty=src.qty==null?null:Number(src.qty);
  if(qty!=null&&(!Number.isSafeInteger(qty)||qty<1||qty>999))return msg(false,'Choose a valid amount to hold.');
  const pending=equipmentUnwrap(s,draft,row,qty,dest.slot);
  if(!pending)return msg(false,'That item is no longer available.');
+ const displaced=occupant?equipmentUnwrap(s,draft,occupant,null,src.slot):null;
+ if(occupant&&!displaced)return msg(false,'That slot has no space for a swap.');
  const result=dest.slot?equipmentWear(s,draft,row,dest.slot,pending):equipmentPutAway(s,draft,row,dest.container,pending);
  if(!result.ok)return result;
+ if(occupant){
+  const swapped=src.slot?equipmentWear(s,draft,occupant,src.slot,displaced):equipmentPutAway(s,draft,occupant,src.container,displaced);
+  if(!swapped.ok)return swapped;
+ }
  for(const k of equipmentDragFields)if(own(draft,k))p[k]=draft[k];else delete p[k];
  bindMarketBag(p,p.pack);
  return result;
@@ -1441,6 +1521,8 @@ function carryPackAction(s,p,a){
     p.bodyCarry||p.bodyCart||p.carryingPlayerRole||p.combat||p.guardHeld||layout.haul?'Free your hands before holding this pack.':null;
    if(blocked)return fail(blocked);
   }
+  const doll={hand:'right',body:'bodyPack',back:'backpack'}[a.slot];
+  if(doll&&p.carriedSlots?.[doll])return fail('That carry slot is occupied.');
   const slots=carryPackSlotsInUse(p),occupied=record(layout.items,slots[a.slot]);
   if(occupied&&occupied.id!==worn.id)occupied.slot=null;
   if(worn===ground){delete s.drops[ground.id];layout.items[ground.id]=worn;}
@@ -3130,6 +3212,7 @@ function portableLightAction(s,p,a){
   return msg(true,'Torch lit.');
  }
  if(!['hand','belt'].includes(a.mode))return msg(false,'That light is not in your pack.');
+ if(a.mode==='belt'&&p.carriedSlots?.belt)return msg(false,'Make room on your belt first.');
  if(a.mode==='hand'&&s.realmHandsVersion===1){
   const blocked=handLimit(p,'hold',item.name,'off','light');
   if(blocked||realmTwoHanded(p.weapon))return msg(false,blocked??('Cannot hold '+item.name+': stow your two-handed '+handItemName(p.weapon)+' first.'));
@@ -3770,11 +3853,85 @@ function craftGroundPiles(s,p,forCost=null){
  }
  return candidates.sort((a,b)=>distance(p,a)-distance(p,b)||(a.id<b.id?-1:a.id>b.id?1:0));
 }
-function craftCarried(s,p){
- return Object.fromEntries(things(p?.pack??{}).map(([k,n])=>[k,k==='gold'?n:Math.max(0,n-reservedOnBody(s,p,k))]));
+// Only actual, disjoint belongings participate. The active wearable bag is
+// already exposed by p.pack and its backing row is never another ingredient.
+function craftCarriedSources(s,p){
+ if(!p)return [];
+ const sources=[],seen=new Set(),layout=p.carryPacks;
+ const bag=(holder,kind,key=null,finish=null)=>{
+  if(!holder?.pack||seen.has(holder.pack))return;
+  seen.add(holder.pack);
+  sources.push({holder,kind,key,finish,
+   qty:item=>{
+    const n=record(holder.pack,item);
+    return !Number.isFinite(n)?0:Math.max(0,n-(holder===p&&item!=='gold'?reservedOnBody(s,p,item):0));
+   }});
+ };
+ const held=(row,kind,key,remove)=>{
+  const item=row?.item,qty=kind==='hand'?heldAnimalStackSize(row):row?.qty;
+  if(!inventoryTransferItem(item)||!Number.isSafeInteger(qty)||qty<=0)return;
+  const holder={pack:{[item]:qty},...(row.quality?{quality:{[item]:row.quality}}:null),
+   ...(Array.isArray(row.origins)&&row.origins.length?{marketOrigins:{[item]:row.origins.map(o=>({...o}))}}:null)};
+  bag(holder,kind,key,()=>{
+   const left=holder.pack[item]??0;
+   if(left===qty)return;
+   if(left<=0)remove();
+   else{
+    row.qty=left;
+    if(holder.marketOrigins?.[item]?.length)row.origins=holder.marketOrigins[item];else delete row.origins;
+   }
+  });
+ };
+ // Use the ordinary inventory first: spending a pocket stack can make
+ // room for the result, but a log consumed from a shoulder cannot.
+ bag(p,'active');
+ if(layout?.active)bag(layout.pockets,'pockets');
+ for(const [id,row] of Object.entries(layout?.items??{}))
+  if(id!==layout.active&&row?.id===id&&physicalPackKind(row.kind))bag(row,'pack',id);
+ bag(layout?.haul,'haul',null,()=>{if(!count(layout.haul?.pack??{}))delete layout.haul;});
+ for(const field of animalHandFields)held(p[field],'hand',field,()=>{delete p[field];});
+ for(const [slot,row] of Object.entries(p.carriedSlots??{}))held(row,'slot',slot,()=>{delete p.carriedSlots[slot];});
+ return sources;
+}
+function craftCarriedTotals(sources){
+ const totals=Object.create(null);
+ for(const source of sources)for(const item of Object.keys(source.holder.pack)){
+  const qty=source.qty(item);
+  if(qty>0)totals[item]=(totals[item]??0)+qty;
+ }
+ return totals;
 }
 export function realmCraftInventory(s,p,{groundOnly=false}={}){
- return groundCraftAvailability(groundOnly?null:craftCarried(s,p),craftGroundPiles(s,p),groundOnly);
+ return groundCraftAvailability(groundOnly?null:craftCarriedTotals(craftCarriedSources(s,p)),craftGroundPiles(s,p),groundOnly);
+}
+// Estimate weight with the same physical model used by movement and cargo
+// limits, without writing to the real inventory or its provenance records.
+function craftFreedCargo(s,p,payments){
+ const layout=p.carryPacks,shadow={...p,pack:{...p.pack},
+  ...(layout?{carryPacks:{...layout,items:{...layout.items}}}:null),
+  ...(p.carriedSlots?{carriedSlots:{...p.carriedSlots}}:null)};
+ const copies=new Map();
+ for(const {source,item,qty} of payments){
+  if(!source)continue;
+  let target=copies.get(source);
+  if(!target){
+   const {kind,key,holder}=source;
+   const clone={...holder,pack:{...holder.pack}};
+   if(kind==='active')target=shadow;
+   else if(kind==='pack')target=shadow.carryPacks.items[key]=clone;
+   else if(kind==='pockets')target=shadow.carryPacks.pockets=clone;
+   else if(kind==='haul')target=shadow.carryPacks.haul=clone;
+   else{
+    const row=kind==='slot'?p.carriedSlots?.[key]:p[key],fresh={...row,qty:holder.pack[item]};
+    if(kind==='slot')shadow.carriedSlots[key]=fresh;else shadow[key]=fresh;
+    copies.set(source,target={unit:fresh});
+   }
+   if(!copies.has(source))copies.set(source,target={holder:target});
+  }
+  if(target.unit)target.unit.qty-=qty;
+  else target.holder.pack[item]=Math.max(0,(target.holder.pack[item]??0)-qty);
+ }
+ return Math.max(0,cargoPlayerUnits(p,s)-cargoPlayerUnits(shadow,s))/100;
 }
 function realmGearForgeFits(s,p,a,net){
  if(!cargoFits(s,p,net))return false;
@@ -3795,29 +3952,34 @@ export function setRealmFreePlay(s,enabled){
 }
 function spendRealmCraft(s,p,cost,outputSlots=0,gridOutput=outputSlots){
  if(s.freePlay===true)cost={};
- const keys=things(cost??{}).map(([k])=>k),carried=craftCarried(s,p);
- const ready=planGroundCraft(cost,carried,()=>craftGroundPiles(s,p,keys));
- if(!ready)return {...msg(false,'Bring the listed ingredients in your pack or leave them on the ground beside you.'),missingCraftInputs:true};
- const outputWeight=typeof outputSlots==='number'?outputSlots:cargoWeight(outputSlots,s);
- if(outputWeight>0&&cappedCargo(s)){
-  const freed=cargoUsesMass(s)?ready.plan.reduce((sum,entry)=>sum+(entry.pile?0:entry.qty*cargoUnits(s,entry.item)),0)/100:ready.freed;
-  if(!cargoFits(s,p,outputWeight-freed))return packFull();
- }
- if(typeof gridOutput!=='number'&&gridCargoApplies(s,p)){
-  const spent={};
-  for(const {pile,item,qty} of ready.plan)if(!pile)spent[item]=(spent[item]??0)+qty;
-  if(!realmGridCanReceive(s,p,gridOutput,spent))return packFull();
- }
- const usedPiles=new Set();
- bindMarketBag(p);
+ const keys=things(cost??{}).map(([k])=>k),sources=craftCarriedSources(s,p);
+ const ready=planGroundCraft(cost,craftCarriedTotals(sources),()=>craftGroundPiles(s,p,keys));
+ if(!ready)return {...msg(false,'Bring the listed ingredients in your inventory or hands, or leave them on the ground beside you.'),missingCraftInputs:true};
+ const payments=[],spent={};
  for(const {pile,item,qty} of ready.plan){
-  const holder=pile??p;
-  if(pile){bindMarketBag(pile);usedPiles.add(pile);}
+  if(pile){payments.push({holder:pile,pile,item,qty});continue;}
+  let left=qty;
+  for(const source of sources){
+   const n=Math.min(left,source.qty(item));if(n<=0)continue;
+   payments.push({holder:source.holder,source,item,qty:n});left-=n;
+   if(source.kind==='active')spent[item]=(spent[item]??0)+n;
+   if(left<=1e-8)break;
+  }
+  if(left>1e-8)return {...msg(false,'The required ingredients are no longer available.'),missingCraftInputs:true};
+ }
+ const outputWeight=typeof outputSlots==='number'?outputSlots:cargoWeight(outputSlots,s);
+ if(outputWeight>0&&cappedCargo(s)&&!cargoFits(s,p,outputWeight-craftFreedCargo(s,p,payments)))return packFull();
+ if(typeof gridOutput!=='number'&&gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,gridOutput,spent))return packFull();
+ const usedPiles=new Set(),usedSources=new Set();
+ for(const {holder,pile,source,item,qty} of payments){
+  bindMarketBag(holder,holder.pack);
   add(holder.pack,item,-qty);
+  if(pile)usedPiles.add(pile);else usedSources.add(source);
   if(!holder.pack[item]){
-   const quality=pile?pile.qualities:p.quality;if(quality)delete quality[item];
+   const quality=pile?holder.qualities:holder.quality;if(quality)delete quality[item];
   }
  }
+ for(const source of usedSources)source.finish?.();
  for(const pile of usedPiles)if(!count(pile.pack)&&!pile.warPlanPapers?.length)delete s.drops[pile.id];
  return {ok:true};
 }
@@ -10811,7 +10973,7 @@ function takeBodyBelongings(s,d,n){
  for(const [k,row] of Object.entries(layout?.items??{}))
   physical[k]={...structuredClone(row),slot:null};
  d.corpseStorage=Object.fromEntries(Object.entries(o.equipmentStorage??{}).filter(([,id])=>own(physical,id)));
- if(layout?.haul)for(const [k,q] of things(layout.haul.pack??{}))carryPackMove(layout.haul,d,k,q);
+
  if(layout?.pockets)for(const [k,q] of things(layout.pockets.pack??{}))carryPackMove(layout.pockets,d,k,q);
  function damaged(kind,g){
   const def=GEAR_BLUEPRINTS[kind];
@@ -10849,11 +11011,14 @@ function takeBodyBelongings(s,d,n){
   const weapon=GEAR[row.kind]?.slot==='weapon'?damaged(row.kind,existing):existing;
   if(weapon){gear[weapon.id]=weapon;c.equipment[slot]={item:row.kind,gear:weapon.id};}
   else if(row.pack){c.equipment[slot]={item:row.kind,pack:row.pack};}
+  else if(pending.component)parts[pending.component.id]=pending.component;
+  else if(pending.rune)add(runes,pending.rune.id,pending.rune.qty);
   else {
    const qty=pending.pack[row.kind]??0;
    if(qty>0)c.equipment[slot]={item:row.kind,qty,quality:pending.quality?.[row.kind],origins:pending.marketOrigins?.[row.kind],light:row.light};
   }
  }
+ if(layout?.haul)for(const [k,q] of things(layout.haul.pack??{}))carryPackMove(layout.haul,d,k,q);
  // Legacy NPCs that have a main weapon but no modern hand state still leave it.
  if(o.weapon&&GEAR[o.weapon]?.slot==='weapon'&&!Object.values(c.equipment).some(r=>r.item===o.weapon)){
   const g=damaged(o.weapon,gear[o.gearEquipped?.weapon]);
@@ -10863,6 +11028,7 @@ function takeBodyBelongings(s,d,n){
    if(!o.gearEquipped?.weapon&&o.pack?.[o.weapon]>0)add(o.pack,o.weapon,-1);
   }
  }
+ delete o.carriedSlots;delete o.hotbarHandSwap;
  for(const [k,q] of things(o.pack??{}))if(inventoryTransferItem(k))carryPackMove(o,d,k,q);
  moveBattlePlanPapers(s,o,d);
  d.gearItems=gear;d.gearParts=parts;d.gearRunes=runes;d.carryPackItems=physical;
@@ -13285,7 +13451,7 @@ function weaponHotbarLocate(p,id){
  const k=w.type==='gear'?record(p.gearItems??{},w.key)?.kind:w.key;
  if(!k||!own(WEAPONS,k)||!realmWeaponMountOptions(k).length)return null;
  const matches=row=>row?.kind===k&&(w.type==='gear'?row.gear===w.key:!row.gear);
- for(const slot of ['right','left','hip','back']){
+ for(const slot of ['right','left','hip','back','belt','armor','bodyPack','backpack']){
   const row=equipmentAtSlot(p,slot);
   if(matches(row))return {slot,item:k,gear:row.gear??null};
  }
@@ -13303,67 +13469,122 @@ function weaponHotbarUse(p,a){
  const layout=skillHotbars(p);
  return (a.bar===undefined||a.bar===layout.active)&&!!hotbarWeapon(layout.bars[layout.active]?.[a.slot]);
 }
-function hotbarDrawWithFreeHands(s,p,source){
- if(s.realmHandsVersion!==1||s.carryPacksVersion!==1||!alive(p)||p.ghost||p.offline||p.rest||p.rescue||isSoul(p))
-  return msg(false,'A living wayfarer can change equipment.');
+function hotbarEquipmentKey(row){
+ return row?.gear?'gear:'+row.gear:row?.pack?'pack:'+row.pack:'item:'+row?.kind;
+}
+function hotbarEquipmentPut(s,p,row,where,pending){
+ if(where.container)return equipmentPutAway(s,p,row,where.container,pending);
+ if(equipmentAtSlot(p,where.slot))return msg(false,'The original '+handItemName(where.slot)+' slot is occupied. Make room before switching.');
+ return equipmentWear(s,p,row,where.slot,pending);
+}
+function hotbarCommitHands(p,draft){
+ for(const k of equipmentDragFields)if(own(draft,k))p[k]=draft[k];else delete p[k];
+ bindMarketBag(p,p.pack);
+}
+function hotbarDrawOrReturn(s,p,id,source,held){
  const busy=equipmentCombatBlock(p);if(busy)return msg(false,busy);
  const slots=handUseSlots(p);
  if([slots.main,slots.off].some(slot=>['load','ice','root ball'].includes(slot)))
   return msg(false,'Set down your current load before switching weapons.');
- if((slots.main||slots.off)&&!houseLevel(p)&&wetPlacementTile(s,Math.floor(p.x+.27),Math.floor(p.y)))
-  return msg(false,'Move onto dry ground before switching weapons.');
- // Prepare the entire action against isolated equipment fields and fresh
- // ground records. Nothing on the ground or player is changed until both the
- // drops and the actual draw succeed. Do not scan/copy existing world piles.
- const fields=[...equipmentDragFields,'workPose','workCargo','workCargoJob'];
- const draft={...p,...structuredClone(Object.fromEntries(fields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
+ // This transaction never creates a drop. Clone the same equipment fields
+ // the paper-doll drag uses, including any bag active-state changes.
+ const draft={...p,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
  const trial={...s,drops:Object.create(null)};
- const row=source.slot?equipmentAtSlot(draft,source.slot):equipmentFromStorage(trial,draft,source);
- if(!row||row.kind!==source.item||((row.gear??null)!==(source.gear??null)))return msg(false,'That weapon is no longer in your carried inventory.');
- if(!equipmentFitsSlot(row,'right'))return msg(false,'This weapon does not fit in your hands.');
- if(row.gear&&!(draft.gearItems?.[row.gear]?.durability>0))return msg(false,'Repair this item before equipping it.');
- // Extract the weapon first: the shortcut may point inside a sack that
- // itself will be put down. All its other contents stay inside that sack.
- const pending=equipmentUnwrap(trial,draft,row,null,'right');
- if(!pending)return msg(false,'That item is no longer available.');
- if(row.gear)equipmentSetStorage(draft,row,null);
- for(const [side,slot] of [['main','right'],['off','left']]){
-  const item=realmHandUse(draft)[side];
-  if(!item)continue;
-  const out=equipmentDropFromHand(trial,draft,{slot,item},true);
-  if(!out.ok)return out;
+ const draw=source.slot?equipmentAtSlot(draft,source.slot):equipmentFromStorage(trial,draft,source);
+ if(!draw||draw.kind!==source.item||((draw.gear??null)!==(source.gear??null)))
+  return msg(false,'That weapon is no longer in your carried inventory.');
+ if(!held&&draw.gear&&!(draft.gearItems?.[draw.gear]?.durability>0))
+  return msg(false,'Repair this item before equipping it.');
+ const remembered=held?record(p.hotbarHandSwap??{},id):null;
+ const where=remembered?.where??(source.slot?{slot:source.slot}:{container:source.container});
+ if(held&&!remembered)return msg(false,'No original slot was recorded for this weapon.');
+ if(where.container&&!carryPackTarget(draft,where.container))return msg(false,'The bag this came from is no longer carried.');
+ const pending=equipmentUnwrap(trial,draft,draw,null,held?null:'right');
+ if(!pending)return msg(false,'That weapon is no longer available.');
+ if(draw.gear)equipmentSetStorage(draft,draw,null);
+
+ if(held){
+  const restore=[];
+  for(const old of remembered.moves.slice().reverse()){
+   const at={...where,item:old.item,...(old.gear?{gear:old.gear}:{}),...(old.pack?{pack:old.pack}:{})};
+   const row=where.slot?equipmentAtSlot(draft,where.slot):equipmentFromStorage(trial,draft,at);
+   if(!row||hotbarEquipmentKey(row)!==old.key)continue; // Moved away since the last toggle.
+   if(where.container&&!old.gear&&!old.pack){
+    // If the merged stack was spent or transferred in the meantime, don't
+    // pull unrelated older stock back into the hand.
+    const pouch=carryPackTarget(draft,where.container);
+    if((pouch?.pack?.[old.item]??0)<old.qty+old.prior)continue;
+   }
+   if(equipmentAtSlot(draft,old.hand))
+    return msg(false,'Make room in your hands to restore the previous item.');
+   const cargo=equipmentUnwrap(trial,draft,row,old.qty,old.hand);
+   if(!cargo||!row.pack&&!row.gear&&(cargo.pack?.[row.kind]??0)!==old.qty)
+    return msg(false,'The displaced item changed. Free the original slot or bag space and try again.');
+   restore.push({hand:old.hand,row:{...row,...(old.light?{light:old.light}:{})},cargo});
+  }
+  const result=hotbarEquipmentPut(trial,draft,draw,where,pending);
+  if(!result.ok)return result;
+  for(const old of restore.reverse()){
+   const out=equipmentWear(trial,draft,old.row,old.hand,old.cargo);
+   if(!out.ok)return out;
+  }
+  hotbarCommitHands(p,draft);
+  if(p.hotbarHandSwap)delete p.hotbarHandSwap[id];
+  return msg(true,handItemName(draw.kind)+' returned to its original slot'+(restore.length?'; restored what you were holding.':'.'));
  }
- if(handUseSlots(draft).main||handUseSlots(draft).off)return msg(false,'Set down your current load before switching weapons.');
- const result=equipmentWear(trial,draft,row,'right',pending);
- if(!result.ok)return result;
- const drops=Object.entries(trial.drops);
- if(drops.some(([id])=>own(s.drops,id)))return msg(false,'Could not set the equipment down safely.');
- for(const k of fields)if(own(draft,k))p[k]=draft[k];else delete p[k];
- bindMarketBag(p,p.pack);
- s.serial=trial.serial;
- for(const [id,drop] of drops)s.drops[id]=drop;
- return drops.length?{...result,message:result.message+' Set the items you were holding on the ground.'}:result;
+
+ const move=[],displaced=[];
+ const displace=realmTwoHanded(draw.kind)?['right','left']:['right'];
+ for(const hand of displace){
+  const use=handUseSlots(draft)[paperDollHand(hand)];
+  if(!use)continue;
+  const row=equipmentAtSlot(draft,hand);
+  if(!row)return msg(false,'Set down your current load before switching weapons.');
+  const homeHand=row.carrySlot??(row.field==='haul'&&draft.carryPacks?.haul?.hand==='off'?'left':hand);
+  const cargo=equipmentUnwrap(trial,draft,row,null,null);
+  if(!cargo)return msg(false,'The item in your hand no longer matches.');
+  const qty=row.gear||row.pack?1:cargo.pack?.[row.kind]??0;
+  if(qty<1)return msg(false,'The item in your hand no longer matches.');
+  if(where.container&&row.pack===where.container)return msg(false,'A pack cannot swap into itself. Set it down or wear it first.');
+  displaced.push({hand:homeHand,row,cargo,qty});
+ }
+ for(const {hand,row,cargo,qty} of displaced){
+  const prior=where.container&&!row.gear&&!row.pack?carryPackTarget(draft,where.container)?.pack?.[row.kind]??0:0;
+  const result=hotbarEquipmentPut(trial,draft,row,where,cargo);
+  if(!result.ok)return result;
+  move.push({item:row.kind,key:hotbarEquipmentKey(row),gear:row.gear??null,pack:row.pack??null,qty,prior,hand,...(row.light?{light:{...row.light}}:{})});
+ }
+ const drawResult=equipmentWear(trial,draft,draw,'right',pending);
+ if(!drawResult.ok)return drawResult;
+ hotbarCommitHands(p,draft);
+ const homes=p.hotbarHandSwap??={};
+ // Keep history for another shortcut that was just swapped out of your
+ // hands. Bound the map even over a long life with many unique weapons.
+ if(!own(homes,id)&&Object.keys(homes).length>=32)delete homes[Object.keys(homes)[0]];
+ homes[id]={where,moves:move};
+ return drawResult;
 }
 function useWeaponHotbar(s,p,id){
  if((p.cooldowns?.[HOTBAR_WEAPON_COOLDOWN]??0)>s.time)return msg(false,'Wait a second before changing weapons.');
+ if(s.realmHandsVersion!==1||s.carryPacksVersion!==1||!alive(p)||p.ghost||p.offline||p.rest||p.rescue||isSoul(p))
+  return msg(false,'A living wayfarer can change equipment.');
  const source=weaponHotbarLocate(p,id);
  if(!source)return msg(false,'That weapon is no longer in your carried inventory.');
  const held=source.slot==='left'||source.slot==='right';
- if(!held){
-  const result=hotbarDrawWithFreeHands(s,p,source);
-  if(result.ok)(p.cooldowns??={})[HOTBAR_WEAPON_COOLDOWN]=s.time+REALM_PLAY_RATE;
-  return result;
- }
- let first=null;
- for(const container of weaponHotbarContainers(p)){
-  const result=equipmentDrag(s,p,{source,target:{container}});
-  first??=result;
-  if(result.ok){
-   (p.cooldowns??={})[HOTBAR_WEAPON_COOLDOWN]=s.time+REALM_PLAY_RATE;
-   return result;
+ let result;
+ if(!held||record(p.hotbarHandSwap??{},id)){
+  result=hotbarDrawOrReturn(s,p,id,source,held);
+ }else{
+  // A weapon first equipped by hand has no hotbar origin yet. Keep the
+  // original stow behavior, and never drop it if the bags are full.
+  for(const container of weaponHotbarContainers(p)){
+   const trial=equipmentDrag(s,p,{source,target:{container}});
+   result??=trial;
+   if(trial.ok){result=trial;break;}
   }
  }
- return first??msg(false,'No space for that weapon.');
+ if(result?.ok)(p.cooldowns??={})[HOTBAR_WEAPON_COOLDOWN]=s.time+REALM_PLAY_RATE;
+ return result??msg(false,'No space for that weapon.');
 }
 function qualifiedHotbarSkill(p,id){
  if(hotbarWeapon(id))return !!weaponHotbarLocate(p,id);
@@ -19338,6 +19559,7 @@ function applyRealmAction(s,role,a){
   }
   const kind=p.gearItems?.[a.gear]?.kind;
   if(s.realmHandsVersion===1&&a.action==='gearEquip'){
+   if(equipmentCargoHas(p,'gear',a.gear))return msg(false,'Move it out of its carry slot first.');
    const slot=['hatchet','pick','shovel','shepherdCrook'].includes(kind)?'tool':GEAR[kind]?.slot;
    if(slot==='weapon'&&p.gearEquipped?.auxWeapon===a.gear)return msg(false,'That weapon is already equipped in your left hand.');
    if(slot==='weapon'||slot==='tool'){
