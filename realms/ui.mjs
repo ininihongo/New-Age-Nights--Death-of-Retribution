@@ -5548,7 +5548,7 @@ function townWorkBuilding(p,b){
  const w=realmTownWorkView(s,p);
  if(!w||w.flag!==b.flag)return '';
  if(w.cargo&&['store','bank'].includes(b.type))
-  return '<section aria-label="Work delivery"><p>Deliver only the supplies picked up for this shift.</p>'+
+  return '<section aria-label="Work delivery"><p>Deliver the supplies picked up for this shift from your carried inventories.</p>'+
    button('Deliver work cargo',{act:'townWork',mode:'deliver',id:b.id})+'</section>';
  if(w.job==='planter'&&w.workplace===b.id&&w.shift.open&&!p.pack.seed)
   return '<p>'+button('Collect seed for this shift',{act:'townWork',mode:'seed',id:b.id})+'</p>';

@@ -18979,7 +18979,7 @@ function serviceConversation(s,p,a){
 }
 export function applyRealm(s,role,a){
  migrateLegacyRealmFood(s);
- const p=s.players[role],scene=serviceConversation(s,p,a),nomadBefore=nomadOrderPackSnapshot(s,p,a),townBefore=townWorkSnapshot(s,p,a??{});
+ const p=s.players[role],scene=serviceConversation(s,p,a),nomadBefore=nomadOrderPackSnapshot(s,p,a),townInventory=()=>craftCarriedTotals(craftCarriedSources(s,p)),townBefore=townWorkSnapshot(s,p,a??{},townInventory);
  const result=applyRealmWithCargo(s,role,a);
  if(p&&result?.ok&&s.husbandry&&(['attack','spell','ability','specialMove','reinforcedUse'].includes(a?.action)||
   a?.action==='elemental'&&(p.elementalChannel||/^(cast|release|begin|start|channel)/.test(String(a.op??'')))||a?.action==='skillHotbar'&&a?.op==='use')){
@@ -18988,7 +18988,7 @@ export function applyRealm(s,role,a){
  }
  const employment=townEmployment(s,p);if(employment&&result?.ok&&!townBefore&&count(employment.cargo??{}))townJobCargoLimit(s,p,employment);
  if(nomadBefore)noteNomadAction(s,p,a,result,nomadBefore,nomadOrderApi);
- if(townBefore){noteTownWork(s,p,a,result,townBefore);if(result?.ok)updateTownTask(s,p,{fast:true});}
+ if(townBefore){noteTownWork(s,p,a,result,townBefore,townInventory);if(result?.ok)updateTownTask(s,p,{fast:true});}
  if(!scene||!result)return result;
  let response=result.message?.trim()||(result.ok&&a.action==='market'?'Yes. Give us time to load the goods and find an escort.':'');
  if(!response)return result;
@@ -23342,8 +23342,11 @@ function townJobStation(s,p,b){
  const e=townEmployment(s,p);
  return b?.id&&e?.workplace===b.id&&townShift(s,e.job,s.buildings[e.workplace]).open;
 }
-function townJobCargoLimit(s,p,e){
- return limitTownCargo(p,e,(_,k)=>availableHeroStack(s,p,k,{quantity:'stack'}));
+function townJobCargoLimit(s,p,e,sources=null){
+ const cargo=e.cargo??={};
+ if(!Object.keys(cargo).length)return cargo;
+ sources??=craftCarriedSources(s,p);
+ return limitTownCargo(p,e,(_,k)=>sources.reduce((n,source)=>n+source.qty(k),0));
 }
 function pickTownTask(s,p,e){
  const f=s.buildings[e.flag],b=s.buildings[e.workplace],active=townShift(s,e.job,s.buildings[e.workplace]);
@@ -23522,18 +23525,29 @@ function townWorkAction(s,p,a){
   return msg(true,'One seed issued for planting on the marked ground.');
  }
  if(a.mode==='deliver'){
-  const cargo=townJobCargoLimit(s,p,e),type=e.job==='bank'?'bank':'store';
+  const type=e.job==='bank'?'bank':'store';
   if(!b||b.type!==type||b.flag!==e.flag||!nearPrivateProperty(s,p,b)||b.claimedBy!=null&&!canInteractProperty(s,p,b))
    return msg(false,'Use a public '+(type==='bank'?'bank':'storehouse')+' in the town that employs you.');
-  bindMarketBag(p,p.pack);bindMarketBag(b,b.stock);
+  const sources=craftCarriedSources(s,p),cargo=townJobCargoLimit(s,p,e,sources);
+  bindMarketBag(b,b.stock);
   let units=0;
+  const used=new Set();
   for(const [k,n] of things(cargo)){
-   const moved=shift(p.pack,b.stock,k,Math.min(storeRoom(s,b,k),n));
-   if(moved&&p.quality?.[k]){const quality=b.qualities??={};quality[k]=Math.max(p.quality[k],quality[k]??0);}
-   units+=moved;add(cargo,k,-moved);
+   let left=Math.min(storeRoom(s,b,k),n);
+   for(const source of sources){
+    if(left<=0)break;
+    const amount=Math.min(source.qty(k),left);if(amount<=0)continue;
+    const {holder}=source,grade=holder.quality?.[k]??holder.qualities?.[k];
+    bindMarketBag(holder,holder.pack);
+    const moved=shift(holder.pack,b.stock,k,amount);if(!moved)continue;
+    if(grade){const quality=b.qualities??={};quality[k]=Math.max(grade,quality[k]??0);}
+    if(!holder.pack[k]){if(holder.quality)delete holder.quality[k];if(holder.qualities)delete holder.qualities[k];}
+    units+=moved;left-=moved;add(cargo,k,-moved);used.add(source);
+   }
   }
+  for(const source of used)source.finish?.();
   if(!units)return msg(false,'No work cargo can be delivered here. Storage may be full.');
-  if(p.workCargo&&!p.pack[p.workCargo])workCargo(s,p,null);
+  if(p.workCargo&&!sources.some(source=>source.qty(p.workCargo)>0))workCargo(s,p,null);
   grant(s,p,Math.min(units,5));e.completed=(e.completed??0)+1;updateTownTask(s,p,{fast:true});
   return msg(true,'Delivered '+units+' from your shift.');
  }

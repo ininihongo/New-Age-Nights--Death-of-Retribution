@@ -31,22 +31,22 @@ export function townEmployment(s,p){
 export const newTownEmployment=(s,p,f,job,b)=>({body:townWorkerBody(p),flag:f.id,job,workplace:b?.id??null,ruler:townRulerKey(s,f),
  proprietor:b?.claimedBy??null,cargo:{},task:null,next:-1});
 const townCargoJobs=new Set(['store','bank','gatherer','lumber','mine']);
-export function townWorkSnapshot(s,p,a){
+export function townWorkSnapshot(s,p,a,inventory){
  const e=townEmployment(s,p),t=e?.task;if(!t||!townShift(s,e.job,s.buildings[e.workplace]).open)return null;
- if(a.action==='pickup'&&t.kind==='pickup'&&a.id===t.id||
+ if((a.action==='pickup'||a.action==='bucketPile'&&a.mode==='take')&&t.kind==='pickup'&&a.id===t.id||
     a.action==='gather'&&t.kind==='gather'&&String(a.target)===t.id||
     a.action==='drawWell'&&t.kind==='well'&&a.id===t.id||
     a.action==='industry'&&['start','claim'].includes(a.mode)&&a.id===e.workplace||
     a.action==='plant'&&e.job==='planter'||e.job==='builder'&&['work','deliverConstruction','clearConstruction'].includes(a.action))
-  return {e,items:{...p.pack},task:t};
+  return {e,items:townCargoJobs.has(e.job)?inventory():null,task:t};
  return null;
 }
 const townDumpKinds={bank:['gold'],gatherer:['water','fiber','seed'],lumber:['wood','bark','seed','fiber'],mine:['stone','ore','crystal','coal','clay','sand']};
-export function noteTownWork(s,p,a,result,before){
+export function noteTownWork(s,p,a,result,before,inventory){
  if(!result?.ok||!before||townEmployment(s,p)!==before.e)return;
  const {e,items}=before;
  if(townCargoJobs.has(e.job)){
-  for(const [k,n] of Object.entries(p.pack??{})){
+  for(const [k,n] of Object.entries(inventory())){
    const moved=n-(items[k]??0);if(moved>0&&(e.job==='store'?k!=='gold':(townDumpKinds[e.job]?.includes(k)||e.job==='gatherer'&&isEdibleFood(k))))
     e.cargo[k]=(e.cargo[k]??0)+moved;
   }
