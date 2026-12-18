@@ -1116,13 +1116,26 @@ function equipmentWear(s,p,row,slot,pending){
  if(result.ok)equipmentSetStorage(p,row,null);
  return result;
 }
-function equipmentDropFromHand(s,p,src){
+function equipmentDropFromHand(s,p,src,strictGround=false){
  const hand=paperDollHand(src?.slot);
  if(!hand)return msg(false,'Choose something held in your hands.');
  const use=handUseSlots(p)[hand],held=realmHandUse(p)[hand];
  if(!held||src.item!==held)return msg(false,'That hand no longer holds the selected item.');
  // Use the established hand drop paths for a bundle, a pack, or a loose
  // resource held in one hand. The pointer and right-click use this same action.
+ if(strictGround&&(use==='haul'||animalHandFields.includes(use))){
+  const held=p[use],cargo=use==='haul'?p.carryPacks?.haul:held&&{
+   pack:{[held.item]:heldAnimalStackSize(held)},quality:{[held.item]:held.quality},
+   ...(held.origins?.length?{marketOrigins:{[held.item]:held.origins}}:{})
+  };
+  if(!cargo)return msg(false,'That hand no longer holds the selected item.');
+  bindMarketBag(cargo,cargo.pack);
+  const drop=depositDrop(s,p,cargo.pack,sector(s,p.x,p.y),.27);
+  if(!drop)return msg(false,'No clear ground to set that down.');
+  if(cargo.quality)drop.qualities={...cargo.quality};
+  if(use==='haul')delete p.carryPacks.haul;else delete p[use];
+  return msg(true,'Set the held item on the ground.');
+ }
  if(use==='haul')return carryPackAction(s,p,{mode:'dropHand'});
  if(animalHandFields.includes(use))return dropHusbandryHeld(s,p,hand)?msg(true,'Set the held item on the ground.'):msg(false,'No clear ground to set that down.');
  const row=equipmentAtSlot(p,src.slot);
@@ -13251,15 +13264,65 @@ function weaponHotbarLocate(p,id){
  }
  return null;
 }
+function weaponHotbarUse(p,a){
+ if(a?.action!=='skillHotbar'||a.op!=='use'||!Number.isInteger(a.slot)||a.slot<0||a.slot>9)return false;
+ const layout=skillHotbars(p);
+ return (a.bar===undefined||a.bar===layout.active)&&!!hotbarWeapon(layout.bars[layout.active]?.[a.slot]);
+}
+function hotbarDrawWithFreeHands(s,p,source){
+ if(s.realmHandsVersion!==1||s.carryPacksVersion!==1||!alive(p)||p.ghost||p.offline||p.rest||p.rescue||isSoul(p))
+  return msg(false,'A living wayfarer can change equipment.');
+ const busy=equipmentCombatBlock(p);if(busy)return msg(false,busy);
+ const slots=handUseSlots(p);
+ if([slots.main,slots.off].some(slot=>['load','ice','root ball'].includes(slot)))
+  return msg(false,'Set down your current load before switching weapons.');
+ if((slots.main||slots.off)&&!houseLevel(p)&&wetPlacementTile(s,Math.floor(p.x+.27),Math.floor(p.y)))
+  return msg(false,'Move onto dry ground before switching weapons.');
+ // Prepare the entire action against isolated equipment fields and fresh
+ // ground records. Nothing on the ground or player is changed until both the
+ // drops and the actual draw succeed. Do not scan/copy existing world piles.
+ const fields=[...equipmentDragFields,'workPose','workCargo','workCargoJob'];
+ const draft={...p,...structuredClone(Object.fromEntries(fields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
+ const trial={...s,drops:Object.create(null)};
+ const row=source.slot?equipmentAtSlot(draft,source.slot):equipmentFromStorage(trial,draft,source);
+ if(!row||row.kind!==source.item||((row.gear??null)!==(source.gear??null)))return msg(false,'That weapon is no longer in your carried inventory.');
+ if(!equipmentFitsSlot(row,'right'))return msg(false,'This weapon does not fit in your hands.');
+ if(row.gear&&!(draft.gearItems?.[row.gear]?.durability>0))return msg(false,'Repair this item before equipping it.');
+ // Extract the weapon first: the shortcut may point inside a sack that
+ // itself will be put down. All its other contents stay inside that sack.
+ const pending=equipmentUnwrap(trial,draft,row,null,'right');
+ if(!pending)return msg(false,'That item is no longer available.');
+ if(row.gear)equipmentSetStorage(draft,row,null);
+ for(const [side,slot] of [['main','right'],['off','left']]){
+  const item=realmHandUse(draft)[side];
+  if(!item)continue;
+  const out=equipmentDropFromHand(trial,draft,{slot,item},true);
+  if(!out.ok)return out;
+ }
+ if(handUseSlots(draft).main||handUseSlots(draft).off)return msg(false,'Set down your current load before switching weapons.');
+ const result=equipmentWear(trial,draft,row,'right',pending);
+ if(!result.ok)return result;
+ const drops=Object.entries(trial.drops);
+ if(drops.some(([id])=>own(s.drops,id)))return msg(false,'Could not set the equipment down safely.');
+ for(const k of fields)if(own(draft,k))p[k]=draft[k];else delete p[k];
+ bindMarketBag(p,p.pack);
+ s.serial=trial.serial;
+ for(const [id,drop] of drops)s.drops[id]=drop;
+ return drops.length?{...result,message:result.message+' Set the items you were holding on the ground.'}:result;
+}
 function useWeaponHotbar(s,p,id){
  if((p.cooldowns?.[HOTBAR_WEAPON_COOLDOWN]??0)>s.time)return msg(false,'Wait a second before changing weapons.');
  const source=weaponHotbarLocate(p,id);
  if(!source)return msg(false,'That weapon is no longer in your carried inventory.');
  const held=source.slot==='left'||source.slot==='right';
- const targets=held?weaponHotbarContainers(p).map(container=>({container})):[{slot:'right'},...(!realmTwoHanded(source.item)?[{slot:'left'}]:[])];
- let result=null,first=null;
- for(const target of targets){
-  result=equipmentDrag(s,p,{source,target});
+ if(!held){
+  const result=hotbarDrawWithFreeHands(s,p,source);
+  if(result.ok)(p.cooldowns??={})[HOTBAR_WEAPON_COOLDOWN]=s.time+REALM_PLAY_RATE;
+  return result;
+ }
+ let first=null;
+ for(const container of weaponHotbarContainers(p)){
+  const result=equipmentDrag(s,p,{source,target:{container}});
   first??=result;
   if(result.ok){
    (p.cooldowns??={})[HOTBAR_WEAPON_COOLDOWN]=s.time+REALM_PLAY_RATE;
@@ -18186,13 +18249,14 @@ function applyRealmWithCargo(s,role,a){
  const haulAction=s.carryPacksVersion===1&&p.role>=2&&handGatherAction(a);
  // Only actions that can change world stock need a complete census.
  const stock=['dialogue','npcQuest','quest','industry','forge','market','cancel','party','visit','barter','shopCheckout'].includes(a.action)?cargoStoreSnapshot(s):null;
+ const weaponShortcut=weaponHotbarUse(p,a);
  const result=applyRealmAction(s,role,a);
  if(p.portableLight&&!p.pack?.[PORTABLE_LIGHTS[p.portableLight.kind]?.item])delete p.portableLight;
  if(s.realmHandsVersion===1)normalizeHandWeapons(p);
  if(p.offhand&&!(p.pack?.[p.offhand]>0))delete p.offhand;
  if(p.earthHands==='bucket'&&!p.pack?.water||p.earthHands==='dirtBucket'&&!dirtInBucket(p))delete p.earthHands;
  cargoStoreFinish(s,stock);
- if(s.players[role]===p&&(!wasSpirit||isSoul(p))&&!['carryPack','equipmentDrag'].includes(a.action)){
+ if(s.players[role]===p&&(!wasSpirit||isSoul(p))&&!weaponShortcut&&!['carryPack','equipmentDrag'].includes(a.action)){
   const layout=p.carryPacks,max=Math.max(packCarryCapacity(s,p),used);
   if(result.ok&&haulAction&&layout?.haul&&!onlyHandLogs(layout.haul)){
    spillPackContents(s,p,layout.haul,sector(s,p.x,p.y),'pack:'+p.id);delete layout.haul;
@@ -18267,7 +18331,7 @@ function blockedCivicTarget(s,p,a,type){
  return ['furnitureUse','industry','shopCheckout','warPostSend','warPostReply','warPostRespond','warPostIntroduce'].includes(type)&&hostileSettlementCivic(s,p,known(p.inside));
 }
 function applyRealmAction(s,role,a){
- if(s.warSpokenMuster===1&&battleCampDetained(s,s.players[role])&&['move','attack','spell','ability','specialMove','elemental','reinforcedUse'].includes(a?.action))return msg(false,'You are under guard.');
+ if(s.warSpokenMuster===1&&battleCampDetained(s,s.players[role])&&(['move','attack','spell','ability','specialMove','elemental','reinforcedUse'].includes(a?.action)||a?.action==='skillHotbar'&&a.op==='use'))return msg(false,'You are under guard.');
  if(!a||typeof a!=='object'||!s.players[role])return msg(false,'Invalid action.');
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
  if((royalDetained(s,p)||jailedActor(s,p))&&['move','specialMove','spell','ability','elemental','reinforcedUse','skillHotbar','husbandry','door','teardown','devMove','teleport'].includes(type)){
@@ -18285,7 +18349,8 @@ function applyRealmAction(s,role,a){
   if(!alive(p)||p.offline||p.ghost||isSoul(p))return msg(false,'A living wayfarer can open the build menu.');
   (s.constructionWelcome??={})[role]=true;return msg(true,'Build menu unlocked in this realm.');
  }
- const hotbarCast=type==='reinforcedUse'||type==='skillHotbar'&&a.op==='use';
+ const hotbarCast=type==='reinforcedUse'||type==='skillHotbar'&&a.op==='use',weaponShortcut=weaponHotbarUse(p,a);
+ const hotbarAbility=hotbarCast&&!weaponShortcut;
  if(p.marketStallOpen&&!['playerStallToggle','playerStallReply','guard','keepSpeak','endSpeak','stop','livingSave'].includes(type))
   return msg(false,'Pack up your stall by pressing E before moving or working elsewhere.');
  if(p.marketStallOpen&&type==='guard'&&a.held!==false)return msg(false,'Pack up your stall before guarding.');
@@ -18401,13 +18466,13 @@ function applyRealmAction(s,role,a){
  if(type==='dropIceBlock')return dropIceBlock(s,p,a);
  if(type==='backWeapon')return moveBackWeapon(s,p,a);
  if(s.realmHandsVersion===1){
-  if((['attack','spell','guard'].includes(type)||type==='ability'&&a.stat==='strength'||hotbarCast)&&!fieldWeaponHandsReady(p))
+  if((['attack','spell','guard'].includes(type)||type==='ability'&&a.stat==='strength'||hotbarAbility)&&!fieldWeaponHandsReady(p))
    return msg(false,'Free your weapon hand before fighting.');
   if((type==='carryCorpse'||type==='hitchBodyCart'&&p.bodyCart!==a.id||type==='rescueCarry')&&
      !handsFit(p,'quarterstaff'))return msg(false,handLimit(p,'carry','this load','both'));
  }
  if(s.carryPacksVersion===1&&carryPackSlotsInUse(p).hand&&
-    (hotbarCast||['attack','spell','ability','specialMove','excavate','carryCorpse','hitchBodyCart','rescueCarry'].includes(type)||
+    (hotbarAbility||['attack','spell','ability','specialMove','excavate','carryCorpse','hitchBodyCart','rescueCarry'].includes(type)||
      type==='guard'&&a.held!==false||s.realmHandsVersion!==1&&type==='portableLight'&&a.mode==='hand'||type==='earthHands'&&a.mode!=='stow'))
   return msg(false,'Put away the pack in your hand first.');
  if(s.warPlanning===1&&type.startsWith('warPlan')){

@@ -1,3 +1,5 @@
+import {itemMassTicks} from './item-mass.mjs';
+
 // Public silhouette descriptors contain no ledger amount, quality, owner or producer.
 const density=12, maxPieces=18, maxMemo=96;
 const validKey=k=>typeof k==='string'&&/^(?:part:)?[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(k);
@@ -19,7 +21,7 @@ export function cartCargoStamp({samples=[],animal=null}={}){
  return (animal??'')+'|'+samples.map(([k,n])=>k+':'+n).join(',');
 }
 const ink={
- wood:['timber','#76543a','#ca9c66'],log:['timber','#76543a','#ca9c66'],firewood:['timber','#865534','#dba773'],
+ wood:['timber','#76543a','#ca9c66'],furn_yard_timber:['timber','#76543a','#ca9c66'],furn_yard_firewood:['timber','#865534','#dba773'],log:['timber','#76543a','#ca9c66'],firewood:['timber','#865534','#dba773'],
  plank:['planks','#ac8055','#75543d'],planks:['planks','#ac8055','#75543d'],stone:['stone','#888680','#c4bfb1'],
  gravel:['stone','#5f6463','#aaa89f'],clay:['stone','#a47154','#cf9a74'],ore:['stone','#63616d','#bc8662'],
  crystal:['shards','#6f9caa','#bed6d7'],coal:['stone','#373739','#6b6664'],gold:['coins','#dcb04c','#fff28f'],
@@ -38,6 +40,7 @@ const berry={serviceberry:'#694d8f',blackberry:'#4e455d',salmonberry:'#e78750',b
 function style(k){
  if(Object.hasOwn(ink,k))return ink[k];
  if(k.startsWith('part:'))return /stave|wrap|haft|string|leaves|hide|binding|thread|cloth/i.test(k.slice(5))?['stalks','#87613c','#bea87b']:['bar','#859196','#b6c2bd'];
+ if(/^(?:.*Ore|granite|basalt|gabbro|calcite|feldspar|quartz|mica|amphibole|pyroxene|peridotite|olivine|garnet|diamond)$/.test(k))return ['stone','#77707a','#b5a59c'];
  if(Object.hasOwn(berry,k))return ['bowl','#a77345',berry[k]];
  if(/berry|berries|apple|mushroom|fruit|herb|onion|carrot|potato|vegetable/i.test(k))return ['bowl','#ad7850','#a59a54'];
  if(/loaf|bread|food|stew|meal|fish|roast|cheese|sausage|jerky/i.test(k))return ['loaf','#b37d52','#ecba76'];
@@ -73,7 +76,7 @@ const goodsDims={
 };
 function dims(k,kind){
  if(kind==='gear')return Object.hasOwn(gearSizes,k)?gearSizes[k]:[.47,.25,.13];
- if(kind==='timber'&&k==='firewood')return [.61,.18,.16];
+ if(kind==='timber'&&/firewood/i.test(k))return [.61,.18,.16];
  return goodsDims[kind]??goodsDims.sack;
 }
 function gearDeck(k,make){
@@ -104,53 +107,98 @@ function deckOverlap(u,v,w,d,co,si,old){
   Math.abs(x*old.co+y*old.si)<(old.w+align*w+cross*d)*.86&&
   Math.abs(-x*old.si+y*old.co)<(old.d+cross*w+align*d)*.86;
 }
+function containsTop(row,x,y){
+ const u=(x-row.u)*row.co+(y-row.v)*row.si,v=-(x-row.u)*row.si+(y-row.v)*row.co;
+ // The real upper surfaces of logs and faceted stones are narrower than
+ // their footprint. Don't perch the center of a load on a sloping edge.
+ return row.kind==='stone'||row.kind==='shards'
+  ?Math.abs(u)/(row.w*.64)+Math.abs(v)/(row.d*.60)<1
+  :Math.abs(u)<row.w*.80&&Math.abs(v)<row.d*.69;
+}
+function placedTop(kind,height){
+ // These primitives use less than their full nominal height; use an
+ // actual supporting surface instead of leaving a visible air gap.
+ return height*({crate:.50,jug:.64,bowl:.385,coins:.095,roll:.26,spool:.26,bucket:.793,loaf:.87}[kind]??.96);
+}
+function support(kind,mass,u,v,w,d,co,si,collision){
+ let lift=0,collisions=0,center=false;
+ const edges=[];
+ for(const old of collision){
+  if(!deckOverlap(u,v,w,d,co,si,old))continue;
+  // Timber can sit on the bed or its own pile, never on other cargo.
+  // A small fragile item is not a support for denser cargo.
+  if(old.pen||(kind==='timber'&&old.kind!=='timber')||
+     (old.mass<mass&&old.kind!=='timber'))return null;
+  const top=old.top;
+  if(top>lift+.012){lift=top;center=false;edges.length=0;}
+  if(top<lift-.012)continue;
+  lift=Math.max(lift,top);collisions++;
+  if(old.kind==='coins'||old.kind==='bowl'||old.kind==='stalks')continue;
+  if(containsTop(old,u,v))center=true;
+  else edges.push(old);
+ }
+ if(lift&&!center){
+  // A long item can bridge same-height supports, but only with contact
+  // to either side of its center. Mere corner overlap cannot lift it.
+  const sample=along=>edges.some(old=>containsTop(old,u+co*w*along,v+si*w*along));
+  if(!(w>d*1.55&&[-.66,-.37].some(sample)&&[.37,.66].some(sample)))return null;
+ }
+ return {lift,collisions};
+}
 export function cartCargoLayout(id,visual){
- const input=Array.isArray(visual?.samples)?visual.samples.filter(row=>Array.isArray(row)&&validKey(row[0])&&Number.isFinite(row[1])&&row[1]>0):[];
+ const input=Array.isArray(visual?.samples)?visual.samples.filter(row=>Array.isArray(row)&&validKey(row[0])&&Number.isFinite(row[1])&&row[1]>0)
+  .sort(([a],[b])=>a<b?-1:a>b?1:0):[];
  const animal=['chicken','goat','sheep','pig'].includes(visual?.animal)?visual.animal:null;
  const key=String(id)+'/'+cartCargoStamp({samples:input,animal});
  if(trays.has(key))return trays.get(key);
- // Put one of each substantial visible kind down before adding repeated
- // pieces. This keeps adding an item to a stack from shuffling mixed cargo.
- const order=input.map(([k,n])=>({k,n:clamp(n,1,density),ink:style(k)}))
-  .sort((a,b)=>noise(id+'|'+a.k)-noise(id+'|'+b.k)||(a.k<b.k?-1:a.k>b.k?1:0));
+ const order=input.map(([k,n])=>{
+  const ink=style(k),[width,depth,height]=dims(k,ink[0]);
+  return {k,n:clamp(n,1,density),ink,width,depth,height,mass:itemMassTicks(k),scatter:noise(id+'|'+k)};
+ }).sort((a,b)=>(b.ink[0]==='timber')-(a.ink[0]==='timber')||b.mass-a.mass||b.width*b.depth-a.width*a.depth||a.scatter-b.scatter||(a.k<b.k?-1:a.k>b.k?1:0));
  const rows=[],collision=[];
  if(animal){
   rows.push({key:'live:'+animal,animal,u:order.length?-.31:-.09,v:0,yaw:0,lift:0,size:animal==='chicken'?.38:.46,ink:['animal','#a2764b','#dbc08d']});
   collision.push({u:rows[0].u,v:0,w:rows[0].size*.48,d:rows[0].size*.43,co:1,si:0,top:.35,pen:true});
  }
- const rowLimit=animal?Math.min(maxPieces,10):maxPieces;
- for(let copy=0;copy<6&&rows.length<rowLimit;copy++)for(const {k,n,ink} of order){
-  if(rows.length>=rowLimit)break;
-  const [kind]=ink;
-  if(copy>=Math.ceil(n/2))continue;
-  const [width,depth,height]=dims(k,kind),w=width*.5,d=depth*.5,seed=id+'|'+k+'|'+copy+'|';
-  const lengthwise=width>.55&&width>depth*1.35;
+ const budget=(animal?10:maxPieces)-rows.length,queue=[];
+ // Give each item type a chance to show instead of filling the entire
+ // render budget with a single stack. Then place that sample from heavy
+ // to light; presentation never changes the actual cargo or its weight.
+ for(let copy=0;copy<6&&queue.length<budget;copy++)for(let i=0;i<order.length&&queue.length<budget;i++){
+  if(copy<Math.ceil(order[i].n/2))queue.push({i,copy});
+ }
+ queue.sort((a,b)=>a.i-b.i||a.copy-b.copy);
+ for(const {i,copy} of queue){
+  const {k,n,ink,width,depth,height,mass}=order[i],kind=ink[0];
+  if(kind==='timber'&&order.length>1&&copy>=4)continue;
+  const w=width*.5,d=depth*.5,seed=id+'|'+k+'|'+copy+'|';
+  const lengthwise=width>.55&&width>depth*1.35,notch=animal?.06:-.09;
   let choice=null;
-  // Seeded throws, not rows or columns. Favor a spot that doesn't already
-  // have an item underneath; where the deck is covered, build a loose pile.
-  for(let j=0;j<12;j++){
+  // Scatter physical items on the bed, then settle additional pieces
+  // onto real lower pieces. Bias timber lengthwise so ends overhang.
+  for(let j=0;j<12+collision.length;j++){
    const mark=seed+j+'|',spin=noise(mark+'a');
-   const yaw=lengthwise?((spin>.5?Math.PI:0)+(noise(mark+'b')-.5)*(animal?2.02:.73)+TAU)%TAU:spin*TAU;
+   const bedTimber=!animal&&kind==='timber'&&j<4;
+   const yaw=lengthwise?((spin>.5?Math.PI:0)+(noise(mark+'b')-.5)*(animal?2.02:bedTimber?.27:.73)+TAU)%TAU:spin*TAU;
    const co=Math.cos(yaw),si=Math.sin(yaw),cos=Math.abs(co),sin=Math.abs(si);
-   const x=cos*w+sin*d,y=sin*w+cos*d;
-   const notch=animal?.06:-.09;
-   const u=clamp(notch+(noise(mark+'x')-.5)*(animal?.36:.68),-.49,.31);
-   const v=(noise(mark+'y')-.5)*.38;
-   let lift=0,collisions=0,cage=false;
-   for(const old of collision){
-    if(deckOverlap(u,v,w,d,co,si,old)){
-     if(old.pen)cage=true;
-     else{lift=Math.max(lift,old.top);collisions++;}
-    }
-   }
+   const x=cos*w+sin*d,y=sin*w+cos*d,base=j>=12?collision[j-12]:null;
+   if(base?.pen)continue;
+   const u=clamp(base?base.u+(noise(mark+'x')-.5)*base.w*.62:notch+(noise(mark+'x')-.5)*(animal?.36:.68),-.49,.31);
+   const v=clamp(base?base.v+(noise(mark+'y')-.5)*base.d*.72:bedTimber?(j%2?.139:-.139)+(noise(mark+'y')-.5)*.052:(noise(mark+'y')-.5)*.38,-.22,.22);
+   // Avoid lifting more than necessary; anchored samples rescue tight
+   // loads without snapping positions or yaw onto a common grid.
+   const rest=support(kind,mass,u,v,w,d,co,si,collision);
+   if(!rest||rest.lift>1.02)continue;
+   const {lift,collisions}=rest;
    const overSide=Math.max(0,Math.abs(v)+y-.255),overEnd=Math.max(0,Math.abs(u+.09)+x-.46);
-   const score=lift*1.7+collisions*.012+overSide*2.5+overEnd*(lengthwise?.38:1.2)+(cage?9:0)+noise(mark+'r')*.035;
-   if(!choice||score<choice.score)choice={u,v,co,si,yaw,lift,score,cage};
+   const spread=!animal&&kind==='timber'&&copy===0&&n>2?.30*Math.max(0,.14-Math.abs(v)):0;
+   const score=lift*1.7+collisions*.012+overSide*2.5+overEnd*(lengthwise?.38:1.2)+noise(mark+'r')*.035+spread;
+   if(!choice||score<choice.score)choice={u,v,co,si,yaw,lift,score};
   }
-  if(!choice||choice.cage||choice.lift>1.02)continue;
+  if(!choice)continue;
   const {u,v,co,si,yaw,lift}=choice;
   rows.push({key:k,u,v,yaw,lift,size:width,dims:[width,depth,height],stack:n,ink});
-  collision.push({u,v,w,d,co,si,top:lift+height});
+  collision.push({u,v,w,d,co,si,top:lift+placedTop(kind,height),mass,kind});
  }
  rows.sort((a,b)=>a.lift-b.lift);
  if(trays.size>=maxMemo)trays.delete(trays.keys().next().value);
