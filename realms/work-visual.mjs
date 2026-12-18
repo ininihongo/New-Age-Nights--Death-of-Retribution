@@ -1,6 +1,11 @@
 // Work effects follow realm time, not combat's retimed hit/swing clock.
 import {gearEquippedItem} from './gear.mjs';
 
+// Log axes are transverse to the carrier: depth first, then height.
+const singleLog=Object.freeze([Object.freeze([0,0])]);
+const twoLogs=Object.freeze([Object.freeze([-.055,0]),Object.freeze([.055,0])]);
+const threeLogs=Object.freeze([...twoLogs,Object.freeze([0,.082])]);
+export const workLogStack=qty=>qty>=3?threeLogs:qty>=2?twoLogs:singleLog;
 const workKinds=new Set(['chop','forage','scoop','mine','reap','hammer','pickup','drop','dig','butcher','branches']);
 const clamp=n=>Math.min(1,Math.max(0,n));
 const curve=n=>(n=clamp(n),n*n*(3-2*n));
@@ -42,7 +47,7 @@ export function actorWorkFacing(o,pose){
  return Number.isFinite(x+y)&&x*x+y*y>.018?Math.atan2(y,x):
   Math.atan2(o.aimY??0,o.aimX??(o.face<0?-1:1));
 }
-export const withoutActorWork=o=>o.workPose||o.workCargo||o.husbandryHand||o.husbandryOtherHand?{...o,workPose:null,workCargo:null,workCargoHand:null,husbandryHand:null,husbandryOtherHand:null}:o;
+export const withoutActorWork=o=>o.workPose||o.workCargo||o.husbandryHand||o.husbandryOtherHand?{...o,workPose:null,workCargo:null,workCargoHand:null,workCargoQty:null,husbandryHand:null,husbandryOtherHand:null}:o;
 
 const careCargo=Object.freeze({grain:'fiber',food:'forage',blackberry:'forage',huckleberry:'forage',
  salmonberry:'forage',serviceberry:'forage',rag:'sack',furn_bowl:'sack',shears:'stone',compost:'earth',water:'water'});
@@ -51,12 +56,16 @@ export function sampleActorWork(o,time){
  const q=o.workPose, valid=q&&workKinds.has(q.kind)&&Number.isFinite(q.start+q.until)&&q.until>q.start;
  const container=visibleWorkEquipment(o);
  const handStock=o.carryPacks?.haul?.pack;
- const handCargo=handStock&&Object.keys(handStock)[0];
+ const handCargo=Object.keys(handStock??{}).find(item=>handStock[item]>0);
  const careAvailable=!o.bodyCarry&&!o.bodyCart&&!o.carryingPlayerRole;
  const validHeld=held=>held&&['main','off'].includes(held.hand)&&Object.hasOwn(careCargo,held.item);
  const held=careAvailable?[o.husbandryHand,o.husbandryOtherHand].filter(validHeld):[];
  const [care,otherCare]=held;
- const carry=container==='bucket'?'water':container==='dirtBucket'?'dirtBucket':care?careCargo[care.item]:workCargoShape(o.workCargo??handCargo);
+ // Player workCargo may linger after a pickup went into the pack. Only a
+ // physical hand load or a projected hand grip can keep the prop visible.
+ const carriedCargo=handCargo??(o.workCargoHand||!(o.role>=2)?o.workCargo:null);
+ const logQty=Math.max(1,Math.min(3,Math.floor(handStock?.wood??(o.workCargoHand?o.workCargoQty??1:1))));
+ const carry=container==='bucket'?'water':container==='dirtBucket'?'dirtBucket':care?careCargo[care.item]:workCargoShape(carriedCargo);
  if(!valid||time<q.start||time>=q.until){
   if(!carry)return null;
   const swing=Math.sin(o.gait??0)*(o.stride??0)*.018;
@@ -65,7 +74,7 @@ export function sampleActorWork(o,time){
   const heldWeight=h=>Math.min(.95,(h.item==='shears'?.72:.53)+Math.sqrt(Math.max(0,(h.qty??1)-1))*.06);
   const sidePoint=i=>[i*.246,i?.30:.36,(i?.47:.55)+swing];
   const off=otherCare?.hand==='off'||side<0,main=otherCare?.hand==='main'||side>0;
-  return {kind:'carry',progress:0,blend:1,aim:actorWorkFacing(o),bend:0,weight:side?(care?heldWeight(care):.53):1,tool:null,cargo:carry,care:care?.item,container,sweep:0,rise:0,grip,
+  return {kind:'carry',progress:0,blend:1,aim:actorWorkFacing(o),bend:0,weight:side?(care?heldWeight(care):.53):1,tool:null,cargo:carry,logQty,care:care?.item,container,sweep:0,rise:0,grip,
    hands:side?[[-.246,off?.25:0,off?.50+swing:.426],[.246,main?.25:0,main?.50+swing:.426]]:
     [[-.135,.29,.57+swing],[.135,.29,.57+swing]],bundle:sidePoint(side),
    ...(otherCare&&side?{extraCare:{cargo:careCargo[otherCare.item],care:otherCare.item,weight:heldWeight(otherCare),bundle:sidePoint(-side)}}:{})};
@@ -116,5 +125,5 @@ export function sampleActorWork(o,time){
   weight=dropping?1-curve((t-.48)/.13):curve((t-.44)/.15)*blend;
   hands=[[-.14,.28+bend*.14,h],[.14,.28+bend*.14,h]];bundle=[0,.36+bend*.16,h-.017];
  }
- return {kind,progress:t,blend,aim,bend,tool,cargo,container,weight,sweep,rise,hands,bundle,contact};
+ return {kind,progress:t,blend,aim,bend,tool,cargo,logQty,container,weight,sweep,rise,hands,bundle,contact};
 }

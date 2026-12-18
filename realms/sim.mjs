@@ -1094,11 +1094,41 @@ function equipmentWear(s,p,row,slot,pending){
  if(result.ok)equipmentSetStorage(p,row,null);
  return result;
 }
+function equipmentDropFromHand(s,p,src){
+ const hand=paperDollHand(src?.slot);
+ if(!hand)return msg(false,'Choose something held in your hands.');
+ const use=handUseSlots(p)[hand],held=realmHandUse(p)[hand];
+ if(!held||src.item!==held)return msg(false,'That hand no longer holds the selected item.');
+ // Use the established hand drop paths for a bundle, a pack, or a loose
+ // resource held in one hand. The pointer and right-click use this same action.
+ if(use==='haul')return carryPackAction(s,p,{mode:'dropHand'});
+ if(animalHandFields.includes(use))return dropHusbandryHeld(s,p,hand)?msg(true,'Set the held item on the ground.'):msg(false,'No clear ground to set that down.');
+ const row=equipmentAtSlot(p,src.slot);
+ if(!row||src.gear!=null&&src.gear!==row.gear)return msg(false,'That hand cannot drop this item.');
+ if(row.pack)return carryPackAction(s,p,{mode:'drop',id:row.pack});
+ if(!houseLevel(p)&&wetPlacementTile(s,Math.floor(p.x+.27),Math.floor(p.y)))return msg(false,'Move onto dry ground before dropping equipment.');
+ const draft={...p,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
+ const cargo=equipmentUnwrap(s,draft,row);if(!cargo)return msg(false,'That item is no longer available.');
+ if(row.gear){
+  const out=putModularGroundItem(s,draft,{actionKind:'gear',actionItem:row.gear,n:1});if(!out.ok)return out;
+ }else{
+  bindMarketBag(cargo,cargo.pack);
+  const drop=depositDrop(s,p,cargo.pack,sector(s,p.x,p.y),.27);if(!drop)return msg(false,'No clear ground to set that down.');
+  if(cargo.quality?.[row.kind])drop.qualities={[row.kind]:cargo.quality[row.kind]};
+  if(!gatheringBusy(s,p))startWorkPose(s,draft,'drop',.28,drop,row.kind);
+ }
+ for(const k of equipmentDragFields)if(own(draft,k))p[k]=draft[k];else delete p[k];
+ if(draft.workPose!==p.workPose)p.workPose=draft.workPose;
+ bindMarketBag(p,p.pack);
+ if(p.workCargo===row.kind&&!p.pack[row.kind])workCargo(s,p,null);
+ return msg(true,'Set '+handItemName(row.kind)+' on the ground.');
+}
 function equipmentDrag(s,p,a){
  if(s.realmHandsVersion!==1||s.carryPacksVersion!==1||!alive(p)||p.ghost||p.offline||p.rest||p.rescue||isSoul(p))
   return msg(false,'A living wayfarer can change equipment.');
  const busy=equipmentCombatBlock(p);if(busy)return msg(false,busy);
  const src=a.source,dest=a.target;
+ if(dest?.ground===true)return equipmentDropFromHand(s,p,src);
  if(!src||!dest||typeof src!=='object'||typeof dest!=='object'||
     !(equipmentDragSlots.has(src.slot)&&src.container==null||typeof src.container==='string'&&src.slot==null)||
     !(equipmentDragSlots.has(dest.slot)&&dest.container==null||typeof dest.container==='string'&&dest.slot==null))
@@ -1265,6 +1295,31 @@ function takeModularGroundItem(s,p,d){
  return msg(true,'Picked up '+info.name+'.');
 }
 
+const HAND_LOG_LIMIT=3;
+const onlyHandLogs=haul=>(haul?.pack?.wood??0)>0&&things(haul.pack).every(([k])=>k==='wood');
+function handLogsAction(s,p,a,layout){
+ if(!alive(p)||p.rest||p.rescue||isSoul(p)||s.realmHandsVersion!==1)return msg(false,'Only a ready wayfarer can carry logs.');
+ const hands=handUseSlots(p,'haul'),haul=layout.haul;
+ if(hands.main||hands.off||haul&&!onlyHandLogs(haul))return msg(false,'Free both hands before lifting logs.');
+ const room=HAND_LOG_LIMIT-(haul?.pack?.wood??0);
+ if(room<=0)return msg(false,'You are already carrying three logs.');
+ let source;
+ if(a.drop!=null){
+  const pile=record(s.drops??{},a.drop);
+  if(!pile||pile.corpse||pile.carryPack||pile.modularDrop||pile.iceBlock||pile.carriedByRole!=null||pile.reserved||!canReachDrop(s,p,pile)||!canTakeDrop(s,p,pile))
+   return msg(false,'Stand beside a loose wood pile you are allowed to use.');
+  source=pile;
+ }else source=carryPackTarget(p,a.id);
+ if(!(source?.pack?.wood>0))return msg(false,'Choose a pile or pack containing logs.');
+ const n=a.qty==null?room:a.qty;
+ if(!Number.isSafeInteger(n)||n<1||n>HAND_LOG_LIMIT)return msg(false,'Choose one to three logs.');
+ const hand=haul??{pack:{},quality:{},hand:'both'},moved=carryPackMove(source,hand,'wood',Math.min(n,room));
+ if(!moved)return msg(false,'No logs are available to lift.');
+ layout.haul=hand;
+ if(a.drop!=null&&!count(source.pack)&&!source.warPlanPapers?.length)delete s.drops[a.drop];
+ if(!gatheringBusy(s,p))startWorkPose(s,p,'pickup',.25,a.drop!=null?source:p,'wood');
+ return msg(true,'Carrying '+hand.pack.wood+' of 3 logs in both hands.');
+}
 function carryPackAction(s,p,a){
  if(s.carryPacksVersion!==1||p.ghost||p.role<2)return msg(false,'Pack crafting is unavailable here.');
  const layout=heroCarryPacks(p),item=record(layout.items,a.id),floor=record(s.drops??{},a.id),ground=floor?.carryPack;
@@ -1272,7 +1327,8 @@ function carryPackAction(s,p,a){
  const result=(message,id=identity)=>({ok:true,message,pack:realmPackView(s,p,id)});
  const fail=message=>msg(false,message);
  const reachable=()=>ground&&!floor.reserved&&canReachDrop(s,p,floor)&&canTakeDrop(s,p,floor);
- if(['craft','weaveCloth','equip','stow','drop','destroy','pickup','store','take','dropHand','storeHand','rearrange','dropGrid'].includes(a.mode)&&(p.offline||p.combat||p.guardHeld))return fail('Finish fighting before handling your belongings.');
+ if(['craft','weaveCloth','equip','stow','drop','destroy','pickup','store','take','dropHand','storeHand','rearrange','dropGrid','liftLogs'].includes(a.mode)&&(p.offline||p.combat||p.guardHeld))return fail('Finish fighting before handling your belongings.');
+ if(a.mode==='liftLogs')return handLogsAction(s,p,a,layout);
  if(a.mode==='rearrange'){
   const pouch=a.id==='pockets'?carryPackTarget(p,'pockets'):item&&carryPackTarget(p,item.id);
   if(!pouch)return fail('Only your own inventory can be arranged.');
@@ -3022,6 +3078,10 @@ function portableLightAction(s,p,a){
   if(active)return msg(false,'The torch is already lit.');
   if(!pay(p.pack,{[def.fuel]:1}))return msg(false,'You need one '+display(def.fuel).toLowerCase()+' to light the torch.');
   p.portableLight.litUntil=s.time+def.duration;
+  // The fuel was taken from storage, not from either working hand. Finish
+  // the previous pickup cue so it cannot leave a log posed in midair.
+  if(p.workCargo===def.fuel)workCargo(s,p,null);
+  if(p.workPose?.kind==='pickup'&&p.workPose.cargo===def.fuel)delete p.workPose;
   return msg(true,'Torch lit.');
  }
  if(!['hand','belt'].includes(a.mode))return msg(false,'That light is not in your pack.');
@@ -6605,9 +6665,9 @@ export function realmWorkView(s,n,viewer=null){
  const work=valid?(hidden||tool!==q.tool?{...q,tool,...(hidden?{x:n.x,y:n.y}:{})}:q):null;
  const haul=n.carryPacks?.haul,grip=haul&&handUseSlots(n);
  const cargo=things(haul?.pack??{}).sort((a,b)=>Number(realmBulkyHandCargo({[b[0]]:b[1]}))-Number(realmBulkyHandCargo({[a[0]]:a[1]})))[0]?.[0]??
-  (n.workCargo&&(n.workCargoJob||n.pack?.[n.workCargo]>0)?n.workCargo:null);
+  (n.role>=2?null:n.workCargo&&(n.workCargoJob||n.pack?.[n.workCargo]>0)?n.workCargo:null);
  const hand=grip?(grip.main==='haul'?(grip.off==='haul'?'both':'main'):grip.off==='haul'?'off':null):null;
- return {...(work?{workPose:work}:{}),...(cargo?{workCargo:cargo,...(hand?{workCargoHand:hand}:{})}:{}),
+ return {...(work?{workPose:work}:{}),...(cargo?{workCargo:cargo,...(hand?{workCargoHand:hand,...(cargo==='wood'?{workCargoQty:Math.min(HAND_LOG_LIMIT,haul.pack.wood)}:{})}:{})}:{}),
   ...(n.husbandryWork?{farmRole:n.husbandryWork.role}: {})};
 }
 // Visuals describe what this actor actually carried when work began. A job
@@ -8073,6 +8133,7 @@ function clearConstruction(s,job){
 }
 function recoverWorkCargo(s,j,where,cargo){
  if(!count(cargo))return false;
+ if(cargo===j.materials||cargo===j.material)bindMarketBag(j,cargo);
  const flag=j.flag,role=j.role??propertyOwner(s,s.buildings[flag]);
  if(!depositDrop(s,{...where,role},cargo,flag)){
   // Preserve the real supplies near their carrier even if the ground
@@ -8080,6 +8141,7 @@ function recoverWorkCargo(s,j,where,cargo){
   const id=next(s,'d');
   s.drops[id]={id,x:where.x,y:where.y,pack:bags(cargo),flag,reserved:null,...(role?{ownerRole:role}:{}),
    ...(where.inside?{inside:where.inside,...(houseLevel(where)?{houseHeight:houseLevel(where)}:{})}:{})};
+  copyMarketOrigins(cargo,s.drops[id]);
  }
  return true;
 }
@@ -8898,15 +8960,78 @@ function depositBuildingMaterials(s,p,id){
  if(!work||!s.retribution||!canBuildSite(s,p,id)&&!canLaborTownSite(s,p,id))
   return 'Choose one of your active construction sites.';
  const site={...work,target:j.target,waterWork:work.kind==='road'&&j.kind!=='dirt'&&(work.bridge||wetPlacementTile(s,work.x,work.y))};
- if(!nearSiteWork(s,p,site,work.kind==='building'?Math.max(2,j.radius+.55):1.7))return 'Stand beside the active construction stakes to unload.';
- const bank=j.materials??j.material,need=work.required??bank;
+ const reach=work.kind==='building'?Math.max(2,j.radius+.55):1.7;
+ if(!nearSiteWork(s,p,site,reach))return 'Stand beside the active construction stakes to drop off resources.';
+ const bank=j.materials??j.material,need=work.required??bank,rows=things(need);
+ const specificFood=rows.reduce((sum,[k,n])=>sum+(isEdibleFood(k)?n:0),0);
+ const missing=(k,n)=>Math.max(0,n-ledgerQuantity(bank,k)+(k==='food'?specificFood:0));
  let delivered=0,first=null;
- // A courier's reservation does not prevent the hero supplying the actual gap.
- for(const [k,n] of things(need)){
-  const moved=shift(p.pack,bank,k,Math.max(0,n-(bank[k]??0)));if(moved)first??=k;
-  delivered+=moved;
+ const move=(bag,k,qty,quality)=>{
+  const moved=shift(bag,bank,k,qty);
+  if(moved){first??=k;delivered+=moved;if(quality&&!bag[k])delete quality[k];}
+ };
+ // Real hand loads first, then the active inventory and other packs.
+ // A courier's reservation on incoming stock does not prevent supplying
+ // the actual gap. Equipped tools, containers and weapons are not materials.
+ bindMarketBag(j,bank);
+ const ordered=[...rows].sort(([a],[b])=>Number(a==='food')-Number(b==='food'));
+ const used=new Set(),hands=handUseSlots(p),layout=p.carryPacks;
+ const source=(holder,quality=holder?.quality)=>{
+  const bag=holder?.pack;if(!bag||used.has(bag))return;
+  used.add(bag);bindMarketBag(holder,bag);
+  for(const [k,n] of ordered){
+   let qty=missing(k,n);
+   if(holder===p&&k!=='gold'&&k!=='food'){
+    const heldTool=p.earthHands===k&&['hatchet','pick','shovel','shepherdCrook'].includes(k)&&!gearEquippedItem(p,k);
+    qty=Math.min(qty,Math.max(0,(bag[k]??0)-Math.max(reservedOnBody(s,p,k),Number(heldTool))));
+   }
+   if(qty>0)move(bag,k,qty,quality);
+  }
+ };
+ for(const field of new Set([hands.main,hands.off])){
+  if(!animalHandFields.includes(field))continue;
+  const hand=p[field],item=hand.item,qty=heldAnimalStackSize(hand);
+  // Separately held resources are not in the active inventory. Move from
+  // a temporary holder so partial delivery keeps the correct origin receipts.
+  const holder={pack:{[item]:qty},...(hand.origins?.length?{marketOrigins:{[item]:hand.origins}}:{})};
+  source(holder);
+  const left=holder.pack[item]??0;
+  if(left===qty)continue;
+  if(!left)delete p[field];
+  else{
+   hand.qty=left;
+   if(holder.marketOrigins?.[item]?.length)hand.origins=holder.marketOrigins[item];else delete hand.origins;
+  }
  }
- if(!delivered)return isLaborOnlyClaimFlag(s,j.type)?'Claim flags need labor only. Stand beside the stakes to work.':has(bank,need)?'All materials are already on site. Stand nearby to work.':'Bring missing materials in your pack.';
+ if(layout?.haul){
+  source(layout.haul);
+  if(!count(layout.haul.pack??{}))delete layout.haul;
+ }
+ source(p);
+ if(layout?.active)source(layout.pockets);
+ for(const [id,row] of Object.entries(layout?.items??{})){
+  // The active bag is represented by p.pack. Never read its backing record
+  // again; equipped and nested stowed bags remain independent real sources.
+  if(id!==layout.active&&row?.id===id&&physicalPackKind(row.kind))source(row);
+ }
+ const groundNeeds=rows.filter(([k,n])=>k!=='gold'&&missing(k,n)>0);
+ if(groundNeeds.length){
+  const keys=groundNeeds.map(([k])=>k);
+  // Delivery can only draw from loose, reachable supplies beside this
+  // particular site. The ground-crafting pickup checks enforce ownership,
+  // reservations, floor, sight and normal actor-to-pile reach.
+  for(const pile of craftGroundPiles(s,p,keys.includes('food')?null:keys)){
+   const atSite=work.kind==='building'?constructionLotContains({...j,radius:j.radius+.5},pile.x,pile.y):distance(pile,site)<=1.2;
+   if(!atSite||pile.iceBlock||pile.modularDrop||pile.warPlanPapers?.length)continue;
+   if(!groundNeeds.some(([k,n])=>missing(k,n)>0&&ledgerQuantity(pile.pack,k)>0))continue;
+   bindMarketBag(pile);
+   for(const [k,n] of groundNeeds){
+    const qty=missing(k,n);if(qty>0)move(pile.pack,k,qty,pile.qualities);
+   }
+   if(!count(pile.pack))delete s.drops[pile.id];
+  }
+ }
+ if(!delivered)return isLaborOnlyClaimFlag(s,j.type)?'Claim flags need labor only. Stand beside the stakes to work.':has(bank,need)?'All materials are already on site. Stand nearby to work.':'Bring missing resources in your pack or leave them on the ground beside the site.';
  if(siteReady(j,need))releaseWorkCargo(s,j,site);
  workCargo(s,p,null);if(!gatheringBusy(s,p))startWorkPose(s,p,'drop',.28,site,first);
  noteWorld(s,'construction.materials_delivered',{site:id,town:j.flag,units:delivered});
@@ -9602,6 +9727,7 @@ function roadWork(s,n,r,dt,helper=null){
   return alive(o)&&!o.ghost&&!o.fortWall&&segmentGap(o,tile.a,tile.b)<(r.wide||r.fort?FORT_WIDTH*.5:.24);
  })){r.phase='waiting for a clear work area';return;}
  if(r.fort&&!finishFortConstruction(s,r)){r.phase='Fortification site is no longer clear';return;}
+ bindMarketBag(r,r.material);
  for(const [item,count] of Object.entries(roadNeed(r)))add(r.material,item,-count);
  commitRoadGeometry(s,r,tile);
  r.i++;r.due=null;r.work=0;if(r.frontierMarketRoad)r.frontierWorkedAt=s.time;if(!n.role&&(!delivered||workerAtSite))civicWork(s,n,1);
@@ -18046,7 +18172,7 @@ function applyRealmWithCargo(s,role,a){
  cargoStoreFinish(s,stock);
  if(s.players[role]===p&&(!wasSpirit||isSoul(p))&&!['carryPack','equipmentDrag'].includes(a.action)){
   const layout=p.carryPacks,max=Math.max(packCarryCapacity(s,p),used);
-  if(result.ok&&haulAction&&layout?.haul){
+  if(result.ok&&haulAction&&layout?.haul&&!onlyHandLogs(layout.haul)){
    spillPackContents(s,p,layout.haul,sector(s,p.x,p.y),'pack:'+p.id);delete layout.haul;
   }
   {
@@ -18055,12 +18181,24 @@ function applyRealmWithCargo(s,role,a){
    const overflow=current>max+1e-8?cargoSplit(s,p.pack,before,current-max,k=>reservedOnBody(s,p,k)):(gridOverflow??{});
    if(gridOverflow&&gridOverflow!==overflow)for(const [k,n] of things(gridOverflow))shift(gridOverflow,overflow,k,n);
    if(count(overflow)){
+    // New overflow may top up a physical log stack without putting the
+    // existing logs down. Four or more never fit in the hand load.
+    const logHaul=layout?.haul,handsForLogs=s.realmHandsVersion===1?handUseSlots(p,'haul'):null;
+    if(result.ok&&haulAction&&layout&&handsForLogs&&!handsForLogs.main&&!handsForLogs.off&&overflow.wood>0&&(!logHaul||onlyHandLogs(logHaul))){
+     const hand=logHaul??{pack:{},quality:{},hand:'both'};bindMarketBag(hand,hand.pack);
+     const moved=shift(overflow,hand.pack,'wood',Math.max(0,HAND_LOG_LIMIT-(hand.pack.wood??0)));
+     if(moved&&p.quality?.wood)(hand.quality??={}).wood=Math.max(hand.quality?.wood??0,p.quality.wood);
+     if(count(hand.pack))layout.haul=hand;
+     if(count(overflow))cargoOverflowPile(s,p,overflow,sector(s,p.x,p.y),'pack:'+p.id,p.quality);
+     result.message=(result.message?result.message+' ':'')+'Carrying '+hand.pack.wood+' of 3 logs in both hands.'+(count(overflow)?' Extra supplies are on the ground nearby.':'');
+     return result;
+    }
     const hands=s.realmHandsVersion===1?handUseSlots(p):null;
     if(result.ok&&haulAction&&layout&&(hands?!hands.main&&!hands.off:!carryPackSlotsInUse(p).hand)){
      const held={},hand={pack:held,quality:{}};bindMarketBag(hand);
      let room=cargoUsesMass(s)?pocketCapacity(s):Infinity;
      for(const [k,n] of things(overflow)){
-      const moved=shift(overflow,held,k,Math.min(n,cargoQuantity(s,k,room)));
+      const moved=shift(overflow,held,k,Math.min(n,k==='wood'?HAND_LOG_LIMIT:n,cargoQuantity(s,k,room)));
       room-=moved*cargoUnits(s,k)/100;
       if(moved&&p.quality?.[k])hand.quality[k]=p.quality[k];
      }
@@ -18543,7 +18681,7 @@ function applyRealmAction(s,role,a){
  case 'advisorHome':return civicHomeRequest(s,p,a);
  case 'build':err=a.angle!==undefined&&!Number.isFinite(a.angle)?'Choose a valid building rotation.':plot(s,p,a.type,Number(a.x),Number(a.y),null,{angle:a.angle,civicHome:a.civicHome===true,...(a.type==='flag'?{name:a.factionName,color:a.factionColor}:{})});if(!err&&s.freePlay===true)dialogue=msg(true,'Built in Free Play.');else if(!err&&(usesConstruction(s)||isLaborOnlyClaimFlag(s,a.type)))dialogue=msg(true,isLaborOnlyClaimFlag(s,a.type)?'Claim flag staked. Clear the footprint if needed, then stand nearby to raise it. No materials are needed.':a.civicHome===true?'Starter home staked. Clear the footprint, supply the site, and work within reach.':s.retribution?'Site staked for free. Clear any resources first, or assign a Builder at a Construction Hut to clear the site and build.':'Site staked. Stand nearby to work, or let a resident builder finish it.');break;
  case 'clearConstructionSpring':err=clearConstructionSpring(s,p,a.id);if(!err)dialogue=msg(true,'Spring capped for the foundation.');break;
- case 'deliverConstruction':err=depositBuildingMaterials(s,p,a.id);if(!err)dialogue=msg(true,'Materials unloaded at the site.');break;
+ case 'deliverConstruction':err=depositBuildingMaterials(s,p,a.id);if(!err)dialogue=msg(true,'Resources dropped off at the site.');break;
  case 'demolish':return teardownAction(s,p,{kind:'building',id:a.id,action:'scheduleTeardown'});
  case 'scheduleTeardown':case 'workTeardown':case 'cancelTeardown':return teardownAction(s,p,a);
  case 'upgradeBuildingLevel':{
@@ -18692,7 +18830,8 @@ function applyRealmAction(s,role,a){
    const before=d.warPlanPapers.length;moveBattlePlanPapers(s,d,p,d.warPlanPapers[0]);picked+=before-(d.warPlanPapers?.length??0);
   }
   if(!picked)return packFull();
-  gatherPose(s,p,'pickup',d,null,first);if(first)workCargo(s,p,first);
+  // This action put the supply in storage; retain only the timed pickup pose.
+  gatherPose(s,p,'pickup',d,null,first);if(p.workCargo&&!p.workCargoJob)workCargo(s,p,null);
   if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];
   else dialogue=msg(true,'Picked up '+picked+'; the rest stays here.');
   break;
@@ -18886,6 +19025,7 @@ function applyRealmAction(s,role,a){
  case 'cancelRoad':{
   const job=record(s.roadJobs,a.id),point=job&&draftRoad(s,job),flag=s.buildings[job?.flag];
   if(!s.retribution||!point||!flag||!canBuildSite(s,p,a.id)||!nearSiteWork(s,p,{...point,waterWork:job.kind!=='dirt'&&(Number.isFinite(job.tiles[job.i]?.bridgeZ)||wetPlacementTile(s,point.x,point.y))})){err='Stand beside the active segment of your own project.';break;}
+  bindMarketBag(job,job.material);
   if(!pendingHaul(s,job,point)||count(job.material)&&!depositDrop(s,point,job.material,job.flag)){err='Clear dry ground for recovering the materials.';break;}
   delete s.roadJobs[job.id];dialogue=msg(true,'Order cancelled. Completed segments remain.');break;
  }

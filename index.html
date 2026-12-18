@@ -33,7 +33,15 @@
  <button id="nearbyChatLatest" class="nearby-chat-page nearby-chat-latest" type="button" hidden>Latest messages ↓</button>
  <form id="nearbyTalkForm" class="nearby-chat-compose" autocomplete="off">
   <input id="nearbyTalkInput" name="message" maxlength="360" enterkeyhint="send" aria-label="Nearby message" placeholder="Talk nearby…">
-  <select id="nearbyTalkVoice" name="voice" aria-label="Voice range"><option value="whisper">Whisper</option><option value="talk" selected>Talk</option><option value="shout">Shout</option></select>
+  <div id="nearbyVoicePicker" class="nearby-voice-picker">
+   <input id="nearbyTalkVoice" type="hidden" name="voice" value="talk">
+   <button id="nearbyVoiceToggle" type="button" aria-label="Voice range: Talk" aria-controls="nearbyVoiceOptions" aria-expanded="false">Talk</button>
+   <div id="nearbyVoiceOptions" class="nearby-voice-options" role="group" aria-label="Voice range" hidden>
+    <button type="button" data-nearby-voice="whisper" aria-pressed="false">Whisper</button>
+    <button type="button" data-nearby-voice="talk" aria-pressed="true">Talk</button>
+    <button type="button" data-nearby-voice="shout" aria-pressed="false">Shout</button>
+   </div>
+  </div>
   <button type="submit" aria-label="Send nearby message">Send</button>
  </form><output id="nearbyTalkStatus" role="status"></output>
 </section>

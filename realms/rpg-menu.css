@@ -816,7 +816,8 @@
 .paper-doll-grid [data-equipment-drag-cell]{touch-action:none;}
 .equipment-drop-tray{max-width:calc(100vw - 12px);flex-wrap:wrap;justify-content:center;}
 .equipment-drop-tray :is([data-equipment-slot],[data-inventory-transfer]){display:grid;place-items:center;font-size:.69rem;line-height:1.15;min-height:36px;min-width:60px;padding:3px 5px;color:#ffe6b8;border:1px solid #917448;border-radius:5px;background:#29241d;pointer-events:auto;}
-.equipment-drop-tray [data-pack-hover]{outline:2px solid #abed9b;outline-offset:-1px;}
+.equipment-drop-tray [data-hand-ground-drop]{display:grid;place-items:center;min-height:36px;padding:3px 8px;color:#ffe6b8;border:1px solid #917448;border-radius:5px;background:#29241d;pointer-events:auto;font-size:.72rem}
+.equipment-drop-tray :is([data-pack-hover],[data-hand-ground-hover]){outline:2px solid #abed9b;outline-offset:-1px;}
 
 /* A compact character window scrolls its content, not its title bar. This
    includes short landscape viewports and cached desktop HUD dimensions. */

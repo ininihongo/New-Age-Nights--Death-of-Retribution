@@ -6,7 +6,7 @@ import {resourceBaseDesign,resourceDesignStyle} from './resource-designs.mjs';
 import {FORT_WIDTH,FORT_DECK,FORT_STAIR_RUN,FORT_STAIR_WIDTH,FORT_TOWER_DECK} from './fortifications.mjs';
 import {addChieftainRegalia,addKinDetail,chieftainArt,hostileBodyArt} from './hostile-visuals.mjs';
 import {addCartCargo,paintFlatCartCargo} from './cart-cargo-art.mjs';
-import {sampleActorWork,workCargoInk,visibleWorkEquipment} from './work-visual.mjs';
+import {sampleActorWork,workCargoInk,workLogStack,visibleWorkEquipment} from './work-visual.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
 import {resourceBundle,sculptBundle,sculptResource,sculptGrass} from './resource-art.mjs';
 import {humanAppearance,appearancePalette,adultClothedProfile} from './appearance.mjs';
@@ -493,7 +493,19 @@ function addActorWorkGear(mesh,work,p,scale,yaw){
   const berry=work.care==='salmonberry'?'#c96e45':work.care==='blackberry'?'#544568':work.care==='huckleberry'?'#788ac2':'#a15098';
   chunk(0,0,-.008,.12,.096,.048,'#648548');
   for(const i of [-1,0,1])chunk(i*.089,.02*Math.abs(i),.038,.053,.052,.052,berry);
- }else if(work.cargo==='wood'||work.cargo==='planks'){
+ }else if(work.cargo==='wood'){
+  for(const [depth,height] of workLogStack(work.logQty)){
+   const point=(end,index)=>{
+    const t=index*Math.PI/4;
+    return p(a+end*.215*size,b+(depth+Math.cos(t)*.048)*size,z+(height+Math.sin(t)*.048)*size);
+   };
+   const left=p(a-.215*size,b+depth*size,z+height*size),right=p(a+.215*size,b+depth*size,z+height*size);
+   for(let i=0;i<8;i++){
+    const l=point(-1,i),l2=point(-1,i+1),r=point(1,i),r2=point(1,i+1),bark=i%2?tone:'#986747';
+    mesh.tri(l,l2,r2,bark);mesh.tri(l,r2,r,bark);mesh.tri(left,l2,l,trim);mesh.tri(right,r,r2,trim);
+   }
+  }
+ }else if(work.cargo==='planks'){
   for(let i=-1;i<=1;i++){
    const offset=i*.071,angle=Math.PI/2+i*.093;
    at(offset,0,-.045+Math.abs(i)*.024,.30,.051,.056,tone,angle);

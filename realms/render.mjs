@@ -19,7 +19,7 @@ import {appendExplorationHexPath,chartedHex,chartedWorld,settledSnowHexes} from 
 import {resourceBaseDesign,resourceDesignSeed,resourceDesignStyle} from './resource-designs.mjs';
 import {contactPaint,createFlatContact} from './object-contact.mjs';
 import {FORT_WIDTH,fortStair} from './fortifications.mjs';
-import {sampleActorWork,workCargoInk,withoutActorWork} from './work-visual.mjs';
+import {sampleActorWork,workCargoInk,workLogStack,withoutActorWork} from './work-visual.mjs';
 import {fineWaterCell,fineWaterParentCells,fineWaterView} from './fine-water.mjs';
 import {excavationSolid,excavationWaterLevel,excavationLevel,fineTerrainActive,fineColumnHeight,fineCornerColumns,fineTerrainMaterial,groundHeight} from './world.mjs';
 import {createSightFades,sightViewKey} from './sight-fades.mjs';
@@ -357,7 +357,17 @@ function drawClassicWork(ctx,work,x,y,r,shirt,skin,cargoOnly=false){
   const berry=work.care==='salmonberry'?'#c96e45':work.care==='blackberry'?'#544568':work.care==='huckleberry'?'#788ac2':'#a15098';
   ellipse(ctx,bx,by,Math.max(.8,v*.32),Math.max(.55,v*.19),'#66874e');
   for(const i of [-1,0,1])dot(ctx,bx+i*v*.173,by-v*.07*Math.abs(i),Math.max(.65,v*.10),berry);
- }else if(work.cargo==='wood'||work.cargo==='planks'){
+ }else if(work.cargo==='wood'){
+  const stack=workLogStack(work.logQty);
+  for(const [depth,height] of stack){
+   const t=b*blend+depth*blend,up=.425+(h-.425+height)*blend;
+   const left=pos(a*blend-.215,t,up),right=pos(a*blend+.215,t,up);
+   const front=left[1]>right[1]?left:right;
+   line(left,right,ink,.20);
+   line([left[0],left[1]-v*.077],[right[0],right[1]-v*.077],'#a2714e',.055);
+   dot(ctx,...front,Math.max(.7,v*.095),trim);
+  }
+ }else if(work.cargo==='planks'){
   for(const i of [-1,0,1]){
    const y=by+i*v*.15;
    line([bx-v*.38,y-v*.09],[bx+v*.39,y+v*.13],ink,.15);

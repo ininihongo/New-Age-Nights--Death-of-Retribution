@@ -220,7 +220,7 @@ export function renderInventoryGrid(grid,allItems,section='inventory',{filter=nu
 
 // Pointer handling is delegated to the character window so item actions,
 // live container replacements and mouse/touch all share the same behavior.
-export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoWorld,equipIntoSlot,equipmentSource,transferBetween,externalTransfer,quickTransfer,isWorldTarget,onError}){
+export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoWorld,dropWornIntoWorld,equipIntoSlot,equipmentSource,transferBetween,externalTransfer,quickTransfer,isWorldTarget,onError}){
  const doc=root.ownerDocument,win=doc.defaultView;
  const cellSelector='[data-inventory-grid-row]',equipmentSelector='[data-equipment-slot]';
  const pointerSource=cellSelector+',button[data-id^="pack:"],button[data-equip-drag],[data-equipment-drag-cell]';
@@ -270,6 +270,7 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   old.grid?.removeAttribute('data-inventory-dragging');
   old.target?.removeAttribute('data-hand-hover');
   old.transfer?.removeAttribute('data-pack-hover');
+  old.ground?.removeAttribute('data-hand-ground-hover');
   old.preview?.remove();old.ghost?.remove();old.tray?.remove();
   if(root.hasPointerCapture?.(old.id))root.releasePointerCapture(old.id);
  }
@@ -289,13 +290,15 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   const top=doc.elementFromPoint(e.clientX,e.clientY),target=slotFor(top,drag);
   drag.external=externalTransfer?.(top,drag)??null;
   drag.target=styleTarget(drag.target,drag.external?null:target,'data-hand-hover');
+  const pad=find(top,'[data-hand-ground-drop]');
+  drag.ground=styleTarget(drag.ground,drag.handDrop&&pad&&drag.tray?.contains(pad)?pad:null,'data-hand-ground-hover');
   const transfer=drag.external?.node??storageFor(top,drag)??peerFor(top,drag);
   drag.transfer=styleTarget(drag.transfer,transfer,'data-pack-hover');
   const inGrid=reorders(drag.grid)&&find(top,'[data-inventory-container]')===drag.grid;
   const {source,preview}=drag;
   drag.ghost.hidden=inGrid;
   drag.ghost.style.transform='translate('+e.clientX+'px,'+e.clientY+'px) translate(-50%,-50%)';
-  drag.ghost.toggleAttribute('data-can-drop',!!target||!!transfer||!!source&&reorders(drag.grid)&&isWorldTarget(top));
+  drag.ghost.toggleAttribute('data-can-drop',!!target||!!transfer||!!drag.ground||isWorldTarget(top)&&(!!drag.handDrop||!!source&&reorders(drag.grid)));
   if(!source)return;
   const [u,v]=pointerCell(drag.grid,e.clientX,e.clientY),x=u-drag.offsetX,y=v-drag.offsetY;
   drag.x=x;drag.y=y;
@@ -308,6 +311,9 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
  }
  function dragTray(step){
   const tray=doc.createElement('div');tray.className='hand-drop-tray equipment-drop-tray';tray.setAttribute('aria-hidden','true');
+  if(step.handDrop&&step.pointerType==='touch'){
+   const ground=doc.createElement('span');ground.dataset.handGroundDrop='';ground.textContent='Drop on ground';tray.append(ground);
+  }
   const side=step.node.closest('[data-loot-owner]')?.dataset.lootOwner;
   if(side){
    const to=doc.createElement('span');to.dataset.lootOwner=side==='player'?'corpse':'player';to.textContent=side==='player'?'To remains':'To your inventory';
@@ -341,8 +347,9 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
   const source=grid?cell(node):null,[x,y]=grid?pointerCell(grid,e.clientX,e.clientY):[0,0];
   const equipment=wornCell?{slot:wornCell.dataset.equipmentSlot}:equipmentSource?.(grid,source,node);
   if(!grid&&!equipment)return;
+  let handDrop=null;try{if(wornCell)handDrop=JSON.parse(node.dataset.handDrop??'null');}catch{}
   skipClickUntil=0;
-  drag={id:e.pointerId,node,wornCell,grid,source,equipment,width:Number(grid?.dataset.gridWidth),height:Number(grid?.dataset.gridHeight),
+  drag={id:e.pointerId,node,wornCell,grid,source,equipment,handDrop,width:Number(grid?.dataset.gridWidth),height:Number(grid?.dataset.gridHeight),
    pointerType:e.pointerType,startX:e.clientX,startY:e.clientY,offsetX:source?Math.max(0,Math.min(source.w-1,x-source.x)):0,offsetY:source?Math.max(0,Math.min(source.h-1,y-source.y)):0};
  },true);
  win.addEventListener('pointermove',e=>{
@@ -381,6 +388,7 @@ export function mountInventoryDrag(root,{canMove,hideDetails,rearrange,dropIntoW
    const target={container:step.transfer.dataset.inventoryPeer};
    perform(()=>equipIntoSlot(target,step.equipment,e,step.node));return;
   }
+  if(step.handDrop&&dropWornIntoWorld&&(step.ground||isWorldTarget(at))){perform(()=>dropWornIntoWorld(step.handDrop,e,step.node));return;}
   if(!step.source)return;
   if(step.transfer){
    const {inventoryTransfer,inventoryPeer}=step.grid.dataset;
@@ -542,10 +550,10 @@ export function renderRpgDossier(entries,selected,{section,empty='Nothing record
 }
 // Every slot shows its live load. The original action handlers still own equips and transfers.
 export function renderPaperDoll(name,slots,controls,{scope='equipped',objectIcons=false}={}){
- const slot=({key,label,item,icon='kit',kind=null,actions=[],handDrag=null,info=[]})=>{
+ const slot=({key,label,item,icon='kit',kind=null,actions=[],handDrag=null,handDrop=null,info=[]})=>{
   const stamp=scope+':'+key,object=kind?'item:'+kind:null;
   const thumb=item?'<button type="button" class="pixel-worn" data-inventory-item aria-description="Click for information; right-click or hold for actions." aria-label="'+rpgEsc(label+': '+item)+'" data-item-popup="'+rpgEsc(stamp)+'"'+
-   (object?previewAttributes(object,item):'')+(handDrag?' data-hand-drag="'+rpgEsc(JSON.stringify(handDrag))+'"':'')+'>' +lootIcon(object,icon,objectIcons)+'</button>'+itemTemplate({name:item,info,label:'Equipped · '+label,actions},'equipment',stamp):rpgGlyph(icon);
+   (object?previewAttributes(object,item):'')+(handDrag?' data-hand-drag="'+rpgEsc(JSON.stringify(handDrag))+'"':'')+(handDrop?' data-hand-drop="'+rpgEsc(JSON.stringify(handDrop))+'"':'')+'>' +lootIcon(object,icon,objectIcons)+'</button>'+itemTemplate({name:item,info,label:'Equipped · '+label,actions},'equipment',stamp):rpgGlyph(icon);
   return '<li data-slot="'+rpgEsc(key)+'" data-equipment-slot="'+rpgEsc(key)+'" data-slot-label="'+rpgEsc(label)+'"'+(key==='left'||key==='right'?' data-hand-side="'+(key==='left'?'off':'main')+'"':key==='back'?' data-weapon-mount="back"':'')+
    (item?' data-equipment-drag-cell':'')+' data-equipped="'+String(!!item)+'" aria-label="'+rpgEsc(label+': '+(item||'Empty'))+'">'+thumb+'<small>'+rpgEsc(label)+'</small>'+(!item?'<span class="pixel-empty-slot">Empty</span>':'')+'</li>';
  };
@@ -574,7 +582,7 @@ export function renderRpgPack(p,state){
     if(e.id?.startsWith('stack:')){
      const k=e.id.slice(6),n=row.actor.pack?.[k]??0;
      const transfer=row.peers.map(q=>rpgQuantity('carryPack',k,n,'Move to '+q.name,{mode:'take',id:row.id,other:q.id})).filter(Boolean);
-     const physical=livestockHandItem(k)?(k==='water'?
+     const physical=k==='wood'&&n>0?[rpgButton('Carry logs by hand','carryPack',{mode:'liftLogs',id:row.id})]:livestockHandItem(k)?(k==='water'?
       [rpgButton('Hold one Water in left hand','holdAnimalItem',{container:row.id,item:k,slot:'left'})]:
       livestockFeedItem(k)?['right','left'].flatMap(slot=>[rpgButton('Hold stack in '+slot+' hand','holdAnimalItem',{container:row.id,item:k,slot}),
        ...(n>1?[rpgQuantity('holdAnimalItem',k,Math.min(n,inventoryItemFootprint(k).stack),'Hold in '+slot+' hand',{container:row.id,slot,available:Math.min(n,inventoryItemFootprint(k).stack)})]:[])]):

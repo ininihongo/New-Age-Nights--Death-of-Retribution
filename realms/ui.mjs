@@ -741,9 +741,51 @@ let talkVoice='talk',talkActive=false,talkEpoch=0;
  const chatInput=$('nearbyTalkInput'),chatForm=$('nearbyTalkForm'),chatStatus=$('nearbyTalkStatus');
  const talkFeed=createRealmTalkFeed({panel:$('nearbyChat'),list:$('nearbyChatLog'),scroll:$('nearbyChatScroll'),
   older:$('nearbyChatOlder'),latest:$('nearbyChatLatest'),empty:$('nearbyChatEmpty')});
+const chatPanel=$('nearbyChat'),voicePicker=$('nearbyVoicePicker'),voiceToggle=$('nearbyVoiceToggle'),voiceOptions=$('nearbyVoiceOptions'),voiceValue=$('nearbyTalkVoice');
+const talkChoices=[...voiceOptions.querySelectorAll('[data-nearby-voice]')];
+const chatHome=chatPanel.parentNode,chatNext=chatPanel.nextSibling;
+function frontNearbyChat(on){
+ if(on===chatPanel.classList.contains('chat-front'))return;
+ if(on){
+  const r=chatPanel.getBoundingClientRect();
+  if(!r.width||!r.height)return;
+  for(const [name,n] of [['x',r.x],['y',r.y],['w',r.width],['h',r.height]])chatPanel.style.setProperty('--chat-front-'+name,n+'px');
+  chatPanel.classList.add('chat-front');document.body.append(chatPanel);
+ }else{
+  chatHome.insertBefore(chatPanel,chatNext);chatPanel.classList.remove('chat-front');
+  for(const name of ['x','y','w','h'])chatPanel.style.removeProperty('--chat-front-'+name);
+ }
+}
+function syncNearbyVoice(){
+ voiceValue.value=talkVoice;voiceToggle.textContent=REALM_VOICES[talkVoice];
+ voiceToggle.setAttribute('aria-label','Voice range: '+REALM_VOICES[talkVoice]);
+ for(const option of talkChoices)option.setAttribute('aria-pressed',String(option.dataset.nearbyVoice===talkVoice));
+}
+function showNearbyVoice(show=false){
+ voiceOptions.hidden=!show;voiceToggle.setAttribute('aria-expanded',String(show));
+ chatPanel.classList.toggle('is-choosing-voice',show);frontNearbyChat(show||talkActive);
+}
+voiceToggle.addEventListener('click',()=>{
+ const show=voiceOptions.hidden;showNearbyVoice(show);
+ if(show)talkChoices.find(option=>option.dataset.nearbyVoice===talkVoice)?.focus({preventScroll:true});
+ else if(talkActive)chatInput.focus({preventScroll:true});else voiceToggle.blur();
+});
+voiceOptions.addEventListener('click',e=>{
+ const option=e.target.closest('[data-nearby-voice]');if(!option)return;
+ talkVoice=realmVoice(option.dataset.nearbyVoice);syncNearbyVoice();showNearbyVoice();
+ if(talkActive)chatInput.focus({preventScroll:true});else option.blur();
+});
+voicePicker.addEventListener('keydown',e=>{
+ if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+ e.preventDefault();e.stopPropagation();
+ if(voiceOptions.hidden)showNearbyVoice(true);
+ const index=talkChoices.indexOf(document.activeElement),count=talkChoices.length;
+ const next=e.key==='Home'?0:e.key==='End'?count-1:index<0?talkChoices.findIndex(n=>n.dataset.nearbyVoice===talkVoice):(index+(e.key==='ArrowDown'?1:-1)+count)%count;
+ talkChoices[next]?.focus({preventScroll:true});
+});
  function closeTalkOverlay(focus=false){
-  const was=talkActive;talkActive=false;talkEpoch++;$('nearbyChat').classList.remove('is-writing');
-  if(document.activeElement===chatInput||chatForm.contains(document.activeElement))document.activeElement.blur();
+  const was=talkActive||!voiceOptions.hidden;talkActive=false;talkEpoch++;chatPanel.classList.remove('is-writing');showNearbyVoice();
+  if(chatPanel.contains(document.activeElement))document.activeElement.blur();
   chatInput.value='';chatStatus.textContent='';if(focus&&was)canvas.focus({preventScroll:true});
  }
  function activateTalkOverlay(preferShout=false){
@@ -754,21 +796,21 @@ let talkVoice='talk',talkActive=false,talkEpoch=0;
   interactiveMenu(false);hudDock.reveal('chat');
   if(!talkActive){stopMotion();talkActive=true;padMovementNeedsCenter=true;padGuardNeedsRelease=true;
    if(document.pointerLockElement===canvas)document.exitPointerLock?.();
-   $('nearbyChat').classList.add('is-writing');
+   chatPanel.classList.add('is-writing');frontNearbyChat(true);
   }
   if(preferShout===true)talkVoice='shout';
-  $('nearbyTalkVoice').value=talkVoice;chatInput.focus({preventScroll:true});
+  syncNearbyVoice();chatInput.focus({preventScroll:true});
  }
  chatInput.addEventListener('focus',activateTalkOverlay);
- chatForm.addEventListener('focusout',e=>{
-  if(!talkActive||e.relatedTarget&&chatForm.contains(e.relatedTarget))return;
+ chatPanel.addEventListener('focusout',e=>{
+  if(!talkActive||e.relatedTarget&&chatPanel.contains(e.relatedTarget))return;
   const epoch=talkEpoch;
   // Moving from the text box to Voice or Send must not discard the draft.
-  setTimeout(()=>{if(talkActive&&talkEpoch===epoch&&!chatForm.contains(document.activeElement))closeTalkOverlay();},0);
+  setTimeout(()=>{if(talkActive&&talkEpoch===epoch&&!chatPanel.contains(document.activeElement))closeTalkOverlay();},0);
  });
- $('nearbyTalkVoice').addEventListener('change',e=>{talkVoice=realmVoice(e.target.value);});
+
  document.addEventListener('pointerdown',e=>{
-  if(talkActive&&!e.target.closest?.('#nearbyChat,.realm-pad-keyboard'))closeTalkOverlay();
+  if((talkActive||!voiceOptions.hidden)&&!e.target.closest?.('#nearbyChat,.realm-pad-keyboard'))closeTalkOverlay();
  },true);
 function renderHeardNearby(now=performance.now()){
  const list=$('heardNearby');if(!list||dialogContext?.which!=='talk'||!$('dialog').open)return;
@@ -2093,7 +2135,7 @@ function toggleHudFromShortcut(which){
 }
 $('close').onclick=()=>{if(!dialogContext?.exiting){captureSheet();$('dialog').close();}};
 $('dialog').addEventListener('cancel',e=>{if(layoutEditor.active()){e.preventDefault();layoutEditor.lock();}else if(dialogContext?.which==='fallen'||dialogContext?.exiting)e.preventDefault();});
-$('dialog').addEventListener('close',()=>{if($('dialog').open)return;captureSheet();panelFrame=null;releaseRoyalAudience();clearTalkDraft();endTalk();dialogContext=null;realmWindows.clearPosition();canvas.focus({preventScroll:true});});
+$('dialog').addEventListener('close',()=>{if($('dialog').open)return;captureSheet();panelFrame=null;releaseRoyalAudience();clearTalkDraft();endTalk();dialogContext=null;realmWindows.clearPosition();if(!talkActive&&!directHudInput(document.activeElement))canvas.focus({preventScroll:true});});
 function commands(){
  const info=$('warFieldState');if(!info)return;
  const w=warControls(),state=w?.status,challenge=w?.watch?.encounter;
@@ -4297,7 +4339,7 @@ function inventory(p){
 }
 function inventoryDoll(p,loot=false){
  const hands=realmHandStatus(p),use=realmHandUse(p),packs=realmPackPose(s,p)??{},light=p.portableLight?.mode==='belt'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null;
- const item=k=>k?display(k):null,slot=(key,label,item,icon,kind,actions=[],handDrag=null)=>({key,label,item,icon,kind,actions,handDrag});
+ const item=k=>k?display(k):null,slot=(key,label,item,icon,kind,actions=[],handDrag=null,handDrop=null)=>({key,label,item,icon,kind,actions,handDrag,handDrop});
  const mountedDrag=(source,kind)=>kind?{source,item:kind,gear:p.gearEquipped?.[source+'Weapon']??null}:null;
  const activeDrag=(side,k)=>k&&(k===p.weapon||k===p.auxWeapon)&&realmWeaponMountOptions(k).length?
   {source:'active',fromHand:side,item:k,gear:p.gearEquipped?.[side==='off'&&p.auxWeapon?'auxWeapon':'weapon']??null}:null;
@@ -4308,21 +4350,27 @@ function inventoryDoll(p,loot=false){
  const mounted=(where,k)=>k?[button(where==='back'?'Take off back':'Take off hip',{act:'backWeapon',mode:'remove',slot:where,item:k}),
   button(realmTwoHanded(k)?'Draw to both hands':'Draw to right hand',{act:'backWeapon',mode:'draw',slot:where,item:k})]:[];
  const lightActions=k=>portableLightMenu(p,k,s.time)?.actions??[];
- const handActions=(side,k)=>heldAnimalItem(p,side,k)?
-  [rpgButton('Put into inventory','stowAnimalItem',{slot:side==='main'?'right':'left'}),rpgButton('Set down what this hand is holding','dropAnimalItem',{hand:side})]:
-  k==='haul'?[carryPackAct('Put down hand load','dropHand'),carryPackAct('Store hand load','storeHand')]:
+ const handDrop=(side,k)=>k&&(heldAnimalItem(p,side,k)||k==='haul'||activeDrag(side,k)||side==='main'&&packs.hand||p.earthHands===k||k==='woodShield'||p.portableLight?.mode==='hand'&&PORTABLE_LIGHTS[p.portableLight.kind]?.item===k)?
+  {slot:side==='main'?'right':'left',item:k,...(activeDrag(side,k)?.gear?{gear:activeDrag(side,k).gear}:{})}:null;
+ const handBaseActions=(side,k)=>heldAnimalItem(p,side,k)?
+  [rpgButton('Put into inventory','stowAnimalItem',{slot:side==='main'?'right':'left'})]:
+  k==='haul'?[carryPackAct('Store hand load','storeHand')]:
   activeDrag(side,k)?[...(k==='book'?[p.gearEquipped?.[side==='off'&&p.auxWeapon?'auxWeapon':'weapon']?
     elementalBookAction(p.gearEquipped[side==='off'&&p.auxWeapon?'auxWeapon':'weapon']):elementalLegacyBookAction()]:[]),
     ...unequip(side==='off'&&p.auxWeapon?'auxWeapon':'weapon')]:
   side==='main'&&packs.hand?gearPack('hand'):
   k&&p.earthHands===k?[rpgButton('Stow tool','earthHands',{mode:'stow'})]:
   k==='woodShield'?unequip('offhand'):lightActions(k);
+ const handActions=(side,k)=>{
+  const drop=handDrop(side,k),base=handBaseActions(side,k);
+  return drop?[...base,rpgButton('Drop from hands','dropWornHand',drop)]:base;
+ };
  return renderPaperDoll(p.name,[
   slot('armor','Armor',item(p.armor),'armor',p.armor,p.armor?unequip('armor'):[]),
-  slot('left','Left hand',hands.off,'kit',visual(use.off),handActions('off',use.off),activeDrag('off',use.off)),
+  slot('left','Left hand',hands.off,'kit',visual(use.off),handActions('off',use.off),activeDrag('off',use.off),handDrop('off',use.off)),
   slot('bodyPack','Body bag',item(packs.body),'pack',packs.body,gearPack('body')),slot('belt','Belt light',item(light),'rune',light,lightActions(light)),
   slot('back','Back sling',item(p.backWeapon),'kit',p.backWeapon,mounted('back',p.backWeapon),mountedDrag('back',p.backWeapon)),
-  slot('right','Right hand',hands.main,'kit',visual(use.main),handActions('main',use.main),activeDrag('main',use.main)),
+  slot('right','Right hand',hands.main,'kit',visual(use.main),handActions('main',use.main),activeDrag('main',use.main),handDrop('main',use.main)),
   slot('hip','Hip loop',item(p.hipWeapon),'kit',p.hipWeapon,mounted('hip',p.hipWeapon),mountedDrag('hip',p.hipWeapon)),
   slot('backpack','Backpack',item(packs.back),'pack',packs.back,gearPack('back'))
  ],loot?'':bodySlotsPanel(p)+packSlotsPanel(p),{objectIcons:loot});
@@ -5996,11 +6044,18 @@ async function equipInventorySlot(target,source,event,node){
  if(!ok){interfaceError(reply?.message??'That item cannot be moved there.',event);return;}
  inventoryChanged(here);
 }
+async function dropWornHand(source,event,node){
+ const here=inventoryPane(node);let reply;
+ const ok=await action({action:'equipmentDrag',target:{ground:true},source},true,res=>{reply=res;});
+ if(!ok){interfaceError(reply?.message??'That item cannot be dropped here.',event);return;}
+ inventoryChanged(here);
+}
 const inventoryDrag=mountInventoryDrag(document.body,{
  externalTransfer:inventoryExternalTransfer,quickTransfer:inventoryQuickTransfer,
  canMove:(node,quick)=>!!mode&&!criticalSheet()&&!layoutEditor.active()&&!itemPopups.heldActions()&&(quick?['pack','physicalPack','corpse','building','bodyCart']:['pack','physicalPack','corpse']).includes(inventoryPane(node)?.which),
  hideDetails:()=>itemPopups.close(),onError:interfaceError,equipIntoSlot:equipInventorySlot,equipmentSource:inventoryEquipmentSource,transferBetween:transferInventoryStack,
  isWorldTarget:target=>target===canvas,
+ dropWornIntoWorld:dropWornHand,
  rearrange:(id,move,event,node)=>inventoryDragAction('rearrange',id,move,event,node),
  dropIntoWorld:(id,move,event,node)=>inventoryDragAction('dropGrid',id,move,event,node)
 });
@@ -6083,7 +6138,8 @@ function body(keepDrafts=false){
   const modular=pile?.modularDropView??realmModularDropView(s,p,pile);
   if(modular)out='<div class="row"><strong>'+esc(modular.name+(modular.n>1?' × '+modular.n:''))+'</strong>'+button('Take item',{act:'pickup',id:context})+'</div>';
   else   out=(rows.length?rows.map(([k,n])=>'<div class="row"><strong>'+esc(display(k)+' × '+n)+'</strong>'+rpgQuantity('pickup',k,n,'Take',{id:context})+'</div>').join(''):
-   '<p class="dim">Nothing to take here.</p>')+(rows.length||pile?.warPlanPapers?.length?button('Take what fits',{act:'pickup',id:context}):'');
+   '<p class="dim">Nothing to take here.</p>')+(rows.length||pile?.warPlanPapers?.length?button('Take what fits',{act:'pickup',id:context}):'')+
+   (s.carryPacksVersion===1&&rows.some(([k])=>k==='wood')?carryPackAct('Carry logs by hand','liftLogs',{drop:context}):'');
  }
  if(which==='corpse'){
   const c=corpse?.corpse;
@@ -6197,8 +6253,8 @@ function body(keepDrafts=false){
     (canBuildSite(s,p,context)&&q.kind==='building'&&q.blocker?.kind==='spring'?button('Cap spring',{act:'clearConstructionSpring',id:context})+' ':'')+
     (laborOnly?'<p><b>Labor only.</b> No materials are needed. Once the ground is clear, stand beside the stakes to raise the flag.</p>':'<p>Required: '+esc(showQty(q.required??q.materials))+'<br>Delivered: '+esc(showQty(q.materials))+'</p>')+
     (laborOnly?'':q.autonomous?'<p>The town crew brings these supplies and builds on site.'+(q.need?' '+esc(q.need)+'.':'')+'</p>':
-     '<p>Unload from your pack. Once the ground is clear and materials are delivered, stand beside the site to work, even if a Builder is assigned.</p>')+
-    ((canBuildSite(s,p,context)||canLaborTownSite(s,p,context))&&Object.keys(q.required??q.materials).length?button('Unload from my pack',{act:'deliverConstruction',id:context})+' ':'')+
+     '<p>Use Drop off resources to deliver materials from your hands, carried inventories, or a loose pile on the ground beside the site. Once the ground is clear and materials are delivered, stand beside the site to work, even if a Builder is assigned.</p>')+
+    ((canBuildSite(s,p,context)||canLaborTownSite(s,p,context))&&Object.keys(q.required??q.materials).length?button('Drop off resources',{act:'deliverConstruction',id:context})+' ':'')+
     (canBuildSite(s,p,context)?button(q.kind==='road'?'Cancel remaining segments':'Cancel site',{act:q.kind==='road'?'cancelRoad':'cancelConstruction',id:context}):''):
     '<p>No pending work remains at this site.</p>';
   }else out=q?'<p><b>'+esc(display(q.type))+'</b> · '+(q.work>=q.labor?'Labor complete · ':Math.floor(q.work/q.labor*100)+'% labor · ')+esc(q.state)+'</p><p>Materials on site: '+esc(showQty(q.materials))+'. Stand within reach to work, or leave the site to an available resident.</p>'+
@@ -6505,6 +6561,10 @@ $('body').addEventListener('click',async e=>{
   const source=act==='holdAnimalItem'?{container:a.container,item:a.item}:{slot:a.slot};
   const target=act==='holdAnimalItem'?{slot:a.slot}:{container:realmPackView(s,me())?.active??'pockets'};
   itemPopups.close();await equipInventorySlot(target,source,e);return;
+ }
+ if(act==='dropWornHand'){
+  const source={slot:a.slot,item:a.item,...(a.gear?{gear:a.gear}:{})};
+  const node=b.closest('[data-loot-owner]')??$('body');itemPopups.close();await dropWornHand(source,e,node);return;
  }
  if(act==='dropAnimalItem'){
   itemPopups.close();await action({action:'husbandry',op:'dropHand',hand:a.hand});if(dialogContext?.which==='pack')body(true);return;
@@ -7500,32 +7560,65 @@ function escapeInRealm(){
 }
 // Cancel only shortcuts delivered to the page and only during focused gameplay.
 const realmBrowserCombos=new Set(['a','b','d','e','f','g','h','i','j','l','n','o','p','r','s','t','u','w','x','z','arrowleft','arrowright','arrowup','arrowdown']);
-// Enter edits a focused field, never implicitly clicks a control or submits
-// its form. Talk is the deliberate exception; military shouts still require Send.
-document.addEventListener('keydown',e=>{
- if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
- const input=e.target,form=input?.form;
- // The explicit, focused choices in the start-of-realm modal are not form submits.
- if(input?.closest?.('#originPicker[open] button,#spectatorMenu button,#spectatorOverlay button,#abilityBar button,[data-skill-source],[data-skill-clear],[data-skill-open]'))return;
- if(input?.name==='message'&&['talkForm','nearbyTalkForm'].includes(form?.id)){
-  e.preventDefault();e.stopPropagation();
-  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
-  if(s.warPlanning===1&&!isRtsRules()&&!warControls()?.watch&&battlePlanSpeechOrder(cleanRealmSpeech(input.value),realmVoice(form.elements.voice?.value))){
-   const status=form.querySelector('[role=status]')??(form===chatForm?chatStatus:$('talkStatus'));
-   if(status)status.textContent='Select Send to issue this battle order.';
-   return;
-  }
-  const submit=form.querySelector('button[type=submit]');
-  if(submit&&!submit.disabled)form.requestSubmit(submit);
+// Gameplay owns Enter, including after a click leaves a button focused.
+// Use capture so ordinary button and form defaults never fire first.
+function dismissRealmInterface(){
+ if(talkActive||!voiceOptions.hidden){closeTalkOverlay(true);return true;}
+ if(layoutEditor.active()){layoutEditor.lock();return true;}
+ const modal=document.querySelector('dialog[open]:modal');
+ if(modal){
+  if(typeof modal.requestClose==='function')modal.requestClose();
+  else if(modal.dispatchEvent(new Event('cancel',{cancelable:true})))modal.close();
+  return true;
+ }
+ if(!$('gameMenu').hidden&&!$('gameMenu').hasAttribute('data-hud-minimized')){interactiveMenu(false,true);return true;}
+ if(hudDock.sheetVisible()){
+  if(!dialogContext?.exiting){captureSheet();hudSheet.close();canvas.focus({preventScroll:true});}
+  return true;
+ }
+ return false;
+}
+function nearbyEnter(e){
+ const input=e.target,form=input?.name==='message'&&input?.form?.id==='talkForm'?input.form:chatForm;
+ const box=form.elements.message;
+ if(form===chatForm){
+  showNearbyVoice();
+  if(!talkActive){activateTalkOverlay();return;}
+  if(!cleanRealmSpeech(box.value)){closeTalkOverlay(true);return;}
+ }
+ if(s.warPlanning===1&&!isRtsRules()&&!warControls()?.watch&&battlePlanSpeechOrder(cleanRealmSpeech(box.value),realmVoice(form.elements.voice?.value))){
+  const status=form.querySelector('[role=status]')??(form===chatForm?chatStatus:$('talkStatus'));
+  if(status)status.textContent='Select Send to issue this battle order.';
   return;
  }
- const field=input?.isContentEditable||['text','search','number','password','email','tel','url','date','time','datetime-local','month','week'].includes(input?.type)||input?.tagName==='TEXTAREA';
- const button=input?.closest?.('button,[role="button"],summary,a[href],input:not([type="hidden"])');
- if(!field&&!button)return;
- if(field&&e.shiftKey&&(input.tagName==='TEXTAREA'||input.isContentEditable))return;
- e.preventDefault();e.stopPropagation();
- if(field&&!e.repeat)input.blur?.();
+ const submit=form.querySelector('button[type=submit]');
+ if(submit&&!submit.disabled)form.requestSubmit(submit);
+}
+document.addEventListener('keydown',e=>{
+ if(!mode||e.defaultPrevented||e.isComposing||e.keyCode===229)return;
+ const enter=e.key==='Enter',esc=e.key==='Escape';
+ if(enter){
+  e.preventDefault();e.stopPropagation();
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||$('characterCreator')?.open||sheetBlocksMovement()||layoutEditor.active()||commandTransition)return;
+  nearbyEnter(e);return;
+ }
+ if(esc){
+  if(e.repeat){e.preventDefault();e.stopPropagation();return;}
+  if(dismissRealmInterface()){e.preventDefault();e.stopPropagation();}
+  return;
+ }
+ if(!talkActive&&!voiceOptions.hidden&&!['ArrowUp','ArrowDown','Home','End','Tab',' '].includes(e.key))showNearbyVoice();
 },true);
+// Pointer-operated controls need not hold focus after the deliberate action;
+// keyboard users retain their normal Tab and Space navigation.
+document.addEventListener('click',e=>{
+ if(!mode||!e.isTrusted||e.detail===0||e.target.closest?.('#nearbyChat,dialog[open]:modal,.realm-pad-keyboard'))return;
+ const control=e.target.closest?.('button,summary,input[type=checkbox],input[type=radio]');
+ if(control&&document.activeElement===control)control.blur();
+});
+document.addEventListener('change',e=>{
+ if(mode&&e.isTrusted&&e.target.matches?.('select:not(dialog[open]:modal select)')&&document.activeElement===e.target)e.target.blur();
+});
 function acceptsPerspectiveKeys(e){
  return e.isTrusted&&mode&&gameplayControlsFree()&&!directHudInput(e.target)&&!me().rescue&&
   !placing&&!quickOpen()&&!hudDock.sheetVisible();
@@ -7552,7 +7645,7 @@ function keydown(e){
  }
  const walkKey=mode&&me().elementalChannel&&!realmChannelBlocksMotion(me())&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&
   ['w','a','s','d','shift'].includes(e.key.toLowerCase());
- const activatesControl=!e.synthetic&&['Enter',' '].includes(e.key)&&e.target?.closest?.('button,[role="button"],summary,a,input[type=checkbox],input[type=radio]');
+ const activatesControl=!e.synthetic&&e.key===' '&&e.target?.closest?.('button,[role="button"],summary,a,input[type=checkbox],input[type=radio]');
  // Repeated Interact keystrokes are not movement or a decision to cancel.
  if(mode&&me().livestockHandling&&e.key.toLowerCase()==='e'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!activatesControl&&!directHudInput(e.target)){
   e.preventDefault();return;
@@ -7576,18 +7669,8 @@ function keydown(e){
  if(!e.synthetic&&e.target?.nodeType&&$('firstDayTutorial').contains(e.target)&&e.key==='Escape'){
   e.preventDefault();canvas.focus({preventScroll:true});return;
  }
- if(talkActive&&e.key==='Escape'){e.preventDefault();closeTalkOverlay(true);return;}
- if(talkActive&&chatForm.contains(e.target))return;
- if(e.key==='Enter'&&!e.repeat&&mode&&!placing&&!(!$('gameMenu').hidden&&!$('gameMenu').hasAttribute?.('data-hud-minimized'))&&!sheetBlocksMovement()&&
-    !['INPUT','SELECT','TEXTAREA','BUTTON','A','SUMMARY'].includes(e.target.tagName)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-  e.preventDefault();activateTalkOverlay();return;
- }
- if(e.key==='Escape'&&(!$('gameMenu').hidden&&!$('gameMenu').hasAttribute?.('data-hud-minimized'))){e.preventDefault();if(!e.repeat)interactiveMenu(false,true);return;}
- if(mode&&e.key==='Escape'&&hudDock.sheetVisible()&&!sheetBlocksMovement()){
-  e.preventDefault();
-  if(!e.repeat){if(directHudInput(e.target))canvas.focus({preventScroll:true});else{captureSheet();hudSheet.close();}}
-  return;
- }
+ if(e.key==='Escape'&&dismissRealmInterface()){e.preventDefault();return;}
+ if(talkActive&&chatPanel.contains(e.target))return;
  if(mode&&e.key==='Escape'&&!hudDock.sheetVisible()&&e.target!==$('characterCreator')&&!$('characterCreator')?.open){
   // Ask the browser to release first-person mouse lock before opening another screen.
   e.preventDefault();

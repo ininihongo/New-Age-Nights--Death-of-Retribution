@@ -408,7 +408,15 @@ html[data-pad-nav="true"] .minimal-shell :is(dialog,#gameMenu,#lobby) :is(button
 
 /* Local proximity chat stays in the viewport without opening a modal. */
 .minimal-shell .nearby-chat{position:absolute;z-index:5;left:var(--safe-left);top:53%;transform:translateY(-50%);width:min(340px,38%);height:min(320px,43%);display:grid;grid-template-rows:minmax(0,1fr) minmax(32px,10%);border:1px solid #bda07b55;border-radius:6px;background:#091418b8;color:#eef0e4;font:13px/1.32 system-ui,sans-serif;box-shadow:0 4px 13px #05111560}
-.minimal-shell .nearby-chat:focus-within,.minimal-shell .nearby-chat.is-writing{background:#101a20ed;border-color:#d1b77e}
+.minimal-shell .nearby-chat{opacity:.1;transition:opacity .14s ease}
+.minimal-shell .nearby-chat.is-writing,.minimal-shell .nearby-chat.is-choosing-voice{z-index:33;opacity:.9;background:#101a20ed;border-color:#d1b77e}
+.minimal-shell .nearby-chat.chat-front{position:fixed;inset:auto;left:var(--chat-front-x);top:var(--chat-front-y);width:var(--chat-front-w);height:var(--chat-front-h);transform:none;margin:0}
+.nearby-voice-picker{position:relative;display:grid}
+.nearby-voice-picker>button::after{content:" ▾"}
+.nearby-voice-options{position:absolute;display:grid;bottom:calc(100% + 4px);right:0;min-width:max-content;background:#101a20;border:1px solid #bda07b;border-radius:4px;z-index:2;padding:2px}
+.nearby-voice-options[hidden]{display:none}
+.nearby-voice-options button[aria-pressed="true"]{border-color:#f4cd87}
+@media (prefers-reduced-motion:reduce){.minimal-shell .nearby-chat{transition:none}}
 .nearby-chat-scroll{position:relative;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;padding:3px 8px}
 .nearby-chat-scroll #nearbyChatEmpty{margin:auto 0 0;font-size:.85em;color:#d2c7af}
 #nearbyChatLog{margin:auto 0 0;padding:0;list-style:none;overflow-wrap:anywhere}
