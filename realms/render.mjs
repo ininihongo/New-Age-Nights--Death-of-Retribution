@@ -4,7 +4,7 @@ import {livestockAnimals} from './husbandry.mjs';
 import {drawClassicLivestock,livestockLeashPairs,drawClassicLivestockLeash} from './husbandry-art.mjs';
 import {drawElementalEffects,elementalChannelRows,elementalAmbientAirRow} from './elemental-effects.mjs';
 import {elementalGolemActors,drawClassicGolem,addReliefGolem,elementalGolemProjection,elementalGolemPoint} from './elemental-golems.mjs';
-import {cemeteryScene,realmElementalChannelVisual,realmElementalEffects} from './sim.mjs';
+import {cemeteryScene,realmElementalChannelVisual,realmElementalEffects,realmProjectileHeight,realmProjectileSlope} from './sim.mjs';
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,siteArtStamp,linearArtStamp} from './construction-art.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
 import {createCameraClearance} from './camera-clearance.mjs';
@@ -2477,15 +2477,15 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   }else ctx.arc(x,y,Math.max(7,z*.63),0,Math.PI*2);
   ctx.stroke();
  }
- const drawMissile=(x,y,vx,vy,magic,spit,spellVisual)=>{
+ const drawMissile=(x,y,vx,vy,magic,spit,spellVisual,lift=0,slope=0)=>{
   if(!visible({x,y}))return;
-  const px=X(x),py=Y(y),ink=magic?spellProjectileInk(spellVisual):null,shade=ink?.[0]??'#f5db9d';
+  const px=X(x),py=Y(y)-z*lift*.68,ink=magic?spellProjectileInk(spellVisual):null,shade=ink?.[0]??'#f5db9d';
   if(spit){
    const c=spit==='blue'?'#76ceff':'#ff9d48';
    stroke(ctx,px,py,px-z*vx*.34,py-z*vy*.34,c,Math.max(1.5,z*.078));
    dot(ctx,px,py,Math.max(2,z*.12),c);dot(ctx,px-z*.035,py-z*.035,Math.max(1,z*.052),'#fff3ca');return;
   }
-  stroke(ctx,px,py,px-z*vx*(magic?.72:.48),py-z*vy*(magic?.72:.48),shade,Math.max(1.4,z*(magic?.077:.044)));
+  stroke(ctx,px,py,px-z*vx*(magic?.72:.48),py-z*(vy-slope*.68)*(magic?.72:.48),shade,Math.max(1.4,z*(magic?.077:.044)));
   if(magic){dot(ctx,px,py,Math.max(2,z*(spellVisual==='lance'?.095:.14)),shade+'ab');dot(ctx,px,py,Math.max(1.5,z*.08),ink[1]);}
  };
  for(const shot of s.shots??[]){
@@ -2493,6 +2493,10 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   if(shot.free){
    if(combatTime<shot.born)continue;
    const age=combatTime-shot.born,travel=age*shot.speed;
+   if(shot.flight){
+    const at=shot.travel??0,extra=Math.min(shot.left,.30,Math.max(0,travel-at)),d=at+extra,x=shot.x+shot.vx*extra,y=shot.y+shot.vy*extra;
+    drawMissile(x,y,shot.vx,shot.vy,false,null,null,Math.max(0,realmProjectileHeight(shot,d)-groundHeight(s,x,y)),realmProjectileSlope(shot,d));continue;
+   }
    const max=Math.hypot(shot.x-shot.x0,shot.y-shot.y0)+Math.min(shot.left,shot.speed*.2),d=Math.min(travel,max);
    drawMissile(shot.x0+shot.vx*d,shot.y0+shot.vy*d,shot.vx,shot.vy,shot.w.line==='magic',shot.w.spit,shot.w.spellVisual);
   }else if(visible(shot))dot(ctx,X(shot.x),Y(shot.y),Math.max(1.5,z*.085),shot.w.line==='magic'?'#a3fdf2':'#f5d88e');
@@ -2541,11 +2545,11 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
     const x=f.x+(f.tx-f.x)*t,y=f.y+(f.ty-f.y)*t;
     if(f.siege){
      if(visible({x,y})){
-      const lift=4*t*(1-t)*(f.arc??.8)*z*.63;
+      const lift=(f.flight?Math.max(0,realmProjectileHeight(f,n*t)-groundHeight(s,x,y)):4*t*(1-t)*(f.arc??.8))*z*.63;
       ellipse(ctx,X(x),Y(y),z*.11,z*.065,'#241c18a2');
       dot(ctx,X(x),Y(y)-lift,Math.max(2,z*.09), '#d4c8a7');
      }
-    }else drawMissile(x,y,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit,f.spellVisual);
+    }else drawMissile(x,y,(f.tx-f.x)/n,(f.ty-f.y)/n,f.line==='magic',f.spit,f.spellVisual,f.flight?Math.max(0,realmProjectileHeight(f,n*t)-groundHeight(s,x,y)):0,realmProjectileSlope(f,n*t));
    }
    continue;
   }

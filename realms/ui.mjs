@@ -1242,8 +1242,67 @@ function clearTouchBlock(){
  if(guardInputs.has('touch-block'))blockInput('touch-block',false);
 }
 let heldAttack=null,heldAttackPending=false;
+// Mouse-only ranged draw: short clicks retain the normal world actions.
+let rangedMouseHold=null,rangedMouseReadout=null;
+function rangedMouseHero(){
+ if(!mode||s.combatRules!==2||placing||guardKey||commandCamera||layoutEditor.active()||
+    document.hidden||!gameplayControlsFree())return null;
+ const p=me();
+ if(!p||!['bow','crossbow'].includes(p.weapon)||p.hp<=0||p.rest||p.rescue||p.ghost||p.guardHeld||
+    p.carryIce||p.bodyCarry||p.carryingPlayerRole||realmIsSoul(p)||realmActionChannel(p)||
+    Object.values(s.ballistae??{}).some(b=>b.role===p.role&&b.aim&&distance(p,b)<1.4))return null;
+ return p;
+}
+function rangedMouseUpdate(){
+ const h=rangedMouseHold;
+ if(!h){if(rangedMouseReadout)rangedMouseReadout.hidden=true;return;}
+ if(!rangedMouseReadout){
+  const el=document.createElement('div');
+  el.setAttribute('role','status');
+  el.style.cssText='position:fixed;z-index:20;top:16%;left:50%;transform:translateX(-50%);background:#171e25e8;color:#ffe7ba;border:1px solid #a7885d;padding:5px 10px;border-radius:5px;pointer-events:none;font:600 13px system-ui;white-space:nowrap';
+  document.body.append(el);rangedMouseReadout=el;
+ }
+ rangedMouseReadout.hidden=false;
+ rangedMouseReadout.textContent='Shot elevation: '+(h.height?Math.round(h.height*100)+'%':'Direct')+' · wheel to adjust';
+}
+function cancelRangedMouse(){
+ if(!rangedMouseHold)return false;
+ rangedMouseHold=null;rangedMouseUpdate();return true;
+}
+function beginRangedMouse(e){
+ const p=rangedMouseHero();
+ if(!p||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.sourceCapabilities?.firesTouchEvents||touchInspect)return false;
+ if(drag?.gatherConsumed||!cam.fp&&heldGatherTarget(e))return false;
+ const picked=cam.fp?null:targetAt(screen(e));
+ if(picked&&picked.sel!=='enemy'&&picked.sel!=='ground')return false;
+ if(!picked&&continuesWorldClick(e))return false;
+ rangedMouseHold={id:p.id,life:p.life,weapon:p.weapon,at:performance.now(),height:0,adjusted:false};
+ rangedMouseUpdate();return true;
+}
+function adjustRangedMouse(e){
+ const h=rangedMouseHold,p=rangedMouseHero();
+ if(!h)return false;
+ if(!p||h.id!==p.id||h.life!==p.life||h.weapon!==p.weapon){cancelRangedMouse();return false;}
+ if(e.deltaY){
+  h.adjusted=true;
+  h.height=Math.min(1,Math.max(0,h.height+Math.sign(-e.deltaY)*.05));
+  rangedMouseUpdate();
+ }
+ return true;
+}
+function releaseRangedMouse(e){
+ const h=rangedMouseHold;
+ if(e.button!==0||!h)return false;
+ const p=rangedMouseHero();cancelRangedMouse();
+ if(!p||p.id!==h.id||p.life!==h.life||p.weapon!==h.weapon){drag=null;return true;}
+ if(!h.adjusted&&performance.now()-h.at<160)return false;
+ drag=null;forgetWorldClick();updateMouseAim(e);
+ const {aim}=lookingAround();void action({action:'attack',aim,shotHeight:h.height},false);
+ return true;
+}
+
 function stopMotion(){
- heldAttack=null;
+ cancelRangedMouse();heldAttack=null;
  rotatingPlacement=null;
  if(movingInput()){if(!realmChannelBlocksMotion(me()))sample(performance.now());if(mode==='live')travel.stop();}
  if(mode==='solo')stopRealmStride(me());
@@ -1252,7 +1311,7 @@ function stopMotion(){
  blockInput('key',false);blockInput('mouse',false);blockInput('button',false);blockInput('gamepad',false);drag=null;
 }
 function presentNewLife(){
- heldAttack=null;
+ cancelRangedMouse();heldAttack=null;
  privateThoughts.clear();
  if(me()?.livingId&&(me().life??0)>0)roster.bury(me().livingId,me().life-1);
  if(mode)queueMicrotask(()=>void saveLiving(false,true));
@@ -2499,7 +2558,7 @@ function zoom(dir){if(movingInput())sample(performance.now());
  const before=cam.f;cam.f=Math.min(1,Math.max(0,cam.f+dir*.046));
  if(cam.f!==before)firstDay.mark('zoom');
 }
-canvas.addEventListener('wheel',e=>{e.preventDefault();if(layoutEditor.active())return;zoom(Math.sign(-e.deltaY));},{passive:false});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(layoutEditor.active()||adjustRangedMouse(e))return;zoom(Math.sign(-e.deltaY));},{passive:false});
  // Consume field presses across mouse, pen, and touch before the map
  // handlers can select, attack, start a drag, or lock pointer controls.
  document.addEventListener('pointerdown',e=>{
@@ -3258,7 +3317,7 @@ function mapPress(e,isPointer=false){
  drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,travel:false,button:e.button,touch:e.pointerType==='touch'};
  if(e.button===1)e.preventDefault();
  if(isPointer)canvas.setPointerCapture(e.pointerId);
- else if(e.button===0&&!e.sourceCapabilities?.firesTouchEvents&&!continuesWorldClick(e))beginHeldGather(e);
+ else if(e.button===0&&!e.sourceCapabilities?.firesTouchEvents&&!continuesWorldClick(e)){if(!beginRangedMouse(e))beginHeldGather(e);}
 
 }
 canvas.addEventListener('mousedown',e=>{
@@ -3272,7 +3331,7 @@ canvas.addEventListener('mousedown',e=>{
    return;
   }
   if(cancelPlacement()||cam.fp&&document.pointerLockElement!==canvas)return;
-  blockInput('mouse',true);return;
+  if(cancelRangedMouse())drag=null;blockInput('mouse',true);return;
  }
  mapPress(e);
 });
@@ -3710,11 +3769,11 @@ function mapRelease(e){
  }
  rememberWorldClick(e,id,run);
 }
-window.addEventListener('mouseup',e=>{if(e.button===0)earthPress=null;if(e.button===2)blockInput('mouse',false);else mapRelease(e);});
+window.addEventListener('mouseup',e=>{if(e.button===0)earthPress=null;if(e.button===2)blockInput('mouse',false);else if(!releaseRangedMouse(e))mapRelease(e);});
 canvas.addEventListener('pointerup',e=>{if(e.pointerType==='pen'){earthPress=null;mapRelease(e);}});
-canvas.addEventListener('pointercancel',()=>{forgetWorldClick();earthPress=null;drag=null;pointer=null;blockInput('mouse',false);});
-window.addEventListener('blur',forgetWorldClick);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)forgetWorldClick();});
+canvas.addEventListener('pointercancel',()=>{cancelRangedMouse();forgetWorldClick();earthPress=null;drag=null;pointer=null;blockInput('mouse',false);});
+window.addEventListener('blur',()=>{cancelRangedMouse();forgetWorldClick();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelRangedMouse();forgetWorldClick();}});
 canvas.addEventListener('pointerleave',()=>{pointer=null;if(!cam.fp&&drag?.gatherHold)drag.gatherHold.point=null;});
 for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
  if(drag?.gatherHold&&['Alt','Control','Meta','Shift'].includes(e.key))
@@ -3773,7 +3832,7 @@ async function attack(quiet=false,comboTap=false){
  if(!quiet)hint('Select a hostile creature or door first.');return false;
 }
 function startHeldAttack(){
- if(heldAttack)return;
+ if(heldAttack||rangedMouseHold)return;
  const p=me();
  // Space can still put an object down, but holding it must not swing
  // immediately afterward or transfer the press to a new body.
@@ -6464,7 +6523,7 @@ function body(keepDrafts=false){
    (firstPersonDeveloper()?'<p class="dim">Developer first person: select Orthographic 3D. In the realm, with menus closed, hold <kbd>Right Ctrl</kbd> and tap and release <kbd>1</kbd>, <kbd>2</kbd>, <kbd>4</kbd>, <kbd>5</kbd>, <kbd>7</kbd>, <kbd>8</kbd> on the number pad. Release <kbd>Right Ctrl</kbd> and press <kbd>V</kbd> to switch views.</p>':'')+
    '<button class="prim" type="submit">Apply display settings</button><p id="displayResult" role="status"></p></form>';
  }
- if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>C</kbd>, press <kbd>D-pad Down</kbd> on a controller, or tap <b>Sneak</b> beside Sprint on a mobile touchscreen. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd> or the wheel to zoom. On touch, pinch to zoom. On controllers, use the shoulder buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target to interact. On desktop, double-click a world object or terrain to inspect it. On touch, hold still on a terrain hex to inspect it. Hold the left mouse button and move between nearby resources. Each cooldown gathers from the eligible resource under the cursor. Release to stop. Use <kbd>E</kbd> for nearby people and doors. Hold <kbd>Shift</kbd> + left click with a pickaxe or shovel to excavate. <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Press <kbd>Escape</kbd> or right-click to cancel a placement (right-click removes the last flag when marking a market). Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Click or tap frozen water to lift one ice block with a free hand. Aim ahead and use Attack to set it in the next hex. Hold right-click or <kbd>Q</kbd> to guard on desktop. On mobile, tap <b>Block</b> to raise or lower your guard. Pressing Block before your attack lands cancels it, but the normal recovery still applies. <kbd>X</kbd> toggles normal attacks and magic casting. Open the Spellbook from the three-line menu; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Interact with the command table inside the command tent to edit the battle plan. After Prepare for battle, say “Battle row 3” (or another number), then “Attack!” to start that row from its own place. Swapping to the front is optional.</p></details><details><summary>Menus</summary><p>Press <kbd>Escape</kbd> when nothing else needs it to open the In-game menu. On a controller, Back also works, or open quick controls with Menu and choose <b>In-game menu</b>. On touch, use the ☰ button.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
+ if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>C</kbd>, press <kbd>D-pad Down</kbd> on a controller, or tap <b>Sneak</b> beside Sprint on a mobile touchscreen. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd> or the wheel to zoom. On touch, pinch to zoom. On controllers, use the shoulder buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target to interact. On desktop, double-click a world object or terrain to inspect it. On touch, hold still on a terrain hex to inspect it. Hold the left mouse button and move between nearby resources. Each cooldown gathers from the eligible resource under the cursor. Release to stop. Use <kbd>E</kbd> for nearby people and doors. Hold <kbd>Shift</kbd> + left click with a pickaxe or shovel to excavate. <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Press <kbd>Escape</kbd> or right-click to cancel a placement (right-click removes the last flag when marking a market). Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. With a bow or crossbow, hold left-click over an enemy or clear ground, scroll to set shot elevation, then release to fire. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Click or tap frozen water to lift one ice block with a free hand. Aim ahead and use Attack to set it in the next hex. Hold right-click or <kbd>Q</kbd> to guard on desktop. On mobile, tap <b>Block</b> to raise or lower your guard. Pressing Block before your attack lands cancels it, but the normal recovery still applies. <kbd>X</kbd> toggles normal attacks and magic casting. Open the Spellbook from the three-line menu; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Interact with the command table inside the command tent to edit the battle plan. After Prepare for battle, say “Battle row 3” (or another number), then “Attack!” to start that row from its own place. Swapping to the front is optional.</p></details><details><summary>Menus</summary><p>Press <kbd>Escape</kbd> when nothing else needs it to open the In-game menu. On a controller, Back also works, or open quick controls with Menu and choose <b>In-game menu</b>. On touch, use the ☰ button.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
 
  if(which==='help'&&isRtsRules())out=out.replace('<details><summary>Menus','<details><summary>Command mode</summary><p>Talk to your War advisor to enter Command mode. Left-click or drag a box to select. Right-click to move; right-drag sets facing. On touch, select or drag, then double-tap to move. Use Set facing to drag a destination and bearing. Open Talk with Enter or talk to your War advisor for groups of spoken orders. Call “Captain 1, 2” or “Melee + ranged”, wait for “Sir!”, then give the order. Right-click a hostile unit to charge in its direction. Troops stop for nearby enemies on ordinary moves and resume their destination. Hold Shift to queue a map order. Ctrl + a number saves a control group. Use the minimap or arrow keys to pan. Escape returns to your character. Say March on foot to form up in columns behind you, or Hold to leave the troops where they stand. If the War Advisor falls, use Shout to give orders directly to troops who can hear you. Recruit from a Post Office.</p></details><details><summary>Menus');
  if(which==='sound')out='<form class="display-settings" id="soundForm"><label><input name="muted" type="checkbox"'+(audioPref.muted?' checked':'')+'> Mute sound effects</label><label>Sound volume <input name="volume" type="range" min="0" max="100" value="'+audioPref.volume+'"></label><button class="prim" type="submit">Save sound settings</button><p class="dim">Applies to this browser, not the realm or other players. <a target="_blank" rel="noopener" href="'+esc(new URL('./realm-sound-credits.html',import.meta.url).href)+'">Sound credits</a></p></form>';
@@ -7853,6 +7912,7 @@ function cancelPlacement(){
  hint(kind==='partyPing'?'Ping cancelled.':kind==='devPlayerMove'?'Player move cancelled.':'Placement cancelled.');hud();return true;
 }
 function escapeInRealm(){
+ if(cancelRangedMouse()){drag=null;return;}
  if(cancelGuardPick())return;
  if(cam.fp&&document.pointerLockElement===canvas){document.exitPointerLock?.();return;}
  if(me().rest){void action({action:'wake'},true);return;}
@@ -8664,6 +8724,7 @@ let lastSpiritDeathNotice=null;
 let nextFixturePanelCheck=0,nextServicePanelCheck=0,phoneDrawSlowUntil=0;
 let lastLivestockResult=null;
 function frame(t){
+ if(rangedMouseHold&&!rangedMouseHero()){cancelRangedMouse();drag=null;}
  updateRealmAmbience(t);
  if(commandCamera&&(!mode||commandCamera.scope!==thoughtSession||!commandTransition&&(me().hp<=0||me().rescue||rtsView()?.active===false)))restoreRtsCamera();
  const result=mode&&me().livestockCareResult;

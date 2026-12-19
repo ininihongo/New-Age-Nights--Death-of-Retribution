@@ -12767,7 +12767,7 @@ function startDuelAttack(s,n,k,w,options={}){
  const spellVisual=w.line==='magic'&&!w.spit?(w.spellVisual??(['wand','spellstaff','book'].includes(k)?k:'ember')):null;
  if(spellVisual&&n.role)abilityVisual(s,'spell:'+spellVisual,n,n,n,v);
  const natural=w.line==='melee'&&innateCreatureStrike(n,k);
- n.combat={...(w.line==='melee'?{cleave:strong||natural||meleeCleaves(n,k),natural}:null),...(combo?{combo:cue.combo,comboCritical:crit,comboSwept:0,comboHits:[]}:null),w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,...(ambush?{ambush:true}:null),mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null,...(options.allySafe?{allySafe:true}:null)};
+ n.combat={...(w.line==='melee'?{cleave:strong||natural||meleeCleaves(n,k),natural}:null),...(combo?{combo:cue.combo,comboCritical:crit,comboSwept:0,comboHits:[]}:null),w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,...(ambush?{ambush:true}:null),mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null,...(w.line==='ranged'?{shotHeight:shotAimHeight(options.shotHeight),arrowTarget:options.arrowTarget??null,recoverAmmo:Boolean(w.ammo&&ammo&&(!options.unlimited||finite))}:null),...(options.allySafe?{allySafe:true}:null)};
  n.combatCue=cue;
  return null;
 }
@@ -12783,7 +12783,7 @@ function playerDuelAttack(s,n,a,strong=false){
  const {w,modular}=heroWeapon(n,k,gun);
  if(!w)return 'Repair the broken weapon at a forge first.';
  if(door&&(architectureDoorless(door)||!door.hp||!door.door?.hp||distance(n,doorPoint(door))>1.65||houseLevel(n)))return 'Stand within reach of a solid door.';
- const err=startDuelAttack(s,n,k,w,{strong,gun,door:door?.id,comboCount:door?1:comboPresses(a),reach:w.line==='ranged'?((n.buffs?.eye??0)>s.time?(w.range+4)/w.range:1)*(1+specialBuff(n,'range')+((n.buffs?.eye??0)>s.time?specialBuff(n,'eyeRange'):0)):1});
+ const err=startDuelAttack(s,n,k,w,{strong,gun,door:door?.id,comboCount:door?1:comboPresses(a),shotHeight:w.line==='ranged'?a.shotHeight:0,reach:w.line==='ranged'?((n.buffs?.eye??0)>s.time?(w.range+4)/w.range:1)*(1+specialBuff(n,'range')+((n.buffs?.eye??0)>s.time?specialBuff(n,'eyeRange'):0)):1});
  if(!err)gearWear(modular);
  return err;
 }
@@ -12829,6 +12829,27 @@ function rayTreeCover(s,x,y,u,v,memo){
  }
  return false;
 }
+const REALM_ARROW_FALL=7.8;
+const shotAimHeight=n=>typeof n==='number'&&Number.isFinite(n)?clamp(n,0,1):0;
+function shotFloor(s,n){
+ if(n.fortWall)return fortEyeLevel(s,n,0);
+ if(Number.isFinite(n.excavationZ)&&!n.inside)return n.excavationZ;
+ const b=n.inside&&s.buildings[n.inside];
+ return b?groundHeight(s,b.x,b.y)+houseLevel(n)*1.36:groundHeight(s,n.x,n.y);
+}
+export function realmProjectileHeight(shot,d){const a=shot?.flight;return a?a.z0+d*(a.lift-d*a.fall):null;}
+export const realmProjectileSlope=(shot,d)=>shot?.flight?shot.flight.lift-2*d*shot.flight.fall:0;
+function arrowFlight(s,n,w,origin,mode,target=null){
+ const height=shotAimHeight(mode),speed=(w.speed??(w.ammo==='bolts'?15:12))*(1-.44*height),fall=REALM_ARROW_FALL/(2*speed*speed),z0=shotFloor(s,n)+.73;
+ const gap=target?Math.max(1.05,distance(origin,target)):null;
+ const horizon=w.range*(1.07+.48*height),lift=target?(shotFloor(s,target)+.62-z0)/gap+fall*gap:Math.min(fall*w.range*.77+height*.84,fall*horizon-.73/horizon);
+ const landing=(lift+Math.sqrt(lift*lift+4*fall*.73))/(2*fall);
+ return {speed,flight:{z0,lift,fall},travel:0,left:Math.max(target?gap+.9:w.range,landing+Math.min(3,w.range*.22))};
+}
+function projectileCoverHeight(s,b){
+ const tier=buildingLevel(b);
+ return groundHeight(s,b.x,b.y)+(b.type==='tower'?4.05:b.type==='tent'?1.52:1.92+Math.max(0,tier-1)*1.32);
+}
 function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
  // Sample a thin swept segment rather than teleporting across doors, trees and walls on a slow update.
  if(run<.02)return null;
@@ -12838,6 +12859,19 @@ function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
   const t=run*i/n,nx=x+vx*t,ny=y+vy*t;
   if(shot&&houseLevel(shot)&&(!s.buildings[shot.inside]||!inRoom(s.buildings[shot.inside],nx,ny)))return {t};
   let raised=false;
+  if(shot?.flight){
+   const z=realmProjectileHeight(shot,(shot.travel??0)+t),ground=groundHeight(s,nx,ny),room=shot.inside&&s.buildings[shot.inside];
+   if(z<=ground+.035)return {t,landed:true};
+   if(room&&inRoom(room,nx,ny)&&z>shotFloor(s,shot)+1.30)return {t,b:room};
+   const wall=wallContactAt(s,nx,ny,.10);
+   if(wall&&wall.id!==shot.fortWall&&z<(wall.walkable?fortDeckHeight(s,wall)+.30:groundHeight(s,wall.x,wall.y)+1.23))return {t,wall};
+   const b=buildingAt(s,nx,ny,.10,exclude);
+   if(!room&&b&&b.type!=='flag'&&z<projectileCoverHeight(s,b)&&z>ground+1.04&&inRoom(b,nx,ny))return {t,b};
+   if(z<ground+1.85&&elementalCoverAt(s,nx,ny,false))return {t};
+   const high=z>ground+1.82,tree=high&&z<ground+2.37&&rayTreeCover(s,nx,ny,Math.floor(nx),Math.floor(ny),ray);
+   if(tree||(!high||b&&z<projectileCoverHeight(s,b))&&blocked(s,nx,ny,exclude,null,high,true,null,null,ray))return {t,b};
+   continue;
+  }
   if(shot?.fortRay){
    const q=shot.fortRay,path=Math.hypot(nx-q.x,ny-q.y),z=q.high+(q.low-q.high)*Math.min(1,path/q.run),wall=wallContactAt(s,nx,ny);
    if(wall){
@@ -13080,15 +13114,37 @@ function finishDuelAttacks(s,actors){
    magicCastResult(s,n,{legacy:a.examLegacy,ok},magicAcademyApi);
    if(!ok){n.magicFizzleUntil=s.time+3;continue;}
   }
-  const speed=a.k==='ballista'?18:a.w.line==='ranged'?(a.w.speed??12):(a.w.speed??7.5),room=s.buildings[n.inside];
+  const speed=a.k==='ballista'?18:a.w.line==='ranged'?(a.w.speed??(a.w.ammo==='bolts'?15:12)):(a.w.speed??7.5),room=s.buildings[n.inside];
+  const physical=a.w.line==='ranged'?arrowFlight(s,n,{...a.w,speed},origin,a.shotHeight,a.arrowTarget):null;
   s.shots.push({free:true,source:n.id,ref:next(s,'missile'),x:origin.x,y:origin.y,x0:origin.x,y0:origin.y,born:s.time,vx:a.dir.x,vy:a.dir.y,left:a.w.range,w:a.w,k:a.k,mult:a.mult,
-   speed,skip:room?.type==='tower'?room.id:null,inside:n.inside,...(a.allySafe?{allySafe:true}:null),houseHeight:houseLevel(n),...(a.fortAim?{fortWall:n.fortWall,fortHeight:n.fortHeight,fortRay:{from:n.fortWall,x:n.x,y:n.y,high:fortEyeLevel(s,n,.79),...a.fortAim}}:{}),expires:s.time+Math.max(2,a.w.range/speed+1)});
+   speed,...(physical??{}),...(a.recoverAmmo?{recoverAmmo:true}:null),skip:room?.type==='tower'?room.id:null,inside:n.inside,...(a.allySafe?{allySafe:true}:null),houseHeight:houseLevel(n),...(a.fortAim?{fortWall:n.fortWall,fortHeight:n.fortHeight,fortRay:{from:n.fortWall,x:n.x,y:n.y,high:fortEyeLevel(s,n,.79),...a.fortAim}}:{}),expires:s.time+Math.max(2,(physical?.left??a.w.range)/(physical?.speed??speed)+1)});
  }
 }
 function endShot(s,q,x,y){
  // A short terminal trace allows the client to animate fast shots between cloud snapshots.
- s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.w.spellVisual?{spellVisual:q.w.spellVisual}:{}),...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight,...(q.fortRay?{fortWall:q.fortWall,fortHeight:q.fortHeight,fortRay:q.fortRay}:{})});
+ s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.w.spellVisual?{spellVisual:q.w.spellVisual}:{}),...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight,...(q.flight?{flight:q.flight}:null),...(q.fortRay?{fortWall:q.fortWall,fortHeight:q.fortHeight,fortRay:q.fortRay}:{})});
  if(s.fx.length>45)s.fx.shift();
+}
+function arrowActorContact(s,shot,o,run,r){
+ const {x,y,vx,vy}=shot,dx=o.x-x,dy=o.y-y,p=dx*vx+dy*vy,side=dx*dx+dy*dy-p*p;
+ if(side>r*r)return Infinity;
+ const half=Math.sqrt(Math.max(0,r*r-side)),lo=Math.max(0,p-half),hi=Math.min(run,p+half);if(lo>hi)return Infinity;
+ const floor=shotFloor(s,o),top=floor+((o.wardHP??0)>0?1.55:o.creature?.95:1.24),bottom=floor+.09;
+ const height=d=>realmProjectileHeight(shot,(shot.travel??0)+d);
+ const steps=Math.max(1,Math.ceil((hi-lo)/.065));
+ for(let i=0;i<=steps;i++){const d=lo+(hi-lo)*i/steps,z=height(d);if(z>=bottom&&z<=top)return d;}
+ return Infinity;
+}
+function rebaseArrow(shot,d){
+ if(!shot.flight)return;
+ const at=(shot.travel??0)+d;
+ shot.flight={z0:realmProjectileHeight(shot,at),lift:realmProjectileSlope(shot,at),fall:shot.flight.fall};
+ shot.travel=0;
+}
+function leaveSpentArrow(s,shot,point){
+ if(!shot.recoverAmmo||!shot.w.ammo||wetPlacementTile(s,point.x,point.y))return;
+ const d=depositDrop(s,{...point,inside:shot.inside,houseHeight:shot.houseHeight},{[shot.w.ammo]:1},sector(s,point.x,point.y));
+ if(d){d.spentArrow=true;d.unclaimed=true;}
 }
 function freeShot(s,shot,dt){
  const n=record(s.foes,shot.source)??record(s.people,shot.source)??Object.values(s.players).find(p=>p.id===shot.source);
@@ -13099,8 +13155,9 @@ function freeShot(s,shot,dt){
   if(o.hp<=0||o.dead||o.id===n.id||siegeTruce(s,n,o)||shot.w.spellId==='kickSoul'&&weaponPeers(s,n,o)||n.warKind&&!isEnemyOf(s,n,o)&&!weaponPeers(s,n,o)||!matchingHouseFloor(shot,o)||shot.skip&&o.inside===shot.skip)continue;
   const building=s.buildings[o.inside];
   if(building?.type==='tower'&&building.hp>0)continue;
-  const d=rayCircle(x,y,vx,vy,run,o,(o.wardHP??0)>0?.61:oozeType(o)?oozeRadius(o):.35);
-  if(d<range&&shot.fortRay){
+  const radius=(o.wardHP??0)>0?.61:oozeType(o)?oozeRadius(o):.35;
+  const d=shot.flight?arrowActorContact(s,shot,o,range,radius):rayCircle(x,y,vx,vy,run,o,radius);
+  if(d<range&&shot.fortRay&&!shot.flight){
    const q=shot.fortRay,f=Math.min(1,Math.hypot(x+vx*d-q.x,y+vy*d-q.y)/q.run);
    if(Math.abs(q.high+(q.low-q.high)*f-fortEyeLevel(s,o,.55))>.54)continue;
   }
@@ -13111,13 +13168,15 @@ function freeShot(s,shot,dt){
  if(barrier){
   if(barrier.type==='P'){
    endShot(s,shot,barrier.x,barrier.y);
-   shot.x=shot.x0=barrier.x;shot.y=shot.y0=barrier.y;shot.born=s.time;
+   rebaseArrow(shot,barrier.t*barrierRun);shot.x=shot.x0=barrier.x;shot.y=shot.y0=barrier.y;shot.born=s.time;
    shot.vx=Math.cos(barrier.turn);shot.vy=Math.sin(barrier.turn);shot.deflectedUntil=s.time+.19;
    shot.left-=Math.max(.08,barrier.t*barrierRun);
    return shot.left>.02;
   }
   if(barrier.type==='A'){
-   const turn=barrier.turn+.67;shot.x=barrier.x;shot.y=barrier.y;shot.vx=Math.cos(turn);shot.vy=Math.sin(turn);shot.left-=Math.max(.12,barrier.t*barrierRun);return shot.left>.02;
+   const turn=barrier.turn+.67;
+   if(shot.flight){endShot(s,shot,barrier.x,barrier.y);rebaseArrow(shot,barrier.t*barrierRun);shot.x0=barrier.x;shot.y0=barrier.y;shot.born=s.time;}
+   shot.x=barrier.x;shot.y=barrier.y;shot.vx=Math.cos(turn);shot.vy=Math.sin(turn);shot.left-=Math.max(.12,barrier.t*barrierRun);return shot.left>.02;
   }
   endShot(s,shot,barrier.x,barrier.y);return false;
  }
@@ -13126,6 +13185,7 @@ function freeShot(s,shot,dt){
  let center;
  if(cover){
   center={x:x+vx*cover.t,y:y+vy*cover.t};
+  if(cover.landed)leaveSpentArrow(s,shot,center);
   if(cover.b?.type==='tower')towerHit(s,cover.b,shot.w.damage*shot.mult*damageScale(s,shot.w));
   else eventPoint(s,'strike',center.x,center.y,center.x,center.y,shot,'cover',loud);
  }else if(target){
@@ -13145,8 +13205,9 @@ function freeShot(s,shot,dt){
   }
   duelHit(s,n,target,shot.w,shot.k,shot.mult,{x:-vx,y:-vy},loud,true);
  }else{
-  shot.x=x+vx*run;shot.y=y+vy*run;shot.left-=run;
+  shot.x=x+vx*run;shot.y=y+vy*run;shot.left-=run;if(shot.flight)shot.travel=(shot.travel??0)+run;
   if(shot.left>.02)return true;
+  if(shot.flight&&realmProjectileHeight(shot,shot.travel)<=groundHeight(s,shot.x,shot.y)+.20)leaveSpentArrow(s,shot,shot);
   // Exhausted range is a miss, not a magic collision or an area hit.
   endShot(s,shot,shot.x,shot.y);return false;
  }
@@ -13231,7 +13292,9 @@ function aimNPC(s,n,target,w,k,bonus=1,allySafe=false,confirmedReport=false,pers
     ((!confirmedReport||!personalDefense&&realmSneaking(s,target))&&!realmCanDetectSneak(s,n,target)))return false;
  if(w.line==='melee'&&!meleeLaneOpen(s,n,target,w,k,meleeLanePeers(s,n,w.range*bonus),bonus))return false;
  aimToward(n,target.x-n.x,target.y-n.y);const v=aimVector(n);
- if(w.line!=='melee'&&allies.some(o=>(!n.fortWall||o.fortWall&&Math.abs(o.fortHeight-n.fortHeight)<.42)&&rayCircle(n.x,n.y,v.x,v.y,Math.min(w.range*bonus,distance(n,target)),o,.43)<Infinity))return false;
+ const blockedByAlly=w.line!=='melee'&&allies.some(o=>(!n.fortWall||o.fortWall&&Math.abs(o.fortHeight-n.fortHeight)<.42)&&rayCircle(n.x,n.y,v.x,v.y,Math.min(w.range*bonus,distance(n,target)),o,.43)<Infinity);
+ const high=w.line==='ranged'&&blockedByAlly&&npcVolleyPath(s,n,target,w,allies,.87);
+ if(blockedByAlly&&!high)return false;
  if(w.line==='magic'){
   const crowded=allies.some(o=>distance(o,target)<1.8);
   const suited=crowded||distance(n,target)>REALM_SPELLS.ember.range*bonus?'lance':'ember';
@@ -13249,9 +13312,51 @@ function aimNPC(s,n,target,w,k,bonus=1,allySafe=false,confirmedReport=false,pers
   // Nomad casters must not fall back to splash magic over their own front.
   if(n.nomadMagic&&crowded)return false;
  }
- const fired=!startDuelAttack(s,n,k,w,{reach:bonus,allySafe,unlimited:!!n.creature&&!n.earnedKit||!!n.watch?.issued&&!n.watch.armory});
+ const fired=!startDuelAttack(s,n,k,w,{reach:bonus,allySafe,...(high?{shotHeight:.87,arrowTarget:high}:null),unlimited:!!n.creature&&!n.earnedKit||!!n.watch?.issued&&!n.watch.armory});
  if(fired&&n.fortWall&&target&&w.line==='ranged')n.combat.fortAim={low:fortEyeLevel(s,target,.55),run:Math.max(.5,distance(n,target))};
  return fired;
+}
+function npcVolleyPath(s,n,target,w,allies,amount=.87){
+ const dist=distance(n,target);if(dist<2.75||dist>w.range+.12||n.inside||target.inside)return null;
+ const vx=(target.x-n.x)/dist,vy=(target.y-n.y)/dist,aim={x:target.x,y:target.y,fortWall:target.fortWall,fortHeight:target.fortHeight,fortRamp:target.fortRamp},
+  shot={...arrowFlight(s,n,w,n,amount,aim),source:n.id,fortWall:n.fortWall};
+ if(allies.some(p=>arrowActorContact(s,{...shot,x:n.x,y:n.y,vx,vy},p,dist,.43)<Infinity))return null;
+ if(firstCover(s,n.x,n.y,vx,vy,Math.max(0,dist-.36),null,shot))return null;
+ return aim;
+}
+function siegeFlightStart(s,engine,target){
+ const dist=Math.max(.12,distance(engine,target)),z0=groundHeight(s,engine.x,engine.y)+.93,
+  z1=groundHeight(s,target.x,target.y)+.32,fall=4*Math.min(2.9,.48+dist*.09)/(dist*dist);
+ return {z0,lift:(z1-z0)/dist+fall*dist,fall};
+}
+function siegeFlightStep(s,q){
+ const dx=q.tx-q.x,dy=q.ty-q.y,dist=Math.hypot(dx,dy),p=s.players[q.owner];if(dist<.12||!alive(p))return false;
+ const vx=dx/dist,vy=dy/dist,travel=q.travel??0;
+ const stepEnd=clamp((s.time-q.born)/Math.max(.001,q.at-q.born),0,1)*dist,run=stepEnd-travel;
+ if(run<=1e-6)return stepEnd<dist;
+ const x=q.x+vx*travel,y=q.y+vy*travel,shot={...q,x,y,vx,vy};
+ let found=null,d=run;
+ for(const target of nearCombat(s,x+vx*run*.5,y+vy*run*.5,run*.5+1)){
+  if(target===p||!alive(target)||target.ghost||target.offline||target.inside||siegeTruce(s,p,target))continue;
+  const at=arrowActorContact(s,shot,target,d,q.kind==='warBallista'?.33:.49);
+  if(at<d){found=target;d=at;}
+ }
+ const cover=firstCover(s,x,y,vx,vy,d,null,shot);
+ if(cover){d=cover.t;found=cover.wall??cover.b??null;}
+ if(!cover&&!found&&stepEnd<dist-1e-6){q.travel=stepEnd;return true;}
+ const x1=x+vx*d,y1=y+vy*d,trace=s.fx?.find(f=>f.ref===q.id);
+ if(trace){trace.tx=x1;trace.ty=y1;trace.t=q.born+(q.at-q.born)*(travel+d)/dist;}
+ if(!found||!warCampApi.siegeHit(s,{...q,x:x1,y:y1,physicalContact:true},found,q.impact))eventPoint(s,'strike',x1,y1,x1,y1,null,'cover',true,'stone');
+ return false;
+}
+function volleyArrow(s,n,target){
+ const {w,k}=battleKit(s,n);
+ if(w.line!=='ranged'||!alive(target)||!isEnemyOf(s,n,target)||!inSameSpace(s,n,target)||
+  !realmCanDetectSneak(s,n,target)||!npcWeaponSupply(s,n,k,w)||attackInProgress(n,s.time)||(n.nextHit??0)>s.time||n.guardHeld)return false;
+ const allies=nearCombat(s,n.x,n.y,w.range).filter(o=>o!==n&&o!==target&&!isEnemyOf(s,n,o)&&inSameSpace(s,n,o));
+ const aim=npcVolleyPath(s,n,target,w,allies,.93);if(!aim)return false;
+ aimToward(n,target.x-n.x,target.y-n.y);
+ return !startDuelAttack(s,n,k,w,{shotHeight:.93,arrowTarget:aim,allySafe:true});
 }
 // Tactical plans are local to one authoritative tick. Only a withdrawal
 // persists on a unit, so saving/rejoining cannot make a wounded guard rally.
@@ -22208,6 +22313,7 @@ const warCampApi={
   }
   return nearest(buildings.length||walls.length?[...buildings,...walls]:actors,q);
  },
+ siegeFlightStart,siegeFlight:siegeFlightStep,
  siegeHit:(s,q,target,impact)=>{
   const p=s.players[q.owner];if(!alive(p)||!target)return false;
   if(s.walls[target.id]===target){
@@ -22218,8 +22324,8 @@ const warCampApi={
    if(!alive(target)||!warHostileBuilding(s,p,target))return false;
    target.hp=Math.max(0,target.hp-impact);
    if(!target.hp){for(const n of [...Object.values(s.players),...Object.values(s.people)])if(n.inside===target.id)n.inside=null;bumpMap(s);}
-  }else if(alive(target)&&isEnemyOf(s,p,target)){
-   hit(s,p,target,{damage:impact,line:'ranged',stat:'perception',deathMethod:'siege'},'ballista',1,false);
+  }else if(alive(target)&&(isEnemyOf(s,p,target)||q.physicalContact&&weaponPeers(s,p,target))){
+   hit(s,p,target,{damage:impact,line:'ranged',stat:'perception',deathMethod:'siege'},'ballista',1,false,false,!!q.physicalContact);
   }else return false;
   eventPoint(s,q.kind==='warRam'?'strike':'ranged',q.x,q.y,target.x,target.y,null,'siege',true,'stone');
   return true;
@@ -22845,6 +22951,7 @@ function advisorPostPoint(s,p,n){
  return null;
 }
 const warRtsApi={
+ volley:volleyArrow,
  prepareAdvisorMuster,advisorReadiness,advisorPostPoint,
  startJailEscort:(s,p,n)=>startJailEscort(s,p,n,jailHooks),
  tickJailEscort:(s,p,n,o,members,dt)=>tickJailEscort(s,p,n,o,members,dt,jailHooks),

@@ -1,9 +1,10 @@
+import {groundHeight} from './world.mjs';
 import {cartCargoStamp} from './cart-cargo-art.mjs';
 import {livestockAnimals} from './husbandry.mjs';
 import {addReliefLivestock,livestockLeashPairs,addReliefLivestockLeash} from './husbandry-art.mjs';
 import {drawElementalEffects,elementalChannelRows,elementalAmbientAirRow} from './elemental-effects.mjs';
 import {elementalGolemActors,drawClassicGolem,addReliefGolem,elementalGolemProjection,elementalGolemPoint} from './elemental-golems.mjs';
-import {realmElementalChannelVisual,realmElementalEffects} from './sim.mjs';
+import {realmElementalChannelVisual,realmElementalEffects,realmProjectileHeight,realmProjectileSlope} from './sim.mjs';
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,linearConstructionEndpoints,siteArtStamp,linearArtStamp} from './construction-art.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
 import {buildingBlocksCamera,objectBlocksCamera,roomWallWindow,splitRoomWall,terrainBlocksCamera,terrainCameraCoverage,createCameraClearance,CAMERA_CLEAR_RADIUS} from './camera-clearance.mjs';
@@ -2714,10 +2715,10 @@ export function createRealm3d(canvas){
   for(const {o,h} of wards){const q=reliefProject(cam,o.x,o.y,h+.52);if(!q.behind)ring(ctx,q,Math.max(5,z*.46),'#b5a5fcb8');}
   const drawMissile=(o,vx=0,vy=0,magic=false,spit=o.w?.spit??o.spit)=>{
    if(!visible(o))return;
-   const h=realmVisualHeight(s,o,o.siegeHeight??(spit?.32:.58)),q=reliefProject(cam,o.x,o.y,h);if(q.behind)return;
+   const h=Number.isFinite(o.arrowHeight)?reliefTravelHeight(s,o.x,o.y)+o.arrowHeight-groundHeight(s,o.x,o.y):realmVisualHeight(s,o,o.siegeHeight??(spit?.32:.58)),q=reliefProject(cam,o.x,o.y,h);if(q.behind)return;
    const slime=spit==='blue'?'#76ceff':spit==='orange'?'#ff9d48':null,ink=magic?spellProjectileInk(o.w?.spellVisual??o.spellVisual):null;
    if(vx||vy){
-    const size=slime?.34:magic?.65:.43,tail=reliefProject(cam,o.x-vx*size,o.y-vy*size,h);
+    const size=slime?.34:magic?.65:.43,tail=reliefProject(cam,o.x-vx*size,o.y-vy*size,h-(o.arrowSlope??0)*size);
     if(!tail.behind){ctx.strokeStyle=slime??ink?.[0]??'#f5db9d';ctx.lineWidth=Math.max(1.4,z*((magic||slime)?.085:.046));
     ctx.beginPath();ctx.moveTo(tail.x,tail.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
    }
@@ -2727,6 +2728,10 @@ export function createRealm3d(canvas){
    if(!same(shot))continue;
    if(!shot.free){drawMissile(shot,0,0,shot.w?.line==='magic');continue;}
    if(combatTime<shot.born)continue;
+   if(shot.flight){
+    const at=shot.travel??0,extra=Math.min(shot.left,.30,Math.max(0,(combatTime-shot.born)*shot.speed-at)),d=at+extra;
+    drawMissile({...shot,x:shot.x+shot.vx*extra,y:shot.y+shot.vy*extra,arrowHeight:realmProjectileHeight(shot,d),arrowSlope:realmProjectileSlope(shot,d)},shot.vx,shot.vy);continue;
+   }
    const shown=Math.hypot(shot.x-shot.x0,shot.y-shot.y0)+Math.min(shot.left,shot.speed*.2);
    const dist=Math.min((combatTime-shot.born)*shot.speed,shown);
    drawMissile({...shot,x:shot.x0+shot.vx*dist,y:shot.y0+shot.vy*dist},shot.vx,shot.vy,shot.w.line==='magic');
@@ -2772,7 +2777,7 @@ export function createRealm3d(canvas){
     if(same(f)&&combatTime>=f.born&&combatTime<=f.t+.055){
      const dx=f.tx-f.x,dy=f.ty-f.y,dist=Math.max(.01,Math.hypot(dx,dy));
      const u=Math.max(0,Math.min(1,(combatTime-f.born)/Math.max(.09,f.t-f.born)));
-     drawMissile({...f,x:f.x+dx*u,y:f.y+dy*u,...(f.siege?{siegeHeight:.16+4*u*(1-u)*(f.arc??.8)}:{})},dx/dist,dy/dist,f.line==='magic');
+     drawMissile({...f,x:f.x+dx*u,y:f.y+dy*u,...(f.flight?{arrowHeight:realmProjectileHeight(f,dist*u),arrowSlope:realmProjectileSlope(f,dist*u)}:f.siege?{siegeHeight:.16+4*u*(1-u)*(f.arc??.8)}:{})},dx/dist,dy/dist,f.line==='magic');
     }
     continue;
    }

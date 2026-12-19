@@ -924,8 +924,9 @@ function campLaunchSiege(s,q,target,spec,api){
  if(shots.length>=64||!campNum(target))return false;
  const meters=distance(q,target),delay=Math.max(.35,Math.min(1.8,meters/(q.kind==='warTrebuchet'?22:19)));
  const id='siege-shot'+(++s.serial),landAt=s.time+delay,where=s.buildings?.[target.id]===target?'building':s.walls?.[target.id]===target?'wall':'actor';
- shots.push({id,kind:q.kind,owner:q.owner,x:q.x,y:q.y,tx:target.x,ty:target.y,at:landAt,where,target:target.id,impact:spec.impact});
- const trace={k:'trace',ref:id,x:q.x,y:q.y,tx:target.x,ty:target.y,t:landAt,born:s.time,line:'ranged',siege:q.kind,arc:Math.min(2.9,.48+meters*.09)};
+ const flight=api.siegeFlightStart?.(s,q,target);
+ shots.push({id,kind:q.kind,owner:q.owner,x:q.x,y:q.y,tx:target.x,ty:target.y,born:s.time,at:landAt,where,target:target.id,impact:spec.impact,...(flight?{flight,travel:0}:null)});
+ const trace={k:'trace',ref:id,x:q.x,y:q.y,tx:target.x,ty:target.y,t:landAt,born:s.time,line:'ranged',siege:q.kind,arc:Math.min(2.9,.48+meters*.09),...(flight?{flight}:null)};
  (s.fx??=[]).push(trace);if(s.fx.length>45)s.fx.shift();
  return true;
 }
@@ -933,6 +934,7 @@ export function tickWarSiegeShots(s,api={}){
  const queue=s.warSiegeShots;
  if(!queue?.length)return;
  s.warSiegeShots=queue.filter(q=>{
+  if(q.flight&&api.siegeFlight)return api.siegeFlight(s,q);
   if(q.at>s.time)return true;
   const target=q.where==='building'?s.buildings?.[q.target]:q.where==='wall'?s.walls?.[q.target]:
    s.people?.[q.target]??s.foes?.[q.target]??Object.values(s.players??{}).find(o=>o.id===q.target);

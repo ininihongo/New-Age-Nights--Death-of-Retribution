@@ -12,7 +12,7 @@ export const RTS_SPOKEN_MENU=[
  ['Field camp',[['Start a field camp here','Break nearby regiments off to gather and build. Two of the advisor’s guards stay with you.'],['Sappers, follow me','Call the separate siege crews to you.'],['Sappers, stand down','Release the sapper escort.'],['Sappers, man the engines','Assemble and crew nearby placed siege kits.'],['Sappers, advance','Roll assembled engines forward and engage in range.'],['Sappers, hold','Keep siege engines here and fire at valid targets in range.'],['Sappers, attack the siege target','Order assembled engines to engage the nearby hostile settlement.']]],
  ['Facing',[['Face this way','Face the direction I aim.'],['Hold facing','Keep the current ordered heading even while moving or forming On me.'],['Free facing','Return to the usual facing for each order.']]],
  ['Formation',RTS_FORMATIONS.map(x=>['Form '+x,'Form up where the troops are standing.'])],
- ['Map orders',[['Move','Mark a point. Troops fight enemies in reach, then resume.'],['Patrol','Mark the other end of a patrol.'],['Follow','Mark an ally to escort.'],['Focus attack','Mark a visible enemy or hostile fortification.']]],
+ ['Map orders',[['Move','Mark a point. Troops fight enemies in reach, then resume.'],['Patrol','Mark the other end of a patrol.'],['Follow','Mark an ally to escort.'],['Focus attack','Mark a visible enemy or hostile fortification.'],['Volley','Mark a visible hostile. Ranged troops hold position and fire one coordinated shot if they have a clear line and ammunition.']]],
 ];
 const own=(o,k)=>typeof k==='string'&&o&&Object.hasOwn(o,k)?o[k]:null;
 const live=n=>!!n&&n.hp>0&&!n.dead&&!n.ghost&&!n.rescue&&!n.offline&&!n.buried&&!n.child;
@@ -91,6 +91,7 @@ function resetUnit(s,d,u,clearFollow=true,keepQueue=false){
  const n=unit(s,u.id);
  u.order='hold';u.point=point(n)?copy(n):u.point;
  if(point(n)){u.face=u.orderedFacing??aim(n);delete n.marchFacing;}
+ delete u.volley;
  delete u.target;delete u.route;delete u.group;delete u.charge;delete u.relayAt;delete u.command;delete u.stopPassive;delete u.holdPosition;delete u.interception;
  if(!keepQueue)delete u.queue;
  if(clearFollow&&d.followOffsets){delete d.followOffsets[u.id];if(!Object.keys(d.followOffsets).length)d.follow=false;}
@@ -110,7 +111,7 @@ function standGround(s,d,u,ready,bearing){
 }
 // Camp work never pre-empts orders. A staffed gate or patrol is handled
 // separately by its appointed captain, not by these background routines.
-const campDowntime=(d,u)=>u.order==='hold'&&!u.holdPosition&&!u.stopPassive&&
+const campDowntime=(d,u)=>!u.volley&&u.order==='hold'&&!u.holdPosition&&!u.stopPassive&&
  !u.command&&!u.campDuty&&!d.followOffsets?.[u.id];
 export function rtsManages(s,n){return rtsEnabled(s)&&!!own(own(s.rts?.factions,n?.rtsField)?.units,n?.id);}
 export function rtsRegimentReserved(s,r){
@@ -543,7 +544,7 @@ function applyOrder(s,p,d,a,h,heard=null){
  return answer(true,'Order: '+order+'.');
 }
 
-const standardOps=new Set(['move','attack','attackMove','patrol','follow','stop','chargeAt']);
+const standardOps=new Set(['move','attack','attackMove','patrol','follow','stop','chargeAt','volley']);
 const groundOps=new Set(['move','attackMove','patrol']);
 const queueLimit=8,targetRange=44,maxCommandTargets=96;
 const standardText={
@@ -627,7 +628,7 @@ function beginStandard(s,d,list,h){
  }
 }
 function queuedReady(s,d,u){
- if(u.command||u.relayAt>s.time)return false;
+ if(u.volley||u.command||u.relayAt>s.time)return false;
  if(u.order==='hold')return true;
  if(u.order==='march'||u.order==='charge'){
   const n=unit(s,u.id),q=u.order==='march'?u.point:u.charge?.point;
@@ -652,6 +653,7 @@ function pumpStandardOrders(s,d,h){
 }
 function applyStandard(s,p,d,a,rows,h,spoken=false){
  const op=a.op;
+ if(op==='volley')return orderRtsVolley(s,p,d,a,rows,h,spoken);
  if(op==='stop'){
   if(!spoken)relay(s,d,rows,h,standardText.stop);
   for(const u of rows){
@@ -693,6 +695,29 @@ function applyStandard(s,p,d,a,rows,h,spoken=false){
  if(!queue)for(const u of rows)delete u.queue;
  beginStandard(s,d,list,h);
  return answer(true,standardDone[op]);
+}
+function orderRtsVolley(s,p,d,a,rows,h,spoken){
+ if(!h.volley)return answer(false,'Volley is unavailable in this realm.');
+ if(a.queue===true)return answer(false,'Volley is an immediate call; give it without queueing.');
+ const mark=commandTarget(s,p,a.target,h);
+ if(mark?.kind!=='hostile')return answer(false,'Choose a visible hostile unit for the volley.');
+ const ranged=rows.filter(u=>kindOf(unit(s,u.id))==='ranged');
+ if(!ranged.length)return answer(false,'Only ranged troops can fire a volley.');
+ const ready=(spoken?s.time:relay(s,d,ranged,h,'Ranged troops, ready for a volley!'))+h.beat*.75;
+ for(const u of ranged)u.volley={target:mark.n.id,life:idOf(mark.n),ready,sender:p.id,by:idOf(p)};
+ return answer(true,'Volley called for '+ranged.length+(ranged.length===1?' ranged troop.':' ranged troops.'));
+}
+function tickRtsVolley(s,d,u,h,n){
+ const q=u.volley;if(!q)return false;
+ const sender=Object.values(s.players??{}).find(p=>p.id===q.sender);
+ const mark=sender&&idOf(sender)===q.by&&controls(s,d,sender,h)?commandTarget(s,sender,q.target,h,false):null;
+ if(mark?.kind!=='hostile'||idOf(mark.n)!==q.life||kindOf(n)!=='ranged'){delete u.volley;return false;}
+ // A single shared firing tick. Units hold their formation and do not
+ // replace a volley with an attack on unseen targets or chase the mark.
+ if(s.time+1e-7<q.ready)return true;
+ delete u.volley;
+ if(!h.musterAttackBusy(s,n)&&h.isEnemyOf(s,n,mark.n)&&h.sameRoom(s,n,mark.n))h.volley?.(s,n,mark.n);
+ return true;
 }
 function completeStandard(s,d,u){
  resetUnit(s,d,u,true,true);
@@ -861,6 +886,7 @@ function spokenOrder(phrase){
  if(q==='move'||q==='attack-move'||q==='attack move')return {map:'move',phrase:'Move to the marked position'};
  if(q==='patrol')return {map:'patrol',phrase:'Patrol between the marked points'};
  if(q==='follow'||q==='escort')return {map:'follow',phrase:'Escort the marked ally'};
+ if(q==='volley'||q==='fire a volley')return {map:'volley',phrase:'Fire a volley at the marked enemy'};
  if(q==='focus attack'||q==='focus fire')return {map:'attack',phrase:'Attack the marked target'};
  const shape=q.replace(/^form(?:ation)?\s+(?:a\s+)?/,'');
  if(RTS_FORMATIONS.includes(shape))return {op:'formation',value:shape,phrase:'Form '+shape};
@@ -1101,7 +1127,7 @@ function tickVoice(s,d,leader,h){
   if(!reached.length){feedback(s,d,p,h,'No addressed troops heard that order.');delete d.voiceWave;return;}
   const rows=actorRows(s,d,reached.map(u=>u.id)),order=q.order;
   const result=order.fieldFollow?followOrder(s,d,p,h,rows,order):applyOrder(s,p,d,order,h,rows);
-  feedback(s,d,p,h,result.ok&&order.op!=='facing'?'Order received by '+rows.length+(rows.length===1?' troop.':' troops.'):result.message);
+  feedback(s,d,p,h,result.ok&&!['facing','volley'].includes(order.op)?'Order received by '+rows.length+(rows.length===1?' troop.':' troops.'):result.message);
  }
  delete d.voiceWave;
 }
@@ -1120,6 +1146,7 @@ function spokenMapMark(s,p,d,a,h){
  const mark=d.voiceMap;
  if(!mark||mark.by!==idOf(p)||mark.until<=s.time)return answer(false,'Say a map order before marking its destination.');
  if(d.voiceWave)return answer(false,'Wait for the current shout relay to finish.');
+ if(mark.op==='volley'&&a.queue===true)return answer(false,'Volley is an immediate call; mark it without queueing.');
  if(d.shoutOnly?mark.voice!=='shout':!advisorHears(s,p,d,mark.voice,h))return answer(false,d.shoutOnly?'Shout a new map order before marking its destination.':'Your War Advisor cannot hear you here.');
  const op=mark.op;
  if(groundOps.has(op)){
@@ -1127,8 +1154,8 @@ function spokenMapMark(s,p,d,a,h){
    return answer(false,'Choose reachable, explored ground within command range.');
  }else{
   const target=commandTarget(s,p,a.target,h);
-  if(!target||op==='attack'&&target.kind==='ally'||op==='follow'&&target.kind!=='ally')
-   return answer(false,op==='follow'?'Choose a visible ally.':'Choose a visible enemy or hostile fortification.');
+  if(!target||op==='volley'&&target.kind!=='hostile'||op==='attack'&&target.kind==='ally'||op==='follow'&&target.kind!=='ally')
+   return answer(false,op==='follow'?'Choose a visible ally.':op==='volley'?'Choose a visible hostile unit for the volley.':'Choose a visible enemy or hostile fortification.');
  }
  delete d.voiceMap;
  const face=Number.isFinite(a.faceX)&&Number.isFinite(a.faceY)?{faceX:a.faceX,faceY:a.faceY}:{};
@@ -1217,7 +1244,7 @@ export function rtsTalk(s,p,text,voice,h){
  if(order.map){
   if(!rtsPlayerLocked(p))return answer(false,'Enter Command mode to mark an order on the map.');
   d.voiceMap={by,op:order.map,phrase:order.phrase,scope,voice,heard,until:t(s,h,30)};
-  return answer(true,order.map==='follow'?'Click an ally to escort.':order.map==='attack'?'Click the enemy or fortification to attack.':'Click the position to mark.',{mapOrder:order.map});
+  return answer(true,order.map==='follow'?'Click an ally to escort.':order.map==='attack'?'Click the enemy or fortification to attack.':order.map==='volley'?'Click a visible hostile unit for the volley.':'Click the position to mark.',{mapOrder:order.map});
  }
  delete d.voiceMap;
  if(order.op==='order'&&(order.value==='hold'||order.value==='march'))
@@ -1565,6 +1592,7 @@ function tickUnit(s,p,d,u,h,dt,march){
  const n=unit(s,u.id);
  if(!npc(n)||u.guard)return;
  h.upkeep(s,n,dt);
+ if(tickRtsVolley(s,d,u,h,n))return;
  if(u.pendingEngagement&&u.pendingEngagement.at<=s.time){u.engagement=u.pendingEngagement.value;delete u.target;delete u.pendingEngagement;}
  const followPoint=march?.points.get(u.id),aiming=facingFor(u,p,followPoint?march.head:u.face),targetPoint=followPoint??u.point;
  const personal=reaction(s,h,n),queued=u.relayAt>s.time;

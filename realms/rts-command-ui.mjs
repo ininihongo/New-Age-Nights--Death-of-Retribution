@@ -214,7 +214,7 @@ export function installRtsCommand({canvas,hotbar,viewport,read,actors,dispatch,p
   const ids=selectedIds();
   const op=armed??kind??'move';
   if(!armed&&!ids.length){setMsg('Select troops first.');return false;}
-  if(op==='follow'||op==='attack'){setMsg(op==='follow'?'Choose a visible ally to follow.':'Choose a visible hostile target.');return false;}
+  if(op==='follow'||op==='attack'||op==='volley'){setMsg(op==='follow'?'Choose a visible ally to follow.':'Choose a visible hostile target.');return false;}
   const chosen=list().filter(o=>ids.includes(o.id));
   const prior=chosen[0]?.facing;
   const indication=!queue&&!armed&&facing.faceX==null&&finitePoint(prior)&&chosen.every(u=>
@@ -232,14 +232,14 @@ export function installRtsCommand({canvas,hotbar,viewport,read,actors,dispatch,p
    if(soldiers.length){void order({op:'assign',id:hit.id,ids:soldiers});return;}
   }
   if(!armed&&!ids.length){setMsg('Select troops first.');return;}
-  const focus=hostile(mark)&&plan==='attack',follow=allies(mark)&&(!ids.includes(mark.id)||armed)&&(!plan||plan==='follow');
+  const focus=hostile(mark)&&(plan==='attack'||plan==='volley'&&mark.kind==='hostile'),follow=allies(mark)&&(!ids.includes(mark.id)||armed)&&(!plan||plan==='follow');
   const charge=hostile(mark)&&mark.kind!=='structure'&&!plan,breach=mark?.kind==='structure'&&!plan;
   if(focus||follow||charge||breach){
    const op=armed?'mark':charge?'chargeAt':breach?'attack':'follow';
    void order({op,ids,target:mark.id,...(queue?{queue:true}:{})},Number.isFinite(mark.x+mark.y)?{x:mark.x,y:mark.y}:null);
    update();return;
   }
-  if(plan==='follow'||plan==='attack'){setMsg(plan==='follow'?'Choose a visible ally to follow.':'Choose a visible hostile target.');return;}
+  if(plan==='follow'||plan==='attack'||plan==='volley'){setMsg(plan==='follow'?'Choose a visible ally to follow.':'Choose a visible hostile target.');return;}
   const pos=unproject(a),end=b&&unproject(b);
   if(!finitePoint(pos))return;
   const facing=finitePoint(end)?normalize(pos,end):{};
