@@ -23348,10 +23348,19 @@ function townJobCargoLimit(s,p,e,sources=null){
  sources??=craftCarriedSources(s,p);
  return limitTownCargo(p,e,(_,k)=>sources.reduce((n,source)=>n+source.qty(k),0));
 }
+const townJobMayDropLogs=e=>e?.job==='store'||e?.job==='lumber';
+function townJobLogCount(s,p,e,sources=null){
+ if(!townJobMayDropLogs(e))return 0;
+ return (sources??craftCarriedSources(s,p)).reduce((n,source)=>n+source.qty('wood'),0);
+}
+function townJobDropoffCargo(s,p,e){
+ const credited=townJobCargoLimit(s,p,e),wood=townJobLogCount(s,p,e);
+ return wood>(credited.wood??0)?{...credited,wood}:credited;
+}
 function pickTownTask(s,p,e){
  const f=s.buildings[e.flag],b=s.buildings[e.workplace],active=townShift(s,e.job,s.buildings[e.workplace]);
  if(!active.open&&e.job!=='civicMerchant'){
-  const cargo=townJobCargoLimit(s,p,e),d=count(cargo)&&townWorkStorage(s,e.flag,p,e.job==='bank'?'bank':'store',cargo);
+  const cargo=townJobDropoffCargo(s,p,e),d=count(cargo)&&townWorkStorage(s,e.flag,p,e.job==='bank'?'bank':'store',cargo);
   return d?townWorkPoint(d,'deposit','Return work supplies','Deliver any remaining work supplies before the next shift.'):null;
  }
  if(e.job==='civicMerchant'){
@@ -23359,10 +23368,10 @@ function pickTownTask(s,p,e){
   return q&&{...q,detail:q.label};
  }
  if(distance(p,b??f)>52)return townWorkPoint(b??f,'station','Report for work','Return to your workplace to begin your shift.');
- const depotType=e.job==='bank'?'bank':'store',cargo=townJobCargoLimit(s,p,e);
+ const depotType=e.job==='bank'?'bank':'store',cargo=townJobDropoffCargo(s,p,e);
  const restock=()=>townWorkStorage(s,e.flag,p,depotType,cargo);
  const handoff=()=>{const d=restock();return d?townWorkPoint(d,'deposit',e.job==='bank'?'Deposit town gold':'Drop off work supplies',
-  'Open the marked building and choose Deliver work cargo.'):null;};
+  'Open the marked building and choose Drop off resources.'):null;};
  if(['store','bank'].includes(e.job)){
   const d=nearest(Object.values(s.drops).filter(d=>townJobDrop(s,p,d,e)&&distance(p,d)<30&&
    explored(p,d.x,d.y)&&things(d.pack).some(([k])=>inventoryTransferItem(k)&&(e.job==='bank'?k==='gold':k!=='gold')&&packRoom(s,p,k)>0)),p);
@@ -23454,7 +23463,7 @@ export function realmTownWorkView(s,p){
   task=q&&Number.isFinite(q.x+q.y)&&explored(p,q.x,q.y)?q:null;
  const b=s.buildings[e.workplace];
  return {job:e.job,label:townJobLabel(e.job),flag:e.flag,town:f.factionName??knownBannerTown(s,f.id)?.name??'Settlement',
-  workplace:b?.id??null,shift,task,cargo:Object.values(e.cargo??{}).reduce((sum,n)=>sum+n,0),completed:e.completed??0};
+  workplace:b?.id??null,shift,task,cargo:Object.values(e.cargo??{}).reduce((sum,n)=>sum+n,0),logs:townJobLogCount(s,p,e),completed:e.completed??0};
 }
 export function realmTownWorkTarget(s,p){return realmTownWorkView(s,p)?.task??null;}
 function townWorkAction(s,p,a){
@@ -23504,7 +23513,7 @@ function townWorkAction(s,p,a){
   const shift=townShift(s,option.job,s.buildings[option.workplace]),message='You are now working as '+townJobLabel(option.job)+'. Daily shift: '+shift.start+':00–'+shift.end+':00.';
   return ownBanner?msg(true,message):{...msg(true,message),conversation:{speaker:n.name,ask:'Do you have work for me?',reply:message,status:'agreed'}};
  }
- if(!e||!townShift(s,e.job,s.buildings[e.workplace]).open&&a.mode!=='deliver')return msg(false,'You are not on shift. Check your daily hours.');
+ if(!e||!townShift(s,e.job,s.buildings[e.workplace]).open&&!['deliver','dropOffResources'].includes(a.mode))return msg(false,'You are not on shift. Check your daily hours.');
  if(a.mode==='ask'){
   if(!canSpeakToCitizen(s,p,n)||n.flag!==e.flag||!n.settled)return msg(false,'Ask a nearby resident of the town you work for.');
   updateTownTask(s,p,{fast:true});
@@ -23524,15 +23533,17 @@ function townWorkAction(s,p,a){
   bindMarketBag(b,b.stock);bindMarketBag(p,p.pack);shift(b.stock,p.pack,'seed',1);e.seedIssuedDay=townShift(s,e.job,s.buildings[e.workplace]).day;updateTownTask(s,p,{fast:true});
   return msg(true,'One seed issued for planting on the marked ground.');
  }
- if(a.mode==='deliver'){
+ if(a.mode==='deliver'||a.mode==='dropOffResources'){
   const type=e.job==='bank'?'bank':'store';
   if(!b||b.type!==type||b.flag!==e.flag||!nearPrivateProperty(s,p,b)||b.claimedBy!=null&&!canInteractProperty(s,p,b))
    return msg(false,'Use a public '+(type==='bank'?'bank':'storehouse')+' in the town that employs you.');
   const sources=craftCarriedSources(s,p),cargo=townJobCargoLimit(s,p,e,sources);
   bindMarketBag(b,b.stock);
-  let units=0;
+  const wood=a.mode==='dropOffResources'?townJobLogCount(s,p,e,sources):0;
+  const requested=wood>(cargo.wood??0)?{...cargo,wood}:cargo;
+  let units=0,credited=0;
   const used=new Set();
-  for(const [k,n] of things(cargo)){
+  for(const [k,n] of things(requested)){
    let left=Math.min(storeRoom(s,b,k),n);
    for(const source of sources){
     if(left<=0)break;
@@ -23542,14 +23553,16 @@ function townWorkAction(s,p,a){
     const moved=shift(holder.pack,b.stock,k,amount);if(!moved)continue;
     if(grade){const quality=b.qualities??={};quality[k]=Math.max(grade,quality[k]??0);}
     if(!holder.pack[k]){if(holder.quality)delete holder.quality[k];if(holder.qualities)delete holder.qualities[k];}
-    units+=moved;left-=moved;add(cargo,k,-moved);used.add(source);
+    const paid=Math.min(moved,cargo[k]??0);credited+=paid;
+    units+=moved;left-=moved;if(paid)add(cargo,k,-paid);used.add(source);
    }
   }
   for(const source of used)source.finish?.();
   if(!units)return msg(false,'No work cargo can be delivered here. Storage may be full.');
   if(p.workCargo&&!sources.some(source=>source.qty(p.workCargo)>0))workCargo(s,p,null);
-  grant(s,p,Math.min(units,5));e.completed=(e.completed??0)+1;updateTownTask(s,p,{fast:true});
-  return msg(true,'Delivered '+units+' from your shift.');
+  if(credited){grant(s,p,Math.min(credited,5));e.completed=(e.completed??0)+1;}
+  updateTownTask(s,p,{fast:true});
+  return msg(true,units===credited?'Delivered '+units+' from your shift.':'Dropped off '+units+' to the storehouse.'+(credited?' '+credited+' counted toward your shift.':''));
  }
  return msg(false,'Unknown work request.');
 }

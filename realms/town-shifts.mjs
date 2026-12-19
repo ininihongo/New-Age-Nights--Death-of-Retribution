@@ -33,7 +33,8 @@ export const newTownEmployment=(s,p,f,job,b)=>({body:townWorkerBody(p),flag:f.id
 const townCargoJobs=new Set(['store','bank','gatherer','lumber','mine']);
 export function townWorkSnapshot(s,p,a,inventory){
  const e=townEmployment(s,p),t=e?.task;if(!t||!townShift(s,e.job,s.buildings[e.workplace]).open)return null;
- if((a.action==='pickup'||a.action==='bucketPile'&&a.mode==='take')&&t.kind==='pickup'&&a.id===t.id||
+ if(((a.action==='pickup'||a.action==='bucketPile'&&a.mode==='take')&&a.id===t.id||
+     a.action==='carryPack'&&a.mode==='liftLogs'&&a.drop===t.id)&&t.kind==='pickup'||
     a.action==='gather'&&t.kind==='gather'&&String(a.target)===t.id||
     a.action==='drawWell'&&t.kind==='well'&&a.id===t.id||
     a.action==='industry'&&['start','claim'].includes(a.mode)&&a.id===e.workplace||
