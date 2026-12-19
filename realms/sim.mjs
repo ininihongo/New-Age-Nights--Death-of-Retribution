@@ -10965,8 +10965,9 @@ function quest(s,p,q,a){
  }
  return a.choice?'This quest is not ready for that action.':null;
 }
-function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false){
- if(combatPartyAllies(s,(attacker.role?s.players[attacker.role]:s.people[attacker.id])??attacker,target))return;
+function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false,weaponContact=false){
+ const friendly=weaponContact&&weaponPeers(s,attacker,target);
+ if(!weaponContact&&combatPartyAllies(s,(attacker.role?s.players[attacker.role]:s.people[attacker.id])??attacker,target))return;
  if(!skipWard&&blockElementalWardContact(s,target,attacker,null,w,sound))return;
  const armorItem=gearEquippedItem(target,'armor'),armor=armorItem?gearStats(armorItem).defense:GEAR[target.armor]?.defense??0;
  const guarded=(target.buffs?.guard??0)>s.time;
@@ -10988,7 +10989,7 @@ function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false){
  if(target.elementalStatuses)force=absorbElementalShield(target,force,s.time);
  target.hp=Math.max(0,target.hp-force);
  if(landedElementalInterruption)finishElementalChannel(s,target,target.hp<=0?'death':'interrupted',elementalChannelApi);
- if(s.civicDefenseVersion===1&&force>0&&wasAlive&&usesDuels(s))civicAssault(s,target,author);
+ if(!friendly&&s.civicDefenseVersion===1&&force>0&&wasAlive&&usesDuels(s))civicAssault(s,target,author);
  if(force>0&&wasAlive)markWarContact(s,author,target);
  if(force>0&&s.realmSight===1&&sightNpc(target)&&sightObserver(target)&&isEnemyOf(s,target,author)){
   const q=s.sightIntel?.[target.id];
@@ -11016,8 +11017,8 @@ function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false){
  }
  if(earned&&target.hp===0&&!downed)creditHostileVictory(s,hostileSource);
  if(force>0){
-  gearWear(armorItem);if(target.rest)delete target.rest;warnWarband(s,target,attacker);
-  if(realmWildHostiles(s)&&!target.dead&&target.bandId)wildBandDamage(s,attacker,target,target.hp===0,message=>log(s,message));
+  gearWear(armorItem);if(target.rest)delete target.rest;if(!friendly)warnWarband(s,target,attacker);
+  if(!friendly&&realmWildHostiles(s)&&!target.dead&&target.bandId)wildBandDamage(s,attacker,target,target.hp===0,message=>log(s,message));
  }
  if(hpBefore>0&&target.hp===0)finishNpcEstate(s,target);
  if(target.hp===0&&s.foes[target.id]){
@@ -12885,10 +12886,16 @@ function blockElementalWardContact(s,target,attacker,incoming,w,sound){
  markWarContact(s,attacker,target);
  return true;
 }
-function duelHit(s,a,b,w,k,mult,incoming=null,sound=true){
- if(b.hp<=0||combatPartyAllies(s,a,b)||siegeTruce(s,a,b))return;
+function weaponPeers(s,a,b){
+ if(combatPartyAllies(s,a,b)||wildPackAllies(s,a,b))return true;
+ const group=battleGroup(a);
+ return !!(elementalFactionAllies(s,a,b)||group&&group===battleGroup(b)||!a.creature&&!b.creature&&a.flag&&a.flag===b.flag)&&!isEnemyOf(s,a,b);
+}
+function duelHit(s,a,b,w,k,mult,incoming=null,sound=true,weaponContact=false){
+ if(b.hp<=0||!weaponContact&&combatPartyAllies(s,a,b)||siegeTruce(s,a,b))return;
+ const friendly=weaponContact&&weaponPeers(s,a,b);
  if(blockElementalWardContact(s,b,a,incoming,w,sound))return;
- if(s.warSpokenMuster===1)battleCampAssault(s,b,a,warBattleApi);
+ if(!friendly&&s.warSpokenMuster===1)battleCampAssault(s,b,a,warBattleApi);
  markWarContact(s,a,b);
  if(!w.elementalPeriodic&&(b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time)){
   // Incoming direction points toward the source of the contact, which may no longer be where the shooter stands.
@@ -12897,15 +12904,15 @@ function duelHit(s,a,b,w,k,mult,incoming=null,sound=true){
    b.stamina=Math.max(0,(b.stamina??90)-18*(1-specialBuff(b,'impactEffort'))*(s.realmHandsVersion===1&&b.offhand==='woodShield'&&b.pack?.woodShield>0?GEAR.woodShield.guardEffort:1));
    gearWear(gearEquippedItem(b,'weapon'));
    if(specialBuff(b,'guardRegen'))b.lastSpecialBlock=s.time;
-   if(s.civicDefenseVersion===1)civicAssault(s,b,a);
-   warnWarband(s,b,a);
+   if(!friendly&&s.civicDefenseVersion===1)civicAssault(s,b,a);
+   if(!friendly)warnWarband(s,b,a);
    if(b.stamina<=0){b.guardHeld=false;b.guardUntil=0;eventPoint(s,'break',b.x,b.y,b.x,b.y,b,'guard',true,null,w.comboPower?'blocked':null);}
    else eventPoint(s,'block',b.x,b.y,b.x,b.y,b,'guard',true,null,w.comboPower?'blocked':null);
    // A guard that was up at contact protects HP, even if that contact empties the stamina bar.
    return;
   }
  }
- hit(s,a,b,w,k,mult,sound,true);
+ hit(s,a,b,w,k,mult,sound,true,weaponContact);
  loseSoldier(s,b);
 }
 function realmBackstab(s,n,target){
@@ -12977,15 +12984,15 @@ function finishMeleeCombo(s,n,a){
   }
   const canProvoke=Boolean(n.role&&!wildType(n)&&!n.warKind);
   for(const target of nearCombat(s,n.x,n.y,a.w.range+1)){
-   if(target===n||target.hp<=0||target.dead||hits.includes(target.id)||combatPartyAllies(s,n,target)||
-      !inSameSpace(s,n,target)||(!canProvoke&&!isEnemyOf(s,n,target))||
+   if(target===n||target.hp<=0||target.dead||hits.includes(target.id)||siegeTruce(s,n,target)||
+      !inSameSpace(s,n,target)||(!canProvoke&&!isEnemyOf(s,n,target)&&!weaponPeers(s,n,target))||
       !bladeContact(s,n,target,angle,lo,hi,a.w.range,a.natural))continue;
    const surprise=a.ambush&&!a.connected?realmBackstab(s,n,target):1;
    hits.push(target.id);a.connected=true;
    const tower=s.buildings[target.inside];
    if(tower?.type==='tower'&&tower.hp>0&&n.inside!==target.inside){
     if(!hits.includes(tower.id)){hits.push(tower.id);towerHit(s,tower,a.w.damage*a.mult*liveW.comboPower*damageScale(s,a.w)*(1+specialBuff(n,'fortForce')));}
-   }else duelHit(s,n,target,surprise>1?{...liveW,backstab:surprise}:liveW,a.k,a.mult);
+   }else duelHit(s,n,target,surprise>1?{...liveW,backstab:surprise}:liveW,a.k,a.mult,null,true,true);
   }
  }
  a.comboSwept=to;
@@ -13044,7 +13051,7 @@ function finishDuelAttacks(s,actors){
    // two-handed swing or explicit cleave ability may contact the whole arc.
    const canProvoke=Boolean(n.role&&!wildType(n)&&!n.warKind);
    const targets=(cleave||!hitIds.length?nearCombat(s,n.x,n.y,a.w.range+1):[]).filter(target=>
-    target!==n&&!combatPartyAllies(s,n,target)&&(canProvoke||isEnemyOf(s,n,target))&&
+    target!==n&&!siegeTruce(s,n,target)&&(canProvoke||isEnemyOf(s,n,target)||weaponPeers(s,n,target))&&
     !hitIds.includes(target.id)&&inSameSpace(s,n,target)&&closeInArc(s,n,target,dir,a.w.range,a.wide?.30:.55,!natural));
    if(!cleave&&targets.length>1){
     targets.sort((a,b)=>distance(n,a)-distance(n,b)||a.id.localeCompare(b.id));targets.length=1;
@@ -13056,7 +13063,7 @@ function finishDuelAttacks(s,actors){
     const tower=s.buildings[target.inside];
     if(tower?.type==='tower'&&tower.hp>0&&n.inside!==target.inside){
      if(!hitIds.includes(tower.id)){hitIds.push(tower.id);towerHit(s,tower,a.w.damage*a.mult*damageScale(s,a.w)*(1+specialBuff(n,'fortForce')));}
-    }else duelHit(s,n,target,surprise>1?{...a.w,backstab:surprise}:a.w,a.k,a.mult);
+    }else duelHit(s,n,target,surprise>1?{...a.w,backstab:surprise}:a.w,a.k,a.mult,null,true,true);
    }
    // Older in-flight swings can finish under their old rules.
    if(a.hitAt!=null){
@@ -13089,7 +13096,7 @@ function freeShot(s,shot,dt){
  const run=Math.min(shot.left,shot.speed*dt),{x,y,vx,vy}=shot;
  let target=null,range=run;
  for(const o of nearCombat(s,x+vx*run*.5,y+vy*run*.5,run*.5+1)){
-  if(o.hp<=0||o.dead||o.id===n.id||combatPartyAllies(s,n,o)||n.warKind&&!isEnemyOf(s,n,o)||!matchingHouseFloor(shot,o)||shot.skip&&o.inside===shot.skip)continue;
+  if(o.hp<=0||o.dead||o.id===n.id||siegeTruce(s,n,o)||shot.w.spellId==='kickSoul'&&weaponPeers(s,n,o)||n.warKind&&!isEnemyOf(s,n,o)&&!weaponPeers(s,n,o)||!matchingHouseFloor(shot,o)||shot.skip&&o.inside===shot.skip)continue;
   const building=s.buildings[o.inside];
   if(building?.type==='tower'&&building.hp>0)continue;
   const d=rayCircle(x,y,vx,vy,run,o,(o.wardHP??0)>0?.61:oozeType(o)?oozeRadius(o):.35);
@@ -13123,7 +13130,7 @@ function freeShot(s,shot,dt){
   else eventPoint(s,'strike',center.x,center.y,center.x,center.y,shot,'cover',loud);
  }else if(target){
   center={x:x+vx*range,y:y+vy*range};
-  if(shot.allySafe&&!isEnemyOf(s,n,target)){endShot(s,shot,center.x,center.y);return false;}
+  if(shot.allySafe&&!isEnemyOf(s,n,target)&&!weaponPeers(s,n,target)){endShot(s,shot,center.x,center.y);return false;}
   if(target.wardHP>0){
    target.wardHP=Math.max(0,target.wardHP-shot.w.damage*shot.mult*damageScale(s,shot.w));
    eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield');
@@ -13136,7 +13143,7 @@ function freeShot(s,shot,dt){
    endShot(s,shot,center.x,center.y);
    return false;
   }
-  duelHit(s,n,target,shot.w,shot.k,shot.mult,{x:-vx,y:-vy},loud);
+  duelHit(s,n,target,shot.w,shot.k,shot.mult,{x:-vx,y:-vy},loud,true);
  }else{
   shot.x=x+vx*run;shot.y=y+vy*run;shot.left-=run;
   if(shot.left>.02)return true;
@@ -13147,12 +13154,12 @@ function freeShot(s,shot,dt){
  if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
  if(shot.w.line==='magic'&&blast>0){
   eventPoint(s,'burst',center.x,center.y,center.x,center.y,target??shot,'magic');
-  for(const other of nearCombat(s,center.x,center.y,blast))if(other!==target&&other!==n&&!combatPartyAllies(s,n,other)&&(!n.warKind&&!shot.allySafe||isEnemyOf(s,n,other))&&other.hp>0&&inSameSpace(s,target??n,other)){
+  for(const other of nearCombat(s,center.x,center.y,blast))if(other!==target&&other!==n&&!siegeTruce(s,n,other)&&(!n.warKind&&!shot.allySafe||isEnemyOf(s,n,other)||weaponPeers(s,n,other))&&other.hp>0&&inSameSpace(s,target??n,other)){
    const gap=distance(other,center);
    if(gap>blast)continue;
    if(gap>.2&&firstCover(s,center.x,center.y,(other.x-center.x)/gap,(other.y-center.y)/gap,gap-.12))continue;
    if(other.wardHP>0)other.wardHP=Math.max(0,other.wardHP-shot.w.damage*.42*damageScale(s,shot.w));
-   else duelHit(s,n,other,shot.w,shot.k,shot.mult*.45,{x:center.x-other.x,y:center.y-other.y},false);
+   else duelHit(s,n,other,shot.w,shot.k,shot.mult*.45,{x:center.x-other.x,y:center.y-other.y},false,true);
   }
  }
  return false;
@@ -13170,6 +13177,43 @@ function perhapsGuard(s,n,w){
  if(hash(s.seed,Math.floor(s.time*8),n.id.length,538)<.28)return false;
  aimToward(n,threatening.x-n.x,threatening.y-n.y);n.guardUntil=s.time+.53;return true;
 }
+function meleeLanePeers(s,n,reach){
+ return nearCombat(s,n.x,n.y,reach+2).filter(o=>o!==n&&alive(o)&&!o.ghost&&!o.offline&&
+  distance(n,o)<=reach+2.4&&inSameSpace(s,n,o)&&weaponPeers(s,n,o));
+}
+function meleeLaneOpen(s,n,target,w,k,peers,bonus=1){
+ const angle=Math.atan2(target.y-n.y,target.x-n.x),v={x:Math.cos(angle),y:Math.sin(angle)},reach=w.range*bonus;
+ const natural=innateCreatureStrike(n,k);
+ return !peers.some(o=>distance(n,o)<.61||(comboApplies(w,{})?
+  bladeContact(s,n,o,angle,-COMBO_HALF,COMBO_HALF,reach,natural):closeInArc(s,n,o,v,reach,.55,!natural)));
+}
+const meleeLaneReservations=new WeakMap();
+function meleeBattleApproach(s,n,target,w,k,desired=null){
+ const peers=meleeLanePeers(s,n,w.range);
+ const bearing=Math.atan2(n.y-target.y,n.x-target.x),side=n.aimY<0?-1:1;
+ const radius=Math.max(.52,w.range*.82),candidates=desired?[desired]:[],prior=meleeLaneReservations.get(n);
+ if(prior?.s===s&&prior.target===target.id&&prior.until>s.time)candidates.unshift(prior.point);
+ for(const turn of [0,.52*side,-.52*side,1.02*side,-1.02*side,1.58*side,-1.58*side]){
+  const a=bearing+turn;candidates.push({x:target.x+Math.cos(a)*radius,y:target.y+Math.sin(a)*radius});
+ }
+ const point=candidates.find(pt=>{
+  if(distance(n,pt)<.18||distance(pt,target)>w.range+.14||blocked(s,pt.x,pt.y)||
+     (roomAt(s,pt.x,pt.y)?.id??null)!==(n.inside??null))return false;
+  const v={...n,x:pt.x,y:pt.y};
+  if(!meleeLaneOpen(s,v,target,w,k,peers))return false;
+  return !peers.some(o=>{
+   const seat=meleeLaneReservations.get(o);
+   if(seat?.s===s&&seat.until>s.time&&(distance(seat.point,pt)<.68||!meleeLaneOpen(s,v,target,w,k,[{...o,...seat.point}])))return true;
+   const a=o.combat;if(a?.w?.line!=='melee'||!a.dir)return false;
+   const dir=a.comboBearing??a.dir;
+   return a.combo?bladeContact(s,o,v,Math.atan2(dir.y,dir.x),-COMBO_HALF,COMBO_HALF,a.w.range,a.natural):
+    closeInArc(s,o,v,dir,a.w.range,a.wide?.30:.55,!a.natural);
+  });
+ })??null;
+ if(point)meleeLaneReservations.set(n,{s,target:target.id,until:s.time+.52,point});
+ else meleeLaneReservations.delete(n);
+ return point;
+}
 function aimNPC(s,n,target,w,k,bonus=1,allySafe=false,confirmedReport=false,personalDefense=false){
  if(!npcWeaponSupply(s,n,k,w))return false;
  if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time)return false;
@@ -13185,6 +13229,7 @@ function aimNPC(s,n,target,w,k,bonus=1,allySafe=false,confirmedReport=false,pers
  }
  if(!target||distance(n,target)>w.range*bonus+.15||!inSameSpace(s,n,target)||
     ((!confirmedReport||!personalDefense&&realmSneaking(s,target))&&!realmCanDetectSneak(s,n,target)))return false;
+ if(w.line==='melee'&&!meleeLaneOpen(s,n,target,w,k,meleeLanePeers(s,n,w.range*bonus),bonus))return false;
  aimToward(n,target.x-n.x,target.y-n.y);const v=aimVector(n);
  if(w.line!=='melee'&&allies.some(o=>(!n.fortWall||o.fortWall&&Math.abs(o.fortHeight-n.fortHeight)<.42)&&rayCircle(n.x,n.y,v.x,v.y,Math.min(w.range*bonus,distance(n,target)),o,.43)<Infinity))return false;
  if(w.line==='magic'){
@@ -13407,6 +13452,7 @@ function executeBattleOrder(s,n,order,dt){
   // own cooldown, line of fire, mana and ammo. Early arrows don't steer.
   if(volley&&s.time%1.55>.41)return true;
   if(aimNPC(s,n,target,w,k))return true;
+  if(w.line==='melee'&&(n.nextHit??0)<=s.time&&!tow){const p=meleeBattleApproach(s,n,target,w,k,slot);if(p)battleStep(s,n,p,dt,2.9,target);}
   if(volley&&(n.nextHit??0)<=s.time&&slot){
    const p={x:slot.x-axis.y*side*.55,y:slot.y+axis.x*side*.55};
    if(!blocked(s,p.x,p.y))battleStep(s,n,p,dt,2.3,target);
@@ -13415,7 +13461,9 @@ function executeBattleOrder(s,n,order,dt){
  }
  // Stand within weapon reach instead of steering at a target's center.
  const d=Math.max(.001,gap),q=tow??target,stand=Math.min(d,Math.max(.35,reach*.78));
- battleStep(s,n,{x:q.x+(n.x-q.x)/d*stand,y:q.y+(n.y-q.y)/d*stand},dt,3.3);
+ const approach={x:q.x+(n.x-q.x)/d*stand,y:q.y+(n.y-q.y)/d*stand};
+ const pointSafe=w.line==='melee'&&!tow?meleeBattleApproach(s,n,target,w,k,approach):approach;
+ if(pointSafe)battleStep(s,n,pointSafe,dt,3.3);
  return true;
 }
 function localBattle(s,n,mark,dt,retreatOnly=false){
@@ -15998,9 +16046,11 @@ const nomadDefenseApi={...civicDefenseApi,afterBattle:startNomadCare,
    if(aimNPC(s,n,target,w,k,1,true,true))return true;
    if((n.nextHit??0)>s.time||n.guardUntil>s.time)return true;
   }
-  if(chase>0&&gap>Math.max(.55,w.range*.86)&&gap<=chase){
+  if(chase>0&&gap<=chase&&(w.line==='melee'||gap>Math.max(.55,w.range*.86))){
    const stop=Math.min(.8,w.range*.61),x=n.x,y=n.y;
-   civicDefenseApi.walk(s,n,{id:target.id,x:target.x+(x-target.x)*stop/gap,y:target.y+(y-target.y)*stop/gap},dt,charge?3.9:2.95,charge);
+   const point=w.line==='melee'?meleeBattleApproach(s,n,target,w,k):{x:target.x+(x-target.x)*stop/gap,y:target.y+(y-target.y)*stop/gap};
+   if(!point)return false;
+   civicDefenseApi.walk(s,n,{id:target.id,...point},dt,charge?3.9:2.95,charge);
    return Math.hypot(n.x-x,n.y-y)>.001;
   }
   return false;
@@ -21760,7 +21810,9 @@ function siegeDuel(s,n,foe,dt){
  const {w,k}=battleKit(s,n);
  if(attackInProgress(n,s.time))return true;
  if(aimNPC(s,n,foe,w,k,1,true,true))return true;
- if(distance(n,foe)>Math.max(.63,w.range*.83))walk(s,n,foe,dt,3.8,false,false,null,'run');
+ if(w.line==='melee'){
+  if((n.nextHit??0)<=s.time){const point=meleeBattleApproach(s,n,foe,w,k);if(point)battleStep(s,n,point,dt,3.5,foe);}
+ }else if(distance(n,foe)>Math.max(.63,w.range*.83))walk(s,n,foe,dt,3.8,false,false,null,'run');
  return true;
 }
 function warFight(s,n,foe,dt){
@@ -27589,10 +27641,9 @@ function fieldDetachmentBattle(s,leader,roster,targets,dt,field){
   const gap=target?distance(n,target):Infinity,reached=!post||distance(n,post)<.78;
   if(target&&line==='melee'){
    if(row===0&&order?.mode==='charge'&&distance(n,state.anchor)<8.5&&gap<5.5){
-    if(gap<=w.range+.1){if(detachmentAttack(s,n,target))continue;}
-    else{
-     const stop=Math.max(.42,w.range*.67),p={x:target.x+(n.x-target.x)/gap*stop,y:target.y+(n.y-target.y)/gap*stop};
-     battleStep(s,n,p,dt,3.9,target);continue;
+    if(gap<=w.range+.1&&detachmentAttack(s,n,target))continue;
+    if(gap>w.range+.1||(n.nextHit??0)<=s.time){
+     const p=meleeBattleApproach(s,n,target,w,k,post);if(p){battleStep(s,n,p,dt,3.9,target);continue;}
     }
    }
    if(row===(order?.holdRow??0)&&gap<=w.range+.1&&detachmentAttack(s,n,target))continue;
