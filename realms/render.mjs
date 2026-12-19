@@ -1824,7 +1824,7 @@ export function drawFurnitureGhost(ctx,s,cam,preview,relief=false){
     if(poly.some(q=>q.behind))return;
     faces.push({q:poly,alpha,color,depth:poly.reduce((n,q)=>n+q.depth,0)/poly.length});
    };
-   const mesh={tri(a,b,c,ink){keepFace([a,b,c].map(q=>project(...q)),ink,.62);},
+   const mesh={wayfarer:!cam.fp&&!cam.commandTopDown,tri(a,b,c,ink){keepFace([a,b,c].map(q=>project(...q)),ink,.62);},
     quad(a,b,c,d,ink){keepFace([a,b,c,d].map(q=>project(...q)),ink,.48);},
     box(x,y,z,w,d,h,color,a=0){
     const c=Math.cos(a),s=Math.sin(a);

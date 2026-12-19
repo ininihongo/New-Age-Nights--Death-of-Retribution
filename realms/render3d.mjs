@@ -1,4 +1,6 @@
+import {addWayfarerClaimLot} from './wayfarer-claims.mjs';
 import {groundHeight} from './world.mjs';
+import {paintWayfarerBridge,wayfarerWorkedTrailFinish} from './wayfarer-road-art.mjs';
 import {cartCargoStamp} from './cart-cargo-art.mjs';
 import {livestockAnimals} from './husbandry.mjs';
 import {addReliefLivestock,livestockLeashPairs,addReliefLivestockLeash} from './husbandry-art.mjs';
@@ -6,8 +8,9 @@ import {drawElementalEffects,elementalChannelRows,elementalAmbientAirRow} from '
 import {elementalGolemActors,drawClassicGolem,addReliefGolem,elementalGolemProjection,elementalGolemPoint} from './elemental-golems.mjs';
 import {realmElementalChannelVisual,realmElementalEffects,realmProjectileHeight,realmProjectileSlope} from './sim.mjs';
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,linearConstructionEndpoints,siteArtStamp,linearArtStamp} from './construction-art.mjs';
+import {addWayfarerConstruction} from './wayfarer-construction.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
-import {buildingBlocksCamera,objectBlocksCamera,roomWallWindow,splitRoomWall,terrainBlocksCamera,terrainCameraCoverage,createCameraClearance,CAMERA_CLEAR_RADIUS} from './camera-clearance.mjs';
+import {buildingBlocksCamera,objectBlocksCamera,roomWallWindow,splitRoomWall,roomWallContactBounds,terrainBlocksCamera,terrainCameraCoverage,createCameraClearance,CAMERA_CLEAR_RADIUS} from './camera-clearance.mjs';
 import {workedRoadHex} from './worked-road.mjs';
 import {standingTimber,rootedTimber} from './wildwood.mjs';
 import {GROUND_BUMP_PERIOD,installGroundBump} from './ground-bump.mjs';
@@ -43,7 +46,7 @@ import {roadBodyCell,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNode
 import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance} from './sim.mjs';
 import {visibleCemeteryRows,cemeteryArtCount,addCemeteryArt,houseView,roomPresentation,drawSky,drawRallyCall,drawComboDots,comboRingHue,makeGroundShading,groundSoilStamp,downedCountdown,drawDownedCountdown,drawCaptainChevron} from './render.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
-import {resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,addFurnitureModel,drawEntrancePlaque,addFirstPersonEquipment} from './assets3d.mjs';
+import {addWayfarerMarketStall,addWayfarerCemetery,resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,addFurnitureModel,drawEntrancePlaque,addFirstPersonEquipment} from './assets3d.mjs';
 import {ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
 
 const rgbCache=new Map();
@@ -873,6 +876,8 @@ function appendLandResources(s,p,cam,climate,region,x,y,t,tier,model,native,fall
 }
 function paintLand(s,p,cam,climate,region,cells,roadPainter){
  const model=new RealmMesh(),native=[],falls=[],contacts=new Map();
+ const roadArt=!cam.fp&&!cam.commandTopDown&&!cam.handheld&&cam.mist?.mode!=='low'&&cam.scale>=22;
+ const snow=Math.round(climate.snowCover*10)/10;
  for(const {x,y} of cells){
   const t=terrain(s,x,y),v=hash(s.seed,x,y,82),material=voxelType(s,x,y);
   const tidal=tidalCell(s,x,y,t);
@@ -881,11 +886,14 @@ function paintLand(s,p,cam,climate,region,cells,roadPainter){
   const tier=roadTier(s,x,y);
   const bridge=tier&&tier!=='foot'?bridgeRenderCell(s,x,y,(u,v)=>explored(p,u,v)):null;
   if(bridge){
-   // The crossing is the same road finish with no sides, rails or supports.
-   for(const [a,b,c] of bridgeSurfaceFaces(bridge))model.tri(a,b,c,roadColors[bridge.kind]);
+   // The imported surface finish never adds rails, supports or any lift.
+   const faces=bridgeSurfaceFaces(bridge);
+   if(!roadArt||!paintWayfarerBridge(model,bridge,tier,faces,snow))
+    for(const [a,b,c] of faces)model.tri(a,b,c,roadColors[bridge.kind]);
   }
   if(tier&&!bridge?.deck){
-   const finish=roadFinish(roadAt(s,x,y),tier,Math.round(climate.snowCover*10)/10);
+   const base=roadFinish(roadAt(s,x,y),tier,snow);
+   const finish=roadArt&&base.type==='dirt'&&s.fineEarth&&workedRoadHex(s,...terrainHex(x+.5,y+.5))?wayfarerWorkedTrailFinish(base):base;
    const {shape,edges,joint,width,lines}=roadBodyCell(s,x,y,(u,v)=>explored(p,u,v));
    const paint=roadPainter();
    if(joint)paint.joint(model,shape.x,shape.y,joint,finish);
@@ -2008,8 +2016,9 @@ export function createRealm3d(canvas){
   const lean=cam.handheld&&backend.kind==='canvas'&&!cam.fp;
   const ax=lean?Math.floor(eye.x/4)*4+2:0,ay=lean?Math.floor(eye.y/4)*4+2:0;
   const coarse=(x,y)=>lean&&reliefBand(x,y,ax,ay,5)==='out';
-  const style=(x,y,land)=>(land?calendar+'/'+reliefBand(x,y,rx,ry,34)+'/'+resourceArtBand:'-')+'/'+Number(fine(x,y))+'/'+Number(coarse(x,y));
-  const key=[environment,calendar,resourceArtBand,fogStamp(cam.mist),rx,ry,region.r,p.role,s.mapRevision,p.fogRevision,s.soilPaintVersion??0,lean,ax,ay].join('/');
+  const roadArt=!cam.fp&&!cam.commandTopDown&&!cam.handheld&&cam.mist?.mode!=='low'&&cam.scale>=22;
+  const style=(x,y,land)=>(land?calendar+'/'+reliefBand(x,y,rx,ry,34)+'/'+resourceArtBand+'/'+Number(roadArt):'-')+'/'+Number(fine(x,y))+'/'+Number(coarse(x,y));
+  const key=[environment,calendar,resourceArtBand,roadArt,fogStamp(cam.mist),rx,ry,region.r,p.role,s.mapRevision,p.fogRevision,s.soilPaintVersion??0,lean,ax,ay].join('/');
   let shade,roads;
   const roadPainter=()=>roads??=createTerrainRoadPainter({
    see:(x,y)=>explored(p,x,y),diamond:(x,y)=>reliefDiamond(s,x,y),
@@ -2076,7 +2085,10 @@ export function createRealm3d(canvas){
   }
   if(sceneryDirty&&overview?.early?.size)for(const e of overview.early.values())
    for(const [id,part] of e.scenery.contacts)if(!contactRoots.has(id))contactRoots.set(id,{bounds:part});
+  const wayfarer=!cam.fp&&!tactical;
+  const artMesh=(mesh=new RealmMesh())=>{mesh.wayfarer=wayfarer;return mesh;};
   const carriers=constructionCarriers(s),scene=backend.kind==='webgl'&&!cam.handheld?new StagedRealmMesh(dynamicStores[nextDynamicStore++&1]):new RealmMesh(),fading=new RealmMesh(),souls=new RealmMesh(),cameraCover=new RealmMesh(),spectral=[],floors=new Map(),labels=[],advisors=[],captainLabels=[],wards=[],entranceLabels=[],rescueLabels=[],lightBuildings=[],z=cam.fp?22:cam.scale;
+  artMesh(scene);artMesh(fading);
   const inView=o=>{
    if(!fogShown(cam.mist,o.x,o.y,2))return false;
    if(cam.fp)return Math.hypot(o.x-cam.x,o.y-cam.y)<region.r-4;
@@ -2207,7 +2219,7 @@ export function createRealm3d(canvas){
   // Keep exact contact triangles for other queries.
   const paintProp=(id,o,paint,{model=null,bounds=null,alpha=1,seen=true,types=[],reach=12}={})=>{
    if(objectCut&&(clearance.hasObject(id)||seen&&distance(eye,o)<reach)){
-    if(!model){model=new RealmMesh();paint(model);}
+    if(!model){model=artMesh();paint(model);}
     const opacity=objectAlpha(id,seen?(bounds??renderedBounds(model)):null);
     if(opacity<1){
      contact(cameraCover,o,types,()=>appendCovered(model,opacity*alpha,backend.kind==='canvas'),seen);
@@ -2223,13 +2235,31 @@ export function createRealm3d(canvas){
    if(seenAt(q))paintProp('fall:'+q.x+':'+q.y,q,mesh=>addFallingTreeModel(mesh,q.node,q.x,q.y,reliefHeight(s,q.x,q.y),q.v,c,combatTime,q.detail));
    return true;
   });
+  if(wayfarer&&!hudless&&!construction?.ghost&&!eye.inside&&z>=8&&selection?.id&&
+    (selection.sel==='project'||selection.sel==='building'||selection.sel==='door')){
+   const lot=selection.sel==='project'?s.construction?.[selection.id]:s.buildings[selection.id];
+   if(lot&&showStructure(lot)&&explored(p,lot.x,lot.y)){
+    const flag=lot.type==='flag'?lot.id:lot.flag;
+    const tint=selection.sel==='project'?'#e4bd78':heraldry.banner(flag)?.color??'#d9e7c1';
+    addWayfarerClaimLot(fading,lot,(x,y)=>reliefHeight(s,x,y),
+     t=>explored(p,t.x,t.y)&&fogShown(cam.mist,t.x,t.y,1)&&frame.loaded(Math.floor(t.x),Math.floor(t.y)),tint);
+   }
+  }
   for(const id of siteModels.keys())if(!s.construction?.[id])siteModels.delete(id);
   for(const job of Object.values(s.construction??{}))if(showStructure(job)){
    const h=reliefHeight(s,job.x,job.y),phase=constructionVisual(job,s.time),existing=s.buildings[job.target];
-   const stamp=siteArtStamp(job,phase,existing)+'/'+h;
+   const authored=wayfarer&&!job.campTent&&z>=17&&distance(eye,job)<(cam.handheld?10:16);
+   const factionColor=job.type==='flag'?(job.heraldry?.color??(heraldry.banner(job.id)??heraldry.banner(job.flag))?.color):null;
+   const snow=authored?Math.round(c.snowCover*10)/10:0;
+   const stamp=[siteArtStamp(job,phase,existing),h,authored,factionColor,snow].join('/');
    let row=siteModels.get(job.id);
    if(row?.stamp!==stamp){
-    const model=new RealmMesh();addConstructionArt(model,job,h,phase,existing);
+    const model=new RealmMesh();
+    if(!authored||!addWayfarerConstruction(model,job,h,phase,existing,()=>{
+     const shell=artMesh(),b={...job,hp:1,noSign:true,...(phase<1?{door:{hp:0}}:null),...(factionColor?{factionColor}:null)};
+     addBuildingModel(shell,b,h,null,houseSpec(s,b),snow,true);
+     return shell;
+    }))addConstructionArt(model,job,h,phase,existing);
     row={stamp,model};siteModels.set(job.id,row);
    }
    contact(scene,job,['project'],()=>scene.append(row.model));
@@ -2248,9 +2278,9 @@ export function createRealm3d(canvas){
    const g=construction.ghost;
    if(g&&visible(g)){
     const h=reliefHeight(s,g.x,g.y);
-    const stamp=[g.type,g.x,g.y,g.angle,g.radius,g.roomDesign,g.roomVariant,g.interiorVariant,h].join('/');
+    const stamp=[g.type,g.x,g.y,g.angle,g.radius,g.roomDesign,g.roomVariant,g.interiorVariant,g.factionColor,h,wayfarer].join('/');
     if(stamp!==constructionGhostModel?.stamp){
-     const model=new RealmMesh();addBuildingModel(model,{...g,noSign:true},h+.012,null,houseSpec(s,g),0,false);
+     const model=artMesh();addBuildingModel(model,{...g,noSign:true},h+.012,null,houseSpec(s,g),0,wayfarer);
      constructionGhostModel={stamp,model};
     }
     const from=fading.opacity.length;fading.append(constructionGhostModel.model);
@@ -2258,7 +2288,14 @@ export function createRealm3d(canvas){
    }
   }
   let reliefArtBudget=1;
-  for(const b of Object.values(s.buildings))if(!b.fortWall&&showStructure(b)){
+  const visibleBuildings=Object.values(s.buildings).filter(b=>!b.fortWall&&showStructure(b));
+  // Distant structures retain the original LOD. Limit dense authored shells
+  // independently of interiors, doors, light and collision.
+  const shellLimit=cam.handheld||cam.mist?.mode==='low'?4:8;
+  const shells=new Set(wayfarer?visibleBuildings.filter(b=>b.hp>0&&b.type!=='well'&&b.type!=='flag'&&distance(eye,b)<17)
+   .map(b=>({id:b.id,gap:distance(eye,b)-(buildingModels.get(b.id)?.model.wayfarerShell ? .4 : 0)}))
+   .sort((a,b)=>a.gap-b.gap||String(a.id).localeCompare(String(b.id))).slice(0,shellLimit).map(b=>b.id):[]);
+  for(const b of visibleBuildings){
    if(b.hp>0&&(z>=7||cam.fp))lightBuildings.push(b);
    const spec=houseSpec(s,b),roomView=roomPresentation(s,b,eye,z,!!cam.fp);
    const story=s.roomArchitecture===1?(roomView?.story??null):cam.fp?(eye.inside===b.id?houseLevel(eye):null):
@@ -2266,13 +2303,14 @@ export function createRealm3d(canvas){
    floors.set(b.id,roomView?.mode==='facade'?0:story);
    const h=reliefHeight(s,b.x,b.y),snow=Math.round(c.snowCover*10)/10,factionColor=b.type==='flag'?heraldry.banner(b.id)?.color:null;
    const stamp=[s.seed,b.id,b.type,b.x,b.y,b.hp===0,b.radius,b.roomDesign,b.roomVariant,b.roomLayout,b.interiorVariant,b.angle,b.facing,h,story,roomView?.mode,spec?.variant,spec?.stories,
-    story==null&&!roomView?null:b.furnishingRevision??0,b.openTent,b.campTent?.kind,b.campTent?.race,b.campTent?.variant,b.campTent?.legacy,b.door?.open,b.door?.hp===0,b.door?.locked,b.businessHiring,!!b.jailCells?.[0]?.locked,!!b.jailCells?.[1]?.locked,snow,factionColor].join('/');
+    story==null&&!roomView?null:b.furnishingRevision??0,b.openTent,b.campTent?.kind,b.campTent?.race,b.campTent?.variant,b.campTent?.legacy,b.door?.open,b.door?.hp===0,b.door?.locked,b.businessHiring,!!b.jailCells?.[0]?.locked,!!b.jailCells?.[1]?.locked,snow,factionColor,wayfarer,shells.has(b.id)].join('/');
    let prior=buildingModels.get(b.id);
    const desired=b.hp>0&&(story!=null||cam.fp&&distance(eye,b)<12||
     z>=(prior?.detail?19:22)&&distance(eye,b)<(prior?.detail?17:14));
    if(prior?.stamp!==stamp||prior.detail!==desired&&reliefArtBudget>0){
     const detail=desired&&(story!=null||prior?.detail||reliefArtBudget-->0);
-    const model=new RealmMesh(),doorMesh=new RealmMesh();
+    const model=artMesh(),doorMesh=new RealmMesh();
+    model.wayfarerShell=shells.has(b.id);
     addBuildingModel(model,factionColor?{...b,factionColor}:b,h,story,spec,snow,!!detail,roomView,doorMesh);
     prior={stamp,model,doorMesh,detail:!!detail};
     if(buildingModels.size>180&&!buildingModels.has(b.id))buildingModels.delete(buildingModels.keys().next().value);
@@ -2342,7 +2380,12 @@ export function createRealm3d(canvas){
     appendReliefRange(scene,prior.model,from);
    });
    if(bounds){
-    bounds.inspection??={id:b.id,sel:'building',x:b.x,y:b.y};if(alpha>=1)contactBlockers.push(bounds);
+    if(alpha>=1){
+     const opaque=wallCut?(wallCut.contactBounds??=roomWallContactBounds(prior.model,wallRange,wallCut)):[bounds];
+     for(const part of opaque){
+      part.inspection??={id:b.id,sel:'building',x:b.x,y:b.y};contactBlockers.push(part);
+     }
+    }
     for(const part of prior.model.contactParts??[]){
      // Interior fixtures can be viewed from within, not actuated through
      // a wall from another room. Keep visibility and authority unchanged.
@@ -2370,8 +2413,8 @@ export function createRealm3d(canvas){
    }
    const yard=b.hp>0&&b.yardClutter&&b.yardClutter.kind!=='handcart'&&yardPropAt(b);
    if(yard&&(z>=8||cam.fp)&&seenAt(yard)&&distance(eye,yard)<105&&!roadAt(s,Math.floor(yard.x),Math.floor(yard.y))){
-    const ground=reliefHeight(s,yard.x,yard.y),mark=[yard.x,yard.y,yard.angle,yard.kind,yard.variant,ground].join('/');
-    if(prior.yardStamp!==mark){prior.yardStamp=mark;prior.yardModel=new RealmMesh();addYardProp(prior.yardModel,yard,ground);prior.yardBounds=null;}
+    const ground=reliefHeight(s,yard.x,yard.y),mark=[yard.x,yard.y,yard.angle,yard.kind,yard.variant,ground,wayfarer].join('/');
+    if(prior.yardStamp!==mark){prior.yardStamp=mark;prior.yardModel=artMesh();addYardProp(prior.yardModel,yard,ground);prior.yardBounds=null;}
     paintProp('yard:'+b.id,{...yard,id:'town-yard:'+b.id},null,{model:prior.yardModel,bounds:prior.yardBounds??=renderedBounds(prior.yardModel),types:['furniture']});
    }
    if(cam.fp&&story!==null&&!architectureTent(b)){
@@ -2394,10 +2437,10 @@ export function createRealm3d(canvas){
    const gateClose=o.gate?.open&&o.gate.closeAt?Math.min(.96,Math.max(0,Math.round((s.time-o.gate.closeStart)/(o.gate.closeAt-o.gate.closeStart)*14)/14)):0;
    const h=reliefHeight(s,x,y),foot=o.stair?fortStair(o).foot:null,
     footOffset=foot?reliefHeight(s,foot.x,foot.y)-h:0,towerActive=s.buildings[o.towerId]?.hp>0,
-    fortDetail=z>=16&&distance(eye,o)<17,mark=[o.a.x,o.a.y,o.b.x,o.b.y,o.kind,o.walkable,h,footOffset,o.stair?.side,o.gate?.open,o.gate?.span,gateClose,towerActive,fortDetail].join('/');
+    fortDetail=z>=16&&distance(eye,o)<17,mark=[o.a.x,o.a.y,o.b.x,o.b.y,o.kind,o.walkable,h,footOffset,o.stair?.side,o.gate?.open,o.gate?.span,gateClose,towerActive,fortDetail,wayfarer].join('/');
    let row=wallModels.get(o.id);
    if(row?.mark!==mark){
-    const model=new RealmMesh();
+    const model=artMesh();
     addWorldProp(model,'wall',{...o,towerActive,fortDetail,gateClose,fortFootOffset:footOffset},h);
     if(!row&&wallModels.size>=320)wallModels.delete(wallModels.keys().next().value);
     row={mark,model};wallModels.set(o.id,row);
@@ -2410,10 +2453,10 @@ export function createRealm3d(canvas){
   if(!eye.inside&&(z>=6||cam.fp)){
    const detail=z>=12||cam.fp;
    for(const o of visibleCemeteryRows(s,eye,seenAt)){
-    const h=reliefHeight(s,o.x,o.y),mark=[o.x,o.y,o.kind,o.state,cemeteryArtCount(o),h,detail,Boolean(o.type)].join('/');
+    const h=reliefHeight(s,o.x,o.y),mark=[o.x,o.y,o.kind,o.state,cemeteryArtCount(o),h,detail,Boolean(o.type),wayfarer].join('/');
     let cached=cemeteryModels.get(o.id);
     if(cached?.mark!==mark){
-     const model=new RealmMesh();addCemeteryArt(model,o,h,detail);
+     const model=artMesh();if(!detail||!addWayfarerCemetery(model,o,h))addCemeteryArt(model,o,h,detail);
      if(!cached&&cemeteryModels.size>=192)cemeteryModels.delete(cemeteryModels.keys().next().value);
      cached={mark,model};cemeteryModels.set(o.id,cached);
     }
@@ -2431,6 +2474,7 @@ export function createRealm3d(canvas){
   const actorLens=cam.fp?perspectiveBasis(cam):null;
   for(const a of [...playerStallMarks(s),...Object.values(s.people).filter(n=>n.hp>0&&n.civicStall?.phase==='open'&&!n.civicStall.counter).map(n=>n.civicStall)])if(showStructure(a)){
    const h=reliefHeight(s,a.x,a.y);
+   if(addWayfarerMarketStall(scene,a,h))continue;
    addBuildingModel(scene,{type:'tent',x:a.x,y:a.y,radius:.65,hp:1,angle:a.angle??0,noSign:true},h);
    scene.box(a.x+.40,a.y+.17,h,.27,.24,.28,'#b8864f');
   }
@@ -2440,10 +2484,10 @@ export function createRealm3d(canvas){
    let cartClear=1;
    if(c.driverRole)cartClear=paintProp('cart:'+c.id,c,m=>addYardProp(m,cartArt,h),{alpha,seen,types:['bodyCart']});
    else{
-    const stamp=[s.seed,c.x,c.y,c.angle,c.variant,h,cartCargoStamp(cargoAppearance)].join('/');
+    const stamp=[s.seed,c.x,c.y,c.angle,c.variant,h,cartCargoStamp(cargoAppearance),wayfarer].join('/');
     let prior=bodyCartModels.get(c.id);
     if(prior?.stamp!==stamp){
-     const model=new RealmMesh();addYardProp(model,cartArt,h);prior={stamp,model};
+     const model=artMesh();addYardProp(model,cartArt,h);prior={stamp,model};
      if(bodyCartModels.size>=180)bodyCartModels.clear();
      bodyCartModels.set(c.id,prior);
     }
@@ -2465,11 +2509,11 @@ export function createRealm3d(canvas){
   }
   for(const id of outdoorFurnitureModels.keys())if(!Object.hasOwn(s.outdoorFurniture??{},id))outdoorFurnitureModels.delete(id);
   if(z>=8||cam.fp)for(const {o:row,alpha,seen} of fade(sightFixtures,Object.values(s.outdoorFurniture??{}))){
-   const ground=reliefHeight(s,row.x,row.y),stamp=[row.item,row.x,row.y,row.z,row.angle,row.variant,ground].join('/');
+   const ground=reliefHeight(s,row.x,row.y),stamp=[row.item,row.x,row.y,row.z,row.angle,row.variant,ground,wayfarer].join('/');
    let saved=outdoorFurnitureModels.get(row.id);
    if(saved?.stamp!==stamp){
     const prop=outdoorFurnitureView(row);if(!prop)continue;
-    const mesh=new RealmMesh();
+    const mesh=artMesh();
     if(prop.yardKind)addYardProp(mesh,{...prop,kind:prop.yardKind},ground+(prop.z??0));else addFurnitureModel(mesh,prop,ground);
     if(outdoorFurnitureModels.size>=180)outdoorFurnitureModels.clear();
     outdoorFurnitureModels.set(row.id,saved={stamp,mesh});

@@ -1,10 +1,11 @@
 // Presentation only. These rays describe the orthographic camera, not an
 // actor's eyes; callers continue to use authoritative sight/picking rules.
-import {rayMeshContact} from './object-contact.mjs';
+import {rayMeshContact,renderedBounds} from './object-contact.mjs';
 const TILT=.72,RISE=Math.sqrt(1-TILT*TILT);
 export const CAMERA_UP_X=RISE*Math.SQRT1_2;
 export const CAMERA_UP_Z=TILT;
 export const CAMERA_CLEAR_RADIUS=5.8;
+const ROOM_WINDOW_SCALE=1.25;
 const smooth=(a,b,x)=>{const v=Math.max(0,Math.min(1,(x-a)/(b-a)));return v*v*(3-2*v);};
 const direction=[CAMERA_UP_X,CAMERA_UP_X,CAMERA_UP_Z];
 export const CAMERA_OBJECT_OPACITY=.50;
@@ -51,7 +52,7 @@ export function roomWallWindow(eye,feet,height,part){
  if(!points.some(([side,y])=>rayMeshContact({
   origin:[eye.x+side,eye.y-side,feet+height*y],direction
  },part,height*2+.30)<Infinity))return null;
- return {x:eye.x,y:eye.y,z:chest,radius:Math.min(.79,Math.max(.36,height*RISE*.5+.18))};
+ return {x:eye.x,y:eye.y,z:chest,radius:ROOM_WINDOW_SCALE*Math.min(.79,Math.max(.36,height*RISE*.5+.18))};
 }
 function roomPoint(v,cut){
  const dx=v[0]-cut.x,dy=v[1]-cut.y,dz=v[2]-cut.z,forward=(dx+dy)*ROOM_SIDE;
@@ -111,6 +112,17 @@ export function splitRoomWall(source,range,cut){
   emit(cover,front,layer,alpha*(1-a*.94));
  }
  return {solid,cover};
+}
+
+// Only fragments in the opaque pass stop pointer rays. The same clipped
+// triangles used to render the rim keep the feathered opening clickable.
+export function roomWallContactBounds(source,range,split){
+ if(!split?.cover.values.length)return [renderedBounds(source)];
+ const fixed=[
+  range.start>0?renderedBounds(source,0,range.start):null,
+  range.end<source.values.length?renderedBounds(source,range.end):null
+ ].filter(Boolean);
+ return split.solid.values.length?[...fixed,renderedBounds(split.solid)]:fixed;
 }
 
 export function terrainBlocksCamera(eye,feet,heightAt,charted){

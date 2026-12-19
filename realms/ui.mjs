@@ -1,3 +1,4 @@
+import {wayfarerLotHexes} from './wayfarer-claims.mjs';
 import {cemeteryScene} from './sim.mjs';
 import {realmJailCellView} from './sim.mjs';
 import {isFoodItem,isEdibleFood,migrateLegacyRealmFood} from './food-items.mjs';
@@ -466,8 +467,9 @@ function rtsProjection(o,box=canvas.getBoundingClientRect()){
  const q=mapPoint(o.x,o.y,.17);
  return {x:q.x*box.width/cam.w,y:q.y*box.height/cam.h};
 }
-function rtsActors(){
+function rtsActors(ids=null){
  const eye=me(),rect=canvas.getBoundingClientRect();return (rtsView()?.units??[]).flatMap(q=>{
+  if(ids&&!ids.has(q.id))return [];
   const a=rtsActor(q.id);if(!a||a.hp<=0||a.dead||a.rescue||a.inside||!fogShown(cam.mist,a.x,a.y,2)||!explored(eye,a.x,a.y))return [];
   const p=rtsProjection(interpolated.get(q.id)??a,rect);
   if(p.x<-20||p.y<-20||p.x>rect.width+20||p.y>rect.height+20||!inspectionActorVisible(eye,a))return [];
@@ -3084,7 +3086,13 @@ function targetAt(pt){
 function targetAtPoint(pt){
  const x=Math.floor(pt.x),y=Math.floor(pt.y);
  if(!Number.isFinite(x+y))return null;
- const eye={...me(),...interpolated.get(me().id)},authed=o=>(!o.inside||eye.inside===o.inside)&&inspectionActorVisible(eye,o);
+ const eye={...me(),...interpolated.get(me().id)};
+ // Check expensive sight and house-floor visibility only after geometry
+ // says this pointer can actually hit the candidate. Keep the original
+ // pose for the authority-side visibility check, separate from the drawn one.
+ const sources=new WeakMap(),sameRoom=o=>!o.inside||eye.inside===o.inside;
+ const pickable=(o,view)=>{sources.set(view,o);return view;};
+ const authed=o=>!sources.has(o)||inspectionActorVisible(eye,sources.get(o));
  const bed=s.retribution?heroBed(s,eye):null;
  const room=eye.inside?s.buildings[eye.inside]:null;
  const fixtures=room?listFurniture(s,room,houseLevel(eye)):[...nearbyPlacedFurniture(eye),...npcYardFixtures(s,eye)];
@@ -3092,14 +3100,14 @@ function targetAtPoint(pt){
  const candidates=[
   ...fixtures.map(f=>({...f,sel:'furniture',r:Math.max(.26,Math.hypot(f.w,f.d)*.53),label:display(f.item)})),
   ...(bed?[{...bed,sel:'bed',label:'Bed',r:.32}]:[]),
-  ...Object.values(s.players).filter(x=>x.role!==role&&!x.ghost&&(!x.offline||x.rescue)&&authed(x)).map(x=>({...x,sel:x.rescue?'rescue':'partner',label:x.rescue?(x.name??'Player')+' · '+rescueLabel(x.rescue):x.name??'Host',r:x.rescue?.state==='carried'?.32:.47})),
-  ...Object.values(s.foes).filter(x=>!x.dead&&authed(x)).map(x=>({...x,sel:'enemy',label:x.creature,r:.56})),
-  ...Object.values(s.people).filter(x=>!x.bed&&x.hp>0&&authed(x)).map(x=>({...x,sel:'person',label:x.name,r:.47})),
-  ...Object.values(s.drops).filter(x=>corpseOnGround(x)&&authed(x)).map(x=>({...x,sel:x.corpse?'corpse':'drop',label:x.corpse?corpseName(me(),x):x.iceBlock?'Ice block':x.carryPack?carryPackLabel(x.carryPack.kind):(x.modularDropView??realmModularDropView(s,me(),x))?.name??'Dropped supplies',r:x.corpse?(x.corpse.shape==='ooze'?.48:.68):.4})),
-  ...bodyCartViews(s,interpolated).filter(authed).map(x=>({...x,sel:'bodyCart',label:'Handcart',r:.77})),
-  ...Object.values(s.ballistae).filter(authed).map(x=>({...x,sel:'ballista',label:'Mini-ballista',r:.5})),
+  ...Object.values(s.players).filter(x=>x.role!==role&&!x.ghost&&(!x.offline||x.rescue)&&sameRoom(x)).map(x=>pickable(x,{...x,sel:x.rescue?'rescue':'partner',label:x.rescue?(x.name??'Player')+' · '+rescueLabel(x.rescue):x.name??'Host',r:x.rescue?.state==='carried'?.32:.47})),
+  ...Object.values(s.foes).filter(x=>!x.dead&&sameRoom(x)).map(x=>pickable(x,{...x,sel:'enemy',label:x.creature,r:.56})),
+  ...Object.values(s.people).filter(x=>!x.bed&&x.hp>0&&sameRoom(x)).map(x=>pickable(x,{...x,sel:'person',label:x.name,r:.47})),
+  ...Object.values(s.drops).filter(x=>corpseOnGround(x)&&sameRoom(x)).map(x=>pickable(x,{...x,sel:x.corpse?'corpse':'drop',label:x.corpse?corpseName(me(),x):x.iceBlock?'Ice block':x.carryPack?carryPackLabel(x.carryPack.kind):(x.modularDropView??realmModularDropView(s,me(),x))?.name??'Dropped supplies',r:x.corpse?(x.corpse.shape==='ooze'?.48:.68):.4})),
+  ...bodyCartViews(s,interpolated).filter(sameRoom).map(x=>pickable(x,{...x,sel:'bodyCart',label:'Handcart',r:.77})),
+  ...Object.values(s.ballistae).filter(sameRoom).map(x=>pickable(x,{...x,sel:'ballista',label:'Mini-ballista',r:.5})),
   ...(s.retribution?Object.values(s.roadJobs??{}).map(j=>workSite(s,j.id)).filter(Boolean).map(j=>({...j,sel:'project',r:.60})):[]),
-  ...livestockAnimals(s).filter(authed).map(q=>({...q,...interpolated.get(q.id),sel:'livestock',label:LIVESTOCK[q.animal]?.name??'Livestock',r:LIVESTOCK[q.animal]?.r??.4})),
+  ...livestockAnimals(s).filter(sameRoom).map(q=>pickable(q,{...q,...interpolated.get(q.id),sel:'livestock',label:LIVESTOCK[q.animal]?.name??'Livestock',r:LIVESTOCK[q.animal]?.r??.4})),
   ...plots,
   ...Object.values(s.buildings).filter(b=>b.hp>0&&(b.type==='flag'||b.type==='well')&&realmShowsStructure(eye,b)).map(b=>({...b,sel:'building',label:display(b.type),r:b.radius+.2}))
  ];
@@ -3157,33 +3165,34 @@ function targetAtPoint(pt){
    const q=rayPoint(t);
    if(!q.behind)hits.push({o,d:0,depth:q.depth,exact:true});
   };
+  const usable=(raw,o)=>authed(raw)&&canSeeGameTarget(eye,o)&&pointerRoomAllows(eye,o);
   for(const raw of candidates){
    const o={...raw,...interpolated.get(raw.id)};
-   if(!pointerRoomAllows(eye,o,false)||landscape3d.contactPassesThrough(s,o)||!explored(me(),o.x,o.y)||!fogShown(cam.mist,o.x,o.y,2)||!canSeeGameTarget(eye,o))continue;
+   if(!pointerRoomAllows(eye,o,false)||landscape3d.contactPassesThrough(s,o)||!explored(me(),o.x,o.y)||!fogShown(cam.mist,o.x,o.y,2))continue;
    if((o.kind==='water'||o.kind==='ice')&&o.sel==='node'){
     const q=reliefProject(cam,o.x,o.y,realmVisualHeight(s,o,.055));
-    if(o.base&&!q.behind&&q.depth>=solidDepth&&pointerRoomAllows(eye,o))hits.push({o,d:1,depth:q.depth});
+    if(o.base&&!q.behind&&q.depth>=solidDepth&&usable(raw,o))hits.push({o,d:1,depth:q.depth});
     continue;
    }
    const t=ray?landscape3d.contactDepth(s,ray,o,rayLimit):null;
    if(t!=null){
-    if(Number.isFinite(t)){if(pointerRoomAllows(eye,o))addExact(o,t);}
+    if(Number.isFinite(t)){if(usable(raw,o))addExact(o,t);}
     else if(o.sel==='node'&&ray&&rayLimit>=groundLimit-.12){
      const q=reliefProject(cam,o.x,o.y,realmVisualHeight(s,o,.13));
      const d=resourceContactGrace(o.kind,pt.px,pt.py,q.x,q.y,q.pixelScale??cam.scale);
-     if(Number.isFinite(d)&&!q.behind&&(!cam.fp||!pt.hit||q.forward<=pt.forward+.18)&&pointerRoomAllows(eye,o))loose.push({o,d,depth:q.depth});
+     if(Number.isFinite(d)&&!q.behind&&(!cam.fp||!pt.hit||q.forward<=pt.forward+.18)&&usable(raw,o))loose.push({o,d,depth:q.depth});
     }
     continue;
    }
    if(o.sel==='project'&&s.construction?.[o.id])continue;
    if(o.sel==='furniture'){
     const depth=furnitureRayDepth(s,cam,pt,o,furnitureFloorHeight(s,room,houseLevel(eye),o));
-    if(Number.isFinite(depth)&&depth>=solidDepth&&(!cam.fp||!pt.hit||depth>=-pt.forward-.06)&&pointerRoomAllows(eye,o))hits.push({o,d:0,depth,exact:true});
+    if(Number.isFinite(depth)&&depth>=solidDepth&&(!cam.fp||!pt.hit||depth>=-pt.forward-.06)&&usable(raw,o))hits.push({o,d:0,depth,exact:true});
     continue;
    }
    if(o.sel==='node'){
     // A legacy spring on the browser edition is drawn as water only.
-    if(o.kind==='spring'&&Math.hypot(o.x-pt.x,o.y-pt.y)<.37&&pointerRoomAllows(eye,o)){
+    if(o.kind==='spring'&&Math.hypot(o.x-pt.x,o.y-pt.y)<.37&&usable(raw,o)){
      const depth=reliefProject(cam,o.x,o.y,realmVisualHeight(s,o,.06)).depth;
      if(depth>=solidDepth)hits.push({o,d:1,depth});
     }
@@ -3193,7 +3202,7 @@ function targetAtPoint(pt){
    const q=reliefProject(cam,o.x,o.y,center);
    if(q.behind||cam.fp&&pt.hit&&q.forward>pt.forward+o.r)continue;
    const r=Math.max(9,(q.pixelScale??cam.scale)*o.r),d=Math.hypot(pt.px-q.x,pt.py-q.y)/r;
-   if(d<=1&&q.depth>=solidDepth&&pointerRoomAllows(eye,o))hits.push({o,d,depth:q.depth});
+   if(d<=1&&q.depth>=solidDepth&&usable(raw,o))hits.push({o,d,depth:q.depth});
   }
   hits.sort((a,b)=>Number(!!b.exact)-Number(!!a.exact)||(a.exact||cam.fp?b.depth-a.depth||a.d-b.d:a.d-b.d||b.depth-a.depth));
   // Objects in front of the ground (including a blocker the player
@@ -3208,7 +3217,8 @@ function targetAtPoint(pt){
  const furnitureHits=fixtures.filter(o=>visible(o)&&furnitureSolidParts(o).some(part=>furnitureContains(part,pt.x,pt.y))&&pointerRoomAllows(eye,{...o,sel:'furniture'}))
   .sort((a,b)=>(b.z??0)-(a.z??0)||distance(a,pt)-distance(b,pt));
  if(furnitureHits.length)return {...furnitureHits[0],sel:'furniture',label:display(furnitureHits[0].item)};
- const hits=candidates.filter(o=>o.sel!=='furniture'&&!(o.sel==='project'&&s.construction?.[o.id])&&visible(o)&&(o.sel==='node'&&o.kind!=='water'&&o.kind!=='ice'?classicResourceContact(s,o,pt,cam,canvas.ownerDocument):o.base||distance(o,pt)<=o.r)&&pointerRoomAllows(eye,o));
+ const hits=candidates.filter(o=>o.sel!=='furniture'&&!(o.sel==='project'&&s.construction?.[o.id])&&(o.sel==='node'&&o.kind!=='water'&&o.kind!=='ice'?visible(o)&&classicResourceContact(s,o,pt,cam,canvas.ownerDocument):
+  (o.base||distance(o,pt)<=o.r)&&authed(o)&&visible(o))&&pointerRoomAllows(eye,o));
  const props=hits.filter(o=>o.sel!=='node').sort((a,b)=>distance(a,pt)/a.r-distance(b,pt)/b.r);
  const plants=hits.filter(o=>o.sel==='node'&&o.kind!=='water'&&o.kind!=='ice');
  // Classic paints resources in row order; a nearer foreground stamp is
@@ -8465,7 +8475,9 @@ function constructionPlacementFrame(p,hudless,now){
  for(const q of preview?.blockers??[])if(chart(q))targets.set(q.kind+'/'+(q.id??q.key),{...q,alpha:.88});
  const nodes=new Map(),props=new Map(),roads=[];
  for(const q of targets.values()){if(q.key)nodes.set(q.id??q.key,q);else if(q.kind==='furniture')props.set(q.id,q);else roads.push(q);}
- return {ghost:preview?.ghost??null,valid:preview?.ok??false,nodes,props,roads};
+ const ghost=preview?.ghost;
+ const factionColor=plan?.type==='flag'&&/^#[0-9a-f]{6}$/i.test(plan.factionColor??'')?plan.factionColor:null;
+ return {ghost:ghost&&factionColor?{...ghost,factionColor}:ghost??null,valid:preview?.ok??false,nodes,props,roads};
 }
 function drawConstructionRoadMarks(marks){
  if(!marks?.roads.length)return;
@@ -8568,9 +8580,16 @@ function drawPlacement(plan,pt){
   const {target,info}=candidate;
   plan.previewReason=info.reason;
   const b=s.buildings[p.inside],item=FURNITURE_ITEMS[plan.item];
-  if(item&&explored(p,target.x,target.y)&&fogShown(cam.mist,target.x,target.y,2))
-   drawFurnitureGhost(ctx,s,cam,{...(info.fixture??(b?furniturePreview(b,plan.item,0,0):item)),kind:item.kind,x:info.mounted?.x??target.x,y:info.mounted?.y??target.y,
-    angle:info.mounted?info.worldAngle:plan.angle??0,worldZ:info.worldZ,building:b?.id,story:houseLevel(p),valid:info.ok},drawingRelief);
+  if(item&&explored(p,target.x,target.y)&&fogShown(cam.mist,target.x,target.y,2)){
+   const ghost={...(info.fixture??(b?furniturePreview(b,plan.item,0,0):item)),kind:item.kind,x:info.mounted?.x??target.x,y:info.mounted?.y??target.y,
+    angle:info.mounted?info.worldAngle:plan.angle??0,worldZ:info.worldZ,building:b?.id,story:houseLevel(p),valid:info.ok};
+   if(drawingRelief&&!cam.fp&&!b){
+    ctx.lineWidth=.85;
+    for(const t of wayfarerLotHexes(ghost,true))if(explored(p,t.x,t.y)&&fogShown(cam.mist,t.x,t.y,1))
+     paintHex(t.q,t.r,info.ok?lotOrange:['#ff584819','#ff9c8f90']);
+   }
+   drawFurnitureGhost(ctx,s,cam,ghost,drawingRelief);
+  }
  }else if(plan.heightOnly){
   if(z>=12){
    const {visible}=placementCandidates(plan);ctx.lineWidth=.6;
@@ -8618,7 +8637,7 @@ function drawPlacement(plan,pt){
    const q=info.quote;if(info.ok&&q&&plan.type!=='flag'&&s.settlementResearchVersion===1)
     plan.previewReason+=(q.tier>0?' · Level '+q.tier:'')+' · '+(s.freePlay===true?'Free Play':showQty(q.cost)+(q.labor?' · '+q.labor+' s labor':''));
    ctx.lineWidth=.9;
-   for(const t of tiles)if(explored(p,t.x,t.y))paintHex(t.q,t.r,lotOrange);
+   for(const t of tiles)if(explored(p,t.x,t.y))paintHex(t.q,t.r,drawingRelief&&!cam.fp&&!info.ok?['#ff584819','#ff9c8f90']:lotOrange);
    if(info.ghost&&plan.type!=='flag'&&plan.type!=='well')drawConstructionHeading(info.ghost,['#0000','#ffe6a4'],true);
   }else plan.previewReason='Choose a charted site on the map.';
   if(terrainHeightsOn&&z>=19)drawHeightLabels(placementCandidates(terrainHeightPlan).visible);

@@ -7337,7 +7337,10 @@ function draftRoad(s,r){const tile=r.tiles[r.i];return tile?r.project==='wall'?{
 function builtRoadTouchesLot(s,x,y,r,wideOnly=false){
  const p={x,y};
  for(const t of foundationTiles(x,y,r+(wideOnly ? .82 : BRIDGE_LOOKUP_PAD))){
-  const tier=roadTier(s,t.x,t.y);if(!tier||tier==='foot'||wideOnly&&s.roadWidths?.[cellKey(t.x,t.y)]!==1)continue;
+  // Only explicitly widened built streets can reject an automatic lot.
+  // Do not resolve an unrelated procedural road when the tile cannot qualify.
+  if(wideOnly&&s.roadWidths?.[cellKey(t.x,t.y)]!==1)continue;
+  const tier=roadTier(s,t.x,t.y);if(!tier||tier==='foot')continue;
   const bridge=roadBridgeAt(s,t.x,t.y);
   if(bridge){
    if(bridge.edges.some(e=>constructionTouchesStrip(p,r,bridge,e,e.width)))return true;
@@ -9472,10 +9475,13 @@ function townLanes(s,flag,kind,profile=null){
  }
 }
 function wallNearLot(s,x,y,r){
- return Object.values(s.walls??{}).some(w=>{
+ const reach=r+.20;
+ for(const w of Object.values(s.walls??{})){
   const ax=Math.min(w.a.x,w.b.x),ay=Math.min(w.a.y,w.b.y),bx=Math.max(w.a.x,w.b.x),by=Math.max(w.a.y,w.b.y);
-  return Math.hypot(x-clamp(x,ax,bx),y-clamp(y,ay,by))<r+.20;
- });
+  if(ax-x>reach+1e-6||x-bx>reach+1e-6||ay-y>reach+1e-6||y-by>reach+1e-6)continue;
+  if(Math.hypot(x-clamp(x,ax,bx),y-clamp(y,ay,by))<reach)return true;
+ }
+ return false;
 }
 function legalLotSpace(s,x,y,r,prepare,flag){
  if(cemeteryGrowthZone(s,x,y,r)||buildingAt(s,x,y,r+.35)||wallNearLot(s,x,y,r))return false;
@@ -9484,7 +9490,7 @@ function legalLotSpace(s,x,y,r,prepare,flag){
  if(s.buildings[flag]?.wideStreets===1&&builtRoadTouchesLot(s,x,y,r+.16,true))return false;
  for(let v=Math.floor(y-r);v<=Math.floor(y+r);v++)for(let u=Math.floor(x-r);u<=Math.floor(x+r);u++){
   if(distance({x,y},{x:u+.5,y:v+.5})>r+.17)continue;
-  if(prepare&&sector(s,u+.5,v+.5)&&sector(s,u+.5,v+.5)!==flag)return false;
+  if(prepare){const owner=sector(s,u+.5,v+.5);if(owner&&owner!==flag)return false;}
   if(terrain(s,u,v)==='peak'||['major','town','home'].includes(roadTier(s,u,v)))return false;
  }
  return true;
@@ -9492,13 +9498,18 @@ function legalLotSpace(s,x,y,r,prepare,flag){
 function legalLot(s,x,y,r,prepare=false,flag=null){
  return legalLotSpace(s,x,y,r,prepare,flag)&&(prepare||!s.frontier||foundationIsFlat(s,x,y,r))&&!wetBuildingFootprint(s,x,y,r);
 }
+// Directions and ranking categories do not change between lot candidates.
+const continentalLotDirections=Array.from({length:12},(_,i)=>{
+ const a=i*Math.PI/6;return [Math.cos(a),Math.sin(a)];
+});
 function continentalLotCandidates(s,t,kind,anchor){
  const r=townBody(s,kind),[cx,cy]=chunkAt(anchor.x,anchor.y),roads=new Map(),wide=t.urbanProfile?.wideLots===1;
+ const p=t.urbanProfile,base=t.regionalBuild&&p?({hamlet:19,village:29,town:40,city:51})[p.size]:42;
+ const spread=wide?Math.round(base*1.24):base,reach=wide?67:54,candidateReach=wide?68:55;
  const add=(x,y)=>{
-  const base=t.regionalBuild&&t.urbanProfile?({hamlet:19,village:29,town:40,city:51})[t.urbanProfile.size]:42;
-  const spread=wide?Math.round(base*1.24):base;
-  if(distance(anchor,{x:x+.5,y:y+.5})>spread||distance(t,{x:x+.5,y:y+.5})>(wide?67:54))return;
-  roads.set(cellKey(x,y),{x:x+.5,y:y+.5});
+  const q={x:x+.5,y:y+.5};
+  if(distance(anchor,q)>spread||distance(t,q)>reach)return;
+  roads.set(cellKey(x,y),q);
  };
  for(let j=cy-3;j<=cy+3;j++)for(let i=cx-3;i<=cx+3;i++)
   for(const k of existingRoads(s,i,j,s.settlementGen).keys()){
@@ -9507,20 +9518,21 @@ function continentalLotCandidates(s,t,kind,anchor){
  for(const [k,tier] of Object.entries(s.roadTypes))if(tier==='town'||tier==='major'){
   const [x,y]=k.split(',').map(Number);add(x,y);
  }
- const candidates=[],seen=new Set();
- for(const q of roads.values())for(let i=0;i<12;i++){
-  const a=i*Math.PI/6,c=Math.cos(a),z=Math.sin(a);
-  for(const gap of (wide?[r+2.05,r+3.12]:[r+1.63,r+2.72])){
+ const candidates=[],seen=new Set(),gaps=wide?[r+2.05,r+3.12]:[r+1.63,r+2.72];
+ const workshop=['lumber','mine','smith','bloomery','pottery','tannery','glassworks','gristmill','joinery'].includes(kind);
+ const prominent=['store','market','bank','school','tavern'].includes(kind),housing=HOUSING.includes(kind);
+ const axis=Math.PI/2*(p?.orientation??0),cs=Math.cos(axis),sn=Math.sin(axis);
+ for(const q of roads.values())for(const [c,z] of continentalLotDirections){
+  for(const gap of gaps){
    const x=Math.floor(q.x-c*gap)+.5,y=Math.floor(q.y-z*gap)+.5,k=cellKey(x,y);
-   if(seen.has(k)||distance(t,{x,y})>(wide?68:55))continue;
+   if(seen.has(k))continue;
+   const point={x,y},fromTown=distance(t,point);
+   if(fromTown>candidateReach)continue;
    seen.add(k);
    const actual=Math.atan2(q.y-y,q.x-x)+(hash(s.seed,Math.floor(x),Math.floor(y),343)-.5)*.23;
-   const d=distance(anchor,{x,y}),p=t.urbanProfile;
-   const workshop=['lumber','mine','smith','bloomery','pottery','tannery','glassworks','gristmill','joinery'].includes(kind);
-   const prominent=['store','market','bank','school','tavern'].includes(kind);
-   const axis=Math.PI/2*(p?.orientation??0),v=(x-t.x)*Math.cos(axis)+(y-t.y)*Math.sin(axis);
-   const belt=p&&workshop?Math.max(0,p.width*.62-distance(t,{x,y}))*1.7:p&&prominent?distance(t,{x,y})*.35:0;
-   const ward=p&&workshop?Math.max(0,-v)*.20:p&&HOUSING.includes(kind)?Math.max(0,v)*.10:0;
+   const d=anchor===t?fromTown:distance(anchor,point),v=(x-t.x)*cs+(y-t.y)*sn;
+   const belt=p&&workshop?Math.max(0,p.width*.62-fromTown)*1.7:p&&prominent?fromTown*.35:0;
+   const ward=p&&workshop?Math.max(0,-v)*.20:p&&housing?Math.max(0,v)*.10:0;
    const infill=p?.blocks?.some(block=>insideSettlementBlock({x,y},block,r+.5))?(workshop?8:17):0;
    candidates.push({x,y,angle:actual,facing:(Math.round(actual/(Math.PI/2))+4)%4,score:d+belt+ward-infill+hash(s.seed,Math.floor(x),Math.floor(y),346)*2.3});
   }
@@ -23481,8 +23493,18 @@ export function realmTownJobOptions(s,p,n,includeFull=false){
  const f=n?.type==='flag'&&canManageFactionJobs(s,p,n)?n:townHiringResident(s,p,n);if(!f)return [];
  const sites=buildingsOf(s,null,f.id).filter(b=>townJobCandidate(b)&&!b.buried&&!b.fieldCamp);
  const options=[],roster=jobDirectoryRoster(s);
- const add=(job,b,route='civic')=>{const staffing=b?workplaceStaffing(s,b):null;
-  const available=route==='civic'&&(!b||(!s.sneakServerView?buildingHasVacancy(s,b,p):!!staffing?.vacancies||ownsWorkplaceSeat(s,p,b)));
+ // This is a read-only directory snapshot, not a hiring reservation.
+ // Count once per listing pass, then let the next user action rebuild it.
+ let staffIndex;
+ const add=(job,b,route='civic')=>{
+  const ownSeat=b&&ownsWorkplaceSeat(s,p,b);
+  let staffing=b&&s.sneakServerView?workplaceStaffing(s,b):null;
+  if(b&&!s.sneakServerView){
+   const staff=(staffIndex??=buildingStaffIndex(s)).get(b.id)??0,limit=buildingWorkerLimit(b);
+   staffing={staff,limit,vacancies:Math.max(0,limit-staff)};
+  }
+  const available=route==='civic'&&(!b||(s.sneakServerView?!!staffing?.vacancies||ownSeat:
+   !s.buildingLevels||p.job===b.id||p.unit?.base===b.id||p.watch?.post===b.id||staffing.staff-Number(ownSeat&&s.players[p.role]===p)<staffing.limit));
   if(includeFull||available)options.push({job,label:townJobLabel(job),workplace:b?.id??null,staffing,available,
    ...(route==='civic'?{}:{route})});
  };
@@ -23562,14 +23584,23 @@ function pickTownTask(s,p,e){
   return task;
  }
  if(e.job==='builder'||e.job==='trapperYard'){
-  const candidates=[];
-  for(const j of [...Object.values(s.construction??{}),...Object.values(s.roadJobs??{})]){
-   if(j.flag!==e.flag||j.autonomous||j.nomadJourney||j.phase==='complete')continue;
-   const point=Number.isFinite(j.x+j.y)?j:draftRoad(s,j);if(!point||distance(point,p)>42||!explored(p,point.x,point.y))continue;
-   candidates.push(j.id);
-  }
-  const w=nearest(candidates.map(id=>workSite(s,id)).filter(Boolean),p);
-  if(w)return townWorkPoint(w,'construction','Work on '+w.label,w.blocker?'Clear the marked lot before delivering materials or working.':
+  let best=null,gap=42;
+  const consider=(j,road=false)=>{
+   // Personal starter sites and autonomous/nomad sites cannot accept
+   // labor from this job. Never send a worker there in the first place.
+   if(j.flag!==e.flag||j.autonomous||j.nomadJourney||j.civicHome||j.phase==='complete')return;
+   const point=road?draftRoad(s,j):j;if(!point||!Number.isFinite(point.x+point.y))return;
+   const d=distance(point,p);
+   if(d>gap||best&&d===gap||!explored(p,point.x,point.y))return;
+   best=j;gap=d;
+  };
+  for(const j of Object.values(s.construction??{}))consider(j);
+  for(const j of Object.values(s.roadJobs??{}))consider(j,true);
+  // Computing clearance for every candidate repeatedly samples its
+  // entire footprint. Only the project we actually picked needs it.
+  const w=best&&workSite(s,best.id);
+  if(w)return townWorkPoint(w,'construction','Work on '+w.label,w.blocker?
+   'You can drop off supplies now. Clear the marked lot before starting labor.':
    'Bring the required materials and stand beside the marked project to work.');
  }
  if(e.job==='school'&&b?.hp>0){
@@ -23614,17 +23645,25 @@ function updateTownTask(s,p,{fast=false}={}){
   }else e.nextNotice=s.time+3.5;
  }
 }
+function visibleTownWorkTask(p,e,shift){
+ const q=shift.open||e.task?.kind==='deposit'||e.task?.kind==='marketReturn'?e.task:null;
+ return q&&Number.isFinite(q.x+q.y)&&explored(p,q.x,q.y)?q:null;
+}
 export function realmTownWorkView(s,p){
  if(s.sneakServerView)return s.townWork??null;
  const e=townEmployment(s,p);
  if(!e)return null;
- const f=s.buildings[e.flag],shift=townShift(s,e.job,s.buildings[e.workplace]),q=shift.open||e.task?.kind==='deposit'||e.task?.kind==='marketReturn'?e.task:null,
-  task=q&&Number.isFinite(q.x+q.y)&&explored(p,q.x,q.y)?q:null;
+ const f=s.buildings[e.flag],shift=townShift(s,e.job,s.buildings[e.workplace]),task=visibleTownWorkTask(p,e,shift);
  const b=s.buildings[e.workplace];
  return {job:e.job,label:townJobLabel(e.job),flag:e.flag,town:f.factionName??knownBannerTown(s,f.id)?.name??'Settlement',
   workplace:b?.id??null,shift,task,cargo:Object.values(e.cargo??{}).reduce((sum,n)=>sum+n,0),logs:townJobLogCount(s,p,e),completed:e.completed??0};
 }
-export function realmTownWorkTarget(s,p){return realmTownWorkView(s,p)?.task??null;}
+export function realmTownWorkTarget(s,p){
+ // The renderer needs a marker, not a recount of every carried stack.
+ if(s.sneakServerView)return s.townWork?.task??null;
+ const e=townEmployment(s,p);
+ return e&&visibleTownWorkTask(p,e,townShift(s,e.job,s.buildings[e.workplace]));
+}
 function townWorkAction(s,p,a){
  if(!s.townShiftsVersion||p.offline||p.ghost||p.rescue||p.fortWall||p.combat)return msg(false,'Stand somewhere safe and speak to a resident about your shift.');
  const e=townEmployment(s,p);

@@ -62,7 +62,7 @@ export function installRtsCommand({canvas,hotbar,viewport,read,actors,dispatch,p
  let serial=0,life=0,tail=Promise.resolve(),armed=null,lastPrimary=null,idleAfter=null,cycle=null;
  let memoryScope=null,saved={},groupPending=null,lastRecall=null,edgePointer=null,lastFeedback=null,lastDirect=false;
  const list=()=>read()?.units??[],available=()=>list().filter(q=>q.selectable!==false);
- const visible=()=>actors().filter(q=>q.selectable!==false&&finitePoint(q.p));
+ const visible=(ids=null)=>actors(ids).filter(q=>q.selectable!==false&&finitePoint(q.p));
  const aimTargets=()=>targets().filter(q=>finitePoint(q.p)&&(allies(q)||hostile(q)));
  function cancelTap(){clearTimeout(tapTimer);tapTimer=null;lastTap=null;}
  function clearGesture(){
@@ -380,7 +380,9 @@ export function installRtsCommand({canvas,hotbar,viewport,read,actors,dispatch,p
   const sx=cam.w/Math.max(1,view.width),sy=cam.h/Math.max(1,view.height);
   // Picking still reads all visible units on demand. At rest no selection
   // overlay needs world queries, minimap/render cadence does not change that.
-  const screenRows=selection.size?visible():[];
+  // The highlight and path origins only use selected units. The picking
+  // and drag-selection paths still query the complete visible roster.
+  const screenRows=selection.size?visible(selection):[];
   ctx.save();ctx.scale(sx,sy);ctx.lineWidth=1.5;
   if(selection.size)queuedPaths(ctx,list(),screenRows);
   for(const q of screenRows){

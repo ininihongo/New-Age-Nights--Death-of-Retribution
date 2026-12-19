@@ -81,7 +81,8 @@ export function claimTerritoryRegion(s,bounds,owner,allowed){
 }
 // Legacy square ownership is deliberately not redistributed. Iterators cover
 // only newly acquired hexes; callers can still draw legacy edges separately.
-export function* territoryCells(s,x0,y0,x1,y1){
+export function territoryCells(s,x0,y0,x1,y1){return territoryMatchingCells(s,x0,y0,x1,y1);}
+function* territoryMatchingCells(s,x0,y0,x1,y1,denied=null){
  if(!s.hexClaims||![x0,y0,x1,y1].every(Number.isFinite)||x1<x0||y1<y0)return;
  for(const a of territoryAreas(s)){
   const left=Math.max(x0,a.west??a.l??-Infinity),right=Math.min(x1,a.east??a.r??Infinity);
@@ -92,7 +93,11 @@ export function* territoryCells(s,x0,y0,x1,y1){
    const startQ=Math.ceil((left-a.dx)/territoryScaleX-r*.5-1e-9),endQ=Math.floor((right-a.dx)/territoryScaleX-r*.5+1e-9);
    for(let block=territoryBlock(startQ);block<=territoryBlock(endQ);block++){
     for(const [lo,hi,owner] of s.hexClaims[territoryRowId(a,r,block)]??[]){
-     for(let q=Math.max(startQ,lo);q<=Math.min(endQ,hi);q++){
+     const first=Math.max(startQ,lo),last=Math.min(endQ,hi);
+     // Ownership is identical for the entire run. Permission tests are pure
+     // owner predicates; do not expand all the friendly hexes in a town.
+     if(first>last||denied&&!denied(owner))continue;
+     for(let q=first;q<=last;q++){
       const p=hexCenter(q,r,TERRAIN_HEX_RADIUS);p.x+=a.dx;p.y+=a.dy;
       if(territoryArea(s,p.x,p.y)===a&&!territoryLegacyAt(s,p.x,p.y))yield {...p,q,r,owner,dx:a.dx,dy:a.dy};
      }
@@ -154,9 +159,8 @@ function territorySegmentNearEdge(a,b,c,d,reach2){
 export function territoryConflicts(s,a,b,reach,denied){
  if(!s.hexClaims)return false;
  const padding=reach+TERRAIN_HEX_RADIUS+1e-9;
- for(const c of territoryCells(s,Math.min(a.x,b.x)-padding,Math.min(a.y,b.y)-padding,
-  Math.max(a.x,b.x)+padding,Math.max(a.y,b.y)+padding)){
-  if(!denied(c.owner))continue;
+ for(const c of territoryMatchingCells(s,Math.min(a.x,b.x)-padding,Math.min(a.y,b.y)-padding,
+  Math.max(a.x,b.x)+padding,Math.max(a.y,b.y)+padding,denied)){
   const corners=hexCorners(c.q,c.r,TERRAIN_HEX_RADIUS).map(p=>({x:p.x+c.dx,y:p.y+c.dy}));
   if(corners.every((p,i)=>territoryCross(p,corners[(i+1)%6],a)>=-1e-9)||
      corners.every((p,i)=>territoryCross(p,corners[(i+1)%6],b)>=-1e-9)||
@@ -171,8 +175,7 @@ export function territoryTileConflicts(s,x,y,denied){
  const radius=TERRAIN_HEX_RADIUS,R=radius+1e-9;
  const box=[{x,y},{x:x+1,y},{x:x+1,y:y+1},{x,y:y+1}];
  const inBox=p=>p.x>x+1e-9&&p.x<x+1-1e-9&&p.y>y+1e-9&&p.y<y+1-1e-9;
- for(const c of territoryCells(s,x-R,y-R,x+1+R,y+1+R)){
-  if(!denied(c.owner))continue;
+ for(const c of territoryMatchingCells(s,x-R,y-R,x+1+R,y+1+R,denied)){
   if(inBox(c))return true;
   const hex=hexCorners(c.q,c.r,radius).map(p=>({x:p.x+c.dx,y:p.y+c.dy}));
   if(hex.some(inBox)||box.some(p=>hex.every((a,i)=>territoryCross(a,hex[(i+1)%6],p)>1e-9)))return true;

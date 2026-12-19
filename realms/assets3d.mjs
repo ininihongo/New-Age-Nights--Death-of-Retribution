@@ -1,3 +1,6 @@
+import {addWayfarerDoor,addWayfarerServiceEntrance,addWayfarerWorksiteLandmark,addWayfarerTowerCap,addWayfarerExterior,addWayfarerFixture,addWayfarerGate,addWayfarerWorldMesh,WAYFARER_YARD} from './wayfarer-world.mjs';
+export {addWayfarerMarketStall,addWayfarerCemetery} from './wayfarer-world.mjs';
+import {addWayfarerEquipment,addWayfarerDrop,addWayfarerObject} from './wayfarer-items.mjs';
 import {jailLayout} from './jail.mjs';
 import {realmTwoHanded} from './gear.mjs';
 import {realmStrideAxes} from './march.mjs';
@@ -13,7 +16,7 @@ import {resourceBundle,sculptBundle,sculptResource,sculptGrass} from './resource
 import {humanAppearance,appearancePalette,adultClothedProfile} from './appearance.mjs';
 import {REALM_FLORA} from './world.mjs';
 import {wildType,oozeMass,oozeTint} from './wildlife.mjs';
-import {architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,architectureTent,architectureTentHeight,campTentProfile,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts} from './architecture.mjs';
+import {YARD_FURNITURE,architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,architectureTent,architectureTentHeight,campTentProfile,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts} from './architecture.mjs';
 // Original, dependency-free low-poly meshes. X/Y are the terrain plane, H is up.
 const tau=Math.PI*2;
 const rings=Array.from({length:13},(_,n)=>Array.from({length:n},(_,i)=>[Math.cos(tau*i/n),Math.sin(tau*i/n)]));
@@ -1169,6 +1172,7 @@ export function addEquipmentModel(mesh,key,{origin=[0,0,0],yaw=0,axis=[0,0,1],ri
  if(!y)y=equipUnit(equipCross(z,Math.abs(z[2])>.75?[0,1,0]:[0,0,1]),[0,1,0]);
  const x=equipCross(y,z);
  const at=(p)=>[origin[0]+scale*(p[0]*x[0]+p[1]*y[0]+p[2]*z[0]),origin[1]+scale*(p[0]*x[1]+p[1]*y[1]+p[2]*z[1]),origin[2]+scale*(p[0]*x[2]+p[1]*y[2]+p[2]*z[2])];
+ if(addWayfarerEquipment(mesh,kind,at,{short,lit,detail,opened}))return true;
  for(const [a,b,c,color] of canonicalEquipment(kind,{short,lit,detail,opened}))mesh.tri(at(a),at(b),at(c),color);
  return true;
 }
@@ -1342,24 +1346,29 @@ function furnitureBoxes(box,o){
 // as the solid fixture shown after the server accepts a placement.
 export function addFurnitureModel(mesh,o,h){
  if(!o||!Number.isFinite(o.x+o.y+h+o.w+o.d+o.t))return false;
+ if(addWayfarerFixture(mesh,o,o.x,o.y,h+(o.z??0),o.angle??0))return true;
  const box=localBoxes(mesh,o.x,o.y,h,Number.isFinite(o.angle)?o.angle:0);
  drawFixture(box,{...o,x:0,y:0,z:o.z??0});
  return true;
 }
-function addMountedSconce(box,b,exterior,cutaway=false){
+function addMountedSconce(box,b,exterior,cutaway=false,mesh=null,h=0){
  const lamp=buildingSconce(b,exterior);
  if(!lamp)return;
  // Canvas uses a wooden backing post; a cutaway keeps the short section
  // of entrance jamb that actually supports the exterior lamp.
  if(lamp.post||exterior&&cutaway)
   box(lamp.wallX,lamp.y,.018,.079,.09,lamp.post?.84:.98,'#76523b');
- drawFixture(furnitureBoxes(box,lamp),lamp);
+ const a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2;
+ const at=localFaces(mesh,b,h,a);
+ const [x,y,z]=at([lamp.x,lamp.y,lamp.z??0]);
+ if(!addWayfarerFixture(mesh,lamp,x,y,z,a+(lamp.angle??0)))drawFixture(furnitureBoxes(box,lamp),lamp);
 }
-function interiorStuff(box,b,story,plan,mesh){
- if(story===0)addMountedSconce(box,b,false);
+function interiorStuff(box,b,story,plan,mesh,h=0){
+ if(story===0)addMountedSconce(box,b,false,false,mesh,h);
+ const a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2,at=localFaces(mesh,b,h+story*2,a);
  for(const prop of architectureFurnishings(b,story,plan)){
-  const start=mesh?.values?.length;
-  drawFixture(furnitureBoxes(box,prop),prop);
+  const start=mesh?.values?.length,[x,y,z]=at([prop.x,prop.y,prop.z??0]);
+  if(!addWayfarerFixture(mesh,prop,x,y,z,a+(prop.angle??0)))drawFixture(furnitureBoxes(box,prop),prop);
   mesh?.contactPart?.('furniture',prop.id,start);
  }
  if(plan){
@@ -1635,12 +1644,17 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
  const type=b.type,style=architectureStyle(b,plan),stories=plan?.stories??(type==='tower'?2:1),v=plan?.variant??idNumber(type)%4;
  const exterior=story==null,level=exterior?0:minmax(story,0,stories-1),poly=architectureOutline(b);
  const windows=view?.windows?architectureWindows(b):[];
+ const tent=architectureTent(b),room=architectureBounds(b),half=Math.min(.47,Math.max(.12,poly[1][1]-.025));
+ const entranceRoom={w,d,gap:Math.max(.10,Math.min(room.gap,d-.035)),half,detail};
+ const authored=exterior&&view?.mode!=='facade'&&(detail&&mesh.wayfarerShell!==false||b.type==='flag'||b.type==='well')&&addWayfarerExterior(mesh,b,h,a,
+  entranceRoom,stories,tent?architectureTentHeight(b,style.variant):0,snow);
  const box=localBoxes(mesh,b.x,b.y,h+level*2,a),at=localFaces(mesh,b,h+level*2,a);
  if(b.hp===0){
   for(let i=0;i<6;i++)box((phase(v,i)-.5)*w*1.7,(phase(v,i+6)-.5)*d*1.5,0,.17+i*.024,.17,.15+i*.032,'#766d63',i*.15);
   return;
  }
  if(type==='flag'){
+  if(authored)return;
   box(0,0,0,.12,.12,1.47,'#7f5b3f');
   box(0,0,1.45,.18,.18,.10,'#c9a260');
   const c=b.factionColor??'#d08257';
@@ -1649,6 +1663,7 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   return;
  }
  if(type==='well'){
+  if(authored)return;
   const unit=b.roomDesign===1?1.5:1,outer=.57*unit,inner=.40*unit,tall=.37*unit;
   const fit=(x,y,z,w,d,t,...rest)=>box(x*unit,y*unit,z*unit,w*unit,d*unit,t*unit,...rest);
   for(let i=0;i<12;i++){
@@ -1673,17 +1688,17 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   }
   return;
  }
- if(architectureTent(b)){
+ if(tent){
   const c=Math.cos(a),z=Math.sin(a),vtx=(u,v,t)=>[b.x+u*c-v*z,b.y+u*z+v*c,h+t];
   const vari=style.variant,doorless=architectureDoorless(b);
   const camp=campTentProfile(b),tall=architectureTentHeight(b,vari),
    cloth=mixColor(style.tiles,'#e8e6dc',snow*.42);
   const backTop=style.landmark==='wedge'?tall*.43:tall;
   const bow=style.landmark==='bow',aw=style.landmark==='awning';
-  const half=Math.min(architectureBounds(b).gap,d-.035),frontHeight=tall*(1-.75*half/d);
+  const half=Math.min(architectureBounds(b).gap,d-.035),frontHeight=authored?Math.min(1.14,tall*.74):tall*(1-.75*half/d);
   // A single A-frame canvas, stitched ridge, two support poles and guy lines.
   box(0,0,.012,w*1.85,d*1.90,.024,'#9a7650');
-  for(const end of [-1,1]){
+  if(!authored)for(const end of [-1,1]){
    if(end===1&&doorless){
     if(style.landmark!=='bell'){
      for(const j of [-1,1])box(w,j*half,0,.051,.058,frontHeight,'#76523b');
@@ -1695,7 +1710,8 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
     mesh.tri(tie,foot,edge,'#8b7158');box(sx,vy,0,.054,.054,.13,'#70523f');
    }
   }
-  if(exterior&&style.landmark==='bell'){
+  if(authored){/* The fitted canvas keeps the existing door and interior route. */}
+  else if(exterior&&style.landmark==='bell'){
    // Bell tent with eight tension panels meeting at the central crown.
    const corners=camp?poly:architectureOutline({type:'tower',radius:rad});
    const tip=vtx(0,0,tall+.18);
@@ -1748,9 +1764,9 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
    }
    else for(const side of [-1,1])box(0,side*d,.03,w*2,.042,.23,shade(cloth,side*.05));
    if(mesh.values.length>walls)mesh.roomWall={start:walls,end:mesh.values.length};
-   interiorStuff(box,b,0,plan,mesh);
+   interiorStuff(box,b,0,plan,mesh,h);
   }
-  if(exterior&&view?.furniture)interiorStuff(box,b,0,plan,mesh);
+  if(exterior&&view?.furniture)interiorStuff(box,b,0,plan,mesh,h);
   if(camp?.kind==='business'&&exterior){
    // Dyed entrances tell different work tents apart at playing distance.
    for(const side of [-1,1]){
@@ -1771,15 +1787,19 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
     vtx(front+.018,half*.45,frontHeight),vtx(front+.018,-half*.45,frontHeight),ink);
    leaf.contactPart?.('door',b.id,start);
   }
-  addMountedSconce(box,b,true,!exterior);
+  addMountedSconce(box,b,true,!exterior,detail?mesh:null,h);
   addSignHardware(box,b);
   return;
  }
  const material=shade(style.wall,(v-1.5)*.036),timber=style.roof==='crenel'?'#6e635c':'#664935';
  const board=view?(level===0?'#7f6547':'#826649'):(level===0?'#927451':'#957556');
- if(exterior){
+ if(authored){
+  if(view?.furniture)interiorStuff(box,b,0,plan,mesh,h);
+ }else if(exterior){
+  const towerCap=detail&&addWayfarerTowerCap(mesh,b,h,a,w,d,snow);
+  const wallStories=towerCap?1:stories;
   deck(mesh,at,architectureOutline(b,.045),0,.128,shade(material,-.19));
-  for(let story=0;story<stories;story++){
+  for(let story=0;story<wallStories;story++){
    const z=story*2,p=story>0&&style.roof==='jetty'?architectureOutline(b,.11):poly;
    shell(box,p,story,z+.08,1.81,material,timber,v+story,false,story===0?windows:[]);
    if(style.roof==='pavilion')for(const [x,y] of p)box(x,y,z+.77,.155,.155,1.12,timber);
@@ -1787,11 +1807,11 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   }
   if(['buttress','crenel'].includes(style.roof))for(const [x,y] of poly)if(x<0||Math.abs(y)>.49*d)box(x,y,.12,.19,.19,1.58,shade(material,-.15));
   if(detail){
-   for(let j=0;j<stories;j++)exteriorWalls(mesh,at,box,j&&style.roof==='jetty'?architectureOutline(b,.11):poly,j*2,style,style.variant+j,j===0?windows:[]);
-   buildingLandmark(mesh,at,box,b,w,d,style);
+   for(let j=0;j<wallStories;j++)exteriorWalls(mesh,at,box,j&&style.roof==='jetty'?architectureOutline(b,.11):poly,j*2,style,style.variant+j,j===0?windows:[]);
+   if(!towerCap&&!addWayfarerWorksiteLandmark(mesh,b,h,a,w,d))buildingLandmark(mesh,at,box,b,w,d,style);
   }
-  roofModel(mesh,at,box,poly,w,d,stories*2,style,snow,detail);
-  if(view?.furniture)interiorStuff(box,b,0,plan,mesh);
+  if(!towerCap)roofModel(mesh,at,box,poly,w,d,stories*2,style,snow,detail);
+  if(view?.furniture)interiorStuff(box,b,0,plan,mesh,h);
  }else{
   deck(mesh,at,architectureOutline(b,.014),-.06,.095,board);
   box(0,0,0,w*1.16,d*.88,.038,board);
@@ -1805,7 +1825,7 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
    shell(wallBox,poly,level,.036,section||view?.mode==='inside'?1.81:1.01,material,timber,v,view?.mode!=='inside'&&!section,section?windows:[]);
    if(mesh.values.length>walls)mesh.roomWall={start:walls,end:mesh.values.length};
   }
-  interiorStuff(box,b,level,plan,mesh);
+  interiorStuff(box,b,level,plan,mesh,h);
   if(b.type==='jail'&&level===0){
    for(const c of jailLayout(b)){
     const half=c.hi-c.lo;
@@ -1821,14 +1841,18 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
    }
   }
  }
+ if(authored)addWayfarerServiceEntrance(box,b,entranceRoom);
  if(level===0&&b.door?.hp!==0){
   const doorMesh=doorLayer??view?.doorMesh??mesh,doorBox=doorMesh===mesh?box:localBoxes(doorMesh,b.x,b.y,h,a);
-  const start=doorMesh.values?.length,side=Math.min(.47,Math.max(.12,poly[1][1]-.025)),len=side*2,theta=b.door?.open?Math.PI/2:0;
-  doorBox(w+.058+Math.sin(theta)*len*.5,side-Math.cos(theta)*len*.5,.042,.065,len,view?1.20:.81,b.door?.locked?'#90594b':'#986947',theta);
-  doorBox(w+.09+Math.sin(theta)*len*.73,side-Math.cos(theta)*len*.73,.44,.048,.057,.053,'#c7a66b',theta);
+  const start=doorMesh.values?.length;
+  if(!addWayfarerDoor(doorMesh,b,h,a,entranceRoom,stories,authored||mesh.wayfarer&&!exterior&&detail)){
+   const side=Math.min(.47,Math.max(.12,poly[1][1]-.025)),len=side*2,theta=b.door?.open?Math.PI/2:0;
+   doorBox(w+(authored?.041:.058)+Math.sin(theta)*len*.5,side-Math.cos(theta)*len*.5,.042,.065,len,authored?1.08:view?1.20:.81,b.door?.locked?'#90594b':'#986947',theta);
+   doorBox(w+(authored?.073:.09)+Math.sin(theta)*len*.73,side-Math.cos(theta)*len*.73,.44,.048,.057,.053,'#c7a66b',theta);
+  }
   doorMesh.contactPart?.('door',b.id,start);
  }
- if(level===0){addMountedSconce(box,b,true,!exterior);addSignHardware(box,b);}
+ if(level===0){addMountedSconce(box,b,true,!exterior,detail?mesh:null,h);addSignHardware(box,b);}
 }
 // Outdoor furnishing kits. These meshes are independent of a building's
 // roof/cutaway and use the same ground anchor as the Classic 2D silhouettes.
@@ -1850,6 +1874,17 @@ export function addYardProp(mesh,o,h){
   const r=o.radius??.72,f=o.progress<=0?0.12:o.progress/Math.max(o.labor,1);
   for(const u of [-r*.63,r*.63])for(const w of [-r*.53,r*.53])box(u,w,0,.065,.07,.28,'#ba895e');
   for(const w of [-.16,0,.16])box(0,w,.022,.56*f,.08,.065,'#907152');
+  return;
+ }
+ const way=WAYFARER_YARD[kind],profile=Object.hasOwn(YARD_FURNITURE,kind)?YARD_FURNITURE[kind]:null;
+ const dimensions=kind==='handcart'?[1.51,.75,.571]:kind==='warFire'?[.81,.81,.47]:kind==='warRam'?[1.94,1.05,1.09]:
+  kind==='warCatapult'?[1.79,1.12,1.59]:kind==='warTrebuchet'?[2.09,1.29,1.85]:kind==='musterBell'?[.99,.49,1.25]:
+  [o.w??profile?.w??1.09,o.d??profile?.d??.79,o.t??profile?.t??.82];
+ if(addWayfarerWorldMesh(mesh,way,x,y,h,a,...dimensions,{
+  ...(kind==='handcart'?{anchorX:0,anchorY:0}:null),
+  ink:kind==='warFire'&&o.magicExtinguished?(name=>!['Ember','Fire','Soot'].includes(name)):null
+ })){
+  if(kind==='handcart'&&o.cargoAppearance)addCartCargo(mesh,o,h,addEquipmentModel);
   return;
  }
  if(kind==='musterBell'){
@@ -2068,6 +2103,7 @@ export function addWorldProp(mesh,kind,o,h,detail=0){
    return;
   }
   if(o.gate){
+   if(o.fortDetail!==false&&addWayfarerGate(mesh,o,(a.x+b.x)/2,(a.y+b.y)/2,h,yaw,length,Math.max(.21,width),1.26))return;
    const side=length*.5-.07;
    for(const x of [-side,side])box(x,0,0,.16,.22,1.25,'#684a36');
    box(0,0,1.14,length,.18,.12,'#85593c');
@@ -2086,6 +2122,9 @@ export function addWorldProp(mesh,kind,o,h,detail=0){
    }
    return;
   }
+  const panel=o.campPen||o.civicPen||o.layer==='livestock-pen'?'pen_fencing':
+   o.warCamp?'field_camp_palisade':stone?'stone_curtain_wall':'wood_curtain_wall';
+  if(o.fortDetail!==false&&addWayfarerWorldMesh(mesh,panel,(a.x+b.x)/2,(a.y+b.y)/2,h,yaw,length,width,stone?1.11:.94))return;
   const n=Math.max(1,Math.ceil(length/(stone?.47:.24)));
   for(let i=0;i<n;i++){
    const x=(i+.5)/n*length-length/2,w=length/n-.02;
@@ -2131,6 +2170,7 @@ export function addWorldProp(mesh,kind,o,h,detail=0){
   return;
  }
  if(kind==='drop'){
+  if(addWayfarerDrop(mesh,o,h,(idNumber(o.id)%360)*Math.PI/180))return;
   if(!o.reserved&&!o.carryPack&&(o.pack?.emptyBucket>0||o.pack?.water>0)&&Object.keys(o.pack).length===1){
    const filled=o.pack.water>0;
    prism(mesh,x,y,h,.16,.15,.188,.177,.28,'#936747',10,0,filled?'#68aeb7':'#413023');
@@ -2155,6 +2195,7 @@ export function addWorldProp(mesh,kind,o,h,detail=0){
   jewel(mesh,x,y,h,.21,.165,.28,cols[0],7,.4);
   mesh.box(x,y,h+.191,.125,.11,.058,cols[1],.4);
  }else if(kind==='ballista'){
+  if(addWayfarerObject(mesh,'mini_ballista',x,y,h+.12,.89,(o.angle??0)+Math.PI/2)){mesh.box(x,y,h,.42,.42,.13,'#675543',o.angle??0);return;}
   const box=localBoxes(mesh,x,y,h,Number.isFinite(o.angle)?o.angle:0);
   box(0,0,0,.42,.42,.15,'#675543');
   box(0,0,.14,.82,.15,.13,'#b68c55');
