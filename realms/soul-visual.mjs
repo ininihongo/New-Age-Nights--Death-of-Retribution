@@ -1,3 +1,4 @@
+import {spirit} from './frontier-art.mjs';
 import {humanBodyPresentation} from './appearance.mjs';
 // Presentation only. Invisibility for realm operators is a separate system.
 export const soulSpectral=o=>o?.soulForm==='ghost'||o?.soulForm==='orb';
@@ -58,26 +59,5 @@ function ghostOutline(drift){
 export function addReliefSoul(mesh,o,h,time,sideX,sideY){
  const orb=o.soulForm==='orb',color=soulHue(o),rim=soulRim(o),b=bob(o,time);
  const at=(u,v,d=0)=>[o.x+u*sideX+sideY*d,o.y+u*sideY-sideX*d,h+b+v];
- if(orb){
-  const center=at(0,.48),outer=.29+.027*Math.sin(time*4),core=.105;
-  for(let i=0;i<12;i++){
-   const q=i*TAU/12,r=(i+1)*TAU/12;
-   const p=(a,rad)=>at(Math.cos(a)*rad,.48+Math.sin(a)*rad);
-   const a=p(q,core),b=p(r,core),u=p(q,outer),v=p(r,outer);
-   mesh.tri(center,a,b,'#ffffff',.94);
-   mesh.tri(a,u,b,color,.24);mesh.tri(b,u,v,'#d8f0ff',.15);
-  }
-  return;
- }
- const points=ghostOutline(.045*Math.sin(time*4+o.x)),center=at(0,.439);
- for(let i=0;i<points.length;i++){
-  const a=points[i],b=points[(i+1)%points.length],high=(a[1]+b[1])*.5,head=high>.57;
-  mesh.tri(center,at(...a),at(...b),head?rim:color,head?.77:high<.28?.40:.67);
- }
- // Small face marks lie just in front of the spectral sheet.
- for(const side of [-1,1]){
-  const u=side*.056,v=.593,d=.011,r=.017;
-  const a=at(u-r,v,d),b=at(u,v+r*1.4,d),c=at(u+r,v,d),e=at(u,v-r*1.4,d);
-  mesh.tri(a,b,c,'#304e78',.78);mesh.tri(a,c,e,'#304e78',.78);
- }
+ spirit(mesh,o,time,at,color,rim);
 }

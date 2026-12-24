@@ -241,7 +241,7 @@ export function stepCemeteryWorker(s,b,n,dt,h){
  }
  return true;
 }
-export function cemeteryReserved(s,q,r){return !!own(s.cemeteries?.claims,q+','+r);}
+export function cemeteryReserved(s,q,r){return !!own(s.cemeteries?.claims,q+','+r)||!!own(s.subclassFieldGraves,q+','+r);}
 export function readCemeteryScene(s,eye,visible){
  if(!s.cemeteries)return [];
  const out=[];
@@ -250,8 +250,14 @@ export function readCemeteryScene(s,eye,visible){
   for(const p of site.piles)if(!visible||visible(p))out.push({id:p.id,kind:'pile',x:p.x,y:p.y,count:p.bodies.length});
   for(const p of site.hostilePiles??[])if(p.bodies.length&&(!visible||visible(p)))
    out.push({id:p.id,kind:'pile',type:p.type,x:p.x,y:p.y,count:p.bodies.length});
-  for(const g of Object.values(site.plots))if(g.state!=='planned'&&(!visible||visible(g)))
-   out.push({id:g.id,kind:'grave',x:g.x,y:g.y,state:g.state});
+  const angle=site.out?Math.atan2(site.out.y,site.out.x)+Math.PI/2:0;
+  for(const g of Object.values(site.plots)){
+   const job=own(site.jobs,g.worker);
+   const labor=job?.mode==='clear'?2.4:job?.mode==='bury'?2.6:['dig','fill'].includes(job?.mode)?2.8:0;
+   const work=labor>0&&job.work>0?job.work:0;
+   if((g.state!=='planned'||work>0)&&(!visible||visible(g)))
+    out.push({id:g.id,kind:'grave',x:g.x,y:g.y,state:g.state,angle,work,labor,workMode:work?job.mode:null});
+  }
  }
  return out;
 }

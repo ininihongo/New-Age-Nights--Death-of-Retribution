@@ -49,15 +49,22 @@ export const HUMAN_APPEARANCE_OPTIONS=Object.freeze({
  ])
 });
 export const DEFAULT_HUMAN_APPEARANCE=Object.freeze({hair:'sidepart',head:'oval',body:'balanced',height:175,gender:'female',skin:'fair'});
+export const WAYFARER_WARDROBE_OPTIONS=Object.freeze({
+ tunic:appearanceChoices([['olive','Olive field tunic'],['indigo','Indigo travel tunic']]),
+ belt:appearanceChoices([['brass','Brass-buckle belt'],['iron','Iron-buckle belt'],['none','No belt']]),
+ trousers:appearanceChoices([['walnut','Walnut trousers'],['charcoal','Charcoal trousers']]),
+ boots:appearanceChoices([['saddle','Saddle-leather boots'],['black','Black-leather boots']])
+});
 export function humanBodyPresentation(gender){
  if(gender==='female'||gender==='nonbinary-feminine')return 'female';
  if(gender==='male'||gender==='nonbinary-masculine')return 'male';
  return null;
 }
 export const humanGenderLabel=gender=>gender?.startsWith?.('nonbinary-')?'Nonbinary':gender;
-const appearanceFields=Object.keys(HUMAN_APPEARANCE_OPTIONS);
-const optionalAppearanceFields=new Set(['beard','hairColor','eyes']);
-const appearanceIndex=Object.fromEntries(appearanceFields.map(field=>[field,new Map(HUMAN_APPEARANCE_OPTIONS[field].map(o=>[o.id,o]))]));
+const appearanceGroups={...HUMAN_APPEARANCE_OPTIONS,...WAYFARER_WARDROBE_OPTIONS};
+const appearanceFields=Object.keys(appearanceGroups);
+const optionalAppearanceFields=new Set(['beard','hairColor','eyes',...Object.keys(WAYFARER_WARDROBE_OPTIONS)]);
+const appearanceIndex=Object.fromEntries(appearanceFields.map(field=>[field,new Map(appearanceGroups[field].map(o=>[o.id,o]))]));
 export function validateHumanAppearance(value){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(appearanceIndex,k)))return null;
  const out={};

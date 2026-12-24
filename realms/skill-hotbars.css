@@ -119,3 +119,6 @@
 @media(max-width:400px){
  .minimal-shell .skill-hotbar-slots {width:min(90vw,346px)}
 }
+.skill-hotbar-slot .subclass-icon{width:100%;height:100%;max-width:2.4rem;max-height:2.4rem;font-size:.5rem}
+.skill-drag-ghost .subclass-icon{width:2.5rem;height:2.5rem}
+.skill-source:disabled{opacity:.45;cursor:not-allowed}

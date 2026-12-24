@@ -777,7 +777,10 @@ export function warCampObjects(s){
  if(Array.isArray(s.warObjects))return s.warObjects;
  return [...Object.values(s.warCamps??{}).flatMap(c=>[
   ...c.fires,
-  ...c.projects.filter(o=>o.progress==='pending'&&o.worker).map(o=>({kind:'warSite',x:o.x,y:o.y,radius:campProjectRadius(o),progress:o.work,labor:o.labor})),
+  ...c.projects.filter(o=>o.progress==='pending'&&(o.worker||o.work>0)).map(o=>({
+   id:o.id,kind:'warSite',artKind:o.kind,x:o.x,y:o.y,angle:o.angle,a:o.a,b:o.b,
+   radius:o.radius??campProjectRadius(o),progress:o.work,labor:o.labor
+  })),
   ...(c.bell.built?[{...c.bell,id:c.id+':bell'}]:[])
  ]),...Object.values(s.warSiege??{}).filter(campLive)];
 }

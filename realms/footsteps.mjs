@@ -30,7 +30,7 @@ export function anonymizeFootstep(step,seed,listener=null,distance=0){
  const size=Math.round(clamp(1+weight*.33+farther*.24+acuity*.18,.7,1.4)*10)/10;
  return {id:(hash>>>0).toString(36),at:time,side,x:gx/1.5+side*(-Math.sin(angle))*.10+jitter,y:gy/1.5+side*Math.cos(angle)*.10-jitter,size};
 }
-export function trackFootstep(s,a,ox,oy,{floor,crouched,running,agility},itemWeight=null){
+export function trackFootstep(s,a,ox,oy,{floor,crouched,running,agility,quiet=0},itemWeight=null){
  const dx=a.x-ox,dy=a.y-oy,d=Math.hypot(dx,dy);
  if(d<1e-6)return;
  if(d>.95){delete a.footAudio;return;} // teleport/relocation is not a step.
@@ -44,7 +44,7 @@ export function trackFootstep(s,a,ox,oy,{floor,crouched,running,agility},itemWei
  const stride=t.step?(crouched?.22:.32):(crouched?.10:.15);
  if(t.d<stride&&(!t.step||time-t.step[2]<.16))return;
  if(t.d<.065||t.step&&time-t.step[2]<.075)return;
- const weight=footstepWeight(a,crouched,running,agility);
+ const weight=footstepWeight(a,crouched,running,agility)*(1-clamp(quiet,0,.95));
  if(weight<=.06){t.d=0;return;}
  // The contact time and strength are stored with the stride; later changing
  // stance/perks or simply moving cannot make a past sound louder.

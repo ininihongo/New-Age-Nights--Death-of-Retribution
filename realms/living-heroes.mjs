@@ -1,6 +1,7 @@
 import {migrateLegacyFoodBag} from './food-items.mjs';
 import {cleanWrittenGrimoire} from './elemental-channel.mjs';
 import {skillHotbars} from './reinforced-skills.mjs';
+import {isProceduralPick} from './procedural-special.mjs';
 import {safeCarryPackCopy} from './carry-packs.mjs';
 import {validateHumanAppearance} from './appearance.mjs';
 import {FURNITURE_ITEMS} from './architecture.mjs';
@@ -42,11 +43,11 @@ export function livingProfile(p){
   ...Object.fromEntries(Object.entries(REALM_WEAPON_MOUNTS).flatMap(([slot,key])=>
    realmWeaponMountOptions(p[key]).includes(slot)?[[key,p[key]],[key+'Quality',num(p[key+'Quality'],1,5)]]:[])),
   ...(p.offhand==='woodShield'&&pack.woodShield?{offhand:'woodShield'}:{}),
-  stats:fields(dict(p.stats),Object.keys(STATS),v=>Number.isInteger(v)?num(v,1,100,1):1),
-  points:Math.floor(num(p.points,0,100000,0)),xp:Math.floor(num(p.xp,0,10000000,0)),
+  stats:fields(dict(p.stats),Object.keys(STATS),v=>Number.isSafeInteger(v)?num(v,1,Number.MAX_SAFE_INTEGER,1):1),
+  points:Math.floor(num(p.points,0,Number.MAX_SAFE_INTEGER,0)),xp:Math.floor(num(p.xp,0,Number.MAX_SAFE_INTEGER,0)),
   title:heroName(p.title),talentSeed:num(p.talentSeed,0,0xffffffff),age:num(p.age,0,150),
   learnedSpells:[...new Set(strings(p.learnedSpells,32).map(canonicalPossessionSpell))],readySpell:canonicalPossessionSpell(strings([p.readySpell],1)[0]),
-  ...(p.bandageInstant===true?{bandageInstant:true}:{}),...(p.skillBars?{skillBars:skillHotbars(p)}:{}),specialPicks:strings(p.specialPicks,126),specialSlots:array(p.specialSlots,3).map(x=>strings([x],1)[0]??null),
+  ...(p.bandageInstant===true?{bandageInstant:true}:{}),...(p.skillBars?{skillBars:skillHotbars(p)}:{}),specialPicks:[...new Set((Array.isArray(p.specialPicks)?p.specialPicks:[]).filter(x=>typeof x==='string'&&(/^[\w-]{1,48}$/.test(x)||isProceduralPick(x))))],specialSlots:array(p.specialSlots,3).map(x=>strings([x],1)[0]??null),
   gearItems:gearRows(p.gearItems,100,v=>({kind:strings([v?.kind],1)[0],parts:array(v?.parts,5).filter(q=>typeof q?.id==='string'&&partId(q.id)).map(q=>part(q,q.id)),sockets:array(v?.sockets,5).map(q=>strings([q],1)[0]??null),durability:num(v?.durability,0,20000),...(v?.kind==='book'&&v.elementalBook?{elementalBook:cleanWrittenGrimoire(v.elementalBook),elementalPage:num(v.elementalPage,0,999999999,0)}:{})})),
   gearParts:gearRows(p.gearParts,200,part),
   gearEquipped:fields(dict(p.gearEquipped),['weapon','auxWeapon','armor','hatchet','pick','shovel','backWeapon','hipWeapon'],v=>typeof v==='string'&&partId(v)?v:undefined),

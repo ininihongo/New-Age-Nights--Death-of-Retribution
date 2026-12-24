@@ -3,7 +3,7 @@ import {previewButton} from './object-studio.mjs';
 import {renderRpgDossier,rpgButton} from './rpg-menu.mjs';
 import {GEAR,display} from './rules.mjs';
 import {realmCost} from './world.mjs';
-import {GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearStats,gearCraftRank,gearRepairCost,gearCommissionCost,gearRefinedPartCost,gearPartInputs,gearPartInBuilding,gearPartAtFixture,gearPartStationName} from './gear.mjs';
+import {GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,GEAR_RARITIES,gearStats,gearRuneCharge,gearCraftRank,gearRepairCost,gearCommissionCost,gearRefinedPartCost,gearPartInputs,gearPartInBuilding,gearPartAtFixture,gearPartStationName} from './gear.mjs';
 
 const forgeEscape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forgeButton=(label,act,props={},klass='')=>'<button type="button"'+(klass?' class="'+klass+'"':'')+' data-act="'+act+'"'+Object.entries(props).map(([k,v])=>' data-'+k+'="'+forgeEscape(v)+'"').join('')+'>'+forgeEscape(label)+'</button>';
@@ -25,8 +25,8 @@ function partCaption(g){
 function gearCaption(g){
  const stats=gearStats(g)??{},slot=GEAR[g.kind]?.slot??'weapon',health=Math.max(0,fmt(g.durability)),max=Math.max(1,fmt(stats.maxDurability??g.maxDurability));
  const values=slot==='armor'?fmt(stats.defense)+' defense':slot==='tool'&&g.kind!=='ballista'?fmt(stats.yield)+' tool bonus':fmt(stats.damage)+' damage';
- const sockets=(g.sockets??[]).map(v=>v?forgeEscape(GEAR_RUNES[v]?.name??display(v)):'Empty').join(' · ');
- return '<span class="item-stat">'+forgeEscape(values)+'</span><span class="item-stat">'+health+'/'+max+' durability</span>'+
+ const sockets=(g.sockets??[]).map((v,i)=>v?forgeEscape((GEAR_RUNES[v]?.name??display(v))+(v==='temper'?'':' · '+gearRuneCharge(g,i)+'/3 charge')):'Empty').join(' · ');
+ return '<span class="item-stat">'+forgeEscape(values)+'</span><span class="item-stat">'+health+'/'+max+' durability</span>'+(g.meltedMail?'<small>Heat-warped mail: −'+fmt(g.meltedMail)+' defense until repaired</small>':'')+
   '<small>'+('Rune slots: '+(sockets||'None'))+'</small>';
 }
 function compatibleRune(r,g){
@@ -113,7 +113,7 @@ export function renderRealmForge(s,p,b,state){
    (g?'<article class="loot-card forge-focus" data-tip-kind="inventory" data-tip-id="gear:'+forgeEscape(g.id)+'"><strong>'+forgeEscape(forgeLabel(g))+'</strong>'+forgeGrade(g.rarity)+gearCaption(g)+
      (g.sockets??[]).map((socket,i)=>'<div class="socket-row"><b>Slot '+(i+1)+'</b>'+ (socket?forgeEscape(GEAR_RUNES[socket]?.name??socket):
       Object.entries(p.gearRunes??{}).filter(([r,n])=>n>0&&compatibleRune(r,g)).map(([r])=>forgeButton('Set '+GEAR_RUNES[r].name,'gearSocket',{id:b.id,gear:g.id,rune:r,socket:i})).join('')||'<small>No compatible crafted rune.</small>')+'</div>').join('')+
-      (g.durability<g.maxDurability?forgeButton('Repair · '+(s.freePlay===true?'No ingredients (Free Play)':forgeQty(gearRepairCost(s,g))),'gearRepair',{id:b.id,gear:g.id}):'')+
+      (g.sockets??[]).map((r,i)=>r&&r!=='temper'&&gearRuneCharge(g,i)<3?forgeButton('Recharge '+GEAR_RUNES[r].name+' · 1 crystal','gearCharge',{id:b.id,gear:g.id,socket:i}):'').join('')+(g.durability<g.maxDurability||g.meltedMail?forgeButton('Repair · '+(s.freePlay===true?'No ingredients (Free Play)':forgeQty(gearRepairCost(s,g))),'gearRepair',{id:b.id,gear:g.id}):'')+
      (!Object.values(p.gearEquipped??{}).includes(g.id)?forgeButton('Salvage gear','gearSalvage',{id:b.id,gear:g.id}):'')+'</article>':emptyForge('Assemble gear before adding runes or repairing it.'));
  }
  const smith=Object.values(s.people).find(n=>n.job===b.id&&n.settled&&n.hp>0);

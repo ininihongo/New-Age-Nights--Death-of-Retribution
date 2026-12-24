@@ -360,3 +360,249 @@
 }
 .minimal-shell .skill-hotbar button.skill-hotbar-slot[data-skill-category=reinforced] {color:#c6f4ad;border-color:#83b875a8;}
 .minimal-shell .skill-hotbar[data-skill-active=true] {border-color:#dca95d;}
+
+/* The Reforged Realm: two major expansions, an intact central war crest,
+   and a compact history rail for established systems. Lobby only. */
+#lobby.lobby-folio .lobby-layout {
+ width:min(100%,1460px);max-width:none;
+ grid-template-columns:minmax(220px,.78fr) minmax(0,1.32fr) minmax(238px,.86fr);
+ grid-template-areas:"mast mast mast" "features features features" "launch history legacy" "newplayers newplayers newplayers";
+ gap:clamp(14px,1.65vw,24px);
+}
+#lobby.lobby-folio .lobby-masthead {grid-area:mast;}
+#lobby.lobby-folio .realm-features {grid-area:features;}
+#lobby.lobby-folio .lobby-launch {grid-area:launch;}
+#lobby.lobby-folio .lobby-history {grid-area:history;}
+#lobby.lobby-folio .lobby-legacy {grid-area:legacy;}
+#lobby.lobby-folio .lobby-new-players {grid-area:newplayers;}
+.minimal-shell #lobby.lobby-folio .lobby-masthead h1 {
+ font-size:clamp(2.8rem,6.4vw,6.05rem);
+}
+#lobby.lobby-folio .realm-expansion-folio {
+ grid-template-columns:minmax(0,1fr) minmax(0,.53fr) minmax(0,1fr);
+ max-width:1200px;gap:clamp(12px,2.6vw,38px);align-items:center;
+}
+
+
+#lobby.lobby-folio .expansion-shield {
+ position:relative;min-width:0;isolation:isolate;min-height:300px;
+ color:var(--shield-ink);filter:drop-shadow(0 10px 13px #08070bd9);
+}
+#lobby.lobby-folio .expansion-shield--art {
+ --shield-dark:#243831;--shield-light:#375348;--shield-ink:#e2d0a0;--shield-metal:#d8b679;--shield-shadow:#50695b;
+}
+#lobby.lobby-folio .expansion-shield--skills {
+ --shield-dark:#261f39;--shield-light:#44345d;--shield-ink:#e5d6ff;--shield-metal:#d1b4f5;--shield-shadow:#615077;
+}
+#lobby.lobby-folio .expansion-shield-frame {
+ position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;
+}
+#lobby.lobby-folio .expansion-shield-edge {fill:var(--shield-dark);stroke:#bd9458;stroke-width:2.5;}
+#lobby.lobby-folio .expansion-shield-inner {fill:var(--shield-light);fill-opacity:.8;stroke:var(--shield-metal);stroke-width:1.2;}
+#lobby.lobby-folio .expansion-shield-trim {fill:var(--shield-dark);fill-opacity:.73;stroke:var(--shield-shadow);stroke-width:1;}
+#lobby.lobby-folio .expansion-shield-ornament {stroke:var(--shield-metal);stroke-width:1.1;opacity:.88;}
+#lobby.lobby-folio .expansion-shield-content {
+ display:flex;flex-direction:column;align-items:center;
+ padding:17px clamp(21px,3vw,42px) 58px;
+}
+#lobby.lobby-folio .expansion-kicker {
+ margin:0 0 2px;color:var(--shield-metal);font:750 .65rem/1.3 system-ui,sans-serif;
+ letter-spacing:.18em;text-transform:uppercase;text-wrap:balance;
+}
+#lobby.lobby-folio .expansion-emblem {
+ display:block;width:min(225px,71%);height:auto;max-height:100px;
+ color:var(--shield-ink);filter:drop-shadow(0 3px 4px #110d18ae);
+}
+#lobby.lobby-folio .expansion-shield h3 {
+ margin:2px 0 0;color:var(--shield-ink);font:600 clamp(1.48rem,2.65vw,2.35rem)/1.04 var(--folio-serif);
+ text-shadow:0 2px 5px #0c0b10;letter-spacing:-.025em;text-wrap:balance;
+}
+#lobby.lobby-folio .expansion-subtitle {
+ margin:4px 0 8px;color:var(--shield-metal);font:italic 400 clamp(.8rem,1.1vw,.95rem)/1.2 var(--folio-serif);
+}
+#lobby.lobby-folio .expansion-brief {
+ display:grid;gap:6px;list-style:none;width:100%;margin:0;padding:8px 0 0;
+ border-top:1px solid color-mix(in srgb,var(--shield-metal) 35%,transparent);
+ text-align:left;color:#f5e9db;font-size:clamp(.75rem,.93vw,.93rem);line-height:1.35;
+}
+#lobby.lobby-folio .expansion-brief li {position:relative;margin:0;padding:0 0 0 12px;}
+#lobby.lobby-folio .expansion-brief li::before {
+ content:"";position:absolute;top:.45em;left:0;width:5px;height:5px;
+ background:var(--shield-metal);transform:rotate(45deg);
+}
+#lobby.lobby-folio .expansion-brief strong {color:var(--shield-ink);}
+#lobby.lobby-folio .lobby-legacy {
+ min-width:0;border:1px solid var(--folio-border);border-radius:8px;
+ background:linear-gradient(145deg,#2d1b1cee,#1b151df7);
+ box-shadow:inset 0 0 0 3px #be884122,0 12px 24px #09051280;
+ padding:16px 12px 12px;
+}
+#lobby.lobby-folio .lobby-legacy header {padding:0 4px 12px;border-bottom:1px solid #9b70485b;}
+#lobby.lobby-folio .lobby-legacy header h2 {margin:0;font:600 1.44rem/1.14 var(--folio-serif);color:var(--folio-ink);}
+#lobby.lobby-folio .legacy-expansions {display:grid;gap:8px;padding-top:11px;}
+#lobby.lobby-folio .legacy-expansion {
+ display:grid;grid-template-columns:45px minmax(0,1fr);gap:9px;align-items:center;
+ margin:0;padding:9px 7px;min-width:0;
+ border:1px solid color-mix(in srgb,var(--accent) 67%,transparent);border-radius:5px;
+ background:linear-gradient(110deg,var(--wash),#1b151de8 80%);color:var(--crest);
+}
+#lobby.lobby-folio .legacy-expansion .realm-feature-crest {width:45px;max-width:100%;}
+#lobby.lobby-folio .legacy-expansion h3 {margin:1px 0 3px;font:650 1.02rem/1.12 var(--folio-serif);text-wrap:balance;}
+#lobby.lobby-folio .legacy-expansion p {margin:0;color:#eadac9;font:400 .76rem/1.35 system-ui,sans-serif;}
+#lobby.lobby-folio .legacy-expansion .legacy-kicker {color:var(--crest);font-size:.58rem;letter-spacing:.09em;text-transform:uppercase;}
+@media (min-width:1061px) and (max-height:810px) {
+ .minimal-shell #lobby.lobby-folio {padding-top:20px;}
+ .minimal-shell #lobby.lobby-folio .lobby-masthead h1 {font-size:clamp(3.25rem,6vw,5rem);}
+ #lobby.lobby-folio .lobby-layout {gap:14px 20px;}
+ #lobby.lobby-folio .expansion-shield-content {padding-top:13px;padding-bottom:50px;}
+ #lobby.lobby-folio .expansion-emblem {max-height:84px;}
+ #lobby.lobby-folio .expansion-brief {gap:4px;}
+}
+@media (max-width:1060px) {
+ #lobby.lobby-folio .lobby-layout {
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-areas:"mast mast" "features features" "launch history" "legacy legacy" "newplayers newplayers";
+ }
+ #lobby.lobby-folio .legacy-expansions {grid-template-columns:repeat(3,minmax(0,1fr));}
+ #lobby.lobby-folio .realm-expansion-folio {grid-template-columns:minmax(0,1fr) minmax(0,.57fr) minmax(0,1fr);gap:8px;}
+ #lobby.lobby-folio .expansion-shield-content {padding-inline:22px;}
+ #lobby.lobby-folio .expansion-brief {font-size:.77rem;}
+}
+@media (max-width:760px) {
+ #lobby.lobby-folio .lobby-layout {
+  grid-template-columns:minmax(0,1fr);width:100%;max-width:540px;
+  grid-template-areas:"mast" "launch" "features" "history" "legacy" "newplayers";
+ }
+ #lobby.lobby-folio .realm-expansion-folio {grid-template-columns:minmax(0,1fr);max-width:460px;gap:13px;}
+
+ #lobby.lobby-folio .expansion-shield-content {padding:20px clamp(25px,7vw,40px) 60px;}
+ #lobby.lobby-folio .expansion-shield h3 {font-size:2rem;}
+ #lobby.lobby-folio .expansion-brief {font-size:.88rem;}
+ #lobby.lobby-folio .legacy-expansions {grid-template-columns:minmax(0,1fr);}
+ #lobby.lobby-folio .legacy-expansion {grid-template-columns:57px minmax(0,1fr);padding:12px;}
+ #lobby.lobby-folio .legacy-expansion .realm-feature-crest {width:55px;}
+ #lobby.lobby-folio .legacy-expansion h3 {font-size:1.2rem;}
+}
+
+/* Keep every line of the brief inside the flat upper field of its shield. */
+.minimal-shell #lobby.lobby-folio {overflow-x:hidden;}
+#lobby.lobby-folio .expansion-shield-content {padding-bottom:76px;}
+@media (min-width:1061px) and (max-height:810px) {
+ .minimal-shell #lobby.lobby-folio {padding-top:12px;padding-bottom:18px;}
+ .minimal-shell #lobby.lobby-folio .lobby-masthead h1 {font-size:clamp(2.65rem,4.5vw,3.75rem);}
+ .minimal-shell #lobby.lobby-folio .lobby-masthead h1 em {font-size:1rem;margin:.26rem 0 .3rem;}
+ #lobby.lobby-folio .lobby-masthead .main-menu-label {margin-bottom:2px;}
+ #lobby.lobby-folio .lobby-layout {gap:10px 18px;}
+ #lobby.lobby-folio .realm-features-title {margin-bottom:.35rem;}
+ #lobby.lobby-folio .expansion-shield {min-height:0;}
+ #lobby.lobby-folio .expansion-shield-content {padding:11px clamp(24px,2.7vw,38px) 53px;}
+ #lobby.lobby-folio .expansion-emblem {max-height:59px;}
+ #lobby.lobby-folio .expansion-shield h3 {font-size:clamp(1.55rem,2.2vw,2rem);}
+ #lobby.lobby-folio .expansion-subtitle {margin:3px 0 5px;}
+ #lobby.lobby-folio .expansion-brief {font-size:.78rem;line-height:1.3;padding-top:5px;gap:3px;}
+
+
+
+
+ #lobby.lobby-folio .lobby-legacy {padding:10px 9px 9px;}
+ #lobby.lobby-folio .lobby-legacy header {padding-bottom:6px;}
+ #lobby.lobby-folio .legacy-expansions {gap:5px;padding-top:6px;}
+ #lobby.lobby-folio .legacy-expansion {grid-template-columns:35px minmax(0,1fr);padding:6px;gap:6px;}
+ #lobby.lobby-folio .legacy-expansion .realm-feature-crest {width:35px;}
+ #lobby.lobby-folio .legacy-expansion h3 {font-size:.92rem;margin:1px 0 2px;}
+ #lobby.lobby-folio .legacy-expansion p {font-size:.70rem;line-height:1.25;}
+}
+@media (max-width:760px){
+ #lobby.lobby-folio .expansion-shield-content {padding-bottom:77px;}
+}
+
+/* The title hangs on a stitched heraldic ribbon. Both new shields stand alone. */
+#lobby.lobby-folio .lobby-title-banner {
+ position:relative;isolation:isolate;width:min(100%,1060px);margin:0 auto;
+ padding:clamp(8px,1vw,17px) 7.5% clamp(6px,.8vw,12px);
+}
+#lobby.lobby-folio .lobby-title-banner-art {
+ position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;
+ filter:drop-shadow(0 9px 12px #08060bcc);
+}
+.minimal-shell #lobby.lobby-folio .lobby-title-banner h1 {
+ position:relative;font-size:clamp(2.55rem,5.8vw,5.7rem);text-wrap:balance;
+ text-shadow:0 3px #2d151a,0 6px 18px #0b0711;
+}
+#lobby.lobby-folio .lobby-masthead .main-menu-label {margin-bottom:.5rem;}
+#lobby.lobby-folio .lobby-masthead .lobby-seal {margin-top:.35rem;}
+#lobby.lobby-folio .realm-expansion-folio {
+ grid-template-columns:repeat(2,minmax(0,1fr));max-width:980px;
+ gap:clamp(16px,4vw,60px);align-items:stretch;
+}
+#lobby.lobby-folio .expansion-shield {width:100%;}
+@media (min-width:1061px) and (max-height:810px) {
+ #lobby.lobby-folio .lobby-title-banner {width:min(100%,880px);padding-block:7px 6px;}
+ .minimal-shell #lobby.lobby-folio .lobby-title-banner h1 {font-size:clamp(2.65rem,4.4vw,3.75rem);}
+ #lobby.lobby-folio .lobby-masthead .main-menu-label {margin-bottom:4px;}
+ #lobby.lobby-folio .lobby-masthead .lobby-seal {margin-top:3px;}
+ #lobby.lobby-folio .realm-expansion-folio {max-width:940px;gap:36px;}
+ #lobby.lobby-folio .expansion-shield-content {padding-bottom:48px;}
+}
+@media(max-width:760px) {
+ #lobby.lobby-folio .lobby-title-banner {padding:12px 10% 8px;}
+ .minimal-shell #lobby.lobby-folio .lobby-title-banner h1 {font-size:clamp(1.7rem,6.9vw,2.55rem);}
+ .minimal-shell #lobby.lobby-folio .lobby-title-banner h1 em {font-size:clamp(.49rem,1.65vw,.77rem);letter-spacing:.17em;margin:.34rem 0 .32rem;}
+ #lobby.lobby-folio .realm-expansion-folio {grid-template-columns:minmax(0,1fr);max-width:460px;gap:13px;}
+}
+
+/* A centered entry folio, with the chronicles to its left and expansions to its right. */
+@media (min-width:1061px) {
+ #lobby.lobby-folio .lobby-layout {
+  grid-template-columns:minmax(238px,1fr) minmax(0,1.65fr) minmax(238px,1fr);
+  grid-template-areas:"mast mast mast" "features features features" "history launch legacy" "newplayers newplayers newplayers";
+ }
+}
+@media (min-width:761px) and (max-width:1060px) {
+ #lobby.lobby-folio .lobby-layout {grid-template-areas:"mast mast" "features features" "launch launch" "history legacy" "newplayers newplayers";}
+}
+.minimal-shell #lobby.lobby-folio .lobby-launch {
+ position:relative;text-align:center;justify-self:center;
+ padding:clamp(16px,2vw,27px) clamp(14px,3vw,42px);
+ border:1px solid #d2a264;
+ border-radius:9px;
+ background:radial-gradient(ellipse at 50% 0,#6a38374f,transparent 74%),linear-gradient(150deg,#34211ff5,#1b141df7);
+ box-shadow:inset 0 0 0 3px #4c2829,inset 0 0 0 4px #d8a36567,0 18px 36px #09051299;
+}
+#lobby.lobby-folio .lobby-launch .realm-panel-heading {
+ text-align:center;margin:0 0 .8rem;padding-bottom:.65rem;border-bottom:1px solid #b88a565e;
+}
+#lobby.lobby-folio .lobby-launch .realm-panel-heading .rpg-kicker {
+ display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 6px;
+}
+#lobby.lobby-folio .lobby-launch .realm-panel-heading .rpg-kicker::before,
+#lobby.lobby-folio .lobby-launch .realm-panel-heading .rpg-kicker::after {
+ content:"";width:30px;height:1px;background:#d1a366a6;
+}
+#lobby.lobby-folio .lobby-launch .realm-panel-heading h2 {font-size:clamp(1.75rem,2.55vw,2.35rem);}
+#lobby.lobby-folio .lobby-launch .story-lead {margin:5px 0 0;color:var(--folio-dim);font:italic .95rem/1.3 var(--folio-serif);}
+#lobby.lobby-folio .lobby-launch .join {
+ display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:560px;margin:.7rem auto;
+}
+.minimal-shell #lobby.lobby-folio .lobby-launch .join button {
+ flex:1 1 44%;min-width:0;min-height:46px;text-align:center;padding:.55rem 1.7rem;
+}
+.minimal-shell #lobby.lobby-folio .lobby-launch .join button.prim {
+ flex-basis:100%;min-height:50px;font-size:clamp(1.08rem,1.45vw,1.3rem);
+ background:radial-gradient(ellipse at 50% 0,#ffe5b9cb,transparent 77%),linear-gradient(120deg,#d39a58,#f4d49a 48%,#c79051);
+ border-color:#f2ce8f;
+}
+#lobby.lobby-folio .lobby-launch .tutorial-option {justify-content:center;}
+#lobby.lobby-folio .lobby-launch :is(.save-tools,.manual-join) {max-width:560px;margin-inline:auto;text-align:center;}
+#lobby.lobby-folio .lobby-launch :is(.save-tools,.manual-join) summary {cursor:pointer;}
+#lobby.lobby-folio .lobby-launch :is(.save-tools,.manual-join) form {text-align:left;}
+@media (min-width:1061px) and (max-height:810px) {
+ .minimal-shell #lobby.lobby-folio .lobby-launch {padding:12px 22px;}
+ #lobby.lobby-folio .lobby-launch .realm-panel-heading {padding-bottom:.4rem;margin-bottom:.5rem;}
+ #lobby.lobby-folio .lobby-launch .realm-panel-heading h2 {font-size:1.72rem;}
+ #lobby.lobby-folio .lobby-launch .story-lead {font-size:.85rem;}
+}
+@media (max-width:760px) {
+ .minimal-shell #lobby.lobby-folio .lobby-launch {padding:16px;}
+ .minimal-shell #lobby.lobby-folio .lobby-launch .join button {flex-basis:100%;}
+}

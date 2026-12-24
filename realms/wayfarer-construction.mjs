@@ -1,10 +1,15 @@
-import {addConstructionArt} from './construction-art.mjs';
 import {WAYFARER_BUILDINGS} from './wayfarer-world.mjs';
+import {architectureStyle,architectureTent,architectureTentHeight} from './architecture.mjs';
+import {addFittedBuildingBody,addFittedMarker,addFittedSiteScaffolds,addFittedTent,addFittedWell} from './fitted-buildings.mjs';
+import {addFittedJailCells} from './fitted-world-features.mjs';
 
-// Reuse the finished, correctly oriented exterior, but reveal it from the
-// ground up. Quarter-resolution changes keep this clipped model cacheable.
-// Fixtures and collision continue to come from the live construction state.
-const quarterHeight=[0,.16,.57,.83,1];
+export function buildingConstructionVisual(job){
+ const {work,labor}=job;
+ if(!Number.isFinite(work)||!Number.isFinite(labor)||work<=0||labor<=0)return 0;
+ return work>=labor?1:Math.min(3,Math.ceil(work/labor*4))/4;
+}
+
+// Keep the legacy clip helper available for callers that have a prebuilt mesh.
 const row=(a,i)=>[a[i],a[i+1],a[i+2],a[i+3],a[i+4],a[i+5]];
 const crossing=(a,b,z)=>{
  const t=(z-a[2])/(b[2]-a[2]);
@@ -39,18 +44,19 @@ export function copyConstructionBelow(mesh,source,z){
 
 // An upgrade is built around a real, usable older building. Keep its
 // scaffolds rather than drawing a solid duplicate over the existing rooms.
-export function addWayfarerConstruction(mesh,job,ground,phase,existing,drawShell){
+export function addWayfarerConstruction(mesh,job,ground,phase,existing,drawShell,plan=null){
  const step=Math.min(4,Math.max(0,Math.round(phase*4)));
- if(!step||existing?.hp>0||job.campTent||!Object.hasOwn(WAYFARER_BUILDINGS,job.type))return false;
- const shell=drawShell();
- const coords=shell?.values;
- if(!coords?.length)return false;
- let top=ground;
- for(let i=2;i<coords.length;i+=6)top=Math.max(top,coords[i]);
- if(!(top>ground))return false;
- // Stakes stay visible even when the last coat/roof is almost finished.
- addConstructionArt(mesh,job,ground,0,existing);
- if(step===4)mesh.append(shell);
- else copyConstructionBelow(mesh,shell,ground+(top-ground)*quarterHeight[step]);
+ if(!step||!Object.hasOwn(WAYFARER_BUILDINGS,job.type))return false;
+ const stage=step*25;
+ if(existing?.hp>0){addFittedSiteScaffolds(mesh,job,ground,stage);return true;}
+ if(stage===100){const shell=drawShell();if(!shell?.values?.length)return false;mesh.append(shell);return true;}
+ if(job.type==='flag')addFittedMarker(mesh,job,ground,stage);
+ else if(job.type==='well')addFittedWell(mesh,job,ground,stage);
+ else if(architectureTent(job))addFittedTent(mesh,job,ground,architectureTentHeight(job,architectureStyle(job,plan).variant),stage);
+ else{
+  const stories=plan?.stories??({home:3,house:2,tower:2}[job.type]??1);
+  addFittedBuildingBody(mesh,job,ground,stories,plan,stage);
+  if(job.type==='jail')addFittedJailCells(mesh,job,ground,stage);
+ }
  return true;
 }

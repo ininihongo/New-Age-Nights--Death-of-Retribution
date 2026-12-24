@@ -1,5 +1,14 @@
 import {wayfarerMesh} from './wayfarer-static.mjs';
 const ids=Object.freeze({
+ "clay": "loose_clay",
+ "coal": "loose_coal",
+ "copperOre": "loose_copperOre",
+ "fiber": "loose_fiber",
+ "goldOre": "loose_goldOre",
+ "grain": "loose_grain",
+ "hide": "loose_hide",
+ "ore": "loose_ore",
+ "stone": "loose_stone",
  "arrows": "arrows",
  "bolts": "bolts",
  "driedFruit": "dried_fruit",
@@ -176,15 +185,45 @@ const grip={
  sack:[.55,.49], bag:[.58,.44], backpack:[.82,.46],
  bucket:[.68,.45], dirtBucket:[.68,.45], wetDirtBucket:[.68,.45], handTorch:[.50,.21], lantern:[.65,.42]
 };
+// Datum points on the authored handles, riser, stock and shield's rear bars.
+// The optional second contact is expressed in the same source coordinates.
+const handContacts={
+ sword:[[0,0,.018]],axe:[[0,0,.014]],hatchet:[[0,0,.010]],
+ pick:[[0,0,.06],[0,0,.36]],shovel:[[0,0,.055],[0,0,.46]],
+ quarterstaff:[[.013,0,.75],[.013,0,1.14]],spellstaff:[[.013,0,.61],[.009,0,.98]],
+ shepherdCrook:[[.013,0,.65],[.010,0,1.03]],wand:[[0,0,.12]],
+ bow:[[0,.10,0],[0,-.101,.005]],crossbow:[[0,-.18,.036],[0,.10,.070]],
+ ballista:[[0,-.18,.036],[0,.10,.070]],woodShield:[[0,.068,.21]],
+ gauntlet:[[0,0,.141]],book:[[-.086,0,.056]],
+ bucket:[[0,0,.473]],dirtBucket:[[0,0,.473]],wetDirtBucket:[[0,0,.473]],
+ backpack:[[0,.030,.447]]
+};
+const backpackPanel=[0,.103,.31];
+function equipmentCoordinates(kind,a,b,c,fit){
+ const [s,g,axis]=grip[kind];
+ if(axis==='crossbow')return fit==='hand'?[-a*s,c*s,b*s]:[a*s,c*s,(g-b)*s];
+ if(axis==='book')return [a*s,c*s,-b*s];
+ if(axis==='shield')return [a*s,-b*s,(c-g)*s];
+ if(axis==='bow')return [b*s,-a*s,c*s];
+ return [a*s,b*s,(c-g)*s];
+}
+export function wayfarerSupportGrip(kind){
+ const contacts=handContacts[kind];
+ if(!Array.isArray(contacts)||!contacts[1])return null;
+ const a=equipmentCoordinates(kind,...contacts[0],'hand'),b=equipmentCoordinates(kind,...contacts[1],'hand');
+ return b.map((v,i)=>v-a[i]);
+}
 const fitted=new Map(), normal=new Map();
-function prep(id,kind=null){
- const key=kind?id+'/'+kind:id,cache=kind?fitted:normal;
+function prep(id,kind=null,datum=id,fit=null){
+ const key=kind?id+'/'+kind+'/'+(fit??'standard'):id===datum?id:id+'/'+datum,cache=kind?fitted:normal;
  if(cache.has(key))return cache.get(key);
  const m=wayfarerMesh(id);if(!m)return null;
- const p=m.points, out=[], [x0,y0,z0,x1,y1,z1]=m.bounds,cx=(x1+x0)*.5,cy=(y1+y0)*.5,extent=Math.max(x1-x0,y1-y0,z1-z0)||1;
- const [s,g,axis]=grip[kind]??[1,0];
+ const p=m.points, out=[], [x0,y0,z0,x1,y1,z1]=(datum===id?m:wayfarerMesh(datum)??m).bounds,cx=(x1+x0)*.5,cy=(y1+y0)*.5,extent=Math.max(x1-x0,y1-y0,z1-z0)||1;
+ const contact=fit==='back'&&kind==='backpack'?backpackPanel:fit==='hand'&&Object.hasOwn(handContacts,kind)?handContacts[kind][0]:null;
+ const anchor=contact?equipmentCoordinates(kind,...contact,fit):null;
  for(let i=0;i<p.length;i+=3){const a=p[i],b=p[i+1],c=p[i+2];
-  out.push(!kind?[(a-cx)/extent,(b-cy)/extent,(c-z0)/extent]:axis==='crossbow'?[a*s,c*s,(g-b)*s]:axis==='book'?[a*s,c*s,-b*s]:axis==='shield'?[a*s,-b*s,(c-g)*s]:axis==='bow'?[b*s,-a*s,c*s]:[a*s,b*s,(c-g)*s]);
+  const local=kind?equipmentCoordinates(kind,a,b,c,fit):[(a-cx)/extent,(b-cy)/extent,(c-z0)/extent];
+  out.push(anchor?local.map((v,j)=>v-anchor[j]):local);
  }
  function material(i,lit){
   const n=m.materials[i]??'';
@@ -193,25 +232,45 @@ function prep(id,kind=null){
  }
  const result={m,out,material};cache.set(key,result);return result;
 }
-function paint(mesh,q,at,lit){
+function paint(mesh,q,at,lit,skipMaterial=-1){
  if(!q)return false;
  const {m,out,material}=q,p=out.map(at),f=m.faces;
  const colors=m.palette.map((_,i)=>material(i,lit));
- for(let i=0;i<f.length;i+=4){const ink=colors[f[i+3]];if(ink)mesh.tri(p[f[i]],p[f[i+1]],p[f[i+2]],ink);}
+ for(let i=0;i<f.length;i+=4){const ink=colors[f[i+3]];if(ink&&f[i+3]!==skipMaterial)mesh.tri(p[f[i]],p[f[i+1]],p[f[i+2]],ink);}
  return true;
 }
-export function addWayfarerEquipment(mesh,k,at,{short=false,lit=false,detail=false,opened=false}={}){
- if(!mesh.wayfarer||!detail||!Object.hasOwn(grip,k)||k==='book'&&opened)return false;
- const row=prep(ids[k],k);
- return paint(mesh,row,short?([x,y,z])=>at([x,y,z*.77]):at,lit);
+export function addWayfarerEquipment(mesh,k,at,{short=false,lit=false,detail=false,opened=false,fit=null,dynamicString=false}={}){
+ if(!fit&&(!mesh.wayfarer||!detail)||!Object.hasOwn(grip,k)||k==='book'&&opened)return false;
+ const row=prep(ids[k],k,ids[k],fit);
+ return paint(mesh,row,short&&k!=='ballista'?([x,y,z])=>at([x,y,z*.77]):at,lit,dynamicString?row?.m.materials.indexOf('Fiber'):-1);
 }
-export function addWayfarerObject(mesh,id,x,y,h,size,yaw=0,flat=false){
+// Keep the delivered artist's actual wicker-basket shape when held or airborne.
+export function addWayfarerHeldBasket(mesh,at){
+ return paint(mesh,prep(ids.furn_basket),([x,y,z])=>at([x*.48,y*.48,z*.48-.19]),false);
+}
+export function addWayfarerObject(mesh,id,x,y,h,size,yaw=0,flat=false,datum=id){
  if(!mesh.wayfarer||!id||size<=0||!Number.isFinite(x+y+h+size+yaw))return false;
- const q=prep(id),c=Math.cos(yaw)*size,s=Math.sin(yaw)*size;
+ const q=prep(id,null,datum),c=Math.cos(yaw)*size,s=Math.sin(yaw)*size;
  if(!q)return false;
  const b=q.m.bounds,foot=(b[3]-b[0])*.5/Math.max(b[3]-b[0],b[4]-b[1],b[5]-b[2]);
  return paint(mesh,q,flat?([u,v,z])=>[x+c*(z-.5)-s*v,y+s*(z-.5)+c*v,h+size*(u+foot)]:
   ([u,v,z])=>[x+c*u-s*v,y+s*u+c*v,h+size*z],false);
+}
+export function addWayfarerWorkpiece(mesh,id,datum,x,y,h,size,yaw){
+ if(!mesh.wayfarer||!Number.isFinite(x+y+h+size+yaw)||size<=0)return false;
+ const q=prep(id,null,datum),finished=wayfarerMesh(datum);
+ if(!q||!finished)return false;
+ const bounds=finished.bounds,range=[0,1,2].map(i=>bounds[i+3]-bounds[i]);
+ // Put the longest axis along the bench and the thinnest axis against it.
+ const [length,width,up]=[0,1,2].sort((a,b)=>range[b]-range[a]);
+ const sign=(length+1)%3===width?1:-1;
+ const base=Math.min(...q.out.map(v=>v[up]));
+ const center=[0,0,range[2]/(2*Math.max(...range))];
+ const c=Math.cos(yaw)*size,s=Math.sin(yaw)*size;
+ return paint(mesh,q,v=>{
+  const u=v[length]-center[length],w=(v[width]-center[width])*sign;
+  return [x+c*u-s*w,y+s*u+c*w,h+(v[up]-base)*size];
+ },false);
 }
 const long=new Set(['axe','sword','bow','hatchet','pick','shovel','quarterstaff','spellstaff','shepherdCrook','wand','handTorch','furn_handTorch']);
 export function addWayfarerDrop(mesh,o,h,yaw){

@@ -1,193 +1,132 @@
 import {STATS} from './rules.mjs';
-import * as progression from './special-tree.mjs';
+import {specialRank,naturalTalents,SPECIAL_MAX,ownsSpecial,bandagesInstant,BANDAGE_INSTANT_PERK,specialNode,specialNodeState} from './special-tree.mjs';
+import {proceduralBoard} from './procedural-special.mjs';
+import {subclassEffect} from './subclass-runtime.mjs';
+import {coreSnapshot,CLASS_CORES} from './subclass-cores.mjs';
+import {recoveryPoint,recoveryCandidates} from './subclass-recovery.mjs';
+import {SUBCLASS_BY_ID} from './subclass-catalog.mjs';
 
-const {BANDAGE_INSTANT_PERK,bandagesInstant,SPECIAL_MAX,specialBranch,specialRank,ownsSpecial,
- naturalTalents,specialDescription}=progression;
-const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const glyphs={
- strength:'M3 21l5-5m-2-4l6 6m-4-4L19 3h3v3L11 17',
- perception:'M2 12c4-6 8-7 10-7s6 1 10 7c-4 6-8 7-10 7S6 18 2 12zm13 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0',
- endurance:'M12 21C9 18 3 14 3 9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 5-6 9-9 12zm-7-9h4l2-3 2 6 2-3h4',
- charisma:'M4 19V6l8-3 8 3v13l-8 3-8-3zm4-7h8m-4-4v8',
- intelligence:'M3 5h5l4 3 4-3h5v13h-5l-4 3-4-3H3zm9 3v13',
- agility:'M3 19l5-7 4 2 3-8 6-1m-4-3l4 3-3 4M3 15l3-4m10 9h5',
- luck:'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z',
- signature:'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3zm-7 1 2 3m12-3-2 3M5 21l2-3m12 3-2-3',
- joined:'M4 4v4a4 4 0 0 0 4 4h3m9-8v4a4 4 0 0 1-4 4h-3m-1-2v10m-3-3 3 3 3-3',
- path:'M5 18v-5a4 4 0 0 1 4-4h9m-4-4 4 4-4 4',
-};
-const art=id=>'<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(glyphs[id]??glyphs.path)+'"/></svg>';
-const pad=12;
-const outlines={
- strength:{pitch:87,h:92,tilt:[0,0,5,-5,0],root:0,wave:[0,-8,7,-4,10]},
- perception:{pitch:94,h:85,tilt:[-19,7,19,32,11],root:-37,wave:[-10,0,10,19,25]},
- endurance:{pitch:82,h:108,tilt:[0,-4,-12,-6,4],root:0,wave:[-1,5,-7,10,-9]},
- charisma:{pitch:92,h:97,tilt:[15,22,10,-19,-28],root:29,wave:[11,1,-9,1,11]},
- intelligence:{pitch:89,h:95,tilt:[0,15,-23,12,1],root:9,wave:[-12,10,-13,11,-12]},
- agility:{pitch:87,h:88,tilt:[-20,22,-19,28,-14],root:-22,wave:[4,17,-5,10,-13]},
- luck:{pitch:91,h:99,tilt:[22,-18,19,-15,2],root:29,wave:[13,-12,4,-3,17]},
-};
-const split=rows=>Object.entries(rows).map(([tier,nodes])=>[+tier,nodes]).sort(([a],[b])=>a-b);
-const tiersOf=nodes=>{const groups=Object.create(null);for(const n of nodes)(groups[n.tier]??=[]).push(n);return split(groups);};
-const noPickStatus=(p,n,counts,bank)=>{
- const owned=ownsSpecial(p,n.id),previous=n.tier===0||counts[n.tier-1]>0;
- return {owned,missing:[],available:!owned&&previous&&bank>0,legacyGated:!previous};
-};
-const stateFor=(p,n,counts,bank)=>progression.specialNodeState?.(p,n)??noPickStatus(p,n,counts,bank);
-const titleState=(state,bank)=>{
- if(state.owned)return 'Learned';
- if(state.missing?.length||state.legacyGated)return 'Prerequisites needed';
- if(!bank)return 'Needs a sub-point';
- return state.available?'Ready to learn':'Locked';
-};
-
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const names={E:'Earth',A:'Air',F:'Fire',W:'Water'};
+const statColor={strength:'#d4996f',perception:'#88bdcf',endurance:'#94ca9b',charisma:'#d6b976',intelligence:'#a6a5de',agility:'#85c7bd',luck:'#cb99b8'};
+const elementColor={E:'#c0a06c',A:'#c3d6df',F:'#ee966c',W:'#78bfdc'};
+export const specialZoom=v=>Math.max(.08,Math.min(3,Number.isFinite(v)?v:.85));
 export function renderNaturalTalentSummary(p){
- const traits=naturalTalents(p),rows=Object.entries(STATS).filter(([k])=>traits[k]);
- if(!rows.length)return '';
- return '<p class="natural-talent-summary"><strong>Natural talents:</strong> '+rows.map(([k,[label]])=>
-  '<span class="talent-affinity '+(traits[k]>0?'positive':'negative')+'">'+label+' '+(traits[k]>0?'+':'')+traits[k]+'%</span>').join(' · ')+'</p>';
+ const traits=naturalTalents(p),rows=Object.keys(STATS).filter(k=>traits[k]);
+ return rows.length?'<p class="natural-talent-summary"><strong>Natural talents:</strong> '+rows.map(k=>'<span class="talent-affinity '+(traits[k]>0?'positive':'negative')+'">'+esc(STATS[k][0])+' '+(traits[k]>0?'+':'')+traits[k]+'%</span>').join(' · ')+'</p>':'';
 }
-
-// Spread siblings around their incoming branches, then keep enough distance
-// for each circle's label. The minor vertical staggering is deterministic.
-export function specialGraphLayout(nodes,stat='strength'){
- const shape=Object.hasOwn(outlines,stat)?outlines[stat]:outlines.strength,{pitch,h:rankHeight}=shape;
- const rows=tiersOf(nodes),width=Math.max(283,...rows.map(([,row])=>row.length*pitch+pad*2+38));
- const pins=new Map(),root={x:width/2+shape.root,y:34};
- for(const [tier,inRow] of rows){
-  const row=inRow.map((n,i)=>{
-   const upstream=(n.requires??[]).map(id=>pins.get(id)).filter(Boolean);
-   const center=upstream.length?upstream.reduce((v,k)=>v+k.x,0)/upstream.length:root.x;
-   return {n,i,center:center+shape.tilt[tier%shape.tilt.length]};
-  }).sort((a,b)=>a.center-b.center||(a.n.lane??a.i)-(b.n.lane??b.i)||a.i-b.i);
-  const min=pad+pitch/2,max=width-min;
-  const points=row.map(({center})=>center);
-  for(let i=0;i<points.length;i++)points[i]=Math.max(min,i?points[i-1]+pitch:min,points[i]);
-  for(let i=points.length-1;i>=0;i--)points[i]=Math.min(points[i],i<points.length-1?points[i+1]-pitch:max);
-  // Recenter rows without committed incoming lanes; branch rows retain their
-  // asymmetry and shift less wherever the prerequisites cluster to one side.
-  const grouped=(points[0]+points.at(-1))/2,centered=grouped-row.reduce((a,b)=>a+b.center,0)/row.length;
-  const shift=Math.max(min-points[0],Math.min(max-points.at(-1),-centered));
-  row.forEach(({n,i},j)=>{
-   const y=122+tier*rankHeight+shape.wave[(tier+j)%shape.wave.length];
-   pins.set(n.id,{n,x:points[j]+shift,y});
-  });
- }
- return {pins,root,width,height:(rows.at(-1)?.[0]??0)*rankHeight+195};
+export const specialElementPending=n=>n?.kind==='element'&&!subclassEffect(n.ability,n.element);
+function status(n,p,classId,bank){
+ if(specialElementPending(n))return 'Implementation pending; no point spent';
+ if(n.kind==='root'&&!classId)return (p.points??0)>0&&specialRank(p,n.stat)<SPECIAL_MAX?'Ready · 1 SPECIAL point':'Earn a SPECIAL point to raise this attribute';
+ if(n.kind==='root'&&classId)return 'Subclass center';
+ if(n.kind==='class')return n.owned?'Unlocked · click again to enter':'Class gate · '+(n.progress??0)+'/4 flat nodes';
+ if(n.kind==='medium')return n.owned?'Activated · 4/4':(n.progress??0)+'/4 flat nodes';
+ if(n.kind==='training')return n.owned?'Learned':n.available?'Ready · 1 sub-point':n.missing?.length?'Prerequisite required':'Earn another sub-point';
+ if(n.kind==='ability')return n.owned?'Mastered · 4/4 elements':(n.progress??0)+'/4 elements';
+ if(n.owned)return 'Learned';
+ if(n.locked)return 'Locked';
+ return n.available?'Ready · 1 sub-point':bank>0?'Prerequisite required':'Earn another sub-point';
 }
-
-export function specialGraphView(p,stat,scope={}){
- const {nodes,counts,bank,visibleTier}=specialBranch(p,stat);
- const highest=counts.reduce((last,n,i)=>n?i:last,-1);
- const visible=nodes.filter(n=>n.tier<=(visibleTier??highest+2));
- const allVisible=new Map(visible.map(n=>[n.id,n]));
- const schools=visible.filter(n=>n.focus&&!(n.requires??[]).some(id=>allVisible.get(id)?.focus===n.focus))
-  .map(n=>n.focus).filter((name,i,all)=>all.indexOf(name)===i);
- const recent=visible.filter(n=>n.focus&&ownsSpecial(p,n.id)).at(-1);
- const school=schools.includes(scope.school)?scope.school:scope.school===''?'':recent?.focus??'';
- const methods=school?visible.filter(n=>n.focus===school&&n.route===n.id):[];
- const ownMethod=(recent?.focus===school?recent.route:null);
- const route=scope.route===''?'':(methods.find(n=>n.id===scope.route)?.id??ownMethod??(visibleTier>=7?methods[0]?.id:null)??'');
- const member=n=>n.reinforced||!n.focus||(
-  (!school||school===n.focus)&&(!route||!n.route||route===n.route)&&
-  (school?(route||n.tier<=6):n.tier<=5));
- const shown=visible.filter(member);
- const context=new Set();
- for(const n of shown)for(const id of n.requires??[])if(allVisible.has(id)&&!member(allVisible.get(id)))context.add(id);
- const display=[...shown,...[...context].map(id=>allVisible.get(id))];
- const states=new Map(display.map(n=>[n.id,stateFor(p,n,counts,bank)]));
- return {bank,schools,school,methods,route,allVisible,display,states,context,more:visible.length>display.length};
+function smallLabel(n){
+ if(n.kind==='flat')return '＋';
+ if(n.kind==='element')return n.element??'·';
+ if(n.kind==='root')return (STATS[n.stat]?.[0]??n.name??'?')[0];
+ if(n.kind==='class')return '◇';
+ if(n.kind==='ability')return '✦';
+ return '%';
 }
-
-const option=(value,label,current)=>'<option value="'+escape(value)+'"'+(current===value?' selected':'')+'>'+escape(label)+'</option>';
-const externalParents=(node,stat)=>(node.requires??[]).map(id=>progression.specialNode(id)).filter(n=>n&&n.stat!==stat);
-const isReinforced=(node,stat)=>!!node.reinforced||externalParents(node,stat).length>0;
-const labelFor=(node,state,bank)=>node.name+' · Tier '+(node.tier+1)+' · '+titleState(state,bank)+(isReinforced(node,node.stat)?' · Reinforced':'');
-const badgeFor=(state,bank)=>state.owned?'✓':state.available?'+':!state.missing?.length&&!state.legacyGated&&!bank?'–':'·';
-
-function detailMarkup(p,stat,node,state,view){
- const note=specialDescription(p,node)+(node.cooldown?' Cooldown: '+node.cooldown+' s.':'');
- const instant=state.owned&&node.id===BANDAGE_INSTANT_PERK?'<label class="special-treatment-toggle"><input type="checkbox" data-treatment-toggle="'+escape(node.id)+'" '+(bandagesInstant(p)?'checked':'')+'> Instant treatment enabled</label>':'';
- const missing=new Set(state.missing??[]),ids=node.requires??[];
- const requirements=ids.map(id=>{
-  const required=progression.specialNode(id),known=required?.stat===stat?view.allVisible.has(id):required&&progression.specialNodeState?.(p,required)?.visible;
-  const label=known?required.name:'Undiscovered upgrade';
-  const cross=required&&required.stat!==stat,track=cross?STATS[required.stat]?.[0]+' · ':'';
-  const pretty=escape(track+label)+(missing.has(id)?'':' ✓');
-  return cross&&known?'<button class="special-prerequisite-link" type="button" data-act="specialFollow" data-stat="'+escape(required.stat)+
-   '" data-kind="'+escape(required.focus)+'" data-route="'+escape(required.route)+'" data-id="'+escape(id)+'">'+pretty+'</button>':'<span>'+pretty+'</span>';
- });
- const need=(ids.length||state.legacyGated)?'<div class="special-prerequisites"><strong>Requires:</strong> '+
-  (state.legacyGated?'an upgrade in the previous tier':requirements.join('<span class="special-prerequisite-and"> + </span>'))+
-  (ids.length>1?' <small>(all listed)</small>':'')+'</div>':'';
- const skills='<button type="button" data-skill-open>View Skills</button>';
- const rewards=state.owned?node.cooldown?'<div class="special-card-actions"><button type="button" data-act="specialMove" data-id="'+escape(node.id)+'">Use now</button>'+skills+'</div>':
-  '<strong class="special-owned">Learned</strong>'+(node.reinforced?skills:''):
-  '<button type="button" class="special-learn" data-act="specialLearn" data-id="'+escape(node.id)+'"'+(state.available&&view.bank>0?'':' disabled')+'>Learn · 1 sub-point</button>';
- return '<section id="special-perk-detail" class="special-graph-inspector" aria-labelledby="special-perk-name">'+
-  '<div class="special-inspector-icon">'+art(node.cooldown?'signature':(node.requires?.length>1?'joined':stat))+'</div>'+
-  '<div class="special-inspector-copy"><small>Tier '+(node.tier+1)+' · '+(isReinforced(node,stat)?'Reinforced skill · ':'')+titleState(state,view.bank)+(view.context.has(node.id)?' · connected branch':'')+'</small>'+
-  '<h3 id="special-perk-name">'+escape(node.name)+'</h3><p>'+escape(note)+'</p>'+need+'<div class="special-inspector-actions">'+rewards+instant+
-  (node.focus&&node.focus!==view.school?'<button type="button" data-act="specialBranchView" data-kind="'+escape(node.focus)+'">Explore this school</button>':'')+'</div></div>'+
-  '<button type="button" class="special-inspector-close" data-act="specialClose" data-id="'+escape(node.id)+'" aria-label="Close upgrade details">×</button></section>';
+function visualNode(n,p,classId,scale,originX,originY,active,bank){
+ const size=({root:74,medium:44,class:54,ability:48,flat:24,element:30}[n.kind]??46)*scale;
+ const root=n.kind==='root'&&!classId,ready=root?(p.points??0)>0&&specialRank(p,n.stat)<SPECIAL_MAX:n.available&&!specialElementPending(n);
+ const pending=specialElementPending(n);
+ const label=root?STATS[n.stat]?.[0]:n.name;
+ const talent=root?(naturalTalents(p)[n.stat]??0):0,talentLabel=talent?(talent>0?'+':'−')+Math.abs(talent)+'%':'';
+ const state=root?'Rank '+specialRank(p,n.stat)+(talent?' · Natural talent '+talentLabel:'')+' · '+n.branches+' '+(n.branches===1?'branch':'branches'):status(n,p,classId,bank);
+ let tag=n.kind==='root'&&classId?'◇':smallLabel(n);
+ if(n.owned&&!pending&&['flat','element'].includes(n.kind))tag='✓ '+tag.replace('＋','');
+ const showName=['root','medium','class','ability'].includes(n.kind);
+ const position='--node-x:'+(originX+n.x*scale).toFixed(1)+'px;--node-y:'+(originY+n.y*scale).toFixed(1)+'px;--node-size:'+size.toFixed(1)+'px;--node-ink:'+(elementColor[n.element]??statColor[n.stat]??'#d6bd93');
+ return '<button type="button" class="special-radial-node '+esc(n.kind)+(root?' base-stat':'')+(talent?(talent>0?' talent-positive':' talent-negative'):'')+(active?' selected':'')+(pending?' pending':n.owned?' earned':ready?' ready':n.locked?' locked':' waiting')+
+  '" style="'+position+'" data-act="specialInspect" data-id="'+esc(n.id)+'" data-node-x="'+esc(n.x)+'" data-node-y="'+esc(n.y)+'" aria-pressed="'+active+'" aria-label="'+esc(label+' · '+state)+'" title="'+esc(label+' · '+state)+'"><span class="special-hex"><b>'+esc(tag)+'</b>'+
+  (pending?'<small>…</small>':root?'<small class="special-root-rank">'+specialRank(p,n.stat)+'</small>'+(talent?'<small class="special-root-talent">'+esc(talentLabel)+'</small>':''):(['medium','class','ability'].includes(n.kind)?'<small>'+esc(n.progress??(n.owned?4:0))+'/4</small>':''))+'</span>'+
+  (showName?'<span class="special-node-name">'+esc(label)+'</span>':'')+'</button>';
 }
-
-function branchControls(view){
- if(!view.schools.length)return '';
- return '<div class="special-graph-tools"><label>School <select data-special-choice="school">'+option('','Overview',view.school)+
-  view.schools.map(n=>option(n,n,view.school)).join('')+'</select></label>'+
-  (view.methods.length&&view.school?'<label>Branch <select data-special-choice="route">'+
-   option('','All branches',view.route)+view.methods.map(n=>option(n.id,n.name,view.route)).join('')+'</select></label>':'')+
-  (view.more?'<small>Pick a school or branch to see its deeper paths.</small>':'')+'</div>';
+// Keep the original essential techniques available alongside the infinite
+// procedural branches. They use the same authoritative rank point bank and
+// prerequisites, so no fixed perk is silently lost when making a new hero.
+export function baseTrainingNode(p,id){
+ if(typeof id!=='string'||!/^(?:strength|perception|endurance|charisma|intelligence|agility|luck)-(?:[1-9]|1[0-8])$/.test(id))return null;
+ const n=specialNode(id);return n?{...n,...specialNodeState(p,n),kind:'training'}:null;
 }
-
-function graphMarkup(stat,name,rank,view,selected){
- const {pins,width,height,root}=specialGraphLayout(view.display,stat),parts=[];
- for(const {n,x,y} of pins.values()){
-  const targets=(n.requires??[]).map(id=>pins.get(id)).filter(Boolean);
-  const parents=targets.length?targets:n.tier===0?[root]:[];
-  if(externalParents(n,stat).length){
-   parts.push('<path class="special-edge cross-branch" d="M'+(x-32)+' '+(y-30)+' L'+x+' '+y+'"/>');
-  }
-  for(const start of parents){
-   const inherited=!start.n||view.states.get(start.n.id)?.owned;
-   const state=view.states.get(n.id),tone=state.owned&&inherited?'earned':inherited?'frontier':'planned';
-   parts.push('<path class="special-edge '+tone+'" d="M'+start.x+' '+start.y+' L'+x+' '+y+'"/>');
-  }
- }
- const circles=[...pins.values()].map(({n,x,y})=>{
-  const state=view.states.get(n.id),active=n.id===selected,label=labelFor(n,state,view.bank);
-  const tone=state.owned?'earned':state.available?'ready':state.missing?.length||state.legacyGated?'locked':'preview';
-  return '<button type="button" class="special-graph-node '+tone+(isReinforced(n,stat)?' reinforced':'')+(view.context.has(n.id)?' connector':'')+
-   '" style="--node-x:'+x.toFixed(1)+'px;--node-y:'+y+'px" data-act="specialInspect" data-id="'+escape(n.id)+
-   '" aria-expanded="'+active+'"'+(active?' aria-controls="special-perk-detail"':'')+' aria-label="'+escape(label)+'">'+
-   '<span class="special-orb">'+art(n.cooldown?'signature':(n.requires?.length>1?'joined':n.tier===0?stat:'path'))+
-   '<small class="special-node-mark" aria-hidden="true">'+badgeFor(state,view.bank)+'</small>'+
-   (isReinforced(n,stat)?'<small class="special-cross-mark" aria-hidden="true">↗</small>':'')+'</span>'+
-   '<span class="special-node-label" aria-hidden="true">'+escape(n.name)+'</span></button>';
- }).join('');
- return '<div class="special-graph-viewport" data-panel-scroll="special-branch-'+stat+'" data-special-board="'+escape([stat,view.school,view.route].join(':'))+
-  '" tabindex="0" role="region" aria-label="'+escape(name)+' upgrade tree. Scroll to follow more branches.">'+
-  '<div class="special-graph-canvas" style="width:'+width+'px;height:'+height+'px"><svg class="special-graph-edges" width="'+width+'" height="'+height+'" aria-hidden="true">'+
-  parts.join('')+'</svg><div aria-hidden="true" class="special-graph-root" style="--node-x:'+root.x+'px;--node-y:'+root.y+'px">'+art(stat)+
-  '<small>Rank '+rank+'</small></div>'+circles+'</div></div>';
+function baseTraining(p,n){
+ const stats=n?.stat;if(!stats)return '';
+ const path=stats==='charisma'?[1,6,8,...Array.from({length:18},(_,i)=>i+1).filter(i=>![1,6,8].includes(i))]:Array.from({length:18},(_,i)=>i+1);
+ const buttons=path.map(i=>baseTrainingNode(p,stats+'-'+i)).filter(Boolean).map(t=>'<button type="button" class="special-confirm special-training-button '+(t.owned?'earned':t.available?'ready':'locked')+'" data-act="specialInspect" data-id="'+esc(t.id)+'" aria-pressed="'+(n.id===t.id)+'" title="'+esc(t.description)+'">'+esc(t.name)+(t.owned?' ✓':t.available?' · 1 pt':' · Locked')+'</button>').join('');
+ const heading=stats==='charisma'?'Core training · Field medicine first':'Core training';
+ return '<details class="special-graph-inspector special-training-panel"'+(stats==='charisma'||n.kind==='training'?' open':'')+'><summary>'+heading+'</summary><p>These fixed techniques share this letter’s sub-points. Select twice to learn.</p><div class="special-training-grid">'+buttons+'</div></details>';
 }
-
+function detail(n,p,classId,banks){
+ if(!n)return '<aside class="special-graph-inspector empty"><h3>Explore your skill tree</h3><p>Select any hex to read its effects. Select it again or use the confirm button to spend a point.</p><p>Pick a stat above to jump to its branches. Four small upgrades complete a medium hex and reveal new paths.</p></aside>';
+ const bank=banks[n.stat]??0,heading=n.name??(STATS[n.stat]?.[0]??n.id),state=status(n,p,classId,bank),root=n.kind==='root'&&!classId;
+ const talent=root?naturalTalents(p)[n.stat]??0:0;
+ const pending=specialElementPending(n),confirm=root&&n.available&&specialRank(p,n.stat)<SPECIAL_MAX?'Raise attribute · 1 SPECIAL point':n.kind==='class'&&n.owned?'Open class tree':['flat','element','training'].includes(n.kind)&&n.available&&!pending?'Learn upgrade · 1 sub-point':'';
+ const kind=root?'Base attribute':n.kind==='training'?'Core training':n.kind==='medium'?'Branch mastery':n.kind==='class'?'Class gate':n.kind==='flat'?'Sub-upgrade':n.kind==='element'?'Elemental upgrade':'Class ability';
+ const tip=pending?'This gameplay effect is still pending; no point will be spent.':n.kind==='class'&&n.owned?'Select again to enter its tree.':['class','medium'].includes(n.kind)&&!n.owned?'Select any four of the eight small hexes to master this branch.':n.kind==='ability'?'Learn individual elemental hexes. Four elements complete the ability.':n.kind==='training'&&n.missing?.length?'Requires '+n.missing.map(id=>specialNode(id)?.name??id).join(', ')+'.':'';
+ return '<aside class="special-graph-inspector" aria-live="polite"><div class="special-detail-kicker">'+esc(kind)+' · '+esc(STATS[n.stat]?.[0]??n.stat)+'</div><h3>'+esc(heading)+'</h3><span class="special-inspector-state">'+esc(state)+'</span>'+
+ '<p>'+esc(n.description??'')+'</p>'+(classId&&n.kind==='root'&&SUBCLASS_BY_ID.get(classId)?.core?'<p><strong>Core mechanic:</strong> '+esc(SUBCLASS_BY_ID.get(classId).core)+'</p>':'')+(talent?'<p><strong class="special-talent-detail '+(talent>0?'talent-positive':'talent-negative')+'">Natural talent '+(talent>0?'+':'−')+Math.abs(talent)+'%</strong></p>':'')+
+ (tip?'<p class="special-detail-tip">'+esc(tip)+'</p>':'')+
+ (confirm?'<button class="special-confirm" type="button" data-act="specialConfirm" data-id="'+esc(n.id)+'">'+esc(confirm)+'</button>':'')+
+ '<button class="special-inspector-close" type="button" data-act="specialClose" aria-label="Close upgrade details">×</button></aside>';
+}
+const graftNames={pelt:'Pelt',core:'Core',plating:'Plating',wing:'Wing',venom:'Venom'};
+function graftPanel(g,draft=[]){
+ if(!g)return '';
+ const chosen=draft.filter(k=>Object.hasOwn(graftNames,k)&&g.parts?.[k]>0);
+ const count=chosen.length,valid=count===2||count===3&&g.three;
+ const keys=Object.keys(graftNames);
+ const buttons=keys.map(k=>'<button type="button" class="graft-part" data-act="graftPart" data-part="'+k+'" aria-pressed="'+chosen.includes(k)+'"'+(!(g.parts?.[k]>0)?' disabled':'')+'>'+graftNames[k]+' <b>'+esc(g.parts?.[k]??0)+'</b></button>').join('');
+ const current=(g.selection??[]).map(k=>graftNames[k]).filter(Boolean).join(' + ');
+ const body=(g.corpses??[]).map(c=>'<div class="graft-corpse"><span>'+esc(c.name??'Corpse')+'</span>'+c.parts.filter(k=>Object.hasOwn(graftNames,k)).map(k=>'<button type="button" data-act="graftHarvest" data-body="'+esc(c.id)+'" data-part="'+k+'">Harvest '+graftNames[k]+'</button>').join(' ')+'</div>').join('');
+ const pref=keys.map(k=>'<button type="button" data-act="graftPreference" data-part="'+k+'" aria-pressed="'+(g.harvestPreference===k)+'">'+graftNames[k]+'</button>').join('');
+ return '<aside class="graft-workbench special-graph-inspector"><h3>Graft satchel · '+esc(g.total)+'/'+esc(g.capacity)+'</h3><p>Select '+(g.three?'two or three':'two')+' distinct harvested parts, then confirm your recipe. The next matching graft cast consumes these materials.</p><div class="graft-parts">'+buttons+'</div><p>Current recipe: <strong>'+esc(current||'None')+'</strong></p><button type="button" class="special-confirm" data-act="graftConfirm"'+(valid?'':' disabled')+'>Confirm '+count+'-part recipe</button><h4>Nearby carcasses</h4>'+(body||'<p>No eligible carcasses within reach.</p>')+'<h4>Preferred kill harvest</h4><p>'+(g.autoHarvest?'Scavenging armed.':'Use the learned harvest ability to arm automatic harvesting.')+'</p><div class="graft-parts">'+pref+'<button type="button" data-act="graftPreference" data-part="" aria-pressed="'+(!g.harvestPreference)+'">None</button></div></aside>';
+}
 export function renderSpecialTree(p,selected='strength',scope={}){
- const stat=Object.hasOwn(STATS,selected)?selected:'strength';
- const [name,classic]=STATS[stat],rank=specialRank(p,stat),view=specialGraphView(p,stat,scope);
- const {bank}=view,affinities=naturalTalents(p),percent=id=>(affinities[id]>0?'+':'')+(affinities[id]??0)+'%';
- const picked=view.display.find(n=>n.id===scope.selectedNode),points=p.points??0;
- const tabs=Object.entries(STATS).map(([id,[label]])=>'<button type="button" data-act="specialTab" data-stat="'+id+
-  '" aria-label="'+label+(affinities[id]?' talent '+percent(id):'')+'" aria-pressed="'+(stat===id)+'"><b>'+label[0]+'</b><span>'+specialRank(p,id)+'</span>'+
-  (affinities[id]?'<small class="talent-affinity '+(affinities[id]>0?'positive':'negative')+'">'+percent(id)+'</small>':'')+'</button>').join('');
- return '<section class="special-tree" data-special-stat="'+stat+'" aria-label="SPECIAL mastery"><div class="special-tabs" role="group" aria-label="SPECIAL attributes">'+tabs+
-  '</div><div class="special-heading"><div><h2>'+name+' <small>'+rank+' / '+SPECIAL_MAX+'</small></h2><p><strong>'+bank+' sub-point'+(bank===1?'':'s')+
-  '</strong> · '+points+' SPECIAL point'+(points===1?'':'s')+(affinities[stat]?' · Natural talent: '+percent(stat):'')+
-  '</p></div><button type="button" data-act="stat" data-stat="'+stat+'"'+(!points||rank>=SPECIAL_MAX?' disabled':'')+'>Raise '+name+'</button></div>'+
-  '<p class="special-hint">Earn one sub-point every 5 ranks in this stat. A learned tier reveals two tiers ahead. '+classic+(rank>=4?' unlocked.':' unlocks at rank 4.')+'</p>'+
-  branchControls(view)+graphMarkup(stat,name,rank,view,picked?.id)+
-  (picked?detailMarkup(p,stat,picked,view.states.get(picked.id),view):
-   '<p class="special-graph-legend"><span class="special-legend-earned">✓ Learned</span><span class="special-legend-ready">+ Ready</span><span>· Locked or needs a sub-point</span></p>')+
-  '</section>';
+ const classId=scope.classId??null,board=proceduralBoard(p,classId),nodes=board.nodes.filter(n=>Number.isFinite(n.x)&&Number.isFinite(n.y)),banks=board.banks??{};
+ const z=specialZoom(scope.zoom),pad=Math.max(42,46*z+12),byId=new Map(nodes.map(n=>[n.id,n])),picked=byId.get(scope.selectedNode)??(!classId?baseTrainingNode(p,scope.selectedNode):null);
+ let minX=0,maxX=0,minY=0,maxY=0;
+ for(const n of nodes){minX=Math.min(minX,n.x);maxX=Math.max(maxX,n.x);minY=Math.min(minY,n.y);maxY=Math.max(maxY,n.y);}
+ const w=Math.max(300,(maxX-minX)*z+pad*2,scope.viewportW??0),h=Math.max(300,(maxY-minY)*z+pad*2,scope.viewportH??0);
+ const ox=w/2-(minX+maxX)*z/2,oy=h/2-(minY+maxY)*z/2;
+ const edges=(board.edges??[]).map(e=>{const a=byId.get(e.from),b=byId.get(e.to);if(!a||!b)return '';
+  return '<line class="'+(specialElementPending(b)?'pending':b.owned?'earned':b.available?'ready':'')+'" x1="'+(ox+a.x*z)+'" y1="'+(oy+a.y*z)+'" x2="'+(ox+b.x*z)+'" y2="'+(oy+b.y*z)+'"/>';
+ }).join('');
+ const root=nodes.find(n=>n.kind==='root'&&classId!==null),traits=naturalTalents(p);
+ const coreType=Object.keys(CLASS_CORES).find(k=>CLASS_CORES[k]===classId),coreValues=coreType?coreSnapshot(p,scope.now??0):null;
+ const coreKey={bell:'resonance',debt:'debt',courier:'momentum',cartographer:'survey',soul:'soul',conduit:'conduit',wick:'wick',threads:'threads',coin:'coin',cantor:'cantor'}[coreType];
+ const core=coreValues?.[coreKey],coreTitle={resonance:'Resonance',debt:'Stored Debt',momentum:'Momentum (ft)',survey:'Survey ink',soul:'Soul Charges',conduit:'Blood links',wick:'Wick links',threads:'Marionette strings',coin:'Flip token',cantor:'Interest stacks'}[coreKey];
+ const coreInfo=classId?SUBCLASS_BY_ID.get(classId)?.core:'';
+ const coreDisplay=core?'<small class="subclass-core-meter" title="'+esc(coreInfo)+'">'+esc(coreTitle)+' <strong>'+Math.floor(core.value)+' / '+core.max+'</strong>'+(core.active?(coreKey==='soul'?' · unlimited':' · intercepting'):'')+(core.face?' · '+esc(core.face):'')+(core.misses?' · '+core.misses+' misses':'')+'</small>':'';
+
+ const point=classId?recoveryPoint(p,classId):null,ready=point===1?recoveryCandidates(p,classId,scope.now??0)[0]:null;
+ const recoveryDisplay=point===null?'':'<small class="subclass-core-meter" title="Combat recovery points are separate from permanent SPECIAL upgrades. Recover one cooling learned ability in this class. The recovery ability itself cannot be refreshed this way.">Class recovery <strong>'+point+' / 1</strong></small><button type="button" data-act="subclassRecover" data-class="'+esc(classId)+'"'+(ready?'':' disabled')+' title="'+esc(ready?'Spend 1 point to recover '+ready.name:'No recovery point or eligible recovering ability')+'">'+esc(ready?'Recover '+ready.name:'Recover ability')+'</button>';
+ const jump=nodes.filter(n=>['root','medium','class','ability'].includes(n.kind)).map(n=>'<option value="'+esc(n.id)+'">'+esc(n.name+(n.path?' · path '+n.path:''))+'</option>').join('');
+ const chips=Object.keys(STATS).map(stat=>{const val=traits[stat]??0,term=STATS[stat][0],talent=val?(val>0?'+':'−')+Math.abs(val)+'%':'';
+  const contents='<b>'+term[0]+'</b><span>'+esc(term)+'</span><strong>'+banks[stat]+'</strong>'+(talent?'<em class="'+(val>0?'talent-positive':'talent-negative')+'">'+esc(talent)+'</em>':'');
+  return classId?'<div class="special-stat-chip" style="--node-ink:'+statColor[stat]+'">'+contents+'</div>':'<button class="special-stat-chip" type="button" style="--node-ink:'+statColor[stat]+'" data-act="specialJump" data-id="ps:'+stat+'" aria-label="Jump to '+esc(term)+' · '+banks[stat]+' available sub-points">'+contents+'</button>';
+ }).join('');
+ const legend='<p class="special-graph-legend"><span class="special-legend-earned">✓ Learned</span> <span class="special-legend-ready">Ready</span> <span>Locked</span> <span>… Pending</span></p>';
+ return '<section class="special-tree special-radial" data-detail="'+(z<.45?'overview':'full')+'" aria-label="SPECIAL progression">'+
+ '<div class="special-radial-head"><div><h2>'+esc(root?.name??'S.P.E.C.I.A.L.')+'</h2><small>'+esc(p.points??0)+' SPECIAL points · 1 sub-point per 5 ranks</small>'+coreDisplay+recoveryDisplay+'</div>'+
+ (scope.graftView?'<button type="button" data-act="graftToggle" aria-pressed="'+!!scope.graftOpen+'">Graft satchel '+esc(scope.graftView.total)+'/'+esc(scope.graftView.capacity)+'</button>':'')+(classId?'<button type="button" data-act="specialRadialBack">← Main tree</button>':'')+'</div>'+
+ '<div class="special-radial-banks" aria-label="Available sub-points by attribute">'+chips+'</div>'+
+ '<div class="special-graph-tools"><label><span>Jump to</span> <select data-special-jump aria-label="Jump to a branch"><option value="">Find a branch…</option>'+jump+'</select></label><div class="special-zoom-bar"><button type="button" data-act="specialZoom" data-delta="-1" aria-label="Zoom out">−</button> <b data-special-scale>'+Math.round(z*100)+'%</b> <button type="button" data-act="specialZoom" data-delta="1" aria-label="Zoom in">+</button> <button type="button" data-act="specialFit">Fit</button> <button type="button" data-act="specialCenter">Center</button></div></div>'+
+ '<div class="special-radial-workspace"><div class="special-graph-viewport radial-viewport" data-special-board="'+esc(classId??'radial')+'" data-ox="'+ox+'" data-oy="'+oy+'" data-scale="'+z+'" data-bounds="'+[minX,minY,maxX,maxY].join(',')+'" tabindex="0" aria-label="Pan and zoom the hex skill tree">'+
+ '<div class="special-graph-canvas radial-canvas" style="width:'+w+'px;height:'+h+'px">'+
+ '<svg class="special-graph-edges" width="'+w+'" height="'+h+'" aria-hidden="true">'+edges+'</svg>'+
+ (!classId?'<div class="special-ring-center" style="left:'+ox+'px;top:'+oy+'px">SPECIAL</div>':'')+
+ nodes.map(n=>visualNode(n,p,classId,z,ox,oy,n.id===picked?.id,banks[n.stat]??0)).join('')+
+ '</div></div><div class="special-detail-column">'+(scope.graftOpen&&scope.graftView?graftPanel(scope.graftView,scope.graftDraft??scope.graftView.selection):detail(picked,p,classId,banks))+(classId||!(picked?.kind==='root'||picked?.kind==='training')?'':baseTraining(p,picked))+
+ '<p class="special-radial-guide"><strong>Explore:</strong> drag to pan, scroll or pinch to zoom. Select twice to learn (double-click, tap or controller Accept). '+(classId?'One point per element.':'Four of eight small hexes → mastery. Each stat and mastered branch generates 1–3 new paths.')+'</p>'+
+ legend+(ownsSpecial(p,BANDAGE_INSTANT_PERK)?'<label><input type="checkbox" data-treatment-toggle="'+esc(BANDAGE_INSTANT_PERK)+'"'+(bandagesInstant(p)?' checked':'')+'> Instant Treatment</label>':'')+renderNaturalTalentSummary(p)+'</div></div></section>';
 }

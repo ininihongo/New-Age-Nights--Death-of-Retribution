@@ -6,21 +6,31 @@ export const ORC_REGALIA=Object.freeze({
  magic:Object.freeze({title:'Mage',cloth:'#5d493f',deep:'#43392f',edge:'#d6caaa',fur:'#887366',skin:'#829265',width:.96,boot:'#53423a'})
 });
 const forms={
- Goblin:{height:.80,width:.93,skin:'#849d4f',body:'#806845'},
+ Goblin:{height:.58,width:1.04,skin:'#849d4f',body:'#806845'},
  Orc:{height:1.16,width:1.22,skin:'#78904e',body:'#783e38'},
  Ogre:{height:1.48,width:1.36,skin:'#9a9463',body:'#786751'},
  'Stone Giant':{height:1.89,width:1.60,skin:'#858b80',body:'#6a6960'},
  Hobgoblin:{height:1.05,width:1.07,skin:'#ae7758',body:'#76604f'},
  Bugbear:{height:1.49,width:1.36,skin:'#916b48',body:'#674e3c'}
 };
+const formNames=Object.fromEntries(Object.keys(forms).map(name=>[name.toLowerCase(),name]));
 export function hostileBodyArt(o){
- const k=o?.hostileForm??o?.warKind??(String(o?.creature??'').match(/^(Stone Giant|Bugbear|Hobgoblin|Goblin|Ogre|Orc)\b/i)?.[1]);
- return Object.hasOwn(forms,k)?{kind:k,...forms[k]}:null;
+ const form=o?.hostileForm??o?.warKind??String(o?.creature??'').match(/^(Stone Giant|Bugbear|Hobgoblin|Goblin|Ogre|Orc)\b/i)?.[1];
+ const k=Object.hasOwn(forms,form)?form:formNames[String(form).toLowerCase()];
+ if(!Object.hasOwn(forms,k))return null;
+ const body={kind:k,...forms[k]};
+ if(k==='Orc'){
+  const id=String(o.id??o.name??'');
+  const forest=o.skinVariant==='green'||o.skinVariant!=='olive'&&
+   [...id].reduce((sum,c)=>(sum*31+c.charCodeAt(0))>>>0,0)%3!==1;
+  if(forest)body.skin='#578d45';
+ }
+ return body;
 }
 export function chieftainArt(o){
  if(!o?.chieftain||o.warKind!=='Orc'&&!/^Orc\b/i.test(o.creature??''))return null;
  const k=Object.hasOwn(ORC_REGALIA,o.chieftainClass)?o.chieftainClass:'magic';
- return {class:k,...ORC_REGALIA[k]};
+ return {class:k,...ORC_REGALIA[k],skin:hostileBodyArt(o)?.skin??ORC_REGALIA[k].skin};
 }
 const cape={
  melee:['#574739','#706053'], ranged:['#4b5034','#696347'],magic:['#71383c','#9f4b44']

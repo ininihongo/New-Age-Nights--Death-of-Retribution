@@ -115,8 +115,21 @@ export function paintWorldPrecipitation(ctx,s,c,cam,time,relief=false){
    if(streak)ctx.strokeStyle=color;else ctx.fillStyle=color;
    ctx.beginPath();
    for(const [x,y,a,b] of bands[i]){
-    if(streak){ctx.moveTo(x,y);ctx.lineTo(a,b);}
-    else if(flaky){ctx.moveTo(x+a,y);ctx.arc(x,y,a,0,tau);}
+    if(streak){
+     ctx.moveTo(x,y);
+     if(kind==='gust')ctx.quadraticCurveTo((x+a)*.5,(y+b)*.5-2.3,a,b);
+     else{
+      ctx.lineTo(a,b);
+      if(i===3&&Math.abs(y-b)>6){ctx.moveTo(x-1.4,y-.9);ctx.lineTo(x,y);ctx.lineTo(x+1.4,y-.9);}
+     }
+    }
+    else if(flaky){
+     for(let j=0;j<6;j++){
+      const t=j*tau/6+time*.65+x*.012;
+      ctx[j?'lineTo':'moveTo'](x+Math.cos(t)*a*1.24,y+Math.sin(t)*a*1.24);
+     }
+     ctx.closePath();
+    }
     else ctx.rect(x-a,y-a,a*2,a*2);
    }
    if(streak)ctx.stroke();else ctx.fill();

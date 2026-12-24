@@ -290,7 +290,7 @@ function nomadRally(s,j,n,cap,dt,h,i,r=1.1){
  if(nomadGap(n,goal)>1.06)nomadWalk(s,n,goal,dt,h);
 }
 function nomadDriverStep(s,j,cart,driver,cap,dt,h){
- if(!driver)return;
+ if(!driver||cart.subclassLockedUntil>s.time)return;
  const desired=nomadOffset(cap,1.12,(j.heading??0)+Math.PI);
  if(cart.nomadHitch!==driver.id){
   if(nomadGap(driver,cart)>1.30){nomadWalk(s,driver,cart,dt,h,2.9,true);return;}

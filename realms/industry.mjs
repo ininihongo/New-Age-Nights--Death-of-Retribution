@@ -1,3 +1,4 @@
+import {CLASS_PROPS} from './subclass-props.mjs';
 import {FOOD_NUTRITION} from './food-items.mjs';
 import {buildingWorkRate} from './building-levels.mjs';
 import {GEOLOGY_GOODS} from './voxel-materials.mjs';
@@ -9,6 +10,7 @@ export const REALM_FORAGE={
 };
 export const INDUSTRY_RAW={
  ...GEOLOGY_GOODS,
+ classVenomSalve:['Graft healing salve',12],classBrokenSpokeClub:['Broken wheel-spoke club',2],
  snow:['Snow',1],ice:['Ice',2],
  ...Object.fromEntries(Object.entries(REALM_FORAGE).map(([k,[name,price]])=>[k,[name,price]])),
  driedFruit:['Dried fruit',3],meat:['Meat',4],sand:['Sand',1],clay:['Clay',2],hide:['Raw hide',4],feather:['Feathers',2],manure:['Manure',1],grain:['Grain',2],bark:['Tannin bark',2],ash:['Wood ash',1]
@@ -18,6 +20,7 @@ export const INDUSTRY_STATIONS={
  pottery:'Potter’s kiln',glassworks:'Glassworks',gristmill:'Gristmill',bakehouse:'Bakehouse',farmstead:'Farmstead'
 };
 const industrialRecipes=[
+ ...Object.values(CLASS_PROPS).filter(o=>o.recipe).map(o=>o.recipe),
  ['shepherdCrook',"Shepherd’s crook",8,'workshop','Carve a shepherd’s crook',{wood:3},1,5],
  ['cheese','Farm cheese',9,'farmstead','Press cheese',{freshMilk:2,cloth:1},2,12],
  ['farmMeal','Farm meal',8,'bakehouse','Cook a farm meal',{farmEgg:1,meat:1,wood:1},2,11],

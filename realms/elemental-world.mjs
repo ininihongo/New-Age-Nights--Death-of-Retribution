@@ -51,6 +51,12 @@ function ignite(s,at,heat,fuel,owner,api,force=false){
  return true;
 }
 
+// A finite game fire field emitted only by an actually paid class footfall.
+export function igniteFurnaceFootfall(s,p,at,api){
+ if(!physicalElements(s)||at.inside)return false;
+ return ignite(s,at,1.12,1.8,p.id,api,true);
+}
+
 const edgesByBank=new WeakMap();
 function crackRows(s,viewer,visible){
  const bank=s.fineEarth;if(!bank||!s.elementalSeams||viewer?.inside)return [];
@@ -100,14 +106,15 @@ function toss(s,c,at,v,power,r,api,fits,opts={}){
  let accepted=0;
  for(const q of picks){
   if(accepted>=available||moved.length>=14)break;
-  if(q.entity.id===c.sourceId||power<q.weight*.55||q.kind==='debris'&&(c.naturalMoved??0)>=3)continue;
+  const strength=power*(q.kind==='actor'&&['A','W'].includes(opts.element)?1-(api.flowResist?.(s,q.entity)??0):1);
+  if(q.entity.id===c.sourceId||strength<q.weight*.55||q.kind==='debris'&&(c.naturalMoved??0)>=3)continue;
   const n=q.kind==='debris'?api.lift?.(s,q,c):q.entity;
   if(!n)continue;
   const dir=q.node?.type==='earthChunk'?v:away(at,n,v);
-  const range=clamp((power-q.weight*.35)*.84,.25,5.2);
-  const natural=q.kind==='debris',height=natural?Math.min(2.0,.38+power*.17):Math.min(1.2,.30+power*.13);
+  const range=clamp((strength-q.weight*.35)*.84,.25,5.2);
+  const natural=q.kind==='debris',height=natural?Math.min(2.0,.38+strength*.17):Math.min(1.2,.30+strength*.13);
   const flight={id:q.id,kind:q.kind,ref:n.id,x:n.x,y:n.y,inside:n.inside??null,houseHeight:n.houseHeight??0,
-   dx:dir.x,dy:dir.y,range,d:0,base:groundHeight(s,n.x,n.y),time:0,span:.23+range*.085,force:power,weight:q.weight,
+   dx:dir.x,dy:dir.y,range,d:0,base:groundHeight(s,n.x,n.y),time:0,span:.23+range*.085,force:strength,weight:q.weight,
    height,sourceId:c.sourceId,...(natural?{type:n.debrisKind,size:n.size,source:c.actor}:{}),element:opts.element??'A'};
   w.flights.push(flight);n.elementalRise={from:s.time,to:s.time+flight.span*api.rate,height};
   if(natural)c.naturalMoved=(c.naturalMoved??0)+1;
@@ -269,6 +276,22 @@ function rearrangeWardGround(s,api){
  w.wallCells=Object.fromEntries(cells);w.solidWard=cells.size>0;
  if(edited.length)api.terrainChanged(s,edited);
 }
+// Dispel only the actual solid Earth portion of one active magical ward.
+// Other elemental contents (water, wind or fire) remain and still follow
+// the existing release/expiry physics for a mixed ward.
+export function dispelMaterialEarthWall(s,ward,api){
+ const w=s.elementalWorld;
+ if(!w?.wards?.includes(ward)||ward.until<=s.time||!ward.letters?.includes('E')||!ward.cells?.length)return null;
+ const remaining=Math.max(0,Math.min(1,(ward.until-s.time)/Math.max(.1,(2+(ward.tier??1))*(api.wallRate??api.rate??.3))));
+ const energy=Math.floor(Math.max(0,ward.mana??0)*remaining/ward.letters.length);
+ ward.cells=[];ward.letters=ward.letters.filter(e=>e!=='E');
+ if(!ward.letters.length){
+  ward.until=s.time;
+  const actor=api.actor?.(s,ward.owner);
+  if(actor?.elementalWard&&actor.elementalWard.until>s.time)actor.elementalWard.until=s.time;
+ }
+ rearrangeWardGround(s,api);return {energy};
+}
 export function materialProjectileContact(s,from,to,force,source,api){
  if(!s.elementalWorld?.wards?.length||!(force>0))return null;
  const dx=to.x-from.x,dy=to.y-from.y,a=dx*dx+dy*dy;if(a<1e-12)return null;
@@ -398,3 +421,22 @@ export function materialElementRows(s,viewer,api){
  return [...rows.slice(0,52),...crackRows(s,viewer,visible)].slice(0,72);
 }
 
+
+// Wind can fan a real, already burning ground flame into one actual adjacent
+// patch of dry fuel. It cannot ignite a new fire from an empty point.
+export function fanGroundFirePlan(s,p,v,api,allowed){
+ const sources=elementalGroundFires(s,p,2.5).filter(f=>!f.inside&&f.heat>=.40&&f.fuel>0&&api.clear(s,p,f)).sort((a,b)=>dist(p,a)-dist(p,b));
+ for(const f of sources){
+  const [q,r]=terrainHex(f.x,f.y),choices=neighbors.map(([u,w])=>hexCenter(q+u,r+w,TERRAIN_HEX_RADIUS)).filter(h=>dot(f,h,v)>.05&&sameRealmLand(s,f,h)&&api.clear(s,f,h)&&api.fuel(s,h)&&!api.wet(s,h)&&allowed(h)&&!world(s).fires['field:0:'+key(h.x,h.y)]).sort((a,b)=>dot(f,b,v)-dot(f,a,v));
+  if(choices.length)return {source:f.id,at:choices[0]};
+ }return null;
+}
+export function fanGroundFire(s,p,plan,api){
+ const f=s.elementalWorld?.fires?.[plan.source],at=plan.at;
+ if(!f||f.until<=s.time||!api.fuel(s,at)||api.wet(s,at)||!api.clear(s,f,at))return false;
+ // The normal wildfire simulator now consumes actual vegetation and
+ // spreads this same flame; the source heat is shared rather than duplicated.
+ const heat=Math.max(.4,f.heat*.65);
+ if(!ignite(s,at,heat,Math.max(1,Math.min(3,f.fuel*.5)),f.owner,api))return false;
+ f.heat=Math.max(.24,f.heat*.75);return true;
+}

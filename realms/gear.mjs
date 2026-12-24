@@ -2,7 +2,7 @@ import {cleanWrittenGrimoire} from './elemental-channel.mjs';
 import {cargoUsesMass,itemMassTicks} from './item-mass.mjs';
 import {GEAR} from './rules.mjs';
 
-const TWO_HANDED_REALM_GEAR=new Set(['quarterstaff','bow','crossbow','ballista','spellstaff','pick','shovel','shepherdCrook','bucket','dirtBucket']);
+const TWO_HANDED_REALM_GEAR=new Set(['quarterstaff','bow','crossbow','ballista','spellstaff','pick','shovel','shepherdCrook','classOar','bucket','dirtBucket']);
 export const realmTwoHanded=kind=>TWO_HANDED_REALM_GEAR.has(kind);
 const twoHandedRawFreight=new Set(['wood','plank','stone','ore','granite','basalt','gabbro','peridotite','water','dirt','wetDirt','sand','clay','ice','ironBloom']);
 export const realmBulkyHandCargo=pack=>Object.entries(pack??{}).some(([item,n])=>n>0&&(twoHandedRawFreight.has(item)||n>=5));
@@ -137,20 +137,31 @@ export function gearCommissionCost(s,kind,raw=false){
 function baseDurability(parts){
  return 16+parts.reduce((n,p)=>n+p.durability,0);
 }
-function validRunes(item){
- return Array.isArray(item?.sockets)?item.sockets.filter(r=>gearOwn(GEAR_RUNES,r)): [];
+export const MAX_RUNE_CHARGE=3;
+export function gearRuneCharge(item,index){
+ const rune=item?.sockets?.[index];if(!gearOwn(GEAR_RUNES,rune)||rune==='temper')return 0;
+ const q=item.runeCharge?.[index];return Number.isInteger(q)?gearClamp(q,0,MAX_RUNE_CHARGE):MAX_RUNE_CHARGE;
 }
+export function setGearRuneCharge(item,index,value){
+ if(!gearOwn(GEAR_RUNES,item?.sockets?.[index])||item.sockets[index]==='temper'||!Number.isInteger(value))return false;
+ if(!item.runeCharge)item.runeCharge=item.sockets.map((r,i)=>gearRuneCharge(item,i));
+ item.runeCharge[index]=gearClamp(value,0,MAX_RUNE_CHARGE);return true;
+}
+function validRunes(item){
+ return Array.isArray(item?.sockets)?item.sockets.filter((r,i)=>gearOwn(GEAR_RUNES,r)&&(r==='temper'||gearRuneCharge(item,i)>0)): [];
+}
+export const gearCursed=item=>item?.curse==='wightBrand';
 export function gearStats(item){
  const g=gearOwn(GEAR,item?.kind);
  if(!g||!item.parts?.length)return null;
  const mean=item.parts.reduce((n,p)=>n+p.potency,0)/item.parts.length;
  const runes=validRunes(item);
  const wear=gearClamp(item.durability/item.maxDurability,0,1),working=wear>0;
- const penalty=wear<.25?.76:wear<.55?.90:1;
+ const penalty=(wear<.25?.76:wear<.55?.90:1)*(gearCursed(item)?.8:1);
  const extra=k=>runes.filter(v=>v===k).length;
  return {
   damage:g.damage&&working?gearRound((g.damage+Math.max(0,mean-1)*1.25+extra('ember')*3)*penalty):0,
-  defense:g.defense&&working?gearRound((g.defense+Math.max(0,mean-1)*.52+extra('ward')*2)*penalty):0,
+  defense:g.defense&&working?Math.max(0,gearRound((g.defense+Math.max(0,mean-1)*.52+extra('ward')*2)*penalty)-(item.kind==='armor'?Math.max(0,Math.min(24,Math.floor(item.meltedMail??0))):0)):0,
   reach:g.range&&working?gearRound(g.range+Math.max(0,mean-1)*.045+
    extra('reach')*(g.line==='melee'?.18:1.3)):0,
   yield:g.slot==='tool'&&working?1+Math.floor(mean/2.5*penalty)+extra('harvest'):0,
@@ -271,17 +282,23 @@ export function gearForgeAction(s,p,b,a,canFit=()=>true,spend=null){
   if(!Number.isInteger(idx)||idx<0||idx>=entry.sockets.length||entry.sockets[idx])return gearBad('Choose an open rune slot.');
   if(!(p.gearRunes?.[a.rune]>0))return gearBad('Inscribe this rune first.');
   p.gearRunes[a.rune]--;if(!p.gearRunes[a.rune])delete p.gearRunes[a.rune];
-  entry.sockets[idx]=a.rune;
+  entry.sockets[idx]=a.rune;if(a.rune!=='temper')setGearRuneCharge(entry,idx,MAX_RUNE_CHARGE);
   if(a.rune==='temper'){entry.durability+=18;entry.maxDurability+=18;}
   return gearGood(r.name+' fitted.',3);
  }
+ if(a.action==='gearCharge'){
+  const idx=a.socket;if(!Number.isInteger(idx)||!gearOwn(GEAR_RUNES,entry.sockets[idx])||entry.sockets[idx]==='temper'||gearRuneCharge(entry,idx)>=MAX_RUNE_CHARGE)return gearBad('Choose a depleted magical rune.');
+  const cost=realmCost(s,{crystal:1},'gearCost'),paid=spend?spend(cost,0):gearPay(p,cost)?{ok:true}:gearBad('Bring one crystal.');
+  if(!paid.ok)return paid;
+  setGearRuneCharge(entry,idx,MAX_RUNE_CHARGE);return gearGood('Rune reservoir recharged.');
+ }
  if(a.action==='gearRepair'){
   if(entry.parts.some(part=>part.broken))return gearBad('Dismantle this weapon and replace its broken component before reassembling it.');
-  if(entry.durability===entry.maxDurability)return gearBad('This gear does not need repairs.');
+  if(entry.durability===entry.maxDurability&&!entry.meltedMail)return gearBad('This gear does not need repairs.');
   const cost=gearRepairCost(s,entry);
   const paid=spend?spend(cost,0):gearPay(p,cost)?{ok:true}:gearBad('Bring the required repair material.');
   if(!paid.ok)return paid;
-  entry.durability=entry.maxDurability;
+  entry.durability=entry.maxDurability;delete entry.meltedMail;
   return gearGood(GEAR[entry.kind].name+' repaired.');
  }
  return gearBad('Choose a forge action.');
@@ -289,7 +306,7 @@ export function gearForgeAction(s,p,b,a,canFit=()=>true,spend=null){
 export function gearRepairCost(s,item){
  const d=gearOwn(GEAR_BLUEPRINTS,item?.kind);if(!d)return {};
  const cost=GEAR_PARTS[d.slots[0]].cost,material=Object.keys(cost)[0];
- return realmCost(s,{[material]:Math.max(1,Math.ceil((item.maxDurability-item.durability)/18))},'gearCost');
+ return realmCost(s,{[material]:Math.max(1,Math.ceil((item.maxDurability-item.durability)/18),item.kind==='armor'?Math.max(0,Math.min(24,Math.floor(item.meltedMail??0))):0)},'gearCost');
 }
 export function gearEquipAction(p,a){
  const slots=['weapon','armor','hatchet','pick','shovel'];
@@ -360,8 +377,11 @@ export function restoreModularGear(p,source){
     item.sockets[i]=row.sockets[i];if(item.sockets[i]==='temper')item.maxDurability+=18;
    }
   }
+  if(gearCursed(row)){item.curse='wightBrand';if(row.curseKnown===true)item.curseKnown=true;}
+  if(Array.isArray(row.runeCharge))for(let i=0;i<item.sockets.length;i++)if(Number.isInteger(row.runeCharge[i]))setGearRuneCharge(item,i,row.runeCharge[i]);
   item.durability=Number.isInteger(row.durability)?gearClamp(row.durability,0,item.maxDurability):item.maxDurability;
   if(item.parts.some(part=>part.broken))item.durability=0;
+  if(item.kind==='armor'&&Number.isInteger(row.meltedMail)&&row.meltedMail>0&&row.meltedMail<=24)item.meltedMail=row.meltedMail;
   if(Number.isInteger(row.excavationWear)&&row.excavationWear>0&&row.excavationWear<10)item.excavationWear=row.excavationWear;
   if(item.kind==='book'&&row.elementalBook){
    item.elementalBook=cleanWrittenGrimoire(row.elementalBook);

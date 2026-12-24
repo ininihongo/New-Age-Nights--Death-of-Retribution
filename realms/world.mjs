@@ -2404,6 +2404,11 @@ export function excavationWaterLevel(s,q,r,level){
 }
 export function excavationSolid(s,x,y,z){
  const [q,r]=terrainHex(x,y),row=s.fineEarth?.[hexKey(q,r)];
+ const shore=row?.subclassShore;
+ if(shore&&z>=shore.floor&&z<=shore.ceiling+.015){
+  const c=hexCenter(q,r,TERRAIN_HEX_RADIUS),dx=Math.abs(x-c.x),dy=Math.abs(y-c.y);
+  if(dy<.07&&((Math.abs(dx-.16)<.055)||(dx<.22&&z>=shore.ceiling-.035)))return true;
+ }
  if(fineSnowUnits(s,q,r)>0){
   const layer=fineSnowSurface(s,q,r),base=layer.ice||layer.deck!==null?layer.base:groundHeight(s,x,y);
   const support=s.snowDriftsVersion===1?packedSnowFooting(s,q,r,x,y,layer):layer.depth;
@@ -2584,12 +2589,20 @@ export function fineTerrainActive(s,x,y){
 export function groundHeight(s,x,y){
  return fineTerrainActive(s,x,y)?fineGroundHeight(s,x,y):legacyColumnHeight(s,x,y);
 }
+// Class chasms are deliberately impassable during ground locomotion even
+// though ordinary erosion/fissures allow a fall into lower terrain. A built
+// bridge is a real traversal surface and may reconnect the two sides.
+export function subclassChasmAt(s,x,y){
+ if(!(s.subclassChasmCount>0)||!s.fineEarth)return false;
+ const row=s.fineEarth[hexKey(...terrainHex(x,y))];
+ return !!(row?.subclassChasm&&row.magicCut>=.8&&(row.magicGrade??0)<=-.8&&roadSurfaceHeight(s,x,y)==null);
+}
 export function fineTerrainMaterial(s,q,r,below=0){
  const column=s.fineEarth?.[hexKey(q,r)],cut=Math.max(0,Math.round((column?.magicCut??0)/FINE_LAYER));
  const base=fineSubstrateMaterial(s,q,r,below+cut);
  const material=column?.wardLift>.04?'stone':column?.magicTransient??column?.magicMaterial;
  if(below===0&&material){
-  const magic={scorch:['scorch','#423334'],stone:['stone','#777982'],frost:['ice','#bbddeb']}[material];
+  const magic={scorch:['scorch','#423334'],stone:['stone','#777982'],frost:['ice','#bbddeb'],glass:['glass','#8fc9d3']}[material];
   if(magic)return {...base,type:magic[0],ink:magic[1],substrate:base.type};
  }
  if(workedRoadLayer(column,(column?.n??0)-below))return {...base,type:'road',ink:WORKED_ROAD_INK,substrate:base.type};

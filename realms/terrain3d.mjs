@@ -1,10 +1,11 @@
+import {jaggedGroundAt} from './subclass-chasm-edge.mjs';
 import {fineSnowStandingHeight,fineSnowSurface,fineSnowUnits,snowSurfaceRing} from './world.mjs';
 import {strataRiverProfile} from './world.mjs';
 import {fineWaterCell,fineWaterSurfacesMeet} from './fine-water.mjs';
 import {hexKey as waterTerrainKey,neighbors as waterTerrainNeighbors} from './hex-grid.mjs';
 import {fineTerrainActive,fineGroundHeight,fineHexSurface,fineTerrainMaterial,fineCornerColumns,FINE_LAYER,VOXEL_TENTHS,excavationRim,excavationSolid,excavationLayer,excavationWaterLevel,excavationVoidFloor,excavationLevel,excavationNear} from './world.mjs';
 import {terrainHex,hexCenter,hexCorners,hexesOverRect,cutReliefPolygon,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
-import {groundHeight,cellKey,SIDE,terrain,hash,waterSurfaceLevel,mappedWaterway,marineWaterAt,roadBridgeAt,roadSurfaceHeight,bridgeJointWidth,BRIDGE_LOOKUP_PAD,roadBridgeCandidates} from './world.mjs';
+import {subclassChasmAt,groundHeight,cellKey,SIDE,terrain,hash,waterSurfaceLevel,mappedWaterway,marineWaterAt,roadBridgeAt,roadSurfaceHeight,bridgeJointWidth,BRIDGE_LOOKUP_PAD,roadBridgeCandidates} from './world.mjs';
 
 export const CUBE_HEIGHT=1,ROOM_HEIGHT=2,QUAD_TILT=.72,RELIEF_VERTICAL=2;
 export const reliefVertical=s=>s.geology?.version===1?3.55:RELIEF_VERTICAL;
@@ -193,8 +194,9 @@ function fineTintStore(s){
 function cellDye(s,q,r,bank){
  const id=waterTerrainKey(q,r);let c=bank.cells.get(id);if(c)return c;
  const m=fineTerrainMaterial(s,q,r);
- const a=m.type==='scorch'?.90:m.type==='ice'?.58:m.type==='road'?.72:m.type==='mineral'?.25:m.surfaceWear==='charred'?.70:m.surfaceWear==='silt'?.51:m.surfaceWear==='scuffed'?.49:m.type==='stone'?.13:0;
- const dye=m.surfaceWearDye??m.ink;
+ const sharp=s.fineEarth?.[id]?.subclassSharpEdge===true;
+ const a=sharp?.58:m.type==='scorch'?.90:m.type==='ice'?.58:m.type==='road'?.72:m.type==='mineral'?.25:m.surfaceWear==='charred'?.70:m.surfaceWear==='silt'?.51:m.surfaceWear==='scuffed'?.49:m.type==='stone'?.13:0;
+ const dye=sharp?'#51463c':m.surfaceWearDye??m.ink;
  c=a&&dye?.startsWith('#')?[1,3,5].map(i=>parseInt(dye.slice(i,i+2),16)*a/255).concat(a):tintClear;
  bank.cells.set(id,c);return c;
 }
@@ -228,6 +230,17 @@ export function fineTerrainFacets(s,x,y,shade){
   for(let i=0;i<6;i++){
    const facet=cutReliefPolygon([corners[i],corners[(i+1)%6],m],square);
    for(let j=1;j+1<facet.length;j++)out.push([facet[0],facet[j],facet[j+1]]);
+   if(jaggedGroundAt(s,center.x,center.y)){
+    const a=center.corners[i],b=center.corners[(i+1)%6],mx=(a.x+b.x)/2,my=(a.y+b.y)/2,d=Math.hypot(mx-center.x,my-center.y)||1,vx=(mx-center.x)/d,vy=(my-center.y)/d;
+    if(!jaggedGroundAt(s,mx+vx*.10,my+vy*.10)){
+     const point=(t,offset,height,ink)=>{const x=a.x+(b.x-a.x)*t+vx*offset,y=a.y+(b.y-a.y)*t+vy*offset;return {x,y,z:(fineGroundHeight(s,x,y)+height)*vertical,ink};};
+     const dark=[.24,.23,.21],light=[.50,.46,.39];
+     for(const t of [.24,.72]){const l=point(t-.14,.015,.005,dark),r=point(t+.14,.015,.005,dark),back=point(t,-.055,.005,dark),tip=point(t,.01,.12+(i%2)*.04,light);
+      for(const tri of [[l,r,tip],[r,back,tip],[back,l,tip]]){const f=cutReliefPolygon(tri,square);for(let j=1;j+1<f.length;j++)out.push([f[0],f[j],f[j+1]]);}
+     }
+    }
+   }
+
   }
  }
  return out;
@@ -251,6 +264,16 @@ export function excavationFaces(s,x,y,shade){
     out.push([ceil?b:a,ceil?a:b,m,ink]);
    }
   };
+  if(row?.subclassShore){
+   const sh=row.subclassShore,wood=[.37,.25,.13],light=[.51,.35,.19];
+   const beam=(lx,ly,rx,ry,bottom,upper)=>{
+    const p=[[lx,ly],[rx,ly],[rx,ry],[lx,ry]],at=(k,h)=>point({x:p[k][0],y:p[k][1]},h);
+    for(let i=0;i<4;i++){const j=(i+1)%4,a=at(i,bottom),b=at(j,bottom),c=at(j,upper),d=at(i,upper);out.push([a,b,c,wood],[a,c,d,wood]);}
+    out.push([at(0,upper),at(1,upper),at(2,upper),light],[at(0,upper),at(2,upper),at(3,upper),light]);
+   };
+   for(const dx of [-.16,.16])beam(u+dx-.055,v-.07,u+dx+.055,v+.07,sh.floor,sh.ceiling);
+   beam(u-.215,v-.07,u+.215,v+.07,sh.ceiling-.035,sh.ceiling);
+  }
   for(const [n,floor] of open){
    const h=z+(n-top)*FINE_LAYER;
    if(cuts[n]!==VOXEL_TENTHS||cuts[n-1]!==VOXEL_TENTHS)slab(floor,false);
@@ -797,8 +820,8 @@ export function waterColor(depth){
 export function waterOpacity(depth){return Math.max(0,Math.min(1,depth));}
 // Optical attenuation is based on the entire filled water column in
 // terrain units, not each rendered triangle or the voxel packet count.
-export const SMOOTH_WATER_SHALLOW=Object.freeze([83,166,186]);
-export const SMOOTH_WATER_DEEP=Object.freeze([3,15,49]);
+export const SMOOTH_WATER_SHALLOW=Object.freeze([100,181,178]);
+export const SMOOTH_WATER_DEEP=Object.freeze([9,29,58]);
 export const SMOOTH_WATER_ABSORB=1.05,SMOOTH_WATER_OPACITY=1.0,SMOOTH_WATER_EXTINCTION=1.55,SMOOTH_WATER_OPAQUE_AT=5.0;
 export function smoothWaterRGB(depth){
  const transmission=Math.exp(-SMOOTH_WATER_ABSORB*Math.max(0,depth-.06))*(1-waterDepthSeal(depth));

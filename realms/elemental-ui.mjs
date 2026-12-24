@@ -59,7 +59,7 @@ export function installElementalUI({
   '<div data-elemental-selection hidden><div role="listbox" aria-label="Written spells" aria-keyshortcuts="Space ArrowUp ArrowDown" class="elemental-spells" data-elemental-spells></div>'+
   '<small class="elemental-help">Select a spell, then press Attack. Space casts while this list is focused.</small></div>'+
   '<div data-elemental-cantrips hidden class="elemental-cantrip-controls"></div>'+
-  '<div class="elemental-actions" title="Earth draws from nearby ground, Air from breathable space, Fire from a lit flame, and Water from nearby liquid water."><button type="button" data-elemental-attack>Hold to channel</button><button type="button" data-elemental-cancel hidden>Interrupt</button></div>'+
+  '<div class="elemental-actions" title="Earth draws from nearby ground, Air from breathable space, Fire from a lit flame, and Water from nearby liquid water."><button type="button" data-elemental-attack>Hold to channel</button><button type="button" data-elemental-bonus hidden>Bonus cast</button><button type="button" data-elemental-cancel hidden>Interrupt</button></div>'+
   '<small class="elemental-help" data-elemental-cap></small><small class="elemental-help" data-elemental-cooldown hidden></small>'+
   '<div class="elemental-charge" data-elemental-charge hidden><progress max="20" value="0" aria-label="Funded channel time"></progress><span></span></div>'+
   '<p data-elemental-active class="elemental-active" role="status" aria-live="polite"></p>'+
@@ -68,7 +68,7 @@ export function installElementalUI({
   '<details class="elemental-golems" data-elemental-golems hidden><summary>Elemental golems</summary><div class="elemental-golem-list"></div></details></div>';
  viewport.append(root);registerPanel?.(root,'elementalCasting');
  const at=q=>root.querySelector(q);
- const title=at('[data-elemental-title]'),fold=at('[data-elemental-fold]'),attack=at('[data-elemental-attack]'),cancel=at('[data-elemental-cancel]'),
+ const title=at('[data-elemental-title]'),fold=at('[data-elemental-fold]'),attack=at('[data-elemental-attack]'),cancel=at('[data-elemental-cancel]'),bonusButton=at('[data-elemental-bonus]'),
   choices=at('[data-elemental-cantrips]'),selection=at('[data-elemental-selection]'),list=at('[data-elemental-spells]'),readied=at('[data-elemental-focus]'),
   cap=at('[data-elemental-cap]'),cooldown=at('[data-elemental-cooldown]'),charge=at('[data-elemental-charge]'),progress=charge.querySelector('progress'),
   timer=charge.querySelector('span'),active=at('[data-elemental-active]'),queue=at('[data-elemental-queue]'),last=at('[data-elemental-last]');
@@ -105,7 +105,7 @@ export function installElementalUI({
   b.setAttribute('aria-keyshortcuts',COLORS[k].key);b.setAttribute('aria-label','Add '+COLORS[k].name);
   b.textContent=COLORS[k].key+' · '+COLORS[k].name;b.title=COLORS[k].name+' ('+COLORS[k].key+')';
   let touchAdded=-Infinity;
-  const add=()=>{if(can()&&!b.disabled)void invoke('add',{element:k});};
+  const add=()=>{if(can()&&!b.disabled){const v=read(),c=v?.channel,slots=c?.elements??[];if(v?.elementSwapReady&&!c?.subclassId&&slots.length>0&&slots.length>=(v.capacity??0))void invoke('swap',{element:k,slot:slots.length-1});else void invoke('add',{element:k});}};
   b.addEventListener('pointerdown',e=>{
    // A second finger doesn't always generate a click while the first finger
    // owns the held Attack pointer. Add once from the second finger itself.
@@ -126,7 +126,7 @@ export function installElementalUI({
   if(e.button!==0||!can()||attack.disabled)return;
   pointerClick=true;
   const v=read();
-  if(v?.focus==='grimoire'&&!v.readiedSpell){void Promise.resolve(start()).catch(()=>{});return;}
+  if(v?.focus==='grimoire'&&!v.readiedSpell&&!v.subclassReady){void Promise.resolve(start()).catch(()=>{});return;}
   if(press)return;
   const pointer=e.pointerId;
   press={pointer,started:Promise.resolve(start())};
@@ -141,11 +141,12 @@ export function installElementalUI({
  attack.onclick=e=>{
   if(e.detail>0||pointerClick){pointerClick=false;return;}
   if(!can()||attack.disabled)return;
-  const v=read(),book=v?.focus==='grimoire'&&!v.readiedSpell;
+  const v=read(),book=v?.focus==='grimoire'&&!v.readiedSpell&&!v.subclassReady;
   void Promise.resolve(start()).then(ok=>{if(ok!==false&&!book)return stop();}).catch(()=>{});
  };
  // Some touch browsers omit the synthetic click when capture is cancelled.
  attack.addEventListener('contextmenu',e=>{e.preventDefault();pointerClick=false;});
+ bonusButton.onclick=()=>{if(!can())return;const v=read(),line=aimNow().aim,fields=line?{castAim:{dir:line}}:{};void invoke(v.channel?.bonusCast?'release':'bonusStart',fields);};
  cancel.onclick=()=>{if(can()){press=null;void interrupt();}};
  root.addEventListener('contextmenu',e=>{
   if(read()?.channel&&can()){
@@ -216,17 +217,63 @@ export function installElementalUI({
  }
  function updateGolems(v){
   const rows=Array.isArray(v?.golems)?v.golems:[];
-  hide(golems,!rows.length);
-  if(!rows.length)return;
+  const redirects=v?.courierRedirects??[],sleightTargets=v?.sleightTargets??[],houndRiding=v?.houndRiding,telepathy=v?.telepathy,gildedChecks=v?.gildedChecks??[],oaths=v?.oaths??[],sinewPull=v?.sinewPull,partyBonds=v?.partyBonds??[],partyBondConsents=v?.partyBondConsents??[],soulConsents=v?.soulConsents??[],threadConsents=v?.threadConsents??[],choirLinks=v?.choirLinks??[],wingRides=v?.wingRides??[],chassis=v?.chassis,showChassis=!!(chassis?.owner||chassis?.platforms?.length);
+  hide(golems,!rows.length&&!showChassis&&!wingRides.length&&!choirLinks.length&&!threadConsents.length&&!soulConsents.length&&!sinewPull&&!partyBondConsents.length&&!partyBonds.length&&!oaths.length&&!gildedChecks.length&&!sleightTargets.length&&!telepathy&&!houndRiding&&!redirects.length);
+  if(!rows.length&&!showChassis&&!wingRides.length&&!choirLinks.length&&!threadConsents.length&&!soulConsents.length&&!sinewPull&&!partyBondConsents.length&&!partyBonds.length&&!oaths.length&&!gildedChecks.length&&!sleightTargets.length&&!telepathy&&!houndRiding&&!redirects.length)return;
   write(golems.querySelector('summary'),'Elemental golems ('+rows.length+')');
   const enemy=selectedTarget?.(),target=typeof enemy==='string'&&enemy?enemy:null;
-  const stamp=JSON.stringify([rows.map(g=>[g.id,g.name,g.order]),target]);
+  const stamp=JSON.stringify([rows.map(g=>[g.id,g.name,g.order]),target,chassis,wingRides,choirLinks,threadConsents,soulConsents,partyBondConsents,partyBonds,sinewPull,oaths,gildedChecks,telepathy,houndRiding,sleightTargets,redirects]);
   if(stamp===golemListKey)return;
   golemListKey=stamp;
   const focus=golemList.contains(doc.activeElement)?[doc.activeElement.dataset.golemId,doc.activeElement.dataset.golemOrder]:null;
   const scroll=golemList.scrollTop;
   golemList.replaceChildren();
-  for(const g of rows){
+  for(const c of redirects){
+   const row=doc.createElement('article'),title=doc.createElement('strong'),accept=doc.createElement('button');title.textContent=c.name+' · Courier redirect';row.append(title);
+   accept.type='button';accept.textContent=c.accept?'Revoke receipt consent':'Allow one potion/scroll receipt';accept.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'courierRedirectAccept',id:c.id,enabled:!c.accept});};row.append(accept);
+   if(c.authorization||c.items.length&&c.recipients.length){const item=doc.createElement('select'),target=doc.createElement('select'),enable=doc.createElement('button');item.setAttribute('aria-label','Consumable to redirect');target.setAttribute('aria-label','Recipient');
+    for(const k of c.items){const o=doc.createElement('option');o.value=k;o.textContent=k;item.append(o);}for(const n of c.recipients){const o=doc.createElement('option');o.value=n.id;o.textContent=n.name;target.append(o);}
+    if(c.authorization){item.value=c.authorization.item;target.value=c.authorization.recipient;}
+    enable.type='button';enable.textContent=c.authorization?'Revoke item authorization':'Authorize this exact item redirect';enable.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'courierRedirectConsent',id:c.id,enabled:!c.authorization,item:item.value,recipient:target.value});};row.append(item,target,enable);
+   }
+   golemList.append(row);
+  }
+  for(const n of sleightTargets){const row=doc.createElement('article'),btn=doc.createElement('button');btn.textContent='Sleight of hand: '+n.name;btn.type='button';btn.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'sleightPick',id:n.id});};row.append(btn);golemList.append(row);}
+  for(const n of gildedChecks){const row=doc.createElement('article'),btn=doc.createElement('button');btn.textContent='Instant check: '+n.name;btn.type='button';btn.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'gildedCheck',id:n.id});};row.append(btn);golemList.append(row);}
+  for(const z of oaths){
+   const row=doc.createElement('article'),title=doc.createElement('strong');title.textContent=(z.own?'Your oath':z.name+'’s oath')+(z.truth?' · truth bound':'');row.append(title);
+   const button=(label,payload)=>{const b=doc.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{if(can())void dispatch({action:'elementalGolem',zone:z.id,...payload});};row.append(b);};
+   if(z.own){for(const n of z.partners??[])button('End pact with '+n.name,{command:'oathPactEnd',id:n.id});for(const n of z.nearby){const label=doc.createElement('span');label.textContent=n.name+' · ';row.append(label);button('Ask whether hostile',{command:'oathAsk',id:n.id,claim:'hostile'});button(z.bonusIntimidate?'Intimidate (bonus action)':z.intimidate?'Intimidate (+2)':'Intimidate',{command:'oathIntimidate',id:n.id});}}
+   else{for(const c of z.claims){button(c.label,{command:'oathClaim',claim:c.id,value:true});button('Deny: '+c.label,{command:'oathClaim',claim:c.id,value:false});}if(z.pact)button(z.accepted?'Withdraw from pact':'Accept voluntary ceasefire',{command:'oathPact',enabled:!z.accepted});}
+   if(z.receipt){const r=doc.createElement('small');r.textContent=z.receipt.who+': '+(z.receipt.value?'Affirms':'Denies')+' — '+z.receipt.claim+(z.receipt.blocked?' · oath refused':z.receipt.truthful===false?' · false':z.receipt.truthful===true?' · verified true':'');row.append(r);}
+   golemList.append(row);
+  }
+  if(houndRiding){const b=doc.createElement('button');b.type='button';b.textContent='Dismount hound';b.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'houndDismount'});};golemList.append(b);}
+  if(telepathy){const row=doc.createElement('article'),input=doc.createElement('input'),btn=doc.createElement('button');row.append(doc.createTextNode('Private telepathy · '+telepathy.peers.join(', ')));for(const m of telepathy.messages){const line=doc.createElement('div');line.textContent=m.name+': '+m.text;row.append(line);}input.type='text';input.maxLength=180;input.placeholder='Private party thought';btn.type='button';btn.textContent='Send thought';btn.onclick=()=>{if(can()&&input.value.trim()){void dispatch({action:'elementalGolem',command:'telepathicSay',text:input.value});input.value='';}};row.append(input,btn);golemList.append(row);}
+  for(const g of partyBonds){const row=doc.createElement('article');row.textContent=g.name+' · '+g.companions.join(', ');golemList.append(row);}
+  for(const g of partyBondConsents){const row=doc.createElement('article'),btn=doc.createElement('button');row.append(doc.createTextNode(g.name+' · '));btn.type='button';btn.textContent=g.consented?'Revoke party bond consent':'Allow this specific party bond';btn.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'partyBondConsent',id:g.id,ability:g.ability,enabled:!g.consented});};row.append(btn);golemList.append(row);}
+  if(sinewPull){const row=doc.createElement('article'),sel=doc.createElement('select');row.append(doc.createTextNode('Sinew tether pulls: '));for(const g of [{id:null,name:'Yourself'},...sinewPull.options]){const opt=doc.createElement('option');opt.value=g.id??'';opt.textContent=g.name;sel.append(opt);}sel.value=sinewPull.selected??'';sel.onchange=()=>{if(can())void dispatch({action:'elementalGolem',command:'sinewPullMode',id:sel.value||null});};row.append(sel);golemList.append(row);}
+  for(const g of soulConsents){const row=doc.createElement('article'),btn=doc.createElement('button');row.append(doc.createTextNode(g.name+' · '));btn.type='button';btn.textContent=g.consented?'Revoke Soul-Tether consent':'Allow Soul-Tether movement and buff sharing';btn.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'soulConsent',id:g.id,enabled:!g.consented});};row.append(btn);golemList.append(row);}
+  for(const g of threadConsents){const row=doc.createElement('article'),btn=doc.createElement('button');row.append(doc.createTextNode(g.name+' · '));btn.type='button';btn.textContent=g.consented?'Revoke Marionette consent':g.kind==='ask'?'Ask companion to accept Marionette strings':'Allow this Puppeteer to move me';btn.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'threadConsent',id:g.id,enabled:!g.consented});};row.append(btn);golemList.append(row);}
+  for(const g of choirLinks){const row=doc.createElement('article'),btn=doc.createElement('button');row.append(doc.createTextNode(g.name+' · '));btn.type='button';btn.textContent=g.consented?'Revoke Choir skill consent':'Share skills with this Choir thrall';btn.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'choirConsent',id:g.id,enabled:!g.consented});};row.append(btn);golemList.append(row);}
+  for(const g of wingRides){const row=doc.createElement('article'),btn=doc.createElement('button');row.append(doc.createTextNode(g.name+' · '));btn.type='button';btn.textContent=g.consented?'Revoke flight carry consent':'Allow winged graft to carry me';btn.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'wingCarryConsent',id:g.id,enabled:!g.consented});};row.append(btn);golemList.append(row);}
+  if(showChassis){
+   const article=doc.createElement('article'),title=doc.createElement('strong');title.textContent='Bone chassis';article.append(title);
+   if(chassis.owner&&chassis.eligible.length>=2){
+    const choices=doc.createElement('div'),pick=[];choices.className='elemental-golem-actions';
+    for(const g of chassis.eligible){const label=doc.createElement('label'),box=doc.createElement('input');box.type='checkbox';label.append(box,doc.createTextNode(g.name));choices.append(label);pick.push([box,g.id]);}
+    const b=doc.createElement('button');b.type='button';b.textContent='Assemble selected skeletons (2–4)';b.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'assembleChassis',ids:pick.filter(([box])=>box.checked).map(([,id])=>id)});};choices.append(b);article.append(choices);
+   }
+   for(const g of chassis.platforms??[]){const row=doc.createElement('div');row.className='elemental-golem-actions';row.append(doc.createTextNode(g.name+' · '+Math.ceil(g.hp)+'/'+Math.ceil(g.maxHp)+' HP '));
+    for(const order of [...(g.riding?['dismountChassis']:g.free?['boardChassis']:[]),...(g.owned&&!g.riding&&!g.rig?['disassembleChassis']:[])]){
+     const b=doc.createElement('button');b.type='button';b.textContent={dismountChassis:'Dismount',boardChassis:'Board',disassembleChassis:'Disassemble'}[order];b.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:order,id:g.id});};row.append(b);
+    }
+    if(g.riding&&g.catapultEligible){const b=doc.createElement('button');b.type='button';b.textContent=g.catapultConsented?'Revoke catapult toss consent':'Allow one catapult toss';b.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'catapultConsent',id:g.id,enabled:!g.catapultConsented});};row.append(b);}
+    if(g.riding&&g.volleyEligible){const b=doc.createElement('button');b.type='button';b.textContent=g.volleyOptIn?'Volley: opted in':'Volley: opted out';b.setAttribute('aria-pressed',String(g.volleyOptIn));b.onclick=()=>{if(can())void dispatch({action:'elementalGolem',command:'fortressVolleyConsent',id:g.id,enabled:!g.volleyOptIn});};row.append(b);}
+    article.append(row);
+   }golemList.append(article);
+  }
+  for(const g of rows.filter(g=>!(chassis?.platforms??[]).some(n=>n.id===g.id&&!n.rig))){
    const article=doc.createElement('article'),name=doc.createElement('strong'),actions=doc.createElement('div');
    name.textContent=g.name;actions.className='elemental-golem-actions';article.append(name,actions);
    for(const order of ['follow','hold','guard',...(target?['attack']:[]),'dismiss']){
@@ -245,7 +292,7 @@ export function installElementalUI({
  function sync(){
   const v=read();
   const casting=!!v&&(!!v.mode||!!v.channel||v.focus==='grimoire');
-  const show=casting||!!v?.golems?.length;
+  const show=casting||!!v?.courierRedirects?.length||!!v?.golems?.length||!!v?.chassis?.owner||!!v?.chassis?.platforms?.length;
   const visibilityChanged=root.hidden===show;
   hide(root,!show);if(visibilityChanged)syncLayout?.();
   if(!show){if(editor?.root.isConnected)refreshEditor();return;}
@@ -253,20 +300,26 @@ export function installElementalUI({
   if(!casting){write(title,'Elemental golems');if(editor?.root.isConnected)refreshEditor();return;}
   updateFocusList(v);
   const earlierFocus=root.contains(doc.activeElement)?doc.activeElement:null;
-  const legacy=Boolean(v.mode&&v.readiedSpell),grimoire=!legacy&&v.focus==='grimoire',book=selectedBook(v),channel=v.channel??null,manual=v.mode&&!legacy&&!grimoire&&!!v.focus,slots=channel?.elements??[];
+  const legacy=Boolean(v.mode&&v.readiedSpell),grimoire=!legacy&&!v.subclassReady&&v.focus==='grimoire',book=selectedBook(v),channel=v.channel??null,manual=v.mode&&!legacy&&!grimoire&&!!v.focus,slots=channel?.elements??[];
   const limit=Math.max(0,finite(v.capacity,grimoire?3:v.focus==='hands'?1:2));
   const cooling=finite(v.cooldown)>0;
-  write(title,legacy?'Magic casting: '+v.readiedSpell:grimoire?'Grimoire · '+(book?.name??'Written spells'):'Elemental casting · '+(v.focusLabel??(v.focus==='hands'?'Bare hands':v.focus==='wand'?'Wand':v.focus==='staff'?'Staff':'No free focus')));
+  write(title,legacy?'Magic casting: '+v.readiedSpell:v.subclassReady?'Subclass · '+v.subclassReady.name:grimoire?'Grimoire · '+(book?.name??'Written spells'):'Elemental casting · '+(v.focusLabel??(v.focus==='hands'?'Bare hands':v.focus==='wand'?'Wand':v.focus==='staff'?'Staff':'No free focus')));
   hide(selection,!grimoire);if(grimoire)updateBookList(book);
   hide(choices,!manual);
   if(manual)for(const b of choices.children){
    const k=b.dataset.elementalAdd;
-   const known=v.known?.includes(k)??false;
-   hide(b,!known);
-   b.disabled=!channel||slots.length>=limit||channel.focus==='grimoire';
+   const known=Boolean(v.known?.includes(k)||(channel?.subclassId&&channel.subclassLetters.includes(k)));
+   hide(b,!known&&!v.subclassReady?.letters?.includes(k));
+   const swap=v.elementSwapReady&&channel&&!channel.subclassId&&slots.length>0&&slots.length>=limit;
+   const volatile=swap&&v.elementSwapMode==='volatile',firstOther=v.known?.find(l=>l!==slots.at(-1));
+   if(volatile)hide(b,k!==firstOther);
+   b.textContent=volatile?'Volatile shift (random)':swap?'Swap last → '+COLORS[k].name:COLORS[k].key+' · '+COLORS[k].name;
+   b.disabled=!known||!channel||slots.length>=limit&&(!swap||slots.at(-1)===k)||channel.focus==='grimoire'&&!channel.subclassId||
+    !!channel.subclassId&&(!channel.subclassLetters.includes(k)||slots.includes(k));
   }
   attack.disabled=!v.mode||!legacy&&(!v.focus||cooling||(grimoire&&(!book?.selectedId||!!v.queued))||(!grimoire&&!!channel&&!press));
   write(attack,legacy?'Cast '+v.readiedSpell:grimoire?(v.queued?'Next cast queued':channel?'Queue selected spell':'Cast selected spell'):press?'Release to cast':'Hold to channel');
+  hide(bonusButton,!channel?.bonusCast&&!v.bonusReady);bonusButton.disabled=!!channel&&!channel.bonusCast;write(bonusButton,channel?.bonusCast?'Release bonus cast':'Bonus cast');
   hide(cancel,!channel&&!v.queued);
   // Switching from held Attack to element selection must not eject controller
   // focus. The selected cantrip also becomes disabled when capacity is reached.
@@ -274,7 +327,7 @@ export function installElementalUI({
    const next=manual?choices.querySelector('button:not([disabled],[hidden])'):null;
    (next??(!cancel.hidden?cancel:!attack.disabled?attack:fold)).focus({preventScroll:true});
   }
-  write(cap,legacy?'Clear the readied spell in your Spellbook to channel elements.':grimoire?'Written channel · 0–99 s · up to three cantrips':
+  write(cap,legacy?'Clear the readied spell in your Spellbook to channel elements.':v.subclassReady?'Selected subclass recipe · '+v.subclassReady.letters.length+' element(s) · at least 0.5 s funded':grimoire?'Written channel · 0–99 s · up to three cantrips':
    !v.focus?'Free your hands or equip a casting focus.':
    limit===1&&v.focus==='wand'?'Two wands held: one cantrip only · 3 s maximum':
    (v.cap==null?'No fixed time limit':finite(v.cap)+' s maximum')+' · '+limit+(limit===1?' cantrip':' cantrips'));
@@ -285,13 +338,14 @@ export function installElementalUI({
    progress.max=Math.max(.01,target);progress.value=Math.min(funded,progress.max);
    const pace=channel.walkPace;
    write(timer,dec(funded)+' s funded'+(typeof pace==='number'?(pace>0?' · Walk '+Math.round(pace*100)+'%':' · Stand still'):''));
-   const outcome=resolveElementalOutcome(slots,funded,{focus:channel.focus??v.focus});
+   const outcome=resolveElementalOutcome(slots,funded,{focus:channel.focus==='bonusHand'?'hands':channel.focus??v.focus});
    const recipe=slots.length?slots.map(k=>COLORS[k]?.key??k).join(' → '):'Unshaped';
-   const message=channel.defensive?(outcome?.kind==='failure'?'Ward needs more mana':outcome?.tier>=4?'Greater ward (all directions)':'Ward (cast direction)'):slots.length>1&&funded<3?'Not ready · composite needs 3 s':outcome?.name??'Gathering light';
-   const earthDepth=!channel.defensive&&slots.length===1&&slots[0]==='E'&&funded>=20?(funded>=200?' · Earthquake empowered':funded>=100?' · Ravine empowered · Earthquake at 200 s':' · Ravine at 100 s'):'';
+   const classRecipe=channel.subclassId,exact=classRecipe&&slots.length===channel.subclassLetters.length&&channel.subclassLetters.every(k=>slots.includes(k));
+   const message=classRecipe?(exact&&funded>=.5?'Ready to release':'Imbue all shown elements and fund 0.5 s'):channel.defensive?(outcome?.kind==='failure'?'Ward needs more mana':outcome?.tier>=4?'Greater ward (all directions)':'Ward (cast direction)'):slots.length>1&&funded<3?'Not ready · composite needs 3 s':outcome?.name??'Gathering light';
+   const earthDepth=!classRecipe&&!channel.defensive&&slots.length===1&&slots[0]==='E'&&funded>=20?(funded>=200?' · Earthquake empowered':funded>=100?' · Ravine empowered · Earthquake at 200 s':' · Ravine at 100 s'):'';
    write(active,(channel.name?channel.name+' · ':'')+recipe+' · '+message+
-    (outcome?.kind==='golem'?' · '+(outcome.upgrades??0)+' upgrades':'')+earthDepth);
-  }else write(active,grimoire?(v.mode?'':'Select a written spell to ready elemental casting.'):'Hold Attack, then add an element. Release to cast.');
+    (!classRecipe&&outcome?.kind==='golem'?' · '+(outcome.upgrades??0)+' upgrades':'')+earthDepth);
+  }else write(active,v.subclassReady?'Readied: '+v.subclassReady.name+' · '+v.subclassReady.letters.map(k=>COLORS[k]?.key??k).join(' + ')+'. Hold Attack and add exactly these elements.':grimoire?(v.mode?'':'Select a written spell to ready elemental casting.'):'Hold Attack, then add an element. Release to cast.');
   hide(queue,!v.queued);
   if(v.queued)write(queue,'Queued: '+(v.queued.name??book?.spells?.find(sp=>sp.id===v.queued.id)?.name??'next written spell'));
   const result=typeof v.last==='string'?v.last:(v.last?.message??v.last?.name);
@@ -301,7 +355,7 @@ export function installElementalUI({
  function keyboard(e){
   if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||!can())return false;
   const v=read();
-  if(!root.hidden&&(e.code==='Space'||e.key===' ')&&list.contains(e.target)&&v?.focus==='grimoire'){
+  if(!root.hidden&&(e.code==='Space'||e.key===' ')&&list.contains(e.target)&&v?.focus==='grimoire'&&!v.subclassReady){
    e.preventDefault();
    // The selector is backed by the latest realm state, which can change
    // between HUD paints (especially after selecting the first written spell).
@@ -309,13 +363,14 @@ export function installElementalUI({
    return true;
   }
   const k=ELEMENTS.find(k=>e.code==='Digit'+COLORS[k].key||e.code==='Numpad'+COLORS[k].key);
-  if(!k||!v?.channel||v.channel.focus==='grimoire'||
+  if(!k||!v?.channel||v.channel.focus==='grimoire'&&!v.channel.subclassId||
      e.target?.closest?.('input,select,textarea,[contenteditable="true"]'))return false;
   e.preventDefault();
-  if(!e.repeat&&v.known?.includes(k)&&(v.channel.elements?.length??0)<(v.capacity??0))void invoke('add',{element:k});
+  if(!e.repeat&&v.elementSwapReady&&!v.channel.subclassId&&v.channel.elements.length>0&&v.channel.elements.length>=(v.capacity??0)&&v.known?.includes(k)&&v.channel.elements.at(-1)!==k){void invoke('swap',{element:k,slot:v.channel.elements.length-1});return true;}
+  if(!e.repeat&&(v.known?.includes(k)||(v.channel.subclassId&&v.channel.subclassLetters.includes(k)))&&(v.channel.elements?.length??0)<(v.capacity??0)&&(!v.channel.subclassId||v.channel.subclassLetters.includes(k)&&!v.channel.elements.includes(k)))void invoke('add',{element:k});
   return true;
  }
- const relevantControls=v=>!!(v&&(v.focus&&(v.mode||v.channel||v.focus==='grimoire')||v.golems?.length));
+ const relevantControls=v=>!!(v&&(v.bonusReady||v.focus&&(v.mode||v.channel||v.focus==='grimoire')||v.golems?.length||v.courierRedirects?.length));
  function focusCasting(){
   const v=read();if(!relevantControls(v))return false;
   if(compact){
@@ -326,9 +381,9 @@ export function installElementalUI({
   sync();
   if(root.hidden)return false;
   let target;
-  if(v.focus==='grimoire')target=list.querySelector('[aria-selected="true"]')??list.querySelector('[role="option"]');
+  if(v.focus==='grimoire'&&!v.subclassReady)target=list.querySelector('[aria-selected="true"]')??list.querySelector('[role="option"]');
   else if(v.channel)target=choices.querySelector('button:not([disabled],[hidden])');
-  if(!target&&!castingPane.hidden&&!attack.disabled)target=attack;
+  if(!target&&!castingPane.hidden&&!bonusButton.hidden&&!bonusButton.disabled)target=bonusButton;if(!target&&!castingPane.hidden&&!attack.disabled)target=attack;
   if(!target&&v.golems?.length)target=golems.querySelector('summary');
   (target??fold).focus({preventScroll:true});
   (target??fold).scrollIntoView({block:'nearest',inline:'nearest'});

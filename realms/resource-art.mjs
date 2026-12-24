@@ -108,6 +108,7 @@ export function sculptGrass(mesh,variation,climate={},detail=1){
    h=(.24+(i%3)*.047)*style.height,w=.017+(i%2)*.006;
   const A=[-sy*w,sx*w,.015],B=[sy*w,-sx*w,.015],C=[sx*spread,sy*spread,h];
   if(detail>0){
+   if(i===0&&style.blade>=6)leaflet(mesh,C[0],C[1],h,a,.066,.021,.089,'#d6b865');
    const M=[sx*spread*.43,sy*spread*.43,h*.69];
    mesh.tri(A,B,M,light(col,-.13+i*.036));mesh.tri(A,M,C,light(col,-.20+i*.056));mesh.tri(M,B,C,light(col,.24-i*.027));
   }else mesh.tri(A,B,C,light(col,-.23+i*.067));
@@ -118,7 +119,7 @@ export function sculptResource(mesh,kind,variation=.5,climate={},plant=null,hasF
  if(kind==='grass')return sculptGrass(mesh,variation,climate,detail);
  // The stripped plant, stump and fresh sapling share one fixed root form.
  // Upper silhouettes use authored proportions plus a sealed design seed.
- const base=resourceBaseDesign(kind,hasFruit),style=resourceDesignStyle(base?.5:variation);
+ const plantedVariation=variation,base=resourceBaseDesign(kind,hasFruit),style=resourceDesignStyle(base?.5:variation);
  if(base)variation=.5;
  else if(['tree','bush','stone','rock','spring','drySpring'].includes(kind)){
   const sink=mesh,maxHeight=kind==='tree'?2:kind==='bush'?.65:.4,lean=kind==='tree'?style.lean:style.lean*.39;
@@ -130,6 +131,28 @@ export function sculptResource(mesh,kind,variation=.5,climate={},plant=null,hasF
  const foliage=(value=0)=>light(resourceInk(resourceInk(p.leaf,p.fall??'#aa804e',(climate.index===2?.80:climate.blendTo===2?(climate.blend??0)*.55:0)),
   '#d7e5e1',snow*(kind==='tree'?.34:.46)),value);
  const lf=foliage(),low=detail===1;
+ if(detail>0){
+  const theta=plantedVariation*TAU;
+  const frost=snow>.32;
+  if(['tree','stump','deadStump','deadTree','sapling'].includes(kind)){
+   for(let i=0;i<3;i++){
+    const a=theta+i*2.19,r=kind==='sapling'?.066:.129;
+    const [x,y]=circle(0,0,a,r);
+    taper(mesh,[0,0,.133],[x*1.95,y*1.95,.012],.052,.016,p.bark??'#70523e',4);
+    leaflet(mesh,x*1.74,y*1.74,.016,a,.13,.041,.069,frost?'#eef5f5':'#829650');
+   }
+  }else if(kind==='rock'||kind==='stone'||kind==='fallenTree'){
+   for(let i=0;i<3;i++){
+    const [x,y]=circle(0,0,theta+i*.47,(kind==='stone'?.232:.313)+i*.032);
+    body(mesh,x,y,.036,.082,.055,.068,frost?'#dce4e4':i%2?'#83786e':'#a99e8c',4,seed+i,'rock');
+   }
+  }else if(kind==='spring'||kind==='drySpring'){
+   for(let i=0;i<4;i++){
+    const [x,y]=circle(0,0,theta+i*.14,.324);
+    leaflet(mesh,x,y,.023,theta+i,.112,.025,.24+i*.047,kind==='spring'?'#869d52':'#ba934f');
+   }
+  }
+ }
  if(kind==='deadTree'||kind==='fallenTree'||kind==='deadStump'){
   const fallen=kind==='fallenTree',stump=kind==='deadStump',spin=variation*TAU;
   const len=(stump?.25:1.32)*style.height,foot=fallen?[-Math.cos(spin)*len*.43,-Math.sin(spin)*len*.43,.14]:[0,0,.012];
@@ -198,6 +221,11 @@ export function sculptResource(mesh,kind,variation=.5,climate={},plant=null,hasF
    const z=height*(i===0?.72:form==='birch'||form==='aspen'?mix(.54,.78,m(i+56)):mix(.49,.67,m(i+56)));
    const w=width*(i===0?.69:mix(.32,.57,m(i+72))),d=w*(form==='alder'?.96:.81),long=height*(form==='birch'?.34:form==='willow'?.31:.35);
    taper(mesh,[lean*.45,0,z*.66],[x,y,z+.10],base*(i===0?.49:.36),.008,light(p.bark,-.08),low?4:5);
+   if(snow>.27){
+    body(mesh,x,y,z-.10+long*.58,w*.78,d*.77,long*.49,resourceInk(lf,'#f1f5fc',snow),5,seed+i*51,'leaf');
+   }else if(!low){
+    leaflet(mesh,x,y,z+long*.37,a,w*.84,d*.46,long*.23,foliage(.17));
+   }
    body(mesh,x,y,z-.10,w,d,long,foliage(m(i+84)*.39-.19),low?5:7,seed+i*193,'leaf');
    if(!low){
     const [u,v]=circle(x,y,a,w*.57);
@@ -220,6 +248,8 @@ export function sculptResource(mesh,kind,variation=.5,climate={},plant=null,hasF
     const f=.25+j*.17,dir=a+(j%2?-.8:.80);
     leaflet(mesh,x*f,y*f,z*f,dir,form==='grain'?.21:.16,form==='grain'?.017:form==='low'?.047:.060,.044,foliage(m(i*8+j+79)*.37-.19));
    }
+   if(i%2===0&&snow>.4)body(mesh,x,y,z,.089,.077,.064,'#e9f0eb',4,seed+i,'leaf');
+   if(i%2===0&&hasFruit&&form!=='grain')leaflet(mesh,x,y,z,a,.158,.051,.069,foliage(.19));
    if(form==='grain'){
     if(hasFruit)for(let j=0;j<(low?2:4);j++){
      const f=.84+j*.050,dir=a+(j%2?-.9:.90);

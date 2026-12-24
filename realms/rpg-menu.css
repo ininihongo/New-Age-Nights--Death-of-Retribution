@@ -166,7 +166,7 @@
 
 /* Character creation is a title-screen modal, not a live-game editor. */
 .minimal-shell .character-create {
- width:min(calc(100vw - 28px),710px);max-height:calc(100dvh - 26px);padding:0;
+ width:min(calc(100vw - 28px),860px);max-height:calc(100dvh - 26px);padding:0;
  border-color:#896c46;border-top-color:#d6b47b;
  background:linear-gradient(155deg,#332b21,#24201a 58%,#1b1916);
 }
@@ -179,7 +179,7 @@
  border:1px solid #b7905654;border-radius:3px;background:#191813a6;
 }
 .character-create-preview {
- position:relative;width:100%;height:180px;display:grid;place-items:center;isolation:isolate;overflow:hidden;
+ position:relative;width:100%;height:clamp(212px,32dvh,320px);display:grid;place-items:center;isolation:isolate;overflow:hidden;
  background:radial-gradient(ellipse at 50% 45%,#75614565,#29232117 70%);
 }
 .character-create-preview::after {
@@ -198,6 +198,9 @@
 .character-create-turn .character-create-turn-button {min-width:42px;min-height:38px;padding:.2rem .65rem;line-height:1;font-size:1.12rem;}
 .character-create-fields {border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;}
 .character-create-fields legend {padding:0;margin:0 0 .5rem;color:#e8d6b7;font:500 1.05rem/1.2 var(--rpg-serifs,Georgia,serif);}
+.character-create-outfit {grid-column:1/-1;border-top:1px solid #b79a6b42;padding-top:9px;}
+.character-create-outfit summary {cursor:pointer;}
+.character-create-garments {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:9px;}
 .character-create-choice {display:grid;gap:4px;min-width:0;color:#ddd0bc;font-size:.79rem;}
 .character-create-label {display:flex;align-items:center;gap:7px;}
 .character-create-swatch {display:inline-block;border:1px solid #f2d5a576;border-radius:50%;width:.76em;height:.76em;flex:none;}

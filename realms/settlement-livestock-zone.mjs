@@ -41,6 +41,19 @@ const animals=s=>Object.values(s.husbandry.animals);
 const herd=(s,plot)=>plot?animals(s).filter(n=>active(n)&&n.civicPen===plot.id):[];
 const totalHerd=(s,z)=>herd(s,z.current).length+herd(s,z.replacement).length;
 const zones=s=>s.husbandry?.version===1?s.husbandry.civicPens:null;
+export function civicPenConstructionRows(s){
+ const rows=[];
+ for(const z of Object.values(zones(s)??{})){
+  const job=z.job;
+  if(job?.kind!=='build'||!Number.isFinite(job.ready))continue;
+  const plot=[z.replacement,z.current].find(p=>p?.id===job.plot);
+  const row=plot?.rows.find(r=>!r.done);
+  if(!row)continue;
+  rows.push({...row,civicPen:plot.id,labor:.68,work:Math.max(0,.68-(job.ready-s.time)),
+   angle:Math.atan2(plot.outside.y-plot.inside.y,plot.outside.x-plot.inside.x)});
+ }
+ return rows;
+}
 const findPlot=(s,id)=>{
  for(const z of Object.values(zones(s)??{}))for(const q of [z.current,z.replacement,z.retiring])if(q?.id===id)return {z,q};
  return null;

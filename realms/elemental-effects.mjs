@@ -1,5 +1,5 @@
 import {hexCentersInRadius,hexKey,terrainHex,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
-import {groundHeight,sameRealmLand} from './world.mjs';
+import {groundHeight,sameRealmLand,hash} from './world.mjs';
 import {pourFineWater} from './fine-water.mjs';
 import {VOXEL_EDIT_MAX} from './voxels.mjs';
 
@@ -43,7 +43,7 @@ function colorOf(c){
  return '#'+rgb.map(a=>Math.round(a).toString(16).padStart(2,'0')).join('');
 }
 
-const HARMFUL=Object.freeze(['burn','slow','root','stagger','aim','healBlock','wet']);
+const HARMFUL=Object.freeze(['burn','acid','bleed','poison','disease','prone','silence','deaf','brittle','wireRestraint','fear','charm','sleep','paralysis','slow','root','stagger','aim','healBlock','wet']);
 const KNOWN=new Set([...HARMFUL,'haste','shield','ignite','extinguish']);
 export function raiseElementalWard(s,p,cast,o,api={}){
  if(!alive(p))return {ok:false,message:'You cannot raise a ward in this state.'};
@@ -64,7 +64,7 @@ export function elementalStatus(actor,id,time){
  return row?.until>time?row:null;
 }
 export function elementalPace(actor,time){
- if(elementalStatus(actor,'root',time)||elementalStatus(actor,'stagger',time))return 0;
+ if(elementalStatus(actor,'root',time)||elementalStatus(actor,'stagger',time)||elementalStatus(actor,'prone',time)||elementalStatus(actor,'sleep',time)||elementalStatus(actor,'paralysis',time)||elementalStatus(actor,'wireRestraint',time))return 0;
  return clamp((1-(elementalStatus(actor,'slow',time)?.magnitude??0))*
   (1+(elementalStatus(actor,'haste',time)?.magnitude??0)),.15,1.70);
 }
@@ -162,20 +162,21 @@ function actorSnapshot(p,from){
 }
 function statusMagnitude(id,n){
  switch(id){
- case 'root':case 'stagger':return 1;
- case 'burn':return num(n,2,.05,18);
+ case 'root':case 'stagger':case 'prone':case 'silence':case 'fear':case 'charm':case 'sleep':case 'paralysis':return 1;
+ case 'burn':case 'acid':case 'bleed':case 'poison':case 'disease':return num(n,2,.05,18);
  case 'aim':return num(n,.22,.03,.68);
  case 'slow':return num(n,.28,.04,.78);
  case 'haste':return num(n,.18,.04,.65);
  case 'healBlock':return num(n,.65,.05,1);
  case 'shield':return num(n,8,1,90);
  case 'wet':return num(n,.25,.05,1);
+ case 'brittle':return num(n,2,.05,10);
  default:return num(n,1,.05,1);
  }
 }
 export function applyElementalStatus(s,target,status,source,api={}){
  const id=status?.id??status?.type;
- if(!KNOWN.has(id)||!alive(target))return false;
+ if(!KNOWN.has(id)||!alive(target)||api.choirUndeadImmune?.(s,target,id)||id==='prone'&&status.voluntary!==true&&(target.subclassMarrowImmuneUntil>s.time||api.marrowImmune?.(s,target))||!(id==='prone'&&status.voluntary===true)&&target.subclassBuffs?.['immune:'+id]?.until>s.time||id==='slow'&&(status.terrainSlow&&target.subclassBuffs?.ignoreDifficult?.until>s.time||status.trapSlow&&target.subclassBuffs?.ignoreTrapSlow?.until>s.time))return false;
  if(id==='ignite'||id==='extinguish'){
   api.light?.(s,source,target,id,0,num(status.duration,2,.05,7));return true;
  }
@@ -183,17 +184,29 @@ export function applyElementalStatus(s,target,status,source,api={}){
  if(!found&&state.actors.length>=L.burnRecipients)return false;
  if(!found)state.actors.push(target.id);
  const saved=target.elementalStatuses??={},old=elementalStatus(target,id,s.time);
- const until=s.time+num(status.duration,1,.04,L.duration)*scale(api),mag=statusMagnitude(id,status.magnitude);
+ const until=s.time+num(status.duration,1,.04,status.classStatus?180:L.duration)*scale(api),mag=id==='shield'&&status.classStatus?num(status.magnitude,8,1,1000):statusMagnitude(id,status.magnitude);
  if(id==='wet'&&saved.burn&&status.quench!==false)delete saved.burn;
  if(id==='burn'&&!status.ignoreWet&&elementalStatus(target,'wet',s.time)){
   if(mag<=3)return false;
   delete saved.wet;
  }
- if(id==='burn'){
-  const due=state.clock+.5;
+ if(['burn','acid','bleed','poison','disease'].includes(id)){
+  const tick=Array.isArray(status.dice)?Math.max(.5,Math.min(12,status.interval??6)):.5,due=state.clock+tick;
   saved[id]={until:Math.max(old?.until??0,until),magnitude:Math.max(old?.magnitude??0,mag),
-   next:Math.min(old?.next??due,due),sourceId:source?.id??null,source:actorSnapshot(source,source)};
- }else saved[id]={until:Math.max(old?.until??0,until),magnitude:Math.max(old?.magnitude??0,mag)};
+   next:Math.min(old?.next??due,due),...(Array.isArray(status.dice)?{dice:status.dice,interval:tick}:{}),sourceId:source?.id??null,source:actorSnapshot(source,source)};
+ }else if(id==='prone'){
+  // Keep a voluntary stance and hostile knockdown independent. The
+  // former is ended by the explicit stand action, not by arbitrary
+  // timed status expiry or another actor applying a knockdown.
+  const previousVoluntary=old?.voluntaryUntil??0,previousForced=old?.forcedUntil??(previousVoluntary?0:old?.until??0);
+  const voluntaryUntil=status.voluntary===true?Number.MAX_SAFE_INTEGER:previousVoluntary;
+  const forcedUntil=status.voluntary===true?previousForced:Math.max(previousForced,until);
+  saved[id]={until:Math.max(voluntaryUntil,forcedUntil),magnitude:1,...(voluntaryUntil>s.time?{voluntaryUntil}:{}),...(forcedUntil>s.time?{forcedUntil}:{})};
+ }else saved[id]={until:Math.max(old?.until??0,until),magnitude:Math.max(old?.magnitude??0,mag),...(id==='slow'&&status.terrainSlow&&(!old||old.terrainSlow)?{terrainSlow:true}:null),...(id==='slow'&&status.trapSlow&&(!old||old.trapSlow)?{trapSlow:true}:null),...(['fear','charm'].includes(id)?{sourceId:source?.id,source:source?positionSnapshot(source):null}:null)};
+ if(saved[id]&&(status.sourceType||old?.sourceTypes)){
+  const types=(Array.isArray(status.sourceType)?status.sourceType:[status.sourceType??'unknown']).filter(t=>typeof t==='string');
+  saved[id].sourceTypes=[...new Set([...(old?(old.sourceTypes??['unknown']):[]),...types])].slice(0,8);
+ }
  return true;
 }
 function stepStatuses(s,state,api){
@@ -202,11 +215,13 @@ function stepStatuses(s,state,api){
   if(!rows)return false;
   for(const [key,val] of Object.entries(rows)){
    if(!alive(t)||!(val.until>s.time-EPS)){delete rows[key];continue;}
-   if(key==='burn'&&val.next<=state.clock+EPS){
-    val.next=state.clock+.5;
+   if(['burn','acid','bleed','poison','disease'].includes(key)&&val.next<=state.clock+EPS){
+    val.next=state.clock+(val.interval??.5);
     const from=api.actor?.(s,val.sourceId)??val.source;
     if(from&&from.id!==t.id&&!api.allied?.(s,from,t)){
-     api.damage?.(s,from,t,val.magnitude*.5,{name:'Fire',weights:{F:1}},t,{periodic:true,castingId:null});
+     const damage=Array.isArray(val.dice)?Array.from({length:Math.min(12,val.dice[0])},(_,i)=>1+Math.floor(hash(s.seed??0,++s.serial,Math.floor(state.clock*10),i)*Math.min(100,val.dice[1]))).reduce((a,b)=>a+b,0):val.magnitude*.5;
+     const receipt=api.damage?.(s,from,t,damage,key==='burn'?{name:'Fire',weights:{F:1},damageType:'fire'}:{name:key,id:key,damageType:key==='bleed'?'slashing':key},t,{periodic:true,castingId:null});
+     if(key==='bleed'&&receipt>0)api.leechReceipt?.(s,t,from,receipt);
     }
    }
   }
@@ -282,8 +297,8 @@ export function releaseElementalEffect(s,cast,outcome,api={}){
  const healBudget=num(outcome.effect.healBudget,Math.max(0,...phases.map(q=>num(q.healBudget,q.heal,0,L.restoration))),0,L.restoration);
  const c={id,name:outcome.name,recipe:outcome.recipe,profile:outcome.profile,elements:outcome.elements,origin,v,
   aim:validPoint(cast.aim)?{x:cast.aim.x,y:cast.aim.y}:null,sourceId:cast.sourceId??source?.id,
-  actor:actorSnapshot(source,origin),power,tier:outcome.tier,seconds:cast.fundedSeconds,mana:cast.manaSpent,interrupted:cast.interrupted===true,healBudget:Math.min(healBudget*power,L.restoration),
-  jobCount:0,phases,color:null,materials:api.prepareMaterials?.(s,cast,outcome)??null};
+  actor:actorSnapshot(source,origin),...(cast.sneakStamp&&!cast.interrupted?{sneakStamp:cast.sneakStamp}:{}),...(cast.keyStamp&&!cast.interrupted?{keyStamp:cast.keyStamp}:{}),...(cast.volatileShift&&!cast.interrupted?{volatileShift:true,ownerLife:cast.ownerLife}:{}),power,tier:outcome.tier,seconds:cast.fundedSeconds,mana:cast.manaSpent,interrupted:cast.interrupted===true,healBudget:Math.min(healBudget*power,L.restoration),
+  jobCount:0,phases,color:null,scaleProjectile:api.scaleProjectileLaunch?.(s,api.actor?.(s,cast.sourceId)??source,origin)===true,materials:api.prepareMaterials?.(s,cast,outcome)??null};
  c.color=colorOf(c);state.casts[id]=c;
  influence(s,c,origin,v,api);
  if(api.materials?.(s)&&!c.interrupted&&c.elements?.includes('E')&&!origin.inside&&!origin.fortWall&&!Number.isFinite(origin.excavationZ)){
@@ -325,20 +340,25 @@ function impulse(s,c,t,at,dir,p,api){
  if(!p.push)return;
  let v=dir;
  if(p.pushDirection!=='travel'&&((p.mode==='area'||p.mode==='field'||p.mode==='scatter'||p.mode==='chain')||p.mode==='wave'&&p.push<0)&&dist(t,at)>.13)v=unit(t.x-at.x,t.y-at.y);
- api.displace?.(s,t,v.x*p.push,v.y*p.push);
+ const flowElement=p.wind?'A':c.elements?.includes('W')&&!c.elements.includes('E')?'W':c.elements?.includes('A')&&!c.elements.includes('E')?'A':null;
+ api.displace?.(s,t,v.x*p.push,v.y*p.push,{kind:p.push<0?'pull':'push',sourceType:p.damageType??null,flowElement});
 }
 function impactActor(s,state,c,p,t,at,dir,api,mul=1,damageSource=at){
  if(!alive(t))return 0;
  const source=sourceOf(s,c,api);
- const request=Math.min(L.damage,p.damage*c.power*mul);
+ if((p.damage>0||p.push||p.status?.some(q=>!['haste','shield','ignite','extinguish'].includes(q.id)))&&api.classWardMagic?.(s,source,t))return 0;
+ const immuneInhalation=p.veilKind==='gas'&&api.inhaledPoisonImmune?.(s,t);
+ const base=immuneInhalation&&(p.damageType??c.profile?.damageType)==='poison'?0:Math.min(L.damage,p.damage*c.power*mul);
+ const request=base>0&&p.mode==='projectile'&&c.scaleProjectile?Math.min(L.damage,base+(api.scaleProjectileDamage?.(s,source)??0)):base;
  const actual=request>0?(api.damage?.(s,source,t,request,c.profile,damageSource,{castingId:c.id,name:c.name})??0):0;
  if(request<=0||actual>EPS){
   for(const q of p.status)if(q.id!=='ignite'&&q.id!=='extinguish'&&q.id!=='haste'&&q.id!=='shield'){
+   if(immuneInhalation&&q.id==='poison')continue;
    const ceiling=q.maxTargetWeight??(['root','stagger'].includes(q.id)?p.maxTargetWeight:null);
    const weight=t.elementalWeight??t.weightClass??(t.golemId?1.45:Math.max(.65,(t.radius??.36)/.36));
    if(Number.isFinite(ceiling)&&weight>ceiling)continue;
    const thermal=(c.profile?.weights?.F??0)>0&&(c.profile?.weights?.W??0)>0;
-   applyElementalStatus(s,t,thermal?{...q,quench:false,ignoreWet:true}:q,source,api);
+   applyElementalStatus(s,t,{...q,sourceType:p.damageType??null,...(thermal?{quench:false,ignoreWet:true}:{})},source,api);
   }
   if(alive(t))impulse(s,c,t,at,dir,p,api);
  }
@@ -354,6 +374,7 @@ function impactActor(s,state,c,p,t,at,dir,api,mul=1,damageSource=at){
 function restoreActor(s,state,c,p,t,api){
  const source=sourceOf(s,c,api);
  if(p.cleanse)cleanseElementalStatus(t,s.time,p.cleanse);
+ if(Array.isArray(p.allyCleanseIds))for(const key of p.allyCleanseIds)if(HARMFUL.includes(key)&&t.elementalStatuses?.[key]?.until>s.time)delete t.elementalStatuses[key];
  for(const q of [...p.status.filter(q=>q.id==='haste'||q.id==='shield'||p.applyAllies&&q.id==='wet'),...(p.allyStatus??[])])applyElementalStatus(s,t,q,source,api);
  const need=Math.min(c.healBudget,p.heal*c.power),mayHeal=elementalHealing(t,s.time)>0;
  if(!(need>EPS&&mayHeal))return;
@@ -413,20 +434,32 @@ function areaPulse(s,state,c,p,at,v,api,mul=1,already=null,event=null){
  const fits=t=>p.mode==='cone'?coneContains(at,t,v,p):p.mode==='line'?lineContains(at,t,v,p):dist(at,t)<=p.radius+.2&&(!(p.innerRadius>0)||dist(at,t)>=p.innerRadius-.10);
  const allow=t=>fits(t)&&(!already||!already.includes(t.id))&&!obstructed(s,at,t,api,p);
  let first=null;
+ const redirected=new Set();
  for(const t of nearby(s,c,at,reach,api,'enemy')){
+  if(redirected.has(t.id)||!fits(t)||already?.includes(t.id))continue;
+  const wall=api.phalanxIntercept?.(s,c,p,at,t);
+  if(wall){if(!redirected.has(wall.id)&&!already?.includes(wall.id)){
+    redirected.add(wall.id);if(already)already.push(wall.id);impactActor(s,state,c,p,wall,at,v,api,mul);
+   }continue;}
   if(!allow(t))continue;
+  if(p.veilKind==='gas'&&api.gasImmune?.(s,t))continue;
+  if(api.coffinAreaGuard?.(s,c,p,at,t)){if(already)already.push(t.id);redirected.add(t.id);continue;}
   first??=t;
   if(already)already.push(t.id);
-  impactActor(s,state,c,p,t,at,v,api,mul);
+  redirected.add(t.id);
+  const evasion=api.wingEvasion?.(s,c,p,t)??1;
+  if(evasion>0)impactActor(s,state,c,p,t,at,v,api,mul*evasion);
+  if(p.miasma&&alive(t))api.miasmaPulse?.(s,c,p,t,at,false);
  }
  if(first&&event)runTriggers(s,state,c,{...event,ownerTrigger:p.trigger,v},'impact',positionSnapshot(first),api,'enemy',first.id);
- if(p.heal||p.cleanse||p.allyStatus?.length||p.applyAllies||p.status.some(q=>q.id==='haste'||q.id==='shield'))
+ if(p.miasma?.immune||p.heal||p.cleanse||p.allyCleanseIds?.length||p.allyStatus?.length||p.applyAllies||p.status.some(q=>q.id==='haste'||q.id==='shield'))
   for(const t of nearby(s,c,at,reach,api,'ally')){
    if(!fits(t)||obstructed(s,at,t,api,p))continue;
    restoreActor(s,state,c,p,t,api);
+   if(p.miasma?.immune)api.miasmaPulse?.(s,c,p,t,at,true);
   }
  const tip=p.mode==='cone'||p.mode==='line'?forward(at,v,p.range):at;
- if(api.materials?.(s))api.materialImpact?.(s,c,p,at,v,fits);
+ if(!p.veilKind&&api.materials?.(s))api.materialImpact?.(s,c,p,at,v,fits);
  else if(p.loose)nudgeLoose(s,c,at,v,p,fits,api);
  cue(s,c,p,at,tip,p.telegraph?'telegraph':p.mode,api,{lifetime:p.telegraph?1.14:.30});
  localLight(s,c,p,at,v,api);terrainPhase(s,state,c,p,at,v,api);
@@ -518,6 +551,7 @@ function stopMoving(s,state,c,p,j,end,api,reason){
  return false;
 }
 function stepMoving(s,state,c,p,j,dt,api){
+ if(j.echoHeld)return j.echoHeld>s.time;
  const was=j.at;j.age+=dt;
  if(j.age>j.life+EPS)return stopMoving(s,state,c,p,j,was,api,'fuse');
  let v=j.v;
@@ -539,7 +573,8 @@ function stepMoving(s,state,c,p,j,dt,api){
  }
  const d=Math.min(Math.max(0,j.range-j.distance),j.speed*dt),next=forward(was,v,d);
  if(d<EPS)return stopMoving(s,state,c,p,j,was,api,'range');
- const contact=api.projectileContact?.(s,{...was,deflectedUntil:j.deflectedUntil,z:j.z},next,Math.max(1,p.damage*c.power),c.sourceId);
+ const contact=api.projectileContact?.(s,{...was,deflectedUntil:j.deflectedUntil,z:j.z,classElementalMoving:true,classElementalProjectile:p.mode!=='wave'},next,Math.max(1,p.damage*c.power),c.sourceId);
+ if(contact?.type==='echo'){j.at=point(was,contact.x,contact.y);j.echoHeld=contact.until;return true;}
  if(contact?.type==='P'){
   j.v=unit(Math.cos(contact.turn),Math.sin(contact.turn));j.at=point(was,contact.x,contact.y);
   j.distance+=Math.max(.065,d*contact.t);j.hold=0;j.turned=true;j.deflectedUntil=s.time+.19;
@@ -586,6 +621,11 @@ function stepMoving(s,state,c,p,j,dt,api){
  for(const {t,q} of hits){
   if(j.seen.length>=L.targets)break;
   const at=forward(was,v,t);j.seen.push(q.id);
+  if(p.mode==='projectile'&&!p.trajectory&&!j.choirRedirected){
+   const relay=api.ventriloquistRedirect?.(s,c,q,at,Math.max(0,j.range-j.distance-t));
+   if(relay){j.choirRedirected=true;j.v=unit(relay.x-at.x,relay.y-at.y);j.at=at;j.distance+=Math.max(.04,t);j.turned=true;j.hold=0;cue(s,c,p,at,relay,'ricochet',api,{lifetime:.3});return true;}
+  }
+  if(p.mode==='wave'&&api.coffinAreaGuard?.(s,c,p,at,q))continue;
   impactActor(s,state,c,p,q,at,v,api,p.falloff**(j.seen.length-1),was);
   runTriggers(s,state,c,j,'impact',at,api,'enemy',q.id);
   if(p.mode!=='wave'&&j.pierce--<=0){j.at=at;return stopMoving(s,state,c,p,j,at,api,'enemy');}
@@ -877,6 +917,28 @@ export function elementalVeilBetween(s,from,to){
  }
  return veil;
 }
+// Remove only matching, currently active magical cloud jobs; not other
+// projectiles, terrain effects, statuses or unrelated casts.
+export function subclassDarkAt(s,at){
+ const state=peek(s);if(!state||!validPoint(at))return false;
+ return state.jobs.some(j=>j.type==='pulse'&&(j.at.inside??null)===(at.inside??null)&&(j.at.houseHeight??0)===(at.houseHeight??0)&&
+  state.casts[j.cast]?.phases?.some(p=>p.index===j.phase&&p.veilKind==='darkness'&&p.veil>0&&dist(j.at,at)<=p.radius));
+}
+export function elementalVeilJobs(s,at,radius,kinds=null){
+ const state=peek(s);if(!state||!validPoint(at)||!(radius>0))return [];
+ return state.jobs.filter(j=>{
+  if(!['pulse','start'].includes(j.type)||(j.at.inside??null)!==(at.inside??null)||(j.at.houseHeight??0)!==(at.houseHeight??0))return false;
+  const c=state.casts[j.cast],p=c?.phases?.find(q=>q.index===j.phase);
+  if(!p?.veilKind&&!p?.veil)return false;
+  const inferred=p.veilKind??(/steam|scald/i.test(c.name)?'steam':/silt|sand|ash|smoke/i.test(c.name)?'smoke':null);
+  return (!kinds||kinds.includes(inferred))&&dist(j.at,at)<=radius+(p.radius??0);
+ });
+}
+export function dispelElementalVeils(s,at,radius,kinds=null){
+ const state=peek(s),rows=new Set(elementalVeilJobs(s,at,radius,kinds));
+ if(state&&rows.size)state.jobs=state.jobs.filter(j=>!rows.has(j));
+ return rows.size;
+}
 export function elementalEffectRemainingBudget(s,id){return peek(s)?.casts?.[id]?.healBudget??0;}
 export function stepElementalEffects(s,dt,api={}){
  const state=peek(s);
@@ -925,8 +987,9 @@ export function elementalEffectView(s,viewer=null,api={}){
  }
  for(const j of state?.jobs??[]){
   if(!['projectile','wave','pulse'].includes(j.type))continue;
-  if(viewer&&(dist(viewer,j.at)>44||api.sameSpace?.(s,viewer,j.at)===false||api.visible?.(s,viewer,j.at)===false))continue;
   const c=state.casts[j.cast],p=c?.phases?.find(q=>q.index===j.phase);if(!p)continue;
+  if(viewer&&(dist(viewer,j.at)>44||api.sameSpace?.(s,viewer,j.at)===false||
+   (p.veilKind?(dist(viewer,j.at)>p.radius+1&&obstructed(s,viewer,j.at,api)):api.visible?.(s,viewer,j.at)===false)))continue;
   const previous=forward(j.at,j.v,-Math.min(j.distance??0,j.type==='wave'?1.1:Math.max(.25,j.speed??0)*.073));
   const extent=(p.mode==='cone'||p.mode==='line')&&j.type==='pulse'?forward(j.at,j.v,p.range):previous;
   const stone=j.type==='wave'&&(c.name==='Boulder Rush'?'boulder':c.name==='Stonewave'?'crest':null);
@@ -939,7 +1002,7 @@ export function elementalEffectView(s,viewer=null,api={}){
    ...(stone?{stone,stoneSource,travel:j.distance??0}:{}),
    radius:j.type==='wave'?p.width:p.radius,width:p.width,angle:Math.atan2(j.v.y,j.v.x),arc:p.angle,
    inside:j.at.inside??null,houseHeight:j.at.houseHeight??0,fortWall:j.at.fortWall??null,
-   z:j.z??null,age:j.age??0,tier:c.tier,mana:c.mana,visualLife:j.life??Math.max(.1,j.until-j.born),veil:p.veil});
+   z:j.z??null,age:j.age??0,tier:c.tier,mana:c.mana,visualLife:j.life??Math.max(.1,j.until-j.born),veil:p.veil,veilKind:p.veilKind??null});
  }
  return result.slice(0,88);
 }
@@ -1293,6 +1356,22 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
    });
    continue;
   }
+  if(row.veilKind==='ichor'){
+   // Low glistening liquid motes stay on the actual slick's footprint.
+   loop(45,(i,n)=>{const a=rand(seed,i,1)*TAU,r=radius*Math.sqrt(rand(seed,i,2))*.94,f=cycle(clock*.5+rand(seed,i,3));
+    emitter(ax+Math.cos(a)*r,ay+Math.sin(a)*r,.025+.09*Math.sin(Math.PI*f),.05+rand(seed,i,4)*.09,.55+.25*Math.sin(Math.PI*f),i,false,'M',['#671d31','#a23248','#d85a54'][i%3]);});
+   continue;
+  }
+  if(row.veilKind){
+   const dark=row.veilKind==='darkness',steam=row.veilKind==='steam',fog=row.veilKind==='spiritFog',vacuum=row.veilKind==='vacuum';
+   const colors=dark?['#141320','#292237','#373040']:steam?['#c6dcdf','#e1eeee','#9cbbc2']:fog?['#748697','#9197bc','#afb8d2']:row.veilKind==='gas'?['#657b46','#819958','#a4b875']:vacuum?['#c8e1e7','#b8d0d6','#e6f4f5']:['#504f4e','#76716d','#9c9890'];
+   // Dense rising smoke puffs spread through the exact cloud footprint.
+   loop(vacuum?24:dark?62:54,(i,n)=>{
+    const a=rand(seed,i,1)*TAU+clock*.23,r=radius*(vacuum?.85+.13*rand(seed,i,2):Math.sqrt(rand(seed,i,2))*.91),f=cycle(clock*.42+rand(seed,i,3));
+    emitter(ax+Math.cos(a)*r,ay+Math.sin(a)*r,.15+f*(dark?1.9:1.65),radius*(vacuum?.018+rand(seed,i,4)*.02:.10+rand(seed,i,4)*.17),(vacuum?.22:(.28+.42*(row.veil??0)))*(.65+.35*Math.sin(Math.PI*f)),i,false,'M',colors[i%3]);
+   });
+   continue;
+  }
   const field=mode==='field'||mode==='area'||mode==='telegraph';
   loop(mode==='orb'?23:field?27:16,(i,n)=>{
    const u=rand(seed,i,0),v=rand(seed,i,1),f=cycle(clock*(mode==='orb'?.82:1.12)+i/n);
@@ -1307,3 +1386,17 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
  }finally{ctx.restore();}
 }
 export const drawClassicElementalEffects=drawElementalEffects;
+
+// Identify one genuinely persistent area job; removing it stops that single
+// effect rather than erasing every overlapping spell or the caster.
+export function elementalAreaDispelCandidate(s,at,radius){
+ const state=peek(s);if(!state||!validPoint(at))return null;
+ const rows=state.jobs.flatMap(j=>{
+  if(j.type!=='pulse'||(j.at.inside??null)!==(at.inside??null)||(j.at.houseHeight??0)!==(at.houseHeight??0))return [];
+  const c=state.casts[j.cast],p=c?.phases?.find(q=>q.index===j.phase);
+  if(!p||p.mode!=='field'&&!(p.duration>0||p.pulses>1)||!(p.damage>0||p.status?.length||p.veilKind||p.veil))return [];
+  const d=dist(j.at,at);return d<=radius&&d<=p.radius+.3?[{id:j.id,d,x:j.at.x,y:j.at.y}]:[];
+ });
+ return rows.sort((a,b)=>a.d-b.d||a.id-b.id)[0]??null;
+}
+export function dispelOneElementalArea(s,id){const state=peek(s);if(!state)return false;const j=state.jobs.find(q=>q.id===id&&q.type==='pulse');if(!j)return false;state.jobs=state.jobs.filter(q=>q!==j);return true;}

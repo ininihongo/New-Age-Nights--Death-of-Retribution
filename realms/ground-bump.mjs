@@ -24,7 +24,9 @@ export function groundBumpPixels(){
    h+=w*mix(mix(seed(i,j,n,salt),seed(i+1,j,n,salt),a),
     mix(seed(i,j+1,n,salt),seed(i+1,j+1,n,salt),a),b);
   }
-  layer[y*SIDE+x]=h;
+  // Periodic, slightly offset flakes of stone and packed earth.
+  const grain=seed(x,y,64,7321),ridge=Math.abs(h+.07*grain);
+  layer[y*SIDE+x]=h*.72+ridge*.24+.036*grain+.032*Math.floor(6*h);
  }
  const sample=(x,y)=>layer[(y&MASK)*SIDE+(x&MASK)];
  const slope=d=>Math.round(128+Math.min(126,Math.max(-126,d*312)));

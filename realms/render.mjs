@@ -1,10 +1,18 @@
+import {gutterDeckSurface} from './subclass-gutter.mjs';
+import {realmSwimLift,realmSiltDepth} from './subclass-respiration.mjs';
+import {shallowWaterLift} from './subclass-piling.mjs';
+import {drawSupplyParcel} from './subclass-supply-art.mjs';
+import {classPropKind,classPropInBag} from './subclass-props.mjs';
+import {drawGlassChandelier,drawGlassShards} from './subclass-glass-art.mjs';
+import {drawSubclassScoutRows} from './subclass-scout-art.mjs';
+import {drawClassicSubclassTrap} from './subclass-trap-art.mjs';
 import {jailLayout} from './jail.mjs';
 import {chieftainArt,drawClassicChief,hostileBodyArt} from './hostile-visuals.mjs';
 import {livestockAnimals} from './husbandry.mjs';
 import {drawClassicLivestock,livestockLeashPairs,drawClassicLivestockLeash} from './husbandry-art.mjs';
 import {drawElementalEffects,elementalChannelRows,elementalAmbientAirRow} from './elemental-effects.mjs';
 import {elementalGolemActors,drawClassicGolem,addReliefGolem,elementalGolemProjection,elementalGolemPoint} from './elemental-golems.mjs';
-import {cemeteryScene,realmElementalChannelVisual,realmElementalEffects,realmProjectileHeight,realmProjectileSlope} from './sim.mjs';
+import {cemeteryScene,realmElementalChannelVisual,realmElementalEffects,realmProjectileHeight,realmProjectileSlope,realmSubclassTrapView,realmSubclassScoutView,realmSubclassGlassDropView,realmSubclassSupplyView} from './sim.mjs';
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,siteArtStamp,linearArtStamp} from './construction-art.mjs';
 import {playerStallMarks} from './player-stalls.mjs';
 import {createCameraClearance} from './camera-clearance.mjs';
@@ -40,7 +48,7 @@ import {paintWorldPrecipitation} from './precipitation.mjs';
 import {fogShown,fogStamp} from './distance-fog.mjs';
 import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wildlife.mjs';
 import {architectureStyle,architectureOutline,architectureDoorless,architectureTent,campTentProfile,entranceSign,buildingSconce,buildingSconceWorld} from './architecture.mjs';
-import {addEquipmentModel,actorEquipment,workUsesEquipment,attackAnimationClock,meleeVisualHeading,meleeComboPose,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
+import {addEquipmentModel,actorEquipment,workUsesEquipment,attackAnimationClock,meleeVisualHeading,meleeComboPose,kickMotion,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {roadBodyCell,bridgeJointWidth,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,resourceNodesAt,resourceForInstance,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,realmCalendarTime,DAY,roadSurfaceHeight} from './world.mjs';
 import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance,RESCUE_SECONDS} from './sim.mjs';
@@ -423,6 +431,18 @@ function drawClassicGear(ctx,kind,x,y,z,forward,side,ahead,height,options={}){
  for(const [points,,ink] of faces)shape(ctx,points.map(([a,b,h])=>[x+a*z,y+(b*.64-h*.47+.183)*z]),ink);
 }
 export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
+ if(o.subclassBodyScale===.65&&o.subclassBodyScaleUntil>combatTime&&o.hp>0){ctx.save();ctx.translate(x,y);ctx.scale(.65,.65);drawClassicActor(ctx,{...o,subclassBodyScale:1},0,0,z,color,combatTime,seed);ctx.restore();return;}
+ if(o.subclassGlassShellUntil>combatTime&&o.subclassGlassShellHP>0&&o.hp>0&&!o.dead){ctx.save();ctx.globalAlpha=.45;ctx.strokeStyle='#c5f5ff';ctx.lineWidth=Math.max(.6,z*.03);ctx.beginPath();for(let i=0;i<=6;i++){const a=i*Math.PI/3,px=x+Math.cos(a)*z*.44,py=y-z*.54+Math.sin(a)*z*.65;if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py);}ctx.stroke();ctx.restore();}
+ if(o.wickHexUntil>combatTime&&o.hp>0&&!o.dead){
+  const a=combatTime*5,x0=x+Math.cos(a)*z*.31,y0=y-z*.32+Math.sin(a)*z*.15;
+  dot(ctx,x0,y0,Math.max(1,z*.07),'#46dcd3');dot(ctx,x0,y0-z*.055,Math.max(.5,z*.035),'#e1ffff');
+ }
+ if(o.hp>0&&!o.dead&&!o.rescue&&!o.rest&&(o.elementalStatuses?.prone?.until>combatTime||o.subclassSwimPose)&&!wildType(o)){
+  const a=Math.atan2(o.aimY??0,o.aimX??1),copy={...o,subclassSwimPose:false,elementalStatuses:{...o.elementalStatuses,prone:null},aimX:0,aimY:-1,stride:o.subclassSwimPose?o.stride:0,seatPose:null,wickHexUntil:0};
+  if(copy.combatCue)copy.combatCue={...copy.combatCue,x:0,y:-1};
+  if(copy.presentation?.cue)copy.presentation={...copy.presentation,cue:{...copy.presentation.cue,x:0,y:-1}};
+  ctx.save();ctx.translate(x,y);ctx.rotate(a+Math.PI/2);drawClassicActor(ctx,copy,0,0,z,color,combatTime,seed);ctx.restore();return;
+ }
  z*=foundationBodyScale(o);
  if(o.child)z*=.66;
  if(o.sneaking||o.sneakUntil>combatTime)z*=.80;
@@ -458,19 +478,20 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  const guarded=o.guardHeld||(o.guardUntil??0)>combatTime;
  const cue=o.presentation?o.presentation.cue:o.combatCue,workClock=o.presentation?.time??combatTime;
  combatTime=attackAnimationClock(cue,workClock);
- const animated=cue&&combatTime>=cue.start-.03&&combatTime<cue.end;
+ const animated=cue&&combatTime>=cue.start-.03&&combatTime<cue.end,kick=kickMotion(cue,combatTime);
  const work=!animated&&!guarded?sampleActorWork(o,workClock):null;
- const forward=work?.aim??Math.atan2(o.aimY??0,o.aimX??d);
+ const forward=work?.aim??(kick?Math.atan2(cue.y,cue.x):Math.atan2(o.aimY??0,o.aimX??d));
  const kit=actorEquipment(o,workClock),fx=Math.cos(forward),fy=Math.sin(forward);
  const wear=(item,a,b,h,opt={})=>drawClassicGear(ctx,item,x,y,z,forward,a,b,h,opt);
+ if(o.ribbonUntil>workClock)wear('classBlackRibbon',-.18,.16,.63,{axis:[-.19*fy,.19*fx,-1],scale:.9});
  if((o.wardHP??0)>0){
   dot(ctx,x,y,z*.57,'#8574c72a');
   ctx.strokeStyle='#a997f6';ctx.lineWidth=Math.max(1,z*.045);ctx.beginPath();ctx.arc(x,y,z*.57,0,Math.PI*2);ctx.stroke();
  }
  ellipse(ctx,x,y+r*.48,r*1.15,r*.55,'#13212288');
- if(o.rescue){
-  const carried=o.rescue.state==='carried',resting=o.rescue.state==='resting';
-  const lift=carried?z*.48:0,palette=resting?'#527d69':o.rescue.state==='downed'?'#a26359':'#b58f5e';
+ if(o.rescue||o.subclassRopePassenger){
+  const carried=o.subclassRopePassenger||o.rescue?.state==='carried',resting=o.rescue?.state==='resting';
+  const lift=carried?z*.48:0,palette=resting?'#527d69':o.rescue?.state==='downed'?'#a26359':'#b58f5e';
   if(carried)ellipse(ctx,x,y,r*1.25,r*.36,'#23211d55');
   ellipse(ctx,x,y-lift,r*1.22,r*.51,palette);
   dot(ctx,x-d*r*.85,y-lift,r*.32,ink?.skin??'#cda37b');
@@ -491,6 +512,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  const phase=o.gait??0,span=(o.stride??0)*r*.33,shoulder=ink?.shoulder??1,waist=ink?.waist??1;
  for(const side of [-1,1]){
   const cycle=phase+(side>0?Math.PI:0),swing=Math.sin(cycle)*span;
+  if(kick&&side<0){stroke(ctx,x+side*r*.37*waist,y+r*.28,x+side*r*.54*waist+fx*r*1.35*kick.extend,y+r*.74+fy*r*1.15*kick.extend-r*.65*kick.lift,'#1e2630',r*.29);continue;}
   const dx=(o.gaitX??fx)*swing,dy=(o.gaitY??fy)*swing*.66,raise=Math.max(0,Math.cos(cycle))*span*.22;
   stroke(ctx,x+side*r*.37*waist,y+r*.28,x+side*r*.54*waist+dx,y+r*.74+dy-raise,'#1e2630',r*.29);
  }
@@ -505,12 +527,13 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  }
  for(let i=0;i<kit.holstered.length;i++)if(!workUsesEquipment(work,kit.holstered[i]))wear(kit.holstered[i],i===0&&!kit.hip&&!kit.body?-.25:.275+i*.043,-.071-i*.022,.373,
   {axis:[fx*.33,fy*.33,-1],short:true,scale:.50});
- const shirt=regalia?.cloth??(o.armor==='armor'?'#98abb1':o.armor==='robes'?'#584b8e':ink&&o.armor==='leathers'?'#84573c':morphology?.body??color);
+ const shirt=o.mudArmorUntil>workClock?'#876a43':regalia?.cloth??(o.armor==='armor'?'#98abb1':o.armor==='robes'?'#584b8e':ink&&o.armor==='leathers'?'#84573c':morphology?.body??color);
  drawClassicChief(ctx,regalia,x,y,r,{back:true,leanX,leanY,body:morphology});
  shape(ctx,[[x-r*.65*shoulder+leanX,y-r*.21+leanY*.55],[x+r*.65*shoulder+leanX,y-r*.21+leanY*.55],[x+r*.49*waist,y+r*.47],[x-r*.49*waist,y+r*.47]],shirt);
  if((o.armor==='armor'||o.armor==='robes')&&o.factionColor)stroke(ctx,x-r*.27,y-r*.09,x+r*.28,y+r*.33,o.factionColor,Math.max(1,r*.24));
  if(ink){
-  if(o.armor==='leathers')stroke(ctx,x-r*.32*shoulder,y-r*.14,x+r*.31*waist,y+r*.27,'#c49361',Math.max(.65,r*.14));
+  if(o.subclassHarnessPlateUntil>workClock)for(let i=0;i<4;i++)stroke(ctx,x-r*.30,y-r*.18+i*r*.12,x+r*.30,y-r*.18+i*r*.12,'#e6d7af',Math.max(1,r*.066));
+ if(o.armor==='leathers')stroke(ctx,x-r*.32*shoulder,y-r*.14,x+r*.31*waist,y+r*.27,'#c49361',Math.max(.65,r*.14));
   if(o.armor==='armor')for(const side of [-1,1])ellipse(ctx,x+side*r*.59*shoulder,y-r*.09,r*.22,r*.19,'#bbc5c6');
   if(o.armor==='robes')shape(ctx,[[x-r*.44*waist,y+r*.16],[x+r*.44*waist,y+r*.16],[x+r*.53*waist,y+r*.65],[x-r*.53*waist,y+r*.65]],'#655187');
   classicHumanFace(ctx,look,ink,o.armor,x+leanX,y+leanY,r,forward,o.child);
@@ -518,6 +541,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   dot(ctx,x+leanX,y+leanY-r*.62,r*.41,regalia?.skin??morphology?.skin??'#d4ae84');
   ellipse(ctx,x+leanX,y+leanY-r*.76,r*.39,r*.19,o.armor==='armor'?'#9cafb4':'#3c2824');
  }
+ if(o.subclassMudSealUntil>workClock)ellipse(ctx,x+leanX+fx*r*.18,y+leanY-r*.49+fy*r*.12,r*.22,r*.13,'#725335');
  drawClassicChief(ctx,regalia,x,y,r,{leanX,leanY,body:morphology});
  if(kit.body)wear(kit.body,-.228,.012,.487,{scale:.78});
  if(kit.beltLight)wear(kit.beltLight,.244,.052,.370,{axis:[fx*.22,fy*.22,1],scale:.67,lit:kit.lit});
@@ -539,9 +563,10 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   }
   drawClassicWork(ctx,work,x,y,r,shirt,ink?.skin??'#bfb07d');return;
  }
- const side=kit.weaponSide==='off'?-1:1;
- const held=(side<0?kit.off:kit.main)??weapon;
+ const side=animated&&cue.propItem?(kit.off===cue.propItem&&kit.main!==cue.propItem?-1:1):kit.weaponSide==='off'?-1:1;
+ const held=(side<0?kit.off:kit.main)??weapon,heated=side<0?kit.heatOff:kit.heatMain,oiled=side<0?kit.oilOff:kit.oilMain;
  if(side<0&&kit.main)wear(kit.main,.276,.091,.491,{axis:[fx*.18,fy*.18,1],scale:.85});
+ if(animated&&cue.kick){wear(held,side*.25,.02,.43,{axis:[fx*.13,fy*.13,1],scale:.83,heated,oiled,heatClock:combatTime});return;}
  if(animated&&cue.kind==='melee'){
   const aim=meleeVisualHeading(o,cue,combatTime),end=cue.contactEnd??cue.impact+.125,combo=meleeComboPose(cue,combatTime);
   const stretch=(now,a,b)=>Math.max(0,Math.min(1,(now-a)/Math.max(.001,b-a)));
@@ -549,7 +574,10 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   const phase=combo?.phase??(combatTime<cue.impact?-.32-.73*prepared:combatTime<=end?-1.05+2.10*cut:1.05-.70*recovered);
   const h=aim+phase,ux=Math.cos(h),uy=Math.sin(h);
   const delta=h-forward;
-  wear(held,side*Math.sin(delta)*.20,Math.cos(delta)*.26,.54,{axis:[ux,uy,.38-.43*cut],right:[-uy,ux,0],scale:.83});
+  const propActive=cue.propItem===held&&combatTime>=cue.impact&&combatTime<=end;
+  const a=side*Math.sin(delta)*.20,b=Math.cos(delta)*.26;
+  const dx=ux*cue.propReach-(fx*b-fy*a),dy=uy*cue.propReach-(fy*b+fx*a);
+  wear(held,a,b,.54,{axis:propActive?[dx,dy,0]:[ux,uy,.38-.43*cut],right:[-uy,ux,0],scale:.83,propReach:propActive?Math.hypot(dx,dy)/.83:0,heated,oiled,heatClock:combatTime});
   if(combatTime>=cue.impact&&combatTime<=end){
    ctx.strokeStyle='#fff1c5b0';ctx.lineWidth=Math.max(1,z*.033);ctx.beginPath();
    if(combo){const from=aim+combo.from;ctx.arc(x,y,z*(cue.range??1.5),Math.min(from,h),Math.max(from,h));}
@@ -561,7 +589,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  if(animated||guarded){
   const ax=x+fx*r*1.45,ay=y+fy*r*1.45;
   const casting=animated&&['magic','heal','shield'].includes(cue.kind);
-  wear(held,side*.171,.245,.53,{axis:held==='book'&&casting||held==='crossbow'?[fx,fy,.35]:[fx*.46,fy*.46,1],scale:.88,opened:held==='book'&&casting});
+  wear(held,side*.171,.245,.53,{axis:held==='book'&&casting||held==='crossbow'?[fx,fy,.35]:[fx*.46,fy*.46,1],scale:.88,opened:held==='book'&&casting,heated,oiled,heatClock:combatTime});
   if(casting)dot(ctx,ax,ay,r*(.19+.20*Math.max(0,1-Math.abs(combatTime-cue.impact)*4)),cue.kind==='heal'?'#9ee9ae':cue.kind==='shield'?'#ba9bee':'#ff9d4f');
   if(guarded&&!held){
    const px=x+r*.8*fx,py=y+r*.8*fy;
@@ -570,7 +598,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   return;
  }
  wear(held,side*.275,.052,.482,{
-  axis:held==='crossbow'?[fx,fy,.27]:[fx*.24,fy*.24,1],scale:o.packPose?.hand?.90:.87
+  axis:held==='crossbow'?[fx,fy,.27]:[fx*.24,fy*.24,1],scale:o.packPose?.hand?.90:.87,heated,oiled,heatClock:combatTime
  });
 }
 function drawFallingTree(ctx,node,x,y,z,plants,snow,time,variation,climate){
@@ -1900,7 +1928,8 @@ export function drawClassicBuildingDoor(ctx,b,x,y,z,tm,pulse=null){
  ctx.save();
  ctx.globalAlpha=1;
  ctx.translate(x,y);ctx.rotate(buildingAngle(b));
- contactPaint(ctx,pulse,b,['door'],()=>stroke(ctx,r,wing,r+Math.sin(q)*len,wing-Math.cos(q)*len,door.locked?'#d47b5d':'#edba75',Math.max(2,z*.12)));
+ contactPaint(ctx,pulse,b,['door'],()=>stroke(ctx,r,wing,r+Math.sin(q)*len,wing-Math.cos(q)*len,door.concealed&&!door.open&&!door.hingeBroken?'#41362c':door.locked?'#d47b5d':'#edba75',Math.max(2,z*(door.concealed&&!door.open ? .16 : .12))));
+ if(door.crevice&&!door.open)stroke(ctx,r-z*.1,0,r+z*.1,0,'#111d24',Math.max(.55,z/60));
  ctx.restore();
  return true;
 }
@@ -1934,7 +1963,7 @@ export function drawClassicConstructionArt(ctx,X,Y,scale,paint,stamp=null){
 
 export function visibleCemeteryRows(s,eye,seenAt){
  const rows=Array.isArray(s.cemeteryScene)?s.cemeteryScene:cemeteryScene(s,eye);
- return rows.filter(o=>(o.kind==='grave'&&(o.state==='empty'||o.state==='occupied'||o.state==='collapsed')||o.kind==='pile')&&
+ return rows.filter(o=>(o.kind==='grave'&&(o.state==='empty'||o.state==='occupied'||o.state==='collapsed'||o.state==='planned'&&o.work>0)||o.kind==='pile')&&
   Number.isFinite(o.x)&&Number.isFinite(o.y)&&Math.hypot(o.x-eye.x,o.y-eye.y)<88&&seenAt(o));
 }
 export const cemeteryArtCount=o=>o.kind==='pile'?Math.min(10,Math.max(0,Math.floor(Number(o.count)||0))):0;
@@ -2168,6 +2197,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
    if(excavationSolid(s,x,y,z0))continue;
    const water=excavationWaterLevel(s,q,r,excavationLevel(s,q,r,z0));
    shape(ctx,hexCorners(q,r,TERRAIN_HEX_RADIUS).map(v=>[X(v.x),Y(v.y)]),water!=null?'#315968':'#514638');
+   const sh=s.fineEarth?.[hexKey(q,r)]?.subclassShore;if(sh&&z0>=sh.floor&&z0<sh.ceiling){ctx.fillStyle='#88613c';for(const dx of [-.16,.16])ctx.fillRect(X(x+dx)-z*.055,Y(y)-z*.07,z*.11,z*.14);stroke(ctx,X(x-.215),Y(y),X(x+.215),Y(y),'#b28c60',Math.max(1,z*.03));}
   }
  }
  const eye=localActor,stories=new Map(),sight=classicSight(canvas),sightKey=sightViewKey(s,eye),sightOn=s.realmSight===1;
@@ -2239,6 +2269,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   stroke(ctx,x+z*.08,y+z*.10,u+z*.08,v+z*.10,'#151b188c',width+z*.14);
   stroke(ctx,x,y,u,v,m.kind==='stone'?'#555756':'#553a27',width+z*.10);
   stroke(ctx,x,y,u,v,m.kind==='stone'?'#a7a99c':'#af8151',width);
+  const deckSurface=gutterDeckSurface(s,m);if(deckSurface.pace<1)stroke(ctx,x,y,u,v,deckSurface.kind==='ice'?'#b9cdd4':deckSurface.kind==='snow'?'#e4e8e3':'#747f80',width*.72);
   if(z>9)for(const q of [0,.5,1])dot(ctx,x+(u-x)*q,y+(v-y)*q,width*.58,m.kind==='stone'?'#bdbaaa':'#795033');
  }
  if(!eye.inside&&z>=6)for(const o of visibleCemeteryRows(s,eye,seenAt))drawClassicCemeteryArt(ctx,X,Y,z,o);
@@ -2351,6 +2382,8 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   }
   ctx.restore();
  }
+ if(z>=6)for(const t of (Array.isArray(s.subclassTrapRows)?s.subclassTrapRows:realmSubclassTrapView(s,eye)))if((!eye.inside||['collapseRubble','redrawGrid','marginPocket','deadZone'].includes(t.kind)&&t.inside===eye.inside)&&seenAt(t))drawClassicSubclassTrap(ctx,t,X,Y,z);
+ if(z>=6)for(const d of (Array.isArray(s.subclassGlassDropRows)?s.subclassGlassDropRows:realmSubclassGlassDropView(s,eye)))if(seenAt(d))drawGlassChandelier(ctx,d,X,Y,z);
  for(const o of Object.values(s.foes))
   if(o.dead&&Number.isFinite(o.absorbedAt)&&s.time-o.absorbedAt<3&&seenAt(o)&&visibleActor(o))
    ellipse(ctx,X(o.x),Y(o.y),Math.max(2,z*.34),Math.max(1,z*.19),'#596848');
@@ -2366,7 +2399,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
    if(c.shape!=='ooze'){
     const limbs=c.shape==='spider'?4:c.shape==='chicken'?1:2;
     for(const sign of [-1,1])for(let j=0;j<limbs;j++)stroke(ctx,(j-(limbs-1)/2)*z*.18,sign*z*.12,(j-(limbs-1)/2)*z*.22,sign*z*.28,'#4e4838',Math.max(1,z*.054));
-    ellipse(ctx,z*.38,0,Math.max(1,z*.155),Math.max(1,z*.108),c.shape==='person'?'#8c895c':col);
+    if(c.shape!=='person'||!c.decapitated)ellipse(ctx,z*.38,0,Math.max(1,z*.155),Math.max(1,z*.108),c.shape==='person'?'#8c895c':col);
     if(c.livestock&&['goat','cattle'].includes(c.shape))for(const sign of [-1,1])stroke(ctx,z*.40,sign*z*.06,z*.42,sign*z*.18,'#decaa7',Math.max(1,z*.035));
     if(c.livestock&&c.shape==='chicken')ellipse(ctx,z*.55,0,Math.max(1,z*.09),Math.max(1,z*.047),'#d6ad58');
    }
@@ -2380,6 +2413,9 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
    ellipse(ctx,x,y-a*.22,a*.70,a*.44,d.pack.water>0?'#68aeb7':'#413023');
    stroke(ctx,x-a*.69,y-a*.08,x+a*.69,y-a*.08,'#766b5b',Math.max(1,a*.18));return;
   }
+  if(d.classSupplyParcel){drawSupplyParcel(ctx,X(d.x),Y(d.y),z);return;}
+  const prop=!d.reserved&&!d.carryPack&&classPropInBag(d.pack);if(prop){drawClassicGear(ctx,prop,X(d.x),Y(d.y),z,.43,0,0,.04,{axis:prop==='classHubcap'?[0,0,1]:[.9,.43,0]});return;}
+  if(d.glassShard&&d.pack?.glass>0){drawGlassShards(ctx,d,X,Y,z);return;}
   if(d.iceBlock){drawClassicIceBlock(ctx,X(d.x),Y(d.y),Math.max(2.8,z*.22));return;}
   const raw=classicRichArt(z,cam.mist?.mode==='low',true)&&!d.reserved&&resourceBundle(d.pack);
   if(raw&&drawResourceSprite(ctx,'bundle',X(d.x),Y(d.y),z,hash(s.seed,Math.floor(d.x),Math.floor(d.y),901),{},null,true,null,raw))return;
@@ -2415,11 +2451,12 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   o.sneaking=realmSneaking(s,o);
   if(o.bridgeUnder&&roadSurfaceHeight(s,o.x,o.y)!==null)continue;
   const mounted=Boolean(o.livestockMount&&s.husbandry?.animals?.[o.livestockMount]?.rider===o.role);
-  const x=X(o.x),y=Y(o.y)-(mounted?z*.55:0), color=o.creature?'#ad554c':o===p||o.role===p.role?'#f2c47d':o.role||o.party?'#7ed3bd':o.unit||o.watch?'#8caccd':'#bc9c86';
+  const rise=o.elementalRise,air=rise?.to>s.time&&rise.from<=s.time?z*rise.height*Math.sin(Math.PI*(s.time-rise.from)/Math.max(.001,rise.to-rise.from)):0;
+  const x=X(o.x),y=Y(o.y)-(mounted?z*.55:o.chassisRide?z*Math.min(1.0,o.chassisLift??0):0)-air-z*(shallowWaterLift(s,o)+realmSwimLift(s,o)-realmSiltDepth(s,o))-z*Math.max(0,Math.min(8,o.subclassRopeLift??0))-z*Math.max(0,Math.min(3,o.subclassWingLift??0)), color=o.creature?'#ad554c':o===p||o.role===p.role?'#f2c47d':o.role||o.party?'#7ed3bd':o.unit||o.watch?'#8caccd':'#bc9c86';
   ctx.globalAlpha=alpha*(o.ghost?.42:1);
-  const uniform=heraldry.actor(o)?.color??color,shown=seen?o:withoutActorWork(o);
+  const uniform=heraldry.actor(o)?.color??color,shown=seen?(realmSwimLift(s,o)>0?{...o,subclassSwimPose:true}:o):withoutActorWork(o);
   contactPaint(ctx,seen?pulse:null,o,[o.rescue?'rescue':o.role?'partner':o.creature?'enemy':'person'],()=>{
-   if(o.golemId&&z>=7)drawClassicGolem(ctx,o,x,y,z,time/REALM_PLAY_RATE);else if(z>=10)drawClassicActor(ctx,o.role?{...shown,packPose:realmPackPose(s,o),...(uniform!==color?{factionColor:uniform}:null)}:uniform!==color?{...shown,factionColor:uniform}:shown,x,y,z,uniform,combatTime,s.seed);else dot(ctx,x,y,Math.max(o.role?3:2,z*.26),uniform);
+   if(o.golemId&&o.classIllusion!=='mirror'&&z>=7)drawClassicGolem(ctx,o,x,y,z,time/REALM_PLAY_RATE);else if(z>=10)drawClassicActor(ctx,o.role?{...shown,packPose:realmPackPose(s,o),...(uniform!==color?{factionColor:uniform}:null)}:uniform!==color?{...shown,factionColor:uniform}:shown,x,y,z,uniform,combatTime,s.seed);else dot(ctx,x,y,Math.max(o.role?3:2,z*.26)*(o.subclassBodyScale===.65?.65:1),uniform);
   });
   if(seen&&z>=8&&z<10&&!o.ghost){const torch=visiblePortableLight(s,o);if(torch)drawPortableLightModel(ctx,o,x,y,z,torch);}
   if(!seen){ctx.globalAlpha=1;continue;}
@@ -2495,12 +2532,15 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
    const age=combatTime-shot.born,travel=age*shot.speed;
    if(shot.flight){
     const at=shot.travel??0,extra=Math.min(shot.left,.30,Math.max(0,travel-at)),d=at+extra,x=shot.x+shot.vx*extra,y=shot.y+shot.vy*extra;
-    drawMissile(x,y,shot.vx,shot.vy,false,null,null,Math.max(0,realmProjectileHeight(shot,d)-groundHeight(s,x,y)),realmProjectileSlope(shot,d));continue;
+    const prop=shot.thrownKind==='furn_basket'?'furn_basket':classPropKind(shot.thrownKind),height=Math.max(0,realmProjectileHeight(shot,d)-groundHeight(s,x,y)),slope=realmProjectileSlope(shot,d);
+    if(prop){drawClassicGear(ctx,prop,X(x),Y(y)-height*z*.68,z,Math.atan2(shot.vy,shot.vx)+(prop==='classHubcap'?combatTime*18:0),0,0,0,{axis:prop==='classHubcap'?[0,0,1]:[shot.vx,shot.vy,slope]});continue;}
+    drawMissile(x,y,shot.vx,shot.vy,false,null,null,height,slope);continue;
    }
    const max=Math.hypot(shot.x-shot.x0,shot.y-shot.y0)+Math.min(shot.left,shot.speed*.2),d=Math.min(travel,max);
    drawMissile(shot.x0+shot.vx*d,shot.y0+shot.vy*d,shot.vx,shot.vy,shot.w.line==='magic',shot.w.spit,shot.w.spellVisual);
   }else if(visible(shot))dot(ctx,X(shot.x),Y(shot.y),Math.max(1.5,z*.085),shot.w.line==='magic'?'#a3fdf2':'#f5d88e');
  }
+ for(const parcel of realmSubclassSupplyView(s,eye))if(visibleActor(parcel)&&visible(parcel)){if(parcel.kind==='liveOrb'||parcel.kind==='jamPin')drawClassicGear(ctx,parcel.kind==='jamPin'?'classClothespin':'classVolatileOrb',X(parcel.x),Y(parcel.y)-parcel.height*z*.68,z,0,0,0,.04);else drawSupplyParcel(ctx,X(parcel.x),Y(parcel.y),z,parcel.height);}
  const magicRows=[...(s.elementalCues??[]).slice().reverse(),...(s.elementalEffectRows??realmElementalEffects(s,eye))];
  let localAirChannel=false;
  const glows=[];
@@ -2575,5 +2615,6 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   }else stroke(ctx,X(f.x),Y(f.y),X(f.tx),Y(f.ty),f.k==='magic'?'#83f9df':f.k==='ranged'?'#f1d088':'#f6a493',Math.max(1,z*.05));
  }
  drawClassicMist(ctx,cam,atlas,time,darkness);
+ if(!hudless)drawSubclassScoutRows(ctx,Array.isArray(s.subclassScoutRows)?s.subclassScoutRows:realmSubclassScoutView(s,eye),(x,y)=>({x:X(x),y:Y(y)}),cam,eye);
  for(const badge of captainLabels)drawCaptainChevron(ctx,badge.x,badge.y,Math.max(4,Math.min(7,z*.25)),badge.alpha,cam.captainIds?.get(badge.id));
 }

@@ -6,6 +6,7 @@ export const impactKind=f=>{
  if(f.sound===false||!f.impactId)return null;
  if(f.k==='treeFall')return 'treeFall';
  if(f.k==='townBell')return 'townBell';
+ if(f.k==='hullKnock')return 'wood';
  if(f.k==='townAlarm'||f.k==='watchMuster')return 'watchAlarm';
  if(f.k==='rally')return f.contact==='orc'?'orcRally':'goblinRally';
  if(f.contact==='guard'||f.contact==='shield')return f.k==='break'?'break':'block';
@@ -30,8 +31,9 @@ export function createImpactReader(){
     consumed.add(f.impactId);
     const kind=impactKind(f),x=f.tx-eye.x,y=f.ty-eye.y;
     const distance=Math.hypot(x,y);
-    if(kind&&clock-f.t<=.52&&distance<14&&impactSpace(f,eye)&&visible(f.tx,f.ty))
-     results.push({kind,f,distance,x,y});
+    const signal=f.k==='hullKnock'&&Number.isFinite(f.signalRadius),radius=signal?Math.min(20,f.signalRadius):14;
+    if(kind&&clock-f.t<=.52&&distance<radius&&(signal||impactSpace(f,eye)&&visible(f.tx,f.ty)))
+     results.push({kind,f,distance,x,y,radius});
    }
    return results;
   }

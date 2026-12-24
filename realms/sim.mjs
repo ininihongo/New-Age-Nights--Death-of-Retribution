@@ -1,3 +1,56 @@
+import {prepareGridFlank,armGridFlank,acceptGridFlank,cancelGridFlank,stepGridFlanks,gridFlankView} from './subclass-grid-flank.mjs';
+import {deadZoneAt,deadZoneView,stepDeadZones} from './subclass-dead-zone.mjs';
+import {fanGroundFirePlan,fanGroundFire} from './elemental-world.mjs';
+import {removeShore} from './subclass-shoring.mjs';
+import {canApplyMargin,applyMargin,marginPhased,marginReaction,marginView,marginStorageView,marginStoreItem,marginRetrieve,stepMargin} from './subclass-margin.mjs';
+import {beginOath,oathAction,oathView,oathFieldView,pruneOaths} from './subclass-oath.mjs';
+import {redrawConsent,redrawConsentView,redrawMark,redrawRecordView,redrawGridView,stepRedraw} from './subclass-redraw.mjs';
+import {canApplyCollapse,applyCollapse,collapseHeld,collapsePace,collapseView,stepCollapses,signalCollapse,clearCollapseRubble} from './subclass-collapse.mjs';
+import {partyBondConsent,partyBondConsentView,partyBondStatusView,preparePartyBond,commitPartyBond,partyBondDamagePartner,partyBondEcho,partyBondSave,partyBondHealing,partyBondSharedBuff,shareableBuffs,partyTowLink,partyTowAnchored,classPartyConsent,startTelepathy,telepathyView,sendTelepathy} from './subclass-party-bond.mjs';
+import {scaleBody,scalePace,scaleProjectile,scaleAuraRadius,scaleZoneView,stepScaleZones} from './subclass-scale.mjs';
+import {sharpEdgeMotion} from './subclass-chasm-edge.mjs';
+import {foldLockedAt,foldLockedCoarse,foldConsent,foldConsentValid,stepFoldMoves} from './subclass-fold.mjs';
+import {soulConsentValid,soulConsent,soulConsentView,soulAnchorActive,prepareSoulTether,executeSoulTether,soulSharedBuff} from './subclass-soul-tether.mjs';
+import {startBellWave,stepBellWaves,bellRingContact} from './subclass-bell-echo.mjs';
+import {prepareCourierDash,startCourierDash,stepCourierDashes,stopCourierDash} from './subclass-courier-dash.mjs';
+import {prepareFurnaceCharge,startFurnaceCharge,stepFurnaceCharges,stopFurnaceCharge} from './subclass-furnace.mjs';
+import {stepSlopeMoves} from './subclass-slope.mjs';
+import {stepSurfaceSurges,registerLanternBeacon,lanternBeaconView} from './subclass-surge-beacon.mjs';
+import {stepAxleVaults,axleHeight} from './subclass-axle.mjs';
+import {stepCatapults} from './subclass-catapult.mjs';
+import {threadConsentValid,threadConsentAction,threadConsentView,threadCaster} from './subclass-thread-consent.mjs';
+import {chooseHound,prepareHoundPack,startHoundPack,houndLease,finishHoundJob,stepHoundJobs,houndBodyblock} from './subclass-hound.mjs';
+import {stepGutterRuns,gutterDeckSurface,gutterDeckTraction,gutterDashProtected} from './subclass-gutter.mjs';
+import {prepareVentriloquist,startVentriloquist,ventriloquistRelay,ventriloquistRedirect,ventriloquistBacklash,preparePoltergeist,startPoltergeist,poltergeistFlank,poltergeistOpportunity} from './subclass-spirit-tactics.mjs';
+import {stepUpdraft,releaseUpdraft} from './subclass-updraft.mjs';
+import {choirConsentValid,choirConsent,chooseChoirPair,startChoirBorrow,choirBorrowPartner} from './subclass-choir-borrow.mjs';
+import {prepareWingFlight,startWingFlight,finishWingFlight,stepWingFlights,wingFrame,wingCarryConsent,wingConsentValid} from './subclass-winged-graft.mjs';
+import {stepRealmRespiration,realmSwimLift,realmSwimCross,realmSiltSite,realmSiltDepth} from './subclass-respiration.mjs';
+import {recoveryPoint,spendRecoveryPoint,recoveringClassSlots,refreshClassSlots,noteClassSlot,slotRefundStamp,refundBlockedSlot} from './subclass-recovery.mjs';
+import {resolveClassDice,parityMatches} from './subclass-rolls.mjs';
+import {classPropKind} from './subclass-props.mjs';
+import {preparePuppetCast,beginPuppetCast,stepPuppetry,puppetShieldIntercept,prepareDecoyCast,beginDecoyCast,interceptDecoy,decoyAfterContact,stepDecoys,prepareTandemCast,beginTandemCast,tandemOnHit,stepTandems,prepareGrandPuppetry,beginGrandPuppetry} from './subclass-puppetry.mjs';
+import {subclassChasmAt,oceanWaterAvailable} from './world.mjs';
+import {choirPair,putChoirBond,choirPartner,choirArmor,choirSyncBonus,choirNoteContact,choirHealing,choirEcho} from './subclass-choir.mjs';
+import {ropeContact,ropeView,buildRope,removeRope,ropeConsent,ordinaryRide,stepRopes,startRopeFall} from './subclass-rope.mjs';
+import {stepVerticalLeaps,startEaveBounce,awnHeight,airHeight,hookConsent,hookConsentValid} from './subclass-vertical.mjs';
+import {pierContact,pierHalfCover,stepPierPiles,shallowWaterLift} from './subclass-piling.mjs';
+import {subclassSpanCost,spanView,stepSpans} from './subclass-span.mjs';
+import {trenchCover,stepFieldGraves,fieldGraveView,buryHiddenCache,clearCollapsedFieldGrave} from './subclass-burial.mjs';
+import {subclassPillarContact,stepSubclassPillars} from './subclass-pillar.mjs';
+import {subclassGlassContact,stepSubclassGlassDrops,subclassGlassDropView} from './subclass-glass.mjs';
+import {subclassDarkAt,elementalVeilJobs,dispelElementalVeils} from './elemental-effects.mjs';
+import {applyClassMark,classMarkForces,classMarkContact,classMarkSave,classMarkSuppress,consumeMarkedDodge,classMarkRows,classMarkMoveRows,classMarkMoveBonus,clearClassMarksOn,classHasDebtor} from './subclass-marks.mjs';
+import {trailMotion,trailView,trailScentGoal,stepEctoTrails} from './subclass-trails.mjs';
+import {subclassScoutView,subclassRevealActive} from './subclass-scouting.mjs';
+import {canBindGraft,bindGraft,graftView,graftSelect,graftSetHarvestPreference,harvestGraft,harvestGraftOnKill} from './subclass-grafting.mjs';
+import {stepCartCharges,cartChargeFor,cartCoverAt,tailgateArmor,rimOilMotion,rimOilView} from './subclass-cart-charge.mjs';
+import {stepLeechSwarm,noteLeechDeath,leechBleedReceipt} from './subclass-leeches.mjs';
+import {stepSubclassTraps,subclassTrapView,applySubclassTrap,tripWireMotion,mortarWebRows,mortarClearWebs} from './subclass-traps.mjs';
+import * as subclassCore from './subclass-cores.mjs';
+import {canApplySubclassWorld,applySubclassWorld} from './subclass-world.mjs';
+import {coreCreditResonance,coreLedgerActive,coreAbsorbDebt,coreRecordMovement,coreKineticBonuses} from './subclass-cores.mjs';
+import {elementalStatus} from './elemental-effects.mjs';
 import {royalDetained,jailedActor,jailCanStep,jailCellView,unlockJailCell,maintainJails,stepJailGuard,startJailEscort,tickJailEscort,cancelJailEscort,setRoyalDetention,clearRoyalDetention} from './jail.mjs';
 import {chartedWorld} from './exploration-hex.mjs';
 import {makeCartCargoAppearance} from './cart-cargo-art.mjs';
@@ -6,6 +59,10 @@ import {livestockTroughFeedBag,LIVESTOCK,activateHusbandry,livestockButchery,liv
 import {civicPenContains,defineCivicLivestockZone,civicLivestockZoneGate,civicLivestockSpace,civicLivestockCapacity,auditCivicLivestockZones,stepCivicLivestockZone,civicLivestockTradeControl} from './settlement-livestock-zone.mjs';
 import {hostileScavengeStep,leavePredatorRemains,leaveSpoilsFight,scavengeStrikeTarget,awardSpoils} from './hostile-scavenging.mjs';
 import {campPenOwner,campPenContains,campLivestockSpace,campLivestockCapacity,campLivestockBreeder,auditCampLivestock,stepCampLivestock,interruptCampLivestock} from './camp-husbandry.mjs';
+import {readySubclass,subclassCastPlan,learnedSubclassAbility,subclassEffect} from './subclass-runtime.mjs';
+import {SUBCLASS_ABILITIES} from './subclass-catalog.mjs';
+import {coreCreditSurvey} from './subclass-cores.mjs';
+import {proceduralClassUnlocked} from './procedural-special.mjs';
 import {REINFORCED_SKILLS,skillHotbars,applySkillHotbar,hotbarWeapon,HOTBAR_WEAPON_COOLDOWN} from './reinforced-skills.mjs';
 import {pickColonyFrontier,colonyFrontierTouches} from './colony-frontier.mjs';
 import {COLONY_EVENT,MIN_PARENT_RESIDENTS,MIN_COLONY_CREW,LARGE_COLONY_CREW_MIN,colonySeedKey,colonyCrew,colonyHamletTypes,colonyManifest,colonyStockPlan} from './colony-campaign.mjs';
@@ -25,7 +82,7 @@ import {tickNomadOrders,nomadOrdersAction,nomadOrderTarget,nomadOrderView,nomadO
 import {excavateSoilWater,soilDigPlan,soilWaterlogged,amendFarmSoil,WET_DIRT_TENTH} from './soil-moisture.mjs';
 import {STUMP_MATERIAL,standingTimber,rootedTimber,fallenTimber,timberKind} from './wildwood.mjs';
 import {workedRoadAt,workedRoadLayer,roadLayerRecord,removeRoadLayer,WORKED_ROAD_PACE} from './worked-road.mjs';
-import {cargoUsesMass,cargoUnits,cargoQuantity,itemBagUnits,itemBagWeight,formatMass} from './item-mass.mjs';
+import {cargoUsesMass,cargoUnits,cargoQuantity,itemBagUnits,itemBagWeight,formatMass,itemMassTicks} from './item-mass.mjs';
 import {inventoryItemFootprint,packInventoryGrid,inventoryGridAddable,moveInventoryGridStack} from './inventory-grid.mjs';
 import {planGroundCraft,groundCraftAvailability} from './ground-crafting.mjs';
 import {PACK_POCKET_CAPACITY,CARRY_PACK_LIMIT,physicalPackKind,freshCarryPacks,carryPackLayout,visibleCarryPackPose,safeCarryPackCopy} from './carry-packs.mjs';
@@ -47,7 +104,7 @@ import {soulState,migrateSoulEstates,isSoul,soulView,soulMovement,advanceSouls,s
 import {rtsEnabled,rtsCaptain,rtsPlayerLocked,rtsManages,rtsRegimentReserved,rtsHasFieldParty,rtsView,rtsAction,rtsTalk,rtsGuards,advanceRts} from './rts.mjs';
 import {reportCorpseDiscovery,advanceSettlementLedger,settlementReportDuty} from './settlement-ledger.mjs';
 import {bpAdvisorTick,battlePlanAction,battlePlanView,battlePlanStatus,battlePlanShout,advanceBattlePlans,battlePlanManages,battleMusterWalking,battleRegimentAttached,battlePlanPaper,moveBattlePlanPapers,battleCampEnemies,battleCampAssault,battleCampDetained,battleCampPolicy,battleCampVisitorSpeech,battleCampWatchView} from './battle-plan.mjs';
-import {fieldCampAccessAction,fieldCampAccessView,stepFieldCampAccess} from './field-camp-access.mjs';
+import {fieldCampAccessAction,fieldCampAccessView,stepFieldCampAccess,fieldCampSealPreview} from './field-camp-access.mjs';
 import {WAR_SIEGE_KITS,startWarCamp,startArmyFieldCamp,tickArmyCampWorker,restAtArmyCamp,socialAtArmyCamp,orderSappers,tickWarTrapper,tickWarSiegeShots,warCampForRole,warCampForActor,warCampStation,warCampView,warCampObjects,supplyWarCamp,inspectWarSiegePlacement,placeWarSiege,orderWarSiege,warSiegeView,recruitWarTrapper,commandWarCrews,toggleWarGate,replaceWarGate} from './war-camp.mjs';
 import {rememberWarPostContact,rememberWarPostVisit,warPostSnapshot,applyWarPost,advanceWarPost,warPostWorkerBusy,warPostArmyRegiments,clearWarPostRegiment} from './war-post.mjs';
 import {warOffice,warGoverns,warPlayerRegiment,warRankView,applyWarOffice,revokeWarOffice,factionBodyKey,bindFactionBody,factionAttachMember,factionMemberKey,factionMemberOwner,factionMemberRows,factionTargetKey,factionDropMember} from './war-ranks.mjs';
@@ -65,9 +122,9 @@ import {advanceBattlefieldRecovery,battlefieldActing,recordBattlefieldRecovery,r
 import {ELEMENTAL_GLOW} from './elemental-catalog.mjs';
 import {magicAcademyAction,magicAcademyCard,magicAcademyStatus,magicStudyTick,magicTeacherTick,magicTrialElement,magicTrialLegacy,magicExamActive,magicCastInterrupted,magicCastResult,magicCastPermitted} from './magic-academy.mjs';
 import {elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
-import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,stepMaterialElements,materialElementRows} from './elemental-world.mjs';
-import {applyElementalStatus,releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalProjectileDeflection,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield,raiseElementalWard,elementalWardBlocks} from './elemental-effects.mjs';
-import {summonElementalGolem,stepElementalGolems,commandElementalGolem,elementalGolemOwner,handleElementalGolemDeath,elementalGolemActors,elementalGolemArmor,elementalGolemAffinity} from './elemental-golems.mjs';
+import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,stepMaterialElements,materialElementRows,igniteFurnaceFootfall} from './elemental-world.mjs';
+import {ELEMENTAL_EFFECT_LIMITS,applyElementalStatus,releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalProjectileDeflection,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield,raiseElementalWard,elementalWardBlocks} from './elemental-effects.mjs';
+import {summonSubclassMinion,canSummonSubclassMinion,summonElementalGolem,stepElementalGolems,activateUndeadHorde,commandElementalGolem,elementalGolemOwner,handleElementalGolemDeath,elementalGolemActors,elementalGolemArmor,elementalGolemAffinity,boneChassisFor,boneChassisFits,boneChassisMoved,boneChassisSync,boneChassisContact,boneChassisView,bonePilotIsDriver,pilotBoneGolemAttack,armBoneCharge,necroTurretContact,necroTurretSave,canTeleportBoneFortress,boneChassisMobility,noteFortressLimbDamage,boneCatapultSeat,detachBoneCatapultPassenger} from './elemental-golems.mjs';
 import {humanAppearance,validateHumanAppearance,humanBodyPresentation,humanGenderLabel} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
 import {hostileLevel,hostilePower,hostileTempo,hostileVeteran,growHostileRank,stepHostileEvolution,hostileEvolutionPace,hostileEvolutionForm,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength,orcChieftainClass} from './wildlife.mjs';
@@ -87,7 +144,7 @@ import {resourceForInstance,resourceNodesAt,resourceInstanceId,recordGrassClump,
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
 import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,localQuestContract,REPORT_RANGE} from './campaign.mjs';
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,realmSoulScrollStock,canonicalPossessionSpell,canonicalPossessionScroll,mergePossessionScrollStack,COMMODITIES,BUILD,structureLabor,HOUSING,realmHousingTier,realmHousingStudy,JOBS,MILITARY,display} from './rules.mjs';
-import {gearStats,gearEquippedItem,gearWear,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearPartStation,gearPartStationName,gearPartAtFixture,gearPartInBuilding,gearBuild,generateGearPart,GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions,realmTwoHanded,realmBulkyHandCargo} from './gear.mjs';
+import {gearStats,gearEquippedItem,gearWear,gearRuneCharge,setGearRuneCharge,gearCursed,gearForgeAction,gearEquipAction,gearClaimOrder,gearForgeCommission,gearFinishCommission,gearCommissionCost,gearPartStation,gearPartStationName,gearPartAtFixture,gearPartInBuilding,gearBuild,generateGearPart,GEAR_BLUEPRINTS,GEAR_PARTS,GEAR_RUNES,restoreModularGear,REALM_WEAPON_MOUNTS,realmWeaponMountOptions,realmTwoHanded,realmBulkyHandCargo} from './gear.mjs';
 
 import {ARMORY_ROLES,selectRealmKit,issueRealmKit,realmArmoryOverview,armoryStockItem,townArmoryStockroom,civicArmorySpare} from './armory.mjs';
 
@@ -190,7 +247,7 @@ export function applyDevCharacter(s,p,fields){
   patch.stats=stats;
   if(lowered){
    const candidate={...p,stats,specialPicks:[]};
-   restoreSpecialPicks(candidate,p.specialPicks);
+   restoreSpecialPicks(candidate,implementedSpecialPicks(p.specialPicks));
    patch.specialPicks=candidate.specialPicks;
    if(Array.isArray(p.specialSlots))patch.specialSlots=p.specialSlots.slice(0,3).map(id=>ownsSpecial(candidate,id)?id:null);
    if(p.skillBars)patch.skillBars=skillHotbars(candidate,id=>qualifiedHotbarSkill(candidate,id));
@@ -228,6 +285,7 @@ export function enableCharacterFoundations(s,fresh=false){
 }
 const manaCost=(s,n,who)=>Math.round(n*option(s,'spellCost'))*(1-specialBuff(who,'manaEffort')-(who?.mana<35?specialBuff(who,'lowManaCost'):0));
 export const realmCommissionSeconds=s=>DAY*1.35/option(s,'commissionSpeed');
+export const realmFabricationSeconds=(s,order)=>rate(s,order.seconds,'workSpeed');
 export function realmTradePrice(s,k,mode='buy',location=null,stock=null,quantity=1){
  return priceAnyMarket(s,k,mode,location,stock,quantity);
 }
@@ -282,7 +340,7 @@ function cargoPlayerUnits(p,s){
  for(const row of Object.values(p.carriedSlots??{}))if(!row.gear&&!row.pack)load+=cargoUnits(s,row.rune?'rune':row.item)*(row.qty??1);
  for(const [id,row] of Object.entries(p.gearItems??{}))if(!p.carryPacks||!equipped.has(id))load+=cargoUnits(s,row?.kind??'gear');
  for(const row of Object.values(p.gearParts??{}))load+=cargoUnits(s,'part:'+row?.kind);
- return load+itemBagUnits(s,playerStallLoad(s,p)??{})+(p.warPlanPapers?.length??0)*cargoUnits(s,'battlePlan')+count(p.gearRunes??{})*cargoUnits(s,'rune');
+ return load+(realmHasLiveOrb(s,p)?cargoUnits(s,'classVolatileOrb'):0)+itemBagUnits(s,playerStallLoad(s,p)??{})+(p.warPlanPapers?.length??0)*cargoUnits(s,'battlePlan')+count(p.gearRunes??{})*cargoUnits(s,'rune');
 }
 export const playerCargo=(p,s)=>cargoPlayerUnits(p,s)/100;
 export const inventoryTransferItem=k=>typeof k==='string'&&(COMMODITIES.includes(k)||!!furnitureItem(k));
@@ -314,6 +372,7 @@ export function realmCargoBreakdown(s,p){
  for(const {kind,item,n} of sum.values())put(kind,item,n,n*cargoUnits(s,item));
  const plans=p.warPlanPapers?.length??0;
  put('Documents','battlePlan',plans,plans*cargoUnits(s,'battlePlan'));
+ if(realmHasLiveOrb(s,p))put('Armed parcel','classVolatileOrb',1,cargoUnits(s,'classVolatileOrb'));
  for(const [item,n] of things(p.gearRunes??{}))put('Rune',item,n,n*cargoUnits(s,'rune'));
  // Settlement consignment counts against carried load only while the stall is folded.
  for(const [item,n] of Object.entries(playerStallLoad(s,p)??{}))if(Number.isFinite(n)&&n>0)
@@ -338,6 +397,7 @@ const cargoFits=(s,p,netWeight)=>{
 const packWeightRoom=(s,p,key)=>!cappedCargo(s)?Infinity:cargoQuantity(s,key,packCarryCapacity(s,p)-playerCargo(p,s));
 const gridCargoApplies=(s,p)=>s.carryPacksVersion===1&&p?.role>=2&&!isSoul(p);
 const packRoom=(s,p,key)=>{
+ if(pinnedPouch(s,p))return 0;
  const weight=packWeightRoom(s,p,key);
  return weight>0&&gridCargoApplies(s,p)&&key!=='gold'?realmPackGridRoom(s,p,p,key,weight):weight;
 };
@@ -550,12 +610,15 @@ export function realmHandPresentation(p){
  const grip=side=>{
   const slot=slots[side],item=items[side];
   if(!item)return null;
-  if(slot.startsWith('carry:'))return {slot:'haul',item,qty:Math.min(999,p.carriedSlots?.[slot.slice(6)]?.qty??1)};
-  if(slot==='haul')return cargo?{slot,item:cargo[0],qty:Math.min(999,cargo[1])}:null;
+  if(slot.startsWith('carry:'))return {slot:classPropKind(item)||item==='furn_basket'?'classProp':'haul',item,qty:Math.min(999,p.carriedSlots?.[slot.slice(6)]?.qty??1)};
+  if(slot==='haul')return cargo?{slot:classPropKind(cargo[0])||cargo[0]==='furn_basket'?'classProp':slot,item:cargo[0],qty:Math.min(999,cargo[1])}:null;
   if(animalHandFields.includes(slot))return {slot:'animal',item,qty:Math.min(999,heldAnimalStackSize(p[slot]))};
   if(slot==='light')return {slot,item,model:p.portableLight.kind};
   if(slot==='tool'&&item==='dirtBucket'&&p.wetSoilBucket)return {slot,item,model:item,wet:true};
-  return {slot,item};
+  const heat=p.subclassWeaponHeat;
+  const heated=slot==='weapon'&&heat?.gear===classHeldHeatWeapon(p)?.id&&heat?.kind===item&&heat.until>0;
+  const oil=slot==='weapon'?classHeldOilBlade(p)?.bladeOil:null;
+  return {slot,item,...(heated||oil?.litUntil?{heatUntil:Math.max(heated?heat.until:0,oil?.litUntil??0)}:{}),...(oil&&!oil.litUntil?{oilUntil:oil.until}:{})};
  };
  return {main:grip('main'),off:grip('off')};
 }
@@ -649,10 +712,162 @@ function normalizeHandWeapons(p){
  if(p.auxWeapon&&!p.weapon)unsetHandWeapon(p,'weapon');
  if(!p.weapon||realmTwoHanded(p.weapon)||p.auxWeapon)delete p.weaponHand;
 }
+function classHandLockCandidate(p,weaponOnly=false){
+ for(const paper of ['right','left']){
+  const row=equipmentAtSlot(p,paper);
+  if(row?.kind&&(!weaponOnly||['weapon','auxWeapon'].includes(row.field)))return {...row,paper,slot:row.field??null,side:paperDollHand(paper)};
+ }
+ return null;
+}
+function classHandLocked(s,p){
+ const row=p?.subclassHandLock;if(!row||row.until<=s.time)return null;
+ const current=row.paper?equipmentAtSlot(p,row.paper):null;
+ return current&&current.kind===row.kind&&(current.field??null)===(row.slot??null)&&(current.gear??null)===(row.gear??null)&&(current.pack??null)===(row.pack??null)?row:null;
+}
+function lockClassHand(s,p,duration=6,weaponOnly=false){
+ const row=classHandLockCandidate(p,weaponOnly);if(!row)return false;
+ const {paper,slot,kind,gear,pack,side}=row;
+ p.subclassHandLock={paper,slot,kind,gear:gear??null,pack:pack??null,side,until:s.time+duration*REALM_PLAY_RATE};return true;
+}
+function prepareThreadSteal(s,p,n){
+ if(!alive(n)||!isEnemyOf(s,p,n)||classBuff(s,n,'immune:disarm'))return null;
+ const row=classHandLockCandidate(n);
+ if(!row||row.pack||row.kind==='water'&&row.field==='earthHands')return null;
+ const hands=handUseSlots(p),both=realmTwoHanded(row.kind)||row.kind==='wood'||['bucket','dirtBucket'].includes(row.kind);
+ const dest=both?(hands.main||hands.off?null:'right'):!hands.main?'right':!hands.off?'left':null;
+ if(!dest)return null;
+ const clone=a=>({...a,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(a,k)).map(k=>[k,a[k]])))});
+ const from=clone(n),to=clone(p),source=equipmentAtSlot(from,row.paper);if(!source)return null;
+ const cargo=equipmentUnwrap(s,from,source,null,dest);
+ if(!cargo)return null;
+ if(row.gear){const g=record(from.gearItems??{},row.gear);if(!g||record(to.gearItems??{},row.gear))return null;
+  (to.gearItems??={})[g.id]=g;delete from.gearItems[g.id];equipmentSetStorage(from,row,null);}
+ const put=equipmentWear(s,to,source,dest,cargo);if(!put.ok)return null;
+ return {from,to,row,dest};
+}
+function commitThreadSteal(s,p,n,prepared){
+ if(!prepared)return false;
+ const now=equipmentAtSlot(n,prepared.row.paper),prior=prepared.row;
+ if(!now||now.kind!==prior.kind||(now.gear??null)!==(prior.gear??null))return false;
+ for(const [who,draft]of [[n,prepared.from],[p,prepared.to]]){
+  for(const k of equipmentDragFields)if(own(draft,k))who[k]=draft[k];else delete who[k];
+  bindMarketBag(who,who.pack);
+ }
+ n.combat=null;n.combatCue=null;if(n.elementalChannel)interruptRealmChannel(n,s);delete n.subclassHandLock;
+ return true;
+}
+// Real collateral custody: never invent an item from a target's model.
+// Raw seized goods stay in a marked physical carry slot; if moved out of
+// that slot, the mark is lost. Modular gear keeps its unique instance ID.
+function collateralRows(n,mode='any'){
+ const slots=mode==='light'?['belt','left','right']:mode==='strip'?['right','left','armor','back','hip','belt']:['right','left'];
+ return slots.map(paper=>{const row=equipmentAtSlot(n,paper);return row?{...row,paper}:null;}).filter(row=>row&&row.kind&&!row.pack&&!row.component&&!row.rune&&!animalHandFields.includes(row.field)&&
+  !(row.kind==='water'&&row.field==='earthHands')&&(mode!=='light'||row.field==='portableLight')&&(mode!=='weapon'||['weapon','auxWeapon'].includes(row.field)));
+}
+function sameCollateral(a,b){return !!a&&!!b&&a.kind===b.kind&&(a.gear? a.gear===b.gear : a.paper===b.paper&&a.field===b.field);}
+function prepareCollateralTake(s,p,n,mode='any'){
+ if(!alive(n)||!isEnemyOf(s,p,n)||classBuff(s,n,'immune:disarm'))return null;
+ const row=collateralRows(n,mode)[0];if(!row)return null;
+ const hands=handUseSlots(p);let dest;
+ if(mode==='light'){
+  if(p.portableLight)return null;dest=!equipmentAtSlot(p,'belt')?'belt':!hands.off?'left':null;
+ }else{
+  const both=realmTwoHanded(row.kind)||row.kind==='wood'||['bucket','dirtBucket'].includes(row.kind);
+  dest=both?(hands.main||hands.off?null:'right'):!hands.main?'right':!hands.off?'left':null;
+ }
+ if(!dest)return null;
+ const clone=a=>({...a,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(a,k)).map(k=>[k,a[k]])))});
+ const from=clone(n),to=clone(p),source=equipmentAtSlot(from,row.paper);if(!source)return null;
+ const cargo=equipmentUnwrap(s,from,source,null,dest);if(!cargo)return null;
+ if(row.gear){const g=record(from.gearItems??{},row.gear);if(!g||record(to.gearItems??{},row.gear))return null;(to.gearItems??={})[g.id]=g;delete from.gearItems[g.id];equipmentSetStorage(from,row,null);}
+ // The snatched raw item is a tangible held bundle, not a commodity
+ // identity inferred later from the count in a pocket. Preserve provenance.
+ if(mode!=='light'&&(!row.gear||!(to.gearItems[row.gear]?.durability>0))){
+  const qty=row.gear?1:cargo.pack?.[row.kind]??0;if(!(qty>0))return null;
+  const grip=realmTwoHanded(row.kind)||row.kind==='wood'||['bucket','dirtBucket'].includes(row.kind)?'both':undefined;
+  const block=handLimit(to,'hold',handItemName(row.kind),grip??paperDollHand(dest));if(block)return null;
+  (to.carriedSlots??={})[dest]={item:row.kind,qty,...(grip?{grip}:{}),...(row.gear?{gear:row.gear}:{}),...(row.light?{light:{...row.light}}:{}),...(cargo.quality?.[row.kind]?{quality:cargo.quality[row.kind]}:{}),...(cargo.marketOrigins?.[row.kind]?.length?{origins:cargo.marketOrigins[row.kind]}:{})};
+  equipmentSetStorage(to,row,null);
+ }else{
+  const put=equipmentWear(s,to,source,dest,cargo);if(!put.ok)return null;
+ }
+ return {from,to,row,dest,mode};
+}
+function seizedHeld(p,classId){
+ const ref=p.subclassSeizedItem;if(!ref||ref.classId!==classId||ref.life!==familyIdentity(p))return null;
+ for(const paper of ['right','left']){
+  const r=equipmentAtSlot(p,paper);
+  if(r?.kind!==ref.kind)continue;
+  if(ref.gear&&r.gear===ref.gear&&p.gearItems?.[ref.gear]?.durability>0)return {row:r,gear:p.gearItems[ref.gear]};
+  if(!ref.gear&&r.carrySlot&&p.carriedSlots?.[r.carrySlot]?.seizedToken===ref.token)return {row:r};
+ }
+ return null;
+}
+function commitCollateralTake(s,p,n,prepared,classId){
+ if(!commitThreadSteal(s,p,n,prepared))return false;
+ if(prepared.mode!=='light'){
+  const row=prepared.row,token='seized:'+ (++s.serial);
+  if(!row.gear&&p.carriedSlots?.[prepared.dest])p.carriedSlots[prepared.dest].seizedToken=token;
+  p.subclassSeizedItem={classId,life:familyIdentity(p),kind:row.kind,gear:row.gear??null,token};
+  delete p.subclassSeizedWard;
+ }
+ return true;
+}
+function seizedArmor(s,p){const r=p.subclassSeizedWard;return r?.mode==='armor'&&r.until>s.time&&seizedHeld(p,r.classId)?2:0;}
+function seizedWardBlock(s,p,force){
+ const r=p.subclassSeizedWard,held=r?.mode==='ward'&&r.until>s.time&&seizedHeld(p,r.classId);
+ if(!held||!(force>0))return force;
+ delete p.subclassSeizedWard;
+ if(held.gear)gearWear(held.gear,1);
+ abilityVisual(s,'ward',p,p,p);
+ return Math.max(0,force-3);
+}
+function collateralGearTarget(n,mode,exclude=null){
+ const rows=collateralRows(n,mode==='break'?'strip':'any').sort((a,b)=>Number(b.kind==='woodShield')-Number(a.kind==='woodShield'));
+ return rows.find(r=>{
+  if(exclude&&sameCollateral(r,exclude)&&!r.gear)return false;
+  const g=r.gear&&n.gearItems?.[r.gear];
+  if(mode==='shield')return r.kind==='woodShield'&&!g;
+  if(mode==='break')return g?.durability>0&&!g.sockets?.some(Boolean)||r.kind==='woodShield'&&!g;
+  return g?.durability>0||r.kind==='woodShield'&&!g;
+ })??null;
+}
+function damageCollateralGear(s,p,n,row,mode,q,taken=null){
+ if(!row)return false;
+ const owner=taken&&sameCollateral(row,taken.row)?p:n;
+ const g=row.gear&&owner.gearItems?.[row.gear];
+ if(g?.durability>0){
+  if(mode==='break'&&g.sockets?.some(Boolean))return false;
+  gearWear(g,mode==='break'?g.durability:Math.max(1,q));if(mode==='burn')elementalCue(s,{...owner,mode:'impact',color:'#ed8043',radius:.36,lifetime:.5});abilityVisual(s,'mark',owner,p,owner);return true;
+ }
+ if(row.kind!=='woodShield'||owner!==n)return false;
+ const now=equipmentAtSlot(n,row.paper);if(!now||now.kind!=='woodShield'||now.gear)return false;
+ const cargo=equipmentUnwrap(s,n,now);if(!cargo?.pack?.woodShield)return false;
+ n.combat=null;n.combatCue=null;if(mode==='burn')elementalCue(s,{...n,mode:'impact',color:'#ed8043',radius:.36,lifetime:.5});abilityVisual(s,'mark',n,p,n);return true;
+}
+function classHandLockSide(p,row){return row.side??(row.slot==='auxWeapon'?'off':weaponSide(p));}
+function classWeaponWear(s,p,item,n=1){
+ if(item?.durability>0&&classBuff(s,p,'weaponFloor')>0&&GEAR[item.kind]?.slot==='weapon'){
+  item.durability=Math.max(1,item.durability-n);return false;
+ }
+ return gearWear(item,n);
+}
+function quickDrawRequest(s,p,accept=()=>true){
+ const hands=handUseSlots(p);if(hands.main&&hands.off)return null;const hand=hands.main?'off':'main';
+ for(const source of ['back','hip']){
+  const slot=REALM_WEAPON_MOUNTS[source],kind=p[slot],gear=gearEquippedItem(p,slot);
+  if(kind&&accept(kind)&&realmWeaponMountOptions(kind).length&&(!realmTwoHanded(kind)||!hands.main&&!hands.off)&&(!gear||gear.durability>0))return {source,item:kind,gear:gear?.id,hand};
+ }
+ for(const gear of Object.values(p.gearItems??{}))if(gear.durability>0&&accept(gear.kind)&&realmWeaponMountOptions(gear.kind).length&&(!realmTwoHanded(gear.kind)||!hands.main&&!hands.off)&&!equipmentCargoHas(p,'gear',gear.id)&&!Object.values(p.gearEquipped??{}).includes(gear.id))
+  return {source:'gear',item:gear.kind,gear:gear.id,hand};
+ for(const [kind,qty]of things(p.pack??{}))if(qty>reservedOnBody(s,p,kind)&&accept(kind)&&realmWeaponMountOptions(kind).length&&(!realmTwoHanded(kind)||!hands.main&&!hands.off))return {source:'stack',item:kind,hand};
+ return null;
+}
 function equipWeaponByHand(s,p,a){
  if(s.realmHandsVersion!==1||!['main','off'].includes(a.hand)||!['active','stack','gear','back','hip'].includes(a.source))
   return msg(false,'Choose a weapon and a hand.');
  const busy=equipmentCombatBlock(p);if(busy)return msg(false,busy);
+ const lock=classHandLocked(s,p);if(lock&&(a.hand===classHandLockSide(p,lock)||a.source==='active'&&a.fromHand===classHandLockSide(p,lock)||realmTwoHanded(a.item)))return msg(false,'That weapon is bound to your hand.');
  let row,prior=null,mount=null;
  if(a.source==='active'){
   if(!['main','off'].includes(a.fromHand))return msg(false,'Choose the hand currently holding the weapon.');
@@ -739,6 +954,7 @@ export function realmEquipmentPose(p){
  return pose;
 }
 function moveBackWeapon(s,p,a){
+ const lock=classHandLocked(s,p);if(lock&&(a.mode==='stow'||a.source==='active'&&a.fromHand===classHandLockSide(p,lock)||a.mode==='equip'&&(a.gear===lock.gear&&lock.gear||a.item===lock.kind)))return msg(false,'That weapon is bound to your hand.');
  if(s.realmHandsVersion!==1)return msg(false,'Weapon body slots are unavailable here.');
  const combatBlock=equipmentCombatBlock(p);if(combatBlock)return msg(false,combatBlock);
  const slot=a.slot===undefined?'back':a.slot,key=typeof slot==='string'&&Object.hasOwn(REALM_WEAPON_MOUNTS,slot)?REALM_WEAPON_MOUNTS[slot]:null;
@@ -821,8 +1037,9 @@ function moveBackWeapon(s,p,a){
 const pocketCapacity=s=>cargoUsesMass(s)?15:PACK_POCKET_CAPACITY;
 const activePhysicalPack=p=>record(p.carryPacks?.items??{},p.carryPacks?.active);
 export function packCarryCapacity(s,p){
- return s.carryPacksVersion!==1?(cargoUsesMass(s)?pocketCapacity(s):PLAYER_CARGO):
+ const base=s.carryPacksVersion!==1?(cargoUsesMass(s)?pocketCapacity(s):PLAYER_CARGO):
   (physicalPackKind(activePhysicalPack(p)?.kind)?.capacity??pocketCapacity(s));
+ return base*(1+Math.max(0,Math.min(1,classBuff(s,p,'carryCapacity'))));
 }
 export function realmPackPose(s,p){return s.carryPacksVersion===1&&!isSoul(p)?p?.packPose??visibleCarryPackPose(p):null;}
 function reservedOnBody(s,p,k){
@@ -977,6 +1194,7 @@ function equipmentAtSlot(p,slot){
 }
 const equipmentCargoHas=(p,type,id)=>Object.values(p.carriedSlots??{}).some(o=>o[type]===id);
 function equipmentFromStorage(s,p,src){
+ if(pinnedPouch(s,p,src.container))return null;
  const pouch=carryPackTarget(p,src.container);
  if(!pouch)return null;
  if(src.gear){
@@ -1139,11 +1357,11 @@ function equipmentWear(s,p,row,slot,pending){
   const hand=paperDollHand(slot),k=row.kind,n=row.pack||row.gear||pending?.component?1:pending?.rune?.qty??pending?.pack?.[k]??0;
   if(n<1)return msg(false,'That item is no longer available.');
   if(hand){
-   const two=k==='wood'||['bucket','dirtBucket'].includes(k);
+   const two=realmTwoHanded(k)||k==='wood'||['bucket','dirtBucket'].includes(k);
    const block=handLimit(p,'hold',handItemName(k),two?'both':hand);if(block)return msg(false,block);
    if(k==='wood'&&n>HAND_LOG_LIMIT)return msg(false,'You can hold only three logs in your hands.');
   }
-  (p.carriedSlots??={})[slot]={item:k,qty:n,...(hand&&(k==='wood'||['bucket','dirtBucket'].includes(k))?{grip:'both'}:{}),
+  (p.carriedSlots??={})[slot]={item:k,qty:n,...(hand&&(realmTwoHanded(k)||k==='wood'||['bucket','dirtBucket'].includes(k))?{grip:'both'}:{}),
    ...(row.gear?{gear:row.gear}:{}),...(row.pack?{pack:row.pack}:{}),...(row.light?{light:{...row.light}}:{}),
    ...(pending.component?{component:pending.component}:{}),...(pending.rune?{rune:pending.rune.id}:{}),
    ...(pending?.quality?.[k]?{quality:pending.quality[k]}:{}),...(pending?.marketOrigins?.[k]?.length?{origins:pending.marketOrigins[k]}:{})};
@@ -1243,6 +1461,8 @@ function equipmentDrag(s,p,a){
   return msg(false,'A living wayfarer can change equipment.');
  const busy=equipmentCombatBlock(p);if(busy)return msg(false,busy);
  const src=a.source,dest=a.target;
+ if(src?.container!=null&&pinnedPouch(s,p,src.container)||dest?.container!=null&&pinnedPouch(s,p,dest.container))return msg(false,'A clothespin has jammed that pouch. Remove it first.');
+ const lock=classHandLocked(s,p);if(lock){const occupied=classHandLockSide(p,lock)==='main'?'right':'left';if([src?.slot,dest?.slot].includes(occupied)||realmTwoHanded(lock.kind)&&[src?.slot,dest?.slot].some(k=>k==='left'||k==='right')||realmTwoHanded(src?.item)&&paperDollHand(dest?.slot))return msg(false,'That weapon is bound to your hand.');}
  if(dest?.ground===true)return equipmentDropFromHand(s,p,src);
  if(!src||!dest||typeof src!=='object'||typeof dest!=='object'||
     !(equipmentDragSlots.has(src.slot)&&src.container==null||typeof src.container==='string'&&src.slot==null)||
@@ -1275,6 +1495,12 @@ function equipmentDrag(s,p,a){
   if(!swapped.ok)return swapped;
  }
  for(const k of equipmentDragFields)if(own(draft,k))p[k]=draft[k];else delete p[k];
+ for(const [item,hand,mount,held] of [['sword','right','hip','weapon'],['woodShield','left','back','offhand'],['bow','right','back','weapon'],['spellstaff','right','back','weapon']]){
+  const mounted=o=>item==='sword'?o.hipWeapon===item:(item==='bow'||item==='spellstaff')?o.backWeapon===item:o.carriedSlots?.back?.item===item;
+  const drawing=src.slot===mount&&dest.slot===hand&&draft[held]===item;
+  const stowing=src.slot===hand&&dest.slot===mount&&mounted(draft);
+  if(row.kind===item&&(drawing||stowing))(p.equipmentTransfer??={})[item]={at:s.time,drawing};
+ }
  bindMarketBag(p,p.pack);
  return result;
 }
@@ -1603,6 +1829,8 @@ export function realmDeathReason(raw){
  switch(q.cause){
  case 'combat':reason=q.method==='siege'?'Siege fire':q.method==='ranged'?'Ranged attack':q.method==='magic'?'Spell damage':q.method==='melee'?'Melee attack':'Combat damage';if(source)reason+=' from '+source;break;
  case 'thirst':reason='Dehydration';break;
+ case 'drowning':reason='Drowning';break;
+ case 'suffocation':reason=source||'Suffocation';break;
  case 'starvation':case 'hunger':reason='Starvation';break;
  case 'deprivation':reason='Starvation and dehydration';break;
  case 'oldAge':case 'old age':reason='Old age';break;
@@ -1700,7 +1928,8 @@ export function reveal(s,p,chart=0){
  const stream=riverStreaming(s),firstStream=stream&&p.riverSight!==1;
  if(p.fogAt===key&&!firstStream)return;p.fogAt=key;
  const checked=stream?new Set():null;
- let changed=false;
+ let changed=false,newCharted=0;
+ const surveying=!!p.specialPicks?.length&&proceduralClassUnlocked(p,'cls-the-cartographer');
  // A sight circle is a run of bits for each row; update at most a few chunks per row.
  for(let y=Math.ceil(py-rad-.5);y<=Math.floor(py+rad-.5);y++){
   const d=Math.sqrt(Math.max(0,rad*rad-(y+.5-py)**2));
@@ -1717,11 +1946,12 @@ export function reveal(s,p,chart=0){
     if(dx*dx+dy*dy<=riverRadius*riverRadius)prepareRiverChunk(s,a,cy);
    }
    const rows=p.vision[k]??=Array(SIDE).fill(0),mask=((1<<(end-start+1))-1)<<start;
-   const next=rows[row]|mask;if(next!==rows[row]){rows[row]=next;changed=true;}
+   const next=rows[row]|mask;if(next!==rows[row]){if(surveying){let bits=(next^rows[row])>>>0;while(bits){bits=(bits&(bits-1))>>>0;newCharted++;}}rows[row]=next;changed=true;}
   }
  }
  if(firstStream)p.riverSight=1;
  if(changed)p.fogRevision=(p.fogRevision??0)+1;
+ if(newCharted)coreCreditSurvey(p,newCharted);
 }
 export function explored(p,x,y){
  const [cx,cy]=chunkAt(x,y);return !!(p.vision[cellKey(cx,cy)]?.[Math.floor(y)-cy*SIDE]&(1<<(Math.floor(x)-cx*SIDE)));
@@ -1743,7 +1973,8 @@ const buildingAt=(s,x,y,r=.2,except=null)=>nearbyBuildings(s,x,y,Math.max(0,r-.9
 export function blocked(s,x,y,except=null,candidates=null,ignoreTrees=false,ignoreWall=false,visionBuilding=null,gateAllows=null,ray=null){
  // Sight has already checked elemental cover at this sample. Navigation
  // reuses only the tree memo and still checks live walls and wards.
- if(s.directed&&!ignoreWall&&(wallContactAt(s,x,y,.20,gateAllows)||(!ray||ray.navigation)&&elementalCoverAt(s,x,y)))return true;
+ if(s.directed&&!ignoreWall&&(wallContactAt(s,x,y,.20,gateAllows)||(!ray||ray.navigation)&&(elementalCoverAt(s,x,y)||subclassGlassContact(s,x,y,null,except)||subclassPillarContact(s,x,y,null,except))))return true;
+ if((!ray||ray.navigation)&&(subclassChasmAt(s,x,y)||pierContact(s,x,y,except)||ropeContact(s,x,y,except)))return true;
  const u=Math.floor(x),v=Math.floor(y);
  // Only the center circle of a tree blocks movement. Don’t look up the
  // resource (and all its road/building setbacks) for probes outside it.
@@ -1770,7 +2001,9 @@ export function blocked(s,x,y,except=null,candidates=null,ignoreTrees=false,igno
  if(b?.fortWall&&!b.buried&&Math.hypot(b.x-x,b.y-y)<b.radius*.80)return true;
  if(b&&b.type!=='flag'&&b.type!=='well'){
   const bounds=roomBounds(b),{u,v}=roomLocal(b,x,y);
-  if(architectureWallAt(bounds,u,v,passableDoor(b))&&!(visionBuilding===b.id&&architectureSightOpening(b,u,v)))return true;
+  if(architectureWallAt(bounds,u,v,passableDoor(b))&&!(visionBuilding===b.id&&architectureSightOpening(b,u,v))){
+   if(!ray?.crevice||!physicalCreviceRay(s,b,ray.crevice,u,v))return true;
+  }
   if(architectureContains(bounds,u,v)){
    const divider=b.roomDesign===1?houseSpec(s,b)?.screen:null;
    return !!divider&&Math.abs(u-divider.u)<.065&&v>divider.v0-.03&&v<divider.v1+.03;
@@ -1825,7 +2058,7 @@ export function enableRoomArchitecture(s){
  }
  return true;
 }
-const passableDoor=b=>architectureDoorless(b)||b.door?.open||b.door?.hp===0;
+const passableDoor=b=>architectureDoorless(b)||b.door?.hingeBroken||b.door?.open||b.door?.hp===0;
 const tentArchitecture=(s,b)=>s.captainTentsVersion===1&&architectureTent(b)?{openTent:true}:{};
 export function enableCaptainTents(s){
  if(s.captainTentsVersion===1)return false;
@@ -1847,6 +2080,51 @@ function roomWorld(b,u,v){
  const [dx,dy]=dirOf(b);return {x:b.x+u*dx-v*dy,y:b.y+u*dy+v*dx};
 }
 export function doorPoint(b,offset=0){return roomWorld(b,roomBounds(b).w+offset,0);}
+function physicalCreviceRay(s,b,r,u,v){
+ const shot=r.shot,rule=shotRule(shot,'creviceAim'),door=b.door,{w}=roomBounds(b);
+ if(!rule||rule.door!==b.id||rule.version!==door?.creviceVersion||!door.crevice||door.open||door.hp<=0||door.hingeBroken||Math.abs(u-w)>.14||Math.abs(v)>.005||!shot.flight||!['arrows','bolts'].includes(shot.w.ammo))return false;
+ // One inch across a five-foot world unit. A physical arrow/bolt must fit
+ // through both faces of the real wall-thickness slab, including gravity.
+ const start=roomLocal(b,r.x,r.y),angle=buildingAngle(b),du=Math.cos(angle)*r.vx+Math.sin(angle)*r.vy,dv=-Math.sin(angle)*r.vx+Math.cos(angle)*r.vy;
+ if(Math.abs(du)<.01)return false;
+ for(const face of [w-.14,w,w+.14]){
+  const t=(face-start.u)/du,side=start.v+dv*t,z=realmProjectileHeight(shot,(shot.travel??0)+t)-groundHeight(s,b.x,b.y);
+  if(Math.abs(side)>.005||z<.59||z>1.04)return false;
+ }
+ shot.w.classCreviceCrossed=b.id;
+ if(rule.precision)shot.w.classCrevicePrecision=true;
+ return true;
+}
+function creatureCreviceDoor(s,p){
+ if(!alive(p)||p.ghost||p.offline||p.fortWall||houseLevel(p)||p.mount)return null;
+ const v=aimVector(p);
+ return nearbyBuildings(s,p.x,p.y,2).filter(b=>b.door?.crevice&&b.door.hp>0&&!b.door.open&&!b.door.hingeBroken&&realmSecretDoorKnown(s,p,b)&&distance(p,doorPoint(b))<=1.35&&(!p.inside||p.inside===b.id)&&Math.abs(roomLocal(b,p.x,p.y).v)<.38)
+ .map(b=>({b,d:distance(p,doorPoint(b)),pt:doorPoint(b)})).filter(q=>q.d>.18&&((q.pt.x-p.x)*v.x+(q.pt.y-p.y)*v.y)/q.d>.45).sort((a,b)=>a.d-b.d)[0]?.b??null;
+}
+function classCreviceCover(s,target,w){
+ const r=target.subclassCreviceCover,b=r&&s.buildings[r.door];
+ return r?.until>s.time&&r.life===familyIdentity(target)&&b?.door?.crevice&&b.door.creviceVersion===r.version&&!passableDoor(b)&&w.classCreviceCrossed===b.id&&distance(target,doorPoint(b))<=1.35&&Math.abs(roomLocal(b,target.x,target.y).v)<.38?5:0;
+}
+export function realmSecretDoorKnown(s,p,b){
+ if(!b?.door?.concealed||b.door.open||b.door.hp<=0||b.door.hingeBroken)return true;
+ if(!p)return false;
+ if(s.sneakServerView)return b.door.secretKnown===true||p.inside===b.id;
+ if(controlsHome(s,p,b)||p.inside===b.id||sharedHeroHome(s,p,b))return true;
+ const r=p.subclassSecretDoors?.[b.id];return r?.life===familyIdentity(p)&&r.version===b.door.secretVersion;
+}
+function draftSecretDoorRows(s,p,discover=false){
+ const rows=[];
+ for(const b of nearbyBuildings(s,p.x,p.y,6)){
+  if(!alive(b)||!b.door?.concealed||b.door.open||b.door.hp<=0||b.door.hingeBroken||p.inside&&p.inside!==b.id||houseLevel(p))continue;
+  // Sense the actual exterior seam, not remote internal contents or doors
+  // behind the far side of an intervening building.
+  const pt=doorPoint(b,.20);
+  if(distance(p,pt)>6||!sameRealmLand(s,p,pt)||!realmCanSee(s,p,b,{structure:true,range:6})||!p.inside&&elementalCoverRay(s,p,pt))continue;
+  if(discover){const bank=p.subclassSecretDoors??={};if(Object.keys(bank).length>=64&&!bank[b.id])delete bank[Object.keys(bank)[0]];bank[b.id]={life:familyIdentity(p),version:b.door.secretVersion};}
+  if(realmSecretDoorKnown(s,p,b))rows.push({id:'secret-seam-'+rows.length,name:'Concealed door seam',x:pt.x,y:pt.y,until:s.time+.4,stats:null});
+ }
+ return rows.slice(0,16);
+}
 export function inRoom(b,x,y){if(b.type==='well')return false;const {u,v}=roomLocal(b,x,y);return architectureContains(roomBounds(b),u,v);}
 export function roomAt(s,x,y){
  return nearbyBuildings(s,x,y).find(b=>b.type!=='flag'&&!b.fortWall&&b.hp>0&&Math.abs(b.x-x)<b.radius*1.1&&Math.abs(b.y-y)<b.radius*1.1&&inRoom(b,x,y))??null;
@@ -3049,7 +3327,7 @@ function furniturePocketAccess(s,p,b,o){
  if(proprietary!=null)return p.role===proprietary||(sharedHeroHome(s,p,b)&&!p.offline);
  return canInteractProperty(s,p,b);
 }
-function ownFixtureBatch(p,batch){return !!batch&&!!p&&!isSoul(p)&&(batch.unclaimed===true||(batch.ownerRole!=null?batch.ownerRole===p.role:batch.owner===familyIdentity(p)));}
+export function ownFixtureBatch(p,batch){return !!batch&&!!p&&!isSoul(p)&&(batch.unclaimed===true||(batch.ownerRole!=null?batch.ownerRole===p.role:batch.owner===familyIdentity(p)));}
 export function furnitureStateView(s,p,b,state,id){
  if(!state)return state;
  const obj=b?null:rawOutsideFixture(s,id);
@@ -3886,14 +4164,414 @@ function craftCarriedSources(s,p){
  };
  // Use the ordinary inventory first: spending a pocket stack can make
  // room for the result, but a log consumed from a shoulder cannot.
- bag(p,'active');
- if(layout?.active)bag(layout.pockets,'pockets');
+ if(!pinnedPouch(s,p))bag(p,'active');
+ if(layout?.active&&!pinnedPouch(s,p,'pockets'))bag(layout.pockets,'pockets');
  for(const [id,row] of Object.entries(layout?.items??{}))
-  if(id!==layout.active&&row?.id===id&&physicalPackKind(row.kind))bag(row,'pack',id);
+  if(id!==layout.active&&row?.id===id&&physicalPackKind(row.kind)&&!pinnedPouch(s,p,id))bag(row,'pack',id);
  bag(layout?.haul,'haul',null,()=>{if(!count(layout.haul?.pack??{}))delete layout.haul;});
  for(const field of animalHandFields)held(p[field],'hand',field,()=>{delete p[field];});
  for(const [slot,row] of Object.entries(p.carriedSlots??{}))held(row,'slot',slot,()=>{delete p.carriedSlots[slot];});
  return sources;
+}
+export function realmCarriedSalveCount(s,p){return craftCarriedTotals(craftCarriedSources(s,p)).classVenomSalve??0;}
+export function realmCarriedPotionCount(s,p){return craftCarriedTotals(craftCarriedSources(s,p)).classHealingPotion??0;}
+// A courier's burden is an actual delivered heavy resource, never a
+// fabricated slow token. The movement lease ends when the recipient
+// sheds that extra mass, and is tied to the recipient's current life.
+// Mail is physically heavier and more restrictive than ordinary clothing.
+ // Both locally predicted hero movement and authority/NPC walking use the
+ // same modifier. Heavy-armor expertise removes only this burden, never
+ // weather, formation, movement spells, cart load or terrain penalties.
+function wornArmorPace(s,n){
+ if(n.livestockMount||n.mount||n.chassisRide||n.golemId||n.ghost)return 1;
+ const g=gearEquippedItem(n,'armor'),kind=g?.kind??n.armor;
+ if(!kind||g&&g.durability<=0||!g&&n.role&&!(n.pack?.[kind]>0))return 1;
+ if(kind==='armor')return classBuff(s,n,'ignoreHeavyArmorPace')||classBuff(s,n,'ignoreArmorPace')?1:.88;
+ if(kind==='leathers')return classBuff(s,n,'ignoreArmorPace')?1:.96;
+ return 1;
+}
+function classBurdenPace(s,n){
+ if(classBuff(s,n,'ignoreLoadSlow'))return 1;
+ const tow=partyTowLink(s,n,partyBondApi),pace=(tow&&!tow.full||classBuff(s,n,'towSlow')>0) ? .75 : 1,b=n?.subclassBurden;
+ if(!b||b.until<=s.time||b.life!==familyIdentity(n)||(n.pack?.[b.item]??0)<=b.prior)return pace;
+ return Math.max(.55,1-b.slow)*pace;
+}
+function prepareCourierBurden(s,p,n){
+ if(!n||!alive(n)||!n.pack||n.golemId||n.rescue||distance(p,n)>1.15||!isEnemyOf(s,p,n)||elementalAllies(s,p,n))return null;
+ const sources=craftCarriedSources(s,p);
+ // Only real raw heavy cargo that cannot be confused with a worn or
+ // unique equipment item. Held/haul cargo is chosen before pocket stacks.
+ const kinds=['wood','stone','ore','granite','basalt','gabbro','goldOre','silverOre','copperOre','zincOre','ironBar','plank','barrel','wheel'];
+ const rows=sources.flatMap(source=>kinds.filter(item=>source.qty(item)>=1&&itemMassTicks(item)>=250&&packRoom(s,n,item)>=1).map(item=>({source,item})));
+ rows.sort((a,b)=>Number(['slot','hand','haul'].includes(b.source.kind))-Number(['slot','hand','haul'].includes(a.source.kind))||itemMassTicks(b.item)-itemMassTicks(a.item)||a.item.localeCompare(b.item));
+ return rows.length?{...rows[0],target:n,prior:n.pack[rows[0].item]??0}:null;
+}
+function commitCourierBurden(s,p,row){
+ if(!row||row.source.qty(row.item)<1||packRoom(s,row.target,row.item)<1||!alive(row.target))return false;
+ const n=row.target;if(carryPackMove(row.source.holder,n,row.item,1)!==1)return false;
+ row.source.finish?.();
+ n.subclassBurden={item:row.item,prior:row.prior,life:familyIdentity(n),until:s.time+6*REALM_PLAY_RATE,slow:Math.min(.45,itemMassTicks(row.item)/1250)};
+ abilityVisual(s,'mark',n,p,n);return true;
+}
+// Spell search never grants access to an estate, a reserved or buried
+// corpse, an occluded room, or an object outside the caster's actual range.
+function canClassLootCorpse(s,p,d,range){
+ return !!(d?.corpse&&!d.corpse.estatePending&&corpseOnGround(d)&&!d.reserved&&!d.bodyBench&&!d.cemeteryWorker&&!d.cemeteryInTransit&&canTakeDrop(s,p,d)&&inSameSpace(s,p,d)&&distance(p,d)<=range&&realmCanSee(s,p,d,{range})&&!elementalCoverRay(s,p,d));
+}
+function prepareCorpseFind(s,p,target,item,range){
+ if(!target||packRoom(s,target,item)<1)return null;
+ const rows=Object.values(s.drops??{}).filter(d=>d.corpse?.hostileType&&!d.corpse.person&&canClassLootCorpse(s,p,d,range)&&
+  ((d.subclassPocket?.pack?.[item]??0)>0||(d.pack?.[item]??0)>0)).sort((a,b)=>distance(p,a)-distance(p,b)||a.id.localeCompare(b.id));
+ const body=rows[0];return body?{body,target,item,source:body.subclassPocket?.pack?.[item]>0?body.subclassPocket:body}:null;
+}
+function prepareCorpsePotion(s,p,allies,range){
+ const target=allies.find(n=>n!==p&&alive(n)&&!n.golemId&&!n.rescue&&combatPartyAllies(s,p,n)&&packRoom(s,n,'classHealingPotion')>=1);
+ return prepareCorpseFind(s,p,target,'classHealingPotion',range);
+}
+function commitCorpseFind(s,p,row){
+ if(!row||!alive(row.target)||packRoom(s,row.target,row.item)<1||row.target!==p&&!combatPartyAllies(s,p,row.target))return false;
+ if(carryPackMove(row.source,row.target,row.item,1)!==1)return false;
+ if(row.source===row.body.subclassPocket&&!count(row.source.pack))delete row.body.subclassPocket;
+ abilityVisual(s,'mark',row.target,row.body,row.target);return true;
+}
+function prepareCorpseRemoteLoot(s,p,range,finds){
+ const rows=Object.values(s.drops??{}).filter(d=>canClassLootCorpse(s,p,d,range)).sort((a,b)=>distance(p,a)-distance(p,b)||a.id.localeCompare(b.id));
+ for(const body of rows){
+  const items=Object.entries(body.pack??{}).filter(([item,qty])=>inventoryTransferItem(item)&&qty>finds.filter(row=>row?.source===body&&row.item===item).length&&packRoom(s,p,item)>0).map(([item])=>item);
+  if(items.length)return {body,items};
+ }
+ return null;
+}
+function commitCorpseRemoteLoot(s,p,row,range){
+ if(!row||!canClassLootCorpse(s,p,row.body,range))return false;
+ let moved=false;
+ for(const item of row.items){
+  const qty=Math.min(999,Math.floor(row.body.pack?.[item]??0),packRoom(s,p,item));
+  if(qty>0)moved=corpseLootTransfer(s,p,row.body,{mode:'take',source:{item,qty},target:{container:'pack'}}).ok||moved;
+ }
+ return moved;
+}
+// Signal supplies are actual escrowed stock from a lawful depot. A
+// delivered package is a physical drop at the selected ground point, never
+// a generated inventory reward or a teleporting refill of the caster.
+function prepareSignalSupply(s,p,ops){
+ if(p.inside||p.fortWall||Number.isFinite(p.excavationZ)||wetPlacementTile(s,Math.floor(p.x),Math.floor(p.y))||blocked(s,p.x,p.y)||(s.subclassSupplyFlights?.length??0)>=16)return null;
+ const rich=ops.some(o=>o.op==='signalSupply'&&o.mode==='rich'),fast=ops.some(o=>o.op==='signalSupply'&&o.mode==='fast');
+ const depots=Object.values(s.buildings??{}).filter(b=>b.hp>0&&b.stock&&['store','granary'].includes(b.type)&&!b.buried&&!b.estateUnclaimed&&ownsProperty(s,p,b)&&distance(p,b)<=40).sort((a,b)=>distance(p,a)-distance(p,b)||String(a.id).localeCompare(String(b.id)));
+ for(const b of depots){
+  const cargo={};
+  if(rich){let left=2;for(const item of ['classHealingPotion','classVolatileOrb']){const q=Math.min(left,Math.floor(freeAt(s,b,item)));if(q>0){cargo[item]=q;left-=q;}}if(left)continue;}
+  else{const item=['water','driedFruit','farmMeal','bread','cheese','farmEgg'].find(k=>freeAt(s,b,k)>=1);if(!item)continue;cargo[item]=1;}
+  return {depot:b,cargo,seconds:fast?6:12,point:{x:p.x,y:p.y}};
+ }
+ return null;
+}
+function startSignalSupply(s,p,row){
+ if(!row||!ownsProperty(s,p,row.depot)||Object.entries(row.cargo).some(([k,q])=>freeAt(s,row.depot,k)<q))return false;
+ const b=row.depot,holder={pack:{}};bindMarketBag(b,b.stock);bindMarketBag(holder,holder.pack);
+ for(const [k,q] of things(row.cargo)){if(shift(b.stock,holder.pack,k,q)!==q)return false;if(b.qualities?.[k])(holder.quality??={})[k]=b.qualities[k];}
+ const id='class-supply-'+(++s.serial),duration=row.seconds*REALM_PLAY_RATE;
+ (s.subclassSupplyFlights??=[]).push({id,from:{x:b.x,y:b.y},to:row.point,ownerRole:p.role,ownerLife:familyIdentity(p),at:s.time,until:s.time+duration,cargo:holder});
+ abilityVisual(s,'mark',p,p,p);return true;
+}
+function signalSupplyPosition(s,row){
+ const t=clamp((s.time-row.at)/Math.max(.001,row.until-row.at),0,1),x=row.from.x+(row.to.x-row.from.x)*t,y=row.from.y+(row.to.y-row.from.y)*t;
+ const floor=groundHeight(s,x,y),peak=Math.max(groundHeight(s,row.from.x,row.from.y),groundHeight(s,row.to.x,row.to.y),floor)+3.2*Math.sin(Math.PI*t)+.4*(1-t);
+ return {id:row.id,x,y,height:Math.max(0,peak-floor),angle:Math.atan2(row.to.y-row.from.y,row.to.x-row.from.x)};
+}
+export function realmSubclassSupplyView(s,p){
+ if(s.subclassSupplyRows)return s.subclassSupplyRows;
+ return [...(s.subclassSupplyFlights??[]).filter(r=>r.until>s.time).map(r=>signalSupplyPosition(s,r)).filter(r=>realmCanSee(s,p,r)).slice(0,16),...plantedOrbView(s,p).slice(0,16),...pinRows(s,p).slice(0,16)];
+}
+function stepSignalSupplies(s){
+ if(!s.subclassSupplyFlights?.length)return;
+ const remaining=[];
+ for(const row of s.subclassSupplyFlights){
+  if(row.until>s.time){remaining.push(row);continue;}
+  const p=s.players?.[row.ownerRole],role=alive(p)&&familyIdentity(p)===row.ownerLife?p.role:null;
+  let point=row.to;
+  if(blocked(s,point.x,point.y)||wetPlacementTile(s,Math.floor(point.x),Math.floor(point.y))){
+   const safe=[];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+    const q={x:row.to.x+dx,y:row.to.y+dy};if(!blocked(s,q.x,q.y)&&!wetPlacementTile(s,Math.floor(q.x),Math.floor(q.y)))safe.push(q);
+   }point=safe.sort((a,b)=>distance(a,row.to)-distance(b,row.to))[0]??row.from;
+  }
+  bindMarketBag(row.cargo,row.cargo.pack);
+  const d=depositDrop(s,{...point,...(role?{role}:null)},row.cargo.pack,null,0)??cargoOverflowPile(s,{...point,...(role?{role}:null)},row.cargo.pack,null,row.id,row.cargo.quality);
+  if(d){d.classSupplyParcel=true;if(!role)d.unclaimed=true;d.qualities={...row.cargo.quality};}
+  else {remaining.push(row);continue;}
+ }
+ s.subclassSupplyFlights=remaining;
+}
+function prepareCourierOrb(s,p,n){
+ if(!n||!alive(n)||!n.pack||n.golemId||n.rescue||distance(p,n)>1.15||!isEnemyOf(s,p,n)||elementalAllies(s,p,n)||n.subclassLiveOrb?.until>s.time||!cargoFits(s,n,cargoUnits(s,'classVolatileOrb')/100)||(s.subclassPlantedOrbs?.length??0)>=16)return null;
+ const source=craftCarriedSources(s,p).filter(q=>q.qty('classVolatileOrb')>=1).sort((a,b)=>Number(['hand','slot','haul'].includes(b.kind))-Number(['hand','slot','haul'].includes(a.kind)))[0];
+ return source?{source,target:n}:null;
+}
+function plantedOrbPoint(n){return {x:n.x,y:n.y,inside:n.inside??null,houseHeight:houseLevel(n),...(Number.isFinite(n.excavationZ)?{excavationZ:n.excavationZ}:null)};}
+function commitCourierOrb(s,p,row){
+ if(!row||!alive(row.target)||row.target.subclassLiveOrb?.until>s.time||row.source.qty('classVolatileOrb')<1||!cargoFits(s,row.target,cargoUnits(s,'classVolatileOrb')/100))return false;
+ const cargo={pack:{}};if(carryPackMove(row.source.holder,cargo,'classVolatileOrb',1)!==1)return false;row.source.finish?.();
+ const n=row.target,id='class-live-orb-'+(++s.serial),until=s.time+2*REALM_PLAY_RATE;
+ n.subclassLiveOrb={id,until};
+ // The armed state has one custodian in a separate live-item compartment.
+ // It is not another ordinary reusable orb stack. Drop changes custody
+ // and landing position while the original paid object's fuse remains.
+ (s.subclassPlantedOrbs??=[]).push({id,until,ownerId:p.id,ownerLife:familyIdentity(p),ownerRole:p.role,targetId:n.id,targetLife:familyIdentity(n),last:plantedOrbPoint(n),cargo,
+  ownerSnapshot:{id:p.id,name:p.name??'Courier',party:p.party,stats:{...p.stats},hp:1,x:p.x,y:p.y}});
+ abilityVisual(s,'mark',n,p,n);return true;
+}
+export function realmHasLiveOrb(s,p){return !!(p?.subclassLiveOrb?.until>(s?.time??0));}
+function dropCourierOrb(s,p){
+ if(!alive(p)||p.ghost||p.offline||p.rescue)return msg(false,'You cannot reach the armed parcel.');
+ const q=s.subclassPlantedOrbs?.find(r=>r.id===p.subclassLiveOrb?.id&&r.targetId===p.id&&r.targetLife===familyIdentity(p)&&r.until>s.time);
+ if(!q)return msg(false,'No live alchemist bomb is attached to you.');
+ q.last=plantedOrbPoint(p);q.targetId=null;delete p.subclassLiveOrb;
+ return msg(true,'Dropped the armed alchemist bomb. Move away!');
+}
+function plantedOrbView(s,p){
+ const out=[];for(const row of s.subclassPlantedOrbs??[]){
+  if(row.until<=s.time)continue;const n=row.targetId&&elementalActor(s,row.targetId),attached=n&&alive(n)&&familyIdentity(n)===row.targetLife;
+  if(attached&&!realmCanSee(s,p,n))continue;
+  const at=attached?plantedOrbPoint(n):row.last;if(!realmCanSee(s,p,at))continue;
+  out.push({...at,id:row.id,kind:'liveOrb',height:attached?.45:.055});
+ }return out;
+}
+function stepCourierOrbs(s){
+ if(!s.subclassPlantedOrbs?.length)return;
+ const remaining=[];for(const row of s.subclassPlantedOrbs){
+  const n=row.targetId&&elementalActor(s,row.targetId);
+  if(n&&alive(n)&&familyIdentity(n)===row.targetLife)row.last=plantedOrbPoint(n);
+  else if(row.targetId){if(n?.subclassLiveOrb?.id===row.id)delete n.subclassLiveOrb;row.targetId=null;}
+  if(row.until>s.time){remaining.push(row);continue;}
+  // Remove the live item before applying the real shared terminal effect.
+  // Damage cannot cause a recursive duplicate on a death/loot transition.
+  if(n?.subclassLiveOrb?.id===row.id)delete n.subclassLiveOrb;
+  const owner=elementalActor(s,row.ownerId),source=owner&&familyIdentity(owner)===row.ownerLife?owner:{...row.ownerSnapshot,...row.last};
+  if(row.cargo?.pack?.classVolatileOrb===1){
+   delete row.cargo.pack.classVolatileOrb;
+   ruptureClassThrow(s,{ref:row.id,vx:1,vy:0,classThrown:{}},{kind:'classVolatileOrb',rupture:{ignite:true}},row.last,source);
+  }
+ }
+ s.subclassPlantedOrbs=remaining;
+}
+// Scrap Luck works on the actual local material economy. A finds real
+// loose goods, F/W recover real consumables, and E builds the physical
+// makeshift shield from the same inputs as the normal joinery recipe.
+const scrapShieldInputs=Object.freeze({plank:2,strap:1});
+function scrapSourceRows(s,p,range){
+ const list=[];
+ for(const d of Object.values(s.drops??{})){
+  if(!d?.pack||d.reserved||d.modularDrop||d.carryPack||d.tradeOrder||d.vessel||d.cemeteryWorker||d.carriedByRole||d.carriedByPerson||d.cartId||d.bodyBench||d.burial||!canTakeDrop(s,p,d)||distance(p,d)>range||!inSameSpace(s,p,d)||!realmCanSee(s,p,d,{range})||elementalCoverRay(s,p,d))continue;
+  if(d.corpse&&(!d.corpse.hostileType||d.corpse.person||!canClassLootCorpse(s,p,d,range)))continue;
+  list.push({d,holder:d});
+  if(d.corpse&&d.subclassPocket?.pack)list.push({d,holder:d.subclassPocket,hidden:true});
+ }
+ return list.sort((a,b)=>distance(p,a.d)-distance(p,b.d)||String(a.d.id).localeCompare(String(b.d.id))||Number(!!a.hidden)-Number(!!b.hidden));
+}
+function prepareScrapLuck(s,p,ops,range){
+ const modes=new Set(ops.filter(o=>o.op==='scrapLuck').map(o=>o.mode)),craft=modes.has('shield');
+ if(craft&&s.freePlay!==true&&!has(realmCraftInventory(s,p),scrapShieldInputs))return null;
+ const rows=scrapSourceRows(s,p,range),finds=[],selected=new Set();
+ const take=(mode,valid)=>{
+  for(const row of rows)for(const item of Object.keys(row.holder.pack??{}).sort()){
+   const key=row.d.id+':'+Number(!!row.hidden)+':'+item;
+   if(!selected.has(key)&&row.holder.pack[item]>0&&inventoryTransferItem(item)&&packRoom(s,p,item)>0&&valid(item,row)){
+    selected.add(key);finds.push({...row,item});return true;
+   }
+  }
+  return false;
+ };
+ if(modes.has('orb')&&!take('orb',item=>item==='classVolatileOrb'))return null;
+ if(modes.has('heal')&&!take('heal',item=>['classHealingPotion','clothBandage','rag'].includes(item)))return null;
+ if(modes.has('find')&&!take('find',(item,row)=>!row.hidden&&item!=='gold'&&!(craft&&Object.hasOwn(scrapShieldInputs,item))&&!(modes.has('orb')&&item==='classVolatileOrb')&&!(modes.has('heal')&&['classHealingPotion','clothBandage','rag'].includes(item))))return null;
+ const bag={};for(const q of finds)add(bag,q.item,1);
+ if(finds.length&&(!cargoFits(s,p,itemBagWeight(s,bag))||gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,bag)))return null;
+ return {craft,finds};
+}
+function commitScrapLuck(s,p,row){
+ if(!row)return false;
+ // All finds and craft materials were independently preflighted. The
+ // shield uses ordinary craft spend, output may be a real nearby drop.
+ for(const q of row.finds){
+  if(carryPackMove(q.holder,p,q.item,1)!==1)return false;
+  if(q.holder.qualities?.[q.item])(p.quality??={})[q.item]=Math.max(p.quality?.[q.item]??0,q.holder.qualities[q.item]);
+  if(q.hidden&&!count(q.holder.pack))delete q.d.subclassPocket;
+  if(q.d.corpse)removeSpentCorpse(s,q.d);else if(!count(q.d.pack)&&!q.d.warPlanPapers?.length)delete s.drops[q.d.id];
+  abilityVisual(s,'mark',p,q.d,p);
+ }
+ if(row.craft){
+  const paid=spendRealmCraft(s,p,scrapShieldInputs);if(!paid.ok)return false;
+  craftLooseOutput(s,p,'classMakeshiftShield',1,bannerForCraft(s,p));
+  abilityVisual(s,'ward',p,p,p);
+ }return true;
+}
+function prepareCourierSlip(s,p,first,allies,ops){
+ // This receipt comes from actual authoritative walking/sprinting,
+ // never from a client claimed direction or a stationary hotbar press.
+ if(!((p.strideLease??0)>s.time||(classMotion.get(p)??0)>s.time))return null;
+ if(ops.some(o=>['courierBurden','courierOrb','courierDelivery'].includes(o.op)))return {modifier:true};
+ const targets=[first,...allies.filter(n=>combatPartyAllies(s,p,n))].filter(n=>n&&alive(n)&&!n.golemId&&!n.rescue&&n.pack&&distance(p,n)<=1.15);
+ const sources=craftCarriedSources(s,p).sort((a,b)=>Number(['hand','slot','haul'].includes(b.kind))-Number(['hand','slot','haul'].includes(a.kind)));
+ for(const n of targets)for(const source of sources)for(const item of Object.keys(source.holder.pack??{}).sort()){
+  if(item==='gold'||GEAR[item]||physicalPackKind(item)||furnitureItem(item)||!inventoryTransferItem(item)||source.qty(item)<1||packRoom(s,n,item)<1)continue;
+  return {source,item,target:n};
+ }return null;
+}
+function commitCourierSlip(s,p,row){
+ if(!row)return false;
+ if(!row.modifier){
+  if(!alive(row.target)||row.source.qty(row.item)<1||packRoom(s,row.target,row.item)<1||carryPackMove(row.source.holder,row.target,row.item,1)!==1)return false;
+  row.source.finish?.();abilityVisual(s,'mark',row.target,p,row.target);
+ }
+ // The actual class-only opportunity contact system respects this
+ // temporary immunity; it does not bypass terrain or physical restraints.
+ addClassBuff(s,p,{key:'immune:opportunity',duration:6},1);return true;
+}
+// A Clothespin can remain attached to a real quiver or carried pouch.
+// The same paid thrown pin has one custodian, and returns as an ordinary
+// physical drop when removed, lost with a pack, or expired.
+function pinContainer(n,id=null){return id==null||id==='pack'?n.carryPacks?.active??'pockets':id;}
+function wornTravelCloak(n){return n?.carriedSlots?.back?.item==='classTravelCloak'&&n.carriedSlots.back.qty===1;}
+function cloakPinCandidate(s,n){
+ if(!alive(n)||!wornTravelCloak(n)||n.golemId||n.rescue)return null;
+ const w=wallContactAt(s,n.x,n.y,.58);return w&&w.hp!==0&&!w.gate?.open?{wall:w.id,x:n.x,y:n.y}:null;
+}
+function pinnedCloak(s,n){
+ if(s.sneakServerView)return n?.subclassCloakPinUntil>s.time;
+ const q=n?.subclassPinJam;if(!q?.cloak||q.until<=s.time||q.life!==familyIdentity(n)||!wornTravelCloak(n))return false;
+ const w=s.walls?.[q.cloak.wall];return !!w&&w.hp!==0&&!w.gate?.open&&distance(n,q.cloak)<.6;
+}
+function pinJamActive(s,n,mode=null){
+ const q=n?.subclassPinJam;
+ return !!q&&q.until>(s?.time??0)&&q.life===familyIdentity(n)&&(!mode||q.mode===mode)&&
+  (q.mode!=='pouch'||q.container==='pockets'||!!n.carryPacks?.items?.[q.container])&&(!q.cloak||pinnedCloak(s,n));
+}
+export function realmHasPinJam(s,n){return pinJamActive(s,n);}
+function pinnedPouch(s,n,id=null){return pinJamActive(s,n,'pouch')&&n.subclassPinJam.container===pinContainer(n,id);}
+function pinJamCandidate(s,n){
+ if(!alive(n)||n.golemId||n.rescue||!n.pack||pinJamActive(s,n))return null;
+ if((n.pack.arrows??0)>0||(n.pack.bolts??0)>0)return {mode:'quiver'};
+ const sources=craftCarriedSources(s,n);
+ const row=sources.find(q=>['active','pockets','pack'].includes(q.kind)&&Object.keys(q.holder.pack??{}).some(k=>q.qty(k)>0));
+ return row?{mode:'pouch',container:row.kind==='active'?pinContainer(n):row.kind==='pockets'?'pockets':row.key}:null;
+}
+function attachClassPin(s,shot,p,n){
+ const t=shot.classThrown,cloak=shot.classFlight?.impact?.some(o=>o.op==='cloakPin')?cloakPinCandidate(s,n):null,jam=shot.classFlight?.impact?.some(o=>o.op==='pinJam')?pinJamCandidate(s,n):null,kind=jam?{...jam,...(cloak?{cloak}:null)}:cloak?{mode:'cloak',cloak}:null;
+ if(t?.kind!=='classClothespin'||!kind||(s.subclassPins?.length??0)>=16)return false;
+ const id='class-pin-'+(++s.serial),until=s.time+6*REALM_PLAY_RATE,life=familyIdentity(n);
+ n.subclassPinJam={id,until,life,...kind};if(cloak){n.subclassCloakPinUntil=until;stopRealmStride(n);n.goal=null;n.nav=null;}
+ (s.subclassPins??=[]).push({id,until,target:n.id,life,ownerId:p.id,ownerLife:familyIdentity(p),ownerRole:p.role,
+  last:plantedOrbPoint(n),cargo:t.cargo,...kind});
+ delete shot.classThrown;if(p.lastSubclassThrow?.ref===shot.ref)delete p.lastSubclassThrow;
+ abilityVisual(s,'mark',n,p,n);return true;
+}
+function pinRows(s,p){
+ const out=[];for(const r of s.subclassPins??[]){
+  const n=elementalActor(s,r.target);if(!alive(n)||r.until<=s.time||familyIdentity(n)!==r.life||!realmCanSee(s,p,n))continue;
+  out.push({...plantedOrbPoint(n),id:r.id,kind:'jamPin',height:.57});
+ }return out;
+}
+function releaseClassPin(s,row,n){
+ const owner=elementalActor(s,row.ownerId),role=alive(owner)&&familyIdentity(owner)===row.ownerLife?owner.role:null;
+ if(n?.subclassPinJam?.id===row.id){delete n.subclassPinJam;delete n.subclassCloakPinUntil;}
+ const at={...row.last,...(role?{role}:null)};bindMarketBag(row.cargo,row.cargo.pack);
+ const d=depositDrop(s,at,row.cargo.pack,null,0)??cargoOverflowPile(s,at,row.cargo.pack,null,row.id,row.cargo.quality);
+ if(d){if(!role)d.unclaimed=true;if(row.cargo.quality)d.qualities={...row.cargo.quality};return true;}
+ return false;
+}
+function stepClassPins(s){
+ if(!s.subclassPins?.length)return;
+ const keep=[];for(const r of s.subclassPins){
+  const n=elementalActor(s,r.target);
+  if(alive(n)&&familyIdentity(n)===r.life)r.last=plantedOrbPoint(n);
+  if(r.until>s.time&&alive(n)&&familyIdentity(n)===r.life&&pinJamActive(s,n)&&n.subclassPinJam.id===r.id){keep.push(r);continue;}
+  if(!releaseClassPin(s,r,n))keep.push(r);
+ }s.subclassPins=keep;
+}
+function removeClassPin(s,p){
+ if(!alive(p)||p.ghost||p.offline||p.rescue||p.guardHeld||attackInProgress(p,s.time)||realmActionChannel(p)||classIncapacitated(s,p))return msg(false,'Finish what you are doing before removing the pin.');
+ const hands=handUseSlots(p);if(hands.main&&hands.off)return msg(false,'Free a hand to remove the clothespin.');
+ const r=s.subclassPins?.find(row=>row.target===p.id&&row.life===familyIdentity(p)&&row.id===p.subclassPinJam?.id&&row.until>s.time);
+ if(!r)return msg(false,'No clothespin is attached to you.');
+ r.last=plantedOrbPoint(p);if(!releaseClassPin(s,r,p))return msg(false,'There is no safe place to drop the pin.');
+ s.subclassPins=s.subclassPins.filter(row=>row!==r);p.nextHit=Math.max(p.nextHit??0,s.time+.3*REALM_PLAY_RATE);return msg(true,'Removed the clothespin.');
+}
+// A reinforced mailbag in an actual hand enables fast storage and
+// drawing via the existing reversible equipment transaction. The exact
+// held satchel token, not a permanent player flag or a replacement raw
+// bag, controls the temporary one-second shortcut cooldown exemption.
+function heldMailbagLease(s,p){
+ const r=p?.subclassMailbagFree,slot=r?.slot,row=slot&&p.carriedSlots?.[slot];
+ return !!r&&r.until>s.time&&r.life===familyIdentity(p)&&row?.item==='classMailbag'&&row.mailbagLeaseToken===r.token&&heldSwingProp(p,'classMailbag')===slot;
+}
+export function realmMailbagQuick(p,time){return !!p&&heldMailbagLease({time},p);}
+function armMailbagFree(s,p){
+ const slot=heldSwingProp(p,'classMailbag'),row=slot&&p.carriedSlots?.[slot];
+ if(!row||row.item!=='classMailbag')return false;
+ const token='mailbag-'+(++s.serial);row.mailbagLeaseToken=token;p.subclassMailbagFree={slot,token,life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};
+ abilityVisual(s,'ward',p,p,p);return true;
+}
+const COURIER_REDIRECT='cls-the-courier-post-rider-06';
+const redirectItem=k=>inventoryTransferItem(k)&&(k==='classHealingPotion'||k==='classVenomSalve'||/^scroll[A-Z]/.test(k));
+function redirectNearby(s,a,b){
+ return a!==b&&alive(a)&&alive(b)&&!a.ghost&&!b.ghost&&!a.rescue&&!b.rescue&&!a.offline&&!b.offline&&combatPartyAllies(s,a,b)&&inSameSpace(s,a,b)&&distance(a,b)<=3&&!elementalCoverRay(s,a,b)&&realmCanSee(s,a,b,{range:3});
+}
+function redirectCourier(s,p,c){return redirectNearby(s,p,c)&&!!learnedSubclassAbility(c,COURIER_REDIRECT,['W'],'skill');}
+function courierRedirectView(s,p){
+ if(!alive(p))return [];
+ const partners=Object.values(s.players??{}).filter(n=>redirectNearby(s,p,n)),couriers=partners.filter(n=>redirectCourier(s,p,n)),items=Object.keys(craftCarriedTotals(craftCarriedSources(s,p))).filter(redirectItem);
+ return couriers.map(c=>({id:c.id,name:c.name??'Courier',accept:!!(p.subclassCourierAccept?.id===c.id&&p.subclassCourierAccept.life===familyIdentity(c)&&p.subclassCourierAccept.ownerLife===familyIdentity(p)&&p.subclassCourierAccept.until>s.time),items,recipients:partners.filter(n=>n!==c&&redirectNearby(s,c,n)).map(n=>({id:n.id,name:n.name??'Party member'})),authorization:p.subclassCourierDonor?.courier===c.id&&p.subclassCourierDonor.courierLife===familyIdentity(c)&&p.subclassCourierDonor.ownerLife===familyIdentity(p)&&p.subclassCourierDonor.until>s.time?{recipient:p.subclassCourierDonor.recipient,item:p.subclassCourierDonor.item}:null}));
+}
+function courierRedirectConsent(s,p,a){
+ const c=elementalActor(s,a.id);
+ if(a.enabled===false){if(a.command==='courierRedirectAccept')delete p.subclassCourierAccept;else delete p.subclassCourierDonor;return msg(true,'Courier redirect consent revoked.');}
+ if(!redirectCourier(s,p,c))return msg(false,'Choose a nearby visible party courier with Return to Sender Water.');
+ if(a.command==='courierRedirectAccept'){p.subclassCourierAccept={id:c.id,life:familyIdentity(c),ownerLife:familyIdentity(p),until:s.time+60*REALM_PLAY_RATE};return msg(true,'Consent to receive one actual redirected consumable.');}
+ const n=elementalActor(s,a.recipient),item=a.item;
+ if(!redirectNearby(s,p,n)||n===c||!redirectNearby(s,c,n)||!redirectItem(item)||!(craftCarriedTotals(craftCarriedSources(s,p))[item]>0))return msg(false,'Choose a nearby party recipient and one carried potion or known scroll.');
+ p.subclassCourierDonor={courier:c.id,courierLife:familyIdentity(c),recipient:n.id,recipientLife:familyIdentity(n),ownerLife:familyIdentity(p),item,until:s.time+60*REALM_PLAY_RATE};return msg(true,'Authorized one exact consumable transfer through this courier.');
+}
+function prepareCourierRedirect(s,p){
+ for(const donor of Object.values(s.players??{})){
+  const q=donor.subclassCourierDonor;if(!q||q.courier!==p.id||q.courierLife!==familyIdentity(p)||q.ownerLife!==familyIdentity(donor)||q.until<=s.time||!redirectNearby(s,p,donor)||!redirectItem(q.item))continue;
+  const n=elementalActor(s,q.recipient),accept=n?.subclassCourierAccept;
+  if(!n||n===donor||n===p||familyIdentity(n)!==q.recipientLife||!redirectNearby(s,p,n)||!redirectNearby(s,donor,n)||!accept||accept.id!==p.id||accept.life!==familyIdentity(p)||accept.ownerLife!==familyIdentity(n)||accept.until<=s.time||packRoom(s,n,q.item)<1)continue;
+  const src=craftCarriedSources(s,donor).find(o=>o.qty(q.item)>=1);if(src)return {donor,n,src,item:q.item};
+ }
+ return null;
+}
+function commitCourierRedirect(s,p,r){
+ if(!r||!prepareCourierRedirect(s,p)||r.src.qty(r.item)<1||packRoom(s,r.n,r.item)<1)return false;
+ if(carryPackMove(r.src.holder,r.n,r.item,1)!==1)return false;
+ r.src.finish?.();delete r.donor.subclassCourierDonor;delete r.n.subclassCourierAccept;
+ abilityVisual(s,'mark',r.n,p,r.n);return true;
+}
+function prepareCourierDelivery(s,p,mode,allies){
+ const candidates=allies.filter(n=>n!==p&&!n.golemId&&alive(n)&&!n.ghost&&!n.offline&&!n.rescue&&combatPartyAllies(s,p,n)&&n.pack);
+ const sources=craftCarriedSources(s,p);
+ if(mode==='potion'){
+  const source=sources.find(o=>o.qty('classHealingPotion')>=1),target=candidates.find(n=>packRoom(s,n,'classHealingPotion')>=1);
+  return source&&target?{source,item:'classHealingPotion',targets:[target]}:null;
+ }
+ const held=sources.filter(o=>['hand','slot','haul'].includes(o.kind)).flatMap(source=>Object.keys(source.holder.pack).sort().filter(item=>source.qty(item)>=3&&item!=='gold'&&inventoryTransferItem(item)).map(item=>({source,item})));
+ for(const row of held){const targets=candidates.filter(n=>packRoom(s,n,row.item)>=1).slice(0,3);if(targets.length===3)return {...row,targets};}
+ return null;
+}
+function commitCourierDelivery(s,p,row){
+ if(!row||row.source.qty(row.item)<row.targets.length||row.targets.some(n=>packRoom(s,n,row.item)<1||!combatPartyAllies(s,p,n)))return false;
+ for(const n of row.targets){
+  if(carryPackMove(row.source.holder,n,row.item,1)!==1)return false;
+  abilityVisual(s,'mark',n,p,n);
+ }
+ row.source.finish?.();return true;
+}
+function classDrinkPotion(s,p,salve=false){
+ if(!alive(p)||p.ghost||p.offline||p.rescue||isSoul(p)||p.rest||p.guardHeld||p.elementalChannel||attackInProgress(p,s.time)||classIncapacitated(s,p)||p.stunnedUntil>s.time)return msg(false,'Finish what you are doing before drinking a potion.');
+ if(p.hp>=maxHealth(s,p))return msg(false,'Your health is already full.');
+ const item=salve?'classVenomSalve':'classHealingPotion',src=craftCarriedSources(s,p).find(o=>o.qty(item)>=1);if(!src)return msg(false,'You are not carrying that restorative.');
+ const consumed={pack:{}};if(carryPackMove(src.holder,consumed,item,1)!==1)return msg(false,'That restorative is no longer available.');
+ src.finish?.();const healed=elementalHeal(s,p,p,classValue(s,p,{op:'heal',dice:salve?[1,6]:[2,6]}));
+ abilityVisual(s,'ward',p,p,p);return msg(true,(salve?'Applied one healing salve':'Drank one healing potion')+'; restored '+Math.round(healed*10)/10+' HP.');
 }
 function craftCarriedTotals(sources){
  const totals=Object.create(null);
@@ -4059,8 +4737,8 @@ export function stabilizeRealmPlayer(s,helper,patient,amount,{reach=6,stand=fals
  return finishRealmStabilization(s,patient,amount);
 }
 function finishRealmStabilization(s,patient,amount,assisting=null){
- const r=patient.rescue;
- r.state='stabilized';delete r.remaining;delete r.duration;delete r.fellAt;delete r.killer;
+ const r=patient.rescue;delete patient.subclassDeathSaveBonus;delete patient.subclassDeathSaveOverride;
+ r.state='stabilized';delete patient.subclassFellSource;delete r.remaining;delete r.duration;delete r.fellAt;delete r.killer;
  r.maxHealth=maxHealth(s,patient);r.health=Math.min(r.maxHealth*.55,amount);
  delete patient.deathCause;delete patient.deathIncident;
  const name=patient.name??'A wayfarer';
@@ -4083,10 +4761,11 @@ export function realmCanBandageOther(s,p,n){
  if(n.rescue)return canStabilizeRealmPlayer(s,p,n,{reach:BANDAGE_REACH});
  return alive(n)&&rescueReach(s,p,n,BANDAGE_REACH)&&realmCanDetectSneak(s,p,n);
 }
-function completeBandage(s,p,n,item){
+function completeBandage(s,p,n,item,{carried=false}={}){
  const def=BANDAGES[item],hp=bandageHealing(p,item,option(s,'healingPower')),downed=n.rescue?.state==='downed',instant=bandagesInstant(p);
- if(!p.pack?.[item]||p.pack[item]<1)return msg(false,'That bandage is no longer in your pack.');
+ if(carried?!(craftCarriedTotals(craftCarriedSources(s,p))[item]>=1):!(p.pack?.[item]>=1))return msg(false,carried?'That bandage is no longer in your carried inventory.':'That bandage is no longer in your pack.');
  let recovery=hp;
+ if(carried&&downed)return msg(false,'This self-treatment cannot stabilize a downed patient.');
  if(downed){
   // A valid bandage spends the first point of its healing dose getting the
   // player back on their feet. The rest is the normal ongoing treatment.
@@ -4096,6 +4775,7 @@ function completeBandage(s,p,n,item){
  }else{
   if(!alive(n)||n.hp>=maxHealth(s,n))return msg(false,n===p?'You are already at full health.':'That character does not need treatment.');
   if(n.bandageRecovery)return msg(false,'An applied bandage is still healing.');
+  if(carried&&!spendRealmCraft(s,p,{[item]:1}).ok)return msg(false,'That bandage is no longer carried.');
   if(instant)n.hp=Math.min(maxHealth(s,n),n.hp+hp);
  }
  if(!instant&&recovery>0){
@@ -4104,7 +4784,7 @@ function completeBandage(s,p,n,item){
   const who=n.role?'seat:'+n.role:'resident:'+n.id;
   (s.bandageMending??={})[who]=n.role?{role:n.role,life:familyIdentity(n)}:{id:n.id};
  }
- add(p.pack,item,-1);
+ if(!carried)add(p.pack,item,-1);
  eventPoint(s,'heal',p.x,p.y,n.x,n.y,n);abilityVisual(s,'spell:heal',n,p,n);
  return msg(true,downed?(n.name??'Your ally')+' is back on their feet.':
   def.name+' applied'+(instant?'.':' · healing over '+def.seconds+' seconds.'));
@@ -4245,6 +4925,7 @@ export function syncRealmRescues(s){
   if(p.carryingPlayerRole&&s.players[p.carryingPlayerRole]?.rescue?.carrierRole!==p.role)delete p.carryingPlayerRole;
 }
 function clearRescuePatient(s,p){
+ if(p.rescue){delete p.subclassDeathSaveBonus;delete p.subclassDeathSaveOverride;delete p.subclassFellSource;}
  const carrier=s.players[p.rescue?.carrierRole];
  if(carrier?.carryingPlayerRole===p.role)delete carrier.carryingPlayerRole;
  delete p.rescue;
@@ -4259,7 +4940,30 @@ function beginRescue(s,p,cause,killer=null,detail={}){
  p.rescue={state:'downed',remaining:RESCUE_SECONDS,duration:RESCUE_SECONDS,fellAt:s.time,health:0,maxHealth:maxHealth(s,p),...(killer?{killer}:{})};
  syncRealmRescues(s);
  log(s,(p.name??'A wayfarer')+' is down! A nearby companion, healer or willing citizen has three minutes to help.');
+ const responder=Object.values(s.players??{}).filter(n=>n!==p&&classReactionAvailable(s,n)).flatMap(n=>{
+  const row=(n.subclassReactions??[]).find(r=>r.trigger==='downedAlly'&&r.until>s.time&&r.life===familyIdentity(n)&&canStabilizeRealmPlayer(s,n,p,{reach:r.radius})&&!elementalCoverRay(s,n,p));return row?[{n,row}]:[];
+ }).sort((a,b)=>distance(a.n,p)-distance(b.n,p))[0];
+ if(responder&&finishRealmStabilization(s,p,1,responder.n))spendClassReaction(s,responder.n,'subclassReactions',responder.row);
  return true;
+}
+// Only explicitly armed class effects introduce a real d20 rescue-expiry
+// check. The ordinary three-minute countdown and death path stay untouched.
+function classDeathSave(s,p,r){
+ const life=familyIdentity(p),self=p.subclassDeathSaveBonus?.life===life?p.subclassDeathSaveBonus:null;
+ const helpers=Object.values(s.players??{}).filter(n=>n!==p&&alive(n)&&!n.ghost&&!n.offline&&!n.rest&&rescueAllied(s,n,p)&&inSameSpace(s,n,p));
+ const aura=helpers.map(n=>({n,row:n.subclassDeathSaveAura})).filter(({n,row})=>row?.until>s.time&&row.life===familyIdentity(n)&&distance(n,p)<=row.radius&&!elementalCoverRay(s,n,p)&&!(row.used??[]).includes(life)&&(row.used??[]).length<12).sort((a,b)=>b.row.amount-a.row.amount||distance(a.n,p)-distance(b.n,p))[0];
+ const claim=p.subclassDeathSaveOverride,override=claim?.life===life&&claim.fellAt===r.fellAt?helpers.find(n=>n.id===claim.source&&familyIdentity(n)===claim.sourceLife&&distance(n,p)<=claim.radius&&!elementalCoverRay(s,n,p)):null;
+ if(!self&&!aura&&!override)return false;
+ delete p.subclassDeathSaveBonus;delete p.subclassDeathSaveOverride;
+ if(aura)(aura.row.used??=[]).push(life);
+ const raw=classDice(s,p,{dice:[1,20],rollScope:'deathSave'}).total,bonus=(self?.amount??0)+(aura?.row.amount??0);
+ const failed=raw===1||raw+bonus<10;
+ const natural=raw===20||failed&&!!override;
+ const receipt=classRollReceipts.get(p);if(receipt)classRollReceipts.set(p,{...receipt,bonus,success:natural||!failed,override:failed&&!!override});
+ log(s,(p.name??'A wayfarer')+' death save: '+raw+' + '+bonus+' vs 10'+(failed&&override?' (Dead Man’s Hand changes failure to 20).':'.'));
+ if(natural){clearRescuePatient(s,p);p.hp=1;delete p.deathCause;delete p.deathIncident;delete p.lastRecordedDeath;dynastyRemember(s,p);return true;}
+ if(!failed)return finishRealmStabilization(s,p,1,aura?.n??null);
+ return false;
 }
 function tickRealmRescues(s,start,dt,active,wallRate){
  syncRealmRescues(s);
@@ -4268,6 +4972,7 @@ function tickRealmRescues(s,start,dt,active,wallRate){
   if(r.state==='downed'){
    r.remaining=Math.max(0,r.remaining-Math.max(0,s.time-Math.max(start,r.fellAt??start))/wallRate);
    if(r.remaining>1e-7)continue;
+   if(classDeathSave(s,p,r))continue;
    const hostile=record(s.foes,r.killer);
    if(hostile)creditHostileVictory(s,hostile);
    clearRescuePatient(s,p);
@@ -4341,7 +5046,8 @@ function startHeroRest(s,p,mode,bed=heroBed(s,p)){
  const until=mode==='hour'?now+DAY/24:nextRealmSunrise(s,now)+familyDawnGrace;
  p.goal=null;p.task=null;p.guardHeld=false;stopRealmStride(p);
  breakRealmSneak(s,p);
- p.rest={house:bed.id,floor:bed.floor,furniture:bed.furniture,until,mode,settled:false,...(bed.outdoor?{outdoor:bed.outdoor}:bed.fixture?{fixture:true}:{})};
+ const armorComfort=heavyMailWorn(p)&&p.subclassArmoredRest?.until>s.time&&p.subclassArmoredRest.life===familyIdentity(p);if(armorComfort)delete p.subclassArmoredRest;
+ p.rest={...(armorComfort?{armoredComfort:true}:{}),house:bed.id,floor:bed.floor,furniture:bed.furniture,until,started:now,mode,settled:false,...(bed.outdoor?{outdoor:bed.outdoor}:bed.fixture?{fixture:true}:{})};
  return null;
 }
 function endFamilyRest(s,p){
@@ -4356,9 +5062,8 @@ export function stopRealmRest(s,p){
 function checkHeroRest(s,p,dt=0){
  if(!p.rest)return false;
  const bed=heroBed(s,p);
- if(!bed||bed.id!==p.rest.house||bed.floor!==p.rest.floor||!canRestAt(s,p,bed)||restUnsafe(s,p)||realmCalendarTime(s)+1e-7>=p.rest.until){
-  endFamilyRest(s,p);delete p.rest;return false;
- }
+ if(!bed||bed.id!==p.rest.house||bed.floor!==p.rest.floor||!canRestAt(s,p,bed)||restUnsafe(s,p)){endFamilyRest(s,p);delete p.rest;return false;}
+ if(realmCalendarTime(s)+1e-7>=p.rest.until){if(p.rest.settled&&(p.rest.mode==='hour'||['dawn','family'].includes(p.rest.mode)&&Number.isFinite(p.rest.started)&&p.rest.until-p.rest.started>=DAY/24)){p.subclassShortRestEpoch=(p.subclassShortRestEpoch??0)+1;delete p.subclassRimArmed;}endFamilyRest(s,p);delete p.rest;return false;}
  if(!p.rest.settled&&dt){
   if(distance(p,bed)<.17||walk(s,p,bed,dt,1.45))p.rest.settled=true;
  }
@@ -4621,7 +5326,8 @@ function updateDoors(s){
   if(d.knock&&(!activeDoorKnock(s,b,d.knock)||!alive(s.people[d.knock.resident])))clearDoorKnock(s,b);
   if(d.hp<=0||b.hp<=0)continue;
   const shelter=b.familyShelterUntil>s.time;
-  const canLock=(isNight(s)||shelter)&&!(d.unlockedUntil>s.time);
+  if(d.hingeBroken){d.open=true;d.locked=false;delete d.closeAt;continue;}
+  const canLock=!d.lockBroken&&(isNight(s)||shelter)&&!(d.unlockedUntil>s.time);
   if(shelter&&!d.open)continue;
   if(!canLock)d.locked=false;
   if(d.open&&d.closeAt<=s.time&&!users.some(n=>inJamb(b,n))){
@@ -4769,7 +5475,7 @@ const fortMoveCache=new WeakMap();
 function fortStep(s,n,p,dt,rate=1.9){
  const w=s.walls[p.wall],d=distance(n,p);
  if(!w)return false;
- const speed=rate*option(s,'npcSpeed'),u=d>0?Math.min(1,dt*speed/d):1;
+ const speed=rate*option(s,'npcSpeed')*(p.stair?1:gutterDeckTraction(s,n,w)),u=d>0?Math.min(1,dt*speed/d):1;
  const dx=(p.x-n.x)*u,dy=(p.y-n.y)*u;
  n.x+=dx;n.y+=dy;aimToward(n,dx,dy);
  n.fortWall=w.id;
@@ -4912,20 +5618,59 @@ function playerAttackMovementPace(p,now){
  const cue=p.combatCue;
  return cue?.kind==='melee'&&now>=cue.start&&now<cue.contactEnd ? .55 : 1;
 }
+const classMotion=new WeakMap();
+function noteClassMotion(s,p,x,y){if(Math.hypot(p.x-x,p.y-y)>.001){classMotion.set(p,s.time+.2);trailMotion(s,p,x,y,subclassWorldApi);tripWireMotion(s,p,x,y,subclassWorldApi);rimOilMotion(s,p,x,y,subclassWorldApi);sharpEdgeMotion(s,p,x,y,subclassWorldApi);moveVoluntaryTow(s,p,x,y);if(!s.sneakServerView&&s.subclassContactEventUntil>s.time)triggerClassEvent(s,p,'edictMotion',null,'motion');if(!s.sneakServerView&&s.subclassPenaltyActive)penaltyTurn(s,p);if(s.subclassMarrowBraceUntil>s.time)marrowChargeContact(s,p,{x,y});}}
 export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false,facing=null,intent=null){
+ if(p.subclassDirgeFleeUntil>s.time)return false;
+ if(cartChargeFor(s,p)&&!cartChargeAuthority.has(p))return false;
+ const houndRide=p.role&&houndForRider(s,p),ride=p.role&&boneChassisFor(s,p);if(ride||houndRide){if(ride&&!bonePilotIsDriver(s,ride,p))return false;const dx=d.x-p.x,dy=d.y-p.y;if(Math.hypot(dx,dy)<.16)return true;predictRealmStep(s,p,dx,dy,dt,false);return Math.hypot(d.x-p.x,d.y-p.y)<.18;}
+ const {x,y}=p;try{return realmWalkInternal(s,p,d,dt,speed,wagon,jamb,facing,intent);}finally{noteClassMotion(s,p,x,y);}
+}
+function classTravelCost(s,p,x,y){
+ const base=classTravelCostBase(s,p,x,y);
+ return (s.subclassSpanIndex||s.subclassTrapRows?.some(t=>t.kind==='span'))&&classBuff(s,p,'ignoreDifficult')<=0?subclassSpanCost(s,p,x,y,base,{actor:elementalActor,ownerLife:familyIdentity,allied:elementalAllies}):base;
+}
+function classTravelCostBase(s,p,x,y){
+ if(shallowWaterLift(s,p)>0)return 1;
+ if(realmSwimLift(s,p)>0)return p.subclassSwimUntil>s.time?1:2;
+ // Lead Sole is bottom walking, never water-walking or air breathing.
+ // Once physically submerged, genuine deep-water drag applies even to
+ // inland inundation. The class cancels only that drag; normal slope,
+ // collision, burden and respiration remain active.
+ const underwater=(p.subclassBreath?.exposure==='water'||classBuff(s,p,'underwaterPace')>0)&&respiratoryExposure(s,p,[])==='water';
+ if(underwater){
+  const cost=costTile(s,x,y);
+  if(classBuff(s,p,'underwaterPace')>0||classBuff(s,p,'ignoreWaterSlow')>0)return waterTile(terrain(s,x,y))?1:cost;
+  return Math.max(2,cost);
+ }
+ if(!p.inside&&!p.bridgeUnder&&!p.bodyCart&&!p.tradeCart&&!p.livestockMount&&!p.chassisRide&&soilWaterlogged(s,p.x,p.y)&&!classBuff(s,p,'mudPace')&&!classBuff(s,p,'ignoreDifficult'))return Math.max(1.5,costTile(s,x,y));
+
+ const c=p.bodyCart&&s.bodyCarts?.[p.bodyCart];if(c?.driverRole===p.role&&(waterAt(s,x,y)>0||s.fineEarth?.[hexKey(...terrainHex(p.x,p.y))]?.subclassRubble>0))return c.subclassRutUntil>s.time?1:Math.max(1.35,costTile(s,x,y));
+ if(classBuff(s,p,'ignoreDifficult')>0)return Math.min(1,costTile(s,x,y));
+ if(!p.inside&&!p.bridgeUnder&&!p.fortWall&&s.fineEarth?.[hexKey(...terrainHex(p.x,p.y))]?.subclassRubble>.018)return Math.max(1.5,costTile(s,x,y));
+ if(!p.inside&&!p.bridgeUnder&&!p.fortWall){const row=s.fineEarth?.[hexKey(...terrainHex(p.x,p.y))];if((row?.magicMaterial==='scorch'||row?.surfaceWear==='charred')&&!classBuff(s,p,'ignoreAshSlow'))return Math.max(1.35,costTile(s,x,y));}
+ if(p.subclassBuffs&&(classBuff(s,p,'ignoreWaterSlow')>0||classBuff(s,p,'ignoreSlopeSlow')>0)){
+  const t=terrain(s,x,y);
+  if(waterTile(t)&&classBuff(s,p,'ignoreWaterSlow')>0||['hill','peak'].includes(t)&&classBuff(s,p,'ignoreSlopeSlow')>0)return 1;
+ }
+ return costTile(s,x,y);
+}
+function realmWalkInternal(s,p,d,dt,speed,wagon,jamb,facing,intent){
+ if(pinnedCloak(s,p)||marginPhased(s,p)||collapseHeld(s,p,subclassWorldApi)||classGrappled(s,p)||p.subclassThreadDraggedUntil>s.time||p.subclassPierVaultUntil>s.time||p.furnaceChargeUntil>s.time||p.subclassBlitzUntil>s.time||p.subclassWingCarrier)return false;
  if(p.role)speed*=playerAttackMovementPace(p,s.time);
  if(!jailMoving.has(p)&&(royalDetained(s,p)||s.warSpokenMuster===1&&battleCampDetained(s,p)||!p.role&&battlefieldActing(s,p)))return false;
  const pedestrian=s.sharedFootPace===1&&!p.role&&!p.creature&&!p.animal&&!p.child&&!jamb;
  const onFoot=pedestrian&&!wagon&&!p.tradeCart,charge=intent?.kind==='charge';
  if(s.handcartWalkVersion===1&&p.tradeCart)speed=REALM_WALK_SPEED;
  if(onFoot&&(speed>NPC_CAREFUL_PACE||intent==='run'||charge))speed=REALM_WALK_SPEED;
+ if(!wagon&&!jamb&&!p.tradeCart&&!p.livestockMount)speed+=markedMoveBonus(s,p,d.x-p.x,d.y-p.y)*playerAttackMovementPace(p,s.time);
  const sustained=onFoot||charge&&!p.role&&!p.creature&&!p.animal&&!p.child&&!wagon&&!jamb;
  if(!sustained||(intent!=='run'&&!charge)||!canRealmSprint(s,p)||p.sprintExhausted&&p.stamina<SPRINT_READY||dt<=0)
   return walkRoute(s,p,d,dt,speed,wagon,jamb,facing);
  if(p.sprintExhausted)delete p.sprintExhausted;
  const stamina=Number.isFinite(p.stamina)?p.stamina:maxStamina(s,p),drain=realmSprintDrain(s,p);
  const running=Math.min(dt,Math.max(0,stamina)/drain);
- if(running<=0){p.sprintExhausted=true;return walkRoute(s,p,d,dt,speed,wagon,jamb,facing);}
+ if(running<=0){classSprintExhausted(s,p);return walkRoute(s,p,d,dt,speed,wagon,jamb,facing);}
  const {x,y}=p,previous=p.sprinting,regularGain=realmRunGain(s,p,stamina);
  let gain=regularGain,acceleration=1,old=0;
  if(charge){
@@ -4943,13 +5688,17 @@ export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false,facing=null,intent=
   if(Math.hypot(p.x-x,p.y-y)>1e-7){
    if(charge)militaryStride.set(p,{key:intent.key,at:s.time,stride:Math.min(CHARGE_RAMP,old+running)});
    p.stamina=Math.max(0,stamina-running*drain*(charge ? .48+.32*acceleration : 1));
-   if(p.stamina<1e-8)p.sprintExhausted=true;
+   if(p.stamina<1e-8)classSprintExhausted(s,p);
   }
   return arrived;
  }finally{ if(previous===undefined)delete p.sprinting;else p.sprinting=previous; }
 }
 function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
+ if(p.golemId==='class-thrall')speed=choirBorrowPace(s,p,speed);
+ const fear=classFearDestination(s,p);if(fear)d=fear;
+ if(!p.role&&p.subclassBuffs)speed=Math.max(0,speed*(1+classBuff(s,p,'move'))+classBuff(s,p,'moveFlat')+classBuff(s,p,'ectoMoveFlat')+classBuff(s,p,'paritySpeed'));
  if(p.elementalStatuses)speed*=elementalPace(p,s.time);
+ speed*=classBurdenPace(s,p)*wornArmorPace(s,p);
  if(p.fortWall&&!fortExit(s,p,dt))return false;
  if(s.realmSight===1&&!p.role&&!sightActive.has(p)&&!p.familyEscape&&!p.familyDefense&&!civicDefenseHeld(s,p)){
   const q=s.sightIntel?.[p.id];
@@ -5001,18 +5750,19 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
   if(dd<.045)return;
   const x=Math.floor(p.x),y=Math.floor(p.y),rd=p.bridgeUnder?null:s.directed?!p.inside&&roadPace(s,p.x,p.y,false,!p.role):roadAt(s,x,y),
    wet=aquatic&&!p.inside&&navWet(s,x,y)&&!tileDeckAt(s,p.x,p.y,p.bridgeUnder);
-  let rate=speed*(wet?2:(s.directed?rd||1/costTile(s,x,y):rd?({stone:1.38,wood:1.22,dirt:1.12}[rd]??1):1/costTile(s,x,y)));
+  let rate=speed*collapsePace(s,p,subclassWorldApi)*scalePace(s,p,subclassWorldApi)*(wet?2:(s.directed?rd||1/classTravelCost(s,p,x,y):rd?({stone:1.38,wood:1.22,dirt:1.12}[rd]??1):1/classTravelCost(s,p,x,y)));
   if(p.buffs?.fleet>s.time||p.buffs?.rally>s.time)rate*=1.35;
   if((s.sharedFootPace!==1||p.creature||p.child)&&p.stats?.agility>=4)rate*=1.10;
-  if(!p.inside&&!p.bridgeUnder)rate*=snowTravelPace(s,p.x,p.y);
+  if(!p.inside&&!p.bridgeUnder&&classBuff(s,p,'ignoreDifficult')<=0)rate*=snowTravelPace(s,p.x,p.y);
   if(p.role)rate*=specialFootPace(s,p,rd);
   else if(p.buffs?.treeSlow>s.time)rate*=.75;
   const m=Math.min(dd,rate*tm*(realmSneaking(s,p)?REALM_SNEAK_PACE:1)*(facing?realmDirectionalPace(dx,dy,facing.x,facing.y):1)),nx=p.x+dx/dd*m,ny=p.y+dy/dd*m;
   const cutArea=p.role&&!jamb&&!wagon&&!p.inside&&!p.bodyCart&&s.fineEarth&&
    (Number.isFinite(p.excavationZ)||excavationRim(s,...terrainHex(nx,ny))||excavationRim(s,...terrainHex(p.x,p.y)));
   const support=cutArea?excavationFeet(s,p,nx,ny):null;
-  const fall=!cutArea&&!jamb&&!wagon?elementalFissureFall(s,p,nx,ny):0;
-  const surface=fall>0?0:cutArea?(support===null?-1:0):jamb||p.inside?0:!p.role&&!wagon?npcBridgeStep(s,p.x,p.y,nx,ny,p.bridgeUnder):gradeAllows(s,p.x,p.y,nx,ny)?0:-1;
+  const swimming=!jamb&&!wagon&&realmSwimCross(s,p,nx,ny);
+  const fall=!swimming&&!cutArea&&!jamb&&!wagon?elementalFissureFall(s,p,nx,ny):0;
+  const surface=swimming||fall>0?0:cutArea?(support===null?-1:0):jamb||p.inside?0:!p.role&&!wagon?npcBridgeStep(s,p.x,p.y,nx,ny,p.bridgeUnder):gradeAllows(s,p.x,p.y,nx,ny)?0:-1;
   if(surface>=0&&gateAllows)requestSettlementGate(s,p,{x:nx,y:ny},gateAllows,npcGateApi);
   if(surface>=0&&!(wagon&&wagonWaterBarrier(s,nx,ny))&&
      (!blocked(s,nx,ny)&&(!s.directed||m<=.16||!blocked(s,(p.x+nx)/2,(p.y+ny)/2)&&
@@ -5021,6 +5771,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
    if(!p.role&&p.inside&&!jailCanStep(s.buildings[p.inside],p,nx,ny))return;
    const housePos=s.directed&&p.role?moveHouseActor(s,p,nx,ny):{x:nx,y:ny};if(!housePos)return;
    if(p.tradeCart&&!pullTradeHandcart(s,p,housePos))return;
+   if(!classGripDragStep(s,p,housePos.x,housePos.y))return;
    const movedX=housePos.x-p.x,movedY=housePos.y-p.y;
    p.x=housePos.x;p.y=housePos.y;
    if(fall>0)takeFissureFall(s,p,fall);
@@ -5049,7 +5800,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
   for(let q=1;q<=checks;q++){
    const x=p.x+(end.x-p.x)*q/checks,y=p.y+(end.y-p.y)*q/checks;
    const u=p.x+(end.x-p.x)*(q-1)/checks,v=p.y+(end.y-p.y)*(q-1)/checks;
-   const surface=!p.role&&!wagon?npcBridgeStep(s,u,v,x,y,under):gradeAllows(s,u,v,x,y)?0:-1;
+   const surface=!wagon&&p.subclassSwimUntil>s.time&&realmSwimCross(s,{...p,x:u,y:v},x,y)?0:!p.role&&!wagon?npcBridgeStep(s,u,v,x,y,under):gradeAllows(s,u,v,x,y)?0:-1;
    if(surface<0){straight=false;break;}
    under=surface===1;
    if(preferDry&&!waterCrossing){
@@ -5116,14 +5867,15 @@ export function realmSneakRanges(s,eye,target,range=null){
  const sight=range??(isNight(s)?9:13);
  return {
   sight:sight*(1+Math.min(.32,perception*.008))*.5*(1-Math.min(.46,skill*.015)),
-  steps:(2.7+Math.min(.8,perception*.024))*(1-Math.min(.71,skill*.021))
+  steps:(2.7+Math.min(.8,perception*.024))*(1-Math.min(.71,skill*.021))*(1-classBuff(s,target,'quietSteps'))
  };
 }
 function footstepSneak(s,a,x,y){
+ if(deadZoneAt(s,a,subclassWorldApi)||classBuff(s,a,'quietSteps')>=1){delete a.sneakStep;return;}
  const crouched=realmSneaking(s,a);
  if(s.realmFootsteps===1&&!s.sneakServerView&&sightObserver(a)&&(!a.role||s.players[a.role]===a)){
   const running=a.sprinting===true;
-  trackFootstep(s,a,x,y,{floor:houseLevel(a),crouched,running,agility:realmSneakSkill(a)},playerCargo);
+  trackFootstep(s,a,x,y,{floor:houseLevel(a),crouched,running,agility:realmSneakSkill(a),quiet:classBuff(s,a,'quietSteps')},playerCargo);
  }
  if(!crouched||Math.hypot(a.x-x,a.y-y)<1e-6)return;
  // Use the actual travelled route, not movement input while blocked.
@@ -5251,7 +6003,26 @@ function actorLamp(s,a){
 }
 // A point is lit by sources on its side of the wall, not by the viewer's
 // equipment alone. The viewer's own torch is simply another local source.
+// A flare is a bounded magical light source at an actual world point.
+// Revealing a concealed actor still requires the observer's ordinary line
+// of sight; the flare itself cannot illuminate through walls/other floors.
+function activeClassFlares(s,at){
+ if(!s.subclassFlares?.length)return [];
+ return s.subclassFlares.filter(f=>f.until>s.time&&distance(f,at)<=f.radius&&inSameSpace(s,f,at));
+}
+function classFlareReveals(s,target){
+ return !subclassDarkAt(s,target)&&activeClassFlares(s,target).some(f=>!elementalCoverRay(s,f,target));
+}
+function emitClassFlare(s,p,damage,blind=false){
+ const point={x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p),...(Number.isFinite(p.excavationZ)?{excavationZ:p.excavationZ}:null)};
+ const f={...point,id:'class-flare-'+(++s.serial),at:s.time,until:s.time+6*REALM_PLAY_RATE,radius:3};
+ if(damage>0){(s.subclassFlares??=[]).push(f);s.subclassFlares=s.subclassFlares.filter(q=>q.until>s.time).slice(-16);noticeLightActors.delete(s);}
+ const rows=nearCombat(s,p.x,p.y,3).filter(n=>n!==p&&alive(n)&&!n.ghost&&!n.offline&&!n.rescue&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&!siegeTruce(s,p,n)&&distance(p,n)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(a,p)-distance(b,p)||String(a.id).localeCompare(String(b.id))).slice(0,12);
+ for(const n of rows){if(damage>0)classDirectDamage(s,p,n,{damageType:'fire'},damage);if(blind&&alive(n))classStatus(s,p,n,{id:'blind',duration:6,magnitude:1});}
+ elementalCue(s,{...point,mode:'impact',radius:3,color:'#ffd58e',lifetime:1,name:'Signal Flare'});
+}
 function sceneExposure(s,target,eye=null){
+ if(subclassDarkAt(s,target))return {level:0,signature:0};
  const room=target.inside??null,floor=houseLevel(target),ambient=sightAmbient(s,target);
  const own=actorLamp(s,target), signature=ambient>.80?(own?.signature??0)*.19:(own?.signature??0);
  if(ambient>=.995)return {level:1,signature};
@@ -5270,6 +6041,7 @@ function sceneExposure(s,target,eye=null){
  let supplied;
  if(fresh)supplied=cached.supplied;else{
   if(s.elementalWorld)for(const f of elementalGroundFires(s,target,5))pop(f,Math.min(5,1.7+f.heat),.8);
+  for(const f of activeClassFlares(s,target))pop(f,f.radius,1);
   if(room){
    const b=s.buildings?.[room];
    if(b?.hp>0){
@@ -5323,11 +6095,20 @@ export function enableRealmHearing(s){
  if(s.realmFootsteps===1)return false;
  s.realmFootsteps=1;return true;
 }
+const deafWindows=new WeakMap();
+export function realmActorDeaf(s,actor){
+ if(!actor||!s)return false;const t=elementalStatus(actor,'deaf',s.time),rows=deafWindows.get(actor)??[],last=rows.at(-1);
+ if(t){if(last&&last.until>=s.time)last.until=Math.max(last.until,t.until);else{rows.push({from:s.time,until:t.until});deafWindows.set(actor,rows.slice(-4));}}
+ else if(last&&last.until>s.time)last.until=s.time;
+ return !!t;
+}
+function wasDeafAt(actor,time){return (deafWindows.get(actor)??[]).some(q=>time>=q.from&&time<q.until);}
+
 export function realmListeningRadius(s,eye){
- return s.realmFootsteps===1&&sightObserver(eye)?hearingRadius(eye):0;
+ return s.realmFootsteps===1&&sightObserver(eye)&&!realmActorDeaf(s,eye)&&!deadZoneAt(s,eye,subclassWorldApi)?hearingRadius(eye):0;
 }
 function footstepCandidate(s,eye,actor){
- if(!actor||actor===eye||actor.id===eye.id||!sightObserver(actor)||!sameSneakRoom(eye,actor)||
+ if(realmActorDeaf(s,eye)||deadZoneAt(s,eye,subclassWorldApi)||deadZoneAt(s,actor,subclassWorldApi)||!actor||actor===eye||actor.id===eye.id||!sightObserver(actor)||!sameSneakRoom(eye,actor)||
    (Number.isFinite(eye.excavationZ)||Number.isFinite(actor.excavationZ))&&
    Math.abs((eye.excavationZ??groundHeight(s,eye.x,eye.y))-(actor.excavationZ??groundHeight(s,actor.x,actor.y)))>.50)return [];
  return recentFootsteps(actor,s.time,eye.inside??null,houseLevel(eye)).flatMap(q=>{
@@ -5362,6 +6143,7 @@ export function realmHeardFootsteps(s,eye){
  return out;
 }
 export function realmHearsSneak(s,eye,target){
+ if(realmActorDeaf(s,eye)||deadZoneAt(s,eye,subclassWorldApi)||deadZoneAt(s,target,subclassWorldApi))return false;
  if(s.realmFootsteps===1)return !!hearActorStep(s,eye,target);
  const q=target?.sneakStep;
  if(!q||q.until<=s.time||distance(target,q)>.48||(eye.inside??null)!==q.inside||houseLevel(eye)!==q.floor)return false;
@@ -5376,7 +6158,7 @@ export function enableRealmSight(s){
  s.realmSight=1;return true;
 }
 function sightObserver(a){
- return !!(a&&Number.isFinite(a.x+a.y)&&a.hp>0&&!a.dead&&!a.offline&&!a.bed&&!a.rest&&!a.rescue&&!a.ghost&&!a.soulChannel&&!isSoul(a));
+ return !!(a&&!a.classIllusion&&Number.isFinite(a.x+a.y)&&a.hp>0&&!a.dead&&!a.offline&&!a.bed&&!a.rest&&!a.rescue&&!a.ghost&&!a.soulChannel&&!isSoul(a));
 }
 function sightRange(s,a){
  if(a.role)return option(s,'fogRadius')+Math.min(6,(a.stats?.perception??1)*.22);
@@ -5401,21 +6183,68 @@ function sightPerception(s,a,target){
 function sightBetweenFloor(eye,target,structure=false){
  return structure||matchingHouseFloor(eye,target);
 }
-export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,ignoreSneak=false,treeTarget=null}={}){
- if(!eye||!target||!Number.isFinite(eye.x+eye.y+target.x+target.y))return false;
+export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,ignoreSneak=false,treeTarget=null,classRelay=false}={}){
+ if(!eye||!target||marginPhased(s,eye)||marginPhased(s,target)||!Number.isFinite(eye.x+eye.y+target.x+target.y))return false;
  if(eye[spectatorEyeFlag]||eye===target||eye.id&&eye.id===target.id)return true;
- if(s.realmSight!==1)return realmCanDetectSneak(s,eye,target,range);
+ if(eye.offline)return false;
+ const dx=target.x-eye.x,dy=target.y-eye.y,d2=dx*dx+dy*dy;
+ const sightBuffs=eye.subclassBuffs,targetBuffs=target.subclassBuffs;
+ const flareReveal=!structure&&!!s.subclassFlares?.length&&classFlareReveals(s,target);
+ const blindReach=!structure&&sightBuffs?.blindsight?classBuff(s,eye,'blindsight'):0;
+ const trueReach=!structure&&sightBuffs?.truesight?classBuff(s,eye,'truesight'):0;
+ const hiddenReach=!structure&&sightBuffs?.detectHidden?classBuff(s,eye,'detectHidden'):0;
+ const darkReach=!structure&&sightBuffs?.darkvision?classBuff(s,eye,'darkvision'):0;
+ const tremorReach=!structure&&sightBuffs?.tremorsense?classBuff(s,eye,'tremorsense'):0;
+ const blindSense=blindReach>0&&d2<=blindReach*blindReach&&sightBetweenFloor(eye,target,false);
+ if(eye.subclassBlindUntil>s.time&&!blindSense)return false;
+ // Murky actual sediment-laden water restricts direct optical sight,
+ // not dry land, clear water or supernatural nonvisual senses.
+ if(d2>9&&!blindSense&&trueReach*trueReach<d2&&!classBuff(s,eye,'murkVision')&&realmMurkyEye(s,eye))return false;
+ // A finite, learned supernatural sense pierces visual concealment without
+ // changing ordinary attack/interaction collision checks.
+ const trueSight=trueReach>0&&d2<=trueReach*trueReach;
+ const detect=hiddenReach>0&&d2<=hiddenReach*hiddenReach||!structure&&eye.subclassReveals?.[target.id]&&subclassRevealActive(s,eye,target,{ownerLife:familyIdentity});
+ const darkSight=darkReach>0&&d2<=darkReach*darkReach&&!(targetBuffs?.darkvisionVeil&&classBuff(s,target,'darkvisionVeil'));
+ // A paid, identity-bound spirit tether or remote eye shares only the
+ // vision of this caster and party, never a hidden inventory or a direct
+ // attack through physical walls. Do not recurse through an eye's relay.
+ if(!classRelay&&!structure&&!(targetBuffs?.noScry&&classBuff(s,target,'noScry'))){
+  if(d2<=144&&s.subclassWicksUntil>s.time)for(const p of Object.values(s.players??{})){
+   if(alive(p)&&(p.id===eye.id||combatPartyAllies(s,p,eye))&&distance(p,eye)<=12&&subclassCore.coreHasLink(p,'wick',target,s.time))return true;
+  }
+  if(s.subclassWickEyeUntil>s.time)for(const w of Object.values(s.elementalGolems??{})){
+   if(w.golemId!=='class-wick-eye'||!alive(w)||w.subclassExpiresAt<=s.time||distance(w,target)>6)continue;
+   const owner=elementalGolemOwner(s,w);
+   if(!alive(owner)||!(owner.id===eye.id||combatPartyAllies(s,owner,eye))||distance(owner,eye)>12||distance(owner,w)>26)continue;
+   if(realmCanSee(s,w,target,{npc:false,range:6,classRelay:true,ignoreSneak,treeTarget}))return true;
+  }
+ }
+ if(!structure&&d2>1.21&&realmSiltDepth(s,target)>0&&!trueSight&&!blindSense&&!detect&&!flareReveal)return false;
+ if(!structure&&targetBuffs?.invisible&&classBuff(s,target,'invisible')&&!trueSight&&!blindSense&&!detect&&!flareReveal)return false;
+ // Tremorsense pinpoints a moving grounded actor from an actual recent
+ // ground contact, never reveals stationary actors or occupants of other floors.
+ if(tremorReach>0&&d2<=tremorReach*tremorReach&&!eye.mount&&!target.mount&&
+    sameSneakRoom(eye,target)&&sightObserver(target)&&recentFootsteps(target,s.time,eye.inside??null,houseLevel(eye)).some(q=>Math.hypot(target.x-q[0],target.y-q[1])<.6))return true;
+ if(!classRelay&&!structure&&sightBuffs?.shareSight&&!(targetBuffs?.noScry&&classBuff(s,target,'noScry'))){
+  // Share only an actual ally's sight, bounded by paid relay range. Never
+  // share an ally's own relayed view (prevents loops and transitive leaks).
+  const relay=classBuff(s,eye,'shareSight');
+  if(relay>0)for(const n of nearCombat(s,eye.x,eye.y,relay)){
+   if(n!==eye&&sightObserver(n)&&distance(n,eye)<=relay&&elementalAllies(s,eye,n)&&
+      realmCanSee(s,n,target,{range,npc:false,ignoreSneak,treeTarget,classRelay:true}))return true;
+  }
+}
+ if(s.realmSight!==1)return trueSight||detect||blindSense||flareReveal&&distance(eye,target)<=(range??sightRange(s,eye))&&inSameSpace(s,eye,target)&&!elementalCoverRay(s,eye,target)||realmCanDetectSneak(s,eye,target,range);
  // A player who is resting can still see the room, but does not actively
  // scan as an NPC witness. The spectral observer is handled by soul view.
  if(!eye.role&&!sightObserver(eye)||eye.offline||!sightBetweenFloor(eye,target,structure))return false;
- const dx=target.x-eye.x,dy=target.y-eye.y,d2=dx*dx+dy*dy;
- const crouched=!ignoreSneak&&realmSneaking(s,target);
- const base=range??sightRange(s,eye),maxReach=base+STEADY_LIGHT_BONUS+(structure?(target.radius??0):0);
+ const crouched=!ignoreSneak&&!detect&&!trueSight&&!blindSense&&!flareReveal&&realmSneaking(s,target);
+ const base=range??Math.max(sightRange(s,eye),darkSight?darkReach:0,trueSight?trueReach:0,blindSense?blindReach:0),maxReach=base+STEADY_LIGHT_BONUS+(structure?(target.radius??0):0);
  if(d2>maxReach*maxReach)return false;
  const exposure=structure?{level:1,signature:0}:sceneExposure(s,target,eye);
  const animalNight=eye.wild==='wolf'||eye.wild==='spider'||eye.wild==='raptor';
  const darkRange=(eye.role?.33:animalNight?.52:.28)+Math.min(.13,Math.max(0,(eye.stats?.perception??1)-1)*.005);
- const litBase=base*(darkRange+(1-darkRange)*Math.sqrt(exposure.level));
+ const litBase=base*(darkRange+(1-darkRange)*Math.sqrt(darkSight||trueSight||blindSense?1:exposure.level));
  const light=Math.min(STEADY_LIGHT_BONUS,exposure.signature);
  const reach=crouched?Math.min(litBase+light,realmSneakRanges(s,eye,target,litBase).sight+light*1.30):litBase+light;
  const near=structure?0:crouched?.48:.88;
@@ -5431,7 +6260,7 @@ export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,i
  }
  if(d2<.11**2)return true;
  const n=Math.sqrt(d2);
- if((npc||crouched)&&n>.65){
+ if(!blindSense&&(npc||crouched)&&n>.65){
   const a=aimVector(eye);
   if(dx*a.x+dy*a.y<n*(crouched&&!light?.37:.12)&&(!light||n>1.1+light))return false;
  }
@@ -5451,6 +6280,7 @@ export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,i
  const aperture=s.roomArchitecture===1&&(eye.inside??null)!==(target.inside??null)?
   eye.inside??target.inside:null;
  if(aperture)(elevated??={}).visionBuilding=aperture;
+ (elevated??={}).visionRay=true;
  const hit=firstCover(s,eye.x,eye.y,dx/n,dy/n,n-.12,eye.fortWall?eye.inside:null,elevated,treeTarget);
  // The front of a building is visible; the same wall still blocks a
  // character, item or another building on its far side.
@@ -5459,7 +6289,7 @@ export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,i
 const sightActive=new WeakSet();
 function sightScan(s,witness,candidates){
  const state=s.sightIntel??={},q=state[witness.id],d=sightRange(s,witness);
- const known=q&&!(q.phase==='quiet'&&q.until>s.time)&&candidates.find(a=>a.id===q.target&&isEnemyOf(s,witness,a));
+ const known=classTauntedTarget(s,witness,d)??(q&&!(q.phase==='quiet'&&q.until>s.time)&&candidates.find(a=>a.id===q.target&&isEnemyOf(s,witness,a)));
  const canSee=a=>realmCanSee(s,witness,a,{npc:true,range:d});
  const sound=a=>{
   if(s.realmFootsteps===1){const step=hearActorStep(s,witness,a);return step?{x:step[0],y:step[1]}:null;}
@@ -5590,6 +6420,8 @@ export function realmSightStatus(s,p){
 }
 
 export function realmCanDetectSneak(s,eye,target,range=null){
+ if(eye&&target&&distance(eye,target)>3&&!classBuff(s,eye,'murkVision')&&Math.max(classBuff(s,eye,'blindsight'),classBuff(s,eye,'truesight'))<distance(eye,target)&&realmMurkyEye(s,eye))return false;
+ if(eye&&target&&eye!==target&&distance(eye,target)>1.1&&realmSiltDepth(s,target)>0&&Math.max(classBuff(s,eye,'truesight'),classBuff(s,eye,'blindsight'),classBuff(s,eye,'detectHidden'))<distance(eye,target)&&!realmHearsSneak(s,eye,target))return false;
  if(s.realmSight===1){
   if(!eye||!target)return false;
   if(eye===target||eye.id&&eye.id===target.id)return true;
@@ -5607,9 +6439,23 @@ export function realmCanDetectSneak(s,eye,target,range=null){
 }
 // Hosted snapshots already exclude hidden actors and do not ship private
 // step samples. Solo uses the exact same observer logic on its local state.
-export const realmSneakVisible=(s,eye,target)=>!!eye?.[spectatorEyeFlag]||!!s.sneakServerView||realmCanDetectSneak(s,eye,target);
+export const realmSneakVisible=(s,eye,target)=>!marginPhased(s,target)&&(!!eye?.[spectatorEyeFlag]||!!s.sneakServerView||realmCanDetectSneak(s,eye,target));
 const SPRINT_DRAIN=26,SPRINT_READY=20,AUTO_SPRINT_READY=25,REALM_STEP_LEASE=.12;
+// A native exhaustion receipt is one depletion event, not every
+// frame held at zero stamina. The ward preserves zero actual stamina.
+function classSprintExhausted(s,p){
+ const life=familyIdentity(p);
+ if(p.subclassFatigueBypass===life)return;
+ if(p.buffs?.treeMarch>s.time&&classBuff(s,p,'forcedMarchWard')>0){delete p.sprintExhausted;return;}
+ if(classBuff(s,p,'fatigueWard')>0){const ward=p.subclassBuffs.fatigueWard;if(ward.amount>1)ward.amount--;else delete p.subclassBuffs.fatigueWard;p.subclassFatigueBypass=life;delete p.sprintExhausted;return;}
+ p.sprintExhausted=true;
+}
+function clearFatigueReceipt(p){if((p.stamina??0)>1e-8)delete p.subclassFatigueBypass;}
+
 function handcartLoadPace(s,p,ice=false){
+ if(classBuff(s,p,'ignoreLoadSlow'))return 1;
+ const patient=p.carryingPlayerRole!=null?s.players?.[p.carryingPlayerRole]:null;
+ if(patient?.rescue?.state==='carried'&&patient.rescue.carrierRole===p.role)return classBuff(s,p,'carryAllyFullSpeed')?1:.75;
  return p.bodyCart?(s.handcartWalkVersion===1?1:.71):(p.bodyCarry||ice&&p.carryIce ? .82 : 1);
 }
 function horseForRider(s,p){
@@ -5617,10 +6463,10 @@ function horseForRider(s,p){
  return n&&!n.dead&&n.rider===p.role&&n.animal==='horse'&&n.hp>=24&&!p.inside&&!p.bodyCarry&&!p.bodyCart&&!p.rest?n:null;
 }
 function canRealmSprint(s,p){
- return !realmSneaking(s,p)&&!(usesDuels(s)&&p.guardHeld)&&!p.ghost&&!p.bodyCart&&!p.tradeCart&&!p.bodyCarry&&!p.carryIce;
+ return !realmSwimLift(s,p)&&!realmSneaking(s,p)&&!(usesDuels(s)&&p.guardHeld)&&!p.ghost&&!p.bodyCart&&!p.tradeCart&&!p.bodyCarry&&!p.carryIce;
 }
 function realmSprintDrain(s,p){
- return SPRINT_DRAIN*(1-specialBuff(p,'sprintEffort'))*(p.buffs?.treeMarch>s.time?.55:1);
+ return Math.max(.000001,SPRINT_DRAIN*(1-specialBuff(p,'sprintEffort'))*(p.buffs?.treeMarch>s.time?.55:1)*(1-classBuff(s,p,'sprintCost')));
 }
 function realmRunGain(s,p,stamina){
  const perks=(stamina>=80?specialBuff(p,'runFull')*2:0)+(!p.armor&&!gearEquippedItem(p,'armor')?specialBuff(p,'lightSprint')*2:0);
@@ -5632,14 +6478,17 @@ function noteRealmStride(s,p,sprinting){
  p.strideLease=s.time+REALM_STEP_LEASE;
  if(sprinting)p.sprinting=true;else delete p.sprinting;
 }
+function heavyMailWorn(n){const g=gearEquippedItem(n,'armor');return (g?.kind??n.armor)==='armor'&&(g?g.durability>0:n.pack?.armor>0);}
+function armorRestPace(n){return n.rest?.settled&&heavyMailWorn(n)&&n.rest.armoredComfort!==true ? .75 : 1;}
 function recoverRealmStamina(s,p,start,dt){
- if(usesDuels(s)&&p.guardHeld)return;
+ if(usesDuels(s)&&p.guardHeld||p.subclassBreath?.exposure&&p.subclassBreath.remaining<=0&&!airTankLease(s,p)?.breathing)return;
  // A brief lease covers the gap between movement packets. Releasing
  // movement cancels it immediately, and a lost packet cannot latch it.
  const moving=clamp((p.strideLease??0)-start,0,dt);
- const recover=(dt-moving)*24+(p.sprinting?0:moving*12);
+ const recover=((dt-moving)*24+(p.sprinting?0:moving*12))*armorRestPace(p);
  p.stamina=Math.min(maxStamina(s,p),(p.stamina??maxStamina(s,p))+recover*option(s,'staminaRegen')*(1+specialBuff(p,'emptyRegen')*(p.stamina<20)+specialBuff(p,'luckRegen')*(p.buffs?.fortune>s.time)+
   ((!p.food||!p.water)?specialBuff(p,'starveStamina'):0)+((p.lastSpecialBlock??-Infinity)+4>s.time?specialBuff(p,'guardRegen'):0)+(specialBuff(p,'companyStamina')&&treeCompany(s,p,6).length?specialBuff(p,'companyStamina'):0))+(p.sprinting?0:moving*12*option(s,'staminaRegen')*specialBuff(p,'walkRegen'))+(dt-moving)*24*option(s,'staminaRegen')*specialBuff(p,'stillRegen'));
+ clearFatigueReceipt(p);
  if(!moving)stopRealmStride(p);
  if(p.sprintExhausted&&p.stamina>=SPRINT_READY)delete p.sprintExhausted;
 }
@@ -5681,8 +6530,15 @@ export function realmChannelActionAttempt(type,a,p){
  if(['status','livingSave','stop','keepSpeak','endSpeak','soulCancel'].includes(type))return false;
  return true;
 }
+const chassisAutopilot=new WeakSet();
+const cartChargeAuthority=new WeakSet();
 export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
+ if(Math.hypot(dx,dy)>0&&p.subclassGridFlankMove)cancelGridFlank(p);
+ if(p.subclassDirgeFleeUntil>s.time)return;
+ if(pinnedCloak(s,p)||marginPhased(s,p)||collapseHeld(s,p,subclassWorldApi)||classGrappled(s,p)||p.subclassThreadDraggedUntil>s.time||p.subclassPierVaultUntil>s.time||p.furnaceChargeUntil>s.time||p.subclassBlitzUntil>s.time||p.subclassWingCarrier){stopRealmStride(p);return;}
+ if(cartChargeFor(s,p)&&!cartChargeAuthority.has(p)){stopRealmStride(p);return;}
  if(rtsPlayerLocked(p)||royalDetained(s,p)||s.warSpokenMuster===1&&battleCampDetained(s,p)){stopRealmStride(p);return;}
+ const fear=classFearDestination(s,p);if(fear){dx=fear.x-p.x;dy=fear.y-p.y;}
  const length=Math.hypot(dx,dy);if(!length)return;
  if(p.rest||p.marketStallOpen||p.hp<=0||p.rescue)return;
  const channelPace=elementalChannelWalkPace(p,elementalChannelApi),channel=realmActionChannel(p);
@@ -5694,15 +6550,30 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  if(isSoul(p)){
   soulMovement(s,p,dx,dy,dt,realmSoulAPI);return;
  }
+ // Only a genuine exposed, walkable fort deck supports deck movement.
+ // Ordinary wall/ground collisions and all other traction remain unchanged.
+ if(p.fortWall&&p.fortRamp==null&&subclassWorldApi.gutterDeckAllowed(s,p)){
+  const old={x:p.x,y:p.y},w=s.walls[p.fortWall],rate=REALM_WALK_SPEED*specialFootPace(s,p,false)*wornArmorPace(s,p)*classBurdenPace(s,p)*playerAttackMovementPace(p,s.time);
+  const stride=Math.min(.6,dt*rate*gutterDeckTraction(s,p,w)*(p.elementalStatuses?elementalPace(p,s.time):1)*(channelPace??1)),to={x:p.x+dx/length*stride,y:p.y+dy/length*stride};
+  if(subclassWorldApi.gutterDeckPath(s,p,to,{deck:p.fortWall})&&subclassWorldApi.gutterDeckSet(s,p,to)){aimToward(p,dx,dy);footstepSneak(s,p,old.x,old.y);}
+  return;
+ }
+ const chassis=boneChassisFor(s,p),houndRide=houndForRider(s,p);
+ if(houndRide&&(classIncapacitated(s,houndRide)||houndRide.stunnedUntil>s.time)){stopRealmStride(p);return;}
+ if(houndRide)sprint=false;
+ if(chassis&&(classIncapacitated(s,chassis)||!bonePilotIsDriver(s,chassis,p)||(!s.sneakServerView&&chassis.ownerId!==p.id&&!elementalAllies(s,p,elementalGolemOwner(s,chassis)))||chassis.chassisCharge&&!chassisAutopilot.has(p))){stopRealmStride(p);return;}
+ if(chassis)sprint=false;
  const horse=horseForRider(s,p);
+ if(horse?.subclassLockedUntil>s.time){stopRealmStride(p);return;}
  if(horse)sprint=false;
  const oldX=p.x,oldY=p.y;
  const x=Math.floor(p.x),y=Math.floor(p.y),road=s.directed?!p.inside&&!p.bridgeUnder&&roadPace(s,p.x,p.y,false,false):roadAt(s,x,y);
  const haste=(p.buffs?.fleet??0)>s.time||(p.buffs?.rally??0)>s.time;
  const pace=option(s,'playerSpeed');
- const rate=REALM_WALK_SPEED*pace*(s.directed?road||1/costTile(s,x,y):road?({stone:1.38,wood:1.22,dirt:1.12}[road]??1):1/costTile(s,x,y))*(s.sharedFootPace!==1&&p.stats?.agility>=4?1.10:1)*(haste?1.35:1)*(!p.inside&&!p.bridgeUnder?snowTravelPace(s,p.x,p.y):1);
+ const rate=(REALM_WALK_SPEED+(horse?0:markedMoveBonus(s,p,dx,dy)))*pace*collapsePace(s,p,subclassWorldApi)*scalePace(s,p,subclassWorldApi)*(s.directed?road||1/classTravelCost(s,p,x,y):road?({stone:1.38,wood:1.22,dirt:1.12}[road]??1):1/classTravelCost(s,p,x,y))*(s.sharedFootPace!==1&&p.stats?.agility>=4?1.10:1)*(haste?1.35:1)*(!p.inside&&!p.bridgeUnder?snowTravelPace(s,p.x,p.y):1);
  const guarding=usesDuels(s)&&p.guardHeld;
  const stamina=Number.isFinite(p.stamina)?p.stamina:maxStamina(s,p);
+ if(stamina>1e-8)clearFatigueReceipt(p);
  // A touch request is a persistent intent, not permission to bypass the
  // stamina gate. Both host and client replay this same start/finish rule.
  const wantsSneak=sprint==='sneak';
@@ -5715,12 +6586,24 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  const ready=auto?(p.autoSprintActive||stamina>=AUTO_SPRINT_READY):sprint===true&&!p.sprintExhausted;
  const drain=realmSprintDrain(s,p);
  const running=ready&&canRun?Math.min(dt,Math.max(0,stamina)/drain):0;
- const stride=dt*rate*attackPace*(channelPace??1)*(p.elementalStatuses?elementalPace(p,s.time):1)*(sneaking?REALM_SNEAK_PACE:1)*handcartLoadPace(s,p,true)*(horse?horse.energy<28?.91:1.28+Math.min(.18,(horse.training??0)*.0018):1)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
+ const stride=dt*rate*(houndRide?1.36:1)*boneChassisMobility(chassis)*brassRibPace(s,chassis)*attackPace*classBurdenPace(s,p)*wornArmorPace(s,p)*(channelPace??1)*(p.elementalStatuses?elementalPace(p,s.time):1)*(sneaking?REALM_SNEAK_PACE:1)*handcartLoadPace(s,p,true)*(chassis?.movement?(chassis.chassisUpgrades?.fullSpeed?1:Math.min(1.35,(chassis.movement+Math.max(classBuff(s,chassis,'moveFlat'),classBuff(s,p,'moveFlat')))/(REALM_WALK_SPEED+Math.max(0,classBuff(s,p,'moveFlat'))))):horse?horse.energy<28?.91:1.28+Math.min(.18,(horse.training??0)*.0018):1)*specialFootPace(s,p,road)*(guarding?.62*(1+specialBuff(p,'guardWalk')):1);
  const facing=(!s.sneakServerView||s.directionalStride===1)&&p.mouseFacing?aimVector(p):null;
- let remaining=(facing?realmDirectionalPace(dx,dy,facing.x,facing.y):1)*(pace===1?Math.min(.22,stride):stride)*(1+(dt>0?running/dt*realmRunGain(s,p,stamina):0));
+ const runFraction=dt>0?running/dt:0,runGain=running>0?realmRunGain(s,p,stamina):0;
+ // Correct only actually funded dash movement: road speed is retained,
+ // ordinary walking's terrain/snow penalty is not removed, and no
+ // path/collision/grade constraint is altered.
+ let dashCorrection=1;
+ if(runFraction>0&&classBuff(s,p,'dashTerrain')>0){
+  const tile=road?1:Math.max(1,classTravelCost(s,p,x,y));
+  const snow=!p.inside&&!p.bridgeUnder?Math.max(.05,snowTravelPace(s,p.x,p.y)):1;
+  const correction=tile/Math.min(1,snow);
+  dashCorrection=(1-runFraction+runFraction*(1+runGain)*correction)/(1+runFraction*runGain);
+ }
+ let remaining=(facing?realmDirectionalPace(dx,dy,facing.x,facing.y):1)*(pace===1?Math.min(.22,stride):stride)*(1+runFraction*runGain)*dashCorrection;
  while(remaining>1e-6){
   const step=Math.min(.22,remaining),mx=dx/length*step,my=dy/length*step;remaining-=step;
   const stepTo=(x,y)=>{
+   if(chassis&&!boneChassisFits(s,chassis,x,y,elementalRuntime)||houndRide&&!houndRideFits(s,houndRide,x,y))return false;
    if(horse&&(roomAt(s,x,y)||wetPlacementTile(s,x,y)&&!Number.isFinite(roadSurfaceHeight(s,x,y))))return false;
    const height=p.houseHeight,ramp=p.houseRamp;
    const pos=s.directed?moveHouseActor(s,p,x,y):{x,y};if(!pos)return false;
@@ -5729,10 +6612,11 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
    const cutArea=!p.inside&&!p.houseRamp&&!p.bodyCart&&s.fineEarth&&
     (Number.isFinite(p.excavationZ)||excavationRim(s,...terrainHex(pos.x,pos.y))||excavationRim(s,...terrainHex(p.x,p.y)));
    const support=cutArea?excavationFeet(s,p,pos.x,pos.y):null;
-   const fall=!horse&&!cutArea?elementalFissureFall(s,p,pos.x,pos.y):0;
-   const surface=p.inside||p.houseRamp||fall>0?0:cutArea?(support===null?-1:0):
+   const swimming=!horse&&!houndRide&&realmSwimCross(s,p,pos.x,pos.y);
+   const fall=!swimming&&!horse&&!houndRide&&!cutArea?elementalFissureFall(s,p,pos.x,pos.y):0;
+   const surface=swimming||p.inside||p.houseRamp||fall>0?0:cutArea?(support===null?-1:0):
     p.bodyCart?(gradeAllows(s,p.x,p.y,pos.x,pos.y)?0:-1):npcBridgeStep(s,p.x,p.y,pos.x,pos.y,p.bridgeUnder);
-   if(blocked(s,pos.x,pos.y)||surface<0||!bodyCartStep(s,p,pos)){
+   if(blocked(s,pos.x,pos.y)||surface<0||!bodyCartStep(s,p,pos)||!classGripDragStep(s,p,pos.x,pos.y)){
     if(height===undefined)delete p.houseHeight;else p.houseHeight=height;
     if(ramp===undefined)delete p.houseRamp;else p.houseRamp=ramp;
     return false;
@@ -5745,15 +6629,28 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
    if(s.directed)syncHouseRoom(s,p);
    return true;
   };
-  if(!stepTo(p.x+mx,p.y+my)&&!(mx&&stepTo(p.x+mx,p.y))&&my)stepTo(p.x,p.y+my);
+  if(!stepTo(p.x+mx,p.y+my)&&!cartChargeAuthority.has(p)&&!(mx&&stepTo(p.x+mx,p.y))&&my)stepTo(p.x,p.y+my);
  }
  if(Math.hypot(p.x-oldX,p.y-oldY)>1e-7){
-  if(horse){horse.x=p.x;horse.y=p.y;horse.energy=Math.max(0,horse.energy-Math.hypot(p.x-oldX,p.y-oldY)*.39);}
+  if(chassis)boneChassisMoved(s,chassis,p);
+  if(houndRide){houndRide.x=p.x;houndRide.y=p.y;aimToward(houndRide,p.x-oldX,p.y-oldY);houndRide.golemWalking=true;houndRide.movedAt=s.time;}
+  if(horse){
+   // The mount follows actual displacement, even when the rider aims abeam.
+   const distance=Math.hypot(p.x-oldX,p.y-oldY);
+   horse.aimX=(p.x-oldX)/distance;horse.aimY=(p.y-oldY)/distance;
+   if(Math.abs(horse.aimX)>.02)horse.face=Math.sign(horse.aimX);
+   horse.x=p.x;horse.y=p.y;horse.energy=Math.max(0,horse.energy-distance*.39);
+  }
   if(running>0){
    p.stamina=Math.max(0,stamina-running*drain);
-   if(p.stamina<1e-8){p.stamina=0;p.sprintExhausted=true;delete p.autoSprintActive;}
+   if(p.stamina<1e-8){p.stamina=0;classSprintExhausted(s,p);delete p.autoSprintActive;}
    else if(auto)p.autoSprintActive=true;
-  }else if(sprint===true&&stamina<=0)p.sprintExhausted=true;
+  }else if(sprint===true&&stamina<=0)classSprintExhausted(s,p);
+  noteClassMotion(s,p,oldX,oldY);
+  if(running>0&&!horse&&!chassis&&s.players?.[p.role]===p&&!s.sneakServerView&&s.subclassMarrowBraceUntil>s.time)marrowChargeContact(s,p,{x:oldX,y:oldY},true);
+  if(running>0&&!horse&&!chassis&&s.players?.[p.role]===p&&!s.sneakServerView&&s.subclassCaltropUntil>s.time)triggerCaltropDash(s,p);
+  if(running>0&&!horse&&!chassis&&s.players?.[p.role]===p&&!s.sneakServerView)recordCourierWake(s,p,{x:oldX,y:oldY},p);
+  if(!horse&&s.players?.[p.role]===p&&!s.sneakServerView)coreRecordMovement(p,oldX,oldY,s.time,REALM_PLAY_RATE);
   noteRealmStride(s,p,running>0&&p.stamina>0);
   if(running>0&&s.husbandry&&s.players?.[p.role]===p&&(p.nextLivestockSprint??0)<=s.time){
    p.nextLivestockSprint=s.time+.15;
@@ -6474,7 +7371,7 @@ function livestockServices(s,freeShelter=false){
   owner:livestockOwnerKey,calendar:()=>realmCalendarTime(s),
   crookHeld:livestockCrookHeld,
   hearsOrder:(p,n,voice)=>inSameSpace(s,p,n)&&!houseLevel(p)&&distance(p,n)<=13&&
-   realmHearingClarity(distance(p,n),voice)>=66&&livestockLine(s,p,n,true),
+   !realmActorDeaf(s,n)&&realmHearingClarity(distance(p,n),voice)>=66&&livestockLine(s,p,n,true),
   herdGround:(p,q)=>livestockGround(s,q)&&livestockTrulyOwned(s,p,q),
   animalMarket:(p,n,market)=>farmAnimalMarket(s,p,n,market),
   saleOpen:(n,offer)=>!!farmAnimalMarket(s,n,n,offer.market)&&!!resolveAnimalSeller(s,offer,n),
@@ -10141,7 +11038,7 @@ function handcartWheelPath(s,x,y,u,v){
 }
 function pullTradeHandcart(s,n,to){
  const c=record(s.bodyCarts??{},n.tradeCart),o=cartTrade(s,c);
- if(!o||o.runner!==n.id)return false;
+ if(!o||o.runner!==n.id||c?.subclassLockedUntil>s.time)return false;
  if(roomAt(s,to.x,to.y)||wagonWaterBarrier(s,to.x,to.y))return false;
  const dx=to.x-c.x,dy=to.y-c.y,gap=Math.hypot(dx,dy);
  if(gap<1.02)return true;
@@ -10743,7 +11640,7 @@ function finishSmithFabrication(s,n,b,o,dt){
  if(!walkToWork(s,n,b,dt))return;
  if(!gatheringBusy(s,n))startWorkPose(s,n,'hammer',1.5,n,o.item);
  o.progress+=dt*buildingWorkRate(b);
- if(o.progress<rate(s,o.seconds,'workSpeed'))return;
+ if(o.progress<realmFabricationSeconds(s,o))return;
  q.done=true;b.queue.shift();civicWork(s,n,1);
 }
 const smithWorkerToolFor=type=>({lumber:'hatchet',mine:'pick',farmstead:'shovel'})[type];
@@ -10977,30 +11874,305 @@ function quest(s,p,q,a){
  }
  return a.choice?'This quest is not ready for that action.':null;
 }
+function graftGuardIntercept(s,target,attacker){
+ const guard=target.subclassGraftGuard;if(!guard||guard.until<=s.time)return null;
+ const g=s.elementalGolems?.[guard.id],owner=g&&elementalGolemOwner(s,g);
+ if(!alive(g)||!alive(owner)||g.golemId!=='class-graft'||familyIdentity(g)!==guard.life||owner.id!==guard.ownerId||familyIdentity(owner)!==guard.ownerLife||!elementalAllies(s,owner,target)||!isEnemyOf(s,g,attacker)||!inSameSpace(s,g,target)||distance(g,target)>1.5)return null;
+ const dx=attacker.x-target.x,dy=attacker.y-target.y,len=Math.hypot(dx,dy);if(len<.12)return null;
+ const q={x:target.x+dx/len*Math.min(.35,len*.5),y:target.y+dy/len*Math.min(.35,len*.5)};
+ if(elementalCoverRay(s,g,q))return null;
+ if(distance(g,q)>.15&&!classMove(s,g,q.x-g.x,q.y-g.y))return null;
+ if(distance(g,q)>.2)return null;
+ return g;
+}
+const graftMeleeContact=new WeakMap();
+function classResistFactor(s,source,target,type,w){
+ const raw=classBuff(s,target,'resist:'+type);
+ if(raw<=0)return Math.max(0,1-raw);
+ const bypass=Math.max(classBuff(s,source,'resistBypass:'+type),w.line==='magic'?classBuff(s,source,'magicResistBypass'):0);
+ return Math.max(0,1-raw*(1-clamp(bypass,0,1)));
+}
 function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false,weaponContact=false){
+ if(w.classOwnSonic===familyIdentity(target)&&classBuff(s,target,'ownSonic')>0)return;
+ if(target?.subclassBlitzUntil>s.time&&target.subclassBlitzEvadeUntil>s.time&&!w.classSharedDamage)return;
+ if(marginPhased(s,attacker)||marginPhased(s,target))return;
+ if(target?.classIllusion==='mirror'){if(w.damage*mult>0&&!w.elementalPeriodic&&!w.classSharedDamage)realmDispelMirrorImage(s,target);return;}
+ if(w.line==='melee'&&!w.classReactive&&!w.elementalPeriodic&&!w.classSharedDamage&&Math.max(attacker.subclassWingLift??0,target.subclassWingLift??0)>0&&Math.abs(shotFloor(s,attacker)-shotFloor(s,target))>1.05)return;
+ if(['class-graft','class-hound'].includes(target.golemId)&&w.line==='melee'&&!w.classReactive&&!w.classExactDamage&&!w.classSharedDamage){
+  const prior=graftMeleeContact.get(target);
+  if(prior?.at===s.time&&prior.attacker===attacker.id&&(prior.redirect||w.classGraftRedirect||w.classHoundRedirect))return;
+  graftMeleeContact.set(target,{at:s.time,attacker:attacker.id,redirect:!!(w.classGraftRedirect||w.classHoundRedirect)});
+ }
  const friendly=weaponContact&&weaponPeers(s,attacker,target);
  if(!weaponContact&&combatPartyAllies(s,(attacker.role?s.players[attacker.role]:s.people[attacker.id])??attacker,target))return;
  if(!skipWard&&blockElementalWardContact(s,target,attacker,null,w,sound))return;
- const armorItem=gearEquippedItem(target,'armor'),armor=armorItem?gearStats(armorItem).defense:GEAR[target.armor]?.defense??0;
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&!w.classExactDamage&&(['melee','ranged'].includes(w.line)||w.classProjectileContact)&&target.subclassDecoyLink?.shield){
+  const decoy=interceptDecoy(s,target,attacker,puppetApi,w.classIncoming);
+  if(decoy){hit(s,attacker,decoy.d,w,k,mult,sound,false,false);decoy.finish();eventPoint(s,'block',attacker.x,attacker.y,decoy.d.x,decoy.d.y,target,'thread dummy',sound);return;}
+ }
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&!w.classExactDamage&&(['melee','ranged'].includes(w.line)||w.classProjectileContact)&&target.subclassPuppetShield){
+  const puppet=puppetShieldIntercept(s,target,attacker,puppetApi,w.classIncoming);
+  if(puppet){if(puppet.golemId)hit(s,attacker,puppet,w,k,mult,sound,false,false);
+   eventPoint(s,'block',attacker.x,attacker.y,puppet.x,puppet.y,target,'corpse-string',sound);return;}
+ }
+
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&!w.classExactDamage&&['melee','ranged'].includes(w.line)&&!w.classHoundRedirect&&target.role){
+  const dog=houndBodyblock(s,target,attacker,houndApi);if(dog){hit(s,attacker,dog,{...w,classHoundRedirect:true},k,mult,sound,false,false);eventPoint(s,'block',attacker.x,attacker.y,dog.x,dog.y,target,'Hound bodyblock',sound);return;}
+ }
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&!w.classExactDamage&&['melee','ranged'].includes(w.line)&&!w.classGraftRedirect&&target.subclassGraftGuard){
+  const g=graftGuardIntercept(s,target,attacker);if(g){hit(s,attacker,g,{...w,classGraftRedirect:true},k,mult,sound,false,false);eventPoint(s,'block',attacker.x,attacker.y,g.x,g.y,target,'Graft guard',sound);return;}
+ }
+ const critAuthor=attacker.role?s.players[attacker.role]??attacker:w.line==='magic'?elementalActor(s,attacker.id)??attacker:attacker;
+ let exactChallenge=false;
+ const packAdv=w.line==='melee'&&houndPackAdvantage(s,critAuthor,target),fleaDis=w.line==='magic'&&classBuff(s,critAuthor,'fleaCastDisadv')>0;
+ if(!friendly&&(weaponContact||w.line==='magic')&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&isEnemyOf(s,critAuthor,target)&&(packAdv||fleaDis||['melee','ranged'].includes(w.line)&&(classBuff(s,critAuthor,'attackDisadvantage')>0||classWickHexActive(s,critAuthor)))){
+  const attackRoll=()=>classDice(s,critAuthor,{dice:[1,20],rollScope:'attack'},{observe:false,allowLower:false}).total;
+  const disadvantaged=fleaDis||classBuff(s,critAuthor,'attackDisadvantage')>0||classWickHexActive(s,critAuthor),advantaged=packAdv||classBuff(s,critAuthor,'underdogStrike')>0&&critAuthor.hp<maxHealth(s,critAuthor)*.5,underdog=advantaged&&disadvantaged;
+  const higher=advantaged&&!disadvantaged;
+  let a=attackRoll(),b=underdog?null:attackRoll();if(spendLoadedRim(s,critAuthor,'reroll')){a=attackRoll();b=underdog?null:attackRoll();}
+  let low=b==null?a:higher?Math.max(a,b):Math.min(a,b);const mod=n=>Math.floor((legacySpecialRank(n,'agility')-1)/2),dc=10+mod(target);
+  const acc=w.line==='ranged'?classBuff(s,critAuthor,'rangedAccuracyDice'):0,accuracy=acc===4?classDice(s,critAuthor,{dice:[1,4],rollScope:'attack'},{observe:false,allowLower:false}).total:0;
+  const bonus=(fleaDis?Math.floor((legacySpecialRank(critAuthor,'intelligence')-1)/2):mod(critAuthor))+accuracy+classBuff(s,critAuthor,'houseAttackDamage')+classBuff(s,critAuthor,'opposedAttackBonus');const inspiration=inspirationDie(s,critAuthor);let total=low+bonus+inspiration,rerolled=null;const favor=classBuff(s,target,'tieFavor')>0&&!(classBuff(s,critAuthor,'tieFavor')>0);
+  if((total<dc||total===dc&&favor)&&triggerCoinReaction(s,critAuthor,'checksumReroll')){rerolled=b==null?[a]:[a,b];a=attackRoll();b=underdog?null:attackRoll();low=b==null?a:higher?Math.max(a,b):Math.min(a,b);total=low+bonus+inspiration;}
+  exactChallenge=total===dc&&!favor;
+  classRollReceipts.set(critAuthor,{scope:'attack',dice:b==null?[a]:[a,b],rawTotal:low,total,lower:b!=null&&!higher,higher:b!=null&&higher,advantageCancelled:underdog,dc,at:s.time,...(rerolled?{rerolled}:{}),...(accuracy?{accuracy}:null),tie:total===dc,tieWins:total===dc&&!favor});
+  if(total<dc||total===dc&&favor){triggerClassEvent(s,critAuthor,'defaultMiss',null,w.line);eventPoint(s,'whiff',attacker.x,attacker.y,target.x,target.y,target,'shadow feint',sound);return;}
+ }
+ const ambushEdge=critAuthor.subclassAmbushEdge;
+ if(!friendly&&weaponContact&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&w.line==='melee'&&w.backstab>1&&ambushEdge?.until>s.time&&ambushEdge.life===familyIdentity(critAuthor)){
+  delete critAuthor.subclassAmbushEdge;
+  if(!w.comboCritical&&!w.classCritical)mult*=1.55+specialBuff(critAuthor,'critical');
+  w={...w,classCritical:true,classCritDice:ambushEdge.dice};
+ }
+
+ if(!friendly&&weaponContact&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&w.line==='melee'&&!classBuff(s,target,'immune:flank')){const flank=poltergeistFlank(s,critAuthor,target,spiritTacticsApi);if(flank>1)w={...w,backstab:Math.max(w.backstab??1,flank)};}
+ const physicalContact=!w.classExactDamage&&['melee','ranged'].includes(w.line)&&(GEAR[k]?.slot==='weapon'||k==='enemy'&&critAuthor.weapon);
+ const threshold=physicalContact?Math.min(...[classBuff(s,critAuthor,'critRange'),w.line==='ranged'?classBuff(s,critAuthor,'rangedCritRange'):0].filter(v=>v>=2&&v<=20),21):21;
+ const classCritEligible=!friendly&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&isEnemyOf(s,critAuthor,target);
+ const autoCrit=classCritEligible&&triggerCoinReaction(s,critAuthor,'autoCrit',w.line);
+ if(classCritEligible&&!(w.comboCritical||w.classCritical)&&(autoCrit||threshold<21&&classDice(s,critAuthor,{dice:[1,20],rollScope:'critical'}).total>=threshold)){
+  mult*=1.55+specialBuff(critAuthor,'critical');w={...w,classCritical:true};
+ }
+ if(!friendly&&!w.classReactive&&(w.comboCritical||w.classCritical||w.backstab>1)&&triggerCoinReaction(s,target,'negateCrit')){
+  if(w.comboCritical||w.classCritical)mult/=1.55+specialBuff(attacker,'critical');
+  w={...w,comboCritical:false,classCritical:false,backstab:1};
+ }
+ const markApi={allied:elementalAllies},markForces=!friendly&&!w.classReactive&&s.subclassMarkUntil>s.time?classMarkForces(s,attacker,target,markApi):null;
+ if(markForces?.dodge){const dx=target.x-attacker.x,dy=target.y-attacker.y,m=Math.hypot(dx,dy)||1;
+  if(elementalDisplace(s,target,-dy/m,dx/m)||elementalDisplace(s,target,dy/m,-dx/m)){consumeMarkedDodge(markForces);eventPoint(s,'ward',target.x,target.y,target.x,target.y,target,'mark dodge',sound);return;}
+ }
+ const armorCrowd=classBuff(s,target,'armorPerNearbyAlly')>0?Math.min(8,nearCombat(s,target.x,target.y,2.5).filter(n=>n!==target&&alive(n)&&inSameSpace(s,n,target)&&distance(n,target)<=2.5&&elementalAllies(s,n,target)).length)*classBuff(s,target,'armorPerNearbyAlly'):0;
+ const sourceActor=attacker.role?s.players[attacker.role]??attacker:attacker;
+ const actualWeapon=!w.classReactive&&!w.classExactDamage&&!w.classSharedDamage&&['melee','ranged'].includes(w.line)&&(GEAR[k]?.slot==='weapon'||(k==='enemy'&&!!sourceActor.weapon));
+ const armorBypass=actualWeapon?clamp(classBuff(s,sourceActor,'armorBypass'),0,1):0,
+  physicalDRBypass=actualWeapon?clamp(classBuff(s,sourceActor,'physicalDRBypass'),0,1):0;
+ const unseen=classBuff(s,target,'armorUnseen'),unseenArmor=unseen>0&&!realmCanSee(s,target,sourceActor,{npc:!target.role})?unseen:0;
+ const makeshiftArmor=['left','right'].some(slot=>target.carriedSlots?.[slot]?.item==='classMakeshiftShield'&&equipmentAtSlot(target,slot)?.kind==='classMakeshiftShield')?2:0;
+ // Independent directional cover from a lowered field trench and a
+ // separate physical stake can overlap for three-quarter protection.
+ // This is only armor at an already-real contact; collision rays remain.
+ const coverSource=w.classShotFrom??attacker;
+ const trench=w.line==='ranged'?trenchCover(s,target,coverSource):0,pier=w.line==='ranged'?pierHalfCover(s,target,coverSource):0;
+ const basket=w.line==='ranged'?basketHalfCover(s,target,coverSource):0;
+ const partialDefense=classBuff(s,target,'denyPartialCover')||w.classCoverBypass==='all'?0:
+  (Number(!!trench)+Number(!!pier)+Number(!!basket))>=2?(w.classCoverBypass==='threeQuarter'?0:5):trench+pier+basket;
+ const slitDefense=w.line==='ranged'&&!w.classCoverBypass&&!classBuff(s,target,'denyPartialCover')?classCreviceCover(s,target,w):0;
+ const armorItem=gearEquippedItem(target,'armor'),armor=Math.max(0,(armorItem?gearStats(armorItem).defense:GEAR[target.armor]?.defense??0)+classBuff(s,target,'armor')+(graftHarness(s,target)?.plate?2:0)+(bansheeBarrier(s,target)?.r.armor?3:0)+(glassAegisState(s,target)?.armor?3:0)-(elementalStatus(target,'brittle',s.time)?.magnitude??0)+choirBorrowArmor(s,target)+(target.subclassAwnArmorUntil>s.time&&airHeight(s,target)>.25?2:0)+(brassRibState(s,target)?1+(brassRibState(s,target).armor?2:0):0)+rustArmorDelta(s,target)-hotMailPenalty(s,target)+mudArmorDefense(s,target)+makeshiftArmor+tailgateArmor(s,target,attacker)+seizedArmor(s,target)+(w.classOpportunity?classBuff(s,target,'armorOpportunity'):0)+unseenArmor+classBuff(s,target,'parityArmor')+(['melee','ranged'].includes(w.line)?classBuff(s,target,'armorWeapon'):0)+(w.line==='ranged'?classBuff(s,target,'armorRanged')+partialDefense+slitDefense:0)+armorCrowd+Math.max(classBuff(s,target,'kineticArmor'),coreKineticBonuses(target,s.time,REALM_PLAY_RATE).armor)+(markForces?.defense??0)-(markForces?.armorPenalty??0)-subclassCore.corePenaltyArmor(s,target))*(1-armorBypass);
  const guarded=(target.buffs?.guard??0)>s.time;
  const slime=oozeType(target),affinity=w.elementalProfile&&slime?
   1+((slime.fire??1)-1)*(w.elementalProfile.weights?.F??w.elementalProfile.weights?.fire??0):w.element==='fire'?(slime?.fire??1):w.line==='melee'?(slime?.melee??1):1;
  const wasAlive=target.hp>0&&!target.dead;
  const hostileSource=s.foes[attacker.id],power=hostileSource?hostilePower(hostileSource):1;
  const author=attacker.role?s.players[attacker.role]??attacker:attacker;
- const tune=damageScale(s,w)*affinity*power;let force=w.elementalProfile?Math.max(0,((w.damage*mult)-armor*.45-(guarded?8:0))*tune)*treeDamage(s,author,target,w,k):(tune===0?0:Math.max(1,(w.damage*mult+(w.modular?1:attacker.quality?.[k]??1)*2+(legacySpecialRank(attacker,w.stat)+(s.royalRealms===1?civicRankSpecial(s.people[attacker.id],w.stat):0))*1.2*(attacker.role?1:talentFactor(attacker,w.stat))-armor-(guarded?8:0))*tune))*treeDamage(s,author,target,w,k);
+ const tune=damageScale(s,w)*affinity*power;let force=w.elementalProfile?Math.max(0,((w.damage*mult)-armor*.45-(guarded?8:0))*tune)*treeDamage(s,author,target,w,k):(tune===0?0:Math.max(1,(w.damage*mult+(w.modular?1:attacker.quality?.[k]??1)*2+(Math.max(1,legacySpecialRank(attacker,w.stat)-(w.stat==='strength'?classBuff(s,author,'strengthPenalty'):0))+(s.royalRealms===1?civicRankSpecial(s.people[attacker.id],w.stat):0))*1.2*(attacker.role?1:talentFactor(attacker,w.stat))-armor-(guarded?8:0))*tune))*treeDamage(s,author,target,w,k);
  const earned=wasAlive&&!!hostileSource&&isEnemyOf(s,hostileSource,target);
  const hpBefore=target.hp;
+ if(!w.classSharedDamage&&!w.classExactDamage&&w.line==='melee'){const dice=coreKineticBonuses(author,s.time,REALM_PLAY_RATE).damageDice;if(dice>0)force+=classValue(s,author,{op:'damage',dice:[dice,6]});}
  if(w.backstab>1)force*=w.backstab;
  if(w.comboPower)force*=w.comboPower;
  if(target.golemId){
-  force*=1-Math.min(.72,elementalGolemArmor(target,s.time)*.012);
+  force*=1-Math.min(.72,elementalGolemArmor(target,s.time)*.012)*(1-armorBypass);
   if(w.elementalProfile?.weights)force*=Object.entries(w.elementalProfile.weights).reduce((sum,[k,v])=>sum+v*elementalGolemAffinity(target,k),0);
  }
- const landedElementalInterruption=!!target.elementalChannel&&force>0;
- if(target.elementalStatuses)force=absorbElementalShield(target,force,s.time);
+ const debtDR=subclassCore.coreEscrowDR(target);
+ const damageType=classDamageType(w,k),riderChassis=boneChassisFor(s,target),chassisDR=riderChassis?.chassisUpgrades?.cover?3:0;
+ const beforeDR=force;
+ if(classPhysical(damageType)){const dr=(classBuff(s,target,'physicalDR')+(lichDome(s,target)?3:0)+(brassRibState(s,target)?.resist?2:0)+choirArmor(s,target,choirApi)+threadYankArmor(s,target)+chassisDR)*(1-physicalDRBypass);if(!w.classExactDamage)escrowAbsorb(s,target,sourceActor,force,dr,w);force=Math.max(0,force-dr);}
+ if(!w.classExactDamage&&!w.classSharedDamage&&!w.elementalPeriodic&&!friendly&&!w.classReactive)captureDampened(s,target,beforeDR-force);
+ force*=classResistFactor(s,author,target,damageType,w)*Math.max(0,1+classBuff(s,target,'damageTaken'))*Math.max(0,1+classBuff(s,author,'damage'));
+ if(w.classExactDamage){
+  const types=w.damageTypes?.length?w.damageTypes:[damageType];
+  force=types.reduce((sum,type)=>sum+Math.max(0,w.damage*mult/types.length-(armor+classBuff(s,target,'physicalDR')+(lichDome(s,target)?3:0)+(brassRibState(s,target)?.resist?2:0)+choirArmor(s,target,choirApi)+threadYankArmor(s,target)+chassisDR)*Number(classPhysical(type))-classBuff(s,target,'DR:'+type))*classResistFactor(s,author,target,type,w),0)
+    *Math.max(0,1+classBuff(s,target,'damageTaken'))*Math.max(0,1+classBuff(s,author,'damage'));
+ }else {const typedBefore=force;force=Math.max(0,force-classBuff(s,target,'DR:'+damageType)*(classPhysical(damageType)?1-physicalDRBypass:1));if(!w.classSharedDamage&&!w.elementalPeriodic&&!friendly&&!w.classReactive)captureDampened(s,target,typedBefore-force);}
+ if(w.classProjectileContact&&!w.classSharedDamage)force=Math.max(0,force-classBuff(s,target,'armorProjectile'));
+ if(w.classBreathWeapon)force*=1-Math.max(0,Math.min(1,classBuff(s,target,'breathWeaponResist')));
+ if(debtDR>0){escrowAbsorb(s,target,sourceActor,force,debtDR,w);force=Math.max(0,force-debtDR);}
+ if(!w.classSharedDamage&&!w.elementalPeriodic&&!w.classReactive&&!friendly)force=seizedWardBlock(s,target,force);
+ const overclockRig=boneChassisFor(s,sourceActor);
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&force>0&&(sourceActor.subclassOverclockUntil>s.time||overclockRig?.subclassOverclockUntil>s.time)){
+  const q=classValue(s,sourceActor,{op:'damage',dice:[1,6]})/2;
+  for(const t of ['fire','lightning'])force+=Math.max(0,q-classBuff(s,target,'DR:'+t))*classResistFactor(s,sourceActor,target,t,w);
+ }
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&force>0&&(w.classCritical||w.comboCritical)&&(w.classCritDice||w.classPropSwing?.critDice)){
+  const q=classValue(s,sourceActor,{op:'damage',dice:w.classCritDice??w.classPropSwing.critDice});force+=Math.max(0,q-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ }
+ const smokeEdge=sourceActor.subclassSmokeSneakEdge,smokeReceipt=w.classSmokeSneak;
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&weaponContact&&force>0&&w.line==='melee'&&smokeReceipt&&
+   smokeEdge?.until>s.time&&smokeEdge.life===familyIdentity(sourceActor)&&classSmokeAt(s,sourceActor)&&!smokeReceipt.seen.includes(target.id)){
+  smokeReceipt.seen.push(target.id);const q=classValue(s,sourceActor,{op:'damage',dice:smokeEdge.dice});force+=Math.max(0,q-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ }
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&force>0&&w.classContactDice){
+  const q=classValue(s,sourceActor,{op:'damage',dice:w.classContactDice}),type=w.classContactType??damageType;
+  force+=Math.max(0,q-classBuff(s,target,'DR:'+type))*classResistFactor(s,sourceActor,target,type,w);
+ }
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&force>0&&w.classScaleDice&&w.classProjectileContact){const q=classValue(s,sourceActor,{op:'damage',dice:w.classScaleDice});force+=Math.max(0,q-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);}
+ if(!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&force>0&&w.classGhostDice&&w.classProjectileContact){
+  const q=classValue(s,sourceActor,{op:'damage',dice:w.classGhostDice});force+=Math.max(0,q-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ }
+ const shatter= !friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&force>0&&weaponContact&&w.classShatter?.id===target.id&&w.classShatter.life===familyIdentity(target)&&elementalStatus(target,'brittle',s.time);
+ if(shatter){const q=classValue(s,sourceActor,{op:'damage',dice:[1,4]});force+=Math.max(0,q-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);}
+ const opening=!friendly&&!w.classSharedDamage&&!w.classReactive&&!w.elementalPeriodic&&force>0?classOpeningEdge(s,sourceActor,target):null;
+ if(opening){const q=classValue(s,sourceActor,{op:'damage',dice:opening.dice});force+=Math.max(0,q-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);}
+ const slingEdge=actualWeapon&&w.line==='melee'&&force>0&&!friendly&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic?threadEdge(s,sourceActor):null;
+ if(slingEdge)force+=Math.max(0,classValue(s,sourceActor,{dice:[1,8],op:'damage'})-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ if(actualWeapon&&!friendly&&weaponContact&&force>0){
+  if(exactChallenge&&classBuff(s,sourceActor,'exactACBonus')>0)force+=Math.max(0,classValue(s,sourceActor,{op:'damage',dice:[1,6]})-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+  if(classBuff(s,sourceActor,'houseAttackDamage')>0)force+=classResistFactor(s,sourceActor,target,damageType,w);
+ if(actualWeapon&&w.line==='melee'&&classBuff(s,sourceActor,'steadySwing')>0)force+=classResistFactor(s,sourceActor,target,damageType,w);
+ }
+ if(actualWeapon&&!friendly&&weaponContact&&force>0){
+  const f=aimVector(target),dx=attacker.x-target.x,dy=attacker.y-target.y,gap=Math.hypot(dx,dy);
+  const flank=w.line==='melee'&&gap>.26&&(w.backstab>1||(dx*f.x+dy*f.y)/gap<.08)&&!classBuff(s,target,'immune:flank');
+  const edges=Number(classBuff(s,sourceActor,'underdogStrike')>0&&sourceActor.hp<maxHealth(s,sourceActor)*.5)+Number(classBuff(s,sourceActor,'flankEdge')>0&&flank);
+  if(edges>0){
+   const amount=classValue(s,sourceActor,{op:'damage',dice:[edges,6]});force+=Math.max(0,amount-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+  }
+ }
+ const stealthLease=sourceActor.subclassSneakSpellEdge,awareness=s.sightIntel?.[target.id];
+ const sneakSpell=w.classSneakStamp&&stealthLease?.id===w.classSneakStamp&&stealthLease.until>s.time&&stealthLease.life===familyIdentity(sourceActor)&&!friendly&&force>0&&!w.elementalPeriodic&&!w.classReactive&&isEnemyOf(s,sourceActor,target)&&!realmCanSee(s,target,sourceActor,{npc:true,ignoreSneak:false})&&!(awareness?.target===sourceActor.id&&awareness.phase!=='quiet'&&(awareness.focus??0)>=.45);
+ if(sneakSpell)force+=Math.max(0,classValue(s,sourceActor,{op:'damage',dice:[1,6]})-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ if(w.classReturnDice&&w.classReturnedBy===familyIdentity(sourceActor)&&w.classProjectileContact&&w.line==='ranged'&&force>0&&!friendly&&!w.classReactive&&!w.elementalPeriodic)force+=Math.max(0,classValue(s,sourceActor,{op:'damage',dice:w.classReturnDice})-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ if(w.classHarmony?.shatter&&w.classHarmony.target===target.id&&w.classHarmony.life===familyIdentity(target)&&classCondition(s,sourceActor,target,{creature:'construct'})&&actualWeapon&&weaponContact&&force>0&&!friendly)
+  force+=classValue(s,sourceActor,{op:'damage',dice:[2,6]})*classResistFactor(s,sourceActor,target,'bludgeon',w);
+ const damp=sourceActor.subclassDampened,dampHit=actualWeapon&&weaponContact&&w.line==='melee'&&!friendly&&!w.classReactive&&force>0&&damp?.until>s.time&&damp.life===familyIdentity(sourceActor)&&damp.amount>0;
+ if(dampHit)force+=Math.max(0,damp.amount-classBuff(s,target,'DR:thunder'))*classResistFactor(s,sourceActor,target,'thunder',{...w,line:'magic'});
+ const blitz=sourceActor.subclassBlitzEdge,blitzHit=actualWeapon&&weaponContact&&w.line==='melee'&&!friendly&&!w.classReactive&&force>0&&blitz?.until>s.time&&blitz.life===familyIdentity(sourceActor)&&blitz.kind===k&&blitz.gear===(gearEquippedItem(sourceActor,'weapon')?.id??null);
+ if(blitzHit)force+=Math.max(0,classValue(s,sourceActor,{op:'damage',dice:[3,6]})-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ const keyContact=w.classKeyStamp&&sourceActor.subclassKeyCasts?.find(r=>r.id===w.classKeyStamp&&r.until>s.time&&r.life===familyIdentity(sourceActor)&&!r.seen.includes(familyIdentity(target))&&r.seen.length<64);
+ if(keyContact&&force>0&&!friendly&&!w.classReactive&&!w.elementalPeriodic&&isEnemyOf(s,sourceActor,target))force+=Math.max(0,classValue(s,sourceActor,{op:'damage',dice:[1,4]})-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ const shifted=w.classVolatileShift;
+ if(shifted&&!shifted.volatileSpent&&force>0&&!friendly&&!w.elementalPeriodic&&!w.classReactive&&alive(sourceActor)&&isEnemyOf(s,sourceActor,target)){
+  force+=Math.max(0,classValue(s,sourceActor,{op:'damage',dice:[1,6]})-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ }
+ const umbra=sourceActor.subclassUmbraEdge;
+ if(actualWeapon&&!friendly&&weaponContact&&w.line==='melee'&&w.backstab>1&&force>0&&umbra?.until>s.time&&umbra.life===familyIdentity(sourceActor)){
+  delete sourceActor.subclassUmbraEdge;force+=Math.max(0,classValue(s,sourceActor,{op:'damage',dice:[1,6]})-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ }
+ if(actualWeapon&&!friendly&&weaponContact&&w.line==='melee'&&force>0&&w.classDraftStrike?.id===target.id&&w.classDraftStrike.life===familyIdentity(target)){
+  force+=Math.max(0,classValue(s,sourceActor,{op:'damage',dice:[2,6]})-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,sourceActor,target,damageType,w);
+ }
+ const razor=sourceActor.subclassRazorEdge;
+ if(actualWeapon&&!friendly&&weaponContact&&w.line==='melee'&&damageType==='slashing'&&force>0&&(w.classCritical||w.comboCritical)&&razor?.gear&&razor.until>s.time&&razor.life===familyIdentity(sourceActor)&&sourceActor.weapon===razor.kind&&(gearEquippedItem(sourceActor,'weapon')?.id??null)===razor.gear&&fieldWeaponHandsReady(sourceActor)){
+  const q=classValue(s,sourceActor,{op:'damage',dice:[1,8]});force+=Math.max(0,q-classBuff(s,target,'DR:slashing'))*classResistFactor(s,sourceActor,target,'slashing',w);
+ }
+ const edges=actualWeapon?(sourceActor.subclassWeaponEdges??[]).filter(e=>e.until>s.time):[];
+ if(edges.length&&force>0)for(const e of edges){
+  if(e.dice&&(!e.rangedLong||w.line==='ranged'&&w.classProjectileContact&&w.classShotDistance>=Math.max(3,(w.range??6)*.65))){const q=classValue(s,sourceActor,{op:'damage',dice:e.dice}),types=e.types??[damageType];
+   for(const t of types){const dr=classBuff(s,target,'DR:'+t)*(classPhysical(t)?1-physicalDRBypass:1);force+=Math.max(0,q/types.length-dr)*classResistFactor(s,sourceActor,target,t,w);}
+  }
+ }
+ const borrowed=author.subclassBorrowedStrike;
+ if(actualWeapon&&!friendly&&(weaponContact||w.classProjectileContact)&&!w.classReactive&&!w.elementalPeriodic&&force>0&&borrowed?.until>s.time&&borrowed.life===familyIdentity(author)){
+  delete author.subclassBorrowedStrike;const q=classValue(s,author,{dice:[2,6],op:'damage'});force+=Math.max(0,q-classBuff(s,target,'DR:'+damageType))*classResistFactor(s,author,target,damageType,w);
+ }
+ if(markForces&&force>0){force=Math.max(0,force-markForces.attackPenalty);for(const dice of markForces.bonuses)force+=classValue(s,author,{op:'damage',dice})*classResistFactor(s,author,target,damageType,w);for(const dice of markForces.necrotic)force+=Math.max(0,classValue(s,author,{op:'damage',dice})-classBuff(s,target,'DR:necrotic'))*classResistFactor(s,author,target,'necrotic',w);}
+ if(force>0&&author.subclassWritAttack?.until>s.time&&author.subclassWritAttack.life===familyIdentity(author)&&!w.elementalPeriodic)force=Math.max(0,force-2);
+
+ if(!w.classReactive&&w.line==='magic'&&force>0){
+  const rule=classProjectileRule(s,target,'magic','reflectDamage');
+  if(rule&&alive(author)&&isEnemyOf(s,target,author)){consumeProjectileRule(s,target,rule);classDirectDamage(s,target,author,{damageType},force,true);force=0;}
+ }
+ if(!w.classSharedDamage&&w.classExactDamage&&w.line==='magic'&&target.wardHP>0&&force>0){const paid=Math.min(target.wardHP,force);force-=paid;target.wardHP-=paid;if(force<=0)classBlockedSlot(s,author,w,target);}
+ if(!w.classReactive&&!friendly&&force>0&&isEnemyOf(s,author,target)){
+  const ledger=Object.values(s.players??{}).find(n=>n!==target&&alive(n)&&coreLedgerActive(n,s.time)&&elementalAllies(s,target,n)&&inSameSpace(s,target,n)&&distance(n,target)<=3);
+  if(ledger)force=Math.max(0,force-coreAbsorbDebt(ledger,force,s.time,author));
+ }
+ if(!w.classSharedDamage&&force>0&&target.subclassProtection?.length){
+  const rows=target.subclassProtection;
+  target.subclassProtection=rows.filter(r=>r.until>s.time);
+  const shield=target.subclassProtection.find(r=>r.kind==='mitigate'&&(r.filter==='any'||r.filter==='attack'&&!w.elementalPeriodic||r.filter==='projectile'&&w.line==='ranged'));
+  if(shield){force*=shield.factor;if(shield.once!==false)target.subclassProtection=target.subclassProtection.filter(x=>x!==shield);}
+ }
+ if(!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&!friendly&&force>0&&(actualWeapon||sourceActor.golemId))force+=choirSyncBonus(s,sourceActor,target,choirApi);
+ if(!friendly&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&force>0&&isEnemyOf(s,author,target))bansheeReact(s,target,author);
+ if(!friendly&&!w.classReactive&&!w.classSharedDamage&&force>0)force=glassAegisAbsorb(s,target,author,w,force);
+ if(!friendly&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&force>0&&isEnemyOf(s,author,target)&&s.subclassClotUntil>s.time)clotShieldContact(s,target);
+ if(!w.classSharedDamage&&target.elementalStatuses){const priorForce=force;force=absorbElementalShield(target,force,s.time);if(!friendly&&!w.classReactive&&!w.elementalPeriodic)captureDampened(s,target,priorForce-force);}
+ // The incoming hit was mitigated once; shares bypass a second round of
+ // armor and wards but retain normal injury, rescue and death consequences.
+ if(w.classSharedDamage)force=w.damage*mult;
+ else if(force>0){
+  const split=author.subclassSplitPot;if(!w.classReactive&&!w.elementalPeriodic&&!friendly&&split?.until>s.time&&split.life===familyIdentity(author)){const other=nearCombat(s,target.x,target.y,2.5).filter(n=>n!==target&&n!==author&&alive(n)&&isEnemyOf(s,author,n)&&inSameSpace(s,target,n)&&distance(target,n)<=2.5&&realmCanSee(s,author,n,{range:8})&&!elementalCoverRay(s,target,n)).sort((a,b)=>distance(a,target)-distance(b,target))[0];if(other){delete author.subclassSplitPot;const share=force/2;force-=share;hit(s,attacker,other,{...w,damage:share,classSharedDamage:true,classReactive:true},k,1,false,true,false);}}
+  const duet=choirPartner(s,target,'shareDamage',choirApi)??partyBondDamagePartner(s,target,partyBondApi);
+  if(riderChassis?.chassisUpgrades?.splitDamage){const share=Math.min(riderChassis.hp,force/2);force-=share;hit(s,attacker,riderChassis,{...w,damage:share,classSharedDamage:true,classReactive:true},k,1,false,true,false);}
+  else if(duet){const share=force/2;force-=share;hit(s,attacker,duet,{...w,damage:share,classSharedDamage:true,classReactive:true},k,1,false,true,false);}
+  else for(const caster of Object.values(s.players??{})){
+   if(!alive(caster)||!subclassCore.coreHasLink(caster,'conduit',target,s.time)&&caster!==target||!elementalAllies(s,caster,target)||!inSameSpace(s,caster,target))continue;
+   const linked=subclassCore.coreLinks(caster,'conduit',s.time,id=>elementalActor(s,id)).filter(n=>alive(n)&&elementalAllies(s,caster,n)&&inSameSpace(s,caster,n));
+   if(!linked.length)continue;
+   const shares=subclassCore.coreConduitDamage(caster,target,force,linked,s.time);
+   if(!shares)continue;
+   force=shares.find(q=>q.actor===target).amount;
+   for(const {actor,amount} of shares)if(actor!==target&&amount>0)hit(s,attacker,actor,{...w,damage:amount,classSharedDamage:true,classReactive:true},k,1,false,true,false);
+   break;
+  }
+ }
+ if(!w.classDeferred&&force>0&&target.subclassDelayRule?.until>s.time){
+  const rule=target.subclassDelayRule,rows=target.subclassDelayedDamage??=[];
+  if(rows.length<8){
+   rows.push({at:s.time+rule.delay*REALM_PLAY_RATE,amount:force,type:damageType,sourceId:author.id,sourceLife:familyIdentity(author),
+    source:{id:author.id,name:author.name??author.creature,x:author.x,y:author.y,stats:author.stats,quality:author.quality,creature:author.creature},line:w.line,reflect:target.subclassReflectDelayUntil>s.time});
+   const bank=s.subclassDelayActors??=[];if(!bank.includes(target.id))bank.push(target.id);
+   if(rule.once!==false)delete target.subclassDelayRule;force=0;eventPoint(s,'ward',target.x,target.y,target.x,target.y,target,'delayed hit',sound);
+  }
+ }
+ if(force>=target.hp&&wasAlive){
+  if(!friendly&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&target.role)classHoundKiller(s,target,author);
+  const backup=target.subclassBackup;
+  if(backup?.until>s.time&&backup.life===familyIdentity(target)&&!friendly&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&isEnemyOf(s,author,target)){
+   const healer=elementalActor(s,backup.owner);
+   if(alive(healer)&&familyIdentity(healer)===backup.ownerLife&&elementalAllies(s,healer,target)&&inSameSpace(s,healer,target)&&distance(healer,target)<=6){
+    delete target.subclassBackup;classDirectDamage(s,healer,author,{damageType:'necrotic'},classValue(s,healer,{op:'damage',dice:[2,8]}),true);
+   }
+  }
+  const ward=target.subclassProtection?.find(r=>r.kind==='survive'&&r.until>s.time&&(!r.life||r.life===familyIdentity(target)));
+  if(ward){force=Math.max(0,target.hp-1);if(ward.once!==false)target.subclassProtection=target.subclassProtection.filter(x=>x!==ward);}
+ }
+ if(target.glassSpareHit&&force>=target.hp&&target.hp>0){delete target.glassSpareHit;force=Math.max(0,target.hp-1);}
  target.hp=Math.max(0,target.hp-force);
- if(landedElementalInterruption)finishElementalChannel(s,target,target.hp<=0?'death':'interrupted',elementalChannelApi);
+ if(shifted&&hpBefore>target.hp)shifted.volatileSpent=true;
+ if(dampHit&&hpBefore>target.hp)delete sourceActor.subclassDampened;
+ if(blitzHit&&hpBefore>target.hp)delete sourceActor.subclassBlitzEdge;
+ if(sneakSpell&&hpBefore>target.hp)delete sourceActor.subclassSneakSpellEdge;
+ if(keyContact&&hpBefore>target.hp&&!keyContact.seen.includes(familyIdentity(target)))keyContact.seen.push(familyIdentity(target));
+ if(target.hp===0&&hpBefore>0){const r=graftHarness(s,target);if(r?.rescue){const paid=Math.min(maxHealth(s,target),r.minion.hp);r.minion.hp-=paid;target.hp=paid;releaseGraftHarness(s,target,r,r.minion.hp<=0);}}
+
+ if(slingEdge&&hpBefore>target.hp)delete sourceActor.subclassThreadEdge;
+ if(shatter&&hpBefore>target.hp){delete target.elementalStatuses.brittle;abilityVisual(s,'slash',target,sourceActor,target);}
+ if(target.chassisFortress&&hpBefore>target.hp)noteFortressLimbDamage(s,target,hpBefore-target.hp);
+ if(force>0&&!friendly&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&(target.golemId==='class-thread-decoy'||target.subclassDecoyLink)&&(['melee','ranged'].includes(w.line)||w.classProjectileContact))decoyAfterContact(s,target,attacker,puppetApi);
+ if(force>0&&target.elementalStatuses?.sleep)delete target.elementalStatuses.sleep;
+ if(force>0&&target.subclassCalm)delete target.subclassCalm;
+ if(force>0&&!w.classSharedDamage&&!w.elementalPeriodic)for(const [key,row] of Object.entries(target.subclassBuffs??{}))if(row.onceOnHit&&row.until>s.time&&classCondition(s,target,target,row.condition))delete target.subclassBuffs[key];
+ if(actualWeapon&&!friendly&&target.hp>0&&hpBefore>target.hp&&w.line==='melee'&&isEnemyOf(s,sourceActor,target)){
+  const blade=classHeldOilBlade(sourceActor),oil=bladeOilActive(blade,s.time);
+  if(blade&&sourceActor.weapon===k&&oil?.litUntil>s.time){delete blade.bladeOil;applyElementalStatus(s,target,{id:'burn',duration:3,magnitude:1.5,classStatus:true},sourceActor,elementalRuntime);}
+ }
+ if(actualWeapon&&!friendly&&target.hp>0&&hpBefore>target.hp&&w.line==='melee'&&classWeaponHeatActive(s,sourceActor,k)&&isEnemyOf(s,sourceActor,target)){
+  applyElementalStatus(s,target,{id:'burn',duration:3,magnitude:1,classStatus:true},sourceActor,elementalRuntime);
+ }
+ if(target.elementalChannel&&force>0)finishElementalChannel(s,target,target.hp<=0?'death':'interrupted',elementalChannelApi);
  if(!friendly&&s.civicDefenseVersion===1&&force>0&&wasAlive&&usesDuels(s))civicAssault(s,target,author);
  if(force>0&&wasAlive)markWarContact(s,author,target);
  if(force>0&&s.realmSight===1&&sightNpc(target)&&sightObserver(target)&&isEnemyOf(s,target,author)){
@@ -11017,8 +12189,10 @@ function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false,weaponContac
  if(target.hp===0&&hpBefore>0&&target.buffs?.treeBorrow>s.time){target.hp=1;delete target.buffs.treeBorrow;abilityVisual(s,'impact:borrow',target);}
  const dropped=target.hp===0&&hpBefore>0&&target.role>=2;
  const fatalHit=dropped?{method:w.deathMethod??w.line,source:author.name??author.creature,damage:Math.min(hpBefore,force)}:null;
- const downed=dropped&&beginRescue(s,target,'combat',earned?hostileSource.id:null,fatalHit);
- if(dropped&&!downed&&!target.rescue){target.deathCause='combat';recordPlayerDeath(s,target,'combat',fatalHit);}
+ const fatalCause=w.environmentCause??'combat';
+ const downed=dropped&&beginRescue(s,target,fatalCause,earned?hostileSource.id:null,fatalHit);
+ if(downed&&target.rescue?.state==='downed'&&alive(author)&&isEnemyOf(s,author,target)&&!w.elementalPeriodic&&!w.classSharedDamage)target.subclassFellSource={id:author.id,life:familyIdentity(author),fellAt:target.rescue.fellAt};
+ if(dropped&&!downed&&!target.rescue){target.deathCause=fatalCause;recordPlayerDeath(s,target,fatalCause,fatalHit);}
  if(s.royalRealms===1&&wasAlive&&hpBefore>target.hp){
   const resident=s.people[attacker.id];
   if(resident&&isEnemyOf(s,resident,target)){
@@ -11028,8 +12202,11 @@ function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false,weaponContac
   if(target.hp<=0&&!downed&&(target.royalTitle||target.royalCrown))recordRoyalFall(s,target,attacker);
  }
  if(earned&&target.hp===0&&!downed)creditHostileVictory(s,hostileSource);
+ const preserveLoot=target.hp===0&&!downed&&wasAlive&&!friendly&&actualWeapon&&!w.elementalPeriodic&&
+  author.role>=2&&s.foes[target.id]===target&&isEnemyOf(s,author,target)&&classBuff(s,author,'preserveLoot')>0;
+ if(preserveLoot)target.subclassPreserveLoot=true;
  if(force>0){
-  gearWear(armorItem);if(target.rest)delete target.rest;if(!friendly)warnWarband(s,target,attacker);
+  if(!preserveLoot)gearWear(armorItem);if(target.rest)delete target.rest;if(!friendly)warnWarband(s,target,attacker);
   if(!friendly&&realmWildHostiles(s)&&!target.dead&&target.bandId)wildBandDamage(s,attacker,target,target.hp===0,message=>log(s,message));
  }
  if(hpBefore>0&&target.hp===0)finishNpcEstate(s,target);
@@ -11046,7 +12223,24 @@ function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false,weaponContac
    log(s,attacker.creature+' absorbed '+target.creature.toLowerCase()+'.');return;
   }
   if(oozeType(attacker))attacker.food=Math.min(maxNeed(s,attacker,'food'),(attacker.food??100)+15);
+  const previousBody=target.corpseId;
   leaveHostileBody(s,target,true,author,!!w.spoilsFight);
+  if(wasAlive&&!friendly&&!w.spoilsFight&&!previousBody&&author.role>=2&&isEnemyOf(s,author,target)){
+   const body=s.drops[target.corpseId],rate=clamp(classBuff(s,author,'lootFind'),0,.25);
+   // Appraisal is an explicit bonus to ordinary unclaimed hostile loot.
+   // Only fungible currency/crystal finds, never equipment, personal
+   // estates, or player inventories. A corpse is awarded once on death.
+   if(body?.corpse&&rate>0&&!body.corpse.appraisalAwarded){
+    for(const [i,key] of ['gold','crystal'].entries()){
+     const base=Math.max(0,Math.floor(body.pack?.[key]??0)),amount=base*rate;
+     const bonus=Math.floor(amount)+Number(hash(s.seed,s.serial,i,7032)<amount%1);
+     if(bonus>0)add(body.pack,key,bonus);
+    }
+    body.corpse.appraisalAwarded=true;
+   }
+  }
+  if(wasAlive&&!friendly&&author.role>=2&&isEnemyOf(s,author,target))harvestGraftOnKill(s,author,s.drops[target.corpseId],subclassWorldApi);
+  if(wasAlive&&!friendly&&author.role>=2&&isEnemyOf(s,author,target)&&subclassCore.coreCreditSoul(author,1)>0){const body=s.drops[target.corpseId];if(body?.corpse)body.corpse.soulHarvested=true;}
   const luckyGold=w.spoilsFight?0:Number(!!specialBuff(author,'lootGold')&&specialBuff(author,'lootGold')>hash(s.seed,s.serial,Math.floor(s.time*20),6491))+
    Number(!!specialBuff(author,'goldEcho')&&specialBuff(author,'goldEcho')>hash(s.seed,s.serial,Math.floor(s.time*20),6493));
   if(luckyGold){const body=s.drops[target.corpseId];if(body)add(body.pack,'gold',luckyGold);}
@@ -11057,8 +12251,133 @@ function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false,weaponContac
   }else if(attacker.party)grant(s,s.players[attacker.party],15);
   log(s,target.creature+' defeated.');
  }
+ if(hpBefore>0&&target.hp<=0&&!downed){noteLeechDeath(s,target,subclassWorldApi);rouletteDeath(s,target);}
  if(target.golemId&&hpBefore>0&&target.hp<=0)handleElementalGolemDeath(s,target,elementalRuntime);
- eventPoint(s,w.line,attacker.x,attacker.y,target.x,target.y,target,w.backstab&&force>0?'backstab':w.comboCritical&&force>0?'critical':'actor',sound,null,w.comboPower?(force>0?(w.comboCritical||w.backstab>1?'critical':'normal'):'blocked'):null);
+ if(!w.classReactive&&w.classOnHit&&force>0&&wasAlive&&!friendly){
+  let actual=Math.max(0,hpBefore-target.hp);const data=w.classOnHit;
+  if(actual>0){
+   // Effects attached to the authored physical sweep cannot land before
+   // that swing. Real bonus fire is measured and included in the receipt.
+   for(const o of data.effects){
+    if(o.op==='gearDamage'&&alive(target))for(const slot of Array.isArray(o.slot)?o.slot:[o.slot]){
+     const key=slot==='shield'?'offhand':slot,item=gearEquippedItem(target,key);
+     if(item)gearWear(item,o.break?item.durability:Math.max(1,classValue(s,author,o)));
+     else if(o.break&&slot==='shield'&&target.offhand==='woodShield'&&target.pack?.woodShield>0){add(target.pack,'woodShield',-1);delete target.offhand;}
+    }
+    if(o.op==='damage'&&alive(target))actual+=classDirectDamage(s,author,target,o,classValue(s,author,o),true);
+   }
+   for(const o of data.effects){
+    if(o.op==='healDamage')elementalHeal(s,author,author,actual*(o.factor??.5));
+    if(o.op==='shieldDamage'){data.shield=(data.shield??0)+actual*(o.factor??.5);applyElementalStatus(s,author,{id:'shield',duration:o.duration??6,magnitude:data.shield,classStatus:true},author,elementalRuntime);}
+    if(o.op==='healPerHit'&&!data.seen.includes(target.id))elementalHeal(s,author,author,classValue(s,author,o));
+   }
+  }
+  if(!data.seen.includes(target.id))data.seen.push(target.id);
+ }
+ if(!w.classReactive&&!w.elementalPeriodic&&force>0&&wasAlive&&!friendly){
+  if(target.golemId==='class-thrall'&&target.subclassRigorBiteUntil>s.time&&target.subclassRigorBiteAt<=s.time&&alive(target)&&alive(author)&&
+    isEnemyOf(s,target,author)&&distance(target,author)<=1.15&&inSameSpace(s,target,author)&&!elementalCoverRay(s,target,author)){
+   target.subclassRigorBiteAt=s.time+6*REALM_PLAY_RATE;
+   classDirectDamage(s,target,author,{damageType:'piercing'},classValue(s,target,{dice:[1,8]}),true);
+   abilityVisual(s,'slash',author,target,author);
+  }
+  if(hpBefore>target.hp&&alive(target)){graftCoreRecoil(s,target);ventriloquistBacklash(s,target,author,spiritTacticsApi);}
+  const cw=clockworkAugmentState(s,target);
+  if(cw?.counter&&hpBefore>target.hp&&alive(target)&&alive(author)&&w.line==='melee'&&distance(target,author)<=1.45&&isEnemyOf(s,target,author)&&!elementalCoverRay(s,target,author)&&classReactionAvailable(s,target)){
+   cw.counter=false;cw.counterAt={id:author.id,life:familyIdentity(author),at:s.time+.32*REALM_PLAY_RATE};
+  }
+  const jaw=classJawState(s,target);
+  if(jaw?.reaction&&hpBefore>target.hp&&alive(target)&&alive(author)&&w.line==='melee'&&armJawBite(s,target,author,jaw,true)){jaw.reaction=false;delete target.jawReactionUntil;}
+  if(brassRibState(s,target)?.spikes&&hpBefore>target.hp&&alive(target)&&alive(author)&&w.line==='melee'&&distance(target,author)<=(target.radius??.6)+.65&&inSameSpace(s,target,author)&&isEnemyOf(s,target,author)&&!elementalCoverRay(s,target,author))
+   classDirectDamage(s,target,author,{damageType:'piercing'},classValue(s,target,{dice:[1,4],op:'damage'}),true);
+  if(target.golemId==='class-graft'&&target.subclassGraftThornsUntil>s.time&&alive(target)&&alive(author)&&w.line==='melee'&&distance(target,author)<=1.3&&inSameSpace(s,target,author)&&isEnemyOf(s,target,author)&&!elementalCoverRay(s,target,author))
+   classDirectDamage(s,target,author,{damageType:'piercing'},classValue(s,target,{dice:[1,6]}),true);
+  if(target.golemId==='class-bone-chassis'&&target.subclassMarrowSlamUntil>s.time&&target.subclassMarrowSlamAt<=s.time&&alive(target)&&alive(author)&&w.line==='melee'&&distance(target,author)<=1.35&&inSameSpace(s,target,author)&&isEnemyOf(s,target,author)&&!elementalCoverRay(s,target,author)){
+   target.subclassMarrowSlamAt=s.time+6*REALM_PLAY_RATE;classDirectDamage(s,target,author,{damageType:'bludgeon'},classValue(s,target,{dice:[1,6]}),true);
+  }
+  const snare=target.subclassThreadSnare;
+  if(snare?.until>s.time&&alive(target)&&alive(author)&&isEnemyOf(s,target,author)&&distance(target,author)<=snare.range&&inSameSpace(s,target,author)&&!elementalCoverRay(s,target,author)&&
+     !classMarkSuppress(s,target,{allied:elementalAllies})&&subclassCore.coreLinkThread(target,author,s.time+6*REALM_PLAY_RATE,s.time,'enemy')){
+   delete target.subclassThreadSnare;classStatus(s,target,author,{id:'root',duration:6,magnitude:1});abilityVisual(s,'mark',author,target,author);
+  }
+
+  for(const edge of edges)if(edge.healOnHit>0){const amount=Math.min(edge.healOnHit,Math.max(0,hpBefore-target.hp));if(amount>0)elementalHeal(s,sourceActor,sourceActor,amount);}
+
+  if(s.subclassMarkUntil>s.time)classMarkContact(s,author,target,Math.max(0,hpBefore-target.hp),target.hp<=0&&!downed,{
+   allied:elementalAllies,roll:(owner,n,d)=>classValue(s,owner,{dice:[n,d]}),
+   heal:(actor,q)=>elementalHeal(s,actor,actor,q),fullHeal:actor=>elementalHeal(s,actor,actor,maxHealth(s,actor)),
+   shield:(actor,q,duration)=>applyElementalStatus(s,actor,{id:'shield',duration,magnitude:q,classStatus:true},actor,elementalRuntime)
+  });
+
+  if(actualWeapon&&!friendly&&!w.classReactive&&hpBefore>target.hp&&alive(target))gridCoordContact(s,sourceActor,target,w);
+  if(s.subclassTandemUntil>s.time&&w.line==='melee'&&!w.classExactDamage&&Math.max(0,hpBefore-target.hp)>0)tandemOnHit(s,sourceActor,target,puppetApi);
+  if(actualWeapon||sourceActor.golemId)choirNoteContact(s,sourceActor,target,choirApi);
+  if(sourceActor.golemId&&alive(target)&&!classMarkSuppress(s,sourceActor,{allied:elementalAllies}))choirEcho(s,sourceActor,target,{...choirApi,attack:classChoirEchoAttack});
+  if(!w.classExactDamage&&['melee','ranged'].includes(w.line))subclassCore.coreCoinHit(author);
+  if(w.classBoneBolt&&w.classBonePin&&w.classProjectileContact&&hpBefore>target.hp&&alive(target))classStatus(s,author,target,{id:'root',duration:6,magnitude:1});
+  const harnessEdge=graftHarness(s,author);
+  if(harnessEdge?.extra&&!harnessEdge.queued&&w.line==='melee'&&!w.classReactive&&!w.classSharedDamage&&!w.classExactDamage&&!w.classFollowupContact&&hpBefore>target.hp&&alive(target)&&!author.subclassFollowup){
+   const kit=classFollowupKit(author,{kind:author.weapon??'fist',gear:gearEquippedItem(author,'weapon')?.id??null});if(kit){harnessEdge.queued=true;author.subclassFollowup={life:familyIdentity(author),kind:kit.k,gear:kit.modular?.id??null,target:target.id,targetLife:familyIdentity(target),hitOnly:true,until:harnessEdge.until};s.subclassFollowupUntil=Math.max(s.subclassFollowupUntil??0,harnessEdge.until);}
+  }
+  if(actualWeapon&&weaponContact&&w.line==='melee'&&hpBefore>target.hp&&alive(target)&&!w.classHarmony&&author.role&&proceduralClassUnlocked(author,'cls-the-bell-ringer-campanologist')&&learnedSubclassAbility(author,'cls-the-bell-ringer-campanologist-04',['A'],'skill'))author.subclassHarmonyReceipt={life:familyIdentity(author),target:target.id,targetLife:familyIdentity(target),kind:k,gear:gearEquippedItem(author,'weapon')?.id??null,until:s.time+6*REALM_PLAY_RATE};
+  if(actualWeapon&&w.line==='melee'&&!w.classFollowupContact&&hpBefore>target.hp&&author.subclassFollowup?.hitOnly)queueClassFollowup(s,author,target,true);
+  triggerClassReaction(s,author,target,'hit',hpBefore-target.hp,w.line);
+  if(w.line==='melee'&&!w.classExactDamage){
+   const {bursts}=coreCreditResonance(author);
+   if(bursts)classResonanceBurst(s,author,bursts);
+  }
+  if(w.comboCritical||w.classCritical||w.backstab>1)triggerClassReaction(s,author,target,'crit',hpBefore-target.hp,w.line);
+  if(!w.classReactive&&!w.classSharedDamage&&hpBefore>target.hp){const echo=partyBondEcho(s,target,partyBondApi);if(echo&&echo.foe!==target)classDirectDamage(s,echo.caster,echo.foe,{damageType:'psychic'},hpBefore-target.hp,true);}
+  if(target.hp>0)triggerClassReaction(s,target,author,'hurt',hpBefore-target.hp,w.line);
+  else if(!downed){triggerClassReaction(s,author,target,'kill',hpBefore-target.hp,w.line);jumpRotCurse(s,author,target);}
+  const extra=author.subclassCoinExtraAttack;
+  if(actualWeapon&&w.line==='melee'&&hpBefore>target.hp&&alive(target)&&!w.classFollowupContact&&extra?.until>s.time&&extra.life===familyIdentity(author)&&classFollowupKit(author,extra)&&!author.subclassFollowup){
+   delete author.subclassCoinExtraAttack;author.subclassFollowup={life:extra.life,kind:extra.kind,gear:extra.gear,target:target.id,targetLife:familyIdentity(target),freeStamina:true,hitOnly:true,until:s.time+6*REALM_PLAY_RATE};
+   s.subclassFollowupUntil=Math.max(s.subclassFollowupUntil??0,author.subclassFollowup.until);
+  }
+  if(hpBefore>target.hp&&w.classTideStrike&&!w.classFollowupContact&&alive(target)){
+   const lease=w.classTideStrike,kit=classFollowupKit(author,lease);
+   if(kit&&!lease.used&&lease.life===familyIdentity(author)&&!author.subclassFollowup){
+    lease.used=true;author.subclassFollowup={life:lease.life,kind:lease.kind,gear:lease.gear,hitOnly:true,target:target.id,targetLife:familyIdentity(target),until:s.time+6*REALM_PLAY_RATE};
+    s.subclassFollowupUntil=Math.max(s.subclassFollowupUntil??0,author.subclassFollowup.until);
+   }
+  }
+  if(hpBefore>target.hp)triggerCoinReaction(s,target,'flip');
+  const wick=w.classWickCut;
+  if(hpBefore>target.hp&&wick&&!wick.used&&alive(target)&&target.id===wick.id&&familyIdentity(target)===wick.life&&target.portableLight?.kind===wick.kind&&visiblePortableLight(s,target)){
+   wick.used=true;target.portableLight.litUntil=0;delete target.portableLight.magicLitUntil;noticeLightActors.delete(s);
+   if(wick.damage)classDirectDamage(s,author,target,{damageType:'slashing'},classValue(s,author,{op:'damage',dice:[1,6]}),true);
+   if(wick.steal&&alive(target)){const take=prepareCollateralTake(s,author,target,'light');if(take)commitCollateralTake(s,author,target,take,'cls-lantern-snuffer');}
+   else if(wick.disarm&&alive(target)){const row=collateralRows(target,'light').find(r=>['left','right'].includes(r.paper));if(row)equipmentDropFromHand(s,target,{slot:row.paper,item:row.kind,gear:row.gear},true);}
+   if(wick.step&&alive(author)&&!classGrappled(s,author)&&!elementalStatus(author,'root',s.time)){
+    const before={x:author.x,y:author.y},dx=target.x-author.x,dy=target.y-author.y,d=Math.hypot(dx,dy)||1;
+    for(const side of [1,-1]){const trial={...author};if(classMove(s,trial,-dy/d*side,dx/d*side)&&distance(author,trial)>.08&&!nearCombat(s,trial.x,trial.y,.5).some(a=>a!==author&&alive(a)&&inSameSpace(s,author,a)&&distance(trial,a)<.35)){author.x=trial.x;author.y=trial.y;noteClassMotion(s,author,before.x,before.y);footstepSneak(s,author,before.x,before.y);break;}}
+   }
+   elementalCue(s,{x:target.x,y:target.y,inside:target.inside??null,mode:'impact',color:'#bab1a1',radius:.35,lifetime:.3,name:'Severed wick'});
+  }
+  if(hpBefore>target.hp&&w.classVeinShot&&w.classProjectileContact&&w.line==='ranged'&&alive(target)&&!w.classReactive){
+   if(w.classVeinShot.slow)addClassBuff(s,target,{key:'moveFlat',duration:6},-15/5/(6*REALM_PLAY_RATE));
+   if(w.classVeinShot.bleed)classStatus(s,author,target,{id:'bleed',duration:6.2,dice:[2,6],magnitude:1,interval:6});
+  }
+  if(hpBefore>target.hp&&w.classLastWord?.heal&&!w.classLastWord.healed&&target.hp<=0&&!downed&&!w.classReactive){
+   w.classLastWord.healed=true;elementalHeal(s,author,author,classValue(s,author,{op:'heal',dice:[2,6]}));
+  }
+  if(hpBefore>target.hp&&(target.hp<=0||downed)&&!w.classReactive&&!w.elementalPeriodic)triggerEulogySmite(s,target,author);
+  if(hpBefore>target.hp&&w.line==='magic'&&!friendly&&!w.classSharedDamage&&!w.elementalPeriodic&&alive(target)&&target.subclassAdaptResistance?.life===familyIdentity(target)&&target.subclassAdaptResistance.until>s.time&&isEnemyOf(s,author,target)){
+   delete target.subclassAdaptResistance;
+   for(const type of new Set(w.damageTypes?.length?w.damageTypes:[damageType]))if(!classPhysical(type))addClassBuff(s,target,{key:'resist:'+type,duration:6},.5);
+  }
+  if(hpBefore>target.hp&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic)triggerClassEvent(s,author,'guiltHurt',target,w.line);
+  const priority=author.subclassPriorityReset;
+  if(priority?.until>s.time&&priority.life===familyIdentity(author)&&priority.target===target.id&&priority.targetLife===familyIdentity(target)&&hpBefore>target.hp&&target.hp<=0&&!downed&&!w.elementalPeriodic&&!w.classSharedDamage&&!w.classReactive){
+   delete author.subclassPriorityReset;if(author.cooldowns)delete author.cooldowns['subclass:cls-the-courier-post-rider-10'];
+  }
+  if(hpBefore>target.hp&&!w.classCounterShot){
+   triggerPartyCounterShot(s,target,author);
+   if(w.line==='ranged'&&w.classProjectileContact&&!w.classReactive&&!w.classExactDamage&&!w.elementalPeriodic&&!w.classSharedDamage)triggerSelfCounterShot(s,target,author);
+  }
+ }
+ eventPoint(s,w.line,attacker.x,attacker.y,target.x,target.y,target,w.backstab&&force>0?'backstab':(w.comboCritical||w.classCritical)&&force>0?'critical':'actor',sound,null,w.comboPower?(force>0?(w.comboCritical||w.classCritical||w.backstab>1?'critical':'normal'):'blocked'):null);
 }
 // Corpses use the normal authoritative ground-inventory channel. Keep the
 // container after it is looted, even when it was empty on death.
@@ -11073,7 +12392,7 @@ function takeBodyBelongings(s,d,n){
  const roster=s.settlementMuster?.captains;
  if(n.captain||n.militaryRank==='captain'||roster?.some(k=>k.id===n.id)||Object.values(s.director?.royalRegiments??{}).some(r=>r.captain===n.id))c.captain=true;
  c.home=s.buildings?.[n.home]?.flag??s.director?.towns?.[n.town]?.flag??n.flag??null;
- const o=n.soulEstate??n;
+ const o=n.soulEstate??n,preserve=n.subclassPreserveLoot===true;delete n.subclassPreserveLoot;
   const equipment=Object.fromEntries([...equipmentDragSlots].map(k=>[k,equipmentAtSlot(o,k)]).filter(([,v])=>v));
  const seen=new Set(),gear={...o.gearItems},parts={...o.gearParts},runes={...o.gearRunes},physical={};
  const layout=o.carryPacks;
@@ -11095,8 +12414,10 @@ function takeBodyBelongings(s,d,n){
    const id='gear-'+s.seed+'-'+serial;
    const material=def.slots.map((slot,i)=>generateGearPart(slot,Math.max(0,rarity-Number(hash(s.seed,serial,i,705)>.66)),hash(s.seed,serial,i,903),'gear-'+s.seed+'-'+(++s.serial)));
    g=gearBuild(kind,material,id);
+   if(g&&!n.role&&!n.soulEstate&&/^Wight\b/.test(n.creature??'')&&!preserve)g.curse='wightBrand';
   }
   if(!g)return null;
+  if(preserve)return g; // no post-mortem wear, no restoration of existing broken parts
   if(g.durability<=0||roll<.75){
    g.durability=0;
    const metal=g.parts.map((p,i)=>GEAR_PARTS[p.kind]?.cost?.ore?i:-1).filter(i=>i>=0);
@@ -11330,6 +12651,10 @@ function leaveHostileBody(s,target,hunted,slayer=null,actualBelongingsOnly=false
    color:beast?.color??(smartHostileKin(target)==='Orc'?'#795948':'#82734d'),
    meat:hunted?(record(wildMeat,target.wild)??0):0,angle:wound,fadesAt:realmCalendarTime(s)+DAY*4}};
  takeBodyBelongings(s,body,target);
+ // A hidden potion is genuine finite NPC loot initialized at the corpse
+ // transition, not an item conjured by clicking a skill. Only hostile
+ // humanoids can carry this class-specific pocket; animal carcasses cannot.
+ if(hunted&&!beast&&!target.role&&!actualBelongingsOnly&&smartHostileKin(target))body.subclassPocket={pack:{classHealingPotion:1,classVolatileOrb:1,classMakeshiftShield:1}};
  if(!hunted&&!cargoNonempty(body))return;
  if(target.inside&&s.buildings[target.inside]?.hp>0)body.inside=target.inside;
  if(body.inside&&houseLevel(target))body.houseHeight=houseLevel(target);
@@ -11340,7 +12665,7 @@ function leaveHostileBody(s,target,hunted,slayer=null,actualBelongingsOnly=false
  }
 }
 export const corpseOnGround=d=>!d?.burial&&!d?.carriedByRole&&!d?.carriedByPerson&&!d?.cartId;
-const cargoNonempty=d=>!!d?.corpse&&(d.corpse.captain||(d.corpse.meat??0)>0||(d.warPlanPapers?.length??0)>0||count(d.pack??{})>0||['gearItems','gearParts','gearRunes','carryPackItems'].some(k=>Object.keys(d[k]??{}).length)||Object.keys(d.corpse.equipment??{}).length>0);
+const cargoNonempty=d=>!!d?.corpse&&(count(d.subclassPocket?.pack??{})>0||d.corpse.captain||(d.corpse.meat??0)>0||(d.warPlanPapers?.length??0)>0||count(d.pack??{})>0||['gearItems','gearParts','gearRunes','carryPackItems'].some(k=>Object.keys(d[k]??{}).length)||Object.keys(d.corpse.equipment??{}).length>0);
 const cartCapacity=3;
 function removeSpentCorpse(s,d){
  if(d?.corpse&&!d.corpse.person&&!cargoNonempty(d))delete s.drops[d.id];
@@ -11464,6 +12789,7 @@ function looseBodyCart(s,p,a,type){
  if(p.carryingPlayerRole&&type==='hitchBodyCart')return msg(false,'Set your ally down before hitching a cart.');
  if(p.ghost)return msg(false,'Disable invisibility to handle a cart.');
  const c=bodyCartRecord(s,a.id);
+ if(c?.subclassLockedUntil>s.time&&['packBodyCart','hitchBodyCart'].includes(type))return msg(false,'The cart is locked in place.');
  if(cartTrade(s,c))return msg(false,'That handcart is assigned to a trade caravan.');
  if(type==='packBodyCart'){
   const reason=handcartPackingReason(s,p,c);if(reason)return msg(false,reason);
@@ -11496,7 +12822,12 @@ function looseBodyCart(s,p,a,type){
   return {...msg(true,(store?'Loaded ':'Unloaded ')+moved+' '+display(item)+'.'),transferred:moved};
  }
  if(!canTakeDrop(s,p,c)&&civicCartCargo(s,p,c))return msg(false,'Members can load or take supplies here. The town keeps control of its handcart.');
+ if(type==='rightBodyCart'){
+  if(!c.tipped||c.driverRole)return msg(false,'Only a grounded tipped handcart can be righted.');
+  delete parked().tipped;delete c.tipSide;return msg(true,'Handcart lifted upright.');
+ }
  if(type==='hitchBodyCart'){
+  if(c.tipped)return msg(false,'Right the tipped handcart before hitching.');
   if(c.nomadJourney&&s.nomadJourneys?.[c.nomadJourney]?.phase!=='settled')return msg(false,'The caravan has its own handcart hauler.');
   if(p.bodyCart===c.id){haltBodyCart(s,p);return msg(true,'Handcart set down.');}
   if(p.bodyCart||p.bodyCarry)return msg(false,'Set your current load down first.');
@@ -11526,14 +12857,32 @@ function looseBodyCart(s,p,a,type){
  c.bodyIds.splice(c.bodyIds.indexOf(d.id),1);
  return msg(true,'Body unloaded at your feet.');
 }
+// An actual wheel-height imbalance at the next travelled axle. Retain
+// original cargo/corpse IDs: a tip parks the same cart, never creates loot.
+function cartTipOnStep(s,p,c,u,v,dx,dy){
+ if(s.sneakServerView||c.subclassStableUntil>s.time)return false;
+ const len=Math.hypot(dx,dy);if(len<.0001)return false;
+ const ax=-dy/len*.36,ay=dx/len*.36;
+ const left=roadSurfaceHeight(s,u+ax,v+ay)??groundHeight(s,u+ax,v+ay),right=roadSurfaceHeight(s,u-ax,v-ay)??groundHeight(s,u-ax,v-ay);
+ const loaded=count(c.cargo??{})>0||c.bodyIds?.length||c.livestockLoad;
+ if(Math.abs(left-right)<(loaded?.48:.63))return false;
+ p.bodyCartX=u;p.bodyCartY=v;haltBodyCart(s,p);c.tipped=true;c.tipSide=left>right?-1:1;c.angle=Math.atan2(dy,dx);
+ eventPoint(s,'strike',c.x,c.y,c.x,c.y,p,'handcart tips',true,'wood');return true;
+}
 function bodyCartStep(s,p,to){
  if(!p.bodyCart)return true;
  const c=s.bodyCarts?.[p.bodyCart];if(!c||c.driverRole!==p.role)return true;
+ if(c.subclassLockedUntil>s.time)return false;
  if(roomAt(s,to.x,to.y)||wagonWaterBarrier(s,to.x,to.y))return false;
+ if(cartChargeFor(s,p)&&cartChargeAuthority.has(p)){
+  const x=p.bodyCartX??c.x,y=p.bodyCartY??c.y,u=x+to.x-p.x,v=y+to.y-p.y;
+  if(!handcartWheelPath(s,x,y,u,v))return false;if(cartTipOnStep(s,p,c,u,v,u-x,v-y))return false;p.bodyCartX=u;p.bodyCartY=v;return true;
+ }
  const x=p.bodyCartX??c.x,y=p.bodyCartY??c.y,gap=Math.hypot(to.x-x,to.y-y);
  if(gap<1.06)return true;
  const n=Math.min(gap-1.06,Math.hypot(to.x-p.x,to.y-p.y)*1.6),u=x+(to.x-x)*n/gap,v=y+(to.y-y)*n/gap;
  if(s.handcartWalkVersion===1?!handcartWheelPath(s,x,y,u,v):blocked(s,u,v)||wagonWaterBarrier(s,u,v)||!gradeAllows(s,x,y,u,v))return gap<=1.74;
+ if(cartTipOnStep(s,p,c,u,v,u-x,v-y))return true;
  p.bodyCartX=u;p.bodyCartY=v;return true;
 }
 function releaseDeadBodyLoad(s,p){
@@ -11565,7 +12914,8 @@ function settleOldCorpses(s){
    }
   }
   if(d.cartId&&!s.bodyCarts?.[d.cartId])putDownBody(s,d,d);
-  if(corpseOnGround(d)&&!d.corpse.actorId&&d.corpse.fadesAt<=now){
+  if(corpseOnGround(d)&&!d.corpse.actorId&&d.corpse.fadesAt<=now&&!(d.corpse.purified&&cargoNonempty(d))){
+   delete d.subclassPocket;
    if(count(d.pack)||d.warPlanPapers?.length)delete d.corpse;else delete s.drops[id];
   }
  }
@@ -11622,10 +12972,111 @@ function launch(s,attacker,target,w,k,mult=1,splash=false){
   w,k,mult,splash,speed,expires:s.time+Math.max(1.2,distance(attacker,target)/speed+1),actor:{id:attacker.id,x:attacker.x,y:attacker.y,
   role:attacker.role,party:attacker.party,quality:attacker.quality,stats:attacker.stats}});
 }
+function reflectedDeferred(s,target,row){
+ const source=elementalActor(s,row.sourceId);
+ if(!alive(source)||familyIdentity(source)!==row.sourceLife||!isEnemyOf(s,target,source)||!inSameSpace(s,target,source)||distance(target,source)>26)return false;
+ hit(s,target,source,{line:row.line,damage:row.amount,damageType:row.type,classSharedDamage:true,classReactive:true,classDeferred:true,elementalPeriodic:true},'deferred',1,true,true,true);return true;
+}
+function stepDeferredClassDamage(s){
+ if(!s.subclassDelayActors?.length)return;
+ s.subclassDelayActors=s.subclassDelayActors.filter(id=>{
+  const n=elementalActor(s,id);if(!n||!alive(n)||!n.subclassDelayedDamage?.length)return false;
+  if(n.offline)return true;
+  const due=n.subclassDelayedDamage.filter(r=>r.at<=s.time);n.subclassDelayedDamage=n.subclassDelayedDamage.filter(r=>r.at>s.time);
+  for(const r of due){
+   if(!alive(n))break;
+   if((r.reflect||n.subclassReflectDelayUntil>s.time)&&reflectedDeferred(s,n,r))continue;
+   const a=elementalActor(s,r.sourceId),source=a&&familyIdentity(a)===r.sourceLife?a:{...r.source,id:'deferred:'+r.sourceId,role:null};
+   hit(s,source,n,{line:r.line,damage:r.amount,damageType:r.type,classSharedDamage:true,classReactive:true,classDeferred:true,elementalPeriodic:true},'deferred',1,true,true,true);
+  }
+  return n.subclassDelayedDamage.length>0;
+ });
+}
+function classProjectileRule(s,target,line,mode=null){
+ const rows=target?.subclassProjectileGuards;if(!rows?.length||!classReactionAvailable(s,target))return null;
+ target.subclassProjectileGuards=rows.filter(r=>r.until>s.time);
+ return target.subclassProjectileGuards.find(r=>(!mode||r.mode===mode)&&(r.filter==='any'||r.filter===line))??null;
+}
+function consumeProjectileRule(s,target,rule){if(rule.once!==false)spendClassReaction(s,target,'subclassProjectileGuards',rule);}
+const BASKET_TOSS_ID='cls-rooftop-laundry-runner-07';
+function basketHeld(p){return ['left','right'].some(slot=>equipmentAtSlot(p,slot)?.kind==='furn_basket');}
+function basketLease(s,p,mode){
+ const r=p?.subclassBasketStance;
+ return !!(r&&r.until>s.time&&r.life===familyIdentity(p)&&r[mode]&&basketHeld(p)&&alive(p)&&!p.ghost&&!p.offline&&!p.rest&&!p.rescue&&!classIncapacitated(s,p)&&!classGrappled(s,p));
+}
+function basketHalfCover(s,p,source){
+ if(!basketLease(s,p,'cover')||!source||distance(p,source)<.06)return 0;
+ const v=aimVector(p),dx=source.x-p.x,dy=source.y-p.y,d=Math.hypot(dx,dy);
+ return (dx*v.x+dy*v.y)/d>=.45?2:0;
+}
+function catchBasketProjectile(s,shot,source,p,at,range){
+ if(!basketLease(s,p,'catch')||!classReactionAvailable(s,p)||!shot.flight||realmProjectileSlope(shot,(shot.travel??0)+range)>=-.01||
+   !basketHalfFacing(p,shot)||!inSameSpace(s,p,shot)||elementalCoverRay(s,p,{...shot,...at}))return false;
+ const t=shot.classThrown,owner=t?classThrowOwner(s,t):source;
+ if(!owner||owner===p||!isEnemyOf(s,p,owner)&&!(combatPartyAllies(s,p,owner)&&classPartyConsent(s,p,owner,BASKET_TOSS_ID,partyBondApi)))return false;
+ if(t){
+  if(t.returning||!grantThrownTo(s,p,t,false))return false;
+  if(owner.lastSubclassThrow?.ref===shot.ref)delete owner.lastSubclassThrow;
+  delete shot.classThrown;
+ }else{
+  if(!shot.recoverAmmo||!shot.w.ammo||shot.w.line!=='ranged'||!p.pack)return false;
+  const stock={[shot.w.ammo]:1};
+  if(!cargoFits(s,p,cargoWeight(stock,s))||gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,stock))return false;
+  add(p.pack,shot.w.ammo,1);shot.recoverAmmo=false;
+ }
+ p.subclassBasketStance.catch=false;
+ endShot(s,shot,at.x,at.y);eventPoint(s,'block',at.x,at.y,p.x,p.y,p,'basket catch');return true;
+}
+function basketHalfFacing(p,source){const v=aimVector(p),dx=source.x-p.x,dy=source.y-p.y,d=Math.hypot(dx,dy);return d<.05||(dx*v.x+dy*v.y)/d>=.25;}
+function catchBasketAlly(s,n,height){
+ if(height<=.30||height>2.5||!alive(n)||n.ghost||n.offline)return false;
+ const p=nearCombat(s,n.x,n.y,1.15).find(q=>q!==n&&basketLease(s,q,'catch')&&classReactionAvailable(s,q)&&combatPartyAllies(s,q,n)&&classPartyConsent(s,q,n,BASKET_TOSS_ID,partyBondApi)&&
+  inSameSpace(s,q,n)&&distance(q,n)<=1.15&&airHeight(s,q)<.12&&!q.mount&&!q.livestockMount&&!q.chassisRide&&!q.fortWall&&!q.elementalRise&&basketHalfFacing(q,n)&&!elementalCoverRay(s,q,n));
+ if(!p)return false;
+ p.subclassBasketStance.catch=false;
+ elementalCue(s,{x:p.x,y:p.y,tx:n.x,ty:n.y,mode:'chain',color:'#c8b794',radius:.18,lifetime:.5,name:'Basket landing catch'});
+ eventPoint(s,'block',p.x,p.y,n.x,n.y,p,'basket catch');return true;
+}
+function classProjectileResponse(s,shot,source,target,center,range){
+ if((shot.classReflected??0)>=3||!isEnemyOf(s,target,source))return null;
+ const rule=classProjectileRule(s,target,shot.w.line);
+ if(!rule||rule.mode==='reflectDamage')return null;
+ if(rule.mode==='destroy'){if(!shot.w.ammo||shot.w.line!=='ranged')return null;consumeProjectileRule(s,target,rule);endShot(s,shot,center.x,center.y);eventPoint(s,'break',center.x,center.y,center.x,center.y,target,'projectile');return false;}
+ if(rule.mode==='catch'){
+  if(shot.classThrown){if(!grantThrownTo(s,target,shot.classThrown,false))return null;
+   const original=classThrowOwner(s,shot.classThrown);if(original?.lastSubclassThrow?.ref===shot.ref)delete original.lastSubclassThrow;
+   delete shot.classThrown;consumeProjectileRule(s,target,rule);endShot(s,shot,center.x,center.y);return false;}
+  if(!shot.recoverAmmo||!shot.w.ammo||!target.pack)return null;
+  const stock={[shot.w.ammo]:1};
+  if(!cargoFits(s,target,cargoWeight(stock,s))||gridCargoApplies(s,target)&&!realmGridCanReceive(s,target,stock))return null;
+  add(target.pack,shot.w.ammo,1);consumeProjectileRule(s,target,rule);endShot(s,shot,center.x,center.y);
+  eventPoint(s,'block',center.x,center.y,center.x,center.y,target,'catch');return false;
+ }
+ consumeProjectileRule(s,target,rule);endShot(s,shot,center.x,center.y);
+ rebaseArrow(shot,range);shot.x=shot.x0=center.x;shot.y=shot.y0=center.y;shot.born=s.time;
+ const dx=rule.mode==='reflect'?source.x-center.x:-shot.vy,dy=rule.mode==='reflect'?source.y-center.y:shot.vx,len=Math.hypot(dx,dy)||1;
+ shot.vx=dx/len;shot.vy=dy/len;shot.left-=Math.max(.08,range);shot.classReflected=(shot.classReflected??0)+1;
+ if(rule.mode==='reflect'){const originalSonic=shot.w.damageType==='thunder'?familyIdentity(source):null;shot.source=target.id;shot.allySafe=true;if(originalSonic)shot.w={...shot.w,classOwnSonic:originalSonic};if(rule.returnDice)shot.w={...shot.w,classReturnDice:rule.returnDice,classReturnedBy:familyIdentity(target)};shot.left=Math.max(shot.left,Math.min(shot.w.range??4,len+.35));
+  if(shot.flight){const z0=shot.flight.z0,fall=shot.flight.fall;shot.flight={z0,lift:(shotFloor(s,source)+.62-z0)/Math.max(.2,len)+fall*len,fall};shot.travel=0;}
+ }
+ shot.deflectedUntil=s.time+.19;
+ eventPoint(s,'block',center.x,center.y,center.x,center.y,target,'deflect');return shot.left>.02;
+}
+function classElementalDeflection(s,from,to,owner){
+ if(!from.classElementalMoving||(from.deflectedUntil??0)>s.time)return null;
+ const caster=elementalActor(s,owner),dx=to.x-from.x,dy=to.y-from.y,run=Math.hypot(dx,dy);if(!caster||run<1e-5)return null;
+ const hit=nearCombat(s,from.x+dx*.5,from.y+dy*.5,run*.5+1).map(n=>({n,t:rayCircle(from.x,from.y,dx/run,dy/run,run,n,.45)}))
+  .filter(({n,t})=>Number.isFinite(t)&&alive(n)&&n!==caster&&isEnemyOf(s,n,caster)&&inSameSpace(s,from,n)&&(!Number.isFinite(from.z)||Math.abs(from.z-shotFloor(s,n))<1.6)&&!elementalCoverRay(s,from,n)).sort((a,b)=>a.t-b.t)
+  .find(({n})=>classProjectileRule(s,n,'magic','deflect'));
+ if(!hit)return null;const r=classProjectileRule(s,hit.n,'magic','deflect');consumeProjectileRule(s,hit.n,r);
+ return {type:'P',x:from.x+dx*hit.t/run,y:from.y+dy*hit.t/run,t:hit.t/run,turn:Math.atan2(dy,dx)+Math.PI/2,ink:'#bee9ff'};
+}
 function realmProjectileContact(s,from,to,force,owner){
+ if(from.classElementalProjectile&&s.subclassEchoRings?.length){const q=bellRingContact(s,from,to,owner,bellRingApi);if(q)return {type:'echo',x:q.x,y:q.y,t:q.t,until:q.ring.until};}
  const ward=materialProjectileContact(s,from,to,force,owner,materialApi);
  if(ward)return ward;
- const pushed=elementalProjectileDeflection(s,from,to,force,owner,(a,b)=>(elementalCoverRay(s,a,b,null,null,a.windWidth>0)??1)>.97);
+ const classTurn=classElementalDeflection(s,from,to,owner);if(classTurn)return classTurn;
+ const pushed=shotRule(from,'windProof')?null:elementalProjectileDeflection(s,from,to,force,owner,(a,b)=>(elementalCoverRay(s,a,b,null,null,a.windWidth>0)??1)>.97);
  if(pushed)elementalCue(s,{...pushed,mode:'impact',color:pushed.ink,radius:.42,lifetime:.39});
  return pushed;
 }
@@ -11664,7 +13115,7 @@ function projectiles(s,dt){
 /* Directional combat uses a telegraphed wind-up, an authoritative impact, then recovery. */
 const bareHand={damage:5,time:.72,line:'melee',range:1,stat:'strength'};
 const usesDuels=s=>s.combatRules===2;
-const combatActors=s=>[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...Object.values(s.elementalGolems??{})].filter(n=>n.hp>0&&!n.dead&&!n.offline&&!n.ghost&&!isSoul(n)).concat(Object.values(s.soulWorld?.vessels??{}).filter(n=>n.hp>0&&!n.dead));
+const combatActors=s=>[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...Object.values(s.elementalGolems??{})].filter(n=>n.hp>0&&!n.dead&&!n.offline&&!n.ghost&&!isSoul(n)&&!marginPhased(s,n)).concat(Object.values(s.soulWorld?.vessels??{}).filter(n=>n.hp>0&&!n.dead));
 const BATTLE_CELL=6;
 const battleFields=new WeakMap();
 function combatTile(map,key,obj){
@@ -11692,7 +13143,7 @@ function nearCombat(s,x,y,r){
   const row=f.units.get(y0);if(!row)continue;
   for(let x0=left;x0<=right;x0++){
    const bucket=row.get(x0);if(!bucket)continue;
-   for(const n of bucket)if(n.hp>0&&!n.dead&&!isSoul(n))out.push(n);
+   for(const n of bucket)if(n.hp>0&&!n.dead&&!isSoul(n)&&!marginPhased(s,n))out.push(n);
   }
  }
  return out;
@@ -11727,7 +13178,8 @@ function personalGuardEnemy(s,guard,target){
   String(target.familyIdentity??target.id)+'@'+(target.life??0)===q.life;
 }
 function isEnemyOf(s,a,b){
- if(!a||!b||a===b||a.id===b.id||combatPartyAllies(s,a,b)||siegeTruce(s,a,b))return false;
+ if(marginPhased(s,a)||marginPhased(s,b))return false;
+ if(!a||!b||a===b||a.id===b.id||combatPartyAllies(s,a,b)||siegeTruce(s,a,b)||!classCivicAuthority.has(s)&&(classCharmed(s,a,b)||classCalmedTarget(s,a,b)||activeWritPair(s,a,b)))return false;
  if(a.golemId||b.golemId){
   const ca=a.golemId?elementalGolemOwner(s,a):a,cb=b.golemId?elementalGolemOwner(s,b):b;
   return !!(ca&&cb&&ca.id!==cb.id&&isEnemyOf(s,ca,cb));
@@ -11828,7 +13280,7 @@ function elementalAllies(s,a,b){
  const x=a.golemId?elementalGolemOwner(s,a)??a:a,y=b.golemId?elementalGolemOwner(s,b)??b:b;
  return x===y||x.id===y.id||combatPartyAllies(s,x,y)||elementalFactionAllies(s,x,y);
 }
-function elementalCoverRay(s,from,to,treeTarget=null,excludedBuilding=null,windThroughFoliage=false,groundWave=false){
+export function elementalCoverRay(s,from,to,treeTarget=null,excludedBuilding=null,windThroughFoliage=false,groundWave=false){
  const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
  if(len<.03)return null;
  const shot={...from,visionBuilding:null,windThroughFoliage,groundWave},x=dx/len,y=dy/len;
@@ -11846,6 +13298,33 @@ function elementalCoverRay(s,from,to,treeTarget=null,excludedBuilding=null,windT
 function elementalSightVeil(s,from,to){
  return elementalVeilBetween(s,from,to);
 }
+// A braced owned chassis can step bodily into the path of an actual
+// charging enemy. The whole hull is tested and all boarded riders remain
+// attached; neither the enemy nor an unboarded ally is moved.
+function marrowChargeContact(s,n,origin,charged=false){
+ if(s.sneakServerView||!(s.subclassMarrowBraceUntil>s.time)||!alive(n))return false;
+ const military=militaryStride.get(n),special=n.furnaceChargeUntil>s.time||n.subclassBlitzUntil>s.time||!!cartChargeFor(s,n);
+ if(!charged&&!special&&!(military?.at===s.time))return false;
+ const dx=n.x-origin.x,dy=n.y-origin.y,d=Math.hypot(dx,dy);if(d<.015)return false;
+ const vx=dx/d,vy=dy/d;
+ for(const g of Object.values(s.elementalGolems??{})){
+  if(g.golemId!=='class-bone-chassis'||!alive(g)||g.subclassMarrowBraceUntil<=s.time||g.chassisCharge||classIncapacitated(s,g))continue;
+  const p=elementalGolemOwner(s,g);if(!alive(p)||!classReactionAvailable(s,p)||!isEnemyOf(s,p,n)||elementalAllies(s,p,n)||!inSameSpace(s,g,n)||elementalCoverRay(s,g,n)||distance(g,n)>2.2)continue;
+  const along=(g.x-n.x)*vx+(g.y-n.y)*vy;if(along<.2)continue;
+  const r=g.radius??.85,at={x:n.x+vx*(r+.18),y:n.y+vy*(r+.18)},len=distance(g,at);
+  if(len>1.25||len<.06)continue;
+  const steps=Math.ceil(len/.12);let clear=true;
+  for(let j=1;j<=steps;j++){const x=g.x+(at.x-g.x)*j/steps,y=g.y+(at.y-g.y)*j/steps;
+   if(!boneChassisFits(s,g,x,y,elementalRuntime)||nearCombat(s,x,y,r+.3).some(a=>a!==g&&a!==n&&alive(a)&&!g.chassisSeats?.some(seat=>seat?.id===a.id)&&inSameSpace(s,g,a)&&distance(a,{x,y})<r+.12)){clear=false;break;}}
+  if(!clear)continue;
+  const from={x:g.x,y:g.y};g.x=at.x;g.y=at.y;aimToward(g,-vx,-vy);g.golemWalking=true;g.movedAt=s.time;boneChassisSync(s,g,elementalRuntime);
+  delete g.subclassMarrowBraceUntil;militaryStride.delete(n);classInterrupt(s,n,'dash');stopRealmStride(n);n.goal=null;n.nav=null;classStatus(s,g,n,{id:'root',duration:1,magnitude:1});
+  elementalCue(s,{x:from.x,y:from.y,tx:g.x,ty:g.y,mode:'impact',radius:r,name:'Marrow brace',color:'#ddd4b9',lifetime:.45});
+  return true;
+ }
+ return false;
+}
+function marrowImmune(s,p){return p?.subclassMarrowImmuneUntil>s.time||boneChassisFor(s,p)?.subclassMarrowImmuneUntil>s.time;}
 function elementalDisplace(s,p,dx,dy){
  if(!alive(p)||p.rest||p.fortWall||Number.isFinite(p.excavationZ)||!Number.isFinite(dx+dy))return false;
  const len=Math.min(3,Math.hypot(dx,dy));if(!len)return false;
@@ -11858,25 +13337,60 @@ function elementalDisplace(s,p,dx,dy){
  }
  return p.x!==x||p.y!==y;
 }
-function elementalDamage(s,source,target,amount,profile,origin,{periodic=false}={}){
+function classMireRoot(s,n){
+ if(!classReactionAvailable(s,n)||classIncapacitated(s,n)||n.mount||n.livestockMount||n.fortWall||n.bodyCart||n.tradeCart||n.subclassRopeLift>0||n.subclassWingLift>0||respiratoryExposure(s,n,[])==='water')return false;
+ const r=(n.subclassReactions??[]).find(r=>r.trigger==='mireRoot'&&r.life===familyIdentity(n)&&r.until>s.time);if(!r)return false;
+ spendClassReaction(s,n,'subclassReactions',r);
+ addClassBuff(s,n,{key:'immune:pushPull',duration:6},1);
+ applyElementalStatus(s,n,{id:'root',duration:6,magnitude:1},n,elementalRuntime);stopRealmStride(n);
+ elementalCue(s,{x:n.x,y:n.y,inside:n.inside??null,mode:'impact',radius:.4,color:'#977d53',name:'Mire Anchor',lifetime:.45});return true;
+}
+function classForcedMove(s,n,dx,dy,kind='push',sourceType=null,flowElement=null){
+ if(kind==='pull'&&partyTowAnchored(s,n,partyBondApi))return false;
+ if(classBuff(s,n,'immune:displacement')||classBuff(s,n,'immune:pushPull')&&(kind==='push'||kind==='pull')||
+  kind==='push'&&classBuff(s,n,'immune:knockback')||['thunder','sonic'].includes(sourceType)&&classBuff(s,n,'immune:acousticMove'))return false;
+ if(['push','pull'].includes(kind)&&Math.hypot(dx,dy)>.01&&classMireRoot(s,n))return false;
+ const factor=(kind==='push'?Math.max(0,1-classBuff(s,n,'knockbackResist')):1)*(['A','W'].includes(flowElement)?1-clamp(classBuff(s,n,'flowResist'),0,1):1);
+ return factor>0&&classMove(s,n,dx*factor,dy*factor);
+}
+function sneakSpellStamp(s,p){
+ const q=p.subclassSneakSpellEdge;return q?.until>s.time&&q.life===familyIdentity(p)&&realmSneaking(s,p)?q.id:null;
+}
+function classKeyStamp(s,p){
+ const arm=p.subclassKeyEdge;if(!(arm?.until>s.time)||arm.life!==familyIdentity(p)||!alive(p))return null;
+ delete p.subclassKeyEdge;
+ const id='key:'+ (++s.serial),rows=(p.subclassKeyCasts??=[]).filter(r=>r.until>s.time&&r.life===familyIdentity(p)).slice(-7);
+ p.subclassKeyCasts=[...rows,{id,life:familyIdentity(p),until:s.time+60*REALM_PLAY_RATE,seen:[]}];return id;
+}
+function captureDampened(s,p,amount){
+ const q=p.subclassDampened;if(q?.until>s.time&&q.life===familyIdentity(p)&&!q.amount&&amount>0)q.amount=Math.min(100,amount);
+}
+function elementalDamage(s,source,target,amount,profile,origin,{periodic=false,reactive=false,castingId=null}={}){
  if(!source||!alive(target)||elementalAllies(s,source,target)||siegeTruce(s,source,target)||!(amount>0))return 0;
  const prior=target.hp;
  const attacker={...source,x:origin?.x??source.x,y:origin?.y??source.y};
  if(blockElementalWardContact(s,target,attacker,null,null,false))return 0;
  if((target.wardHP??0)>0&&!periodic){
-  const paid=Math.min(target.wardHP,amount);target.wardHP-=paid;amount-=paid;
+  const paid=Math.min(target.wardHP,amount);target.wardHP-=paid;amount-=paid;if(!periodic&&!reactive)captureDampened(s,target,paid);
   eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield',false);
   if(amount<=0)return 0;
  }
+ const casting=!periodic&&castingId?s.elementalEffects?.casts?.[castingId]:null;
  const weapon={damage:amount,line:'magic',stat:'intelligence',modular:true,elementalProfile:profile,
-  elementalPeriodic:periodic,deathMethod:profile?.id??'elemental magic'};
+  ...(casting?.keyStamp?{classKeyStamp:casting.keyStamp}:{}),...(casting?.sneakStamp?{classSneakStamp:casting.sneakStamp}:{}),
+  ...(casting?.volatileShift&&!casting.volatileSpent&&casting.sourceId===source.id&&casting.ownerLife===familyIdentity(source)?{classVolatileShift:casting}:{}),
+  elementalPeriodic:periodic,classReactive:reactive,deathMethod:profile?.id??'elemental magic'};
  duelHit(s,attacker,target,weapon,'elemental',1,{x:attacker.x-target.x,y:attacker.y-target.y},false);
  return Math.max(0,prior-target.hp);
 }
 function elementalHeal(s,source,target,amount,{cap=Infinity}={}){
  if(!target||!elementalAllies(s,source,target)||!(amount>0)||!alive(target)||target.rescue)return 0;
- const hp=target.hp,limit=target.golemId?target.maxHp:maxHealth(s,target);
- target.hp=Math.min(limit,target.hp+Math.min(cap,amount*option(s,'healingPower')*elementalHealing(target,s.time)));
+ const hp=target.hp,limit=n=>n.golemId?n.maxHp:maxHealth(s,n);
+ const budget=Math.min(cap,amount*option(s,'healingPower')*Math.max(0,1+classBuff(s,source,'healPower'))*elementalHealing(target,s.time)*Math.max(0,1+classBuff(s,target,'healTaken')+(target.hp<limit(target)*.5?classBuff(s,target,'healTakenBelow'):0)));
+ const linked=partyBondHealing(s,target,budget,limit,partyBondApi);if(linked){for(const {actor,amount} of linked)actor.hp=Math.min(limit(actor),actor.hp+amount);return Math.max(0,target.hp-hp);}
+ const allot=choirHealing(s,target,budget,limit,choirApi);
+ target.hp=Math.min(limit(target),target.hp+allot.target);
+ if(allot.partner&&allot.other>0)allot.partner.hp=Math.min(limit(allot.partner),allot.partner.hp+allot.other);
  return Math.max(0,target.hp-hp);
 }
 function elementalLight(s,source,at,mode,radius,duration){
@@ -11886,14 +13400,14 @@ function elementalLight(s,source,at,mode,radius,duration){
   if(!inSameSpace(s,n,at)||distance(n,at)>(radius??.7))continue;
   const b=n.portableLight;
   if(b?.kind==='handTorch'&&n.pack?.[PORTABLE_LIGHTS.handTorch.item]>0){
-   if(ignites)b.litUntil=Math.max(b.litUntil??0,expires);
-   else if((b.litUntil??0)-s.time<=80)b.litUntil=0;
+   if(ignites){if(!(b.litUntil>s.time)||b.magicLitUntil>s.time)b.magicLitUntil=expires;b.litUntil=Math.max(b.litUntil??0,expires);}
+   else if(!(mode==='extinguishNonMagical'&&b.magicLitUntil>s.time)&&(b.litUntil??0)-s.time<=80){b.litUntil=0;delete b.magicLitUntil;}
   }
  }
  const fixture=(f,state)=>{
   if(distance(at,f)>(radius??.7)||!(fixtureFire.has(f.kind)||['campfire','standingTorch','wallSconce'].includes(f.kind)))return;
-  if(ignites)state.litUntil=Math.max(state.litUntil??0,expires);
-  else if((state.litUntil??0)-s.time<=80)state.litUntil=0;
+  if(ignites){if(!(state.litUntil>s.time)||state.magicLitUntil>s.time)state.magicLitUntil=expires;state.litUntil=Math.max(state.litUntil??0,expires);}
+  else if(!(mode==='extinguishNonMagical'&&state.magicLitUntil>s.time)&&(state.litUntil??0)-s.time<=80){state.litUntil=0;delete state.magicLitUntil;}
  };
  if(at.inside){
   const b=s.buildings[at.inside];
@@ -12016,7 +13530,7 @@ function elementalSourceChoices(s,p,letter,{quick=false,dir=aimVector(p),guard=f
 function localElementSource(s,p,letter){
  if(!physicalElements(s))return null;
  if(letter==='A'){
-  if(!p.inside&&(()=>{const w=fineWaterCell(s,...terrainHex(p.x,p.y));const z=Number.isFinite(p.excavationZ)?p.excavationZ:groundHeight(s,p.x,p.y);return !w.ice&&Number.isFinite(w.head)&&w.head>z+1.02;})())
+  if(!p.inside&&(()=>{const w=fineWaterCell(s,...terrainHex(p.x,p.y));const z=shotFloor(s,p);return !w.ice&&Number.isFinite(w.head)&&w.head>z+1.02;})())
    return 'No air source: rise above the water to draw Air.';
   return null;
  }
@@ -12167,13 +13681,197 @@ function elementalFissureFall(s,p,x,y){
  const drop=fineColumnHeight(s,u,v)-fineColumnHeight(s,q,r);
  return drop>.23&&down>=-.025?Math.min(3.4,drop):0;
 }
+// A paid anchor line binds one nearby party companion to a real grounded
+// surveyor. This does not shield damage: only an actual fall can use it.
+function classFallAnchorOwner(s,n,height=0){
+ const row=n.subclassFallAnchor;if(!row||row.until<=s.time||row.life!==familyIdentity(n))return null;
+ const p=elementalActor(s,row.source);
+ if(!alive(p)||p.offline||p.ghost||p.rescue||p.rest||p.elementalRise||airHeight(s,p)>.12||p.mount||p.livestockMount||p.inside||!combatPartyAllies(s,p,n)||
+  familyIdentity(p)!==row.sourceLife||!inSameSpace(s,p,n)||distance(p,row.anchor)>.30||Math.hypot(distance(p,n),height)>3.2||
+  elementalCoverRay(s,p,n)||classIncapacitated(s,p)||classGrappled(s,p)||!classReactionAvailable(s,p))return null;
+ return p;
+}
+function classFallAnchorCatch(s,n,height=0){
+ if(height>0&&height<=8&&classBuff(s,n,'spoolFallSafe'))return true;
+ if(catchBasketAlly(s,n,height))return true;
+ const p=classFallAnchorOwner(s,n,height);if(!p)return false;
+ delete n.subclassFallAnchor;
+ elementalCue(s,{x:p.x,y:p.y,tx:n.x,ty:n.y,mode:'chain',color:'#c8b794',radius:.10,lifetime:.5,name:'Trip-Weave safety line'});
+ return true;
+}
 function takeFissureFall(s,p,fall){
  if(fall<.31||(p.fissureImpactUntil??0)>s.time)return;
  p.fissureImpactUntil=s.time+.37;
- physicalDamage(s,p,(fall-.20)*19,'Fissure fall',p);
+ if(!classFallAnchorCatch(s,p,fall))physicalDamage(s,p,(fall-.20)*19,'Fissure fall',p);
 }
+function breathingActor(n){
+ return alive(n)&&(n.role!==1||!!n.creature)&&!n.offline&&!n.ghost&&!n.rescue&&!n.golemId&&!n.soulVessel&&!n.undead&&!/^Wight\b/i.test(n.creature??'')&&!n.wild&&!n.animal;
+}
+function respiratoryClouds(s){
+ const state=s.elementalEffects;if(!state?.jobs?.length)return [];
+ return state.jobs.flatMap(j=>{
+  if(j.type!=='pulse')return [];
+  const c=state.casts?.[j.cast],p=c?.phases?.find(q=>q.index===j.phase);
+  if(!p?.veilKind&&!p?.veil)return [];
+  const kind=p.veilKind??(/silt|sand|ash|smoke/i.test(c.name)?'smoke':null);
+  return ['smoke','gas','vacuum','drown'].includes(kind)?[{kind,at:j.at,radius:p.radius??0}]:[];
+ });
+}
+const murkSightMemo=new WeakMap();
+function realmMurkyEye(s,n){
+ if(n.inside||n.fortWall||n.mount||n.livestockMount||!s.fineWaterVersion)return false;
+ const old=murkSightMemo.get(n),mud=soilWaterlogged(s,n.x,n.y);
+ if(old?.s===s&&old.t===s.time&&old.x===n.x&&old.y===n.y&&old.swim===n.subclassSwimUntil&&old.float===n.subclassFloatUntil&&old.sneak===n.sneaking&&old.water===(s.waterRevision??0)&&old.mud===mud)return old.value;
+ const muddy=mud||terrain(s,Math.floor(n.x),Math.floor(n.y))==='river';
+ const value=muddy&&respiratoryExposure(s,n,[])==='water';murkSightMemo.set(n,{s,t:s.time,x:n.x,y:n.y,swim:n.subclassSwimUntil,float:n.subclassFloatUntil,sneak:n.sneaking,water:s.waterRevision??0,mud,value});return value;
+}
+function respiratoryExposure(s,n,clouds){
+ if(n.subclassMudSealUntil>s.time&&mudSealState(s,n))return 'mud';
+ // The ordinary dry-foot case never schedules detailed hex hydrology.
+ // Compute the exact fine-cell water only where real stored water, a
+ // procedural wet source, or a possible tidal shore can actually exist.
+ if(!n.inside&&!n.fortWall&&!n.mount&&!n.livestockMount){
+  const q=terrainHex(n.x,n.y),c=hexCenter(...q,TERRAIN_HEX_RADIUS),x=Math.floor(c.x+1e-9),y=Math.floor(c.y+1e-9),key=cellKey(x,y),kind=terrain(s,x,y);
+  const possiblyWet=Boolean(s.fineWater?.[hexKey(...q)]||s.voxelWater?.[key]||s.waterFeeds?.[key])||kind==='ocean'||kind==='sand'||!s.waterFeeds&&waterCapacity(s,x,y)>0;
+  if(possiblyWet&&!boneChassisFor(s,n)){
+   const water=s.fineWaterVersion===1?fineWaterCell(s,...q):null;
+   const head=water&&!water.ice?water.head:s.fineWaterVersion!==1?waterSurfaceLevel(s,Math.floor(n.x),Math.floor(n.y)):null;
+   const mouth=n.child?.56:realmSneaking(s,n)?.60:/goblin/i.test(n.creature??'')?.68:/orc|ogre|giant/i.test(n.creature??'')?1.0:.84;
+   if(Number.isFinite(head)&&head>shotFloor(s,n)+mouth)return 'water';
+  }
+ }
+ if(clouds?.length){
+  const near=kind=>clouds.some(c=>c.kind===kind&&inSameSpace(s,c.at,n)&&distance(c.at,n)<=c.radius+.025&&!elementalCoverRay(s,c.at,n));
+  if(near('drown'))return 'water';
+  if(!classBuff(s,n,'sealedBreathing')&&near('vacuum'))return 'vacuum';
+  if(!classBuff(s,n,'sealedBreathing')&&!classBuff(s,n,'inhaledPoisonImmune')&&near('gas'))return 'gas';
+  if(!classBuff(s,n,'smokeBreathing')&&near('smoke'))return 'smoke';
+ }
+ return null;
+}
+// This is a fictional enchanted reservoir. A charge is actual finite
+// equipment custody: activation converts the worn charged item into its
+// empty counterpart, stores a unique lease token, and never mints air
+// when that item is dropped or swapped. Air and exertion share one clock.
+function airTankLease(s,n){
+ const t=n?.subclassAirTank,row=n?.carriedSlots?.back;
+ if(!t||t.life!==familyIdentity(n)||t.remaining<=0||row?.item!=='classAirTankEmpty'||row.airTankToken!==t.token||row.qty!==1)return null;
+ return t;
+}
+function armAirTank(s,p,breathing=true){
+ const row=p.carriedSlots?.back;if(row?.item!=='classAirTank'||row.qty!==1||airTankLease(s,p))return false;
+ const token='air-tank-'+(++s.serial);
+ row.item='classAirTankEmpty';row.airTankToken=token;
+ p.subclassAirTank={life:familyIdentity(p),token,remaining:600,breathing};
+ abilityVisual(s,'ward',p,p,p);return true;
+}
+function supplyAirTank(s,n,elapsed,exposure){
+ const t=airTankLease(s,n);
+ if(!t){if(n.subclassAirTank)delete n.subclassAirTank;return 0;}
+ if(!t.breathing)return 0;
+ const exerting=!!(n.role&&n.sprinting&&n.strideLease>s.time&&(n.stamina??0)<maxStamina(s,n)-.01);
+ if(!exposure&&!exerting)return 0;
+ const paid=Math.min(t.remaining,elapsed);t.remaining=Math.max(0,t.remaining-paid);
+ // The same supplied air assists recovery during genuine exertion,
+ // never substitutes for the class's separate fatigue-free sprint.
+ if(exerting)n.stamina=Math.min(maxStamina(s,n),(n.stamina??0)+paid*4);
+ return exposure?paid:0;
+}
+const TANK_PRESSURE_COST=60;
+function canTankPressure(s,p){
+ const row=p.carriedSlots?.back,t=airTankLease(s,p);
+ const ready=t?.remaining>=TANK_PRESSURE_COST||row?.item==='classAirTank'&&row.qty===1;
+ const field=s.elementalEffects;
+ return !!ready&&(!field||Object.keys(field.casts??{}).length<ELEMENTAL_EFFECT_LIMITS.casts&&(field.jobs?.length??0)<ELEMENTAL_EFFECT_LIMITS.jobs);
+}
+function canDrownPool(s,p,n){
+ return breathingActor(n)&&!n.inside&&!p.inside&&!n.fortWall&&!n.mount&&!n.livestockMount&&
+   elementalSourceChoices(s,p,'W',{quick:true}).length>0&&(s.subclassDrownPools?.length??0)<16&&canScaldMist(s,p);
+}
+function createDrownPool(s,p,n,v,plan,material){
+ if(!alive(n)||n.inside||!(material?.waterPackets>0))return false;
+ const at={x:n.x,y:n.y,inside:null,houseHeight:0},r=.65;
+ const runtime={...elementalRuntime,prepareMaterials:()=>null,materials:()=>false};
+ const id=releaseElementalEffect(s,{sourceId:p.id,actor:p,origin:at,dir:v,power:1,fundedSeconds:0},
+ {kind:'spell',name:'Undertow Water Prison',recipe:'W',elements:['W'],profile:{id:plan.ability.id,color:'#92c8ed',weights:{W:1}},
+  effect:{phases:[{mode:'field',trigger:'release',anchor:'caster',radius:r,duration:6,interval:.35,veil:.75,veilKind:'drown',damage:0,status:[{id:'silence',duration:.45,magnitude:1}]}]}},runtime);
+ if(!id)return false;
+ (s.subclassDrownPools??=[]).push({...at,packets:material.waterPackets,until:s.time+6*REALM_PLAY_RATE});
+ return true;
+}
+function stepDrownPools(s){
+ if(!s.subclassDrownPools?.length)return;
+ s.subclassDrownPools=s.subclassDrownPools.filter(r=>{
+  if(r.until>s.time)return true;
+  // A contained volume is returned exactly once to the real free-water
+  // solver. If ice or filled terrain refuses it, retain the volume and
+  // retry the current tile or a nearby valid one rather than create water.
+  const near=[r,...terrainHexNeighborPoints(r.x,r.y)];
+  for(const n of near)if(pourFineWater(s,n.x,n.y,r.packets))return false;
+  return true;
+ });
+}
+function terrainHexNeighborPoints(x,y){
+ const [q,r]=terrainHex(x,y);
+ return [[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]].map(([a,b])=>hexCenter(q+a,r+b,TERRAIN_HEX_RADIUS));
+}
+function canScaldMist(s,p){const f=s.elementalEffects;return elementalSourceChoices(s,p,'W',{quick:true}).length>0&&(!f||Object.keys(f.casts??{}).length<ELEMENTAL_EFFECT_LIMITS.casts&&(f.jobs?.length??0)<ELEMENTAL_EFFECT_LIMITS.jobs-1);}
+function releaseScaldMist(s,p,plan,v,material){
+ if(physicalElements(s)&&!(material?.waterPackets>0))return false;
+ const origin={x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p)};
+ const runtime={...elementalRuntime,prepareMaterials:()=>null,materials:()=>false};
+ return !!releaseElementalEffect(s,{sourceId:p.id,actor:p,origin,dir:v,power:1,fundedSeconds:0},{kind:'spell',name:'Scalding Mist',recipe:'FW',elements:['F','W'],profile:{id:plan.ability.id,damageType:'fire',weights:{F:1},color:'#e4edeb'},
+ effect:{phases:[{mode:'cone',trigger:'release',anchor:'caster',range:2.65,angle:1.2,damage:classValue(s,p,{dice:[1,6],op:'damage'}),status:[{id:'burn',duration:1.2,magnitude:2,ignoreWet:true}]},
+ {mode:'field',trigger:'release',anchor:'forward',radius:1.05,range:1.6,duration:2,interval:.5,veil:.6,veilKind:'steam',damage:0}]}},runtime);
+}
+function releaseTankPressure(s,p,plan,v,withBreathing){
+ if(!canTankPressure(s,p))return false;
+ if(!airTankLease(s,p)&&!armAirTank(s,p,withBreathing))return false;
+ const tank=airTankLease(s,p),damage=classValue(s,p,{dice:[2,6],op:'damage'});
+ const origin={x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p)};
+ const runtime={...elementalRuntime,prepareMaterials:()=>null,materials:()=>false};
+ const effect=releaseElementalEffect(s,{sourceId:p.id,actor:p,origin,dir:v,power:1,fundedSeconds:0},{kind:'spell',name:'Tank overpressure',recipe:'A',elements:['A'],profile:{id:plan.ability.id,weights:{A:1},color:'#bce4ea'},
+  effect:{phases:[{mode:'cone',trigger:'release',anchor:'caster',range:3.5,angle:1.35,damage,push:1.6}]}},runtime);
+ if(!effect)return false;
+ tank.remaining=Math.max(0,tank.remaining-TANK_PRESSURE_COST);return true;
+}
+function cleanRefillAir(s,p){
+ const clouds=respiratoryClouds(s);
+ return !respiratoryExposure(s,p,clouds)&&!clouds.some(c=>inSameSpace(s,c.at,p)&&distance(c.at,p)<=c.radius+.025&&!elementalCoverRay(s,c.at,p));
+}
+function startTankRefill(s,p){
+ const row=p.carriedSlots?.back,t=airTankLease(s,p);
+ if(!alive(p)||p.ghost||p.offline||p.rescue||p.rest||p.guardHeld||p.combat||p.elementalChannel||p.subclassTankRefill||row?.item!=='classAirTankEmpty'||row.qty!==1||
+    p.stamina<8||p.strideLease>s.time||!cleanRefillAir(s,p)||t&&t.remaining>=600-.01)
+  return msg(false,'Stand still in clean breathable air with an empty or used reservoir and eight stamina.');
+ const token='air-refill-'+(++s.serial);row.airTankToken=token;delete p.subclassAirTank;
+ p.stamina-=8;p.subclassTankRefill={token,life:familyIdentity(p),x:p.x,y:p.y,hurt:p.lastHurt??0,until:s.time+2*REALM_PLAY_RATE};
+ return msg(true,'Refilling the breathing reservoir. Stand still for two seconds.');
+}
+function stepTankRefills(s){
+ for(const p of Object.values(s.players??{})){
+  const r=p.subclassTankRefill;if(!r)continue;const row=p.carriedSlots?.back;
+  if(!alive(p)||p.offline||p.ghost||p.rescue||p.combat||p.guardHeld||p.elementalChannel||p.strideLease>s.time||distance(p,r)>.04||
+    (p.lastHurt??0)>r.hurt||r.life!==familyIdentity(p)||row?.item!=='classAirTankEmpty'||row.qty!==1||row.airTankToken!==r.token||!cleanRefillAir(s,p)){
+   delete p.subclassTankRefill;continue;
+  }
+  if(r.until>s.time)continue;
+  row.item='classAirTank';delete row.airTankToken;delete p.subclassTankRefill;
+  p.elementalNotice='Breathing reservoir refilled.';
+ }
+}
+function respiratoryDamage(s,n,q,kind){
+ const cause=kind==='water'?'drowning':'suffocation',name=kind==='water'?'Drowning':kind==='gas'?'Inhaled gas':kind==='vacuum'?'Airless magical wake':kind==='mud'?'Mud-blocked breathing':'Smoke inhalation';
+ const actor={id:'environment:'+cause,name,x:n.x,y:n.y,stats:{intelligence:1},quality:{}};
+ // Reuse actual injury/rescue/estate/death routing, but armor and external
+ // shields cannot replace oxygen. No hostile combat/reaction credit.
+ hit(s,actor,n,{line:'magic',stat:'intelligence',damage:q,deathMethod:name,environmentCause:cause,damageType:'suffocation',classSharedDamage:true,classReactive:true,elementalPeriodic:true},'environment',1,false,true);
+ if(n.hp<=0)loseSoldier(s,n);
+}
+const respirationApi={actors:s=>[...Object.values(s.players??{}),...Object.values(s.people??{}),...Object.values(s.foes??{})],
+ breathes:breathingActor,life:familyIdentity,endurance:n=>legacySpecialRank(n,'endurance'),buff:classBuff,context:respiratoryClouds,exposure:respiratoryExposure,tank:supplyAirTank,damage:respiratoryDamage};
 function physicalDamage(s,n,amount,name,at){
- if(!alive(n)||!(amount>0)||n.ghost||n.offline)return;
+ if(marginPhased(s,n)||!alive(n)||!(amount>0)||n.ghost||n.offline)return;
  if(n.animal&&s.husbandry?.animals?.[n.id]===n){
   const now=realmCalendarTime(s);
   n.wounds=Math.min(100,(n.wounds??0)+amount*.55);n.hp=Math.max(0,n.hp-amount);
@@ -12339,7 +14037,7 @@ const physicalObjects={
  cart:(s,id)=>s.bodyCarts?.[id],furniture:(s,id)=>s.outdoorFurniture?.[id],debris:(s,id)=>s.elementalWorld?.loose?.[id]
 };
 const materialApi={
- rate:REALM_PLAY_RATE,cue:elementalCue,targets:nearMaterialTargets,damage:physicalDamage,
+ rate:REALM_PLAY_RATE,cue:elementalCue,targets:nearMaterialTargets,damage:physicalDamage,flowResist:(s,n)=>classBuff(s,n,'immune:pushPull')?1:clamp(classBuff(s,n,'flowResist'),0,1),
  drain(s,a){const room=s.buildings[a.inside];if(!room)return null;
   const q=doorPoint(room,.78);return {x:q.x,y:q.y};
  },
@@ -12432,7 +14130,10 @@ const materialApi={
    elementalCue(s,{x:n.x,y:n.y,mode:'impact',color:'#ac936a',radius,lifetime:.38});
    return;
   }
-  if(k==='actor'||k==='animal')physicalDamage(s,n,force,'Wind landing',j);
+  if(k==='actor'||k==='animal'){const fall=Math.max(0,j.base-groundHeight(s,n.x,n.y));
+   // Only the vertical fall contribution is caught; horizontal crash and
+   // airborne impact energy are not cancelled by a safety line.
+   const caught=fall>.3&&classFallAnchorCatch(s,n,fall);physicalDamage(s,n,Math.max(0,force-(caught?fall*18:0)),'Wind landing',j);}
   else{
    for(const target of nearMaterialTargets(s,n,.48))if(inSameSpace(s,n,target)&&target.id!==n.id)physicalDamage(s,target,force*.48,'Wind landing',n);
    if(k==='cart'||k==='furniture')bumpMap(s);
@@ -12441,14 +14142,94 @@ const materialApi={
  }
 };
 
+// The virtual chassis may strike only a physically contacted hostile
+// fort segment or its actual door. Ordinary buildings and friendly
+// property are never treated as a sacrificial ram target.
+export function realmChassisRamContact(s,n,owner,next){
+ const r=n.radius??.85,dx=next.x-n.x,dy=next.y-n.y,len=Math.hypot(dx,dy);if(len<.001)return null;
+ const vx=dx/len,vy=dy/len,front={x:next.x+vx*r,y:next.y+vy*r};
+ for(const lateral of [0,-.35,.35,-.65,.65]){
+  const x=front.x-vy*lateral,y=front.y+vx*lateral,w=wallContactAt(s,x,y,.22);
+  if(w&&w.hp!==0&&!w.gate?.open&&rtsBreachHostile(s,owner,w))return {id:'wall:'+w.id,kind:'wall',obj:w,pt:{x,y}};
+ }
+ for(const b of nearbyBuildings(s,front.x,front.y,1.5)){
+  if(!alive(b)||!b.door||!(b.door.hp>0)||b.door.open||!warHostileBuilding(s,owner,b))continue;
+  const pt=doorPoint(b);
+  if(Math.hypot(pt.x-front.x,pt.y-front.y)<=.52)return {id:'door:'+b.id,kind:'door',obj:b,pt};
+ }
+ return null;
+}
+export function realmChassisRamDamage(s,owner,contact,q){
+ const b=contact?.obj;if(!b||!(q>0)||!warHostileBuilding(s,owner,b))return 0;
+ if(contact.kind==='wall'){
+  if(s.walls?.[b.id]!==b||!rtsBreachHostile(s,owner,b))return 0;
+  reinforceFortGate(b);const hp=b.hp??(b.kind==='stone'?85:45);if(hp<=0)return 0;
+  if(!damageFortSection(s,b,Math.min(hp,q)))return 0;return Math.min(hp,q);
+ }
+ if(contact.kind==='door'&&s.buildings?.[b.id]===b&&b.door?.hp>0&&!b.door.open){
+  const hp=b.door.hp,paid=Math.min(hp,q);b.door.hp-=paid;
+  if(b.door.hp<=0){b.door.open=true;b.door.locked=false;delete b.door.closeAt;}
+  bumpMap(s);return paid;
+ }
+ return 0;
+}
+export function realmPhalanxIntercept(s,cast,phase,at,target){
+ if(!(s.subclassPhalanxInterceptUntil>s.time)||!(phase.damage>0||phase.status?.some(q=>!['haste','shield'].includes(q.id))))return null;
+ const source=elementalActor(s,cast.sourceId);
+ if(!alive(source))return null;
+ for(const n of Object.values(s.elementalGolems??{})){
+  if(!n.chassisPhalanx||n.id===target.id||!(n.subclassPhalanxInterceptUntil>s.time)||!alive(n)||distance(n,target)>1.75||!inSameSpace(s,n,target))continue;
+  const owner=elementalGolemOwner(s,n);if(!alive(owner)||!elementalAllies(s,owner,target)||!isEnemyOf(s,source,owner))continue;
+  const v=aimVector(n),fx=(at.x-n.x)*v.x+(at.y-n.y)*v.y,bx=(target.x-n.x)*v.x+(target.y-n.y)*v.y,lateral=Math.abs((target.x-n.x)*-v.y+(target.y-n.y)*v.x);
+  if(fx>.2&&bx<.05&&lateral<=1.35&&!elementalCoverRay(s,at,n))return n;
+ }
+ return null;
+}
 const elementalRuntime={
+ scaleProjectileLaunch:(s,p,at)=>scaleProjectile(s,p,subclassWorldApi,at),scaleProjectileDamage:(s,p)=>classValue(s,p,{op:'damage',dice:[1,6]}),
+ classWardMagic,
+ teleportAnchored:(s,n)=>soulAnchorActive(s,n,soulTetherApi),
+ phalanxIntercept:realmPhalanxIntercept,
+ coffinAreaGuard:(s,c,p,at,target)=>blockCoffinArea(s,elementalActor(s,c.sourceId),target,p.damage>0,(c.profile?.weights?.W??0)>0?'splash':'area'),
+ marrowImmune,
  materials:physicalElements,materialImpact:(s,c,p,a,v,fits)=>materialImpact(s,c,p,a,v,materialApi,fits),
  projectileContact:realmProjectileContact,
  prepareMaterials:(s,c,o)=>{const p=s.players?.[c.actor?.role];return p?.id===c.sourceId?chargeMaterials(s,p,c,o):null;},
+ windingContact:noteWindingContact,dualCoreEnergy:(s,n,owner,target)=>classDirectDamage(s,n,target,{damageType:['fire','lightning']},classValue(s,owner,{op:'damage',dice:[2,6]}),true),
+ organContact:graftOrganContact,organDeath:(s,n)=>{graftCoreDeath(s,n);finishWingFlight(s,n.id,wingApi);},
+ houndBiteBonus:classHoundBiteBonus,houndFleaContact:(s,n,owner,target)=>houndFleaContact(s,n,owner,target),houndRelease:(s,n)=>{finishHoundJob(s,n,houndApi);const p=elementalGolemOwner(s,n);if(p?.chassisRide===n.id)endHoundRide(s,p,false);},houndCamp:validateHoundCamp,
+ wingEvasion,ventriloquistRedirect:(s,c,t,at,left)=>ventriloquistRedirect(s,elementalActor(s,c.sourceId),t,at,left,spiritTacticsApi),choirUndeadImmune,choirMinionStrike,choirBorrowReach:(s,n)=>choirBorrowWeapon(s,n)?.range,
+ clawPounce:(s,g,dx,dy)=>classMove(s,g,dx,dy),
+ clawContact:(s,g,owner,target,row)=>{
+  if(row.pin)classStatus(s,g,target,{id:'root',duration:6,magnitude:1});
+  if(row.bleed){classDirectDamage(s,g,target,{damageType:'slashing'},classValue(s,owner,{dice:[1,6],op:'damage'}),true);if(alive(target))classStatus(s,g,target,{id:'bleed',duration:6,magnitude:1});}
+ },
+ chassisStep:(s,p,q,dt)=>{chassisAutopilot.add(p);try{predictRealmStep(s,p,q.x-p.x,q.y-p.y,dt*REALM_PLAY_RATE,false);}finally{chassisAutopilot.delete(p);}},
+ chassisDamage:(s,p,n,q,type)=>classDirectDamage(s,p,n,{damageType:type},q),
+ phalanxStep:(s,n,dx,dy)=>classMove(s,n,dx,dy),
+ chassisRamContact:realmChassisRamContact,chassisRamDamage:realmChassisRamDamage,
+ chassisRamShield:(s,p,q)=>applyElementalStatus(s,p,{id:'shield',duration:6,magnitude:(p.elementalStatuses?.shield?.until>s.time?p.elementalStatuses.shield.magnitude:0)+q,classStatus:true},p,elementalRuntime),
  wallRate:REALM_PLAY_RATE,timeScale:REALM_PLAY_RATE,actor:elementalActor,
  ownerLife:familyIdentity,alive:n=>alive(n),near:nearCombat,maxHp:(s,n)=>n.golemId?n.maxHp:maxHealth(s,n),enemy:isEnemyOf,hostile:isEnemyOf,allies:elementalAllies,allied:elementalAllies,
  sameSpace:inSameSpace,cover:elementalCoverRay,airCover:(s,a,b)=>elementalCoverRay(s,a,b,null,null,true),crestCover:(s,a,b)=>elementalCoverRay(s,a,b,null,null,true,true),sight:(s,a,b)=>realmCanSee(s,a,b,{npc:true}),
- damage:elementalDamage,hit:elementalDamage,heal:elementalHeal,displace:elementalDisplace,
+ leechReceipt:(s,victim,source,amount)=>leechBleedReceipt(s,victim,source,amount,subclassWorldApi),
+ inhaledPoisonImmune:(s,n)=>classBuff(s,n,'inhaledPoisonImmune')>0,
+ gasImmune:(s,n)=>classBuff(s,n,'sealedBreathing')>0,
+ miasmaPulse:(s,c,phase,target,at,ally)=>{
+  const owner=elementalActor(s,c.sourceId),mode=phase.miasma;if(!alive(owner)||!alive(target))return;
+  const until=s.time+1.1*REALM_PLAY_RATE,buff=(key,amount)=>{const bank=target.subclassBuffs??={},old=bank[key];if(!old||old.until<=s.time||old.amount<=amount&&old.until<until)bank[key]={amount,until};};
+  const inhaledImmune=!ally&&classBuff(s,target,'inhaledPoisonImmune')>0;
+  if(!ally&&mode.disadvantage&&!inhaledImmune)buff('saveDisadv:endurance',1);
+  if(ally&&mode.immune){buff('immune:poison',1);buff('immune:acid',1);delete target.elementalStatuses?.poison;delete target.elementalStatuses?.acid;}
+  if(ally?!mode.immune:!mode.damage)return;
+  const seen=c.miasmaReceipts??={},key=(ally?'heal:':'damage:')+target.id;
+  if(seen[key]>s.time)return;if(Object.keys(seen).length>=100&&!Object.hasOwn(seen,key))return;
+  seen[key]=s.time+6*REALM_PLAY_RATE;
+  const q=classValue(s,owner,{dice:[1,ally?4:6]});
+  if(ally)elementalHeal(s,owner,target,q,{cap:q});
+  else classDirectDamage(s,{...owner,x:at.x,y:at.y,inside:at.inside??null},target,{damageType:inhaledImmune?'acid':['acid','poison'],periodic:true},inhaledImmune?q*.5:q,true);
+ },
+ damage:elementalDamage,hit:elementalDamage,heal:elementalHeal,displace:(s,n,dx,dy,meta)=>meta?.voluntary?elementalDisplace(s,n,dx,dy):classForcedMove(s,n,dx*Math.min(1,3/(Math.hypot(dx,dy)||1)),dy*Math.min(1,3/(Math.hypot(dx,dy)||1)),meta?.kind??'push',meta?.sourceType,meta?.flowElement),
  walk:(s,p,d,wallDt,speed)=>walk(s,p,d,wallDt*REALM_PLAY_RATE,speed),
  blocked:(s,x,y)=>blocked(s,x,y)||!!roomAt(s,x,y),
  placement:(s,a,owner)=>!owner?.inside&&!Number.isFinite(owner?.excavationZ)&&!wetPlacementTile(s,Math.floor(a.x),Math.floor(a.y))&&!blocked(s,a.x,a.y)&&!roomAt(s,a.x,a.y)&&gradeAllows(s,owner.x,owner.y,a.x,a.y),
@@ -12466,21 +14247,48 @@ const elementalRuntime={
  light:elementalLight,cue:elementalCue,visual:(s,name,a,b)=>elementalCue(s,{...a,tx:b?.x,ty:b?.y,name,mode:'flash'}),
  message:(s,p,message)=>{if(p)p.elementalNotice=message;}
 };
+function padBonusFocus(p){
+ const h=handUseSlots(p),held=h.main==='weapon'||h.off==='weapon';
+ if(!h.main&&!h.off)return {id:'hands'};
+ if(!held||h.main&&h.off||!p.weapon||realmTwoHanded(p.weapon))return null;
+ const {w,modular}=heroWeapon(p,p.weapon);return w?.line==='melee'?{id:'hand:'+p.weapon+':'+(modular?.id??'raw')}:null;
+}
+function padBonusReady(s,p){
+ const q=p.subclassPadBonus;
+ return !!(q?.until>s.time&&q.life===familyIdentity(p)&&alive(p)&&!classBuff(s,p,'suppressBonusAction')&&(!(p.subclassBonusActionUntil>s.time)||p.subclassLichBonus?.until>s.time&&p.subclassLichBonus.life===familyIdentity(p))&&padBonusFocus(p));
+}
+function padBonusPlan(plan){
+ return !plan||plan.ops.length>0&&plan.ops.every(o=>['damage','classProjectile','heal','buff','status','cleanse','shield','range','chain','tempo','mitigate','survive','immune','dispel','keySave','keyEdge'].includes(o.op));
+}
+function padBonusAllowed(s,p,plan){
+ return padBonusReady(s,p)&&padBonusPlan(plan)&&!p.elementalChannel&&!p.guardHeld&&!classIncapacitated(s,p)&&!classGrappled(s,p)&&!(p.stunnedUntil>s.time)&&!(p.combat&&p.combat.w?.line!=='melee');
+}
 const elementalChannelApi={
+ subtleStart:(s,p)=>{const row=p.subclassSubtleLease;if(row?.until>s.time&&row.life===familyIdentity(p)){delete p.subclassSubtleLease;return true;}return false;},
+ bonusReady:padBonusReady,bonusFocus:padBonusFocus,bonusAllowed:padBonusAllowed,
+ consumeBonus:(s,p,plan)=>{if(!padBonusAllowed(s,p,plan))return false;delete p.subclassPadBonus;if(p.subclassBonusActionUntil>s.time)delete p.subclassLichBonus;else p.subclassBonusActionUntil=s.time+6*REALM_PLAY_RATE;return true;},
+ elementSwapReady:(s,p)=>p.subclassElementSwap?.until>s.time&&p.subclassElementSwap.life===familyIdentity(p),
+ elementSwapState:(s,p)=>p.subclassElementSwap?.until>s.time&&p.subclassElementSwap.life===familyIdentity(p)?{mode:p.subclassElementSwap.mode??'chosen',volatile:!!p.subclassElementSwap.volatile}:null,
+ chooseElementSwap:(s,p,letters)=>letters[classRawDie(s,letters.length)-1],
+ consumeElementSwap:(s,p)=>{delete p.subclassElementSwap;},
+ wildStabilize:(s,p)=>{const q=p.subclassWildStable;if(q?.until>s.time&&q.life===familyIdentity(p)){delete p.subclassWildStable;return true;}return false;},
+ subclassRelease:(s,p,plan,cast)=>executeSubclass(s,p,plan,cast),
  missingSource:localElementSource,channelSources:elementalChannelSources,
  castVisual:(s,p,c,o,failed)=>{
+  if(c.subtle)return;
   const kind=failed?'fizzle':o.kind;
   if(!['spell','golem','ward','light','fizzle'].includes(kind))return;
   const a=c.origin,d=c.dir??aimVector(p),radial=kind==='light'||kind==='golem'||kind==='ward'&&o.allDirections;
   elementalCue(s,{...a,ownerId:p.id,ownerRole:p.role,mode:'castSignature',signature:kind,name:o.name,
-   letters:[...new Set(c.elements)].slice(0,3),angle:Math.atan2(d.y,d.x),radial,tx:a.x,ty:a.y,
+   artElements:[...c.elements].slice(0,3),letters:[...new Set(c.elements)].slice(0,3),angle:Math.atan2(d.y,d.x),radial,tx:a.x,ty:a.y,
    radius:kind==='fizzle'?.32:kind==='ward'?1.08:radial?1.1:1.95,tier:o.tier,mana:c.manaSpent,
    lifetime:kind==='fizzle'?.34:kind==='light'?.72:.85});
  },
  trialElement:(s,p)=>magicTrialElement(s,p,magicAcademyApi),isExam:(s,p)=>magicExamActive(s,p,magicAcademyApi),
  permitted:(s,p,o)=>magicCastPermitted(s,p,{recipe:o.recipe,tier:o.tier},magicAcademyApi),
  assessment:(s,p,o)=>magicCastResult(s,p,o,magicAcademyApi),
- wallRate:REALM_PLAY_RATE,hands:realmHandUse,startAllowed:(s,p)=>!p.combat&&!(p.nextHit>s.time),
+ wallRate:REALM_PLAY_RATE,hands:realmHandUse,classWeaponFocus:(p,line,o)=>{const {w,modular}=heroWeapon(p,p.weapon,null);return p.weapon&&w?.line===line&&(!o?.weapon||p.weapon===o.weapon)&&(!o?.weapons||o.weapons.includes(p.weapon))?{id:modular?.id??p.weapon,label:handItemName(p.weapon)}:null;},
+ classThrownFocus:(p,o)=>{if(o.op==='ledgerIntercept'&&ledgerShieldHeld(p))return {id:'ledger:'+(['left','right'].map(slot=>equipmentAtSlot(p,slot)).find(r=>['woodShield','classMakeshiftShield'].includes(r?.kind))?.kind??'woodShield'),label:'Ledger shield'};for(const slot of ['right','left']){const r=equipmentAtSlot(p,slot);if(r&&!r.pack&&!r.component&&!r.rune&&(o.source==='raw'?r.kind===o.item:['weapon','auxWeapon'].includes(r.field)&&(!o.item||r.kind===o.item)))return {id:r.gear??r.kind,label:handItemName(r.kind)};}return null;},recoveryAllowed:classReadiedRecovery,silentStart:classSilentStart,startAllowed:(s,p,bonus=false)=>!scrambleFields(s,p).length&&!classBuff(s,p,'spellJam')&&(!p.combat||bonus)&&(!elementalStatus(p,'silence',s.time)||classSilentAllowed(s,p))&&(classReadiedRecovery(s,p)||(bonus||!(p.nextHit>s.time))&&!classIncapacitated(s,p)&&!elementalStatus(p,'fear',s.time)),
  direction:(p,s)=>{
   const v=aimVector(p),miss=s&&elementalAim(p,s.time);
   if(!miss)return v;
@@ -12501,16 +14309,57 @@ const elementalChannelApi={
    if(result?.ok&&p?.id===cast.sourceId)chargeMaterials(s,p,cast,outcome);
    return result;
   }
-  return releaseElementalEffect(s,cast,outcome,elementalRuntime)||msg(false,'The elemental effect limit was reached.');
+  // The strongest single Air spell gathers and carries a real pocket
+  // of ambient air away from its origin. The short transparent wake
+  // is respiratory, not invisible damage or a smoke/vision barrier.
+  if(outcome.kind==='spell'&&outcome.recipe==='A'&&outcome.tier>=5&&cast.fundedSeconds>=20&&!cast.interrupted){
+   outcome={...outcome,effect:{...outcome.effect,phases:[...outcome.effect.phases,{mode:'field',trigger:'release',anchor:'caster',radius:2.15,duration:6,interval:1,damage:0,veil:0,veilKind:'vacuum'}]}};
+  }
+  const owner=s.players?.[cast.actor?.role],relay=owner&&owner.id===cast.sourceId&&outcome.kind==='spell'&&!cast.interrupted?ventriloquistRelay(s,owner,spiritTacticsApi):null;
+  const arm=owner?.subclassKeyEdge,keyStamp=owner&&outcome.effect?.phases?.some(q=>q.damage>0)?classKeyStamp(s,owner):null;
+  const sneakStamp=owner&&outcome.effect?.phases?.some(q=>q.damage>0)?sneakSpellStamp(s,owner):null;
+  let delivered=keyStamp||sneakStamp?{...cast,keyStamp,sneakStamp}:cast;
+  if(relay){const g=relay.n,origin={x:g.x,y:g.y,inside:g.inside??null,houseHeight:houseLevel(g)},dx=cast.aim?.x-g.x,dy=cast.aim?.y-g.y,len=Math.hypot(dx,dy);
+   const dir=Number.isFinite(len)&&len>.05?{x:dx/len,y:dy/len}:cast.dir;
+   delivered={...delivered,origin,dir};abilityVisual(s,'mark',g,owner,g,dir);
+  }
+  const result=releaseElementalEffect(s,delivered,outcome,elementalRuntime);if(result&&relay)relay.r.relay=false;
+  if(!result&&keyStamp){owner.subclassKeyEdge=arm;owner.subclassKeyCasts=owner.subclassKeyCasts.filter(r=>r.id!==keyStamp);}
+  return result||msg(false,'The elemental effect limit was reached.');
  },
  glowChanged(s){noticeLightActors.delete(s);}
 };
-export function realmElementalView(s,p){const v=elementalView(s,p,elementalChannelApi);const trial=s.magicAcademyView?.own?.active;const t=trial?.stage==='field'&&trial.kind==='element'?trial.code:magicTrialElement(s,p,magicAcademyApi);if(v&&t&&!v.known.includes(t))v.known.push(t);if(v)v.golems=elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)).map(g=>({id:g.id,name:g.name,order:g.command}));return v;}
+export function realmFortressLanding(s,p,at){const n=boneChassisFor(s,p);return !!n&&canTeleportBoneFortress(s,n,p,at,elementalRuntime);}
+// A real close-range stealth theft, of one loose low-volume item, never
+// an equipped or reserved item and never another player's inventory.
+function sleightTarget(s,p,n){
+ if(!p||!n||!alive(p)||!alive(n)||p.offline||p.ghost||p.rescue||n.role||wildType(n)||n.animal||n.elemental||n.golemId||p===n||classIncapacitated(s,p)||!realmSneaking(s,p)||distance(p,n)>1.1||distance(p,n)<.15||!inSameSpace(s,p,n)||elementalCoverRay(s,p,n)||!realmCanSee(s,p,n))return false;
+ const dx=p.x-n.x,dy=p.y-n.y,aim=aimVector(n);return dx*aim.x+dy*aim.y<-.15;
+}
+function sleightPick(s,p,n){
+ if(!sleightTarget(s,p,n)||p.subclassSleightAt>s.time)return msg(false,'Crouch behind a reachable NPC and wait until ready.');
+ const k=['gold','fiber','berries','driedFruit','crystal','cloth'].find(k=>(n.pack?.[k]??0)>(k==='gold'?0:reservedOnBody(s,n,k))&&packRoom(s,p,k)>=1);
+ if(!k)return msg(false,'No loose small goods can be taken.');
+ p.subclassSleightAt=s.time+6*REALM_PLAY_RATE;
+ const raw=classDice(s,p,{dice:[1,20],rollScope:'sleight'}).total,bonus=classBuff(s,p,'sleightBonus'),total=raw+Math.floor((legacySpecialRank(p,'agility')-1)/2)+bonus;
+ const dc=10+Math.floor((legacySpecialRank(n,'perception')-1)/2)+(realmCanDetectSneak(s,n,p)?3:0);
+ if(bonus)delete p.subclassBuffs.sleightBonus;
+ if(total<dc){breakRealmSneak(s,p);if(isEnemyOf(s,n,p))n.target=p.id;else if(s.people[n.id])awardResidentFavor(s,p,n,-5,'pickpocket',null);return msg(false,'Caught attempting to take a loose item.');}
+ if(!carryPackMove(n,p,k,1))return msg(false,'The item is no longer available.');
+ return msg(true,'Quietly took one '+display(k)+'.');
+}
+export function realmElementalView(s,p){const v=elementalView(s,p,elementalChannelApi);const trial=s.magicAcademyView?.own?.active;const t=trial?.stage==='field'&&trial.kind==='element'?trial.code:magicTrialElement(s,p,magicAcademyApi);if(v&&t&&!v.known.includes(t))v.known.push(t);if(v)v.golems=elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)).map(g=>({id:g.id,name:g.name,order:g.command}));if(v){v.courierRedirects=courierRedirectView(s,p);v.threadConsents=threadConsentView(s,p,threadConsentApi);v.soulConsents=soulConsentView(s,p,soulTetherApi);if(proceduralClassUnlocked(p,'cls-the-taxidermist-scavenger-weaver')&&learnedSubclassAbility(p,'cls-the-taxidermist-scavenger-weaver-03',['W'],'spell'))v.sinewPull={selected:p.subclassSinewMinion?.id??null,options:elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)&&distance(p,g)<=3&&realmCanSee(s,p,g)).map(g=>({id:g.id,name:g.name}))};v.partyBondConsents=partyBondConsentView(s,p,partyBondApi);v.partyBonds=partyBondStatusView(s,p,partyBondApi);v.houndRiding=!!houndForRider(s,p);v.telepathy=telepathyView(s,p,partyBondApi);v.oaths=oathView(s,p,oathApi);if(realmSneaking(s,p))v.sleightTargets=nearCombat(s,p.x,p.y,1.1).filter(n=>sleightTarget(s,p,n)).slice(0,6).map(n=>({id:n.id,name:n.name??n.creature??'NPC'}));if(learnedSubclassAbility(p,'cls-the-choir-master-of-the-damned-09',['A'],'spell'))v.gildedChecks=nearCombat(s,p.x,p.y,3).filter(n=>gildedCheckTarget(s,p,n)).slice(0,6).map(n=>({id:n.id,name:n.name??n.creature??'NPC'}));v.chassis=boneChassisView(s,p,elementalRuntime);v.wingRides=elementalGolemActors(s).filter(g=>g.golemId==='class-graft'&&g.graftParts?.includes('wing')&&g.ownerId!==p.id&&distance(g,p)<=3&&realmCanSee(s,p,g)&&combatPartyAllies(s,p,elementalGolemOwner(s,g))).map(g=>({id:g.id,name:g.name,consented:wingConsentValid(s,p,g,wingApi)}));v.choirLinks=elementalGolemActors(s).filter(g=>g.golemId==='class-thrall'&&g.ownerId!==p.id&&distance(g,p)<=3&&realmCanSee(s,p,g)&&proceduralClassUnlocked(elementalGolemOwner(s,g),'cls-the-choir-master-of-the-damned')&&combatPartyAllies(s,p,elementalGolemOwner(s,g))).map(g=>({id:g.id,name:g.name,consented:choirConsentValid(s,p,g,choirBorrowApi)}));}return v;}
 export function realmElementalChannelVisual(s,p){return elementalChannelVisual(s,p);}
 export function realmElementalRetainedGlow(s,p){return elementalRetainedGlow(s,p,REALM_PLAY_RATE);}
 export function realmElementalEffects(s,p){
  const api={...elementalRuntime,visible:(s,p,row)=>realmCanSee(s,p,row)};
- return [...elementalEffectView(s,p,api),...materialElementRows(s,p,api)].slice(0,128);
+ const flares=(s.subclassFlares??[]).filter(f=>f.until>s.time&&realmCanSee(s,p,f)).map(f=>({x:f.x,y:f.y,inside:f.inside,houseHeight:f.houseHeight,mode:'orb',height:.95,radius:.72,color:'#ffd58e',age:(s.time-f.at)/REALM_PLAY_RATE,opacity:.95,name:'Signal Flare'}));
+ const wards=[];
+ if(s.subclassLichDomeUntil>s.time)for(const owner of Object.values(s.players??{})){const d=owner.subclassLichDome;
+  if(d?.until>s.time&&alive(owner)&&d.life===familyIdentity(owner)&&inSameSpace(s,p,d)&&realmCanSee(s,p,d))wards.push({id:'lichDome:'+owner.id,x:d.x,y:d.y,inside:d.inside,houseHeight:d.houseHeight,mode:'elementalWard',all:true,angle:0,radius:4,color:'#9778d9',tier:2,opacity:.6});
+ }
+ if(s.subclassBansheeUntil>s.time)for(const n of [p,...nearCombat(s,p.x,p.y,20)])if(bansheeBarrier(s,n)&&inSameSpace(s,p,n)&&realmCanSee(s,p,n)&&!wards.some(r=>r.id==='banshee:'+n.id))wards.push({id:'banshee:'+n.id,x:n.x,y:n.y,inside:n.inside??null,houseHeight:houseLevel(n),mode:'elementalWard',all:true,angle:0,radius:.8,color:'#cbb8ef',tier:1,opacity:.75});
+ return [...wards,...flares,...oathFieldView(s,p,oathApi),...elementalEffectView(s,p,api),...materialElementRows(s,p,api)].slice(0,128);
 }
 
 function academyTeacherWorkshop(s,n){
@@ -12627,13 +14476,13 @@ function playerSpell(s,n,spell,target){
    const r=spell==='possessBody'?beginProjection(s,n,'orb',realmSoulAPI):beginHomunculus(s,n,realmSoulAPI);
    if(!r.ok){n.mana=origin.mana;magicCastResult(s,n,{legacy:spell,ok:false},magicAcademyApi);return r.message;}
    if(spell!=='createHomunculus')magicCastResult(s,n,{legacy:spell,ok:true},magicAcademyApi);
-   breakRealmSneak(s,n);gearWear(modular);
+   breakRealmSneak(s,n);classWeaponWear(s,n,modular);
    abilityVisual(s,'spell:'+spell,origin,origin);
    log(s,r.message);return null;
   }
   if(spell==='kickSoul'&&!s.soulVersion)return 'Soul magic is not available in this realm.';
   const err=startDuelAttack(s,n,n.weapon,projectileSpell(w,spec));
-  if(!err){n.combat.examLegacy=spell;gearWear(modular);}
+  if(!err){n.combat.examLegacy=spell;classWeaponWear(s,n,modular);}
   return err;
  }
  let err;
@@ -12648,7 +14497,7 @@ function playerSpell(s,n,spell,target){
  }else if(spell==='shield')err=shieldSpell(s,n);
  else return 'Choose a spell from your spellbook.';
  if(!err){
-  gearWear(modular);supportTurn(s,n,spell);
+  classWeaponWear(s,n,modular);supportTurn(s,n,spell);
  }
  magicCastResult(s,n,{legacy:spell,ok:!err},magicAcademyApi);
  return err;
@@ -12672,7 +14521,7 @@ function comboCue(s,n,w,at){
 }
 const comboPresses=a=>a?.comboTap===true?clamp(Number.isInteger(a.comboCount)?a.comboCount:1,1,4):0;
 function addComboTap(s,n,a){
- if(a.comboTap!==true||!n.combat?.combo||n.combat.door||s.time>=n.combat.impact||n.guardHeld)return false;
+ if(a.comboTap!==true||!n.combat?.combo||(n.combat.w?.classPropSwing||n.combat.w?.classNamedStrike||n.combat.w?.classKick||n.combat.w?.classPressurePunch||n.combat.w?.classAnkleStab)||n.combat.door||s.time>=n.combat.impact||n.guardHeld)return false;
  const q=n.combat;
  if(q.combo<4){
   q.combo=Math.min(4,q.combo+comboPresses(a));
@@ -12700,10 +14549,61 @@ function setGuard(s,n,held,outcome=null){
  n.goal=null;
  n.guardHeld=true;return null;
 }
+// Real-time encounter receipts are authority-local and never disclose
+// unknown nearby actors. A round is six wall seconds of actual combat,
+// starting after the same quiet interval without a genuine hostile contact.
+const classOpeningContacts=new WeakMap();
+const CLASS_OPENING_ROUND=6;
+function classOpeningContact(s,a,b){
+ for(const n of [a.role?s.players[a.role]??a:elementalActor(s,a.id)??a,b]){
+  const old=classOpeningContacts.get(n),start=!old||old.life!==familyIdentity(n)||s.time-old.last>=CLASS_OPENING_ROUND*REALM_PLAY_RATE?s.time:old.start;
+  classOpeningContacts.set(n,{start,last:s.time,life:familyIdentity(n)});
+  const edge=n.subclassOpeningEdge;
+  if(edge?.life===familyIdentity(n)&&edge.until>s.time&&edge.start==null&&edge.armedAt<=start)edge.start=start;
+ }
+}
+function classOpeningEdge(s,p,n){
+ const q=p.subclassOpeningEdge,history=classOpeningContacts.get(p);
+ return q?.until>s.time&&q.life===familyIdentity(p)&&q.start!=null&&history?.start===q.start&&s.time-q.start<CLASS_OPENING_ROUND*REALM_PLAY_RATE&&isEnemyOf(s,p,n)?q:null;
+}
+function classInitiativeLease(s,n){
+ const q=n.subclassOpeningInitiative;return q?.until>s.time&&q.life===familyIdentity(n)?q:null;
+}
+function classInitiativeQuiet(s,n){
+ const q=classOpeningContacts.get(n);return !q||q.life!==familyIdentity(n)||s.time-q.last>=CLASS_OPENING_ROUND*REALM_PLAY_RATE;
+}
+function classInitiativeMutual(s,a,b){
+ const aa=a.combat,bb=b.combat;
+ if(!aa||!bb||!a.combatCue||!b.combatCue||aa.classOpeningContest||bb.classOpeningContest||aa.impact<=s.time||bb.impact<=s.time||aa.door||bb.door||
+    !alive(a)||!alive(b)||!isEnemyOf(s,a,b)||!inSameSpace(s,a,b)||elementalCoverRay(s,a,b))return false;
+ const reach=(actor,q,other)=>closeInArc(s,actor,other,q.dir,q.w.range+.15,q.w.line==='melee'?.55:.82);
+ return reach(a,aa,b)&&reach(b,bb,a)&&realmCanSee(s,a,b,{npc:!a.role,range:aa.w.range+.2})&&realmCanSee(s,b,a,{npc:!b.role,range:bb.w.range+.2})&&classInitiativeQuiet(s,a)&&classInitiativeQuiet(s,b);
+}
+function classOpeningContest(s,n){
+ const q=n.combat;if(!q||q.classOpeningContest)return;
+ const relevant=(lease,target)=>lease&&(!lease.socialTarget||lease.socialTarget.id===target.id&&lease.socialTarget.life===familyIdentity(target))?lease:null;const own=classInitiativeLease(s,n),other=nearCombat(s,n.x,n.y,Math.min(26,q.w.range+.2)).filter(t=>t!==n&&(relevant(own,t)||relevant(classInitiativeLease(s,t),n))&&classInitiativeMutual(s,n,t)).sort((a,b)=>distance(a,n)-distance(b,n)||String(a.id).localeCompare(String(b.id)))[0];
+ if(!other)return;
+ const mine=relevant(own,other),theirs=relevant(classInitiativeLease(s,other),n),roll=(a,lease)=>classDice(s,a,{dice:[1,20],rollScope:'initiative'}).total+Math.floor((legacySpecialRank(a,'agility')-1)/2)+(lease?.amount??0);
+ const a=roll(n,mine),b=roll(other,theirs);
+ const mt=mine?.tie||classBuff(s,n,'tieFavor')>0,ot=theirs?.tie||classBuff(s,other,'tieFavor')>0;
+ const winner=mine?.priority&&!theirs?.priority?n:theirs?.priority&&!mine?.priority?other:mine?.socialTarget&&!theirs?.socialTarget?n:theirs?.socialTarget&&!mine?.socialTarget?other:a>b?n:b>a?other:mt&&!ot?n:ot&&!mt?other:other.combatCue.start<=n.combatCue.start?other:n;
+ const loser=winner===n?other:n;
+ n.combat.classOpeningContest=true;other.combat.classOpeningContest=true;
+ if(mine)delete n.subclassOpeningInitiative;if(theirs)delete other.subclassOpeningInitiative;
+ // Preserve the whole windup and stroke. Only the losing actual pending
+ // contact can be delayed, not the winning strike accelerated into a snap.
+ // Projectile flight is still ordinary physical flight after its launch.
+ const shift=Math.max(0,winner.combat.impact+.035-loser.combat.impact);
+ if(shift>0&&shift<=.5){
+  for(const k of ['impact','contactEnd','hitAt'])if(Number.isFinite(loser.combat[k]))loser.combat[k]+=shift;
+  for(const k of ['impact','contactEnd','hitAt','end'])if(Number.isFinite(loser.combatCue[k]))loser.combatCue[k]+=shift;
+  loser.nextHit=Math.max(loser.nextHit+shift,loser.combatCue.end);
+ }
+}
 function strikeTiming(s,w,n){
  // Equivalent weapons use the same cadence in player and NPC hands.
  const melee=w.line==='melee',pace=melee?.5:1;
- const cooldown=Math.max(.87,w.time??1)*1.4*option(s,'attackRecovery');
+ const cooldown=Math.max(.87,w.time??1)*1.4*option(s,'attackRecovery')*Math.max(.25,1-classBuff(s,n,'recovery'));
  const wind=melee?.25:w.line==='ranged'?.32:.42;
  const contact=melee?MELEE_CONTACT:0;
  // Compress all melee phases together to keep the immediate wind-up,
@@ -12714,7 +14614,7 @@ function strikeTiming(s,w,n){
 }
 function attackCue(s,n,k,w,at){
  const {wind,contact,duration}=strikeTiming(s,w,n),v=aimVector(n),impact=at+wind,contactEnd=impact+contact;
- return {kind:w.line,start:at,impact,contactEnd,...(contact?{hitAt:impact+contact*.5}:{}),end:at+duration,x:v.x,y:v.y,range:w.range};
+ return {kind:w.line,...(w.spellVisual?{spellVisual:w.spellVisual}:null),start:at,impact,contactEnd,...(contact?{hitAt:impact+contact*.5}:{}),end:at+duration,x:v.x,y:v.y,range:w.range};
 }
 export function previewCombatCue(s,p,a,at=s.time){
  if(realmPackPose(s,p)?.hand||s.realmHandsVersion===1&&!fieldWeaponHandsReady(p))return null;
@@ -12743,25 +14643,97 @@ export function previewCombatCue(s,p,a,at=s.time){
     w.line==='melee'&&(p.stamina??100)<treeSwingCost(s,p))return null;
  return comboApplies(w,{strong:meleeAbility})?comboCue(s,p,w,at):attackCue(s,p,gun?'ballista':p.weapon,w,at);
 }
+function graftHarness(s,p){
+ const r=p&&s.subclassHarnesses?.[p.id];return r?.life===familyIdentity(p)&&r.until>s.time&&r.minion?.hp>0?r:null;
+}
+function harnessLanding(s,p,r){
+ const center=alive(p)&&r.life===familyIdentity(p)?p:r.last;
+ if(center?.inside||!center)return null;
+ for(let i=0;i<8;i++){const a=i*Math.PI/4,q={x:center.x+Math.cos(a)*.9,y:center.y+Math.sin(a)*.9,inside:null,houseHeight:0};
+  if(elementalRuntime.placement(s,q,center)&&sameRealmLand(s,center,q)&&!elementalCoverRay(s,center,q)&&!nearCombat(s,q.x,q.y,.5).some(n=>alive(n)&&distance(n,q)<.5))return q;}
+ return null;
+}
+function releaseGraftHarness(s,p,r,consume=false){
+ if(s.subclassHarnesses?.[r.owner]!==r)return;
+ delete s.subclassHarnesses[r.owner];if(p?.subclassHarnessPlateUntil===r.until)delete p.subclassHarnessPlateUntil;
+ const n=r.minion,q=harnessLanding(s,p,r);Object.assign(n,q??r.original);n.anchor={x:n.x,y:n.y};n.command='hold';
+ (s.elementalGolems??={})[n.id]=n;
+ // Existing binding release returns the one original corpse and its exact
+ // cargo. No other actor is created while the skeleton is worn.
+ if(consume||!q||n.hp<=0||!alive(p)||familyIdentity(p)!==r.life||n.subclassExpiresAt!=null&&n.subclassExpiresAt<=s.time){n.hp=0;handleElementalGolemDeath(s,n,elementalRuntime);}
+}
+function stepGraftHarness(s){
+ for(const r of Object.values(s.subclassHarnesses??{})){
+  const p=elementalActor(s,r.owner);
+  if(!alive(p)||familyIdentity(p)!==r.life||r.until<=s.time||r.minion.subclassExpiresAt!=null&&r.minion.subclassExpiresAt<=s.time){releaseGraftHarness(s,p,r);continue;}
+  if(!p.inside&&!blocked(s,p.x,p.y))r.last={x:p.x,y:p.y,inside:null,houseHeight:0};
+ }
+}
+function femurAmmo(s,n,ground=false){
+ const carried=craftCarriedSources(s,n).find(src=>src.qty('classBoneToss')>=1);if(carried)return {carried};
+ if(!ground)return null;
+ const d=Object.values(s.drops??{}).filter(d=>d.pack?.classBoneToss>0&&!d.reserved&&!d.corpse&&!d.modularDrop&&!d.carryPack&&!d.tradeOrder&&!d.vessel&&!d.cemeteryWorker&&!d.cemeteryInTransit&&!d.carriedByRole&&!d.carriedByPerson&&!d.cartId&&!d.burial&&canTakeDrop(s,n,d)&&inSameSpace(s,n,d)&&distance(n,d)<=1.4&&realmCanSee(s,n,d,{range:1.4})&&!elementalCoverRay(s,n,d)).sort((a,b)=>distance(n,a)-distance(n,b))[0];
+ return d?{d}:null;
+}
+function femurSpend(s,n,source){
+ if(source.carried)return spendRealmCraft(s,n,{classBoneToss:1}).ok;
+ const d=source.d;if(!d||s.drops[d.id]!==d||d.pack.classBoneToss<1||!canTakeDrop(s,n,d))return false;
+ const src={pack:d.pack,quality:d.qualities??{},marketOrigins:d.marketOrigins},spent={pack:{},quality:{}};if(carryPackMove(src,spent,'classBoneToss',1)!==1)return false;d.qualities=src.quality;d.marketOrigins=src.marketOrigins;if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];return true;
+}
+function femurKit(s,n){
+ const gun=Object.values(s.ballistae??{}).find(g=>g.role===n.role&&g.aim&&distance(n,g)<1.4),k=gun?'ballista':n.weapon,{w,modular}=heroWeapon(n,k,gun);
+ return w?.line==='ranged'&&w.ammo==='bolts'&&(gun||n.pack?.[k]>0||modular)?{k,gear:modular?.id??null,gun:gun?.id??null}:null;
+}
+function scaleMeleeKit(s,n,w){if(!w||w.line!=='melee'||w.classScaleReach)return w;const q=scaleBody(s,n);return q<1?{...w,range:w.range*q,classScaleReach:q}:w;}
 function startDuelAttack(s,n,k,w,options={}){
+ w=scaleMeleeKit(s,n,w);
+ if(n.subclassRestrainedUntil>s.time&&classGrappled(s,n))return 'Your weapon arm is physically restrained.';
+ if(classBuff(s,n,'weaponJam')>0&&w.line!=='magic'||classBuff(s,n,'spellJam')>0&&w.line==='magic'||(classBuff(s,n,'quiverJam')>0||pinJamActive(s,n,'quiver'))&&w.ammo)return 'Your weapon or ammunition is jammed.';
+ const harness=graftHarness(s,n);
+ if(harness?.cleave&&w.line==='melee'&&(k==='fist'||!k)&&!options.door){w={...w,classContactDice:[1,8],classContactType:'bludgeon',classHarnessStrike:true};options={...options,strong:true};}
+ const bonus=classBuff(s,n,'reach')+(w.line==='ranged'&&!w.classRangeExtended?classBuff(s,n,'allyShotRange'):0);if(bonus)w={...w,range:Math.max(.35,w.range+bonus)};
+ // The caster's cover precision belongs to this paid arrow at commitment,
+ // not the shooter's live lease when the projectile eventually collides.
+ if(w.line==='ranged'){const bypass=classBuff(s,n,'ignorePartialCover')?'all':classBuff(s,n,'ignoreThreeQuarterCover')?'threeQuarter':null;if(bypass)w={...w,classCoverBypass:bypass};}
+ if((n.stunnedUntil??0)>s.time||classIncapacitated(s,n)&&!(w.classAnkleStab&&classAnkleProne(s,n))||elementalStatus(n,'fear',s.time))return 'You are unable to attack under this condition.';
+ if(w.line==='magic'&&elementalStatus(n,'silence',s.time))return 'You are silenced.';
  if(attackInProgress(n,s.time)||(n.nextHit??0)>s.time)return 'Weapon is recovering.';
  if(n.guardHeld)return 'Lower your guard before attacking.';
  const ammo=option(s,'ammoUse'),finite=npcFiniteWeapon(n,k,w);
- if(finite&&!npcWeaponSupply(s,n,k,w))return w.ammo?'Not enough '+w.ammo+' in your pack.':'No spell charges left.';
- if(w.ammo&&!options.unlimited&&(n.pack?.[w.ammo]??0)<ammo)return 'Not enough '+w.ammo+' in your pack.';
+ const femur=n.subclassFemur,matchFemur=femur?.until>s.time&&femur.life===familyIdentity(n)&&w.line==='ranged'&&w.ammo==='bolts'&&femur.k===k&&femur.gun===(options.gun?.id??null)&&femur.gear===(heroWeapon(n,k,options.gun).modular?.id??null);
+ const boneShot=matchFemur&&(femur.pin||femur.splinter||femur.reload&&(n.pack?.[w.ammo]??0)<Math.max(1,ammo)),boneSource=boneShot?femurAmmo(s,n,femur.reload):null;
+ if(boneShot&&!boneSource)return 'No actual carved bone is available for the Femur bolt.';
+
+ if(!boneShot&&finite&&!npcWeaponSupply(s,n,k,w))return w.ammo?'Not enough '+w.ammo+' in your pack.':'No spell charges left.';
+ if(!boneShot&&w.ammo&&!options.unlimited&&(n.pack?.[w.ammo]??0)<ammo)return 'Not enough '+w.ammo+' in your pack.';
  const mana=w.line==='magic'?manaCost(s,Math.max(8,w.mana??10),n):0;
  if(mana&&(n.mana??0)<mana)return 'Not enough mana.';
- if(w.line==='melee'&&(n.stamina??100)<treeSwingCost(s,n))return 'Not enough stamina.';
- if(w.ammo&&(!options.unlimited||finite)&&ammo)add(n.pack,w.ammo,-ammo);
+ if(w.line==='melee'&&!options.freeClassFollowup&&(n.stamina??100)<treeSwingCost(s,n))return 'Not enough stamina.';
+ if(boneShot){if(!femurSpend(s,n,boneSource))return 'The real bone is unavailable.';w={...w,classBoneBolt:true,classBonePin:femur.pin,...(femur.splinter?{classContactDice:[1,8],classContactType:'piercing'}:null)};}
+ else if(w.ammo&&(!options.unlimited||finite)&&ammo)add(n.pack,w.ammo,-ammo);
  if(mana){n.mana-=mana;spendNpcSpellCharge(n,k,w);}
- if(w.line==='melee')n.stamina=(n.stamina??100)-treeSwingCost(s,n);
+ if(w.line==='melee'&&!options.freeClassFollowup)n.stamina=(n.stamina??100)-treeSwingCost(s,n);
  // A strike reveals its actor, but its committed windup may have been
  // made in a crouch. No client field can grant an ambush.
+ const smokeEdge=n.subclassSmokeSneakEdge;
+ const smokeSneak=smokeEdge?.until>s.time&&smokeEdge.life===familyIdentity(n)&&w.line==='melee'&&realmSneaking(s,n)&&classSmokeAt(s,n)&&!options.door&&!w.classKick&&w!==bareHand&&!innateCreatureStrike(n,k);
+ if(smokeSneak)w={...w,classSmokeSneak:{seen:[]}};
  const ambush=s.realmSight===1&&w.line==='melee'&&!options.door&&!options.strong&&realmSneaking(s,n)&&w!==bareHand&&!innateCreatureStrike(n,k);
  breakRealmSneak(s,n);
  const {cooldown}=strikeTiming(s,w,n),combo=comboApplies(w,options);
  const cue=combo?comboCue(s,n,{...w,range:w.range*(options.reach??1)},s.time):attackCue(s,n,k,w,s.time),v={x:cue.x,y:cue.y};
  if(combo&&n.role)cue.combo=options.comboCount||1;
+ if(w.classPropSwing){
+  cue.propItem=k;cue.propSlot=heldSwingProp(n,k);cue.propReach=w.range;
+  if(w.classPropSwing.agile)cue.combo=3;
+  if(w.classPropSwing.fast||w.classPropSwing.agile){const f=.5;for(const key of ['impact','contactEnd','end'])cue[key]=cue.start+(cue[key]-cue.start)*f;}
+ }
+ if(w.classVeinShot?.quick){const shift=(cue.impact-cue.start)*.5;cue.impact-=shift;cue.contactEnd-=shift;}
+ if(w.classNamedStrike){
+  const spec=w.classNamedStrike;if(spec.fullCircle)cue.half=Math.PI;
+  if(spec.swingCount)cue.combo=spec.swingCount;
+  if(spec.fast){const f=clamp(spec.fast,.5,1);for(const key of ['impact','contactEnd','end'])cue[key]=cue.start+(cue[key]-cue.start)*f;}
+ }
  if(combo&&!n.role&&!options.door&&!options.workBite){
   const roll=hash(s.seed,Math.floor(n.x*97),Math.floor(n.y*97),Math.floor(s.time*60)+864);
   cue.combo=roll<.49?1:roll<.76?2:roll<.93?3:4;
@@ -12772,15 +14744,17 @@ function startDuelAttack(s,n,k,w,options={}){
   const angle=Math.atan2(v.y,v.x)+(roll<.5?-1:1)*error*(.55+Math.abs(roll-.5));
   v.x=cue.x=Math.cos(angle);v.y=cue.y=Math.sin(angle);
  }
- const strong=options.strong??false,crit=(n.buffs?.fortune??0)>s.time||consumeLoadedDice(s,n);
+ const strong=options.strong??false,crit=w.classPropSwing?.critical===true||(n.buffs?.fortune??0)>s.time||consumeLoadedDice(s,n)||classBuff(s,n,'crit')>hash(s.seed,Math.floor(n.x*91),Math.floor(n.y*91),Math.floor(s.time*1000));
  const arcane=w.line==='magic'&&(n.buffs?.arcane??0)>s.time;
  if(crit&&n.buffs)n.buffs.fortune=0;if(arcane)n.buffs.arcane=0;
  n.nextHit=combo?cue.end:s.time+cooldown;
  const spellVisual=w.line==='magic'&&!w.spit?(w.spellVisual??(['wand','spellstaff','book'].includes(k)?k:'ember')):null;
  if(spellVisual&&n.role)abilityVisual(s,'spell:'+spellVisual,n,n,n,v);
  const natural=w.line==='melee'&&innateCreatureStrike(n,k);
- n.combat={...(w.line==='melee'?{cleave:strong||natural||meleeCleaves(n,k),natural}:null),...(combo?{combo:cue.combo,comboCritical:crit,comboSwept:0,comboHits:[]}:null),w:{...w,...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,...(ambush?{ambush:true}:null),mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null,...(w.line==='ranged'?{shotHeight:shotAimHeight(options.shotHeight),arrowTarget:options.arrowTarget??null,recoverAmmo:Boolean(w.ammo&&ammo&&(!options.unlimited||finite))}:null),...(options.allySafe?{allySafe:true}:null)};
- n.combatCue=cue;
+ n.combat={...(w.line==='melee'?{cleave:strong||natural||meleeCleaves(n,k),natural}:null),...(combo?{combo:cue.combo,comboCritical:crit,comboSwept:0,comboHits:[]}:null),w:{...w,...(crit?{classCritical:true}:{}),...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,...(ambush?{ambush:true}:null),mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null,...(w.line==='ranged'?{shotHeight:shotAimHeight(options.shotHeight),arrowTarget:options.arrowTarget??null,recoverAmmo:Boolean(!w.classBoneBolt&&w.ammo&&ammo&&(!options.unlimited||finite))}:null),...(options.allySafe?{allySafe:true}:null)};
+ n.combatCue=cue;emberThreatWarning(s,n);if(s.subclassPenaltyActive)penaltyTurn(s,n);
+ if(s.subclassSnakeUntil>s.time)snakeAttackHex(s,n,w,v,options);
+ if(s.subclassInitiativeUntil>s.time&&!options.door&&!options.workBite)classOpeningContest(s,n);
  return null;
 }
 function playerDuelAttack(s,n,a,strong=false){
@@ -12796,7 +14770,7 @@ function playerDuelAttack(s,n,a,strong=false){
  if(!w)return 'Repair the broken weapon at a forge first.';
  if(door&&(architectureDoorless(door)||!door.hp||!door.door?.hp||distance(n,doorPoint(door))>1.65||houseLevel(n)))return 'Stand within reach of a solid door.';
  const err=startDuelAttack(s,n,k,w,{strong,gun,door:door?.id,comboCount:door?1:comboPresses(a),shotHeight:w.line==='ranged'?a.shotHeight:0,reach:w.line==='ranged'?((n.buffs?.eye??0)>s.time?(w.range+4)/w.range:1)*(1+specialBuff(n,'range')+((n.buffs?.eye??0)>s.time?specialBuff(n,'eyeRange'):0)):1});
- if(!err)gearWear(modular);
+ if(!err)classWeaponWear(s,n,modular);
  return err;
 }
 function rayCircle(x,y,vx,vy,run,actor,r){
@@ -12844,6 +14818,12 @@ function rayTreeCover(s,x,y,u,v,memo){
 const REALM_ARROW_FALL=7.8;
 const shotAimHeight=n=>typeof n==='number'&&Number.isFinite(n)?clamp(n,0,1):0;
 function shotFloor(s,n){
+ if(n.subclassWingLift>0)return groundHeight(s,n.x,n.y)+n.subclassWingLift;
+ if(n.subclassRopeLift>0)return groundHeight(s,n.x,n.y)+n.subclassRopeLift;
+ const silt=realmSiltDepth(s,n);if(silt>0)return groundHeight(s,n.x,n.y)-silt;
+ const swim=realmSwimLift(s,n);if(swim>0)return groundHeight(s,n.x,n.y)+swim-.42;
+ const waterLift=shallowWaterLift(s,n);if(waterLift>0)return groundHeight(s,n.x,n.y)+waterLift;
+ if(boneChassisFor(s,n)&&Number.isFinite(n.chassisLift))return groundHeight(s,n.x,n.y)+Math.min(1.0,Math.max(0,n.chassisLift));
  if(n.fortWall)return fortEyeLevel(s,n,0);
  if(Number.isFinite(n.excavationZ)&&!n.inside)return n.excavationZ;
  const b=n.inside&&s.buildings[n.inside];
@@ -12852,7 +14832,7 @@ function shotFloor(s,n){
 export function realmProjectileHeight(shot,d){const a=shot?.flight;return a?a.z0+d*(a.lift-d*a.fall):null;}
 export const realmProjectileSlope=(shot,d)=>shot?.flight?shot.flight.lift-2*d*shot.flight.fall:0;
 function arrowFlight(s,n,w,origin,mode,target=null){
- const height=shotAimHeight(mode),speed=(w.speed??(w.ammo==='bolts'?15:12))*(1-.44*height),fall=REALM_ARROW_FALL/(2*speed*speed),z0=shotFloor(s,n)+.73;
+ const height=shotAimHeight(mode),speed=(w.speed??(w.ammo==='bolts'?15:12))*(1-.44*height),fall=REALM_ARROW_FALL/(2*speed*speed),z0=shotFloor(s,n)+.73*scaleBody(s,n);
  const gap=target?Math.max(1.05,distance(origin,target)):null;
  const horizon=w.range*(1.07+.48*height),lift=target?(shotFloor(s,target)+.62-z0)/gap+fall*gap:Math.min(fall*w.range*.77+height*.84,fall*horizon-.73/horizon);
  const landing=(lift+Math.sqrt(lift*lift+4*fall*.73))/(2*fall);
@@ -12866,6 +14846,11 @@ function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
  // Sample a thin swept segment rather than teleporting across doors, trees and walls on a slow update.
  if(run<.02)return null;
  const n=Math.ceil(run/.10),walls=battleFields.get(s)?.walls,ray={u:NaN,v:NaN,root:null,tree:undefined};
+ const obstacle=(x,y,z=null,except=null)=>subclassGlassContact(s,x,y,z,except)??subclassPillarContact(s,x,y,z,except,shot?.visionRay===true)??boneChassisContact(s,x,y,z,except)??necroTurretContact(s,x,y,z,except);
+ const glassSource=obstacle(x,y)?.id??shot?.source??shot?.id,glassEnd=obstacle(x+vx*run,y+vy*run,null,glassSource)?.id;
+ const glassAt=(nx,ny,z=null)=>{const g=obstacle(nx,ny,z,glassSource);return g?.id===glassEnd?null:g;};
+ const cartStart=cartCoverAt(s,x,y)?.id,cartEnd=cartCoverAt(s,x+vx*run,y+vy*run,null,cartStart)?.id;
+ const cartAt=(nx,ny,z=null)=>{const c=cartCoverAt(s,nx,ny,z,cartStart);return c?.id===cartEnd?null:c;};
  let bx=NaN,by=NaN,candidates=null;
  for(let i=1;i<=n;i++){
   const t=run*i/n,nx=x+vx*t,ny=y+vy*t;
@@ -12874,6 +14859,7 @@ function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
   if(shot?.flight){
    const z=realmProjectileHeight(shot,(shot.travel??0)+t),ground=groundHeight(s,nx,ny),room=shot.inside&&s.buildings[shot.inside];
    if(z<=ground+.035)return {t,landed:true};
+   const glass=glassAt(nx,ny,z);if(glass)return {t,glass};if(cartAt(nx,ny,z))return {t,cartCover:true};
    if(room&&inRoom(room,nx,ny)&&z>shotFloor(s,shot)+1.30)return {t,b:room};
    const wall=wallContactAt(s,nx,ny,.10);
    if(wall&&wall.id!==shot.fortWall&&z<(wall.walkable?fortDeckHeight(s,wall)+.30:groundHeight(s,wall.x,wall.y)+1.23))return {t,wall};
@@ -12881,6 +14867,7 @@ function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
    if(!room&&b&&b.type!=='flag'&&z<projectileCoverHeight(s,b)&&z>ground+1.04&&inRoom(b,nx,ny))return {t,b};
    if(z<ground+1.85&&elementalCoverAt(s,nx,ny,false))return {t};
    const high=z>ground+1.82,tree=high&&z<ground+2.37&&rayTreeCover(s,nx,ny,Math.floor(nx),Math.floor(ny),ray);
+   if(shotRule(shot,'creviceAim'))ray.crevice={shot,x,y,vx,vy};
    if(tree||(!high||b&&z<projectileCoverHeight(s,b))&&blocked(s,nx,ny,exclude,null,high,true,null,null,ray))return {t,b};
    continue;
   }
@@ -12893,6 +14880,7 @@ function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
    }
   }
   if(elementalCoverAt(s,nx,ny,shot?.groundWave===true))return {t};
+  const glass=glassAt(nx,ny,shot?.fortRay?shot.fortRay.high+(shot.fortRay.low-shot.fortRay.high)*Math.min(1,Math.hypot(nx-shot.fortRay.x,ny-shot.fortRay.y)/shot.fortRay.run):null);if(glass)return {t,glass};if(cartAt(nx,ny))return {t,cartCover:true};
   if(walls){
    const u=Math.floor(nx/BATTLE_CELL),v=Math.floor(ny/BATTLE_CELL);
    if(bx!==u||by!==v){bx=u;by=v;candidates=walls.get(cellKey(u,v))??[];}
@@ -12925,9 +14913,53 @@ function markWarContact(s,a,b){
   b.warLastHostileHit=s.time;b.warLastHostileActor=a.id;
  }
 }
+function classBlockedSlot(s,attacker,w,target=null){
+ const stamp=w?.classPad;
+ if(!stamp||attacker?.id!==stamp.actor||target&&!isEnemyOf(s,attacker,target))return false;
+ const p=elementalActor(s,stamp.actor);if(!p?.role||!refundBlockedSlot(p,stamp,s.time))return false;
+ abilityVisual(s,'ward',p,p,p);return true;
+}
+// Banshee's ally barrier and Lich's dome are paid, life-bound magic.
+// Only actual incoming spell effects consume a Banshee absorption receipt.
+function bansheeBarrier(s,n){
+ const r=n?.subclassBansheeBarrier,p=r&&elementalActor(s,r.owner);
+ return r?.until>s.time&&r.life===familyIdentity(n)&&alive(n)&&alive(p)&&r.ownerLife===familyIdentity(p)&&elementalAllies(s,p,n)&&inSameSpace(s,p,n)?{r,p}:null;
+}
+function lichDome(s,n){
+ if(!(s.subclassLichDomeUntil>s.time))return null;
+ for(const p of Object.values(s.players??{})){const r=p.subclassLichDome;
+  if(r?.until>s.time&&r.life===familyIdentity(p)&&alive(p)&&elementalAllies(s,p,n)&&inSameSpace(s,r,n)&&distance(r,n)<=4&&!elementalCoverRay(s,r,n))return {r,p};}
+ return null;
+}
+function bansheeShatter(s,p,n){
+ delete n.subclassBansheeBarrier;
+ const damage=classValue(s,p,{op:'damage',dice:[2,6]});
+ for(const foe of nearCombat(s,n.x,n.y,2).filter(q=>alive(q)&&q!==n&&isEnemyOf(s,p,q)&&!elementalAllies(s,p,q)&&inSameSpace(s,n,q)&&distance(n,q)<=2&&!elementalCoverRay(s,n,q)).slice(0,12))
+  classDirectDamage(s,{...p,x:n.x,y:n.y,inside:n.inside,houseHeight:n.houseHeight},foe,{damageType:'thunder'},damage,true);
+ elementalCue(s,{x:n.x,y:n.y,inside:n.inside,houseHeight:n.houseHeight,mode:'impact',radius:2,color:'#cbb8ef',lifetime:.55,name:'Banshee barrier shatter'});
+}
+function bansheeReact(s,n,source){
+ const active=bansheeBarrier(s,n);if(!active)return;
+ const {r,p}=active,attacker=elementalActor(s,source.id);
+ const shatter=r.shatter;if(shatter)bansheeShatter(s,p,n);
+ if(r.knock&&alive(attacker)&&!attacker.mount&&!attacker.livestockMount&&!attacker.chassisRide&&!attacker.tradeCart&&!royalDetained(s,attacker)&&!jailedActor(s,attacker)&&!battleCampDetained(s,attacker)&&isEnemyOf(s,p,attacker)&&inSameSpace(s,n,attacker)&&distance(n,attacker)<=6&&!elementalCoverRay(s,n,attacker)){
+  const d=distance(n,attacker);
+  if(d>.04&&classForcedMove(s,attacker,(attacker.x-n.x)/d*2,(attacker.y-n.y)/d*2,'push','thunder'))r.knock=false;
+ }
+}
+function classWardMagic(s,source,target){
+ if(!alive(source)||!alive(target)||!isEnemyOf(s,source,target)||elementalAllies(s,source,target))return false;
+ const dome=lichDome(s,target);
+ if(dome){eventPoint(s,'ward',source.x,source.y,target.x,target.y,target,'Lich anti-magic dome',false);return true;}
+ const active=bansheeBarrier(s,target);
+ if(!active?.r.absorb)return false;
+ active.r.absorb=false;bansheeReact(s,target,source);
+ eventPoint(s,'ward',source.x,source.y,target.x,target.y,target,'Banshee spell absorption',false);return true;
+}
 function blockElementalWardContact(s,target,attacker,incoming,w,sound){
  const dx=incoming?.x??attacker?.x-target.x,dy=incoming?.y??attacker?.y-target.y;
  if(!elementalWardBlocks(target,s.time,dx,dy))return false;
+ classBlockedSlot(s,attacker,w,target);
  eventPoint(s,'ward',target.x,target.y,target.x,target.y,target,'shield',sound,null,w?.comboPower?'blocked':null);
  markWarContact(s,attacker,target);
  return true;
@@ -12937,32 +14969,65 @@ function weaponPeers(s,a,b){
  const group=battleGroup(a);
  return !!(elementalFactionAllies(s,a,b)||group&&group===battleGroup(b)||!a.creature&&!b.creature&&a.flag&&a.flag===b.flag)&&!isEnemyOf(s,a,b);
 }
+// An evasion is only attempted on a genuine otherwise-hitting contact.
+function tensionDodge(s,a,b,w,incoming,sound){
+ if(!isEnemyOf(s,a,b)||!classReactionAvailable(s,b)||classIncapacitated(s,b)||classGrappled(s,b)||elementalStatus(b,'root',s.time)||b.mount||b.livestockMount||b.bodyCart||royalDetained(s,b)||jailedActor(s,b)||battleCampDetained(s,b)||attackInProgress(b,s.time)||b.elementalChannel||b.stamina<5)return false;
+ const row=(b.subclassReactions??[]).find(r=>r.until>s.time&&['tensionDodge','sinteredSidestep'].includes(r.trigger)&&r.life===familyIdentity(b));if(!row)return false;
+ const dx=incoming?.x??a.x-b.x,dy=incoming?.y??a.y-b.y,m=Math.hypot(dx,dy);if(m<.05)return false;
+ const projectile=w.classProjectileContact||w.line==='ranged',side=row.trigger==='sinteredSidestep',directions=projectile||side?[[-dy/m,dx/m],[dy/m,-dx/m]]:[[-dx/m,-dy/m]];
+ for(const [vx,vy] of directions){const trial={...b},d=side?1.35:projectile?.85:1.1;
+  if(!classMove(s,trial,vx*d,vy*d)||distance(trial,b)<d-.06||!projectile&&distance(trial,a)<(w.range??.8)+.35||nearCombat(s,trial.x,trial.y,.5).some(n=>n!==b&&alive(n)&&inSameSpace(s,b,n)&&distance(n,trial)<.38))continue;
+  b.x=trial.x;b.y=trial.y;b.stamina-=5;spendClassReaction(s,b,'subclassReactions',row);eventPoint(s,'whiff',a.x,a.y,b.x,b.y,b,side?'Sintered Guard sidestep':'Tension Ear dodge',sound);return true;
+ }return false;
+}
 function duelHit(s,a,b,w,k,mult,incoming=null,sound=true,weaponContact=false){
- if(b.hp<=0||!weaponContact&&combatPartyAllies(s,a,b)||siegeTruce(s,a,b))return;
+ if(marginPhased(s,a)||marginPhased(s,b))return;
+ if(weaponContact&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&w.damage*mult>0&&marginReaction(s,b,a,w,incoming,subclassWorldApi))return;
+ if(b.subclassBlitzUntil>s.time&&b.subclassBlitzEvadeUntil>s.time&&!w.classSharedDamage)return;
+ if(b.hp<=0||!weaponContact&&combatPartyAllies(s,a,b)||siegeTruce(s,a,b)||classCharmed(s,a,b))return;
+ if(blockWritContact(s,a,b,w)||w.classThermalPing&&!classWarmBlooded(b))return;
+ if(w.line==='magic'&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&classWardMagic(s,a,b)){classBlockedSlot(s,a,w,b);return;}
  const friendly=weaponContact&&weaponPeers(s,a,b);
+ if(!friendly&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&isEnemyOf(s,a,b))classOpeningContact(s,a,b);
+ if(!friendly&&weaponContact&&w.line==='melee'&&!w.classReactive&&!w.classSharedDamage&&!w.elementalPeriodic&&!w.classExactDamage&&!w.classGuiltRedirect&&!a.combat?.cleave&&!w.comboWide&&!meleeCleaves(a,k)){
+  const cover=guiltIntercept(s,a,b,w);if(cover){duelHit(s,a,cover,{...w,classGuiltRedirect:true},k,mult,incoming,sound,true);return;}
+ }
+ if(w.classHarmony?.shatter&&w.classHarmony.target===b.id&&w.classHarmony.life===familyIdentity(b)&&isEnemyOf(s,a,b)&&weaponContact&&w.line==='melee'){
+  b.wardHP=0;if(b.elementalWard?.until>s.time)b.elementalWard.until=s.time;
+  if(elementalStatus(b,'shield',s.time))delete b.elementalStatuses.shield;
+ }
  if(blockElementalWardContact(s,b,a,incoming,w,sound))return;
  if(!friendly&&s.warSpokenMuster===1)battleCampAssault(s,b,a,warBattleApi);
  markWarContact(s,a,b);
- if(!w.elementalPeriodic&&(b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time)){
+ if(!w.elementalPeriodic&&(b.stamina??90)>0&&(b.guardHeld||(b.guardUntil??0)>s.time||choirBorrowShield(s,b))){
   // Incoming direction points toward the source of the contact, which may no longer be where the shooter stands.
   const v=aimVector(b),dx=incoming?.x??a.x-b.x,dy=incoming?.y??a.y-b.y,l=Math.hypot(dx,dy);
   if(l<.1||(dx*v.x+dy*v.y)/l>.45){
-   b.stamina=Math.max(0,(b.stamina??90)-18*(1-specialBuff(b,'impactEffort'))*(s.realmHandsVersion===1&&b.offhand==='woodShield'&&b.pack?.woodShield>0?GEAR.woodShield.guardEffort:1));
-   gearWear(gearEquippedItem(b,'weapon'));
+   if(!friendly)classBlockedSlot(s,a,w,b);
+   b.stamina=Math.max(0,(b.stamina??90)-18*(1-specialBuff(b,'impactEffort'))*((s.realmHandsVersion===1&&b.offhand==='woodShield'&&b.pack?.woodShield>0||choirBorrowShield(s,b))?GEAR.woodShield.guardEffort:1));
+   if(w.classHarmony?.shatter&&w.classHarmony.target===b.id&&w.classHarmony.life===familyIdentity(b)&&isEnemyOf(s,a,b)){
+    const shield=gearEquippedItem(b,'offhand');if(shield?.durability>0)gearWear(shield,shield.durability);
+    else if(b.offhand==='woodShield'&&b.pack?.woodShield>0){add(b.pack,'woodShield',-1);delete b.offhand;}
+   }
+   if(k==='classSpokeClub'&&w.classPropSwing&&!w.classPropSwing.agile&&!w.classPropSwing.breakProof&&b.offhand==='woodShield'&&b.pack?.woodShield>0&&Object.values(handUseSlots(b)).includes('shield'))fractureSpokeClub(s,a);
+   classWeaponWear(s,b,gearEquippedItem(b,'weapon'));
    if(specialBuff(b,'guardRegen'))b.lastSpecialBlock=s.time;
    if(!friendly&&s.civicDefenseVersion===1)civicAssault(s,b,a);
    if(!friendly)warnWarband(s,b,a);
+   if(!w.classReactive&&!friendly){triggerClassReaction(s,b,a,'block',0,w.line);triggerCoinReaction(s,b,'flipOnBlock');
+    if(!w.classSharedDamage){const bursts=subclassCore.coreGuardResonance(b,s.time);if(bursts)classResonanceBurst(s,b,bursts);}}
    if(b.stamina<=0){b.guardHeld=false;b.guardUntil=0;eventPoint(s,'break',b.x,b.y,b.x,b.y,b,'guard',true,null,w.comboPower?'blocked':null);}
    else eventPoint(s,'block',b.x,b.y,b.x,b.y,b,'guard',true,null,w.comboPower?'blocked':null);
    // A guard that was up at contact protects HP, even if that contact empties the stamina bar.
    return;
   }
  }
+ if(!friendly&&weaponContact&&!w.classReactive&&!w.elementalPeriodic&&!w.classSharedDamage&&tensionDodge(s,a,b,w,incoming,sound))return;
  hit(s,a,b,w,k,mult,sound,true,weaponContact);
  loseSoldier(s,b);
 }
 function realmBackstab(s,n,target){
- if(!sightObserver(target)||target.golemId||oozeType(target)||!isEnemyOf(s,n,target))return 1;
+ if(!sightObserver(target)||target.golemId||oozeType(target)||!isEnemyOf(s,n,target)||(classBuff(s,target,'immune:flank')||classBuff(s,target,'immune:surprise')))return 1;
  const f=aimVector(target),dx=n.x-target.x,dy=n.y-target.y,gap=Math.hypot(dx,dy);
  // This is the target's rear cone, not the attacker's aim angle. Recheck
  // it at contact so a turn, a posted guard's warning, or a light spoils it.
@@ -12977,7 +15042,8 @@ function realmBackstab(s,n,target){
 // just a fixed cone at the middle. An actor may only be hit once per swing.
 function bladeContact(s,n,target,angle,lo,hi,range,natural=false){
  const dx=target.x-n.x,dy=target.y-n.y,gap=Math.hypot(dx,dy);
- const body=oozeType(target)?oozeRadius(target):target.animal?.32:target.creature?.32:.25;
+ const body=(oozeType(target)?oozeRadius(target):target.animal?.32:target.creature?.32:.25)*scaleBody(s,target);
+ range*=Math.min(1,scaleBody(s,n)/(n.combat?.w?.classScaleReach??1));
  const root=natural?.06:.14;
  if(gap>range+body)return false;
  const theta=Math.atan2(Math.sin(Math.atan2(dy,dx)-angle),Math.cos(Math.atan2(dy,dx)-angle));
@@ -12988,7 +15054,72 @@ function bladeContact(s,n,target,angle,lo,hi,range,natural=false){
  if((n.fortWall||target.fortWall)&&Math.abs(fortEyeLevel(s,n)-fortEyeLevel(s,target))>.72)return false;
  return !firstCover(s,n.x,n.y,dx/gap,dy/gap,Math.max(0,gap-body*.65));
 }
+// A raw crafted spoke is not a pretend modular sword. A real heavy
+// shield collision can split that exact physical held implement; it is
+// replaced in its own hand/haul custody by a distinct recoverable broken prop.
+function fractureSpokeClub(s,p){
+ const slot=heldSwingProp(p,'classSpokeClub'),held=slot&&equipmentAtSlot(p,slot);if(!held)return false;
+ if(held.carrySlot){
+  const row=p.carriedSlots?.[held.carrySlot];if(!row||row.item!=='classSpokeClub'||row.qty!==1||row.gear||row.pack)return false;
+  row.item='classBrokenSpokeClub';delete row.marketOrigins;
+ }else if(held.field==='haul'&&p.carryPacks?.haul?.pack?.classSpokeClub===1){
+  const bag=p.carryPacks.haul.pack;delete bag.classSpokeClub;bag.classBrokenSpokeClub=1;
+ }else return false;
+ p.combat=null;p.combatCue=null;
+ eventPoint(s,'break',p.x,p.y,p.x,p.y,p,'spoke club fracture',true,'wood');return true;
+}
+function heldSwingProp(p,item){
+ return ['right','left'].find(slot=>{const row=equipmentAtSlot(p,slot);return row?.kind===item&&(classPropKind(item)||item==='quarterstaff'&&(!heroWeapon(p,item).modular||heroWeapon(p,item).modular.durability>0)||item==='shovel'&&row.field==='earthHands'&&gearEquippedItem(p,'shovel')?.durability>0);});
+}
+function classChainMeleeAlly(s,p,n){
+ return n&&nearCombat(s,n.x,n.y,3).filter(a=>a!==p&&a!==n&&alive(a)&&elementalAllies(s,p,a)&&inSameSpace(s,n,a)&&a.weapon&&heroWeapon(a,a.weapon).w?.line==='melee'&&!elementalCoverRay(s,n,a)).sort((a,b)=>distance(n,a)-distance(n,b))[0];
+}
+function classPropContact(s,p,n,w,k,mult){
+ const prop=w.classPropSwing;
+ if(!heldSwingProp(p,k)||prop.toolGear&&gearEquippedItem(p,k)?.id!==prop.toolGear||!isEnemyOf(s,p,n)||elementalAllies(s,p,n))return false;
+ const before=n.hp,edge=distance(p,n)>=w.range*.65;
+ duelHit(s,p,n,prop.agile?{...w,damage:w.damage*COMBO_POWER[3]}:w,k,mult,null,true,true);
+ if(prop.toolGear&&!prop.toolWorn){prop.toolWorn=true;classWeaponWear(s,p,gearEquippedItem(p,k));}
+ if(!(n.hp<before))return false;
+ if(prop.agile){const seen=prop.effectSeen??=[];if(seen.includes(n.id))return true;seen.push(n.id);}
+ for(const o of [...prop.effects].sort((a,b)=>Number(b.op==='damage')-Number(a.op==='damage'))){
+  if(o.edge&&!edge)continue;
+  if(o.op==='resonanceHit'){if(!prop.resonance){prop.resonance=true;const r=subclassCore.coreCreditResonance(p,1);if(r.bursts)classResonanceBurst(s,p,r.bursts);}continue;}
+  if(!alive(n))continue;
+  if(o.op==='damage')classDirectDamage(s,p,n,o,classValue(s,p,o),true);
+  else if(o.op==='status')classStatus(s,p,n,o);
+  else if(o.op==='buff')addClassBuff(s,n,o,classValue(s,p,o));
+  else if(o.op==='gavelWave'&&!prop.waveDone){prop.waveDone=true;const v=aimVector(p);for(const foe of nearCombat(s,p.x,p.y,o.range).filter(a=>a!==p&&alive(a)&&isEnemyOf(s,p,a)&&!elementalAllies(s,p,a)&&inSameSpace(s,p,a)&&closeInArc(s,p,a,v,o.range,.45)&&!elementalCoverRay(s,p,a)).slice(0,12)){const dx=foe.x-p.x,dy=foe.y-p.y,d=Math.hypot(dx,dy)||1;classForcedMove(s,foe,dx/d*o.distance,dy/d*o.distance,'push','thunder');}}
+  else if(o.op==='push'){const dx=n.x-p.x,dy=n.y-p.y,d=Math.hypot(dx,dy)||1;classForcedMove(s,n,dx/d*o.distance,dy/d*o.distance,'push',o.sourceType);}
+  else if(o.op==='approach'){const dx=n.x-p.x,dy=n.y-p.y,d=Math.hypot(dx,dy)||1,reach=Math.max(0,d-.5);if(reach>0)classMove(s,p,dx/d*reach,dy/d*reach);}
+  else if(o.op==='chainGrip'){
+   const held=classGripSource(s,n)===p||takeClassGrip(s,p,n,6,w.range+.1,{implement:k});
+   if(held&&o.restrain){n.subclassRestrainedUntil=n.subclassGrapple.until;n.combat=null;n.combatCue=null;}
+   if(held&&o.dice)classDirectDamage(s,p,n,{damageType:'necrotic'},classValue(s,p,{dice:o.dice,op:'damage'}),true);
+  }
+  else if(o.op==='chainAllyPull'){
+   const ally=classChainMeleeAlly(s,p,n);
+   if(ally){const dx=ally.x-n.x,dy=ally.y-n.y,d=Math.hypot(dx,dy),len=Math.max(0,d-.65);if(len>.02)classForcedMove(s,n,dx/d*len,dy/d*len,'pull');}
+  }
+  else if(o.op==='disarm'&&!classBuff(s,n,'immune:disarm')){
+   const row=['right','left'].map(slot=>({slot,item:equipmentAtSlot(n,slot)})).find(a=>['weapon','auxWeapon'].includes(a.item?.field));
+   if(row&&equipmentDropFromHand(s,n,{slot:row.slot,item:row.item.kind,gear:row.item.gear},true).ok){n.combat=null;n.combatCue=null;if(n.elementalChannel)interruptRealmChannel(n,s);}
+  }
+ }
+ // A lethal spade cleave changes only the actual hostile remains, never a
+ // downed/recoverable person, and preserves the original corpse/loot identity.
+ if(prop.effects.some(o=>o.op==='decapitate')&&!alive(n)&&!n.role&&!n.rescue){
+  const body=s.drops[n.corpseId];
+  if(body?.corpse?.hostileType&&body.corpse.shape==='person'&&!body.corpse.person)body.corpse.decapitated=true;
+ }
+ return true;
+}
 function finishMeleeCombo(s,n,a){
+ if(a.w.classPropSwing&&(!heldSwingProp(n,a.k)||a.w.classPropSwing.toolGear&&gearEquippedItem(n,a.k)?.id!==a.w.classPropSwing.toolGear)){n.combat=null;n.combatCue=null;return;}
+ if(a.w.classNamedStrike){
+  const spec=a.w.classNamedStrike,gear=gearEquippedItem(n,'weapon');
+  if(n.weapon!==a.k||!fieldWeaponHandsReady(n)||(spec.gear?gear?.id!==spec.gear||gear.durability<=0:!(n.pack?.[a.k]>0))){n.combat=null;n.combatCue=null;return;}
+ }
  if(!a.comboBearing){
   a.comboBearing=n.role?aimVector(n):a.dir;
   if(n.combatCue){n.combatCue.x=a.comboBearing.x;n.combatCue.y=a.comboBearing.y;}
@@ -13000,9 +15131,10 @@ function finishMeleeCombo(s,n,a){
  if(to<=from)return;
  for(let i=Math.floor(from);i<Math.min(count,Math.ceil(to));i++){
   const hits=(a.comboHits[i]??=[]),sign=i%2?-1:1;
-  const turn=u=>sign*(-COMBO_HALF+2*COMBO_HALF*clamp(u-i,0,1));
+  const half=a.w.classNamedStrike?.fullCircle?Math.PI:COMBO_HALF;
+  const turn=u=>sign*(-half+2*half*clamp(u-i,0,1));
   const f=turn(from),l=turn(to),lo=Math.min(f,l),hi=Math.max(f,l);
-  const liveW={...a.w,comboPower:COMBO_POWER[count],comboCritical:a.comboCritical};
+  const liveW={...a.w,comboPower:COMBO_POWER[count],comboCritical:a.comboCritical,...(a.w.classShadowStrike?{classContactDice:[1,8],classContactType:'necrotic'}:{})};
   // Natural hunters, blind oozes and the scripted spoils duel retain
   // their prey/relationship rules, but share the sweep and per-swing ledger.
   if(a.livestockTarget||a.scavengeTarget||a.oozeTarget?.kind==='actor'){
@@ -13031,27 +15163,360 @@ function finishMeleeCombo(s,n,a){
   const canProvoke=Boolean(n.role&&!wildType(n)&&!n.warKind);
   for(const target of nearCombat(s,n.x,n.y,a.w.range+1)){
    if(target===n||target.hp<=0||target.dead||hits.includes(target.id)||siegeTruce(s,n,target)||
-      !inSameSpace(s,n,target)||(!canProvoke&&!isEnemyOf(s,n,target)&&!weaponPeers(s,n,target))||
+      (a.w.classPropSwing&&(!isEnemyOf(s,n,target)||elementalAllies(s,n,target)))||!inSameSpace(s,n,target)||(!canProvoke&&!isEnemyOf(s,n,target)&&!weaponPeers(s,n,target))||
       !bladeContact(s,n,target,angle,lo,hi,a.w.range,a.natural))continue;
    const surprise=a.ambush&&!a.connected?realmBackstab(s,n,target):1;
    hits.push(target.id);a.connected=true;
    const tower=s.buildings[target.inside];
    if(tower?.type==='tower'&&tower.hp>0&&n.inside!==target.inside){
     if(!hits.includes(tower.id)){hits.push(tower.id);towerHit(s,tower,a.w.damage*a.mult*liveW.comboPower*damageScale(s,a.w)*(1+specialBuff(n,'fortForce')));}
-   }else duelHit(s,n,target,surprise>1?{...liveW,backstab:surprise}:liveW,a.k,a.mult,null,true,true);
+   }else if(a.w.classPropSwing)classPropContact(s,n,target,liveW,a.k,a.mult);
+   else duelHit(s,n,target,surprise>1?{...liveW,backstab:surprise}:liveW,a.k,a.mult,null,true,true);
   }
  }
  a.comboSwept=to;
  if(to>=count-1e-7){
-  if(!a.connected&&n.role)eventPoint(s,'whiff',n.x,n.y,n.x+a.comboBearing.x*a.w.range*.69,n.y+a.comboBearing.y*a.w.range*.69,n);
+  if(!a.connected)triggerClassEvent(s,n,'defaultMiss',null,'melee');
+  if(!a.connected&&n.role&&!classMeleeMiss(s,n,a))eventPoint(s,'whiff',n.x,n.y,n.x+a.comboBearing.x*a.w.range*.69,n.y+a.comboBearing.y*a.w.range*.69,n);
   n.combat=null;
  }
+}
+function faultStructureTarget(s,p,v,reach=2.5){
+ if(p.inside||p.fortWall||houseLevel(p))return null;
+ const rows=[],near=q=>{const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);return d>.08&&d<=reach+.1&&(dx*v.x+dy*v.y)/d>.65;};
+ for(const b of nearbyBuildings(s,p.x,p.y,reach+2)){
+  if(!alive(b)||b.type==='flag'||!b.door?.hp||b.door.open||architectureDoorless(b)||!rtsBreachHostile(s,p,b)||!rtsStructureVisible(s,p,b))continue;
+  const pt=doorPoint(b);if(near(pt))rows.push({obj:b,kind:'door',pt});
+ }
+ const wallCandidates=new Set();for(const dx of [-reach,0,reach])for(const dy of [-reach,0,reach])for(const wall of nearbyFortWalls(s,p.x+dx,p.y+dy))wallCandidates.add(wall);
+ for(const w of wallCandidates){
+  if(w.hp===0||w.gate?.open||!rtsBreachHostile(s,p,w)||!rtsStructureVisible(s,p,w))continue;
+  const pt=rtsWallFront(w,p);if(pt&&near(pt))rows.push({obj:w,kind:'wall',pt});
+ }
+ return rows.sort((a,b)=>distance(p,a.pt)-distance(p,b.pt)||a.obj.id.localeCompare(b.obj.id))[0]??null;
+}
+function faultChainTarget(s,p,row){
+ const origin={...p,x:row.pt.x,y:row.pt.y,inside:null,houseHeight:0};
+ return nearCombat(s,row.pt.x,row.pt.y,1.2).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(row.pt,n)<=1.2&&!elementalCoverRay(s,origin,n)).sort((a,b)=>distance(row.pt,a)-distance(row.pt,b)||a.id.localeCompare(b.id))[0]??null;
+}
+function coffinRamTarget(s,p,v,reach){
+ if(p.inside||p.fortWall||houseLevel(p))return null;
+ const rows=[];
+ const near=(q)=>{const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);return d<=reach+.12&&d>.08&&(dx*v.x+dy*v.y)/d>=.65;};
+ for(const b of nearbyBuildings(s,p.x,p.y,reach+2)){
+  if(!alive(b)||!b.door?.hp||b.door.open||architectureDoorless(b)||!rtsBreachHostile(s,p,b)||!rtsStructureVisible(s,p,b))continue;
+  const pt=doorPoint(b);if(near(pt))rows.push({id:b.id,kind:'door',pt});
+ }
+ for(const w of Object.values(s.walls??{})){
+  if(Math.abs(w.x-p.x)>reach+2||Math.abs(w.y-p.y)>reach+2||!fortGateMax(w)||w.gate.open||w.hp===0||!rtsBreachHostile(s,p,w)||!rtsStructureVisible(s,p,w))continue;
+  const pt=rtsWallFront(w,p);if(pt&&near(pt))rows.push({id:w.id,kind:'gate',pt});
+ }
+ return rows.sort((a,b)=>distance(p,a.pt)-distance(p,b.pt)||a.id.localeCompare(b.id))[0]??null;
+}
+function classDaggerKit(p){
+ const {w,modular}=heroWeapon(p,p.weapon);
+ return p.weapon==='dagger'&&w?.line==='melee'&&(modular||p.pack?.dagger>0)&&fieldWeaponHandsReady(p)?{w,modular}:null;
+}
+function classAnkleUnaware(s,p,n){
+ const seen=s.sightIntel?.[n.id];
+ return s.realmSight===1&&!(seen?.target===p.id&&(seen.phase==='confirm'||seen.phase!=='quiet'&&(seen.focus??0)>=.45))&&
+  !realmCanSee(s,n,p,{npc:true,ignoreSneak:false})&&!classBuff(s,n,'immune:surprise');
+}
+function classAnkleContact(s,p,a){
+ const kit=classDaggerKit(p),spec=a.w.classAnkleStab;
+ if(!kit||spec.gear!==(kit.modular?.id??null)||!classAnkleProne(s,p)||!alive(p)||classGrappled(s,p))return;
+ const n=nearCombat(s,p.x,p.y,a.w.range+.18).filter(n=>alive(n)&&n!==p&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&!elementalAllies(s,p,n)&&closeInArc(s,p,n,a.dir,a.w.range,.82)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0];
+ if(!n){eventPoint(s,'whiff',p.x,p.y,p.x+a.dir.x*a.w.range,p.y+a.dir.y*a.w.range,p);return;}
+ const surprise=spec.unaware&&spec.target===n.id&&spec.life===familyIdentity(n)&&classAnkleUnaware(s,p,n);
+ duelHit(s,p,n,{...a.w,...(surprise?{classContactDice:[1,8],classContactType:'piercing'}:{})},a.k,a.mult,null,true,true);
+}
+function classShadowSidePlan(s,p,n){
+ if(!n||!alive(n)||!classGripTransportSafe(s,p,n)||classGrappled(s,p)||p.livestockMount||p.chassisRide||p.fortWall||p.bodyCart||p.tradeCart||classIncapacitated(s,p))return null;
+ const radius=distance(p,n);if(radius<.48||radius>1.35)return null;
+ const start=Math.atan2(p.y-n.y,p.x-n.x);
+ for(const sign of [1,-1]){
+  const trial={...p},points=[];let ok=true;
+  for(let i=1;i<=16;i++){
+   const angle=start+sign*Math.PI*i/16,x=n.x+Math.cos(angle)*radius,y=n.y+Math.sin(angle)*radius;
+   if(!classMove(s,trial,x-trial.x,y-trial.y)||Math.hypot(trial.x-x,trial.y-y)>.015||!inSameSpace(s,trial,n)||
+      nearCombat(s,x,y,.24).some(a=>a!==p&&a!==n&&alive(a)&&inSameSpace(s,a,trial)&&distance(a,trial)<.22)){ok=false;break;}
+   points.push({x,y});
+  }
+  if(ok)return points;
+ }
+ return null;
+}
+function classShadowSide(s,p,points){
+ const prev={x:p.x,y:p.y};for(const q of points)if(!classMove(s,p,q.x-p.x,q.y-p.y))return false;
+ noteClassMotion(s,p,prev.x,prev.y);stopRealmStride(p);p.goal=null;p.task=null;waypointCache.delete(p);return true;
+}
+function classWarmBlooded(n){
+ if(!alive(n)||n.golemId||n.undead||n.ghost||n.soulForm||isSoul(n)||oozeType(n))return false;
+ if(n.wild)return ['wolf','tusker','manticore'].includes(n.wild);
+ if(n.animal)return true; // The game's actual husbanded species are mammals/birds.
+ const kind=n.hostileForm??n.warKind??n.creature;
+ if(!kind)return true; // Actual citizen / human player.
+ const key=String(kind).toLowerCase();
+ if(/\b(wight|skeleton|zombie|undead|stone giant|specter|spirit|golem)\b/.test(key))return false;
+ return /\b(goblin|hobgoblin|bugbear|orc|ogre)\b/.test(key);
+}
+function classSmokeAt(s,n){
+ return elementalVeilJobs(s,n,.001,['smoke']).some(j=>{
+  const phase=s.elementalEffects?.casts?.[j.cast]?.phases?.find(q=>q.index===j.phase);
+  return j.type==='pulse'&&phase&&distance(n,j.at)<=phase.radius;
+ });
+}
+function classWickHexActive(s,n){
+ const q=n?.subclassWickHex;if(!q||q.until<=s.time||q.life!==familyIdentity(n)||!alive(n))return false;
+ const p=elementalActor(s,q.owner);
+ return !!(alive(p)&&familyIdentity(p)===q.ownerLife&&isEnemyOf(s,p,n)&&subclassCore.coreHasLink(p,'wick',n,s.time));
+}
+function classArmWickHex(s,p,n,duration){
+ const until=s.time+duration*REALM_PLAY_RATE;
+ if(!subclassCore.coreLinkWick(p,n,until,s.time))return false;
+ n.subclassWickHex={owner:p.id,ownerLife:familyIdentity(p),life:familyIdentity(n),until};n.wickHexUntil=until;
+ (s.subclassWickHexIds??=[]).push(n.id);s.subclassWicksUntil=Math.max(s.subclassWicksUntil??0,until);
+ return true;
+}
+function stepClassWickHexes(s){
+ if(!s.subclassWickHexIds?.length)return;
+ s.subclassWickHexIds=[...new Set(s.subclassWickHexIds)].filter(id=>{
+  const n=elementalActor(s,id);if(!n)return false;
+  if(classWickHexActive(s,n))return true;
+  delete n.subclassWickHex;delete n.wickHexUntil;return false;
+ });
+}
+function classKickWallAt(s,n,x,y){
+ const w=wallContactAt(s,x,y,.20);if(w&&w.hp!==0&&!w.gate?.open)return true;
+ for(const b of nearbyBuildings(s,x,y)){
+  if(!alive(b)||b.type==='flag'||b.type==='well'||distance(b,{x,y})>(b.radius??0)*1.09+.25)continue;
+  if(!s.directed)return !!buildingAt(s,x,y,.11);
+  const {u,v}=roomLocal(b,x,y);
+  if(architectureWallAt(roomBounds(b),u,v,passableDoor(b)))return true;
+ }
+ return false;
+}
+function classKickPush(s,p,n,length,direction=null){
+ if(classBuff(s,n,'immune:displacement')||classBuff(s,n,'immune:pushPull')||classBuff(s,n,'immune:knockback')||classGrappled(s,n)||!classGripTransportSafe(s,p,n))return false;
+ const dx=direction?.x??n.x-p.x,dy=direction?.y??n.y-p.y,d=Math.hypot(dx,dy);
+ const reach=length*Math.max(0,1-classBuff(s,n,'knockbackResist'));if(d<.03||reach<=0)return false;
+ // The first impassable geometry stops the momentum; only a real
+ // fortification or architectural wall (not tree, cliff, ward or slope)
+ // can supply Drawbridge Kick's purchased wall-contact stun.
+ const ux=dx/d,uy=dy/d,count=Math.ceil(reach/.10),step=reach/count;
+ for(let i=0;i<count;i++){
+  const x=n.x+ux*step,y=n.y+uy*step;
+  const before={x:n.x,y:n.y};
+  if(!elementalDisplace(s,n,ux*step,uy*step)||distance(n,before)<step-.001)return classKickWallAt(s,n,x,y);
+  noteClassMotion(s,n,before.x,before.y);
+ }
+ return false;
+}
+function classKickContact(s,p,a){
+ if(!alive(p)||p.stunnedUntil>s.time||classIncapacitated(s,p)||p.livestockMount||p.fortWall||p.bodyCart||p.tradeCart||classGrappled(s,p)||royalDetained(s,p)||jailedActor(s,p))return;
+ const spec=a.w.classKick,v=a.dir;
+ const n=nearCombat(s,p.x,p.y,a.w.range+.20).filter(n=>alive(n)&&n!==p&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&!elementalAllies(s,p,n)&&closeInArc(s,p,n,v,a.w.range,.82)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b)||String(a.id).localeCompare(String(b.id)))[0];
+ if(!n){eventPoint(s,'whiff',p.x,p.y,p.x+v.x*a.w.range,p.y+v.y*a.w.range,p);return;}
+ const before=n.hp,contactDir={x:n.x-p.x,y:n.y-p.y};
+ duelHit(s,p,n,a.w,'classKick',a.mult,null,true,true);
+ if(spec.heel)return;
+ if(!(n.hp<before))return;
+ if(alive(n)&&spec.impact)classDirectDamage(s,p,n,{damageType:'impact'},classValue(s,p,{op:'damage',dice:[2,6]}),true);
+ if(alive(n)){
+  const hitWall=classKickPush(s,p,n,spec.launch?3:1,contactDir);
+  if(hitWall&&spec.wallStun)classStatus(s,p,n,{id:'stun',duration:6,magnitude:1});
+ }
+ if(spec.disengage)addClassBuff(s,p,{key:'immune:opportunity',duration:6},1);
+}
+function coffinRamContact(s,p,a){
+ if(!heldSwingProp(p,a.k)||!alive(p)||p.stunnedUntil>s.time||classIncapacitated(s,p))return;
+ const row=coffinRamTarget(s,p,aimVector(p),a.w.range);
+ if(!row||row.id!==a.w.coffinRam.id||row.kind!==a.w.coffinRam.kind)return;
+ const damage=3+classValue(s,p,{op:'damage',dice:[2,6]});
+ if(row.kind==='gate'){const w=s.walls[row.id];if(!w||!damageFortSection(s,w,damage))return;}
+ else{
+  const b=s.buildings[row.id];if(!b?.door?.hp)return;
+  b.door.hp=Math.max(0,b.door.hp-damage);
+  if(!b.door.hp){b.door.open=true;b.door.locked=false;noteWorld(s,'door.broken',{building:b.id,town:b.flag});}
+ }
+ eventPoint(s,'strike',p.x,p.y,row.pt.x,row.pt.y,p,row.kind==='gate'?'wall':'door',true,'wood');
+}
+function furnaceProbe(s,p,from,at,v){
+ const w=wallContactAt(s,at.x,at.y,.20);
+ if(w&&w.hp!==0&&!w.gate?.open)return rtsBreachHostile(s,p,w)&&rtsStructureVisible(s,p,w)?{kind:'structure',type:'wall',obj:w,pt:at}:{kind:'blocked'};
+ const body=nearCombat(s,at.x,at.y,.65).find(n=>n!==p&&alive(n)&&!n.ghost&&inSameSpace(s,p,n)&&distance(n,at)<.36);
+ if(body)return {kind:'actor',obj:body,hostile:isEnemyOf(s,p,body)&&!elementalAllies(s,p,body)&&!siegeTruce(s,p,body)};
+ if(roomAt(s,at.x,at.y)||blocked(s,at.x,at.y)||!gradeAllows(s,from.x,from.y,at.x,at.y)||!sameRealmLand(s,p,at)||wetPlacementTile(s,Math.floor(at.x),Math.floor(at.y))){
+  for(const b of nearbyBuildings(s,at.x,at.y,1.5)){
+   if(!alive(b)||!b.door?.hp||b.door.open||architectureDoorless(b)||!rtsBreachHostile(s,p,b)||!rtsStructureVisible(s,p,b))continue;
+   const pt=doorPoint(b),dx=pt.x-from.x,dy=pt.y-from.y,m=Math.hypot(dx,dy);
+   if(m<=.54&&m>.001&&(dx*v.x+dy*v.y)/m>=.72&&distance(at,pt)<=.43)return {kind:'structure',type:'door',obj:b,pt};
+  }
+  return {kind:'blocked'};
+ }
+ return null;
+}
+const furnaceApi={
+ rate:REALM_PLAY_RATE,life:familyIdentity,actor:elementalActor,
+ allowed:(s,p,continuing=false)=>alive(p)&&!p.ghost&&!p.offline&&!p.rescue&&!p.rest&&!p.inside&&!p.fortWall&&!p.mount&&!p.livestockMount&&!p.chassisRide&&!p.bodyCart&&!p.tradeCart&&!p.bodyCarry&&!p.carryIce&&!p.carryingPlayerRole&&!Number.isFinite(p.excavationZ)&&!p.elementalRise&&airHeight(s,p)<.15&&!(p.subclassPierVaultUntil>s.time)&&!(p.subclassThreadDraggedUntil>s.time)&&!p.subclassWingCarrier&&!(p.frozenUntil>s.time)&&!p.elementalChannel&&!p.guardHeld&&!attackInProgress(p,s.time)&&!(p.stunnedUntil>s.time)&&!classIncapacitated(s,p)&&!elementalStatus(p,'root',s.time)&&!elementalStatus(p,'fear',s.time)&&!classGrappled(s,p)&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&(continuing||p.stamina>=treeSwingCost(s,p)),
+ probe:furnaceProbe,
+ fireSource:(s,p)=>physicalElements(s)&&!materialApi.wet(s,p)&&(s.freePlay||craftCarriedTotals(craftCarriedSources(s,p)).wood>=1)?elementalSourceChoices(s,p,'F',{quick:true})[0]?.point:null,
+ payFire:(s,p,source)=>{if(!source||!elementalSourceChoices(s,p,'F',{quick:true}).length||!spendRealmCraft(s,p,{wood:1}).ok)return false;const r=chargeMaterials(s,p,{elements:['F'],fundedSeconds:0,dir:aimVector(p)},{kind:'spell',tier:1});return !!r?.sources?.F?.length;},
+ payStamina:(s,p)=>{const cost=treeSwingCost(s,p);if(p.stamina<cost)return false;p.stamina-=cost;return true;},
+ begin:(s,p,v)=>{breakRealmSneak(s,p);stopRealmStride(p);p.goal=null;p.task=null;aimToward(p,v.x,v.y);},
+ finish:(s,p)=>{stopRealmStride(p);},
+ move:(s,p,from,at,v)=>{p.x=at.x;p.y=at.y;aimToward(p,v.x,v.y);p.movedAt=s.time;noteClassMotion(s,p,from.x,from.y);footstepSneak(s,p,from.x,from.y);},
+ trample:(s,p,c)=>{if(alive(c.obj)&&!elementalAllies(s,p,c.obj))classDirectDamage(s,p,c.obj,{damageType:'fire'},classValue(s,p,{op:'damage',dice:[1,4]}));},
+ trail:(s,p,at)=>{igniteFurnaceFootfall(s,p,at,materialApi);},
+ breach:(s,p,c,r)=>{
+  const b=c.obj,contact={obj:b,kind:c.type,pt:c.pt},hp=c.type==='wall'?b.hp??(b.kind==='stone'?85:45):b.door?.hp;
+  const q=(r.earth?6:2)+classValue(s,p,{op:'damage',dice:r.earth?[2,6]:[1,6]});
+  const paid=realmChassisRamDamage(s,p,contact,q);if(!(paid>0))return;
+  const breached=c.type==='wall'?b.hp<=0:b.door?.hp<=0;
+  eventPoint(s,'strike',p.x,p.y,c.pt.x,c.pt.y,p,c.type,true,'wood');
+  if(r.water&&breached&&hp>0)applyElementalStatus(s,p,{id:'shield',duration:6,magnitude:classValue(s,p,{dice:[1,4]}),classStatus:true},p,elementalRuntime);
+ }
+};
+function recordCourierWake(s,p,from,to){
+ const r=p.subclassSlipstream;if(!r||r.until<=s.time||r.life!==familyIdentity(p)||!alive(p)||p.inside||distance(from,to)<.015||distance(from,to)>.34)return;
+ const path=r.path??={x:from.x,y:from.y},end={x:to.x,y:to.y};if(distance(path,from)>.6){r.path={...from};return;}
+ if(distance(path,end)<.35)return;
+ (s.subclassCourierWakes??=[]).push({id:'wake:'+ (++s.serial),source:p.id,life:r.life,lease:r.id,x:path.x,y:path.y,tx:end.x,ty:end.y,until:s.time+2*REALM_PLAY_RATE,air:r.air,fire:r.fire});
+ s.subclassCourierWakes=s.subclassCourierWakes.slice(-96);r.path=end;
+ elementalCue(s,{x:path.x,y:path.y,tx:end.x,ty:end.y,mode:'line',name:'Slipstream Draft',color:'#c2e9ef',radius:.55,lifetime:.6});
+}
+function stepCourierWake(s){
+ const rows=s.subclassCourierWakes;if(!rows?.length)return;
+ s.subclassCourierWakes=rows.filter(w=>w.until>s.time);
+ for(const w of s.subclassCourierWakes){
+  const p=elementalActor(s,w.source),r=p?.subclassSlipstream;
+  if(!alive(p)||!r||r.id!==w.lease||r.life!==familyIdentity(p))continue;
+  const a={x:w.x,y:w.y},b={x:w.tx,y:w.ty},dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;if(len2<.001)continue;
+  for(const n of nearCombat(s,(a.x+b.x)*.5,(a.y+b.y)*.5,1.1).filter(n=>n!==p&&alive(n)&&inSameSpace(s,p,n)&&!n.inside)){
+   const t=clamp(((n.x-a.x)*dx+(n.y-a.y)*dy)/len2,0,1),q={x:a.x+dx*t,y:a.y+dy*t};
+   if(distance(q,n)>.57||elementalCoverRay(s,q,n))continue;
+   const life=familyIdentity(n);if(r.seen.includes(life)||r.seen.length>=48)continue;
+   if(w.air&&combatPartyAllies(s,p,n)){r.seen.push(life);addClassBuff(s,n,{key:'moveFlat',duration:6},10/9);}
+   else if(w.fire&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)){r.seen.push(life);classDirectDamage(s,p,n,{damageType:'thunder'},classValue(s,p,{op:'damage',dice:[1,6]}),true);}
+  }
+ }
+}
+const bellRingApi={actor:elementalActor,life:familyIdentity,alive:n=>alive(n),hostile:isEnemyOf,sameSpace:inSameSpace,cover:elementalCoverRay};
+const bellWaveApi={
+ actor:elementalActor,life:familyIdentity,alive:n=>alive(n),rate:REALM_PLAY_RATE,near:nearCombat,sameSpace:inSameSpace,cover:elementalCoverRay,
+ valid:(s,p,n,at)=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,at,n)&&!siegeTruce(s,p,n),
+ sphereDistance:(s,a,n)=>Math.hypot(distance(a,n),shotFloor(s,n)-shotFloor(s,a)),
+ grounded:(s,n)=>airHeight(s,n)<.35&&!n.fortWall,
+ wall:(s,a,b,v)=>{
+  const d=distance(a,b),cover=firstCover(s,a.x,a.y,v.x,v.y,d,null,a);
+  if(!cover&&(!wallContactAt(s,b.x,b.y,.14)||wallContactAt(s,b.x,b.y,.14).gate?.open))return null;
+  const impact=cover?{x:a.x+v.x*cover.t,y:a.y+v.y*cover.t}:b,w=wallContactAt(s,impact.x,impact.y,.22);let normal=null;
+  if(w&&w.hp!==0&&!w.gate?.open&&w.a&&w.b){const dx=w.b.x-w.a.x,dy=w.b.y-w.a.y,len=Math.hypot(dx,dy)||1;normal={x:-dy/len,y:dx/len};}
+  else if(cover?.b&&cover.b.type!=='flag'){
+   const q=cover.b,ang=q.angle??0,local=roomLocal(q,impact.x,impact.y),bounds=roomBounds(q),hx=bounds?.halfW??bounds?.halfX??q.radius??.8,hy=bounds?.halfH??bounds?.halfY??q.radius??.8;
+   normal=Math.abs(local.u)/Math.max(.1,hx)>=Math.abs(local.v)/Math.max(.1,hy)?{x:Math.cos(ang),y:Math.sin(ang)}:{x:-Math.sin(ang),y:Math.cos(ang)};
+  }
+  return {normal,incoming:{...v}};
+ },
+ contact:(s,a,b,n)=>{const d=distance(a,b),vx=(b.x-a.x)/(d||1),vy=(b.y-a.y)/(d||1);return rayCircle(a.x,a.y,vx,vy,d,n,.40)<Infinity;},
+ corner:(s,n)=>{const dirs=[[1,0],[-1,0],[0,1],[0,-1]],hits=dirs.map(([x,y])=>{
+  for(let d=.12;d<=1;d+=.12){const w=wallContactAt(s,n.x+x*d,n.y+y*d,.18);if(w&&w.hp!==0&&!w.gate?.open&&w.a&&w.b){const dx=w.b.x-w.a.x,dy=w.b.y-w.a.y,len=Math.hypot(dx,dy)||1;return {x:-dy/len,y:dx/len};}}
+  const at={...n,x:n.x+x*.95,y:n.y+y*.95};return bellWaveApi.wall(s,n,at,{x,y})?.normal;
+ });return hits.some((a,i)=>a&&hits.some((b,j)=>j>i&&b&&Math.abs(a.x*b.x+a.y*b.y)<.3));},
+ radialHit:(s,p,n,r)=>{
+  if(r.mode==='seismic')classDirectDamage(s,p,n,{damageType:'thunder'},classValue(s,p,{op:'damage',dice:[2,6]}));
+  else{if(r.intrinsic)classDirectDamage(s,p,n,{damageType:'thunder'},classValue(s,p,{op:'damage',dice:[1,4]}));for(const o of r.statuses)if(alive(n))classStatus(s,p,n,o);}
+ },
+ echoHit:(s,p,n,r)=>{
+  const q=classValue(s,p,{op:'damage',dice:[1,4]});
+  if(n===p){
+   const hp=p.hp;hit(s,{...p,id:'own-echo:'+p.id,role:null,party:null,flag:null},p,{line:'magic',damage:q,damageType:'thunder',classExactDamage:true,classReactive:true,classOwnSonic:familyIdentity(p)},'echo',1,false,true,true);
+   if(p.hp<hp&&alive(p))classStatus(s,p,p,{id:'deaf',duration:.75,magnitude:1});
+  }else classDirectDamage(s,p,n,{damageType:'thunder'},q);
+ },
+ radialCue:(s,p,r)=>{if((r.lastCue??-Infinity)+.09>s.time)return;r.lastCue=s.time;elementalCue(s,{...r.origin,mode:'wave',name:r.mode==='cat'?'Cataclysmic Knell':'Sub-Bass Tremor',radius:r.run,color:'#dcbb86',lifetime:.26});},
+ waveCue:(s,p,a,b,r)=>{if((r.lastCue??-Infinity)+.08>s.time)return;r.lastCue=s.time;elementalCue(s,{...a,tx:b.x,ty:b.y,mode:'wave',name:'Echo shockwave',radius:.46,color:'#e7c78f',lifetime:.25});},
+ bounceCue:(s,p,r)=>elementalCue(s,{x:r.x,y:r.y,inside:r.origin.inside,houseHeight:r.origin.houseHeight,mode:'impact',name:'Resonant wall reflection',color:'#e9c67e',radius:.45,lifetime:.4})
+};
+function echoExtendTarget(s,p,foe,allies){
+ const harmful=['bleed','poison','burn','slow','root','stagger','blind','deaf','prone','silence','brittle','fear','charm','sleep','paralysis'];
+ if(foe){for(const k of harmful){const q=elementalStatus(foe,k,s.time);if(q&&q.until>s.time)return {n:foe,q};}for(const k of ['subclassBlindUntil','stunnedUntil'])if(foe[k]>s.time)return {n:foe,key:k};}
+ for(const n of [p,...allies.filter(a=>combatPartyAllies(s,p,a))]){
+  const shield=elementalStatus(n,'shield',s.time);if(shield?.until>s.time)return {n,q:shield};
+  for(const [k,q]of Object.entries(n.subclassBuffs??{}))if(q.until>s.time&&q.amount>0&&!q.onceOnHit&&q.until<Number.MAX_SAFE_INTEGER/2)return {n,q};
+ }
+ return null;
+}
+const courierDashApi={
+ ...furnaceApi,
+ allowed:(s,p,continuing=false)=>furnaceApi.allowed(s,p,continuing)&&!(p.furnaceChargeUntil>s.time),
+ weapon:p=>{const q=classFollowupKit(p);return q?{kind:q.k,gear:q.modular?.id??null}:null;},
+ probe:(s,p,from,at,v)=>{
+  const wall=wallContactAt(s,at.x,at.y,.20);if(wall&&wall.hp!==0&&!wall.gate?.open||roomAt(s,at.x,at.y)||blocked(s,at.x,at.y)||!gradeAllows(s,from.x,from.y,at.x,at.y)||!sameRealmLand(s,p,at)||wetPlacementTile(s,Math.floor(at.x),Math.floor(at.y)))return {kind:'blocked'};
+  const bodies=nearCombat(s,at.x,at.y,.65).filter(n=>n!==p&&alive(n)&&!n.ghost&&inSameSpace(s,p,n)&&distance(n,at)<.36);
+  if(!bodies.length)return null;return {kind:'actor',obj:bodies[0],hostile:bodies.every(n=>isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&!siegeTruce(s,p,n))};
+ },
+ move:(s,p,from,at,r)=>{
+  furnaceApi.move(s,p,from,at,r.dir);noteRealmStride(s,p,true);
+  if(r.earth)p.subclassBlitzEvadeUntil=s.time+.065;
+  coreRecordMovement(p,from.x,from.y,s.time,REALM_PLAY_RATE);recordCourierWake(s,p,from,at);
+ },
+ finish:(s,p,r)=>{
+  // Dynamic contact may interrupt while crossing a body. Retreat physically
+  // through the same phase path to the last clear foot point, never through
+  // new solid geometry or onto an occupied landing.
+  if(r.air&&alive(p)&&r.lastSafe&&distance(p,r.lastSafe)>.01&&distance(p,r.lastSafe)<1.2){
+   const safe=r.lastSafe,overlap=nearCombat(s,p.x,p.y,.4).some(n=>n!==p&&alive(n)&&inSameSpace(s,p,n)&&distance(p,n)<.36);
+   if(overlap&&!courierDashApi.probe(s,p,p,safe,r.dir)){
+    const from={x:p.x,y:p.y},len=distance(from,safe),steps=Math.ceil(len/.12);let clear=true,prior=from;
+    for(let i=1;i<=steps;i++){const f=i/steps,at={x:from.x+(safe.x-from.x)*f,y:from.y+(safe.y-from.y)*f},hit=courierDashApi.probe(s,p,prior,at,r.dir);if(hit&&!(hit.kind==='actor'&&hit.hostile)){clear=false;break;}prior=at;}
+    if(clear){p.x=safe.x;p.y=safe.y;noteClassMotion(s,p,from.x,from.y);footstepSneak(s,p,from.x,from.y);}
+   }
+  }
+  if(r.fire&&r.moved>=.5&&alive(p))p.subclassBlitzEdge={life:familyIdentity(p),kind:r.kit.kind,gear:r.kit.gear,until:s.time+6*REALM_PLAY_RATE};stopRealmStride(p);}
+};
+function prepareVeilPass(s,p,v){
+ if(!courierDashApi.allowed(s,p))return null;
+ let prev={x:p.x,y:p.y},crossed=false,route=[],safe=null;
+ for(let n=.12;n<=2.5;n+=.12){const at={x:p.x+v.x*n,y:p.y+v.y*n},hit=courierDashApi.probe(s,p,prev,at,v);if(hit&&!(hit.kind==='actor'&&hit.hostile))break;
+  route.push(at);if(hit)crossed=true;else if(crossed)safe=route.slice();prev=at;}
+ return safe;
+}
+function commitVeilPass(s,p,route){
+ const start={x:p.x,y:p.y};
+ for(const at of route){if(!alive(p)||classIncapacitated(s,p)||!classMove(s,p,at.x-p.x,at.y-p.y))break;}
+ noteClassMotion(s,p,start.x,start.y);stopRealmStride(p);p.goal=null;p.task=null;
+ elementalCue(s,{x:start.x,y:start.y,tx:p.x,ty:p.y,mode:'flash',name:'Veil of Grief',lifetime:.5,color:'#b3afcf'});
+}
+function classBrineSource(s,p){
+ if(p.inside||!s.fineWaterVersion||!s.waterCycle||oceanWaterAvailable(s)<1)return null;
+ const rows=[...hexesOverRect(p.x-2.5,p.y-2.5,p.x+2.5,p.y+2.5,TERRAIN_HEX_RADIUS)].filter(h=>distance(p,h)<=2.5).sort((a,b)=>distance(p,a)-distance(p,b));
+ return rows.find(h=>{const q=fineWaterCell(s,h.q,h.r);return q.sea&&q.depth>.025&&!q.ice&&!elementalCoverRay(s,p,h);})??null;
+}
+function classPunchHands(p){const h=handUseSlots(p);return !p.weapon&&!p.auxWeapon&&!h.main&&!h.off;}
+function pressurePunchContact(s,p,a){
+ if(!alive(p)||!classPunchHands(p)||classIncapacitated(s,p)||p.stunnedUntil>s.time||classGrappled(s,p))return;
+ const v=a.dir,n=nearCombat(s,p.x,p.y,.92).filter(n=>alive(n)&&n!==p&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&!elementalAllies(s,p,n)&&closeInArc(s,p,n,v,a.w.range,.89)&&!elementalCoverRay(s,p,n)).sort((l,r)=>distance(p,l)-distance(p,r))[0];
+ if(!n){eventPoint(s,'whiff',p.x,p.y,p.x+v.x*a.w.range,p.y+v.y*a.w.range,p);return;}
+ const before=n.hp;duelHit(s,p,n,a.w,'fist',a.mult,null,true,true);
+ if(n.hp<before&&alive(n)){if(!a.w.classBrineTouch)classForcedMove(s,n,v.x*.65,v.y*.65,'push','impact');elementalCue(s,{x:n.x,y:n.y,inside:n.inside??null,houseHeight:n.houseHeight??0,mode:'impact',color:a.w.classBrineTouch?'#d0ebc9':'#dbe9ea',radius:.48,lifetime:.30});}
+}
+function mediumPossessContact(s,n,a){
+ const r=a.w.classMediumPossess,p=elementalActor(s,r.caster),t=elementalActor(s,r.target);
+ if(!alive(p)||familyIdentity(p)!==r.casterLife||!alive(t)||familyIdentity(t)!==r.life||n.role||t.role||r.gear&&gearEquippedItem(n,'weapon')?.id!==r.gear||!isEnemyOf(s,p,n)||!isEnemyOf(s,p,t)||!weaponPeers(s,n,t)||!inSameSpace(s,n,t)||!closeInArc(s,n,t,a.dir,a.w.range,.55)||elementalCoverRay(s,n,t))return;
+ const before=t.hp;duelHit(s,n,t,a.w,a.k,a.mult,null,true,true);
+ if(t.hp<before&&alive(t))classDirectDamage(s,p,t,{damageType:'psychic'},classValue(s,p,{dice:[1,6],op:'damage'}),true);
 }
 function finishDuelAttacks(s,actors){
  for(const n of actors){
   if(n.hp<=0||n.dead)continue;
   const a=n.combat;
   if(!a||(a.hitAt??a.impact)>s.time+1e-8)continue;
+  if(a.w?.classMediumPossess){n.combat=null;mediumPossessContact(s,n,a);continue;}
+  if(a.w?.classAnkleStab){n.combat=null;classAnkleContact(s,n,a);continue;}
+  if(a.w?.classPressurePunch){n.combat=null;pressurePunchContact(s,n,a);continue;}
+  if(a.w?.classKick){n.combat=null;classKickContact(s,n,a);continue;}
+  if(a.w?.coffinRam){n.combat=null;coffinRamContact(s,n,a);continue;}
   if(a.rtsGate){n.combat=null;rtsGateContact(s,n,a);continue;}
   if(a.combo&&(!a.oozeTarget||a.oozeTarget.kind==='actor')){finishMeleeCombo(s,n,a);continue;}
   if(a.combo&&s.time<a.impact+COMBO_PHASE*.5)continue;
@@ -13076,7 +15541,8 @@ function finishDuelAttacks(s,actors){
    const dir=n.role?aimVector(n):a.dir;
    const end=a.contactEnd??a.impact+MELEE_CONTACT, hitIds=(a.contacts??=[]);
    if(s.time>end+1e-7){
-    if(!hitIds.length&&n.role)eventPoint(s,'whiff',n.x,n.y,n.x+dir.x*a.w.range*.69,n.y+dir.y*a.w.range*.69,n);
+    if(!hitIds.length)triggerClassEvent(s,n,'defaultMiss',null,'melee');
+    if(!hitIds.length&&n.role&&!classMeleeMiss(s,n,a))eventPoint(s,'whiff',n.x,n.y,n.x+dir.x*a.w.range*.69,n.y+dir.y*a.w.range*.69,n);
     n.combat=null;continue;
    }
    if(a.wide&&n.role&&!a.visualDone){
@@ -13113,14 +15579,15 @@ function finishDuelAttacks(s,actors){
    }
    // Older in-flight swings can finish under their old rules.
    if(a.hitAt!=null){
-    if(!hitIds.length&&n.role)eventPoint(s,'whiff',n.x,n.y,n.x+dir.x*a.w.range*.69,n.y+dir.y*a.w.range*.69,n);
+    if(!hitIds.length)triggerClassEvent(s,n,'defaultMiss',null,'melee');
+    if(!hitIds.length&&n.role&&!classMeleeMiss(s,n,a))eventPoint(s,'whiff',n.x,n.y,n.x+dir.x*a.w.range*.69,n.y+dir.y*a.w.range*.69,n);
     n.combat=null;
    }
    continue;
   }
   n.combat=null;
   const gun=a.gun?record(s.ballistae,a.gun):null,origin=gun??n;
-  if(a.gun&&(!gun||distance(gun,n)>=1.55))continue;
+  if(a.gun&&(!gun||distance(gun,n)>=1.55||a.w.classContactDice&&a.k==='ballista'&&(gun.role!==n.role||!gun.aim)))continue;
   if(a.examLegacy){
    const ok=magicCastPermitted(s,n,{legacy:a.examLegacy},magicAcademyApi);
    magicCastResult(s,n,{legacy:a.examLegacy,ok},magicAcademyApi);
@@ -13128,20 +15595,122 @@ function finishDuelAttacks(s,actors){
   }
   const speed=a.k==='ballista'?18:a.w.line==='ranged'?(a.w.speed??(a.w.ammo==='bolts'?15:12)):(a.w.speed??7.5),room=s.buildings[n.inside];
   const physical=a.w.line==='ranged'?arrowFlight(s,n,{...a.w,speed},origin,a.shotHeight,a.arrowTarget):null;
-  s.shots.push({free:true,source:n.id,ref:next(s,'missile'),x:origin.x,y:origin.y,x0:origin.x,y0:origin.y,born:s.time,vx:a.dir.x,vy:a.dir.y,left:a.w.range,w:a.w,k:a.k,mult:a.mult,
-   speed,...(physical??{}),...(a.recoverAmmo?{recoverAmmo:true}:null),skip:room?.type==='tower'?room.id:null,inside:n.inside,...(a.allySafe?{allySafe:true}:null),houseHeight:houseLevel(n),...(a.fortAim?{fortWall:n.fortWall,fortHeight:n.fortHeight,fortRay:{from:n.fortWall,x:n.x,y:n.y,high:fortEyeLevel(s,n,.79),...a.fortAim}}:{}),expires:s.time+Math.max(2,(physical?.left??a.w.range)/(physical?.speed??speed)+1)});
+  s.shots.push({free:true,source:n.id,ref:next(s,'missile'),x:origin.x,y:origin.y,x0:origin.x,y0:origin.y,born:s.time,vx:a.dir.x,vy:a.dir.y,left:a.w.range,w:scaleProjectile(s,n,subclassWorldApi)?{...a.w,classScaleDice:[1,6]}:a.w,k:a.k,mult:a.mult,
+   speed,...(physical??{}),...(a.w.classBoneBolt?{thrownKind:'classBoneToss'}:null),classShotRules:takeClassShotRules(s,n,a.w),...(a.recoverAmmo?{recoverAmmo:true}:null),skip:room?.type==='tower'?room.id:null,inside:n.inside,...(a.allySafe?{allySafe:true}:null),houseHeight:houseLevel(n),...(a.fortAim?{fortWall:n.fortWall,fortHeight:n.fortHeight,fortRay:{from:n.fortWall,x:n.x,y:n.y,high:fortEyeLevel(s,n,.79),...a.fortAim}}:{}),expires:s.time+Math.max(2,(physical?.left??a.w.range)/(physical?.speed??speed)+1)});
+  const launched=s.shots[s.shots.length-1];ambientProjectileWind(s,launched);if(shotRule(launched,'ghostPrecision'))ghostShotCue(s,launched);
+  if(a.w.line==='magic')forkClassSpellShot(s,n,s.shots[s.shots.length-1]);
  }
 }
+function forkClassSpellShot(s,p,shot,primary=null){
+ const rules=p.subclassShotRules??[],r=rules.find(q=>q.mode==='splitSpell'&&q.until>s.time);
+ if(!r||shot.w.line!=='magic'||shot.w.blast>0||shot.w.damage<=0||shot.w.spellId==='kickSoul'||shot.classFlight?.chain>0||shot.classFlight?.pierce>0||!alive(p))return false;
+ const origin={...p,x:shot.x,y:shot.y},reach=shot.w.range??shot.left;
+ const foes=nearCombat(s,origin.x,origin.y,reach).filter(n=>alive(n)&&n!==p&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&distance(origin,n)<=reach&&realmCanSee(s,p,n,{npc:!p.role,range:reach})&&!elementalCoverRay(s,origin,n));
+ if(!primary)primary=foes.filter(n=>closeInArc(s,origin,n,{x:shot.vx,y:shot.vy},reach,.10)).sort((a,b)=>distance(origin,a)-distance(origin,b))[0];
+ if(!primary)return false;
+ // A second actual distinct ray: reject collinear targets where the
+ // originally selected first target would block both paths immediately.
+ const candidates=foes.filter(n=>n!==primary&&n.id!==primary.id&&distance(n,primary)>.35).sort((a,b)=>distance(primary,a)-distance(primary,b)||String(a.id).localeCompare(String(b.id)));
+ const other=candidates.find(n=>{const ux=(n.x-origin.x)/Math.max(.01,distance(n,origin)),uy=(n.y-origin.y)/Math.max(.01,distance(n,origin));return Math.abs(shot.vx*uy-shot.vy*ux)>.12||shot.vx*ux+shot.vy*uy<.7;});
+ if(!other)return false;
+ const dx=other.x-origin.x,dy=other.y-origin.y,len=Math.hypot(dx,dy)||1,group=next(s,'class-split');
+ shot.classSplitGroup=group;(s.subclassSplitContacts??={})[group]=[];
+ s.shots.push({...structuredClone(shot),ref:next(s,'missile'),vx:dx/len,vy:dy/len,classShotRules:undefined});
+ p.subclassShotRules=rules.filter(q=>q!==r&&q.until>s.time);return true;
+}
+function takeClassShotRules(s,n,w,thrownKind=null){
+ if(w.line!=='ranged'||!n.subclassShotRules?.length)return undefined;
+ const active=n.subclassShotRules.filter(r=>r.until>s.time),arrow=w.ammo==='arrows',dagger=thrownKind==='dagger';
+ const allowed=r=>r.mode!=='splitSpell'&&(!['guidedReturn','bend90'].includes(r.mode)||arrow||r.mode==='guidedReturn'&&dagger)&&(!thrownKind||dagger&&['guidedReturn','ghostPrecision','windProof','longRangePrecision'].includes(r.mode));
+ const rows=active.filter(allowed);n.subclassShotRules=active.filter(r=>!allowed(r)||r.once===false);
+ return rows.length?rows.map(r=>({...r})):undefined;
+}
+// Use the actual current seeded weather wind, not a random hit penalty.
+// A bounded crosswind alters only the physical release direction outdoors;
+// calm weather, enclosed rooms and wind-protected ammunition stay exact.
+function ambientProjectileWind(s,shot){
+ if(!shot.flight||shot.inside||shot.w.line!=='ranged'||(!shot.w.ammo&&shot.thrownKind!=='dagger')||shotRule(shot,'windProof'))return;
+ const climate=realmClimate(s),wind=climate.front?.wind;if(!wind||climate.wind<.25)return;
+ const cross=wind.y*shot.vx-wind.x*shot.vy,turn=clamp(cross*climate.wind*.06*(12/Math.max(5,shot.speed)),-.07,.07);
+ if(Math.abs(turn)<1e-6)return;
+ const angle=Math.atan2(shot.vy,shot.vx)+turn;shot.vx=Math.cos(angle);shot.vy=Math.sin(angle);shot.ambientWindTurn=turn;
+}
+function ghostShotCue(s,shot,x=shot.x,y=shot.y){elementalCue(s,{x,y,inside:shot.inside??null,houseHeight:shot.houseHeight??0,mode:'impact',color:'#8ed8c3',radius:.31,lifetime:.32});}
+function shotRule(shot,mode){return shot.classShotRules?.find(r=>r.mode===mode&&!r.used);}
+function redirectClassShot(s,shot,target,point,range){
+ const dx=target.x-point.x,dy=target.y-point.y,len=Math.hypot(dx,dy)||1;
+ endShot(s,shot,point.x,point.y);if(shot.flight){rebaseArrow(shot,range);shot.flight.z0=Math.max(shot.flight.z0,groundHeight(s,point.x,point.y)+.08);shot.flight.lift=(shotFloor(s,target)+.64-shot.flight.z0)/Math.max(.25,len)+shot.flight.fall*len;}
+ shot.x=shot.x0=point.x;shot.y=shot.y0=point.y;shot.born=s.time;shot.vx=dx/len;shot.vy=dy/len;
+ shot.left=Math.max(shot.left-range,Math.min(3,len+.3));shot.expires=Math.max(shot.expires,s.time+shot.left/shot.speed+1);return true;
+}
+// One paid physical shot traces two real clear legs around the end of
+// a solid obstacle. It never extends ammunition range or ignores cover.
+function coverRicochetTurn(s,shot,n,to){
+ const dx=to.x-shot.x,dy=to.y-shot.y,len=Math.hypot(dx,dy);if(len<.05)return false;
+ if(shot.flight){rebaseArrow(shot,0);const z=groundHeight(s,to.x,to.y)+.65;shot.flight.lift=(z-shot.flight.z0)/len+shot.flight.fall*len;}
+ shot.x0=shot.x;shot.y0=shot.y;shot.vx=dx/len;shot.vy=dy/len;shot.born=s.time;ghostShotCue(s,shot);return true;
+}
+function classCoverRicochet(s,shot,n){
+ const rule=shotRule(shot,'coverRicochet');if(!rule)return;
+ const r=shot.classCoverRoute;
+ if(r){if(distance(shot,r.waypoint)>.035)return;
+  const t=elementalActor(s,r.target);delete shot.classCoverRoute;rule.used=true;
+  if(alive(t)&&familyIdentity(t)===r.life&&isEnemyOf(s,n,t)&&inSameSpace(s,shot,t)&&distance(shot,t)<=shot.left&&!elementalCoverRay(s,shot,t)&&realmCanSee(s,{...n,x:shot.x,y:shot.y},{...t},{range:shot.left,classRelay:true}))coverRicochetTurn(s,shot,n,t);
+  return;
+ }
+ if((shot.travel??0)>.05||!shot.flight||!shot.w.ammo)return;
+ const reach=Math.min(shot.left,shot.w.range??shot.left,12);
+ const foes=nearCombat(s,shot.x,shot.y,reach).filter(t=>t!==n&&alive(t)&&isEnemyOf(s,n,t)&&inSameSpace(s,n,t)&&distance(shot,t)<=reach&&distance(shot,t)>.75&&((t.x-shot.x)*shot.vx+(t.y-shot.y)*shot.vy)/distance(shot,t)>.82&&elementalCoverRay(s,shot,t)).sort((a,b)=>distance(shot,a)-distance(shot,b)).slice(0,5);
+ let best=null;
+ for(const t of foes){const d=distance(shot,t),vx=(t.x-shot.x)/d,vy=(t.y-shot.y)/d;
+  for(const along of [.25,.5,.75])for(const sign of [-1,1])for(let side=.55;side<=3.3;side+=.3){
+   const at={x:shot.x+vx*d*along-vy*side*sign,y:shot.y+vy*d*along+vx*side*sign,inside:shot.inside??null,houseHeight:shot.houseHeight??0,z:groundHeight(s,shot.x+vx*d*along-vy*side*sign,shot.y+vy*d*along+vx*side*sign)+.65};
+   const path=distance(shot,at)+distance(at,t);if(path>reach-.05||best&&path>=best.length||blocked(s,at.x,at.y)||!sameRealmLand(s,n,at)||elementalCoverRay(s,shot,at)||elementalCoverRay(s,at,t)||!realmCanSee(s,{...n,x:at.x,y:at.y},t,{range:distance(at,t)+.5,classRelay:true}))continue;
+   best={waypoint:{x:at.x,y:at.y},target:t.id,life:familyIdentity(t),length:path};
+  }
+ }
+ if(best){shot.classCoverRoute=best;coverRicochetTurn(s,shot,n,best.waypoint);}
+}
+function classShotBend(s,shot,n){
+ const rule=shotRule(shot,'bend90');if(!rule||(shot.travel??0)<.4)return false;
+ const foe=nearCombat(s,shot.x,shot.y,3).filter(t=>t!==n&&alive(t)&&isEnemyOf(s,n,t)&&inSameSpace(s,shot,t)&&distance(shot,t)>.35&&distance(shot,t)<=3&&
+  Math.abs(((t.x-shot.x)*shot.vx+(t.y-shot.y)*shot.vy)/distance(shot,t))<.18&&!elementalCoverRay(s,{x:shot.x,y:shot.y,z:realmProjectileHeight(shot,shot.travel??0)??groundHeight(s,shot.x,shot.y)+.5,inside:shot.inside,houseHeight:shot.houseHeight},t)).sort((a,b)=>distance(shot,a)-distance(shot,b))[0];
+ if(!foe)return false;rule.used=true;const side=(foe.x-shot.x)*(-shot.vy)+(foe.y-shot.y)*shot.vx;
+ ghostShotCue(s,shot);return redirectClassShot(s,shot,{...foe,x:shot.x-shot.vy*side,y:shot.y+shot.vx*side},shot,0);
+}
+function classShotMissRule(s,shot,n,at,travel=0,solid=false){
+ if(!shot.classShotRules?.length||!alive(n))return false;
+ const bounce=shotRule(shot,'missBounce');
+ if(bounce){
+  const from=solid?{...at,x:at.x-shot.vx*.12,y:at.y-shot.vy*.12}:at;
+  const foe=nearCombat(s,from.x,from.y,3).filter(t=>t!==n&&alive(t)&&isEnemyOf(s,n,t)&&inSameSpace(s,shot,t)&&distance(from,t)>.35&&distance(from,t)<=3&&!elementalCoverRay(s,{x:from.x,y:from.y,z:Math.max(groundHeight(s,from.x,from.y)+.25,realmProjectileHeight(shot,(shot.travel??0)+travel)??0),inside:shot.inside,houseHeight:shot.houseHeight},t)).sort((a,b)=>distance(from,a)-distance(from,b))[0];
+  if(foe){bounce.used=true;return redirectClassShot(s,shot,foe,from,travel);}
+ }
+ const guided=shotRule(shot,'guidedReturn');
+ if(guided&&shot.classThrown?.kind==='dagger'&&!shot.classFlight?.seen.length){
+  const owner=classThrowOwner(s,shot.classThrown);if(owner!==n)return false;
+  guided.used=true;shot.classThrown.return=true;ghostShotCue(s,shot,at.x,at.y);
+  return beginClassReturn(s,shot,at);
+ }
+ const ret=shotRule(shot,'returnMiss')??(shot.w.ammo==='arrows'?guided:null);
+ if(ret&&shot.recoverAmmo&&shot.w.ammo&&n.pack){
+  ret.used=true;shot.recoverAmmo=false;shot.thrownKind=shot.w.ammo;shot.classThrown={ownerId:n.id,ownerLife:familyIdentity(n),ownerRole:n.role??null,slot:null,kind:shot.w.ammo,cargo:{pack:{[shot.w.ammo]:1}},gear:null,return:true,returning:false,range:Math.min(30,Math.max(3,shot.w.range??6,distance(n,at)+.2)),
+   origin:{x:shot.x0,y:shot.y0,inside:shot.inside??null,houseHeight:shot.houseHeight??0}};
+  if(guided)ghostShotCue(s,shot,at.x,at.y);const returned=beginClassReturn(s,shot,at);if(!returned){dropClassThrow(s,shot,at);return false;}return true;
+ }
+ return false;
+}
 function endShot(s,q,x,y){
+ if(q.classThrown)q.classThrown.last={x,y};
  // A short terminal trace allows the client to animate fast shots between cloud snapshots.
- s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.w.spellVisual?{spellVisual:q.w.spellVisual}:{}),...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight,...(q.flight?{flight:q.flight}:null),...(q.fortRay?{fortWall:q.fortWall,fortHeight:q.fortHeight,fortRay:q.fortRay}:{})});
+ s.fx.push({k:'trace',ref:q.ref,x:q.x0,y:q.y0,tx:x,ty:y,t:s.time,born:q.born,line:q.w.line,...(q.thrownKind?{thrownKind:q.thrownKind}:{}),...(q.w.spellVisual?{spellVisual:q.w.spellVisual}:{}),...(q.w.spit?{spit:q.w.spit}:{}),inside:q.inside,houseHeight:q.houseHeight,...(q.flight?{flight:q.flight}:null),...(q.fortRay?{fortWall:q.fortWall,fortHeight:q.fortHeight,fortRay:q.fortRay}:{})});
  if(s.fx.length>45)s.fx.shift();
 }
 function arrowActorContact(s,shot,o,run,r){
  const {x,y,vx,vy}=shot,dx=o.x-x,dy=o.y-y,p=dx*vx+dy*vy,side=dx*dx+dy*dy-p*p;
  if(side>r*r)return Infinity;
  const half=Math.sqrt(Math.max(0,r*r-side)),lo=Math.max(0,p-half),hi=Math.min(run,p+half);if(lo>hi)return Infinity;
- const floor=shotFloor(s,o),top=floor+((o.wardHP??0)>0?1.55:o.creature?.95:1.24),bottom=floor+.09;
+ const floor=shotFloor(s,o),top=floor+((o.wardHP??0)>0?1.55:(o.creature?.95:1.24)*scaleBody(s,o)),bottom=floor+.09*scaleBody(s,o);
  const height=d=>realmProjectileHeight(shot,(shot.travel??0)+d);
  const steps=Math.max(1,Math.ceil((hi-lo)/.065));
  for(let i=0;i<=steps;i++){const d=lo+(hi-lo)*i/steps,z=height(d);if(z>=bottom&&z<=top)return d;}
@@ -13158,16 +15727,557 @@ function leaveSpentArrow(s,shot,point){
  const d=depositDrop(s,{...point,inside:shot.inside,houseHeight:shot.houseHeight},{[shot.w.ammo]:1},sector(s,point.x,point.y));
  if(d){d.spentArrow=true;d.unclaimed=true;}
 }
+// A thrown item has exactly one custodian: the player, a live shot,
+// or a loose drop. No client-provided item ID is accepted by the ability.
+function prepareClassThrow(s,p,o){
+ const rows=['right','left'].map(slot=>({slot,row:equipmentAtSlot(p,slot)}));
+ const row=rows.find(({row:r})=>r&&!r.pack&&!r.component&&!r.rune&&
+  (o.source==='raw'?r.kind===o.item:['weapon','auxWeapon'].includes(r.field)&&(!o.item||r.kind===o.item)));
+ if(!row)return null;
+ const draft={...p,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
+ const payload=equipmentUnwrap(s,draft,row.row,1);if(!payload)return null;
+ let gear=null;const k=row.row.kind;
+ if(row.row.gear){gear=draft.gearItems?.[row.row.gear];if(!gear||gear.durability<=0)return null;
+  delete draft.gearItems[gear.id];equipmentSetStorage(draft,{gear:gear.id},null);
+ }else if(count(payload.pack)!==1||payload.pack[k]!==1)return null;
+ const weapon=o.source!=='raw'?heroWeapon(p,k,null).w:null;
+ if(o.source!=='raw'&&(!weapon||weapon.line!=='melee'))return null;
+ return {draft,slot:row.slot,kind:k,cargo:payload,gear,weapon};
+}
+function commitClassThrow(p,prepared){for(const k of equipmentDragFields){if(own(prepared.draft,k))p[k]=prepared.draft[k];else delete p[k];}bindMarketBag(p,p.pack);}
+function launchClassThrow(s,p,target,plan,o,q,prepared){
+ if(!prepared||!target||(!o.groundTarget&&!alive(target))||!Number.isFinite(target.x+target.y))return false;
+ const dx=target.x-p.x,dy=target.y-p.y,len=Math.hypot(dx,dy)||1;
+ const speed=clamp(o.speed??8,3,15),range=plan.range;
+ const damage=o.contactOnly?0:Math.max(1,(prepared.weapon?.damage??Math.max(1,cargoUnits(s,prepared.kind)/100*.6))+q);
+ const type=o.damageType??(prepared.weapon?classDamageType(prepared.weapon,prepared.kind):'bludgeon');
+ const types=(Array.isArray(type)?type:[type]).map(t=>classDamageType({damageType:t,line:'ranged'},'subclass'));
+ const w={line:'ranged',damage,range,stat:plan.ability.stat,modular:true,classExactDamage:true,damageType:types[0],damageTypes:types,blast:0,...(o.classPad?{classPad:o.classPad}:{})};
+ const head=o.aimPart==='head'&&!wildType(target),aimHeight=o.groundTarget?.06:head?(target.creature?.87:1.10):.68;
+ const fall=7.8/(2*speed*speed),z0=shotFloor(s,p)+.75,lift=(shotFloor(s,target)+aimHeight-z0)/Math.max(.25,len)+fall*len;
+ const thrown={ownerId:p.id,ownerLife:familyIdentity(p),ownerRole:p.role,slot:prepared.slot,kind:prepared.kind,
+  cargo:prepared.cargo,gear:prepared.gear,return:!!o.return,returning:false,range,rupture:o.rupture,
+  origin:{x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p)}};
+ commitClassThrow(p,prepared);
+ const ref=next(s,'missile');p.lastSubclassThrow={ref,life:familyIdentity(p)};
+ (s.shots??=[]).push({free:true,source:p.id,ref,x:p.x,y:p.y,x0:p.x,y0:p.y,born:s.time,vx:dx/len,vy:dy/len,left:Math.max(range,len+.1),
+  w:scaleProjectile(s,p,subclassWorldApi)?{...w,classScaleDice:[1,6]}:w,k:prepared.kind,mult:1,speed,flight:{z0,lift,fall},travel:0,inside:p.inside??null,houseHeight:houseLevel(p),allySafe:true,
+  expires:s.time+Math.max(3,range/speed+2),classThrown:thrown,thrownKind:prepared.kind,thrownReturn:false,classShotRules:takeClassShotRules(s,p,w,prepared.kind),
+  classFlight:{impact:o.impact??[],chain:Math.max(0,Math.min(5,o.ricochet??plan.targets-1)),pierce:0,seen:[]}});
+ const launched=s.shots[s.shots.length-1];if(o.impact?.some(q=>q.op==='sinewPull')&&p.subclassSinewMinion)launched.classSinewTarget={...p.subclassSinewMinion};ambientProjectileWind(s,launched);if(shotRule(launched,'ghostPrecision'))ghostShotCue(s,launched);
+ return true;
+}
+export function realmHeldVolatileOrb(p){return !!p&&['right','left'].some(slot=>equipmentAtSlot(p,slot)?.kind==='classVolatileOrb');}
+function classThrowOrb(s,p){
+ if(!alive(p)||p.ghost||p.offline||p.rest||p.rescue||p.guardHeld||p.combat||realmActionChannel(p)||
+    p.stunnedUntil>s.time||classIncapacitated(s,p)||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p))
+  return msg(false,'Finish what you are doing before throwing an alchemist bomb.');
+ if((p.nextHit??0)>s.time)return msg(false,'Wait until your hands are ready.');
+ const o={op:'throwItem',target:'foe',source:'raw',item:'classVolatileOrb',contactOnly:true,rupture:{ignite:true}},prepared=prepareClassThrow(s,p,o);
+ if(!prepared)return msg(false,'Hold one alchemist bomb in a hand first.');
+ const v=aimVector(p),range=6;
+ const targets=nearCombat(s,p.x,p.y,range).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&
+  inSameSpace(s,p,n)&&closeInArc(s,p,n,v,range,.2)&&realmCanSee(s,p,n,{range})&&!elementalCoverRay(s,p,n))
+  .sort((a,b)=>distance(p,a)-distance(p,b));
+ const target=targets[0]??{x:p.x+v.x*range,y:p.y+v.y*range,inside:p.inside??null,houseHeight:houseLevel(p)};
+ const ok=launchClassThrow(s,p,target,{ability:{stat:'perception'},range,targets:1},{...o,groundTarget:!targets.length},0,prepared);
+ if(!ok)return msg(false,'That throw has no valid aim.');
+ p.nextHit=s.time+REALM_PLAY_RATE;
+ return msg(true,'Alchemist bomb thrown.');
+}
+function classThrowOwner(s,t){const p=t.ownerRole!=null?s.players?.[t.ownerRole]:elementalActor(s,t.ownerId);return p?.id===t.ownerId&&familyIdentity(p)===t.ownerLife?p:null;}
+function grantThrownTo(s,p,t,equip=false){
+ if(!p?.pack||!alive(p)||p.ghost||p.offline||!cargoFits(s,p,cargoUnits(s,t.kind)/100))return false;
+ const draft={...p,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
+ const pending=structuredClone(t.cargo??{pack:{}}),row={kind:t.kind,...(t.gear?{gear:t.gear.id}:{})};
+ if(t.gear){if(draft.gearItems?.[t.gear.id]||Object.keys(draft.gearItems??{}).length>=100)return false;(draft.gearItems??={})[t.gear.id]=t.gear;}
+ const slot=equip?t.slot:null;
+ if(slot&&!equipmentAtSlot(draft,slot)){const result=equipmentWear(s,draft,row,slot,pending);if(result.ok){commitClassThrow(p,{draft});return true;}}
+ if(t.gear){
+  const grid=realmInventoryGridData(s,p,p),key='gear:'+t.gear.id,footprint=k=>k===key?inventoryItemFootprint('gear:'+t.kind):grid.footprint(k);
+  if(gridCargoApplies(s,p)&&inventoryGridAddable(grid.kind,grid.bag,key,1,footprint,grid.placements)<1)return false;
+  (p.gearItems??={})[t.gear.id]=t.gear;return true;
+ }
+ if(gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,t.cargo.pack))return false;
+ const cargo=structuredClone(t.cargo);bindMarketBag(cargo,cargo.pack);bindMarketBag(p,p.pack);
+ return carryPackMove(cargo,p,t.kind,1)===1;
+}
+// Sealed fantasy consumables rupture precisely once at their actual
+// terminal contact or landing. The paid stock is destroyed, not dropped
+// as a second reusable projectile; intercepted/caught stock remains real.
+function ruptureClassThrow(s,shot,t,where,owner){
+ const kind=t.kind,pitch=kind==='classPitchPot',flask=kind==='classEmbalmingFlask',orb=kind==='classVolatileOrb';
+ const glass=kind==='classGlassLance'&&(t.rupture?.shatter||t.rupture?.glassTile);
+ if(!pitch&&!flask&&!orb&&!glass)return false;
+ if(glass){
+  if(owner?.lastSubclassThrow?.ref===shot.ref)delete owner.lastSubclassThrow;
+  delete shot.classThrown;
+  elementalCue(s,{...where,mode:'impact',name:'Glass lance shatters',color:'#b6e2dc',radius:.65,lifetime:.7});
+  if(owner&&t.rupture?.glassTile&&t.cargo?.pack?.classGlassLance===1){
+   // One actually paid lance contains one glass. Transfer it into a
+   // real recoverable shard hazard without charging a second glass unit.
+   const o={op:'world',action:'trapPlace',subtype:'glass',radius:.65,duration:30,amount:1};
+   const api={...subclassWorldApi,canPayTrap:()=>true,payTrap:()=>true,
+    golemRuntime:elementalRuntime};
+   applySubclassTrap({s,p:owner,n:owner,api,plan:{ability:{name:'Glass Lance'},ops:[o]},value:1},o,where);
+  }
+  return true;
+ }
+ if(owner?.lastSubclassThrow?.ref===shot.ref)delete owner.lastSubclassThrow;
+ delete shot.classThrown;
+ const radius=pitch?2:flask?1.25:1.5,ignite=orb||t.rupture?.ignite,slow=!!t.rupture?.slow,
+  name=pitch?'Pitch spill':flask?'Embalming splash':'Enchanted orb burst',
+  color=ignite?'#de834c':pitch?'#62513e':'#7ab5a3';
+ elementalCue(s,{...where,mode:ignite?'impact':'field',name,color,radius,lifetime:ignite?.8:1.2});
+ if(!owner)return true;
+ if(flask&&t.rupture?.restore){for(const n of Object.values(s.players??{}).filter(n=>n===owner||combatPartyAllies(s,owner,n))){
+   if(!inSameSpace(s,where,n)||distance(where,n)>radius||elementalCoverRay(s,where,n))continue;
+   if(n.elementalStatuses?.bleed?.until>s.time)delete n.elementalStatuses.bleed;
+   if(n.rescue?.state==='downed')stabilizeRealmPlayer(s,owner,n,1,{reach:6,stand:false});
+  }}
+ if(ignite){
+  const source={...owner,...where},damage=classValue(s,owner,{op:'damage',dice:[2,6]});
+  for(const n of nearCombat(s,where.x,where.y,radius).filter(a=>alive(a)&&isEnemyOf(s,owner,a)&&
+   inSameSpace(s,source,a)&&distance(where,a)<=radius&&!elementalCoverRay(s,source,a)).slice(0,12)){
+   if(slow)classStatus(s,owner,n,{id:'slow',duration:6,magnitude:.5});
+   classDirectDamage(s,source,n,{damageType:'fire'},damage);
+  }
+ }else{
+  const runtime={...elementalRuntime,prepareMaterials:()=>null,materials:()=>false};
+  const phase={mode:'field',trigger:'release',anchor:'caster',radius,duration:6,interval:.5,veil:0,
+   veilKind:pitch?'pitch':'embalming',status:slow?[{id:'slow',duration:.65,magnitude:.5}]:[],damage:0};
+  releaseElementalEffect(s,{sourceId:owner.id,actor:owner,origin:where,dir:{x:shot.vx,y:shot.vy},power:1,fundedSeconds:0},
+   {kind:'spell',name,recipe:'E',elements:['E'],profile:{id:kind,color,weights:{}},effect:{phases:[phase]}},runtime);
+ }
+ return true;
+}
+function classOwnedPilotedConstruct(s,p){
+ const n=boneChassisFor(s,p);
+ return n&&alive(n)&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&bonePilotIsDriver(s,n,p)?n:null;
+}
+function clockworkAugmentState(s,n){
+ const r=n?.subclassClockwork,p=r&&elementalActor(s,r.owner);
+ return r&&r.until>s.time&&r.life===familyIdentity(n)&&alive(p)&&familyIdentity(p)===r.ownerLife&&n.ownerId===p.id?r:null;
+}
+function clockworkFoes(s,n,radius){
+ return nearCombat(s,n.x,n.y,radius).filter(t=>t!==n&&alive(t)&&isEnemyOf(s,n,t)&&!elementalAllies(s,n,t)&&inSameSpace(s,n,t)&&distance(n,t)<=radius&&!elementalCoverRay(s,n,t)).slice(0,16);
+}
+function clockworkTarget(s,n,v,reach){return clockworkFoes(s,n,reach).filter(t=>closeInArc(s,n,t,v,reach,.50)).sort((a,b)=>distance(n,a)-distance(n,b))[0]??null;}
+function clockworkStrike(s,n,p,target,dice,name,allowDepart=false){
+ if(!alive(n)||!alive(target)||!isEnemyOf(s,n,target)||!inSameSpace(s,n,target)||distance(n,target)>(allowDepart?2.1:1.45)||elementalCoverRay(s,n,target)||classIncapacitated(s,n)||classGrappled(s,n)||n.stunnedUntil>s.time)return false;
+ aimToward(n,target.x-n.x,target.y-n.y);n.abilityCue={signature:name,until:s.time+.45*REALM_PLAY_RATE};
+ classDirectDamage(s,n,target,{damageType:'bludgeon'},classValue(s,p,{dice,op:'damage'}),true);abilityVisual(s,'slash',target,n,target);return true;
+}
+function stepClockworkAugments(s){
+ for(const n of Object.values(s.elementalGolems??{})){
+  if(!n.subclassClockwork)continue;const r=clockworkAugmentState(s,n);if(!r){delete n.subclassClockwork;delete n.clockworkTailUntil;continue;}
+  const p=elementalActor(s,r.owner);
+  if(r.tail&&s.time>=r.tail.at){const t=elementalActor(s,r.tail.id);if(alive(t)&&familyIdentity(t)===r.tail.life)clockworkStrike(s,n,p,t,[1,6],'Clockwork whip-tail');delete r.tail;}
+  if(r.counterAt&&s.time>=r.counterAt.at){const t=elementalActor(s,r.counterAt.id);if(alive(t)&&familyIdentity(t)===r.counterAt.life)clockworkStrike(s,n,p,t,[1,8],'Escapement counter-gear');delete r.counterAt;}
+  if(r.opportunity){const now=clockworkFoes(s,n,1.5).map(t=>({id:t.id,life:familyIdentity(t),x:t.x,y:t.y})),old=r.contacts??[];r.contacts=now;
+   const origin=r.origin;r.origin={x:n.x,y:n.y};
+   if(!origin||distance(n,origin)>.12||!classReactionAvailable(s,n)||n.nextHit>s.time)continue;
+   for(const a of old){const t=elementalActor(s,a.id);if(!alive(t)||familyIdentity(t)!==a.life||distance(t,n)<=1.5||distance(t,n)>2.1||distance(t,a)<.03||classBuff(s,t,'immune:opportunity')||t.subclassWingFlyby)continue;
+    let lo=0,hi=1;for(let i=0;i<12;i++){const f=(lo+hi)/2;if(Math.hypot(a.x+(t.x-a.x)*f-n.x,a.y+(t.y-a.y)*f-n.y)<=1.5)lo=f;else hi=f;}
+    const at={x:a.x+(t.x-a.x)*lo,y:a.y+(t.y-a.y)*lo};if(elementalCoverRay(s,n,at))continue;
+    if(clockworkStrike(s,n,p,t,[1,4],'Pivot neck opportunity',true)){r.opportunity=false;n.nextHit=s.time+1.5*REALM_PLAY_RATE;break;}
+   }
+  }
+ }
+}
+function clockworkCoreCapacity(p){const stock=p.subclassGrafting;if(!stock||!proceduralClassUnlocked(p,'cls-the-taxidermist-scavenger-weaver'))return false;
+ return Object.values(stock.parts??{}).reduce((sum,q)=>sum+Math.max(0,Number(q)||0),0)<(stock.capacity===8?8:6);}
+function clockworkCoreEject(s,p,g){if(!clockworkCoreCapacity(p)||!g.graftParts?.includes('core'))return false;
+ g.graftParts=g.graftParts.filter(k=>k!=='core');delete g.subclassOrgans?.core;delete g.subclassDualCore;delete g.subclassApexSplit;
+ if(g.graftParts.length<3&&g.maxHp>56+(g.graftParts.includes('pelt')?12:0)){g.maxHp-=12;g.hp=Math.min(g.hp,g.maxHp);g.radius=.32;}
+ g.name='Grafted chimera ('+g.graftParts.join(' + ')+')';const stock=p.subclassGrafting;(stock.parts??={}).core=(stock.parts?.core??0)+1;
+ elementalCue(s,{x:g.x,y:g.y,tx:p.x,ty:p.y,mode:'chain',radius:.16,color:'#f8ac56',lifetime:.5,name:'Core safely ejected'});return true;}
+function clockworkOverwindBurst(s,p,g,r){if(!g.graftParts?.includes('core')||r.safe&&!clockworkCoreCapacity(p))return false;
+ if(r.stun||r.damage||r.leap)for(const t of clockworkFoes(s,g,3)){if(r.damage||r.leap)classDirectDamage(s,g,t,{damageType:'piercing'},classValue(s,p,{dice:r.damage?[3,6]:[1,4],op:'damage'}),true);if(alive(t)&&r.stun)classStatus(s,g,t,{id:'stun',duration:6,magnitude:1});}
+ if(r.stun||r.damage||r.leap)elementalCue(s,{x:g.x,y:g.y,mode:'impact',radius:3,color:'#dba65b',lifetime:.7,name:'Clockwork detonation'});
+ if(r.safe){if(!clockworkCoreEject(s,p,g))return false;}else{g.graftParts=g.graftParts.filter(k=>k!=='core');delete g.subclassOrgans?.core;delete g.subclassDualCore;delete g.subclassApexSplit;g.hp=0;handleElementalGolemDeath(s,g,elementalRuntime);}
+ return true;}
+function stepClockworkLeaps(s,dt){
+ for(const n of Object.values(s.elementalGolems??{})){const r=n.subclassClockworkLeap;if(!r)continue;const p=elementalActor(s,r.owner);
+  const finish=(abort=false)=>{if(abort&&alive(n)&&!wingApi.land(s,n,n,null)){const q=wingApi.land(s,n,r.last,null)?r.last:wingApi.land(s,n,r.from,null)?r.from:null;if(q){n.x=q.x;n.y=q.y;}}delete n.subclassClockworkLeap;delete n.subclassWingLift;delete n.subclassClawClimbing;};
+  if(!alive(n)||!alive(p)||familyIdentity(n)!==r.life||familyIdentity(p)!==r.ownerLife||n.ownerId!==p.id||classIncapacitated(s,n)||n.stunnedUntil>s.time||r.wall&&!s.walls?.[r.wall]?.hp){finish(true);continue;}
+  const t=Math.min(1,r.elapsed/r.duration+dt/(REALM_PLAY_RATE*r.duration)),at={x:r.from.x+(r.to.x-r.from.x)*t,y:r.from.y+(r.to.y-r.from.y)*t},h=Math.sin(Math.PI*t)*r.height;
+  let clear=true;const lastT=r.elapsed/r.duration,count=Math.max(1,Math.ceil(distance(n,at)/.08));for(let i=1;i<=count;i++){const f=lastT+(t-lastT)*i/count,q={x:r.from.x+(r.to.x-r.from.x)*f,y:r.from.y+(r.to.y-r.from.y)*f};if(!wingApi.path(s,n,q,Math.sin(Math.PI*f)*r.height,null)){clear=false;break;}}if(!clear){finish(true);continue;}
+  const old={x:n.x,y:n.y};n.x=at.x;n.y=at.y;n.subclassWingLift=h;r.elapsed=t*r.duration;noteClassMotion(s,n,old.x,old.y);if(wingApi.land(s,n,at,null))r.last={...at};
+  if(t>=1){const legal=wingApi.land(s,n,at,null);finish(!legal);if(legal&&r.overwind)clockworkOverwindBurst(s,p,n,r.overwind);if(legal&&r.clawPost){const c=r.clawPost,target=clockworkFoes(s,n,c.pounce?3.3:1.3).filter(t=>((t.x-n.x)*c.v.x+(t.y-n.y)*c.v.y)>=-.05).sort((a,b)=>distance(n,a)-distance(n,b))[0];if(target){n.subclassClawAction={target:target.id,ownerLife:r.ownerLife,until:s.time+6*REALM_PLAY_RATE,left:c.pounce?2:0,pounce:c.pounce,pin:c.pin,bleed:c.bleed};aimToward(n,target.x-n.x,target.y-n.y);}}}
+ }
+}
+function clockworkLeapPlan(s,n,v,climb=false){
+ if(n.golemId!=='class-graft'||n.inside||n.subclassClockworkLeap||n.subclassWingFlying||classIncapacitated(s,n)||n.stunnedUntil>s.time||classGrappled(s,n))return null;
+ const from={x:n.x,y:n.y},to={x:n.x+v.x*(climb?3:2),y:n.y+v.y*(climb?3:2)},height=climb?2.4:1.6;let wall=null;
+ for(let i=1;i<=30;i++){const t=i/30,at={x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t},h=Math.sin(Math.PI*t)*height,w=wallContactAt(s,at.x,at.y,.18);if(w){if(w.gate||wall&&wall!==w.id)return null;wall=w.id;}if(!wingApi.path(s,n,at,h,null))return null;}
+ if(climb&&!wall||!wingApi.land(s,n,to,null))return null;
+ return {from,to,height,wall,elapsed:0,duration:climb?.9:.36,last:from};
+}
+function brassRibState(s,n){
+ const row=n&&s.subclassBrassRibs?.[n.id];
+ return row&&row.until>s.time&&row.life===familyIdentity(n)?row:null;
+}
+function brassRibPace(s,n){
+ const row=brassRibState(s,n);return row?(row.pace?1:.86):s.sneakServerView&&n?.brassRibUntil>s.time&&!n.brassRibLight?.86:1;
+}
+function stepClassMainspring(s){
+ const rows=s.subclassMainspring??{};
+ for(const [id,r] of Object.entries(rows)){
+  const p=elementalActor(s,id),mount=p&&classOwnedPilotedConstruct(s,p);
+  if(!alive(p)||familyIdentity(p)!==r.life||!mount||mount.id!==r.mount||distance(p,r.start)>.06||p.lastHurt>r.startAt||p.guardHeld||classIncapacitated(s,p)||classIncapacitated(s,mount)){
+   delete rows[id];continue;
+  }
+  if(s.time<r.until)continue;
+  delete rows[id];p.stamina=Math.min(maxStamina(s,p),p.stamina+classValue(s,p,{dice:[1,6],op:'stamina'}));
+  if(r.end)armBoneCharge(s,p,r.end,elementalRuntime,r.opts);
+  abilityVisual(s,'ward',mount,p,mount);
+ }
+}
+function classOwnedMechanical(s,p){
+ return classOwnedPilotedConstruct(s,p)??Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-graft'&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&alive(n)&&distance(n,p)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]??null;
+}
+const wingApi={
+ rate:REALM_PLAY_RATE,actor:elementalActor,life:familyIdentity,alive:n=>alive(n),owner:elementalGolemOwner,
+ party:combatPartyAllies,same:inSameSpace,clear:(s,a,b)=>!elementalCoverRay(s,a,b),
+ ready:(s,g,continuing=false)=>alive(g)&&g.golemId==='class-graft'&&g.graftParts?.includes('wing')&&!g.inside&&!g.subclassGrip&&!classGrappled(s,g)&&!classIncapacitated(s,g)&&!(g.stunnedUntil>s.time)&&(!g.subclassWingFlying||continuing),
+ passReady:(s,p,continuing=false)=>alive(p)&&!p.offline&&!p.ghost&&!p.rescue&&!p.rest&&!p.inside&&!p.livestockMount&&!p.chassisRide&&!p.bodyCart&&!p.tradeCart&&!p.bodyCarry&&!p.carryingPlayerRole&&!p.fortWall&&!Number.isFinite(p.excavationZ)&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&!classGrappled(s,p)&&!classIncapacitated(s,p)&&!(p.stunnedUntil>s.time)&&!realmActionChannel(p)&&(!p.subclassWingCarrier||continuing),
+ passenger:(s,owner,g)=>Object.values(s.players??{}).filter(p=>p!==owner&&distance(p,g)<=.85&&wingApi.passReady(s,p)&&wingConsentValid(s,p,g,wingApi)&&inSameSpace(s,g,p)&&!elementalCoverRay(s,g,p)).sort((a,b)=>distance(g,a)-distance(g,b))[0],
+ land:(s,n,q,other)=>!roomAt(s,q.x,q.y)&&sameRealmLand(s,n,q)&&!blocked(s,q.x,q.y,n.id)&&!wetPlacementTile(s,q.x,q.y)&&!nearCombat(s,q.x,q.y,.42).some(t=>t!==n&&t.id!==other&&alive(t)&&distance(t,q)<.37),
+ path:(s,n,q,h,other)=>{
+  if(!sameRealmLand(s,n,q)||roomAt(s,q.x,q.y))return false;
+  if(blocked(s,q.x,q.y,n.id)){
+   const wall=wallContactAt(s,q.x,q.y,.2),top=wall?(wall.walkable?fortDeckHeight(s,wall)+.32:groundHeight(s,wall.x??q.x,wall.y??q.y)+1.23):Infinity;
+   if(!wall||groundHeight(s,q.x,q.y)+h<top+.18||elementalCoverAt(s,q.x,q.y)||blocked(s,q.x,q.y,n.id,null,false,true))return false;
+  }
+  return !nearCombat(s,q.x,q.y,.45).some(t=>t!==n&&t.id!==other&&alive(t)&&distance(t,q)<.38&&h<Math.max(1.12,classLargeGripTarget(t)?2.5:0,(t.subclassWingLift??0)+1.05));
+ },
+ foe:(s,g,v,r)=>nearCombat(s,g.x,g.y,r).filter(n=>alive(n)&&n!==g&&isEnemyOf(s,g,n)&&!elementalAllies(s,g,n)&&inSameSpace(s,g,n)&&distance(g,n)<=r&&closeInArc(s,g,n,v,r,.45)).sort((a,b)=>distance(g,a)-distance(g,b))[0],
+ stop:(s,p)=>{stopRealmStride(p);p.goal=null;p.task=null;waypointCache.delete(p);},
+ dive:(s,g,target)=>{
+  const owner=elementalGolemOwner(s,g);if(!alive(owner)||!alive(target)||!isEnemyOf(s,g,target)||distance(g,target)>1.3||!inSameSpace(s,g,target)||elementalCoverRay(s,g,target))return false;
+  aimToward(g,target.x-g.x,target.y-g.y);g.abilityCue={signature:'Winged graft dive',until:s.time+.35*REALM_PLAY_RATE};g.nextHit=s.time+1.5*REALM_PLAY_RATE;
+  classDirectDamage(s,g,target,{damageType:'slashing'},(g.attackForce??1)+classValue(s,owner,{dice:[1,8],op:'damage'}));abilityVisual(s,'slash',target,g,target);return true;
+ }
+};
+function wingEvasion(s,c,phase,target){
+ if(!(classBuff(s,target,'spoolEvasion')||target?.golemId==='class-graft'&&target.graftParts?.includes('wing')&&target.subclassWingEvasionUntil>s.time)||!(phase.damage>0))return 1;
+ const source=elementalActor(s,c.sourceId);if(!alive(source)||!isEnemyOf(s,source,target))return 1;
+ return classSave(s,source,target,{stat:'agility'},'intelligence')?0:.5;
+}
+function graftOrganState(s,n,kind){
+ const r=n?.subclassOrgans?.[kind],owner=r&&elementalActor(s,r.owner);
+ return r&&r.until>s.time&&r.life===familyIdentity(n)&&alive(owner)&&familyIdentity(owner)===r.ownerLife&&n.ownerId===owner.id&&n.graftParts?.includes(kind)?r:null;
+}
+function graftOrganFoes(s,n,radius){
+ return nearCombat(s,n.x,n.y,radius).filter(t=>alive(t)&&t!==n&&isEnemyOf(s,n,t)&&!elementalAllies(s,n,t)&&distance(n,t)<=radius&&inSameSpace(s,n,t)&&!elementalCoverRay(s,n,t)).slice(0,16);
+}
+function graftCoreRecoil(s,n){
+ const r=graftOrganState(s,n,'core');if(!r?.recoil||r.recoilAt>s.time)return;
+ r.recoilAt=s.time+.5*REALM_PLAY_RATE;
+ for(const t of graftOrganFoes(s,n,1.5)){const dx=t.x-n.x,dy=t.y-n.y,len=Math.hypot(dx,dy);if(len>.001)classForcedMove(s,t,dx/len,dy/len,'push');}
+ elementalCue(s,{x:n.x,y:n.y,mode:'impact',radius:1.5,color:'#f69a46',life:.5});
+}
+function graftCoreDeath(s,n){
+ const r=graftOrganState(s,n,'core');if(!r?.explode||n.hp>0)return;
+ r.explode=false;const owner=elementalActor(s,r.owner);
+ for(const t of graftOrganFoes(s,n,2))classDirectDamage(s,{...owner,x:n.x,y:n.y,inside:n.inside??null},t,{damageType:['fire','lightning']},classValue(s,owner,{dice:[2,6],op:'damage'}),true);
+ elementalCue(s,{x:n.x,y:n.y,mode:'impact',radius:2,color:'#ff9e48',life:1});
+}
+function graftVenomContact(s,n,target,row){
+ if(!alive(target))return;
+ if(row.ongoing&&!elementalStatus(target,'acid',s.time))classStatus(s,n,target,{id:'acid',duration:12,magnitude:1,dice:[1,6],interval:6});
+ if(row.disadvantage&&elementalStatus(target,'poison',s.time)){
+  const condition={status:'poison',statusSource:n.id};
+  addClassBuff(s,target,{key:'saveDisadv:all',duration:6,condition},1);
+  addClassBuff(s,target,{key:'attackDisadvantage',duration:6,condition},1);
+ }
+}
+function graftOrganContact(s,n,owner,target){
+ const core=graftOrganState(s,n,'core'),venom=graftOrganState(s,n,'venom');
+ if(core?.edge&&alive(target))classDirectDamage(s,n,target,{damageType:['fire','lightning']},classValue(s,owner,{dice:[1,8],op:'damage'}),true);
+ if(venom)graftVenomContact(s,n,target,venom);
+}
+function windingKeyState(s,n){const row=n&&s.subclassWindingKeys?.[n.id];return row&&row.life===familyIdentity(n)&&row.until>s.time?row:null;}
+function noteWindingContact(s,n,owner,target){
+ const r=windingKeyState(s,n);
+ if(!r?.overdrive||r.followup||!alive(target)||familyIdentity(owner)!==r.ownerLife||distance(n,target)>1.5)return;
+ r.overdrive=false;r.followup={at:s.time+.65*REALM_PLAY_RATE,target:target.id,life:familyIdentity(target)};
+ n.abilityCue={signature:'Winding key follow-up',until:r.followup.at+.3*REALM_PLAY_RATE};
+}
+function stepWindingKeys(s){
+ const rows=s.subclassWindingKeys??{};
+ for(const [id,row] of Object.entries(rows)){
+  const n=elementalActor(s,id),p=elementalActor(s,row.ownerId);
+  if(!alive(n)||!alive(p)||familyIdentity(n)!==row.life||familyIdentity(p)!==row.ownerLife||row.until<=s.time){delete rows[id];continue;}
+  if(row.wind&&row.wind.at<=s.time){
+   const r=row.wind;delete row.wind;
+   if(heldSwingProp(p,'classWindingKey')&&distance(p,n)<=3&&n.nextHit===r.recovery&&n.nextHit>s.time)n.nextHit=Math.max(s.time,n.nextHit-REALM_PLAY_RATE);
+  }
+  if(row.followup&&row.followup.at<=s.time){
+   const r=row.followup;delete row.followup;const target=elementalActor(s,r.target),reach=n.golemId==='class-graft'?1.3:1.5;
+   if(alive(target)&&familyIdentity(target)===r.life&&distance(n,target)<=reach&&isEnemyOf(s,n,target)&&inSameSpace(s,n,target)&&!elementalCoverRay(s,n,target)&&!classIncapacitated(s,n)&&!(n.stunnedUntil>s.time)){
+    aimToward(n,target.x-n.x,target.y-n.y);n.abilityCue={signature:'Winding key follow-up',until:s.time+.35*REALM_PLAY_RATE};
+    classDirectDamage(s,n,target,{damageType:'bludgeon'},n.attackForce??1,true);abilityVisual(s,'slash',target,n,target);
+   }
+  }
+ }
+}
+function classJawState(s,n){
+ const r=n&&s.subclassJaws?.[n.id];return r&&r.life===familyIdentity(n)&&r.until>s.time?r:null;
+}
+function stepClassJaws(s){
+ const rows=s.subclassJaws??{};
+ for(const [id,r] of Object.entries(rows)){
+  const n=elementalActor(s,id),same=n&&familyIdentity(n)===r.life,p=elementalActor(s,r.ownerId);
+  if(same&&alive(n)&&alive(p)&&familyIdentity(p)===r.ownerLife&&r.until>s.time){
+   r.last={x:n.x,y:n.y,inside:null,houseHeight:0};
+   if(r.bite&&r.bite.at<=s.time){
+    const b=r.bite;delete r.bite;const target=elementalActor(s,b.target);
+    if(alive(target)&&familyIdentity(target)===b.life&&isEnemyOf(s,n,target)&&distance(n,target)<=1.35&&inSameSpace(s,n,target)&&!elementalCoverRay(s,n,target)&&!classIncapacitated(s,n)&&!(n.stunnedUntil>s.time)){
+     const prior=target.hp,damage=classValue(s,p,{op:'damage',dice:[1,4]})+(r.crush?classValue(s,p,{op:'damage',dice:[1,8]}):0);
+     classDirectDamage(s,n,target,{damageType:r.crush?'bludgeon':'piercing'},damage,true);
+     if(target.hp<prior&&alive(target)&&(r.grip||r.lock)){
+      takeClassGrip(s,n,target,r.lock?12:6,1.35,{implement:'classMechanicalJaw'});
+      if(classGripSource(s,target)===n&&r.lock){target.subclassRestrainedUntil=target.subclassGrapple.until;target.combat=null;target.combatCue=null;}
+     }
+     abilityVisual(s,'slash',target,n,target);
+    }
+   }continue;
+  }
+  if(same&&n.subclassGrip){const target=elementalActor(s,n.subclassGrip.target);if(target?.subclassGrapple?.source===n.id)releaseClassGrip(s,target);}
+  const at=same?n:r.last,pack={classMechanicalJaw:1};
+  if(!depositDrop(s,at,pack,sector(s,at.x,at.y),0)&&!depositDrop(s,r.last,pack,sector(s,r.last.x,r.last.y),0)){
+   const k=next(s,'d');s.drops[k]={id:k,x:r.last.x,y:r.last.y,pack,flag:null,reserved:null};
+  }
+  if(same){delete n.jawUntil;delete n.jawReactionUntil;}delete rows[id];
+ }
+}
+function armJawBite(s,n,target,row,reaction=false){
+ if(!row||row.bite||!alive(n)||!alive(target)||(!reaction&&n.nextHit>s.time)||classIncapacitated(s,n)||n.stunnedUntil>s.time||classGrappled(s,n)||distance(n,target)>1.35||!inSameSpace(s,n,target)||elementalCoverRay(s,n,target)||!isEnemyOf(s,n,target)||n.subclassGrip)return false;
+ const start=Math.max(s.time,n.nextHit??s.time),at=start+.65*REALM_PLAY_RATE;if(at>=row.until)return false;
+ row.bite={target:target.id,life:familyIdentity(target),at};n.nextHit=start+1.5*REALM_PLAY_RATE;
+ aimToward(n,target.x-n.x,target.y-n.y);n.abilityCue={signature:'Mechanical jaw',until:at+.35*REALM_PLAY_RATE};return true;
+}
+function stepClassBrassRibs(s){
+ const rows=s.subclassBrassRibs??{};
+ for(const [id,r] of Object.entries(rows)){
+  const n=elementalActor(s,id),same=n&&familyIdentity(n)===r.life;
+  const source=elementalActor(s,r.ownerId),valid=source&&alive(source)&&familyIdentity(source)===r.ownerLife;
+  if(same&&alive(n)&&valid&&r.until>s.time){r.last={x:n.x,y:n.y,inside:null,houseHeight:0};continue;}
+  const at=same?n:r.last,pack={classBrassRib:1};
+  if(!depositDrop(s,at,pack,sector(s,at.x,at.y),0)&&!depositDrop(s,r.last,pack,sector(s,r.last.x,r.last.y),0)){
+   const k=next(s,'d');s.drops[k]={id:k,x:r.last.x,y:r.last.y,pack,flag:null,reserved:null};
+  }
+  if(same){delete n.brassRibUntil;delete n.brassRibLight;}delete rows[id];
+ }
+}
+function stepClassRibbons(s){
+ const ties=s.subclassRibbonTies??{};
+ for(const [id,t] of Object.entries(ties)){
+  const target=elementalActor(s,id),same=target&&familyIdentity(target)===t.life;
+  if(same&&alive(target)&&t.until>s.time){t.last={x:target.x,y:target.y,inside:target.inside??null,houseHeight:target.houseHeight??0};continue;}
+  const where=same?target:t.last;
+  const d=depositDrop(s,where,t.pack,sector(s,where.x,where.y),0)||depositDrop(s,t.last,t.pack,sector(s,t.last.x,t.last.y),0);
+  if(!d){const key=next(s,'d');s.drops[key]={id:key,x:t.last.x,y:t.last.y,pack:bags(t.pack),flag:null,reserved:null};}
+  if(same)delete target.ribbonUntil;delete ties[id];
+ }
+}
+function dropClassThrow(s,shot,at){
+ const t=shot.classThrown;if(!t)return;
+ const found=classThrowOwner(s,t),owner=alive(found)?found:null,where={...at,inside:shot.inside??null,houseHeight:shot.houseHeight??0};
+ if(ruptureClassThrow(s,shot,t,where,owner))return;
+ const drop=depositDrop(s,where,t.cargo?.pack??{},sector(s,where.x,where.y),0,!!t.gear)||
+  depositDrop(s,t.origin,t.cargo?.pack??{},sector(s,t.origin.x,t.origin.y),0,!!t.gear);
+ if(!drop){ // even a completely flooded shore must conserve the item until dry land is reachable
+  const key=next(s,'d');s.drops[key]={id:key,x:t.origin.x,y:t.origin.y,pack:bags(t.cargo?.pack??{}),flag:null,reserved:null};
+  return finishClassThrowDrop(s,shot,s.drops[key],owner);
+ }
+ finishClassThrowDrop(s,shot,drop,owner);
+}
+function finishClassThrowDrop(s,shot,d,owner){
+ const t=shot.classThrown;if(t.gear)d.modularDrop={type:'gear',key:t.gear.id,n:1,value:t.gear};
+ else{if(t.cargo.quality)d.qualities={...t.cargo.quality};if(t.cargo.marketOrigins)d.marketOrigins=structuredClone(t.cargo.marketOrigins);}
+ if(owner){if(owner.role)d.ownerRole=owner.role;else d.ownerPerson=familyIdentity(owner);d.classThrowOwner=t.ownerLife;d.classThrowSlot=t.slot;owner.lastSubclassThrow={drop:d.id,life:t.ownerLife};}
+ else d.unclaimed=true;
+ delete shot.classThrown;
+}
+function beginClassReturn(s,shot,at){
+ const t=shot.classThrown,owner=classThrowOwner(s,t);if(!owner||!alive(owner)||owner.offline||owner.ghost||!inSameSpace(s,shot,owner)||distance(at,owner)>t.range+1)return false;
+ t.returning=true;shot.thrownReturn=true;shot.source=owner.id;shot.x=shot.x0=at.x;shot.y=shot.y0=at.y;shot.born=s.time;
+ shot.left=t.range+1;shot.expires=s.time+Math.max(3,shot.left/shot.speed+1);delete shot.flight;shot.travel=0;return true;
+}
+function stepClassReturn(s,shot,dt){
+ const t=shot.classThrown,owner=classThrowOwner(s,t);if(!owner||!alive(owner)||owner.offline||owner.ghost||!inSameSpace(s,shot,owner)||shot.expires<s.time||shot.left<=0)return false;
+ const dx=owner.x-shot.x,dy=owner.y-shot.y,len=Math.hypot(dx,dy);
+ if(len<.35){if(grantThrownTo(s,owner,t,true)){delete shot.classThrown;delete owner.lastSubclassThrow;endShot(s,shot,owner.x,owner.y);}return false;}
+ const run=Math.min(len,shot.left,shot.speed*dt),vx=dx/len,vy=dy/len,cover=firstCover(s,shot.x,shot.y,vx,vy,run,null,shot);
+ if(cover){shot.x+=vx*Math.max(0,cover.t-.05);shot.y+=vy*Math.max(0,cover.t-.05);return false;}
+ shot.vx=vx;shot.vy=vy;shot.x+=vx*run;shot.y+=vy*run;shot.left-=run;return true;
+}
+function ownRecallDrop(s,p,range){
+ const last=p.lastSubclassThrow,d=last?.drop&&s.drops?.[last.drop];
+ if(!d||last.life!==familyIdentity(p)||d.classThrowOwner!==last.life||d.ownerRole!==p.role||!inSameSpace(s,p,d)||distance(p,d)>range||elementalCoverRay(s,p,d))return null;
+ return d;
+}
+function recallClassThrow(s,p,plan){
+ const d=ownRecallDrop(s,p,plan.range);if(!d)return false;
+ const gear=d.modularDrop?.type==='gear'?d.modularDrop.value:null,kind=gear?.kind??things(d.pack)[0]?.[0];
+ if(!kind||!gear&&count(d.pack)!==1)return false;
+ const shot={free:true,source:p.id,ref:next(s,'missile'),x:d.x,y:d.y,x0:d.x,y0:d.y,born:s.time,vx:0,vy:0,speed:8,
+  inside:d.inside??null,houseHeight:d.houseHeight??0,w:{line:'ranged',damage:0,range:plan.range},thrownKind:kind,
+  classThrown:{ownerId:p.id,ownerLife:familyIdentity(p),ownerRole:p.role,slot:d.classThrowSlot??'right',kind,gear,
+   cargo:{pack:{...d.pack},quality:d.qualities,marketOrigins:d.marketOrigins},return:true,returning:false,range:plan.range,origin:{x:d.x,y:d.y,inside:d.inside??null,houseHeight:d.houseHeight??0}}};
+ if(!beginClassReturn(s,shot,d))return false;delete s.drops[d.id];p.lastSubclassThrow={ref:shot.ref,life:familyIdentity(p)};(s.shots??=[]).push(shot);return true;
+}
+function classBackdraftPlan(s,p,at,reach){
+ const rows=[];
+ for(const t of Object.values(s.subclassOilSlicks??{}))if(t.until>s.time&&!p.inside&&distance(p,t)<=reach&&distance(p,t)>.25&&distance(at,t)<1.0&&realmCanSee(s,p,t,{range:reach})&&!elementalCoverRay(s,p,t)&&!materialApi.wet(s,t))rows.push({kind:'oil',id:t.id,x:t.x,y:t.y,inside:null,houseHeight:0});
+ for(const j of elementalVeilJobs(s,at,1,['smoke'])){
+  if(j.type!=='pulse'||distance(p,j.at)>reach||distance(p,j.at)<.25||distance(at,j.at)>1||!inSameSpace(s,p,j.at)||elementalCoverRay(s,p,j.at)||!realmCanSee(s,p,j.at,{range:reach}))continue;
+  rows.push({kind:'smoke',cast:j.cast,phase:j.phase,x:j.at.x,y:j.at.y,inside:j.at.inside??null,houseHeight:j.at.houseHeight??0});
+ }
+ return rows.sort((a,b)=>distance(at,a)-distance(at,b))[0]??null;
+}
+function launchBackdraft(s,p,at,reach){
+ const r=classBackdraftPlan(s,p,at,reach);if(!r)return false;
+ const d=distance(p,r),dx=(r.x-p.x)/d,dy=(r.y-p.y)/d;
+ const w={line:'magic',damage:0,range:d,stat:'perception',modular:true,classExactDamage:true,damageType:'fire',elementalProfile:{name:'Backdraft ignition',damageType:'fire'},blast:0};
+ (s.shots??=[]).push({free:true,source:p.id,ref:next(s,'missile'),x:p.x,y:p.y,x0:p.x,y0:p.y,born:s.time,vx:dx,vy:dy,left:d,w,k:'subclass',mult:1,speed:8,inside:p.inside??null,houseHeight:houseLevel(p),allySafe:true,expires:s.time+2,
+ classBackdraft:{...r,life:familyIdentity(p)}});
+ return true;
+}
+function finishBackdraft(s,p,shot){
+ const r=shot.classBackdraft;if(!r||!alive(p)||familyIdentity(p)!==r.life||distance(r,shot)>.12||!inSameSpace(s,shot,r)||!sameRealmLand(s,shot,r))return false;
+ let radius=.55;
+ if(r.kind==='oil'){
+  const oil=s.subclassOilSlicks?.[r.id];if(!oil||oil.until<=s.time||distance(oil,r)>.08||!igniteFurnaceFootfall(s,p,r,materialApi))return false;
+  delete s.subclassOilSlicks[r.id];
+ }else if(r.kind==='smoke'){
+  const j=elementalVeilJobs(s,r,.15,['smoke']).find(j=>j.type==='pulse'&&j.cast===r.cast&&j.phase===r.phase&&distance(j.at,r)<.15);if(!j)return false;
+  const phase=s.elementalEffects.casts[j.cast]?.phases?.find(q=>q.index===j.phase);radius=clamp(phase?.radius??.55,.3,2.5);
+  s.elementalEffects.jobs=s.elementalEffects.jobs.filter(q=>q!==j);
+ }else return false;
+ for(const n of nearCombat(s,r.x,r.y,radius))if(alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,r,n)&&distance(r,n)<=radius&&!elementalCoverRay(s,r,n)&&!classWardMagic(s,p,n)&&!blockCoffinArea(s,p,n,true,'splash')){
+  classDirectDamage(s,p,n,{damageType:'fire'},classValue(s,p,{dice:[1,6]}));classStatus(s,p,n,{id:'burn',duration:3,magnitude:1,sourceType:'fire'});
+ }
+ elementalCue(s,{...r,mode:'impact',name:'Backdraft flash',radius,color:'#f49b56',lifetime:.45});return true;
+}
+function launchSubclassProjectile(s,p,target,plan,o,q){
+ if(!target||!alive(target)||!(q>0))return false;
+ const dx=target.x-p.x,dy=target.y-p.y,len=Math.hypot(dx,dy)||1,type=o.damageType??'force';
+ const types=(Array.isArray(type)?type:[type]).map(t=>classDamageType({damageType:t,line:'magic'},'subclass'));
+ const speed=clamp(o.speed??8,2,24),range=plan.range;
+ const w={line:'magic',damage:q,range,stat:plan.ability.stat,modular:true,classExactDamage:true,damageType:types[0],damageTypes:types,
+  elementalProfile:{name:plan.ability.name,damageType:types[0]},blast:0,...(o.breathWeapon?{classBreathWeapon:true}:{}),...(o.thermal?{classThermalPing:true}:{}),...(o.classPad?{classPad:o.classPad}:{}),...(o.classKeyStamp?{classKeyStamp:o.classKeyStamp}:{}),...(o.classSneakStamp?{classSneakStamp:o.classSneakStamp}:{})};
+ (s.shots??=[]).push({free:true,source:p.id,ref:next(s,'missile'),x:p.x,y:p.y,x0:p.x,y0:p.y,born:s.time,vx:dx/len,vy:dy/len,left:range,
+  w:scaleProjectile(s,p,subclassWorldApi)?{...w,classScaleDice:[1,6]}:w,k:'subclass',mult:1,speed,inside:p.inside??null,houseHeight:houseLevel(p),allySafe:true,expires:s.time+Math.max(2,range/speed+1),
+  classFlight:{impact:o.impact??[],chain:Math.max(0,Math.min(5,o.chain??plan.targets-1)),pierce:Math.max(0,Math.min(8,o.pierce??0)),seen:[]}});
+ forkClassSpellShot(s,p,s.shots[s.shots.length-1],target);
+ return true;
+}
+function subclassProjectileImpact(s,shot,p,n,center,range,dealt){
+ const flight=shot.classFlight;if(!flight)return null;
+ flight.seen.push(n.id);
+ if(dealt>0||shot.classThrown)for(const o of flight.impact){
+  if(!(dealt>0)&&!o.contact)continue;
+  if(!(dealt>0)&&(n.guardHeld||n.guardUntil>s.time)){
+   const v=aimVector(n);if((-shot.vx*v.x-shot.vy*v.y)>.45)continue;
+  }
+  if(o.headshot){
+   if(!shot.flight||wildType(n)||realmProjectileHeight(shot,(shot.travel??0)+range)-shotFloor(s,n)<(n.creature?.74:.94))continue;
+  }
+  const targets=o.target==='self'?[p]:o.target==='foes'&&o.radius?nearCombat(s,center.x,center.y,o.radius).filter(t=>alive(t)&&isEnemyOf(s,p,t)&&inSameSpace(s,n,t)&&distance(center,t)<=o.radius&&!elementalCoverRay(s,{...n,...center},t)).slice(0,16):[n];
+  for(const target of targets){
+  if(!alive(target)||!classCondition(s,p,target,o.condition)||classSave(s,p,target,o.save,shot.w.stat))continue;
+  if(target!==n&&o.target==='foes'&&o.radius&&o.op==='damage'&&blockCoffinArea(s,p,target,true,'splash'))continue;
+  const q=classValue(s,p,o);
+  switch(o.op){
+  case 'suffocatingEmber':{
+   const at={x:target.x,y:target.y,inside:target.inside??null,houseHeight:houseLevel(target)};
+   const runtime={...elementalRuntime,prepareMaterials:()=>null,materials:()=>false};
+   releaseElementalEffect(s,{sourceId:p.id,actor:p,origin:at,dir:{x:shot.vx,y:shot.vy},power:1,fundedSeconds:0},
+    {kind:'spell',name:'Suffocating ember',recipe:'F',elements:['F'],profile:{id:'cls-kiln-breaker-09',damageType:'fire',weights:{F:1},color:'#8e7569'},
+     effect:{phases:[{mode:'field',trigger:'release',anchor:'caster',radius:.85,duration:6,interval:.5,damage:0,veil:0,veilKind:'smoke'}]}},runtime);
+  }break;
+  case 'mudSeal':attachMudSeal(s,shot,p,target);break;
+  case 'houndPile':classHoundPile(s,p,target);break;
+  case 'sinewPull':{
+   const selected=shot.classSinewTarget,actor=selected?elementalActor(s,selected.id):p;
+   if(!isEnemyOf(s,p,target)||elementalAllies(s,p,target)||!alive(actor)||selected&&familyIdentity(actor)!==selected.life||actor!==p&&(actor.ownerId!==p.id||actor.ownerLife!==familyIdentity(p))||
+    actor.mount||actor.livestockMount||actor.chassisRide||actor.tradeCart||actor.bodyCarry||actor.carryingPlayerRole||royalDetained(s,actor)||jailedActor(s,actor)||battleCampDetained(s,actor)||classGrappled(s,actor)||elementalStatus(actor,'root',s.time)||!inSameSpace(s,actor,target)||elementalCoverRay(s,actor,target)||distance(actor,target)>shot.w.range+1)break;
+   const d=distance(actor,target),len=Math.max(0,d-.65);if(len>.05&&!classBuff(s,actor,'immune:displacement')){
+    const from={x:actor.x,y:actor.y};if(classMove(s,actor,(target.x-actor.x)/d*len,(target.y-actor.y)/d*len)){noteClassMotion(s,actor,from.x,from.y);stopRealmStride(actor);actor.goal=null;actor.nav=null;abilityVisual(s,'mark',actor,p,target);}}
+   break;
+  }
+  case 'organVenom':{const r=graftOrganState(s,p,'venom');if(r){classStatus(s,p,target,{id:'poison',duration:6,magnitude:1.5});graftVenomContact(s,p,target,r);}break;}
+  case 'teleportAnchor':executeSoulTether(s,p,{modes:new Set(['anchor']),foe:target},soulTetherApi);break;
+  case 'cloakPin':case 'pinJam':attachClassPin(s,shot,p,target);break;
+  case 'status':classStatus(s,p,target,o);break;
+  case 'buff':addClassBuff(s,target,o,q);break;
+  case 'damage':classDirectDamage(s,p,target,o,q,true);break;
+  case 'heal':elementalHeal(s,p,target,q);break;
+  case 'healDamage':elementalHeal(s,p,p,dealt*(o.factor??.5));break;
+  case 'healPerHit':elementalHeal(s,p,p,q);break;
+  case 'shieldDamage':applyElementalStatus(s,p,{id:'shield',duration:o.duration??6,magnitude:dealt*(o.factor??.5),classStatus:true},p,elementalRuntime);break;
+  case 'push':case 'pull':{
+   if(classBuff(s,target,'immune:displacement'))break;
+   const dx=target.x-p.x,dy=target.y-p.y,m=Math.hypot(dx,dy)||1,dir=o.op==='push'?1:-1;
+   classForcedMove(s,target,dir*dx/m*o.distance,dir*dy/m*o.distance,o.op,o.sourceType);break;
+  }
+  }
+  }
+ }
+ if(flight.chain>0){
+  const nextTarget=nearCombat(s,n.x,n.y,3).filter(x=>x!==p&&alive(x)&&!flight.seen.includes(x.id)&&isEnemyOf(s,p,x)&&inSameSpace(s,n,x)&&distance(n,x)<=3&&!elementalCoverRay(s,n,x)).sort((a,b)=>distance(n,a)-distance(n,b))[0];
+  if(nextTarget){flight.chain--;endShot(s,shot,center.x,center.y);const dx=nextTarget.x-center.x,dy=nextTarget.y-center.y,m=Math.hypot(dx,dy)||1;
+   if(shot.flight){rebaseArrow(shot,range);shot.flight.lift=(shotFloor(s,nextTarget)+.68-shot.flight.z0)/Math.max(.25,m)+shot.flight.fall*m;}
+   shot.x=shot.x0=center.x;shot.y=shot.y0=center.y;shot.born=s.time;shot.vx=dx/m;shot.vy=dy/m;shot.left=Math.max(shot.left-range,Math.min(3,m+.25));return true;}
+ }
+ if(flight.pierce>0&&shot.left-range>.05){flight.pierce--;shot.x=center.x+.05*shot.vx;shot.y=center.y+.05*shot.vy;shot.left-=range+.05;return true;}
+ return null;
+}
+// Physical ammo alone suffers a small deterministic dispersion only
+// after travelling beyond the actual effective range of the weapon.
+// At the boundary preserve the ballistic height and slope and start a new
+// physical ray segment; no fabricated hit/miss and no cover bypass.
+function longAmmoShot(shot){return shot.flight&&shot.w.line==='ranged'&&shot.w.ammo&&!shot.classThrown&&!shot.longRangeResolved;}
+function resolveLongAmmo(s,shot,n){
+ if(!longAmmoShot(shot)||(shot.travel??0)+1e-6<shot.w.range)return false;
+ shot.longRangeResolved=true;
+ if(shotRule(shot,'longRangePrecision')){shot.longRangeDeviation=0;return true;}
+ const p=Math.max(1,legacySpecialRank(n,'perception')),maximum=.105/(1+Math.min(100,p-1)*.035);
+ const ref=String(shot.ref??'').split('').reduce((sum,c)=>sum+c.charCodeAt(0),0);
+ const roll=hash(s.seed,Math.floor(shot.x0*97),Math.floor(shot.y0*97),Math.floor(shot.born*1000)+ref);
+ const deviation=(roll<.5?-1:1)*maximum*(.5+Math.abs(roll-.5));shot.longRangeDeviation=deviation;
+ endShot(s,shot,shot.x,shot.y);
+ shot.longRangeTravel=(shot.longRangeTravel??0)+(shot.travel??0);rebaseArrow(shot,0);
+ shot.x0=shot.x;shot.y0=shot.y;shot.born=s.time;
+ const angle=Math.atan2(shot.vy,shot.vx)+deviation;shot.vx=Math.cos(angle);shot.vy=Math.sin(angle);
+ return true;
+}
 function freeShot(s,shot,dt){
- const n=record(s.foes,shot.source)??record(s.people,shot.source)??Object.values(s.players).find(p=>p.id===shot.source);
+ if(shot.classEchoHold){
+  const row=shot.classEchoHold;
+  if(row.until>s.time&&s.subclassEchoRings?.some(r=>r.id===row.ring&&r.until>s.time))return true;
+  if(shot.classThrown){shot.classThrown.return=false;shot.classThrown.last={x:shot.x,y:shot.y};}
+  else if(shot.recoverAmmo&&shot.w.ammo){const d=depositDrop(s,shot,{[shot.w.ammo]:1},sector(s,shot.x,shot.y));if(d){d.spentArrow=true;d.unclaimed=true;}else{const id=next(s,'d');s.drops[id]={id,x:shot.x,y:shot.y,pack:{[shot.w.ammo]:1},flag:null,reserved:null};}shot.recoverAmmo=false;}
+  endShot(s,shot,shot.x,shot.y);return false;
+ }
+ if(shot.classThrown)delete shot.classThrown.last;
+ if(shot.classThrown?.returning)return stepClassReturn(s,shot,dt);
+ const n=record(s.foes,shot.source)??record(s.people,shot.source)??Object.values(s.players).find(p=>p.id===shot.source)??(shot.classFlight?record(s.elementalGolems,shot.source):null);
  if(!n||shot.expires<s.time||shot.left<.02)return false;
- const run=Math.min(shot.left,shot.speed*dt),{x,y,vx,vy}=shot;
+ classCoverRicochet(s,shot,n);
+ if(classShotBend(s,shot,n))return true;
+ resolveLongAmmo(s,shot,n);
+ const fullRun=Math.min(shot.left,shot.speed*dt,shot.classCoverRoute?distance(shot,shot.classCoverRoute.waypoint):Infinity),run=longAmmoShot(shot)?Math.min(fullRun,Math.max(0,shot.w.range-(shot.travel??0))):fullRun,{x,y,vx,vy}=shot;
  let target=null,range=run;
  for(const o of nearCombat(s,x+vx*run*.5,y+vy*run*.5,run*.5+1)){
-  if(o.hp<=0||o.dead||o.id===n.id||siegeTruce(s,n,o)||shot.w.spellId==='kickSoul'&&weaponPeers(s,n,o)||n.warKind&&!isEnemyOf(s,n,o)&&!weaponPeers(s,n,o)||!matchingHouseFloor(shot,o)||shot.skip&&o.inside===shot.skip)continue;
+  if(o.hp<=0||o.dead||o.id===n.id||o.id===shot.choirRedirectFrom||shot.classFlight?.seen.includes(o.id)||shot.classSplitGroup&&s.subclassSplitContacts?.[shot.classSplitGroup]?.includes(o.id)||siegeTruce(s,n,o)||shot.w.spellId==='kickSoul'&&weaponPeers(s,n,o)||n.warKind&&!isEnemyOf(s,n,o)&&!weaponPeers(s,n,o)||!matchingHouseFloor(shot,o)||shot.skip&&o.inside===shot.skip)continue;
   const building=s.buildings[o.inside];
   if(building?.type==='tower'&&building.hp>0)continue;
-  const radius=(o.wardHP??0)>0?.61:oozeType(o)?oozeRadius(o):.35;
+  const radius=(o.wardHP??0)>0?.61:(oozeType(o)?oozeRadius(o):.35)*scaleBody(s,o);
   const d=shot.flight?arrowActorContact(s,shot,o,range,radius):rayCircle(x,y,vx,vy,run,o,radius);
   if(d<range&&shot.fortRay&&!shot.flight){
    const q=shot.fortRay,f=Math.min(1,Math.hypot(x+vx*d-q.x,y+vy*d-q.y)/q.run);
@@ -13176,8 +16286,12 @@ function freeShot(s,shot,dt){
   if(d<range){target=o;range=d;}
  }
  const cover=firstCover(s,x,y,vx,vy,range,shot.skip,shot);
+ const ringRun=Math.min(range,cover?.t??Infinity),ring=s.subclassEchoRings?.length?bellRingContact(s,shot,{...shot,x:x+vx*ringRun,y:y+vy*ringRun},shot.source,bellRingApi):null;
+ if(ring){endShot(s,shot,ring.x,ring.y);rebaseArrow(shot,ring.t*ringRun);shot.x=shot.x0=ring.x;shot.y=shot.y0=ring.y;shot.vx=shot.vy=0;shot.speed=.001;shot.travel=0;if(shot.flight)shot.flight.lift=shot.flight.fall=0;
+  shot.classEchoHold={ring:ring.ring.id,until:ring.ring.until};shot.expires=ring.ring.until+.1;return true;}
  const barrierRun=Math.min(range,cover?.t??Infinity),barrier=realmProjectileContact(s,shot,{...shot,x:x+vx*barrierRun,y:y+vy*barrierRun},shot.w.damage*shot.mult,shot.source);
  if(barrier){
+  if(shot.w.damage>0)classBlockedSlot(s,n,shot.w);
   if(barrier.type==='P'){
    endShot(s,shot,barrier.x,barrier.y);
    rebaseArrow(shot,barrier.t*barrierRun);shot.x=shot.x0=barrier.x;shot.y=shot.y0=barrier.y;shot.born=s.time;
@@ -13197,14 +16311,25 @@ function freeShot(s,shot,dt){
  let center;
  if(cover){
   center={x:x+vx*cover.t,y:y+vy*cover.t};
+  if(shot.w.line==='ranged'&&n.role)subclassCore.coreCoinMiss(n);
+  if(classShotMissRule(s,shot,n,center,cover.t,!cover.landed))return true;
   if(cover.landed)leaveSpentArrow(s,shot,center);
-  if(cover.b?.type==='tower')towerHit(s,cover.b,shot.w.damage*shot.mult*damageScale(s,shot.w));
+  if(cover.glass&&shot.w.damage>0)duelHit(s,n,cover.glass,shot.w,shot.k,shot.mult,{x:-vx,y:-vy},loud,true);
+  else if(cover.b?.type==='tower')towerHit(s,cover.b,shot.w.damage*shot.mult*damageScale(s,shot.w));
   else eventPoint(s,'strike',center.x,center.y,center.x,center.y,shot,'cover',loud);
  }else if(target){
   center={x:x+vx*range,y:y+vy*range};
+  if(catchBasketProjectile(s,shot,n,target,center,range))return false;
   if(shot.allySafe&&!isEnemyOf(s,n,target)&&!weaponPeers(s,n,target)){endShot(s,shot,center.x,center.y);return false;}
+  if(shot.w.line==='magic'&&!(shot.w.blast>0)&&!shot.choirRedirectFrom){const left=shot.left-range,spirit=ventriloquistRedirect(s,n,target,{...shot,...center},left,spiritTacticsApi);
+   if(spirit){shot.choirRedirectFrom=target.id;redirectClassShot(s,shot,spirit,center,range);shot.left=left;abilityVisual(s,'mark',spirit,target,spirit);return true;}
+  }
+  if(shot.classSplitGroup){const seen=(s.subclassSplitContacts??={})[shot.classSplitGroup]??=[];if(!seen.includes(target.id))seen.push(target.id);}
+  const redirected=classProjectileResponse(s,shot,n,target,center,range);if(redirected!==null){classBlockedSlot(s,n,shot.w,target);return redirected;}
+  if(shot.w.line==='magic'&&classWardMagic(s,n,target)){classBlockedSlot(s,n,shot.w,target);endShot(s,shot,center.x,center.y);return false;}
   if(target.wardHP>0){
-   target.wardHP=Math.max(0,target.wardHP-shot.w.damage*shot.mult*damageScale(s,shot.w));
+   if(shot.w.damage>0)classBlockedSlot(s,n,shot.w,target);
+   const oldShield=target.wardHP;target.wardHP=Math.max(0,target.wardHP-shot.w.damage*shot.mult*damageScale(s,shot.w));captureDampened(s,target,oldShield-target.wardHP);
    eventPoint(s,target.wardHP?'ward':'break',target.x,target.y,target.x,target.y,target,'shield');
    if(shot.w.spellVisual&&n.role)abilityVisual(s,'impact:'+shot.w.spellVisual,{...shot,x:center.x,y:center.y},n,undefined,{x:vx,y:vy});
    if(target.elementalChannel)finishElementalChannel(s,target,'interrupted',elementalChannelApi);
@@ -13215,11 +16340,23 @@ function freeShot(s,shot,dt){
    endShot(s,shot,center.x,center.y);
    return false;
   }
-  duelHit(s,n,target,shot.w,shot.k,shot.mult,{x:-vx,y:-vy},loud,true);
+  const before=target.hp,ghost=shotRule(shot,'ghostPrecision');if(shot.w.damage>0)duelHit(s,n,target,{...shot.w,...(ghost?{classGhostDice:ghost.impactDice??[1,8]}:null),classShotBorn:shot.born,classShotDistance:(shot.longRangeTravel??0)+(shot.travel??0)+range,classShotFrom:{x:shot.x0,y:shot.y0,inside:shot.inside??null},classProjectileContact:true,classIncoming:{x:-vx,y:-vy}},shot.k,shot.mult,{x:-vx,y:-vy},loud,true);
+  if(ghost&&before>target.hp){ghost.used=true;ghostShotCue(s,shot,center.x,center.y);}
+  const weak=before>target.hp&&alive(target)?rangeWeakContact(s,n,target,shot,range):null;
+  if(weak){delete weak.p.subclassRangeWeak;classDirectDamage(s,weak.p,target,{damageType:'piercing'},classValue(s,weak.p,{dice:[1,4]}),true);}
+  const boost=shotRule(shot,'impactDamage');if(boost&&before>target.hp&&alive(target)){boost.used=true;classDirectDamage(s,n,target,boost,classValue(s,n,{...boost,op:'damage',dice:boost.impactDice??boost.dice}),true);}
+  if(shot.w.classCrevicePrecision&&shot.w.classCreviceCrossed&&before>target.hp&&alive(target))classDirectDamage(s,n,target,{damageType:'piercing'},classValue(s,n,{dice:[1,6]}),true);
+  const next=subclassProjectileImpact(s,shot,n,target,center,range,Math.max(0,before-target.hp));if(next!==null)return next;
  }else{
   shot.x=x+vx*run;shot.y=y+vy*run;shot.left-=run;if(shot.flight)shot.travel=(shot.travel??0)+run;
-  if(shot.left>.02)return true;
-  if(shot.flight&&realmProjectileHeight(shot,shot.travel)<=groundHeight(s,shot.x,shot.y)+.20)leaveSpentArrow(s,shot,shot);
+  if(shot.left>.02){
+   if(fullRun-run>1e-6&&longAmmoShot(shot)&&resolveLongAmmo(s,shot,n))return freeShot(s,shot,Math.max(0,dt-run/shot.speed));
+   return true;
+  }
+  if(shot.classBackdraft){finishBackdraft(s,n,shot);endShot(s,shot,shot.x,shot.y);return false;}
+  const corrected=classProjectileMiss(s,shot,n,shot);
+  if(!corrected&&classShotMissRule(s,shot,n,shot))return true;
+  if(!corrected&&shot.flight&&realmProjectileHeight(shot,shot.travel)<=groundHeight(s,shot.x,shot.y)+.20)leaveSpentArrow(s,shot,shot);
   // Exhausted range is a miss, not a magic collision or an area hit.
   endShot(s,shot,shot.x,shot.y);return false;
  }
@@ -13231,6 +16368,8 @@ function freeShot(s,shot,dt){
    const gap=distance(other,center);
    if(gap>blast)continue;
    if(gap>.2&&firstCover(s,center.x,center.y,(other.x-center.x)/gap,(other.y-center.y)/gap,gap-.12))continue;
+   if(blockCoffinArea(s,n,other,shot.w.damage>0,'splash'))continue;
+   if(classWardMagic(s,n,other))continue;
    if(other.wardHP>0)other.wardHP=Math.max(0,other.wardHP-shot.w.damage*.42*damageScale(s,shot.w));
    else duelHit(s,n,other,shot.w,shot.k,shot.mult*.45,{x:center.x-other.x,y:center.y-other.y},false,true);
   }
@@ -13239,7 +16378,14 @@ function freeShot(s,shot,dt){
 }
 function duelProjectiles(s,dt){
  if(!s.shots.length)return;
- s.shots=s.shots.filter(q=>q.free&&freeShot(s,q,dt));
+ const living=[];
+ for(const q of s.shots){if(q.free&&freeShot(s,q,dt)){living.push(q);continue;}
+  if(q.classThrown){const at=q.classThrown.returning?q:q.classThrown.last??q;
+   if(q.classThrown.return&&!q.classThrown.returning&&beginClassReturn(s,q,at)){living.push(q);continue;}dropClassThrow(s,q,at);
+  }
+ }
+ s.shots=living;
+ if(s.subclassSplitContacts){const active=new Set(living.map(q=>q.classSplitGroup).filter(Boolean));for(const key of Object.keys(s.subclassSplitContacts))if(!active.has(key))delete s.subclassSplitContacts[key];}
 }
 function perhapsGuard(s,n,w){
  if(w.line!=='melee'||(n.stamina??100)<=0||(n.guardUntil??0)>s.time||(n.blockBackAt??0)>s.time||attackInProgress(n,s.time))return false;
@@ -13403,7 +16549,7 @@ function spendNpcSpellCharge(n,k,w){
 }
 function effectiveNpcKit(s,n,k,w){
  if(npcWeaponSupply(s,n,k,w)&&(w.line!=='magic'||!npcFiniteWeapon(n,k,w)&&orcChieftainClass(n)!=='magic'||
-   (n.mana??maxMana(s,n))>=manaCost(s,Math.max(8,w.mana??10),n)))return {k,w};
+   (n.mana??maxMana(s,n))>=manaCost(s,Math.max(8,w.mana??10),n)))return {k,w:w.line==='ranged'&&classBuff(s,n,'allyShotRange')?{...w,range:w.range+classBuff(s,n,'allyShotRange'),classRangeExtended:true}:w};
  const fallback=['sword','axe','quarterstaff','polearm'].find(item=>WEAPONS[item]?.line==='melee'&&n.pack?.[item]>0&&item!==k);
  return fallback?{k:fallback,w:WEAPONS[fallback]}:{k:'fist',w:bareHand};
 }
@@ -13411,7 +16557,7 @@ export function battleKit(s,n){
  const k=n.weapon??n.watch?.issued??(s.earnedRealmGearVersion===1||n.adventurer?'fist':'quarterstaff');
  if(n.creature&&n.earnedKit&&!orcChieftainClass(n)){const held=carriedHostileWeapon(n);if(held)npcWeaponSupply(s,n,'enemy',held);}
  const weapon=n.creature?enemyStyle(n):WEAPONS[k]??bareHand;
- return effectiveNpcKit(s,n,n.creature?'enemy':k,weapon);
+ const kit=effectiveNpcKit(s,n,n.creature?'enemy':k,weapon);return {...kit,w:scaleMeleeKit(s,n,kit.w)};
 }
 function battleGroup(n){
  if(n.orcChallenge||n.bed||n.arriving||n.role||n.frontierNeed||n.messenger||n.campDuty)return null;
@@ -13596,6 +16742,10 @@ function localBattle(s,n,mark,dt,retreatOnly=false){
  }
  if(retreatOnly)return false;
  let rank=f.orders.get(n);
+ const taunted=classTauntedTarget(s,n,view);
+ if(taunted){const dx=taunted.x-n.x,dy=taunted.y-n.y,m=Math.hypot(dx,dy)||1;
+  rank={target:taunted,axis:{x:dx/m,y:dy/m},side:1};f.orders.set(n,rank);}
+
  if(!rank&&seen.length){
   const allies=[n,...pool.filter(o=>o!==n&&battleGroup(o)===group&&distance(n,o)<=8&&inSameSpace(s,n,o)&&
     !f.orders.has(o)&&!isEnemyOf(s,n,o)&&seen.some(target=>distance(o,target)<=view+.05&&realmCanDetectSneak(s,o,target,view)))].slice(0,20);
@@ -13622,6 +16772,7 @@ function combatStamina(s,dt,actors){
 }
 
 function playerAttack(s,p,targetId,strong=false){
+ if(classBuff(s,p,'weaponJam')>0||classBuff(s,p,'spellJam')>0&&WEAPONS[p.weapon]?.line==='magic'||(classBuff(s,p,'quiverJam')>0||pinJamActive(s,p,'quiver'))&&WEAPONS[p.weapon]?.ammo)return 'Your weapon or ammunition is jammed.';
  const target=record(s.foes,targetId);
  if(!target||target.dead)return 'Select a living hostile creature.';
  let k=p.weapon, attacker=p, gun;
@@ -13644,7 +16795,7 @@ function playerAttack(s,p,targetId,strong=false){
  p.nextHit=s.time+w.time*option(s,'attackRecovery');if(gun)gun.ready=p.nextHit;
  const fortune=crit||consumeLoadedDice(s,p);
  const mult=(fortune?1.75+specialBuff(p,'critical'):1)*(surge?1.5:1);
- gearWear(modular);launch(s,gun?{...p,x:gun.x,y:gun.y}:p,target,w,k,mult,strong);
+ classWeaponWear(s,p,modular);launch(s,gun?{...p,x:gun.x,y:gun.y}:p,target,w,k,mult,strong);
  return null;
 }
 function npcAttack(s,n,bonus=1){
@@ -13668,7 +16819,7 @@ function specialFootPace(s,p,road){
  const covered=snow&&(s.fineSnowVersion===1?fineSnowUnits(s,...terrainHex(p.x,p.y))>0:s.snowWater?.[cellKey(Math.floor(p.x),Math.floor(p.y))]>0||realmClimate(s).snowCover>.35);
  const terrainPace=(ground==='forest'?forest:ground==='river'&&!road?river:0)+(covered&&!waterTile(ground)?snow:0);
  return (1+terrainPace+((p.lastHurt??-Infinity)+4>s.time?specialBuff(p,'walkingWounded'):0)+specialBuff(p,'walk')+specialBuff(p,road?'roadMove':'wildMove')+(p.hp<30?specialBuff(p,'nearDeathMove'):0))*
-  (buff?.treeWind>s.time?1.30:1)*(buff?.treeSlow>s.time?.75:1);
+  (buff?.treeWind>s.time?1.30:1)*(buff?.treeSlow>s.time?.75:1)*Math.max(.05,1+classBuff(s,p,'move')+(classBuff(s,p,'moveFlat')+classBuff(s,p,'ectoMoveFlat')+classBuff(s,p,'paritySpeed'))/REALM_WALK_SPEED);
 }
 function treeCompany(s,p,radius){
  return nearCombat(s,p.x,p.y,radius).filter(n=>n!==p&&(n.role>=2||n.party===p.role)&&
@@ -13694,13 +16845,14 @@ function treeDamage(s,a,b,w,k){
  if(effect(b,'homeArmor')&&s.buildings[sector(s,b.x,b.y)]?.owner===b.role)resist+=effect(b,'homeArmor');
  return power*(1-Math.min(.50,resist))*(b.buffs?.treeStone>s.time?.55:1)*(range&&b.buffs?.treeEvade>s.time?.45:1);
 }
-function treeSwingCost(s,n){return 7*(1-specialBuff(n,'meleeEffort')-(n.stamina<30?specialBuff(n,'lowMeleeEffort'):0))*(n.buffs?.treeDance>s.time?.70:1);}
+function treeSwingCost(s,n){return 7*(1-specialBuff(n,'meleeEffort')-(n.stamina<30?specialBuff(n,'lowMeleeEffort'):0))*(n.buffs?.treeDance>s.time?.70:1)*Math.max(0,1-classBuff(s,n,'staminaCost'));}
 function treeMeleeTempo(s,n){return (n?.stamina>75?specialBuff(n,'fullTempo'):0)+(n?.buffs?.treeDance>s.time?.35:0)+(n?.buffs?.treeFury>s.time?.20:0);}
 function consumeLoadedDice(s,p){
  if(!(p.buffs?.treeDice>s.time)||!(p.treeDiceLeft>0))return false;
  p.treeDiceLeft--;return true;
 }
 function quickPersonalCargo(s,p,a){
+ if(pinnedPouch(s,p,a.container))return null;
  if(a.container==null)return p;
  return weaponHotbarContainers(p).includes(a.container)?carryPackTarget(p,a.container):null;
 }
@@ -13741,6 +16893,7 @@ function hotbarEquipmentKey(row){
  return row?.gear?'gear:'+row.gear:row?.pack?'pack:'+row.pack:'item:'+row?.kind;
 }
 function hotbarEquipmentPut(s,p,row,where,pending){
+ if(where.container&&pinnedPouch(s,p,where.container))return msg(false,'A clothespin has jammed that pouch.');
  if(where.container)return equipmentPutAway(s,p,row,where.container,pending);
  if(equipmentAtSlot(p,where.slot))return msg(false,'The original '+handItemName(where.slot)+' slot is occupied. Make room before switching.');
  return equipmentWear(s,p,row,where.slot,pending);
@@ -13833,7 +16986,8 @@ function hotbarDrawOrReturn(s,p,id,source,held){
  return drawResult;
 }
 function useWeaponHotbar(s,p,id){
- if((p.cooldowns?.[HOTBAR_WEAPON_COOLDOWN]??0)>s.time)return msg(false,'Wait a second before changing weapons.');
+ if(classHandLocked(s,p))return msg(false,'Your weapon is bound to your hand.');
+ if((p.cooldowns?.[HOTBAR_WEAPON_COOLDOWN]??0)>s.time&&!heldMailbagLease(s,p))return msg(false,'Wait a second before changing weapons.');
  if(s.realmHandsVersion!==1||s.carryPacksVersion!==1||!alive(p)||p.ghost||p.offline||p.rest||p.rescue||isSoul(p))
   return msg(false,'A living wayfarer can change equipment.');
  const source=weaponHotbarLocate(p,id);
@@ -13854,8 +17008,3837 @@ function useWeaponHotbar(s,p,id){
  if(result?.ok)(p.cooldowns??={})[HOTBAR_WEAPON_COOLDOWN]=s.time+REALM_PLAY_RATE;
  return result??msg(false,'No space for that weapon.');
 }
+// Authority-owned class actions. All targeting is resolved from current
+// realm visibility, cover, faction, distance and the caster's bearing.
+// A class effect is never supplied by a client.
+function implementedSpecialPicks(picks){
+ return (Array.isArray(picks)?picks:[]).filter(id=>{
+  const m=typeof id==='string'&&/^ps:[^:]+:(cls-[^:]+):([EAFW])$/.exec(id);
+  return !m||!!subclassEffect(SUBCLASS_ABILITIES.get(m[1]),m[2]);
+ });
+}
+const classPhysical=t=>['bludgeon','slashing','piercing'].includes(t);
+function classDamageType(w,k){
+ const t=w.damageType??w.elementalProfile?.damageType;
+ if(t)return ({bludgeoning:'bludgeon',impact:'bludgeon',shrapnel:'piercing'})[t]??t;
+ if(w.element==='fire'||w.elementalProfile?.weights?.F===1)return 'fire';
+ if(w.line==='magic')return 'force';
+ if(w.line==='ranged'||['spear','polearm','dagger','rapier'].includes(k))return 'piercing';
+ return ['sword','axe','hatchet','greatsword'].includes(k)?'slashing':'bludgeon';
+}
+function houndCanTake(s,p,d){return !!(d?.pack?.classHealingPotion>0&&!d.reserved&&!d.corpse&&!d.carryPack&&!d.modularDrop&&!d.tradeOrder&&!d.vessel&&!d.cemeteryWorker&&!d.carriedByRole&&!d.carriedByPerson&&!d.cartId&&!d.bodyBench&&!d.burial&&canTakeDrop(s,p,d)&&inSameSpace(s,p,d));}
+const houndApi={
+ rate:REALM_PLAY_RATE,actor:elementalActor,life:familyIdentity,alive:n=>alive(n),owner:elementalGolemOwner,same:inSameSpace,enemy:isEnemyOf,
+ clear:(s,a,b)=>!elementalCoverRay(s,a,b),canSummon:(s,p,at)=>canSummonSubclassMinion(s,p,'hound',at,elementalRuntime),summon:(s,p,at)=>summonSubclassMinion(s,p,'hound',at,elementalRuntime),
+ room:(s,p)=>packRoom(s,p,'classHealingPotion')>=1,drop:(s,id)=>record(s.drops,id),canTake:houndCanTake,
+ findPotion:(s,p,from)=>Object.values(s.drops??{}).filter(d=>houndCanTake(s,p,d)&&distance(from,d)<=6&&distance(p,d)<=8&&realmCanSee(s,p,d,{range:8})&&!elementalCoverRay(s,from,d)).sort((a,b)=>distance(from,a)-distance(from,b))[0],
+ walk:(s,n,to,dt)=>{const x=n.x,y=n.y;walk(s,n,to,dt*REALM_PLAY_RATE,n.movement);n.golemWalking=Math.hypot(n.x-x,n.y-y)>.005;if(n.golemWalking)n.movedAt=s.time;},
+ slide:(s,n,at)=>{if(elementalCoverRay(s,n,at))return false;if(distance(n,at)<=.16)return true;const trial={...n};if(!classMove(s,trial,at.x-n.x,at.y-n.y)||distance(trial,at)>.16)return false;n.x=trial.x;n.y=trial.y;return true;},
+ pick:(s,n,d)=>{const src={pack:d.pack,quality:d.qualities??{},marketOrigins:d.marketOrigins};if(carryPackMove(src,n,'classHealingPotion',1)!==1)return false;d.qualities=src.quality;d.marketOrigins=src.marketOrigins;if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];return true;},
+ give:(s,n,p)=>carryPackMove(n,p,'classHealingPotion',1)===1,
+ returnPotion:(s,n,row)=>{
+  const owner=elementalActor(s,row.owner.id),at={x:n.x,y:n.y,inside:n.inside??null,houseHeight:houseLevel(n),...(alive(owner)&&familyIdentity(owner)===row.owner.life?{role:owner.role}:null)};
+  const cargo={pack:{}};carryPackMove(n,cargo,'classHealingPotion',1);
+  if(cargo.pack.classHealingPotion){const d=depositDrop(s,at,cargo.pack,null,0)??cargoOverflowPile(s,at,cargo.pack,null,'hound:'+n.id,cargo.quality);if(at.role)d.ownerRole=at.role;else d.unclaimed=true;d.qualities={...cargo.quality};}
+ }
+};
+function houndForRider(s,p){
+ const n=p?.chassisRide&&s.elementalGolems?.[p.chassisRide];
+ return n?.golemId==='class-hound'&&alive(n)&&n.houndRidden&&(!p.inside&&!p.rest&&!p.rescue)&&(s.sneakServerView||n.houndRider?.id===p.id&&n.houndRider.life===familyIdentity(p)&&elementalGolemOwner(s,n)===p)?n:null;
+}
+function houndRideAllowed(s,p,n){
+ return alive(p)&&alive(n)&&!p.inside&&!p.mount&&!p.livestockMount&&!p.chassisRide&&!p.bodyCart&&!p.tradeCart&&!p.bodyCarry&&!p.carryingPlayerRole&&!p.carryIce&&!p.fortWall&&!p.rest&&!p.rescue&&!p.ghost&&!p.offline&&!Number.isFinite(p.excavationZ)&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&!classGrappled(s,p)&&!classIncapacitated(s,p)&&!n.houndFetching&&!n.houndDragging&&!n.houndRidden&&elementalGolemOwner(s,n)===p&&distance(p,n)<=1.25&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)&&houndRideFits(s,n,n.x,n.y);
+}
+function houndRideFits(s,n,x,y){
+ if(roomAt(s,x,y)||wetPlacementTile(s,x,y)||!sameRealmLand(s,n,{x,y})||!gradeAllows(s,n.x,n.y,x,y))return false;
+ return [[0,0],[.32,0],[-.32,0],[0,.32],[0,-.32]].every(([u,v])=>!blocked(s,x+u,y+v,n.id));
+}
+function startHoundRide(s,p,n){
+ if(!houndRideAllowed(s,p,n))return false;
+ n.houndRider={id:p.id,life:familyIdentity(p),oldRadius:n.radius??.3};n.houndRidden=true;n.radius=.50;
+ p.chassisRide=n.id;p.subclassHoundRideId=n.id;p.chassisLift=.79;p.x=n.x;p.y=n.y;stopRealmStride(p);p.goal=null;p.task=null;return true;
+}
+function endHoundRide(s,p,voluntary=false){
+ const n=p?.chassisRide&&s.elementalGolems?.[p.chassisRide];if(n?.golemId!=='class-hound'&&!p?.subclassHoundRideId)return false;
+ if(n?.houndRider?.id===p.id){n.radius=n.houndRider.oldRadius??.3;delete n.houndRider;delete n.houndRidden;}
+ if(voluntary&&alive(n)){const at=Array.from({length:8},(_,i)=>({x:p.x+.7*Math.cos(i*Math.PI/4),y:p.y+.7*Math.sin(i*Math.PI/4)})).find(q=>!roomAt(s,q.x,q.y)&&!blocked(s,q.x,q.y)&&!wetPlacementTile(s,q.x,q.y)&&!nearCombat(s,q.x,q.y,.4).some(t=>t!==p&&t!==n&&alive(t)&&distance(t,q)<.37)&&gradeAllows(s,p.x,p.y,q.x,q.y));
+  if(!at){if(n){n.houndRider={id:p.id,life:familyIdentity(p),oldRadius:n.radius};n.houndRidden=true;n.radius=.5;}return false;}p.x=at.x;p.y=at.y;}
+ delete p.chassisRide;delete p.chassisLift;delete p.subclassHoundRideId;stopRealmStride(p);p.goal=null;return true;
+}
+function stepHoundRides(s){
+ for(const p of Object.values(s.players??{})){if(!p.subclassHoundRideId)continue;const n=houndForRider(s,p);
+  if(!n||!alive(p)||p.offline||p.ghost||p.rescue||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p)||classIncapacitated(s,p)||n.hp<8){endHoundRide(s,p,false);continue;}
+  if(distance(p,n)>.04){n.x=p.x;n.y=p.y;}
+ }
+}
+function houndDragPlan(s,p,n,v){
+ if(!n||!houndRideAllowed(s,p,n))return null;const from={x:p.x,y:p.y},dog={x:n.x,y:n.y},to={x:p.x+v.x*4,y:p.y+v.y*4},dogTo={x:n.x+v.x*4,y:n.y+v.y*4};
+ for(let i=1;i<=40;i++){const t=i/40,a={x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t},b={x:dog.x+(dogTo.x-dog.x)*t,y:dog.y+(dogTo.y-dog.y)*t};
+  if(roomAt(s,a.x,a.y)||blocked(s,a.x,a.y)||!sameRealmLand(s,p,a)||wetPlacementTile(s,a.x,a.y)||!houndRideFits(s,{...n,x:dog.x+v.x*4*(t-.025),y:dog.y+v.y*4*(t-.025)},b.x,b.y)||!gradeAllows(s,p.x+v.x*4*(t-.025),p.y+v.y*4*(t-.025),a.x,a.y)||nearCombat(s,a.x,a.y,.4).some(q=>q!==p&&q!==n&&alive(q)&&distance(a,q)<.35)||nearCombat(s,b.x,b.y,.4).some(q=>q!==p&&q!==n&&alive(q)&&distance(b,q)<.35))return null;}
+ return {from,dog,to,dogTo,life:familyIdentity(p),dogLife:familyIdentity(n),dogId:n.id,elapsed:0,duration:1.15};
+}
+function stepHoundDrags(s,dt){
+ for(const p of Object.values(s.players??{})){const r=p.subclassHoundDrag;if(!r)continue;const n=elementalActor(s,r.dogId);
+  const end=()=>{delete p.subclassHoundDrag;delete p.subclassPierVaultUntil;if(n)delete n.houndDragging;stopRealmStride(p);};
+  if(!alive(p)||!alive(n)||p.rescue||p.offline||p.ghost||familyIdentity(p)!==r.life||familyIdentity(n)!==r.dogLife||elementalGolemOwner(s,n)!==p||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p)||classGrappled(s,p)||classIncapacitated(s,p)){end();continue;}
+  const t=Math.min(1,r.elapsed/r.duration+dt/(REALM_PLAY_RATE*r.duration)),a={x:r.from.x+(r.to.x-r.from.x)*t,y:r.from.y+(r.to.y-r.from.y)*t},b={x:r.dog.x+(r.dogTo.x-r.dog.x)*t,y:r.dog.y+(r.dogTo.y-r.dog.y)*t};
+  if(blocked(s,a.x,a.y)||roomAt(s,a.x,a.y)||wetPlacementTile(s,a.x,a.y)||!sameRealmLand(s,p,a)||!gradeAllows(s,p.x,p.y,a.x,a.y)||!houndRideFits(s,n,b.x,b.y)||nearCombat(s,a.x,a.y,.4).some(q=>q!==p&&q!==n&&alive(q)&&distance(a,q)<.35)||nearCombat(s,b.x,b.y,.4).some(q=>q!==p&&q!==n&&alive(q)&&distance(b,q)<.35)){end();continue;}
+  const before={x:p.x,y:p.y},old={x:n.x,y:n.y};p.x=a.x;p.y=a.y;n.x=b.x;n.y=b.y;noteClassMotion(s,p,before.x,before.y);noteClassMotion(s,n,old.x,old.y);n.golemWalking=true;n.movedAt=s.time;r.elapsed=t*r.duration;if(t>=1)end();
+ }
+}
+function houndPackAdvantage(s,p,target){
+ const r=p?.subclassHoundTactics,n=r&&elementalActor(s,r.id);
+ return !!r&&r.until>s.time&&r.life===familyIdentity(p)&&alive(n)&&familyIdentity(n)===r.dogLife&&elementalGolemOwner(s,n)===p&&!n.houndDragging&&distance(n,target)<=1.25&&inSameSpace(s,n,target)&&!elementalCoverRay(s,n,target)&&isEnemyOf(s,n,target)&&!classIncapacitated(s,n);
+}
+function classHoundCamp(s,p,n){
+ const camps=[];
+ for(const b of Object.values(s.buildings??{}))if(alive(b)&&['tent','warTent'].includes(b.type)&&ownsProperty(s,p,b)&&distance(p,b)<=6){const at=doorPoint(b);if(!blocked(s,at.x,at.y,n.id))camps.push({id:b.id,type:'tent',at:{x:at.x,y:at.y}});}
+ for(const f of Object.values(s.outdoorFurniture??{}))if(f.kind==='campfire'&&f.ownerRole===p.role&&distance(p,f)<=6){
+  const at=Array.from({length:8},(_,i)=>({x:f.x+.75*Math.cos(i*Math.PI/4),y:f.y+.75*Math.sin(i*Math.PI/4)})).find(q=>!blocked(s,q.x,q.y,n.id));if(at)camps.push({id:f.id,type:'fire',at});
+ }
+ return camps.filter(c=>sameRealmLand(s,n,c.at)&&!elementalCoverRay(s,n,c.at)).sort((a,b)=>distance(p,a.at)-distance(p,b.at))[0]??null;
+}
+function validateHoundCamp(s,n,owner){
+ const r=n.subclassHoundCamp;if(!r)return;
+ const site=r.type==='fire'?s.outdoorFurniture?.[r.id]:s.buildings?.[r.id];
+ if(r.type==='fire'?(!site||site.kind!=='campfire'||site.ownerRole!==owner.role):(!alive(site)||!ownsProperty(s,owner,site))){delete n.subclassHoundCamp;n.command='follow';n.anchor={x:owner.x,y:owner.y};}
+}
+function classHoundPilePlan(s,p,target){
+ const n=chooseHound(s,p,houndApi,6);return n&&alive(target)&&distance(n,target)<=6&&inSameSpace(s,n,target)&&!elementalCoverRay(s,n,target)?n:null;
+}
+function classHoundPile(s,p,target){
+ const n=classHoundPilePlan(s,p,target);if(!n)return false;
+ n.subclassHoundPile={owner:familyIdentity(p),target:target.id,life:familyIdentity(target),until:s.time+6*REALM_PLAY_RATE};
+ n.command='attack';n.commandTarget=target.id;n.nextHit=Math.min(n.nextHit??s.time,s.time);return true;
+}
+export function realmDispelMirrorImage(s,n){
+ if(n?.golemId!=='class-mirror-image'||n.classIllusion!=='mirror'||s.elementalGolems?.[n.id]!==n)return false;
+ const owner=elementalGolemOwner(s,n);n.hp=0;handleElementalGolemDeath(s,n,elementalRuntime);
+ elementalCue(s,{x:n.x,y:n.y,mode:'impact',radius:.65,color:'#c8effa',lifetime:.45,name:'Mirror image disperses',ownerId:owner?.id});
+ return true;
+}
+function glassAegisState(s,p){const r=p?.subclassGlassAegis;return r?.until>s.time&&r.life===familyIdentity(p)&&r.hp>0?r:null;}
+function endGlassAegis(s,p){
+ const r=p.subclassGlassAegis;if(!r)return false;
+ delete p.subclassGlassAegis;delete p.subclassGlassShellUntil;delete p.subclassGlassShellHP;
+ const bag=r.cargo?.pack??{};if(bag.glass>0){
+  const at=r.life===familyIdentity(p)?p:r.last??p;
+  const d=depositDrop(s,at,bag,null,0)??cargoOverflowPile(s,at,bag,null,'glass-aegis:'+p.id,r.cargo.quality);
+  d.qualities={...r.cargo.quality};if(at.role)d.ownerRole=at.role;else d.unclaimed=true;
+ }
+ elementalCue(s,{x:p.x,y:p.y,mode:'impact',radius:.65,color:'#bdebfa',lifetime:.4,name:'Glass shell fractures'});return true;
+}
+function glassAegisAbsorb(s,p,source,w,force){
+ const r=glassAegisState(s,p);if(!r||!(force>0)||w.classSharedDamage||w.elementalPeriodic)return force;
+ const paid=Math.min(force,r.hp);r.hp-=paid;p.subclassGlassShellHP=r.hp;
+ if(r.hp<=0){
+  const burst=r.burst;endGlassAegis(s,p);
+  if(burst&&alive(source)&&isEnemyOf(s,p,source)){
+   const dx=source.x-p.x,dy=source.y-p.y,len=Math.hypot(dx,dy),v=len>.1?{x:dx/len,y:dy/len}:aimVector(p);
+   const q=classValue(s,p,{dice:[2,6],op:'damage'});
+   for(const n of nearCombat(s,p.x,p.y,2).filter(n=>alive(n)&&n!==p&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&closeInArc(s,p,n,v,1.75,.5)&&!elementalCoverRay(s,p,n)).slice(0,12))classDirectDamage(s,p,n,{damageType:'piercing'},q,true);
+   elementalCue(s,{x:p.x,y:p.y,tx:p.x+v.x*1.75,ty:p.y+v.y*1.75,mode:'cone',radius:1.75,color:'#d5f3ff',lifetime:.55,name:'Crystalline aegis shrapnel'});
+  }
+ }
+ return force-paid;
+}
+function stepGlassAegis(s){for(const p of Object.values(s.players??{})){const r=p.subclassGlassAegis;if(!r)continue;if(!alive(p)||r.until<=s.time||r.life!==familyIdentity(p))endGlassAegis(s,p);else r.last={x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p),role:p.role};}}
+function quartzRay(s,p,at,v,reach){
+ const ray={...at,inside:at.inside??p.inside??null,houseHeight:houseLevel(p)};
+ const rows=nearCombat(s,at.x,at.y,reach).filter(n=>alive(n)&&n!==p&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)).map(n=>{
+  const dx=n.x-at.x,dy=n.y-at.y,along=dx*v.x+dy*v.y,side=Math.abs(dx*v.y-dy*v.x);
+  return {n,along,side,t:Math.max(.12,along-Math.sqrt(Math.max(0,.32*.32-side*side)))};
+ }).filter(r=>r.along>.15&&r.along<=reach+.15&&r.side<=.32).sort((a,b)=>a.t-b.t||a.n.id.localeCompare(b.n.id));
+ for(const row of rows){
+  const hit={...ray,x:at.x+v.x*row.t,y:at.y+v.y*row.t};
+  if(elementalCoverRay(s,ray,hit)||elementalCoverRay(s,ray,row.n))return null;
+  return {...row,point:hit};
+ }
+ return null;
+}
+function quartzPlan(s,p,v,ops){
+ const bounce=ops.some(o=>o.mode==='bounce'),power=ops.some(o=>o.mode==='laser');
+ if(!bounce){const ray=quartzRay(s,p,p,v,3);return ray?{from:{x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p)},to:ray.point,target:ray.n,power}:null;}
+ for(const g of Object.values(s.elementalGolems??{}).filter(g=>alive(g)&&g.glassObstacle&&elementalGolemOwner(s,g)===p&&inSameSpace(s,p,g)&&distance(p,g)<=3&&closeInArc(s,p,g,v,3,.65)).sort((a,b)=>distance(p,a)-distance(p,b))){
+  const face=aimVector(g),yaw=Math.atan2(face.y,face.x);
+  for(let i=0;i<6;i++){
+   const angle=yaw+Math.PI*(i+.5)/3,nx=Math.cos(angle),ny=Math.sin(angle),at={x:g.x+nx*.35,y:g.y+ny*.35,inside:g.inside??null,houseHeight:houseLevel(g)};
+   const dx=at.x-p.x,dy=at.y-p.y,len=Math.hypot(dx,dy);if(len<.2||len>3.1||elementalCoverRay(s,p,at))continue;
+   const ux=dx/len,uy=dy/len,dot=ux*nx+uy*ny;if(dot>-.22||ux*v.x+uy*v.y<.82)continue;
+   // A preceding enemy on the incident segment intercepts the beam; the
+   // reflected branch requires the ray actually reaches the glass face.
+   if(quartzRay(s,p,p,{x:ux,y:uy},len-.22))continue;
+   const rv={x:ux-2*dot*nx,y:uy-2*dot*ny},ray=quartzRay(s,p,at,rv,3);
+   if(ray)return {from:{x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p)},via:at,to:ray.point,target:ray.n,power,glass:g.id};
+  }
+ }
+ return null;
+}
+function fireQuartz(s,p,row){
+ const emitter=row.via?{...p,x:row.via.x,y:row.via.y,inside:row.via.inside??null,houseHeight:row.via.houseHeight??0}:p;
+ const actual=classDirectDamage(s,emitter,row.target,{damageType:'radiant'},classValue(s,p,{dice:row.power?[2,6]:[1,4],op:'damage'}));
+ const beam=(a,b)=>elementalCue(s,{...a,tx:b.x,ty:b.y,mode:'chain',radius:.14,height:1,color:'#d7f4ff',lifetime:.45,name:'Quartz laser',ownerId:p.id,ownerRole:p.role});
+ if(row.via){beam(row.from,row.via);beam(row.via,row.to);}else beam(row.from,row.to);
+ abilityVisual(s,'mark',row.target,p,row.target);return actual;
+}
+function prepareMirrorImage(s,p,cast,v){
+ const aim=cast?.aim,d=Number.isFinite(aim?.x)&&Number.isFinite(aim?.y)?distance(p,aim):0,dir=d>.4?{x:(aim.x-p.x)/d,y:(aim.y-p.y)/d}:v,r=d>.4?Math.min(3,d):1.35;
+ const at={x:p.x+dir.x*r,y:p.y+dir.y*r,inside:p.inside??null,houseHeight:houseLevel(p)};
+ return [at,...Array.from({length:8},(_,i)=>({...at,x:at.x+.55*Math.cos(i*Math.PI/4),y:at.y+.55*Math.sin(i*Math.PI/4)}))].find(q=>distance(p,q)<=3.05&&canSummonSubclassMinion(s,p,'mirror-image',q,elementalRuntime)&&!elementalCoverRay(s,p,q))??null;
+}
+function startMirrorImage(s,p,at){
+ const prior=Object.values(s.elementalGolems??{}).find(n=>n.classIllusion==='mirror'&&elementalGolemOwner(s,n)===p);
+ if(prior)realmDispelMirrorImage(s,prior);
+ const n=summonSubclassMinion(s,p,'mirror-image',at,elementalRuntime,null,{duration:6});if(!n)return false;
+ n.classIllusion='mirror';n.appearance={...humanAppearance(p,s.seed)};n.gender=n.appearance.gender;n.name=p.name??'Mirror image';n.pack={};
+ // Real nearby enemies must be able to see the image; no faction-wide
+ // remote aggro or forced player control. Each later attack is normal.
+ for(const foe of nearCombat(s,n.x,n.y,4).filter(e=>alive(e)&&!e.role&&isEnemyOf(s,p,e)&&inSameSpace(s,n,e)&&distance(n,e)<=4&&realmCanSee(s,e,n,{npc:true,range:4})&&!elementalCoverRay(s,e,n)).slice(0,8)){
+  foe.subclassTaunt={id:n.id,life:familyIdentity(n),until:n.subclassExpiresAt};
+ }
+ abilityVisual(s,'mark',n,p,n);return true;
+}
+function classHoundKiller(s,p,foe){
+ const r=p.subclassHoundMiracle,n=r&&elementalActor(s,r.id);
+ if(!r||r.until<=s.time||r.ownerLife!==familyIdentity(p)||!alive(n)||familyIdentity(n)!==r.life||elementalGolemOwner(s,n)!==p||!alive(foe)||!isEnemyOf(s,n,foe)||!inSameSpace(s,n,foe)||distance(n,foe)>6||elementalCoverRay(s,n,foe))return false;
+ delete p.subclassHoundMiracle;n.subclassHoundMaul={owner:familyIdentity(p),target:foe.id,life:familyIdentity(foe),until:s.time+6*REALM_PLAY_RATE};n.command='attack';n.commandTarget=foe.id;n.nextHit=Math.min(n.nextHit??s.time,s.time);return true;
+}
+function houndFleaContact(s,n,p,target){
+ const r=n.subclassFleaBite;if(!r||r.until<=s.time||r.ownerLife!==familyIdentity(p)||r.target!==target.id||r.life!==familyIdentity(target))return;
+ delete n.subclassFleaBite;
+ if(r.hex)addClassBuff(s,target,{key:'fleaCastDisadv',duration:6},1);
+ if(r.poison&&alive(target))classDirectDamage(s,n,target,{damageType:'poison'},classValue(s,p,{dice:[1,4],op:'damage'}),true);
+}
+function classHoundBiteBonus(s,n,owner,target){
+ let bonus=houndLease(s,n,'fang',houndApi)?classValue(s,owner,{dice:[1,6],op:'damage'}):0;
+ const r=n.subclassHoundPile;
+ if(r?.until>s.time&&r.owner===familyIdentity(owner)&&r.target===target.id&&r.life===familyIdentity(target)){delete n.subclassHoundPile;bonus+=classValue(s,owner,{dice:[1,8],op:'damage'});}
+ const maul=n.subclassHoundMaul;if(maul?.until>s.time&&maul.owner===familyIdentity(owner)&&maul.target===target.id&&maul.life===familyIdentity(target)){delete n.subclassHoundMaul;bonus+=classValue(s,owner,{dice:[3,6],op:'damage'});}
+ return bonus;
+}
+const spiritTacticsApi={
+ rate:REALM_PLAY_RATE,actor:elementalActor,life:familyIdentity,alive:n=>alive(n),owner:elementalGolemOwner,teleportAnchored:(s,n)=>soulAnchorActive(s,n,soulTetherApi),
+ same:inSameSpace,enemy:isEnemyOf,party:(s,a,b)=>a===b||combatPartyAllies(s,a,b),clear:(s,a,b)=>!elementalCoverRay(s,a,b),
+ aim:(n,t)=>aimToward(n,t.x-n.x,t.y-n.y),facing:aimVector,
+ land:(s,n,at,foe)=>sameRealmLand(s,n,at)&&!blocked(s,at.x,at.y,n.id)&&!nearCombat(s,at.x,at.y,.42).some(t=>t!==n&&alive(t)&&distance(t,at)<.36)&&!elementalCoverRay(s,{...foe},at),
+ slide:(s,n,at)=>{const trial={...n};if(!classMove(s,trial,at.x-n.x,at.y-n.y)||distance(trial,at)>.06)return false;const old={x:n.x,y:n.y};n.x=trial.x;n.y=trial.y;noteClassMotion(s,n,old.x,old.y);return true;},
+ backlash:(s,n,foe,owner)=>{classDirectDamage(s,n,foe,{damageType:'psychic'},classValue(s,owner,{dice:[1,8],op:'damage'}),true);abilityVisual(s,'mark',foe,n,foe);}
+};
+function choirWornArmor(n){
+ const gear=gearEquippedItem(n,'armor');return gear?gear.durability>0?gearStats(gear).defense:0:n.armor&&n.pack?.[n.armor]>0?GEAR[n.armor]?.defense??0:0;
+}
+function choirRealShield(n){return n.offhand==='woodShield'&&n.pack?.woodShield>0&&Object.values(handUseSlots(n)).includes('shield');}
+function choirRealWeapon(n){
+ const k=n.weapon;if(!k||!WEAPONS[k]||!Object.values(handUseSlots(n)).includes('weapon'))return null;
+ const {w,modular}=heroWeapon(n,k);return w?.line==='melee'&&(modular?.durability>0||!modular&&n.pack?.[k]>0)?{kind:k,value:w.damage,range:w.range,type:classDamageType(w,k),gear:modular?.id??null}:null;
+}
+const choirBorrowApi={
+ rate:REALM_PLAY_RATE,actor:elementalActor,life:familyIdentity,alive:n=>alive(n),owner:elementalGolemOwner,party:combatPartyAllies,same:inSameSpace,
+ clear:(s,a,b)=>!elementalCoverRay(s,a,b),armor:choirWornArmor,shield:choirRealShield,weapon:choirRealWeapon,
+ swap:(s,a,b)=>classSwapPair(s,[a,b],6),commitSwap:classCommitSwap
+};
+function choirBorrowArmor(s,n){const donor=n?.golemId==='class-thrall'?choirBorrowPartner(s,n,'armor',choirBorrowApi):null;return donor?choirWornArmor(donor):0;}
+function choirBorrowShield(s,n){const donor=n?.golemId==='class-thrall'?choirBorrowPartner(s,n,'armor',choirBorrowApi):null;return !!(donor&&choirRealShield(donor)&&(donor.guardHeld||donor.guardUntil>s.time));}
+function choirBorrowWeapon(s,n){const donor=n?.golemId==='class-thrall'?choirBorrowPartner(s,n,'weapon',choirBorrowApi):null;return donor?choirRealWeapon(donor):null;}
+function choirBorrowPace(s,n,base){
+ const donor=n?.golemId==='class-thrall'?choirBorrowPartner(s,n,'pace',choirBorrowApi):null;
+ return donor?REALM_WALK_SPEED*specialFootPace(s,donor,!!roadSurfaceHeight(s,donor.x,donor.y))*wornArmorPace(s,donor)*classBurdenPace(s,donor)*(donor.elementalStatuses?elementalPace(donor,s.time):1):base;
+}
+function choirUndeadImmune(s,n,id){
+ if(!['bleed','poison','disease'].includes(id))return false;
+ return n?.golemId==='class-thrall'||!!(!n?.golemId&&choirBorrowPartner(s,n,'undead',choirBorrowApi));
+}
+function choirMinionStrike(s,n,owner,target,damage,profile){
+ const borrowed=choirBorrowWeapon(s,n),record=borrowed?{...borrowed}:{kind:'thrall',value:damage,range:1.15,profile};
+ const q=borrowed?classDirectDamage(s,n,target,{damageType:borrowed.type},borrowed.value):elementalDamage(s,n,target,damage,profile,n);
+ if(q>0&&alive(target)&&proceduralClassUnlocked(owner,'cls-the-choir-master-of-the-damned'))n.subclassChoirLastHit={...record,target:target.id,targetLife:familyIdentity(target),life:familyIdentity(n),at:s.time,borrowed:!!borrowed};
+ return q;
+}
+function choirEncoreTarget(s,n){
+ const row=n?.subclassChoirLastHit,target=row&&elementalActor(s,row.target);
+ if(!row||row.life!==familyIdentity(n)||s.time-row.at>6*REALM_PLAY_RATE||!alive(target)||familyIdentity(target)!==row.targetLife||!isEnemyOf(s,n,target)||distance(n,target)>row.range+.08||!inSameSpace(s,n,target)||elementalCoverRay(s,n,target))return null;
+ if(row.borrowed){const w=choirBorrowWeapon(s,n);if(!w||w.kind!==row.kind||w.gear!==row.gear||w.value!==row.value)return null;}
+ return row;
+}
+function stepChoirEncore(s){
+ for(const n of Object.values(s.elementalGolems??{})){
+  const r=n.subclassEncore;if(!r||r.at>s.time)continue;delete n.subclassEncore;
+  const p=elementalGolemOwner(s,n),t=elementalActor(s,r.target);
+  if(!alive(n)||!alive(p)||!alive(t)||familyIdentity(n)!==r.life||familyIdentity(p)!==r.ownerLife||familyIdentity(t)!==r.targetLife||distance(n,t)>r.range+.08||!isEnemyOf(s,n,t)||!inSameSpace(s,n,t)||elementalCoverRay(s,n,t)||classIncapacitated(s,n)||n.stunnedUntil>s.time)continue;
+  if(r.borrowed){const w=choirBorrowWeapon(s,n);if(!w||w.kind!==r.kind||w.gear!==r.gear||w.value!==r.value)continue;}
+  aimToward(n,t.x-n.x,t.y-n.y);const force=r.value+classValue(s,p,{dice:[1,6],op:'damage'});if(r.borrowed)classDirectDamage(s,n,t,{damageType:r.type},force,true);else elementalDamage(s,n,t,force,r.profile,n,{reactive:true});abilityVisual(s,'slash',t,n,t);
+ }
+}
+const choirApi={actor:elementalActor,owner:elementalGolemOwner,allied:elementalAllies,sameSpace:inSameSpace,wallRate:REALM_PLAY_RATE,roll:(s,p,n,d)=>classValue(s,p,{dice:[n,d]})};
+function classChoirEchoAttack(s,n,foe){
+ if(!alive(n)||n.role||n.rest||n.guardHeld||attackInProgress(n,s.time)||classMarkSuppress(s,n,{allied:elementalAllies})||
+    !alive(foe)||!isEnemyOf(s,n,foe)||!inSameSpace(s,n,foe)||elementalCoverRay(s,n,foe))return false;
+ const {k,w}=battleKit(s,n);
+ if(!w||distance(n,foe)>w.range+.15||!realmCanSee(s,n,foe,{npc:true,range:w.range+.15}))return false;
+ const prior=n.nextHit;n.nextHit=s.time;aimToward(n,foe.x-n.x,foe.y-n.y);
+ const err=startDuelAttack(s,n,k,w,{allySafe:true,comboCount:1});
+ if(err){n.nextHit=prior;return false;}
+ classWeaponWear(s,n,gearEquippedItem(n,'weapon'));return true;
+}
+function classHeldHeatWeapon(p){
+ const item=gearEquippedItem(p,'weapon');
+ return item?.durability>0&&p.weapon&&WEAPONS[p.weapon]?.line==='melee'&&handUseSlots(p)[weaponSide(p)]==='weapon'?item:null;
+}
+function classHeldOilBlade(p){
+ const item=classHeldHeatWeapon(p);
+ return item?.parts?.some(q=>q.kind==='blade'||q.kind==='axeHead')?item:null;
+}
+function bladeOilActive(item,time){
+ const r=item?.bladeOil;
+ return r?.until>time&&(!r.litUntil||r.litUntil>time)?r:null;
+}
+export function realmBladeOilState(p,time){
+ const r=bladeOilActive(classHeldOilBlade(p),time);
+ return r?{until:r.until,litUntil:r.litUntil??0}:null;
+}
+function prepareBladeOil(s,p){
+ const item=classHeldOilBlade(p);
+ if(!item||bladeOilActive(item,s.time))return null;
+ const source=craftCarriedSources(s,p).find(q=>q.qty('classBladeOil')>=1);
+ return source?{item,source}:null;
+}
+function commitBladeOil(s,p,row){
+ if(!row||classHeldOilBlade(p)!==row.item||row.source.qty('classBladeOil')<1)return false;
+ const jar={pack:{}};if(carryPackMove(row.source.holder,jar,'classBladeOil',1)!==1)return false;
+ row.source.finish?.();craftLooseOutput(s,p,'bottle',1,bannerForCraft(s,p));
+ row.item.bladeOil={until:s.time+60*REALM_PLAY_RATE,...(classWeaponHeatActive(s,p,p.weapon)?{litUntil:s.time+6*REALM_PLAY_RATE}:{})};
+ return true;
+}
+function igniteBladeOil(s,p){
+ const item=classHeldOilBlade(p),r=bladeOilActive(item,s.time);
+ if(!alive(p)||p.ghost||p.offline||p.rest||p.guardHeld||p.combat||p.elementalChannel||classIncapacitated(s,p)||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p)||!r||r.litUntil)
+  return msg(false,'Hold an unlit coated blade while free to act.');
+ const flame=elementalSourceChoices(s,p,'F',{quick:true}).some(q=>distance(p,q.point)<=1.5)||!!visiblePortableLight(s,p);
+ if(!flame)return msg(false,'Move close to an actual lit torch or hearth.');
+ r.litUntil=Math.min(r.until,s.time+6*REALM_PLAY_RATE);abilityVisual(s,'ward',p,p,p);return msg(true,'Ignited the oil on your held blade.');
+}
+function classWeaponHeatActive(s,p,k){
+ const heat=p.subclassWeaponHeat,held=heat?.until>s.time&&classHeldHeatWeapon(p);
+ return !!(held&&held.id===heat.gear&&p.weapon===heat.kind&&k===heat.kind);
+}
+const puppetApi={
+ actor:elementalActor,owner:elementalGolemOwner,life:familyIdentity,wallRate:REALM_PLAY_RATE,near:nearCombat,sameSpace:inSameSpace,
+ teleportAnchored:(s,n)=>soulAnchorActive(s,n,soulTetherApi),hostile:isEnemyOf,cover:elementalCoverRay,visible:(s,p,n)=>realmCanSee(s,p,n,{npc:true,range:12}),
+ canStep:(s,d,x,y)=>{const room=d.inside?s.buildings[d.inside]:null;
+   return Number.isFinite(x+y)&&(!room?!roomAt(s,x,y):inRoom(room,x,y))&&!blocked(s,x,y)&&
+     (room||gradeAllows(s,d.x,d.y,x,y));},
+ canSwap:(s,p,d)=>!soulAnchorActive(s,p,soulTetherApi)&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&!p.mount&&!p.livestockMount&&!p.chassisRide&&!p.bodyCarry&&!p.carryingPlayerRole&&!p.fortWall&&
+   !Number.isFinite(p.excavationZ)&&inSameSpace(s,p,d)&&sameRealmLand(s,p,d)&&!blocked(s,d.x,d.y)&&!blocked(s,p.x,p.y),
+ canRaise:(s,p,d)=>canSummonSubclassMinion(s,p,'thrall',d,elementalRuntime),
+ consent:(s,p,n)=>threadConsentValid(s,p,n,threadConsentApi),
+ canUseBody:(s,p,d)=>canTakeDrop(s,p,d)&&!d.cemeteryInTransit&&!d.tradeOrder&&!d.vessel&&!d.carryPack&&!d.modularDrop,
+ canTandem:(s,p,n,f)=>{if(!alive(n)||!threadConsentValid(s,p,n,threadConsentApi)||n.golemId||n.rest||n.guardHeld||n.stunnedUntil>s.time||classIncapacitated(s,n)||elementalStatus(n,'fear',s.time)||
+  !combatPartyAllies(s,p,n)||royalDetained(s,n)||jailedActor(s,n)||battleCampDetained(s,n)||(!n.role&&attackInProgress(n,s.time))||classMarkSuppress(s,n,{allied:elementalAllies})||classBuff(s,n,'weaponJam')||
+  !isEnemyOf(s,n,f)||!inSameSpace(s,n,f)||elementalCoverRay(s,n,f))return false;
+  if(n.role){const a=n.combat,w=a?.w,v=aimVector(n);return !!(a&&w?.line==='melee'&&a.impact>s.time&&closeInArc(s,n,f,v,w.range+.15,.45)&&realmCanSee(s,n,f,{npc:true,range:w.range+.15}));}
+  const {w}=battleKit(s,n);return w?.line==='melee'&&(n.stamina??100)>=treeSwingCost(s,n)&&distance(n,f)<=w.range+.15&&realmCanSee(s,n,f,{npc:true,range:w.range+.15});},
+ startTandem:(s,n,f)=>n.role?!!(n.combat?.w?.line==='melee'&&n.combat.impact>s.time):classChoirEchoAttack(s,n,f),
+ pin:(s,p,n)=>classStatus(s,p,n,{id:'root',duration:6,magnitude:1}),
+ heal:(s,p,q)=>elementalHeal(s,p,p,q),
+
+ canDecoy:(s,p,at)=>canSummonSubclassMinion(s,p,'thread-decoy',at,elementalRuntime),
+ makeDecoy:(s,p,at)=>summonSubclassMinion(s,p,'thread-decoy',at,elementalRuntime,null,{duration:15}),
+ removeDecoy:(s,d)=>{if(s.elementalGolems?.[d.id]===d){d.hp=0;handleElementalGolemDeath(s,d,elementalRuntime);}},
+ cleanse:(s,p)=>{for(const key of ['root','grapple','fear','charm','sleep','paralysis','slow','bleed','burn','poison','acid','stagger'])if(p.elementalStatuses?.[key]?.until>s.time){delete p.elementalStatuses[key];return true;}if(p.subclassBlindUntil>s.time){delete p.subclassBlindUntil;return true;}return false;},
+
+ raise:(s,p,d)=>summonSubclassMinion(s,p,'thrall',d,elementalRuntime,d),
+ moved:(s,p,prior)=>{noteClassMotion(s,p,prior.x,prior.y);noteRealmStride(s,p,false);p.goal=null;},
+ damage:(s,p,d,n,q,type,reactive=false)=>classDirectDamage(s,{...p,x:d.x,y:d.y,inside:d.inside??null,houseHeight:d.houseHeight??0},n,{damageType:type},q,reactive),
+ cue:(s,p,d,kind,n=d)=>abilityVisual(s,kind==='intercept'?'ward':kind==='lunge'?'slash':kind==='blast'?'impact':'mark',d,p,n)
+};
+function classBuff(s,n,key){if(key==='immune:opportunity'&&(gutterDashProtected(s,n)||threadYankNoOA(s,n)))return 1;if(key==='immune:opportunity'&&choirBorrowPartner(s,n,'disengage',choirBorrowApi)||key==='immune:grapple'&&choirBorrowPartner(s,n,'grip',choirBorrowApi))return 1;const q=n?.subclassBuffs?.[key];const own=q?.until>s.time&&Number.isFinite(q.amount)&&(!q.life||q.life===familyIdentity(n))&&classCondition(s,n,n,q.condition)?q.amount:0;const projected=s.sneakServerView&&n.role?s.subclassSoulPace?.[key]:null;const shared=projected?.until>s.time?projected.amount:soulSharedBuff(s,n,key,soulTetherApi);const value=shared==null?own:key==='damageTaken'?Math.min(own,shared):Math.max(own,shared);const linked=partyBondSharedBuff(s,n,key,partyBondApi);return linked>0?Math.max(value,linked):value;}
+function addClassBuff(s,n,o,q){const bag=n.subclassBuffs??={},prior=bag[o.key],until=o.untilHit?Number.MAX_SAFE_INTEGER:s.time+(o.duration??6)*REALM_PLAY_RATE;
+ if(!prior||prior.until<=s.time||prior.life&&prior.life!==familyIdentity(n)||Math.abs(q)>=Math.abs(prior.amount))bag[o.key]={amount:q,until,...(o.condition?{condition:o.condition}:{}),...(o.onceOnHit||o.untilHit?{onceOnHit:true,life:familyIdentity(n)}:{})};
+ else prior.until=Math.max(prior.until,until);
+}
+const classRollReceipts=new WeakMap();
+export const realmClassRollReceipt=actor=>classRollReceipts.get(actor)??null;
+const CLASS_DAMAGE_ROLLS=new Set(['damage','classProjectile','throwItem']);
+const CLASS_HEAL_ROLLS=new Set(['heal','revive','healPerHit']);
+function classRawDie(s,faces){return 1+Math.floor(hash(s.seed,++s.serial,Math.floor(s.time*100),7919)*faces);}
+function classParityResult(s,p,dice,total,scope){
+ if(!alive(p)||!p.subclassParity?.length)return 0;
+ p.subclassParity=p.subclassParity.filter(r=>r.until>s.time&&r.life===familyIdentity(p));
+ const q=parityMatches(dice,total);let bonus=0;
+ for(const r of p.subclassParity){
+  if(r.mode==='armor'&&q.even)addClassBuff(s,p,{key:'parityArmor',duration:6},2);
+  else if(r.mode==='speed'&&q.odd)addClassBuff(s,p,{key:'paritySpeed',duration:6},5/9);
+  else if(r.mode==='matchingDamage'&&q.matching&&scope==='damage')bonus+=classRawDie(s,8);
+  else if(r.mode==='healing'&&q.odd)elementalHeal(s,p,p,classRawDie(s,6));
+ }
+ return bonus;
+}
+function loadedRimSpent(p,mode){const r=p.subclassRimSpent;return r?.life===familyIdentity(p)&&r.epoch===(p.subclassShortRestEpoch??0)&&r[mode]===true;}
+function spendLoadedRim(s,p,mode){
+ const r=p.subclassRimArmed?.[mode];if(!r||r.until<=s.time||r.life!==familyIdentity(p)||loadedRimSpent(p,mode))return false;
+ delete p.subclassRimArmed[mode];
+ const old=p.subclassRimSpent,epoch=p.subclassShortRestEpoch??0;
+ p.subclassRimSpent={...(old?.life===familyIdentity(p)&&old.epoch===epoch?old:{}),life:familyIdentity(p),epoch,[mode]:true};return true;
+}
+function swapClassDice(s,n,scope,faces,result){
+ const owner=n.golemId?elementalGolemOwner(s,n):n,r=owner?.subclassDiceSwap,g=r&&elementalActor(s,r.minion);
+ if(!r||r.until<=s.time||familyIdentity(owner)!==r.life||!alive(g)||familyIdentity(g)!==r.minionLife||g.ownerId!==owner.id||distance(owner,g)>6||!inSameSpace(s,owner,g)||!classReactionAvailable(s,owner)||n!==owner&&n!==g)return;
+ if(!r.first){const original=[...result.dice],other=Array.from({length:original.length},()=>classRawDie(s,faces));r.first=n.id;r.scope=scope;r.faces=faces;r.original=original;
+  result.dice=other;result.total=other.reduce((a,b)=>a+b,0);return;}
+ if(r.first===n.id||r.scope!==scope||r.faces!==faces||r.original.length!==result.dice.length)return;
+ result.dice=[...r.original];result.total=result.dice.reduce((a,b)=>a+b,0);delete owner.subclassDiceSwap;
+}
+function snakeAttackHex(s,n,w,v,options){
+ const candidates=nearCombat(s,n.x,n.y,w.range+.2).filter(t=>t!==n&&alive(t)&&isEnemyOf(s,n,t)&&inSameSpace(s,n,t)&&closeInArc(s,n,t,v,w.range,.55)&&(w.line==='melee'||Math.abs((t.x-n.x)*v.y-(t.y-n.y)*v.x)<.48)&&!elementalCoverRay(s,n,t)).sort((a,b)=>distance(n,a)-distance(n,b));
+ const target=options.arrowTarget?candidates.find(t=>distance(t,options.arrowTarget)<.45):candidates[0];if(target)snakeTargetHex(s,n,target);
+}
+function snakeTargetHex(s,n,target){
+ for(const p of Object.values(s.players??{})){const r=p.subclassSnakeReaction;if(!r||r.until<=s.time||r.life!==familyIdentity(p)||!alive(p)||!classReactionAvailable(s,p)||p===target||!combatPartyAllies(s,p,target)||!isEnemyOf(s,p,n)||distance(p,target)>6||!inSameSpace(s,p,target))continue;
+  addClassBuff(s,n,{key:'lowerNextRoll',duration:6},1);delete p.subclassSnakeReaction;abilityVisual(s,'mark',n,p,n);break;
+ }
+}
+function rouletteHex(s,p,n,bounce=false,carry=null){const key=carry?.key??(classRawDie(s,2)===1?'blind':'slow'),blind=key==='blind',until=carry?.until??s.time+6*REALM_PLAY_RATE;classStatus(s,p,n,{id:key,duration:(until-s.time)/REALM_PLAY_RATE,magnitude:blind?1:.5});
+ if(bounce&&debtCondition(s,n,key))n.subclassRoulette={owner:p.id,ownerLife:familyIdentity(p),life:familyIdentity(n),key,until};abilityVisual(s,'mark',n,p,n);}
+function rouletteDeath(s,n){const r=n.subclassRoulette,p=r&&elementalActor(s,r.owner);delete n.subclassRoulette;if(!r||r.until<=s.time||r.life!==familyIdentity(n)||!alive(p)||familyIdentity(p)!==r.ownerLife)return;
+ const foes=nearCombat(s,n.x,n.y,3).filter(t=>t!==n&&alive(t)&&isEnemyOf(s,p,t)&&!elementalAllies(s,p,t)&&inSameSpace(s,n,t)&&distance(n,t)<=3&&!elementalCoverRay(s,n,t)&&!t.subclassRoulette);
+ if(foes.length){const t=foes[classRawDie(s,foes.length)-1];rouletteHex(s,p,t,true,r);}
+}
+function classDice(s,p,o,{observe=true,allowLower=true}={}){
+ const [n,faces]=o.dice,scope=CLASS_DAMAGE_ROLLS.has(o.op)?'damage':CLASS_HEAL_ROLLS.has(o.op)?'heal':o.rollScope??'other';
+ const key=scope==='damage'&&classBuff(s,p,'maxDamageDie')>0?'maxDamageDie':classBuff(s,p,'maxDie')>0?'maxDie':null;
+ const lower=allowLower&&classBuff(s,p,'lowerNextRoll')>0;
+ if(key)delete p.subclassBuffs[key];if(lower)delete p.subclassBuffs.lowerNextRoll;
+ const reroll=observe&&spendLoadedRim(s,p,'reroll'),max=spendLoadedRim(s,p,'max');
+ const sample=(maximize=false)=>resolveClassDice({count:n+(scope==='heal'?Math.max(0,Math.floor(classBuff(s,p,'healDiceBonus'))):0),faces,roll:d=>classRawDie(s,d),maxFirst:!!key||maximize,rerollOnes:classBuff(s,p,'rerollOnes')>0,lower});
+ const initial=sample(max&&!reroll),r=reroll?sample(max):initial;
+ swapClassDice(s,p,scope,faces,r);
+ if(observe){const rawTotal=r.total;r.total+=classParityResult(s,p,r.dice,r.total,scope);classRollReceipts.set(p,{scope,dice:[...r.dice],rawTotal,total:r.total,lower,at:s.time,...(reroll?{rerolled:[...initial.dice]}:{}) ,...(max?{maximized:true}:{})});}
+ return r;
+}
+function classValue(s,p,o){
+ let q=Number(o.amount??0);
+ if(o.stat)q+=Math.min(1000,Math.max(1,specialRank(p,o.stat)-(o.stat==='strength'?classBuff(s,p,'strengthPenalty'):0))*(o.factor??1));
+ if(o.statMod)q+=Math.floor((legacySpecialRank(p,o.statMod)-1)/2)*(o.factor??1);
+ if(o.dice)q+=classDice(s,p,o).total;
+ return Number.isFinite(q)?q:0;
+}
+const CLASS_REACTION_BAGS=new Set(['subclassReactions','subclassCoinReactions','subclassProjectileGuards']);
+function classReactionKey(row){return row.id??row.mode+':'+(row.filter??'');}
+function classReactionHistory(s,p){
+ const life=familyIdentity(p);return (p.subclassSpentReactions??[]).filter(r=>r.life===life&&r.expires>s.time&&CLASS_REACTION_BAGS.has(r.bag));
+}
+function classReactionAvailable(s,p){
+ return alive(p)&&!classBuff(s,p,'suppressReactions')&&!classMarkSuppress(s,p,{allied:elementalAllies});
+}
+function spendClassReaction(s,p,bag,row){
+ if(row.once===false)return;
+ const bonus=p.subclassExtraReaction;
+ if(bonus?.until>s.time&&bonus.life===familyIdentity(p)&&bonus.uses>0){
+  if(--bonus.uses<=0)delete p.subclassExtraReaction;
+  return;
+ }
+ p[bag]=(p[bag]??[]).filter(x=>x!==row);
+ const key=classReactionKey(row),history=classReactionHistory(s,p).filter(r=>r.bag!==bag||r.key!==key);
+ p.subclassSpentReactions=[...history.slice(-15),{bag,key,life:familyIdentity(p),expires:s.time+12*REALM_PLAY_RATE,row:structuredClone(row)}];
+}
+function refreshClassReactions(s,p,count=1){
+ const history=classReactionHistory(s,p);let restored=0;
+ for(let i=history.length-1;i>=0&&restored<count;i--){
+  const r=history[i],bag=(p[r.bag]??[]).filter(q=>q.until>s.time);
+  if(bag.some(q=>classReactionKey(q)===r.key))continue;
+  const cap=r.bag==='subclassReactions'?16:8;
+  p[r.bag]=[...bag.slice(1-cap),{...structuredClone(r.row),until:s.time+6*REALM_PLAY_RATE,...(r.row.trigger==='opportunity'?{contacts:[],origin:null}:{})}];
+  if(r.row.trigger==='partyCounterShot')s.subclassCounterShotUntil=Math.max(s.subclassCounterShotUntil??0,s.time+6*REALM_PLAY_RATE);
+  if(['defaultMiss','guiltHurt','edictMotion'].includes(r.row.trigger))s.subclassContactEventUntil=Math.max(s.subclassContactEventUntil??0,s.time+6*REALM_PLAY_RATE);
+  if(['guiltRedirect','ledgerIntercept'].includes(r.row.trigger))s.subclassGuiltRedirectUntil=Math.max(s.subclassGuiltRedirectUntil??0,s.time+6*REALM_PLAY_RATE);
+  if(r.row.trigger==='clotShield')s.subclassClotUntil=Math.max(s.subclassClotUntil??0,s.time+6*REALM_PLAY_RATE);
+  if(r.row.trigger==='caltropDash')s.subclassCaltropUntil=Math.max(s.subclassCaltropUntil??0,s.time+6*REALM_PLAY_RATE);
+  history.splice(i,1);restored++;
+ }
+ p.subclassSpentReactions=history;return restored;
+}
+function triggerCoinReaction(s,p,mode,line=null){
+ if(!p?.subclassCoinReactions?.length||!classReactionAvailable(s,p))return false;
+ p.subclassCoinReactions=p.subclassCoinReactions.filter(r=>r.until>s.time);
+ const row=p.subclassCoinReactions.find(r=>r.mode===mode&&(!r.filter||r.filter===line));
+ if(!row)return false;
+ if(row.requireFlip&&!subclassCore.coreCoinTokens(p)||row.hpCost>0&&!(p.hp>row.hpCost))return false;
+ if(row.hpCost>0)p.hp-=row.hpCost;
+ spendClassReaction(s,p,'subclassCoinReactions',row);
+ return !row.requireFlip||subclassCore.coreCoinFlip(p,(n,d)=>classValue(s,p,{dice:[n,d]}))==='heads';
+}
+function classMeleeMiss(s,p,a){
+ subclassCore.coreCoinMiss(p);
+ if(!p.subclassCoinReactions?.some(r=>r.mode==='missToHit'&&r.until>s.time)){triggerCoinReaction(s,p,'flip');return false;}
+ const target=nearCombat(s,p.x,p.y,a.w.range+.35).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&distance(n,p)<=a.w.range+.25&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0];
+ if(!target||!triggerCoinReaction(s,p,'missToHit')){triggerCoinReaction(s,p,'flip');return false;}
+ duelHit(s,p,target,a.w,a.k,a.mult,null,true,true);return true;
+}
+function classProjectileMiss(s,shot,p,point){
+ if(shot.w.line!=='ranged'||!alive(p))return false;
+ triggerClassEvent(s,p,'defaultMiss',null,'ranged');
+ subclassCore.coreCoinMiss(p);
+ if(!p.subclassCoinReactions?.some(r=>r.mode==='missToHit'&&r.until>s.time)){triggerCoinReaction(s,p,'flip');return false;}
+ const target=nearCombat(s,point.x,point.y,.8).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&inSameSpace(s,shot,n)&&distance(n,point)<=.75&&(!shot.flight||Math.abs(realmProjectileHeight(shot,shot.travel??0)-shotFloor(s,n))<=1.4)&&!elementalCoverRay(s,{...shot,...point},n)).sort((a,b)=>distance(point,a)-distance(point,b))[0];
+ if(!target||!triggerCoinReaction(s,p,'missToHit')){triggerCoinReaction(s,p,'flip');return false;}
+ duelHit(s,p,target,shot.w,shot.k,shot.mult,{x:-shot.vx,y:-shot.vy},true,true);return true;
+}
+function classInterruptActive(s,n,mode='magic'){
+ const magic=!!(n.elementalChannel||n.magicStudy||n.soulChannel||n.soulPossession||n.combat?.w?.line==='magic');
+ const attack=!!(n.combat&&n.combat.impact>=s.time);
+ const dash=!!(n.sprinting||(n.autoSprintActive&&n.strideLease>s.time)||n.furnaceChargeUntil>s.time||n.subclassBlitzUntil>s.time);
+ return mode==='magic'?magic:mode==='attack'?attack:mode==='dash'?dash:mode==='any'?(magic||attack||dash||!!realmActionChannel(n)):false;
+}
+function classInterrupt(s,n,mode='magic'){
+ if(!classInterruptActive(s,n,mode)||classBuff(s,n,'immune:counterspell')>0&&mode==='magic')return false;
+ const magic=mode==='magic'||mode==='any';
+ if((magic&&['elemental','magicStudy','homunculus','possession'].includes(realmActionChannel(n)))||mode==='any'&&realmActionChannel(n)){
+  if(n.elementalChannel&&classBuff(s,n,'immune:counterspell')>0)return false;
+  interruptRealmChannel(n,s,'subclassCounter');
+ }
+ if((mode==='attack'||mode==='any'||magic&&n.combat?.w?.line==='magic')&&n.combat){n.combat=null;n.combatCue=null;}
+ if(mode==='dash'||mode==='any'){stopFurnaceCharge(s,n,furnaceApi);stopCourierDash(s,n,courierDashApi);stopRealmStride(n);if(n.role){n.goal=null;n.task=null;}}
+ return true;
+}
+function classGripSource(s,n){
+ const g=n?.subclassGrapple;if(!g||g.until<=s.time||g.life!==familyIdentity(n))return null;
+ const p=elementalActor(s,g.source);
+ return p&&alive(p)&&classGripHand(p,g.implement)&&(g.implement!=='classMechanicalJaw'||classJawState(s,p))&&classGripTransportSafe(s,p,n)&&!(p.stunnedUntil>s.time)&&!classIncapacitated(s,p)&&familyIdentity(p)===g.sourceLife&&p.subclassGrip?.target===n.id&&p.subclassGrip.life===g.life&&inSameSpace(s,p,n)&&distance(p,n)<=g.reach&&!elementalCoverRay(s,p,n)?p:null;
+}
+function classGrappled(s,n){return !!classGripSource(s,n)||!!(s.sneakServerView&&n?.subclassGrappledUntil>s.time);}
+function releaseClassGrip(s,n){
+ const g=n?.subclassGrapple;if(!g)return false;
+ const p=elementalActor(s,g.source);
+ if(p?.subclassGrip?.target===n.id&&p.subclassGrip.life===g.life){delete p.subclassGrip;delete p.subclassDraggingUntil;}
+ delete n.subclassGrapple;delete n.subclassGrappledUntil;delete n.subclassRestrainedUntil;delete n.subclassEscapeAfter;return true;
+}
+function classFreeGrip(p){const hands=handUseSlots(p);return !hands.main||!hands.off;}
+function classGripHand(p,implement){if(implement==='classMechanicalJaw')return !!p?.golemId&&Number.isFinite(p.jawUntil);return ['classBoneChain','classGateChain'].includes(implement)?!!heldSwingProp(p,implement):!implement&&classFreeGrip(p);}
+function classGripTransportSafe(s,p,n){
+ return !p.livestockMount&&!n.livestockMount&&!p.bodyCarry&&!n.bodyCarry&&!p.bodyCart&&!n.bodyCart&&!p.tradeCart&&!n.tradeCart&&!p.fortWall&&!n.fortWall&&!p.rest&&!n.rest&&!p.rescue&&!n.rescue&&
+  !royalDetained(s,p)&&!royalDetained(s,n)&&!jailedActor(s,p)&&!jailedActor(s,n)&&!(s.warSpokenMuster===1&&(battleCampDetained(s,p)||battleCampDetained(s,n)));
+}
+function classLargeGripTarget(n){return /^(Ogre|Stone Giant|Bugbear)\b/i.test(n?.hostileForm??n?.warKind??n?.creature??'');}
+function classGripEligible(s,p,n,reach=1.15,{implement=null,large=false}={}){
+ return alive(p)&&alive(n)&&p!==n&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=reach&&!elementalCoverRay(s,p,n)&&
+  classGripTransportSafe(s,p,n)&&!n.golemId&&!n.animal&&!wildType(n)&&(!large||classLargeGripTarget(n))&&
+  classGripHand(p,implement)&&(implement!=='classMechanicalJaw'||classJawState(s,p))&&!classBuff(s,n,'immune:grapple')&&!classGrappled(s,n)&&!(p.subclassGrip&&classGrappled(s,elementalActor(s,p.subclassGrip.target)));
+}
+function takeClassGrip(s,p,n,duration=6,reach=1.15,{implement=null,large=false}={}){
+ if(!classGripEligible(s,p,n,reach,{implement,large}))return false;
+ const life=familyIdentity(n),sourceLife=familyIdentity(p),until=s.time+duration*REALM_PLAY_RATE;
+ n.subclassGrapple={source:p.id,sourceLife,life,until,reach:Math.max(1.15,reach+.18),...(implement?{implement}:{}),npcEscapeAt:s.time+3*REALM_PLAY_RATE};n.subclassGrappledUntil=until;
+ p.subclassGrip={target:n.id,life,sourceLife};(s.subclassGrappleIds??=[]).push(n.id);
+ stopRealmStride(n);n.goal=null;n.dest=null;delete n.nav;waypointCache.delete(n);return true;
+}
+function classGripDrag(s,p,n,o){
+ const g=n.subclassGrapple;if(!g||classGripSource(s,n)!==p||!classGripTransportSafe(s,p,n)||classBuff(s,n,'immune:displacement'))return false;
+ const until=s.time+Math.max(6,Math.min(18,o.duration??12.1))*REALM_PLAY_RATE;
+ g.until=Math.max(g.until,until);if(n.subclassRestrainedUntil>s.time)n.subclassRestrainedUntil=g.until;g.dragUntil=until;n.subclassGrappledUntil=g.until;p.subclassDraggingUntil=until;return true;
+}
+// Called only once all ordinary source stride geometry is accepted and
+// before the source coordinates commit. Victim movement uses the same
+// grade/room and swept obstruction checks, preserving the actual offset.
+function classGripDragStep(s,p,x,y){
+ if(!(p.subclassDraggingUntil>s.time)||s.sneakServerView)return true;
+ const n=elementalActor(s,p.subclassGrip?.target),g=n?.subclassGrapple;
+ if(!g||g.dragUntil<=s.time||classGripSource(s,n)!==p)return true;
+ const dx=x-p.x,dy=y-p.y;
+ if(Math.hypot(dx,dy)<=1e-6)return true;
+ if(classBuff(s,n,'immune:displacement')||!classGripTransportSafe(s,p,n))return false;
+ // The pair may move at the source's ordinary full speed, never across
+ // rooms, stairs, bridges, falls or impossible grades by dragging.
+ if(Number.isFinite(p.excavationZ)||Number.isFinite(n.excavationZ)||p.houseRamp||n.houseRamp||p.bridgeUnder||n.bridgeUnder||elementalFissureFall(s,p,x,y)>0)return false;
+ if((roomAt(s,x,y)?.id??null)!==(p.inside??null))return false;
+ const trial={...n};if(!classMove(s,trial,dx,dy)||Math.hypot(trial.x-n.x-dx,trial.y-n.y-dy)>.001)return false;
+ const pp={...p,x,y};
+ if(!inSameSpace(s,pp,trial)||elementalCoverRay(s,pp,trial))return false;
+ // Solid actors are not generally world blockers; enforce the pair's
+ // victim landing clearance independently to prevent dragging into crowds.
+ if(nearCombat(s,trial.x,trial.y,.25).some(t=>t!==p&&t!==n&&alive(t)&&inSameSpace(s,trial,t)&&distance(t,trial)<.22))return false;
+ const prior={x:n.x,y:n.y};n.x=trial.x;n.y=trial.y;
+ noteClassMotion(s,n,prior.x,prior.y);stopRealmStride(n);n.goal=null;n.dest=null;delete n.nav;waypointCache.delete(n);
+ return true;
+}
+function classGripCrush(s,p,n,o){
+ const g=n.subclassGrapple;if(!g||classGripSource(s,n)!==p)return false;
+ const duration=Math.max(6.1,Math.min(18,o.duration??12.1)),until=s.time+duration*REALM_PLAY_RATE;
+ g.until=Math.max(g.until,until);if(n.subclassRestrainedUntil>s.time)n.subclassRestrainedUntil=g.until;n.subclassGrappledUntil=g.until;
+ // A physical squeeze can recur only for the original live source, target
+ // and same-space grip. Releasing, escaping, changing hands or dying ends it.
+ g.crush={dice:o.dice??[1,4],next:s.time,until};return true;
+}
+function classArmGripEscapeHeal(s,p,n,o){
+ const g=n.subclassGrapple;if(!g||classGripSource(s,n)!==p)return false;
+ const until=s.time+Math.max(6.1,Math.min(18,o.duration??12.1))*REALM_PLAY_RATE;
+ g.until=Math.max(g.until,until);if(n.subclassRestrainedUntil>s.time)n.subclassRestrainedUntil=g.until;n.subclassGrappledUntil=g.until;g.escapeHeal={dice:o.dice??[1,4],until};return true;
+}
+function classEscapeAttempt(s,n){
+ const p=classGripSource(s,n),g=n.subclassGrapple;
+ if(!p||!g||!alive(n)||n.ghost||n.offline||n.rescue)return msg(false,'There is no active physical grip to escape.');
+ if(n.subclassEscapeAfter>s.time)return msg(false,'Catch your breath before trying to escape again.');
+ if(n.stunnedUntil>s.time||classIncapacitated(s,n))return msg(false,'Recover from incapacitation before struggling free.');
+ n.subclassEscapeAfter=s.time+6*REALM_PLAY_RATE;
+ if(classSave(s,p,n,{stat:'strength'},'strength','grapple')){releaseClassGrip(s,n);return msg(true,'You break the physical grip.');}
+ if(g.escapeHeal?.until>s.time&&classGripSource(s,n)===p)elementalHeal(s,p,p,classValue(s,p,{dice:g.escapeHeal.dice,rollScope:'heal'}));
+ return msg(true,'You struggle but the grip holds. Try again in six seconds.');
+}
+function stepClassGrapples(s){
+ if(!s.subclassGrappleIds?.length)return;
+ s.subclassGrappleIds=[...new Set(s.subclassGrappleIds)].filter(id=>{
+  const n=elementalActor(s,id);if(!n)return false;
+  const p=classGripSource(s,n);if(!alive(n)||!p||classBuff(s,n,'immune:grapple')){releaseClassGrip(s,n);return false;}
+  // NPC victims use the same finite opposed struggle as a player. A
+  // short first delay prevents a freshly landed hold from vanishing on
+  // the same tick; subsequent attempts honor the standard cooldown.
+  const g=n.subclassGrapple;
+  if(!n.role&&g.npcEscapeAt<=s.time&&!(n.subclassEscapeAfter>s.time)&&!(n.stunnedUntil>s.time)&&!classIncapacitated(s,n)){
+   g.npcEscapeAt=s.time+6*REALM_PLAY_RATE;classEscapeAttempt(s,n);
+   if(!classGripSource(s,n)){releaseClassGrip(s,n);return false;}
+  }
+  const q=g.crush;if(q&&q.until>s.time&&q.next<=s.time){
+   q.next=s.time+6*REALM_PLAY_RATE;
+   classDirectDamage(s,p,n,{damageType:'bludgeon',periodic:true},classValue(s,p,{dice:q.dice,rollScope:'damage'}),true);
+   if(!alive(n)||!classGripSource(s,n)){releaseClassGrip(s,n);return false;}
+  }return true;
+ });
+}
+function classOpportunityKit(p,row=null){
+ if(row?.chain){const kind='classGateChain';return heldSwingProp(p,kind)?{w:{line:'melee',range:3.5,damage:1,time:1,stat:'strength',classExactDamage:true,damageType:'bludgeon'},kind,implement:kind}:null;}
+ const {w,modular}=heroWeapon(p,p.weapon);
+ return p.weapon&&(modular||p.pack?.[p.weapon]>0)&&w?.line==='melee'&&classFreeGrip(p)&&['weapon','auxWeapon'].includes(handUseSlots(p)[weaponSide(p)])?{w,modular,kind:p.weapon}:null;
+}
+function stepClassOpportunities(s){
+ for(const p of Object.values(s.players??{})){
+  if(!classReactionAvailable(s,p))continue;
+  const rows=(p.subclassReactions??[]).filter(r=>r.until>s.time&&r.trigger==='opportunity');
+  if(!rows.length)continue;
+  for(const r of rows){
+   const kit=classOpportunityKit(p,r);if(!kit)continue;
+   const reach=kit.w.range+(kit.implement?0:classBuff(s,p,'reach')||0)+.18;
+   const now=nearCombat(s,p.x,p.y,reach+.8).filter(n=>alive(n)&&n!==p&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&distance(n,p)<=reach&&!elementalCoverRay(s,p,n)).slice(0,12).map(n=>({id:n.id,life:familyIdentity(n),x:n.x,y:n.y}));
+   const old=r.contacts??[],origin=r.origin;
+   r.contacts=now;r.origin={x:p.x,y:p.y};
+   if(!origin||distance(origin,p)>.12||p.combat||p.guardHeld||p.nextHit>s.time||p.stunnedUntil>s.time||classIncapacitated(s,p)||classGrappled(s,p)||p.stamina<treeSwingCost(s,p))continue;
+   for(const prev of old){
+    const n=elementalActor(s,prev.id);if(!alive(n)||familyIdentity(n)!==prev.life||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n)||distance(n,p)<=reach||distance(n,prev)<.03||distance(n,p)>reach+.8||classBuff(s,n,'immune:opportunity')||n.subclassWingFlyby)continue;
+    // A real segment leaving the held weapon's reach. Probe its
+    // intersection, not the distant endpoint or an invented attack roll.
+    const dx=n.x-prev.x,dy=n.y-prev.y;let lo=0,hi=1;
+    for(let j=0;j<12;j++){const m=(lo+hi)/2;if(Math.hypot(prev.x+dx*m-p.x,prev.y+dy*m-p.y)<=reach)lo=m;else hi=m;}
+    const contact={...n,x:prev.x+dx*lo,y:prev.y+dy*lo};
+    if(elementalCoverRay(s,p,contact)||!realmCanSee(s,p,n,{range:reach+1}))continue;
+    const spirit=poltergeistOpportunity(s,p,n,contact,spiritTacticsApi),victim=spirit??n,hp=victim.hp,dir={x:p.x-contact.x,y:p.y-contact.y};
+    p.stamina-=treeSwingCost(s,p);if(!kit.implement)classWeaponWear(s,p,kit.modular);p.nextHit=s.time+strikeTiming(s,kit.w,p).cooldown;
+    aimToward(p,contact.x-p.x,contact.y-p.y);p.combatCue={kind:'melee',start:s.time-.10,impact:s.time,contactEnd:s.time+.10,end:s.time+.22,x:p.aimX,y:p.aimY,range:reach,...(kit.implement?{propItem:kit.kind,propSlot:heldSwingProp(p,kit.kind),propReach:reach}:{})};
+    spendClassReaction(s,p,'subclassReactions',r);r.contacts=[];
+    const swing=kit.implement?{...kit.w,damage:classValue(s,p,{op:'damage',dice:[1,4]})}:kit.w;
+    duelHit(s,p,victim,{...swing,classOpportunity:true},kit.kind,1,dir,true,true);
+    if(spirit)break;
+    const gripOptions=kit.implement?{implement:kit.implement}:{};
+    if(r.grip!==false&&n.hp<hp&&alive(n)&&classGripEligible(s,p,n,reach+.8,gripOptions)&&!classSave(s,p,n,{stat:'strength'},'strength','grapple')){
+     // The actual intercept arrests the departing actor at the swept
+     // contact point; the reverse segment is collision checked as well.
+     classMove(s,n,contact.x-n.x,contact.y-n.y);
+     if(distance(p,n)<=reach+.05&&takeClassGrip(s,p,n,6,reach+.05,gripOptions)&&r.gripBleed)classStatus(s,p,n,r.gripBleed);
+    }
+    break;
+   }
+  }
+ }
+}
+function classCondition(s,source,target,condition){
+ if(!condition)return true;
+ const n=condition.who==='self'?source:target;if(!n)return false;
+ // Authored bounded disjunctions share one buff identity and therefore
+ // remain correct when condition changes during the lease.
+ if(condition.any&&(!Array.isArray(condition.any)||condition.any.length>4||
+   !condition.any.some(c=>c&&!c.any&&classCondition(s,source,n,c))))return false;
+ if(condition.beast!=null&&Boolean(!n.role&&Object.hasOwn(WILD_BEASTS,n.wild??''))!==condition.beast)return false;
+ if(condition.grounded!=null&&Boolean(!n.fortWall&&!n.mount&&!n.livestockMount&&!n.flying&&houseLevel(n)===0)!==condition.grounded)return false;
+ if(condition.water!=null){
+  const w=!n.inside&&!n.fortWall&&!n.mount&&!n.livestockMount?fineWaterCell(s,...terrainHex(n.x,n.y)):null;
+  const immersed=!!w&&!w.ice&&(Number.isFinite(w.head)&&w.head-shotFloor(s,n)>=.06||
+   s.fineWaterVersion!==1&&waterTile(terrain(s,n.x,n.y)));
+  if(immersed!==condition.water)return false;
+ }
+ if(condition.hidden!=null){
+  // Concealment intent alone does not suffice: an observer that can
+  // actually see this actor disqualifies the conditional heal. Bound
+  // nearby observer search to 60ft and preserve own normal sight radius.
+  const concealed=realmSneaking(s,n)||classBuff(s,n,'invisible')>0||subclassDarkAt(s,n);
+  const seen=concealed&&nearCombat(s,n.x,n.y,12).some(eye=>eye!==n&&alive(eye)&&
+   !eye.ghost&&!eye.offline&&isEnemyOf(s,eye,n)&&inSameSpace(s,eye,n)&&
+   distance(eye,n)<=12&&realmCanSee(s,eye,n,{npc:!eye.role}));
+  if(Boolean(concealed&&!seen)!==condition.hidden)return false;
+ }
+ const max=maxHealth(s,n),hp=max>0?n.hp/max:0;
+ if(condition.hpBelow!=null&&hp>condition.hpBelow||condition.hpAbove!=null&&hp<condition.hpAbove)return false;
+ if(condition.status){const k=condition.status,active=k==='stun'?n.stunnedUntil>s.time:k==='blind'?n.subclassBlindUntil>s.time:!!elementalStatus(n,k,s.time);if(!active||condition.statusSource&&elementalStatus(n,k,s.time)?.sourceId!==condition.statusSource)return false;}
+ if(condition.creature==='undead'&&!(/^Wight\b/.test(n.creature??'')||n.undead))return false;
+ if(condition.creature==='construct'&&!n.golemId)return false;
+ if(condition.carryingAlly!=null&&Boolean(n.carryingPlayerRole)!==condition.carryingAlly)return false;
+ if(condition.moving!=null&&Boolean((classMotion.get(n)??0)>s.time||(n.strideLease??0)>s.time)!==condition.moving)return false;
+ if(condition.active&&!classInterruptActive(s,n,condition.active))return false;
+ if(condition.magicUser!=null&&Boolean(n.elementalChannel||n.magicStudy||n.soulChannel||n.soulPossession||n.elementalKnown?.length||n.subclassReady||heroWeapon(n,n.weapon)?.w?.line==='magic')!==condition.magicUser)return false;
+ if(condition.sneaking!=null&&realmSneaking(s,n)!==condition.sneaking)return false;
+ if(condition.darkness!=null&&subclassDarkAt(s,n)!==condition.darkness)return false;
+ if(condition.inSpiritFog!=null&&elementalVeilJobs(s,n,.025,['spiritFog']).some(j=>j.type==='pulse'&&!elementalCoverRay(s,j.at,n))!==condition.inSpiritFog)return false;
+ if(condition.inSmoke!=null&&elementalVeilJobs(s,n,.025,['smoke']).some(j=>j.type==='pulse'&&!elementalCoverRay(s,j.at,n))!==condition.inSmoke)return false;
+ if(condition.grappledBySource!=null&&Boolean(classGripSource(s,n)===source)!==condition.grappledBySource)return false;
+ if(condition.guarding!=null&&Boolean(n.guardHeld||n.guardUntil>s.time)!==condition.guarding)return false;
+ if(condition.heldProp&&!heldSwingProp(n,condition.heldProp))return false;
+ if(condition.inside!=null&&Boolean(n.inside)!==condition.inside)return false;
+ if(condition.lightBelow!=null||condition.lightAbove!=null){const light=sceneExposure(s,n,source).level;
+  if(condition.lightBelow!=null&&light>condition.lightBelow||condition.lightAbove!=null&&light<condition.lightAbove)return false;
+ }
+ return true;
+}
+function classSave(s,source,target,spec,stat,contest=null){
+ if(!spec||target===source||!isEnemyOf(s,source,target))return false;
+ const lease=source.subclassKeySave,split=lease?.until>s.time&&lease.life===familyIdentity(source)&&alive(source)&&!['grapple','push'].includes(contest);
+ if(split)delete source.subclassKeySave;
+ const first=classSaveRoll(s,source,target,spec,stat,contest),r1=classRollReceipts.get(target);
+ const second=split?classSaveRoll(s,source,target,spec,stat,contest):true,r2=classRollReceipts.get(target);
+ if(split)classRollReceipts.set(target,{...r2,splitSaves:[{...r1,passed:first},{...r2,passed:second}],tieZero:first&&second&&r1.tieZero&&r2.tieZero});
+ if(first&&second){const linked=partyBondSave(s,target,partyBondApi);if(linked)for(const member of linked.members)elementalHeal(s,linked.p,member,classValue(s,linked.p,{dice:[1,4],op:'heal'}));return true;}
+ triggerCoinReaction(s,target,'flip');triggerClassReaction(s,target,source,'saveFail',0,'save');return false;
+}
+// A real rally confers a single inspiration die until that rally ends.
+// Stolen inspiration retains its original expiry and can never be copied.
+function inspirationAt(s,n){
+ const stolen=n.subclassInspiration;
+ if(stolen?.until>s.time&&stolen.life===familyIdentity(n))return {stolen:true,until:stolen.until};
+ const until=n.buffs?.rally??0;
+ return until>s.time&&n.subclassInspirationSpent!==until?{stolen:false,until}:null;
+}
+function takeInspiration(s,n){
+ const row=inspirationAt(s,n);if(!row)return null;
+ if(row.stolen)delete n.subclassInspiration;else n.subclassInspirationSpent=row.until;
+ return row;
+}
+function inspirationDie(s,n){return takeInspiration(s,n)?classDice(s,n,{dice:[1,6],rollScope:'inspiration'},{observe:false,allowLower:false}).total:0;}
+function classSaveRoll(s,source,target,spec,stat,contest=null){
+ const key=spec.stat??'endurance',effective=(n,k)=>Math.max(1,legacySpecialRank(n,k)-(k==='strength'?classBuff(s,n,'strengthPenalty'):0)),mods=n=>Math.floor((effective(n,key)-1)/2),
+  dc=(spec.dc??(10+Math.floor((effective(source,spec.sourceStat??stat??'intelligence')-1)/2)))+classBuff(s,source,'saveDC')+(['grapple','push'].includes(contest)?classBuff(s,source,'grappleShove'):0);
+ const low=classBuff(s,target,'lowerNextRoll')>0;if(low)delete target.subclassBuffs.lowerNextRoll;
+ const adv=classBuff(s,target,'saveAdv:all')+classBuff(s,target,'saveAdv:'+key),
+  dis=classBuff(s,target,'saveDisadv:all')+classBuff(s,target,'saveDisadv:'+key)+Number(low);
+ const die=()=>classDice(s,target,{dice:[1,20],rollScope:'save'},{observe:false,allowLower:false}).total;
+ const sample=()=>{let r=die();if(adv>dis)r=Math.max(r,die());else if(dis>adv)r=Math.min(r,die());return r;};
+ let roll=sample(),original=null;if(spendLoadedRim(s,target,'reroll')){original=roll;roll=sample();}
+ const nextKeys=['saveNext:'+key,'saveNext:all'];let bonus=0;for(const k of nextKeys){const q=classBuff(s,target,k);if(q){bonus+=q;delete target.subclassBuffs[k];}}
+ const totalBonus=mods(target)+inspirationDie(s,target)+classBuff(s,target,'save:all')+classBuff(s,target,'save:'+key)+subclassCore.coreInterestSave(s,target)+classMarkSave(s,target,{allied:elementalAllies})+necroTurretSave(s,target,elementalRuntime)+bonus+(contest==='glyph'?classBuff(s,target,'glyphSave'):0);
+ if(roll+totalBonus<dc&&(triggerCoinReaction(s,target,'rerollSave')||triggerCoinReaction(s,target,'checksumReroll'))){original??=roll;roll=sample();}
+ classParityResult(s,target,[roll],roll,'save');
+ const total=roll+totalBonus,tie=total===dc,tieZero=tie&&['damage','glyph'].includes(contest)&&classBuff(s,target,'tieSaveZero')>0;
+ const sourceWins=tie&&classBuff(s,source,'tieFavor')>0&&!(classBuff(s,target,'tieFavor')>0)&&!tieZero;
+ classRollReceipts.set(target,{scope:'save',dice:[roll],rawTotal:roll,total:roll,checkTotal:total,dc,tie,tieZero,lower:low,at:s.time,...(original!==null?{rerolled:[original]}:{})});
+ return total>dc||tie&&!sourceWins||triggerCoinReaction(s,target,'saveToPass');
+}
+// Only a purchased, explicitly self-cleansing variant may be used while
+// subject to the very condition it removes. Other effects remain locked.
+function classVoluntaryProne(s,p){
+ const q=elementalStatus(p,'prone',s.time);return !!(q?.voluntaryUntil>s.time);
+}
+function classFreeProne(s,p){
+ const q=elementalStatus(p,'prone',s.time);
+ return !!(q?.voluntaryUntil>s.time&&!(q.forcedUntil>s.time)&&!(p.stunnedUntil>s.time)&&!elementalStatus(p,'sleep',s.time)&&!elementalStatus(p,'paralysis',s.time)&&!elementalStatus(p,'fear',s.time));
+}
+function classAnkleProne(s,p){
+ return !!(elementalStatus(p,'prone',s.time)&&!(p.stunnedUntil>s.time)&&!elementalStatus(p,'sleep',s.time)&&!elementalStatus(p,'paralysis',s.time)&&!elementalStatus(p,'fear',s.time));
+}
+function classDropProne(s,p){
+ if(!alive(p)||classIncapacitated(s,p)||classGrappled(s,p)||p.livestockMount||p.chassisRide||p.fortWall||p.bodyCart||p.tradeCart||p.bodyCarry||p.carryingPlayerRole||p.rest||p.rescue||royalDetained(s,p)||jailedActor(s,p))return false;
+ if(!applyElementalStatus(s,p,{id:'prone',duration:6,magnitude:1,classStatus:true,voluntary:true},p,elementalRuntime))return false;
+ stopRealmStride(p);p.goal=null;p.task=null;p.guardHeld=false;p.guardUntil=0;return true;
+}
+function classStandProne(s,p){
+ const q=elementalStatus(p,'prone',s.time);
+ if(!alive(p)||p.ghost||p.offline||p.rescue||!q?.voluntaryUntil)return msg(false,'You are not voluntarily prone.');
+ if(p.elementalChannel||attackInProgress(p,s.time))return msg(false,'Finish your current attack or channel before standing.');
+ if(q.forcedUntil>s.time){p.elementalStatuses.prone={until:q.forcedUntil,forcedUntil:q.forcedUntil,magnitude:1};return msg(true,'Voluntary stance released; the hostile knockdown still holds.');}
+ delete p.elementalStatuses.prone;return msg(true,'You stand without spending stamina or time.');
+}
+function classProneAttackPlan(s,p,plan){
+ return plan?.ability?.id==='cls-the-grave-robber-gambler-09'&&plan.ops.some(o=>o.op==='ankleStab')&&classAnkleProne(s,p)&&!(p.nextHit>s.time);
+}
+function classSelfRecovery(s,p,plan){
+ if(plan?.ability?.id==='cls-clockwork-taxidermist-09'&&plan.ops.some(o=>o.op==='escapementEscape')&&elementalStatus(p,'wireRestraint',s.time)&&!(p.stunnedUntil>s.time)&&!['prone','sleep','paralysis','fear'].some(k=>elementalStatus(p,k,s.time)))return true;
+ if(plan?.ops.some(o=>['mortarClear','soapyCleanse','escapementEscape'].includes(o.op))&&plan.ops.every(o=>o.target==='self'&&['mortarClear','soapyCleanse','escapementEscape'].includes(o.op))&&elementalStatus(p,'wireRestraint',s.time)&&!(p.stunnedUntil>s.time)&&!['prone','sleep','paralysis','fear'].some(k=>elementalStatus(p,k,s.time)))return true;
+ if(!plan||!plan.ops.length||plan.ops.some(o=>o.target!=='self'||!['cleanse','shorten','standStep'].includes(o.op)))return false;
+ const active=['stun','prone','sleep','paralysis','fear'].filter(k=>k==='stun'?p.stunnedUntil>s.time:elementalStatus(p,k,s.time));
+ return active.length>0&&active.every(k=>plan.ops.some(o=>o.op==='cleanse'&&o.ids?.includes(k)||o.op==='shorten'&&o.id===k||o.op==='standStep'&&k==='prone'));
+}
+// Only the learned selected Hand-Sign mode may itself be cast under
+// silence; a paid subsequent channel consumes one identity-bound lease.
+function classHandSignPlan(p){const q=p.subclassReady;return !!q&&subclassCastPlan(p,q.id,q.letters,'spell')?.ops.some(o=>o.op==='handSign');}
+function classSilentLease(s,p){const q=p.subclassSilentLease;return q?.until>s.time&&q.life===familyIdentity(p);}
+function classSilentAllowed(s,p){return classHandSignPlan(p)||classSilentLease(s,p);}
+function classSilentStart(s,p,plan){
+ if(!elementalStatus(p,'silence',s.time))return false;
+ if(plan?.ops.some(o=>o.op==='handSign'))return true;
+ if(!classSilentLease(s,p))return false;
+ delete p.subclassSilentLease;return true;
+}
+function classCurrentSilenceGuard(s,p){
+ if(p.elementalChannel?.silentChannel)return true;
+ if(!p.elementalChannel)return false;
+ if(p.elementalChannel.subclassId==='cls-cipher-weaver-08'&&p.elementalChannel.subclassLetters?.includes('E')){
+  p.elementalChannel.silentChannel=true;return true;
+ }
+ if(!classSilentLease(s,p))return false;
+ delete p.subclassSilentLease;p.elementalChannel.silentChannel=true;return true;
+}
+function classReadiedRecovery(s,p){
+ const q=p.subclassReady;const plan=q&&subclassCastPlan(p,q.id,q.letters,'spell');return !!plan&&(classSelfRecovery(s,p,plan)||classProneAttackPlan(s,p,plan));
+}
+function classHotbarRecovery(s,p,a){
+ if(a.action!=='skillHotbar'||a.op!=='use'||!Number.isInteger(a.slot)||a.slot<0||a.slot>=10)return false;
+ const row=skillHotbars(p),id=row.bars[row.active]?.[a.slot];
+ return typeof id==='string'&&id.startsWith('subclass:')&&classSelfRecovery(s,p,subclassCastPlan(p,id.slice(9),null,'skill'));
+}
+function classIncapacitated(s,n){return ['prone','sleep','paralysis','wireRestraint'].some(k=>elementalStatus(n,k,s.time));}
+function classTauntedTarget(s,n,r=12){
+ const q=n?.subclassTaunt;if(!q||q.until<=s.time||n.role)return null;
+ const target=elementalActor(s,q.id);
+ return alive(target)&&familyIdentity(target)===q.life&&distance(n,target)<=r&&inSameSpace(s,n,target)&&isEnemyOf(s,n,target)&&realmCanSee(s,n,target,{range:r})?target:null;
+}
+function classDropAggro(s,p,target,r=12,clearMarks=false){
+ const enemies=target===p?nearCombat(s,p.x,p.y,r).filter(n=>n!==p&&alive(n)&&!n.role&&isEnemyOf(s,n,p)):[target];
+ let cleared=0;
+ for(const n of enemies){
+  if(!n||n.role||!alive(n)||!isEnemyOf(s,n,p))continue;
+  const q=s.sightIntel?.[n.id];if(q?.target===p.id){delete s.sightIntel[n.id];cleared++;}
+  if(n.subclassTaunt?.id===p.id){delete n.subclassTaunt;cleared++;}
+  const orders=battleFields.get(s)?.orders;if(orders?.get(n)?.target===p){orders.delete(n);cleared++;}
+ }
+ if(clearMarks)cleared+=clearClassMarksOn(s,p);
+ return cleared;
+}
+// A Writ is a brief actor-level magical cease-fire. It neither edits
+// faction diplomacy nor grants passage, property, trade or command rights.
+const writPunishment=new WeakSet();
+const writMember=n=>({id:n.id,life:familyIdentity(n)});
+function writHas(rows,n){return !!n&&rows.some(r=>r.id===n.id&&r.life===familyIdentity(n));}
+function activeWritPair(s,a,b){
+ if(writPunishment.has(s)||!(s.subclassWritUntil>s.time))return null;
+ return (s.subclassWrits??[]).find(r=>r.until>s.time&&(writHas(r.friends,a)&&writHas(r.foes,b)||writHas(r.friends,b)&&writHas(r.foes,a)))??null;
+}
+function weakenWritFoes(s,p,foes){for(const n of foes.filter(a=>distance(a,p)<=3).slice(0,12)){n.subclassWritAttack={life:familyIdentity(n),until:s.time+6*REALM_PLAY_RATE};abilityVisual(s,'mark',n,p,n);}}
+function armWritPunishment(s,p){
+ const rows=(s.subclassWrits??[]).filter(r=>r.until>s.time&&writHas(r.friends,p));
+ if(rows.length){for(const r of rows)r.punish=true;return;}
+ p.subclassWritPenalty={life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};
+}
+function startWrit(s,p,allies,foes,punish){
+ const friends=[p,...allies.filter(a=>combatPartyAllies(s,p,a)&&distance(a,p)<=3)].slice(0,12),enemies=foes.filter(a=>distance(a,p)<=3).slice(0,12);
+ if(!enemies.length)return false;
+ for(const a of friends){const lease=a.subclassWritPenalty;if(lease?.until>s.time&&lease.life===familyIdentity(a)){punish=true;delete a.subclassWritPenalty;}}
+ const until=s.time+6*REALM_PLAY_RATE,row={id:'writ-'+(++s.serial),at:s.time,until,friends:friends.map(writMember),foes:enemies.map(writMember),punish:!!punish,punished:[]};
+ (s.subclassWrits??=[]).push(row);s.subclassWrits=s.subclassWrits.filter(r=>r.until>s.time).slice(-16);s.subclassWritUntil=Math.max(s.subclassWritUntil??0,until);
+ // NPC windups committed before the Writ cannot be mistaken for an
+ // intentional subsequent breach. Physical projectiles already in
+ // flight are not erased; their contact is harmless during the Writ.
+ for(const n of enemies)if(!n.role){n.combat=null;n.combatCue=null;classDropAggro(s,p,n,3,false);}
+ abilityVisual(s,'ward',p,p,p);return true;
+}
+function blockWritContact(s,a,b,w){
+ const row=activeWritPair(s,a,b);if(!row)return false;
+ if(row.punish&&!w.classReactive&&!w.elementalPeriodic&&!(Number.isFinite(w.classShotBorn)&&w.classShotBorn<row.at)&&!writHas(row.punished,a)){
+  row.punished.push(writMember(a));
+  writPunishment.add(s);try{
+   // The actual opposing witness enforces the brief magical sanction;
+   // no unrelated civilians are attacked and no recursive punishment.
+   classDirectDamage(s,b,a,{damageType:'psychic'},classValue(s,b,{dice:[1,6]}),true);
+   abilityVisual(s,'mark',a,b,a);
+  }finally{writPunishment.delete(s);}
+ }
+ return true;
+}
+// Toll of Rust moves one actual unit of currently worn defense. The
+// borrowed point is not fabricated on an unarmored foe, and cannot survive
+// loss/replacement of the particular armor that was drained.
+function wornRustArmor(n){
+ const g=gearEquippedItem(n,'armor');
+ if(g?.durability>0&&gearStats(g).defense>=1)return {key:'gear:'+g.id,defense:gearStats(g).defense};
+ const k=n?.armor;if(!g&&k&&n.pack?.[k]>0&&(GEAR[k]?.defense??0)>=1)return {key:'raw:'+k,defense:GEAR[k].defense};
+ return null;
+}
+// Bellows Overheat acts on worn metal mail, not generic defense.
+ // Forged mail has unique custody: heat-warped links travel with that item
+ // and require a paid repair. Raw fungible mail has a bounded hot-metal
+ // lease until it cools; changing to leather/robes never carries the penalty.
+function wornMeltableMail(s,n){
+ const g=gearEquippedItem(n,'armor');
+ if(g)return g.kind==='armor'&&g.parts?.some(q=>q.kind==='mail'&&!q.broken)&&g.durability>0&&gearStats(g).defense>=1?{gear:g}:null;
+ const h=n?.subclassHotMail,points=h?.until>s.time&&h.life===familyIdentity(n)?h.points:0;
+ return n?.armor==='armor'&&n.pack?.armor>0&&GEAR.armor.defense-points>=1?{raw:true,points}:null;
+}
+function hotMailPenalty(s,n){
+ const row=n?.subclassHotMail;
+ return row?.until>s.time&&row.life===familyIdentity(n)&&n.armor==='armor'&&n.pack?.armor>0&&!gearEquippedItem(n,'armor')?Math.min(6,row.points):0;
+}
+function meltWornMail(s,p,n){
+ const m=wornMeltableMail(s,n);if(!m)return false;
+ if(m.gear)m.gear.meltedMail=Math.min(24,(m.gear.meltedMail??0)+1);
+ else n.subclassHotMail={life:familyIdentity(n),points:m.points+1,until:s.time+6*REALM_PLAY_RATE};
+ abilityVisual(s,'burn',n,p,n);return true;
+}
+// A mineral pouch is an actual carried bag whose stored cargo consists
+// of mineral ingredients. Quick-swap selects a different pouch, opens an
+// already-worn one or equips a stowed one by the ordinary slot rules.
+// Never clone/consume cargo; a pinned container cannot be opened this way.
+const mineralPouchGoods=new Set(['sand','clay','stone','ore','granite','basalt','gabbro','mica','amphibole','pyroxene','peridotite','olivine','garnet','diamond','crystal','glass','goldOre','silverOre','copperOre','zincOre']);
+function prepareMineralSwap(s,p){
+ const layout=p.carryPacks;
+ if(!layout||pinnedPouch(s,p)||p.role<2)return null;
+ const ids=Object.keys(layout.items??{}).sort(),active=ids.indexOf(layout.active);
+ const ordered=ids.slice(active+1).concat(ids.slice(0,Math.max(0,active)));
+ for(const id of ordered){
+  const row=layout.items[id],model=physicalPackKind(row.kind);
+  if(!model||id===layout.active||pinnedPouch(s,p,id))continue;
+  const cargo=packGoods(s,p,row);
+  if(!cargo.length||cargo.some(([k])=>!mineralPouchGoods.has(k)))continue;
+  const options=row.slot?[{mode:'open',id}]:model.slots.map(slot=>({mode:'equip',id,slot}));
+  for(const a of options){const trial=structuredClone(p);if(carryPackAction(s,trial,a).ok&&trial.carryPacks.active===id)return a;}
+ }
+ return null;
+}
+// Silt Shield coats the caster with one genuinely collected wet-soil
+// parcel. Hardened mud adds physical protection until it cracks/drys.
+function prepareMudArmor(s,p){
+ if(s.subclassMudCoats?.[p.id])return null;
+ const carried=craftCarriedSources(s,p).find(q=>q.qty('wetDirt')>=1);
+ if(carried)return {source:carried,holder:carried.holder};
+ const pile=craftGroundPiles(s,p,['wetDirt']).find(d=>d.pack.wetDirt>=1);
+ return pile?{pile,holder:pile}:null;
+}
+function commitMudArmor(s,p,row){
+ if(!row||row.holder.pack.wetDirt<1||s.subclassMudCoats?.[p.id])return false;
+ const material={pack:{}};if(carryPackMove(row.holder,material,'wetDirt',1)!==1)return false;
+ row.source?.finish?.();if(row.pile&&!count(row.pile.pack)&&!row.pile.warPlanPapers?.length)delete s.drops[row.pile.id];
+ const until=s.time+6*REALM_PLAY_RATE;
+ (s.subclassMudCoats??={})[p.id]={life:familyIdentity(p),until,last:{x:p.x,y:p.y,inside:p.inside??null,houseHeight:p.houseHeight??0,role:p.role}};
+ p.mudArmorUntil=until;abilityVisual(s,'ward',p,p,p);return true;
+}
+function mudArmorDefense(s,n){
+ const row=s.subclassMudCoats?.[n.id];return row?.until>s.time&&row.life===familyIdentity(n)?2:0;
+}
+function mudSealState(s,n){const row=s.subclassMudSeals?.[n.id];return row?.life===familyIdentity(n)&&row.until>s.time?row:null;}
+function attachMudSeal(s,shot,p,n){
+ const cargo=shot.classThrown;if(!cargo||cargo.kind!=='wetDirt'||cargo.cargo?.pack?.wetDirt!==1||!breathingActor(n)||mudSealState(s,n)||!isEnemyOf(s,p,n))return false;
+ // A real paid head contact transfers the wet lump into a face covering.
+ // Keep its only custody until loosened. A missed/blocked throw remains a
+ // normal dropped item; ordinary dirt has no such breathing effect.
+ const until=s.time+6*REALM_PLAY_RATE;
+ (s.subclassMudSeals??={})[n.id]={life:familyIdentity(n),until,last:{x:n.x,y:n.y,inside:n.inside??null,houseHeight:n.houseHeight??0}};
+ n.subclassMudSealUntil=until;delete shot.classThrown;if(p.lastSubclassThrow?.ref===shot.ref)delete p.lastSubclassThrow;
+ classStatus(s,p,n,{id:'silence',duration:6,magnitude:1});
+ elementalCue(s,{x:n.x,y:n.y,inside:n.inside??null,houseHeight:houseLevel(n),mode:'impact',radius:.42,color:'#785b3d',name:'Mud on face',lifetime:.8});return true;
+}
+function classMortarEligible(s,p){
+ return !!(mudSealState(s,p)||s.subclassMudCoats?.[p.id]?.life===familyIdentity(p)||!p.inside&&soilWaterlogged(s,p.x,p.y)||mortarWebRows(s,p,subclassWorldApi).length);
+}
+function classMortarClear(s,p){
+ const seal=mudSealState(s,p);if(seal){const until=seal.until;seal.until=s.time;if(p.elementalStatuses?.silence?.until===until)delete p.elementalStatuses.silence;stepMudSeals(s);}
+ const coat=s.subclassMudCoats?.[p.id];if(coat?.life===familyIdentity(p)){coat.until=s.time;stepMudCoats(s);}
+ if(!p.inside&&soilWaterlogged(s,p.x,p.y)){
+  const [q,r]=terrainHex(p.x,p.y),amount=20*FINE_WATER_BUCKET;
+  excavateSoilWater(s,q,r,0,{removed:amount,wet:false},v=>terrainHexNeighborPoints(p.x,p.y).some(n=>!fineEarthProtected(s,p,n.x,n.y,true)&&pourFineWater(s,n.x,n.y,v/FINE_WATER_BUCKET)));
+ }
+ mortarClearWebs(s,p,subclassWorldApi);
+}
+function stepMudSeals(s){
+ for(const [id,r] of Object.entries(s.subclassMudSeals??{})){
+  const n=elementalActor(s,id),same=n&&familyIdentity(n)===r.life;
+  if(same&&alive(n)&&r.until>s.time){r.last={x:n.x,y:n.y,inside:n.inside??null,houseHeight:n.houseHeight??0};continue;}
+  const at=same?n:r.last;
+  if(!depositDrop(s,at,{wetDirt:1},sector(s,at.x,at.y),0)){const key=next(s,'d');s.drops[key]={id:key,x:r.last.x,y:r.last.y,pack:{wetDirt:1},flag:null,reserved:null};}
+  if(same)delete n.subclassMudSealUntil;delete s.subclassMudSeals[id];
+ }
+}
+function stepMudCoats(s){
+ for(const [id,row] of Object.entries(s.subclassMudCoats??{})){
+  const n=elementalActor(s,id),same=n&&familyIdentity(n)===row.life;
+  if(same&&alive(n)&&row.until>s.time){row.last={x:n.x,y:n.y,inside:n.inside??null,houseHeight:n.houseHeight??0,role:n.role};continue;}
+  // The used wet dirt dries into exactly one recoverable soil parcel.
+  const at=same?n:row.last;
+  cargoOverflowPile(s,at,{dirt:1},sector(s,at.x,at.y),'mudCoat:'+id,null);
+  if(same)delete n.mudArmorUntil;delete s.subclassMudCoats[id];
+ }
+}
+function validRustLoan(s,r){
+ if(r.until<=s.time)return null;
+ const a=elementalActor(s,r.from),b=elementalActor(s,r.to);
+ if(!alive(a)||!alive(b)||familyIdentity(a)!==r.fromLife||familyIdentity(b)!==r.toLife||wornRustArmor(a)?.key!==r.armor)return null;
+ return {a,b};
+}
+function rustArmorDelta(s,n){
+ if(!s.subclassRustLoans?.length)return 0;
+ let points=0;for(const r of s.subclassRustLoans){const pair=validRustLoan(s,r);if(pair){if(pair.a.id===n.id)points--;if(pair.b.id===n.id)points++;}}return points;
+}
+function prepareRustLoan(s,p,n,extra=0){
+ const armor=wornRustArmor(n);if(!armor||n===p||(s.subclassRustLoans??[]).filter(r=>validRustLoan(s,r)).length>=16)return null;
+ const taken=(s.subclassRustLoans??[]).filter(r=>r.from===n.id&&validRustLoan(s,r)).length;
+ return armor.defense+taken*-1+Math.min(0,classBuff(s,n,'armor'))>=1+extra?{n,armor}:null;
+}
+function commitRustLoan(s,p,row){
+ if(!row)return false;
+ (s.subclassRustLoans??=[]).push({from:row.n.id,fromLife:familyIdentity(row.n),to:p.id,toLife:familyIdentity(p),armor:row.armor.key,until:s.time+6*REALM_PLAY_RATE});
+ abilityVisual(s,'mark',row.n,p,row.n);abilityVisual(s,'ward',p,p,p);return true;
+}
+const classCivicAuthority=new WeakSet();
+function classCivicEnemy(s,a,b){classCivicAuthority.add(s);try{return isEnemyOf(s,a,b);}finally{classCivicAuthority.delete(s);}}
+// Royal Seal invokes existing lawful civic authority, not an ownership
+// override. A guard can accept a neutral visitor only at an actual staffed
+// gate and only while no hostile alert is present.
+function sealCanOrder(s,p,n){
+ if(!n||!alive(n)||n.role||n.creature||n.child||!n.flag||n.ghost||n.offline||n.rescue||n.rest||n.bed||n.combat||n.messenger||n.construction||n.jailDuty||n.royalDuty||n.royalDeployment||n.warPlan||rtsManages(s,n)||royalDetained(s,n)||jailedActor(s,n)||settlementReportDuty(s,n)||civicDefenseHeld(s,n)||battlefieldActing(s,n))return false;
+ const f=s.buildings[n.flag];if(!alive(f)||hostileSettlementCivic(s,p,f)||classCivicEnemy(s,n,p))return false;
+ const r=warPlayerRegiment(s,p);
+ return propertyOwner(s,f)===p.role||r?.members?.includes(n.id)||!n.unit&&!n.watch&&canManageFactionJobs(s,p,f);
+}
+function sealTownGate(s,p){
+ if(p.inside||p.fortWall)return null;
+ const rows=nearbyFortWalls(s,p.x,p.y).filter(w=>w?.gate&&w.flag&&!w.warCamp&&(w.hp??0)>0&&distance(w,p)<=1.7).sort((a,b)=>distance(p,a)-distance(p,b)||String(a.id).localeCompare(String(b.id)));
+ const w=rows[0];if(!w)return null;
+ const f=s.buildings[w.flag],t=knownBannerTown(s,w.flag);
+ const old=gateWatchOf(s)?.posts??{},posts=t?.civicWatch?.posts??{};
+ const guards=[...new Set([...Object.entries(old).filter(([_,o])=>o.gate===w.id||o.gate===w.gate.pairedWith).map(([id])=>id),...Object.entries(posts).filter(([_,o])=>o.role==='guard'&&(o.gate===w.id||o.gate===w.gate.pairedWith)).map(([id])=>id)])]
+  .map(id=>s.people[id]).filter(n=>alive(n)&&!n.offline&&!n.ghost&&!n.rescue&&!n.inside&&n.flag===w.flag&&distance(n,w)<=3.6&&canSpeakToCitizen(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b));
+ const guard=guards[0],lawful=alive(f)&&!hostileSettlementCivic(s,p,f)&&!heroAtWar(s,p,w.flag);
+ const authority=lawful&&(w.owner===p.role||canInteractProperty(s,p,f)),independent=npcSettlementGate(s,w);
+ const threatened=!!(npcGateApi.underSiege(s,w)||guard&&(npcGateApi.danger(s,guard,w)||classCivicEnemy(s,guard,p)));
+ // Owned gates require existing interaction permission. A neutral
+ // independent settlement can choose to honor a recognized Royal Seal.
+ const neutral=independent&&!!guard&&!threatened&&(t?.relation??0)>=-15;
+ const canPass=!!lawful&&!threatened&&(authority||neutral);
+ return {w,guard,canPass,reason:!lawful?'Hostile territory: no civic permission.':threatened?'Gate watch is responding to danger.':authority?'Your existing authority permits this gate.':neutral?'The neutral gate watch recognizes the Royal Seal.':'The gate watch does not grant passage.'};
+}
+function sealMilitia(s,p,n){
+ if(!alive(n)||n.role||n.creature||n.child||n.ghost||n.offline||n.rescue||!n.flag||!securityArmed(n)&&!n.royalRegiment||!n.weapon||GEAR[n.weapon]?.slot!=='weapon'||royalDetained(s,n)||jailedActor(s,n))return false;
+ const f=s.buildings[n.flag],r=warPlayerRegiment(s,p);
+ return alive(f)&&!hostileSettlementCivic(s,p,f)&&!classCivicEnemy(s,n,p)&&(propertyOwner(s,f)===p.role||r?.members?.includes(n.id));
+}
+function rallyRoyalSeal(s,p,rows){
+ for(const n of rows){const key='royal-seal:militia',bag=(n.subclassWeaponEdges??=[]).filter(e=>e.until>s.time&&e.key!==key).slice(-5);bag.push({key,until:s.time+6*REALM_PLAY_RATE,dice:[1,4]});n.subclassWeaponEdges=bag;abilityVisual(s,'ward',n,p,n);}
+ warSpeech(s,p,'Militia, rally to the Royal Seal!','shout');
+}
+function prepareRoyalSeal(s,p,v){
+ const camp=s.warPlanning===1?fieldCampSealPreview(s,p,fieldCampAccessApi):null,town=camp?null:sealTownGate(s,p);
+ const people=nearCombat(s,p.x,p.y,2.2).filter(n=>s.people[n.id]===n&&canSpeakToCitizen(s,p,n)&&((n.x-p.x)*v.x+(n.y-p.y)*v.y>=Math.max(0,distance(p,n))*.10||distance(p,n)<.12)&&!n.child&&!n.creature).sort((a,b)=>distance(a,p)-distance(b,p)||String(a.id).localeCompare(String(b.id)));
+ const person=people[0]??town?.guard??null,command=people.find(n=>sealCanOrder(s,p,n))??null,flag=person&&s.buildings[person.flag];
+ const report=camp?.reason??town?.reason??(person?sealCanOrder(s,p,person)?'You have lawful command authority over '+(person.name??'this resident')+'.':hostileSettlementCivic(s,p,flag)?'This resident belongs to hostile territory.':'You do not command this resident.':'No nearby guard or citizen is available for an authority check.');
+ const militia=nearCombat(s,p.x,p.y,3).filter(n=>sealMilitia(s,p,n)&&distance(n,p)<=3&&inSameSpace(s,p,n)&&realmCanSee(s,p,n,{range:3})).sort((a,b)=>distance(a,p)-distance(b,p)||String(a.id).localeCompare(String(b.id))).slice(0,12);
+ return {camp,town,person,command,militia,report};
+}
+function commandRoyalSeal(s,p,n){
+ if(!sealCanOrder(s,p,n))return false;
+ n.subclassSealOrder={by:p.id,life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};
+ aimToward(n,p.x-n.x,p.y-n.y);warSpeech(s,p,'By the Royal Seal, hold here.','talk');warSpeech(s,n,'Understood. Holding here.','talk',.25*REALM_PLAY_RATE);return true;
+}
+function stepRoyalSealOrder(s,n){
+ const r=n.subclassSealOrder;if(!r)return false;const p=elementalActor(s,r.by);
+ // Duty, personal safety, and new urgent orders take precedence.
+ if(r.until<=s.time||!alive(p)||familyIdentity(p)!==r.life||!sealCanOrder(s,p,n)||!inSameSpace(s,p,n)||nearCombat(s,n.x,n.y,5).some(a=>alive(a)&&isEnemyOf(s,n,a)&&realmCanSee(s,n,a,{npc:true,range:5}))){delete n.subclassSealOrder;return false;}
+ aimToward(n,p.x-n.x,p.y-n.y);return true;
+}
+function grantRoyalSeal(s,p,row){
+ if(row.camp?.canPass)return fieldCampAccessAction(s,p,{action:'fieldCampEntryRequest',id:row.camp.id,reason:'audience'},fieldCampAccessApi);
+ if(!row.town?.canPass)return msg(false,row.report);
+ const {w,guard}=row.town;
+ for(const leaf of [w,s.walls[w.gate.pairedWith]])if(leaf?.gate&&leaf.flag===w.flag&&(leaf.hp??0)>0){
+  const wasOpen=!!leaf.gate.open;leaf.gate.open=true;
+  leaf.gate.npcHoldUntil=Math.max(leaf.gate.npcHoldUntil??0,s.time+10*REALM_PLAY_RATE);
+  if(!wasOpen&&!npcSettlementGate(s,leaf)){leaf.gate.subclassSealCloseAt=leaf.gate.npcHoldUntil;s.subclassSealGateUntil=leaf.gate.npcHoldUntil;}
+ }
+ bumpMap(s);warSpeech(s,p,'Royal Seal. I request safe passage.','talk');if(guard)warSpeech(s,guard,'You may pass.','talk',.25*REALM_PLAY_RATE);
+ return msg(true,'The gate is open for safe passage for ten seconds.');
+}
+function stepSealGates(s){
+ if(!s.subclassSealGateUntil)return;
+ let active=false;
+ for(const w of Object.values(s.walls??{}))if(w.gate?.subclassSealCloseAt){
+  if(!w.gate.open||!(w.hp>0)){delete w.gate.subclassSealCloseAt;continue;}
+  if(Math.max(w.gate.subclassSealCloseAt,w.gate.npcHoldUntil??0)>s.time){active=true;continue;}
+  if(nearCombat(s,w.x,w.y,4).some(n=>alive(n)&&!n.fortWall&&!n.inside&&fortSegmentGap(w,n.x,n.y)<FORT_WIDTH*.5+.28)){active=true;continue;}
+  w.gate.open=false;delete w.gate.subclassSealCloseAt;bumpMap(s);
+ }
+ if(active)s.subclassSealGateUntil=s.time+10*REALM_PLAY_RATE;else delete s.subclassSealGateUntil;
+}
+// One genuine area-only protective lease on an eligible party ally.
+// Direct arrows, weapon swings and single-target spells do not consume it.
+function armCoffinAreaWard(s,p,n){
+ if(!alive(n)||n===p||!combatPartyAllies(s,p,n))return false;
+ n.subclassCoffinWard={owner:p.id,ownerLife:familyIdentity(p),life:familyIdentity(n),until:s.time+6*REALM_PLAY_RATE};
+ abilityVisual(s,'ward',n,p,n);return true;
+}
+// Evasion is a real one-contact defensive lease, only a damaging area
+// exposure can spend it. A targeted projectile, melee strike or harmless
+// status never consumes it. Candle-Vault checks an actual opposed agility
+// save; Coffin-Dodger W evades the next qualifying area without that roll.
+function prepareOarPush(s,p,v){
+ if(p.livestockMount||p.mount||boneChassisFor(s,p)||royalDetained(s,p)||jailedActor(s,p)||classGrappled(s,p)||p.bodyCart||p.tradeCart||p.fortWall)return null;
+ const trial={...p},len=2;
+ if(!classMove(s,trial,v.x*len,v.y*len)||distance(trial,p)<len-.04)return null;
+ for(let q=.25;q<=len+.001;q+=.25){
+  const at={...p,x:p.x+v.x*q,y:p.y+v.y*q};
+  const water=waterSurfaceLevel(s,at.x,at.y);if(water!=null&&water-groundHeight(s,at.x,at.y)>.35&&!tileDeckAt(s,at.x,at.y,p.bridgeUnder))return null;
+  if(!sameRealmLand(s,p,at)||nearCombat(s,at.x,at.y,.48).some(n=>n!==p&&alive(n)&&inSameSpace(s,p,n)&&distance(at,n)<.4))return null;
+ }
+ return {dx:trial.x-p.x,dy:trial.y-p.y};
+}
+function armAreaAvoid(s,n,mode){
+ (n.subclassAreaAvoid??={})[mode]={life:familyIdentity(n),until:s.time+6*REALM_PLAY_RATE};
+}
+function classAreaAvoid(s,source,n,damaging,kind){
+ if(!damaging||!source||!alive(n)||!isEnemyOf(s,source,n))return false;
+ const bank=n.subclassAreaAvoid;if(!bank)return false;
+ for(const mode of ['guaranteed','muddy','agility','oar']){
+  const r=bank[mode];if(!r||r.until<=s.time||r.life!==familyIdentity(n))continue;
+  if(mode==='oar'&&(kind!=='splash'||!heldSwingProp(n,'classOar')))continue;
+  delete bank[mode];
+  if(mode==='agility'&&!classSave(s,source,n,{stat:'agility',sourceStat:'intelligence'},'intelligence'))return false;
+  abilityVisual(s,'ward',n,n,n);return true;
+ }
+ return false;
+}
+function blockCoffinArea(s,source,target,damaging=true,kind='area'){
+ if(classAreaAvoid(s,source,target,damaging,kind))return true;
+ const row=target?.subclassCoffinWard;if(!row||row.until<=s.time||row.life!==familyIdentity(target))return false;
+ const p=elementalActor(s,row.owner);
+ if(!alive(p)||familyIdentity(p)!==row.ownerLife||!combatPartyAllies(s,p,target)||source&&!isEnemyOf(s,source,target))return false;
+ delete target.subclassCoffinWard;abilityVisual(s,'ward',target,p,target);return true;
+}
+function classCalmedTarget(s,n,target){
+ const r=n?.subclassCalm;if(!r||r.until<=s.time||n.role)return false;
+ const owner=elementalActor(s,r.id);
+ return alive(owner)&&familyIdentity(owner)===r.life&&inSameSpace(s,n,owner)&&distance(n,owner)<=12&&
+   (owner.id===target?.id||combatPartyAllies(s,owner,target));
+}
+function classCharmed(s,n,target){const row=elementalStatus(n,'charm',s.time);return !!(row?.sourceId&&row.sourceId===target?.id);}
+function classFearDestination(s,n){
+ const row=elementalStatus(n,'fear',s.time);if(!row)return null;
+ const src=elementalActor(s,row.sourceId)??row.source;
+ if(!src||!Number.isFinite(src.x+src.y))return null;
+ const dx=n.x-src.x,dy=n.y-src.y,m=Math.hypot(dx,dy)||1;
+ return {x:n.x+(dx||.01)/m*4,y:n.y+dy/m*4};
+}
+function threadSafe(s,n){
+ return alive(n)&&!n.golemId&&!n.animal&&!wildType(n)&&!n.rescue&&!n.rest&&!n.ghost&&!n.offline&&!n.mount&&!n.livestockMount&&!n.chassisRide&&!n.fortWall&&!Number.isFinite(n.excavationZ)&&!n.bodyCarry&&!n.carryingPlayerRole&&!n.bodyCart&&!n.tradeCart&&!royalDetained(s,n)&&!jailedActor(s,n)&&!battleCampDetained(s,n)&&!n.subclassWingCarrier&&!n.subclassRopeRide&&!(n.subclassPierVaultUntil>s.time)&&!classIncapacitated(s,n)&&!(n.stunnedUntil>s.time)&&!elementalStatus(n,'fear',s.time);
+}
+const threadConsentApi={
+ rate:REALM_PLAY_RATE,actor:elementalActor,life:familyIdentity,alive:n=>alive(n),party:combatPartyAllies,same:inSameSpace,near:nearCombat,
+ safe:threadSafe,visible:(s,a,b)=>realmCanSee(s,a,b,{range:3}),clear:(s,a,b)=>!elementalCoverRay(s,a,b),
+ npcAssent:(s,p,n)=>!n.role&&!n.creature&&!n.golemId&&!n.animal&&threadSafe(s,n)&&!n.guardHeld&&!attackInProgress(n,s.time)&&!realmActionChannel(n)&&combatPartyAllies(s,p,n)&&n.party===p.role,
+ revoke:(s,p,n)=>{
+  subclassCore.coreUnlinkThread(p,n,'ally');
+  const r=s.subclassThreadMoves?.[n.id];if(r?.ownerId===p.id){delete s.subclassThreadMoves[n.id];delete n.subclassThreadDraggedUntil;if(n.role){stopRealmStride(n);n.goal=null;}}
+  if(n.subclassThreadEdge?.ownerId===p.id)delete n.subclassThreadEdge;delete n.subclassThreadNoOAAt;
+  const t=p.subclassTandem;if(t?.ally.id===n.id&&t.ally.life===familyIdentity(n)&&!n.role&&n.combat?.impact===t.contactAt){n.combat=null;n.combatCue=null;}
+ }
+};
+function threadEdge(s,n){
+ const r=n?.subclassThreadEdge,p=r&&elementalActor(s,r.ownerId);
+ return r?.until>s.time&&p&&r.ownerLife===familyIdentity(p)&&r.life===familyIdentity(n)&&threadConsentValid(s,p,n,threadConsentApi)?r:null;
+}
+const threadStepAt=new WeakMap();
+function threadYankEligible(s,p,n,ops=[]){
+ return threadConsentValid(s,p,n,threadConsentApi)&&threadSafe(s,n)&&!realmActionChannel(n)&&!attackInProgress(n,s.time)&&!n.guardHeld&&
+  !classBuff(s,n,'immune:displacement')&&(!classGrappled(s,n)||ops.some(o=>o.cleanse))&&inSameSpace(s,p,n)&&distance(p,n)>.75&&!elementalCoverRay(s,p,n)&&!s.subclassThreadMoves?.[n.id];
+}
+function threadYankArmor(s,n){
+ const r=s.subclassThreadMoves?.[n.id],p=r&&elementalActor(s,r.ownerId);
+ return r?.life===familyIdentity(n)&&r.until>s.time&&r.armor&&threadConsentValid(s,p,n,threadConsentApi)&&subclassCore.coreHasLink(p,'threads',n,s.time)?2:0;
+}
+function threadYankNoOA(s,n){
+ if(!n)return false;
+ const r=s.subclassThreadMoves?.[n.id],p=r&&elementalActor(s,r.ownerId);
+ return !!(r?.noOA&&r.until>s.time&&threadConsentValid(s,p,n,threadConsentApi)&&subclassCore.coreHasLink(p,'threads',n,s.time)||n.subclassThreadNoOAAt===s.time);
+}
+function beginThreadYank(s,p,n,ops){
+ if(!threadYankEligible(s,p,n,ops))return false;
+ const d=distance(p,n),len=Math.min(Math.max(...ops.map(o=>o.distance??3)),d-.65);
+ if(len<=.1)return false;
+ const end={x:n.x+(p.x-n.x)/d*len,y:n.y+(p.y-n.y)/d*len};
+ const trial={...n};if(!classMove(s,trial,end.x-n.x,end.y-n.y)||distance(trial,end)>.07)return false;
+ const until=s.time+Math.min(.9,Math.max(.35,len/10+.25));
+ if(!subclassCore.coreLinkThread(p,n,until,s.time,'ally'))return false;
+ const rows=s.subclassThreadMoves??={};
+ rows[n.id]={ownerId:p.id,ownerLife:familyIdentity(p),life:familyIdentity(n),end,until,armor:ops.some(o=>o.armor),cleanse:ops.some(o=>o.cleanse),edge:ops.some(o=>o.edge),noOA:ops.some(o=>o.noOA),moved:false};
+ if(n.role){n.subclassThreadDraggedUntil=until;stopRealmStride(n);n.goal=null;n.task=null;}
+ else {n.combat=null;n.combatCue=null;n.guardHeld=false;}
+ abilityVisual(s,'mark',n,p,end,{x:(p.x-n.x)/d,y:(p.y-n.y)/d});
+ return true;
+}
+function finishThreadYank(s,n,p,r,completed=false){
+ if(n&&familyIdentity(n)===r.life){
+  delete n.subclassThreadDraggedUntil;if(n.role){stopRealmStride(n);n.goal=null;}
+  if(completed&&r.moved&&r.edge&&threadConsentValid(s,p,n,threadConsentApi))n.subclassThreadEdge={ownerId:p.id,ownerLife:familyIdentity(p),life:r.life,until:s.time+6*REALM_PLAY_RATE};
+ }
+ if(p&&n)subclassCore.coreUnlinkThread(p,n,'ally');
+ delete s.subclassThreadMoves[n?.id??''];
+}
+function stepThreadYanks(s,dt){
+ if(!s.subclassThreadMoves)return;
+ const rows=s.subclassThreadMoves;
+ for(const [id,r]of Object.entries(rows)){
+  const n=elementalActor(s,id),p=elementalActor(s,r.ownerId);
+  if(!n){delete rows[id];continue;}
+  if(!alive(n)||!alive(p)||familyIdentity(n)!==r.life||familyIdentity(p)!==r.ownerLife||!threadConsentValid(s,p,n,threadConsentApi)||
+     !subclassCore.coreHasLink(p,'threads',n,s.time)||r.until<=s.time||classGrappled(s,n)&&!r.cleanse){finishThreadYank(s,n,p,r);continue;}
+  const dx=r.end.x-n.x,dy=r.end.y-n.y,d=Math.hypot(dx,dy),stride=Math.min(d,dt*10);
+  const x=n.x,y=n.y,done=d<.035||!classMove(s,n,dx/Math.max(d,.001)*stride,dy/Math.max(d,.001)*stride);
+  if(Math.hypot(n.x-x,n.y-y)>.001){
+   if(!r.moved&&r.cleanse){delete n.elementalStatuses?.root;delete n.elementalStatuses?.grapple;if(classGrappled(s,n))releaseClassGrip(s,n);}
+   r.moved=true;threadStepAt.set(n,s.time);if(r.noOA)n.subclassThreadNoOAAt=s.time;noteClassMotion(s,n,x,y);
+  }
+  const complete=distance(n,r.end)<.035;if(done||complete)finishThreadYank(s,n,p,r,complete);
+ }
+ if(!Object.keys(rows).length)delete s.subclassThreadMoves;
+}
+function stepClassControl(s,n,dt){
+ if(marginPhased(s,n))return true;
+ if(!alive(n)||n.ghost||n.offline)return false;
+ if(s.subclassThreadMoves?.[n.id]?.until>s.time||threadStepAt.get(n)===s.time)return true;
+ if(classIncapacitated(s,n)){n.combat=null;n.combatCue=null;n.guardHeld=false;return true;}
+ const d=classFearDestination(s,n);
+ if(d){n.combat=null;n.combatCue=null;n.guardHeld=false;walk(s,n,d,dt,REALM_WALK_SPEED);return true;}
+ return false;
+}
+function classStatus(s,p,n,o){
+ if(o.id==='deaf'&&p.id===n.id&&classBuff(s,n,'ownSonic')>0)return;
+ const duration=o.duration??6,until=s.time+duration*REALM_PLAY_RATE;
+ if(classBuff(s,n,'immune:'+o.id)>0||o.id==='slow'&&['thunder','sonic'].includes(o.sourceType)&&classBuff(s,n,'immune:acousticSlow'))return;
+ if(o.id==='blind')n.subclassBlindUntil=Math.max(n.subclassBlindUntil??0,until);
+ else if(o.id==='stun'){
+  const prior=n.subclassStunRecovery?.until===n.nextHit?n.subclassStunRecovery.prior:n.nextHit??0;
+  n.stunnedUntil=Math.max(n.stunnedUntil??0,until);
+  if(n.nextHit<n.stunnedUntil||n.nextHit==null){n.nextHit=n.stunnedUntil;n.subclassStunRecovery={until:n.nextHit,prior};}n.combat=null;n.combatCue=null;interruptRealmChannel(n,s);applyElementalStatus(s,n,{id:'stagger',duration,magnitude:1},p,elementalRuntime);}
+ else {
+  if(['prone','sleep','paralysis','fear'].includes(o.id)){n.combat=null;n.combatCue=null;n.guardHeld=false;n.guardUntil=0;}
+  if(['prone','silence','sleep','paralysis','fear'].includes(o.id)&&n.elementalChannel&&(o.id!=='silence'||!classCurrentSilenceGuard(s,n)))interruptRealmChannel(n,s);
+  applyElementalStatus(s,n,{id:o.id,duration,magnitude:o.magnitude,dice:o.dice,interval:o.interval,sourceType:o.sourceType,classStatus:true},p,elementalRuntime);
+  if(o.id==='deaf')realmActorDeaf(s,n);
+ }
+}
+function classDirectDamage(s,p,n,o,q,reactive=false){
+ if(!alive(n)||!isEnemyOf(s,p,n)||elementalAllies(s,p,n)||!(q>0))return 0;
+ const requested=o.damageType==='randomElement'?['fire','cold','lightning','thunder'][classValue(s,p,{dice:[1,4]})-1]:o.damageType;
+ const types=(Array.isArray(requested)?requested:[requested]).map(t=>classDamageType({damageType:t,line:'magic'},'subclass'));
+ const type=types[0],before=n.hp;
+ duelHit(s,p,n,{line:types.every(classPhysical)?'melee':'magic',damage:q,stat:'intelligence',modular:true,
+  classExactDamage:true,classReactive:reactive,...(o.classSneakStamp?{classSneakStamp:o.classSneakStamp}:{}),...(o.classKeyStamp?{classKeyStamp:o.classKeyStamp}:{}),...(o.breathWeapon?{classBreathWeapon:true}:{}),...(o.classPad?{classPad:o.classPad}:{}),elementalPeriodic:o.periodic===true,damageType:type,damageTypes:types,elementalProfile:classPhysical(type)?null:{name:'Subclass',damageType:type,...(type==='fire'?{weights:{F:1}}:{})}},'subclass',1);
+ return Math.max(0,before-n.hp);
+}
+export function realmLanternBeaconView(s,p){return lanternBeaconView(s,p,subclassWorldApi);}
+export function realmScaleZoneView(s,p){return scaleZoneView(s,p,subclassWorldApi);}
+export function realmMarginStorageView(s,p){return marginStorageView(s,p,subclassWorldApi);}
+export function realmRedrawConsentView(s,p){return redrawConsentView(s,p,subclassWorldApi);}
+export function realmRedrawRecordView(s,p){return redrawRecordView(s,p,subclassWorldApi);}
+export function realmFoldConsentView(s,p){return !alive(p)?[]:Object.values(s.players??{}).filter(q=>q!==p&&subclassWorldApi.foldConsentEligible(s,p,q)).map(q=>({role:q.role,name:q.name,consented:foldConsentValid(s,p,q,subclassWorldApi)}));}
+export function realmGrappleHookView(s,p){
+ if(!alive(p))return [];
+ return Object.values(s.players??{}).filter(q=>q!==p&&distance(p,q)<=6&&subclassWorldApi.grappleHookEligible(s,p,q,true)).map(q=>({role:q.role,name:q.name,consented:hookConsentValid(s,p,q,subclassWorldApi)}));
+}
+function gildedCheckTarget(s,p,n){return !!n&&!n.role&&!n.wild&&!n.golemId&&alive(n)&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=3&&realmCanSee(s,p,n,{range:3})&&!elementalCoverRay(s,p,n);}
+function performGildedCheck(s,p,n,instant=false){if(!gildedCheckTarget(s,p,n)||p.subclassGildedCheckUntil>s.time)return msg(false,'A visible hostile NPC and recovered check are required.');const cost=manaCost(s,8,p);if(instant&&p.mana<cost)return msg(false,'Not enough mana.');if(instant)p.mana-=cost;p.subclassGildedCheckUntil=s.time+6*REALM_PLAY_RATE;const resisted=classSave(s,p,n,{stat:'perception'},'charisma','social'),intent=n.combat?.impact>s.time?'committed attack':n.elementalChannel?'channeling magic':n.task||n.goal?'traveling or working':'no committed action';p.elementalNotice=resisted?'The NPC resists your check.':'The NPC currently has '+intent+'.';return msg(true,p.elementalNotice);}
+const oathApi={rate:REALM_PLAY_RATE,actor:elementalActor,alive:n=>alive(n),life:familyIdentity,floor:houseLevel,same:inSameSpace,cover:elementalCoverRay,enemy:isEnemyOf,party:combatPartyAllies,near:nearCombat,visible:(s,a,b)=>realmCanSee(s,a,b,{range:26}),
+ armed:n=>Boolean(WEAPONS[n.weapon]||WEAPONS[n.auxWeapon]||gearEquippedItem(n,'weapon')||gearEquippedItem(n,'auxWeapon')),
+ burn:(s,p,n)=>classDirectDamage(s,p,n,{damageType:'fire'},classValue(s,p,{dice:[1,8],op:'damage'}),true),
+ ambush:(s,p,n)=>{const until=s.time+6*REALM_PLAY_RATE;p.subclassOpeningInitiative={life:familyIdentity(p),until,amount:0,socialTarget:{id:n.id,life:familyIdentity(n)}};s.subclassInitiativeUntil=Math.max(s.subclassInitiativeUntil??0,until);},
+ intimidate:(s,p,n,bonus,asBonus=false)=>{if(asBonus){if(classBuff(s,p,'suppressBonusAction')>0)return msg(false,'Curfew prevents your additional action.');const extra=p.subclassBonusActionUntil>s.time&&p.subclassLichBonus?.until>s.time&&p.subclassLichBonus.life===familyIdentity(p);if(p.subclassBonusActionUntil>s.time&&!extra)return msg(false,'Your additional action is recovering.');if(extra)delete p.subclassLichBonus;else p.subclassBonusActionUntil=s.time+6*REALM_PLAY_RATE;}else if(attackInProgress(p,s.time))return msg(false,'Finish your primary strike before intimidating.');const dc=10+Math.floor((legacySpecialRank(p,'charisma')-1)/2)+bonus,saved=classSave(s,p,n,{stat:'perception',dc},'charisma','social');if(!saved)classStatus(s,p,n,{id:'fear',duration:6,magnitude:1});return msg(true,saved?'The NPC resists the intimidation.':'The NPC recoils in fear.');},
+ pactMembers:(s,p)=>(s.subclassWrits??[]).filter(r=>r.voluntary&&r.until>s.time&&writHas(r.friends,p)).flatMap(r=>r.foes.map(q=>elementalActor(s,q.id)).filter(n=>alive(n)&&writHas(r.foes,n)).map(n=>({id:n.id,name:n.name??n.creature??'Character'}))).slice(0,12),
+ pactActive:(s,p,n)=>(s.subclassWrits??[]).some(r=>r.voluntary===true&&r.until>s.time&&writHas(r.friends,p)&&writHas(r.foes,n)),
+ pact:(s,p,n,until,enable)=>{const rows=s.subclassWrits??=[],prior=rows.find(r=>r.voluntary===true&&writHas(r.friends,p)&&writHas(r.foes,n));if(!enable){if(!prior)return false;s.subclassWrits=rows.filter(q=>q!==prior);return true;}if(prior?.until>s.time)return false;if(rows.filter(r=>r.until>s.time).length>=16)return false;const row={id:'oath-pact-'+(++s.serial),at:s.time,until:Math.min(until,s.time+30*REALM_PLAY_RATE),friends:[writMember(p)],foes:[writMember(n)],punish:false,punished:[],voluntary:true};s.subclassWrits=[...rows.filter(r=>r.until>s.time),row];s.subclassWritUntil=Math.max(s.subclassWritUntil??0,row.until);return true;}
+};
+const partyBondApi={rate:REALM_PLAY_RATE,sameLand:sameRealmLand,actor:elementalActor,life:familyIdentity,alive:n=>alive(n),party:combatPartyAllies,same:inSameSpace,hostile:isEnemyOf,clear:(s,a,b)=>!elementalCoverRay(s,a,b),maxHp:maxHealth,towReady:(s,p,n)=>heldSwingProp(p,'classHarnessWhip')&&threadSafe(s,p)&&threadSafe(s,n)&&!classGrappled(s,p)&&!classGrappled(s,n)&&!n.guardHeld&&!attackInProgress(n,s.time)&&!realmActionChannel(n)};
+function moveVoluntaryTow(s,p,x,y){
+ if(!p?.subclassPartyBonds?.['cls-cart-wright-ravager-07']||!(s.subclassPartyBondUntil>s.time)||s.sneakServerView||elementalActor(s,p.id)!==p||Math.hypot(p.x-x,p.y-y)>1.6)return;const link=partyTowLink(s,p,partyBondApi);if(!link)return;
+ const n=link.ally,trial={...n},dx=p.x-x,dy=p.y-y,old={x:n.x,y:n.y};
+ if(!classMove(s,trial,dx,dy)||Math.hypot(trial.x-old.x-dx,trial.y-old.y-dy)>.06||nearCombat(s,trial.x,trial.y,.3).some(q=>q!==n&&q!==p&&alive(q)&&inSameSpace(s,q,n)&&distance(q,trial)<.3)){
+  const r=p.subclassPartyBonds?.['cls-cart-wright-ravager-07'];if(r)r.modes=r.modes.filter(m=>!['towFull','towHeal'].includes(m));return;
+ }
+ n.x=trial.x;n.y=trial.y;stopRealmStride(n);n.goal=null;n.task=null;delete n.nav;trailMotion(s,n,old.x,old.y,subclassWorldApi);tripWireMotion(s,n,old.x,old.y,subclassWorldApi);rimOilMotion(s,n,old.x,old.y,subclassWorldApi);sharpEdgeMotion(s,n,old.x,old.y,subclassWorldApi);
+}
+
+const soulTetherApi={
+ rate:REALM_PLAY_RATE,actor:elementalActor,life:familyIdentity,alive:n=>alive(n),party:combatPartyAllies,same:inSameSpace,enemy:isEnemyOf,
+ safe:(s,n)=>threadSafe(s,n),
+ clear:(s,a,b)=>!elementalCoverRay(s,a,b),visible:(s,a,b)=>realmCanSee(s,a,b,{range:3}),
+ pullPlan:(s,n,foe)=>{if(classGrappled(s,n)||n.guardHeld||attackInProgress(n,s.time)||realmActionChannel(n))return null;const gap=distance(n,foe),len=Math.min(2,gap-.7),trial={...n};if(len<=.08||classBuff(s,n,'immune:displacement')||classBuff(s,n,'immune:pushPull')||!classMove(s,trial,(foe.x-n.x)/gap*len,(foe.y-n.y)/gap*len)||Math.abs(distance(n,trial)-len)>.07||nearCombat(s,trial.x,trial.y,.4).some(q=>q!==n&&alive(q)&&distance(q,trial)<.35))return null;return {x:trial.x,y:trial.y};},
+ pullCommit:(s,n,at)=>{const before={x:n.x,y:n.y};n.x=at.x;n.y=at.y;noteClassMotion(s,n,before.x,before.y);stopRealmStride(n);n.goal=null;n.task=null;},
+ arc:(s,p,endpoint,foe)=>{if(!alive(foe)||elementalCoverRay(s,endpoint,foe))return;classDirectDamage(s,{...p,x:endpoint.x,y:endpoint.y},foe,{damageType:'lightning'},classValue(s,p,{dice:[1,6],op:'damage'}));abilityVisual(s,'mark',endpoint,p,foe);elementalCue(s,{x:endpoint.x,y:endpoint.y,tx:foe.x,ty:foe.y,inside:endpoint.inside,houseHeight:endpoint.houseHeight,mode:'chain',color:'#b9a0ed',lifetime:.45,name:'Soul-Tether'});}
+};
+export function realmSoulPaceView(s,p){
+ const out={};for(const key of ['move','moveFlat','ignoreWaterSlow','ignoreSlopeSlow','ignoreDifficult']){
+  const soul=soulSharedBuff(s,p,key,soulTetherApi),linked=partyBondSharedBuff(s,p,key,partyBondApi),amount=Math.max(soul??0,linked);if(amount>0)out[key]={amount,until:s.time+.15};
+ }const tow=partyTowLink(s,p,partyBondApi);if(tow&&!tow.full)out.towSlow={amount:.25,until:s.time+.15};return out;
+}
+function classSwapEligible(s,n){
+ return !soulAnchorActive(s,n,soulTetherApi)&&alive(n)&&!n.offline&&!n.ghost&&!n.rest&&!n.rescue&&!n.bodyCart&&!n.tradeCart&&!n.bodyCarry&&!n.carryingPlayerRole&&!n.livestockMount&&!n.fortWall&&!Number.isFinite(n.excavationZ)&&!royalDetained(s,n)&&!jailedActor(s,n)&&!realmActionChannel(n)&&!attackInProgress(n,s.time)&&!classBuff(s,n,'immune:displacement')&&!classGrappled(s,n);
+}
+function classSwapPair(s,allies,range){
+ const near=allies.filter(n=>classSwapEligible(s,n)).slice(0,12);
+ for(let i=0;i<near.length;i++)for(let j=i+1;j<near.length;j++){
+  const a=near[i],b=near[j];if(distance(a,b)>range||!inSameSpace(s,a,b)||distance(a,b)<.25)continue;
+  const aa={...a},bb={...b};
+  if(!classMove(s,aa,b.x-a.x,b.y-a.y)||!classMove(s,bb,a.x-b.x,a.y-b.y)||distance(aa,b)>.02||distance(bb,a)>.02)continue;
+  return {a,b};
+ }
+ return null;
+}
+function classCommitSwap(s,pair){
+ const {a,b}=pair,ax=a.x,ay=a.y,bx=b.x,by=b.y;
+ a.x=bx;a.y=by;b.x=ax;b.y=ay;
+ for(const [n,x,y] of [[a,ax,ay],[b,bx,by]]){noteClassMotion(s,n,x,y);waypointCache.delete(n);if(n.role){stopRealmStride(n);n.goal=null;n.task=null;}else delete n.nav;}
+}
+function classMove(s,n,dx,dy){
+ const len=Math.min(12,Math.hypot(dx,dy));if(!(len>0))return false;
+ let moved=false,remaining=len,mag=Math.hypot(dx,dy);
+ while(remaining>1e-6){const d=Math.min(3,remaining),x=n.x,y=n.y;
+  if(!elementalDisplace(s,n,dx/mag*d,dy/mag*d))break;
+  const actual=Math.hypot(n.x-x,n.y-y);moved=moved||actual>0;
+  if(actual<d-.04)break;remaining-=d;
+ }
+ return moved;
+}
+// Find a real smoke encounter along the clear, same-space intended
+// movement route. This does not let a class dash through physical cover.
+function classSmokeRoute(s,p,v,d,planned=false){
+ if(!(d>0)||d>3||p.mount||p.livestockMount||royalDetained(s,p)||jailedActor(s,p))return false;
+ let smoke=planned;
+ for(let step=0;step<=d+.001;step+=.25){
+  const at={...p,x:p.x+v.x*step,y:p.y+v.y*step};
+  if(step>0&&elementalCoverRay(s,p,at))return false;
+  if(!smoke&&elementalVeilJobs(s,at,.025,['smoke']).length)smoke=true;
+ }
+ return smoke;
+}
+// Actual teleport destination is a clear, same-room/same-land position
+// adjacent to the recorded debtor, with no occupied landing, confinement
+// bypass, water/terrain crossing or hidden-target coordinate disclosure.
+const debtDebuffs=['stun','root','blind','paralysis','sleep','prone','silence','fear','charm','grapple','slow','stagger','aim','burn','healBlock','bleed','poison','acid','disease'];
+function debtCondition(s,actor,key){
+ const row=key==='stun'?{until:actor.stunnedUntil,magnitude:1}:key==='blind'?{until:actor.subclassBlindUntil,magnitude:1}:elementalStatus(actor,key,s.time);
+ return row?.until>s.time?{actor,key,until:row.until,remaining:(row.until-s.time)/REALM_PLAY_RATE,magnitude:row.magnitude??1,
+  dice:row.dice,interval:row.interval,source:row.sourceId?elementalActor(s,row.sourceId)??row.source:null}:null;
+}
+function debtRemoveCondition(s,row){
+ const n=row.actor,current=debtCondition(s,n,row.key);
+ if(!current||current.until!==row.until)return false;
+ if(row.key==='stun'){
+  if(n.subclassStunRecovery?.until===n.nextHit)n.nextHit=Math.max(s.time,n.subclassStunRecovery.prior);
+  delete n.subclassStunRecovery;delete n.stunnedUntil;delete n.elementalStatuses?.stagger;
+ }else if(row.key==='blind')delete n.subclassBlindUntil;
+ else delete n.elementalStatuses?.[row.key];
+ return true;
+}
+function debtApplyCondition(s,source,n,row){
+ if(classBuff(s,n,'immune:'+row.key)>0)return false;
+ classStatus(s,source,n,{id:row.key,duration:row.remaining,magnitude:row.magnitude,dice:row.dice,interval:row.interval});
+ return !!debtCondition(s,n,row.key);
+}
+function prepareDebtTransfer(s,p,ops,allies,first){
+ const shift=ops.some(x=>x.op==='coreDebtTransfer'&&x.mode==='shift'),log=ops.some(x=>x.op==='coreDebtTransfer'&&x.mode==='log'),bounce=ops.some(x=>x.op==='coreDebtTransfer'&&x.mode==='bounce');
+ if(!shift&&!log&&!bounce)return null;
+ const rows=allies.flatMap(a=>debtDebuffs.map(key=>debtCondition(s,a,key)).filter(Boolean));
+ const take=shift?rows.find(r=>['stun','root'].includes(r.key)&&!debtCondition(s,p,r.key)&&!classBuff(s,p,'immune:'+r.key)):null;
+ if(shift&&!take)return {error:'A nearby ally must have stun or root to transfer to you.'};
+ const store=log?rows.find(r=>r!==take&&!(take?.actor===r.actor&&take.key==='stun'&&r.key==='stagger')):null;
+ if(log&&!store)return {error:'A nearby ally must have a separate debuff to log.'};
+ const existing=subclassCore.corePeekCondition(p),fromSelf=p.subclassCores?.debt?.shifted;
+ const shifted=fromSelf?debtCondition(s,p,fromSelf.key):null;
+ const oldShift=shifted&&shifted.until===fromSelf.until?shifted:null;
+ const outgoing=existing??store??take??oldShift;
+ if(bounce&&(!first||!outgoing||classBuff(s,first,'immune:'+outgoing.key)))return {error:'Face a hostile capable of receiving a logged condition.'};
+ const present=bounce?debtCondition(s,first,outgoing.key):null;
+ if(present&&present.remaining>=outgoing.remaining&&present.magnitude>=outgoing.magnitude)return {error:'The hostile already has an equally strong condition.'};
+ if(log&&subclassCore.coreConditionCount(p)>=4&&!(bounce&&existing))return {error:'The Ledger already holds four conditions.'};
+ return {take,store,bounce,existing,oldShift,first};
+}
+function executeDebtTransfer(s,p,plan){
+ if(!plan||plan.error)return;
+ let shifted=null;
+ if(plan.take&&debtApplyCondition(s,plan.take.source??p,p,plan.take)){
+  debtRemoveCondition(s,plan.take);shifted=debtCondition(s,p,plan.take.key);
+  ((p.subclassCores??={}).debt??={amount:0,until:0,conditions:[]}).shifted={key:shifted.key,until:shifted.until};
+ }
+ // If an existing logged condition is being paid out, transfer it
+ // before accepting another so the four-slot store never overflows.
+ if(plan.bounce&&plan.existing&&debtApplyCondition(s,p,plan.first,plan.existing))subclassCore.coreTakeCondition(p);
+ if(plan.store&&subclassCore.coreStoreCondition(p,plan.store.key,plan.store.remaining,plan.store.magnitude,plan.store))debtRemoveCondition(s,plan.store);
+ if(plan.bounce&&!plan.existing){
+  const row=subclassCore.corePeekCondition(p);
+  if(row&&debtApplyCondition(s,p,plan.first,row))subclassCore.coreTakeCondition(p);
+  else if(!row){
+   const self=shifted??plan.oldShift;
+   if(self&&debtApplyCondition(s,p,plan.first,self)){debtRemoveCondition(s,self);delete p.subclassCores.debt.shifted;}
+  }
+ }
+}
+function umbraLanding(s,p,v,cast,d){
+ if(!alive(p)||p.mount||p.livestockMount||p.chassisRide||p.bodyCart||p.tradeCart||p.carryingPlayerRole||p.bodyCarry||p.fortWall||Number.isFinite(p.excavationZ)||airHeight(s,p)>.12||classGrappled(s,p)||elementalStatus(p,'root',s.time)||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p)||sceneExposure(s,p).level>.4)return null;
+ const explicit=cast?.aimKind==='point'&&Number.isFinite(cast.aim?.x+cast.aim?.y),q={...p,x:explicit?cast.aim.x:p.x+v.x*d,y:explicit?cast.aim.y:p.y+v.y*d};
+ if(distance(p,q)>.04+d||distance(p,q)<.1||!sameRealmLand(s,p,q)||blocked(s,q.x,q.y)||!gradeAllows(s,p.x,p.y,q.x,q.y)||elementalCoverRay(s,p,q)||(!p.inside&&!!roomAt(s,q.x,q.y))||p.inside&&!inRoom(s.buildings[p.inside],q.x,q.y)||!p.inside&&wetPlacementTile(s,Math.floor(q.x),Math.floor(q.y))||sceneExposure(s,q).level>.4||
+  nearCombat(s,q.x,q.y,.55).some(n=>n!==p&&alive(n)&&inSameSpace(s,p,n)&&distance(q,n)<.45))return null;
+ return {x:q.x,y:q.y};
+}
+function stepFlashRelight(s,p){
+ const row=p.subclassFlashRelight;if(!row)return;
+ if(!alive(p)||p.ghost||p.offline||row.until<=s.time||row.life!==familyIdentity(p)){delete p.subclassFlashRelight;return;}
+ const lit=!!visiblePortableLight(s,p),relit=lit&&!row.wasLit;row.wasLit=lit;if(!relit)return;
+ delete p.subclassFlashRelight;
+ for(const n of nearCombat(s,p.x,p.y,2.5).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=2.5&&!elementalCoverRay(s,p,n)).slice(0,12)){
+  if(row.blind&&!classSave(s,p,n,{stat:'endurance'},'agility'))classStatus(s,p,n,{id:'blind',duration:6,magnitude:1});
+  else if(!row.blind)classStatus(s,p,n,{id:'blind',duration:.35,magnitude:1});
+  if(row.damage&&alive(n))classDirectDamage(s,p,n,{damageType:'fire'},classValue(s,p,{op:'damage',dice:[1,6]}));
+ }
+ elementalCue(s,{x:p.x,y:p.y,inside:p.inside??null,mode:'impact',color:'#ffd887',radius:2.5,lifetime:.45,name:'Relit Flash-Glare'});
+}
+function magicalFlame(s,p,v,range){
+ const rows=elementalSourceChoices(s,p,'F').filter(r=>r.kind==='groundFire'||r.kind==='portable'&&r.record.portableLight?.magicLitUntil>s.time||r.kind==='fixture'&&r.record.magicLitUntil>s.time);
+ for(const f of elementalGroundFires(s,p,range))if(f.heat>.24&&!rows.some(r=>r.record===f)&&!elementalCoverRay(s,p,f))rows.push({kind:'groundFire',record:f,point:f});
+ return rows.filter(r=>distance(r.point,p)<=range&&(distance(r.point,p)<.25||closeInArc(s,p,r.point,v,range,.65))).sort((a,b)=>distance(p,a.point)-distance(p,b.point))[0]??null;
+}
+function douseMagicalFlame(s,r){
+ if(!r)return false;
+ if(r.kind==='groundFire'){if(s.elementalWorld?.fires?.[r.record.id]!==r.record)return false;delete s.elementalWorld.fires[r.record.id];}
+ else{const q=r.kind==='portable'?r.record.portableLight:r.record;if(!q?.magicLitUntil||q.magicLitUntil<=s.time)return false;q.litUntil=0;delete q.magicLitUntil;}
+ noticeLightActors.delete(s);elementalCue(s,{...r.point,mode:'impact',color:'#96d2e7',radius:.45,lifetime:.4,name:'Snuff magical flame'});return true;
+}
+function classAuditLanding(s,p,target){
+ if(!target||!puppetApi.canSwap(s,p,target)||!inSameSpace(s,p,target)||distance(p,target)>12||!realmCanSee(s,p,target,{npc:true,range:12})||elementalCoverRay(s,p,target))return null;
+ const a=Math.atan2(p.y-target.y,p.x-target.x),room=p.inside?s.buildings[p.inside]:null;
+ for(const offset of [0,Math.PI/4,-Math.PI/4,Math.PI/2,-Math.PI/2,Math.PI]){
+  const q={x:target.x+Math.cos(a+offset)*.85,y:target.y+Math.sin(a+offset)*.85,inside:p.inside,houseHeight:p.houseHeight};
+  if((room?!inRoom(room,q.x,q.y):!!roomAt(s,q.x,q.y))||blocked(s,q.x,q.y)||!sameRealmLand(s,p,q)||!gradeAllows(s,target.x,target.y,q.x,q.y)||elementalCoverRay(s,p,q))continue;
+  if(nearCombat(s,q.x,q.y,.7).some(n=>n!==p&&alive(n)&&inSameSpace(s,n,p)&&distance(n,q)<.65))continue;
+  return q;
+ }
+ return null;
+}
+function classResonanceBurst(s,p,count){
+ let total=0;if(count<=0)return total;
+ for(const n of nearCombat(s,p.x,p.y,3).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=3&&!elementalCoverRay(s,p,n)).slice(0,12))
+  total+=classDirectDamage(s,p,n,{damageType:'thunder'},classValue(s,p,{op:'damage',dice:[count,8]}),true);
+ return total;
+}
+function counterShotKit(s,p,n,foe=null){
+ if(!alive(n)||n.role||n.golemId||n.ghost||n.offline||n.rescue||n.rest||n.guardHeld||!combatPartyAllies(s,p,n)||!inSameSpace(s,p,n)||distance(p,n)>3||
+  royalDetained(s,n)||jailedActor(s,n)||battleCampDetained(s,n)||classIncapacitated(s,n)||n.stunnedUntil>s.time||
+  classMarkSuppress(s,n,{allied:elementalAllies})||classBuff(s,n,'suppressReactions')||classBuff(s,n,'weaponJam')||classBuff(s,n,'quiverJam')||
+  !fieldWeaponHandsReady(n)||attackInProgress(n,s.time)||n.nextHit>s.time)return null;
+ const k=n.weapon,{w,modular}=heroWeapon(n,k);
+ if(!k||w?.line!=='ranged'||!w.ammo||(n.pack?.[w.ammo]??0)<Math.max(1,option(s,'ammoUse')))return null;
+ if(foe&&(!alive(foe)||!isEnemyOf(s,n,foe)||!inSameSpace(s,n,foe)||distance(n,foe)>w.range||elementalCoverRay(s,n,foe)||!realmCanSee(s,n,foe,{npc:true,range:w.range})))return null;
+ return {k,w,modular};
+}
+function triggerClassEvent(s,foe,trigger,victim,line){
+ if(!(s.subclassContactEventUntil>s.time)||!alive(foe)||!['melee','ranged','magic','motion'].includes(line))return false;
+ for(const p of Object.values(s.players??{})){
+  const row=p.subclassReactions?.find(r=>r.trigger===trigger&&r.until>s.time&&r.life===familyIdentity(p));
+  if(!row||!classReactionAvailable(s,p)||p===foe||p.rescue||p.rest||p.ghost||p.offline||p.elementalChannel||classIncapacitated(s,p)||!isEnemyOf(s,p,foe)||elementalAllies(s,p,foe)||!inSameSpace(s,p,foe)||distance(p,foe)>3||!realmCanSee(s,p,foe,{range:3})||elementalCoverRay(s,p,foe))continue;
+  if(trigger==='defaultMiss'&&(row.foe!==foe.id||row.foeLife!==familyIdentity(foe)))continue;
+  if(trigger==='guiltHurt'&&(!victim||victim===p||!combatPartyAllies(s,p,victim)||!inSameSpace(s,p,victim)||distance(p,victim)>3))continue;
+  spendClassReaction(s,p,'subclassReactions',row);
+  for(const o of row.effects){
+   if(!alive(foe)||classSave(s,p,foe,o.save,'charisma'))continue;
+   const q=classValue(s,p,o);
+   if(o.op==='damage')classDirectDamage(s,p,foe,o,q,true);
+   else if(o.op==='status')classStatus(s,p,foe,o);
+   else if(o.op==='motionPunish')classDirectDamage(s,p,foe,o,q,true);
+   else if(o.op==='interrupt')classInterrupt(s,foe,o.mode??'magic');
+   else if(o.op==='buff')addClassBuff(s,foe,o,q);
+   else if(o.op==='dispel'){
+    if(elementalStatus(foe,'shield',s.time)){delete foe.elementalStatuses.shield;padFeedback(s,foe,p);}
+    else{const key=Object.keys(foe.subclassBuffs??{}).filter(k=>foe.subclassBuffs[k].until>s.time&&foe.subclassBuffs[k].amount>0&&!k.startsWith('immune:')).sort()[0];if(key){delete foe.subclassBuffs[key];padFeedback(s,foe,p);}}
+   }
+  }
+  abilityVisual(s,'mark',foe,p,foe);return true;
+ }
+ return false;
+}
+function ledgerShieldHeld(p){return p.offhand==='woodShield'&&p.pack?.woodShield>0&&Object.values(handUseSlots(p)).includes('shield')||['left','right'].some(slot=>equipmentAtSlot(p,slot)?.kind==='classMakeshiftShield');}
+function guiltIntercept(s,attacker,victim,w){
+ if(!(s.subclassGuiltRedirectUntil>s.time))return null;
+ for(const p of Object.values(s.players??{})){
+  const row=p.subclassReactions?.find(r=>['guiltRedirect','ledgerIntercept'].includes(r.trigger)&&r.life===familyIdentity(p)&&r.until>s.time);
+  const ledger=row?.trigger==='ledgerIntercept';
+  if(ledger&&!ledgerShieldHeld(p))continue;
+  if(!row||p===victim||p===attacker||!classReactionAvailable(s,p)||!classSwapEligible(s,p)||!ledger&&p.guardHeld||p.nextHit>s.time||p.stamina<(ledger?23:5)||!combatPartyAllies(s,p,victim)||!isEnemyOf(s,p,attacker)||!inSameSpace(s,p,victim)||!inSameSpace(s,p,attacker)||distance(p,victim)>(ledger?3:1.25)||!realmCanSee(s,p,attacker,{range:4})||elementalCoverRay(s,p,attacker))continue;
+  const dx=attacker.x-victim.x,dy=attacker.y-victim.y,len=Math.hypot(dx,dy);if(len<.28)continue;
+  const q={x:victim.x+dx/len*Math.min(.45,len*.55),y:victim.y+dy/len*Math.min(.45,len*.55)},trial={...p};
+  if(!classMove(s,trial,q.x-p.x,q.y-p.y)||distance(trial,q)>.05||distance(trial,attacker)>(w.range??.8)+.25||elementalCoverRay(s,attacker,trial)||nearCombat(s,trial.x,trial.y,.4).some(n=>n!==p&&n!==victim&&n!==attacker&&alive(n)&&inSameSpace(s,p,n)&&distance(trial,n)<.28))continue;
+  const before={x:p.x,y:p.y};p.x=trial.x;p.y=trial.y;p.stamina-=5;noteClassMotion(s,p,before.x,before.y);stopRealmStride(p);spendClassReaction(s,p,'subclassReactions',row);if(ledger){aimToward(p,attacker.x-p.x,attacker.y-p.y);p.guardUntil=Math.max(p.guardUntil??0,s.time+.18);}return p;
+ }
+ return null;
+}
+function triggerEulogySmite(s,victim,killer){
+ if(!alive(killer)||!victim||victim===killer)return false;
+ for(const p of Object.values(s.players??{})){
+  const q=p.subclassEulogySmite;
+  if(!q||q.until<=s.time||q.life!==familyIdentity(p)||!classReactionAvailable(s,p)||p===victim||!combatPartyAllies(s,p,victim)||!inSameSpace(s,p,victim)||!inSameSpace(s,p,killer)||distance(p,victim)>3||distance(p,killer)>3||!isEnemyOf(s,p,killer)||elementalAllies(s,p,killer)||elementalCoverRay(s,p,killer)||!realmCanSee(s,p,killer,{range:3}))continue;
+  delete p.subclassEulogySmite;classDirectDamage(s,p,killer,{damageType:'radiant'},classValue(s,p,{op:'damage',dice:[2,6]}),true);abilityVisual(s,'mark',killer,p,killer);return true;
+ }
+ return false;
+}
+function selfCounterShotKit(s,p,foe=null,lease=null){
+ if(!alive(p)||!p.role||p.ghost||p.offline||p.rescue||p.rest||p.guardHeld||p.elementalChannel||p.frozenUntil>s.time||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p)||classIncapacitated(s,p)||p.stunnedUntil>s.time||!classReactionAvailable(s,p)||
+  classBuff(s,p,'weaponJam')||classBuff(s,p,'quiverJam')||!fieldWeaponHandsReady(p)||attackInProgress(p,s.time)||p.nextHit>s.time)return null;
+ const k=p.weapon,{w,modular}=heroWeapon(p,k);
+ if(!k||w?.line!=='ranged'||!w.ammo||(p.pack?.[w.ammo]??0)<Math.max(1,option(s,'ammoUse'))||
+   lease&&(lease.weapon!==k||lease.gear!==(modular?.id??null)))return null;
+ if(foe&&(!alive(foe)||!isEnemyOf(s,p,foe)||!inSameSpace(s,p,foe)||distance(p,foe)>w.range||elementalCoverRay(s,p,foe)||!realmCanSee(s,p,foe,{range:w.range})))return null;
+ return {k,w,modular};
+}
+function triggerSelfCounterShot(s,p,foe){
+ const row=(p.subclassReactions??[]).find(r=>r.trigger==='selfCounterShot'&&r.until>s.time&&r.life===familyIdentity(p));
+ const kit=row&&selfCounterShotKit(s,p,foe,row);if(!kit)return false;
+ aimToward(p,foe.x-p.x,foe.y-p.y);
+ const err=startDuelAttack(s,p,kit.k,{...kit.w,classCounterShot:true},{allySafe:true,comboCount:1,arrowTarget:{x:foe.x,y:foe.y,inside:foe.inside,houseHeight:foe.houseHeight},shotHeight:0});
+ if(err)return false;
+ classWeaponWear(s,p,kit.modular);spendClassReaction(s,p,'subclassReactions',row);return true;
+}
+function triggerPartyCounterShot(s,victim,foe){
+ if(!(s.subclassCounterShotUntil>s.time)||!alive(foe))return;
+ for(const p of Object.values(s.players??{})){
+  if(!alive(p)||!classReactionAvailable(s,p)||!(p===victim||combatPartyAllies(s,p,victim))||!inSameSpace(s,p,victim)||distance(p,victim)>3)continue;
+  const row=(p.subclassReactions??[]).find(r=>r.until>s.time&&r.trigger==='partyCounterShot'&&r.life===familyIdentity(p));
+  if(!row)continue;
+  const archer=elementalActor(s,row.archer),kit=archer&&familyIdentity(archer)===row.archerLife&&counterShotKit(s,p,archer,foe);
+  if(!kit)continue;
+  aimToward(archer,foe.x-archer.x,foe.y-archer.y);
+  const err=startDuelAttack(s,archer,kit.k,{...kit.w,classCounterShot:true},{allySafe:true,comboCount:1});
+  if(err)continue;
+  classWeaponWear(s,archer,kit.modular);spendClassReaction(s,p,'subclassReactions',row);
+  break;
+ }
+}
+function skylineRoute(s,p,n,kit){
+ if(!n||!kit||!alive(n)||!classSwapEligible(s,p)||p.guardHeld||p.stamina<treeSwingCost(s,p)||p.nextHit>s.time)return null;
+ const d=distance(p,n),reach=Math.min(kit.w.range*.8,.72),travel=d-reach;if(travel<.15||travel>2.5)return null;
+ const vx=(n.x-p.x)/d,vy=(n.y-p.y)/d,route=[];
+ let from={x:p.x,y:p.y};for(let i=1,N=Math.ceil(travel/.12);i<=N;i++){const at={x:p.x+vx*travel*i/N,y:p.y+vy*travel*i/N};if(courierDashApi.probe(s,p,from,at,{x:vx,y:vy}))return null;route.push(at);from=at;}
+ return route;
+}
+function skylineRecovery(s,p){
+ const ids=new Set(['03','05','06','08'].map(n=>'cls-rooftop-laundry-runner-'+n));
+ return recoveringClassSlots(p,s.time).find(a=>ids.has(a.id)&&(p.subclassCores?.slotLetters?.[a.id]??'').includes('A'));
+}
+function classFollowupKit(p,lease=null){
+ if(lease?.kind==='fist'&&(!p.weapon||p.weapon==='fist')&&fieldWeaponHandsReady(p))return {k:'fist',w:bareHand,modular:null};
+ const k=p.weapon,{w,modular}=heroWeapon(p,k);
+ return k&&w?.line==='melee'&&(modular||p.pack?.[k]>0)&&fieldWeaponHandsReady(p)&&(!lease||lease.kind===k&&lease.gear===(modular?.id??null))?{k,w,modular}:null;
+}
+function queueClassFollowup(s,p,n,fromHit=false){
+ const q=p.subclassFollowup;if(q?.hitOnly&&!fromHit)return;
+ if(!q||q.until<=s.time||q.life!==familyIdentity(p)||q.target||!alive(n)||!classFollowupKit(p,q)||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n))return;
+ q.target=n.id;q.targetLife=familyIdentity(n);
+}
+function stepClassFollowups(s){
+ if(!(s.subclassFollowupUntil>s.time))return;
+ for(const p of Object.values(s.players??{})){
+  const q=p.subclassFollowup;if(!q)continue;
+  const kit=classFollowupKit(p,q);
+  if(q.until<=s.time||!alive(p)||q.life!==familyIdentity(p)||!kit){delete p.subclassFollowup;continue;}
+  if(!q.target)continue;
+  const n=elementalActor(s,q.target);
+  if(!alive(n)||familyIdentity(n)!==q.targetLife||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n)){delete p.subclassFollowup;continue;}
+  if(attackInProgress(p,s.time)||p.guardHeld||p.nextHit>s.time||p.stunnedUntil>s.time||classIncapacitated(s,p)||!classReactionAvailable(s,p)||
+    p.rest||p.rescue||p.elementalChannel||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p)||!q.freeStamina&&p.stamina<treeSwingCost(s,p)||
+    distance(p,n)>kit.w.range+.12||!realmCanSee(s,p,n,{npc:true,range:kit.w.range+.15})||elementalCoverRay(s,p,n))continue;
+  aimToward(p,n.x-p.x,n.y-p.y);
+  const err=startDuelAttack(s,p,kit.k,{...kit.w,classFollowupContact:true},{allySafe:true,comboCount:1,freeClassFollowup:q.freeStamina===true});
+  if(!err){delete p.subclassFollowup;classWeaponWear(s,p,kit.modular);}
+ }
+}
+function triggerCaltropDash(s,n){
+ if(!alive(n)||n.inside||n.mount||n.tradeCart)return;
+ for(const caster of Object.values(s.players??{})){
+  if(caster===n||!classReactionAvailable(s,caster)||caster.rescue||caster.ghost||caster.offline||caster.rest||
+   classIncapacitated(s,caster)||royalDetained(s,caster)||jailedActor(s,caster)||battleCampDetained(s,caster)||
+   combatPartyAllies(s,caster,n)||elementalAllies(s,caster,n)||!isEnemyOf(s,caster,n)||!inSameSpace(s,caster,n)||distance(caster,n)>3||!realmCanSee(s,caster,n,{npc:true,range:3})||elementalCoverRay(s,caster,n))continue;
+  const row=caster.subclassReactions?.find(r=>r.trigger==='caltropDash'&&r.life===familyIdentity(caster)&&r.until>s.time);if(!row)continue;
+  const api={...subclassWorldApi,canPayTrap:(p,parts)=>s.freePlay||Object.entries(parts).every(([k,v])=>(craftCarriedTotals(craftCarriedSources(s,p))[k]??0)>=v),payTrap:(p,parts)=>spendRealmCraft(s,p,parts).ok};
+  const o={op:'world',action:'trapPlace',subtype:'glass',radius:row.radius,duration:60,amount:1,allyPass:row.allyPass,...(row.damageDice?{stepDice:row.damageDice}:null)};
+  const at={x:n.x,y:n.y,inside:null,houseHeight:0},ctx={s,p:caster,api,value:1};
+  if(!applySubclassTrap(ctx,o,at))continue;
+  spendClassReaction(s,caster,'subclassReactions',row);break;
+ }
+}
+function clotShieldContact(s,target){
+ // Real paid temporary shield only on hostile contact, before HP debit.
+ for(const caster of Object.values(s.players??{})){
+  if(caster===target||!classReactionAvailable(s,caster)||caster.rescue||caster.ghost||caster.rest||caster.offline||
+   royalDetained(s,caster)||jailedActor(s,caster)||battleCampDetained(s,caster)||classIncapacitated(s,caster)||
+   !combatPartyAllies(s,caster,target)||!inSameSpace(s,caster,target)||distance(caster,target)>4||
+   !realmCanSee(s,caster,target,{npc:true,range:4})||elementalCoverRay(s,caster,target))continue;
+  const row=caster.subclassReactions?.find(r=>r.trigger==='clotShield'&&r.until>s.time&&r.life===familyIdentity(caster));
+  if(!row)continue;
+  const magnitude=classValue(s,caster,{op:'shield',dice:[1,4]});
+  const prior=elementalStatus(target,'shield',s.time);
+  if(!applyElementalStatus(s,target,{id:'shield',duration:6,magnitude:magnitude+(prior?.magnitude??0),classStatus:true},caster,elementalRuntime))continue;
+  spendClassReaction(s,caster,'subclassReactions',row);eventPoint(s,'ward',caster.x,caster.y,target.x,target.y,target,'Clot-Shield',false);break;
+ }
+}
+function triggerClassReaction(s,owner,opponent,trigger,damage,line=null){
+ const bag=owner?.subclassReactions;if(!bag?.length||!alive(owner)||classBuff(s,owner,'suppressReactions')||classMarkSuppress(s,owner,{allied:elementalAllies}))return;
+ owner.subclassReactions=bag.filter(r=>r.until>s.time&&r.effects?.length);
+ for(const r of [...owner.subclassReactions]){
+  if(r.trigger!==trigger||r.filter&&r.filter!==line)continue;
+  const eligible=r.effects.filter(o=>{const n=o.target==='foe'?opponent:owner;return n&&alive(n)&&classCondition(s,owner,n,o.condition);});
+  if(!eligible.length)continue;
+  if(r.once!==false)spendClassReaction(s,owner,'subclassReactions',r);
+  let applied=false;
+  for(const o of eligible){
+   const n=o.target==='foe'?opponent:owner;if(!alive(n)||classSave(s,owner,n,o.save,'intelligence'))continue;
+   const q=classValue(s,owner,o);applied=true;
+   switch(o.op){
+   case 'damage':classDirectDamage(s,owner,n,o,q,true);break;
+   case 'heal':elementalHeal(s,owner,n,o.full?maxHealth(s,n):o.damageCap!=null?Math.min(damage,o.damageCap):o.damageFactor?damage*o.damageFactor:q);break;
+   case 'shield':applyElementalStatus(s,n,{id:'shield',duration:o.duration??6,magnitude:o.damageFactor?damage*o.damageFactor:q},owner,elementalRuntime);break;
+   case 'status':classStatus(s,owner,n,o);break;
+   case 'buff':addClassBuff(s,n,o,q);break;
+   case 'stamina':n.stamina=Math.max(0,Math.min(maxStamina(s,n),(n.stamina??0)+q));break;
+   case 'moveAway':{const dx=n.x-opponent.x,dy=n.y-opponent.y,m=Math.hypot(dx,dy)||1;classMove(s,n,dx/m*(o.distance??1),dy/m*(o.distance??1));break;}
+   }
+  }
+  if(applied&&r.once!==false&&['hit','hurt','crit','block'].includes(trigger))queueClassFollowup(s,owner,opponent);
+ }
+}
+// Fortress volleys reserve nothing from unconsenting riders. Each real
+// shot goes through ordinary inventory debit, weapon wear and projectile
+// release; the caster supplies only the learned extra damage.
+function fortressVolleyPrepare(s,p,n,aim,landing=null){
+ if(!n?.chassisSeats||n.chassisCount!==4)return [];
+ const rows=[];
+ for(const seat of n.chassisSeats){
+  if(!seat||seat.id!==p.id&&!seat.volleyOptIn)continue;
+  const rider=s.players?.[seat.role];
+  if(!alive(rider)||rider.id!==seat.id||familyIdentity(rider)!==seat.life||rider.offline||rider.rescue||rider.chassisRide!==n.id||
+    royalDetained(s,rider)||jailedActor(s,rider)||battleCampDetained(s,rider)||!elementalAllies(s,p,rider)||rider.guardHeld||rider!==p&&rider.elementalChannel||
+    attackInProgress(rider,s.time)||rider.nextHit>s.time||classIncapacitated(s,rider)||elementalStatus(rider,'fear',s.time)||classBuff(s,rider,'weaponJam')||classBuff(s,rider,'quiverJam'))continue;
+  const k=rider.weapon,{w,modular}=heroWeapon(rider,k,null);
+  if(!w||w.line!=='ranged'||!w.ammo||(rider.pack?.[w.ammo]??0)<Math.max(1,option(s,'ammoUse')))continue;
+  const from=landing?{...rider,x:rider.x+landing.x-n.x,y:rider.y+landing.y-n.y}:rider,
+   direction={x:aim.x-n.x,y:aim.y-n.y},length=Math.hypot(direction.x,direction.y)||1,reach=w.range*(1+specialBuff(rider,'range'));
+  const choices=nearCombat(s,from.x,from.y,Math.min(30,reach)).filter(t=>alive(t)&&isEnemyOf(s,rider,t)&&inSameSpace(s,from,t)&&distance(from,t)<=reach&&realmCanSee(s,from,t,{npc:true})&&!elementalCoverRay(s,from,t)&&
+   (landing?((t.x-from.x)*direction.x+(t.y-from.y)*direction.y)/length>.15:distance(t,aim)<=Math.max(1.25,Math.min(3,distance(from,aim)*.3))));
+  const target=choices.sort((a,b)=>distance(a,aim)-distance(b,aim)||a.id.localeCompare(b.id))[0];if(target)rows.push({role:rider.role,life:familyIdentity(rider),targetId:target.id,targetLife:familyIdentity(target),weapon:k});
+ }
+ return rows;
+}
+function fortressVolleyFire(s,p,n,rows){
+ let count=0;
+ for(const row of rows){
+  const rider=s.players?.[row.role],target=elementalActor(s,row.targetId),seat=n.chassisSeats?.find(r=>r?.id===rider?.id&&r.life===row.life);
+  if(!alive(rider)||!alive(target)||familyIdentity(target)!==row.targetLife||!seat||rider.chassisRide!==n.id||rider.weapon!==row.weapon||seat.id!==p.id&&!seat.volleyOptIn||
+   !elementalAllies(s,p,rider)||!isEnemyOf(s,rider,target)||!inSameSpace(s,rider,target)||elementalCoverRay(s,rider,target)||!realmCanSee(s,rider,target,{npc:true})||
+   royalDetained(s,rider)||jailedActor(s,rider)||battleCampDetained(s,rider))continue;
+  const {w,modular}=heroWeapon(rider,row.weapon,null);
+  if(!w||w.line!=='ranged'||!w.ammo||(rider.pack?.[w.ammo]??0)<Math.max(1,option(s,'ammoUse')))continue;
+  const old={x:rider.aimX,y:rider.aimY,face:rider.face};aimToward(rider,target.x-rider.x,target.y-rider.y);
+  const q=classValue(s,p,{dice:[3,6]}),shot={...w,damage:w.damage+q,classFortressVolley:true},error=startDuelAttack(s,rider,row.weapon,shot,{comboCount:1,allySafe:true,arrowTarget:{x:target.x,y:target.y},reach:1+specialBuff(rider,'range')});
+  if(error){rider.aimX=old.x;rider.aimY=old.y;rider.face=old.face;continue;}
+  if(option(s,'ammoUse')===0)add(rider.pack,w.ammo,-1);
+  classWeaponWear(s,rider,modular);count++;
+ }
+ if(count)p.elementalNotice=count+' consenting rider'+(count===1?'':'s')+' loosed a fortress volley.';
+ return count>0;
+}
+const gridFlankApi={
+ actor:elementalActor,life:familyIdentity,alive:n=>alive(n),party:combatPartyAllies,hostile:isEnemyOf,same:inSameSpace,rate:REALM_PLAY_RATE,
+ visible:(s,p,n)=>realmCanSee(s,p,n,{range:4.2}),clear:(s,p,n)=>!elementalCoverRay(s,p,n),
+ ready:(s,n)=>classSwapEligible(s,n)&&!n.inside&&!n.mount&&!n.chassisRide&&!n.bridgeUnder&&!n.subclassWingLift&&!n.subclassRopeLift&&!n.guardHeld&&!classIncapacitated(s,n)&&!elementalStatus(n,'root',s.time)&&!classFearDestination(s,n)&&!rtsPlayerLocked(n)&&!wetPlacementTile(s,n.x,n.y),
+ point:(s,p,old,h)=>subclassWorldApi.slopeGroundClear(s,p,h)&&gradeAllows(s,old.x,old.y,h.x,h.y)&&!nearCombat(s,h.x,h.y,.45).some(n=>n!==p&&alive(n)&&inSameSpace(s,p,n)&&distance(h,n)<.44)
+};
+function gridSwapEligibleConsent(s,p,n){
+ if(!alive(p)||!alive(n)||p===n||!combatPartyAllies(s,p,n)||!inSameSpace(s,p,n)||distance(p,n)>4||!realmCanSee(s,n,p,{range:5})||!learnedSubclassAbility(p,'cls-cartographer-of-ruin-01',['W'],'spell'))return false;
+ if(!n.role)return true;
+ return n.role>=2&&s.players[n.role]===n;
+}
+function gridSwapWilling(s,p,n){
+ if(!gridSwapEligibleConsent(s,p,n))return false;
+ if(!n.role)return true;
+ const r=n.subclassGridSwapConsent;
+ return r?.caster===p.id&&r.casterLife===familyIdentity(p)&&r.life===familyIdentity(n)&&r.until>s.time;
+}
+function gridSwapConsent(s,n,p,enabled){
+ if(typeof enabled!=='boolean')return false;
+ if(!enabled){if(n.subclassGridSwapConsent?.caster===p?.id||!p)delete n.subclassGridSwapConsent;return true;}
+ if(!gridSwapEligibleConsent(s,p,n))return false;
+ n.subclassGridSwapConsent={caster:p.id,casterLife:familyIdentity(p),life:familyIdentity(n),until:s.time+60*REALM_PLAY_RATE};return true;
+}
+export function realmGridFlankView(s,p){const rows=gridFlankView(s,p,gridFlankApi);for(const q of Object.values(s.players??{}))if(gridSwapEligibleConsent(s,q,p))rows.push({kind:'swapConsent',role:q.role,name:q.name??'ally',consented:gridSwapWilling(s,q,p)});return rows.slice(0,16);}
+function classGridSwapPair(s,p,allies,range){
+ const near=allies.filter(n=>gridSwapWilling(s,p,n)&&!n.subclassGridFlankMove&&classSwapEligible(s,n)).slice(0,12);
+ for(let i=0;i<near.length;i++)for(let j=i+1;j<near.length;j++){
+  const a=near[i],b=near[j];
+  if(!sameRealmLand(s,a,b)||!subclassWorldApi.redrawPath(s,a,a,b)||!subclassWorldApi.redrawPath(s,b,b,a)||
+     [a,b].some(x=>nearCombat(s,x.x,x.y,.40).some(n=>n!==a&&n!==b&&alive(n)&&inSameSpace(s,n,x)&&distance(n,x)<.34)))continue;
+  const pair=classSwapPair(s,[a,b],range);if(pair)return pair;
+ }return null;
+}
+const subclassWorldApi={
+ gridFlankPlan:(s,p,n)=>prepareGridFlank(s,p,n,gridFlankApi),
+ gridFlankArm:(s,p,n)=>armGridFlank(s,p,n,gridFlankApi),
+ coordinatePlan:(s,p,n,mode)=>alive(n)&&n!==p&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&realmCanSee(s,p,n,{range:6})&&!elementalCoverRay(s,p,n)&&(mode==='weak'?!wildType(n)&&!n.animal&&!n.golemId&&!n.mount:nearCombat(s,n.x,n.y,2.5).some(a=>a!==p&&a!==n&&alive(a)&&combatPartyAllies(s,p,a)&&inSameSpace(s,p,a))),
+ coordinateArm:(s,p,n,mode)=>{if(!subclassWorldApi.coordinatePlan(s,p,n,mode))return false;const until=s.time+6*REALM_PLAY_RATE,key=mode==='weak'?'subclassRangeWeak':'subclassGridCoord';p[key]={id:n.id,life:familyIdentity(n),ownerLife:familyIdentity(p),until};s.subclassCoordUntil=Math.max(s.subclassCoordUntil??0,until);return true;},
+ creviceDoor:creatureCreviceDoor,
+ creviceArm:(s,p,b,opts)=>{if(!b)return false;const until=s.time+6*REALM_PLAY_RATE,version=b.door.creviceVersion;
+  if(opts.cover)p.subclassCreviceCover={door:b.id,version,until,life:familyIdentity(p)};
+  if(opts.aim||opts.precision){const rows=(p.subclassShotRules??=[]).filter(q=>q.until>s.time&&q.mode!=='creviceAim');p.subclassShotRules=[...rows.slice(-7),{mode:'creviceAim',door:b.id,version,until,once:true,precision:opts.precision}];}
+  return true;},
+ backdraftPlan:classBackdraftPlan,backdraftLaunch:launchBackdraft,
+ emberWarnArm:(s,p)=>{const until=s.time+12*REALM_PLAY_RATE;p.subclassEmberWarning={until,life:familyIdentity(p)};s.subclassEmberWarningUntil=Math.max(s.subclassEmberWarningUntil??0,until);return true;},
+ deadZoneClear:(s,p,n)=>inSameSpace(s,p,n)&&sameRealmLand(s,p,n)&&!elementalCoverRay(s,p,n),
+ deadZoneVisible:(s,p,n)=>realmCanSee(s,p,n,{range:28}),
+ deadZoneCaster:(s,n)=>classInterruptActive(s,n,'magic')||classCondition(s,n,n,{magicUser:true}),
+ deadZoneMute:(s,p,n,duration=.45)=>{if(!classBuff(s,n,'immune:silence')){classInterrupt(s,n,'magic');classStatus(s,p,n,{id:'silence',duration,magnitude:1,sourceType:'sonic'});}},
+ deadZoneImplode:(s,p,n)=>{const d=distance(p,n);if(d>.5&&!n.mount&&!n.livestockMount&&!n.chassisRide&&!n.bodyCarry&&!n.tradeCart&&!n.bodyCart){const k=Math.min(.8,Math.max(0,d-.55))/d;classForcedMove(s,n,(p.x-n.x)*k,(p.y-n.y)*k,'pull','sonic');}classDirectDamage(s,p,n,{damageType:'sonic'},classValue(s,p,{dice:[1,6]}));},
+ windTailPath:(s,p,v)=>{if(!subclassWorldApi.slopeFootAllowed(s,p)||classBuff(s,p,'immune:displacement')||classIncapacitated(s,p))return false;let old={x:p.x,y:p.y};for(let i=1;i<=20;i++){const h={x:p.x+v.x*i*.1,y:p.y+v.y*i*.1};if(!subclassWorldApi.slopeGroundClear(s,p,h)||!gradeAllows(s,old.x,old.y,h.x,h.y))return false;old=h;}return true;},
+ windTailMove:(s,p,v)=>{if(!subclassWorldApi.windTailPath(s,p,v))return false;const old={x:p.x,y:p.y};if(!classMove(s,p,v.x*2,v.y*2))return false;noteClassMotion(s,p,old.x,old.y);stopRealmStride(p);p.goal=null;p.task=null;elementalCue(s,{x:old.x,y:old.y,tx:p.x,ty:p.y,name:'Tailwind',mode:'flash',lifetime:.35});return true;},
+ windFlamePlan:(s,p,v)=>!p.inside&&fanGroundFirePlan(s,p,v,materialApi,h=>!fineEarthProtected(s,p,h.x,h.y,true)&&!cemeteryReserved(s,...terrainHex(h.x,h.y))),
+ windFlame:(s,p,v,r)=>{if(!r||!fanGroundFire(s,p,r,materialApi))return false;for(const n of nearCombat(s,r.at.x,r.at.y,.62))if(alive(n)&&distance(n,r.at)<.61&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&!materialApi.wet(s,n)&&!elementalCoverRay(s,r.at,n))classDirectDamage(s,p,n,{damageType:'fire'},classValue(s,p,{dice:[1,6]}));return true;},
+ quickWardCheck:(s,p,w)=>{const n=elementalActor(s,w.owner);if(n===p)return true;if(!alive(n)||!isEnemyOf(s,p,n))return false;const ok=!classSave(s,p,n,{stat:'intelligence'},'intelligence','wardDispel');if(!ok)elementalCue(s,{x:w.x,y:w.y,inside:w.inside??null,mode:'impact',color:'#bad3f0',name:'Ward resisted quick dispel',radius:.45,lifetime:.4});return ok;},
+ shoreAllowed:(s,p,h)=>terrainHex(p.x,p.y).join(',')!==h.q+','+h.r&&!p.inside&&sameRealmLand(s,p,h)&&!fineEarthProtected(s,p,h.x,h.y,true,false,true)&&!cemeteryReserved(s,h.q,h.r)&&!s.subclassFieldGraves?.[h.key??hexKey(h.q,h.r)]&&!wetPlacementTile(s,h.x,h.y)&&!fineSnowUnits(s,h.q,h.r)&&!nearCombat(s,h.x,h.y,.65).some(n=>alive(n)&&terrainHex(n.x,n.y).join(',')===h.q+','+h.r)&&!Object.values(s.drops??{}).some(d=>terrainHex(d.x,d.y).join(',')===h.q+','+h.r)&&!Object.values(s.bodyCarts??{}).some(d=>distance(d,h)<.42),
+ shoreWorkBelow:(s,p,h)=>Number.isFinite(p.excavationZ)&&p.excavationZ>=h.floor-.13&&p.excavationZ+.35<=h.ceiling+.03,
+ shoreVisible:(s,p,h)=>explored(p,h.x,h.y)&&(!Number.isFinite(p.excavationZ)||p.excavationZ>=groundHeight(s,p.x,p.y)-.10||subclassWorldApi.shoreWorkBelow(s,p,h))&&(!Number.isFinite(p.excavationZ)||p.excavationZ>=groundHeight(s,p.x,p.y)-.10||(()=>{const d=distance(p,h),steps=Math.max(1,Math.ceil(d/.05));for(let i=1;i<steps;i++){const f=i/steps,x=p.x+(h.x-p.x)*f,y=p.y+(h.y-p.y)*f;if(excavationSolid(s,x,y,p.excavationZ+.24))return false;}return true;})()),
+ shoreChanged:(s,h)=>{s.voxelExcavation=1;bumpMap(s);wakeVoxelEdit(s,Math.floor(h.x),Math.floor(h.y));markWaterChanged(s);},
+ shoreRecover:(s,p,count)=>{if(count&&packRoom(s,p,'wood')<count)return false;if(count)add(p.pack,'wood',count);return true;},
+ water:(s,x,y)=>waterTile(terrain(s,Math.floor(x),Math.floor(y))),
+ stone:(s,n,x,y)=>!!n.fortWall||['stoneKeep','bloomery','well','tower'].includes(s.buildings[n.inside]?.type)||roadAt(s,Math.floor(x),Math.floor(y))==='stone'||['hill','peak'].includes(terrain(s,Math.floor(x),Math.floor(y))),
+ swim:realmSwimLift,
+ partyAllied:combatPartyAllies,
+ ectoPace:(s,n)=>addClassBuff(s,n,{key:'ectoMoveFlat',duration:.36},15/9),
+ ectoSlow:(s,p,n)=>classStatus(s,p,n,{id:'slow',duration:.4,magnitude:.4}),
+ ectoNecrotic:(s,p,n)=>classDirectDamage(s,p,n,{damageType:'necrotic'},classValue(s,p,{dice:[1,4],op:'damage'}),true),
+ ectoFire:(s,p,n)=>classDirectDamage(s,p,n,{damageType:['fire','necrotic']},classValue(s,p,{dice:[1,6],op:'damage'}),true),
+ fortressVolleyPrepare,fortressVolleyFire,
+ ropeBuildAllowed:(s,p)=>proceduralClassUnlocked(p,'cls-rooftop-laundry-runner')&&subclassWorldApi.pierVaultAllowed(s,p)&&!gatheringBusy(s,p),
+ ropeRideAllowed:(s,p,continuing=false)=>subclassWorldApi.pierVaultAllowed(s,p,continuing)&&!p.mount&&!p.tradeCart,
+ ropeAllied:(s,a,b)=>!!a&&!!b&&combatPartyAllies(s,a,b),
+ ropePay:(s,p,cost)=>{const inv=craftCarriedTotals(craftCarriedSources(s,p));if(!s.freePlay&&!Object.entries(cost).every(([k,v])=>(inv[k]??0)>=v))return null;const r=spendRealmCraft(s,p,cost);return r.ok?(s.freePlay?{}:{...cost}):null;},
+ ropeAnchor:(s,p,q)=>!p.inside&&sameRealmLand(s,p,q)&&!fineEarthProtected(s,p,q.x,q.y,true)&&!wetPlacementTile(s,q.x,q.y)&&!blocked(s,q.x,q.y)&&!cemeteryReserved(s,...terrainHex(q.x,q.y)),
+ ropeBuildPath:(s,p,a,b,h,except=null)=>{const d=distance(a,b);if(d<1.5||d>6.5)return false;const steps=Math.ceil(d/.18),za=groundHeight(s,a.x,a.y)+h,zb=groundHeight(s,b.x,b.y)+h;for(let i=0;i<=steps;i++){const f=i/steps,x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f;if(!sameRealmLand(s,p,{x,y})||roomAt(s,x,y)||blocked(s,x,y,except)||za+(zb-za)*f-groundHeight(s,x,y)<.45)return false;}return true;},
+ ropeLanding:(s,p,to,except=null,allyId=null)=>!roomAt(s,to.x,to.y)&&!blocked(s,to.x,to.y,except)&&!wetPlacementTile(s,to.x,to.y)&&!nearCombat(s,to.x,to.y,.42).some(n=>n!==p&&n.id!==allyId&&alive(n)&&distance(n,to)<.38),
+ ropeRidePath:(s,p,to,except,allyId,height)=>{const d=distance(p,to),steps=Math.max(1,Math.ceil(d/.12)),prior=p.subclassRopeLift??0;for(let i=1;i<=steps;i++){const f=i/steps,x=p.x+(to.x-p.x)*f,y=p.y+(to.y-p.y)*f,h=prior+(height-prior)*f;if(!sameRealmLand(s,p,{x,y})||roomAt(s,x,y)||blocked(s,x,y,except)||nearCombat(s,x,y,.4).some(n=>n!==p&&n.id!==allyId&&alive(n)&&distance(n,{x,y})<.32&&h<Math.max(1.12,(n.radius??.25)*2.4,/giant|ogre/i.test(n.creature??'')?2.5:0)))return false;}return true;},
+ ropeKickTarget:(s,p,at)=>subclassWorldApi.verticalTargets(s,p,at,.85)[0]??null,
+ ropeExitKick:(s,p,row)=>{const n=elementalActor(s,row.id);if(alive(n)&&familyIdentity(n)===row.life&&subclassWorldApi.canHeelKick(s,p,n))subclassWorldApi.heelKick(s,p,n);},
+ ropeAnchorFall:(s,p,f)=>!!classFallAnchorOwner(s,p,f.height),
+ ropeAnchorLand:(s,p)=>classFallAnchorCatch(s,p,0),
+ ropeFallDamage:(s,p,h,mod)=>{const distance=Math.max(0,h-(mod?.protect?6:0));if(distance>.3&&!classFallAnchorCatch(s,p,distance))physicalDamage(s,p,(distance-.2)*10,'Rope fall',p);
+  if(!mod?.silent){eventPoint(s,'gather',p.x,p.y,p.x,p.y,p,'landing',true,'stone');
+   if(s.realmFootsteps===1&&!s.sneakServerView){p.footAudio={room:p.inside??null,floor:houseLevel(p),moved:s.time,d:0,side:1,step:[p.x,p.y,s.time,-1,0,1.2,1.2]};}}
+  elementalCue(s,{x:p.x,y:p.y,mode:'impact',radius:.45,color:'#a28b6d',lifetime:.3,name:'Rope landing'});},
+ eaveBounce:(s,p,v)=>startEaveBounce(s,p,v,subclassWorldApi),
+ aerialStrikePlan:(s,p,at,v,dice)=>{const k=p.weapon,{w,modular}=heroWeapon(p,k);if(!k||!WEAPONS[k]||!w||w.line!=='melee')return null;
+  const n=subclassWorldApi.verticalTargets(s,p,at,Math.min(1.6,w.range)).find(n=>((n.x-at.x)*v.x+(n.y-at.y)*v.y)>=0);return n?{id:n.id,life:familyIdentity(n),kind:k,gear:modular?.id??null,v}:null;},
+ aerialStrike:(s,p,row,dice)=>{const n=elementalActor(s,row.id),{w,modular}=heroWeapon(p,row.kind);if(p.weapon!==row.kind||!w||w.line!=='melee'||(modular?.id??null)!==row.gear||!alive(n)||Number.isFinite(row.shaftFloor)&&Math.abs(shotFloor(s,n)-row.shaftFloor)>.35||familyIdentity(n)!==row.life||!isEnemyOf(s,p,n)||distance(p,n)>Math.min(1.6,w.range)||!inSameSpace(s,p,n)||elementalCoverRay(s,p,n)||((n.x-p.x)*row.v.x+(n.y-p.y)*row.v.y)<0)return false;
+  const dx=n.x-p.x,dy=n.y-p.y,len=Math.hypot(dx,dy)||1;p.combatCue={kind:'melee',start:s.time-.065,impact:s.time,contactEnd:s.time+.065,end:s.time+.14,x:dx/len,y:dy/len,range:Math.min(1.6,w.range)};
+  classWeaponWear(s,p,modular);classDirectDamage(s,p,n,{damageType:classDamageType(w,row.kind)},w.damage+classValue(s,p,{dice:[1,dice]}));elementalCue(s,{x:n.x,y:n.y,mode:'impact',radius:.42,color:'#ded2b7',lifetime:.3,name:'Aerial weapon strike'});return true;},
+ awnPath:(s,p,to,r)=>{const len=distance(p,to),steps=Math.max(1,Math.ceil(len/.1)),total=distance(r.from,r.to)||1;let old={x:p.x,y:p.y};
+  for(let i=1;i<=steps;i++){const x=p.x+(to.x-p.x)*i/steps,y=p.y+(to.y-p.y)*i/steps,h=awnHeight(Math.min(1,distance(r.from,{x,y})/total));
+   if(roomAt(s,x,y)||blocked(s,x,y)||!sameRealmLand(s,p,{x,y})||!gradeAllows(s,old.x,old.y,x,y)||nearCombat(s,x,y,.4).some(n=>n!==p&&alive(n)&&distance(n,{x,y})<.30&&h<Math.max(1.12,(n.radius??.25)*2.4,/giant|ogre/i.test(n.creature??'')?2.5:0)))return false;
+   old={x,y};}return true;},
+ awnStrikePlan:(s,p,r)=>{const k=p.weapon,{w,modular}=heroWeapon(p,k);if(!k||!WEAPONS[k]||!w||w.line!=='melee')return null;const reach=Math.min(1.6,w.range);
+  const n=nearCombat(s,p.x,p.y,r.jump?4.5:reach).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&realmCanSee(s,p,n,{range:r.jump?4.5:reach})).find(n=>{
+   for(let i=0;i<=12;i++){const t=i/12,at={x:r.from.x+(r.to.x-r.from.x)*t,y:r.from.y+(r.to.y-r.from.y)*t},h=r.jump?awnHeight(t):airHeight(s,p);if(h>.25&&Math.hypot(distance(at,n),h-.55)<=reach&&((n.x-at.x)*r.v.x+(n.y-at.y)*r.v.y)>=0&&!elementalCoverRay(s,at,n))return true;}return false;});
+  return n?{id:n.id,life:familyIdentity(n),kind:k,gear:modular?.id??null,v:r.v}:null;},
+ awnStrike:(s,p,row,h)=>{const n=elementalActor(s,row.id),{w}=heroWeapon(p,row.kind);return !!n&&!!w&&h>.25&&Math.hypot(distance(p,n),h-.55)<=Math.min(1.6,w.range)&&subclassWorldApi.aerialStrike(s,p,row,6);},
+ marginTarget:(s,p,n)=>alive(n)&&!n.role&&!n.golemId&&!n.animal&&!n.hostilePrisoner&&!n.fortWall&&!n.mount&&!n.livestockMount&&!n.bodyCart&&!n.tradeCart&&!n.bodyCarry&&!n.carryingPlayerRole&&!n.chassisRide&&!n.rescue&&!n.rest&&!n.dead&&!n.subclassRopeLift&&!n.subclassWingLift&&!Number.isFinite(n.excavationZ)&&!royalDetained(s,n)&&!jailedActor(s,n)&&!battleCampDetained(s,n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&realmCanSee(s,p,n,{range:3})&&!elementalCoverRay(s,p,n)&&subclassWorldApi.redrawGround(s,n),
+ marginFallback:(s,n)=>n.inside&&s.buildings[n.inside]?{...doorPoint(s.buildings[n.inside],.95),inside:null,houseHeight:0}:{x:n.x,y:n.y,inside:null,houseHeight:0},
+ marginHold:(s,n)=>{n.combat=null;n.combatCue=null;n.guardHeld=false;n.guardUntil=0;stopRealmStride(n);n.goal=null;n.task=null;delete n.nav;if(n.elementalChannel)interruptRealmChannel(n,s);},
+ marginRelease:(s,n,r)=>{const prior={x:n.x,y:n.y},anchor=r.at.inside&&!s.buildings[r.at.inside]?r.fallback:r.at;
+  const safe=q=>sameRealmLand(s,anchor,q)&&subclassWorldApi.redrawGround(s,{...n,...q})&&!nearCombat(s,q.x,q.y,.43).some(a=>a!==n&&alive(a)&&inSameSpace(s,q,a)&&distance(a,q)<.35);
+  const points=[anchor,{x:n.x,y:n.y,inside:n.inside??null,houseHeight:houseLevel(n)}];for(const d of [.35,.65,1,1.5,2.25,3.5,5,7])for(let i=0;i<16;i++){const a=i*Math.PI/8;points.push({...anchor,x:anchor.x+Math.cos(a)*d,y:anchor.y+Math.sin(a)*d});}
+  const where=points.find(q=>safe(q)&&(!anchor.inside||q.inside===anchor.inside));if(where){n.x=where.x;n.y=where.y;n.inside=where.inside??null;n.houseHeight=where.houseHeight??0;}else if(anchor.inside&&!s.buildings[anchor.inside]){n.inside=null;n.houseHeight=0;n.x=r.fallback.x;n.y=r.fallback.y;}delete n.nav;waypointCache.delete(n);if(distance(n,prior)>.01)classMotion.set(n,s.time+.2);},
+ marginBurn:(s,p,n)=>classDirectDamage(s,p,n,{damageType:'fire'},classValue(s,p,{op:'damage',dice:[2,6]})),
+ marginReactionEligible:(s,n,p)=>classReactionAvailable(s,n)&&subclassWorldApi.redrawEligible(s,n)&&!n.guardHeld&&!elementalStatus(n,'root',s.time)&&isEnemyOf(s,p,n)&&inSameSpace(s,n,p),
+ marginDodge:(s,n,p,w,incoming)=>{const origin={x:n.x,y:n.y},dx=incoming?.x??p.x-n.x,dy=incoming?.y??p.y-n.y,m=Math.hypot(dx,dy)||1;const melee=w.line==='melee',v=aimVector(p);
+  for(const sign of [1,-1,0]){const q={...n,x:n.x+(sign?dy/m*sign:-dx/m)*1.05,y:n.y+(sign?-dx/m*sign:-dy/m)*1.05};
+   if(!subclassWorldApi.redrawGround(s,q)||nearCombat(s,q.x,q.y,.4).some(a=>a!==n&&alive(a)&&inSameSpace(s,q,a)&&distance(a,q)<.35)||!subclassWorldApi.redrawPath(s,n,n,q))continue;
+   if(melee&&distance(q,p)<=w.range+.24&&((q.x-p.x)*v.x+(q.y-p.y)*v.y)/(distance(q,p)||1)>.5)continue;
+   if(!melee&&Math.abs((q.x-n.x)*dy/m-(q.y-n.y)*dx/m)<.65)continue;
+   n.x=q.x;n.y=q.y;stopRealmStride(n);n.goal=null;n.task=null;noteClassMotion(s,n,origin.x,origin.y);elementalCue(s,{x:origin.x,y:origin.y,tx:n.x,ty:n.y,inside:n.inside,mode:'impact',radius:.45,color:'#c3addf',lifetime:.3,name:'Step off the margin'});return true;
+  }return false;},
+ marginItemChoices:(s,p)=>Object.keys(craftCarriedTotals(craftCarriedSources(s,p))).filter(k=>inventoryTransferItem(k)&&(!GEAR[k]||/^scroll[A-Z]/.test(k))&&!physicalPackKind(k)&&!furnitureItem(k)&&k!=='gold').sort(),
+ marginTakeItem:(s,p,k)=>{if(!subclassWorldApi.marginItemChoices(s,p).includes(k)||!subclassWorldApi.redrawGround(s,p))return null;const src=craftCarriedSources(s,p).find(q=>q.qty(k)>=1);if(!src)return null;const cargo={pack:{}};if(carryPackMove(src.holder,cargo,k,1)!==1)return null;src.finish?.();return cargo;},
+ marginReturnItem:(s,p,cargo)=>{const k=Object.keys(cargo.pack??{})[0];return !!k&&packRoom(s,p,k)>=1&&carryPackMove(cargo,p,k,1)===1;},
+ marginDropItem:(s,p,r)=>{const at=p&&subclassWorldApi.redrawGround(s,p)?p:{...r.at,role:p?.role};if(at.inside&&!s.buildings[at.inside]){at.inside=null;at.houseHeight=0;}bindMarketBag(r.cargo,r.cargo.pack);const d=cargoOverflowPile(s,at,r.cargo.pack,p?.flag??null,'Margin pocket return',r.cargo.quality);return !!d;},
+ redrawLearned:(p,m)=>!!learnedSubclassAbility(p,'cls-the-cartographer-10',[m==='swap'?'A':'W'],'spell'),
+ redrawParty:(s,p,n)=>combatPartyAllies(s,p,n),
+ redrawUnits:(s,p,n)=>!n.role&&n.party===p.role&&!n.golemId&&!n.animal,
+ redrawEligible:(s,n)=>classSwapEligible(s,n)&&!n.mount&&!n.chassisRide&&!n.subclassRopeLift&&!n.subclassWingLift&&!n.subclassWingCarrier&&!n.elementalRise&&!n.subclassDebrisUntil&&!n.carryIce&&!n.royalDuty&&!classBuff(s,n,'immune:teleport')&&!classIncapacitated(s,n)&&!battleCampDetained(s,n),
+ redrawGround:(s,n)=>!n.fortWall&&!n.bridgeUnder&&!n.subclassRopeLift&&!n.subclassWingLift&&!realmSwimLift(s,n)&&!shallowWaterLift(s,n)&&(!n.inside?!wetPlacementTile(s,n.x,n.y)&&!blocked(s,n.x,n.y):!!s.buildings[n.inside]&&inRoom(s.buildings[n.inside],n.x,n.y)&&!furnitureAt(s,n,n.x,n.y)),
+ redrawVisible:(s,p,n)=>p===n||realmCanSee(s,p,n,{range:6})&&!elementalCoverRay(s,p,n),
+ redrawPath:(s,n,from,to)=>{const d=distance(from,to);if(!sameRealmLand(s,from,to)||!inSameSpace(s,from,to)||d>6||!subclassWorldApi.redrawGround(s,{...n,...to}))return false;if(d<.02)return true;if(!from.inside){const steps=Math.max(1,Math.ceil(d/.15));for(let i=1;i<=steps;i++){const x=from.x+(to.x-from.x)*i/steps,y=from.y+(to.y-from.y)*i/steps;if(wetPlacementTile(s,x,y)||!sameRealmLand(s,from,{x,y}))return false;}}const trial={...n,...from};return classMove(s,trial,to.x-from.x,to.y-from.y)&&distance(trial,to)<.025;},
+ redrawCommit:(s,moves)=>{for(const {n,to}of moves){n.x=to.x;n.y=to.y;}for(const {n,from}of moves){if(distance(n,from)>.001)classMotion.set(n,s.time+.2);waypointCache.delete(n);if(n.role){stopRealmStride(n);n.goal=null;n.task=null;}else delete n.nav;}},
+ redrawShield:(s,p,n)=>applyElementalStatus(s,n,{id:'shield',duration:6,magnitude:classValue(s,p,{dice:[2,6]})},p,elementalRuntime),
+ redrawStun:(s,p,n)=>classStatus(s,p,n,{id:'stun',duration:6,magnitude:1}),
+ redrawRupture:(s,p,n)=>classDirectDamage(s,p,n,{damageType:'force'},classValue(s,p,{op:'damage',dice:[3,6]})),
+ collapseChimneySource:(s,p,at,remote,reach)=>{
+  const buildings=p.inside?[s.buildings[p.inside]]:nearbyBuildings(s,at.x,at.y,3),rows=[];
+  for(const b of buildings){if(!b||!alive(b)||b.type==='flag'||b.type==='tower'||!physicalStructureAllowed(s,b,{actor:p,sourceId:p.id})||p.inside&&p.inside!==b.id||!p.inside&&!realmCanSee(s,p,b,{structure:true,range:remote?12:3}))continue;
+   const f=subclassWorldApi.chimneyPoint(s,b);if(!f||distance(at,f)>1.3||distance(p,f)>Math.min(remote?12:2.5,reach??2.5)+.35||p.inside&&houseLevel(p)!==f.floor)continue;
+   rows.push({source:'hearth:'+b.id+':'+f.id,kind:'hearth',building:b.id,fixture:f.id,x:f.x,y:f.y,inside:b.id,houseHeight:f.floor,material:'stone',d:distance(at,f)});
+  }return rows.sort((a,b)=>a.d-b.d)[0]??null;
+ },
+ collapseWallSource:(s,p,at,reach)=>{if(p.inside||p.fortWall)return null;const rows=[];for(const w of Object.values(s.walls??{})){if(Math.hypot(w.x-at.x,w.y-at.y)>3||!subclassWorldApi.eraseWallAllowed(s,p,w)||!classStructureWeak(w)||w.gate||w.towerId)continue;const pt=rtsWallFront(w,p);if(!pt||distance(pt,at)>.95||distance(p,pt)>(reach??2.5)+.3)continue;
+  rows.push({source:'wall:'+w.id,kind:'wall',wall:w.id,x:pt.x,y:pt.y,inside:null,houseHeight:0,material:w.kind==='stone'?'stone':'wood',a:{...w.a},b:{...w.b},d:distance(pt,at)});}return rows.sort((a,b)=>a.d-b.d)[0]??null;},
+ collapseSourceValid:(s,p,r)=>{if(!alive(p)||!sameRealmLand(s,p,r))return false;if(r.kind==='hearth'){const b=s.buildings[r.building],f=b&&subclassWorldApi.chimneyPoint(s,b);return !!f&&f.id===r.fixture&&distance(f,r)<.04&&physicalStructureAllowed(s,b,{actor:p,sourceId:p.id});}
+  const w=s.walls[r.wall];return !!w&&!w.gate&&!w.towerId&&classStructureWeak(w)&&rtsBreachHostile(s,p,w)&&distance(w.a,r.a)<.025&&distance(w.b,r.b)<.025&&!nearCombat(s,w.x,w.y,3).some(n=>alive(n)&&n.fortWall===w.id);},
+ collapseConsume:(s,p,r)=>{if(!subclassWorldApi.collapseSourceValid(s,p,r))return false;if(r.kind==='hearth'){const b=s.buildings[r.building];return subclassWorldApi.collapseChimney(s,b,subclassWorldApi.chimneyPoint(s,b),p);}return damageFortSection(s,s.walls[r.wall],1e6);},
+ collapseCellAllowed:(s,p,r,h)=>r.inside?!!s.buildings[r.inside]&&inRoom(s.buildings[r.inside],h.x,h.y)&&!listFurniture(s,s.buildings[r.inside],r.houseHeight).some(f=>f.id!==r.fixture&&furnitureContains(f,h.x,h.y,.05)):sameRealmLand(s,r,h)&&!roomAt(s,h.x,h.y)&&!cemeteryReserved(s,h.q,h.r)&&!s.subclassFieldGraves?.[hexKey(h.q,h.r)]&&!s.fineEarth?.[hexKey(h.q,h.r)]?.graveDepth&&!subclassChasmAt(s,h.x,h.y)&&!wetPlacementTile(s,h.x,h.y),
+ collapseCanReach:(s,r,n)=>inSameSpace(s,r,n)&&!elementalCoverRay(s,r,n),
+ collapseGroundActor:(s,n)=>!n.fortWall&&!n.subclassWingLift&&!n.subclassRopeLift&&!n.mount&&!n.livestockMount&&!n.bodyCart&&!n.tradeCart&&!n.chassisRide,
+ collapseHold:(s,n)=>{stopRealmStride(n);if(n.role){n.goal=null;n.task=null;}else delete n.nav;},
+ collapseHit:(s,p,n)=>classDirectDamage(s,p,n,{damageType:'impact'},classValue(s,p,{op:'damage',dice:[3,6]})),
+ collapseShield:(s,p,n)=>applyElementalStatus(s,n,{id:'shield',duration:6,magnitude:classValue(s,p,{dice:[1,4]})},p,elementalRuntime),
+ canCollapseSignal:(s,n)=>!n.guardHeld&&!attackInProgress(n,s.time)&&!realmActionChannel(n)&&!classIncapacitated(s,n),
+ collapseSignal:(s,n,r)=>warSpeech(s,n,'Collapse now!','shout'),
+ collapseClearAllowed:(s,p,r)=>alive(p)&&p.role>=2&&inSameSpace(s,p,r)&&distance(p,r)<=Math.max(1.5,r.radius*.55)&&!gatheringBusy(s,p)&&!!fieldEarthTool(p,'shovel')&&!royalDetained(s,p)&&!jailedActor(s,p)&&(!r.inside?!fineEarthProtected(s,p,p.x,p.y,true):canBuildProperty(s,p,s.buildings[r.inside])),
+ collapseClearCost:(s,p)=>{const tool=fieldEarthTool(p,'shovel');if(tool&&!tool.legacy)gearWear(tool,1);p.stamina=Math.max(0,(p.stamina??0)-3);},
+ scaleSpanHealRadius:(s,p,z)=>scaleAuraRadius(s,p,{point:z},subclassWorldApi),
+ scaleTarget:(s,p,n)=>alive(n)&&!n.golemId&&!n.animal&&!n.mount&&!n.livestockMount&&!n.bodyCart&&!n.tradeCart&&!n.chassisRide&&!n.fortWall&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&!elementalCoverRay(s,p,n),
+ eraseBuffRows:(s,n)=>{const positive=new Set(['move','moveFlat','paritySpeed','ectoMoveFlat','reach','allyShotRange','armor','armorRanged','kineticArmor','physicalDR','healTaken','healPower','staminaRegen','ignoreDifficult','ignoreWaterSlow','ignoreSlopeSlow','rangedAccuracyDice','damage','attackPower','meleePower','rangedPower','spellPower','detectHidden','darkvision','truesight','blindsight','tremorsense','shareSight','ignorePartialCover','ignoreThreeQuarterCover','invisible']);
+  const rows=[];for(const [k,v]of Object.entries(n.subclassBuffs??{}))if(v?.until>s.time&&((positive.has(k)||k.startsWith('immune:')||k.startsWith('DR:')||k.startsWith('save:')||k.startsWith('resist:'))&&v.amount>0||k==='damageTaken'&&v.amount<0)&&classBuff(s,n,k)!==0)rows.push([n.subclassBuffs,k]);
+  for(const k of ['fleet','rally','treeWind','eye'])if(n.buffs?.[k]>s.time)rows.push([n.buffs,k]);
+  for(const k of ['shield','haste'])if(n.elementalStatuses?.[k]?.until>s.time)rows.push([n.elementalStatuses,k]);return rows;},
+ eraseBuffsEligible:(s,p,n)=>!!n&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&realmCanSee(s,p,n,{range:3})&&!elementalCoverRay(s,p,n)&&subclassWorldApi.eraseBuffRows(s,n).length>0,
+ eraseBuffs:(s,p,n)=>{if(!subclassWorldApi.eraseBuffsEligible(s,p,n))return false;for(const [bag,k]of subclassWorldApi.eraseBuffRows(s,n))delete bag[k];classDirectDamage(s,p,n,{damageType:'force'},classValue(s,p,{dice:[1,6]}));return true;},
+ eraseWallAllowed:(s,p,w)=>w.hp!==0&&!w.towerId&&!w.gate?.open&&!p.inside&&!p.fortWall&&rtsBreachHostile(s,p,w)&&rtsStructureVisible(s,p,w)&&!!fortWallBasis(w)&&!nearCombat(s,w.x,w.y,3).some(n=>n.fortWall===w.id&&alive(n)),
+ eraseWall:(s,p,w)=>subclassWorldApi.eraseWallAllowed(s,p,w)&&damageFortSection(s,w,1e6),
+ eraseGroundAllowed:(s,h)=>!cemeteryReserved(s,h.q,h.r)&&!s.subclassFieldGraves?.[hexKey(h.q,h.r)]&&!nearCombat(s,h.x,h.y,.31).some(n=>alive(n)&&distance(n,h)<.25),
+ sharpEdgeGround:(s,n)=>alive(n)&&!n.inside&&!n.fortWall&&!n.subclassRopeLift&&!n.subclassWingLift&&!n.mount&&!n.livestockMount&&!n.chassisRide&&!n.bodyCart&&!n.tradeCart&&!n.bridgeUnder&&!n.elementalRise&&!realmSwimLift(s,n),
+ sharpEdgeHit:(s,p,n,sides=8)=>{classDirectDamage(s,p,n,{damageType:'piercing'},classValue(s,p,{op:'damage',dice:[1,sides]}));elementalCue(s,{x:n.x,y:n.y,mode:'impact',radius:.35,color:'#b4a99c',lifetime:.35,name:'Jagged chasm lip'});},
+ chasmTerrainLegal:(s,p,h)=>!cemeteryReserved(s,h.q,h.r)&&!s.subclassFieldGraves?.[hexKey(h.q,h.r)]&&!wetPlacementTile(s,h.x,h.y),
+ foldConsentEligible:(s,n,p,continuing=false)=>!!n.role&&s.players[n.role]===n&&n!==p&&alive(p)&&alive(n)&&combatPartyAllies(s,n,p)&&distance(n,p)<=6.1&&inSameSpace(s,p,n)&&!n.inside&&!p.inside&&sameRealmLand(s,p,n)&&realmCanSee(s,p,n,{range:6.1})&&!elementalCoverRay(s,p,n)&&!!learnedSubclassAbility(p,'cls-the-cartographer-01',['A'],'spell'),
+ foldMoveAllowed:(s,n,continuing=false)=>subclassWorldApi.slopeFootAllowed(s,n,continuing)&&!n.mount&&!classBuff(s,n,'immune:displacement')&&!classBuff(s,n,'immune:pushPull')&&!attackInProgress(n,s.time)&&!realmActionChannel(n),
+ foldTerrainClear:(s,p,h)=>!wetPlacementTile(s,h.x,h.y)&&!cemeteryReserved(s,h.q,h.r)&&!s.subclassFieldGraves?.[hexKey(h.q,h.r)]&&(!h.crease?!nearCombat(s,h.x,h.y,.28).some(n=>alive(n)&&distance(n,h)<.24):true),
+ foldPullPath:(s,n,to)=>{const d=distance(n,to),count=Math.max(1,Math.ceil(d/.1));let old={x:n.x,y:n.y};for(let i=1;i<=count;i++){const q={x:n.x+(to.x-n.x)*i/count,y:n.y+(to.y-n.y)*i/count};if(!subclassWorldApi.slopeGroundClear(s,n,q)||!gradeAllows(s,old.x,old.y,q.x,q.y))return false;old=q;}return true;},
+ foldGroundFoe:(s,p,n)=>subclassWorldApi.slopeFoe(s,p,n)&&!n.fortWall&&!n.subclassRopeLift&&!n.subclassWingLift&&!n.mount&&!n.livestockMount&&!n.chassisRide&&!n.bodyCart&&!n.tradeCart,
+ foldCrush:(s,p,n)=>classDirectDamage(s,p,n,{damageType:'impact'},classValue(s,p,{op:'damage',dice:[1,6]})),
+ slopeFootAllowed:(s,p,continuing=false)=>subclassWorldApi.pierVaultAllowed(s,p,continuing)&&!p.mount&&!p.tradeCart&&!p.bridgeUnder&&!p.subclassWingLift&&!wetPlacementTile(s,p.x,p.y),
+ slopeGroundClear:(s,p,q)=>sameRealmLand(s,p,q)&&!roomAt(s,q.x,q.y)&&!blocked(s,q.x,q.y)&&!wetPlacementTile(s,q.x,q.y)&&!nearCombat(s,q.x,q.y,.34).some(n=>n!==p&&alive(n)&&distance(n,q)<.29),
+ slopeAirClear:(s,p,q,z)=>sameRealmLand(s,p,q)&&!roomAt(s,q.x,q.y)&&!blocked(s,q.x,q.y)&&!nearCombat(s,q.x,q.y,.34).some(n=>n!==p&&alive(n)&&distance(n,q)<.29&&Math.abs(shotFloor(s,n)-z)<.7),
+ slopeSmoothClear:(s,q)=>!roomAt(s,q.x,q.y)&&!blocked(s,q.x,q.y)&&!wetPlacementTile(s,q.x,q.y)&&!nearCombat(s,q.x,q.y,.44).some(n=>alive(n)&&distance(n,q)<.40),
+ slopeFoe:(s,p,n)=>alive(n)&&n!==p&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&!p.inside&&!n.inside&&!elementalCoverRay(s,p,n),
+ slopeHigher:(s,p,n)=>!p.subclassRopeLift&&!p.subclassWingLift&&!n.subclassRopeLift&&!n.subclassWingLift&&shotFloor(s,p)-shotFloor(s,n)>.25,
+ slopeKnockAllowed:(s,p,n)=>subclassWorldApi.slopeFoe(s,p,n)&&!n.mount&&!n.bodyCart&&!n.tradeCart&&!n.livestockMount&&!n.chassisRide&&!n.fortWall&&!Number.isFinite(n.excavationZ)&&!n.subclassRopeLift&&!n.subclassWingLift&&!marrowImmune(s,n)&&!classBuff(s,n,'immune:displacement')&&!classBuff(s,n,'immune:pushPull')&&!classBuff(s,n,'immune:knockback'),
+ slopeKnock:(s,p,n,to)=>{if(!subclassWorldApi.slopeKnockAllowed(s,p,n))return false;return classForcedMove(s,n,to.x-n.x,to.y-n.y,'push');},
+ slopeMotion:(s,p,old)=>{noteClassMotion(s,p,old.x,old.y);noteRealmStride(s,p,false);if(!p.subclassRopeLift)footstepSneak(s,p,old.x,old.y);},
+ slopeHighHit:(s,p,n)=>{classDirectDamage(s,p,n,{damageType:'impact'},classValue(s,p,{op:'damage',dice:[1,8]}));return true;},
+ slopeStrike:(s,p,row)=>{const n=elementalActor(s,row.id);return !!n&&Math.abs(shotFloor(s,p)-shotFloor(s,n))<.72&&subclassWorldApi.aerialStrike(s,p,row,8);},
+ slopeFall:(s,p,lift)=>physicalDamage(s,p,Math.max(0,(lift-.2)*10),'Contour vault fall',p),
+ surgeAllowed:(s,p,continuing=false)=>subclassWorldApi.pierVaultAllowed(s,p,continuing)&&!p.mount&&!p.tradeCart&&!p.bridgeUnder&&!p.carryIce,
+ surgeFloor:(s,p)=>{const a={...p,subclassRopeLift:0},swim=realmSwimLift(s,a),shallow=shallowWaterLift(s,a),bed=groundHeight(s,p.x,p.y);return bed+Math.max(0,swim?swim-.42:shallow);},
+ surgeClear:(s,p,z)=>{if(p.inside||roomAt(s,p.x,p.y)||!sameRealmLand(s,p,p)||groundHeight(s,p.x,p.y)>z+.035)return false;
+  const w=wallContactAt(s,p.x,p.y),top=w?groundHeight(s,w.x??p.x,w.y??p.y)+(w.walkable?FORT_DECK+.32:1.23):0;
+  if(w&&z<top+.10||blocked(s,p.x,p.y,null,null,false,!!w)||w&&(elementalCoverAt(s,p.x,p.y)||subclassGlassContact(s,p.x,p.y)||subclassPillarContact(s,p.x,p.y)||pierContact(s,p.x,p.y)))return false;
+  return !nearCombat(s,p.x,p.y,.40).some(n=>n!==p&&alive(n)&&distance(n,p)<.29&&Math.abs(shotFloor(s,n)-z)<.6);},
+ surgeLand:(s,p,r,clear)=>{if(!clear&&blocked(s,p.x,p.y)){for(let i=0;i<12;i++){const a=i*Math.PI/6,to={x:r.origin.x+Math.cos(a)*.65,y:r.origin.y+Math.sin(a)*.65};if(subclassWorldApi.pierVaultLanding(s,p,to,null)){Object.assign(p,to);break;}}}
+  const depth=s.fineWaterVersion===1?fineWaterCell(s,...terrainHex(p.x,p.y))?.depth??0:Math.max(0,(waterSurfaceLevel(s,Math.floor(p.x),Math.floor(p.y))??0)-groundHeight(s,p.x,p.y)),drop=Math.max(0,r.peak-subclassWorldApi.surgeFloor(s,p));
+  // Actual water depth softens impact; ground receives the real fall.
+  const force=Math.max(0,(drop-.2)*10)*(depth>.55?Math.max(0,1-depth*.65):1);
+  if(force>0&&drop>.30)physicalDamage(s,p,force,'Surface Surge landing',p);
+  elementalCue(s,{x:p.x,y:p.y,mode:'impact',radius:.65,color:depth>.55?'#8cc3d1':'#b4a486',lifetime:.45,name:'Surface Surge landing'});},
+ lanternBeaconFixture:(s,p,id,register=false)=>{const row=s.outdoorFurniture?.[id],prop=outdoorFurnitureView(row);if(!prop||!['lanternPost','standingTorch'].includes(prop.kind)||prop.mountedOn||prop.inside||!canUseOutdoorFurniture(s,p,row,'interact'))return null;
+  if(register&&(!learnedSubclassAbility(p,'cls-salt-marsh-ferryman-08',['A'],'spell')||distance(p,prop)>1.55||!sameRealmLand(s,p,prop)||usableFixture(s,p,null,id).reason||s.realmSight===1&&!realmCanSee(s,p,prop,{structure:true,range:1.55})||!(row.state?.litUntil>s.time+2*REALM_PLAY_RATE)))return null;
+  return row;},
+ lanternBeaconValid:(s,p,r,lit)=>{const row=subclassWorldApi.lanternBeaconFixture(s,p,r.id,false);return !!row&&r.life===familyIdentity(p)&&row.item===r.item&&(row.ownerRole??null)===r.ownerRole&&(row.ownerPerson??null)===r.ownerPerson&&(row.flag??null)===r.flag&&distance(row,r)<.025&&sameRealmLand(s,p,row)&&(!lit||row.state?.litUntil>s.time+2*REALM_PLAY_RATE);},
+ lanternBeaconLanding:(s,p,r)=>{const a=Math.atan2(p.y-r.y,p.x-r.x);for(let i=0;i<10;i++){const t=a+i*Math.PI/5,to={x:r.x+Math.cos(t)*.55,y:r.y+Math.sin(t)*.55};
+  if(distance(p,to)>3.01||distance(p,to)<.3||!sameRealmLand(s,p,to)||hostileSettlementCivic(s,p,sector(s,to.x,to.y))||roomAt(s,to.x,to.y)||outdoorFurnitureAt(s,p,to.x,to.y)||!subclassWorldApi.pierVaultLanding(s,p,to,null))continue;return to;}return null;},
+ lanternBeaconBlink:(s,p,r,to)=>{if(!subclassWorldApi.lanternBeaconValid(s,p,r,true)||distance(p,to)>3.01||!subclassWorldApi.pierVaultLanding(s,p,to,null)||hostileSettlementCivic(s,p,sector(s,to.x,to.y)))return false;
+  const lamp=s.outdoorFurniture[r.id],origin={x:p.x,y:p.y};lamp.state.litUntil-=2*REALM_PLAY_RATE;if(lamp.state.magicLitUntil>s.time)lamp.state.magicLitUntil=Math.min(lamp.state.magicLitUntil,lamp.state.litUntil);
+  p.x=to.x;p.y=to.y;stopRealmStride(p);p.goal=null;p.task=null;delete p.footAudio;delete p.sneakStep;
+  elementalCue(s,{...origin,tx:p.x,ty:p.y,mode:'impact',radius:.60,color:'#d8e3b3',lifetime:.4,name:'Lantern beacon departure'});elementalCue(s,{x:p.x,y:p.y,mode:'orb',radius:.55,color:'#dbd89b',lifetime:.50,name:'Lantern beacon arrival'});noticeLightActors.delete(s);return true;},
+ axlePlan:(s,p,v,long)=>{for(const c of bodyCartViews(s).filter(c=>c.kind==='handcart'&&!c.driverRole&&!c.caravanBusy&&!c.tradeOrder&&!c.livestockLoad&&!(c.bodyIds?.length)&&!count(c.cargo??{})&&canReachBodyCart(s,p,c))){
+  const angle=c.angle??0,ux=Math.cos(angle),uy=Math.sin(angle),dx=c.x-p.x,dy=c.y-p.y,along=dx*v.x+dy*v.y,cross=Math.abs(dx*v.y-dy*v.x);
+  if(along<.92||along>1.45||cross>.17||Math.abs(v.x*ux+v.y*uy)<.88)continue;
+  const base=along+1.40,d=base+(long?3:0),from={x:p.x,y:p.y},to={x:p.x+v.x*d,y:p.y+v.y*d};if(!sameRealmLand(s,p,to))continue;
+  return {cartId:c.id,cart:{x:c.x,y:c.y,angle},from,to,v:{x:v.x,y:v.y},long,base,axleT:along/d,height:long?1.5:1.04};}return null;},
+ axleAnchorValid:(s,p,r)=>{const c=bodyCartRecord(s,r.cartId);return !!c&&c.kind==='handcart'&&!c.driverRole&&!c.caravanBusy&&!cartTrade(s,c)&&!c.livestockLoad&&!(c.bodyIds?.length)&&!count(c.cargo??{})&&(canTakeDrop(s,p,c)||civicCartCargo(s,p,c))&&distance(c,r.cart)<.04&&Math.cos((c.angle??0)-r.cart.angle)>.999&&Math.abs(Math.sin((c.angle??0)-r.cart.angle))<.04;},
+ axlePath:(s,p,to,r)=>{const len=distance(p,to),steps=Math.max(1,Math.ceil(len/.075)),d=distance(r.from,r.to),carts=bodyCartViews(s);let old={x:p.x,y:p.y};
+  for(let i=1;i<=steps;i++){const x=p.x+(to.x-p.x)*i/steps,y=p.y+(to.y-p.y)*i/steps,at={x,y},h=axleHeight(r,Math.min(1,distance(r.from,at)/d));
+   if(roomAt(s,x,y)||blocked(s,x,y)||!sameRealmLand(s,p,at)||!gradeAllows(s,old.x,old.y,x,y))return false;
+   for(const c of carts){if(distance(c,at)>1.25)continue;const yaw=c.angle??0,a=(x-c.x)*Math.cos(yaw)+(y-c.y)*Math.sin(yaw),b=-(x-c.x)*Math.sin(yaw)+(y-c.y)*Math.cos(yaw),body=Math.abs(a)<.55&&Math.abs(b)<.45,shaft=a>=.40&&a<.96&&Math.abs(b)<.33;
+    if((body||shaft)&&(c.id!==r.cartId||h<(body?.64:.36)))return false;}
+   if(nearCombat(s,x,y,.4).some(n=>n!==p&&alive(n)&&distance(n,at)<.30&&h<Math.max(1.1,(n.radius??.25)*2.4,/giant|ogre/i.test(n.creature??'')?2.4:0)))return false;
+   old=at;}return true;},
+ axleResetPath:(s,p,from,to,r)=>{const d=distance(from,to),steps=Math.max(1,Math.ceil(d/.09)),carts=bodyCartViews(s);let prior=from;
+  for(let i=1;i<=steps;i++){const f=i/steps,at={x:from.x+(to.x-from.x)*f,y:from.y+(to.y-from.y)*f};if(roomAt(s,at.x,at.y)||blocked(s,at.x,at.y)||!sameRealmLand(s,p,at)||!gradeAllows(s,prior.x,prior.y,at.x,at.y)||carts.some(c=>distance(c,at)<.66)||nearCombat(s,at.x,at.y,.4).some(n=>n!==p&&alive(n)&&distance(n,at)<.30))return false;prior=at;}return true;},
+ axleKickTarget:(s,p,r)=>{const n=subclassWorldApi.verticalTargets(s,p,r.to,.85).find(n=>(n.x-r.to.x)*r.v.x+(n.y-r.to.y)*r.v.y>=-.2);return n?{id:n.id,life:familyIdentity(n)}:null;},
+ axleKick:(s,p,row,h)=>{const n=elementalActor(s,row?.id);if(!alive(n)||familyIdentity(n)!==row.life||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n)||Math.hypot(distance(n,p),h-.42)>.88||elementalCoverRay(s,p,n))return false;
+  const dx=n.x-p.x,dy=n.y-p.y,d=Math.hypot(dx,dy)||1;p.combatCue={kind:'melee',kick:true,start:s.time-.065,impact:s.time,contactEnd:s.time+.065,end:s.time+.14,x:dx/d,y:dy/d,range:.85};classDirectDamage(s,p,n,{damageType:'bludgeon'},classValue(s,p,{dice:[1,8],op:'damage'}));elementalCue(s,{x:n.x,y:n.y,mode:'impact',radius:.40,color:'#d4baa1',lifetime:.32,name:'Axle drop-kick'});return true;},
+ axleProne:(s,p)=>!!elementalStatus(p,'prone',s.time),
+ axleLand:(s,p,r)=>{if(r.ward)subclassWorldApi.grappleLandingWard(s,p);if(r.long&&!r.ward)classStatus(s,p,p,{id:'prone',duration:1.2,magnitude:1});},
+ axleFall:(s,p,h,safe,ward)=>startRopeFall(s,p,subclassWorldApi,h,safe,{axleLanding:true,ward}),
+ catapultPlatforms:(s,p)=>elementalGolemActors(s).filter(n=>n.golemId==='class-bone-chassis'&&alive(n)&&elementalGolemOwner(s,n)===p&&n.chassisCount>=2&&n.chassisParts?.length===n.chassisCount&&!n.chassisPhalanx&&!n.chassisCharge&&distance(p,n)<=2.5&&inSameSpace(s,p,n)&&!p.inside&&!p.ghost&&!p.rescue&&!p.offline&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&!elementalCoverRay(s,p,n)),
+ catapultPassengers:(s,p,n)=>{const peers=Object.values(s.players).filter(q=>q!==p&&alive(q)&&combatPartyAllies(s,p,q)&&boneCatapultSeat(s,n,q)&&!q.offline&&!q.rescue&&!q.rest&&!q.bodyCart&&!q.bodyCarry&&!q.carryingPlayerRole&&!q.mount&&!q.livestockMount&&!q.guardHeld&&!q.combat&&!realmActionChannel(q)&&!royalDetained(s,q)&&!jailedActor(s,q)&&!battleCampDetained(s,q)&&!classGrappled(s,q)&&!classIncapacitated(s,q));
+  const thralls=elementalGolemActors(s).filter(q=>q.golemId==='class-thrall'&&q.subclassCorpse&&alive(q)&&elementalGolemOwner(s,q)===p&&distance(q,n)<=(n.radius??.85)+.55&&!q.subclassGrip&&!q.subclassCatapultUntil&&!q.subclassWingFlying&&!q.subclassPuppetMovingUntil&&!q.subclassRecalled&&!q.inside&&!elementalCoverRay(s,q,n));
+  return [...peers,...thralls].sort((a,b)=>(!!b.role-!!a.role)||distance(a,n)-distance(b,n)||a.id.localeCompare(b.id));},
+ catapultLandingValid:(s,q,to)=>sameRealmLand(s,q,to)&&!roomAt(s,to.x,to.y)&&!blocked(s,to.x,to.y)&&!wetPlacementTile(s,to.x,to.y)&&!boneChassisContact(s,to.x,to.y)&&!nearCombat(s,to.x,to.y,.45).some(n=>n!==q&&alive(n)&&distance(n,to)<.38&&Math.abs(shotFloor(s,n)-groundHeight(s,to.x,to.y))<.65),
+ catapultLanding:(s,p,q,chassis,to,dir,strike)=>{if(subclassWorldApi.catapultLandingValid(s,q,to))return to;
+  if(!strike)return null;const found=nearCombat(s,to.x,to.y,.42).some(n=>alive(n)&&isEnemyOf(s,p,n)&&distance(n,to)<.38);
+  if(!found)return null;for(const d of [.50,.65]){const at={x:to.x-dir.x*d,y:to.y-dir.y*d};if(distance(q,at)>=1.4&&subclassWorldApi.catapultLandingValid(s,q,at))return at;}return null;},
+ catapultStartHeight:(s,q,n)=>shotFloor(s,q),
+ catapultClear:(s,q,at,r,t)=>{if(!sameRealmLand(s,q,at)||roomAt(s,at.x,at.y)||groundHeight(s,at.x,at.y)>at.z+.035)return false;
+  const wall=wallContactAt(s,at.x,at.y),base=wall?groundHeight(s,wall.x??at.x,wall.y??at.y):0,top=wall?(wall.walkable?base+FORT_DECK+.32:base+1.23):0;
+  if(wall&&at.z<top+.12||blocked(s,at.x,at.y,null,null,false,!!wall)||wall&&(elementalCoverAt(s,at.x,at.y)||subclassGlassContact(s,at.x,at.y)||subclassPillarContact(s,at.x,at.y)||pierContact(s,at.x,at.y)))return false;
+  const src=elementalActor(s,r.chassis),departure=t<.25&&src&&distance(src,at)<(src.radius??.85)+.5;
+  return !nearCombat(s,at.x,at.y,.47).some(n=>n!==q&&alive(n)&&!(departure&&(n===src||n.chassisRide===src.id))&&distance(n,at)<.35&&Math.abs(shotFloor(s,n)-at.z)<.70);},
+ catapultDetach:(s,p,n,q)=>q.role?detachBoneCatapultPassenger(s,n,q):q.golemId==='class-thrall'&&q.subclassCorpse&&elementalGolemOwner(s,q)===p,
+ catapultLock:(s,q,r)=>{q.subclassCatapultUntil=s.time+10*REALM_PLAY_RATE;q.subclassPierVaultUntil=q.subclassCatapultUntil;q.goal=null;q.task=null;q.combat=null;q.combatCue=null;stopRealmStride(q);aimToward(q,r.dir.x,r.dir.y);},
+ catapultUnlock:(s,q)=>{delete q.subclassCatapultUntil;delete q.subclassPierVaultUntil;delete q.subclassRopeLift;stopRealmStride(q);q.goal=null;q.task=null;},
+ catapultFlyingValid:(s,q,r)=>alive(q)&&!q.inside&&!q.mount&&!q.livestockMount&&!q.chassisRide&&!q.bodyCart&&!q.bodyCarry&&!q.offline&&!q.ghost&&!q.rescue,
+ catapultEmergency:(s,q,r)=>{const z=r.z??shotFloor(s,q),v=r.dir;
+  for(const d of [0,.25,.5,.75,1,1.25,1.5,2,2.5,3]){const a={x:q.x-v.x*d,y:q.y-v.y*d};if(!subclassWorldApi.catapultLandingValid(s,q,a))continue;
+   const steps=Math.max(1,Math.ceil(d/.08));let good=true;for(let i=1;i<=steps;i++){const f=i/steps;if(!subclassWorldApi.catapultClear(s,q,{x:q.x+(a.x-q.x)*f,y:q.y+(a.y-q.y)*f,z},r,1)){good=false;break;}}if(good)return a;}
+  return null;},
+ catapultSafeAbort:(s,q,r)=>{for(const at of [r.lastSafe,r.from,r.source])if(at&&subclassWorldApi.catapultLandingValid(s,q,at))return at;
+  for(const origin of [q,r.lastSafe,r.source].filter(Boolean))for(const d of [.5,1,1.5,2,2.5,3])for(let i=0;i<12;i++){const a=i*Math.PI/6,at={x:origin.x+Math.cos(a)*d,y:origin.y+Math.sin(a)*d};if(subclassWorldApi.catapultLandingValid(s,q,at))return at;}return null;},
+ catapultExtendLock:(s,q)=>{q.subclassCatapultUntil=Math.max(q.subclassCatapultUntil??0,s.time+REALM_PLAY_RATE);q.subclassPierVaultUntil=q.subclassCatapultUntil;},
+ catapultImpact:(s,r,q,complete)=>{const caster=elementalActor(s,r.owner),owner=alive(caster)&&familyIdentity(caster)===r.ownerLife?caster:null;
+  if(complete&&owner&&(r.stun||r.impact)){
+   for(const n of nearCombat(s,q.x,q.y,.86)){if(n===q||n===owner||!alive(n)||!isEnemyOf(s,owner,n)||elementalAllies(s,owner,n)||!inSameSpace(s,q,n)||distance(q,n)>.8||Math.abs(shotFloor(s,n)-shotFloor(s,q))>.55||elementalCoverRay(s,q,n))continue;
+    if(r.impact)classDirectDamage(s,owner,n,{damageType:'bludgeon'},classValue(s,owner,{dice:[2,6],op:'damage'}));if(r.stun&&alive(n))classStatus(s,owner,n,{id:'stun',duration:6,magnitude:1});
+   }}
+  const height=r.landingHeight??0;if(!r.cushion&&height>.3&&!classFallAnchorCatch(s,q,height))physicalDamage(s,q,(height-.2)*10,'Bone catapult fall',q);
+  eventPoint(s,'gather',q.x,q.y,q.x,q.y,q,'landing',true,'stone');elementalCue(s,{x:q.x,y:q.y,mode:'impact',radius:r.impact&&complete?.8:.42,color:r.impact&&complete?'#c2b5a0':'#9f9989',lifetime:.45,name:'Catapult landing'});},
+ gutterDeckAllowed:(s,p,continuing=false)=>{const w=s.walls?.[p.fortWall];return !!w?.walkable&&w.hp!==0&&!w.gate&&!p.inside&&p.fortRamp==null&&p.fortHeight<=FORT_DECK+.06&&fortSegmentGap(w,p.x,p.y)<=FORT_WIDTH*.5+.09&&alive(p)&&!p.rescue&&!p.ghost&&!p.offline&&!p.rest&&!p.mount&&!p.livestockMount&&!p.bodyCart&&!p.tradeCart&&!classGrappled(s,p)&&!classIncapacitated(s,p)&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&(continuing||!(p.subclassPierVaultUntil>s.time));},
+ gutterDeckAt:(s,p,to)=>{const prior=s.walls?.[p.fortWall];if(!prior?.walkable)return null;const z=fortDeckHeight(s,prior);
+  return nearbyFortWalls(s,to.x,to.y).filter(w=>w.walkable&&w.hp!==0&&!w.gate&&!(w.towerId&&s.buildings[w.towerId]?.hp>0)&&fortSegmentGap(w,to.x,to.y)<=FORT_WIDTH*.44&&Math.abs(fortDeckHeight(s,w)-z)<.16&&!nearCombat(s,to.x,to.y,.4).some(n=>n!==p&&alive(n)&&n.fortWall&&distance(n,to)<.33)).sort((a,b)=>fortSegmentGap(a,to.x,to.y)-fortSegmentGap(b,to.x,to.y))[0]??null;},
+ gutterDeckPath:(s,p,to,r)=>{const d=distance(p,to),steps=Math.max(1,Math.ceil(d/.09));for(let i=1;i<=steps;i++){const f=i/steps,q={x:p.x+(to.x-p.x)*f,y:p.y+(to.y-p.y)*f};if(!subclassWorldApi.gutterDeckAt(s,p,q))return false;}return true;},
+ gutterDeckSet:(s,p,to)=>{const w=subclassWorldApi.gutterDeckAt(s,p,to);if(!w)return false;p.x=to.x;p.y=to.y;p.fortWall=w.id;p.fortHeight=FORT_DECK;delete p.fortRamp;return true;},
+ gutterWallSupport:(s,p,at,row)=>{const probe={x:at.x+row.nx*row.sideDist,y:at.y+row.ny*row.sideDist},w=wallContactAt(s,probe.x,probe.y,.19);
+  if(!w?.walkable||w.hp===0||w.gate||w.towerId&&s.buildings[w.towerId]?.hp>0)return null;
+  const b=fortWallBasis(w);if(!b||Math.abs(row.v.x*b.ux+row.v.y*b.uy)<.85)return null;const base=groundHeight(s,w.x,w.y);
+  return row.z>=base-.15&&row.z<=base+FORT_DECK+.12&&fortSegmentGap(w,at.x,at.y)>.55&&fortSegmentGap(w,at.x,at.y)<.95?w:null;},
+ gutterWallPath:(s,p,to,row)=>{const d=distance(p,to),steps=Math.max(1,Math.ceil(d/.09));for(let i=1;i<=steps;i++){const f=i/steps,x=p.x+(to.x-p.x)*f,y=p.y+(to.y-p.y)*f,at={x,y},floor=groundHeight(s,x,y);
+  if(!subclassWorldApi.gutterWallSupport(s,p,at,row)||floor>row.z+.10||row.z-floor>3.2||roomAt(s,x,y)||blocked(s,x,y)||!sameRealmLand(s,p,at)||nearCombat(s,x,y,.35).some(n=>n!==p&&alive(n)&&distance(n,at)<.28&&Math.abs(shotFloor(s,n)-row.z)<.55))return false;}return true;},
+ gutterWallPlan:(s,p,row)=>{const d=distance(row.from,row.to);for(const sign of [-1,1]){
+  const r={...row,nx:-row.v.y*sign,ny:row.v.x*sign,sideDist:.74,z:groundHeight(s,p.x,p.y)};let gap=false,slick=false,valid=true;
+  for(let i=0;i<=Math.ceil(d/.1);i++){const f=i/Math.ceil(d/.1),at={x:row.from.x+(row.to.x-row.from.x)*f,y:row.from.y+(row.to.y-row.from.y)*f},w=subclassWorldApi.gutterWallSupport(s,p,at,r);if(!w){valid=false;break;}
+   if(i>0&&i<Math.ceil(d/.1)&&r.z-groundHeight(s,at.x,at.y)>.38)gap=true;if(gutterDeckSurface(s,w).pace<1)slick=true;}
+  if(valid&&gap&&Math.abs(r.z-groundHeight(s,row.to.x,row.to.y))<.12&&subclassWorldApi.gutterWallPath(s,p,row.to,r)&&subclassWorldApi.pierVaultLanding(s,p,row.to,null))return {nx:r.nx,ny:r.ny,sideDist:r.sideDist,z:r.z,slick};
+ }return null;},
+ gutterStrikePlan:(s,p,r)=>{const k=p.weapon,{w,modular}=heroWeapon(p,k);if(!k||!WEAPONS[k]||!w||w.line!=='melee')return null;const d=distance(r.from,r.to),range=Math.min(1.6,w.range);
+  const n=nearCombat(s,p.x,p.y,d+range).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&realmCanSee(s,p,n,{range:d+range})).find(n=>{
+   for(let i=1;i<=12;i++){const t=i/12,at={x:r.from.x+(r.to.x-r.from.x)*t,y:r.from.y+(r.to.y-r.from.y)*t},z=r.wall?r.z:r.deck?shotFloor(s,p):groundHeight(s,at.x,at.y);
+    if(Math.hypot(distance(at,n),shotFloor(s,n)-z)<=range&&((n.x-at.x)*r.v.x+(n.y-at.y)*r.v.y)>=0&&!elementalCoverRay(s,at,n))return true;}return false;});
+  return n?{id:n.id,life:familyIdentity(n),kind:k,gear:modular?.id??null,v:r.v}:null;},
+ gutterStrike:(s,p,row)=>{const n=elementalActor(s,row.id),{w}=heroWeapon(p,row.kind);return !!n&&!!w&&Math.hypot(distance(p,n),shotFloor(s,p)-shotFloor(s,n))<=Math.min(1.6,w.range)&&subclassWorldApi.aerialStrike(s,p,row,4);},
+ gutterFall:(s,p,h,safe)=>startRopeFall(s,p,subclassWorldApi,h,safe),
+ updraftAnchor:(s,p,v,deck)=>{let wall=null;
+  for(let d=.12;d<=1.25;d+=.10){const w=wallContactAt(s,p.x+v.x*d,p.y+v.y*d);if(w){wall=w;break;}}
+  if(!wall||wall.kind!=='stone'||wall.gate||wall.hp===0||deck&&(!wall.walkable||wall.towerId&&s.buildings[wall.towerId]?.hp>0))return null;
+  const b=fortWallBasis(wall);if(!b)return null;const offset=(p.x-b.x)*b.ux+(p.y-b.y)*b.uy,side=(p.x-b.x)*b.nx+(p.y-b.y)*b.ny;
+  if(Math.abs(offset)>b.length*.5-.14||Math.abs(side)<.21||Math.abs(side)>(wall.walkable?FORT_WIDTH*.5+.32:.52))return null;
+  const at={x:b.x+b.ux*offset,y:b.y+b.uy*offset},base=groundHeight(s,p.x,p.y),top=groundHeight(s,at.x,at.y)+(wall.walkable?FORT_DECK:1.23),height=top-base;
+  if(height<.35||height>2.5||!sameRealmLand(s,p,at)||roomAt(s,p.x,p.y)||blocked(s,p.x,p.y)||deck&&nearCombat(s,at.x,at.y,.55).some(n=>n!==p&&alive(n)&&n.fortWall&&distance(n,at)<.45))return null;
+  return {id:wall.id,deck:at,top,height,origin:{x:p.x,y:p.y},wallA:{...wall.a},wallB:{...wall.b},deckAllowed:deck};},
+ updraftAnchorValid:(s,p,row,phase)=>{const w=s.walls[row.id];return !!w&&w.kind==='stone'&&!w.gate&&w.hp!==0&&distance(w.a,row.wallA)<.03&&distance(w.b,row.wallB)<.03&&(!row.deckAllowed||w.walkable)&&Math.abs(groundHeight(s,row.deck.x,row.deck.y)+(w.walkable?FORT_DECK:1.23)-row.top)<.08;},
+ updraftGround:(s,x,y)=>groundHeight(s,x,y),
+ updraftPace:(s,p)=>REALM_WALK_SPEED*specialFootPace(s,p,false)*wornArmorPace(s,p)*classBurdenPace(s,p)*(p.elementalStatuses?elementalPace(p,s.time):1),
+ updraftDeckPath:(s,p,to,row)=>{const wall=wallContactAt(s,to.x,to.y);return (!wall||wall.id===row.id)&&!roomAt(s,to.x,to.y)&&!blocked(s,to.x,to.y,null,null,false,!!wall)&&!nearCombat(s,to.x,to.y,.45).some(n=>n!==p&&alive(n)&&n.fortWall&&distance(n,to)<.38);},
+ updraftDeck:(s,p,row)=>{p.fortWall=row.id;p.fortHeight=FORT_DECK;p.inside=null;stopRealmStride(p);p.task=null;p.goal=null;},
+ updraftFall:(s,p,h,safe,mod=null)=>startRopeFall(s,p,subclassWorldApi,h,safe,mod),
+ updraftDeckAllowed:(s,p,row)=>!!p?.fortWall&&p.fortWall===row.id&&alive(p)&&!p.rescue&&!p.ghost&&!p.offline&&!p.rest&&!p.mount&&!p.livestockMount&&!p.bodyCart&&!p.tradeCart&&!classGrappled(s,p)&&!classIncapacitated(s,p)&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&subclassWorldApi.updraftAnchorValid(s,p,row,'dropEdge'),
+ updraftPlungeDeck:(s,p,v)=>{const w=s.walls?.[p.fortWall],b=fortWallBasis(w);if(!b||w.kind!=='stone'||!w.walkable||w.gate||w.hp===0||p.inside||p.fortRamp!=null||p.fortHeight>FORT_DECK+.04)return null;
+  const side=v.x*b.nx+v.y*b.ny;if(Math.abs(side)<.55)return null;
+  const sign=Math.sign(side),offset=(p.x-b.x)*b.ux+(p.y-b.y)*b.uy,deck={x:b.x+b.ux*offset,y:b.y+b.uy*offset},to={x:deck.x+b.nx*sign*.85,y:deck.y+b.ny*sign*.85};
+  if(!subclassWorldApi.pierVaultLanding(s,p,to,null))return null;
+  const top=groundHeight(s,deck.x,deck.y)+FORT_DECK,height=top-groundHeight(s,to.x,to.y),row={id:w.id,deck,to,top,height,deckAllowed:true,wallA:{...w.a},wallB:{...w.b}};
+  if(height<.35||height>2.5||!subclassWorldApi.updraftDeckAllowed(s,p,row))return null;
+  const d=distance(p,to);for(let i=1;i<=Math.ceil(d/.10);i++){const f=i/Math.ceil(d/.10),at={x:p.x+(to.x-p.x)*f,y:p.y+(to.y-p.y)*f};if(!subclassWorldApi.updraftDeckPath(s,p,at,row))return null;}return row;},
+ updraftLeaveDeck:(s,p)=>fortClearActor(p),
+ updraftShaftActive:(s,p)=>alive(p)&&!p.offline&&!p.ghost&&!p.rescue&&!p.rest&&!p.inside&&!p.fortWall&&!p.bodyCart&&!p.tradeCart&&!p.bodyCarry&&!p.carryingPlayerRole&&!p.mount&&!p.livestockMount&&!p.chassisRide&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&!classGrappled(s,p)&&!classIncapacitated(s,p),
+ updraftShaftPlan:(s,p,v,startOverride=null)=>{if(!subclassWorldApi.updraftShaftActive(s,p)||startOverride==null&&p.subclassPierVaultUntil>s.time||!s.fineEarth)return null;
+  const startZ=startOverride??(p.excavationZ??groundHeight(s,p.x,p.y)),seen=new Set(),[q,r]=terrainHex(p.x,p.y),rows=[];
+  for(const [dq,dr]of [[0,0],...neighbors]){
+   const u=q+dq,l=r+dr,k=hexKey(u,l),col=s.fineEarth[k];if(seen.has(k)||!(col?.n<=-5)||!col.cuts||Object.values(col.cuts).filter(x=>x===VOXEL_TENTHS).length<5)continue;seen.add(k);
+   const to=hexCenter(u,l,TERRAIN_HEX_RADIUS),d=distance(p,to),dir=d>.001?((to.x-p.x)*v.x+(to.y-p.y)*v.y)/d:1,floor=groundHeight(s,to.x,to.y);
+   if(d>1.5||dir<.55||startZ-floor<.45||startZ-floor>4.2||!sameRealmLand(s,p,to)||roomAt(s,to.x,to.y)||blocked(s,to.x,to.y)||wetPlacementTile(s,to.x,to.y)||Object.values(col.pools??{}).some(Number))continue;
+   if(!subclassWorldApi.updraftShaftPath(s,p,to,startZ)||!subclassWorldApi.updraftShaftColumn(s,p,to,floor,startZ))continue;
+   rows.push({to,q:u,r:l,key:k,floor,startZ,layer:col.n,original:{x:p.x,y:p.y,z:p.excavationZ??groundHeight(s,p.x,p.y)},score:d+(1-dir)});
+  }return rows.sort((a,b)=>a.score-b.score)[0]??null;},
+ updraftShaftPath:(s,p,to,z)=>{const d=distance(p,to),steps=Math.max(1,Math.ceil(d/.09));for(let i=1;i<=steps;i++){const f=i/steps,x=p.x+(to.x-p.x)*f,y=p.y+(to.y-p.y)*f;
+  if(roomAt(s,x,y)||blocked(s,x,y)||!sameRealmLand(s,p,{x,y})||[.018,.14,.27,.39].some(h=>excavationSolid(s,x,y,z+h))||nearCombat(s,x,y,.34).some(n=>n!==p&&alive(n)&&distance(n,{x,y})<.28&&Math.abs(shotFloor(s,n)-z)<.5))return false;}return true;},
+ updraftShaftColumn:(s,p,to,floor,top)=>{const d=top-floor,steps=Math.max(1,Math.ceil(d/.08));for(let i=0;i<=steps;i++){const z=floor+d*i/steps;
+  if([.018,.14,.27,.39].some(h=>excavationSolid(s,to.x,to.y,z+h)))return false;}
+  return !nearCombat(s,to.x,to.y,.39).some(n=>n!==p&&alive(n)&&distance(n,to)<.32&&shotFloor(s,n)>=floor-.3&&shotFloor(s,n)<=top+.5);},
+ updraftShaftValid:(s,p,r)=>{const col=s.fineEarth?.[r.key];return !!col&&col.n===r.layer&&col.n<=-5&&Math.abs(groundHeight(s,r.to.x,r.to.y)-r.floor)<.035&&!roomAt(s,r.to.x,r.to.y)&&!blocked(s,r.to.x,r.to.y)&&!wetPlacementTile(s,r.to.x,r.to.y)&&!Object.values(col.pools??{}).some(Number);},
+ updraftShaftStrike:(s,p,row,v)=>{const k=p.weapon,{w,modular}=heroWeapon(p,k);if(!k||!WEAPONS[k]||!w||w.line!=='melee')return null;
+  const at=row.to,n=nearCombat(s,at.x,at.y,Math.min(1.6,w.range)).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&Math.abs(shotFloor(s,n)-row.floor)<.35&&distance(at,n)<=Math.min(1.6,w.range)&&realmCanSee(s,p,n,{range:4})&&!elementalCoverRay(s,at,n)&&((n.x-at.x)*v.x+(n.y-at.y)*v.y)>=0).sort((a,b)=>distance(at,a)-distance(at,b))[0];
+  return n?{id:n.id,life:familyIdentity(n),kind:k,gear:modular?.id??null,v,shaftFloor:row.floor}:null;},
+ updraftShaftRecover:(s,p,r)=>{const floor=groundHeight(s,p.x,p.y);const z=Math.max(floor,p.excavationZ??floor);
+  if(!blocked(s,p.x,p.y)&&!nearCombat(s,p.x,p.y,.4).some(n=>n!==p&&alive(n)&&distance(n,p)<.35&&Math.abs(shotFloor(s,n)-floor)<.5)&&[.018,.14,.27,.39].every(h=>!excavationSolid(s,p.x,p.y,floor+h))){if(z-floor>.3)physicalDamage(s,p,(z-floor-.2)*10,'Shaft fall',p);delete p.excavationZ;return;}
+  if(!blocked(s,r.original.x,r.original.y)&&!nearCombat(s,r.original.x,r.original.y,.4).some(n=>n!==p&&alive(n)&&distance(n,r.original)<.35&&Math.abs(shotFloor(s,n)-r.original.z)<.5)){p.x=r.original.x;p.y=r.original.y;const base=groundHeight(s,p.x,p.y);if(Math.abs(r.original.z-base)>.012&&[.018,.14,.27,.39].every(h=>!excavationSolid(s,p.x,p.y,r.original.z+h)))p.excavationZ=r.original.z;else delete p.excavationZ;}},
+ updraftShaftLand:(s,p,r)=>{const actual=r.vz*r.vz/(2*9.81);if(actual>.3&&!classFallAnchorCatch(s,p,actual))physicalDamage(s,p,(actual-.2)*10,'Shaft fall',p);
+  if(Math.abs(r.floor-groundHeight(s,p.x,p.y))<=.012)delete p.excavationZ;else p.excavationZ=r.floor;
+  eventPoint(s,'gather',p.x,p.y,p.x,p.y,p,'landing',true,'stone');elementalCue(s,{x:p.x,y:p.y,mode:'impact',radius:.35,color:'#a28b6d',lifetime:.3,name:'Soft shaft landing'});},
+ fenceHidePlan:(s,p,to)=>{const trial={...p,x:to.x,y:to.y,sneaking:true};return !nearCombat(s,to.x,to.y,14).some(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&inSameSpace(s,trial,n)&&realmCanSee(s,n,trial,{npc:!n.role}));},
+ fenceHideFinish:(s,p)=>{if(attackInProgress(p,s.time)){p.subclassFenceHidePendingUntil=s.time+2*REALM_PLAY_RATE;return;}if(subclassWorldApi.fenceHidePlan(s,p,p)){delete p.sneakRecover;usePlayerSneak(s,p,true);delete p.footAudio;delete p.sneakStep;}},
+ fenceObstacle:(s,p,to)=>{const d=distance(p,to);let w=null;
+  for(let i=1;i<Math.ceil(d/.10);i++){const f=i/Math.ceil(d/.1),x=p.x+(to.x-p.x)*f,y=p.y+(to.y-p.y)*f,q=wallContactAt(s,x,y);
+   if(q){if(q.walkable||q.gate||q.kind==='stone'||q.type==='stone'||w&&w!==q)return null;w=q;}}
+  return w;},
+ fencePath:(s,p,to,r)=>{const len=distance(p,to),steps=Math.max(1,Math.ceil(len/.1)),d=distance(r.from,r.to)||1;let old={x:p.x,y:p.y};
+  for(let i=1;i<=steps;i++){const x=p.x+(to.x-p.x)*i/steps,y=p.y+(to.y-p.y)*i/steps,h=Math.sin(Math.PI*Math.min(1,distance(r.from,{x,y})/d))*r.height,w=wallContactAt(s,x,y);
+   if(roomAt(s,x,y)||!sameRealmLand(s,p,{x,y})||!gradeAllows(s,old.x,old.y,x,y)||w&&(w.id!==r.wall||w.walkable||w.gate||w.kind==='stone'||w.type==='stone'||h<1.35)||blocked(s,x,y,null,null,false,!!w)||w&&(elementalCoverAt(s,x,y)||subclassGlassContact(s,x,y)||subclassPillarContact(s,x,y)||pierContact(s,x,y)))return false;
+   if(nearCombat(s,x,y,.38).some(n=>n!==p&&alive(n)&&distance(n,{x,y})<.3&&h<Math.max(1.12,(n.radius??.25)*2.4,/giant|ogre/i.test(n.creature??'')?2.5:0)))return false;old={x,y};}
+  return true;},
+ grappleHookEligible:(s,q,p,required=true,continuing=false)=>!!q?.role&&s.players[q.role]===q&&q!==p&&alive(q)&&alive(p)&&combatPartyAllies(s,q,p)&&!q.mount&&!q.tradeCart&&!p.mount&&!p.tradeCart&&subclassWorldApi.pierVaultAllowed(s,q,continuing)&&subclassWorldApi.grapplePoleHeld(p)&&(!required||!!learnedSubclassAbility(p,'cls-the-courier-post-rider-04',['W'],'skill'))&&inSameSpace(s,p,q)&&realmCanSee(s,p,q,{range:6.5})&&!elementalCoverRay(s,p,q),
+ grappleHookDestination:(s,q,at)=>{const d=distance(q,at);if(d<=.95||d>2.5)return null;const to={x:at.x+(q.x-at.x)/d*.78,y:at.y+(q.y-at.y)/d*.78};
+  return subclassWorldApi.pierVaultPath(s,q,to,null)&&subclassWorldApi.pierVaultLanding(s,q,to,null)?to:null;},
+ grappleHookPlan:(s,p,at,v)=>Object.values(s.players).filter(q=>q!==p&&subclassWorldApi.grappleHookEligible(s,q,p,true)&&hookConsentValid(s,q,p,subclassWorldApi)&&distance(q,at)>.95&&distance(q,at)<=2.5&&((q.x-at.x)*v.x+(q.y-at.y)*v.y)>=-.15&&subclassWorldApi.grappleHookDestination(s,q,at)).sort((a,b)=>distance(a,at)-distance(b,at)).map(q=>({id:q.id,life:familyIdentity(q)}))[0]??null,
+ grapplePoleHeld:p=>!!heldSwingProp(p,'classGrapplePole'),
+ grappleVaultPath:(s,p,to,r)=>{const len=distance(p,to),steps=Math.max(1,Math.ceil(len/.1));let old={x:p.x,y:p.y};const total=distance(r.from,r.to)||1;for(let i=1;i<=steps;i++){const x=p.x+(to.x-p.x)*i/steps,y=p.y+(to.y-p.y)*i/steps,h=Math.sin(Math.PI*Math.min(1,distance(r.from,{x,y})/total))*r.height;
+  if(roomAt(s,x,y)||!sameRealmLand(s,p,{x,y})||!gradeAllows(s,old.x,old.y,x,y))return false;
+  const wall=wallContactAt(s,x,y),wallTop=wall?(wall.walkable?fortDeckHeight(s,wall)+.32:groundHeight(s,wall.x??(wall.a&&wall.b?(wall.a.x+wall.b.x)/2:x),wall.y??(wall.a&&wall.b?(wall.a.y+wall.b.y)/2:y))+1.23):0;
+  if(wall&&groundHeight(s,x,y)+h<wallTop+.12)return false;
+  if(blocked(s,x,y,null,null,false,!!wall)||wall&&(elementalCoverAt(s,x,y)||subclassGlassContact(s,x,y)||subclassPillarContact(s,x,y)||pierContact(s,x,y)))return false;
+  if(nearCombat(s,x,y,.55).some(n=>n!==p&&alive(n)&&distance(n,{x,y})<Math.max(.30,n.radius??0)&&h<Math.max(1.18,(n.radius??.25)*2.4,/giant|ogre/i.test(n.creature??'')?2.5:0)))return false;
+  old={x,y};}return true;},
+ grappleSweepTarget:(s,p,at)=>p.nextHit<=s.time&&p.stamina>=treeSwingCost(s,p)?subclassWorldApi.verticalTargets(s,p,at,1.25)[0]??null:null,
+ grappleSweep:(s,p,row)=>{const n=elementalActor(s,row.id);if(!alive(n)||familyIdentity(n)!==row.life||!isEnemyOf(s,p,n)||distance(p,n)>1.35||elementalCoverRay(s,p,n)||p.nextHit>s.time||p.stamina<treeSwingCost(s,p)||!subclassWorldApi.grapplePoleHeld(p))return false;
+  aimToward(p,n.x-p.x,n.y-p.y);return !startDuelAttack(s,p,'classGrapplePole',{line:'melee',range:1.35,damage:3+classValue(s,p,{dice:[1,6],op:'damage'}),time:1,stat:'agility',classExactDamage:true,damageType:'bludgeon',classPropSwing:{effects:[{op:'status',id:'prone',duration:6,magnitude:1}]}},{allySafe:true,comboCount:1});},
+ grappleLandingWard:(s,p)=>addClassBuff(s,p,{key:'immune:prone',duration:1},1),
+ webAnchors:(s,p,at,v)=>{if(p.inside||!at||blocked(s,at.x,at.y))return null;
+  const ray=sign=>{for(let d=.36;d<=3.25;d+=.06){const x=at.x-v.y*d*sign,y=at.y+v.x*d*sign,w=wallContactAt(s,x,y,.19);
+   if(w&&w.hp>0&&!w.gate&&w.id)return {x,y,id:w.id};if(blocked(s,x,y)||!sameRealmLand(s,p,{x,y}) )return null;}return null;};
+  const a=ray(-1),b=ray(1);if(!a||!b||a.id===b.id)return null;
+  return {a:{x:a.x,y:a.y},b:{x:b.x,y:b.y},anchorA:a.id,anchorB:b.id};},
+ webAnchorsValid:(s,t)=>[t.anchorA,t.anchorB].every(id=>s.walls?.[id]?.hp>0&&!s.walls[id].gate),
+ guillotineTarget:(s,p,v,range)=>nearCombat(s,p.x,p.y,range).filter(n=>n!==p&&alive(n)&&!elementalAllies(s,p,n)&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&closeInArc(s,p,n,v,range,.7)&&realmCanSee(s,p,n,{range})&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]??null,
+ guillotinePath:(s,p,to,r)=>{if(!r.apex)return subclassWorldApi.pierVaultPath(s,p,to,null);
+  const len=distance(p,to),steps=Math.max(1,Math.ceil(len/.08)),a=distance(r.from,r.apex)||1,b=distance(r.from,r.to),d=b-a||1;let old={x:p.x,y:p.y};
+  for(let i=1;i<=steps;i++){const x=p.x+(to.x-p.x)*i/steps,y=p.y+(to.y-p.y)*i/steps,l=distance(r.from,{x,y}),t=l<=a?.5*l/a:.5+.5*(l-a)/d,h=Math.sin(Math.PI*Math.min(1,t))*r.height;
+   if(roomAt(s,x,y)||blocked(s,x,y)||!sameRealmLand(s,p,{x,y})||!gradeAllows(s,old.x,old.y,x,y))return false;
+   if(nearCombat(s,x,y,.6).some(n=>n!==p&&alive(n)&&distance(n,{x,y})<Math.max(.32,n.radius??0)&&h<Math.max(1.25,(n.radius??.25)*2.4,classLargeGripTarget(n)?2.5:0)))return false;
+   old={x,y};}return true;},
+
+ guillotineLanding:(s,p,r)=>{const n=elementalActor(s,r.target);if(alive(n)&&familyIdentity(n)===r.targetLife&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=1.25&&!elementalCoverRay(s,p,n)){
+  let contact=true;if(r.damage){contact=classDirectDamage(s,p,n,{damageType:'slashing'},classValue(s,p,{dice:[2,6],op:'damage'}))>0;elementalCue(s,{x:p.x,y:p.y,tx:n.x,ty:n.y,mode:'chain',color:'#c5c5c5',lifetime:.35,name:'Falling wire garrote'});}
+  if(contact&&r.prone&&alive(n))classStatus(s,p,n,{id:'prone',duration:6,magnitude:1});}
+  if(r.silent){delete p.sneakRecover;usePlayerSneak(s,p,true);delete p.footAudio;delete p.sneakStep;}},
+ spoolAnchor:(s,p,r)=>{const z=groundHeight(s,p.x,p.y),end=groundHeight(s,r.to.x,r.to.y);if(end<z+.25)return null;
+  const v={x:(r.to.x-p.x)/6,y:(r.to.y-p.y)/6};for(let d=1;d<5.7;d+=.12){const x=p.x+v.x*d,y=p.y+v.y*d,w=wallContactAt(s,x,y,.2);if(w&&w.hp>0&&!w.gate){const basis=fortWallBasis(w);if(basis)return {id:w.id,x,y};}}return null;},
+ spoolPath:(s,p,to,r)=>{const w=s.walls?.[r.anchor?.id];return !!w&&w.hp>0&&!w.gate&&subclassWorldApi.grappleVaultPath(s,p,to,r);},
+ spoolCue:(s,p,r)=>elementalCue(s,{x:p.x,y:p.y,tx:r.anchor.x,ty:r.anchor.y,mode:'chain',color:'#c5c5c5',radius:.12,lifetime:1.2,name:'Spool vault anchor'}),
+ spoolKickTarget:(s,p,v)=>subclassWorldApi.guillotineTarget(s,p,v,1.25),
+ spoolKick:(s,p,r)=>{const n=elementalActor(s,r.target);if(!alive(n)||familyIdentity(n)!==r.targetLife||distance(p,n)>1.25||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n)||elementalCoverRay(s,p,n))return false;
+  if(!r.jump)return subclassWorldApi.heelKick(s,p,n);
+  if(airHeight(s,p)>.95)return false;return subclassWorldApi.candleAirKick(s,p,n);},
+ spoolEvasion:(s,p)=>addClassBuff(s,p,{key:'spoolEvasion',duration:6},1),
+ spoolCushion:(s,p)=>addClassBuff(s,p,{key:'spoolFallSafe',duration:6},1),
+ verticalTargets:(s,p,at,r)=>nearCombat(s,at.x,at.y,r).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(n,at)<=r&&!elementalCoverRay(s,at,n)).sort((a,b)=>distance(at,a)-distance(at,b)),
+ candleTarget:(s,p,v)=>nearCombat(s,p.x,p.y,1.6).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&!n.golemId&&!n.animal&&!n.livestockMount&&!n.chassisRide&&!elementalCoverRay(s,p,n)&&((x,y)=>x*v.x+y*v.y>=.75&&x*v.x+y*v.y<=1.25&&Math.abs(x*v.y-y*v.x)<=.2)(n.x-p.x,n.y-p.y)).sort((a,b)=>distance(p,a)-distance(p,b))[0]??null,
+ verticalLeapPath:(s,p,to,r)=>{const len=distance(p,to),steps=Math.max(1,Math.ceil(len/.1));let old={x:p.x,y:p.y};const d=distance(r.from,r.to)||1;for(let i=1;i<=steps;i++){const x=p.x+(to.x-p.x)*i/steps,y=p.y+(to.y-p.y)*i/steps,h=Math.sin(Math.PI*Math.min(1,distance(r.from,{x,y})/d))*r.height;
+  if(roomAt(s,x,y)||blocked(s,x,y)||!sameRealmLand(s,p,{x,y})||!gradeAllows(s,old.x,old.y,x,y))return false;
+  if(nearCombat(s,x,y,.38).some(n=>n!==p&&alive(n)&&distance(n,{x,y})<.30&&(n.id!==r.target||familyIdentity(n)!==r.targetLife||h<Math.max(1.12,(n.radius??.25)*2.4,/giant|ogre/i.test(n.creature??'')?2.5:0))))return false;old={x,y};}return true;},
+ tariffLanding:(s,p,r)=>{for(const n of subclassWorldApi.verticalTargets(s,p,p,.92)){const q=3+(r.damage?classValue(s,p,{dice:[1,8],op:'damage'}):0);const actual=classDirectDamage(s,p,n,{damageType:'bludgeon'},q);if(actual>0&&alive(n)&&r.prone){classStatus(s,p,n,{id:'prone',duration:6,magnitude:1});classStatus(s,p,n,{id:'root',duration:6,magnitude:1});}}
+  elementalCue(s,{x:p.x,y:p.y,mode:'impact',radius:.92,color:'#b09b76',lifetime:.45,name:'Tariff landing slam'});},
+ canHeelKick:(s,p,n)=>alive(n)&&distance(p,n)<=.85&&p.nextHit<=s.time&&p.stamina>=treeSwingCost(s,p)&&!elementalCoverRay(s,p,n),
+ heelKick:(s,p,n)=>{if(!subclassWorldApi.canHeelKick(s,p,n))return false;aimToward(p,n.x-p.x,n.y-p.y);const err=startDuelAttack(s,p,'classKick',{line:'melee',range:.85,damage:classValue(s,p,{dice:[1,6],op:'damage'}),time:1,stat:'agility',classExactDamage:true,damageType:'bludgeon',classKick:{heel:true}},{allySafe:true,comboCount:1});if(!err&&p.combat){p.combatCue.kick=true;p.combat.hitAt=p.combatCue.hitAt=p.combat.impact+(p.combat.contactEnd-p.combat.impact)*.5;}return !err;},
+ candleAirKick:(s,p,n)=>{if(!alive(n)||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n)||elementalCoverRay(s,p,n))return false;classDirectDamage(s,p,n,{damageType:'bludgeon'},classValue(s,p,{dice:[1,6],op:'damage'}));elementalCue(s,{x:n.x,y:n.y,mode:'impact',radius:.4,color:'#e0bfa3',lifetime:.3,name:'Aerial heel kick'});return true;},
+ poleVaultHeld:p=>['right','left'].some(slot=>{const q=equipmentAtSlot(p,slot);return q?.kind==='quarterstaff'&&(!gearEquippedItem(p,'weapon')||gearEquippedItem(p,'weapon').durability>0);}),
+ poleSweepTarget:(s,p,at,dir)=>nearCombat(s,at.x,at.y,1.3).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(n,at)<=1.2&&!elementalCoverRay(s,at,n)).sort((a,b)=>distance(at,a)-distance(at,b))[0]??null,
+ poleSweep:(s,p,row)=>{const n=elementalActor(s,row.id);if(!alive(n)||familyIdentity(n)!==row.life||!isEnemyOf(s,p,n)||distance(p,n)>1.3||elementalCoverRay(s,p,n)||p.nextHit>s.time||p.stamina<treeSwingCost(s,p)||!subclassWorldApi.poleVaultHeld(p))return false;
+  const {w,modular}=heroWeapon(p,'quarterstaff');if(!w)return false;
+  aimToward(p,n.x-p.x,n.y-p.y);const err=startDuelAttack(s,p,'quarterstaff',{...w,range:Math.max(1.25,w.range),classPropSwing:{effects:[{op:'status',id:'prone',duration:6,magnitude:1}]}},{allySafe:true,comboCount:1});if(err)return false;classWeaponWear(s,p,modular);return true;},
+ pierVaultAllowed:(s,p,continuing=false,escape=false)=>alive(p)&&!p.inside&&!p.rest&&!p.ghost&&!p.bodyCart&&!p.bodyCarry&&!p.carryingPlayerRole&&!p.livestockMount&&!p.chassisRide&&!p.fortWall&&!Number.isFinite(p.excavationZ)&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&(escape||!classGrappled(s,p))&&!classIncapacitated(s,p)&&(continuing||!(p.subclassPierVaultUntil>s.time)),
+ pierVaultPath:(s,p,to,except)=>{const len=distance(p,to),steps=Math.max(1,Math.ceil(len/.12));let old={x:p.x,y:p.y};for(let i=1;i<=steps;i++){const x=p.x+(to.x-p.x)*i/steps,y=p.y+(to.y-p.y)*i/steps;if(roomAt(s,x,y)||blocked(s,x,y,except)||!sameRealmLand(s,p,{x,y})||!gradeAllows(s,old.x,old.y,x,y)||nearCombat(s,x,y,.36).some(n=>n!==p&&n.id!==except&&alive(n)&&distance(n,{x,y})<.30))return false;old={x,y};}return true;},
+ pierVaultLanding:(s,p,to,except)=>!roomAt(s,to.x,to.y)&&!blocked(s,to.x,to.y,except)&&!wetPlacementTile(s,to.x,to.y)&&!nearCombat(s,to.x,to.y,.4).some(n=>n!==p&&n.id!==except&&alive(n)&&distance(n,to)<.38),
+ pierVaultStart:(s,p,r)=>{stopRealmStride(p);p.goal=null;p.task=null;aimToward(p,r.vx,r.vy);},
+ pierVaultFinish:(s,p,r,completed)=>{stopRealmStride(p);p.goal=null;p.task=null;if(!((r?.family==='guillotine'&&r.silent||r?.family==='fence'&&r.hide)&&completed))eventPoint(s,'gather',p.x,p.y,p.x,p.y,null,'vault',false);},
+ canGraveFlip:(s,p,n)=>{if(!alive(n)||n===p||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n)||distance(p,n)>2.5||elementalCoverRay(s,p,n)||marrowImmune(s,n)||classBuff(s,n,'immune:displacement')||classBuff(s,n,'immune:pushPull')||classBuff(s,n,'immune:knockback'))return false;const d=distance(p,n)||1,q={...n};return classForcedMove(s,q,(n.x-p.x)/d*2,(n.y-p.y)/d*2,'push');},
+ graveFlip:(s,p,n)=>{const d=distance(p,n)||1;if(!classForcedMove(s,n,(n.x-p.x)/d*2,(n.y-p.y)/d*2,'push'))return false;classStatus(s,p,n,{id:'prone',duration:6,magnitude:1});return true;},
+ canDigEscape:(s,p,h)=>{if(p.inside||p.bodyCart||p.bodyCarry||p.carryingPlayerRole||p.livestockMount||p.chassisRide||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p)||classGrappled(s,p)||classIncapacitated(s,p)||distance(p,h)>.01&&distance(p,h)>3||nearCombat(s,h.x,h.y,.45).some(n=>n!==p&&alive(n)&&distance(n,h)<.38))return false;const q={...p};return classMove(s,q,h.x-p.x,h.y-p.y)&&distance(q,h)<.05;},
+ moveDigEscape:(s,p,h)=>{if(!classMove(s,p,h.x-p.x,h.y-p.y)||distance(p,h)>.06)return false;stopRealmStride(p);p.goal=null;p.task=null;return true;},
+ cartChargeAllowed:(s,p,c)=>!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&!rtsPlayerLocked(p)&&!p.rest&&!p.inside&&!p.rescue&&!cartTrade(s,c)&&!c.caravanBusy&&!(c.subclassLockedUntil>s.time)&&c.driverRole===p.role&&canTakeDrop(s,p,c),
+ cartPushFits:(s,p,c,dx,dy)=>handcartWheelPath(s,p.x,p.y,p.x+dx,p.y+dy)&&handcartWheelPath(s,p.bodyCartX??c.x,p.bodyCartY??c.y,(p.bodyCartX??c.x)+dx,(p.bodyCartY??c.y)+dy),
+ cartPushStep:(s,p,r,dt)=>{cartChargeAuthority.add(p);try{for(let i=0;i<r.speed;i++){const c=s.bodyCarts?.[r.cartId];if(!c)break;const dx=r.vx,dy=r.vy,maxDt=Math.min(dt,r.left/(Math.max(REALM_WALK_SPEED,1)*r.speed));predictRealmStep(s,p,dx,dy,maxDt,false);}}finally{cartChargeAuthority.delete(p);}},
+ cartSlamWeight:(s,p,c)=>Math.max(0,cargoWeight(c.cargo??{},s)),
+ cartChargeDamage:(s,p,n,q)=>classDirectDamage(s,p,n,{damageType:'bludgeon'},q),
+ cartChargeProne:(s,p,n)=>classStatus(s,p,n,{id:'prone',duration:6,magnitude:1}),
+ rimBleed:(s,p,n)=>{classStatus(s,p,n,{id:'bleed',duration:6.2,dice:[1,4],magnitude:1,interval:6});classStatus(s,p,n,{id:'slow',duration:6,magnitude:.5});},
+ rimFire:(s,p,n,q)=>classDirectDamage(s,p,n,{damageType:'fire'},q),
+ rimOilSite:(s,p)=>!p.inside&&!p.fortWall&&!wetPlacementTile(s,Math.floor(p.x),Math.floor(p.y))&&!blocked(s,p.x,p.y),
+ rimOilWalker:(s,n)=>!n.inside&&!n.fortWall&&!n.mount&&!n.livestockMount&&!n.chassisRide&&!n.elementalRise&&airHeight(s,n)<.12,
+ rimSlip:(s,p,n)=>classStatus(s,p,n,{id:'prone',duration:.75,magnitude:1}),
+ rimOilVisible:(s,p,t)=>realmCanSee(s,p,t,{range:26})&&!elementalCoverRay(s,p,t),
+
+
+ terrainAllowed:elementalRuntime.terrainAllowed,terrainChanged:(s,cells)=>{bumpMap(s);elementalRuntime.terrainChanged(s,cells,true);},
+ structureDamage:elementalStructureDamage,structureAllowed:physicalStructureAllowed,nearbyBuildings,
+ structureWeak:classStructureWeak,doorHardwareAllowed:(s,p,b)=>!architectureDoorless(b)&&(canBuildProperty(s,p,b)||warHostileBuilding(s,p,b)),
+ damageWall:damageFortSection,wallAllowed:(s,p,w)=>rtsBreachHostile(s,p,w),
+ light:elementalLight,cue:elementalCue,blocked:elementalRuntime.blocked,placement:elementalRuntime.placement,
+ coldSnareDamage:(s,p,n,dice)=>classDirectDamage(s,p,n,{damageType:['psychic','cold']},classValue(s,p,{dice,op:'damage'}),true),
+ rollTrap:(s,p,dice)=>classValue(s,p,{op:'damage',dice}),glyphSave:(s,o,n)=>{const saved=classSave(s,o,n,{stat:'endurance',dc:12},'intelligence','glyph');return saved?(realmClassRollReceipt(n)?.tieZero?0:.5):1;},trapControl:(s,n)=>{n.combat=null;n.combatCue=null;n.guardHeld=false;n.guardUntil=0;interruptRealmChannel(n,s);},
+ ownerLife:familyIdentity,summon:(s,p,cast,outcome)=>summonElementalGolem(s,cast,outcome,elementalRuntime),
+ golemRuntime:elementalRuntime,canGraftCorpse:canClassLootCorpse,loot:corpseLootTransfer,canLootCorpse:canClassLootCorpse,canBuryBody:(s,p,d)=>canClassLootCorpse(s,p,d,3)&&!d.corpse.estatePending,canClearFieldBody:(s,p,d)=>canTakeDrop(s,p,d),canClearFieldGrave:(s,p,g)=>!p.inside&&!g.inside&&!!fieldEarthTool(p,'shovel')&&!gatheringBusy(s,p)&&sameRealmLand(s,p,g)&&!fineEarthProtected(s,p,g.x,g.y,true)&&realmCanSee(s,p,g,{range:2})&&!elementalCoverRay(s,p,g),canUnburyCache:(s,p,d,range)=>!p.inside&&!d.inside&&canTakeDrop(s,p,d)&&sameRealmLand(s,p,d)&&!fineEarthProtected(s,p,d.x,d.y,true)&&realmCanSee(s,p,d,{range})&&!elementalCoverRay(s,p,d),actor:elementalActor,wallRate:REALM_PLAY_RATE,sneaking:realmSneaking,maxMana,
+ sameSpace:inSameSpace,near:nearCombat,allied:elementalAllies,doorPoint:(s,b)=>doorPoint(b),
+ wallPoint:(s,w,p)=>rtsWallFront(w,p),changed:bumpMap,
+ chimneyPoint:(s,b)=>listFurniture(s,b,0).find(f=>f.kind==='hearth'&&!furnitureStateBlocksPacking(s,b,f.id)&&!b.furniture?.placed?.some(q=>q.supportId===f.id))??null,
+ collapseChimney:(s,b,f,p)=>{
+  if(!f||f.kind!=='hearth'||furnitureStateBlocksPacking(s,b,f.id)||b.furniture?.placed?.some(q=>q.supportId===f.id))return false;
+  const overrides=b.furniture??={placed:[],removed:{}};
+  if(f.id.startsWith('default:'))(overrides.removed??={})[f.id]=true;
+  else overrides.placed=(overrides.placed??[]).filter(q=>q.id!==f.id);
+  if(b.fixtureState)delete b.fixtureState[f.id];b.furnishingRevision=(b.furnishingRevision??0)+1;bumpMap(s);return true;
+ }
+};
+export function realmSubclassTrapView(s,p){return [...subclassTrapView(s,p,subclassWorldApi),...spanView(s,p,subclassWorldApi),...ropeView(s,p,subclassWorldApi),...rimOilView(s,p,subclassWorldApi),...scaleZoneView(s,p,subclassWorldApi),...collapseView(s,p,subclassWorldApi),...redrawGridView(s,p,subclassWorldApi),...marginView(s,p,subclassWorldApi),...deadZoneView(s,p,subclassWorldApi)];}
+export function realmSubclassGlassDropView(s,p){return subclassGlassDropView(s,p,subclassWorldApi);}
+export function realmSubclassGraftView(s,p){return graftView(s,p,subclassWorldApi);}
+const DRAFT_SENSE_RANGE=6;
+// Actual viewer-scoped air/trap and biological sensing. These overlays
+// contain locations and short condition labels only, never raw trap owners,
+// hidden actor IDs, inventory, HP, other stats, or other-room contents.
+function classStructureWeak(o){
+ if(!o||!(o.hp>0))return false;
+ const max=o.hpMax??o.maxHp??(o.a&&o.b?(fortGateMax(o)||(o.kind==='stone'?85:45)):buildingHealthLimit(o));
+ return Number.isFinite(max)&&max>0&&o.hp<=max*.5;
+}
+function draftStructureRows(s,p,until){
+ const rows=[];
+ if(p.inside)return rows;
+ for(const b of nearbyBuildings(s,p.x,p.y,6)){if(b.type==='flag'||!classStructureWeak(b)||distance(p,b)>6||!realmCanSee(s,p,b,{structure:true,range:6}))continue;
+  rows.push({id:'draft-weak-'+rows.length,name:'Weakened structure',x:b.x,y:b.y,until,stats:null});
+ }
+ for(const w of nearbyFortWalls(s,p.x,p.y,6)){if(!classStructureWeak(w))continue;const pt=rtsWallFront(w,p);if(!pt||distance(p,pt)>6||elementalCoverRay(s,p,pt))continue;
+  rows.push({id:'draft-weak-'+rows.length,name:'Weakened wall',x:pt.x,y:pt.y,until,stats:null});}
+ return rows.slice(0,12);
+}
+function draftSenseTraps(s,p){
+ return Object.values(s.subclassTraps??{}).filter(t=>t.until>s.time&&inSameSpace(s,p,t)&&distance(p,t)<=DRAFT_SENSE_RANGE&&!elementalCoverRay(s,p,t)).slice(0,16);
+}
+function armDraftSense(s,p,mode,target=null){
+ const until=s.time+6*REALM_PLAY_RATE;
+ (p.subclassDraftSense??={})[mode]={until,life:familyIdentity(p)};
+ if(mode==='detectCurse')for(const g of Object.values(p.gearItems??{}))if(gearCursed(g))g.curseKnown=true;
+ if(mode==='socialIntent'&&target)p.subclassDraftSense[mode].target={id:target.id,life:familyIdentity(target)};
+ if(mode==='intent'&&target?.combat&&target.combat.impact>s.time){p.subclassDraftSense[mode].target={id:target.id,life:familyIdentity(target)};}
+ if(mode==='clearFog'){
+  // Actual local magical obscurants, not structural walls or harmful
+  // poison/water fields. Mirror images are separately dispelled by identity.
+  dispelElementalVeils(s,p,3,['smoke','steam','spiritFog','darkness']);
+  for(const n of nearCombat(s,p.x,p.y,3))if(n.classIllusion==='mirror'&&isEnemyOf(s,p,n)&&distance(p,n)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)&&typeof realmDispelMirrorImage==='function')realmDispelMirrorImage(s,n);
+ }
+ if(mode==='revealIllusion'){
+  const revealed=p.subclassReveals??={};
+  for(const n of nearCombat(s,p.x,p.y,6).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&distance(p,n)<=6&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).slice(0,16)){
+   if(classBuff(s,n,'invisible')||n.classIllusion==='mirror'||realmSiltDepth(s,n)>0){
+    if(Object.keys(revealed).length>=24&&!revealed[n.id])delete revealed[Object.keys(revealed).sort((a,b)=>revealed[a].until-revealed[b].until)[0]];
+    revealed[n.id]={life:familyIdentity(n),until};
+   }
+  }
+ }
+ if(mode==='groundwater'){
+  // Same real finite freshwater intake and hydraulic ridge test as a well.
+  // Survey this exact ground position, not an invented subterranean stock.
+  const surveyed={type:'well',hp:1,x:p.x,y:p.y,flag:sector(s,p.x,p.y)};
+  const source=p.inside?null:wellWaterStatus(s,surveyed);
+  if(source)p.subclassDraftSense[mode].survey={x:p.x,y:p.y,sourceX:source.x,sourceY:source.y,flag:surveyed.flag};
+ }
+ if(mode==='secretDoor')draftSecretDoorRows(s,p,true);
+ if(mode==='hazards'){
+  const rows=draftSenseTraps(s,p);
+  for(const t of rows)(t.known??={})[familyIdentity(p)]=s.time+60*REALM_PLAY_RATE;
+ }
+}
+// Thickness is measured along the actual ray through real architecture
+// or wall geometry. Sensing is a sparse owner-only impression, never an
+// attack path, target inventory or unrestricted remote actor replica.
+const wallSenseMemo=new WeakMap();
+function draftWallRay(s,p,n,mode){
+ if(!matchingHouseFloor(p,n)||!sameRealmLand(s,p,n)||!elementalCoverRay(s,p,n)||p.fortWall||n.fortWall)return false;
+ const d=distance(p,n),count=Math.ceil(d/.07),dx=n.x-p.x,dy=n.y-p.y,cap=mode==='stoneWall'?1:.60,g0=groundHeight(s,p.x,p.y),g1=groundHeight(s,n.x,n.y);
+ let total=0,materials=new Set();
+ for(let i=1;i<count;i++){
+  const f=i/count,x=p.x+dx*f,y=p.y+dy*f;
+  if(groundHeight(s,x,y)>g0+(g1-g0)*f+.85)return false;
+  const w=wallContactAt(s,x,y,.20);
+  if(w&&w.hp>0&&!w.gate?.open){
+   const mat=w.kind==='stone'||w.material==='stone'?'stone':'wall';materials.add(mat);total+=d/count;
+  }else{
+   const b=s.directed?nearbyBuildings(s,x,y,.2).find(b=>{
+    const {u,v}=roomLocal(b,x,y);return b.hp>0&&b.type!=='flag'&&b.type!=='well'&&architectureWallAt(roomBounds(b),u,v,passableDoor(b));}):null;
+   if(b){materials.add(['stoneKeep','bloomery','tower','smith'].includes(b.type)?'stone':'wall');total+=d/count;}
+   else if(mode==='thinBarrier'&&subclassGlassContact(s,x,y,null,null)){materials.add('glass');total+=d/count;}
+   else if(blocked(s,x,y,null,null,false,true)||elementalCoverAt(s,x,y)||cartCoverAt(s,x,y))return false;
+  }
+  if(total>cap+.001)return false;
+ }
+ return total>.04&&(mode!=='stoneWall'||[...materials].every(x=>x==='stone'));
+}
+function draftWallRows(s,p,mode,until){
+ const previous=wallSenseMemo.get(p),tick=Math.floor(s.time*10),rev=s.mapRevision??0;
+ if(previous?.s===s&&previous.tick===tick&&previous.rev===rev&&previous.x===p.x&&previous.y===p.y&&previous.mode===mode)return previous.rows;
+ const rows=nearCombat(s,p.x,p.y,6).filter(n=>n!==p&&alive(n)&&!n.ghost&&!n.offline&&isEnemyOf(s,p,n)&&distance(p,n)<=6).sort((a,b)=>distance(p,a)-distance(p,b)).slice(0,12)
+ .filter(n=>draftWallRay(s,p,n,mode)).map((n,i)=>({id:'draft-wall-'+i,name:mode==='stoneWall'?'Presence through stone':'Presence through barrier',x:n.x,y:n.y,until,stats:null}));
+ wallSenseMemo.set(p,{s,tick,rev,x:p.x,y:p.y,mode,rows});return rows;
+}
+function emberThreatWarning(s,a){
+ if(!(s.subclassEmberWarningUntil>s.time)||!a.combat?.dir||a.combat.impact<=s.time||a.combat.door)return;
+ const c=a.combat,dir=c.dir,reach=c.w?.range??0;
+ for(const p of Object.values(s.players??{})){
+  const r=p.subclassEmberWarning;if(!r||r.until<=s.time||r.life!==familyIdentity(p)||!classReactionAvailable(s,p)||p===a||!alive(p)||p.offline||!isEnemyOf(s,p,a)||elementalAllies(s,p,a)||!inSameSpace(s,p,a)||distance(p,a)>Math.min(6,reach+.4)||elementalCoverRay(s,p,a)||!realmCanSee(s,p,a,{range:6}))continue;
+  const dx=p.x-a.x,dy=p.y-a.y,d=Math.hypot(dx,dy)||1,ai=(dx*dir.x+dy*dir.y)/d;
+  const threat=c.w.line==='melee'?d<=reach+.25&&(c.wide||c.cleave?ai>=.15:ai>=.50):Number.isFinite(rayCircle(a.x,a.y,dir.x,dir.y,reach,p,.33));
+  if(!threat)continue;delete p.subclassEmberWarning;
+  p.subclassEmberAlert={id:a.id,life:familyIdentity(a),until:c.impact,impact:c.impact,ownerLife:familyIdentity(p)};
+  p.elementalNotice='Ember warning: '+(c.w.line==='melee'?'Incoming swing':c.w.line==='ranged'?'Incoming shot':'Incoming magic')+'!';
+ }
+}
+function gridCoordContact(s,a,n,w){
+ if(!(s.subclassCoordUntil>s.time)||w.line!=='melee'||!isEnemyOf(s,a,n)||!inSameSpace(s,a,n))return;
+ for(const p of Object.values(s.players??{})){
+  const r=p.subclassGridCoord;
+  if(!r||r.until<=s.time||r.ownerLife!==familyIdentity(p)||!alive(p)||r.id!==n.id||r.life!==familyIdentity(n)||a!==p&&!combatPartyAllies(s,p,a)||distance(p,n)>6||distance(a,n)>2.5)continue;
+  const dx=a.x-n.x,dy=a.y-n.y,d=Math.hypot(dx,dy)||1,old=r.last;
+  if(old&&old.until>s.time&&old.actor!==a.id&&(old.x*dx+old.y*dy)/d<-.25){
+   const ally=elementalActor(s,old.actor);if(alive(ally)&&familyIdentity(ally)===old.life&&(ally===p||combatPartyAllies(s,p,ally))&&distance(ally,n)<=2.5&&inSameSpace(s,ally,n)){
+    delete p.subclassGridCoord;classDirectDamage(s,p,n,{damageType:'piercing'},classValue(s,p,{dice:[1,6]}),true);continue;
+   }
+  }
+  r.last={actor:a.id,life:familyIdentity(a),x:dx/d,y:dy/d,until:s.time+1.4*REALM_PLAY_RATE};
+ }
+}
+function rangeWeakContact(s,a,n,shot,travel){
+ if(!(s.subclassCoordUntil>s.time)||!shot.flight||!shot.w.ammo||!alive(n)||wildType(n)||n.animal||n.golemId)return null;
+ const z=realmProjectileHeight(shot,(shot.travel??0)+travel)-shotFloor(s,n),head=(n.creature?.74:.94)*scaleBody(s,n);
+ if(z<head)return null;
+ for(const p of Object.values(s.players??{})){
+  const r=p.subclassRangeWeak;
+  if(!r||r.until<=s.time||r.ownerLife!==familyIdentity(p)||!alive(p)||r.id!==n.id||r.life!==familyIdentity(n)||a!==p&&!combatPartyAllies(s,p,a)||!isEnemyOf(s,a,n))continue;
+  return {p,r};
+ }
+ return null;
+}
+function draftSenseView(s,p){
+ if(!alive(p)||p.offline||p.ghost)return [];
+ const rows=[],bank=p.subclassDraftSense;
+ for(const key of ['subclassRangeWeak','subclassGridCoord']){
+  const r=p[key],n=r&&elementalActor(s,r.id);
+  if(r?.until>s.time&&r.ownerLife===familyIdentity(p)&&alive(n)&&r.life===familyIdentity(n)&&distance(p,n)<=6&&realmCanSee(s,p,n,{range:6})&&!elementalCoverRay(s,p,n))
+   rows.push({id:key,name:key==='subclassRangeWeak'?'Marked weak spot: head':'Coordinated flank target',x:n.x,y:n.y,until:r.until,stats:null});
+ }
+
+ const e=p.subclassEmberAlert,n=e&&elementalActor(s,e.id);
+ if(e?.until>s.time&&e.ownerLife===familyIdentity(p)&&alive(n)&&familyIdentity(n)===e.life&&n.combat?.impact===e.impact&&inSameSpace(s,p,n)&&realmCanSee(s,p,n,{range:6})&&!elementalCoverRay(s,p,n))
+  rows.push({id:'ember-warning',name:'Incoming attack · '+Math.ceil((e.impact-s.time)/REALM_PLAY_RATE*10)/10+'s',x:n.x,y:n.y,until:e.until,stats:null});
+
+ const active=k=>bank?.[k]?.until>s.time&&bank[k].life===familyIdentity(p);
+ for(const f of gridFlankView(s,p,gridFlankApi))if(f.offered)rows.push({id:'grid-flank-offer-'+f.role,name:'Grid flank offer from '+f.name,x:f.x,y:f.y,until:f.until,stats:null});
+ if(active('secretDoor'))rows.push(...draftSecretDoorRows(s,p,false));
+ const rot=p.subclassRotCurse,rotten=rot&&elementalActor(s,rot.target.id);if(rot?.until>s.time&&rot.life===familyIdentity(p)&&alive(rotten)&&familyIdentity(rotten)===rot.target.life&&distance(p,rotten)<=6&&realmCanSee(s,p,rotten,{range:6})&&!elementalCoverRay(s,p,rotten))rows.push({id:'rot-toll',name:'Rot curse',x:rotten.x,y:rotten.y,until:rot.until,stats:null});
+ if(active('socialIntent')){const n=bank.socialIntent.target&&elementalActor(s,bank.socialIntent.target.id);if(n&&alive(n)&&familyIdentity(n)===bank.socialIntent.target.life&&distance(p,n)<=6&&realmCanSee(s,p,n,{range:6})&&!elementalCoverRay(s,p,n)){const intent=n.combat?.impact>s.time?'Committed attack':n.elementalChannel?'Channeling magic':n.rest?'Resting':n.unit?.order?'Following military order':n.task||n.goal?'Traveling or working':n.talking?'Conversing':'No current committed action';rows.push({id:'oath-intent',name:'Intent: '+intent,x:n.x,y:n.y,until:bank.socialIntent.until,stats:null});}}
+ if(active('intent')){
+  const r=bank.intent.target,n=r&&elementalActor(s,r.id),a=n?.combat;
+  if(alive(n)&&familyIdentity(n)===r.life&&distance(p,n)<=6&&realmCanSee(s,p,n,{range:6})&&!elementalCoverRay(s,p,n)&&a?.impact>s.time){
+   const style=a.w?.line==='ranged'?'ranged shot':a.w?.line==='magic'?'magic attack':'melee swing';
+   rows.push({id:'facet-intent',name:'Next: '+style+' · '+Math.ceil((a.impact-s.time)/REALM_PLAY_RATE*10)/10+'s',x:n.x,y:n.y,until:Math.min(bank.intent.until,a.impact),stats:null});
+  }
+ }
+ if(active('revealIllusion'))for(const n of nearCombat(s,p.x,p.y,6).filter(n=>n!==p&&alive(n)&&distance(p,n)<=6&&subclassRevealActive(s,p,n,{ownerLife:familyIdentity})&&!elementalCoverRay(s,p,n)).slice(0,12)){
+  rows.push({id:'legend-'+rows.length,name:n.classIllusion==='mirror'?'Illusory reflection':'Revealed presence',x:n.x,y:n.y,until:bank.revealIllusion.until,stats:null});
+ }
+ for(const mode of ['thinWall','thinBarrier','stoneWall'])if(active(mode))rows.push(...draftWallRows(s,p,mode,bank[mode].until));
+ if(active('detectCurse')){
+  const until=bank.detectCurse.until;for(const n of nearCombat(s,p.x,p.y,4).filter(n=>n!==p&&alive(n)&&distance(p,n)<=4&&realmCanSee(s,p,n,{range:4})&&!elementalCoverRay(s,p,n)).slice(0,8)){const g=classWornGear(n).filter(gearCursed);if(g.length)rows.push({id:'draft-curse-'+rows.length,name:'Cursed equipment · '+g.map(x=>display(x.kind)).slice(0,2).join(', '),x:n.x,y:n.y,until,stats:null});}
+  for(const d of Object.values(s.drops??{})){if(rows.length>=12)break;if(distance(p,d)>4||!canTakeDrop(s,p,d)||!inSameSpace(s,p,d)||!realmCanSee(s,p,d,{range:4})||elementalCoverRay(s,p,d)||d.cemeteryInTransit||d.burial||d.cemeteryWorker)continue;const g=d.modularDrop?.value??Object.values(d.gearItems??{}).find(gearCursed);if(gearCursed(g))rows.push({id:'draft-curse-ground-'+rows.length,name:'Cursed '+display(g.kind),x:d.x,y:d.y,until,stats:null});}
+ }
+ if(active('inspectGear')){for(const n of nearCombat(s,p.x,p.y,4).filter(n=>n!==p&&alive(n)&&distance(p,n)<=4&&realmCanSee(s,p,n,{range:4})&&!elementalCoverRay(s,p,n)).slice(0,8)){const g=classWornGear(n)[0];if(g){const v=gearStats(g);rows.push({id:'draft-inspect-'+rows.length,name:display(g.kind)+' · '+(v?.damage?'Damage '+v.damage:'Defense '+(v?.defense??0))+' · '+g.durability+'/'+g.maxDurability,x:n.x,y:n.y,until:bank.inspectGear.until,stats:null});}}}
+ if(active('identifyRune')){
+  for(const n of nearCombat(s,p.x,p.y,4).filter(n=>n!==p&&alive(n)&&distance(p,n)<=4&&realmCanSee(s,p,n,{range:4})&&!elementalCoverRay(s,p,n)).slice(0,8)){
+   const runes=classRuneSockets(n,true);if(runes.length)rows.push({id:'draft-rune-'+rows.length,name:runes.slice(0,3).map(q=>GEAR_RUNES[q.r].name+(q.r==='temper'?'':' '+q.charge+'/3')).join(', '),x:n.x,y:n.y,until:bank.identifyRune.until,stats:null});
+  }
+ }
+ if(active('hiddenLocks')){
+  for(const b of nearbyBuildings(s,p.x,p.y,6)){
+   if(b.hp<=0||architectureDoorless(b)||!b.door?.locked||b.door.open||b.door.lockBroken||b.door.hingeBroken||!(b.door.hp>0))continue;
+   const pt=doorPoint(b,.08);if(distance(p,pt)>6||!sameRealmLand(s,p,pt)||!elementalCoverRay(s,p,pt))continue;
+   rows.push({id:'draft-lock-'+rows.length,name:'Concealed lock',x:pt.x,y:pt.y,until:bank.hiddenLocks.until,stats:null});if(rows.length>=12)break;
+  }
+ }
+ if(active('weakStructure'))rows.push(...draftStructureRows(s,p,bank.weakStructure.until));
+ if(active('groundwater')){
+  const r=bank.groundwater,at=r.survey;
+  if(at&&!p.inside&&distance(p,at)<=DRAFT_SENSE_RANGE&&wellIntakeConnected(s,{x:at.x,y:at.y,flag:at.flag},at.sourceX,at.sourceY)&&waterAt(s,at.sourceX,at.sourceY)>=1)
+   rows.push({id:'draft-water',name:'Connected groundwater',x:at.x,y:at.y,until:r.until,stats:null});
+ }
+ if(active('hazards')){
+  const until=bank.hazards.until;
+  for(const t of draftSenseTraps(s,p))if(t.known?.[familyIdentity(p)]>s.time)rows.push({id:'draft-trap-'+rows.length,name:'Detected trap',x:t.x,y:t.y,until,stats:null});
+  for(const cloud of respiratoryClouds(s).filter(c=>c.kind==='gas'&&inSameSpace(s,p,c.at)&&distance(p,c.at)<=DRAFT_SENSE_RANGE+c.radius&&!elementalCoverRay(s,p,c.at)).slice(0,8))
+   rows.push({id:'draft-gas-'+rows.length,name:'Toxic gas',x:cloud.at.x,y:cloud.at.y,until,stats:null});
+ }
+ if(active('affliction')){
+  const until=bank.affliction.until;
+  const actors=[p,...nearCombat(s,p.x,p.y,DRAFT_SENSE_RANGE)].filter((n,i,a)=>a.indexOf(n)===i&&alive(n)&&!n.ghost&&!n.offline&&inSameSpace(s,p,n)&&distance(p,n)<=DRAFT_SENSE_RANGE&&realmCanSee(s,p,n,{range:DRAFT_SENSE_RANGE})&&!elementalCoverRay(s,p,n)).slice(0,16);
+  for(const n of actors){
+   const fever=!!elementalStatus(n,'disease',s.time),poison=!!elementalStatus(n,'poison',s.time);
+   if(fever||poison)rows.push({id:'draft-ill-'+rows.length,name:fever&&poison?'Fever and poison':fever?'Fever / disease':'Poison',x:n.x,y:n.y,until,stats:null});
+  }
+ }
+ return rows.slice(0,24);
+}
+function weakSaveView(s,p){
+ const out=[];for(const r of Object.values(p.subclassWeakSaves??{})){const n=elementalActor(s,r.id);if(r.until<=s.time||!alive(n)||familyIdentity(n)!==r.life||distance(p,n)>6||!inSameSpace(s,p,n)||!realmCanSee(s,p,n,{range:6})||elementalCoverRay(s,p,n))continue;
+ out.push({id:n.id,name:n.name??n.creature??'Enemy',x:n.x,y:n.y,until:r.until,weakSaves:r.weakSaves});}return out;
+}
+function weakSaveKeys(s,n){
+ const keys=['strength','perception','endurance','charisma','intelligence','agility','luck'];
+ const score=k=>Math.floor((Math.max(1,legacySpecialRank(n,k)-(k==='strength'?classBuff(s,n,'strengthPenalty'):0))-1)/2)+classBuff(s,n,'save:'+k)+classBuff(s,n,'save:all')+classBuff(s,n,'saveNext:'+k)+classBuff(s,n,'saveNext:all')+4*(Number(classBuff(s,n,'saveAdv:'+k)>classBuff(s,n,'saveDisadv:'+k))-Number(classBuff(s,n,'saveAdv:'+k)<classBuff(s,n,'saveDisadv:'+k)));
+ const ranked=keys.map(k=>({k,score:score(k)})).sort((a,b)=>a.score-b.score);return ranked.filter(q=>q.score===ranked[0].score).map(q=>q.k);}
+export function realmSubclassScoutView(s,p){return [...weakSaveView(s,p),...subclassScoutView(s,p,subclassWorldApi),...draftSenseView(s,p),...trailView(s,p,subclassWorldApi)];}
+export function realmSubclassMarkView(s,p){return classMarkRows(s,p,subclassWorldApi);}
+export function realmSubclassMarkMoveView(s,p){return classMarkMoveRows(s,p,{allied:elementalAllies,actor:elementalActor,visible:(s,a,b)=>inSameSpace(s,a,b)&&realmCanSee(s,a,b,{npc:!a.role})});}
+function markedMoveBonus(s,p,dx,dy){
+ if(!(s.subclassMarkMoveUntil>s.time)&&!s.subclassMarkPaceRows?.length)return 0;
+ const rows=s.sneakServerView&&p.role? s.subclassMarkPaceRows??[]:realmSubclassMarkMoveView(s,p);
+ return classMarkMoveBonus(rows,p,dx,dy,s.time,REALM_PLAY_RATE);
+}
+
+function classAuraPoint(p,cast,v,plan,o){
+ if(o.anchor!=='point')return null;
+ const aim=cast?.aim??{x:p.x+v.x*plan.range,y:p.y+v.y*plan.range};
+ const dx=aim.x-p.x,dy=aim.y-p.y,m=Math.hypot(dx,dy)||1,l=Math.min(m,plan.range);
+ return {x:p.x+dx/m*l,y:p.y+dy/m*l,inside:p.inside??null,houseHeight:p.houseHeight??0};
+}
+function stepDirgeFlees(s,dt){
+ const rows=s.subclassDirgeFlees??{};
+ for(const [id,r] of Object.entries(rows)){
+  const n=elementalActor(s,id),p=elementalActor(s,r.caster);
+  const finish=()=>{delete rows[id];if(n?.subclassDirgeFleeUntil===r.until){delete n.subclassDirgeFleeUntil;stopRealmStride(n);}};
+  if(!alive(n)||!alive(p)||familyIdentity(n)!==r.life||familyIdentity(p)!==r.casterLife||r.until<=s.time||r.left<=.001||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n)||classGrappled(s,n)||elementalStatus(n,'root',s.time)||classBuff(s,n,'immune:displacement')||royalDetained(s,n)||jailedActor(s,n)||battleCampDetained(s,n)){finish();continue;}
+  const len=Math.min(r.left,Math.max(0,dt)*8),old={x:n.x,y:n.y};if(len<=0)continue;
+  if(!classMove(s,n,r.dx*len,r.dy*len)){finish();continue;}
+  const moved=distance(n,old);noteClassMotion(s,n,old.x,old.y);noteRealmStride(s,n,true);r.left-=moved;
+  if(moved<len-.03||r.left<.025)finish();
+ }
+}
+function stepClassMotionPunish(s){
+ if(!s.subclassMotionWatchIds?.length)return;
+ s.subclassMotionWatchIds=s.subclassMotionWatchIds.filter(id=>{
+  const n=elementalActor(s,id);if(!alive(n))return false;
+  const rows=(n.subclassMotionPunish??[]).filter(row=>row.until>s.time&&row.life===familyIdentity(n));
+  n.subclassMotionPunish=rows.filter(row=>{
+   const p=elementalActor(s,row.source);
+   if(!alive(p)||familyIdentity(p)!==row.sourceLife||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n)||row.inside!==(n.inside??null)||row.level!==houseLevel(n))return false;
+   // Real authority coordinates, not movement keypress, facing, intent,
+   // or a synthetic time-triggered tick. No effect on an unmoved actor.
+   if(Math.hypot(n.x-row.x,n.y-row.y)<.08)return true;
+   classDirectDamage(s,p,n,row.effect,classValue(s,p,row.effect),true);
+   return false;
+  });
+  return n.subclassMotionPunish.length>0;
+ });
+}
+function scrambleFields(s,n){
+ if(!(s.subclassScrambleUntil>s.time))return [];
+ return Object.values(s.players??{}).flatMap(p=>p===n||!alive(p)||p.offline||!alive(n)||!isEnemyOf(s,p,n)||elementalAllies(s,p,n)||!inSameSpace(s,p,n)||distance(p,n)>4||elementalCoverRay(s,p,n)?[]:(p.subclassAuras??[]).filter(a=>a.scramble&&a.until>s.time&&a.life===familyIdentity(p)));
+}
+function padFeedback(s,owner,dispeller){
+ const row=owner.subclassPadFeedback;
+ if(!row||row.until<=s.time||row.life!==familyIdentity(owner)||!classReactionAvailable(s,owner)||!alive(dispeller)||!isEnemyOf(s,owner,dispeller)||!inSameSpace(s,owner,dispeller)||distance(owner,dispeller)>6||elementalCoverRay(s,owner,dispeller))return;
+ delete owner.subclassPadFeedback;classDirectDamage(s,owner,dispeller,{damageType:'force'},classValue(s,owner,{op:'damage',dice:[1,4]}),true);
+}
+function penaltyTurn(s,n){
+ if(!alive(n))return;
+ for(const p of Object.values(s.players??{}))if(p.subclassCores?.debt?.penalties?.[n.id]?.turn)subclassCore.corePenaltyTurn(s,p,n,{wallRate:REALM_PLAY_RATE,eligible:n=>alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=26,damage:(n,q,type)=>classDirectDamage(s,p,n,{damageType:type,periodic:true},q,true),roll:(n,d)=>classValue(s,p,{dice:[n,d]})});
+}
+function escrowAbsorb(s,target,source,force,dr,w){
+ const arm=target.subclassEscrowHeat;
+ if(!arm||arm.life!==familyIdentity(target)||arm.until<=s.time||!alive(target)||!(force>0)||!(dr>force)||w.classReactive||w.classSharedDamage||w.elementalPeriodic||!isEnemyOf(s,target,source))return;
+ const excess=dr-force;
+ // Only otherwise unused guaranteed DR becomes finite heat. No charge is
+ // created from a miss, a shield-only block, or a periodic damage loop.
+ const prior=arm.budget??0;arm.budget=Math.min(12,prior+excess);
+ if(prior===0)arm.auraUntil=s.time+6*REALM_PLAY_RATE;
+ elementalCue(s,{x:target.x,y:target.y,inside:target.inside??null,mode:'aura',name:'Escrow heat',radius:1.5,color:'#ee8f48',lifetime:.9});
+}
+function stepEscrowHeat(s,p){
+ const arm=p.subclassEscrowHeat;if(!arm||!alive(p)||arm.until<=s.time||arm.life!==familyIdentity(p)){delete p.subclassEscrowHeat;return;}
+ if(!(arm.budget>0)||!(arm.auraUntil>s.time)||arm.next>s.time)return;arm.next=s.time+.5*REALM_PLAY_RATE;
+ const rows=nearCombat(s,p.x,p.y,1.5).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(n,p)<=1.5&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(a,p)-distance(b,p));
+ if(!rows.length)return;const budget=arm.budget;arm.budget=0;
+ for(const n of rows.slice(0,8))classDirectDamage(s,p,n,{damageType:'fire'},budget/Math.min(8,rows.length),true);
+}
+function stepClassAuras(s){
+ for(const p of Object.values(s.players??{})){
+  if(p.subclassEscrowHeat)stepEscrowHeat(s,p);
+  if(!p.subclassAuras?.length)continue;
+  if(!alive(p)||p.offline){delete p.subclassAuras;continue;}
+  p.subclassAuras=p.subclassAuras.filter(a=>a.until>s.time);
+  for(const a of p.subclassAuras){
+   if(a.next>s.time)continue;a.next=s.time+a.interval*REALM_PLAY_RATE;
+   if(a.scramble){
+    if(a.life!==familyIdentity(p)){a.until=s.time;continue;}
+    const occupants=nearCombat(s,p.x,p.y,4).filter(n=>n!==p&&alive(n)&&distance(n,p)<=4&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).slice(0,24),ids=occupants.map(familyIdentity);
+    for(const n of occupants)if(!(a.inside??[]).includes(familyIdentity(n))&&classInterruptActive(s,n,'magic'))classInterrupt(s,n,'magic');
+    a.inside=ids;
+    if(!(a.nextCue>s.time)){a.nextCue=s.time+REALM_PLAY_RATE;elementalCue(s,{x:p.x,y:p.y,inside:p.inside??null,mode:'field',name:'Noise Floor',color:'#a5b7d9',radius:4,lifetime:1});}
+    continue;
+   }
+   if(a.stacking){a.stack=Math.min(3,(a.stack??0)+1);if(a.stack>=3)a.until=Math.min(a.until,s.time+.01);}
+   const at=a.point??p,extension=a.effects.some(o=>o.op==='heal')?scaleAuraRadius(s,p,a,subclassWorldApi):0,radius=a.radius+extension;
+   const rows=[p,...nearCombat(s,at.x,at.y,radius)].filter((n,i,arr)=>arr.indexOf(n)===i&&alive(n)&&inSameSpace(s,at,n)&&distance(at,n)<=radius&&!elementalCoverRay(s,at,n)&&
+    (a.side==='allies'?elementalAllies(s,p,n):isEnemyOf(s,p,n))).slice(0,16);
+   for(const n of rows)for(const o of a.effects){
+    if(o.op!=='heal'&&distance(at,n)>a.radius)continue;
+    if(a.stacking&&o.op==='damage'&&classWardMagic(s,p,n))continue;
+    if(!classCondition(s,p,n,o.condition)||classSave(s,p,n,o.save,'intelligence'))continue;
+    const q=classValue(s,p,a.stacking&&o.op==='damage'?{...o,dice:[a.stack,4]}:o);
+    switch(o.op){
+    case 'heal':elementalHeal(s,p,n,q);break;
+    case 'damage':classDirectDamage(s,p,n,o,q,true);break;
+    case 'status':classStatus(s,p,n,o);break;
+    case 'stamina':n.stamina=Math.max(0,Math.min(maxStamina(s,n),(n.stamina??0)+q));break;
+    case 'shield':applyElementalStatus(s,n,{id:'shield',duration:o.duration??6,magnitude:q},p,elementalRuntime);break;
+    case 'immune':for(const k of o.ids??[])addClassBuff(s,n,{key:'immune:'+k,duration:o.duration??6},1);break;
+    case 'buff':addClassBuff(s,n,o,q);break;
+    }
+   }
+  }
+ }
+}
+function classHotbarBonus(s,p,a){
+ if(a.action!=='skillHotbar'||a.op!=='use'||!Number.isInteger(a.slot)||a.slot<0||a.slot>9)return false;
+ const row=skillHotbars(p),id=row.bars[row.active]?.[a.slot];if(a.bar!==undefined&&a.bar!==row.active||typeof id!=='string'||!id.startsWith('subclass:'))return false;
+ const plan=subclassCastPlan(p,id.slice(9),null,'skill');return !!plan&&classBonusPlan(plan);
+}
+function classWornGear(n){return [...new Set(['weapon','auxWeapon','armor','backWeapon','hipWeapon'].map(k=>gearEquippedItem(n,k)).filter(Boolean))];}
+function classRuneSockets(n,includeDormant=false){
+ return [...new Set(['weapon','auxWeapon','armor'].map(k=>gearEquippedItem(n,k)).filter(g=>g?.durability>0))].flatMap(g=>
+  g.sockets.map((r,i)=>({g,i,r,charge:gearRuneCharge(g,i)})).filter(q=>q.charge>0||includeDormant&&GEAR_RUNES[q.r]));
+}
+function jumpRotCurse(s,p,dead){
+ const r=p?.subclassRotCurse;if(!r||r.until<=s.time||r.hops<=0||r.life!==familyIdentity(p)||r.target.id!==dead?.id||r.target.life!==familyIdentity(dead)||!alive(p))return false;
+ const n=nearCombat(s,dead.x,dead.y,3).filter(n=>n!==dead&&alive(n)&&isEnemyOf(s,p,n)&&inSameSpace(s,dead,n)&&distance(dead,n)<=3&&realmCanSee(s,p,n,{range:6})&&!elementalCoverRay(s,dead,n)).sort((a,b)=>distance(dead,a)-distance(dead,b))[0];
+ if(!n){delete p.subclassRotCurse;return false;}
+ r.target={id:n.id,life:familyIdentity(n)};r.hops--;
+ if(r.weak)addClassBuff(s,n,{key:'strengthPenalty',duration:(r.until-s.time)/REALM_PLAY_RATE},2);
+ abilityVisual(s,'mark',n,p,n);return true;
+}
+function prepareRuneDraw(s,p,n,ops){
+ if(!n||!alive(n)||!isEnemyOf(s,p,n))return null;
+ const rows=classRuneSockets(n).sort((a,b)=>b.charge-a.charge),siphon=ops.some(o=>o.op==='runeDraw'&&o.mode==='siphon'),overload=ops.some(o=>o.op==='runeDraw'&&o.mode==='overload');
+ const draw=siphon?rows[0]:null,burst=overload?rows.find(r=>r!==draw||r.charge>1):null;
+ return siphon&&!draw||overload&&!burst?null:{target:n,life:familyIdentity(n),draw,burst};
+}
+function executeRuneDraw(s,p,r){
+ if(!r||!alive(r.target)||familyIdentity(r.target)!==r.life||!isEnemyOf(s,p,r.target)||elementalCoverRay(s,p,r.target))return false;
+ const present=q=>q&&classRuneSockets(r.target).some(x=>x.g===q.g&&x.i===q.i&&x.r===q.r);
+ if(r.draw&&!present(r.draw)||r.burst&&!present(r.burst))return false;
+ if(r.draw){setGearRuneCharge(r.draw.g,r.draw.i,gearRuneCharge(r.draw.g,r.draw.i)-1);p.mana=Math.min(maxMana(s,p),p.mana+5);}
+ if(r.burst){const q=gearRuneCharge(r.burst.g,r.burst.i);if(q>0){
+  setGearRuneCharge(r.burst.g,r.burst.i,0);
+  classDirectDamage(s,p,r.target,{damageType:'force'},classValue(s,p,{dice:[q,4],op:'damage'}),true);
+  elementalCue(s,{x:r.target.x,y:r.target.y,inside:r.target.inside??null,mode:'impact',radius:.65,color:'#b5d4fa',name:'Rune overload',lifetime:.6});
+ }}
+ return true;
+}
+function classBonusPlan(plan){
+ return plan.ops.some(o=>o.op==='harmonyFollow')&&plan.ops.every(o=>['harmonyFollow','harmonyShatter','buff'].includes(o.op))||plan.ops.some(o=>['bonusCleanse','bonusPatch'].includes(o.op))&&plan.ops.every(o=>o.target==='self'&&['bonusCleanse','bonusPatch','cleanse','buff','heal'].includes(o.op));
+}
+function classGasketPatch(s,p){
+ const g=gearEquippedItem(p,'armor');
+ return g?.durability>0&&g.durability<g.maxDurability&&(s.freePlay||craftCarriedTotals(craftCarriedSources(s,p)).cloth>=1)?g:null;
+}
+function executeSubclass(s,p,plan,cast=null){
+ const id='subclass:'+plan.ability.id,v=cast?.dir??aimVector(p);
+ if(!alive(p)||p.ghost||p.offline||p.rest||p.rescue||p.bodyCarry||p.carryIce||p.carryingPlayerRole||p.guardHeld||attackInProgress(p,s.time)&&!classBonusPlan(plan)&&!(cast?.bonusCast&&padBonusPlan(plan))||(p.frozenUntil??0)>s.time||!classSelfRecovery(s,p,plan)&&!classProneAttackPlan(s,p,plan)&&((p.stunnedUntil??0)>s.time||classIncapacitated(s,p)||elementalStatus(p,'fear',s.time))||cast&&elementalStatus(p,'silence',s.time)&&!cast.silentChannel&&!plan.ops.some(o=>o.op==='handSign'))
+  return msg(false,'Finish what you are doing before using a subclass ability.');
+ if(p.furnaceChargeUntil>s.time||p.subclassBlitzUntil>s.time)return msg(false,'Finish the current ground charge first.');
+ if((p.cooldowns?.[id]??0)>s.time)return msg(false,'That subclass ability is recovering.');
+ const isBonus=plan.ops.some(o=>['bonusCleanse','bonusPatch','harmonyFollow'].includes(o.op));
+ const extraBonus=isBonus&&p.subclassBonusActionUntil>s.time&&p.subclassLichBonus?.until>s.time&&p.subclassLichBonus.life===familyIdentity(p);
+ if(isBonus&&classBuff(s,p,'suppressBonusAction')>0)return msg(false,'Curfew has closed your additional action for this turn.');
+ if(isBonus&&p.subclassBonusActionUntil>s.time&&!extraBonus)return msg(false,'Your additional action is recovering.');
+ if(plan.ops.some(o=>o.op==='bonusCleanse')&&!['poison','bleed'].some(k=>elementalStatus(p,k,s.time)))return msg(false,'No poison or bleeding wound to purge.');
+ const bonusGear=plan.ops.some(o=>o.op==='bonusPatch')?classGasketPatch(s,p):null;
+ if(plan.ops.some(o=>o.op==='bonusPatch')&&!bonusGear)return msg(false,'Wear actual damaged modular armor and carry one cloth patch.');
+ const cost=manaCost(s,plan.cost,p);
+ if(!(p.mana>=cost))return msg(false,'Not enough mana for '+plan.ability.name+'.');
+ const d=(a,b)=>distance(a,b),order=(a,b)=>d(a,p)-d(b,p)||String(a.id).localeCompare(String(b.id));
+ const valid=n=>n!==p&&alive(n)&&!n.ghost&&!n.offline&&!isSoul(n)&&inSameSpace(s,p,n)&&d(p,n)<=plan.range&&realmCanSee(s,p,n,{npc:true,range:plan.range})&&!elementalCoverRay(s,p,n);
+ const list=nearCombat(s,p.x,p.y,plan.range).filter(valid);
+ const allFoes=list.filter(n=>isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&!siegeTruce(s,p,n)).sort(order);
+ const foes=allFoes.filter(n=>closeInArc(s,p,n,v,plan.range,plan.cone?.45:.25));
+ const allies=list.filter(n=>elementalAllies(s,p,n)).sort(order);
+ const audit=plan.ops.some(o=>o.op==='coreAuditTeleport');
+ const first=audit?subclassCore.corePrimaryDebtor(p,id=>elementalActor(s,id),n=>valid(n)&&allFoes.includes(n)):foes[0],linked=first?[first]:[];
+ if(audit&&!first)return msg(false,'Your primary debtor is not alive, visible and within 60 feet.');
+ if(first&&plan.targets>1){
+  const candidates=list.filter(n=>n!==first&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&!siegeTruce(s,p,n)&&d(first,n)<=3&&!elementalCoverRay(s,first,n)).sort((a,b)=>d(first,a)-d(first,b)||String(a.id).localeCompare(String(b.id)));
+  linked.push(...candidates.slice(0,plan.targets-1));
+ }
+ let ops=plan.ops.filter(o=>!['range','chain','tempo','areaModifier','channelMove'].includes(o.op));
+ const catStatus=ops.some(o=>o.op==='catWave')?ops.filter(o=>o.op==='status'&&o.target==='foes'):[];
+ if(catStatus.length)ops=ops.filter(o=>!catStatus.includes(o));
+ if(plan.ability.id==='cls-the-courier-post-rider-06'){
+  const guards=ops.filter(o=>o.op==='projectileGuard'),ret=guards.find(o=>o.returnDice)??guards.find(o=>o.mode==='reflect');
+  if(ret)ops=ops.filter(o=>o.op!=='projectileGuard'||o===ret);
+ }
+
+ if(ops.filter(o=>o.op==='world'&&o.action==='wardDispel').length>1){const firstWard=ops.find(o=>o.op==='world'&&o.action==='wardDispel');ops=ops.filter(o=>o.op!=='world'||o.action!=='wardDispel'||o===firstWard);}
+
+ const eventTrigger=ops.find(o=>o.op==='classEventTrigger');
+ const edictMotion=eventTrigger?.trigger==='edictMotion';
+ const eventPayload=eventTrigger?ops.filter(o=>o!==eventTrigger&&(['buff','status','damage','dispel'].includes(o.op)||edictMotion&&['motionPunish','interrupt'].includes(o.op))&&o.target==='foe'):[],eventOps=eventPayload.length?eventPayload:edictMotion?[{op:'status',id:'root',target:'foe',magnitude:1,duration:6,save:{stat:'perception'}}]:[{op:'damage',target:'foe',dice:[1,4],damageType:'psychic'}];
+ if(eventTrigger)ops=ops.filter(o=>!eventPayload.includes(o));
+ const flash=ops.some(o=>o.op==='flashRelight'),flashBlind=flash&&ops.some(o=>o.op==='status'&&o.id==='blind'&&o.target==='foe'),flashDamage=flash&&ops.some(o=>o.op==='damage');
+ if(flash)ops=ops.filter(o=>!(o.op==='status'&&o.id==='blind'&&o.target==='foe')&&o.op!=='damage');
+ const hasWickStrike=ops.some(o=>o.op==='wickStrike');
+ const wickDisarm=hasWickStrike&&ops.some(o=>o.op==='disarm'&&o.slot==='light'),wickSteal=hasWickStrike&&ops.some(o=>o.op==='collateralAction'&&o.mode==='light');
+ if(hasWickStrike)ops=ops.filter(o=>!(o.op==='disarm'&&o.slot==='light')&&!(o.op==='collateralAction'&&o.mode==='light'));
+ const basketOps=ops.filter(o=>o.op==='basketStance');
+ if(basketOps.length&&!basketHeld(p))return msg(false,'Hold a real woven basket before bracing it or preparing a catch.');
+ const requestedThrow=ops.find(o=>o.op==='throwItem');
+ const preparedThrow=requestedThrow?prepareClassThrow(s,p,requestedThrow):null;
+ if(requestedThrow&&!preparedThrow&&ops.some(o=>o.op==='recallItem')&&ownRecallDrop(s,p,plan.range))ops=ops.filter(o=>o.op!=='throwItem');
+ const downed=Object.values(s.players??{}).filter(n=>canStabilizeRealmPlayer(s,p,n,{reach:plan.range})).sort(order);
+ const rescueApproaches=new Map();
+ for(const o of ops.filter(o=>o.op==='approachRescue')){
+  const patient=downed.find(n=>distance(n,p)<=o.distance+.1&&!elementalCoverRay(s,p,n));
+  if(!patient)return msg(false,'A visible downed ally must be within rush distance.');
+  const dx=patient.x-p.x,dy=patient.y-p.y,len=Math.hypot(dx,dy),reach=Math.min(o.distance,Math.max(0,len-.50)),trial={...p};
+  if(reach>.03&&(!classMove(s,trial,dx/len*reach,dy/len*reach)||distance(trial,patient)>.65))return msg(false,'The path to your downed ally is obstructed.');
+  rescueApproaches.set(o,{x:trial.x,y:trial.y,patient});
+ }
+ const target=o=>plan.ability.id==='cls-the-grave-robber-gambler-04'&&o.target==='ally'?allies.filter(n=>combatPartyAllies(s,p,n)&&(!ops.some(q=>q.op==='borrowedTime'&&q.mode==='move')||classPartyConsent(s,p,n,plan.ability.id,partyBondApi)&&classSwapEligible(s,n)&&!n.mount&&!n.chassisRide&&!classIncapacitated(s,n))).slice(0,1):o.op==='throwItem'&&o.item==='classEmbalmingFlask'&&o.rupture?.restore&&plan.ability.letters.length===1?[p]:o.op==='neutralizeCurse'&&o.touch?[p,...allies.filter(n=>combatPartyAllies(s,p,n)&&distance(p,n)<=.9&&!elementalCoverRay(s,p,n))].filter(n=>classBuff(s,n,'lowerNextRoll')||classWornGear(n).some(gearCursed)).slice(0,1):o.op==='mireRescue'?allies.filter(n=>combatPartyAllies(s,p,n)&&breathingActor(n)&&respiratoryExposure(s,n,[])==='water'&&realmSwimLift(s,{...n,subclassFloatUntil:s.time+6*REALM_PLAY_RATE})>0).slice(0,1):o.op==='meltMail'?(plan.cone?foes:foes.slice(0,1)).filter(n=>wornMeltableMail(s,n)):o.op==='attack'&&o.fullCircle?[p]:o.op==='coffinAreaWard'?allies.filter(n=>combatPartyAllies(s,p,n)&&!n.golemId).slice(0,1):o.target==='ally'&&ops.some(x=>x.op==='threadYank')?allies.filter(n=>threadYankEligible(s,p,n,ops.filter(x=>x.op==='threadYank'))&&(()=>{const d=distance(p,n),len=Math.min(Math.max(...ops.filter(x=>x.op==='threadYank').map(x=>x.distance??3)),d-.65),trial={...n};return len>.1&&classMove(s,trial,(p.x-n.x)/d*len,(p.y-n.y)/d*len)&&Math.abs(distance(n,trial)-len)<.07;})()).slice(0,1):o.op==='choirBond'?allies.filter(n=>!n.golemId&&!n.undead&&!/^Wight\b/.test(n.creature??'')&&(!ops.some(x=>x.op==='choirBond'&&x.mode==='echo')||!n.role)).slice(0,1):o.target==='point'?[p]:['revive','deathSaveOverride'].includes(o.op)?(o.target==='allies'?downed:downed.slice(0,1)):o.target==='self'?[p]:o.target==='ally'?(o.op==='reactionRefresh'?allies.filter(n=>classReactionHistory(s,n).some(r=>!(n[r.bag]??[]).some(q=>q.until>s.time&&classReactionKey(q)===r.key))):allies).slice(0,1):o.target==='allies'?[p,...allies].filter(n=>(!o.partyOnly||n===p||combatPartyAllies(s,p,n))&&(!o.radius||d(p,n)<=o.radius)).slice(0,12):
+  o.target==='foes'?(o.radius?allFoes:foes).filter(n=>!o.radius||d(n,p)<=o.radius).slice(0,o.maxTargets??12):linked;
+ const requires=ops.some(o=>['foe','foes','ally'].includes(o.target)&&!target(o).length);
+ if(ops.some(o=>o.op==='gildedCheck')&&p.subclassGildedCheckUntil>s.time)return msg(false,'Your instant check is recovering.');
+ if(ops.every(o=>o.op==='neutralizeCurse'&&o.touch)&&!ops.some(o=>target(o).length))return msg(false,'Touch yourself or a cursed party companion to cleanse the curse.');
+ const counterfeit=ops.some(o=>o.op==='counterfeitSwap')?Object.values(s.elementalGolems??{}).find(n=>alive(n)&&(n.classIllusion==='mirror'||n.golemId==='class-thread-decoy')&&elementalGolemOwner(s,n)===p&&distance(p,n)<=6&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)&&puppetApi.canSwap(s,p,n)&&puppetApi.canSwap(s,n,p)&&!nearCombat(s,n.x,n.y,.45).some(q=>q!==n&&q!==p&&alive(q)&&inSameSpace(s,n,q)&&distance(n,q)<.45)&&!nearCombat(s,p.x,p.y,.45).some(q=>q!==n&&q!==p&&alive(q)&&inSameSpace(s,p,q)&&distance(p,q)<.45)):null;
+ if(ops.some(o=>o.op==='counterfeitSwap')&&!counterfeit)return msg(false,'An actual owned decoy must be nearby with clear, unoccupied places on this level.');
+ const soap=ops.some(o=>o.op==='soapyCleanse'),oilAt=soap?Object.values(s.subclassOilSlicks??{}).filter(t=>t.until>s.time&&inSameSpace(s,p,t)&&distance(p,t)<=Math.max(.8,t.radius??.5)&&!elementalCoverRay(s,p,t)):[];
+ if(soap&&!oilAt.length&&!mortarWebRows(s,p,subclassWorldApi).length&&!elementalStatus(p,'acid',s.time)&&ops.every(o=>o.op==='soapyCleanse'))return msg(false,'There is no actual oil, wire web or acid here to cleanse.');
+ const banishFoe=ops.some(o=>o.op==='lastRitesBanish')?foes.find(n=>!n.role&&(n.undead||/^Wight\b/.test(n.creature??''))&&subclassWorldApi.marginTarget(s,p,n)):null;const banishContext=banishFoe?{s,p,api:{...subclassWorldApi,near:()=>[banishFoe]},plan:{range:plan.range,ops:[{action:'marginNote',mode:'hold'}]}}:null;
+ if(ops.some(o=>o.op==='lastRitesBanish')&&(!banishFoe||!canApplyMargin(banishContext,banishFoe)))return msg(false,'Face a reachable hostile undead NPC which can safely be banished and returned.');
+ const pyre=ops.some(o=>o.op==='corpsePyre')?Object.values(s.drops??{}).filter(d=>d.corpse?.hostileType&&!d.corpse.person&&!d.vessel&&!d.corpse.pyreSpent&&!d.cemeteryInTransit&&!d.corpse.estatePending&&canClassLootCorpse(s,p,d,Math.min(4,plan.range))).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ if(ops.some(o=>o.op==='corpsePyre')&&!pyre)return msg(false,'A reachable, unreserved hostile corpse with unspent pyre material is required.');
+ if(ops.every(o=>o.op==='fearHarvest')&&!allFoes.some(n=>distance(p,n)<=3&&elementalStatus(n,'fear',s.time)))return msg(false,'No frightened hostile is within 15 feet.');
+ const transferOp=ops.find(o=>o.op==='buffTransfer'),transferParty=transferOp?.mode==='siphon'?[p,...allies.filter(n=>combatPartyAllies(s,p,n)&&distance(p,n)<=3)]:[p];
+ const transferBuff=transferOp&&first?shareableBuffs(s,first,partyBondApi).find(r=>transferParty.some(n=>classBuff(s,n,r.key)<r.amount)):null;
+ if(transferOp&&(!transferBuff||transferOp.mode==='siphon'&&transferParty.length<2))return msg(false,'Face a visible hostile with an active eligible magical buff; siphoning also requires a nearby party ally.');
+ const bondOps=ops.filter(o=>o.op==='partyBond'),bondPlan=bondOps.length?preparePartyBond(s,p,plan.ability.id,bondOps,allies,first,partyBondApi):null;
+ if(bondOps.length&&!bondPlan)return msg(false,'Requires eligible nearby companions who consented to the bond, and any requested real buff or hostile target.');
+ const soulOps=ops.filter(o=>o.op==='soulTether'),soulPlan=soulOps.length?prepareSoulTether(s,p,soulOps,first,allies,soulTetherApi):null;
+ if(soulOps.length&&!soulPlan)return msg(false,'Face a reachable hostile and obtain explicit Soul-Tether consent from a nearby party companion for allied modes.');
+ if(ops.some(o=>o.op==='coreThreadLink'&&(o.kind??'ally')==='ally'&&!target(o).every(n=>threadConsentValid(s,p,n,threadConsentApi))))return msg(false,'That party companion has not consented to Marionette strings.');
+ const anchorOp=ops.some(o=>o.op==='fallAnchor'),anchorAlly=anchorOp?allies.find(n=>n.role&&combatPartyAllies(s,p,n)&&distance(p,n)<=2.5&&!n.inside&&!(n.subclassFallAnchor?.until>s.time)):null;
+ const anchorCost={fiber:1};
+ if(anchorOp&&(!anchorAlly||p.inside||p.mount||p.livestockMount||p.elementalRise||airHeight(s,p)>.12||classGrappled(s,p)||(!s.freePlay&&(craftCarriedTotals(craftCarriedSources(s,p)).fiber??0)<1)))return msg(false,'Stand on grounded footing near an unanchored party companion and carry one fiber line.');
+ const bladeOil=ops.some(o=>o.op==='oilBlade')?prepareBladeOil(s,p):null;
+ if(ops.some(o=>o.op==='oilBlade')&&!bladeOil)return msg(false,'Hold an unbroken individual metal blade and carry one vial of blade oil; do not coat the same blade twice.');
+ if(ops.some(o=>o.op==='siltHide')&&(!realmSiltSite(s,p)||(p.sneakRecover??0)>s.time))return msg(false,'Stand in actual saturated marsh soil, away from deep water.');
+ const runeOps=ops.filter(o=>o.op==='runeDraw'),runePlan=runeOps.length?prepareRuneDraw(s,p,first,runeOps):null;
+ if(runeOps.length&&!runePlan)return msg(false,'Face a hostile with enough real charged socketed runes equipped.');
+ if(ops.some(o=>o.op==='draftSense'&&o.mode==='intent')&&!(first?.combat?.impact>s.time))return msg(false,'Face a visibly committed enemy attack to read its next contact.');
+ if(ops.some(o=>o.op==='mortarClear')&&!classMortarEligible(s,p))return msg(false,'No real mud or wire webs within reach.');
+ if(ops.some(o=>o.op==='cauterize')&&(!elementalStatus(p,'bleed',s.time)||!elementalSourceChoices(s,p,'F',{quick:true}).length))return msg(false,'A real bleeding wound and nearby lit flame are required to cauterize.');
+ if(ops.some(o=>o.op==='floatWarm')&&!elementalSourceChoices(s,p,'F',{quick:true}).length)return msg(false,'Bring the party near an actual fire source to share its warmth.');
+ if(ops.some(o=>o.op==='drownPool')&&!canDrownPool(s,p,first))return msg(false,'Face a breathing enemy outdoors and draw nearby real water.');
+ if(ops.some(o=>o.op==='scaldMist')&&!canScaldMist(s,p))return msg(false,'Scalding mist needs a nearby real water source.');
+ if(ops.some(o=>o.op==='tankPressure')&&!canTankPressure(s,p))return msg(false,'Wear a charged reservoir or have at least one minute of remaining pressure.');
+ if(ops.some(o=>o.op==='tankReserve')&&(p.carriedSlots?.back?.item!=='classAirTank'||p.carriedSlots.back.qty!==1||airTankLease(s,p)))return msg(false,'Wear a charged breathing reservoir on your back first.');
+ if(ops.some(o=>o.op==='quickHide')&&(!p.role||p.sneaking||p.livestockMount||p.mount||boneChassisFor(s,p)||p.bodyCart||p.bodyCarry||p.carryIce||p.carryingPlayerRole||p.rest||p.rescue||p.bed||royalDetained(s,p)||jailedActor(s,p)))return msg(false,'Stand on foot with hands free to take a quick crouched hiding stance.');
+ const mineralSwap=ops.some(o=>o.op==='mineralSwap')?prepareMineralSwap(s,p):null;
+ const oarOps=ops.filter(o=>o.op==='oarGuard');
+ if(oarOps.length&&!heldSwingProp(p,'classOar'))return msg(false,'Hold a real carved ferryman oar with both hands.');
+ const oarPush=oarOps.some(o=>o.mode==='push')?prepareOarPush(s,p,v):null;
+ if(oarOps.some(o=>o.mode==='push')&&!oarPush)return msg(false,'The ten-foot push-off needs a clear, stable route in front of you.');
+ const mudArmor=ops.some(o=>o.op==='mudArmor')?prepareMudArmor(s,p):null;
+ if(ops.some(o=>o.op==='mudArmor')&&!mudArmor)return msg(false,'Bring one wet soil parcel in your equipment or on accessible ground; do not layer a second mud coat.');
+ if(ops.some(o=>o.op==='mineralSwap')&&!mineralSwap)return msg(false,'Carry a different unpinned pouch containing only mineral ingredients, with an available compatible carry slot.');
+ if(ops.some(o=>o.op==='meltMail'&&!target(o).length))return msg(false,'Face an enemy actually wearing metal mail that can be warped by heat.');
+ const throwOp=ops.find(o=>o.op==='throwItem');
+ const embalmOnly=throwOp?.rupture?.restore&&throwOp.item==='classEmbalmingFlask'&&plan.ability.letters.length===1&&plan.ability.letters[0]==='W';
+ const embalmAlly=embalmOnly?[...downed,...allies].filter(n=>combatPartyAllies(s,p,n)).find(n=>(n.rescue?.state==='downed'||elementalStatus(n,'bleed',s.time))&&inSameSpace(s,p,n)&&distance(p,n)<=plan.range&&!elementalCoverRay(s,p,n)):null;
+ const throwTarget=embalmOnly?embalmAlly:first;
+ if(throwOp?.impact?.some(q=>q.op==='sinewPull')&&p.subclassSinewMinion){const g=elementalActor(s,p.subclassSinewMinion.id);if(!alive(g)||familyIdentity(g)!==p.subclassSinewMinion.life||g.ownerId!==p.id||g.ownerLife!==familyIdentity(p)||distance(p,g)>3||!inSameSpace(s,p,g))return msg(false,'Your chosen Sinew minion is unavailable; select yourself or another owned minion.');}
+
+ if(throwOp?.impact?.some(o=>o.op==='cloakPin')&&!cloakPinCandidate(s,first))return msg(false,'Face a visible enemy wearing a travel cloak beside a solid wall.');
+ if(throwOp?.impact?.some(o=>o.op==='pinJam')&&!pinJamCandidate(s,first))return msg(false,'Face a visible enemy with an actual quiver or pouch to pin.');
+ if(throwOp&&(!preparedThrow||!throwTarget))return msg(false,embalmOnly?'Hold an embalming flask and choose a nearby bleeding or downed party ally.':'Hold one matching throwable item and face a visible foe.');
+ if(ops.some(o=>o.op==='recallItem')&&!ownRecallDrop(s,p,plan.range)&&!throwOp)return msg(false,'Your last thrown item is not reachable.');
+ if(ops.some(o=>o.op==='mailbagFree')&&!p.carriedSlots?.[heldSwingProp(p,'classMailbag')]?.item)return msg(false,'Hold an actual reinforced mailbag in one hand.');
+ const faultOps=ops.filter(o=>o.op==='faultShatter'),faultRow=faultOps.length?faultStructureTarget(s,p,v):null,faultChain=faultRow&&faultOps.some(o=>o.mode==='chain')?faultChainTarget(s,p,faultRow):null;
+ if(faultOps.length&&(!faultRow||faultOps.some(o=>o.mode==='chain')&&!faultChain))return msg(false,'Face a reachable hostile structure with an adjacent hostile for the selected chain.');
+ if(ops.some(o=>o.op==='manaDrain')&&(!first||!Number.isFinite(first.mana)||first.mana<=0))return msg(false,'Face a living visible enemy with available mana to drain.');
+ const wingOps=ops.filter(o=>o.op==='wingedGraft'),wing=wingOps.length?Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-graft'&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&n.graftParts?.includes('wing')&&alive(n)&&distance(n,p)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ const wingPlan=wing&&prepareWingFlight(s,p,wing,wingOps,v,cast,wingApi);
+ if(wingOps.length&&!wingPlan)return msg(false,'Choose a nearby owned wing-installed graft with a safe flying path and consenting passenger if carrying.');
+ const apexOps=ops.filter(o=>o.op==='apexChimera'),apexModes=new Set(apexOps.map(o=>o.mode)),apexBuild=apexModes.has('bind');
+ const apexGraft=apexOps.length&&!apexBuild?Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-graft'&&n.graftParts?.length===3&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&alive(n)&&distance(n,p)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ const apexApi={golemRuntime:elementalRuntime};
+ let apexSpot=null,apexLanding=null,apexTargets=[];
+ if(apexBuild){const dir=v;for(const r of [1.1,1.5,1.9]){const q={x:p.x+dir.x*r,y:p.y+dir.y*r,inside:null,houseHeight:0};if(canBindGraft(s,p,q,apexApi,3)){apexSpot=q;break;}}}
+ const apexStart=apexBuild?apexSpot:apexGraft;
+ if(apexOps.length&&!apexStart)return msg(false,'Choose an actual nearby owned three-part Apex Chimera, or select three harvested parts for binding.');
+ if(apexModes.has('teleport')){
+  if(!apexBuild&&soulAnchorActive(s,apexGraft,soulTetherApi))return msg(false,'The chimera is anchored against teleportation.');
+  const raw=cast?.aim,dir=raw&&distance(apexStart,raw)>.1?{x:(raw.x-apexStart.x)/distance(apexStart,raw),y:(raw.y-apexStart.y)/distance(apexStart,raw)}:v;
+  const len=raw?Math.min(6,distance(apexStart,raw)):Math.min(6,plan.range),q={x:apexStart.x+dir.x*len,y:apexStart.y+dir.y*len,inside:null,houseHeight:0};
+  if(len<.3||!elementalRuntime.placement(s,q,apexStart)||!sameRealmLand(s,apexStart,q)||elementalCoverRay(s,apexStart,q)||nearCombat(s,q.x,q.y,.62).some(n=>alive(n)&&n!==apexGraft&&distance(n,q)<.62))return msg(false,'Choose a legal unobstructed chimera landing within 30 feet.');
+  apexLanding=q;
+ }
+ if(apexModes.has('breath')){
+  const at=apexLanding??apexStart;apexTargets=nearCombat(s,at.x,at.y,3).filter(n=>alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,at,n)&&closeInArc(s,at,n,v,3,.60)&&!elementalCoverRay(s,at,n)).slice(0,12);
+  if(!apexTargets.length)return msg(false,'Aim the actual chimera into a reachable hostile breath cone.');
+ }
+ const dualOps=ops.filter(o=>o.op==='dualCore'),dualModes=new Set(dualOps.map(o=>o.mode));
+ const dualGraft=dualOps.length?Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-graft'&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&n.graftParts?.includes('core')&&alive(n)&&distance(n,p)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ if(dualOps.length&&(!dualGraft||dualModes.has('siphon')&&(p.hp>=maxHealth(s,p)||dualGraft.hp<=1)))return msg(false,'Choose a nearby living owned core-installed graft. Siphoning needs actual missing HP and graft HP to spend.');
+ const organOps=ops.filter(o=>o.op==='graftOrgan'),organKind=organOps[0]?.organ;
+ const organGraft=organKind?Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-graft'&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&n.graftParts?.includes(organKind)&&alive(n)&&distance(n,p)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ const organSpit=organOps.some(o=>o.mode==='spit'),organTarget=organSpit&&organGraft?graftOrganFoes(s,organGraft,3).filter(n=>closeInArc(s,organGraft,n,v,3,.45)).sort((a,b)=>distance(organGraft,a)-distance(organGraft,b))[0]:null;
+ const organSalve=organOps.some(o=>o.mode==='salve'),salveAlly=organSalve&&organGraft?nearCombat(s,organGraft.x,organGraft.y,3).filter(n=>n!==p&&alive(n)&&!n.golemId&&!n.offline&&!n.ghost&&!n.rescue&&combatPartyAllies(s,p,n)&&n.pack&&packRoom(s,n,'classVenomSalve')>=1&&distance(n,organGraft)<=3&&inSameSpace(s,organGraft,n)&&!elementalCoverRay(s,organGraft,n)).sort((a,b)=>distance(organGraft,a)-distance(organGraft,b))[0]:null;
+ if(organSalve&&!salveAlly)return msg(false,'A nearby party ally must have room for the gland salve.');
+ if(organOps.length&&(!organGraft||organSpit&&(!organTarget||classIncapacitated(s,organGraft)||organGraft.nextHit>s.time)))return msg(false,'Command a nearby owned graft with the matching installed organ and a reachable foe if spitting.');
+ const keyOps=ops.filter(o=>o.op==='windingKey'),keyMount=keyOps.length?classOwnedMechanical(s,p):null;
+ if(keyOps.length&&(!keyMount||!heldSwingProp(p,'classWindingKey')||(s.subclassWindingKeys??{})[keyMount.id]||Object.keys(s.subclassWindingKeys??{}).length>=24||keyOps.some(o=>o.mode==='wind')&&!(keyMount.nextHit>s.time+.5*REALM_PLAY_RATE)||keyOps.some(o=>o.mode==='repair')&&keyMount.hp>=keyMount.maxHp||keyOps.some(o=>o.mode==='overdrive')&&!(keyMount.attackForce>0)))return msg(false,'Hold the winding key and choose your owned damaged or recovering construct for the selected operation.');
+ const jawOps=ops.filter(o=>o.op==='jawLatch'),jawMount=jawOps.length?classOwnedMechanical(s,p):null,jawPrepared=jawOps.length?prepareClassThrow(s,p,{source:'raw',item:'classMechanicalJaw'}):null;
+ const jawImmediate=jawOps.some(o=>o.mode!=='reaction');
+ const jawTarget=jawImmediate&&jawMount?nearCombat(s,jawMount.x,jawMount.y,1.35).filter(n=>alive(n)&&isEnemyOf(s,jawMount,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,jawMount,n)&&closeInArc(s,jawMount,n,v,1.35,.4)).sort((a,b)=>distance(jawMount,a)-distance(jawMount,b))[0]:null;
+ if(jawOps.length&&(!jawMount||!jawPrepared||(s.subclassJaws??{})[jawMount.id]||Object.keys(s.subclassJaws??{}).length>=24||jawImmediate&&(!jawTarget||jawMount.nextHit>s.time||jawMount.subclassGrip)||classIncapacitated(s,jawMount)))return msg(false,'Hold a mechanical jaw and command your ready owned construct to bite a reachable foe, or arm a reaction.');
+ const ownedUndead=Object.values(s.elementalGolems??{}).filter(n=>alive(n)&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&distance(p,n)<=6&&inSameSpace(s,p,n)&&['class-thrall','class-bone-brute','class-skeletal-hound','class-ember-skull','class-healing-wisp','class-bone-golem','class-turret'].includes(n.golemId));
+ const swapDice=ops.find(o=>o.op==='diceSwap'),swapMinion=swapDice?ownedUndead.sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;if(swapDice&&!swapMinion)return msg(false,'A nearby living owned undead minion must participate in the dice swap.');
+ const borrowOps=ops.filter(o=>o.op==='borrowedTime'),borrowMove=borrowOps.some(o=>o.mode==='move'),borrowStrike=borrowOps.some(o=>o.mode==='strike');
+ const borrowAlly=borrowOps.length?allies.find(n=>n!==p&&alive(n)&&combatPartyAllies(s,p,n)&&inSameSpace(s,p,n)&&(!borrowMove||classPartyConsent(s,p,n,plan.ability.id,partyBondApi)&&classSwapEligible(s,n)&&!n.mount&&!n.chassisRide&&!classIncapacitated(s,n))):null;
+ let borrowAttack=null,borrowTo=null;
+ if(borrowMove&&borrowAlly){if(!borrowAlly.role&&!borrowAlly.guardHeld&&borrowAlly.nextHit<=s.time){const {k,w}=battleKit(s,borrowAlly);const t=w?.line==='melee'?clockworkTarget(s,borrowAlly,v,w.range):null;if(t)borrowAttack={k,w,t};}
+  if(!borrowAttack){const q={...borrowAlly};if(classMove(s,q,v.x*2,v.y*2)&&distance(q,borrowAlly)>.1)borrowTo={x:q.x,y:q.y};}}
+ if(borrowOps.length&&(!borrowAlly||borrowMove&&!borrowAttack&&!borrowTo))return msg(false,'A nearby eligible ally must consent to the additional move or NPC attack.');
+ const rouletteOps=ops.filter(o=>o.op==='roulette'),rouletteMode=m=>rouletteOps.some(o=>o.mode===m),rouletteCandidates=rouletteOps.some(o=>o.mode!=='transfer')?allFoes.filter(t=>distance(p,t)<=6&&inSameSpace(s,p,t)&&realmCanSee(s,p,t,{range:6})&&!elementalCoverRay(s,p,t)):[];
+ if(rouletteOps.some(o=>o.mode!=='transfer')&&!rouletteCandidates.length)return msg(false,'A visible nearby hostile is required for Curse Roulette.');
+ const curseAlly=rouletteMode('transfer')?allies.filter(n=>n!==p&&combatPartyAllies(s,p,n)&&classPartyConsent(s,p,n,plan.ability.id,partyBondApi)).flatMap(n=>['blind','slow','silence','fear','charm','paralysis','sleep','aim','healBlock','poison','acid','disease','bleed','burn'].map(k=>debtCondition(s,n,k)).filter(Boolean)).find(r=>ownedUndead.some(g=>!debtCondition(s,g,r.key)&&!classBuff(s,g,'immune:'+r.key)&&!choirUndeadImmune(s,g,r.key))):null;
+ const curseMinion=curseAlly?ownedUndead.find(g=>!debtCondition(s,g,curseAlly.key)&&!classBuff(s,g,'immune:'+curseAlly.key)&&!choirUndeadImmune(s,g,curseAlly.key)):null;
+ if(rouletteMode('transfer')&&(!curseAlly||!curseMinion))return msg(false,'An ally must have a transferable live curse and an eligible owned minion.');
+ const horde=ops.find(o=>o.op==='jackpotHorde');if(horde&&!ownedUndead.length&&!ops.some(o=>o.action==='corpseRaise'))return msg(false,'Raise a real undead minion first.');
+ const grandPuppet=ops.find(o=>o.op==='grandPuppet'),grandBodies=grandPuppet?prepareGrandPuppetry(s,p,v,puppetApi):[],grandAllies=[];
+ if(grandPuppet){for(const n of nearCombat(s,p.x,p.y,6)){if(n===p||!alive(n)||!threadConsentValid(s,p,n,threadConsentApi)||!classSwapEligible(s,n)||classIncapacitated(s,n)||!inSameSpace(s,p,n)||elementalCoverRay(s,p,n))continue;const trial={...n};if(classMove(s,trial,v.x*6,v.y*6)&&distance(n,trial)>.1)grandAllies.push({n,to:{x:trial.x,y:trial.y}});}
+  if(!grandBodies.length&&!grandAllies.length)return msg(false,'No reachable lawful corpse or willing ally has a clear puppet route.');
+ }
+ const grandShred=ops.find(o=>o.op==='grandShred'),grandFoes=grandShred?nearCombat(s,p.x,p.y,6).filter(n=>alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=6&&realmCanSee(s,p,n,{range:6})&&!elementalCoverRay(s,p,n)).slice(0,12):[];
+ if(grandShred&&!grandFoes.length)return msg(false,'No reachable foes for the mass thread-shred.');
+ const teleOp=ops.find(o=>o.op==='choirTelepathy'),telePeers=teleOp?Object.values(s.players??{}).filter(n=>n!==p&&classPartyConsent(s,p,n,plan.ability.id,partyBondApi)):[];
+ if(teleOp&&!telePeers.length)return msg(false,'At least one consenting party member must be within 60ft.');
+ const eclipseOp=ops.find(o=>o.op==='wickTeleport'),wickEyes=eclipseOp?[...Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-wick-eye'&&alive(n)&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&n.subclassExpiresAt>s.time),...subclassCore.coreLinks(p,'wick',s.time,id=>elementalActor(s,id)).filter(n=>alive(n))].filter(n=>distance(p,n)<=12&&sameRealmLand(s,p,n)):[],wickMoves=[];
+ if(eclipseOp){
+  for(const n of Object.values(s.players??{})){if(n===p||!classPartyConsent(s,p,n,plan.ability.id,partyBondApi)||!classSwapEligible(s,n)||n.mount||n.chassisRide||classIncapacitated(s,n)||classBuff(s,n,'immune:teleport'))continue;
+   const from=wickEyes.find(w=>w.id!==n.id&&distance(n,w)<=1.2&&inSameSpace(s,n,w));if(!from)continue;
+   const ends=wickEyes.filter(w=>w.id!==from.id&&w.id!==n.id&&distance(from,w)<=12&&distance(from,w)>1.5&&inSameSpace(s,n,w)).sort((a,b)=>((b.x-p.x)*v.x+(b.y-p.y)*v.y)-((a.x-p.x)*v.x+(a.y-p.y)*v.y));
+   let to=null;for(const w of ends){for(let i=0;i<8&&!to;i++){const a=i*Math.PI/4,q={x:w.x+.85*Math.cos(a),y:w.y+.85*Math.sin(a)};if(!blocked(s,q.x,q.y,n.id)&&!wetPlacementTile(s,q.x,q.y)&&sameRealmLand(s,n,q)&&!roomAt(s,q.x,q.y)&&!nearCombat(s,q.x,q.y,.4).some(t=>t!==n&&alive(t)&&distance(t,q)<.38)&&!wickMoves.some(m=>distance(m.to,q)<.7))to=q;}if(to)break;}
+   if(to)wickMoves.push({n,to});
+  }
+  if(!wickMoves.length)return msg(false,'A consenting ally must stand beside one actual wick with another safe wick destination.');
+ }
+ const requiem=ops.find(o=>o.op==='requiemMove'),requiemMoved=[];
+ if(requiem){const list=[p,...nearCombat(s,p.x,p.y,6).filter(n=>n!==p&&alive(n)&&distance(n,p)<=6&&inSameSpace(s,p,n)&&(!n.golemId?classPartyConsent(s,p,n,plan.ability.id,partyBondApi):n.ownerId===p.id&&n.ownerLife===familyIdentity(p)))];
+  for(const n of list){if(!classSwapEligible(s,n)||n.mount||n.chassisRide||classIncapacitated(s,n)||classGrappled(s,n)||n.golemId&&n.subclassWingFlying)continue;
+   const trial={...n};if(classMove(s,trial,v.x*2,v.y*2)&&distance(n,trial)>.1)requiemMoved.push({n,to:{x:trial.x,y:trial.y}});}
+  if(!requiemMoved.some(q=>q.n!==p))return msg(false,'A willing party ally or owned horde must have a clear coordinated route.');
+ }
+ const beaconOp=ops.find(o=>o.op==='specterBeacon'),beaconTarget=beaconOp?nearCombat(s,p.x,p.y,6).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&closeInArc(s,p,n,v,6,.80)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ if(beaconOp&&!beaconTarget)return msg(false,'Aim the beacon at an actual hostile on an unobstructed sight line.');
+ const weakOp=ops.find(o=>o.op==='weakSaves'),weakTargets=weakOp?nearCombat(s,p.x,p.y,6).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=6&&realmCanSee(s,p,n,{range:6})&&!elementalCoverRay(s,p,n)).slice(0,12):[];
+ const possession=ops.find(o=>o.op==='mediumPossess'),possessed=possession&&first&&!first.role&&!first.golemId&&!first.animal&&!first.child&&!first.ghost&&!first.rescue&&!first.mount&&!first.livestockMount&&!first.chassisRide&&!first.bodyCart&&!first.guardHeld&&!(first.stunnedUntil>s.time)&&!elementalStatus(first,'fear',s.time)&&first.nextHit<=s.time&&!attackInProgress(first,s.time)&&!classIncapacitated(s,first)&&!classGrappled(s,first)?first:null;
+ const posKit=possessed?battleKit(s,possessed):null,posKind=posKit?.k??'fist',posWeapon=posKit?.w??null,posGear=possessed&&gearEquippedItem(possessed,'weapon');
+ const posPeer=posWeapon?.line==='melee'?nearCombat(s,possessed.x,possessed.y,posWeapon.range).filter(n=>n!==possessed&&!n.role&&!n.golemId&&!n.animal&&!n.child&&alive(n)&&isEnemyOf(s,p,n)&&weaponPeers(s,possessed,n)&&inSameSpace(s,possessed,n)&&distance(possessed,n)<=posWeapon.range&&!elementalCoverRay(s,possessed,n)).sort((a,b)=>distance(possessed,a)-distance(possessed,b))[0]:null;
+ if(possession&&(!posPeer||possessed.stamina<treeSwingCost(s,possessed)||classBuff(s,possessed,'weaponJam')||classBuff(s,possessed,'immune:charm')))return msg(false,'Choose a ready hostile NPC with a genuine nearby allied NPC melee target.');
+ const revenge=ops.find(o=>o.op==='choirAvenge'),avenged=revenge?Object.values(s.players??{}).filter(n=>n!==p&&n.rescue?.state==='downed'&&n.subclassFellSource?.fellAt===n.rescue.fellAt&&combatPartyAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=6&&n.rescue.fellAt>=s.time-6*REALM_PLAY_RATE).map(n=>({n,r:n.subclassFellSource,t:elementalActor(s,n.subclassFellSource.id)})).find(q=>alive(q.t)&&familyIdentity(q.t)===q.r.life&&isEnemyOf(s,p,q.t)&&distance(p,q.t)<=6&&inSameSpace(s,p,q.t)&&!elementalCoverRay(s,p,q.t)):null;
+ if(revenge&&!avenged)return msg(false,'No nearby newly downed ally has a real, reachable attacker to avenge.');
+ const swarm=ops.find(o=>o.op==='spiritSwarm'),swarmFoes=swarm?nearCombat(s,p.x,p.y,4).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&closeInArc(s,p,n,v,4,.55)&&!elementalCoverRay(s,p,n)).slice(0,12):[];
+ if(swarm&&!swarmFoes.length)return msg(false,'Direct the spirit swarm toward reachable enemies.');
+ const clockOps=ops.filter(o=>o.op==='clockworkAugment'),clockMode=m=>clockOps.some(o=>o.mode===m),clockMount=clockOps.length?classOwnedMechanical(s,p):null;
+ const clockEye=clockMode('laser')&&clockMount?clockworkTarget(s,clockMount,v,6):null;
+ const clockTail=clockMode('tail')&&clockMount?clockworkTarget(s,clockMount,v,1.45):null;
+ const clockGuard=clockMode('guard')&&clockMount?.golemId==='class-graft'?nearCombat(s,clockMount.x,clockMount.y,1.5).filter(n=>n!==clockMount&&alive(n)&&!n.golemId&&(n===p||combatPartyAllies(s,p,n))&&distance(clockMount,n)<=1.5&&inSameSpace(s,clockMount,n)&&!elementalCoverRay(s,clockMount,n)).sort((a,b)=>distance(clockMount,a)-distance(clockMount,b))[0]:null;
+ const clockClimb=clockMode('climb')&&clockMount?clockworkLeapPlan(s,clockMount,v,true):null;
+ if(clockOps.length&&(!clockMount||classIncapacitated(s,clockMount)||clockMode('laser')&&!clockEye||clockMode('tail')&&(!clockTail||clockMount.nextHit>s.time)||clockMode('guard')&&!clockGuard||clockMode('climb')&&!clockClimb))return msg(false,'Select a nearby owned ready construct and actual reachable target, ally or wall for its attachment.');
+ const overwindOps=ops.filter(o=>o.op==='overwindCore'),overMode=m=>overwindOps.some(o=>o.mode===m),overCore=overwindOps.length?Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-graft'&&n.graftParts?.includes('core')&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&alive(n)&&distance(p,n)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ const overLeap=overMode('leap')&&overCore?clockworkLeapPlan(s,overCore,v):null;
+ if(overwindOps.length&&(!overCore||overCore.subclassClockworkLeap||overMode('safe')&&!clockworkCoreCapacity(p)||overMode('leap')&&!overLeap||!overMode('leap')&&!overMode('safe')&&!clockworkFoes(s,overCore,3).length))return msg(false,'Overwind requires an actual installed core, a clear leap or reachable foe, and room for safe ejection.');
+ if(ops.some(o=>o.op==='escapementEscape')&&!classGrappled(s,p)&&!elementalStatus(p,'wireRestraint',s.time))return msg(false,'There is no actual grip or wire restraint to escape.');
+ const clawOps=ops.filter(o=>o.op==='clawRack'),clawPounce=clawOps.some(o=>o.mode==='pounce');
+ const clawGraft=clawOps.length?Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-graft'&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&alive(n)&&!n.subclassClawAction&&distance(n,p)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ const clawTarget=clawGraft?nearCombat(s,clawGraft.x,clawGraft.y,clawPounce?3.3:1.3).filter(n=>alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,clawGraft,n)&&closeInArc(s,clawGraft,n,v,clawPounce?3.3:1.3,.45)).sort((a,b)=>distance(clawGraft,a)-distance(clawGraft,b))[0]:null;
+ if(clawOps.length&&(!clawGraft||!clawTarget&&!clockClimb||clockClimb&&clawGraft!==clockMount||classIncapacitated(s,clawGraft)||clawGraft.stunnedUntil>s.time))return msg(false,'Direct a nearby owned graft toward an actual reachable hostile for the claw attack.');
+ const mainOps=ops.filter(o=>o.op==='mainspring'),mainMount=mainOps.length?classOwnedPilotedConstruct(s,p):null;
+ const mainDash=mainOps.some(o=>o.mode==='dash'),mainTrample=mainOps.some(o=>o.mode==='trample'),mainWind=mainOps.some(o=>o.mode==='wind');
+ const mainEnd=mainMount&&(mainDash||mainTrample)?{x:mainMount.x+v.x*(mainDash?4.6:1.6),y:mainMount.y+v.y*(mainDash?4.6:1.6)}:null;
+ const mainOpts={mainspring:true,range:mainDash?4.6:1.6,dice:mainTrample?[1,6]:[0,0]};
+ if(mainOps.length&&(!mainMount||mainMount.chassisCharge||classIncapacitated(s,mainMount)&&!mainOps.some(o=>o.mode==='prone')||(s.subclassMainspring??{})[p.id]||mainEnd&&!boneChassisFits(s,mainMount,mainMount.x+v.x*.18,mainMount.y+v.y*.18,elementalRuntime)))return msg(false,'Pilot your ready owned construct on a clear route to wind or dash.');
+ const brassOps=ops.filter(o=>o.op==='brassRib'),brassMount=brassOps.length?classOwnedPilotedConstruct(s,p):null,brassPrepared=brassOps.length?prepareClassThrow(s,p,{source:'raw',item:'classBrassRib'}):null;
+ if(brassOps.length&&(!brassMount||(s.subclassBrassRibs??{})[brassMount.id]||Object.keys(s.subclassBrassRibs??{}).length>=24||!brassPrepared))return msg(false,'Bring one brass rib plating and pilot your own unplated construct.');
+ const coffinRam=ops.find(o=>o.op==='coffinRam'),coffinTarget=coffinRam?coffinRamTarget(s,p,v,coffinRam.reach):null;
+ if(coffinRam&&(!coffinTarget||!heldSwingProp(p,coffinRam.item)||p.nextHit>s.time||p.stamina<treeSwingCost(s,p)||classBuff(s,p,'weaponJam')))return msg(false,'Hold the empty reinforced coffin and face a hostile reachable closed gate or door.');
+ const stabilizeCart=ops.some(o=>o.op==='cartStabilize')?Object.values(s.bodyCarts??{}).filter(c=>(c.tipped||c.driverRole===p.role)&&canReachBodyCart(s,p,c)&&canTakeDrop(s,p,c)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ if(ops.some(o=>o.op==='cartStabilize')&&!stabilizeCart)return msg(false,'Stand beside your tipped or hitched handcart.');
+ if(ops.some(o=>o.op==='ledgerIntercept')&&(!ledgerShieldHeld(p)||p.stamina<23))return msg(false,'Hold a real shield with enough stamina to intercept.');
+ const skylineKit=ops.some(o=>o.op==='skylineStrike')?classFollowupKit(p):null,skylinePath=skylineKit?skylineRoute(s,p,first,skylineKit):null,skylineReset=ops.some(o=>o.op==='skylineReset')?skylineRecovery(s,p):null;
+ if(ops.some(o=>o.op==='skylineStrike')&&!skylinePath)return msg(false,'Hold a melee weapon and face a foe with a clear dash route.');
+ if(ops.some(o=>o.op==='skylineReset')&&!skylineReset)return msg(false,'No paid evasive movement ability is recovering.');
+ const veilPass=ops.some(o=>o.op==='veilPass')?prepareVeilPass(s,p,v):null;
+ if(ops.some(o=>o.op==='veilPass')&&!veilPass)return msg(false,'Face a hostile body with clear ground beyond it.');
+ const heldProp=ops.find(o=>o.op==='propSwing');
+ if(heldProp&&(!heldSwingProp(p,heldProp.item)||!first||!audit&&distance(p,first)>heldProp.reach+.1||p.nextHit>s.time||classBuff(s,p,'weaponJam')||p.stamina<treeSwingCost(s,p)))return msg(false,'Hold the matching class implement, face a reachable foe and recover stamina.');
+ if(heldProp?.effects?.some(e=>e.op==='chainAllyPull')&&!classChainMeleeAlly(s,p,first))return msg(false,'A distinct armed melee ally must be near the target to receive the pull.');
+ const hullOps=ops.filter(o=>o.op==='hullKnock'),hullRadius=hullOps.some(o=>o.mode==='signal')?20:6;
+ const hullParty=hullOps.some(o=>o.mode==='locate')?nearCombat(s,p.x,p.y,hullRadius).filter(n=>n!==p&&alive(n)&&sameRealmLand(s,p,n)&&distance(p,n)<=hullRadius&&combatPartyAllies(s,p,n)).slice(0,12):[];
+ const hullEnemies=hullOps.some(o=>['interrupt','shatter'].includes(o.mode))?allFoes.filter(n=>distance(p,n)<=2.5):[];
+ if(hullOps.some(o=>o.mode==='interrupt')&&!hullEnemies.some(n=>classInterruptActive(s,n,'magic'))&&!hullOps.some(o=>o.mode==='signal'||o.mode==='shatter'||o.mode==='locate'))return msg(false,'No nearby hostile spell channel can be rattled.');
+ if(hullOps.some(o=>o.mode==='shatter')&&!hullEnemies.length&&!hullOps.some(o=>o.mode==='signal'||o.mode==='locate'))return msg(false,'No nearby unobstructed enemy can be struck by the sonic shatter.');
+ const ribbonOps=ops.filter(o=>o.op==='ribbonTie'),ribbonTarget=ribbonOps.length?target(ribbonOps[0])[0]:null;
+ const ribbonPrepared=ribbonOps.length?prepareClassThrow(s,p,{source:'raw',item:'classBlackRibbon'}):null;
+ if(ribbonOps.length&&(!ribbonTarget||!ribbonPrepared||(s.subclassRibbonTies??{})[ribbonTarget.id]||Object.keys(s.subclassRibbonTies??{}).length>=32))return msg(false,'Hold a mourning ribbon and face an eligible nearby ally without a ribbon tied.');
+ const bellowsOps=ops.filter(o=>o.op==='bellowsExhale');
+ const bellowsRig=bellowsOps.length?(boneChassisFor(s,p)??Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-graft'&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&alive(n)&&distance(n,p)<=2.5&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]):null;
+ const bellowsValid=bellowsRig&&alive(bellowsRig)&&bellowsRig.ownerId===p.id&&bellowsRig.ownerLife===familyIdentity(p)&&(!boneChassisFor(s,p)||bonePilotIsDriver(s,bellowsRig,p));
+ const bellowsRange=bellowsOps.some(o=>o.mode==='cone')?3:2.5;
+ const bellowsFoes=bellowsValid?nearCombat(s,bellowsRig.x,bellowsRig.y,bellowsRange).filter(n=>alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,bellowsRig,n)&&closeInArc(s,bellowsRig,n,v,bellowsRange,.5)).slice(0,12):[];
+ if(bellowsOps.length&&!bellowsValid)return msg(false,'Command a nearby owned graft construct or pilot your own construct to exhale.');
+ if(bellowsOps.length&&!bellowsOps.some(o=>o.mode==='cone')&&!bellowsFoes.length&&(!bellowsOps.some(o=>o.mode==='purge')||!elementalVeilJobs(s,bellowsRig,bellowsRange,['gas']).length))return msg(false,'No viable target or poison gas lies in the construct’s exhalation.');
+ if(ops.some(o=>o.op==='classProjectile'&&o.thermal)&&(!first||!classWarmBlooded(first)))return msg(false,'Face a visible warm-blooded hostile for the thermal ping.');
+ if(ops.some(o=>o.op==='wickHex')&&(!first||s.subclassWickHexIds?.length>=128&&!s.subclassWickHexIds.includes(first.id)))return msg(false,'Face an eligible hostile to attach a spirit wick.');
+ const willDrop=ops.some(o=>o.op==='voluntaryProne');
+ if(willDrop&&!classVoluntaryProne(s,p)&&!(s.elementalEffects?.actors??[]).includes(p.id)&&(s.elementalEffects?.actors?.length??0)>=ELEMENTAL_EFFECT_LIMITS.burnRecipients)return msg(false,'The realm has too many active statuses to begin this stance.');
+ if(willDrop&&!classFreeProne(s,p)&&(classIncapacitated(s,p)||classGrappled(s,p)||p.livestockMount||p.chassisRide||p.fortWall||p.bodyCart||p.tradeCart||p.bodyCarry||p.carryingPlayerRole||p.rest||p.rescue||royalDetained(s,p)||jailedActor(s,p)))return msg(false,'Find clear footing before voluntarily dropping prone.');
+ const ankle=ops.some(o=>o.op==='ankleStab')?classDaggerKit(p):null;
+ if(ops.some(o=>o.op==='ankleStab')&&(!ankle||!(willDrop||classAnkleProne(s,p))||!first||distance(p,first)>ankle.w.range+.12||p.nextHit>s.time||p.stamina<treeSwingCost(s,p)||classGrappled(s,p)))return msg(false,'Hold an actual dagger and drop prone within stabbing reach.');
+ const shadowSide=ops.some(o=>o.op==='shadowSide')?classShadowSidePlan(s,p,first):null;
+ if(ops.some(o=>o.op==='shadowSide')&&!shadowSide)return msg(false,'Face a close hostile with a clear route around one side.');
+ const shadowKit=ops.some(o=>o.op==='shadowStrike')?classFollowupKit(p):null;
+ if(ops.some(o=>o.op==='shadowStrike')&&(!shadowKit||!first||distance(p,first)>shadowKit.w.range+.12||p.nextHit>s.time||p.stamina<treeSwingCost(s,p)))return msg(false,'Hold a usable melee weapon and approach a visible enemy.');
+ const kickOps=ops.filter(o=>o.op==='drawbridgeKick');
+ if(kickOps.length&&(!first||distance(p,first)>.77||!classGripTransportSafe(s,p,first)||classGrappled(s,p)||p.livestockMount||p.fortWall||
+   p.nextHit>s.time||p.stamina<treeSwingCost(s,p)||p.guardHeld||attackInProgress(p,s.time)))return msg(false,'Stand close to a visible hostile on solid footing and recover stamina before kicking.');
+ const followupKit=ops.some(o=>o.op==='followupStrike')?classFollowupKit(p):null;
+ if(ops.some(o=>o.op==='followupStrike')&&!followupKit)return msg(false,'Hold an actual usable melee weapon for a reaction follow-up.');
+ const shatterOp=ops.find(o=>o.op==='shatterStrike'),shatterKit=shatterOp?classFollowupKit(p):null;
+ if(shatterOp&&(!shatterKit||!first||distance(p,first)>shatterKit.w.range+.1||!(elementalStatus(first,'brittle',s.time)||ops.some(o=>o.op==='status'&&o.id==='brittle'))||p.nextHit>s.time||p.guardHeld||attackInProgress(p,s.time)||classIncapacitated(s,p)||p.stamina<treeSwingCost(s,p)))return msg(false,'Hold a usable melee weapon and face a nearby brittle hostile, or select Earth to make it brittle first.');
+ const extraCoinOp=ops.some(o=>o.op==='coinExtraAttack'),extraCoin=extraCoinOp?classFollowupKit(p):null;
+ if(extraCoinOp&&(!extraCoin||p.subclassCoinExtraAttack?.until>s.time||p.subclassFollowup?.until>s.time))return msg(false,'Hold a usable melee blade with no pending follow-up before preparing Double-Down.');
+ if(ops.some(o=>o.op==='loadedRim'&&(loadedRimSpent(p,o.mode)||p.subclassRimArmed?.[o.mode]?.until>s.time)))return msg(false,'That Loaded Rim choice is already armed or spent; complete a safe one-hour rest before reusing it.');
+ if(ops.some(o=>o.op==='coinRestore')&&subclassCore.coreCoinTokens(p)>0&&ops.every(o=>o.op==='coinRestore'))return msg(false,'Your flip token is already full.');
+ if(ops.some(o=>o.op==='coinReaction'&&o.mode==='flip')&&!subclassCore.coreCoinTokens(p))return msg(false,'No class flip token is available for the reaction.');
+ const veinOps=ops.filter(o=>o.op==='veinShot'),tourniquet=ops.some(o=>o.op==='veinTourniquet');
+ const veinQuick=veinOps.some(o=>o.mode==='quick'),canVein=k=>WEAPONS[k]?.line==='ranged'&&WEAPONS[k].ammo&&(p.pack?.[WEAPONS[k].ammo]??0)>=Math.max(1,option(s,'ammoUse'));
+ const veinDraw=veinOps.length&&veinQuick&&!canVein(p.weapon)?quickDrawRequest(s,p,canVein):null,veinTrial=veinDraw?structuredClone(p):p;
+ if(veinDraw&&!equipWeaponByHand(s,veinTrial,veinDraw).ok)return msg(false,'The stored ranged weapon cannot be drawn into your hands.');
+ const veinKit=veinOps.length&&canVein(veinTrial.weapon)?heroWeapon(veinTrial,veinTrial.weapon):null;
+ const veinFoe=veinKit?.w?nearCombat(s,p.x,p.y,veinKit.w.range).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&closeInArc(s,p,n,v,veinKit.w.range,.65)&&realmCanSee(s,p,n,{range:veinKit.w.range})&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ if(veinOps.length&&(!veinKit?.w||!veinFoe||!fieldWeaponHandsReady(veinTrial)||p.nextHit>s.time||p.guardHeld||attackInProgress(p,s.time)||classBuff(s,p,'weaponJam')||classBuff(s,p,'quiverJam')||pinJamActive(s,p,'quiver')))return msg(false,'Face a visible foe with a ready physical ranged weapon and ammunition; Air can draw a real stored bow or crossbow.');
+ if(tourniquet&&(!elementalStatus(p,'bleed',s.time)||!(craftCarriedTotals(craftCarriedSources(s,p)).clothBandage>=1)||p.hp>=maxHealth(s,p)||p.bandageRecovery))return msg(false,'Carry a cloth bandage and have a real bleeding wound requiring treatment.');
+ const lastOps=ops.filter(o=>o.op==='lastWordStrike'),lastKit=lastOps.length?classFollowupKit(p):null,lastFree=lastOps.some(o=>o.mode==='free');
+ if(lastOps.length&&(!lastKit||!first||distance(first,p)>lastKit.w.range+.12||p.nextHit>s.time||p.guardHeld||attackInProgress(p,s.time)||!lastFree&&p.stamina<treeSwingCost(s,p)))return msg(false,'Hold a usable melee blade and face a reachable opponent for the actual final strike.');
+ if(flash&&(!p.portableLight||!PORTABLE_LIGHTS[p.portableLight.kind]||!(p.pack?.[PORTABLE_LIGHTS[p.portableLight.kind].item]>0)))return msg(false,'Equip a real torch or lantern to prepare a relighting glare.');
+ const magicalOp=ops.some(o=>o.op==='snuffMagic'),magicFlame=magicalOp?magicalFlame(s,p,v,plan.range):null;
+ if(magicalOp&&!magicFlame)return msg(false,'Face a real visible magically lit flame within reach; ordinary torches are not targets.');
+ const umbraOps=ops.filter(o=>o.op==='umbraStep'),umbra=umbraOps.length?umbraLanding(s,p,v,cast,Math.max(...umbraOps.map(o=>o.distance??1))):null;
+ if(umbraOps.length&&!umbra)return msg(false,'Choose a dim grounded clear landing within the selected Umbra distance, without crossing solid cover or confinement.');
+ if(ops.some(o=>o.op==='blackoutMove')&&!subclassDarkAt(s,p)&&!ops.some(o=>o.action==='veilCreate'&&o.subtype==='darkness'))return msg(false,'Move inside a genuine active magical blackout first or select its Earth upgrade.');
+ const wickOps=ops.filter(o=>o.op==='wickStrike'),wickKit=wickOps.length?classFollowupKit(p):null;
+ if(wickOps.length&&(!wickKit||!['sword','axe'].includes(wickKit.k)||!first||!visiblePortableLight(s,first)||!collateralRows(first,'light').length||distance(p,first)>wickKit.w.range+.12||p.nextHit>s.time||p.guardHeld||attackInProgress(p,s.time)||p.stamina<treeSwingCost(s,p)||wickSteal&&!prepareCollateralTake(s,p,first,'light')||wickDisarm&&!wickSteal&&!collateralRows(first,'light').some(r=>['left','right'].includes(r.paper))))return msg(false,'Hold a ready melee blade and face an opponent carrying a lit portable light, within physical reach.');
+ const draft=ops.some(o=>o.op==='draftStrike'),draftKit=draft?classFollowupKit(p):null;
+ if(draft&&(!draftKit||!['sword','axe'].includes(draftKit.k)||!first||distance(p,first)>draftKit.w.range+.12||p.nextHit>s.time||p.guardHeld||attackInProgress(p,s.time)||p.stamina<treeSwingCost(s,p)))return msg(false,'Hold a ready edged blade and face a close visible foe for the physical throat strike.');
+ const harmonyFollow=ops.some(o=>o.op==='harmonyFollow'),harmonyShatter=ops.some(o=>o.op==='harmonyShatter'),harmonyReceipt=harmonyFollow?p.subclassHarmonyReceipt:null,harmonyTarget=harmonyFollow&&harmonyReceipt?elementalActor(s,harmonyReceipt.target):first,harmonyKit=harmonyFollow||harmonyShatter?classFollowupKit(p,harmonyFollow?harmonyReceipt:null):null;
+ if((harmonyFollow||harmonyShatter)&&(!harmonyKit||!harmonyTarget||!valid(harmonyTarget)||!isEnemyOf(s,p,harmonyTarget)||distance(p,harmonyTarget)>harmonyKit.w.range+.12||attackInProgress(p,s.time)||p.guardHeld||p.stamina<treeSwingCost(s,p)||harmonyFollow&&(!harmonyReceipt||harmonyReceipt.until<=s.time||harmonyReceipt.life!==familyIdentity(p)||harmonyReceipt.targetLife!==familyIdentity(harmonyTarget))||!harmonyFollow&&p.nextHit>s.time))return msg(false,'Hold the same ready weapon and face the actual reachable target after the preceding physical contact.');
+ if(harmonyShatter&&!(harmonyTarget.wardHP>0||harmonyTarget.elementalWard?.until>s.time||elementalStatus(harmonyTarget,'shield',s.time)||harmonyTarget.offhand==='woodShield'&&harmonyTarget.pack?.woodShield>0||gearEquippedItem(harmonyTarget,'offhand')?.durability>0||classCondition(s,p,harmonyTarget,{creature:'construct'})))return msg(false,'Face a real shield-bearing opponent or actual construct to shatter.');
+ const echoDuration=ops.some(o=>o.op==='echoExtend')?echoExtendTarget(s,p,first,allies):null;
+ if(ops.some(o=>o.op==='echoExtend')&&!echoDuration)return msg(false,'Choose a visible foe with an active debuff or a party member with an active finite buff.');
+ const blitzOps=ops.filter(o=>o.op==='blitzDash'),blitzDash=blitzOps.length?prepareCourierDash(s,p,blitzOps,v,courierDashApi):null;
+ if(blitzOps.length&&!blitzDash)return msg(false,'Choose a real clear ground dash route, leave stamina, and hold a melee weapon for the strike.');
+ const furnaceOps=ops.filter(o=>o.op==='furnaceCharge'),furnace=furnaceOps.length?prepareFurnaceCharge(s,p,furnaceOps,v,furnaceApi):null;
+ if(furnaceOps.length&&!furnace)return msg(false,'Face a clear ground charge route or physically reachable hostile barrier; the fire trail requires carried fuel and a real fire source.');
+ const brine=ops.some(o=>o.op==='brineTouch'),brineSource=brine?classBrineSource(s,p):null;
+ if(brine&&(!brineSource||!classPunchHands(p)||!first||distance(p,first)>.74||p.nextHit>s.time||p.guardHeld||attackInProgress(p,s.time)||classIncapacitated(s,p)||classGrappled(s,p)||p.stamina<treeSwingCost(s,p)))return msg(false,'Keep both hands empty near reachable marine water, face a nearby foe and recover stamina.');
+ const razorOp=ops.some(o=>o.op==='razorEdge'),razorKit=razorOp?classFollowupKit(p):null;
+ if(razorOp&&(!razorKit?.modular||classDamageType(razorKit.w,razorKit.k)!=='slashing'))return msg(false,'Hold an individually assembled, unbroken slashing blade to charge its razor edge.');
+ const tideOp=ops.some(o=>o.op==='tideStrike'),tideKit=tideOp?classFollowupKit(p):null;
+ if(tideOp&&(!tideKit||!first||distance(first,p)>tideKit.w.range+.12||p.nextHit>s.time||p.guardHeld||attackInProgress(p,s.time)||p.stamina<treeSwingCost(s,p)||p.subclassFollowup?.until>s.time))return msg(false,'Hold an actual ready melee weapon, face a nearby foe and leave stamina for a relentless follow-up.');
+ const punch=ops.some(o=>o.op==='pressurePunch');
+ if(punch&&(!classPunchHands(p)||!first||distance(p,first)>.92||p.nextHit>s.time||p.guardHeld||attackInProgress(p,s.time)||classIncapacitated(s,p)||classGrappled(s,p)||p.stamina<treeSwingCost(s,p)))return msg(false,'Keep both hands empty, face a reachable foe and recover stamina for a pressure punch.');
+ const artilleryOp=ops.find(o=>o.op==='artilleryStrike');
+ const artilleryGun=artilleryOp?nearest(Object.values(s.ballistae??{}).filter(g=>g.role===p.role&&g.aim&&distance(p,g)<1.4),p):null;
+ const artilleryKit=artilleryGun?heroWeapon(p,'ballista',artilleryGun):null;
+ const artilleryTarget=artilleryKit?.w?nearCombat(s,artilleryGun.x,artilleryGun.y,artilleryKit.w.range).filter(n=>n!==p&&alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(artilleryGun,n)<=artilleryKit.w.range&&((n.x-p.x)*v.x+(n.y-p.y)*v.y)>distance(p,n)*.62&&realmCanSee(s,p,n,{npc:!p.role})&&!elementalCoverRay(s,p,n)).sort((a,b)=>distance(artilleryGun,a)-distance(artilleryGun,b))[0]:null;
+ if(artilleryOp&&(!artilleryGun||!artilleryKit?.w||!artilleryTarget||p.nextHit>s.time||artilleryGun.ready>s.time||p.guardHeld||attackInProgress(p,s.time)||classIncapacitated(s,p)||classBuff(s,p,'weaponJam')||classBuff(s,p,'quiverJam')||pinJamActive(s,p,'quiver')||(p.pack?.bolts??0)<Math.max(1,option(s,'ammoUse'))))return msg(false,'Use a ready deployed mini-ballista with real bolts and face an unobstructed visible hostile within its range.');
+ const baseAttack=ops.find(o=>o.op==='attack');
+ const baseKit=baseAttack?heroWeapon(p,p.weapon,null):null;
+ if(baseAttack){
+  const w=baseKit?.w,named=baseAttack.fast||baseAttack.fullCircle;
+  const chosen=target(baseAttack)[0];
+  if(!w||w.line!==baseAttack.line||!chosen||named&&(!p.weapon||!(baseKit.modular||p.pack?.[p.weapon]>0)||distance(p,chosen)>w.range+.15||!fieldWeaponHandsReady(p))||baseAttack.weapon&&p.weapon!==baseAttack.weapon||baseAttack.weapons&&!baseAttack.weapons.includes(p.weapon))return msg(false,'Equip the appropriate weapon and face a visible opponent.');
+  if(p.nextHit>s.time||p.guardHeld||attackInProgress(p,s.time))return msg(false,'Weapon is recovering.');
+  if(w.ammo&&(p.pack?.[w.ammo]??0)<option(s,'ammoUse'))return msg(false,'Not enough ammunition.');
+  if(w.line==='melee'&&(p.stamina??0)<treeSwingCost(s,p))return msg(false,'Not enough stamina.');
+  if(w.line==='magic'&&p.mana<cost+manaCost(s,Math.max(8,w.mana??10),p))return msg(false,'Not enough mana for the extended spell attack.');
+ }
+ const trapApi={...subclassWorldApi,
+  canPayTrap:(actor,parts)=>{const inv=craftCarriedTotals(craftCarriedSources(s,actor));return s.freePlay===true||Object.entries(parts).every(([k,v])=>(inv[k]??0)>=v);},
+  payTrap:(actor,parts)=>spendRealmCraft(s,actor,parts).ok,
+  canReceiveTrap:(actor,parts)=>cargoFits(s,actor,cargoWeight(parts,s))&&(!gridCargoApplies(s,actor)||realmGridCanReceive(s,actor,parts)),
+  receiveTrap:(actor,parts)=>{if(!trapApi.canReceiveTrap(actor,parts))return false;for(const [k,v] of things(parts))add(actor.pack,k,v);return true;}
+ };
+ const worldContext=n=>({s,p,n,plan,cast,first,v,api:trapApi});
+ if(ops.some(o=>o.op==='interrupt'&&!o.optional&&!target(o).some(n=>classInterruptActive(s,n,o.mode??'magic'))))return msg(false,'The target has no interruptible action underway.');
+ if(ops.some(o=>o.op==='stealInspiration')&&(!first||!inspirationAt(s,first)||inspirationAt(s,p)))return msg(false,'Face a foe with unspent rally inspiration while you have none.');
+ if(ops.some(o=>o.op==='taunt'&&!target(o).some(n=>!n.role&&alive(n)&&isEnemyOf(s,n,p))))return msg(false,'Face an eligible hostile NPC to taunt.');
+ if(ops.some(o=>o.op==='calm'&&!target(o).some(n=>!n.role&&alive(n)&&isEnemyOf(s,n,p))))return msg(false,'Face an eligible hostile NPC to calm.');
+ const signalSupply=ops.some(o=>o.op==='signalSupply')?prepareSignalSupply(s,p,ops):null;
+ if(ops.some(o=>o.op==='signalSupply')&&!signalSupply)return msg(false,'Stand on clear dry ground within range of an owned, sufficiently stocked supply depot.');
+ const corpsePotion=ops.some(o=>o.op==='corpsePotion')?prepareCorpsePotion(s,p,allies,plan.range):null;
+ if(ops.some(o=>o.op==='corpsePotion')&&!corpsePotion)return msg(false,'Find a visible unreserved hostile body with a healing potion and a nearby party ally with space.');
+ const corpseItems=ops.filter(o=>o.op==='corpseFind').map(o=>prepareCorpseFind(s,p,p,o.item,plan.range));
+ if(corpseItems.some(r=>!r))return msg(false,'Find a visible unreserved hostile body holding the requested item, and leave room in your pack.');
+ const findBag=Object.create(null);for(const row of corpseItems)add(findBag,row.item,1);
+ if(corpseItems.length&&(!cargoFits(s,p,itemBagWeight(s,findBag))||gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,findBag)))return packFull();
+ const remoteLoot=ops.some(o=>o.op==='corpseRemoteLoot')?prepareCorpseRemoteLoot(s,p,plan.range,[corpsePotion,...corpseItems]):null;
+ if(ops.some(o=>o.op==='corpseRemoteLoot')&&!remoteLoot)return msg(false,'Find an accessible corpse with unreserved cargo that fits in your inventory.');
+ if(ops.some(o=>o.op==='classWrit'&&o.mode==='pause')&&(s.subclassWrits??[]).filter(r=>r.until>s.time).length>=16)return msg(false,'Too many active Writs of Truce.');
+ if(ops.some(o=>o.op==='classWrit'&&['pause','weaken'].includes(o.mode))&&!allFoes.some(n=>distance(p,n)<=3))return msg(false,'No visible hostile is within the Writ of Truce.');
+ if(ops.some(o=>o.op==='buff'&&o.key==='carryAllyFullSpeed')&&!p.carryingPlayerRole&&!Object.values(s.players).some(n=>realmRescueOptions(s,p,n).carry))return msg(false,'Stand next to an actual stabilized ally ready to be carried.');
+ const scrapLuck=ops.some(o=>o.op==='scrapLuck')?prepareScrapLuck(s,p,ops,plan.range):null;
+ if(ops.some(o=>o.op==='scrapLuck')&&!scrapLuck)return msg(false,'Find the requested accessible scrap and, for a shield, two boards and a strap. Leave room for the recovered items.');
+ const royalSeal=ops.some(o=>o.op==='royalSeal')?prepareRoyalSeal(s,p,v):null;
+ if(royalSeal&&ops.some(o=>o.op==='royalSeal'&&o.mode==='command')&&!royalSeal.command)return msg(false,'Face a nearby resident you have lawful authority to command.');
+ if(royalSeal&&ops.some(o=>o.op==='royalSeal'&&o.mode==='pass')&&!(royalSeal.camp?.canPass||royalSeal.town?.canPass))return msg(false,royalSeal.report);
+ if(royalSeal&&ops.some(o=>o.op==='royalSeal'&&o.mode==='rally')&&!royalSeal.militia.length)return msg(false,'No nearby armed militia under your lawful command can rally.');
+ if(royalSeal&&!royalSeal.camp&&!royalSeal.town&&!royalSeal.person&&!royalSeal.militia.length)return msg(false,royalSeal.report);
+ const rustLoan=ops.some(o=>o.op==='rustLoan')?prepareRustLoan(s,p,first,ops.some(o=>o.op==='buff'&&o.key==='armor'&&o.target==='foe'&&o.amount===-1)?1:0):null;
+ if(ops.some(o=>o.op==='rustLoan')&&!rustLoan)return msg(false,'Face an enemy wearing enough actual armor to borrow one point.');
+ const courierSlip=ops.some(o=>o.op==='courierSlip')?prepareCourierSlip(s,p,first,allies,ops):null;
+ if(ops.some(o=>o.op==='courierSlip')&&!courierSlip)return msg(false,'Walk or sprint beside a visible recipient while carrying a transferable item.');
+ const courierOrb=ops.some(o=>o.op==='courierOrb')?prepareCourierOrb(s,p,first):null;
+ if(ops.some(o=>o.op==='courierOrb')&&!courierOrb)return msg(false,'Bring an alchemist bomb and approach a visible enemy who is not already carrying one.');
+ const burden=ops.some(o=>o.op==='courierBurden')?prepareCourierBurden(s,p,first):null;
+ if(ops.some(o=>o.op==='courierBurden')&&!burden)return msg(false,'Bring transferable heavy cargo and approach a visible enemy with room to carry it.');
+ if(burden&&courierOrb&&!cargoFits(s,first,(cargoUnits(s,burden.item)+cargoUnits(s,'classVolatileOrb'))/100))return msg(false,'The target cannot carry both parcels.');
+ const redirect=ops.some(o=>o.op==='courierRedirect')?prepareCourierRedirect(s,p):null;
+ if(ops.some(o=>o.op==='courierRedirect')&&!redirect)return msg(false,'Both nearby party donor and recipient must authorize the actual potion or scroll redirect.');
+ const courier=ops.find(o=>o.op==='courierDelivery'),delivery=courier?prepareCourierDelivery(s,p,courier.mode,allies):null;
+ if(courier&&!delivery)return msg(false,courier.mode==='potion'?'Bring one healing potion and a nearby party ally with room to receive it.':'Hold a stack of at least three transferable goods and stand near three party allies with space.');
+ const collateral=ops.filter(o=>o.op==='collateralAction'),take=collateral.find(o=>['take','seize','light'].includes(o.mode)),
+  ward=collateral.find(o=>['ward','armor'].includes(o.mode)),damageGear=collateral.find(o=>['burn','shield','break'].includes(o.mode)),
+  strip=collateral.find(o=>o.mode==='strip');
+ const preparedCollateral=take?prepareCollateralTake(s,p,first,take.mode==='light'?'light':take.mode==='seize'?'weapon':'any'):null;
+ const collateralDrop=take?.mode==='seize'&&!preparedCollateral&&first&&!classBuff(s,first,'immune:disarm')?collateralRows(first,'weapon')[0]:null;
+ const stripRow=strip&&first&&!classBuff(s,first,'immune:disarm')?collateralRows(first,'strip')[0]:null;
+ const collateralDamageRow=damageGear&&first?collateralGearTarget(first,damageGear.mode,preparedCollateral?.row??collateralDrop):null;
+ if(take&&!preparedCollateral&&!collateralDrop)return msg(false,'Face a hostile with a compatible item and leave a hand or belt free.');
+ if(ward&&!preparedCollateral&&!seizedHeld(p,plan.ability.classId))return msg(false,'Hold an actual item seized by this subclass before using it as a ward.');
+ if(damageGear&&!collateralDamageRow)return msg(false,'The hostile has no suitable unprotected gear to damage.');
+ if(strip&&(!stripRow||!houseLevel(first)&&wetPlacementTile(s,Math.floor(first.x+.27),Math.floor(first.y))))return msg(false,'The hostile has no equipment that can safely be stripped here.');
+ const theft=ops.some(o=>o.op==='threadLock'&&o.mode==='steal')?prepareThreadSteal(s,p,first):null;
+ if(ops.some(o=>o.op==='threadLock'&&o.mode==='steal')&&!theft)return msg(false,'Face a hostile holding an item you can take, and leave an appropriate hand free.');
+ const redistribute=ops.some(o=>o.op==='redistributeHP');
+ const bloodParty=redistribute?[p,...allies.filter(n=>combatPartyAllies(s,p,n))].filter(n=>alive(n)&&!n.ghost&&!n.offline&&!n.rescue&&!n.golemId&&n.hp>=1&&distance(p,n)<=4):[];
+ if(redistribute&&bloodParty.length<2)return msg(false,'A living party companion must be within 20 feet.');
+ const recoveryOps=ops.filter(o=>o.op==='refreshSlots');
+ const recoveryTarget=(o,n)=>!o.partyOnly||n===p||combatPartyAllies(s,p,n);
+ const recoverySpec=o=>({kind:o.kind,maxElements:o.maxElements,all:o.all,except:plan.ability.id});
+ if(recoveryOps.length===ops.length&&!recoveryOps.some(o=>target(o).some(n=>recoveryTarget(o,n)&&recoveringClassSlots(n,s.time,recoverySpec(o)).length)))return msg(false,'No eligible learned spell or ability slots are recovering.');
+ const debtTransfer=prepareDebtTransfer(s,p,ops,allies,first);
+ if(debtTransfer?.error)return msg(false,debtTransfer.error);
+ const debtorOps=ops.filter(o=>o.op==='debtorForeclose'),debtorLanding=debtorOps.some(o=>o.mode==='teleport')?classAuditLanding(s,p,first):null;
+ if(debtorOps.length&&(!first||!classHasDebtor(s,p,first)||debtorOps.some(o=>o.mode==='teleport')&&!debtorLanding))return msg(false,'Mark the hostile debtor first; teleport needs open ground beside them.');
+ const auditLanding=audit?classAuditLanding(s,p,first):null;
+ if(audit&&!auditLanding)return msg(false,'No safe open landing near the primary debtor.');
+ const swaps=new Map();for(const o of ops.filter(o=>o.op==='swapAllies')){const pair=plan.ability.id==='cls-cartographer-of-ruin-01'?classGridSwapPair(s,p,allies,o.distance??2):classSwapPair(s,allies,o.distance??2);if(!pair)return msg(false,'Two eligible allies with a clear exchange path are required.');swaps.set(o,pair);}
+ const selfCounter=ops.some(o=>o.op==='selfCounterShot')?selfCounterShotKit(s,p):null;
+ if(ops.some(o=>o.op==='selfCounterShot')&&!selfCounter)return msg(false,'Hold a ready ranged weapon with real ammunition to prepare your counter-snipe.');
+ const counterArcher=ops.some(o=>o.op==='partyCounterShot')?allies.find(n=>counterShotKit(s,p,n)):null;
+ if(ops.some(o=>o.op==='partyCounterShot')&&!counterArcher)return msg(false,'Keep a ready party archer with real ammunition nearby.');
+ const quick=ops.some(o=>o.op==='quickDraw')?quickDrawRequest(s,p):null;
+ if(ops.some(o=>o.op==='quickDraw')){
+  if(!quick)return msg(false,'Keep a weapon stowed and your hands free to quick-draw it.');
+  const draft={...p,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
+  if(!equipWeaponByHand(s,draft,quick).ok)return msg(false,'That weapon cannot be drawn into your hands.');
+ }
+ if(ops.some(o=>o.op==='opportunityChain')&&!classOpportunityKit(p,{chain:true}))return msg(false,'Hold a real forged gate chain to arm the longer opportunity reach.');
+ if(ops.some(o=>o.op==='opportunityGrip')&&!ops.some(o=>o.op==='opportunityChain')&&!classOpportunityKit(p))return msg(false,'Hold a real one-handed melee weapon and keep a free hand.');
+ if(ops.some(o=>o.op==='grapple'&&!target(o).some(n=>classGripEligible(s,p,n))))return msg(false,'Face a reachable foe and keep a free hand for a physical grip.');
+ if(ops.some(o=>o.op==='grappleLarge'&&!target(o).some(n=>classLargeGripTarget(n)&&(classGripSource(s,n)===p||classGripEligible(s,p,n,1.15,{large:true})))))return msg(false,'Face a reachable large hostile such as an Ogre, Bugbear or Stone Giant, with a free hand.');
+ if(ops.some(o=>['gripCrush','gripHealEscape','gripDrag'].includes(o.op)&&!target(o).some(n=>classGripSource(s,n)===p||ops.some(x=>x.op==='grappleLarge')&&classLargeGripTarget(n)&&classGripEligible(s,p,n,1.15,{large:true}))))return msg(false,'You must already hold a foe in a real grapple.');
+ if(ops.some(o=>o.op==='gripBleed')&&!ops.some(o=>o.op==='opportunityGrip')&&!target({target:'foe'}).some(n=>classGripSource(s,n)===p))return msg(false,'You must hold that foe or arm an opportunity grip before constricting it.');
+ if(ops.some(o=>o.op==='grappleRestrain'&&!target(o).some(n=>classGripSource(s,n)===p)&&!ops.some(x=>x.op==='grapple')))return msg(false,'You must already hold that foe in a real grapple.');
+ if(ops.some(o=>o.op==='escapeGrapple'&&!target(o).some(n=>o.mode==='source'?classGripSource(s,elementalActor(s,n.subclassGrip?.target))===n:classGrappled(s,n))))return msg(false,'There is no active grapple to escape.');
+ if(classGrappled(s,p)&&ops.some(o=>['move','approach','approachRescue','smokeDash','standStep'].includes(o.op)&&o.target==='self')&&!ops.some(o=>o.op==='escapeGrapple'&&o.target==='self'))return msg(false,'Break the physical grapple before moving.');
+ if(ops.some(o=>o.op==='weaponHeat')&&!classHeldHeatWeapon(p))return msg(false,'Hold an individual, unbroken melee weapon to heat its surface.');
+ if(ops.some(o=>o.op==='dispel'&&o.shieldOnly&&(!target(o).some(n=>elementalStatus(n,'shield',s.time)?.magnitude>0)||o.steal&&(elementalStatus(p,'shield',s.time)?.magnitude??0)>=1000)))return msg(false,'No visible target has temporary HP to steal.');
+ if(ops.some(o=>o.op==='reactionRefresh'&&!target(o).some(n=>classReactionHistory(s,n).some(r=>!(n[r.bag]??[]).some(q=>q.until>s.time&&classReactionKey(q)===r.key)))))return msg(false,'No eligible recently spent reaction to refresh.');
+ if(ops.some(o=>o.op==='handLock'&&!target(o).some(n=>classHandLockCandidate(n,o.weaponOnly===true))))return msg(false,'The target is not holding a weapon.');
+ const coreError=ops.some(o=>o.op==='coreKinetic'&&o.mode==='damage')&&!first?'Face a visible target for the kinetic strike.':subclassCore.subclassCoreCheck(p,plan,first,s.time,REALM_PLAY_RATE);
+ if(coreError)return msg(false,typeof coreError==='string'?coreError:coreError.message??'Not enough class resources.');
+ const thralls=()=>Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-thrall'&&alive(n)&&elementalGolemOwner(s,n)===p&&inSameSpace(s,p,n)&&distance(p,n)<=plan.range).sort(order).slice(0,4);
+ if(ops.some(o=>['coreConduitLink','coreThrallOvercharge','coreThrallDrain'].includes(o.op))&&!thralls().length)return msg(false,'Bind a living thrall within reach before linking the Sanguine Conduit.');
+ const lichBeam=ops.some(o=>o.op==='lichBeam')?allFoes.filter(n=>{const dx=n.x-p.x,dy=n.y-p.y,t=dx*v.x+dy*v.y;return t>.1&&t<=8&&Math.abs(dx*v.y-dy*v.x)<=.42&&!elementalCoverRay(s,p,n);}).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ if(ops.some(o=>o.op==='lichBeam')&&!lichBeam)return msg(false,'Aim the soul beam along a clear line to a visible hostile.');
+ const harnessOps=ops.filter(o=>o.op==='graftHarness'),harnessModes=new Set(harnessOps.map(o=>o.mode));
+ const harnessMinion=harnessOps.length&&!s.subclassHarnesses?.[p.id]?Object.values(s.elementalGolems??{}).filter(n=>n.golemId==='class-thrall'&&n.subclassCorpse&&alive(n)&&n.ownerId===p.id&&n.ownerLife===familyIdentity(p)&&distance(n,p)<=2.5&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n)&&!n.subclassGrip&&!n.subclassCatapultUntil&&!n.subclassPuppetMovingUntil&&!n.subclassWingFlying).sort((a,b)=>distance(p,a)-distance(p,b))[0]:null;
+ if(harnessOps.length&&(!harnessMinion||p.inside||p.mount||p.livestockMount||p.chassisRide||p.tradeCart||p.bodyCarry||p.carryingPlayerRole))return msg(false,'Stand near your own actual bound skeleton on clear ground; remove other mounts or loads first.');
+ const femurOps=ops.filter(o=>o.op==='femurBallista'),femurModes=new Set(femurOps.map(o=>o.mode)),femurArmed=[...femurModes].some(m=>m!=='range');
+ const femurArcher=femurModes.has('range')?allies.find(n=>combatPartyAllies(s,p,n)&&n.weapon&&heroWeapon(n,n.weapon).w?.line==='ranged'&&(n.pack?.[n.weapon]>0||gearEquippedItem(n,'weapon'))):null;
+ const femurWeapon=femurArmed?femurKit(s,p):null;
+ if(femurModes.has('range')&&!femurArcher||femurArmed&&(!femurWeapon||!femurAmmo(s,p,femurModes.has('reload'))))return msg(false,'Choose a nearby armed party archer, or equip your crossbow/aimed mini-ballista and carry a real carved bone for your selected bolt modes.');
+ const backupOps=ops.filter(o=>o.op==='phylacteryBackup'),backupModes=new Set(backupOps.map(o=>o.mode)),backupDown=backupModes.has('teleport')||backupModes.has('restore');
+ const backupTarget=backupOps.length?(backupDown?downed.find(n=>combatPartyAllies(s,p,n))??null:allies.find(n=>combatPartyAllies(s,p,n))??null):null;
+ let backupLanding=null,backupAttacker=null;
+ if(backupOps.length&&(!backupTarget||backupModes.has('teleport')&&(soulAnchorActive(s,backupTarget,soulTetherApi)||backupTarget.rescue.carrierRole||royalDetained(s,backupTarget)||jailedActor(s,backupTarget)||battleCampDetained(s,backupTarget))))return msg(false,'An eligible party ally is required, and teleport needs an actually downed uncarried patient.');
+ if(backupModes.has('teleport')){
+  const base=Math.atan2(backupTarget.y-p.y,backupTarget.x-p.x);
+  for(const off of [0,.8,-.8,1.57,-1.57,3.14]){
+   const at={...backupTarget,x:p.x+Math.cos(base+off)*.75,y:p.y+Math.sin(base+off)*.75};
+   if(blocked(s,at.x,at.y)||(p.inside?!inRoom(s.buildings[p.inside],at.x,at.y):!!roomAt(s,at.x,at.y))||!gradeAllows(s,p.x,p.y,at.x,at.y)||!sameRealmLand(s,backupTarget,at)||!inSameSpace(s,p,at)||elementalCoverRay(s,p,at)||nearCombat(s,at.x,at.y,.4).some(n=>n!==backupTarget&&alive(n)&&distance(n,at)<.35))continue;
+   backupLanding=at;break;
+  }
+  if(!backupLanding)return msg(false,'No safe nearby rescue landing.');
+ }
+ if(backupDown&&backupModes.has('blast')){
+  const r=backupTarget.subclassFellSource,n=r&&elementalActor(s,r.id);
+  if(!alive(n)||r.life!==familyIdentity(n)||r.fellAt!==backupTarget.rescue.fellAt||!isEnemyOf(s,p,n)||!inSameSpace(s,p,n)||distance(p,n)>plan.range||elementalCoverRay(s,p,n))return msg(false,'The actual attacker who downed your ally is no longer reachable.');
+  backupAttacker=n;
+ }
+ const bansheeOps=ops.filter(o=>o.op==='bansheeAegis'),bansheeModes=new Set(bansheeOps.map(o=>o.mode)),bansheeOnlyShatter=bansheeModes.size===1&&bansheeModes.has('shatter');
+ const bansheeTarget=bansheeOps.length?(bansheeOnlyShatter?[p,...allies].find(n=>bansheeBarrier(s,n)?.p===p||n===p&&p.wardHP>0):
+  allies.find(n=>combatPartyAllies(s,p,n)&&!bansheeBarrier(s,n))??(!bansheeModes.has('armor')&&!bansheeBarrier(s,p)?p:null)):null;
+ if(bansheeOps.length&&!bansheeTarget)return msg(false,bansheeOnlyShatter?'An actual active Banshee barrier you own or your own ordinary ward is required to shatter.':'Bring a living nearby party ally without an active barrier.');
+ const aegisOps=ops.filter(o=>o.op==='glassAegis'),aegisSource=aegisOps.length?craftCarriedSources(s,p).find(src=>src.qty('glass')>=1):null;
+ if(aegisOps.length&&(!aegisSource||glassAegisState(s,p)))return msg(false,'Carry one actual piece of glass and wait for the previous shell to end.');
+ const quartzOps=ops.filter(o=>o.op==='quartzBeam'),quartz=quartzOps.length?quartzPlan(s,p,v,quartzOps):null;
+ if(quartzOps.length&&!quartz)return msg(false,'Aim a clear laser at a real foe, or align an actual owned glass facet and its reflected ray.');
+ const mirrorOp=ops.some(o=>o.op==='mirrorImage'),mirrorAt=mirrorOp?prepareMirrorImage(s,p,cast,v):null;
+ if(mirrorOp&&!mirrorAt)return msg(false,'A clear visible place for the illusory image is required.');
+ const rideOp=ops.find(o=>o.op==='houndRide'),rideDog=rideOp?chooseHound(s,p,houndApi,1.25):null;if(rideOp&&!houndRideAllowed(s,p,rideDog))return msg(false,'Bring your own healthy hound alongside on clear ground before riding.');
+ const tacticsOp=ops.find(o=>o.op==='houndTactics'),tacticsDog=tacticsOp?chooseHound(s,p,houndApi,3):null;if(tacticsOp&&!tacticsDog)return msg(false,'Bring your own hound nearby to arm pack tactics.');
+ const fleaOps=ops.filter(o=>o.op==='fleaBite'),fleaMode=m=>fleaOps.some(o=>o.mode===m),fleaDog=fleaOps.some(o=>o.mode!=='scurry')?chooseHound(s,p,houndApi,3):null;
+ const fleaTarget=fleaDog?clockworkTarget(s,fleaDog,v,3):null;
+ if(fleaOps.some(o=>o.mode!=='scurry')&&(!fleaTarget||fleaDog.houndRidden||fleaDog.houndDragging||fleaDog.houndFetching||classIncapacitated(s,fleaDog)))return msg(false,'Command your real nearby hound toward a reachable hostile for its flea bite.');
+ const scurry=fleaMode('scurry')?{...p}:null;if(scurry&&(!classMove(s,scurry,v.x*2,v.y*2)||distance(scurry,p)<1.9||p.chassisRide||p.livestockMount||p.bodyCart||royalDetained(s,p)||jailedActor(s,p)))return msg(false,'A clear ten-foot scurry route is required.');
+ const dragOp=ops.find(o=>o.op==='houndDrag'),dragDog=dragOp?chooseHound(s,p,houndApi,1.25):null,dragPlan=dragDog?houndDragPlan(s,p,dragDog,v):null;if(dragOp&&!dragPlan)return msg(false,'Bring your owned hound alongside and choose a clear 20ft tow route.');
+ const houndOps=ops.filter(o=>o.op==='houndPack'),houndPlan=houndOps.length?prepareHoundPack(s,p,houndOps,v,cast,houndApi):null;
+ if(houndOps.length&&!houndPlan)return msg(false,'A legal hound summon or nearby owned hound is required; fetch needs a real authorized potion pile and inventory space.');
+ const miracleOp=ops.some(o=>o.op==='houndMiracle'),miracleDog=miracleOp?chooseHound(s,p,houndApi,3):null;
+ if(miracleOp&&!miracleDog)return msg(false,'A living owned hound must be nearby to avenge a lethal contact.');
+ const houndCampOp=ops.some(o=>o.op==='houndCamp'),campDog=houndCampOp?chooseHound(s,p,houndApi,6):null,camp=campDog?classHoundCamp(s,p,campDog):null;
+ if(houndCampOp&&!camp)return msg(false,'Bring your owned hound to a real nearby owned camp tent or campfire.');
+ if(ops.some(o=>o.op==='throwItem'&&o.impact?.some(x=>x.op==='houndPile'))&&!classHoundPilePlan(s,p,first))return msg(false,'A reachable owned hound and visible foe are required for the bone-toss pile-on.');
+ const curseOps=ops.filter(o=>o.op==='ventriloquist'),cursePlan=curseOps.length?prepareVentriloquist(s,p,curseOps,first,spiritTacticsApi):null;
+ if(curseOps.length&&!cursePlan)return msg(false,'Command a nearby living owned thrall with a real hostile target for the selected curse.');
+ const polterOps=ops.filter(o=>o.op==='poltergeist'),polterPlan=polterOps.length?preparePoltergeist(s,p,first,polterOps,spiritTacticsApi):null;
+ if(polterOps.length&&!polterPlan)return msg(false,'Face a visible foe and command your nearby owned wick spirit; a clear flank or interception is required.');
+ const borrowedOps=ops.filter(o=>o.op==='choirBorrow'),borrowPair=borrowedOps.length?chooseChoirPair(s,p,thralls(),borrowedOps,choirBorrowApi):null;
+ if(borrowedOps.length&&!borrowPair)return msg(false,'Consent from a nearby living party ally and your owned thrall is required, with the requested gear or safe swap path.');
+ const encoreOps=ops.filter(o=>o.op==='choirEncore'),encoreRepeat=encoreOps.some(o=>o.mode==='repeat'),encoreThrall=encoreOps.length?thralls().find(t=>!t.subclassEncore&&(!encoreRepeat||choirEncoreTarget(s,t))):null,encoreReceipt=encoreRepeat&&encoreThrall?choirEncoreTarget(s,encoreThrall):null;
+ if(encoreOps.length&&!encoreThrall)return msg(false,'A nearby owned thrall with the required recent actual attack is needed.');
+ const choirThrall=ops.some(o=>o.op==='choirBond')?thralls().find(t=>target({op:'choirBond'})[0]&&choirPair(s,p,target({op:'choirBond'})[0],t,choirApi)):null;
+ if(ops.some(o=>o.op==='choirBond')&&!choirThrall)return msg(false,'A living companion and your reanimated thrall must both be nearby.');
+ const puppetPlan=ops.some(o=>o.op==='puppetAction')?preparePuppetCast({s,p,plan,cast,v},puppetApi):null;
+ if(puppetPlan?.error)return msg(false,puppetPlan.error);
+ const decoyPlan=ops.some(o=>o.op==='decoyAction')?prepareDecoyCast({s,p,plan,cast,v},puppetApi):null;
+ if(decoyPlan?.error)return msg(false,decoyPlan.error);
+ const tandemPlan=ops.some(o=>o.op==='tandemAction')?prepareTandemCast({s,p,plan,cast,v},puppetApi):null;
+ if(tandemPlan?.error)return msg(false,tandemPlan.error);
+ const memory={},coreApi={debtTransfer:()=>executeDebtTransfer(s,p,debtTransfer),auditTeleport:()=>{
+   const prior={x:p.x,y:p.y};p.x=auditLanding.x;p.y=auditLanding.y;stopRealmStride(p);p.goal=null;puppetApi.moved(s,p,prior);
+   abilityVisual(s,'mark',p,prior,p,v);reveal(s,p);
+  },auditHeal:budget=>{
+   const group=[p,...nearCombat(s,p.x,p.y,3).filter(n=>n!==p)].filter(n=>alive(n)&&!n.rescue&&elementalAllies(s,p,n)&&distance(p,n)<=3&&inSameSpace(s,p,n)&&!elementalCoverRay(s,p,n));
+   const wounded=group.map(n=>({n,need:Math.max(0,maxHealth(s,n)-n.hp)})).filter(x=>x.need>0);
+   const total=wounded.reduce((q,row)=>q+row.need,0);
+   let healed=0;if(total>0)for(const {n,need} of wounded){const share=Math.min(need,budget*need/total);healed+=elementalHeal(s,p,n,share,{cap:share});}return healed;
+  },thralls,drainThrall:(t,q)=>{t.hp=Math.max(0,t.hp-q);if(t.hp<=0)handleElementalGolemDeath(s,t,elementalRuntime);},damage:(target,amount,type)=>classDirectDamage(s,p,target,{damageType:type,classPad},amount),
+  heal:(target,amount)=>elementalHeal(s,p,target,amount),prone:target=>classStatus(s,p,target,{id:'prone',duration:6,magnitude:1}), shield:(target,amount,duration)=>applyElementalStatus(s,target,{id:'shield',duration,magnitude:amount},p,elementalRuntime),
+  buff:(target,key,amount,duration)=>addClassBuff(s,target,{key:key==='armor'?'kineticArmor':key,duration},amount),resonanceBurst:(actor,count)=>classResonanceBurst(s,actor,count),
+  roll:(n,sides)=>classValue(s,p,{dice:[n,sides]}),wallRate:REALM_PLAY_RATE};
+ if(ops.some(o=>o.op==='caltropReaction')&&(p.inside||!trapApi.canPayTrap(p,{glass:1})))return msg(false,'Carry one glass on open ground to prepare a Caltrop reaction.');
+ if(ops.some(o=>o.op==='world'&&!target(o).some(n=>canApplySubclassWorld(worldContext(n),o))))return msg(false,'No eligible world target for that ability.');
+ if(ops.some(o=>o.op==='smokeDash'&&!classSmokeRoute(s,p,v,Math.min(3,o.distance??3),ops.some(q=>q.op==='world'&&q.action==='veilCreate'&&q.subtype==='smoke'&&q.target==='self'))))return msg(false,'Face a clear route through nearby smoke first.');
+ if(!ops.some(o=>target(o).some(n=>o.arm===true||classCondition(s,p,n,o.condition))))return msg(false,'No eligible target meets the ability condition.');
+ if(requires||ops.some(o=>(o.toward==='foe'||o.op==='approach')&&!first||o.toward==='ally'&&!allies.length))return msg(false,'Face a visible eligible target within reach.');
+ // A charge needs a source until release, and a spell can never bypass
+ // the existing physical source payment by selecting a class.
+ if(cast){
+  const missing=plan.ability.letters.map(l=>localElementSource(s,p,l)).find(Boolean);
+  if(missing)return msg(false,missing);
+ }
+ const value=o=>classValue(s,p,o);
+ if(!subclassCore.subclassCorePay(p,plan,first,memory))return msg(false,'Class resource payment failed.');
+ if(isBonus){if(extraBonus)delete p.subclassLichBonus;else p.subclassBonusActionUntil=s.time+6*REALM_PLAY_RATE;}
+ p.mana=Math.max(0,p.mana-cost);if(s.subclassPenaltyActive)penaltyTurn(s,p);
+ if(s.subclassSnakeUntil>s.time)for(const targetActor of new Set(ops.filter(o=>['foe','foes'].includes(o.target)&&['damage','classProjectile','status','attack','buff','interrupt','mark'].includes(o.op)).flatMap(o=>target(o))))snakeTargetHex(s,p,targetActor);
+ (p.cooldowns??={})[id]=s.time+plan.cooldown*REALM_PLAY_RATE;noteClassSlot(p,plan.ability);
+ const sneakStamp=plan.ability.kind==='spell'&&ops.some(o=>['damage','classProjectile'].includes(o.op))?sneakSpellStamp(s,p):null;
+ const classPad=slotRefundStamp(p,plan.ability,s.time),keyStamp=plan.ability.kind==='spell'&&ops.some(o=>['damage','classProjectile'].includes(o.op))?classKeyStamp(s,p):null;
+ if(cast){const extra=ops.some(o=>o.op==='scaldMist'||o.op==='drownPool')?'W':ops.some(o=>o.op==='floatWarm')?'F':null;const materialCast=extra&&!cast.elements.includes(extra)?{...cast,elements:[...cast.elements,extra]}:cast;cast.materials=chargeMaterials(s,p,materialCast,{kind:'spell',tier:Math.min(3,plan.ability.letters.length)});}
+ let inflicted=0,saved=0,executed=0;const hits=new Set();const pulledActors=new Set();
+ const priority=o=>o.action==='windTail'?2.5:o.action==='trapPlace'&&o.subtype==='freeze'?1.7:o.action==='trapDetonate'&&o.subtype==='freeze'?2.2:plan.ability.id==='cls-the-cartographer-06'&&o.action==='slopeSmooth'?1.5:plan.ability.id==='cls-the-cartographer-06'&&o.action==='terrainRaise'?1.45:['cauterize','veinTourniquet'].includes(o.op)?-4:o.op==='voluntaryProne'?-4:['escapeGrapple','escapementEscape'].includes(o.op)?-3:['grapple','grappleLarge'].includes(o.op)?-2:o.op==='grappleRestrain'?-1.5:['corpsePotion','corpseFind'].includes(o.op)?-1:['pull','push','move','approach','coreAuditTeleport','shadowSide'].includes(o.op)?0:o.op==='damage'?1:['healDamage','shieldDamage','healPerHit'].includes(o.op)?3:2;
+ const ordered=[...ops].sort((a,b)=>priority(a)-priority(b));
+ for(const o of ordered)for(const n of target(o)){
+  if(!alive(n)&&!['revive','deathSaveOverride'].includes(o.op))continue;
+  if(n!==p&&o.target==='foes'&&['damage','status','pull','push','interrupt','motionPunish'].includes(o.op)){const protectedIds=memory.coffinAreaProtected??=new Set();if(protectedIds.has(n.id))continue;if(blockCoffinArea(s,p,n,o.op==='damage')){protectedIds.add(n.id);continue;}}
+  if(plan.ability.kind==='spell'&&n!==p&&['foe','foes'].includes(o.target)&&['damage','status','pull','push','interrupt','motionPunish','dirgeFlee','mark','disarm','dispel','taunt'].includes(o.op)){
+   const warded=memory.magicWardTargets??=new Set();if(warded.has(n.id))continue;
+   if(classWardMagic(s,p,n)){warded.add(n.id);classBlockedSlot(s,p,{classPad},n);continue;}
+  }
+  if(o.arm!==true&&!classCondition(s,p,n,o.condition))continue;
+  const saveStat=['grapple','grappleLarge'].includes(o.op)?'strength':plan.ability.stat;
+  if(classSave(s,p,n,o.save,saveStat,o.op)&&!(o.op==='grapple'&&o.attempts===2&&!classSave(s,p,n,o.save,saveStat,o.op))){saved++;continue;}executed++;
+  if(o.op==='collateralAction'&&memory.collateralDone)continue;
+  const q=['healPerHit','motionPunish','gripCrush','gripBleed','gripHealEscape','openingEdge','ambushEdge','shadowStrike','smokeSneakEdge'].includes(o.op)?0:value(o)+(o.bonusDice??[]).reduce((sum,dice)=>sum+value({dice,op:o.op}),0),duration=o.duration??6;
+  if(o.op.startsWith('core')){subclassCore.applySubclassCore({s,p,n,plan,cast,first,v,value:q,api:coreApi,memory},o);continue;}
+  switch(o.op){
+  case 'basketStance':{
+   if(memory.basketDone)break;memory.basketDone=true;
+   p.subclassBasketStance={life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE,cover:basketOps.some(o=>o.mode==='cover'),catch:basketOps.some(o=>o.mode==='catch')};
+   break;
+  }
+  case 'throwItem':if(n===first||embalmOnly)launchClassThrow(s,p,throwTarget,plan,{...o,classPad,groundTarget:embalmOnly,return:o.return||ops.some(q=>q.op==='recallItem')},q,preparedThrow);break;
+  case 'recallItem':if(!throwOp)recallClassThrow(s,p,plan);break;
+  case 'classProjectile':if(n===first||o.target==='foes')launchSubclassProjectile(s,p,n,plan,{...o,classPad,classKeyStamp:keyStamp,classSneakStamp:sneakStamp},q);break;
+  case 'bellowsExhale':{
+   if(memory.bellowsDone)break;memory.bellowsDone=true;
+   const rig=bellowsRig;aimToward(rig,v.x,v.y);
+   const push=bellowsOps.some(o=>o.mode==='push')?2:bellowsOps.some(o=>o.mode==='cone')?1:0;
+   const spray=bellowsOps.find(o=>o.mode==='spray');
+   for(const target of bellowsFoes){
+    if(spray)classDirectDamage(s,rig,target,{damageType:['fire','acid'],breathWeapon:true},classValue(s,p,{dice:spray.dice,op:'damage'}));
+    if(push&&alive(target)){const dx=target.x-rig.x,dy=target.y-rig.y,d=Math.hypot(dx,dy)||1;classForcedMove(s,target,dx/d*push,dy/d*push,'push');}
+   }
+   if(bellowsOps.some(o=>o.mode==='purge'))dispelElementalVeils(s,rig,bellowsRange,['gas']);
+   elementalCue(s,{x:rig.x,y:rig.y,inside:rig.inside??null,houseHeight:rig.houseHeight??0,mode:'castSignature',signature:'spell',name:'Bellows Lung',letters:spray?['A','F']:['A'],radial:false,radius:bellowsRange,angle:Math.atan2(v.y,v.x),tx:rig.x+v.x*bellowsRange,ty:rig.y+v.y*bellowsRange,lifetime:.72,tier:1});
+   break;
+  }
+  case 'ribbonTie':{
+   if(memory.ribbonTied)break;memory.ribbonTied=true;
+   commitClassThrow(p,ribbonPrepared);
+   const until=s.time+6*REALM_PLAY_RATE;
+   (s.subclassRibbonTies??={})[n.id]={life:familyIdentity(n),pack:ribbonPrepared.cargo.pack,last:{x:n.x,y:n.y,inside:n.inside??null,houseHeight:n.houseHeight??0},until};
+   n.ribbonUntil=until;
+   if(ribbonOps.some(o=>o.mode==='armor'||o.mode==='attach'))addClassBuff(s,n,{key:'armor',duration:6},ribbonOps.some(o=>o.mode==='armor')?2:1);
+   if(ribbonOps.some(o=>o.mode==='thorn')){const rows=(n.subclassReactions??=[]).filter(r=>r.until>s.time);n.subclassReactions=rows.slice(-7);n.subclassReactions.push({id:id+':ribbon',trigger:'hurt',once:false,effects:[{op:'damage',target:'foe',dice:[1,4],damageType:'piercing'}],until});}
+   if(ribbonOps.some(o=>o.mode==='shield'))applyElementalStatus(s,n,{id:'shield',duration:6,magnitude:10,classStatus:true},p,elementalRuntime);
+   abilityVisual(s,'ward',n,p,n);
+   break;
+  }
+  case 'hullKnock':{
+   if(memory.hullKnocked)break;memory.hullKnocked=true;
+   // Acoustic events have no actor identity. Coarse 5ft position protects
+   // exact source coordinates when this sound reaches across cover.
+   eventPoint(s,'hullKnock',Math.round(p.x),Math.round(p.y),Math.round(p.x),Math.round(p.y),p,'signal');
+   const cueRow=s.fx.at(-1);cueRow.signalRadius=hullRadius;
+   for(const target of hullEnemies){
+    if(hullOps.some(o=>o.mode==='interrupt'))classInterrupt(s,target,'magic');
+    const damage=hullOps.find(o=>o.mode==='shatter');if(damage)classDirectDamage(s,p,target,{damageType:'thunder'},classValue(s,p,{dice:damage.dice,op:'damage'}));
+   }
+   if(hullOps.some(o=>o.mode==='locate')){
+    const bank=p.subclassTracks??={};const until=s.time+6*REALM_PLAY_RATE;
+    for(const target of hullParty){
+     if(Object.keys(bank).length>=12&&!bank[target.id])delete bank[Object.keys(bank).sort((a,b)=>(bank[a].trackUntil??0)-(bank[b].trackUntil??0))[0]];
+     bank[target.id]={life:familyIdentity(target),name:target.name??'Party ally',trackUntil:until,trackRange:hullRadius};
+    }
+    p.elementalNotice=hullParty.length?'Hull knock located '+hullParty.length+' party allies.':'Hull knock heard no nearby party allies.';
+   }
+   break;
+  }
+  case 'wingedGraft':if(!memory.wingDone){memory.wingDone=true;startWingFlight(s,p,wing,wingPlan,wingApi);}break;
+  case 'apexChimera':{
+   if(memory.apexDone)break;memory.apexDone=true;const n=apexBuild?bindGraft(s,p,apexSpot,apexApi,3):apexGraft;if(!n)break;
+   if(apexLanding){const prior={x:n.x,y:n.y};n.x=apexLanding.x;n.y=apexLanding.y;n.anchor={x:n.x,y:n.y};noteClassMotion(s,n,prior.x,prior.y);abilityVisual(s,'mark',n,p,n);}
+   if(apexModes.has('split'))n.subclassApexSplit={ownerLife:familyIdentity(p),armed:true};
+   if(apexModes.has('breath')){const q=classValue(s,p,{op:'damage',dice:[3,6]});n.nextHit=Math.max(n.nextHit??0,s.time+1.5*REALM_PLAY_RATE);n.abilityCue={signature:'Apex chimera breath',until:s.time+.5*REALM_PLAY_RATE};aimToward(n,v.x,v.y);
+    for(const target of apexTargets)if(alive(target)&&distance(n,target)<=3&&!elementalCoverRay(s,n,target))classDirectDamage(s,n,target,{damageType:['fire','lightning','acid'],breathWeapon:true},q);
+    elementalCue(s,{x:n.x,y:n.y,mode:'cone',range:3,radius:3,arc:1.86,angle:Math.atan2(v.y,v.x),color:'#d6a27d',lifetime:.6,name:'Apex chimera breath'});
+   }
+   break;
+  }
+  case 'dualCore':{
+   if(memory.dualDone)break;memory.dualDone=true;const n=dualGraft,until=s.time+duration*REALM_PLAY_RATE;
+   n.subclassDualCore={until,ownerLife:familyIdentity(p),double:dualModes.has('double'),energy:dualModes.has('energy')};
+   if(dualModes.has('immune')){
+    for(const key of ['stun','charm'])addClassBuff(s,n,{key:'immune:'+key,duration:6},1);
+    if(n.subclassStunRecovery?.until===n.nextHit)n.nextHit=Math.max(s.time,n.subclassStunRecovery.prior);delete n.subclassStunRecovery;delete n.stunnedUntil;delete n.elementalStatuses?.stagger;delete n.elementalStatuses?.charm;
+   }
+   if(dualModes.has('siphon')){const spent=Math.min(n.hp-1,maxHealth(s,p)-p.hp,classValue(s,p,{op:'heal',dice:[2,6]}));if(spent>0){const gain=Math.min(spent,Math.max(0,spent*elementalHealing(p,s.time)));p.hp+=gain;n.hp-=gain;}}
+   abilityVisual(s,'ward',n,p,n);break;
+  }
+  case 'graftOrgan':{
+   if(memory.organDone)break;memory.organDone=true;
+   const mode=m=>organOps.some(o=>o.mode===m),until=s.time+6*REALM_PLAY_RATE;
+   const r={owner:p.id,ownerLife:familyIdentity(p),life:familyIdentity(organGraft),until,recoil:mode('recoil'),edge:mode('edge'),explode:mode('explode'),disadvantage:mode('disadvantage'),ongoing:mode('ongoing')};
+   (organGraft.subclassOrgans??={})[organKind]=r;
+   if(organSalve){add(salveAlly.pack,'classVenomSalve',1);abilityVisual(s,'mark',salveAlly,organGraft,salveAlly);}
+   if(mode('speed'))addClassBuff(s,organGraft,{key:'moveFlat',duration:6},10/9);
+   if(organSpit){organGraft.nextHit=s.time+1.5*REALM_PLAY_RATE;aimToward(organGraft,organTarget.x-organGraft.x,organTarget.y-organGraft.y);organGraft.abilityCue={signature:'Venom gland spit',until:s.time+.5*REALM_PLAY_RATE};
+    launchSubclassProjectile(s,organGraft,organTarget,{...plan,range:3,targets:1},{damageType:'acid',breathWeapon:true,speed:7,impact:[{op:'organVenom',target:'foe'}]},classValue(s,p,{dice:[1,4],op:'damage'}));
+   }
+   abilityVisual(s,'ward',organGraft,p,organGraft);
+   break;
+  }
+  case 'windingKey':{
+   if(memory.keyDone)break;memory.keyDone=true;const mode=m=>keyOps.some(o=>o.mode===m),until=s.time+6*REALM_PLAY_RATE;
+   const row={life:familyIdentity(keyMount),ownerId:p.id,ownerLife:familyIdentity(p),until,overdrive:mode('overdrive')};
+   if(mode('wind'))row.wind={at:s.time+.5*REALM_PLAY_RATE,recovery:keyMount.nextHit};
+   (s.subclassWindingKeys??={})[keyMount.id]=row;
+   if(mode('stabilize')){const bag=(keyMount.subclassProtection??=[]).filter(r=>r.until>s.time);keyMount.subclassProtection=bag.slice(-15);keyMount.subclassProtection.push({id:id+':key',kind:'survive',once:true,until});}
+   if(mode('repair'))elementalHeal(s,p,keyMount,classValue(s,p,{dice:[2,6],op:'heal'}));
+   abilityVisual(s,'ward',keyMount,p,keyMount);
+   break;
+  }
+  case 'jawLatch':{
+   if(memory.jawDone)break;memory.jawDone=true;commitClassThrow(p,jawPrepared);
+   const mode=m=>jawOps.some(o=>o.mode===m),until=s.time+(mode('lock')?13:7)*REALM_PLAY_RATE;
+   const row={life:familyIdentity(jawMount),ownerId:p.id,ownerLife:familyIdentity(p),until,last:{x:jawMount.x,y:jawMount.y},grip:mode('grip'),lock:mode('lock'),crush:mode('crush'),reaction:mode('reaction')};
+   (s.subclassJaws??={})[jawMount.id]=row;jawMount.jawUntil=until;if(row.reaction)jawMount.jawReactionUntil=until;
+   if(jawImmediate)armJawBite(s,jawMount,jawTarget,row);
+   break;
+  }
+  case 'diceSwap':p.subclassDiceSwap={life:familyIdentity(p),minion:swapMinion.id,minionLife:familyIdentity(swapMinion),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'borrowedTime':{
+   if(memory.borrowDone)break;memory.borrowDone=true;const a=borrowAlly;
+   if(borrowStrike)a.subclassBorrowedStrike={life:familyIdentity(a),until:s.time+6*REALM_PLAY_RATE};
+   if(borrowAttack){aimToward(a,borrowAttack.t.x-a.x,borrowAttack.t.y-a.y);const err=startDuelAttack(s,a,borrowAttack.k,borrowAttack.w,{allySafe:true,comboCount:1,freeClassFollowup:true});if(!err)classWeaponWear(s,a,gearEquippedItem(a,'weapon'));}
+   else if(borrowTo){const before={x:a.x,y:a.y};if(classMove(s,a,borrowTo.x-a.x,borrowTo.y-a.y)){noteClassMotion(s,a,before.x,before.y);if(a.role){stopRealmStride(a);a.goal=null;a.task=null;}else a.nav=null;}}
+   break;
+  }
+  case 'roulette':{
+   if(memory.rouletteDone)break;memory.rouletteDone=true;
+   if(rouletteCandidates.length){const t=rouletteCandidates[classRawDie(s,rouletteCandidates.length)-1];if(rouletteMode('hex')||rouletteMode('bounce'))rouletteHex(s,p,t,rouletteMode('bounce'));if(rouletteMode('burst'))classDirectDamage(s,p,t,{damageType:'randomElement'},classValue(s,p,{dice:[1,8],op:'damage'}));}
+   if(curseAlly&&debtApplyCondition(s,curseAlly.source??p,curseMinion,curseAlly))debtRemoveCondition(s,curseAlly);break;
+  }
+  case 'snakeReaction':p.subclassSnakeReaction={life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};s.subclassSnakeUntil=Math.max(s.subclassSnakeUntil??0,s.time+6*REALM_PLAY_RATE);break;
+  case 'jackpotHorde':if(!memory.hordeDone){memory.hordeDone=true;activateUndeadHorde(s,p,elementalRuntime);}break;
+  case 'grandPuppet':{
+   if(memory.grandPuppetDone)break;memory.grandPuppetDone=true;beginGrandPuppetry(s,p,grandBodies,puppetApi);
+   for(const {n,to} of grandAllies)if(threadConsentValid(s,p,n,threadConsentApi)){const before={x:n.x,y:n.y};if(classMove(s,n,to.x-n.x,to.y-n.y)){noteClassMotion(s,n,before.x,before.y);if(n.role){stopRealmStride(n);n.goal=null;n.task=null;}else n.nav=null;puppetApi.cue(s,p,n,'bind');}}
+   break;
+  }
+  case 'grandShred':{
+   if(memory.grandShredDone)break;memory.grandShredDone=true;for(const n of grandFoes){classDirectDamage(s,p,n,{damageType:'slashing'},classValue(s,p,{dice:[3,6],op:'damage'}));elementalCue(s,{x:p.x,y:p.y,tx:n.x,ty:n.y,mode:'chain',color:'#d7c1da',lifetime:.6,name:'Grand Guignol thread-shred'});}break;
+  }
+  case 'choirTelepathy':if(!memory.teleDone){memory.teleDone=true;startTelepathy(s,p,partyBondApi);}break;
+  case 'wickTeleport':{
+   if(memory.wickTPDone)break;memory.wickTPDone=true;
+   for(const {n,to} of wickMoves){const prior={x:n.x,y:n.y};n.x=to.x;n.y=to.y;stopRealmStride(n);n.goal=null;n.task=null;noteClassMotion(s,n,prior.x,prior.y);abilityVisual(s,'mark',n,p,n);}break;
+  }
+  case 'requiemMove':{
+   if(memory.requiemDone)break;memory.requiemDone=true;for(const {n,to} of requiemMoved){const prior={x:n.x,y:n.y};if(classMove(s,n,to.x-n.x,to.y-n.y)){noteClassMotion(s,n,prior.x,prior.y);if(n.role){stopRealmStride(n);n.goal=null;n.task=null;}else{n.nav=null;n.anchor={x:n.x,y:n.y};}}}break;
+  }
+  case 'specterBeacon':{
+   if(memory.beaconDone)break;memory.beaconDone=true;const n=beaconTarget,until=s.time+6*REALM_PLAY_RATE;
+   subclassCore.coreLinkWick(p,n,until,s.time);s.subclassWicksUntil=Math.max(s.subclassWicksUntil??0,until);addClassBuff(s,n,{key:'denyPartialCover',duration:6},1);abilityVisual(s,'mark',n,p,n);break;
+  }
+  case 'weakSaves':{
+   if(memory.weakDone)break;memory.weakDone=true;const bank=p.subclassWeakSaves={};for(const n of weakTargets)bank[n.id]={id:n.id,life:familyIdentity(n),until:s.time+6*REALM_PLAY_RATE,weakSaves:weakSaveKeys(s,n)};p.elementalNotice=weakTargets.length?'Banshee ping highlighted weak saves of '+weakTargets.length+' foes.':'Banshee ping found no visible foes.';break;
+  }
+  case 'mediumPossess':{
+   if(memory.mediumDone)break;memory.mediumDone=true;aimToward(possessed,posPeer.x-possessed.x,posPeer.y-possessed.y);const err=startDuelAttack(s,possessed,posKind,{...posWeapon,classMediumPossess:{caster:p.id,casterLife:familyIdentity(p),target:posPeer.id,life:familyIdentity(posPeer),gear:posGear?.id??null}},{comboCount:1});if(!err)classWeaponWear(s,possessed,posGear);break;
+  }
+  case 'choirAvenge':{
+   if(memory.avengeDone)break;memory.avengeDone=true;classDirectDamage(s,p,avenged.t,{damageType:'necrotic'},classValue(s,p,{dice:[2,6],op:'damage'}));abilityVisual(s,'mark',avenged.t,p,avenged.t);break;
+  }
+  case 'spiritSwarm':{
+   if(memory.swarmDone)break;memory.swarmDone=true;for(const n of swarmFoes){classDirectDamage(s,p,n,{damageType:'necrotic'},classValue(s,p,{dice:[3,6],op:'damage'}));elementalCue(s,{x:p.x,y:p.y,tx:n.x,ty:n.y,mode:'chain',radius:.25,color:'#b6acd2',lifetime:.65,name:'Spirit swarm'});}break;
+  }
+  case 'clockworkAugment':{
+   if(memory.clockDone)break;memory.clockDone=true;
+   const n=clockMount,until=s.time+6*REALM_PLAY_RATE;
+   const r=n.subclassClockwork={owner:p.id,ownerLife:familyIdentity(p),life:familyIdentity(n),until,opportunity:clockMode('pivot'),counter:clockMode('counter')};
+   if(r.opportunity){r.origin={x:n.x,y:n.y};r.contacts=clockworkFoes(s,n,1.5).map(t=>({id:t.id,life:familyIdentity(t),x:t.x,y:t.y}));}
+   if(clockEye){aimToward(n,clockEye.x-n.x,clockEye.y-n.y);elementalCue(s,{x:n.x,y:n.y,tx:clockEye.x,ty:clockEye.y,mode:'chain',color:'#f7deab',radius:.04,lifetime:.35,name:'Glass Eye laser-glint'});classDirectDamage(s,n,clockEye,{damageType:'radiant'},classValue(s,p,{dice:[1,4],op:'damage'}));}
+   if(clockTail){r.tail={id:clockTail.id,life:familyIdentity(clockTail),at:s.time+.45*REALM_PLAY_RATE};n.clockworkTailUntil=until;n.nextHit=s.time+1.3*REALM_PLAY_RATE;aimToward(n,clockTail.x-n.x,clockTail.y-n.y);}
+   if(clockGuard)clockGuard.subclassGraftGuard={id:n.id,life:familyIdentity(n),ownerId:p.id,ownerLife:familyIdentity(p),until};
+   if(clockClimb){n.subclassClawClimbing=true;n.subclassClockworkLeap={...clockClimb,owner:p.id,ownerLife:familyIdentity(p),life:familyIdentity(n),...(clawOps.length?{clawPost:{v:{...v},pounce:clawPounce,pin:clawOps.some(o=>o.mode==='pin'),bleed:clawOps.some(o=>o.mode==='bleed')}}:null)};aimToward(n,v.x,v.y);}
+   break;
+  }
+  case 'escapementEscape':{
+   if(classGrappled(s,p))releaseClassGrip(s,p);
+   const wire=elementalStatus(p,'wireRestraint',s.time);if(wire){delete p.elementalStatuses.wireRestraint;delete p.subclassRestrainedUntil;}
+   break;
+  }
+  case 'overwindCore':{
+   if(memory.overwindDone)break;memory.overwindDone=true;
+   const r={stun:overMode('stun'),damage:overMode('damage'),leap:overMode('leap'),safe:overMode('safe')};
+   if(overLeap){overCore.subclassClawClimbing=true;overCore.subclassClockworkLeap={...overLeap,owner:p.id,ownerLife:familyIdentity(p),life:familyIdentity(overCore),overwind:r};}
+   else clockworkOverwindBurst(s,p,overCore,r);
+   break;
+  }
+  case 'clawRack':{
+   if(memory.clawDone)break;memory.clawDone=true;
+   if(clockClimb)break;
+   clawGraft.subclassClawAction={target:clawTarget.id,ownerLife:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE,left:clawPounce?2:0,pounce:clawPounce,pin:clawOps.some(o=>o.mode==='pin'),bleed:clawOps.some(o=>o.mode==='bleed')};
+   aimToward(clawGraft,clawTarget.x-clawGraft.x,clawTarget.y-clawGraft.y);
+   break;
+  }
+  case 'mainspring':{
+   if(memory.mainDone)break;memory.mainDone=true;
+   if(mainOps.some(o=>o.mode==='prone')){addClassBuff(s,mainMount,{key:'immune:prone',duration:6},1);delete mainMount.elementalStatuses?.prone;}
+   if(mainWind){const r={life:familyIdentity(p),mount:mainMount.id,start:{x:p.x,y:p.y},startAt:s.time,until:s.time+REALM_PLAY_RATE,end:mainEnd,opts:mainOpts};(s.subclassMainspring??={})[p.id]=r;}
+   else if(mainEnd)armBoneCharge(s,p,mainEnd,elementalRuntime,mainOpts);
+   break;
+  }
+  case 'brassRib':{
+   if(memory.brassDone)break;memory.brassDone=true;
+   commitClassThrow(p,brassPrepared);
+   const until=s.time+6*REALM_PLAY_RATE,mode=m=>brassOps.some(o=>o.mode===m);
+   (s.subclassBrassRibs??={})[brassMount.id]={life:familyIdentity(brassMount),ownerId:p.id,ownerLife:familyIdentity(p),until,last:{x:brassMount.x,y:brassMount.y},armor:mode('armor'),pace:mode('pace'),spikes:mode('spikes'),resist:mode('resist')};
+   brassMount.brassRibUntil=until;brassMount.brassRibLight=mode('pace');
+   elementalCue(s,{x:brassMount.x,y:brassMount.y,mode:'impact',radius:.7,color:'#c8a36a',lifetime:.45,name:'Brass Rib'});
+   break;
+  }
+  case 'manaDrain':{
+   const available=Math.max(0,n.mana??0),taken=Math.min(available,q);n.mana=available-taken;
+   if(taken>0){p.elementalNotice='Entropy siphon drained '+Math.round(taken*100)/100+' enemy mana.';abilityVisual(s,'mark',n,p,n);}
+   break;
+  }
+  case 'faultShatter':{
+   if(memory.faultDone)break;memory.faultDone=true;
+   const row=faultRow,before=row.kind==='door'?row.obj.door.hp:row.obj.hp??(row.obj.kind==='stone'?85:45);
+   const force=classValue(s,p,{op:'damage',dice:[1,4]})+(faultOps.some(o=>o.mode==='structure')?classValue(s,p,{op:'damage',dice:[3,6]}):0);
+   if(row.kind==='wall')damageFortSection(s,row.obj,force);
+   else{row.obj.door.hp=Math.max(0,before-force);if(!row.obj.door.hp){row.obj.door.open=true;row.obj.door.locked=false;noteWorld(s,'door.broken',{building:row.obj.id,town:row.obj.flag});}}
+   const after=row.kind==='door'?row.obj.door.hp:row.obj.hp;
+   if(after<before){
+    if(faultChain&&alive(faultChain))classDirectDamage(s,p,faultChain,{damageType:'bludgeon'},classValue(s,p,{op:'damage',dice:[1,4]}));
+    elementalCue(s,{x:row.pt.x,y:row.pt.y,mode:'impact',radius:1.2,color:'#b9a58e',lifetime:.55,name:'Fault Shatter'});
+    eventPoint(s,'strike',p.x,p.y,row.pt.x,row.pt.y,p,row.kind==='wall'?'wall':'door',true,'stone');
+   }
+   break;
+  }
+  case 'coffinRam':{
+   aimToward(p,coffinTarget.pt.x-p.x,coffinTarget.pt.y-p.y);
+   const err=startDuelAttack(s,p,o.item,{line:'melee',range:o.reach,damage:3,time:1,stat:plan.ability.stat,classExactDamage:true,damageType:'bludgeon',classPropSwing:{effects:[]},coffinRam:coffinTarget},{allySafe:true,comboCount:1});
+   if(!err&&p.combat)p.combat.hitAt=(p.combat.impact+p.combat.contactEnd)*.5;
+   break;
+  }
+  case 'propSwing':{
+   aimToward(p,first.x-p.x,first.y-p.y);
+   const type=['classSheetWhip','classHarnessWhip'].includes(o.item)?'slashing':'bludgeon';
+   startDuelAttack(s,p,o.item,{line:'melee',range:o.reach,damage:classValue(s,p,{dice:[1,4],op:'damage'}),time:1,stat:plan.ability.stat,classExactDamage:true,damageType:type,...(o.critDice?{classCritDice:o.critDice}:{}),classPropSwing:{effects:o.effects??[],fast:o.fast===true,agile:o.agile===true,breakProof:o.breakProof===true,critical:o.critical===true,...(o.item==='shovel'?{toolGear:gearEquippedItem(p,'shovel')?.id}:{})}}, {allySafe:true,comboCount:o.agile?3:1});
+   break;
+  }
+  case 'shatterStrike':{
+   aimToward(p,first.x-p.x,first.y-p.y);
+   const err=startDuelAttack(s,p,shatterKit.k,{...shatterKit.w,classNamedStrike:{gear:shatterKit.modular?.id??null,swingCount:1},classShatter:{id:first.id,life:familyIdentity(first)}},{allySafe:true,comboCount:1});
+   if(!err)classWeaponWear(s,p,shatterKit.modular);break;
+  }
+  case 'coinExtraAttack':p.subclassCoinExtraAttack={kind:extraCoin.k,gear:extraCoin.modular?.id??null,life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'loadedRim':(p.subclassRimArmed??={})[o.mode]={life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'veinShot':{
+   if(memory.veinDone)break;memory.veinDone=true;
+   if(veinDraw&&!equipWeaponByHand(s,p,veinDraw).ok)break;
+   const k=p.weapon,{w,modular}=heroWeapon(p,k);if(!w||!veinFoe)break;
+   aimToward(p,veinFoe.x-p.x,veinFoe.y-p.y);
+   const err=startDuelAttack(s,p,k,{...w,classVeinShot:{quick:veinQuick,slow:veinOps.some(q=>q.mode==='slow'),bleed:veinOps.some(q=>q.mode==='bleed')}},{allySafe:true,comboCount:1,shotHeight:0,arrowTarget:{x:veinFoe.x,y:veinFoe.y,inside:veinFoe.inside,houseHeight:veinFoe.houseHeight}});
+   if(!err)classWeaponWear(s,p,modular);break;
+  }
+  case 'veinTourniquet':if(completeBandage(s,p,p,'clothBandage',{carried:true}).ok)delete p.elementalStatuses?.bleed;break;
+  case 'lastWordStrike':{
+   if(memory.lastDone)break;memory.lastDone=true;
+   aimToward(p,first.x-p.x,first.y-p.y);
+   const err=startDuelAttack(s,p,lastKit.k,{...lastKit.w,classNamedStrike:{gear:lastKit.modular?.id??null,swingCount:1,...(lastFree?{fast:.5}:{})},classLastWord:{heal:lastOps.some(q=>q.mode==='heal')},...(lastOps.some(q=>q.mode==='damage')?{classContactDice:[3,6]}:{})},{allySafe:true,comboCount:1,freeClassFollowup:lastFree});
+   if(!err)classWeaponWear(s,p,lastKit.modular);break;
+  }
+  case 'eulogySmite':p.subclassEulogySmite={life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'flashRelight':p.subclassFlashRelight={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE,wasLit:!!visiblePortableLight(s,p),blind:flashBlind,damage:flashDamage};break;
+  case 'snuffMagic':douseMagicalFlame(s,magicFlame);break;
+  case 'umbraStep':{
+   if(memory.umbraDone)break;memory.umbraDone=true;const origin={x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p)};
+   p.x=umbra.x;p.y=umbra.y;stopRealmStride(p);p.goal=null;p.task=null;classMotion.set(p,s.time+.2);
+   if(umbraOps.some(q=>q.armor))addClassBuff(s,p,{key:'armor',duration:6},2);
+   elementalCue(s,{...origin,tx:p.x,ty:p.y,mode:'chain',radius:.28,color:'#7c668f',lifetime:.42,name:'Umbra Step'});break;
+  }
+  case 'umbraBackstab':p.subclassUmbraEdge={life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'blackoutMove':for(const key of ['ignoreDifficult','immune:opportunity'])addClassBuff(s,p,{key,duration:6,condition:{darkness:true}},1);break;
+  case 'wickStrike':{
+   if(memory.wickDone)break;memory.wickDone=true;
+   aimToward(p,first.x-p.x,first.y-p.y);
+   const err=startDuelAttack(s,p,wickKit.k,{...wickKit.w,classNamedStrike:{gear:wickKit.modular?.id??null,swingCount:1},classWickCut:{id:first.id,life:familyIdentity(first),kind:first.portableLight.kind,step:wickOps.some(q=>q.mode==='step'),damage:wickOps.some(q=>q.mode==='damage'),disarm:wickDisarm,steal:wickSteal}},{allySafe:true,comboCount:1});
+   if(!err)classWeaponWear(s,p,wickKit.modular);break;
+  }
+  case 'draftStrike':{
+   aimToward(p,first.x-p.x,first.y-p.y);
+   const err=startDuelAttack(s,p,draftKit.k,{...draftKit.w,classNamedStrike:{gear:draftKit.modular?.id??null,swingCount:1},classDraftStrike:{id:first.id,life:familyIdentity(first)}},{allySafe:true,comboCount:1});
+   if(!err)classWeaponWear(s,p,draftKit.modular);break;
+  }
+  case 'priorityReset':p.subclassPriorityReset={life:familyIdentity(p),target:n.id,targetLife:familyIdentity(n),until:s.time+18*REALM_PLAY_RATE};break;
+  case 'slipstream':if(!memory.slipDone){memory.slipDone=true;p.subclassSlipstream={id:'slip:'+ (++s.serial),life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE,air:ops.some(q=>q.op==='slipstream'&&q.mode==='ally'),fire:ops.some(q=>q.op==='slipstream'&&q.mode==='sonic'),seen:[],path:{x:p.x,y:p.y}};}break;
+  case 'blitzDash':if(!memory.blitzDone){memory.blitzDone=true;startCourierDash(s,p,blitzDash,courierDashApi);}break;
+  case 'furnaceCharge':if(!memory.furnaceDone){memory.furnaceDone=true;startFurnaceCharge(s,p,furnace,furnaceApi);}break;
+  case 'brineTouch':{
+   if(!gatherFineWater(s,brineSource.x,brineSource.y))break;
+   aimToward(p,first.x-p.x,first.y-p.y);
+   const err=startDuelAttack(s,p,'fist',{...bareHand,range:.74,classPressurePunch:true,classBrineTouch:true,classContactDice:[1,4],classContactType:'acid'},{allySafe:true,comboCount:1});
+   if(!err){p.combat.hitAt=p.combatCue.hitAt=p.combat.impact+(p.combat.contactEnd-p.combat.impact)*.5;p.combatCue.half=.35;
+    elementalCue(s,{x:brineSource.x,y:brineSource.y,tx:p.x,ty:p.y,mode:'chain',element:'W',color:'#c4e3ea',radius:.14,lifetime:.4,name:'Brine Skin'});}
+   break;
+  }
+  case 'razorEdge':
+   p.subclassRazorEdge={kind:razorKit.k,gear:razorKit.modular?.id??null,life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};abilityVisual(s,'ward',p,p,p,v);break;
+  case 'tideStrike':{
+   if(p.subclassFollowup?.until<=s.time)delete p.subclassFollowup;
+   aimToward(p,first.x-p.x,first.y-p.y);
+   const err=startDuelAttack(s,p,tideKit.k,{...tideKit.w,classNamedStrike:{gear:tideKit.modular?.id??null,swingCount:1},classTideStrike:{life:familyIdentity(p),kind:tideKit.k,gear:tideKit.modular?.id??null}},{allySafe:true,comboCount:1});
+   if(!err)classWeaponWear(s,p,tideKit.modular);break;
+  }
+  case 'pressurePunch':{
+   aimToward(p,first.x-p.x,first.y-p.y);
+   const err=startDuelAttack(s,p,'fist',{...bareHand,range:.82,classPressurePunch:true,classContactDice:[1,4],classContactType:'bludgeon'},{allySafe:true,comboCount:1});
+   if(!err){p.combat.hitAt=p.combatCue.hitAt=p.combat.impact+(p.combat.contactEnd-p.combat.impact)*.5;p.combatCue.half=.35;}
+   break;
+  }
+  case 'artilleryStrike':{
+   aimToward(p,artilleryTarget.x-artilleryGun.x,artilleryTarget.y-artilleryGun.y);
+   const {x,y,inside,houseHeight,fortWall,fortHeight,fortRamp}=artilleryTarget;
+   const err=startDuelAttack(s,p,'ballista',{...artilleryKit.w,classContactDice:[1,8],classContactType:'piercing'},{gun:artilleryGun,allySafe:true,comboCount:1,arrowTarget:{x,y,inside,houseHeight,fortWall,fortHeight,fortRamp}});
+   if(!err){artilleryGun.ready=p.nextHit;classWeaponWear(s,p,artilleryKit.modular);}
+   break;
+  }
+  case 'attack':{
+   if(!baseKit?.w||n!==target(o)[0])break;
+   if(!o.fullCircle)aimToward(p,n.x-p.x,n.y-p.y);
+   const named=o.fast||o.fullCircle?{fast:o.fast,fullCircle:o.fullCircle===true,swingCount:o.swingCount??1,gear:baseKit.modular?.id}:null;
+   const err=startDuelAttack(s,p,p.weapon??'fist',{...baseKit.w,range:named?baseKit.w.range:plan.range,...(named?{classNamedStrike:named}:{}),...(classPad?{classPad}:{}),...(o.impact?.length?{classOnHit:{effects:o.impact,seen:[]}}:{})},{allySafe:true,comboCount:1});
+   if(!err)classWeaponWear(s,p,baseKit.modular);
+   break;
+  }
+  case 'voluntaryProne':if(!classVoluntaryProne(s,p))classDropProne(s,p);break;
+  case 'ankleStab':{
+   if(!ankle||!classAnkleProne(s,p)||n!==first)break;
+   aimToward(p,n.x-p.x,n.y-p.y);
+   const err=startDuelAttack(s,p,'dagger',{...ankle.w,classAnkleStab:{gear:ankle.modular?.id??null,target:n.id,life:familyIdentity(n),unaware:classAnkleUnaware(s,p,n)}},{allySafe:true,comboCount:1});
+   if(!err){p.combatCue.ankleStab=true;p.combatCue.half=.38;p.combat.hitAt=p.combatCue.hitAt=p.combat.impact+(p.combat.contactEnd-p.combat.impact)*.5;classWeaponWear(s,p,ankle.modular);}
+   break;
+  }
+  case 'ambushEdge':p.subclassAmbushEdge={life:familyIdentity(p),dice:o.dice??[1,8],until:s.time+duration*REALM_PLAY_RATE};break;
+  case 'smokeSneakEdge':p.subclassSmokeSneakEdge={life:familyIdentity(p),dice:o.dice??[1,6],until:s.time+duration*REALM_PLAY_RATE};break;
+  case 'wickHex':if(classArmWickHex(s,p,n,duration))abilityVisual(s,'mark',n,p,p,v);break;
+
+  case 'shadowSide':if(!memory.shadowSide){memory.shadowSide=true;classShadowSide(s,p,shadowSide);}break;
+  case 'shadowStrike':{
+   if(!shadowKit||n!==first)break;aimToward(p,n.x-p.x,n.y-p.y);
+   const err=startDuelAttack(s,p,shadowKit.k,{...shadowKit.w,classShadowStrike:true,classNamedStrike:{gear:shadowKit.modular?.id??null,swingCount:1}},{allySafe:true,comboCount:1});
+   if(!err)classWeaponWear(s,p,shadowKit.modular);break;
+  }
+
+  case 'drawbridgeKick':{
+   if(memory.kick)break;memory.kick=true;
+   const key='classKick',spec=Object.fromEntries(kickOps.map(q=>[q.mode,true]));
+   aimToward(p,first.x-p.x,first.y-p.y);
+   const err=startDuelAttack(s,p,key,{line:'melee',range:.67,damage:classValue(s,p,{dice:[1,4],op:'damage'}),time:1,stat:'strength',classExactDamage:true,damageType:'bludgeon',classKick:spec},{allySafe:true,comboCount:1});
+   if(!err){p.combatCue.kick=true;p.combat.hitAt=p.combatCue.hitAt=p.combat.impact+(p.combat.contactEnd-p.combat.impact)*.5;}
+   break;
+  }
+  case 'caltropReaction':{
+   const until=s.time+duration*REALM_PLAY_RATE,key=id+':caltropDash',rows=(p.subclassReactions??[]).filter(r=>r.until>s.time&&r.id!==key).slice(-15);
+   p.subclassReactions=[...rows,{id:key,trigger:'caltropDash',once:true,life:familyIdentity(p),until,radius:o.radius??1,damageDice:o.damageDice??null,allyPass:o.allyPass===true,effects:[{op:'caltropReaction'}]}];s.subclassCaltropUntil=Math.max(s.subclassCaltropUntil??0,until);break;
+  }
+  case 'graftHarness':{
+   if(memory.harnessDone)break;memory.harnessDone=true;const n=harnessMinion,until=s.time+duration*REALM_PLAY_RATE;
+   const r={owner:p.id,life:familyIdentity(p),until,minion:n,original:{x:n.x,y:n.y,inside:n.inside??null,houseHeight:n.houseHeight??0},last:{x:p.x,y:p.y,inside:null,houseHeight:0},plate:harnessModes.has('plate'),extra:harnessModes.has('extra'),cleave:harnessModes.has('cleave'),rescue:harnessModes.has('rescue')};
+   delete s.elementalGolems[n.id];(s.subclassHarnesses??={})[p.id]=r;p.subclassHarnessPlateUntil=until;abilityVisual(s,'ward',p,p,p);break;
+  }
+  case 'femurBallista':{
+   if(memory.femurDone)break;memory.femurDone=true;
+   if(femurArcher)addClassBuff(s,femurArcher,{key:'allyShotRange',duration:6},6);
+   if(femurArmed)p.subclassFemur={...femurWeapon,life:familyIdentity(p),until:s.time+duration*REALM_PLAY_RATE,pin:femurModes.has('pin'),splinter:femurModes.has('splinter'),reload:femurModes.has('reload')};
+   break;
+  }
+  case 'phylacteryBackup':{
+   if(memory.backupDone)break;memory.backupDone=true;const n=backupTarget,until=s.time+duration*REALM_PLAY_RATE;
+   if(backupLanding){n.x=backupLanding.x;n.y=backupLanding.y;stopRealmStride(n);n.goal=null;abilityVisual(s,'mark',p,p,n);}
+   if(backupAttacker)classDirectDamage(s,p,backupAttacker,{damageType:'necrotic'},classValue(s,p,{op:'damage',dice:[2,8]}));
+   if(backupDown&&(backupModes.has('survive')||backupModes.has('restore'))){
+    if(stabilizeRealmPlayer(s,p,n,1,{reach:plan.range,stand:true})&&backupModes.has('restore'))applyElementalStatus(s,n,{id:'shield',duration:6,magnitude:classValue(s,p,{op:'shield',dice:[2,8]}),classStatus:true},p,elementalRuntime);
+   }else if(!backupDown){
+    if(backupModes.has('survive')){const rows=(n.subclassProtection??=[]).filter(r=>r.until>s.time&&r.id!==id+':backup');n.subclassProtection=[...rows.slice(-15),{id:id+':backup',kind:'survive',once:true,until,life:familyIdentity(n)}];}
+    if(backupModes.has('blast'))n.subclassBackup={owner:p.id,ownerLife:familyIdentity(p),life:familyIdentity(n),until};
+   }
+   break;
+  }
+  case 'lichBonus':for(const ally of [p,...allies].filter(n=>n===p||combatPartyAllies(s,p,n)))ally.subclassLichBonus={life:familyIdentity(ally),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'lichBeam':{
+   const q=classValue(s,p,{op:'damage',dice:[3,6]});classDirectDamage(s,p,lichBeam,{damageType:'necrotic',classPad},q);elementalCue(s,{x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p),tx:lichBeam.x,ty:lichBeam.y,mode:'chain',color:'#ba8cf0',radius:.24,lifetime:.65,name:'Lich-Engine soul beam'});break;
+  }
+  case 'lichDome':{
+   const until=s.time+duration*REALM_PLAY_RATE;p.subclassLichDome={x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p),life:familyIdentity(p),until};
+   s.subclassLichDomeUntil=Math.max(s.subclassLichDomeUntil??0,until);elementalCue(s,{...p.subclassLichDome,mode:'aura',radius:4,color:'#9778d9',lifetime:3,name:'Lich-Engine anti-magic dome'});break;
+  }
+  case 'bansheeAegis':{
+   if(memory.bansheeDone)break;memory.bansheeDone=true;
+   if(bansheeOnlyShatter){if(bansheeBarrier(s,bansheeTarget)?.p!==p)bansheeTarget.wardHP=0;bansheeShatter(s,p,bansheeTarget);break;}
+   bansheeTarget.subclassBansheeBarrier={owner:p.id,ownerLife:familyIdentity(p),life:familyIdentity(bansheeTarget),until:s.time+duration*REALM_PLAY_RATE,armor:bansheeModes.has('armor'),knock:bansheeModes.has('knock'),absorb:bansheeModes.has('absorb'),shatter:bansheeModes.has('shatter')};
+   s.subclassBansheeUntil=Math.max(s.subclassBansheeUntil??0,bansheeTarget.subclassBansheeBarrier.until);abilityVisual(s,'ward',bansheeTarget,p,bansheeTarget);break;
+  }
+  case 'buffTransfer':{if(memory.buffTransfer)break;memory.buffTransfer=true;const current=n.subclassBuffs?.[transferBuff.key];if(!current||current.until!==transferBuff.until||current.amount!==transferBuff.amount)break;for(const q of transferParty){const prior=q.subclassBuffs?.[transferBuff.key];if(classBuff(s,q,transferBuff.key)>=transferBuff.amount&&prior?.until>=current.until)continue;if(classBuff(s,q,transferBuff.key)>transferBuff.amount)continue;(q.subclassBuffs??={})[transferBuff.key]={amount:transferBuff.amount,until:current.until,life:familyIdentity(q)};}if(o.mode==='siphon')delete n.subclassBuffs[transferBuff.key];break;}
+  case 'skylineStrike':{
+   const from={x:p.x,y:p.y};for(const at of skylinePath)if(!classMove(s,p,at.x-p.x,at.y-p.y))break;
+   noteClassMotion(s,p,from.x,from.y);stopRealmStride(p);p.goal=null;
+   elementalCue(s,{x:from.x,y:from.y,tx:p.x,ty:p.y,mode:'flash',name:'Skyline blur',radius:.35,lifetime:.4,color:'#c9d7da'});
+   if(alive(n)&&distance(p,n)<=skylineKit.w.range+.1&&!elementalCoverRay(s,p,n)){aimToward(p,n.x-p.x,n.y-p.y);const err=startDuelAttack(s,p,skylineKit.k,{...skylineKit.w,classContactDice:[2,6],classNamedStrike:{gear:skylineKit.modular?.id??null,fast:.5,swingCount:1}},{allySafe:true,comboCount:1});if(!err)classWeaponWear(s,p,skylineKit.modular);}
+   break;
+  }
+  case 'skylineReset':p.cooldowns['subclass:'+skylineReset.id]=s.time;break;
+  case 'escrowHeat':p.subclassEscrowHeat={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE,budget:0};break;
+  case 'veilPass':commitVeilPass(s,p,veilPass);break;
+  case 'stealInspiration':{const r=takeInspiration(s,n);if(r)p.subclassInspiration={until:r.until,life:familyIdentity(p)};break;}
+  case 'cartStabilize':delete stabilizeCart.tipped;delete stabilizeCart.tipSide;stabilizeCart.subclassStableUntil=s.time+12*REALM_PLAY_RATE;break;
+  case 'gildedCheck':performGildedCheck(s,p,n,false);break;
+  case 'gildedCharm':if(!classSave(s,p,n,{stat:'perception'},'charisma','charm')){classStatus(s,p,n,{id:'charm',duration:6,magnitude:1});classDropAggro(s,p,n,3,false);}break;
+  case 'lastRitesBanish':applyMargin(banishContext,banishFoe);break;
+  case 'armoredRest':p.subclassArmoredRest={life:familyIdentity(p),until:s.time+60*REALM_PLAY_RATE};break;
+  case 'coinRestore':if(!subclassCore.coreCoinTokens(p))subclassCore.coreCoinRecharge(p);break;
+  case 'splitPotDamage':p.subclassSplitPot={life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'extraPrimaryTurn':p.subclassExtraPrimaryTurn={life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};p.subclassExtraPrimaryUntil=p.subclassExtraPrimaryTurn.until;break;
+  case 'rotCurse':if(o.mode==='weaken')addClassBuff(s,n,{key:'strengthPenalty',duration:6},2);else if(o.mode==='jump')p.subclassRotCurse={target:{id:n.id,life:familyIdentity(n)},life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE,hops:3,weak:ops.some(q=>q.op==='rotCurse'&&q.mode==='weaken')};break;
+  case 'corpsePyre':{if(memory.pyre)break;memory.pyre=true;pyre.corpse.pyreSpent=true;pyre.corpse.meat=0;pyre.corpse.color='#483d38';const source={...p,x:pyre.x,y:pyre.y,inside:pyre.inside??null,houseHeight:pyre.houseHeight??0};for(const foe of nearCombat(s,pyre.x,pyre.y,2).filter(n=>alive(n)&&isEnemyOf(s,p,n)&&inSameSpace(s,pyre,n)&&distance(pyre,n)<=2&&!elementalCoverRay(s,pyre,n)).slice(0,12))classDirectDamage(s,source,foe,{damageType:'fire'},classValue(s,p,{dice:[2,6],op:'damage'}),true);elementalCue(s,{x:pyre.x,y:pyre.y,inside:pyre.inside??null,houseHeight:pyre.houseHeight??0,mode:'impact',radius:2,color:'#ed7d32',lifetime:.8,name:'Corpse pyre'});break;}
+  case 'fearHarvest':{const q=Math.min(12,allFoes.filter(n=>alive(n)&&distance(p,n)<=3&&elementalStatus(n,'fear',s.time)).length)*2;if(q)applyElementalStatus(s,p,{id:'shield',duration:6,magnitude:q,classStatus:true},p,elementalRuntime);break;}
+  case 'classOath':if(!memory.classOath){memory.classOath=true;pruneOaths(s,oathApi);beginOath(s,p,plan.ability.id,ops.filter(q=>q.op==='classOath'),oathApi);}break;
+  case 'counterfeitSwap':{const at={x:p.x,y:p.y},to={x:counterfeit.x,y:counterfeit.y};p.x=to.x;p.y=to.y;counterfeit.x=at.x;counterfeit.y=at.y;counterfeit.anchor={...at,inside:counterfeit.inside??null};stopRealmStride(p);p.goal=null;puppetApi.moved(s,p,at);reveal(s,p);break;}
+  case 'soapyCleanse':{for(const t of oilAt)delete s.subclassOilSlicks[t.id];mortarClearWebs(s,p,subclassWorldApi);if(n.elementalStatuses?.acid)delete n.elementalStatuses.acid;break;}
+  case 'partyBond':if(!memory.partyBond){memory.partyBond=true;commitPartyBond(s,p,bondPlan,partyBondApi);}break;
+  case 'soulTether':if(!memory.soulTether){memory.soulTether=true;executeSoulTether(s,p,soulPlan,soulTetherApi);if(soulPlan.foe)abilityVisual(s,'mark',p,p,soulPlan.foe);if(soulPlan.ally)abilityVisual(s,'mark',p,p,soulPlan.ally);}break;
+  case 'clotShield':{
+   const until=s.time+duration*REALM_PLAY_RATE,key=id+':clotShield',rows=(p.subclassReactions??[]).filter(r=>r.until>s.time&&r.id!==key).slice(-15);
+   p.subclassReactions=[...rows,{id:key,trigger:'clotShield',once:true,life:familyIdentity(p),until,effects:[{op:'clotShield'}]}];s.subclassClotUntil=Math.max(s.subclassClotUntil??0,until);break;
+  }
+  case 'followupStrike':{
+   const until=s.time+duration*REALM_PLAY_RATE;
+   p.subclassFollowup={life:familyIdentity(p),kind:followupKit.k,gear:followupKit.modular?.id??null,hitOnly:o.hitOnly===true,until};s.subclassFollowupUntil=Math.max(s.subclassFollowupUntil??0,until);break;
+  }
+  case 'tandemAction':if(!memory.tandemCast){memory.tandemCast=true;beginTandemCast(s,p,tandemPlan,puppetApi,(n,d)=>classValue(s,p,{dice:[n,d]}));}break;
+  case 'decoyAction':if(!memory.decoyCast){memory.decoyCast=true;beginDecoyCast(s,p,decoyPlan,puppetApi,(n,d)=>classValue(s,p,{dice:[n,d]}));}break;
+  case 'puppetAction':if(!memory.puppetCast){memory.puppetCast=true;beginPuppetCast(s,p,puppetPlan,puppetApi,(n,d)=>classValue(s,p,{dice:[n,d]}));}break;
+  case 'signalSupply':if(!memory.signalSupply){memory.signalSupply=true;startSignalSupply(s,p,signalSupply);}break;
+  case 'classFlare':if(!memory.classFlare){memory.classFlare=true;const fire=ops.find(o=>o.op==='classFlare'&&o.mode==='burn');emitClassFlare(s,p,fire?(fire===o?q:classValue(s,p,fire)):0,ops.some(o=>o.op==='classFlare'&&o.mode==='blind'));}break;
+  case 'corpseRemoteLoot':if(!memory.corpseRemoteLoot){memory.corpseRemoteLoot=true;commitCorpseRemoteLoot(s,p,remoteLoot,plan.range);}break;
+  case 'corpseFind':{const row=corpseItems.find(r=>r.item===o.item);if(row&&!memory['find:'+o.item]){memory['find:'+o.item]=true;commitCorpseFind(s,p,row);}break;}
+  case 'corpsePotion':if(!memory.corpsePotion){memory.corpsePotion=true;commitCorpseFind(s,p,corpsePotion);}break;
+  case 'mailbagFree':armMailbagFree(s,p);break;
+  case 'coffinAreaWard':armCoffinAreaWard(s,p,n);break;
+  case 'areaAvoid':armAreaAvoid(s,n,o.mode);break;
+  case 'draftSense':armDraftSense(s,p,o.mode,n);break;
+  case 'scaldMist':releaseScaldMist(s,p,plan,v,cast?.materials);break;
+  case 'drownPool':createDrownPool(s,p,n,v,plan,cast?.materials);break;
+  case 'tankReserve':armAirTank(s,p);break;
+  case 'swimMode':n.subclassSwimUntil=s.time+60*REALM_PLAY_RATE;break;
+  case 'bonusCleanse':{
+   const k=['poison','bleed'].find(k=>elementalStatus(n,k,s.time));if(k)delete n.elementalStatuses[k];
+  }break;
+  case 'bonusPatch':{
+   if(bonusGear===gearEquippedItem(n,'armor')&&bonusGear.durability>0&&spendRealmCraft(s,n,{cloth:1}).ok)bonusGear.durability=Math.min(bonusGear.maxDurability,bonusGear.durability+5);
+  }break;
+  case 'mortarClear':classMortarClear(s,p);break;
+  case 'runeDraw':if(!memory.runeDraw){memory.runeDraw=true;executeRuneDraw(s,p,runePlan);}break;
+  case 'trapPace':addClassBuff(s,n,{key:'ignoreTrapSlow',duration:6},1);if(n.elementalStatuses?.slow?.trapSlow)delete n.elementalStatuses.slow;break;
+  case 'neutralizeCurse':{if(!o.curseOnly&&n.elementalStatuses?.poison?.until>s.time)delete n.elementalStatuses.poison;if(classBuff(s,n,'lowerNextRoll'))delete n.subclassBuffs.lowerNextRoll;else if(o.touch){const g=classWornGear(n).find(gearCursed);if(g){delete g.curse;delete g.curseKnown;}}}break;
+  case 'cauterize':{
+   const heated=chargeMaterials(s,p,{elements:['F'],fundedSeconds:0,dir:v},{kind:'spell',tier:1});
+   if(heated?.sources?.F?.length&&elementalStatus(n,'bleed',s.time)){
+    delete n.elementalStatuses.bleed;physicalDamage(s,n,2,'Cauterization heat',n);
+    elementalCue(s,{x:n.x,y:n.y,inside:n.inside??null,mode:'impact',radius:.3,color:'#e59859',name:'Cauterized wound',lifetime:.5});
+   }
+  }break;
+  case 'mireRescue':n.subclassFloatUntil=s.time+6*REALM_PLAY_RATE;elementalCue(s,{x:n.x,y:n.y,mode:'ward',radius:.5,color:'#8ecbdb',name:'Mire rescue buoyancy',lifetime:.5});break;
+  case 'floatWarm':if(cast?.materials?.sources?.F?.length){
+   n.subclassFloatUntil=s.time+6*REALM_PLAY_RATE;
+   if(fixtureCooldown(s,n,'warm',28)){n.stamina=Math.min(maxStamina(s,n),(n.stamina??0)+12);n.mana=Math.min(maxMana(s,n),(n.mana??0)+6);}
+   elementalCue(s,{x:n.x,y:n.y,inside:n.inside??null,houseHeight:houseLevel(n),mode:'aura',radius:.5,color:'#f6c581',name:'Shared warmth',lifetime:.6});
+  }break;
+  case 'siltHide':if(usePlayerSneak(s,n,true))n.subclassSiltHideUntil=s.time+6*REALM_PLAY_RATE;break;
+  case 'oilBlade':if(!memory.bladeOil){memory.bladeOil=true;commitBladeOil(s,p,bladeOil);}break;
+  case 'tankPressure':if(!memory.tankPressure){memory.tankPressure=true;releaseTankPressure(s,p,plan,v,ops.some(x=>x.op==='tankReserve'));}break;
+  case 'quickHide':
+   // A bonus-action crouch waives only the normal post-attack recovery.
+   // The standard sight/lighting/hearing checks still decide whether an
+   // observer sees the crouching player; this is not invisibility.
+   if(n===p){delete p.sneakRecover;usePlayerSneak(s,p,true);}
+   break;
+  case 'oarGuard':
+   if(o.mode==='parry')addClassBuff(s,p,{key:'armor',duration:6,condition:{guarding:true,heldProp:'classOar'}},2);
+   else if(o.mode==='push'&&oarPush)classMove(s,p,oarPush.dx,oarPush.dy);
+   else if(o.mode==='splash')armAreaAvoid(s,p,'oar');
+   break;
+  case 'scrapLuck':if(!memory.scrapLuck){memory.scrapLuck=true;commitScrapLuck(s,p,scrapLuck);}break;
+  case 'royalSeal':if(!memory.royalSeal){memory.royalSeal=true;if(ops.some(o=>o.op==='royalSeal'&&o.mode==='command'))commandRoyalSeal(s,p,royalSeal.command);if(ops.some(o=>o.op==='royalSeal'&&o.mode==='rally'))rallyRoyalSeal(s,p,royalSeal.militia);if(ops.some(o=>o.op==='royalSeal'&&o.mode==='pass'))memory.sealReport=grantRoyalSeal(s,p,royalSeal).message;else if(ops.some(o=>o.op==='royalSeal'&&o.mode==='check'))memory.sealReport=royalSeal.report;}break;
+  case 'meltMail':meltWornMail(s,p,n);break;
+  case 'mudArmor':if(!memory.mudArmor){memory.mudArmor=true;commitMudArmor(s,p,mudArmor);}break;
+  case 'mineralSwap':if(!memory.mineralSwap){memory.mineralSwap=true;carryPackAction(s,p,mineralSwap);}break;
+  case 'rustLoan':if(!memory.rustLoan){memory.rustLoan=true;commitRustLoan(s,p,rustLoan);}break;
+  case 'classWrit':if(!memory.classWrit){memory.classWrit=true;const pause=ops.some(o=>o.op==='classWrit'&&o.mode==='pause'),penalty=ops.some(o=>o.op==='classWrit'&&o.mode==='punish');if(ops.some(o=>o.op==='classWrit'&&o.mode==='weaken'))weakenWritFoes(s,p,allFoes);if(pause)startWrit(s,p,allies,allFoes,penalty);else if(penalty)armWritPunishment(s,p);}break;
+  case 'courierSlip':if(!memory.courierSlip){memory.courierSlip=true;commitCourierSlip(s,p,courierSlip);}break;
+  case 'courierOrb':if(!memory.courierOrb){memory.courierOrb=true;commitCourierOrb(s,p,courierOrb);}break;
+  case 'courierBurden':if(!memory.courierBurden){memory.courierBurden=true;commitCourierBurden(s,p,burden);}break;
+  case 'courierRedirect':commitCourierRedirect(s,p,redirect);break;
+  case 'courierDelivery':if(!memory.courierDelivered){memory.courierDelivered=true;commitCourierDelivery(s,p,delivery);}break;
+  case 'collateralAction':{
+   if(memory.collateralDone)break;memory.collateralDone=true;
+   let seized=false;
+   if(preparedCollateral){seized=commitCollateralTake(s,p,first,preparedCollateral,plan.ability.classId);}
+   else if(collateralDrop)equipmentDropFromHand(s,first,{slot:collateralDrop.paper,item:collateralDrop.kind,gear:collateralDrop.gear},true);
+   if(damageGear)damageCollateralGear(s,p,first,collateralDamageRow,damageGear.mode,o===damageGear?q:classValue(s,p,damageGear),seized?preparedCollateral:null);
+   if(stripRow&&equipmentAtSlot(first,stripRow.paper)?.kind===stripRow.kind)equipmentDropFromHand(s,first,{slot:stripRow.paper,item:stripRow.kind,gear:stripRow.gear},true);
+   if(ward&&seizedHeld(p,plan.ability.classId))p.subclassSeizedWard={classId:plan.ability.classId,mode:ward.mode,until:s.time+(ward.duration??6)*REALM_PLAY_RATE};
+   break;
+  }
+  case 'threadLock':{
+   if(o.mode==='reaction'){p.subclassThreadSnare={until:s.time+duration*REALM_PLAY_RATE,range:6};break;}
+   if(!subclassCore.coreLinkThread(p,n,s.time+(o.mode==='bleed'?6.2:duration)*REALM_PLAY_RATE,s.time,'enemy'))break;
+   if(o.mode==='restrain'){lockClassHand(s,n,duration);addClassBuff(s,n,{key:'weaponJam',duration},1);addClassBuff(s,n,{key:'spellJam',duration},1);classInterrupt(s,n,'attack');}
+   if(o.mode==='bleed')classStatus(s,p,n,{id:'bleed',duration:6.1,magnitude:1,dice:[1,6],interval:6});
+   if(o.mode==='steal')commitThreadSteal(s,p,n,theft);
+   abilityVisual(s,'mark',n,p,p,v);break;
+  }
+  case 'threadYank':if(!memory.threadYank){memory.threadYank=true;beginThreadYank(s,p,n,ops.filter(x=>x.op==='threadYank'));}break;
+  case 'wickReveal':{
+   const candidates=nearCombat(s,p.x,p.y,plan.range).filter(a=>a!==p&&alive(a)&&!a.ghost&&!a.offline&&isEnemyOf(s,p,a)&&inSameSpace(s,p,a)&&distance(p,a)<=plan.range&&
+    (classBuff(s,a,'invisible')||realmSneaking(s,a))&&!elementalCoverRay(s,p,a)).sort(order).slice(0,4);
+   for(const a of candidates){
+    subclassCore.coreLinkWick(p,a,s.time+duration*REALM_PLAY_RATE,s.time);abilityVisual(s,'mark',a,p,p,v);
+   }
+   if(candidates.length)s.subclassWicksUntil=Math.max(s.subclassWicksUntil??0,s.time+duration*REALM_PLAY_RATE);
+   addClassBuff(s,p,{key:'truesight',duration},plan.range);
+   break;
+  }
+  case 'glassAegis':{
+   if(memory.aegis)break;memory.aegis=true;
+   const cargo={pack:{}};if(carryPackMove(aegisSource.holder,cargo,'glass',1)!==1)break;aegisSource.finish?.();
+   const mode=m=>aegisOps.some(q=>q.mode===m),until=s.time+6*REALM_PLAY_RATE,hp=mode('absorb')?12:1;
+   p.subclassGlassAegis={life:familyIdentity(p),until,hp,armor:mode('armor'),burst:mode('shatter'),cargo,last:{x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p),role:p.role}};
+   p.subclassGlassShellUntil=until;p.subclassGlassShellHP=hp;abilityVisual(s,'ward',p,p,p);break;
+  }
+  case 'quartzBeam':if(!memory.quartz){memory.quartz=true;fireQuartz(s,p,quartz);}break;
+  case 'mirrorImage':if(!memory.mirror){memory.mirror=true;startMirrorImage(s,p,mirrorAt);}break;
+  case 'houndRide':startHoundRide(s,p,rideDog);break;
+  case 'houndTactics':p.subclassHoundTactics={id:tacticsDog.id,dogLife:familyIdentity(tacticsDog),life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'fleaBite':{
+   if(memory.fleaDone)break;memory.fleaDone=true;
+   if(fleaDog){fleaDog.subclassFleaBite={ownerLife:familyIdentity(p),target:fleaTarget.id,life:familyIdentity(fleaTarget),until:s.time+6*REALM_PLAY_RATE,hex:fleaMode('hex'),poison:fleaMode('poison')};fleaDog.command='attack';fleaDog.commandTarget=fleaTarget.id;fleaDog.nextHit=Math.min(fleaDog.nextHit??s.time,s.time);}
+   if(scurry){addClassBuff(s,p,{key:'immune:opportunity',duration:1},1);const old={x:p.x,y:p.y};if(classMove(s,p,scurry.x-p.x,scurry.y-p.y)){noteClassMotion(s,p,old.x,old.y);stopRealmStride(p);p.goal=null;p.task=null;}}
+   break;
+  }
+  case 'houndDrag':{
+   p.subclassHoundDrag=dragPlan;p.subclassPierVaultUntil=s.time+dragPlan.duration*REALM_PLAY_RATE;dragDog.houndDragging=true;aimToward(dragDog,v.x,v.y);stopRealmStride(p);p.goal=null;p.task=null;abilityVisual(s,'mark',dragDog,p,dragDog);break;
+  }
+  case 'houndPack':if(!memory.houndDone){memory.houndDone=true;startHoundPack(s,p,houndPlan,houndApi);}break;
+  case 'houndMiracle':p.subclassHoundMiracle={id:miracleDog.id,life:familyIdentity(miracleDog),ownerLife:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'houndCamp':campDog.subclassHoundCamp={id:camp.id,type:camp.type};campDog.command='guard';campDog.anchor=camp.at;campDog.commandTarget=null;delete campDog.targetId;abilityVisual(s,'mark',camp.at,p,campDog);break;
+  case 'ventriloquist':if(!memory.curseDone){memory.curseDone=true;startVentriloquist(s,p,cursePlan,spiritTacticsApi);abilityVisual(s,'ward',cursePlan.n,p,cursePlan.n);}break;
+  case 'poltergeist':if(!memory.polterDone){memory.polterDone=true;startPoltergeist(s,p,polterPlan,spiritTacticsApi);abilityVisual(s,'mark',polterPlan.spirit,p,polterPlan.first);}break;
+  case 'choirBorrow':if(!memory.choirBorrowDone){memory.choirBorrowDone=true;startChoirBorrow(s,p,borrowPair,choirBorrowApi);abilityVisual(s,'ward',borrowPair.ally,p,borrowPair.thrall);}break;
+  case 'choirEncore':{
+   if(memory.choirEncoreDone)break;memory.choirEncoreDone=true;const until=s.time+6*REALM_PLAY_RATE;
+   if(encoreOps.some(q=>q.mode==='survive')){const rows=(encoreThrall.subclassProtection??=[]).filter(r=>r.until>s.time&&r.id!==id+':encore');encoreThrall.subclassProtection=rows.slice(-15);encoreThrall.subclassProtection.push({id:id+':encore',kind:'survive',once:true,until});}
+   if(encoreReceipt){const at=s.time+.65*REALM_PLAY_RATE;encoreThrall.subclassEncore={...encoreReceipt,at,ownerLife:familyIdentity(p)};delete encoreThrall.subclassChoirLastHit;encoreThrall.nextHit=at+1.5*REALM_PLAY_RATE;encoreThrall.abilityCue={signature:'Encore',until:at+.3*REALM_PLAY_RATE};}
+   break;
+  }
+  case 'choirBond':{
+   if(putChoirBond(s,p,n,choirThrall,o.mode,duration,choirApi)){
+    if(o.mode==='shield')for(const ally of [n,choirThrall])applyElementalStatus(s,ally,{id:'shield',duration,magnitude:classValue(s,p,{dice:[1,6]})},p,elementalRuntime);
+    abilityVisual(s,'ward',n,p,p,v);abilityVisual(s,'ward',choirThrall,p,p,v);
+   }break;
+  }
+  case 'parityLease':{
+   const rows=(n.subclassParity??=[]).filter(r=>r.until>s.time&&r.mode!==o.mode&&r.life===familyIdentity(n));
+   n.subclassParity=rows.slice(-3);n.subclassParity.push({mode:o.mode,until:s.time+duration*REALM_PLAY_RATE,life:familyIdentity(n)});break;
+  }
+  case 'weaponHeat':{
+   const item=classHeldHeatWeapon(n);
+   if(item)n.subclassWeaponHeat={gear:item.id,kind:n.weapon,until:s.time+duration*REALM_PLAY_RATE};
+   break;
+  }
+  case 'weaponEdge':{
+   const key=id+':'+o.element,bag=(n.subclassWeaponEdges??=[]).filter(e=>e.until>s.time&&e.key!==key).slice(-5);
+   bag.push({key,until:s.time+duration*REALM_PLAY_RATE,...(o.edgeDice?{dice:o.edgeDice}:{}),...(o.rangedLong?{rangedLong:true}:{}),...(o.damageType?{types:[o.damageType].flat()}:{}),...(o.healOnHit?{healOnHit:o.healOnHit}:{})});
+   n.subclassWeaponEdges=bag;abilityVisual(s,'ward',n,p,p,v);break;
+  }
+  case 'calm':if(!n.role&&isEnemyOf(s,n,p)){n.subclassCalm={id:p.id,life:familyIdentity(p),until:s.time+duration*REALM_PLAY_RATE};n.combat=null;n.combatCue=null;classDropAggro(s,p,n,12,false);abilityVisual(s,'mark',n,p,p,v);}break;
+  case 'taunt':if(!n.role&&isEnemyOf(s,n,p)){n.subclassTaunt={id:p.id,life:familyIdentity(p),until:s.time+duration*REALM_PLAY_RATE};aimToward(n,p.x-n.x,p.y-n.y);}break;
+  case 'dropAggro':classDropAggro(s,p,n,o.radius??12,!!o.clearMarks);break;
+  case 'dirgeFlee':{
+   if(n.mount||n.livestockMount||n.chassisRide||n.tradeCart||n.bodyCarry||n.carryingPlayerRole||royalDetained(s,n)||jailedActor(s,n)||battleCampDetained(s,n)||classGrappled(s,n)||classBuff(s,n,'immune:displacement')||elementalStatus(n,'root',s.time))break;
+   const dx=n.x-p.x,dy=n.y-p.y,len=Math.hypot(dx,dy);if(len>.03){const until=s.time+1.5*REALM_PLAY_RATE;(s.subclassDirgeFlees??={})[n.id]={caster:p.id,casterLife:familyIdentity(p),life:familyIdentity(n),until,dx:dx/len,dy:dy/len,left:2};n.subclassDirgeFleeUntil=until;aimToward(n,dx,dy);stopRealmStride(n);n.goal=null;n.nav=null;classInterrupt(s,n,'attack');}break;
+  }
+  case 'motionPunish':{
+   const list=s.subclassMotionWatchIds??=[];if(!list.includes(n.id)&&list.length>=96)break;if(!list.includes(n.id))list.push(n.id);
+   const rows=(n.subclassMotionPunish??=[]).filter(r=>r.until>s.time&&r.source!==p.id).slice(-3);
+   n.subclassMotionPunish=[...rows,{source:p.id,sourceLife:familyIdentity(p),life:familyIdentity(n),x:n.x,y:n.y,inside:n.inside??null,level:houseLevel(n),until:s.time+duration*REALM_PLAY_RATE,effect:{op:'damage',damageType:o.damageType??'psychic',dice:o.dice??[1,4]}}];break;
+  }
+  case 'swapAllies':if(swaps.has(o)){const pair=swaps.get(o),valid=plan.ability.id==='cls-cartographer-of-ruin-01'?classGridSwapPair(s,p,[pair.a,pair.b],o.distance??2):classSwapPair(s,[pair.a,pair.b],o.distance??2);if(valid)classCommitSwap(s,pair);}break;
+  case 'quickDraw':if(quick)equipWeaponByHand(s,p,quick);break;
+  case 'handLock':lockClassHand(s,n,duration,o.weaponOnly===true);break;
+  case 'debtorForeclose':{if(o.mode==='shackle'){classStatus(s,p,n,{id:'root',duration:6,magnitude:1});}else if(o.mode==='teleport'){const prior={x:p.x,y:p.y};p.x=debtorLanding.x;p.y=debtorLanding.y;stopRealmStride(p);p.goal=null;puppetApi.moved(s,p,prior);reveal(s,p);}else if(o.mode==='execute'){classDirectDamage(s,p,n,{damageType:'necrotic'},q,true);}break;}
+  case 'mark':if(applyClassMark(s,p,n,plan.ability.id,o,REALM_PLAY_RATE))abilityVisual(s,'mark',n,p,p,v);break;
+  case 'world':applySubclassWorld({...worldContext(n),value:q},o);break;
+  case 'damage':{const dealt=classDirectDamage(s,p,n,{...o,classPad,classKeyStamp:keyStamp,classSneakStamp:sneakStamp},q);inflicted+=dealt;if(dealt>0)hits.add(n.id);abilityVisual(s,'mark',n,p,p,v);break;}
+  case 'heal':elementalHeal(s,p,n,o.full?maxHealth(s,n):q);break;
+  case 'healDamage':elementalHeal(s,p,n,inflicted*(o.factor??.5));break;
+  case 'healPerHit':for(const _ of hits)elementalHeal(s,p,n,classValue(s,p,o));break;
+  case 'aura':{
+   const bag=(p.subclassAuras??=[]).filter(a=>a.until>s.time&&a.id!==id+':'+o.element);
+   p.subclassAuras=bag.slice(-7);p.subclassAuras.push({id:id+':'+o.element,point:classAuraPoint(p,cast,v,plan,o),side:o.side??'allies',radius:clamp(o.radius??2,.25,7),
+    interval:clamp(o.interval??6,.25,30),until:s.time+duration*REALM_PLAY_RATE,next:s.time+(o.firstDelay??0)*REALM_PLAY_RATE,effects:o.effects,...(o.stacking?{stacking:true,stack:0}:null)});break;
+  }
+  case 'gearDamage':for(const slot of Array.isArray(o.slot)?o.slot:[o.slot]){
+   const k=slot==='shield'?'offhand':slot,gear=gearEquippedItem(n,k);
+   if(gear)gearWear(gear,o.break?gear.durability:Math.max(1,q));
+   else if(o.break&&slot==='shield'&&n.offhand==='woodShield'&&n.pack?.woodShield>0){add(n.pack,'woodShield',-1);delete n.offhand;}
+  }break;
+  case 'stamina':n.stamina=Math.max(0,Math.min(maxStamina(s,n),(n.stamina??0)+q));break;
+  case 'shield':applyElementalStatus(s,n,{id:'shield',duration,magnitude:q,classStatus:true},p,elementalRuntime);break;
+  case 'status':if(!o.afterPull||pulledActors.has(n.id))classStatus(s,p,n,o);break;
+  case 'openingInitiative':if(n===p||combatPartyAllies(s,p,n)){
+   const until=s.time+duration*REALM_PLAY_RATE;n.subclassOpeningInitiative={life:familyIdentity(n),amount:q,tie:o.tie===true,priority:o.priority===true,until};
+   s.subclassInitiativeUntil=Math.max(s.subclassInitiativeUntil??0,until);
+  }break;
+  case 'openingEdge':if(n===p||combatPartyAllies(s,p,n))n.subclassOpeningEdge={life:familyIdentity(n),dice:o.dice??[1,4],armedAt:s.time,until:s.time+duration*REALM_PLAY_RATE};break;
+  case 'fallAnchor':{
+   if(memory.anchorDone)break;memory.anchorDone=true;
+   const paid=spendRealmCraft(s,p,anchorCost);if(!paid.ok)break;
+   anchorAlly.subclassFallAnchor={life:familyIdentity(anchorAlly),source:p.id,sourceLife:familyIdentity(p),anchor:{x:p.x,y:p.y},until:s.time+6*REALM_PLAY_RATE};
+   elementalCue(s,{x:p.x,y:p.y,tx:anchorAlly.x,ty:anchorAlly.y,mode:'chain',color:'#c8b794',radius:.08,lifetime:.45,name:'Trip-Weave safety line'});break;
+  }
+  case 'selfCounterShot':{
+   const key=id+':selfCounterShot',until=s.time+duration*REALM_PLAY_RATE,rows=(p.subclassReactions??[]).filter(r=>r.until>s.time&&r.id!==key).slice(-15);
+   p.subclassReactions=[...rows,{id:key,trigger:'selfCounterShot',once:true,life:familyIdentity(p),weapon:selfCounter.k,gear:selfCounter.modular?.id??null,until,effects:[{op:'counterShotReceipt'}]}];break;
+  }
+  case 'partyCounterShot':{
+   const key=id+':counterShot',until=s.time+duration*REALM_PLAY_RATE,rows=(p.subclassReactions??[]).filter(r=>r.until>s.time&&r.id!==key).slice(-15);
+   p.subclassReactions=[...rows,{id:key,trigger:'partyCounterShot',once:true,life:familyIdentity(p),archer:counterArcher.id,archerLife:familyIdentity(counterArcher),until,effects:[{op:'counterShotReceipt'}]}];s.subclassCounterShotUntil=Math.max(s.subclassCounterShotUntil??0,until);break;
+  }
+  case 'buff':addClassBuff(s,n,o,q);break;
+  case 'opportunityGrip':
+  case 'opportunityChain':{
+   const chain=o.op==='opportunityChain';if(!chain&&ops.some(q=>q.op==='opportunityChain'))break;
+   const key=id+':opportunity',rows=(n.subclassReactions??=[]).filter(r=>r.until>s.time&&r.id!==key).slice(-15);
+   const kit=classOpportunityKit(n,{chain}),reach=(kit?.w.range??0)+(chain?0:classBuff(s,n,'reach'))+.18;
+   const contacts=nearCombat(s,n.x,n.y,reach).filter(t=>alive(t)&&isEnemyOf(s,n,t)&&inSameSpace(s,n,t)&&distance(n,t)<=reach&&!elementalCoverRay(s,n,t)).slice(0,12).map(t=>({id:t.id,life:familyIdentity(t),x:t.x,y:t.y}));
+   n.subclassReactions=[...rows,{id:key,trigger:'opportunity',once:true,effects:[{op:'grapple'}],chain,grip:!chain||ops.some(q=>q.op==='opportunityGrip'),gripBleed:ops.find(q=>q.op==='gripBleed')?{id:'bleed',duration:6.1,dice:ops.find(q=>q.op==='gripBleed').dice??[1,4],magnitude:1,interval:6}:null,until:s.time+duration*REALM_PLAY_RATE,contacts,origin:{x:n.x,y:n.y}}];break;
+  }
+  case 'grapple':takeClassGrip(s,p,n,duration);break;
+  case 'grappleLarge':if(classLargeGripTarget(n)&&(classGripSource(s,n)===p||takeClassGrip(s,p,n,duration,1.15,{large:true})))n.subclassRestrainedUntil=n.subclassGrapple.until;break;
+  case 'gripDrag':classGripDrag(s,p,n,o);break;
+  case 'gripCrush':classGripCrush(s,p,n,o);break;
+  case 'gripHealEscape':classArmGripEscapeHeal(s,p,n,o);break;
+  case 'gripBleed':if(!ops.some(q=>q.op==='opportunityGrip')&&first&&classGripSource(s,first)===p)classStatus(s,p,first,{id:'bleed',duration:6.1,dice:o.dice??[1,4],magnitude:1,interval:6});break;
+  case 'grappleRestrain':if(classGripSource(s,n)===p){n.subclassGrapple.until=s.time+duration*REALM_PLAY_RATE;n.subclassGrappledUntil=n.subclassGrapple.until;n.subclassRestrainedUntil=n.subclassGrapple.until;}break;
+  case 'escapeGrapple':{const held=o.mode==='source'?elementalActor(s,n.subclassGrip?.target):n;if(held&&(o.mode!=='source'||classGripSource(s,held)===n))releaseClassGrip(s,held);break;}
+  case 'rescueReaction':{
+   const key=id+':'+o.element+':downedAlly',rows=(n.subclassReactions??=[]).filter(r=>r.until>s.time&&r.id!==key).slice(-15);
+   n.subclassReactions=[...rows,{id:key,trigger:'downedAlly',once:true,effects:[{op:'stabilize'}],life:familyIdentity(n),until:s.time+duration*REALM_PLAY_RATE,radius:Math.min(6,Math.max(.25,o.radius??3))}];break;
+  }
+  case 'approachRescue':{
+   const planPoint=rescueApproaches.get(o);if(!planPoint)break;
+   const {x,y}=p;classMove(s,p,planPoint.x-x,planPoint.y-y);noteClassMotion(s,p,x,y);stopRealmStride(p);p.goal=null;p.task=null;break;
+  }
+  case 'deathSaveBonus':n.subclassDeathSaveBonus={life:familyIdentity(n),amount:Math.max(0,Math.min(5,q))};break;
+  case 'deathSaveAura':n.subclassDeathSaveAura={life:familyIdentity(n),amount:Math.max(0,Math.min(5,q)),radius:Math.max(.25,Math.min(6,o.radius??3)),until:s.time+duration*REALM_PLAY_RATE,used:[]};break;
+  case 'deathSaveOverride':if(n.rescue?.state==='downed')n.subclassDeathSaveOverride={life:familyIdentity(n),fellAt:n.rescue.fellAt,source:p.id,sourceLife:familyIdentity(p),radius:Math.max(.25,Math.min(plan.range,o.radius??3))};break;
+  case 'reactionRefresh':refreshClassReactions(s,n,Math.min(16,o.count??1));break;
+  case 'reactionExtra':n.subclassExtraReaction={uses:Math.max(1,Math.min(2,q||1)),until:s.time+duration*REALM_PLAY_RATE,life:familyIdentity(n)};break;
+  case 'mireRoot':case 'tensionDodge':case 'sinteredSidestep':{const key=id+':'+o.op,rows=(n.subclassReactions??[]).filter(r=>r.until>s.time&&r.id!==key).slice(-15);n.subclassReactions=[...rows,{id:key,trigger:o.op,once:true,life:familyIdentity(n),until:s.time+duration*REALM_PLAY_RATE,effects:[{op:o.op}]}];break;}
+  case 'wildStable':p.subclassWildStable={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE};break;
+  case 'harmonyFollow':case 'harmonyShatter':if(!memory.harmonyDone){
+   memory.harmonyDone=true;const prior=p.nextHit;aimToward(p,harmonyTarget.x-p.x,harmonyTarget.y-p.y);
+   if(harmonyFollow)p.nextHit=Math.min(p.nextHit??s.time,s.time);
+   const err=startDuelAttack(s,p,harmonyKit.k,{...harmonyKit.w,classHarmony:{shatter:harmonyShatter,target:harmonyTarget.id,life:familyIdentity(harmonyTarget)}},{allySafe:true,comboCount:1});
+   p.nextHit=Math.max(prior??0,p.nextHit??0);if(!err){classWeaponWear(s,p,harmonyKit.modular);if(harmonyFollow)delete p.subclassHarmonyReceipt;}
+  }break;
+  case 'dampenedStore':p.subclassDampened={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE,amount:0};break;
+  case 'echoExtend':if(echoDuration){if(echoDuration.key)echoDuration.n[echoDuration.key]+=6*REALM_PLAY_RATE;else echoDuration.q.until+=6*REALM_PLAY_RATE;}break;
+  case 'echoRing':{
+   const ring={id:'echo:'+ (++s.serial),owner:p.id,life:familyIdentity(p),x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p),radius:2,held:0,until:s.time+6*REALM_PLAY_RATE};
+   s.subclassEchoRings=[...(s.subclassEchoRings??[]).filter(r=>r.until>s.time&&r.owner!==p.id).slice(-15),ring];elementalCue(s,{x:ring.x,y:ring.y,inside:ring.inside,houseHeight:ring.houseHeight,radius:ring.radius,mode:'aura',name:'Echo ring',color:'#e9c57e',lifetime:6});break;
+  }
+  case 'echoWave':if(!memory.echoWave){memory.echoWave=true;startBellWave(s,p,'echo',ops,v,bellWaveApi);}break;
+  case 'seismicWave':startBellWave(s,p,'seismic',ops,v,bellWaveApi);break;
+  case 'catWave':startBellWave(s,p,'cat',[...ops,...catStatus],v,bellWaveApi);break;
+  case 'padBonus':p.subclassPadBonus={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE};break;
+  case 'padFeedback':p.subclassPadFeedback={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE};break;
+  case 'scrambleAura':{
+   const until=s.time+6*REALM_PLAY_RATE,rows=(p.subclassAuras??=[]).filter(r=>r.until>s.time&&!r.scramble).slice(-7);
+   p.subclassAuras=[...rows,{id:id+':scramble',scramble:true,life:familyIdentity(p),radius:4,interval:.25,until,next:s.time,inside:[]}];s.subclassScrambleUntil=Math.max(s.subclassScrambleUntil??0,until);break;
+  }
+  case 'keySave':p.subclassKeySave={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE};break;
+  case 'keyEdge':p.subclassKeyEdge={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE};break;
+  case 'elementSwap':case 'volatileShift':p.subclassElementSwap={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE,mode:ops.some(q=>q.op==='elementSwap')?'chosen':'volatile',volatile:ops.some(q=>q.op==='volatileShift')};break;
+  case 'adaptResistance':p.subclassAdaptResistance={life:familyIdentity(p),until:s.time+6*REALM_PLAY_RATE};break;
+  case 'classEventTrigger':case 'guiltRedirect':case 'ledgerIntercept':{
+   const trigger=['guiltRedirect','ledgerIntercept'].includes(o.op)?o.op:o.trigger,key=id+':'+trigger;
+   const bag=(p.subclassReactions??=[]).filter(r=>r.until>s.time&&r.id!==key).slice(-15);
+   p.subclassReactions=[...bag,{id:key,trigger,life:familyIdentity(p),once:true,until:s.time+6*REALM_PLAY_RATE,...(trigger==='defaultMiss'?{foe:first.id,foeLife:familyIdentity(first)}:{}),effects:['guiltRedirect','ledgerIntercept'].includes(o.op)?[{op:o.op}]:eventOps}];
+   const lease=['guiltRedirect','ledgerIntercept'].includes(trigger)?'subclassGuiltRedirectUntil':'subclassContactEventUntil';s[lease]=Math.max(s[lease]??0,s.time+6*REALM_PLAY_RATE);
+   break;
+  }
+  case 'reactive':{
+   const bag=(n.subclassReactions??=[]).filter(x=>x.until>s.time&&x.id!==id+':'+o.element+':'+o.trigger);
+   n.subclassReactions=bag.slice(-15);
+   n.subclassReactions.push({id:id+':'+o.element+':'+o.trigger,trigger:o.trigger,filter:o.filter??null,once:o.once!==false,effects:o.effects,until:s.time+duration*REALM_PLAY_RATE});break;
+  }
+  case 'coinReaction':{
+   const rows=(n.subclassCoinReactions??=[]).filter(r=>r.until>s.time&&r.mode!==o.mode);
+   n.subclassCoinReactions=rows.slice(-7);n.subclassCoinReactions.push({mode:o.mode,filter:o.filter??null,requireFlip:o.requireFlip!==false,...(o.hpCost>0?{hpCost:o.hpCost}:{}),until:s.time+duration*REALM_PLAY_RATE});break;
+  }
+  case 'shotRule':{
+   const rows=(n.subclassShotRules??=[]).filter(r=>r.until>s.time&&r.mode!==o.mode);
+   n.subclassShotRules=rows.slice(-7);n.subclassShotRules.push({...o,until:s.time+duration*REALM_PLAY_RATE});break;
+  }
+  case 'delayDamage':n.subclassDelayRule={delay:o.delay??6,once:o.once!==false,until:s.time+duration*REALM_PLAY_RATE};break;
+  case 'reflectDelayed':{
+   const rows=n.subclassDelayedDamage??=[];n.subclassDelayedDamage=rows.filter(r=>!reflectedDeferred(s,n,r));
+   n.subclassReflectDelayUntil=s.time+duration*REALM_PLAY_RATE;break;
+  }
+  case 'projectileGuard':{
+   const rows=(n.subclassProjectileGuards??=[]).filter(r=>r.until>s.time&&r.id!==id+':'+o.element);
+   n.subclassProjectileGuards=rows.slice(-7);n.subclassProjectileGuards.push({id:id+':'+o.element,mode:o.mode,filter:o.filter??'any',...(o.returnDice?{returnDice:o.returnDice}:{}),once:o.once!==false,until:s.time+duration*REALM_PLAY_RATE});break;
+  }
+  case 'immune':for(const key of o.ids??[])addClassBuff(s,n,{key:'immune:'+key,duration},1);break;
+  case 'mitigate':case 'survive':{
+   const bag=(n.subclassProtection??=[]).filter(r=>r.until>s.time&&r.id!==id+':'+o.element);
+   n.subclassProtection=bag.slice(-15);n.subclassProtection.push({id:id+':'+o.element,kind:o.op,filter:o.filter??'any',
+    factor:clamp(o.factor??0,0,1),once:o.once!==false,until:s.time+duration*REALM_PLAY_RATE});break;
+  }
+  case 'disarm':if(!classBuff(s,n,'immune:disarm')){
+   const sides=['right','left'];
+   const row=sides.map(slot=>({slot,item:equipmentAtSlot(n,slot)})).find(a=>o.slot==='light'?a.item?.field==='portableLight':o.slot==='shield'?a.item?.field==='offhand':['weapon','auxWeapon'].includes(a.item?.field));
+   if(row){const res=equipmentDropFromHand(s,n,{slot:row.slot,item:row.item.kind,gear:row.item.gear},true);if(res.ok){n.combat=null;n.combatCue=null;if(n.elementalChannel)interruptRealmChannel(n,s);}}
+   break;
+  }break;
+  case 'dispel':{
+   if(o.shieldOnly){
+    const shield=elementalStatus(n,'shield',s.time),prior=elementalStatus(p,'shield',s.time);
+    if(shield&&(!o.steal||p!==n)){
+     const taken=Math.min(shield.magnitude,o.steal?Math.max(0,1000-(prior?.magnitude??0)):Infinity);
+     if(taken>0){
+      if(o.steal){
+       const time=Math.max(shield.until,prior?.until??0);
+       if(!applyElementalStatus(s,p,{id:'shield',magnitude:(prior?.magnitude??0)+taken,duration:(time-s.time)/REALM_PLAY_RATE,classStatus:true},p,elementalRuntime))break;
+      }
+      shield.magnitude-=taken;if(shield.magnitude<=1e-9)delete n.elementalStatuses.shield;padFeedback(s,n,p);
+     }
+    }
+    break;
+   }
+   const rows=n.subclassBuffs??{},candidates=Object.keys(rows).filter(k=>rows[k].until>s.time&&rows[k].amount>0&&!k.startsWith('immune:')).sort();
+   const shield=elementalStatus(n,'shield',s.time);let remaining=o.count??1,removed=false;
+   if(shield&&remaining>0){removed=true;delete n.elementalStatuses.shield;if(o.steal)applyElementalStatus(s,p,{id:'shield',magnitude:shield.magnitude,duration:(shield.until-s.time)/REALM_PLAY_RATE},p,elementalRuntime);remaining--;}
+   for(const k of candidates.slice(0,remaining)){removed=true;const b=rows[k];delete rows[k];if(o.steal)addClassBuff(s,p,{key:k,duration:(b.until-s.time)/REALM_PLAY_RATE},b.amount);}
+   if(removed)padFeedback(s,n,p);break;
+  }
+  case 'shieldDamage':if(inflicted>0)applyElementalStatus(s,n,{id:'shield',duration,magnitude:inflicted*(o.factor??.5),classStatus:true},p,elementalRuntime);break;
+  case 'revive':{
+   if(stabilizeRealmPlayer(s,p,n,q,{reach:plan.range,stand:o.stand!==false})&&o.shieldDice&&o.stand!==false){
+    applyElementalStatus(s,n,{id:'shield',duration:o.duration??6,magnitude:classValue(s,p,{op:'shield',dice:o.shieldDice}),classStatus:true},p,elementalRuntime);
+   }
+   break;
+  }
+  case 'massRestore':{
+   const radius=Math.min(plan.range,o.radius??3),party=a=>a===p||combatPartyAllies(s,p,a);
+   const rolled=new Set();
+   for(const patient of downed.filter(a=>party(a)&&distance(p,a)<=radius)){
+    if(stabilizeRealmPlayer(s,p,patient,classValue(s,p,{op:'revive',dice:o.restoreDice}),{reach:radius,stand:true}))rolled.add(patient.id);
+   }
+   for(const a of [p,...allies].filter(a=>party(a)&&alive(a)&&!a.rescue&&distance(p,a)<=radius&&!rolled.has(a.id)&&a.hp<maxHealth(s,a))){
+    rolled.add(a.id);elementalHeal(s,p,a,classValue(s,p,{op:'heal',dice:o.restoreDice}));
+   }
+   break;
+  }
+  case 'clearFatigue':if(n.sprintExhausted){
+   n.stamina=Math.min(maxStamina(s,n),Math.max(n.stamina??0,SPRINT_READY));
+   if(n.stamina>=SPRINT_READY)delete n.sprintExhausted;
+  }break;
+  case 'statusInspect':{
+   const ids=(o.ids??[]).filter(k=>k==='poison');
+   if(ids.length)p.elementalNotice=elementalStatus(n,'poison',s.time)?'Poison detected on '+(n.name??n.creature??'the target')+'.':'No active poison detected on the selected target.';
+   break;
+  }
+
+  case 'shorten':{
+   const k=o.id==='stun'?'stunnedUntil':o.id==='blind'?'subclassBlindUntil':null;
+   if(k&&n[k]>s.time){
+    n[k]=s.time+(n[k]-s.time)*(o.factor??.5);
+    if(o.id==='stun'){
+     if(n.subclassStunRecovery?.until===n.nextHit){n.nextHit=Math.max(n.subclassStunRecovery.prior,n[k]);n.subclassStunRecovery.until=n.nextHit;}
+     if(n.elementalStatuses?.stagger?.until>s.time)n.elementalStatuses.stagger.until=Math.min(n.elementalStatuses.stagger.until,n[k]);
+    }
+   }
+   else if(n.elementalStatuses?.[o.id]?.until>s.time)n.elementalStatuses[o.id].until=s.time+(n.elementalStatuses[o.id].until-s.time)*(o.factor??.5);
+   break;
+  }
+  case 'quakeCue':if(!plan._quakeVisual){plan._quakeVisual=true;const origin={x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p)};elementalCue(s,{...origin,mode:'cone',radius:plan.range,range:plan.range,arc:1.6,angle:Math.atan2(v.y,v.x),color:'#b69a6d',name:'Sub-Bass ground shockwave',lifetime:.7});}break;
+  case 'subtleCast':p.subclassSubtleLease={life:familyIdentity(p),until:s.time+18*REALM_PLAY_RATE};break;
+  case 'sneakSpell':p.subclassSneakSpellEdge={life:familyIdentity(p),id:'sneak-spell:'+ (++s.serial),until:s.time+18*REALM_PLAY_RATE};break;
+  case 'handSign':n.subclassSilentLease={until:s.time+6*REALM_PLAY_RATE,life:familyIdentity(n)};break;
+  case 'smokeDash':{
+   if(n===p&&classSmokeRoute(s,p,v,Math.min(3,o.distance??3)))classMove(s,n,v.x*Math.min(3,o.distance??3),v.y*Math.min(3,o.distance??3));
+   break;
+  }
+  case 'standStep':{
+   if(n===p&&elementalStatus(n,'prone',s.time)){
+    delete n.elementalStatuses.prone;
+    classMove(s,n,v.x*Math.min(1,o.distance??1),v.y*Math.min(1,o.distance??1));
+   }
+   break;
+  }
+  case 'cleanse':{
+   const rows=n.elementalStatuses??{};let count=o.count??1;
+   for(const key of o.ids??['root','slow','stagger','aim','burn','healBlock','wet'])if(count>0){
+    if(key==='blind'&&n.subclassBlindUntil>s.time){delete n.subclassBlindUntil;count--;}
+    else if(key==='stun'&&n.stunnedUntil>s.time){if(n.subclassStunRecovery?.until===n.nextHit)n.nextHit=Math.max(s.time,n.subclassStunRecovery.prior);delete n.subclassStunRecovery;delete n.stunnedUntil;delete rows.stagger;count--;}
+    else if(rows[key]?.until>s.time){delete rows[key];count--;}
+   }break;
+  }
+  case 'extinguish':elementalLight(s,p,n,'extinguish',0,1);if(n.elementalStatuses)delete n.elementalStatuses.burn;break;
+  case 'move':{
+   if(n!==p&&isEnemyOf(s,p,n)&&classBuff(s,n,'immune:displacement'))break;
+   const dest=o.toward==='foe'?first:o.toward==='ally'?allies[0]:null;
+   if(dest){const dx=dest.x-n.x,dy=dest.y-n.y,l=Math.hypot(dx,dy)||1,m=Math.max(0,Math.min(o.distance,l-.5));classMove(s,n,dx/l*m,dy/l*m);}
+   else classMove(s,n,v.x*o.distance,v.y*o.distance);
+   break;
+  }
+  case 'approach':if(first){const dx=first.x-p.x,dy=first.y-p.y,l=Math.hypot(dx,dy)||1,reach=Math.max(0,l-.5);classMove(s,p,dx/l*reach,dy/l*reach);}break;
+  case 'pull':case 'push':{if(marrowImmune(s,n)||classBuff(s,n,'immune:displacement'))break;const dx=n.x-p.x,dy=n.y-p.y,l=Math.hypot(dx,dy)||1,sign=o.op==='pull'?-1:1,m=o.op==='pull'?Math.min(o.distance,Math.max(0,l-.5)):o.distance;if(classForcedMove(s,n,sign*dx/l*m,sign*dy/l*m,o.op,o.sourceType)&&o.op==='pull')pulledActors.add(n.id);break;}
+  case 'interrupt':if(!classInterrupt(s,n,o.mode??'magic')){saved++;executed--;}break;
+  case 'redistributeHP':{
+   // A party may rebalance existing HP, never produce extra healing or
+   // trigger recursive healing links. Downed/dead and unrelated actors
+   // are excluded; all participants retain at least one living HP.
+   const group=bloodParty.filter(a=>alive(a)&&a.hp>=1&&!a.rescue).map(a=>({a,cap:Math.max(1,maxHealth(s,a)),hp:a.hp}));
+   const capacity=group.reduce((q,row)=>q+row.cap-1,0),total=group.reduce((q,row)=>q+row.hp-1,0);
+   if(group.length>1&&capacity>0&&total>=0&&total<=capacity+1e-6&&group.every(row=>row.hp<=row.cap+1e-6)){
+    for(const row of group){
+     const hp=1+(row.cap-1)*Math.min(1,total/capacity);row.a.hp=hp;
+     abilityVisual(s,hp>row.hp?'ward':'mark',row.a,p,p,v);
+    }
+   }
+   break;
+  }
+  case 'refreshSlots':if(recoveryTarget(o,n))refreshClassSlots(n,s.time,recoverySpec(o));break;
+  case 'reset':{
+   const bag=n.cooldowns??{};const keys=Object.keys(bag).filter(k=>k!==id&&k!==HOTBAR_WEAPON_COOLDOWN&&bag[k]>s.time).sort((a,b)=>bag[b]-bag[a]||a.localeCompare(b));
+   for(const k of (o.id?keys.filter(k=>k===o.id):o.all?keys:keys.slice(0,o.count??1)))bag[k]=s.time;
+   break;
+  }
+  }
+ }
+ eventPoint(s,cast?'magic':'ward',p.x,p.y,p.x,p.y,p);
+ if(memory.sealReport)return msg(true,memory.sealReport);
+ return msg(true,plan.ability.name+(saved&&!executed?' was resisted.':saved?' activated; '+saved+' effect'+(saved===1?' was':'s were')+' resisted.':' activated.'));
+}
 function qualifiedHotbarSkill(p,id){
  if(hotbarWeapon(id))return !!weaponHotbarLocate(p,id);
+ if(typeof id==='string'&&id.startsWith('subclass:'))return !!learnedSubclassAbility(p,id.slice(9),null,'skill');
  if(typeof id!=='string')return false;
  if(Object.hasOwn(REINFORCED_SKILLS,id))return ownsSpecial(p,id);
  if(id.startsWith('classic-')){
@@ -13925,6 +20908,7 @@ function hotbarSkillAction(s,p,a){
  if(!result.skill)return msg(true,'');
  const id=result.skill;
  if(hotbarWeapon(id))return useWeaponHotbar(s,p,id);
+ if(id.startsWith('subclass:')){const plan=subclassCastPlan(p,id.slice(9),null,'skill');return plan?executeSubclass(s,p,plan):msg(false,'That class skill is not ready.');}
  const error=Object.hasOwn(REINFORCED_SKILLS,id)?useReinforcedSkill(s,p,id):
   id.startsWith('classic-')?ability(s,p,{stat:id.slice(8),target:a.target}):useTreeMove(s,p,id);
  return msg(!error,error??'');
@@ -14527,7 +21511,7 @@ function goblinRaidAudit(s){
 
 // Both editions deliver orders only from accepted ordinary speech. Only effects, not text, are saved.
 export function realmLivestockCommandSpeech(s,p,text,voice){
- if(!s.husbandry||!p?.role||!alive(p)||p.offline||p.ghost||p.rest||p.bed||p.livestockMount||isSoul(p))return null;
+ if(!s.husbandry||!p?.role||!alive(p)||p.offline||p.ghost||p.rest||p.bed||p.livestockMount||isSoul(p)||deadZoneAt(s,p,subclassWorldApi))return null;
  const utterance=cleanRealmSpeech(text);if(!utterance)return null;
  return livestockVoiceCommand(s,p,utterance,voice,realmCalendarTime(s),livestockServices(s));
 }
@@ -14535,7 +21519,7 @@ export function realmLivestockCommandSpeech(s,p,text,voice){
 // A voice points listeners to where it was spoken, not to a moving
 // player's hidden coordinates. Normal sight/combat still picks targets.
 export function alertRealmSpeech(s,p,voice){
- if(!alive(p)||p.offline||p.ghost||p.rest||p.bed)return 0;
+ if(!alive(p)||p.offline||p.ghost||p.rest||p.bed||deadZoneAt(s,p,subclassWorldApi))return 0;
  let heard=0;
  if(s.civicDefenseVersion===1&&voice==='shout'&&p.role&&usesDuels(s)){
   const journey=s.nomadJourneys?.[p.nomadJourney];
@@ -14549,7 +21533,7 @@ export function alertRealmSpeech(s,p,voice){
  for(const e of Object.values(s.foes)){
   if(!alive(e)||oozeType(e)||e.ghost||e.offline||!isEnemyOf(s,e,p)||
    (e.inside??null)!==(p.inside??null)||!matchingHouseFloor(e,p))continue;
-  if(!(realmHearingClarity(distance(e,p),voice)>=REALM_ALERT_CLARITY))continue;
+  if(realmActorDeaf(s,e)||deadZoneAt(s,e,subclassWorldApi)||!(realmHearingClarity(distance(e,p),voice)>=REALM_ALERT_CLARITY))continue;
   if(e.heardVoice?.until>s.time&&distance(e.heardVoice,p)<.4)continue;
   e.heardVoice={x:p.x,y:p.y,source:p.id,until:s.time+20,inside:p.inside??null,floor:houseLevel(p)};
   heard++;
@@ -14817,6 +21801,7 @@ function livestockPredation(s,e,dt){
 function duelFoes(s,dt){
  for(const e of Object.values(s.foes)){
   if(e.dead||e.hp<=0||battlefieldActing(s,e))continue;
+  if(stepClassControl(s,e,dt))continue;
   const kin=smartHostileKin(e),profile=WAR_KIN[kin];
   prepareHostileGear(s,e);
   if(e.earnedKit)e.currentAmmoUse=option(s,'ammoUse');
@@ -14826,7 +21811,7 @@ function duelFoes(s,dt){
    e.hp=foundationCapacity(e,'hp',top)*Math.min(1,e.hp/foundationCapacity(e,'hp',oldTop));e.maxHp=top;
   }
   const recovering=attackInProgress(e,s.time)||(e.guardUntil??0)>s.time;
-  if(!recovering&&advanceSightInvestigation(s,e,dt)){foeDrivenAt.set(e,s.time);continue;}
+  if(!recovering&&!classTauntedTarget(s,e)&&advanceSightInvestigation(s,e,dt)){foeDrivenAt.set(e,s.time);continue;}
   if(e.event&&stewardData(s).events[e.event]?.stage!=='resolve'){
    if(recovering||realmWildHostiles(s)&&hostileNeeds(s,e,dt)){dropHostileSneak(s,e);foeDrivenAt.set(e,s.time);}
    else if(investigateRealmVoice(s,e,dt))foeDrivenAt.set(e,s.time);
@@ -14854,7 +21839,7 @@ function duelFoes(s,dt){
       !realmCanDetectSneak(s,e,p,reach)||settledCamp&&!seenWarEnemy(s,e,p))continue;
    danger={p,gap};
   }
-  danger=danger?.p??null;
+  danger=classTauntedTarget(s,e,reach)??danger?.p??null;
   if(danger&&e.spoilsFight)leaveSpoilsFight(s,e);
   if(danger&&e.campHerdWork)interruptCampLivestock(s,e,campHerdApi);
   const harass=s.goblinBands===1&&kin==='Goblin'?s.hostileBands?.[e.bandId]?.harass:null;
@@ -14894,6 +21879,7 @@ function duelFoes(s,dt){
    if(prey&&(!danger||distance(e,danger)>1.5))danger=prey;
   }
   if(!danger){
+   if(e.wild==='wolf'){const scent=trailScentGoal(s,e,subclassWorldApi);if(scent){walk(s,e,scent,dt,beast?.speed??2.65);if(distance(e,scent)<.4)e.subclassScentCursor=scent.at;foeDrivenAt.set(e,s.time);continue;}}
    if(stepCampLivestock(s,e,dt,campHerdApi)||investigateRealmVoice(s,e,dt)||hostileScavengeStep(s,e,dt,scavengerApi)||hostileGearStep(s,e,dt)){foeDrivenAt.set(e,s.time);continue;}
    if(campStep(s,e,dt))continue;
    if(sustained&&hostileBandWalk(s,e,dt,blocked,walk))continue;
@@ -16181,7 +23167,7 @@ const nomadTravelApi={
  colonyCanClaim,colonyBuildLot,colonyFinalize,
  colonyClear:(s,j,hands,targets,dt)=>workCampClearing(s,hands,targets,dt,{flag:j.flag,colony:true}),
  speak:(s,cap,n,q,j)=>{
-  if(q.kind==='rally'||!alive(cap)||!alive(n)||!inSameSpace(s,cap,n)||realmHearingClarity(distance(n,cap),'talk')<100||
+  if(q.kind==='rally'||!alive(cap)||!alive(n)||!inSameSpace(s,cap,n)||realmActorDeaf(s,n)||realmHearingClarity(distance(n,cap),'talk')<100||
      nomadOrderSpeechBusy(s,cap))return false;
   // NPC duties resolve earlier in the tick. After an NPC order, let an
   // eligible nearby player be next in the same audible conversation.
@@ -16500,7 +23486,8 @@ const cemeteryBodyTools={
  }
 };
 export function cemeteryScene(s,eye=null){
- return readCemeteryScene(s,eye,eye?p=>!eye.inside&&explored(eye,p.x,p.y)&&(s.realmSight!==1||realmCanSee(s,eye,p)):null);
+ const visible=eye?p=>!eye.inside&&explored(eye,p.x,p.y)&&(s.realmSight!==1||realmCanSee(s,eye,p)):null;
+ return [...readCemeteryScene(s,eye,visible),...fieldGraveView(s,visible)];
 }
 // Serialized equipment and packs stay whole. The hauler takes the actual
 // pile to their workplace; ordinary stock that fits is unloaded into it.
@@ -16616,6 +23603,8 @@ function peopleTick(s,dt){
  const wellbeingClock=s.residentWellbeingVersion===1?realmCalendarTime(s):null,civicCrowns=new Map();
  const siegeTowns=new Map(Object.values(s.director?.towns??{}).filter(t=>t.siegeOccupation?.phase==='defending'||t.siegeOccupation?.phase==='surrendered').map(t=>[t.flag,t]));
  for(const n of npcs){
+  if(stepClassControl(s,n,dt))continue;
+  if(stepRoyalSealOrder(s,n))continue;
   if(royalDetained(s,n)||jailedActor(s,n)||n.jailDuty&&stepJailGuard(s,n,dt,jailHooks))continue;
   if(siegeTowns.has(n.flag)&&stepSiegeTownResident(s,n,siegeTowns.get(n.flag),dt))continue;
   reserveSettlementAdvisorWork(s,n);
@@ -17181,6 +24170,7 @@ function foesTick(s,dt){
  if(usesDuels(s)){duelFoes(s,dt);return;}
  for(const e of Object.values(s.foes)){
   if(e.dead||battlefieldActing(s,e))continue;
+  if(stepClassControl(s,e,dt))continue;
   if(advanceSightInvestigation(s,e,dt))continue;
   if(e.event&&stewardData(s).events[e.event]?.stage!=='resolve')continue;
   const chief=orcChieftainClass(e);
@@ -17189,7 +24179,7 @@ function foesTick(s,dt){
    if(chief==='magic')e.mana=Math.min(maxMana(s,e),(e.mana??maxMana(s,e))+2.7*dt*option(s,'manaRegen'));
   }
   const chiefKit=chief?battleKit(s,e):null,searchRange=Math.max(5.8,chiefKit?.w?.range??0);
-  const target=nearest([...Object.values(s.players),...Object.values(s.people).filter(n=>n.unit||n.party)].filter(p=>p.hp>0&&!p.bed&&(!p.role||!p.inside)&&distance(p,e)<searchRange&&realmCanDetectSneak(s,e,p,searchRange)),e);
+  const target=classTauntedTarget(s,e,searchRange)??nearest([...Object.values(s.players),...Object.values(s.people).filter(n=>n.unit||n.party)].filter(p=>p.hp>0&&!p.bed&&(!p.role||!p.inside)&&distance(p,e)<searchRange&&realmCanDetectSneak(s,e,p,searchRange)),e);
   if(target&&e.campHerdWork)interruptCampLivestock(s,e,campHerdApi);
   if(target&&e.spoilsFight)leaveSpoilsFight(s,e);
   if(e.spoilsStrike){
@@ -17197,7 +24187,7 @@ function foesTick(s,dt){
    const swing=e.spoilsStrike;delete e.spoilsStrike;
    if(!target)scavengeContact(s,e,swing.target,swing.w,swing.dir);
   }
-  if(!target){if(e.camp&&s.husbandry?.campPens?.[e.camp]?.built&&e.food<46&&hostileNeeds(s,e,dt)||stepCampLivestock(s,e,dt,campHerdApi)||livestockPredation(s,e,dt)||hostileScavengeStep(s,e,dt,scavengerApi)||chief&&hostileGearStep(s,e,dt))continue;if(!investigateRealmVoice(s,e,dt)&&distance(e,{x:e.x0,y:e.y0})>.6)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);continue;}
+  if(!target){if(e.wild==='wolf'){const scent=trailScentGoal(s,e,subclassWorldApi);if(scent){walk(s,e,scent,dt,2.1);if(distance(e,scent)<.4)e.subclassScentCursor=scent.at;continue;}}if(e.camp&&s.husbandry?.campPens?.[e.camp]?.built&&e.food<46&&hostileNeeds(s,e,dt)||stepCampLivestock(s,e,dt,campHerdApi)||livestockPredation(s,e,dt)||hostileScavengeStep(s,e,dt,scavengerApi)||chief&&hostileGearStep(s,e,dt))continue;if(!investigateRealmVoice(s,e,dt)&&distance(e,{x:e.x0,y:e.y0})>.6)walk(s,e,{x:e.x0,y:e.y0},dt,2.1);continue;}
   delete e.livestockStrike;
   const tower=s.buildings[target.inside],d=tower?.type==='tower'&&tower.hp>0?tower:target;
   const style=chiefKit?.w.line??(e.tier===1?'melee':e.tier===2?'ranged':'magic');
@@ -17314,7 +24304,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
      if(at>now+1e-8&&at<now+slice)slice=at-now;
     }
     tick+=slice;s.time=start+tick;
-    moves?.next(slice*1000/REALM_PLAY_RATE);duelProjectiles(s,slice);finishDuelAttacks(s,pending);
+    moves?.next(slice*1000/REALM_PLAY_RATE);stepTandems(s,puppetApi);duelProjectiles(s,slice);finishDuelAttacks(s,pending);
    }
   }
   s.time=start+dt;
@@ -17336,6 +24326,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
     }
    }
   }
+  stepGridFlanks(s,gridFlankApi);
   for(const i of active){
    const p=s.players[i];if(!p)continue;
    if(isSoul(p)){reveal(s,p);continue;}
@@ -17384,10 +24375,92 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   for(const p of Object.values(s.players)){
    if(p.magicStudy)magicStudyTick(s,p,dt/wallRate,active,magicAcademyApi);
    if(p.elementalChannel)stepElementalChannel(s,p,dt/wallRate,elementalChannelApi);
+   if(p.subclassFlashRelight)stepFlashRelight(s,p);
    if(p.elementalGlow&&Number.isFinite(p.elementalGlow.fadeAt)&&elementalGlowStrength(s,p.elementalGlow,REALM_PLAY_RATE)<=0)delete p.elementalGlow;
   }
   stepElementalEffects(s,dt/wallRate,elementalRuntime);
+  stepRealmRespiration(s,dt/wallRate,respirationApi);
+  stepDrownPools(s);
+  stepEctoTrails(s,subclassWorldApi);
+  stepTankRefills(s);
   stepMaterialElements(s,dt/wallRate,materialApi);
+  stepSubclassTraps(s,subclassWorldApi);
+  stepLeechSwarm(s,subclassWorldApi);
+  stepCartCharges(s,dt,subclassWorldApi);
+  stepSubclassGlassDrops(s,subclassWorldApi,dt/wallRate);
+  stepSubclassPillars(s,subclassWorldApi,dt/wallRate);
+  stepFieldGraves(s,subclassWorldApi);
+  stepSpans(s,subclassWorldApi);
+  stepPierPiles(s,subclassWorldApi,dt/wallRate);
+  stepVerticalLeaps(s,subclassWorldApi,dt/wallRate);
+  stepUpdraft(s,subclassWorldApi,dt/wallRate);
+  stepGutterRuns(s,subclassWorldApi,dt/wallRate);
+  stepCatapults(s,subclassWorldApi,dt/wallRate);
+  stepAxleVaults(s,subclassWorldApi,dt/wallRate);
+  stepSurfaceSurges(s,subclassWorldApi,dt/wallRate);
+  stepSlopeMoves(s,subclassWorldApi,dt/wallRate);
+  stepFoldMoves(s,subclassWorldApi,dt/wallRate);
+  stepScaleZones(s,subclassWorldApi);
+  stepCollapses(s,subclassWorldApi);
+  stepRedraw(s);
+  stepMargin(s,subclassWorldApi);
+  stepDeadZones(s,subclassWorldApi);
+  stepRopes(s,subclassWorldApi,dt/wallRate);
+  stepPuppetry(s,dt,puppetApi);
+  stepDecoys(s,puppetApi);
+  stepTandems(s,puppetApi);
+  stepThreadYanks(s,dt);
+  stepClassAuras(s);
+  stepClassGrapples(s);
+  if(s.subclassRibbonTies)stepClassRibbons(s);
+  if(s.subclassBrassRibs)stepClassBrassRibs(s);
+  if(s.subclassJaws)stepClassJaws(s);
+  if(s.subclassWindingKeys)stepWindingKeys(s);
+  stepClockworkAugments(s);stepClockworkLeaps(s,dt);
+  if(s.subclassMainspring)stepClassMainspring(s);
+  if(s.subclassMudCoats)stepMudCoats(s);
+  if(s.subclassMudSeals)stepMudSeals(s);
+  stepClassOpportunities(s);
+  stepClassFollowups(s);
+  stepClassWickHexes(s);
+  stepDirgeFlees(s,dt);
+  stepClassMotionPunish(s);
+  stepFurnaceCharges(s,dt/wallRate,furnaceApi);
+  stepCourierDashes(s,dt/wallRate,courierDashApi);
+  stepCourierWake(s);
+  stepBellWaves(s,dt/wallRate,bellWaveApi);
+  if(s.subclassEchoRings?.length)s.subclassEchoRings=s.subclassEchoRings.filter(r=>r.until>s.time&&alive(elementalActor(s,r.owner))&&familyIdentity(elementalActor(s,r.owner))===r.life);
+  stepSignalSupplies(s);
+  stepCourierOrbs(s);
+  stepClassPins(s);
+  stepSealGates(s);
+  if(s.subclassWrits?.length)s.subclassWrits=s.subclassWrits.filter(r=>r.until>s.time);
+  if(s.subclassRustLoans?.length)s.subclassRustLoans=s.subclassRustLoans.filter(r=>validRustLoan(s,r));
+  if(s.subclassFlares?.length)s.subclassFlares=s.subclassFlares.filter(f=>f.until>s.time);
+  stepDeferredClassDamage(s);
+  for(const p of Object.values(s.players??{}))if(p.subclassCores?.cantor?.debts){
+   subclassCore.stepCoreInterest(s,p,{wallRate:REALM_PLAY_RATE,actor:id=>elementalActor(s,id),
+    eligible:n=>alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=26,
+    buff:(n,key,amount,duration)=>addClassBuff(s,n,{key,duration},amount),
+    damage:(n,q,type)=>classDirectDamage(s,p,n,{damageType:type},q,true),
+    roll:(n,sides)=>classValue(s,p,{dice:[n,sides]})});
+  }
+
+  if(s.subclassPenaltyActive){
+   let pending=false;
+   for(const p of Object.values(s.players??{}))if(p.subclassCores?.debt?.penalties){
+    if(subclassCore.stepCorePenalty(s,p,{wallRate:REALM_PLAY_RATE,actor:id=>elementalActor(s,id),
+     eligible:n=>alive(n)&&isEnemyOf(s,p,n)&&!elementalAllies(s,p,n)&&inSameSpace(s,p,n)&&distance(p,n)<=26,
+     damage:(n,q,type)=>classDirectDamage(s,p,n,{damageType:type,periodic:true},q,true),
+     roll:(n,d)=>classValue(s,p,{dice:[n,d]})}))pending=true;
+   }
+   s.subclassPenaltyActive=pending;
+  }
+  stepGlassAegis(s);
+  stepHoundJobs(s,houndApi,dt/wallRate);stepHoundRides(s);stepHoundDrags(s,dt);for(const p of Object.values(s.players??{}))if(p.subclassFenceHidePendingUntil){if(p.subclassFenceHidePendingUntil<=s.time)delete p.subclassFenceHidePendingUntil;else if(!attackInProgress(p,s.time)){delete p.subclassFenceHidePendingUntil;subclassWorldApi.fenceHideFinish(s,p);}}
+  stepChoirEncore(s);
+  stepWingFlights(s,wingApi,dt/wallRate);
+  stepGraftHarness(s);
   stepElementalGolems(s,dt/wallRate,elementalRuntime);
   tickRealmRescues(s,start,dt,active,wallRate);
   if(s.bandageMending){
@@ -18333,7 +25406,7 @@ function familyPersonTick(s,n,dt){
    if(architectureDoorless(home))return true;
    const door=home.door??={hp:45,open:false,locked:false};
    if(door.hp>0&&children.every(c=>c.inside===home.id)&&![n,...children].some(c=>inJamb(home,c))){
-    home.familyShelterUntil=s.time+2;door.open=false;door.locked=true;delete door.closeAt;
+    home.familyShelterUntil=s.time+2;if(!door.hingeBroken){door.open=false;door.locked=!door.lockBroken;delete door.closeAt;}
    }
   }
   return true;
@@ -19244,7 +26317,7 @@ const civicTargetedActions=new Set([
  'settlementResearch','magicLesson','advisorHome','townWork','upgrade','upgradeBuildingLevel','deliverConstruction',
  'clearConstructionSpring','cancelConstruction','demolish','scheduleTeardown','workTeardown','cancelTeardown','market','marketZone',
  'market-zone','livestockZone','livestockZoneGate','livestockZoneTrade','civicStallBuy','tavernBuy','civicSmithBuy','shopCheckout',
- 'industry','gearPart','gearAssemble','gearCommission','gearClaim','gearRepair','gearScrapPart','forge','ammo','shieldCraft',
+ 'industry','gearPart','gearAssemble','gearCommission','gearClaim','gearRepair','gearCharge','gearScrapPart','forge','ammo','shieldCraft',
  'deposit','withdraw','visit','quest','recruit','commissionRegiment','dialogue','hubOffer','npcQuest','warPostSend','warPostReply',
  'warPostRespond','warPostIntroduce','fortification','road','wall','cancelRoad'
 ]);
@@ -19267,10 +26340,14 @@ function blockedCivicTarget(s,p,a,type){
  return ['furnitureUse','industry','shopCheckout','warPostSend','warPostReply','warPostRespond','warPostIntroduce'].includes(type)&&hostileSettlementCivic(s,p,known(p.inside));
 }
 function applyRealmAction(s,role,a){
- if(s.warSpokenMuster===1&&battleCampDetained(s,s.players[role])&&(['move','attack','spell','ability','specialMove','elemental','reinforcedUse'].includes(a?.action)||a?.action==='skillHotbar'&&a.op==='use'))return msg(false,'You are under guard.');
+ if(s.warSpokenMuster===1&&battleCampDetained(s,s.players[role])&&(['move','attack','spell','ability','specialMove','elemental','elementalGolem','reinforcedUse','subclassRecovery','classDrinkPotion','classApplySalve','classThrowOrb'].includes(a?.action)||a?.action==='skillHotbar'&&a.op==='use'))return msg(false,'You are under guard.');
  if(!a||typeof a!=='object'||!s.players[role])return msg(false,'Invalid action.');
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
- if((royalDetained(s,p)||jailedActor(s,p))&&['move','specialMove','spell','ability','elemental','reinforcedUse','skillHotbar','husbandry','door','teardown','devMove','teleport'].includes(type)){
+ if(p.subclassBlitzUntil>s.time&&['move','attack','spell','ability','elemental','elementalGolem','skillHotbar','reinforcedUse','specialMove','equip','equipmentDrag','teleport'].includes(type))return msg(false,'Finish the actual Courier dash.');
+ if(p.subclassCatapultUntil>s.time&&['move','attack','spell','ability','elemental','elementalGolem','skillHotbar','reinforcedUse','specialMove','equip','equipmentDrag','teleport'].includes(type))return msg(false,'Wait for the actual catapult landing.');
+ if(s.subclassAxleVaults?.[p.id]&&['hitchBodyCart','packBodyCart','loadBodyCart','cartStore','cartTake','attack','skillHotbar','elemental','specialMove','teleport'].includes(type))return msg(false,'Finish the actual axle vault.');
+ if(pinnedPouch(s,p)&&['drop','eat','bandageHeal','equip','equipHand','handEquip','gearEquip','inventoryDrop','shopCheckout'].includes(type))return msg(false,'A clothespin has jammed your pouch. Remove it first or use another pack.');
+ if((royalDetained(s,p)||jailedActor(s,p))&&['move','specialMove','spell','ability','elemental','elementalGolem','reinforcedUse','skillHotbar','subclassRecovery','classDrinkPotion','classApplySalve','classThrowOrb','husbandry','door','teardown','devMove','teleport'].includes(type)){
   if(type!=='move'||!jailedActor(s,p))return msg(false,jailedActor(s,p)?'You are locked in a jail cell.':'You are under guard.');
  }
  if(type==='jailUnlock')return alive(p)?unlockJailCell(s,p,b,a.cell,jailHooks):msg(false,'A living person must unlock the cell.');
@@ -19287,8 +26364,19 @@ function applyRealmAction(s,role,a){
  }
  const hotbarCast=type==='reinforcedUse'||type==='skillHotbar'&&a.op==='use',weaponShortcut=weaponHotbarUse(p,a);
  const hotbarAbility=hotbarCast&&!weaponShortcut;
+ const heldThrow=hotbarAbility&&type==='skillHotbar'&&Number.isInteger(a.slot)&&a.slot>=0&&a.slot<10&&(()=>{
+  const layout=skillHotbars(p),id=layout.bars[layout.active]?.[a.slot];
+  if(a.bar!==undefined&&a.bar!==layout.active||typeof id!=='string'||!id.startsWith('subclass:'))return false;
+  const plan=subclassCastPlan(p,id.slice(9),null,'skill');if(plan?.ability.id==='cls-cart-wright-ravager-07'&&plan.ops.some(o=>o.op==='partyBond'))return !!heldSwingProp(p,'classHarnessWhip');if(plan?.ops.some(o=>o.op==='world'&&o.action==='verticalLeap'&&o.family==='grapple'))return !!heldSwingProp(p,'classGrapplePole');const o=plan?.ops.find(o=>['throwItem','propSwing','opportunityChain','mailbagFree','coffinRam','brassRib','oarGuard'].includes(o.op));return !!o&&(o.op==='oarGuard'?!!heldSwingProp(p,'classOar'):o.op==='mailbagFree'?!!heldSwingProp(p,'classMailbag'):o.op==='opportunityChain'?!!heldSwingProp(p,'classGateChain'):o.op==='propSwing'||o.op==='coffinRam'||o.op==='brassRib'?!!heldSwingProp(p,o.item):!!prepareClassThrow(s,p,o));
+ })();
+ const heldDelivery=hotbarAbility&&type==='skillHotbar'&&Number.isInteger(a.slot)&&a.slot>=0&&a.slot<10&&(()=>{
+  const layout=skillHotbars(p),id=layout.bars[layout.active]?.[a.slot];
+  if(a.bar!==undefined&&a.bar!==layout.active||typeof id!=='string'||!id.startsWith('subclass:'))return false;
+  const plan=subclassCastPlan(p,id.slice(9),null,'skill');return !!plan?.ops.length&&plan.ops.every(o=>['courierDelivery','courierBurden','courierOrb','courierSlip'].includes(o.op));
+ })();
  if(p.marketStallOpen&&!['playerStallToggle','playerStallReply','guard','keepSpeak','endSpeak','stop','livingSave'].includes(type))
   return msg(false,'Pack up your stall by pressing E before moving or working elsewhere.');
+ if(type==='guard'&&a.held===true&&classIncapacitated(s,p))return msg(false,'You cannot guard while prone.');
  if(p.marketStallOpen&&type==='guard'&&a.held!==false)return msg(false,'Pack up your stall before guarding.');
  if(type==='interruptChannel'){
   // A late cancel from an older snapshot must not report failure after
@@ -19301,7 +26389,7 @@ function applyRealmAction(s,role,a){
  if(type==='guard'&&typeof a.held==='boolean'&&usesDuels(s)&&p.hp>0&&!p.runEnded&&!p.ghost&&!p.offline&&!isSoul(p)&&!p.rescue){
   if(p.elementalChannel){
    if(a.held)guardElementalChannel(p);
-   return {...msg(true,a.held?'Ward prepared. Release to cast or finish the written channel.':''),spellGuard:true};
+   return {...msg(true,a.held?(p.elementalChannel.subclassId?'Subclass wards are not implemented; channel continues normally.':'Ward prepared. Release to cast or finish the written channel.'):''),spellGuard:true};
   }
   if(a.held&&extinguishElementalGlow(s,p,elementalChannelApi)&&!realmActionChannel(p)){
    const outcome={};
@@ -19373,13 +26461,19 @@ function applyRealmAction(s,role,a){
   const order=['captureCamp','warCaptureTown'].includes(type)?{...a,action:'nomadCapture'}:a;
   return nomadOrdersAction(s,p,order,nomadOrderApi);
  }
+ const boundHand=classHandLocked(s,p);
+ if(boundHand&&(type==='earthHands'&&boundHand.slot==='earthHands'||type==='portableLight'&&boundHand.slot==='portableLight'||
+  type==='carryPack'&&(boundHand.pack&&(a.id===boundHand.pack||a.pack===boundHand.pack)||boundHand.slot==='haul')||
+  type==='inventoryDrop'&&(a.item===boundHand.kind||boundHand.gear&&a.gear===boundHand.gear||boundHand.pack&&a.pack===boundHand.pack)||
+  type==='stow'&&['weapon','auxWeapon','offhand'].includes(boundHand.slot)||
+  type==='equipHand'&&a.item===boundHand.kind))return msg(false,'That item is bound to your hand.');
  if(type==='estateWill')return changeEstateWill(s,p,a);
  if(type==='magicLesson')return s.localDialogue?magicAcademyAction(s,p,a,magicAcademyApi):msg(false,'Magic lessons require a living settlement.');
  if(type==='elemental'){
   if(p.ghost||p.offline||isSoul(p)||p.rescue)return msg(false,'Only a living wayfarer can use elemental magic.');
   return elementalAction(s,p,a,elementalChannelApi);
  }
- if(type==='elementalGolem')return commandElementalGolem(s,p,a,elementalRuntime);
+ if(type==='elementalGolem'){if(['courierRedirectConsent','courierRedirectAccept'].includes(a.command))return courierRedirectConsent(s,p,a);if(a.command==='sleightPick')return sleightPick(s,p,elementalActor(s,typeof a.id==='string'?a.id:null));if(a.command==='houndDismount')return msg(endHoundRide(s,p,true),'Dismount your hound.');if(a.command==='telepathicSay'){const text=cleanRealmSpeech(a.text);return msg(!!text&&sendTelepathy(s,p,text,partyBondApi),'Telepathic message.');}if(a.command==='gildedCheck'){if(!learnedSubclassAbility(p,'cls-the-choir-master-of-the-damned-09',['A'],'spell')||!alive(p)||p.ghost||p.offline||p.rescue)return msg(false,'Learn Gilded Skull Air first.');return performGildedCheck(s,p,elementalActor(s,typeof a.id==='string'?a.id:null),true);}if(['oathClaim','oathAsk','oathPact','oathPactEnd','oathIntimidate'].includes(a.command))return oathAction(s,p,a,oathApi);if(a.command==='sinewPullMode'){if(!learnedSubclassAbility(p,'cls-the-taxidermist-scavenger-weaver-03',['W'],'spell'))return msg(false,'Learn Upholstery Needle Water first.');if(a.id===null){delete p.subclassSinewMinion;return msg(true,'Sinew tether pulls yourself.');}const g=record(s.elementalGolems,a.id);if(!alive(g)||g.ownerId!==p.id||g.ownerLife!==familyIdentity(p)||distance(p,g)>3||!inSameSpace(s,p,g)||elementalCoverRay(s,p,g))return msg(false,'Choose a nearby actual owned minion.');p.subclassSinewMinion={id:g.id,life:familyIdentity(g)};return msg(true,'Sinew tether pulls '+g.name+'.');}if(a.command==='partyBondConsent')return msg(partyBondConsent(s,p,elementalActor(s,typeof a.id==='string'?a.id:null),a.ability,a.enabled,partyBondApi),'Party bond consent updated.');if(a.command==='soulConsent')return msg(soulConsent(s,p,elementalActor(s,typeof a.id==='string'?a.id:null),a.enabled===true,soulTetherApi),'Soul-Tether consent updated.');if(a.command==='threadConsent')return msg(threadConsentAction(s,p,elementalActor(s,typeof a.id==='string'?a.id:null),a.enabled===true,threadConsentApi),'Marionette consent updated.');if(a.command==='choirConsent')return msg(choirConsent(s,p,record(s.elementalGolems??{},a.id),a.enabled===true,choirBorrowApi),'Choir borrowing consent updated.');if(a.command==='wingCarryConsent')return msg(wingCarryConsent(s,p,record(s.elementalGolems??{},a.id),a.enabled===true,wingApi),'Winged graft carry consent updated.');return commandElementalGolem(s,p,a,elementalRuntime);}
  if(type==='settlementResearch')return settlementResearchAction(s,p,a);
  if(type==='townWork')return townWorkAction(s,p,a);
  if(type==='packPlant'||type==='replantRootBall')return soilGardenAction(s,p,a,type);
@@ -19403,7 +26497,7 @@ function applyRealmAction(s,role,a){
  if(type==='dropIceBlock')return dropIceBlock(s,p,a);
  if(type==='backWeapon')return moveBackWeapon(s,p,a);
  if(s.realmHandsVersion===1){
-  if((['attack','spell','guard'].includes(type)||type==='ability'&&a.stat==='strength'||hotbarAbility)&&!fieldWeaponHandsReady(p))
+  if((['attack','spell','guard'].includes(type)||type==='ability'&&a.stat==='strength'||hotbarAbility&&!heldThrow&&!heldDelivery)&&!fieldWeaponHandsReady(p)&&!(type==='guard'&&heldSwingProp(p,'classOar')))
    return msg(false,'Free your weapon hand before fighting.');
   if((type==='carryCorpse'||type==='hitchBodyCart'&&p.bodyCart!==a.id||type==='rescueCarry')&&
      !handsFit(p,'quarterstaff'))return msg(false,handLimit(p,'carry','this load','both'));
@@ -19461,7 +26555,7 @@ function applyRealmAction(s,role,a){
   if(w?.walkable&&!w.warCamp){
    if(!w.gate||!alive(p)||p.ghost||p.inside||distance(w,p)>1.7||!(w.owner===p.role||b&&canInteractProperty(s,p,b)))return msg(false,'Stand outside beside a gate your faction allows you to operate.');
    if(w.gate.open&&[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].some(n=>alive(n)&&!n.ghost&&!n.fortWall&&fortSegmentGap(w,n.x,n.y)<FORT_WIDTH*.5))return msg(false,'Someone is in the gateway.');
-   w.gate.open=!w.gate.open;bumpMap(s);return msg(true,w.gate.open?'Gate opened.':'Gate closed.');
+   delete w.gate.subclassSealCloseAt;w.gate.open=!w.gate.open;bumpMap(s);return msg(true,w.gate.open?'Gate opened.':'Gate closed.');
   }
   if(s.warPlanning===1)return toggleWarGate(s,p,a,warCampApi);
  }
@@ -19487,6 +26581,30 @@ function applyRealmAction(s,role,a){
   if(!s.directed||!b||b.type==='flag'||b.type==='well'||b.hp<=0||p.ghost||p.houseRamp!=null||houseLevel(p)||distance(p,doorPoint(b))>1.2){err='Move next to the door at street level.';break;}
   const door=b.door??={hp:45,open:false,locked:false};
   if(door.hp<=0){err='The door has already been broken.';break;}
+  if(a.mode==='crevice'||a.mode==='sealCrevice'){
+   if(!HOUSING.includes(b.type)||architectureTent(b)||!controlsHome(s,p,b)||!canOpenFactionDoor(s,p,b)||door.open||door.hingeBroken||door.lockBroken||door.concealed)return msg(false,'Only the owner of a closed intact private residence door can work its shooting slit.');
+   if(a.mode==='sealCrevice'){if(!door.crevice)return msg(false,'No open slit.');if(!spendRealmCraft(s,p,{wood:1}).ok)return msg(false,'Bring wood to seal the slit.');delete door.crevice;delete door.creviceVersion;bumpMap(s);return msg(true,'Shooting slit sealed.');}
+   if(door.crevice)return msg(false,'The one-inch slit already exists.');
+   if(!spendRealmCraft(s,p,{wood:1}).ok)return msg(false,'Bring wood for the narrow shooting slit frame.');
+   door.crevice=true;door.creviceVersion=++s.serial;bumpMap(s);return msg(true,'A narrow physical shooting slit is fitted.');
+  }
+  if(a.mode==='conceal'||a.mode==='unconceal'){
+   if(!HOUSING.includes(b.type)||architectureTent(b)||!controlsHome(s,p,b)||!canOpenFactionDoor(s,p,b)||door.open||door.hingeBroken||door.lockBroken)return msg(false,'Only a private house owner beside an intact closed door can alter its concealment.');
+   if(a.mode==='unconceal'){if(!door.concealed)return msg(false,'The door is not concealed.');delete door.concealed;delete door.secretVersion;bumpMap(s);return msg(true,'Concealed facing removed.');}
+   if(door.concealed)return msg(false,'The door already has a concealed facing.');if(door.crevice)return msg(false,'Seal the shooting slit before concealing the door.');
+   if(!spendRealmCraft(s,p,{wood:2}).ok)return msg(false,'Bring two wood for a wall-matching door facing.');
+   door.concealed=true;door.secretVersion=++s.serial;door.locked=true;bumpMap(s);return msg(true,'Concealed facing fitted to the actual locked door.');
+  }
+  if(!realmSecretDoorKnown(s,p,b))return msg(false,'There is no known door in that wall.');
+
+  if(a.mode==='repairHardware'){
+   if(!ownsProperty(s,p,b)&&!controlsHome(s,p,b))return msg(false,'Only the owner can repair this door hardware.');
+   if(!door.lockBroken&&!door.hingeBroken)return msg(false,'The door hardware is already intact.');
+   if(!spendRealmCraft(s,p,{ironFittings:1}).ok)return msg(false,'Bring one set of iron fittings to repair the door.');
+   delete door.lockBroken;delete door.hingeBroken;door.locked=false;bumpMap(s);return msg(true,'Door hardware repaired.');
+  }
+  if(door.hingeBroken)return msg(false,'The broken hinges keep this door open until repaired.');
+  if(door.lockBroken)door.locked=false;
   if(a.mode==='knock')return knockOnDoor(s,p,b);
   if(a.mode==='pick'){
    if(!door.locked||door.open){err='That door is not locked.';break;}
@@ -19701,9 +26819,9 @@ function applyRealmAction(s,role,a){
   if(p.bodyCart)return msg(false,'Walk with the hitched handcart.');
   const x=Number(a.x),y=Number(a.y);
   if(!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||distance(p,{x,y})>(s.settlementGen>=3?3900:1000))return msg(false,'Choose a nearer destination.');
-  p.goal={x,y};p.task=null;break;
+  cancelGridFlank(p);p.goal={x,y};p.task=null;break;
  }
- case 'stop':p.goal=null;p.task=null;break;
+ case 'stop':cancelGridFlank(p);p.goal=null;p.task=null;break;
  case 'advisorHome':return civicHomeRequest(s,p,a);
  case 'build':err=a.angle!==undefined&&!Number.isFinite(a.angle)?'Choose a valid building rotation.':plot(s,p,a.type,Number(a.x),Number(a.y),null,{angle:a.angle,civicHome:a.civicHome===true,...(a.type==='flag'?{name:a.factionName,color:a.factionColor}:{})});if(!err&&s.freePlay===true)dialogue=msg(true,'Built in Free Play.');else if(!err&&(usesConstruction(s)||isLaborOnlyClaimFlag(s,a.type)))dialogue=msg(true,isLaborOnlyClaimFlag(s,a.type)?'Claim flag staked. Clear the footprint if needed, then stand nearby to raise it. No materials are needed.':a.civicHome===true?'Starter home staked. Clear the footprint, supply the site, and work within reach.':s.retribution?'Site staked for free. Clear any resources first, or assign a Builder at a Construction Hut to clear the site and build.':'Site staked. Stand nearby to work, or let a resident builder finish it.');break;
  case 'clearConstructionSpring':err=clearConstructionSpring(s,p,a.id);if(!err)dialogue=msg(true,'Spring capped for the foundation.');break;
@@ -19799,7 +26917,7 @@ function applyRealmAction(s,role,a){
   return msg(true,'Body carried. Press Attack to put it down, use the Field Menu, or bring it to a handcart.');
  }
  case 'dropCorpse':return dropHeldCorpse(s,p);
- case 'hitchBodyCart':case 'loadBodyCart':case 'unloadBodyCart':case 'cartStore':case 'cartTake':case 'packBodyCart':
+ case 'rightBodyCart':case 'hitchBodyCart':case 'loadBodyCart':case 'unloadBodyCart':case 'cartStore':case 'cartTake':case 'packBodyCart':
   return looseBodyCart(s,p,a,type);
  case 'corpseInspect':case 'corpseLoot':case 'harvestCorpse':{
   const d=record(s.drops,a.id);
@@ -19856,6 +26974,34 @@ function applyRealmAction(s,role,a){
   if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];
   return {...msg(true,(storing?'Set down ':'Picked up ')+moved+' '+display(item)+'.'),transferred:moved};
  }
+ case 'registerLanternBeacon':return msg(registerLanternBeacon(s,p,a.id,a.enabled,subclassWorldApi),'Lantern beacon registration updated.');
+ case 'updraftRelease':return msg(releaseUpdraft(s,p,subclassWorldApi),'Release your actual wall grip.');
+ case 'grappleHookConsent':{const q=s.players[Number(a.targetRole)];return msg(hookConsent(s,p,q,a.enabled===true,subclassWorldApi),'Hook rescue consent updated.');}
+ case 'marginStoreItem':return msg(marginStoreItem(s,p,a.item,subclassWorldApi),'Item stored in margin.');
+ case 'removeShoring':return msg(removeShore(s,p,a.x,a.y,subclassWorldApi),'Remove your reachable empty shoring from the cavern.');
+ case 'marginRetrieve':return msg(marginRetrieve(s,p,subclassWorldApi),'Margin item retrieved.');
+ case 'redrawConsent':return msg(redrawConsent(s,p,s.players[Number(a.targetRole)],a.mode,a.enabled,subclassWorldApi),'Redraw consent updated.');
+ case 'redrawMark':return msg(redrawMark(s,p,subclassWorldApi),'Party positions recorded.');
+ case 'signalCollapse':return msg(typeof a.id==='string'&&signalCollapse(s,p,a.id,subclassWorldApi),'Collapse signal sent.');
+ case 'clearCollapseRubble':return msg(typeof a.id==='string'&&clearCollapseRubble(s,p,a.id,subclassWorldApi),'Rubble cleared.');
+ case 'gridSwapConsent':return msg(gridSwapConsent(s,p,s.players[Number(a.casterRole)],a.enabled),'Grid swap consent updated.');
+ case 'gridFlankAccept':return msg(acceptGridFlank(s,p,s.players[Number(a.casterRole)],gridFlankApi),'Accept a current visible flank offer with a safe route.');
+ case 'gridFlankCancel':return msg(cancelGridFlank(p),'Grid flank route cancelled.');
+ case 'foldConsent':{const q=s.players[Number(a.targetRole)];return msg(typeof a.enabled==='boolean'&&foldConsent(s,p,q,a.enabled,subclassWorldApi),'Fold consent updated.');}
+ case 'lineZipBuild':return buildRope(s,p,{x:a.x,y:a.y},subclassWorldApi)?msg(true,'Rope line built.') :msg(false,'Place a line between legal, clear dry anchors with 2 wood and 2 fiber.');
+ case 'lineZipRemove':return msg(removeRope(s,p,a.id,subclassWorldApi),'Remove an unoccupied line you own near its anchor.');
+ case 'lineZipConsent':return msg(ropeConsent(s,p,a.id,a.enabled===true,subclassWorldApi),'Line carrying consent updated.');
+ case 'lineZipTravel':return msg(ordinaryRide(s,p,a.id,subclassWorldApi),'Travel requires a clear, unoccupied allied line nearby.');
+ case 'clearFieldGrave':{
+  if(!clearCollapsedFieldGrave(s,p,a.id,subclassWorldApi))return msg(false,'Use a working shovel beside a collapsed field grave you are allowed to clear.');
+  gatherPose(s,p,'shovel',p,null,'dirt');return msg(true,'Field grave cleared; the original remains and belongings are now accessible.');
+ }
+ case 'buryCache':{
+  const d=record(s.drops,a.id);
+  if(!d||d.corpse||d.carryPack||d.iceBlock||d.reserved||d.tradeOrder||d.cemeterySalvage||d.warPlanPapers?.length||d.inside||p.inside||!canTakeDrop(s,p,d)||!canReachDrop(s,p,d)||!fieldEarthTool(p,'shovel')||gatheringBusy(s,p)||fineEarthProtected(s,p,d.x,d.y,true)||cemeteryReserved(s,...terrainHex(d.x,d.y))||wetPlacementTile(s,d.x,d.y)||!sameRealmLand(s,p,d))return msg(false,'Use a working shovel to bury an unreserved pile on clear dry land you can use.');
+  if(!buryHiddenCache(s,p,d,subclassWorldApi))return msg(false,'A hidden cache already occupies this ground.');
+  gatherPose(s,p,'shovel',d,null,'dirt');return msg(true,'Your actual pile has been buried and the ground filled.');
+ }
  case 'pickup':{
   const d=record(s.drops,a.id);if(d?.carryPack)return carryPackAction(s,p,{...a,mode:'inspect'});
   if(d?.iceBlock)return carryIceBlock(s,p,a);
@@ -19887,6 +27033,7 @@ function applyRealmAction(s,role,a){
   break;
  }
  case 'drop':{
+  const lock=classHandLocked(s,p);if(lock&&item===lock.kind)return msg(false,'That weapon is bound to your hand.');
   if(!houseLevel(p)&&wetPlacementTile(s,Math.floor(p.x+.27),Math.floor(p.y))){err='Move onto dry ground before dropping supplies.';break;}
   const bag={},pending={pack:bag};bindMarketBag(pending);
   const moved=item&&shift(p.pack,bag,item,inventoryTransferQuantity(a,availableHeroStack(s,p,item,a)));
@@ -19900,6 +27047,11 @@ function applyRealmAction(s,role,a){
   break;
  }
  case 'packForage':return msg(false,'Food keeps its own name. Eat or trade it directly.');
+ case 'classDrinkPotion':return classDrinkPotion(s,p);
+ case 'classApplySalve':return classDrinkPotion(s,p,true);
+ case 'classDropLiveOrb':return dropCourierOrb(s,p);
+ case 'classRemovePin':return removeClassPin(s,p);
+ case 'classThrowOrb':return classThrowOrb(s,p);
  case 'eat':{
   const meal=Object.hasOwn(INDUSTRY_FOOD,item)?INDUSTRY_FOOD[item]:null;
   const need=item==='water'?'water':'food';
@@ -19914,17 +27066,45 @@ function applyRealmAction(s,role,a){
  case 'specialToggle':
   if(a.id!==BANDAGE_INSTANT_PERK||typeof a.enabled!=='boolean'||!ownsSpecial(p,a.id))return msg(false,'Learn Instant Treatment in Charisma first.');
   p.bandageInstant=a.enabled;return msg(true,a.enabled?'Instant Treatment enabled.':'Bandages will heal over time.');
- case 'specialLearn':err=chooseSpecial(p,a.id);break;
+ case 'specialLearn':{
+  const classPoint=typeof a.id==='string'&&/^ps:[^:]+:(cls-[^:]+):([EAFW])$/.exec(a.id);
+  if(classPoint&&!subclassEffect(SUBCLASS_ABILITIES.get(classPoint[1]),classPoint[2]))return msg(false,'That class element is documented but its game mechanic is still pending.');
+  err=chooseSpecial(p,a.id);break;
+ }
+ case 'grappleEscape':return classEscapeAttempt(s,p);
+ case 'standProne':return classStandProne(s,p);
+ case 'classRefillTank':return startTankRefill(s,p);
+ case 'classIgniteBladeOil':return igniteBladeOil(s,p);
+ case 'classInspect':{
+  if(!learnedSubclassAbility(p,'cls-reliquary-appraiser-01',['A'],'spell')||!alive(p)||p.ghost||p.offline||typeof a.gear!=='string')return msg(false,'Learn Hallmark Eye Air to inspect an actual item freely.');
+  const d=typeof a.id==='string'?record(s.drops,a.id):null,g=d?(d.corpse&&canReachCorpse(s,p,d)&&canTakeDrop(s,p,d)&&!d.cemeteryInTransit&&!d.burial?record(d.gearItems??{},a.gear):null):record(p.gearItems??{},a.gear);if(!g)return msg(false,'This item is not available to inspect.');const v=gearStats(g);if(!v)return msg(false,'Unknown item.');
+  return msg(true,display(g.kind)+' · condition '+g.durability+'/'+g.maxDurability+' · '+(v.damage?'damage '+v.damage:v.defense?'defense '+v.defense:'tool bonus '+v.yield)+' · '+(g.parts??[]).map(q=>display(q.kind)+' grade '+q.rarity).join(', '));
+ }
+ case 'subclassReady':return readySubclass(p,a);
+ case 'subclassRecovery':{
+  if(!alive(p)||p.ghost||p.offline||isSoul(p)||p.rescue||p.elementalChannel||attackInProgress(p,s.time)||classIncapacitated(s,p)||p.stunnedUntil>s.time||p.guardHeld)return msg(false,'Finish what you are doing before recovering a class ability.');
+  const id=typeof a.classId==='string'?a.classId:'';
+  if(recoveryPoint(p,id)!==1)return msg(false,'No available combat class recovery point.');
+  const recovered=spendRecoveryPoint(p,id,s.time);
+  return msg(!!recovered,recovered?recovered.name+' recovered.':'No learned ability in this class is recovering.');
+ }
+ case 'subclassGraftSelect':{const ok=graftSelect(p,a.parts);return msg(ok,ok?'Graft recipe selected.':'Choose distinct, available graft parts.');}
+ case 'subclassGraftPreference':{const ok=graftSetHarvestPreference(p,a.part);return msg(ok,ok?'Harvest preference set.':'Choose a valid graft harvest preference.');}
+ case 'subclassGraftHarvest':{
+  const d=typeof a.body==='string'?record(s.drops,a.body):null;
+  const ok=!!d&&harvestGraft(s,p,d,a.part,subclassWorldApi);
+  return msg(ok,ok?'Part harvested from corpse.':'No eligible part in reach or the graft satchel is full.');
+ }
  case 'specialSlot':err=assignSpecialSlot(p,a.id??null,a.slot);break;
  case 'specialMove':err=useTreeMove(s,p,a.id);break;
  case 'skillHotbar':case 'reinforcedUse':{
-  if(hotbarCast&&(p.offline||p.rescue||p.bodyCarry||p.carryingPlayerRole||p.guardHeld||attackInProgress(p,s.time)||
-     (p.stunnedUntil??0)>s.time||(p.frozenUntil??0)>s.time))return msg(false,'Finish what you are doing before using a skill.');
+  if(hotbarCast&&(p.offline||p.rescue||p.bodyCarry||p.carryingPlayerRole||p.guardHeld||attackInProgress(p,s.time)&&!classHotbarBonus(s,p,a)||
+     (p.stunnedUntil??0)>s.time&&!classHotbarRecovery(s,p,a)||(p.frozenUntil??0)>s.time))return msg(false,'Finish what you are doing before using a skill.');
   if(type==='skillHotbar')return hotbarSkillAction(s,p,a);
   err=useReinforcedSkill(s,p,a.id);break;
  }
  case 'ability':err=ability(s,p,a);break;
- case 'gearPart':case 'gearAssemble':case 'gearRune':case 'gearSocket':case 'gearRepair':case 'gearSalvage':case 'gearScrapPart':case 'gearCommission':case 'gearClaim':{
+ case 'gearPart':case 'gearAssemble':case 'gearRune':case 'gearSocket':case 'gearCharge':case 'gearRepair':case 'gearSalvage':case 'gearScrapPart':case 'gearCommission':case 'gearClaim':{
   const partStation=type==='gearPart'?gearPartStation(s,a.part):null;
   if(type==='gearPart'&&!partStation)return msg(false,'Choose a valid component.');
   if(partStation==='hand'&&a.fixture==null&&a.id==null&&a.building==null){
@@ -19963,6 +27143,7 @@ function applyRealmAction(s,role,a){
   break;
  }
  case 'gearEquip':case 'gearUnequip':{
+  const lock=classHandLocked(s,p);if(lock&&(a.slot===lock.slot||a.gear===lock.gear&&lock.gear||a.action==='gearEquip'&&GEAR[p.gearItems?.[a.gear]?.kind]?.slot==='weapon'))return msg(false,'That weapon is bound to your hand.');
   const combatBlock=equipmentCombatBlock(p);if(combatBlock)return msg(false,combatBlock);
   if(s.realmHandsVersion===1&&a.action==='gearUnequip'&&['weapon','auxWeapon'].includes(a.slot)){
    if(!p[a.slot])return msg(false,'Choose an equipped weapon.');
@@ -20017,6 +27198,7 @@ function applyRealmAction(s,role,a){
  }
  case 'handEquip':return equipWeaponByHand(s,p,a);
  case 'equip':
+  if(classHandLocked(s,p)&&GEAR[item]?.slot==='weapon')return msg(false,'That weapon is bound to your hand.');
   if(!item||!GEAR[item]||!p.pack[item]||GEAR[item].slot==='tool'){err='Choose gear in your pack.';break;}
   if(GEAR[item].slot==='offhand'){
    if(s.realmHandsVersion!==1||item!=='woodShield')return msg(false,'This item cannot be equipped here.');
@@ -20037,7 +27219,7 @@ function applyRealmAction(s,role,a){
   if(houseLevel(p)||!modular&&!p.pack.ballista||blocked(s,p.x+.75,p.y)||wetPlacementFootprint(s,p.x+.75,p.y,.4)){err='You need a mini-ballista and clear dry ground.';break;}
   if(modular)delete p.gearItems[modular.id];else add(p.pack,'ballista',-1);
   if(p.weapon==='ballista'&&!p.pack.ballista)p.weapon=null;
-  const id=next(s,'g');s.ballistae[id]={id,role,x:p.x+.75,y:p.y,aim:true,ready:0,...(modular?{gearItem:modular}:{})};break;
+  const id=next(s,'g');s.ballistae[id]={id,role,deployedAt:s.time,x:p.x+.75,y:p.y,aim:true,ready:0,...(modular?{gearItem:modular}:{})};break;
  }
  case 'ballista':{
   const g=record(s.ballistae,a.id);
@@ -20054,7 +27236,7 @@ function applyRealmAction(s,role,a){
   }else g.aim=!g.aim;
   break;
  }
- case 'attack':err=usesDuels(s)?playerDuelAttack(s,p,a):playerAttack(s,p,a.target);break;
+ case 'attack':{const rig=pilotBoneGolemAttack(s,p,a,elementalRuntime);if(rig)return rig;const r=p.subclassExtraPrimaryTurn,prior=p.nextHit,extra=r?.until>s.time&&r.life===familyIdentity(p)&&p.nextHit>s.time&&!attackInProgress(p,s.time);if(extra)p.nextHit=s.time;err=usesDuels(s)?playerDuelAttack(s,p,a):playerAttack(s,p,a.target);if(extra){if(err)p.nextHit=prior;else{delete p.subclassExtraPrimaryTurn;delete p.subclassExtraPrimaryUntil;}}break;}
  case 'guard':{
   const outcome={};
   err=usesDuels(s)&&typeof a.held==='boolean'?setGuard(s,p,a.held,outcome):'Guard is not available.';
@@ -20072,7 +27254,7 @@ function applyRealmAction(s,role,a){
  case 'readySpell':{
   const spell=canonicalPossessionSpell(a.spell);
   if(spell!==null&&(!Object.hasOwn(REALM_SPELLS,spell)||!learnsRealmSpell(p,spell)&&!magicTrialLegacy(s,p,spell,magicAcademyApi)))return msg(false,'Learn this spell first.');
-  if(spell===null)delete p.readySpell;else{p.readySpell=spell;p.elementalMode=true;}
+  if(spell===null)delete p.readySpell;else{delete p.subclassReady;p.readySpell=spell;p.elementalMode=true;}
   return msg(true,spell===null?'Readied spell cleared.':REALM_SPELLS[spell].name+' ready in Magic mode.');
  }
  case 'spell':err=usesDuels(s)?playerSpell(s,p,a.spell,a.target):'Combat spells are not available.';break;
@@ -21821,7 +29003,7 @@ function warGround(s,p,x,y,r,connected=null){
  return !nearbyBuildings(s,x,y,r+4).some(b=>alive(b)&&distance(b,{x,y})<(b.radius??.7)+r+.22);
 }
 function warSpeech(s,n,text,voice,delay=0,campCall=false){
- if(!alive(n)||typeof text!=='string'||!text)return;
+ if(!alive(n)||typeof text!=='string'||!text||deadZoneAt(s,n,subclassWorldApi))return;
  const id=-(s.warSpeechSerial=(s.warSpeechSerial??0)+1),lines=s.warSpeech??=[];
  while(lines.length&&lines[0].until<=s.time)lines.shift();
  lines.push({id,speaker:n.id,text:text.slice(0,170),voice,start:s.time+delay,until:s.time+delay+REALM_PLAY_RATE*4,...(campCall?{campCall:true}:{})});
@@ -21833,9 +29015,9 @@ function warSpeech(s,n,text,voice,delay=0,campCall=false){
  }
 }
 export function realmWarSpeechView(s,eye){
- if(!eye||eye.ghost||isSoul(eye))return [];
+ if(!eye||eye.ghost||isSoul(eye)||realmActorDeaf(s,eye)||deadZoneAt(s,eye,subclassWorldApi))return [];
  return [...(s.warPlanning===1?s.warSpeech??[]:[]),...(s.civicSpeech?.rows??[])].flatMap(o=>{
-  if(o.privateTo!=null&&o.privateTo!==eye.role)return [];
+  if(o.privateTo!=null&&o.privateTo!==eye.role||wasDeafAt(eye,o.start))return [];
   const n=s.people[o.speaker]??s.foes[o.speaker]??Object.values(s.players).find(p=>p.id===o.speaker);
   if(!alive(n)||n.ghost||n.offline||o.start>s.time||o.until<=s.time)return [];
   const ownWatch=o.campCall&&o.voice==='shout'&&n.warPlan?.role===eye.role;
@@ -21972,7 +29154,7 @@ const townWatchHooks={
  crew:(s,t)=>settlementWatchRoster(s,t,townWatchHooks),fort:defenseFort,
  clear:(s,a)=>npcGateApi.clear(s,a),near:nearCombat,advisor:townDefenseAdvisor,actor:townDefenseActor,
  territory:(s,t,a)=>sector(s,a.x,a.y)===t.flag||(!s.hexTerritory&&distance(a,t)<12),
- hears:(s,l,n)=>inSameSpace(s,l,n)&&realmHearingClarity(distance(l,n),'shout')>=45,
+ hears:(s,l,n)=>!realmActorDeaf(s,l)&&inSameSpace(s,l,n)&&realmHearingClarity(distance(l,n),'shout')>=45,
  sameRoom:inSameSpace,walk,face:aimToward,
  routes:(s,t,f,interior)=>{
   const streets=townSecurityPath(s,s.buildings[t.flag]).filter(interior);
@@ -22281,7 +29463,7 @@ function warAppointGovernor(s,p,b,id){
  noteWorld(s,'war_plan.governor',{town:t.id,captain:n.id,king:p.id});
  return msg(true,n.name+' now governs '+t.name+' as its stand-in king.');
 }
-const fieldCampAccessApi={rate:REALM_PLAY_RATE,night:isNight,speech:warSpeech,bumpMap,nearCombat,isEnemyOf,
+const fieldCampAccessApi={rate:REALM_PLAY_RATE,night:isNight,speech:warSpeech,bumpMap,nearCombat,isEnemyOf:classCivicEnemy,
  friend:(s,p,n)=>combatPartyAllies(s,p,n)||rtsFactionPeer(s,p,n),sameRoom:inSameSpace};
 const warCampApi={
  canCommand:warCanCommand,canGround:warGround,walk,harvest,startWorkPose,workLoopPose,workCargo,gatheringBusy,bumpMap,noteWorld,atBuilding,blocked,freeAt,dropBag,releaseDuty,
@@ -22398,7 +29580,7 @@ const warBattleApi={
  speakNpc:warSpeech,face:aimToward,guard:(s,n)=>{if(!attackInProgress(n,s.time)&&(n.stamina??100)>0)n.guardUntil=Math.max(n.guardUntil??0,s.time+.23);n.warGuardAt=s.time;},
  lastHostileHit:(s,n)=>n.warLastHostileHit,
  musterStrike:warResponseStrike,
- escortRadius:(s,p)=>realmListeningRadius(s,p)||hearingRadius(p),
+ escortRadius:(s,p)=>realmActorDeaf(s,p)?0:realmListeningRadius(s,p)||hearingRadius(p),
  escortPerceives:(s,p,foe,range)=>siegeCanSee(s,p,foe,range)||!!hearActorStep(s,p,foe),
  escortReach:(s,n)=>{const {w}=battleKit(s,n);return w.line==='melee'?Math.max(.64,w.range-.12):Math.max(.7,Math.min(4.2,w.range*.67));},
  escortWithdraw:(s,n,foe,dt)=>{const {w}=battleKit(s,n);return fallBackBattle(s,n,w,foe?[foe]:[],dt,!!foe);},
@@ -23018,7 +30200,7 @@ const warRtsApi={
  ...warBattleApi,beat:REALM_PLAY_RATE,nearCombat,faction:rtsFactionOf,canLead:(s,p)=>warCanCommand(s,p)||s.crowns?.[royalActorFaction(s,p)]?.king===p.id,
  isRuler:(s,p,key)=>s.crowns?.[key]?.king===p.id||key==='hero:'+p.role&&warKing(s,p),
  sameFaction:rtsFactionPeer,sameRoom:inSameSpace,canSpeak:canSpeakToCitizen,
- speech:warSpeech,hearsOrder:(s,n,from,voice)=>inSameSpace(s,n,from)&&realmHearingClarity(distance(n,from),voice)>=45,
+ speech:warSpeech,hearsOrder:(s,n,from,voice)=>!realmActorDeaf(s,n)&&inSameSpace(s,n,from)&&realmHearingClarity(distance(n,from),voice)>=45,
  escort:(s,q,r,cap,members,p,dt,h,courier)=>bpAdvisorTick(s,q,r,cap,members,p,dt,{...h,walk:walkEscort},courier),atBuilding, camp:(s,p)=>warCampForActor(s,p,warCampApi),
  canEnter:(s,p)=>!p.rest&&!p.combat&&!p.marketStallOpen&&!p.livestockMount&&!realmActionChannel(p)&&!battleCampDetained(s,p)&&(p.stunnedUntil??0)<=s.time&&(p.frozenUntil??0)<=s.time,
  stopPlayer:(_s,p)=>{p.goal=null;p.task=null;p.guardHeld=false;stopRealmStride(p);},
@@ -23105,6 +30287,7 @@ function warAddressedDialogue(s,p,text,voice){
 
 export function realmWarCommandSpeech(s,p,text,voice){
  if(s.warPlanning!==1)return null;
+ if(deadZoneAt(s,p,subclassWorldApi))return msg(false,'Your voice cannot carry inside this dead zone.');
  if(rtsEnabled(s)){const out=rtsTalk(s,p,text,voice,warRtsApi);if(out)return out;return warAddressedDialogue(s,p,text,voice);}
  if(s.warSpokenMuster===1){
   const visitor=battleCampVisitorSpeech(s,p,text,voice,warBattleApi);if(visitor)return visitor;
@@ -23125,7 +30308,8 @@ export function realmWarMayReadPile(s,p,d){
 }
 export function realmWarCampObjects(s,p){
  if(s.warPlanning!==1||!p)return [];
- return warCampObjects(s).filter(o=>explored(p,o.x,o.y)).map(({id,x,y,angle,kind,progress,labor,hp,needCrew,lastFired,radius})=>({id,x,y,angle,kind,progress,labor,hp,needCrew,lastFired,radius}));
+ return warCampObjects(s).filter(o=>explored(p,o.x,o.y)).map(({id,x,y,angle,kind,artKind,a,b,progress,labor,hp,needCrew,lastFired,radius,magicExtinguished})=>
+  ({id,x,y,angle,kind,artKind,a,b,progress,labor,hp,needCrew,lastFired,radius,magicExtinguished}));
 }
 export function realmWarControls(s,p,opts){
  if(s.warPlanning!==1||!p)return null;
@@ -23247,7 +30431,7 @@ function nomadWantedGather(s,p,j,row,cart,store,only=null,remaining=6){
 const nomadOrderApi={
  cart:(s,j)=>s.bodyCarts?.[j.cart]??null,
  nearEnough:(n,p)=>distance(n,p)<130,
- canHear:(s,n,p)=>inSameSpace(s,n,p)&&realmHearingClarity(distance(n,p),'talk')===100&&
+ canHear:(s,n,p)=>!realmActorDeaf(s,n)&&inSameSpace(s,n,p)&&realmHearingClarity(distance(n,p),'talk')===100&&
   (s.realmSight!==1||realmCanDetectSneak(s,p,n,8)),
  shouldApproach:(s,n,p,j,row)=>!p.inside&&!p.fortWall&&sameRealmLand(s,n,p)&&(!row.home||!n.royalDuty)&&
   (row.home||j.phase!=='rest'&&j.phase!=='breakCamp')&&
@@ -24813,7 +31997,7 @@ function caveInDonor(s,x,y,claim,depth,edits){
  let best=null;
  // Row-major order (north before south, west before east) breaks equal-height ties.
  for(let ny=y-1;ny<=y+1;ny++)for(let nx=x-1;nx<=x+1;nx++){
-  if(nx===x&&ny===y)continue;
+  if(nx===x&&ny===y||foldLockedCoarse(s,nx,ny))continue;
   const tile=cellKey(nx,ny),owner=sector(s,nx+.5,ny+.5);
   if((owner&&(owner!==claim||s.buildings[owner]?.generated))||(edits[tile]??0)<=-VOXEL_HAND_LIMIT||voxelType(s,nx,ny)!=='dirt'||
      territoryTileConflicts(s,nx,ny,id=>id!==claim||s.buildings[id]?.generated))continue;
@@ -24836,7 +32020,7 @@ const EARTH_WORK_COOLDOWN=REALM_PLAY_RATE; // one second of normal play
 const industryEarthWorkKind=mode=>mode==='pour'?'drop':'dig';
 function roundGroundTenth(n){return Math.sign(n)*Math.round(Math.abs(n)*10+EARTH_EPSILON)/10;}
 function flattenRealmTile(s,p,x,y,key){
- if(p.ghost||roadAt(s,x,y)||wallBlocks(s,x+.5,y+.5,.65)||buildingAt(s,x+.5,y+.5,.6)||
+ if(p.ghost||foldLockedCoarse(s,x,y)||roadAt(s,x,y)||wallBlocks(s,x+.5,y+.5,.65)||buildingAt(s,x+.5,y+.5,.6)||
     Object.values(s.construction??{}).some(q=>Math.hypot(q.x-x-.5,q.y-y-.5)<(q.radius??1)+.6))
   return 'Choose an open tile clear of buildings, construction, walls, and roads.';
  const height=groundHeight(s,x+.5,y+.5),wanted=roundGroundTenth(height),delta=wanted-height;
@@ -24849,9 +32033,9 @@ function flattenRealmTile(s,p,x,y,key){
  noteWorld(s,'terrain.shaped',{tile:key,x,y,delta,height:wanted,mode:'flatten'});
  return null;
 }
-function fineEarthProtected(s,p,x,y,exactRoad=false,propertyChecked=false){
+function fineEarthProtected(s,p,x,y,exactRoad=false,propertyChecked=false,ignoreShore=false){
  const owner=sector(s,x,y),road=exactRoad?roadPace(s,x,y,true,false)||roadSurfaceHeight(s,x,y)!==null:roadAt(s,Math.floor(x),Math.floor(y));
- return !propertyChecked&&owner&&!canBuildProperty(s,p,s.buildings[owner])||road||
+ return !ignoreShore&&!!s.fineEarth?.[hexKey(...terrainHex(x,y))]?.subclassShore||foldLockedAt(s,x,y)||!propertyChecked&&owner&&!canBuildProperty(s,p,s.buildings[owner])||road||
   wallBlocks(s,x,y,.27)||buildingAt(s,x,y,.25)||
   Object.values(s.construction??{}).some(o=>Math.hypot(o.x-x,o.y-y)<(o.radius??1)+.25);
 }
@@ -25185,6 +32369,7 @@ function alterGround(s,p,a){
  if(!s.directed||p.inside)return 'Work on the terrain outdoors.';
  const x=Math.floor(Number(a.x)),y=Math.floor(Number(a.y));
  if(!Number.isFinite(x+y)||distance(p,{x:x+.5,y:y+.5})>3)return 'Choose a tile within three tiles of you.';
+ if(a.mode!=='pour'&&foldLockedCoarse(s,x,y))return 'These creased tiles are temporarily locked.';
  const tile=cellKey(x,y),claim=sector(s,x+.5,y+.5);
  if(claim&&!canBuildProperty(s,p,s.buildings[claim])||territoryTileConflicts(s,x,y,id=>!canBuildProperty(s,p,s.buildings[id])))return 'Another faction protects this ground.';
  if((p.earthReady??0)>s.time+EARTH_EPSILON)return 'Wait a moment before working the terrain again.';
@@ -29226,6 +36411,8 @@ export function restoreLivingHero(s,role,profile,id,name){
 export function realmGuest(s,role,profile,appearance=null,profileSeed=s.seed,serverProfile=false){
  const p=createRealm(s.seed,s.settlementGen).players[2];
  p.id='p'+role;p.role=role;
+ p.talentSeed=profile?(validNaturalTalent(profile.talentSeed)?profile.talentSeed:naturalTalentSeed(profileSeed,familyIdentity(profile))):
+  naturalTalentSeed(s.seed,familyIdentity(p));
  if(s.earnedRealmGearVersion===1){delete p.pack.quarterstaff;p.weapon=null;}
  if(!profile)stockNewHero(s,p);
  if(profile)for(const k of ['hp','mana','stamina','food','water','pack','quality','weapon','armor','stats','points','xp','title']){
@@ -29237,7 +36424,7 @@ export function realmGuest(s,role,profile,appearance=null,profileSeed=s.seed,ser
   if(profile.weaponHand==='off')p.weaponHand='off';
   if(profile.auxWeapon)p.auxWeapon=profile.auxWeapon;
   restoreModularGear(p,profile);normalizeHandWeapons(p);
-  restoreSpecialPicks(p,profile.specialPicks);
+  restoreSpecialPicks(p,implementedSpecialPicks(profile.specialPicks));
   for(let i=0;i<3;i++)if(typeof profile.specialSlots?.[i]==='string')assignSpecialSlot(p,profile.specialSlots[i],i);
   if(profile.skillBars){p.skillBars=profile.skillBars;p.skillBars=skillHotbars(p,id=>qualifiedHotbarSkill(p,id));}
   if(profile.bandageInstant===true&&ownsSpecial(p,BANDAGE_INSTANT_PERK))p.bandageInstant=true;
@@ -29272,8 +36459,6 @@ export function realmGuest(s,role,profile,appearance=null,profileSeed=s.seed,ser
   else if(s.starterTorchVersion===1||s.starterTorchVersion===2)seedStarterTorch(s,p);
  }
  if(Number.isFinite(profile?.age)){p.ageOrigin=dynastyYear(s)-profile.age;if(profile.age<18)p.child=true;}
- p.talentSeed=profile?(validNaturalTalent(profile.talentSeed)?profile.talentSeed:naturalTalentSeed(profileSeed,familyIdentity(profile))):
-  naturalTalentSeed(s.seed,familyIdentity(p));
  finishHeroAppearance(p,profile?humanAppearance(profile,profileSeed):appearance,s.seed);
  if(s.characterFoundationVersion===1&&serverProfile&&hasFoundationRoll(profile)){
   p.foundationRoll=structuredClone(profile.foundationRoll);

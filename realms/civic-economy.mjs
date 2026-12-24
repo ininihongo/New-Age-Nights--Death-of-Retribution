@@ -584,7 +584,7 @@ function civicVendor(s,n,f,b,dt,h,m){
  if(q.phase==='pitch'){
   if(!q.counter&&(wetPlacementFootprint(s,q.x,q.y,.75)||f.marketZone?.advisor&&!civStallGround(s,q.x,q.y,m.places))){q.phase='rehouse';return true;}
   if(!h.walk(s,n,anchor,dt,2.8))return true;
-  q.ready??=s.time+(q.inscription?7.5:1.9)/stallRate;
+  if(!q.ready){q.pitchStarted=s.time;q.ready=s.time+(q.inscription?7.5:1.9)/stallRate;}
   if(s.time>=q.ready){
    if(q.inscription){
     const counter=s.buildings[q.counter??q.workshop],lot=counter?.hp>0&&h.drop?.(s,h.atBuilding(counter),{[q.inscription.item]:1},q.flag);

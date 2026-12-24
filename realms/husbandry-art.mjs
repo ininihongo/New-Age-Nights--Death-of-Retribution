@@ -1,3 +1,5 @@
+import {motionTraits} from './procedural-locomotion.mjs';
+import {animal,gaitRise} from './faceted-fauna.mjs';
 import {LIVESTOCK,livestockSize} from './husbandry.mjs';
 
 const coat=n=>n.animal==='chicken'&&n.sex==='male'?'#9e5428':tint(LIVESTOCK[n.animal]?.color??'#b5946e',n.traits?.coat??n.coatTrait??.5);
@@ -7,8 +9,8 @@ function tint(hex,blend){
 }
  // The walking pose follows actual displayed displacement, including slow
 // approach, herding and the first step after a forage stop.
-const step=(n,t)=>Number.isFinite(n.stride)?Math.sin(n.gait??0)*Math.min(1,n.stride*2.6)*.10:
- ['Roaming','Fleeing','Regrouping','Approaching held food'].includes(n.activity)||/^(Walking|Following)/.test(n.activity??'')?Math.sin(t*10+(n.x+n.y)*.4)*.085:0;
+const step=(n,t)=>Number.isFinite(n.stride)?Math.sin(n.gait??0)*Math.min(1,n.stride*2.6)*(n.activity==='Fleeing'?.17:.10):
+ ['Roaming','Fleeing','Regrouping','Approaching held food'].includes(n.activity)||/^(Walking|Following)/.test(n.activity??'')?Math.sin(t*10+(n.x+n.y)*.4)*(n.activity==='Fleeing'?.145:.085):0;
 const nibble=(n,t)=>['Grazing','Pecking','Browsing','Rooting','Drinking','Wallowing','Dust bathing','Sampling held food'].includes(n.activity)? .14+.05*Math.sin(t*7):0;
 
 // The torso, tapered neck and slim muzzle share a connected profile in both views.
@@ -16,35 +18,6 @@ function horseProfile(n,t){
  const low=nibble(n,t),bend=low?low*2.5+.17:n.wounds>7||n.illness>8?.10:0;
  return {base:[.30,.79],crest:[.43+bend*.19,1.02-bend*.37],
   poll:[.58+bend*.34,1.26-bend],muzzle:[.84+bend*.31,1.085-bend*.94]};
-}
-function reliefHorseHead(mesh,n,ground,t,dx,dy,scale){
- const {base,crest,poll,muzzle}=horseProfile(n,t),color=coat(n);
- const to=(x,y,z)=>[n.x+scale*(dx*x-dy*y),n.y+scale*(dy*x+dx*y),ground+z*scale];
- function shape(profile,halves,sides,ink){
-  function ring(i){
-   const a=profile[i],b=profile[Math.max(0,i-1)],c=profile[Math.min(i+1,profile.length-1)],ux=c[0]-b[0],uz=c[1]-b[1],d=Math.hypot(ux,uz)||1;
-   const x=-uz*halves[i]/d,z=ux*halves[i]/d,y=sides[i];
-   return [to(a[0]+x,-y,a[1]+z),to(a[0]+x,y,a[1]+z),to(a[0]-x,y,a[1]-z),to(a[0]-x,-y,a[1]-z)];
-  }
-  let a=ring(0);mesh.quad(a[3],a[2],a[1],a[0],ink);
-  for(let i=1;i<profile.length;i++){
-   const b=ring(i);
-   for(let j=0;j<4;j++){const k=(j+1)%4;mesh.quad(a[j],a[k],b[k],b[j],ink);}
-   a=b;
-  }
-  mesh.quad(...a,ink);
- }
- shape([base,crest,poll],[.18,.142,.083],[.17,.115,.084],color);
- shape([[base[0]-.09,base[1]+.12],[crest[0]-.095,crest[1]+.075],[poll[0]-.07,poll[1]+.06]],
-  [.055,.048,.04],[.086,.056,.045],tint(color,.04));
- shape([poll,muzzle],[.11,.066],[.085,.055],color);
- shape([[muzzle[0]-.025,muzzle[1]+.006],[muzzle[0]+.044,muzzle[1]-.031]],
-  [.060,.052],[.055,.048],'#514034');
- const box=(x,y,z,w,d,h,col)=>mesh.box(...to(x,y,z),w*scale,d*scale,h*scale,col,Math.atan2(dy,dx));
- for(const sign of [-1,1]){
-  box(poll[0]-.02,sign*.051,poll[1]+.086,.056,.041,.145,tint(color,.14));
-  box(poll[0]+.079,sign*.083,poll[1]+.012,.035,.018,.032,'#37261e');
- }
 }
 function classicHorseHead(ctx,n,x,y,m,t,oval){
  const {base,crest,poll,muzzle}=horseProfile(n,t),color=coat(n);
@@ -68,33 +41,20 @@ function classicHorseHead(ctx,n,x,y,m,t,oval){
  oval(hx+forward*m*.015,hy-m*.089,m*.025,m*.070,tint(color,.29));
  oval(hx+forward*m*.058,hy+m*.017,m*.019,m*.021,'#37261e');
 }
+export function saddleHeight(n,detail){
+ const {run,tempo,seed,effort}=motionTraits(n),stride=n.stride??0;
+ const phase=(n.gait??0)*1.05*tempo+seed;
+ const rise=detail?Math.min(1,stride*2.5)*(.014-.014*Math.cos((n.gait??0)*2.34-.65)):0;
+ return livestockSize(n)*.753*(1.055+rise+gaitRise(phase,run,Math.min(1,stride*2.6)*effort*1.12));
+}
 export function addReliefLivestock(mesh,n,h,t){
- const m=livestockSize(n),u=n.aimX??1,v=n.aimY??0;
- const len=Math.hypot(u,v)||1,dx=u/len,dy=v/len,s=n.animal==='chicken',b=n.animal==='cattle';
- const horse=n.animal==='horse',pig=n.animal==='pig',goat=n.animal==='goat';
- const tall=s?.58:horse?.88:b?.64:pig?.41:.57,body=s?.43:horse?.90:b?.85:pig?.72:.68,wide=s?.34:b?.49:pig?.5:goat?.34:.45;
- const uneasy=n.wounds>7||n.illness>8||n.symptoms?.includes('Listless'),z=tall-nibble(n,t)-(uneasy?.065:0),a=step(n,t),rot=Math.atan2(dy,dx);
- const box=(x,y,z,w,d,k,c)=>mesh.box(n.x+m*(dx*x-dy*y),n.y+m*(dy*x+dx*y),h+z*m,w*m,d*m,k*m,c,rot);
- box(0,0,tall-.18,body,wide,s?.38:b?.45:.42,coat(n));
- if(horse){
-  reliefHorseHead(mesh,n,h,t,dx,dy,m);box(-body*.51,0,tall-.14,.14,.10,.43,'#3d2824');
- }else if(s){
-  box(body*.46,0,z,.28,.23,.28,'#ecd6a4');
-  box(body*.75,0,z,.129,.11,.085,'#e4ac39');
-  if(n.sex==='male')box(body*.44,0,z+.16,.16,.08,.12,'#ac4334');
-  box(-.28,0,tall-.08,.22,.27,.24,'#715049');
- }else{
-  box(body*.46,0,z,.28,.27,.30,b?'#976340':'#b8a689');
-  box(body*.62,0,z-.07,.18,.22,.12,b?'#d49c80':'#85766a');
-  if(pig){box(body*.75,0,z-.07,.13,.21,.14,'#a65e58');for(const ear of [-1,1])box(body*.41,ear*.125,z+.11,.13,.09,.13,'#a86561');}
-  if(goat){for(const horn of [-1,1])box(body*.43,horn*.105,z+.16,.18,.08,.19,'#d9c7a2');box(body*.57,0,z-.18,.09,.12,.19,'#d0bba3');}
-  if(b){box(body*.47,.17,z+.13,.15,.10,.14,'#e5d4b3');box(body*.47,-.17,z+.13,.15,.10,.14,'#e5d4b3');
-   box(-body*.20,.22,tall-.10,.16,.04,.28,'#e1c4a4');}
- }
- for(const y of [-wide*.27,wide*.27]){
-  box((s?0:body*.36)+a*Math.sign(y),y,.13,.068,.077,horse?.50:pig?.19:.27,s?'#a97e43':'#645347');
-  if(!s)box(-body*.35-a*Math.sign(y),y,.13,.069,.077,horse?.50:pig?.19:.27,'#645347');
- }
+ // The mounted pose seats the hips at about one world unit on a mature horse.
+ const m=livestockSize(n)*(n.animal==='horse'?.753:1),u=n.aimX??1,v=n.aimY??0;
+ const horse=n.animal==='horse',beat=(n.gait??0)*(horse?1.17:1.65);
+ const rise=n.footPlacement?Math.min(1,(n.stride??0)*2.5)*(.014-.014*Math.cos(beat*2-.65)):0;
+ const uneasy=n.wounds>7||n.illness>8||n.symptoms?.includes('Listless');
+ const bend=horse?1.26-horseProfile(n,t).poll[1]:nibble(n,t)+(uneasy?.065:0);
+ animal(mesh,n,h+rise*m,h,Math.atan2(v,u),m,t,n.animal,coat(n),bend);
 }
 export function drawClassicLivestock(ctx,n,x,y,z,t){
  const m=z*livestockSize(n),go=n.aimX??1,moving=step(n,t),s=n.animal==='chicken',b=n.animal==='cattle';

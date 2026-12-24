@@ -72,6 +72,16 @@ export function fieldCampAccessView(s,p,api){
  }
  return gate||policy?{gate,policy,reasons:FIELD_CAMP_ENTRY_REASONS}:null;
 }
+// A Royal Seal requests the same lawful audience as any visitor. This
+// read-only preflight shares the ordinary gate/guard/hostility decision;
+// the actual grant still goes through fieldCampAccessAction below.
+export function fieldCampSealPreview(s,p,api){
+ const q=active(p)&&!p.inside?chooseGate(s,p,null,1.7):null;if(!q)return null;
+ const {c,g}=q,{inside,isLeader,enemy,guard}=pose(s,c,g,p,api);
+ const canPass=inside||isLeader||!!guard&&!enemy&&accessRules(c).audience===true;
+ const reason=inside||isLeader?'You may leave or operate this gate.':enemy?'Hostile visitors are refused.':!guard?'No guard is here to hear the seal.':accessRules(c).audience?'The guard accepts an audience request.':'The leader has prohibited audience visitors.';
+ return {id:g.id,canPass,reason};
+}
 export function fieldCampAccessAction(s,p,a,api){
  if(a.action==='fieldCampEntryPolicy'){
   for(const c of Object.values(s.warCamps??{})){

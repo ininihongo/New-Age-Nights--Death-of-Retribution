@@ -57,44 +57,94 @@
 <div class="lobby lobby-folio" id="lobby" role="region" aria-label="Main menu"><div class="lobby-layout">
 <header class="lobby-masthead">
  <p class="rpg-kicker main-menu-label" id="mainMenuLabel" tabindex="-1">Main menu</p>
- <h1 id="realmName">New Age Nights <em>Death of Retribution</em></h1>
+ <div class="lobby-title-banner">
+  <svg class="lobby-title-banner-art" viewBox="0 0 1000 184" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+   <defs>
+    <linearGradient id="title-banner-cloth" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#76332c"/><stop offset=".18" stop-color="#4e2025"/><stop offset=".56" stop-color="#642b2b"/><stop offset="1" stop-color="#2a1520"/></linearGradient>
+    <linearGradient id="title-banner-gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a36f3b"/><stop offset=".38" stop-color="#f8d48e"/><stop offset=".66" stop-color="#b58048"/><stop offset="1" stop-color="#d7ad70"/></linearGradient>
+    <linearGradient id="title-banner-tail"><stop stop-color="#3a1a22"/><stop offset=".48" stop-color="#74322d"/><stop offset="1" stop-color="#29131c"/></linearGradient>
+    <pattern id="title-banner-weave" patternUnits="userSpaceOnUse" width="6" height="6"><path d="M0 1H6M1 0V6" fill="none" stroke="#d39d6845" stroke-width=".55"/></pattern>
+   </defs>
+   <path fill="url(#title-banner-tail)" stroke="#a97949" stroke-width="1.6" d="M94 26 7 39 30 90 7 141 94 157 133 125V59Z M906 26 993 39 970 90 993 141 906 157 867 125V59Z"/>
+   <path fill="#1a1016" stroke="#b4814c" stroke-width="1.2" d="M94 26 127 49 94 57Z M94 157 127 132 94 126Z M906 26 873 49 906 57Z M906 157 873 132 906 126Z"/>
+   <path fill="url(#title-banner-cloth)" stroke="url(#title-banner-gold)" stroke-width="2.6" d="M75 19Q500 -13 925 19L916 92 925 164Q500 196 75 164L84 92Z"/>
+   <path fill="url(#title-banner-weave)" opacity=".26" d="M75 19Q500 -13 925 19L916 92 925 164Q500 196 75 164L84 92Z"/>
+   <path fill="none" stroke="#d6ad70" stroke-width="1.2" opacity=".85" d="M86 26Q500 -4 914 26L906 92 914 157Q500 187 86 157L94 92Z"/>
+   <path stroke="#f2c37d" stroke-dasharray="2 5" stroke-width=".8" fill="none" opacity=".65" d="M96 33Q500 4 904 33M96 150Q500 179 904 150"/>
+   <g stroke="url(#title-banner-gold)" fill="none" stroke-width="1.4" opacity=".85">
+    <path d="M112 44q30 3 42-14m-42 14q15 12 9 30m-9 66q30-3 42 14m-42-14q15-12 9-30M888 44q-30 3-42-14m42 14q-15 12-9 30m9 66q-30-3-42 14m42-14q-15-12-9-30"/>
+    <path d="M110 91l7-10 7 10-7 10Z M890 91l-7-10-7 10 7 10Z"/>
+   </g>
+  </svg>
+  <h1 id="realmName">New Age Nights <em>Death of Retribution</em></h1>
+ </div>
  <span class="lobby-seal" aria-hidden="true"><i></i>◇<i></i></span>
 </header>
 
-<section class="realm-features" aria-labelledby="realmFeaturesTitle">
- <h2 id="realmFeaturesTitle" class="realm-features-title"><span>Three major updates</span></h2>
- <div class="realm-feature-folio">
-  <article class="realm-feature realm-feature--husbandry">
-   <svg class="realm-feature-crest" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-    <path class="crest-field" d="M50 4 88 19v42c0 15-14 28-38 35C26 89 12 76 12 61V19z"/><path class="crest-border" d="M50 10 82 23v37C82 73 70 85 50 91 30 85 18 73 18 60V23z"/>
-    <path class="crest-line" d="M27 44c2 8 5 11 14 12m32-12c-2 8-5 11-14 12M29 43c4 4 7 6 13 7l8-3 8 3c6-1 9-3 13-7M41 52c-5 9-2 15 3 22h12c5-7 8-13 3-22m-16 5h2m10 0h2m-13 11h12M50 25v14m0-7c-4-4-7-4-11-4m11 8c4-4 7-4 11-4"/>
-   </svg>
-   <p class="realm-feature-index" aria-hidden="true">I · The living realm</p>
-   <h3>Animal Husbandry</h3>
-   <p>Tame wild creatures, tend your herds, and put your animals to work.</p>
-  </article>
-  <article class="realm-feature realm-feature--warfare">
-   <svg class="realm-feature-crest" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-    <path class="crest-field" d="M50 3 86 15 91 34 85 72 50 97 15 72 9 34 14 15z"/><path class="crest-border" d="M50 10 81 20 85 35 79 68 50 89 21 68 15 35 19 20z"/>
-    <path class="crest-line" d="M31 73 66 38l3-9-9 3-34 35m43 6L34 38l-3-9 9 3 34 35M24 63l13 13m39-13L63 76m-13-52v18m-8-16c8-5 13 3 20 0v10c-8 3-14-5-20 0z"/>
-   </svg>
-   <p class="realm-feature-index" aria-hidden="true">II · The contested realm</p>
-   <h3>Global Warfare</h3>
-   <p>Rally regiments, march in formation, and lay siege to rival settlements.</p>
-  </article>
-  <article class="realm-feature realm-feature--magic">
-   <svg class="realm-feature-crest" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-    <path class="crest-field" d="M50 3 82 18 97 50 82 82 50 97 18 82 3 50 18 18z"/>
-    <circle class="crest-border" cx="50" cy="50" r="38"/>
-    <path class="crest-line" d="M50 21 79 50 50 79 21 50zM50 29c-3 7 7 8 2 14-6 0-9-5-5-11m18 12c9 6 8 12 3 14-6 0-7-6-3-14Zm-15 14 7 9H43Zm-21-11h14c3 0 5-5 0-5m-11 11h9c3 0 4 4 0 5"/>
-   </svg>
-   <p class="realm-feature-index" aria-hidden="true">III · The elemental realm</p>
-   <h3>Elemental Magic System</h3>
-   <p>Channel earth, air, fire, and water to ward off threats and reshape terrain.</p>
-  </article>
+<section class="realm-features realm-features--expansions" aria-labelledby="realmFeaturesTitle">
+ <h2 id="realmFeaturesTitle" class="realm-features-title"><span>Two major updates</span></h2>
+ <div class="realm-feature-folio realm-expansion-folio">
+   <article class="expansion-shield expansion-shield--art">
+    <svg class="expansion-shield-frame" viewBox="0 0 460 344" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+ <path class="expansion-shield-edge" d="M8 15 54 8 230 1 406 8 452 15V277Q449 309 230 341 11 309 8 277Z"/>
+ <path class="expansion-shield-inner" d="M17 23 55 17 230 10 405 17 443 23V275Q439 301 230 331 21 301 17 275Z"/>
+ <path class="expansion-shield-trim" d="M27 29 56 25 230 18 404 25 433 29V272Q430 294 230 322 30 294 27 272Z"/>
+ <g class="expansion-shield-ornament" fill="none">
+  <path d="M31 63V40h31m-31 23q17-5 22-22l10 11M429 63V40h-31m31 23q-17-5-22-22l-10 11M37 265q10 13 40 21m346-21q-10 13-40 21M193 312l37 8 37-8"/>
+  <path d="M230 309l6 7-6 7-6-7Z"/><circle cx="19" cy="30" r="3"/><circle cx="441" cy="30" r="3"/><circle cx="19" cy="274" r="3"/><circle cx="441" cy="274" r="3"/>
+ </g></svg>
+    <div class="expansion-shield-content">
+     <p class="expansion-kicker">New · Visual overhaul</p>
+     <svg class="expansion-emblem" viewBox="0 0 240 118" aria-hidden="true" focusable="false">
+ <defs><linearGradient id="reforged-metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4dfa5"/><stop offset=".5" stop-color="#c0a066"/><stop offset="1" stop-color="#5c705f"/></linearGradient></defs>
+ <g fill="none" stroke="currentColor" stroke-width="1" opacity=".37"><circle cx="120" cy="60" r="51"/><circle cx="120" cy="60" r="45"/><path d="M120 2v11m0 94v9M62 60H46m148 0h-16M82 22 74 14m84 8 8-8M82 98l-8 8m84-8 8 8"/></g>
+ <!-- A modeler's faceted helmet and a village in relief. -->
+ <g stroke="#221e1b" stroke-linejoin="round" stroke-width="1.5">
+  <path d="M14 91 37 65 62 91 62 108 14 108Z" fill="#856444"/><path d="M10 92 37 62 67 92 58 94 37 74 20 94Z" fill="#d8a570"/>
+  <path d="M30 108V92h12v16M48 97h9v8h-9z" fill="#251e1a"/><path d="M67 108V77l20-17 17 17v31Z" fill="#77776a"/><path d="M63 77 87 56l22 21-7 3-15-14-17 14Z" fill="#a8ad90"/>
+  <path d="M137 108v-20l18-17 20 17v20Z" fill="#8a705c"/><path d="M133 89 155 67l25 22-8 2-17-14-16 14Z" fill="#cba878"/>
+  <path d="M189 108V62l15-11 15 11v46Z" fill="#8d8270"/><path d="M184 65V48h7v8h8v-8h9v8h8v-8h8v17Z" fill="#ceb68b"/><path d="M198 108V85q6-8 12 0v23" fill="#241b19"/>
+  <path d="M94 70 90 42 103 20 120 12 137 20 150 42 146 70 137 90 120 101 103 90Z" fill="url(#reforged-metal)"/>
+  <path d="M103 20 120 12 120 45 90 42Z" fill="#e0c990"/><path d="M137 20 150 42 120 45 120 12Z" fill="#8e8e71"/>
+  <path d="M90 42 120 45 150 42 146 63 120 59 94 63Z" fill="#1c2322"/><path d="M116 44h8v19h-8z" fill="#c5b17e"/>
+  <path d="M94 63 120 59 120 101 103 90Z" fill="#bb9a61"/><path d="M146 63 120 59v42l17-11Z" fill="#687b6d"/>
+  <path d="M101 72 109 74m-6 6 8 3m26-11-8 2m6 6-8 3" stroke="#312c25" stroke-width="2.2" fill="none"/>
+ </g><path d="M25 40h34m-24-7h34m103 0h30m-15 7h29" stroke="currentColor" stroke-width="2" opacity=".75" stroke-linecap="round"/>
+ </svg>
+     <h3>World Reforged</h3><p class="expansion-subtitle">A more lifelike realm</p>
+     <ul class="expansion-brief"><li><strong>New 3D art.</strong> Characters, animals, gear, buildings and world objects receive detailed models.</li><li><strong>Refined movement.</strong> Natural walking, slower running cadence and faster animal flight.</li><li><strong>Closer detail.</strong> Improved character rigs and crowd-detail rendering.</li></ul>
+    </div>
+   </article>
+   <article class="expansion-shield expansion-shield--skills">
+    <svg class="expansion-shield-frame" viewBox="0 0 460 344" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+ <path class="expansion-shield-edge" d="M8 15 54 8 230 1 406 8 452 15V277Q449 309 230 341 11 309 8 277Z"/>
+ <path class="expansion-shield-inner" d="M17 23 55 17 230 10 405 17 443 23V275Q439 301 230 331 21 301 17 275Z"/>
+ <path class="expansion-shield-trim" d="M27 29 56 25 230 18 404 25 433 29V272Q430 294 230 322 30 294 27 272Z"/>
+ <g class="expansion-shield-ornament" fill="none">
+  <path d="M31 63V40h31m-31 23q17-5 22-22l10 11M429 63V40h-31m31 23q-17-5-22-22l-10 11M37 265q10 13 40 21m346-21q-10 13-40 21M193 312l37 8 37-8"/>
+  <path d="M230 309l6 7-6 7-6-7Z"/><circle cx="19" cy="30" r="3"/><circle cx="441" cy="30" r="3"/><circle cx="19" cy="274" r="3"/><circle cx="441" cy="274" r="3"/>
+ </g></svg>
+    <div class="expansion-shield-content">
+     <p class="expansion-kicker">New · Character progression</p>
+     <svg class="expansion-emblem" viewBox="0 0 240 118" aria-hidden="true" focusable="false">
+ <defs><radialGradient id="special-core"><stop stop-color="#f0c777" stop-opacity=".65"/><stop offset="1" stop-color="#583b6b" stop-opacity=".2"/></radialGradient></defs>
+ <g stroke="currentColor" fill="none" opacity=".35"><circle cx="120" cy="59" r="55"/><circle cx="120" cy="59" r="49" stroke-dasharray="2 4"/><path d="M8 59h224M120 3v112"/></g>
+ <g stroke="#c7adf0" stroke-width="1.5" fill="none"><path d="M120 59 83 24 42 14 20 33M83 24 62 55 24 60M120 59 120 14M120 59 157 24 198 14 220 33M157 24 178 55 216 60M120 59 83 94 42 104 20 85M83 94 62 72 24 60M120 59 120 104M120 59 157 94 198 104 220 85M157 94 178 72 216 60"/></g>
+ <g stroke="#f1ca8b" fill="#352b47" stroke-width="1.1">
+  <path d="M42 7l7 4v8l-7 4-7-4v-8zM20 26l7 4v8l-7 4-7-4v-8zM24 53l7 4v8l-7 4-7-4v-8zM42 97l7 4v8l-7 4-7-4v-8zM20 78l7 4v8l-7 4-7-4v-8zM198 7l7 4v8l-7 4-7-4v-8zM220 26l7 4v8l-7 4-7-4v-8zM216 53l7 4v8l-7 4-7-4v-8zM198 97l7 4v8l-7 4-7-4v-8zM220 78l7 4v8l-7 4-7-4v-8z"/>
+ </g>
+ <g fill="#5b497e" stroke="#efdbff" stroke-width="1.1">
+  <path d="M83 13 93 19v11l-10 6-10-6V19Z M120 3l10 6v11l-10 6-10-6V9Z M157 13l10 6v11l-10 6-10-6V19Z M62 44l10 6v11l-10 6-10-6V50Z M178 44l10 6v11l-10 6-10-6V50Z M83 83l10 6v11l-10 6-10-6V89Z M157 83l10 6v11l-10 6-10-6V89Z M120 93l10 6v11l-10 6-10-6V99Z"/>
+ </g><path d="M120 32 143 45v28l-23 13-23-13V45Z" stroke="#f6d386" stroke-width="2.4" fill="url(#special-core)"/>
+ <path d="M120 59c-8-15-24-10-18 2 5 11 15 2 18-2 8-15 24-10 18 2-5 11-15 2-18-2Z" fill="none" stroke="#fff2c3" stroke-width="2.5" stroke-linecap="round"/>
+ </svg>
+     <h3>Infinite Skills</h3><p class="expansion-subtitle">Your path is yours alone</p>
+     <ul class="expansion-brief"><li><strong>Procedural SPECIAL.</strong> Each character has a unique branching tree with no fixed end.</li><li><strong>Choose your talents.</strong> See natural strengths and trade-offs, and branch into class paths.</li><li><strong>Explore freely.</strong> Zoom, pan and double-click the hexes to spend points and discover upgrades.</li></ul>
+    </div>
+   </article>
  </div>
 </section>
-<section class="lobby-launch" aria-label="Realm options"><header class="realm-panel-heading"><p class="rpg-kicker">Your story</p><h2>Enter the realm</h2></header><div class="join"><button id="live" hidden>Host a realm</button><button id="solo" class="prim">Start a solo realm</button><button id="resume" hidden>Continue</button><button id="otherSaves" hidden>Earlier hosted realms</button></div><section id="spectatorMenu" class="spectator-menu" aria-labelledby="spectatorTitle" hidden>
+<section class="lobby-launch" aria-label="Realm options"><header class="realm-panel-heading"><p class="rpg-kicker">Your story</p><h2>Enter the realm</h2><p class="story-lead">Choose how your story begins.</p></header><div class="join"><button id="live" hidden>Host a realm</button><button id="solo" class="prim">Start a solo realm</button><button id="resume" hidden>Continue</button><button id="otherSaves" hidden>Earlier hosted realms</button></div><section id="spectatorMenu" class="spectator-menu" aria-labelledby="spectatorTitle" hidden>
  <div><h2 id="spectatorTitle">Spectator</h2><p>Watch villagers live their lives. Every in-game week, the camera flies to another settlement. This creates a separate realm and leaves Continue untouched.</p></div>
  <button id="spectatorStart" type="button">Start Spectator</button>
 </section><div class="tutorial-option"><button id="firstDayOption" type="button" aria-pressed="false" aria-controls="firstDayTutorial">First-day tutorial: Off</button></div><form id="partyJoin" hidden><p id="partyJoinTitle">Join a hosted realm</p><label>Hero name <input name="name" maxlength="30" placeholder="Wayfarer"></label><label>Transfer code (optional) <input name="home" autocomplete="off" maxlength="32" pattern="[0-9a-f]{32}"></label><button class="prim">Accept invite</button></form><details class="save-tools"><summary>Save &amp; load</summary><div><button id="exportRealm">Export save</button><button id="importRealm">Import save</button><input id="importRealmFile" type="file" accept=".json,application/json" hidden></div><p id="browserStatus" role="status"></p><small id="offlineStatus" role="status">Preparing offline play…</small></details><output id="lobbyStatus" role="status"></output></section>
@@ -551,6 +601,17 @@
 <ul><li>Forests are denser. Trees, bushes and mineral deposits vary in size and hold more resources.</li><li>Orcs are slower and tougher. Goblins are faster and gather in larger groups. Nearby allies can answer a rally call.</li><li>Reed raptors are weaker individually, but their packs can be larger.</li></ul></details>
 </div>
 </aside>
+<aside class="lobby-legacy" aria-labelledby="lobbyLegacyTitle"><header><p class="rpg-kicker">Already in the realm</p><h2 id="lobbyLegacyTitle">Major expansions</h2></header><div class="legacy-expansions"><article class="legacy-expansion realm-feature--husbandry"><svg class="realm-feature-crest" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <path class="crest-field" d="M50 4 88 19v42c0 15-14 28-38 35C26 89 12 76 12 61V19z"/><path class="crest-border" d="M50 10 82 23v37C82 73 70 85 50 91 30 85 18 73 18 60V23z"/>
+    <path class="crest-line" d="M27 44c2 8 5 11 14 12m32-12c-2 8-5 11-14 12M29 43c4 4 7 6 13 7l8-3 8 3c6-1 9-3 13-7M41 52c-5 9-2 15 3 22h12c5-7 8-13 3-22m-16 5h2m10 0h2m-13 11h12M50 25v14m0-7c-4-4-7-4-11-4m11 8c4-4 7-4 11-4"/>
+   </svg><div><p class="legacy-kicker">The living realm</p><h3>Animal Husbandry</h3><p>Tame, breed, tend and trade livestock.</p></div></article><article class="legacy-expansion realm-feature--warfare"><svg class="realm-feature-crest" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <path class="crest-field" d="M50 3 86 15 91 34 85 72 50 97 15 72 9 34 14 15z"/><path class="crest-border" d="M50 10 81 20 85 35 79 68 50 89 21 68 15 35 19 20z"/>
+    <path class="crest-line" d="M31 73 66 38l3-9-9 3-34 35m43 6L34 38l-3-9 9 3 34 35M24 63l13 13m39-13L63 76m-13-52v18m-8-16c8-5 13 3 20 0v10c-8 3-14-5-20 0z"/>
+   </svg><div><p class="legacy-kicker">The contested realm</p><h3>Global Warfare</h3><p>Muster, command, march and besiege.</p></div></article><article class="legacy-expansion realm-feature--magic"><svg class="realm-feature-crest" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <path class="crest-field" d="M50 3 82 18 97 50 82 82 50 97 18 82 3 50 18 18z"/>
+    <circle class="crest-border" cx="50" cy="50" r="38"/>
+    <path class="crest-line" d="M50 21 79 50 50 79 21 50zM50 29c-3 7 7 8 2 14-6 0-9-5-5-11m18 12c9 6 8 12 3 14-6 0-7-6-3-14Zm-15 14 7 9H43Zm-21-11h14c3 0 5-5 0-5m-11 11h9c3 0 4 4 0 5"/>
+   </svg><div><p class="legacy-kicker">The elemental realm</p><h3>Elemental Magic System</h3><p>Channel four elements; ward and reshape the land.</p></div></article></div></aside>
 <aside class="lobby-new-players" aria-labelledby="lobbyBookmarkTitle">
  <h2 id="lobbyBookmarkTitle">Note to new players</h2>
  <p>Bookmark the main game page so it’s easy to come back. On a computer, you can drag the bookmark onto your desktop to make a shortcut if your browser supports it.</p>

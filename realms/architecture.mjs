@@ -234,7 +234,7 @@ export function architectureSightOpening(b,u,v){
 export function entranceSign(b){
  if(b?.type==='well'||b?.fortWall)return null;
  const style=architectureStyles[b.type];
- if(b.hp<=0||b.buried||b.noSign||b.type==='flag'||!style)return null;
+ if(b.hp<=0||b.buried||b.noSign||b.type==='flag'||!style||b.door?.concealed&&!b.door.open&&b.door.hp>0)return null;
  const label=campTentProfile(b)?.name??style[0],a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2;
  const {w,h,cut}=architectureBounds(b),u=w+.12,v=Math.min(h*(1-cut)-.095,.51);
  return {label,...(b.businessHiring===true?{notice:'NOW HIRING'}:{}),u,v,x:b.x+u*Math.cos(a)-v*Math.sin(a),y:b.y+u*Math.sin(a)+v*Math.cos(a),
@@ -244,7 +244,7 @@ export function entranceSign(b){
 // Integral, non-salvageable building lights. Derive them from the actual
 // doorway rather than storing two more furniture objects per building.
 export function buildingSconce(b,exterior){
- if(!(b?.hp>0)||b.buried||b.type==='well'||b.type==='flag'||b.fortWall)return null;
+ if(!(b?.hp>0)||b.buried||b.type==='well'||b.type==='flag'||b.fortWall||exterior&&b.door?.concealed&&!b.door.open&&b.door.hp>0)return null;
  const {w,h,gap,cut}=architectureBounds(b),front=h-architectureBevelInset({w,h,cut});
  const tent=architectureTent(b);
  const scale=Math.max(.48,Math.min(1,front/.72)),span=Math.max(.045,front-.09*scale);

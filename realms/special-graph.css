@@ -143,3 +143,202 @@
  .special-tree .special-heading h2 small {display:inline}
  .special-tree .special-hint {font-size:.72rem;line-height:1.3;margin:.4rem 0 .55rem}
 }
+
+/* Infinite radial SPECIAL board. Scrolling is native for touch and keyboard,
+   with mouse drag on the backdrop and zoom buttons for fine selection. */
+.special-radial {--radial-border:#76848a8f}
+.special-radial-head {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.special-radial-head h2 {margin:.1rem 0 .15rem;color:#eedbc0;font-size:1.1rem}
+.special-radial-head small {font-size:.76rem;color:#c2beaf}
+.special-radial-banks {display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.special-radial-banks span {border:1px solid var(--node-ink);border-radius:5px;padding:4px 7px;font-size:.77rem;color:#e8deca;background:#292c32}
+.special-radial-banks b {color:var(--node-ink)}
+.special-radial .special-graph-inspector {position:relative;box-sizing:border-box;min-height:80px;background:#2b3037;border:1px solid #7a919b;border-radius:6px;padding:8px 44px 8px 10px;font-size:.85rem;margin:8px 0}
+.special-radial .special-graph-inspector p {margin:4px 0}
+.special-radial .special-graph-inspector small {color:#c4d8ca}
+.special-radial .special-graph-inspector.empty {min-height:56px;padding-right:10px}
+.special-inspector-state {color:#c4d8ca;font-size:.76rem}
+.special-radial .special-graph-tools {justify-content:space-between;align-items:center;margin:5px 0}
+.special-radial .special-graph-tools button {min-height:36px;min-width:36px}
+.special-radial .radial-viewport {height:clamp(290px,52vh,540px);max-height:none;overflow:auto;cursor:grab;overscroll-behavior:contain;touch-action:pan-x pan-y;position:relative}
+.special-radial .radial-viewport.dragging {cursor:grabbing;user-select:none}
+.special-radial .radial-canvas {margin:0;min-width:100%;min-height:100%;background-image:radial-gradient(#adc4da20 1px,transparent 1px);background-size:23px 23px}
+.special-radial .special-graph-edges {position:absolute;inset:0;pointer-events:none}
+.special-radial .special-graph-edges line {stroke:#77888a;stroke-width:1.8;stroke-dasharray:4 3;opacity:.7}
+.special-radial .special-graph-edges line.earned {stroke:#a0dbb9;stroke-width:3;stroke-dasharray:none;opacity:1}
+.special-radial .special-graph-edges line.ready {stroke:#90c3ab;stroke-dasharray:none;opacity:1}
+.special-ring-center {position:absolute;transform:translate(-50%,-50%);font:700 10px ui-monospace,Consolas,monospace;color:#c9b998;border:1px dashed #a1aa965e;border-radius:50%;padding:16px 9px;pointer-events:none;background:#252a31}
+.minimal-shell :is(#body,[data-realm-window-body]) button.special-radial-node,.special-radial button.special-radial-node {
+ position:absolute;left:var(--node-x);top:var(--node-y);transform:translate(-50%,-50%);
+ width:var(--node-size);height:var(--node-size);min-width:0;min-height:0;box-shadow:none;border:0;border-radius:0;background:none;color:#e9e3d3;
+ padding:0;display:block;overflow:visible;cursor:pointer;line-height:1;outline-offset:4px
+}
+.special-radial-node .special-hex {display:grid;place-content:center;gap:4px;width:100%;height:100%;position:relative;box-sizing:border-box;
+ clip-path:polygon(25% 2%,75% 2%,100% 50%,75% 98%,25% 98%,0 50%);
+ background:var(--node-ink);isolation:isolate}
+.special-radial-node .special-hex:before {content:"";position:absolute;inset:2px;z-index:-1;clip-path:inherit;background:linear-gradient(150deg,#46565d,#2a323a)}
+.special-radial-node .special-hex b {font-size:calc(var(--node-size)*.32);line-height:1}
+.special-radial-node .special-hex small {font-size:clamp(8px,calc(var(--node-size)*.15),12px);line-height:1;color:#c5d8dc}
+.special-radial-node.ready .special-hex:before {background:linear-gradient(150deg,#4b7669,#253d3a)}
+.special-radial-node.earned .special-hex:before {background:linear-gradient(150deg,#486d56,#263e36)}
+.special-radial-node.locked .special-hex:before {background:#282c32}
+.special-radial-node.locked .special-hex {opacity:.62}
+.special-radial-node.selected .special-hex {background:#fff0ad;filter:brightness(1.1);transform:scale(1.08)}
+.special-radial-node .special-node-name {position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);max-width:calc(var(--node-size)*1.6);width:max-content;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 4px;background:#252930e8;color:#efdfc6;font-size:clamp(9px,calc(var(--node-size)*.18),13px);border-radius:3px;pointer-events:none}
+.special-radial-node:focus-visible {outline:2px solid #e8d19b}
+.special-radial .special-graph-legend {font-size:.74rem;margin:5px 0}
+@media(max-width:500px){.special-radial .radial-viewport{height:clamp(245px,42vh,380px)}.special-radial .special-graph-tools button{min-height:44px;min-width:40px}.special-radial .special-radial-banks span{padding:3px 5px}.special-radial .special-graph-inspector{font-size:.78rem}}
+.special-radial:has(.special-graph-inspector) .radial-viewport {max-height:none}
+.special-radial .special-graph-tools select {max-width:min(240px,43vw)}
+/* Selecting a node must not push the graph away beneath the second click. */
+.special-radial .special-graph-inspector,.special-radial .special-graph-inspector.empty {display:block;height:108px;min-height:108px;max-height:108px;overflow:auto;scrollbar-width:thin}
+.special-radial .special-inspector-close {position:absolute;right:4px;top:4px}
+.special-radial-node.pending .special-hex {opacity:.72;background:#b58b65}
+.special-radial-node.pending .special-hex:before {background:repeating-linear-gradient(130deg,#353037,#353037 4px,#423737 4px,#423737 8px)}
+.special-graph-edges line.pending {stroke-dasharray:3 5}
+
+/* The radial board owns the remaining space of this character sheet. Unlike
+   the legacy document-style tree, selecting a detail cannot move its board. */
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special][open]:not([data-sheet-minimized]) {
+ display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;
+}
+.minimal-shell[data-playing=true] :is(#dialog,[data-realm-window])[data-sheet=special][open][data-modeless]:not([data-sheet-minimized],[data-layout-custom],[data-realm-window-position]) {
+ top:max(8px,var(--safe-top,0px));bottom:max(8px,var(--safe-bottom,0px));
+ height:calc(100dvh - max(8px,var(--safe-top,0px)) - max(8px,var(--safe-bottom,0px)));max-height:calc(100dvh - max(8px,var(--safe-top,0px)) - max(8px,var(--safe-bottom,0px)));
+ margin:auto;min-height:0;
+}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special][open][data-realm-window-position]:not([data-sheet-minimized],[data-layout-custom]) {
+ height:var(--realm-window-max-height);
+}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] > header {
+ flex:none;padding:4px 8px 0;gap:3px 8px;min-height:0;
+}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] > header h2 {font-size:clamp(1rem,2.3vw,1.35rem);line-height:1.08;margin:0;}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] > header .character-bookmarks {
+ display:flex;flex-wrap:nowrap;overflow-x:auto;gap:3px;padding:1px 0 0;
+}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] .character-bookmarks button {
+ width:auto;flex:0 0 auto;min-height:31px;padding:3px 8px;white-space:nowrap;
+}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] > :is(#body,[data-realm-window-body]) {
+ flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:7px 10px;overflow:hidden;
+}
+.special-radial {display:flex;flex:1 1 auto;min-height:0;flex-direction:column;gap:4px}
+.special-radial .special-radial-head {flex:0 0 auto;min-height:25px;gap:6px}
+.special-radial .special-radial-head > div {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px;min-width:0}
+.special-radial .special-radial-head h2 {font-size:1rem;line-height:1.1;margin:0}
+.special-radial .special-radial-head small {font-size:.7rem;line-height:1.1}
+.special-radial .special-radial-head button {min-height:28px;padding:2px 6px;font-size:.75rem}
+.special-radial .special-radial-banks {flex:0 0 auto;flex-wrap:nowrap;gap:4px;margin:0;overflow-x:auto;scrollbar-width:thin}
+.special-radial .special-radial-banks span {flex:0 0 auto;padding:2px 5px;line-height:1.2}
+.special-radial .special-graph-inspector,.special-radial .special-graph-inspector.empty {
+ flex:0 0 64px;height:64px;min-height:64px;max-height:64px;margin:0;padding:4px 36px 4px 7px;line-height:1.15;font-size:.8rem;
+}
+.special-radial .special-graph-inspector p {margin:2px 0}
+.special-radial .special-inspector-close {min-height:28px;min-width:28px;padding:0;right:2px;top:2px}
+.special-radial .special-graph-tools {flex:0 0 auto;margin:0;gap:4px;flex-wrap:nowrap;font-size:.72rem}
+.special-radial .special-graph-tools button,.special-radial .special-graph-tools select {min-height:30px;padding:2px 5px;min-width:30px;font-size:inherit}
+.special-radial .special-graph-tools select {max-width:min(210px,34vw)}
+.special-radial .special-graph-tools > div {white-space:nowrap}
+.special-radial .radial-viewport {flex:1 1 auto;height:auto;min-height:0;max-height:none}
+.special-radial .special-graph-legend {flex:0 0 auto;margin:0;font-size:.68rem;line-height:1.15}
+.special-radial .natural-talent-summary {flex:none;margin:0;font-size:.7rem;max-height:32px;overflow:auto}
+@media(max-width:520px),(pointer:coarse){
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] .character-bookmarks button {min-height:38px;padding:4px 7px}
+ .minimal-shell :is(#dialog,[data-realm-window])[data-sheet=special] > :is(#body,[data-realm-window-body]) {padding:5px 6px}
+ .special-radial .special-graph-tools button,.special-radial .special-graph-tools select {min-height:40px;min-width:36px}
+ .special-radial .special-graph-tools label span {display:none}
+ .special-radial .special-inspector-close {min-width:38px;min-height:38px}
+ .special-radial .special-graph-inspector {padding-right:42px}
+}
+
+/* Brief always-visible guidance; the inspector remains fixed during confirm. */
+.special-radial-guide {flex:none;margin:0;color:#d3c5b0;font-size:.73rem;line-height:1.25;padding:4px 6px;background:#302e2b;border-left:2px solid #c9ab79}
+.special-radial-guide strong {color:#f1dfbb}
+@media(max-width:520px),(pointer:coarse){.special-radial-guide{font-size:.68rem;padding:3px 5px}}
+
+/* Natural talent is distinct from the base rank; sign and color both convey
+   advantage/disadvantage, including at narrow touch zoom. */
+.special-radial-node.base-stat .special-hex{gap:1px}
+.special-radial-node.base-stat .special-hex b{font-size:calc(var(--node-size)*.30)}
+.special-radial-node.base-stat .special-root-rank{font-size:clamp(8px,calc(var(--node-size)*.14),13px);color:#e2decd}
+.special-radial-node.base-stat .special-root-talent{font-size:clamp(9px,calc(var(--node-size)*.17),16px);font-weight:900;line-height:1.12;letter-spacing:.01em;white-space:nowrap}
+.special-radial-node.talent-positive .special-root-talent,.special-talent-detail.talent-positive{color:#a7f4ae;text-shadow:0 1px 2px #111}
+.special-radial-node.talent-negative .special-root-talent,.special-talent-detail.talent-negative{color:#ffb0a0;text-shadow:0 1px 2px #111}
+.special-radial-node.talent-positive .special-hex{background:#8bc99f}
+.special-radial-node.talent-negative .special-hex{background:#da998e}
+.special-radial-node.selected .special-hex{background:#fff0ad}
+
+/* Atlas layout: the map takes all free space, with a fixed-width readable
+   inspector that never shifts a node while selecting or confirming it. */
+.special-radial{gap:5px;container-type:inline-size}
+.special-radial-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,26%);gap:9px;flex:1 1 auto;min-height:0}
+.special-radial .radial-viewport{min-width:0;min-height:0;height:100%;flex:none;touch-action:none;overflow:auto;scrollbar-width:thin;cursor:grab}
+.special-radial .radial-canvas{min-width:0;min-height:0;margin:0;background-size:18px 18px}
+.special-radial .special-ring-center{font-size:8px;padding:10px 5px}
+.special-detail-column{min-width:0;min-height:0;display:flex;flex-direction:column;gap:7px;overflow:auto;scrollbar-width:thin}
+.special-radial .special-graph-inspector,.special-radial .special-graph-inspector.empty{flex:1 1 auto;height:auto;max-height:none;min-height:0;font-size:.89rem;line-height:1.4;padding:11px 9px 9px;margin:0;background:#242b32;border-color:#6a7b84;position:relative;overflow:auto}
+.special-radial .special-graph-inspector h3{font-size:1.13rem;margin:4px 24px 8px 0;line-height:1.12;color:#f8e8c8;overflow-wrap:anywhere}
+.special-radial .special-graph-inspector p{margin:9px 0;line-height:1.4}
+.special-detail-kicker{font-size:.65rem;line-height:1.2;letter-spacing:.08em;text-transform:uppercase;color:#c9a979;padding-right:20px}
+.special-radial .special-inspector-state{font-size:.76rem;color:#b9e2cd;display:inline-block;padding:3px 6px;border-radius:3px;background:#3a4d48}
+.special-radial .special-detail-tip{font-size:.75rem;color:#bfcfd0}
+.special-radial .special-confirm{width:100%;padding:9px 5px;margin-top:6px;background:#3d6350;border:1px solid #86ba94;font-size:.8rem;color:#f2f9f1;white-space:normal}
+.special-radial .special-radial-guide{font-size:.73rem;line-height:1.35;padding:6px 7px}
+.special-radial .special-radial-banks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;overflow:visible}
+.special-radial .special-stat-chip{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 4px;text-align:left;align-items:center;border:1px solid var(--node-ink);background:#292e34;padding:4px 5px;border-radius:4px;color:#e5ddce;min-width:0;font-size:.69rem;line-height:1.1;min-height:35px}
+.special-radial .special-stat-chip:focus-visible{outline:2px solid #ffe2ac}
+.special-stat-chip b{font-size:.94rem;color:var(--node-ink)}
+.special-stat-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0!important;background:none!important;padding:0!important;min-width:0}
+.special-stat-chip strong{font-size:.82rem;color:#f2e1c3}
+.special-stat-chip em{font-size:.7rem;font-style:normal;font-weight:bold;grid-column:2 / 4}
+.special-stat-chip .talent-positive{color:#a7f4ae}
+.special-stat-chip .talent-negative{color:#ffb0a0}
+.special-radial .special-graph-tools{font-size:.78rem;min-width:0;gap:4px}
+.special-radial .special-graph-tools select{max-width:min(240px,38vw)}
+.special-radial .special-zoom-bar{display:flex;align-items:center;gap:4px}
+.special-radial .special-zoom-bar b{min-width:40px;text-align:center}
+.special-radial-node .special-node-name{max-width:calc(var(--node-size)*2.1);font-size:clamp(8px,calc(var(--node-size)*.21),13px);padding:1px 2px}
+.special-radial[data-detail=overview] .special-node-name,.special-radial[data-detail=overview] .special-hex small{display:none}
+.special-radial[data-detail=overview] .special-radial-node:not(.root) .special-hex b{font-size:0}
+.special-radial[data-detail=overview] .special-radial-node.root b{font-size:clamp(5px,calc(var(--node-size)*.35),16px)}
+.special-radial .special-graph-edges line{stroke-width:1.3}
+.special-radial .special-graph-edges line.earned{stroke-width:2.2}
+.special-radial .special-graph-legend{display:flex;flex-wrap:wrap;gap:4px 7px;line-height:1.3}
+@container (max-width:680px){
+ .special-radial-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(140px,1fr) minmax(90px,30%);gap:5px}
+ .special-detail-column{gap:3px}
+ .special-radial .special-graph-inspector,.special-radial .special-graph-inspector.empty{padding:5px 38px 5px 7px;font-size:.76rem;line-height:1.22;flex:1 0 auto;max-height:135px;min-height:70px}
+ .special-radial .special-graph-inspector h3{font-size:.95rem;margin:2px 0 4px}
+ .special-radial .special-graph-inspector p{margin:4px 0;line-height:1.25}
+ .special-radial .special-inspector-state{font-size:.67rem;padding:2px 5px}
+ .special-radial .special-confirm{min-height:34px;padding:4px;font-size:.73rem}
+ .special-radial .special-radial-guide{font-size:.65rem;padding:3px 5px}
+ .special-radial .special-stat-chip{grid-template-columns:1fr;grid-template-rows:auto auto;justify-items:center;min-height:36px;padding:3px 2px;gap:1px}
+ .special-stat-chip span,.special-stat-chip em{display:none}
+ .special-radial .special-stat-chip strong{font-size:.72rem}
+ .special-radial .special-graph-tools select{max-width:27vw}
+ .special-radial .special-graph-tools button{min-width:29px;min-height:34px;padding:2px 4px}
+ .special-radial .special-zoom-bar{gap:2px}
+ .special-radial .special-zoom-bar b{min-width:32px}
+ .special-radial .natural-talent-summary{display:none}
+}
+
+/* Keep cluster captions outside their satellite rings. The focused name is also in the inspector. */
+.special-radial-node.medium .special-node-name{top:calc(100% + var(--node-size)*.9)}
+.special-radial-node.class .special-node-name{top:calc(100% + var(--node-size)*.64)}
+.special-radial-node.ability .special-node-name{top:calc(100% + var(--node-size)*.85)}
+@container (max-width:680px){.special-stat-chip em{display:block;grid-column:1;font-size:.58rem;line-height:1;white-space:nowrap}.special-radial .special-stat-chip{grid-template-rows:auto auto minmax(7px,auto)}}
+
+.subclass-core-meter{display:block;color:#e9c78d;font-size:.7rem;line-height:1.25}.subclass-core-meter strong{color:#fff0c9}
+
+.graft-workbench{overflow:auto}.graft-workbench h4{font:700 .78rem system-ui;margin:.65rem 0 .3rem;color:#e0c595}.graft-parts{display:flex;flex-wrap:wrap;gap:4px}.graft-parts button,.graft-corpse button{min-height:34px;color:#efe0c8;font-size:.74rem;padding:4px 7px}.graft-parts button[aria-pressed=true]{color:#c7f4d1;border-color:#81c09b;background:#365348}.graft-corpse{display:flex;gap:5px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid #8f76524d}.graft-corpse span{font-size:.75rem;flex:1 1 80px}
+
+/* Fixed core techniques remain compact inside the selected root inspector. */
+.special-radial .special-training-panel{flex:0 0 auto;max-height:250px;min-height:70px;padding:7px;overflow:auto}
+.special-training-panel summary{font-size:.8rem;font-weight:700;color:#e9d5ae;cursor:pointer}
+.special-training-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.special-radial .special-training-button{margin:0;min-height:36px;padding:5px;line-height:1.15;font-size:.72rem}
+.special-radial .special-training-button.locked{background:#363b43;border-color:#69747c;color:#ccd0d4}
+.special-radial .special-training-button[aria-pressed=true]{outline:2px solid #eac88c}
+@container(max-width:680px){.special-radial .special-training-panel{max-height:145px;min-height:92px;padding:6px}.special-radial .special-training-button{min-height:42px}}

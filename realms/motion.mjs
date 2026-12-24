@@ -84,6 +84,7 @@ export function sampleRealmGait(pose,dx,dy,dt){
  const length=Math.hypot(dx,dy),elapsed=Math.max(.001,dt),weight=1-Math.exp(-elapsed*22);
  pose.gait=(pose.gait??0)+(length<2?length*8:0);
  const amount=length<2?Math.min(1,length/Math.max(.022,elapsed*2)):0;
+ pose.gaitMoving=amount>.015;
  pose.stride=(pose.stride??0)+(amount-(pose.stride??0))*weight;
  if(amount>.015){
   const x=dx/length,y=dy/length;

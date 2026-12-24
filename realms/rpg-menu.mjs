@@ -1,3 +1,4 @@
+import {learnedSubclassAbility} from './subclass-runtime.mjs';
 import {gearCommonPartInputs,gearFinePartInputs} from './gear.mjs';
 import {isFoodItem} from './food-items.mjs';
 import {livestockHandItem,livestockFeedItem} from './husbandry.mjs';
@@ -508,6 +509,7 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
    info:[stat('In pack',n),stat('Bucket pour','0.1 '+(k==='wetDirt'?'wet dirt':'dirt')+' · once per second')],
    actions:[rpgButton(selected?'Stow bucket':k==='wetDirt'?'Equip wet dirt bucket':'Equip dirt bucket','earthHands',{mode:selected?'stow':'dirtBucket',material:k})]});
  }
+ const canInspect=tab==='equipment'&&Object.keys(p.gearItems??{}).length>0&&!!learnedSubclassAbility(p,'cls-reliquary-appraiser-01',['A'],'spell');
  if(tab==='equipment')for(const g of Object.values(p.gearItems??{})){
   if(filter!=='all'&&filter!==(GEAR[g.kind]?.slot??'weapon'))continue;
   const def=GEAR[g.kind],v=gearStats(g)??{},slot=def?.slot??'weapon',marked=equipped.has(g.id);
@@ -517,11 +519,12 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
    [rpgButton('Draw','backWeapon',{mode:'draw',slot:mount,item:g.kind},true),
     rpgButton('Unequip from '+mount,'backWeapon',{mode:'remove',slot:mount,item:g.kind})]:
    [marked?rpgButton('Unequip','gearUnequip',{slot:slot==='tool'?g.kind:p.gearEquipped?.auxWeapon===g.id?'auxWeapon':slot}):rpgButton('Equip','gearEquip',{gear:g.id},true)];
+  if(canInspect)actions.push(rpgButton('Inspect instantly','classInspect',{gear:g.id}));
   if(g.kind==='book')actions.unshift(elementalBookAction(g.id));
   if(slot==='weapon')actions.push(...inventoryMountActions(g.kind,g.id,mount));
   const info=[stat(slot==='armor'?'Defense':slot==='tool'&&g.kind!=='ballista'?'Tool bonus':'Damage',rpgQty(slot==='armor'?v.defense:slot==='tool'&&g.kind!=='ballista'?v.yield:v.damage)),
    stat('Durability',rpgQty(g.durability)+' / '+rpgQty(v.maxDurability??g.maxDurability)),
-   stat('Rune slots',(g.sockets??[]).map(k=>k?GEAR_RUNES[k]?.name??display(k):'Empty').join(' · ')||'None')];
+   stat('Rune slots',(g.sockets??[]).map(k=>k?GEAR_RUNES[k]?.name??display(k):'Empty').join(' · ')||'None'),...(g.curseKnown===true&&g.curse==='wightBrand'?[stat('Curse','Wight brand · 20% lower equipment effectiveness')]:[])];
   put({id:'gear:'+g.id,...(slot==='weapon'&&g.kind!=='ballista'&&!mount?{handDrag:{source:'gear',item:g.kind,gear:g.id}}:{}),object:'item:'+g.kind,name:def?.name??display(g.kind),icon:itemIcon(g.kind),label:'Assembled '+slot,tag:rarityName(g.rarity),rarity:g.rarity,marked,...(mount?{markLabel:'Equipped on '+mount}:{}),
    info,actions,extra:parts.length?'<details class="rpg-components"><summary>Components · '+parts.length+'</summary><ul>'+parts.map(v=>'<li>'+rpgEsc((GEAR_PARTS[v.kind]?.name??display(v.kind))+' · '+rarityName(v.rarity))+'</li>').join('')+'</ul></details>':''});
  }

@@ -334,7 +334,7 @@ function wildAct(n,w,leader,cohort,now,dt,needs,model,api){
  const water=kind==='Drinking',feeding=feedingKinds.includes(kind),urgent=water?n.water<84:feeding&&n.food<83;
  const reached=gap(leader,plan)<1.05;
  const birthMother=n.stage==='juvenile'&&n.parents&&cohort.find(o=>o.id===n.parents[0]&&o.id!==n.id);
- let target=null,doing=kind,speed=model.walk*(kind==='Fleeing'?1.53:isLead?.78:d>2.4?1.14:1)*livestockMobility(n);
+ let target=null,doing=kind,speed=kind==='Fleeing'?livestockFlightSpeed(n,model):model.walk*(isLead?.78:d>2.4?1.14:1)*livestockMobility(n);
  const findMeal=()=>{
   const key=water?'water':'food';
   if(now<(n.wildSeekAt??-Infinity))return n.wildMeal??null;
@@ -493,6 +493,11 @@ const mealActivity=n=>({chicken:'Pecking',goat:'Browsing',pig:'Rooting'})[n.anim
 // Health checks are sparse; exposures occur at a reachable animal or fixture.
 const mealWear=n=>Math.max(.56,1-(n.illness??0)/150);
 const livestockMobility=n=>Math.max(.48,1-(n.wounds??0)/135-(n.illness??0)/260);
+// Ground speed per simulation second, independent of the calendar clock.
+// Flight is a sprint,
+// with a distinct species pace and the same injury/illness limits as walking.
+const flightPace=Object.freeze({chicken:6.6,sheep:8.8,cattle:8,goat:9,pig:7.8,horse:12});
+const livestockFlightSpeed=(n,model)=>(flightPace[n.animal]??model.walk*2.8)*livestockMobility(n);
 function thermalLoad(n,api){
  const model=LIVESTOCK[n.animal],climate=api.weather?.()??{},c=climate.temperature??15;
  const cold=model.cold??(n.animal==='chicken'?4:n.animal==='sheep'?-5:0),
@@ -685,6 +690,7 @@ function advanceStride(s,h,n,now,seconds,api,cohort,site,leader,active,offerings
  const dt=Math.min(.36,Math.max(0,n.strideAt==null?seconds:(now-n.strideAt)*api.pace()));
  if(dt<=1e-8)return;
  n.strideAt=now;n.rng??=api.rng(n.id);
+ if(n.subclassLockedUntil>s.time){n.activity='Chocked';return;}
  if(n.campLeash||n.civicLeash)return;
  const needs=dt/api.pace()/DAY;
  if(!n.owner){
@@ -699,7 +705,7 @@ function advanceStride(s,h,n,now,seconds,api,cohort,site,leader,active,offerings
  if(n.rider!=null){
   const r=api.keeper(n.owner);
   if(r?.role===n.rider&&r.livestockMount===n.id&&!r.inside&&!r.bodyCarry&&!r.bodyCart&&!r.rest&&n.hp>=24&&!n.isolation){
-   n.x=r.x;n.y=r.y;n.aimX=r.aimX;n.aimY=r.aimY;n.face=r.face;n.activity='Carrying a rider';return;
+   n.x=r.x;n.y=r.y;n.activity='Carrying a rider';return;
   }
   if(r?.livestockMount===n.id)delete r.livestockMount;
   delete n.rider;
@@ -743,7 +749,7 @@ function advanceStride(s,h,n,now,seconds,api,cohort,site,leader,active,offerings
    target.checkAt=now+paceStep(api,.35);target.blocked=!api.line(n,target,false);
   }
   const old={x:n.x,y:n.y};
-  if(!target.blocked)api.move(n,target,dt,model.walk*(target.kind==='Fleeing'?1.6:1)*livestockMobility(n));
+  if(!target.blocked)api.move(n,target,dt,target.kind==='Fleeing'?livestockFlightSpeed(n,model):model.walk*livestockMobility(n));
   target.tries=gap(n,old)<.001?(target.tries??0)+dt:0;
   if(target.tries>=1.1){
    if(target.id)n.reject={...Object.fromEntries(Object.entries(n.reject??{}).filter(([,v])=>v>now).slice(-4)),[target.id]:now+6};
@@ -794,7 +800,10 @@ function stepWildFright(n,now,dt,model,api,players){
  }
  const from=n.frightAt;if(!valid(from))return false;
  const nearDanger=n.startledUntil>now;
- if(now>=(n.frightPlanAt??-Infinity)&&(!n.frightGoal||gap(n,n.frightGoal)<.4)){
+ if(n.frightGoal&&gap(n.frightGoal,from)<gap(n,from)){
+  delete n.frightGoal;n.frightPlanAt=now;
+ }
+ if(n.frightGoal&&gap(n,n.frightGoal)<.4||!n.frightGoal&&now>=(n.frightPlanAt??-Infinity)){
   n.frightPlanAt=now+paceStep(api,.32);delete n.frightGoal;
   const distance=gap(n,from);
   if(distance<6.2||now<(n.frightRun??-Infinity)){
@@ -811,7 +820,7 @@ function stepWildFright(n,now,dt,model,api,players){
  }
  if(n.frightGoal&&gap(n,n.frightGoal)>=.4){
   const x=n.x,y=n.y;
-  api.wildMove(n,n.frightGoal,dt*model.walk*1.65*livestockMobility(n));
+  api.wildMove(n,n.frightGoal,dt*livestockFlightSpeed(n,model));
   if(Math.hypot(n.x-x,n.y-y)<.003)delete n.frightGoal;
   n.activity='Fleeing';return true;
  }
@@ -1500,7 +1509,7 @@ export function livestockAction(s,p,a,now,api){
   if(n.rider!=null||p.livestockMount||n.isolation||n.sale||n.inCart||n.hp<62||n.food<27||n.water<32||n.energy<44||n.condition<52||
    p.bodyCarry||p.bodyCart||p.tradeCart||p.carryIce||p.inside||p.rest||p.rescue||p.ghost||!api.dry(n)||api.threat(n))
    return result(false,'The horse must be rested and healthy, outdoors and free of other duties. Put down any loads or carts.');
-  n.rider=p.role;p.livestockMount=n.id;p.x=n.x;p.y=n.y;p.goal=null;p.task=null;
+  n.rider=p.role;n.aimX=p.aimX??1;n.aimY=p.aimY??0;p.livestockMount=n.id;p.x=n.x;p.y=n.y;p.goal=null;p.task=null;
   n.task=null;n.follow=false;n.activity='Carrying a rider';
   return result(true,'Mounted. Ride outdoors; tired horses slow to a walk.');
  }

@@ -4,8 +4,9 @@ const swatches=new Map(),routeTiers=new Set(['home','town','major']);
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255),lerp=(a,b,t)=>a+(b-a)*t;
 const mixed=(a,b,t)=>a.map((v,i)=>lerp(v,b[i],t));
 const hex=c=>'#'+c.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('');
-const defaults={wood:'#9f7956',stone:'#b4aa93'};
-const blend=(ink,base,snow)=>hex(mixed(mixed(rgb(base),rgb(ink),.65),rgb('#dce1d7'),Math.min(1,Math.max(0,snow??0))*.29));
+const defaults={wood:'#a47149',stone:'#b4aa93'};
+const blend=(ink,kind,snow)=>hex(mixed(mixed(rgb(defaults[kind]),rgb(ink),kind==='wood'?.25:.55),
+ rgb('#dce1d7'),Math.min(1,Math.max(0,snow??0))*.29));
 
 export function wayfarerBridgeAssetId(kind,tier,deck){
  if(!Object.hasOwn(defaults,kind)||!routeTiers.has(tier))return null;
@@ -46,17 +47,22 @@ export function paintWayfarerBridge(mesh,bridge,tier,faces,snow=0){
  if(!id||!bridge.flat||!faces.length||faces.length%2)return false;
  const colors=sourceColors(id);
  if(!colors?.length)return false;
- const color=colors.map(c=>blend(c,defaults[bridge.kind],snow));
+ const color=colors.map(c=>blend(c,bridge.kind,snow));
  // Flat bridgeSurfaceFaces supplies each half-deck as two adjacent
  // triangles. Subdivide that same surface; no new extent or elevation.
  for(let i=0;i<faces.length;i+=2)if(faces[i][0]!==faces[i+1][0]||faces[i][2]!==faces[i+1][1])return false;
- const pick=(j)=>color[j%color.length];
+ const wood=bridge.kind==='wood';
+ const point=(a,b,t)=>a.map((v,i)=>lerp(v,b[i],t));
  for(let i=0;i<faces.length;i+=2){
-  const [a,b,c]=faces[i],d=faces[i+1][2],p=(v,w,u)=>v.map((n,j)=>lerp(n,w[j],u));
-  const wood=bridge.kind==='wood';
-  const seam=wood?.51:.40,inner=wood?.57:.46;
-  const e=p(a,d,seam),f=p(b,c,seam),g=p(a,d,inner),j=p(b,c,inner);
-  mesh.quad(a,b,f,e,pick(0));mesh.quad(e,f,j,g,hex(mixed(rgb(pick(1)),rgb('#484136'),.13)));mesh.quad(g,j,c,d,pick(2));
+  const [a,b,c]=faces[i],d=faces[i+1][2];
+  const n=Math.max(1,Math.ceil(Math.hypot(d[0]-a[0],d[1]-a[1])/(wood?.15:.25)));
+  for(let j=0;j<n;j++){
+   const u=j/n,v=(j+1)/n,seam=lerp(u,v,wood?.91:.94);
+   const ink=color[(j+i/2)%color.length],shade=hex(mixed(rgb(ink),rgb(j%2?'#c6a480':'#47382c'),wood?.20:.13));
+   const left=point(a,d,seam),right=point(b,c,seam);
+   mesh.quad(point(a,d,u),point(b,c,u),right,left,shade);
+   mesh.quad(left,right,point(b,c,v),point(a,d,v),hex(mixed(rgb(ink),rgb('#45382c'),.29)));
+  }
  }
  return true;
 }

@@ -1,3 +1,4 @@
+import {proceduralChoose,proceduralBuff,proceduralSpent,restoreProceduralPicks} from './procedural-special.mjs';
 import {BANDAGES} from './rules.mjs';
 import {REINFORCED_SKILLS} from './reinforced-skills.mjs';
 export const BANDAGE_AID_PERK='charisma-6',BANDAGE_INSTANT_PERK='charisma-8';
@@ -15,7 +16,8 @@ export function bandageHealing(p,item,multiplier=1){
 }
 // Ranks count toward a letter's own budget. Allocations are immutable arrays so
 // clients can replay the same movement rules and cached bonuses cannot go stale.
-export const SPECIAL_MAX=90;
+// JavaScript safe integer is the representational limit, not a game-tree cap.
+export const SPECIAL_MAX=Number.MAX_SAFE_INTEGER;
 export const SPECIAL_TIER_SIZES=Object.freeze([3,5,7,3]);
 const sundry={
  strength:[
@@ -184,7 +186,7 @@ const CORE_TREE_MAX=SPECIAL_TIER_SIZES.reduce((sum,n)=>sum+n,0);
 const nullObject=()=>Object.create(null);
 const freezeNodes=Object.freeze;
 const statEntries=Object.keys(sundry);
-const maxSpecialPicks=Math.floor(SPECIAL_MAX/5)*statEntries.length;
+
 const legacyParents={4:[1],5:[1],6:[2],13:[1],14:[3],7:[4],8:[4],9:[6],15:[13],16:[13],17:[13],18:[13],10:[7],11:[7],12:[7]};
 const legacyLinks={
  strength:{15:[3,13],16:[14]},
@@ -404,7 +406,7 @@ function chosenSpecial(p){
  let picks=specialCache.get(ids);
  if(!picks){
   const nodes=new Set(),effects=nullObject(),byStat=nullObject(),advanced=nullObject();
-  for(const id of ids.slice(0,maxSpecialPicks)){
+  for(const id of ids){
    const n=specialNode(id);if(!n||nodes.has(id))continue;
    nodes.add(id);const branch=byStat[n.stat]??={total:0,deepest:-1,counts:Array(lastTier+1).fill(0)};
    branch.total++;branch.counts[n.tier]++;branch.deepest=Math.max(branch.deepest,n.tier);
@@ -423,21 +425,22 @@ function chosenSpecial(p){
  return picks;
 }
 export function ownsSpecial(p,id){return chosenSpecial(p).nodes?.has(id)??false;}
-export function specialBuff(p,key){const n=chosenSpecial(p).effects?.[key];return n?n.amount*talentFactor(p,n.stat):0;}
+export function specialBuff(p,key){const n=chosenSpecial(p).effects?.[key];return (n?n.amount*talentFactor(p,n.stat):0)+proceduralBuff(p,key);}
 function branchState(p,stat){
- const state=chosenSpecial(p).byStat?.[stat],bank=Math.max(0,Math.floor(specialRank(p,stat)/5)-(state?.total??0));
+ const state=chosenSpecial(p).byStat?.[stat],bank=Math.max(0,Math.floor(specialRank(p,stat)/5)-(state?.total??0)-proceduralSpent(p,stat));
  return {counts:state?.counts?.slice()??Array(lastTier+1).fill(0),bank,visibleTier:Math.min(lastTier,(state?.deepest??-1)+2)};
 }
 export function specialBranch(p,stat){return {nodes:graph(stat)?.nodes??[],...branchState(p,stat)};}
 export function specialNodeState(p,n){
  if(typeof n==='string')n=specialNode(n);
  if(!n)return {owned:false,visible:false,available:false,missing:[]};
- const picks=chosenSpecial(p),track=picks.byStat?.[n.stat],bank=Math.floor(specialRank(p,n.stat)/5)-(track?.total??0),
+ const picks=chosenSpecial(p),track=picks.byStat?.[n.stat],bank=Math.floor(specialRank(p,n.stat)/5)-(track?.total??0)-proceduralSpent(p,n.stat),
   visibleTier=Math.min(lastTier,(track?.deepest??-1)+2),owned=picks.nodes?.has(n.id)??false;
  const missing=n.requires.filter(id=>!picks.nodes?.has(id));
  return {owned,visible:owned||n.tier<=visibleTier,available:!owned&&bank>0&&!missing.length,missing};
 }
 export function chooseSpecial(p,id){
+ if(typeof id==='string'&&id.startsWith('ps:'))return proceduralChoose(p,id);
  const n=specialNode(id);if(!n)return 'Choose an upgrade from your SPECIAL tree.';
  const {owned,missing,available}=specialNodeState(p,n);
  if(owned)return 'You already know that upgrade.';
@@ -451,7 +454,8 @@ export function chooseSpecial(p,id){
 // rank budget; every newly introduced node is replayed with full graph rules.
 export function restoreSpecialPicks(p,ids){
  if(!Array.isArray(ids))return;
- const learnt=[...new Set(ids.slice(0,maxSpecialPicks))].map(specialNode).filter(Boolean);
+ const unique=[...new Set(ids)];
+ const learnt=unique.map(specialNode).filter(Boolean);
  for(const stat of statEntries){
   const want=new Set(learnt.filter(n=>n.stat===stat).map(n=>n.id));
   if(!want.size)continue;
@@ -465,6 +469,8 @@ export function restoreSpecialPicks(p,ids){
  // Independent stat ranks and saved order never bypass a foreign requirement.
  const extras=learnt.filter(n=>n.tier>=4).sort((a,b)=>a.tier-b.tier);
  for(const n of extras)chooseSpecial(p,n.id);
+ // Replay purchase order and verify every generated prerequisite and budget.
+ restoreProceduralPicks(p,unique);
 }
 function bonusDescription(rows,scale){
  const measure=(row)=>{

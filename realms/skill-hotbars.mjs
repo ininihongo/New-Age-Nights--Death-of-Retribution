@@ -1,3 +1,4 @@
+import {subclassIcon} from './subclass-spellbook.mjs';
 const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const esc=(value='')=>String(value).replace(/[&<>"']/g,x=>entities[x]);
 const categories={
@@ -10,7 +11,7 @@ const fromCategory=value=>{
  const key=String(value??'').toLowerCase();
  return key.includes('reinforced')?'reinforced':key.includes('signature')?'signature':key.includes('classic')||key.includes('core')?'classic':'other';
 };
-const skillCategory=move=>move?.id?.startsWith('weapon:')?'weapon':move?.id?.startsWith('reinforced-')?'reinforced':move?.id?.startsWith('classic-')?'classic':fromCategory(move?.category);
+const skillCategory=move=>move?.id?.startsWith('subclass:')?'subclass':move?.id?.startsWith('weapon:')?'weapon':move?.id?.startsWith('reinforced-')?'reinforced':move?.id?.startsWith('classic-')?'classic':fromCategory(move?.category);
 const svg=(category,key)=>{
  const c=categories[category];
  return c?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="'+c.path+'"/></svg>':
@@ -24,7 +25,7 @@ export function shiftSkillSlot(e){
 export function renderSkillCollection(moves=[]){
  const groups=new Map();
  for(const move of moves){
-  const category=skillCategory(move),base=categories[category]?.name??'Other skills',
+  const category=skillCategory(move),base=category==='subclass'?(move.category??'Subclass skills'):(categories[category]?.name??'Other skills'),
    label=category==='reinforced'&&move.category&&fromCategory(move.category)==='other'?base+' · '+move.category:base;
   const list=groups.get(label)??[];
   list.push({...move,category});groups.set(label,list);
@@ -33,8 +34,8 @@ export function renderSkillCollection(moves=[]){
  const sections=[...groups].sort(([a],[b])=>rank(a)-rank(b)||a.localeCompare(b)).map(([label,list])=>{
   const cards=list.sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(m=>
    '<li class="skill-collection-card" data-skill-category="'+esc(m.category)+'"><button type="button" class="skill-source" data-skill-source="'+esc(m.id)+
-   '" aria-label="Choose '+esc(m.name)+' for assignment" aria-pressed="false" draggable="false">'+svg(m.category,m.name?.slice(0,1))+'</button><div><strong>'+esc(m.name)+'</strong><p>'+
-   esc(m.description)+(Number(m.cooldown)>0?' <span class="skill-cooldown">Cooldown: '+esc(m.cooldown)+'s</span>':'')+'</p></div></li>');
+   '" aria-label="Choose '+esc(m.name)+' for assignment" aria-pressed="false" draggable="false"'+(m.unavailable?' disabled aria-disabled="true"':'')+'>'+ (m.category==='subclass'?subclassIcon(m.letters,m.name?.slice(0,1)):svg(m.category,m.name?.slice(0,1)))+'</button><div><strong>'+esc(m.name)+'</strong><p>'+
+   esc(m.description)+(m.unavailable?' <span class="subclass-unsupported">Learned · activation not implemented for this combination.</span>':'')+(Number(m.cooldown)>0?' <span class="skill-cooldown">Cooldown: '+esc(m.cooldown)+'s</span>':'')+'</p></div></li>');
   return '<details data-memory-key="skills-'+esc(label)+'" open><summary>'+esc(label)+' <small>'+list.length+'</small></summary><ul>'+cards.join('')+'</ul></details>';
  }).join('');
  return '<section class="skill-collection" data-panel-scroll="skills" aria-label="Unlocked skills"><p>Drag a skill icon onto any open hotbar. You can also select a skill, then select a slot. Only the checked hotbar responds to <kbd>Shift</kbd> + <kbd>1–0</kbd>.</p>'+
@@ -135,7 +136,7 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
   }
   const {active,bars,closed=[]}=v;
   const moves=[...skills(p,gameTime()),...items(p,gameTime(),bars)],known=new Map(moves.map(q=>[q.id,q]));
-  const key=JSON.stringify([active,bars,closed,[...folded],moves.filter(q=>bars.some(row=>row.includes(q.id))).map(q=>[q.id,q.name,q.category])]);
+  const key=JSON.stringify([active,bars,closed,[...folded],moves.filter(q=>bars.some(row=>row.includes(q.id))).map(q=>[q.id,q.name,q.category,q.letters,q.unavailable])]);
   if(key!==signature){
    if(drag?.moved)repaint=true;
    else{
@@ -151,11 +152,11 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
      const showControls=!minimized||b===0;
      const slots=showControls?Array.from({length:10},(_,i)=>{
       const q=known.get(row[i]),label=skillKeyLabel(i),category=skillCategory(q);
-      const name='Hotbar '+number+', slot '+label+': '+(q?.name??'Empty');
+      const name='Hotbar '+number+', slot '+label+': '+(q?.name??'Empty')+(q?.unavailable?' · activation unavailable':'');
       return '<button type="button" class="skill-hotbar-slot" data-skill-slot="'+i+'" data-skill-bar="'+b+'" data-skill-category="'+category+
        '" data-skill-filled="'+!!q+'" aria-label="'+esc(name)+'"'+(enabled?' aria-keyshortcuts="Shift+'+label+'"':'')+
        ' title="'+esc(name+(enabled?' · Shift + '+label:' · Make this bar active to use'))+'">'+
-       (q?svg(category,q.name?.slice(0,1)):'<span class="skill-placeholder" aria-hidden="true">·</span>')+
+       (q?(category==='subclass'?subclassIcon(q.letters,q.name?.slice(0,1)):svg(category,q.name?.slice(0,1))):'<span class="skill-placeholder" aria-hidden="true">·</span>')+
        '<kbd aria-hidden="true">'+label+'</kbd><span class="skill-timer" aria-hidden="true"></span></button>';
      }).join(''):'';
      const buttons=b===0?
@@ -199,7 +200,7 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
   if(!(weapon?mayUseItem():mayUse()))return false;
   const entry=(weapon?items(player(),gameTime(),state.bars):skills(player(),gameTime())).find(q=>q.id===id);
   if(!entry)return false;
-  if(Number(entry.remaining)>0)return true;
+  if(entry.unavailable||Number(entry.remaining)>0)return true;
   void send('use',{bar:state.active,slot});return true;
  }
  const slotAt=(x,y)=>{
@@ -218,7 +219,7 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
    drag.moved=true;
    dragGhost=doc.createElement('span');dragGhost.className='skill-drag-ghost';dragGhost.setAttribute('aria-hidden','true');
    const item=skills(player(),gameTime()).find(q=>q.id===drag.id);
-   dragGhost.innerHTML=svg(skillCategory(item),item?.name?.slice(0,1));doc.body.append(dragGhost);refreshChoice();
+   dragGhost.innerHTML=skillCategory(item)==='subclass'?subclassIcon(item?.letters,item?.name?.slice(0,1)):svg(skillCategory(item),item?.name?.slice(0,1));doc.body.append(dragGhost);refreshChoice();
   }
   ev.preventDefault();dragGhost.style.left=ev.clientX+'px';dragGhost.style.top=ev.clientY+'px';
   markHover(slotAt(ev.clientX,ev.clientY));
@@ -242,7 +243,7 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
   }else if(repaint)update();
  }
  collection.addEventListener('pointerdown',e=>{
-  const source=e.target.closest('[data-skill-source]');
+  const source=e.target.closest('[data-skill-source]:not([disabled])');
   if(!source||!inCollection()||!mayEdit()||busy||drag||e.button!==0||e.isPrimary===false)return;
   drag={source,pointer:e.pointerId,id:source.dataset.skillSource,x:e.clientX,y:e.clientY,moved:false};
   try{source.setPointerCapture(e.pointerId);}catch{}
@@ -271,7 +272,7 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
   if(el.hasAttribute('data-skill-open')&&(root.contains(el)||collection.contains(el))){e.preventDefault();openCollection();return;}
   if(collection.contains(el)&&inCollection()){
    if(el.hasAttribute('data-skill-clear')){clear=!clear;selected=null;refreshChoice();return;}
-   if(el.hasAttribute('data-skill-source')){
+   if(el.hasAttribute('data-skill-source')&&!el.disabled){
     selected=selected===el.dataset.skillSource?null:el.dataset.skillSource;clear=false;refreshChoice();return;
    }
   }

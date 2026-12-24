@@ -1,17 +1,25 @@
-import {addWayfarerDoor,addWayfarerServiceEntrance,addWayfarerWorksiteLandmark,addWayfarerTowerCap,addWayfarerExterior,addWayfarerFixture,addWayfarerGate,addWayfarerWorldMesh,WAYFARER_YARD} from './wayfarer-world.mjs';
+import {addSupplyParcelModel} from './subclass-supply-art.mjs';
+import {CLASS_PROPS,classPropKind,classPropInBag,addClassPropModel} from './subclass-props.mjs';
+import {animal,carapace,raider,raiderArm,kinLimb} from './faceted-fauna.mjs';
+import {frame,loose,fieldTool,conveyance,remains,townsfolk,facets} from './frontier-art.mjs';
+import {motionTraits,creatureFoot,drawJointedLeg} from './procedural-locomotion.mjs';
+import {addWayfarerDoor,addWayfarerServiceEntrance,addWayfarerWorksiteLandmark,addWayfarerTowerCap,addWayfarerExterior,addWayfarerFixture,addWayfarerGate,addWayfarerWorldMesh,WAYFARER_BUILDINGS,WAYFARER_YARD} from './wayfarer-world.mjs';
+import {addFittedBuildingBody,addFittedDoor,addFittedFloor,addFittedInteriorWalls,addFittedMarker,addFittedTent,addFittedWell} from './fitted-buildings.mjs';
 export {addWayfarerMarketStall,addWayfarerCemetery} from './wayfarer-world.mjs';
-import {addWayfarerEquipment,addWayfarerDrop,addWayfarerObject} from './wayfarer-items.mjs';
-import {jailLayout} from './jail.mjs';
+import {addWayfarerEquipment,addWayfarerDrop,addWayfarerObject,addWayfarerHeldBasket,wayfarerSupportGrip} from './wayfarer-items.mjs';
+import {addWayfarerAssembly,wayfarerAssemblyStage} from './wayfarer-assembly.mjs';
+import {addFittedJailCells} from './fitted-world-features.mjs';
 import {realmTwoHanded} from './gear.mjs';
 import {realmStrideAxes} from './march.mjs';
 import {rootedTimber,woodyDebris} from './wildwood.mjs';
 import {resourceBaseDesign,resourceDesignStyle} from './resource-designs.mjs';
 import {FORT_WIDTH,FORT_DECK,FORT_STAIR_RUN,FORT_STAIR_WIDTH,FORT_TOWER_DECK} from './fortifications.mjs';
-import {addChieftainRegalia,addKinDetail,chieftainArt,hostileBodyArt} from './hostile-visuals.mjs';
+import {addChieftainRegalia,chieftainArt,hostileBodyArt} from './hostile-visuals.mjs';
 import {addCartCargo,paintFlatCartCargo} from './cart-cargo-art.mjs';
 import {sampleActorWork,workCargoInk,workLogStack,visibleWorkEquipment} from './work-visual.mjs';
 import {realmHandPresentation} from './sim.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
+import {addWayfarerCharacter,loadWayfarerCharacters,wayfarerCharactersReady} from './wayfarer-character.mjs';
 import {resourceBundle,sculptBundle,sculptResource,sculptGrass} from './resource-art.mjs';
 import {humanAppearance,appearancePalette,adultClothedProfile} from './appearance.mjs';
 import {REALM_FLORA} from './world.mjs';
@@ -19,6 +27,7 @@ import {wildType,oozeMass,oozeTint} from './wildlife.mjs';
 import {YARD_FURNITURE,architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,architectureTent,architectureTentHeight,campTentProfile,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts} from './architecture.mjs';
 // Original, dependency-free low-poly meshes. X/Y are the terrain plane, H is up.
 const tau=Math.PI*2;
+const wristGripWeapons=new Set(['sword','axe','hatchet','greatclub','wand','quarterstaff','spellstaff','shepherdCrook']);
 const rings=Array.from({length:13},(_,n)=>Array.from({length:n},(_,i)=>[Math.cos(tau*i/n),Math.sin(tau*i/n)]));
 const minmax=(x,a,b)=>Math.min(b,Math.max(a,x));
 const ratio=(mix,a,b)=>a+(b-a)*minmax(mix,0,1);
@@ -211,6 +220,18 @@ function idNumber(v){
 function actorForward(o){if(Number.isFinite(o.aimX)&&Number.isFinite(o.aimY)&&(o.aimX||o.aimY))return Math.atan2(o.aimY,o.aimX);return o.face<0?Math.PI:0;}
 // A player swing is authored in body space. NPC tells retain their aim.
 export function meleeVisualHeading(o,cue,time=Infinity){return o.role&&(!cue.combo||time<cue.impact)?actorForward(o):Math.atan2(cue.y,cue.x);}
+// Drawbridge Kick keeps its supporting foot planted while the other
+// chambers, extends at the actual authority contact midpoint, then
+// retracts. This cue never changes physical timing or hit reach.
+export function kickMotion(cue,clock){
+ if(!cue?.kick||clock<cue.start||clock>=cue.end)return null;
+ const ease=u=>{u=minmax(u,0,1);return u*u*(3-2*u);};
+ const impact=cue.hitAt??(cue.impact+(cue.contactEnd-cue.impact)*.5);
+ if(clock<cue.impact)return {lift:ease((clock-cue.start)/Math.max(.001,cue.impact-cue.start)),extend:0};
+ if(clock<impact)return {lift:1,extend:ease((clock-cue.impact)/Math.max(.001,impact-cue.impact))};
+ const retract=1-ease((clock-impact)/Math.max(.001,cue.end-impact));
+ return {lift:retract,extend:retract};
+}
 export function meleeComboPose(cue,clock){
  if(!cue?.combo)return null;
  const half=cue.half??1.08,max=Math.max(1,Math.min(4,cue.combo));
@@ -236,11 +257,13 @@ export function attackAnimationClock(cue,time){
 }
 function addBeastModel(mesh,o,h,spec,time,combatTime){
  const x=o.x,y=o.y,yaw=actorForward(o),c=Math.cos(yaw),s=Math.sin(yaw),physical=foundationBodyScale(o);
+ const floor=h,beat=(o.gait??0)*1.75;
+ if(o.footPlacement&&o.hp>0&&!o.dead&&spec.shape!=='ooze')
+  h+=physical*Math.min(1,(o.stride??0)*2.3)*(.011-.011*Math.cos(beat*2-.64));
  const at=(a,b)=>[x+(c*a-s*b)*physical,y+(s*a+c*b)*physical];
  const box=(a,b,z,w,d,t,color)=>{const q=at(a,b);mesh.box(...q,h+z*physical,w*physical,d*physical,t*physical,color,yaw);};
  const gem=(a,b,z,w,d,t,color,n=7)=>{const q=at(a,b);jewel(mesh,...q,h+z*physical,w*physical,d*physical,t*physical,color,n,yaw);};
- const limb=(a,b,z,w,d,t,color)=>{const q=at(a,b);prism(mesh,...q,h+z*physical,w*physical,d*physical,w*.63*physical,d*.70*physical,t*physical,color,5,yaw);};
- const color=spec.shape==='ooze'?oozeTint(spec.color,o):spec.color,light=spec.accent,shadow=shade(color,-.23),gait=Math.sin(o.gait??time*14)*(o.stride??0)*.10;
+ const color=spec.shape==='ooze'?oozeTint(spec.color,o):spec.color,light=spec.accent,shadow=shade(color,-.23);
  if(o.dead||o.hp<=0){gem(0,0,0,.38,.25,.12,shadow);return;}
  const cue=o.presentation?o.presentation.cue:o.combatCue,clock=attackAnimationClock(cue,o.presentation?.time??combatTime);
  const start=cue?.combo||cue?.hitAt!=null?cue.impact:cue?.start;
@@ -256,46 +279,13 @@ function addBeastModel(mesh,o,h,spec,time,combatTime){
   gel(.12+snap,0,0,.31+brace,.32,.31+wobble-brace*.32,color,7);
   gel(-.21,0,0,.30,.25,.15-wobble,shadow,6);
   for(const d of [-1,1])eye(.26*k,d*.099*k,.149*k);
+  const core=facets(mesh,frame(x,y,h,yaw,k));
+  for(let i=0;i<3;i++)core.gem(.164*Math.cos(time+i*2),.157*Math.sin(time+i*2),.226+wobble+.043*Math.sin(time*3+i),.053,.061,.06,light,5);
   gel(-.05,0,.17,.075,.09,.10,light,5);return;
  }
- if(spec.shape==='spider'){
-  gem(-.144,0,.16,.31,.29,.39,color);gem(.195+snap,0,.14-feed*.105,.17,.16,.22,shadow);
-  for(const d of [-1,1])for(let i=0;i<4;i++){
-   const b=d*(.39+.045*(i===1||i===2)),u=(i-1.6)*.18+gait*(i%2?1:-1);
-   limb(u,b,.017,.032,.036,.22,shadow);
-   box(u,d*.26,.205,.059,.26,.05,color);
-   eye(.315+snap,d*(.046+i*.027),.257-feed*.108);
-  }
-  gem(-.2,0,.45,.076,.13,.05,light,5);return;
- }
- if(spec.shape==='shell'){
-  gem(-.046,0,.07,.43,.34,.50,color,8);gem(.19,0,.19,.32,.27,.31,shadow,7);
-  for(const d of [-1,1])for(let i=0;i<3;i++)limb((i-1)*.18+gait*(i%2?1:-1),d*.29,0,.057,.05,.145,shadow);
-  box(.39+snap,0,.11,.21,.24,.10,light);
-  for(const d of [-1,1]){gem(.52+snap,d*.18,.10,.13,.095,.12,color,5);eye(.40,d*.084,.204);}
-  return;
- }
- const tusk=spec.shape==='tusk',stinger=spec.shape==='stinger',raptor=spec.shape==='raptor';
- const tall=raptor?.67:tusk?.50:stinger?.63:.48,span=stinger?.56:tusk?.46:raptor?.30:.40;
- gem(-.07,0,tall*.46,span,tusk?.28:.22,tall*.64,color,7);
- const feet=raptor?[-.12]:[-.28,.18];
- for(const d of [-1,1])for(const fore of feet){
-  limb(fore+d*gait*(fore<0?-1:1),d*(tusk?.17:.14),0,.054,.061,tall*.64,shadow);
-  box(fore+.038+d*gait*(fore<0?-1:1),d*.15,0,.12,.11,.047,shadow);
- }
- const z=tall*.91+(raptor?.05:0)-feed*(raptor?.33:.21);
- if(raptor){gem(.17,0,tall*.63,.16,.12,.38,color,6);gem(-.50,0,tall*.54,.34,.061,.13,shadow,5);}
- gem(.30+snap,0,z-.15,raptor?.16:.21,tusk?.16:.145,.28,light,6);
- box(.47+snap,0,z-.075,.18,.15,.098,tusk?color:shadow);
- for(const d of [-1,1]){
-  eye(.423+snap,d*.097,z+.02);
-  if(tusk)gem(.52+snap,d*.107,z-.12,.09,.034,.13,'#ead3a1',4);
-  else if(!raptor)gem(.235+snap,d*.108,z+.075,.047,.059,.142,color,4);
- }
- if(stinger){
-  for(let i=0;i<5;i++)gem(-.41-.13*Math.sin(i*.51),0,.33+i*.105,.115-i*.01,.085-i*.009,.19,color,5);
-  gem(-.48,0,.84,.106,.052,.105,light,5);
- }else if(!raptor)gem(-.48,0,tall*.68,.18,.05,.16,shadow,5);
+ if(spec.shape==='spider'||spec.shape==='shell')
+  carapace(mesh,o,h,floor,yaw,physical,spec.shape,color,light,snap,feed);
+ else animal(mesh,o,h,floor,yaw,physical,time,spec.shape,color,feed*.22,snap);
 }
 // Jaw width, temple width, face length, and cheek height. The same
 // proportions drive the 3D actor and the classic-map avatar.
@@ -322,8 +312,9 @@ export function humanVisual(o,seed=0){
  return next;
 }
 export function actorVisualHeight(o,seed=0){
- if(o.creature||o.dead)return hostileBodyArt(o)?.height??1;
- return (o.child?.66:1)*humanVisual(o,seed).visual.height;
+ const scale=o.subclassBodyScale===.65?.65:1;
+ if(o.creature||o.hostileForm||o.warKind||o.dead)return (hostileBodyArt(o)?.height??1)*scale;
+ return (o.child?.66:1)*humanVisual(o,seed).visual.height*scale;
 }
 function humanHair(joint,box,style,tone,lean,width,cap,n,detail){
  if(style==='bald')return;
@@ -437,6 +428,9 @@ function addActorWorkGear(mesh,work,p,scale,yaw){
   const [a,b,z]=arm,angle=work.sweep,len={axe:.40,pick:.39,hammer:.30,knife:.19,sickle:.24,shovel:.36}[work.tool];
   const ax=Math.sin(angle),by=Math.cos(angle),u=Math.sin(yaw+angle),v=-Math.cos(yaw+angle);
   const hand=p(a,b,z),head=p(a+ax*len,b+by*len,z+len*work.rise);
+  const forward=[Math.cos(yaw+angle),Math.sin(yaw+angle),0];
+  const edge=work.tool==='shovel'?[-forward[1],forward[0],0]:[forward[0]*work.rise,forward[1]*work.rise,-1];
+  if(!addEquipmentModel(mesh,work.tool,{origin:hand,yaw,axis:head.map((v,i)=>v-hand[i]),right:edge,scale:scale*.83,fit:'hand'})){
   const shaft=work.tool==='knife'||work.tool==='sickle'?p(a+ax*len*.38,b+by*len*.38,z+len*.38*work.rise):head;
   workBeam(mesh,p(a-ax*.07,b-by*.07,z-.07*work.rise),shaft,.035,.032*scale,'#815538',u,v);
   if(work.tool==='axe'){
@@ -455,6 +449,7 @@ function addActorWorkGear(mesh,work,p,scale,yaw){
   }else{
    workBeam(mesh,shaft,head,work.tool==='sickle'?.057:.040,.033*scale,'#c7d2cb',u,v);
    if(work.tool==='sickle')workBeam(mesh,head,p(a+ax*len-by*.11,b+by*len+ax*.11,z+len*work.rise-.033),.041,.026*scale,'#c7d2cb',u,v);
+  }
   }
   // A few short-lived bits at impact, batched into the same actor mesh.
   if(work.contact>.45){
@@ -618,18 +613,62 @@ function humanBeard(joint,box,style,tone,lean,width,rise,detail){
   t(0,.099,.623,.067,.052,.015,'#ba9a60');
  }
 }
+// A prone humanoid retains the exact same authored meshes, clothing and
+// proportions. Rotate the generated geometry rigidly around the body's
+// side axis, then translate the lowest point to the terrain. No squashed
+// proxy or body rescaling. Prone actors are bounded combat-status cases.
+function addProneActor(mesh,o,h,time,combatTime,seed,detail,swim=false){
+ const rows=[];let low=Infinity;
+ const yaw=actorForward(o),fx=Math.cos(yaw),fy=Math.sin(yaw),sx=-fy,sy=fx;
+ const pose=v=>{const dx=v[0]-o.x,dy=v[1]-o.y,side=dx*sx+dy*sy,fore=dx*fx+dy*fy,z=v[2]-h;
+  const p=[o.x+side*sx+(z-.42)*fx,o.y+side*sy+(z-.42)*fy,h-fore];low=Math.min(low,p[2]);return p;};
+ const m={
+  tri(a,b,c,color,opacity=1){rows.push([pose(a),pose(b),pose(c),color,opacity]);},
+  quad(a,b,c,d,color){this.tri(a,b,c,color);this.tri(a,c,d,color);},
+  box(x,y,z,w,d,height,color,turn=0){
+   if(!(w>0&&d>0&&height>0))return;const c=Math.cos(turn),s=Math.sin(turn);
+   const q=(a,b,z)=>[x+a*c-b*s,y+a*s+b*c,z],a=q(-w/2,-d/2,z),b=q(w/2,-d/2,z),c0=q(w/2,d/2,z),d0=q(-w/2,d/2,z);
+   const top=[a,b,c0,d0].map(v=>[v[0],v[1],v[2]+height]),bottom=[a,b,c0,d0];
+   this.quad(...top,color);for(let i=0;i<4;i++)this.quad(bottom[i],bottom[(i+1)%4],top[(i+1)%4],top[i],color);
+  }
+ };
+ const copy={...o,subclassSwimPose:false,elementalStatuses:{...o.elementalStatuses,prone:null},stride:swim?o.stride:0,seatPose:null,footPlacement:null,wickHexUntil:0};
+ addActorModel(m,copy,h,time,combatTime,seed,detail);
+ const lift=Number.isFinite(low)?h+.012-low+(swim?.025*Math.sin(time*5):0):0;
+ for(const [a,b,c,color,opacity] of rows)mesh.tri([a[0],a[1],a[2]+lift],[b[0],b[1],b[2]+lift],[c[0],c[1],c[2]+lift],color,opacity);
+}
 export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true){
- const crowd=detail==='crowd';if(crowd)detail=false;
+ if(o.subclassBodyScale===.65&&o.subclassBodyScaleUntil>combatTime&&o.hp>0){
+  const start=mesh.values.length;
+  addActorModel(mesh,{...o,subclassBodyScale:1,...(o.arrowReleaseVisual?{arrowReleaseVisual:a=>o.arrowReleaseVisual({...a,tip:[o.x+(a.tip[0]-o.x)*.65,o.y+(a.tip[1]-o.y)*.65,h+(a.tip[2]-h)*.65],length:a.length*.65})}:null)},h,time,combatTime,seed,detail);
+  const values=mesh.values;for(let i=start;i<values.length;i+=6){values[i]=o.x+(values[i]-o.x)*.65;values[i+1]=o.y+(values[i+1]-o.y)*.65;values[i+2]=h+(values[i+2]-h)*.65;}return;
+ }
+
+ if(o.subclassHarnessPlateUntil>combatTime&&o.hp>0&&!o.dead&&!o.rescue&&!o.elementalStatuses?.prone){const f=facets(mesh,frame(o.x,o.y,h,actorForward(o)));for(let i=0;i<4;i++){const z=.61+i*.12;for(const side of [-1,1]){f.rod([.23,0,z],[.16,side*.24,z],.035,.035,'#dfd1ac',5);f.rod([.16,side*.24,z],[-.16,side*.19,z+.02],.032,.032,'#d4c59f',5);}}f.rod([.23,0,.57],[.23,0,1.02],.047,.047,'#e4d8b8',5);}
+ if(o.subclassGlassShellUntil>combatTime&&o.subclassGlassShellHP>0&&o.hp>0&&!o.dead){
+  for(let i=0;i<6;i++){const a=Math.PI*2*i/6,b=a+.68,pa=[o.x+.39*Math.cos(a),o.y+.39*Math.sin(a),h+.22],pb=[o.x+.39*Math.cos(b),o.y+.39*Math.sin(b),h+.22],pc=[o.x+.32*Math.cos(b),o.y+.32*Math.sin(b),h+1.25],pd=[o.x+.32*Math.cos(a),o.y+.32*Math.sin(a),h+1.25];mesh.tri(pa,pb,pc,'#bcebf5',.25);mesh.tri(pa,pc,pd,'#85cfe5',.18);}
+ }
+ if(o.wickHexUntil>combatTime&&o.hp>0&&!o.dead){
+  const a=time*4+idNumber(o.id)%11,jx=o.x+Math.cos(a)*.34,jy=o.y+Math.sin(a)*.34,z=h+.77+.07*Math.sin(a*1.7);
+  jewel(mesh,jx,jy,z,.046,.046,.086,'#65e0dd',5,a);
+  jewel(mesh,jx,jy,z+.09,.024,.024,.041,'#d3ffff',5,a);
+ }
+ const crowd=detail==='crowd',tactical=detail==='tactical';if(crowd)detail=false;
  const beast=wildType(o);if(beast){addBeastModel(mesh,o,h,beast,time,combatTime);return;}
+ if(o.hp>0&&!o.dead&&!o.rescue&&!o.rest&&o.elementalStatuses?.prone?.until>combatTime){addProneActor(mesh,o,h,time,combatTime,seed,detail);return;}
+ if(o.hp>0&&!o.dead&&!o.rescue&&!o.rest&&o.subclassSwimPose){addProneActor(mesh,o,h,time,combatTime,seed,detail,true);return;}
  const cue=o.presentation?o.presentation.cue:o.combatCue,clock=attackAnimationClock(cue,o.presentation?.time??combatTime);
- const active=cue&&clock>=cue.start-.03&&clock<cue.end;
+ const active=cue&&clock>=cue.start-.03&&clock<cue.end,kick=kickMotion(cue,clock);
  const guard=o.guardHeld||(o.guardUntil??0)>combatTime;
- const work=!active&&!guard?sampleActorWork(o,o.presentation?.time??combatTime):null;
- const x=o.x,y=o.y,num=idNumber(o.succeededAdvisor??(o.life?(o.id+':life:'+o.life):o.id??o.name)),yaw=work?.aim??actorForward(o);
+ const channel=o.elementalVisual??o.elementalChannel, release=o.elementalRelease;
+ const work=!active&&!guard&&!channel&&!release?sampleActorWork(o,o.presentation?.time??combatTime):null;
+ const mounted=Number.isFinite(o.mountYaw);
+ const ridingSwing=mounted&&active&&cue.kind==='melee';
+ const x=o.x,y=o.y,num=idNumber(o.succeededAdvisor??(o.life?(o.id+':life:'+o.life):o.id??o.name)),yaw=work?.aim??(kick?Math.atan2(cue.y,cue.x):ridingSwing?meleeVisualHeading(o,cue,clock):actorForward(o));
  const sideX=-Math.sin(yaw),sideY=Math.cos(yaw),faceX=Math.cos(yaw),faceY=Math.sin(yaw);
- const role=o.role,monster=!!o.creature||!!o.dead,watch=!!(o.watch||o.unit);
+ const role=o.role,monster=!!(o.creature||o.hostileForm||o.warKind||o.dead),watch=!!(o.watch||o.unit);
  const morphology=monster?hostileBodyArt(o):null,regalia=monster?chieftainArt(o):null;
- const orc=morphology?.kind==='Orc',hob=morphology?.kind==='Hobgoblin';
+ const orc=morphology?.kind==='Orc',smallKin=morphology?.kind==='Goblin',hob=morphology?.kind==='Hobgoblin';
  const ogre=monster&&(orc||morphology?.kind==='Ogre'||morphology?.kind==='Stone Giant'||!o.warKind&&(o.tier>=3||/ogre/i.test(o.creature??''))),wight=monster&&!ogre&&!morphology&&!o.warKind&&(o.tier===2||/wight/i.test(o.creature??''));
  const {look,visual,fit,adult}=!monster?humanVisual(o,seed):{};
  const skinColor=visual?.skin??skin[num%skin.length];
@@ -638,19 +677,58 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const waist=visual?visual.waist/visual.shoulder:1,hips=waist*(visual?.presentation==='female'?1.06:1);
  const leather=o.armor==='leathers',robe=o.armor==='robes',plate=o.armor==='armor';
  const hue=o.ghost?'#91c2cf':regalia?.cloth??o.factionColor??(monster?(morphology?.body??(ogre?'#786751':wight?'#565889':'#806845')):role===2?'#bd713f':role?'#428878':watch?'#49647c':cloth[num%cloth.length]),hairColor=visual?.hair??hair[(num>>>5)%hair.length];
- const sx=(a,b)=>x+sideX*a*build+faceX*b,sy=(a,b)=>y+sideY*a*build+faceY*b;
+ const runSpeed=smallKin?minmax((o.stride??0)*5,0,1):0;
+ let rush=smallKin?minmax(((o.stride??0)-.36)*3.7,0,1):0;
+ const motionState=o.footPlacement?.state;
+ const hunchGoal=smallKin&&!work&&!guard&&!active&&!channel&&!release?runSpeed:0;
+ let hunch=hunchGoal;
+ if(smallKin&&motionState){
+  const dt=minmax(motionState.time-(motionState.gaitAt??motionState.time-1/60),0,.1);
+  hunch=(motionState.hunch??0)+(hunchGoal-(motionState.hunch??0))*(1-Math.exp(-dt*13));
+  rush=(motionState.rush??0)+(rush-(motionState.rush??0))*(1-Math.exp(-dt*7));
+  motionState.gaitAt=motionState.time;motionState.hunch=hunch;motionState.rush=rush;
+ }
+ const size=smallKin?scale:1;
+ const sx=(a,b)=>x+(sideX*a*build+faceX*b)*size,sy=(a,b)=>y+(sideY*a*build+faceY*b)*size;
  const bend=work?.bend??0,workHands=[];
  const sitting=!active&&!guard&&!work&&Number.isFinite(o.seatPose)&&o.seatPose>0;
  const sit=(sitting?Math.min(.47,o.seatPose):0)/scale,seatDrop=.39-sit;
  const bodyDrop=z=>sitting?(z>=.39?seatDrop:0):z<.425?0:bend*Math.min(.25,(z-.425)*.44);
- const p=(a,b,z)=>[sx(a,b),sy(a,b),h+(z-bodyDrop(z))*scale];
  const reach=(a,b,z)=>[sx(a,b),sy(a,b),h+z*scale];
- const box=(a,b,z,w,d,t,color,turn=0)=>mesh.box(sx(a,b),sy(a,b),h+(z-bodyDrop(z))*scale,d,w*build,t*scale,color,yaw+turn);
- const joint=(a,b,z,rx,ry,rx2,ry2,t,color,n=6)=>prism(mesh,sx(a,b),sy(a,b),h+(z-bodyDrop(z))*scale,rx,ry*build,rx2,ry2*build,t*scale,color,crowd?Math.max(4,n-2):n,yaw);
- if(o.rescue){
-  const carried=o.rescue.state==='carried',resting=o.rescue.state==='resting';
+ // The short hind legs gather below the pelvis while the forearms
+ // bear weight. Keep the cadence fixed through the transition to gallop.
+ const traits=motionTraits(o),sprint=traits.run,force=traits.effort;
+ const boundRate=2.14*traits.tempo,runCycle=(o.gait??0)*boundRate+traits.seed;
+ // Gather both hind feet for one bound every few strides. A continuous
+ // envelope keeps the supporting foot fixed as the next pair lines up.
+ const gather=smallKin?minmax((Math.cos(runCycle*.153+traits.seed)-.827)/.136,0,1):0;
+ const split=.5-rush*(.21+.29*gather);
+ const hop=Math.sin(runCycle*2+split*Math.PI*2-1.15);
+ const kinRate=1.33*traits.tempo;
+ const kinCycle=(o.gait??0)*kinRate+(orc?traits.seed:0),effort=Math.min(1,(o.stride??0)*2.6);
+ const kinLift=monster&&!smallKin&&!sitting?effort*force*(.007-.012*Math.cos(2*kinCycle-.65)-.031*sprint*Math.sin(2*kinCycle-.19)):0;
+ const shoulderRoll=monster&&!smallKin&&!work&&!active?effort*(.053+.107*sprint)*force*Math.cos(kinCycle-.18):0;
+ const bodyPitch=hunch*(.79+.21*rush+.109*rush*force*Math.cos(runCycle+split*Math.PI));
+ const bodyRise=hunch*(-.093-.019*rush+rush*force*(.027+.042*hop+.028*gather*hop+.015*Math.cos(runCycle))+.017*(1-rush)*Math.sin(2*runCycle));
+ const bodyPoint=(a,b,z)=>{
+  const y=z-.405;
+  const head=Math.max(0,z-.71);
+  return reach(a,b+Math.sin(bodyPitch)*y-head*.61*hunch,
+   z-bodyDrop(z)+bodyRise+(Math.cos(bodyPitch)-1)*y+head*.31*hunch);
+ };
+ let strikeTurn=0;
+ const p=smallKin?bodyPoint:(a,b,z)=>{
+  const upper=monster&&!sitting?Math.max(0,z-.36):0;
+  return reach(a+upper*.043*effort*Math.sin(kinCycle),
+   b+shoulderRoll*a+upper*(sprint*.245*force+strikeTurn*a*3),
+   z-bodyDrop(z)+kinLift-upper*sprint*.074);
+ };
+ const box=(a,b,z,w,d,t,color,turn=0)=>mesh.box(...p(a,b,z),d*size,w*build*size,t*scale,color,yaw+turn);
+ const joint=(a,b,z,rx,ry,rx2,ry2,t,color,n=6)=>prism(mesh,...p(a,b,z),rx*size,ry*build*size,rx2*size,ry2*build*size,t*scale,color,crowd?Math.max(4,n-2):n,yaw);
+ if(o.rescue||o.subclassRopePassenger){
+  const carried=o.subclassRopePassenger||o.rescue?.state==='carried',resting=o.rescue?.state==='resting';
   const z=carried?.58:resting?.22:.04,turn=carried?Math.PI/2:.35;
-  const color=resting?'#577d70':o.rescue.state==='downed'?shade(hue,-.15):'#aa8960';
+  const color=resting?'#577d70':o.rescue?.state==='downed'?shade(hue,-.15):'#aa8960';
   mesh.box(x,y,h+z,.65,.31,.11,color,yaw+turn);
   const off=.34,ax=yaw+turn;
   jewel(mesh,x+Math.cos(ax)*off,y+Math.sin(ax)*off,h+z+.04,.093,.093,.13,skinColor,6,ax);
@@ -672,7 +750,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  // above. Preserve gait, facing, colors, lit gear and full active combat
  // poses. Close orthographic views, portraits and beasts use their normal art.
  if(detail==='tactical'){
-  if(!active&&!work&&!sitting&&!o.ghost){
+  if(!smallKin&&!active&&!work&&!sitting&&!o.ghost&&!channel&&!release&&!guard){
    const boot=regalia?.boot??'#494242',face=regalia?.skin??morphology?.skin??skinColor;
    for(const [i,a] of steps.entries()){
     const stride=Math.sin(phase+i*Math.PI)*span;
@@ -693,24 +771,57 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   }
   detail=false;
  }
- const gait=span*Math.sin(phase)*axes.fore*.9;
+ const rate=1.34*(o.child?1.5:1)*(1+.23*axes.side**2);
+ const strideAngle=motionState?.phase!=null?motionState.phase+Math.max(0,phase-motionState.previousGait)*rate:phase*rate+Math.PI*.44;
+ const gait=monster?(.084+.077*sprint)*force*effort*Math.cos(kinCycle-.18)*axes.fore:
+  .066*effort*Math.cos(strideAngle-.18)*axes.fore;
  const boot=regalia?.boot??(monster?'#4c442f':'#494242'),pants=o.armor==='armor'?'#78838e':shade(hue,-.36);
  const face=regalia?.skin??morphology?.skin??(ogre?'#9a9463':wight?'#c0c5bc':goblin?'#849d4f':skinColor);
- for(let i=0;i<2;i++){
+ if(crowd&&look&&!monster&&!active&&!guard&&!work&&!sitting&&!o.ghost&&!channel&&!release&&!o.sneaking){
+  const kit=actorEquipment(o,combatTime);
+  if(!kit.main&&!kit.off&&!kit.back&&!kit.pack&&!kit.lit&&!o.armor){
+   townsfolk(mesh,p,steps,phase,span,axes,visual.presentation==='female',hue,hairColor,face);return;
+  }
+ }
+ const eligibleRig=detail===true&&look&&!o.ghost&&!tactical;
+ if(eligibleRig&&!wayfarerCharactersReady())loadWayfarerCharacters();
+ const useRig=eligibleRig&&wayfarerCharactersReady();
+ if(!useRig&&!smallKin)for(let i=0;i<2;i++){
   const a=steps[i],cycle=phase+i*Math.PI,swing=span*Math.sin(cycle);
+  if(kick&&i===0){const root=p(a*.77,0,.365),foot=p(a*.88,.09*kick.lift+.34*kick.extend,.17*kick.lift+.12*kick.extend);drawJointedLeg(mesh,root,foot,.198*scale,.188*scale,[faceX,faceY,0],.112*scale,pants,.044*scale,1,boot);continue;}
   const fore=swing*axes.fore,side=swing*axes.side,raise=Math.max(0,Math.cos(cycle))*span*.38;
   if(sitting){
    box(a,.225,Math.max(0,sit-.28),.116,.158,.09,boot);
    joint(a,.205,Math.max(0,sit-.20),.060,.061,.056,.056,.21,pants,5);
    box(a,.095,sit-.005,.125,.27,.105,pants);
+  }else if(o.footPlacement||morphology||wight){
+   const root=p(a*.77,0,.365),[nx,ny]=p(a*.88,.012,0);
+   const foot=creatureFoot(o,i,[x,y,h],[nx,ny],{offset:i*.5,scale,length:.116+.037*sprint,lift:.065+.103*sprint*force,stance:.56-.204*sprint,cadence:kinRate,phaseOffset:orc?traits.seed:0,extension:.102*sprint});
+   if(morphology||wight)kinLimb(mesh,root,foot,.198*scale,.188*scale,[faceX,faceY,0],.112*scale,pants,.044*scale,boot);
+   else drawJointedLeg(mesh,root,foot,.198*scale,.188*scale,[faceX,faceY,0],.112*scale,pants,.044*scale,1,boot);
   }else{
    box(a+side,fore+.017,raise,.119,.17,.105,boot);
    joint(a+side*.7,fore*.7,.08+raise*.68,.067,.069,.062,.061,.31,pants,5);
   }
  }
 
- const kit=actorEquipment(o,combatTime),side=[sideX,sideY,0],activeSide=kit.weaponSide==='off'?-1:1;
- const swing=active&&cue.kind==='melee';
+ const kit=actorEquipment(o,combatTime),side=[sideX,sideY,0];
+ const goblinFoot=(index,a,b,offset,lead,lift)=>{
+  const neutral=reach(a,b,0).slice(0,2);
+  return creatureFoot(o,index,[x,y,h],neutral,{offset,scale,length:lead,lift,stance:.61-.32*rush,cadence:boundRate,phaseOffset:traits.seed,extension:.063*rush});
+ };
+ const goblinHands=[null,null],kinHands=[null,null];
+ if(smallKin){
+  for(const [i,a] of [-1,1].entries()){
+   const phase=i*split;
+   const root=p(a*.127,-.025,.398);
+   const foot=goblinFoot(i,a*.143,-.012-.055*hunch,phase,.146+.079*rush,(.067+(.1+.043*gather)*rush)*force);
+   kinLimb(mesh,root,foot,.226*scale,.207*scale,[faceX,faceY,.14],.115*scale,pants,.067*scale,boot);
+  }
+ }
+ const leftBow=kit.main==='bow'&&!kit.off&&visual?.presentation==='female';
+ const activeSide=active&&cue.propItem?(kit.off===cue.propItem&&kit.main!==cue.propItem?-1:1):kit.weaponSide==='off'||leftBow?-1:1;
+ const swing=active&&cue.kind==='melee'&&!cue.kick;
  const direction=swing?meleeVisualHeading(o,cue,clock)-yaw:0;
  const combo=swing?meleeComboPose(cue,clock):null;
  const strikeEnd=swing?(cue.contactEnd??cue.impact+.125):0;
@@ -720,36 +831,363 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const angle=guard?direction+1.36:combo?(direction+combo.phase)*activeSide:direction+(swing&&clock<cue.impact?ratio(prepare,.38,1.08):ratio(settle,ratio(contact,1.08,-1.08),.32));
  const dx=Math.sin(angle),dy=Math.cos(angle);
  const handA=swing||guard?dx*(guard?.13:.22):.282,handB=swing||guard?(guard?.30:.12+dy*.22):.032;
- const handH=guard?.58:swing?ratio(settle,ratio(contact,.66,.50),.51):.46;
+ const handH=active&&cue.ankleStab?ratio(settle,.73+.08*Math.sin(contact*Math.PI),.53):guard?.58:swing?ratio(settle,ratio(contact,.66,.50),.51):.46;
  // Shift the upper body into the actual contact phase while the feet stay
  // planted. Bows and implements brace from the same cue, not a second clock.
  const bowDraw=active&&cue.kind==='ranged',casting=active&&['magic','heal','shield'].includes(cue.kind);
  const charge=(bowDraw||casting)?minmax((clock-cue.start)/Math.max(.001,cue.impact-cue.start),0,1):0;
- const lean=work?bend*.24:swing?clock<cue.impact?-.045*prepare:.12*Math.sin(contact*Math.PI*.75)*(1-settle):guard?.045:-.035*charge;
+ const lean=kick?-.08*kick.extend:work?bend*.24:swing?clock<cue.impact?-.045*prepare:.12*Math.sin(contact*Math.PI*.75)*(1-settle):guard?.045:-.035*charge;
+ const twoHands=!work&&!kit.off&&realmTwoHanded(kit.main),supporting=twoHands&&kit.main!=='bucket'&&kit.main!=='dirtBucket';
+ const holdActive=guard||active;
+ let aa=activeSide*(holdActive?(swing||guard?handA:.22-charge*.11):.249);
+ let bb=holdActive?(swing||guard?handB:bowDraw?.25-charge*.15:.19):(monster?-activeSide:1)*gait*.80;
+ let hh=holdActive?(swing||guard?handH:.53+charge*.1):.448;
+ const weapon=(activeSide<0&&!leftBow?kit.off:kit.main)??(!(role>=2)&&monster&&!regalia&&!o.earnedKit?(ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
+ const crossbow=weapon==='crossbow'||weapon==='ballista';
+ const magicPose=Boolean(channel||release||casting),tip=crossbow||weapon==='book'&&magicPose;
+ const swordGuard=weapon==='sword'&&kit.off==='woodShield'&&!work;
+ const ranged=weapon==='bow'||crossbow;
+ const rangedIdle=!holdActive&&!work&&!magicPose&&ranged;
+ const female=visual?.presentation==='female'||(monster&&o.gender==='female');
+ // Hands and weapon share the rest offset. During an attack all converge to the aim pose.
+ const posture=({Goblin:[.031,-.052,-.23],Orc:[.023,.024,.12],Hobgoblin:[-.024,.052,-.15],
+  Bugbear:[.028,-.019,.22],Ogre:[.044,-.025,.17],'Stone Giant':[.018,.044,.18],Wight:[-.018,.057,-.17]})[morphology?.kind??(wight?'Wight':o.race)]??[0,0,0];
+ const kinReach=morphology?minmax((morphology.height??1)-1,-.23,.38):0;
+ const smooth=u=>{u=minmax(u,0,1);return u*u*(3-2*u);};
+ const guardBlend=swordGuard?1-(swing?smooth(prepare)*(1-smooth(settle)):0):0;
+ const shieldReady=kit.off==='woodShield'&&(guard||swordGuard);
+ const clearance=swordGuard?1-guardBlend:0;
+ // Carry the sword above the rim while the shield arm yields outward.
+ const shieldHand=[-.146-.042*clearance,.294-.045*clearance,.531-.10*clearance];
+ aa=ratio(guardBlend,aa,.18);
+ bb=ratio(guardBlend,bb,.17);
+ hh=ratio(guardBlend,hh,.55)+clearance*(.17+.084*contact);
+ let freeHand=null, freePalm=null, magicAxis=null,focus=0,castDrive=0;
+ const staffFocus=weapon==='spellstaff'&&useRig&&supporting&&magicPose;
+ const rangedBlend=rangedIdle?1:bowDraw?1-smooth(charge)*(1-smooth((clock-cue.impact)/Math.max(.001,cue.end-cue.impact))):0;
+ if(rangedBlend){
+  const carrySide=(leftBow?.032:female?.12:.262)+kinReach*.16+posture[0];
+  aa=ratio(rangedBlend,aa,activeSide*carrySide);
+  bb=ratio(rangedBlend,bb,crossbow?.17:leftBow?.248:female?.215:.235);
+  hh=ratio(rangedBlend,hh,(female?.555:.625)+kinReach*.17+posture[1]+(crossbow?.025:leftBow?-.091:female?-.115:-.171));
+ }
+ if(magicPose){
+  const infusing=Boolean((channel?.elements??release?.letters)?.length);
+  const signature=release?.signature??cue?.spellVisual??cue?.kind;
+  const releaseAge=release?(combatTime-release.at)/.19:0;
+  const recovery=release?1-smooth((releaseAge-.23)/.77):
+   casting?1-smooth((clock-cue.impact)/Math.max(.001,cue.end-cue.impact)):0;
+  if(motionState&&channel){
+   motionState.channelAt??=motionState.time;
+   if(infusing)motionState.infuseAt??=motionState.time;
+   else motionState.infuseAt=null;
+  }
+  const blend=focus=channel?(motionState?smooth((motionState.time-motionState.channelAt)/.20):1):
+   release?recovery:smooth(charge)*recovery;
+  const infusion=infusing?(motionState?.infuseAt!=null?smooth((motionState.time-motionState.infuseAt)/.15):1):0;
+  const thrust=castDrive=release?smooth(releaseAge/.23)*recovery:casting?smooth((charge-.79)/.21)*recovery:0;
+  const fizzle=signature==='fizzle',ward=['ward','shield'].includes(signature);
+  const raise=['golem','light','heal'].includes(signature);
+  const letters=release?.letters??[];
+  const element=signature==='spell'?letters[0]:null;
+  const pull=signature==='kickSoul',ember=signature==='ember'||element==='F';
+  const earth=element==='E',air=element==='A',water=element==='W';
+  const sweep=air?.105:water?-.045:0;
+  const book=weapon==='book',wand=weapon==='wand';
+  aa=activeSide*ratio(blend,staffFocus?.15:.249,book?.17:wand?.16:.24)+activeSide*sweep*thrust;
+  bb=ratio(blend,staffFocus?.133:gait*.80,book?.21:.16)+thrust*(fizzle?-.045:pull?-.055:raise?.03:earth?.12:.17);
+  hh=ratio(blend,staffFocus?.607:.448,book?.61:wand?.675:.645)+thrust*(raise?.12:air?.105:earth?-.075:ward?.025:fizzle?-.035:ember?.065:.035);
+  freeHand=[-activeSide*ratio(blend,.248,ratio(infusion,.235,.10))+activeSide*sweep*thrust*.65,
+   ratio(blend,-gait*.80,ratio(infusion,.20,.24))+thrust*(fizzle?-.045:ward?.16:pull?-.07:.09),
+   ratio(blend,.425,ratio(infusion,.642,.71))+thrust*(raise?.15:air?.12:earth?-.045:ward?.065:pull?.12:.045)];
+  freePalm={side:-activeSide,up:[0,-thrust,1-thrust*.83],weight:blend};
+  const aimX=release?Math.cos(release.angle):casting?cue.x:faceX;
+  const aimY=release?Math.sin(release.angle):casting?cue.y:faceY;
+  const along=book?.32:wand?.72:.20;
+  const pointing=thrust*(book||ward||raise||fizzle?.12:pull?.35:.86);
+  magicAxis=[faceX*along*(1-pointing)+(aimX??faceX)*pointing,
+   faceY*along*(1-pointing)+(aimY??faceY)*pointing,
+   ratio(pointing,book?.82:wand?.70:1,air?.49:earth?-.29:ember?.24:.07)];
+ }
+ if(motionState&&!channel){
+  motionState.channelAt=null;
+  if(!release)motionState.infuseAt=null;
+ }
+ if(staffFocus){
+  const carry=[faceX*.16-sideX*.81,faceY*.16-sideY*.81,.59];
+  magicAxis=magicAxis.map((v,i)=>ratio(focus,carry[i],v));
+ }
+ if(!holdActive&&!ranged&&!work&&!magicPose&&!swordGuard&&weapon&&monster){
+  aa+=activeSide*posture[0];hh+=posture[1];bb+=.058;
+ }
+ const long=weapon==='spellstaff'||weapon==='quarterstaff'||weapon==='greatclub';
+ const sideSway=earthVisualKinds.has(weapon)?.17:0;
+ const lift=guard?.09:clock<(cue?.impact??0)?.15+prepare*.22:ratio(settle,ratio(contact,.38,-.11),.27);
+ const twoHandGrip=useRig&&supporting&&(!magicPose||staffFocus)?wayfarerSupportGrip(weapon):null;
+ const restingTwoHandGrip=twoHandGrip&&!holdActive&&!magicPose;
+ const righthandScale=o.packPose?.hand?.95:long?1:.86;
+ let right=weapon==='bow'?[faceX,faceY,leftBow?-.64*rangedBlend:female?-.78*rangedBlend:-.10*rangedBlend]:side;
+ const bowCarry=weapon==='bow'&&rangedBlend>0;
+ const wristGrip=useRig&&(wristGripWeapons.has(weapon)||weapon==='bow')&&!work;
+ const normalAxis=magicAxis??(restingTwoHandGrip&&!crossbow&&weapon!=='bow'?
+  [faceX*.16-sideX*.81,faceY*.16-sideY*.81,.59]:
+  swing||guard?[sideX*dx*activeSide+faceX*dy,sideY*dx*activeSide+faceY*dy,lift]:
+  wristGrip&&weapon==='wand'?[faceX,faceY,casting?.20:.38]:
+  wristGrip&&weapon==='sword'?[faceX*.84+sideX*.23*activeSide,faceY*.84+sideY*.23*activeSide,.34]:
+  tip?[faceX,faceY,.20]:[faceX*(long?.24:.15)+sideX*sideSway,faceY*(long?.24:.15)+sideY*sideSway,1]);
+ const guardAxis=[faceX*.19-sideX*.80,faceY*.19-sideY*.80,.56];
+ const bowSlant=activeSide*((female?-.97:-.47)+kinReach*.45+posture[2]);
+ const bowForward=female?.10:.24;
+ const relaxedBow=[faceX*bowForward+sideX*bowSlant,faceY*bowForward+sideY*bowSlant,(leftBow?.26:female?.10:.79)+kinReach*.32];
+ const drawingBow=weapon==='bow'&&useRig&&bowDraw;
+ const afterShot=drawingBow?Math.max(0,clock-cue.impact):0;
+ const draw=drawingBow?smooth(charge)*(1-smooth(afterShot/Math.max(.001,cue.end-cue.impact))):0;
+ if(drawingBow){
+  aa=ratio(draw,aa,activeSide*.15);
+  bb=ratio(draw,bb,.36);
+  hh=ratio(draw,hh,.777);
+ }
+ const lowReady=leftBow?rangedBlend:0;
+ const supportWeight=staffFocus?1-focus:weapon==='bow'&&!leftBow?draw:1;
+ let headed=normalAxis.map((v,i)=>weapon==='bow'?ratio(rangedBlend,v,relaxedBow[i]):
+  ratio(guardBlend,i===2&&clearance>0?Math.max(.16,v):v,guardAxis[i]));
+ // The handle follows the fist. Local +X is the cutting edge of the
+ // authored axe and tracks the tangent of the descending strike.
+ const kinSwing=(morphology||wight)&&!work&&!guard&&!magicPose&&
+  ['axe','hatchet','hammer','greatclub','pick','sword','knife','sickle','shovel'].includes(weapon);
+ if(kinSwing){
+  const wind=swing?smooth(prepare):0,cut=swing?smooth(contact):0,back=swing?smooth(settle):0;
+  const drive=wind*(1-back),power=force*(smallKin?1.08:1);
+  const load=drive*(1-cut),follow=drive*cut;
+  const jab=drive*Math.sin(Math.PI*cut),handBeat=gait*(1-wind+back);
+  const arc=activeSide*(.19+load*.64-follow*.72+.06*traits.drift+.072*load*Math.sin((cue?.start??0)*7+traits.seed));
+  const elevation=.91+.37*handBeat+load*(1.12+.094*traits.drift)-follow*1.36-jab*.19;
+  const u=Math.cos(arc)*faceX+Math.sin(arc)*sideX,v=Math.cos(arc)*faceY+Math.sin(arc)*sideY;
+  const sn=Math.sin(elevation),cs=Math.cos(elevation);
+  headed=[cs*u,cs*v,sn];right=[sn*u,sn*v,-cs];
+  strikeTurn=activeSide*(.17*follow-.19*load)*power;
+  aa=activeSide*(.233+load*.085-follow*.129);
+  bb=.137+.076*sprint-.56*activeSide*handBeat-load*.107+follow*.106+jab*.132;
+  hh=.484+.091*sprint+.32*handBeat+load*.278-follow*.091+jab*.114;
+ }
+ // A free support hand closes around the exposed haft during a charge.
+ const brace=orc&&kinSwing&&!kit.off&&activeSide===1&&['axe','greatclub','pick','shovel','hammer'].includes(weapon)?
+  sprint*(swing?1-smooth(prepare)*(1-smooth(settle)):1):0;
+ if(brace){
+  const tilt=.38+.12*traits.drift+.085*Math.sin(kinCycle);
+  const across=[-sideX*Math.cos(tilt),-sideY*Math.cos(tilt),Math.sin(tilt)];
+  headed=headed.map((v,i)=>ratio(brace,v,across[i]));
+  right=right.map((v,i)=>ratio(brace,v,[faceX,faceY,0][i]));
+  aa=ratio(brace,aa,.076);bb=ratio(brace,bb,.211+.018*Math.sin(kinCycle));
+  hh=ratio(brace,hh,.525+.028*Math.cos(kinCycle*2));
+ }
+ // Keep the rider's hips astride the horse while the shoulders follow aim.
+ const saddleTurn=mounted?Math.atan2(Math.sin(o.mountYaw-yaw),Math.cos(o.mountYaw-yaw)):0;
+ const rideCut=ridingSwing?smooth(prepare)*(1-smooth(settle)):0;
+ if(ridingSwing&&wristGrip){
+  const sweep=combo?.phase??ratio(contact,-1.08,1.08);
+  const down=.83+.23*Math.cos(sweep);
+  const blade=[Math.cos(yaw+sweep)*Math.cos(down),Math.sin(yaw+sweep)*Math.cos(down),-Math.sin(down)];
+  const start=[faceX*.66+.23*sideX*activeSide,faceY*.66+.23*sideY*activeSide,.56];
+  const follow=rideCut*smooth(prepare*2-1);
+  headed=blade.map((v,i)=>ratio(follow,start[i],v));
+  aa=ratio(rideCut,activeSide*.22,activeSide*.119+.17*Math.sin(sweep));
+  bb=ratio(rideCut,.12,.245+.099*Math.cos(sweep));
+  hh=ratio(rideCut,.494,.455+.132*Math.abs(Math.sin(sweep)));
+ }
+ let support=null;
+ if(twoHandGrip&&supportWeight>0){
+  // Park the draw hand by the string with a small offset along the bow.
+  const contact=twoHandGrip.map((value,i)=>ratio(lowReady,value,[-.118,-.018,.095][i]));
+  const [u,v,z]=equipmentAxes(yaw,headed,right).vector(contact,righthandScale);
+  support={side:activeSide,weight:supportWeight,cheek:draw,offset:[u*sideX+v*sideY,-u*faceX-v*faceY,z]};
+ }
+ if(work)for(const a of [-1,1]){
+  const [wa,wb,wz]=work.hands[a<0?0:1],f=work.blend;
+  workHands.push([ratio(f,.248*a,wa),ratio(f,a*gait*.80,wb),ratio(f,.425,wz)]);
+ }
+ if(work&&work.tool&&monster){
+  strikeTurn=.18*work.sweep;
+  if(['axe','pick','shovel'].includes(work.tool)){
+   const [a,b,z]=workHands[1],dist=.117/Math.hypot(1,work.rise);
+   workHands[0]=[a-dist*Math.sin(work.sweep),b-dist*Math.cos(work.sweep),z-dist*work.rise];
+  }
+ }
+ const carriedShield=kit.wornCargo?.back?.item==='woodShield';
+ const mounts=[[-.06,.076,.704],[.181,.014,.537]];
+ const swordStowAxis=[0,.68,-.733];
+ const transferAxis=u=>swordStowAxis.map((v,i)=>ratio(u,v,[-.80,-.19,.56][i])+(i===0?.96*Math.sin(u*Math.PI):0));
+ const transfers=useRig&&!work&&!active?[-1,1].map((a,i)=>{
+  const item=i?'sword':'woodShield',cue=o.equipmentTransfer?.[item];
+  const held=i?kit.main===item:kit.off===item;
+  if(!cue||cue.drawing!==held||!held&&!(i?kit.hip===item:carriedShield))return null;
+  const elapsed=(combatTime-cue.at)/.255;
+  if(elapsed<0||elapsed>=1)return null;
+  const path=cue.drawing?elapsed:1-elapsed;
+  const travel=smooth((path-.30)/.70),reach=smooth(path/.30),arc=Math.sin(travel*Math.PI);
+  const rest=[a*.212,-a*gait*.8,.52];
+  const end=i?[.18*build,-.17,.55]:[-.146*build,-.294,.531];
+  const target=mounts[i].map((v,k)=>path<.30?ratio(reach,rest[k],v):ratio(travel,v,end[k]));
+  target[0]+=a*(.12*arc+(path<.30?.08*Math.sin(reach*Math.PI):0));target[2]+=.085*arc;
+  return {travel,target};
+ }):[null,null];
+ const bowMount=[-.035,kit.pack?.33:.124,.702];
+ const bowMounted=useRig&&female&&kit.back==='bow';
+ const bowCue=o.equipmentTransfer?.bow;
+ const bowAge=bowCue?(combatTime-bowCue.at)/.255:-1;
+ const bowMoving=useRig&&female&&!work&&!active&&bowAge>=0&&bowAge<1&&
+  (bowCue.drawing?leftBow:bowMounted);
+ const bowPath=bowMoving?(bowCue.drawing?bowAge:1-bowAge):0;
+ const bowTravel=smooth((bowPath-.30)/.70);
+ const bowReach=smooth(bowPath/.30),bowArc=Math.sin(bowTravel*Math.PI);
+ const bowMountAxis=[.55,0,.835];
+ const bowPoseAxis=bowMountAxis.map((v,i)=>ratio(bowTravel,v,[.97,-.10,.26][i]));
+ if(bowMoving&&support)support.weight=bowTravel;
+ const staffMount=[.054,kit.pack?.32:.126,.688];
+ const staffMounted=useRig&&female&&kit.back==='spellstaff';
+ const staffCue=o.equipmentTransfer?.spellstaff;
+ const staffAge=staffCue?(combatTime-staffCue.at)/.255:-1;
+ const staffMoving=useRig&&female&&!work&&!active&&!magicPose&&staffAge>=0&&staffAge<1&&
+  (staffCue.drawing?kit.main==='spellstaff':staffMounted);
+ const staffPath=staffMoving?(staffCue.drawing?staffAge:1-staffAge):0;
+ const staffTravel=smooth((staffPath-.30)/.70),staffReach=smooth(staffPath/.30);
+ const staffArc=Math.sin(staffTravel*Math.PI);
+ const staffMountAxis=[-.61,0,.792];
+ const staffPoseAxis=staffMountAxis.map((v,i)=>ratio(staffTravel,v,[-.81,-.16,.59][i]));
+ if(staffMoving&&support)support.weight=staffTravel;
+ const targets=useRig?[-1,1].map((a,i)=>{
+  if(a>0&&staffMoving){
+   const rest=[.212,-gait*.8,.52],carry=[.15*build,-.133,.607];
+   const target=staffMount.map((v,k)=>staffPath<.30?ratio(staffReach,rest[k],v):ratio(staffTravel,v,carry[k]));
+   target[0]+=.164*staffArc+(staffPath<.30?.08*Math.sin(staffReach*Math.PI):0);
+   target[2]+=.105*staffArc;
+   return target;
+  }
+  if(a<0&&bowMoving){
+   const rest=[-.212,gait*.8,.52],carry=[-.032*build,-.248,.464];
+   const target=bowMount.map((v,k)=>bowPath<.30?ratio(bowReach,rest[k],v):ratio(bowTravel,v,carry[k]));
+   target[0]-=.145*bowArc+(bowPath<.30?.105*Math.sin(Math.PI*bowReach):0);
+   target[2]+=.11*bowArc;
+   return target;
+  }
+  if(transfers[i])return transfers[i].target;
+  const resting=restingTwoHandGrip&&!rangedIdle&&!swordGuard?(crossbow?[.073,.093,.645]:weapon==='bow'?[.12,.19,.67]:[.15,.133,.607]):[aa,bb,hh];
+  const point=workHands[i]??(a===activeSide&&(kit.main||kit.off||active||guard||magicPose)?resting:
+   a<0&&shieldReady?shieldHand:
+   a===-activeSide&&freeHand&&!(a<0?kit.off:kit.main)?freeHand:
+   bowCarry?(female?[-activeSide*.095,.185,.60]:null):
+   supporting?[-.15,bb+.11,hh-.055]:a<0&&kit.off?[-.24,guard?.23:.09,.45]:null);
+  return point?[point[0]*build,-point[1],point[2]]:null;
+ }):null;
+ const gripCurl=kind=>kind==='book'?.40:kind==='woodShield'?.65:kind?1:0;
+ const gripAxes=useRig&&(wristGrip||shieldReady||bowMoving||staffMoving||transfers.some(Boolean))?[-1,1].map((a,i)=>{
+  if(a<0&&bowMoving)return bowPoseAxis;
+  if(a>0&&staffMoving)return staffPoseAxis;
+  if(transfers[i])return i?transferAxis(transfers[i].travel):[0,0,1];
+  return a<0&&shieldReady?[0,0,1]:wristGrip&&(a===activeSide||support&&weapon!=='bow')?
+  [headed[0]*sideX+headed[1]*sideY,-headed[0]*faceX-headed[1]*faceY,headed[2]]:
+  a>0&&wristGripWeapons.has(kit.main)?[.15,-.76,.4]:null;
+ }):null;
+ // Rotate the shoulders ahead of contact and let them unwind during
+ // recovery. The hands are solved afterwards in the same body space.
+ const wind=swing?activeSide*(.19*smooth(prepare)-.38*smooth(contact))*(1-smooth(settle)):
+  -activeSide*(draw*.32+castDrive*.15);
+ const breath=motionState&&!work&&!sitting&&!active&&!guard?
+  .014*(1-effort)*Math.sin(motionState.time*2.45+(num%37)):0;
+ const rig=useRig?addWayfarerCharacter(mesh,o,look,visual,{
+  wind,breath,saddleTurn,rideCut,mounted,kick,
+  yaw,height:h,scale,phase,stride:o.stride??0,travel:axes,footPlacement:o.footPlacement,seat:mounted?.36:sitting?sit:null,lean:lean*2.5+(o.sneaking?.14:0),hands:targets,support,
+  gripAxes,freePalm:freeHand&&!(activeSide>0?kit.off:kit.main)?freePalm:null,grips:staffMoving?[staffTravel,staffReach]:bowMoving?[ratio(bowReach,0,1),bowTravel*.48]:leftBow&&!work?[1,ratio(lowReady,1,.48)]:[staffFocus?supportWeight:gripCurl(kit.off??(support?weapon:null)),gripCurl(work?.tool??kit.main)],back:!!(kit.pack||kit.back)
+ }):null;
  const chestLow=plate?'#707b88':look&&leather?'#754b36':look&&robe?'#574480':hue;
  const chestTop=plate?'#9ea9ad':look&&leather?'#89634b':look&&robe?'#7865a0':shade(hue,.14);
- joint(0,lean*.42,.33,.12,.158*hips,.14,.217,.30,chestLow,7);
- joint(0,lean,.63,.14,.217,.084,.118,.10,chestTop,7);
- if(fit&&detail&&!plate)clothedChest(mesh,p,lean,fit,chestLow); // rigid armor keeps its own shape
- box(0,0,.404,.314*waist,.253,.045,'#544436');
- box(.004,.133,.403,.055,.030,.049,role?'#d5aa5c':'#8c835d');
+ if(morphology||wight){
+  raider(mesh,p,morphology?.kind??'Wight',lean,face,hue,regalia,o.weapon==='wand'||o.weapon==='spellstaff');
+ }else if(!rig){
+  joint(0,lean*.42,.33,.12,.158*hips,.14,.217,.30,chestLow,7);
+  joint(0,lean,.63,.14,.217,.084,.118,.10,chestTop,7);
+  if(fit&&detail&&!plate)clothedChest(mesh,p,lean,fit,chestLow); // rigid armor keeps its own shape
+  box(0,0,.404,.314*waist,.253,.045,'#544436');
+  box(.004,.133,.403,.055,.030,.049,role?'#d5aa5c':'#8c835d');
+ }
 
- const twoHands=!work&&!kit.off&&realmTwoHanded(kit.main),supporting=twoHands&&kit.main!=='bucket'&&kit.main!=='dirtBucket';
- const show=(kind,a,b,z,opt={})=>kind&&addEquipmentModel(mesh,kind,{
-  origin:p(a,b,z),yaw,right:side,scale,detail,...opt
- });
- if(kit.pack)show(kit.pack,0,-.223,.682,{scale:scale*.95});
- if(kit.back){
+ const show=(kind,a,b,z,{hand,...opt}={})=>{
+  if(!kind)return false;
+  const out={origin:rig&&hand?rig.hand(hand):p(a,b,z),fit:rig&&hand?'hand':null,yaw,right:side,scale,detail,heated:!!hand&&(hand<0?kit.heatOff:kit.heatMain),oiled:!!hand&&(hand<0?kit.oilOff:kit.oilMain),heatClock:combatTime,...opt};
+  // Flexed chain/linen implements extend to the same actual radial sweep tip
+  // as the authority. Handle/head geometry stays unchanged; only links uncoil.
+  if(active&&cue.ankleStab&&hand){out.axis=[0,0,1];out.right=[sideX,sideY,0];}
+  if(active&&cue.propItem===kind&&combo&&clock>=cue.impact&&clock<=cue.contactEnd){
+   const angle=meleeVisualHeading(o,cue,clock)+combo.phase;
+   const dx=x+Math.cos(angle)*cue.propReach-out.origin[0],dy=y+Math.sin(angle)*cue.propReach-out.origin[1],length=Math.hypot(dx,dy);
+   out.axis=[dx,dy,0];out.right=[-Math.sin(angle),Math.cos(angle),0];out.propReach=length/Math.max(.1,out.scale);
+  }
+  return addEquipmentModel(mesh,kind,out);
+ };
+ if(o.mudArmorUntil>combatTime){joint(0,lean*.78,.48,.154,.222,.164,.233,.245,'#7c633e',7);joint(0,lean*.86,.61,.162,.232,.12,.18,.075,'#9b8050',7);}
+ if(o.ribbonUntil>combatTime)show('classBlackRibbon',-.18,.115,.63,{axis:[-.19*sideX,-.19*sideY,-1],scale:scale*.8});
+ if(kit.pack&&rig?.back){
+  const mount=rig.back;
+  addEquipmentModel(mesh,kit.pack,{origin:mount.origin,yaw,axis:mount.axis,right:mount.right,scale:scale*.69,fit:'back'});
+  for(const strap of mount.straps)for(let i=1;i<strap.length;i++)
+   workBeam(mesh,strap[i-1],strap[i],.022*scale,.007*scale,'#513b30',sideX,sideY);
+ }else if(kit.pack)show(kit.pack,0,-.223,.682,{scale:scale*.95});
+ if(rig&&(bowMounted||bowMoving)){
+  const mount=rig.bindPoint('chest',bowMount);
+  const hand=bowMoving?rig.hand(-1):mount,attached=smooth(bowTravel/.22);
+  const origin=mount.map((v,i)=>ratio(attached,v,hand[i]));
+  const axis=bowMoving?rig.grip(-1).axis:[sideX*.55,sideY*.55,.835];
+  const turn=Math.PI*(1-bowTravel);
+  const right=[faceX*Math.cos(turn)-sideX*Math.sin(turn),faceY*Math.cos(turn)-sideY*Math.sin(turn),-.64*bowTravel];
+  addEquipmentModel(mesh,'bow',{origin,yaw,axis,right,scale:scale*.86,fit:'hand',detail:true});
+ }
+ if(rig&&(staffMounted||staffMoving)){
+  const mount=rig.bindPoint('chest',staffMount);
+  const grip=staffMoving?rig.grip(1):null;
+  const palm=staffMoving?rig.hand(1):mount,attached=smooth(staffTravel/.22);
+  const origin=mount.map((v,i)=>ratio(attached,v,palm[i]));
+  const axis=grip?.axis??[-sideX*.61,-sideY*.61,.792];
+  const right=side.map((v,i)=>ratio(attached,v,grip?.right[i]??v));
+  addEquipmentModel(mesh,'spellstaff',{origin,yaw,axis,right,scale,fit:'hand',detail:true});
+ }
+ if(kit.back&&!bowMounted&&!staffMounted){
   const behind=kit.pack?-.38:-.203,wide=['bow','crossbow','ballista'].includes(kit.back);
-  show(kit.back,0,behind,.53,{axis:[sideX*.48,sideY*.48,.82],short:true,scale:scale*(wide?.90:.85)});
-  box(.137,behind+.024,.629,.055,.061,.038,'#7b533c',.17);
+  const slope=rig&&wide?.67:.48;
+  const options={axis:[sideX*slope,sideY*slope,.82],short:true,scale:scale*(wide?.90:.85)};
+  if(rig?.back){
+   const mount=rig.back;
+   const axis=mount.axis.map((v,i)=>v*.82+mount.right[i]*slope);
+   addEquipmentModel(mesh,kit.back,{...options,origin:mount.stow(kit.pack?.205:.033),axis,yaw,right:mount.right,detail:true});
+  }
+  else{
+   show(kit.back,0,behind,.53,options);
+   box(.137,behind+.024,.629,.055,.061,.038,'#7b533c',.17);
+  }
+ }
+ if(rig){
+  for(const [i,kind] of ['woodShield','sword'].entries()){
+   const transfer=transfers[i];
+   if(!transfer&&!(i?kit.hip===kind:carriedShield))continue;
+   const a=i?1:-1,mount=rig.bindPoint(i?'pelvis':'chest',mounts[i]);
+   const progress=transfer?.travel??0,attached=smooth(progress/.22);
+   const grip=transfer?rig.grip(a):null;
+   const palm=transfer?rig.hand(a):mount;
+   const origin=mount.map((v,k)=>ratio(attached,v,palm[k]));
+   const axis=i?(grip?.axis??[-faceX*.68,-faceY*.68,-.733]):[0,0,1];
+   const twist=progress*Math.PI;
+   const right=i?side.map((v,k)=>ratio(attached,v,grip?.right[k]??v)):
+    [sideX*Math.cos(twist)+faceX*Math.sin(twist),sideY*Math.cos(twist)+faceY*Math.sin(twist),0];
+   addEquipmentModel(mesh,kind,{origin,yaw,axis,right,scale:scale*(i?.86:.91),fit:'hand',detail:true});
+  }
  }
  for(const [k,row] of Object.entries(kit.wornCargo??{})){
+  if(rig&&k==='back'&&row.item==='woodShield')continue;
+  if(k==='back'&&row.item==='classTravelCloak'){for(let j=0;j<5;j++){const a=-.22+j*.088,b=a+.088;mesh.quad(p(a*.70,-.14,.72),p(b*.70,-.14,.72),p(b,-.18,.24),p(a,-.18,.24),j%2?'#526b75':'#607d85');mesh.quad(p(a,-.18,.24),p(b,-.18,.24),p(b*.70,-.14,.72),p(a*.70,-.14,.72),'#405761');}continue;}
   const back=k==='back',n=row.item==='wood'?Math.min(3,row.qty??1):1;
   for(let i=0;i<n;i++)show(row.item,(back?0:-.262)+(i-(n-1)/2)*.082,back?(kit.pack?-.39:-.267):-.041,back?.57:.43,
    {axis:[(back?.44:-.26)*sideX,(back?.44:-.26)*sideY,back?.85:-.90],short:!back,scale:scale*(back?.86:.69)});
  }
- if(kit.hip)show(kit.hip,-.235,-.030,.391,{
+ if(kit.hip&&!(rig&&kit.hip==='sword'))show(kit.hip,-.235,-.030,.391,{
   axis:[-sideX*.23,-sideY*.23,-.89],short:true,scale:scale*.67
  });
  if(kit.body)show(kit.body,-.196,.001,.465,{scale:scale*.72});
@@ -766,50 +1204,73 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   const side=carriedIce==='off'?-.32:.32,u=.24;
   addCarvedIceModel(mesh,sx(side,u),sy(side,u),h+.4*scale,.247*scale,.156*scale,yaw+.18);
  }
- if(plate){
+ if(!rig&&plate){
   const breast=lean*.67;
   for(let row=0;row<3;row++){
    const high=.455+row*.052,span=.136+row*.023,depth=.123+breast+row*.006;
    box(0,depth,high,span*2,.032,.040,row%2?'#9aa7ae':'#7b8d98');
    for(const sign of [-1,1])box(sign*span*.70,depth+.024,high+.012,.023,.014,.019,'#c5b18b');
   }
- }else if(leather){
+ }else if(!rig&&leather){
   for(const a of [-1,1])box(a*.111,.132+lean*.55,.445,.063,.024,.16,a<0?'#70523d':'#866144',a*.12);
   box(0,.149+lean*.60,.529,.097,.021,.063,'#b08453');
- }else if(robe){
+ }else if(!rig&&robe){
   if(look)joint(0,0,.13,.154,.157*hips,.125,.137*waist,.285,'#574480',8);
   for(const a of [-1,1])box(a*.052,.136+lean*.68,.46,.022,.019,.171,'#c5a565');
   jewel(mesh,sx(0,.154+lean*.72),sy(0,.154+lean*.72),h+scale*.566,.041,.030,.06,'#81c6c3',5,yaw);
  }
  const armored=plate||monster&&watch;
- for(const a of [-1,1]){
-  const elbow=.226*a,relay=a*.022,travel=a*gait;
+ if(smallKin){
+  for(const [i,a] of [-1,1].entries()){
+   const isMain=a===activeSide;
+   const armed=kit.main||kit.off;
+   const hand=workHands[i]??(isMain&&armed?[aa,bb,hh]:
+    a<0&&kit.off?shieldHand:[a*.263,-a*gait*.8,.36]);
+   const standing=p(...hand),shoulder=p(a*.214,.006,.606);
+   const phase=(i*split+.48+.025*rush)%1;
+   const ground=goblinFoot(i+2,a*.235,.315+.045*rush,phase,.177+.087*rush,(.088+.085*rush)*force);
+   const contact=standing.map((v,j)=>ratio(hunch,v,ground[j]));
+   const pole=[-faceX*.67+a*sideX*.58,-faceY*.67+a*sideY*.58,-.42+.5*hunch];
+   goblinHands[i]=kinLimb(mesh,shoulder,contact,.303*scale,.275*scale,pole,.139*scale,face,.067*scale,hue,true);
+  }
+ }else if(!rig)for(const a of (brace?[1,-1]:[-1,1])){
+  const elbow=.226*a,relay=a*.022,travel=-a*gait;
   const sleeve=armored?'#7b8a96':look&&leather?'#704b38':look&&robe?'#655187':shade(hue,a<0?-.05:.07);
-  if(work){
-   const [wa,wb,wz]=work.hands[a<0?0:1],f=work.blend;
-   const hand=[ratio(f,elbow+relay,wa),ratio(f,travel*.80,wb),ratio(f,.425,wz)];
-   workHands.push(hand);
+  if(morphology||wight){
+   const hand=work?workHands[a<0?0:1]:a===activeSide&&weapon?[aa,bb,hh]:a===-activeSide&&shieldReady?shieldHand:
+    a===-activeSide&&freeHand?freeHand:[elbow+relay,travel*(.8+.42*sprint)+.123*sprint,.38+sprint*(.129+.52*travel)];
+   let grip=null;
+   if(brace&&a<0){
+    const reach=.183*scale*righthandScale/(Math.hypot(...headed)||1);
+    grip=p(...hand).map((v,i)=>ratio(brace,v,kinHands[1][i]+headed[i]*reach));
+   }
+   kinHands[a<0?0:1]=raiderArm(mesh,p,a,hand,face,hue,grip);
+  }else if(work){
+   const hand=workHands[a<0?0:1];
    const shoulder=p(elbow,.015+lean*.70,.603);
    const hinge=reach(ratio(.55,elbow,hand[0])+a*.039,ratio(.50,lean*.7,hand[1])+.02,ratio(.48,.54-bodyDrop(.54),hand[2])-.055);
    const end=reach(...hand);
    workBeam(mesh,shoulder,hinge,.116,.109*scale,sleeve,sideX,sideY);
    workBeam(mesh,hinge,end,.083,.074*scale,sleeve,sideX,sideY);
    jewel(mesh,end[0],end[1],end[2]-.039*scale,.045,.045,.078*scale,face,5,yaw);
-  }else if(!supporting||a===1){
+  }else if(!supporting||a===activeSide||magicPose||bowCarry){
   joint(elbow,travel*.32,.46,.062,.067,.071,.082,.213,sleeve,5);
-  if(a===activeSide&&(guard||active)){
-   const aa=activeSide*((swing||guard)?handA:.22-charge*.11),bb=(swing||guard)?handB:bowDraw?.25-charge*.15:.19,hh=(swing||guard)?handH:.53+charge*.1;
-   const a0=p(elbow,.02,.52),a1=p(aa,bb,hh);
+  if((a===activeSide&&(guard||active||rangedIdle||magicPose||swordGuard))||
+     (a===-activeSide&&(freeHand||shieldReady))){
+   const [handSide,handReach,handHeight]=a===activeSide?[aa,bb,hh]:shieldReady?shieldHand:freeHand;
+   const a0=p(elbow,.02,.52),a1=p(handSide,handReach,handHeight);
    const corners=(v,side,up)=>[v[0]+sideX*side,v[1]+sideY*side,v[2]+up];
    mesh.quad(corners(a0,-.046,0),corners(a1,-.041,0),corners(a1,.041,0),corners(a0,.046,0),shade(hue,.12));
    mesh.quad(corners(a0,-.046,.035),corners(a0,-.046,-.035),corners(a1,-.041,-.03),corners(a1,-.041,.03),hue);
-   joint(aa,bb,hh-.035,.055,.053,.054,.05,.075,face,5);
+   joint(handSide,handReach,handHeight-.035,.055,.053,.054,.05,.075,face,5);
   }else joint(elbow+relay,travel*.80,.393,.046,.047,.046,.047,.093,face,5);
   }
   if(armored)jewel(mesh,sx(elbow,.011),sy(elbow,.011),h+scale*(.594-bodyDrop(.594)),.085,.091*build,scale*.123,'#a7b1b8',5,yaw);
   else if(look&&leather)box(elbow,.008,.469,.127,.132,.081,'#614737',a*.11);
  }
- if(look){
+ if(rig){
+  // The body, eyes, hair and garments are already skinned together.
+ }else if(look){
   const [jaw,brow,length,cheek]=humanHeadShape(look),width=visual.face/(o.child?visual.shoulder:build);
   const rise=(length-1)*.10,cap=length*.20+.80;
   if(detail){
@@ -843,7 +1304,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    }
   }
   if(plate&&o.factionColor)box(0,.156+lean*.85,.511,.104,.025,.153,o.factionColor);
- }else{
+ }else if(!morphology&&!wight){
  joint(0,lean,.688,.060,.058,.066,.069,.085,shade(face,-.06),6);
  joint(0,.017+lean,.752,.091,.092,.103,.105,.153,face,8);
  joint(0,.014+lean,.905,.103,.105,.065,.072,.056,face,8);
@@ -867,29 +1328,35 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   if(ogre)for(const a of [-1,1])joint(a*.063,.115+lean,.777,.014,.013,.008,.008,.068,'#e6d6a8',5);
  }
  }
- addKinDetail(mesh,morphology,{p,box,joint,lean});
+ if(o.subclassMudSealUntil>combatTime)box(0,.144+lean,.775,.105,.055,.062,'#725335');
  addChieftainRegalia(mesh,regalia,{p,box,joint,lean,step:gait,look:o});
- if((role||o.party)&&!regalia){
+ if((role||o.party)&&!regalia&&!rig){
   const cape=o.factionColor??(role===2?'#a94139':role?'#377e75':'#6e8277');
   mesh.quad(p(-.14,-.112,.665),p(.14,-.112,.665),p(.175,-.171,.31),p(-.175,-.171,.31),cape);
   mesh.quad(p(-.175,-.171,.31),p(.175,-.171,.31),p(.14,-.112,.665),p(-.14,-.112,.665),shade(cape,-.07));
- }else if(!monster&&!watch){
+ }else if(!monster&&!watch&&!rig){
   const apron=linen[(num>>>9)%linen.length];
   box(0,.112,.365,.218,.035,.165,apron);
   if(num%3!==0)box(-.162,.056,.36,.068,.094,.119,'#765441');
  }
- const off=workHands[0]??[-.272,guard?.21:-gait,.45];
- if(kit.off==='woodShield'){
-  const z=guard?.525:off[2],forward=guard?.29:off[1]+.075;
-  show(kit.off,guard?-.182:off[0],forward,z,{right:[-sideX,-sideY,0],scale:scale*.91});
- }else if(kit.off&&(activeSide===1||work)){
-  show(kit.off,...off,{axis:[faceX*.18,faceY*.18,1],lit:kit.lit,scale:scale*.93});
+ const off=workHands[0]??[-.272,guard?.21:monster?gait*.8:-gait,.45];
+ if(kit.off==='woodShield'&&!transfers[0]){
+  const mount=shieldReady?shieldHand:[off[0],off[1]+.075,off[2]];
+  if(smallKin){
+   const putAway=minmax(hunch*1.75,0,1),back=p(-.112,-.153,.531);
+   const origin=goblinHands[0].map((v,i)=>ratio(putAway,v,back[i]));
+   const turn=putAway*Math.PI;
+   const right=[-sideX*Math.cos(turn)+faceX*Math.sin(turn),-sideY*Math.cos(turn)+faceY*Math.sin(turn),0];
+   show(kit.off,...mount,{origin,right,scale:scale*ratio(putAway,.91,.78),fit:'hand'});
+  }else show(kit.off,...mount,{hand:-1,right:[-sideX,-sideY,0],scale:scale*.91});
+ }else if(kit.off&&kit.off!=='woodShield'&&(activeSide===1||work)){
+  show(kit.off,...off,{hand:-1,axis:[faceX*.18,faceY*.18,1],lit:kit.lit,scale:scale*.93});
  }
  if(work){
   // The pose's working tool replaces the idle tool, not the other hand's
   // torch, and not equipment fastened to the back or belt.
   if(kit.main&&!workUsesEquipment(work,kit.main)){
-   if(o.role>=2&&workHands[1])show(kit.main,...workHands[1],{axis:[faceX*.18,faceY*.18,1],lit:kit.lit,scale:scale*.88});
+   if(o.role>=2&&workHands[1])show(kit.main,...workHands[1],{hand:1,axis:[faceX*.18,faceY*.18,1],lit:kit.lit,scale:scale*.88});
    else if(!work.tool&&!work.bundle&&o.packPose?.hand&&workHands[1])show(kit.main,...workHands[1],{scale:scale*.88});
    else{
     const large=['quarterstaff','spellstaff','bow','crossbow','pick','shovel','shepherdCrook'].includes(kit.main);
@@ -898,22 +1365,53 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    }
   }
   const b=work.bundle,f=work.blend,bundle=b&&[b[0]*f,b[1]*f,ratio(f,.425,b[2])];
-  addActorWorkGear(mesh,{...work,hands:workHands,bundle},reach,scale,yaw);return;
+  const hand=rig?rig.hand(1):goblinHands[1]??kinHands[1],base=workHands[1]?reach(...workHands[1]):null;
+  const at=hand&&base&&work.tool?(a,b,z)=>reach(a,b,z).map((v,i)=>v+hand[i]-base[i]):reach;
+  addActorWorkGear(mesh,{...work,hands:workHands,bundle},at,scale,yaw);return;
  }
- const weapon=(activeSide<0?kit.off:kit.main)??(!(o.role>=2)&&monster&&!regalia&&!o.earnedKit?(ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
  if(!weapon)return;
- const holdActive=guard||active,aa=activeSide*(holdActive?(swing||guard?handA:.22-charge*.11):.249);
- const bb=holdActive?(swing||guard?handB:bowDraw?.25-charge*.15:.19):gait*.80;
- const hh=holdActive?(swing||guard?handH:.53+charge*.1):.448;
- const tip=weapon==='crossbow'||weapon==='ballista'||weapon==='book'&&casting;
- const long=weapon==='spellstaff'||weapon==='quarterstaff'||weapon==='greatclub';
- const sideSway=earthVisualKinds.has(weapon)?.17:0;
- const lift=guard?.09:clock<(cue?.impact??0)?.15+prepare*.22:ratio(settle,ratio(contact,.38,-.11),.27);
- const headed=swing||guard?[sideX*dx*activeSide+faceX*dy,sideY*dx*activeSide+faceY*dy,lift]:
-  tip?[faceX,faceY,.20]:[faceX*(long?.24:.15)+sideX*sideSway,faceY*(long?.24:.15)+sideY*sideSway,1];
- show(weapon,aa,bb,hh,{axis:headed,scale:scale*(o.packPose?.hand?.95:long?1:.86),opened:weapon==='book'&&casting});
- if(activeSide<0&&kit.main)show(kit.main,.271,.05,.450,{axis:[faceX*.15,faceY*.15,1],scale:.83*scale});
- if(supporting){
+ const held=wristGrip&&rig?{...rig.grip(activeSide),...(weapon==='bow'?{right}:null)}:
+  {axis:headed,right,...(kinHands[activeSide<0?0:1]?{origin:kinHands[activeSide<0?0:1],fit:'hand'}:{})};
+ const liveString=drawingBow&&!!rig;
+ const bowScale=scale*righthandScale;
+ if(smallKin){
+  const hand=goblinHands[activeSide<0?0:1];
+  // Strap the implement across the upper back, above the arm sweep.
+  const carry=p(.025,-.171,.544),putAway=minmax(hunch*1.75,0,1);
+  carry[2]+=.124*hunch*scale;
+  const origin=hand.map((v,i)=>ratio(putAway,v,carry[i]));
+  const across=[sideX*.94+faceX*.28,sideY*.94+faceY*.28,.20];
+  const axis=headed.map((v,i)=>ratio(putAway,v,across[i]));
+  const strap=side.map((v,i)=>ratio(putAway,v,[faceX,faceY,0][i]));
+  show(weapon,aa,bb,hh,{...held,origin,axis,right:strap,fit:'hand',scale:bowScale*ratio(putAway,.80,.67)});
+ }else if(!(weapon==='sword'&&transfers[1])&&!(weapon==='bow'&&bowMoving)&&!(weapon==='spellstaff'&&staffMoving))
+  show(weapon,aa,bb,hh,{hand:activeSide,...held,scale:bowScale,opened:weapon==='book'&&magicPose,dynamicString:liveString});
+ if(liveString){
+  const origin=rig.hand(activeSide),{vector}=equipmentAxes(yaw,held.axis,held.right);
+  const at=local=>vector(local,bowScale).map((v,i)=>v+origin[i]);
+  // Centers of the Fiber end rings on the fitted longbow mesh.
+  const lower=at([-.1586,0,-.462]),upper=at([-.1525,0,.4697]);
+  const fingers=rig.pinch(-activeSide);
+  const tension=smooth(charge/.24)*(1-smooth(afterShot/.027));
+  const nock=lower.map((v,i)=>ratio(tension,(v+upper[i])*.5,fingers[i]));
+  workBeam(mesh,lower,nock,.0055*scale,.0055*scale,'#e6dcc0',sideX,sideY);
+  workBeam(mesh,nock,upper,.0055*scale,.0055*scale,'#e6dcc0',sideX,sideY);
+  if(charge>.23){
+   const rest=at([.022,0,.062]),released=clock>=cue.impact;
+   const tail=released?fingers:nock;
+   const aim=equipUnit(rest.map((v,i)=>v-tail[i]),[faceX,faceY,0]);
+   const length=.46*scale,tip=tail.map((v,i)=>v+aim[i]*length);
+   if(!released){
+    const flat=Math.hypot(aim[0],aim[1]);
+    addFlyingArrow(mesh,{x:tip[0],y:tip[1],vx:aim[0],vy:aim[1],arrowSlope:aim[2]/Math.max(.001,flat),modelLength:length},tip[2]);
+   }else if(afterShot<.13)o.arrowReleaseVisual?.({tip,aim,length});
+  }
+ }
+ if(activeSide<0&&kit.main&&!leftBow){
+  const secondary=gripAxes?.[1]&&rig?rig.grip(1):{axis:[faceX*.15,faceY*.15,1]};
+  show(kit.main,.271,.05,.450,{hand:1,...secondary,scale:.83*scale});
+ }
+ if(supporting&&!rig&&!smallKin&&!magicPose&&supportWeight>0){
   const start=p(-.22,.025,.59),jointAt=p(-.15,bb+.10,hh-.09);
   const dist=tip||bowDraw?.17:.10,hand=p(aa-headed[0]*sideX*dist-headed[1]*sideY*dist,bb+dist*.63,hh+(bowDraw?.045:-.09));
   workBeam(mesh,start,jointAt,.106,.098*scale,hue,sideX,sideY);
@@ -927,7 +1425,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
 // first-person hands and inventory displays. Canonical coordinates are relative
 // to the grip of implements, not their geometric center.
 const equipmentAliases=Object.freeze({furn_handTorch:'handTorch',furn_lantern:'lantern',furn_bucket:'bucket',furn_sack:'sack'});
-const equipmentKinds=new Set(['shepherdCrook','quarterstaff','spellstaff','greatclub','wand','sword','axe','hatchet','pick','shovel','hammer','sickle','knife','gauntlet','bow','crossbow','ballista','book','armor','leathers','robes','woodShield','sack','bag','backpack','handTorch','lantern','bucket','dirtBucket','wood']);
+const equipmentKinds=new Set([...Object.keys(CLASS_PROPS),'shepherdCrook','quarterstaff','spellstaff','greatclub','wand','sword','axe','hatchet','pick','shovel','hammer','sickle','knife','gauntlet','bow','crossbow','ballista','book','armor','leathers','robes','woodShield','sack','bag','backpack','handTorch','lantern','bucket','dirtBucket','wood']);
 const earthVisualKinds=new Set(['pick','shovel','bucket','dirtBucket','hatchet']);
 const trimWood='#c9a176',oak='#855937',deepWood='#563821',steel='#aebec1',brightSteel='#d9e3dd',wornBrass='#b98c55';
 const gearMeshCache=new Map();
@@ -1164,16 +1662,78 @@ const equipCross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*
 const equipUnit=(x,fallback)=>{
  const n=x?.length===3?Math.hypot(...x):0;return Number.isFinite(n)&&n>.0001?x.map(v=>v/n):fallback;
 };
-export function addEquipmentModel(mesh,key,{origin=[0,0,0],yaw=0,axis=[0,0,1],right=null,scale=1,short=false,lit=false,detail=true,opened=false}={}){
- const kind=Object.hasOwn(equipmentAliases,key)?equipmentAliases[key]:key;
- if(!equipmentKinds.has(kind)||!(scale>0)||!Number.isFinite(scale+yaw+origin[0]+origin[1]+origin[2]))return false;
+function equipmentAxes(yaw,axis,right){
  const z=equipUnit(axis,[0,0,1]),r=equipUnit(right,[Math.cos(yaw),Math.sin(yaw),0]);
  let y=equipUnit(equipCross(z,r),null);
  if(!y)y=equipUnit(equipCross(z,Math.abs(z[2])>.75?[0,1,0]:[0,0,1]),[0,1,0]);
  const x=equipCross(y,z);
- const at=(p)=>[origin[0]+scale*(p[0]*x[0]+p[1]*y[0]+p[2]*z[0]),origin[1]+scale*(p[0]*x[1]+p[1]*y[1]+p[2]*z[1]),origin[2]+scale*(p[0]*x[2]+p[1]*y[2]+p[2]*z[2])];
- if(addWayfarerEquipment(mesh,kind,at,{short,lit,detail,opened}))return true;
- for(const [a,b,c,color] of canonicalEquipment(kind,{short,lit,detail,opened}))mesh.tri(at(a),at(b),at(c),color);
+ return {vector:(p,scale)=>[0,1,2].map(i=>scale*(p[0]*x[i]+p[1]*y[i]+p[2]*z[i]))};
+}
+export function addFlyingClassProp(mesh,shot,height,time=0){
+ const kind=shot.thrownKind==='furn_basket'?'furn_basket':classPropKind(shot.thrownKind);if(!kind)return false;
+ const yaw=Math.atan2(shot.vy??0,shot.vx??1);
+ const axis=kind==='classHubcap'?[.18*Math.sin(time*11),.18*Math.cos(time*11),1]:
+  [Math.cos(yaw),Math.sin(yaw),shot.arrowSlope??0];
+ return addEquipmentModel(mesh,kind,{origin:[shot.x,shot.y,height],yaw:kind==='classHubcap'?yaw+time*18:yaw,axis,scale:1,detail:true});
+}
+export function addFlyingArrow(mesh,shot,height){
+ const yaw=Math.atan2(shot.vy??0,shot.vx??1);
+ const pitch=Math.atan(shot.arrowSlope??0);
+ const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const length=shot.modelLength??(shot.w?.ammo==='bolts'||shot.ammo==='bolts'?.27:.43);
+ const at=(along,side,up)=>{
+  const forward=along*cp-up*sp;
+  return [shot.x+c*forward-s*side,shot.y+s*forward+c*side,height+along*sp+up*cp];
+ };
+ const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+ const shaft=-.064;
+ for(let i=0;i<4;i++){
+  const [u,v]=corners[i],[a,b]=corners[(i+1)%4];
+  mesh.quad(at(-length,u*.005,v*.005),at(shaft,u*.005,v*.005),
+   at(shaft,a*.005,b*.005),at(-length,a*.005,b*.005),i<2?'#ad7847':'#755034');
+  mesh.tri(at(0,0,0),at(shaft,u*.015,v*.010),at(shaft,a*.015,b*.010),i<2?'#bec5c2':'#727d80');
+ }
+ for(const angle of [0,2.0944,4.1888]){
+  const u=Math.cos(angle),v=Math.sin(angle);
+  mesh.quad(at(-length,u*.006,v*.006),at(-length+.012,u*.023,v*.023),
+   at(-length+.067,u*.019,v*.019),at(-length+.091,u*.006,v*.006),'#e0d3b7');
+ }
+}
+
+export function addEquipmentModel(mesh,key,{origin=[0,0,0],yaw=0,axis=[0,0,1],right=null,scale=1,short=false,lit=false,detail=true,opened=false,fit=null,dynamicString=false,heated=false,oiled=false,heatClock=0,propReach=0}={}){
+ const kind=Object.hasOwn(equipmentAliases,key)?equipmentAliases[key]:key;
+ if(kind==='furn_basket'){
+  if(!(scale>0)||!Number.isFinite(scale+yaw+origin[0]+origin[1]+origin[2]))return false;
+  const c=Math.cos(yaw)*scale,s=Math.sin(yaw)*scale,at=([x,y,z])=>[origin[0]+c*x-s*y,origin[1]+s*x+c*y,origin[2]+scale*z];
+  if(addWayfarerHeldBasket(mesh,at))return true;
+  // Low-detail fallback only if the authored mesh isn't loaded yet.
+  const ring=(i,r,z)=>at([Math.cos(i*Math.PI/5)*r,Math.sin(i*Math.PI/5)*r,z]);
+  for(let i=0;i<10;i++){const a=ring(i,.17,-.18),b=ring(i+1,.17,-.18),c=ring(i+1,.24,.11),d=ring(i,.24,.11),ink=i%2?'#af8b52':'#987441';
+   mesh.tri(a,b,c,ink);mesh.tri(a,c,d,ink);mesh.tri(at([0,0,-.18]),b,a,'#8c6a3a');mesh.tri(d,c,ring(i+1,.215,.083),'#d8b570');mesh.tri(d,ring(i+1,.215,.083),ring(i,.215,.083),'#d8b570');
+   for(let j=1;j<6;j++){const f=j/6,r=.17+.07*f,z=-.18+.29*f;mesh.tri(ring(i,r,z),ring(i+1,r,z),ring(i+1,r+.001,z+.012),'#b99c66');mesh.tri(ring(i,r,z),ring(i+1,r+.001,z+.012),ring(i,r+.001,z+.012),'#b99c66');}
+  }return true;
+ }
+ if(!equipmentKinds.has(kind)||!(scale>0)||!Number.isFinite(scale+yaw+origin[0]+origin[1]+origin[2]))return false;
+ const {vector}=equipmentAxes(yaw,axis,right);
+ const at=p=>vector(p,scale).map((v,i)=>v+origin[i]);
+ if(addClassPropModel(mesh,kind,at,{reach:propReach}))return true;
+ if(!fieldTool(mesh,kind,at,short)&&!addWayfarerEquipment(mesh,kind,at,{short,lit,detail,opened,fit,dynamicString}))
+  for(const [a,b,c,color] of canonicalEquipment(kind,{short,lit,detail,opened}))mesh.tri(at(a),at(b),at(c),color);
+ // Small bounded flame tongues follow the blade/striking head in local
+ // equipment coordinates, not the actor center or a persistent world decal.
+ if(oiled&&!heated){
+  const edge=kind==='dagger'?.18:.30;
+  mesh.tri(at([-.035,.017,edge*.25]),at([.035,.019,edge*.25]),at([.012,.019,edge]),'#b5a56c');
+ }
+ if(heated){
+  const tip=['polearm','spear','halberd','quarterstaff','greatclub'].includes(kind)?.52:kind==='dagger'||kind==='knife'?.19:.30;
+  for(let i=0;i<(detail?4:2);i++){
+   const angle=i*2.399+heatClock*11,j=.025*Math.sin(heatClock*27+i*3),z=tip*(.55+.15*i);
+   const x=.027*Math.cos(angle),y=.027*Math.sin(angle),r=.019;
+   mesh.tri(at([x-r,y,z-.047]),at([x+r,y,z-.047]),at([x+j,y+.017,z+.075+j]),i%2?'#ffd38b':'#f57e35');
+   mesh.tri(at([x,y-r,z-.035]),at([x,y+r,z-.035]),at([x+j,y+.012,z+.048]),'#ffae52');
+  }
+ }
  return true;
 }
 export function workUsesEquipment(work,kind){
@@ -1187,7 +1747,7 @@ export function actorEquipment(o,time=0){
  const light=!o.ghost&&['handTorch','lantern'].includes(o.portableLight?.kind)&&['hand','belt'].includes(o.portableLight?.mode)?o.portableLight:null;
  const weaponSide=grip?(grip.off?.slot==='weapon'&&grip.main?.slot!=='weapon'?'off':'main'):
   o.weaponHand==='off'&&!o.auxWeapon&&!realmTwoHanded(o.weapon)?'off':'main';
- const model=h=>h&&['tool','pack','weapon','auxWeapon','shield','light'].includes(h.slot)?h.model??h.item:null;
+ const model=h=>h&&['tool','pack','weapon','auxWeapon','shield','light','classProp'].includes(h.slot)?h.model??h.item:null;
  const main=grip?model(grip.main):o.packPose?.hand||tool||(weaponSide==='main'?o.weapon:null)||o.watch?.issued||null;
  const off=grip?(grip.main&&grip.off&&grip.off.slot===grip.main.slot?null:model(grip.off)):
   o.auxWeapon||(weaponSide==='off'?o.weapon:null)||(o.offhand==='woodShield'?'woodShield':light?.mode==='hand'?light.kind:null);
@@ -1195,7 +1755,7 @@ export function actorEquipment(o,time=0){
  const holstered=(Array.isArray(o.toolPose)?o.toolPose:['hatchet','pick','shovel'].filter(k=>o.gearEquipped?.[k]))
   .filter(k=>earthVisualKinds.has(k)&&k!==tool).slice(0,3);
  const wornCargo=o.wornCargo??Object.fromEntries(['back','hip'].flatMap(k=>o.carriedSlots?.[k]?[[k,o.carriedSlots[k]]]:[]));
- return {main,off,weaponSide,hip,back,body,pack,holstered,wornCargo,light,beltLight:light?.mode==='belt'?light.kind:null,lit:!!light&&light.litUntil>time};
+ return {main,off,weaponSide,heatMain:grip?.main?.heatUntil>time,heatOff:grip?.off?.heatUntil>time,oilMain:grip?.main?.oilUntil>time,oilOff:grip?.off?.oilUntil>time,hip,back,body,pack,holstered,wornCargo,light,beltLight:light?.mode==='belt'?light.kind:null,lit:!!light&&light.litUntil>time};
 }
 // The fixed camera hides the torso, so only draw items actually in the
 // player's hands. They exist in the same camera-space scene, not as UI icons.
@@ -1204,7 +1764,7 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
  const e=actorEquipment(o,worldTime),yaw=Math.atan2(view.s,view.c);
  const cue=o.presentation?o.presentation.cue:o.combatCue,clock=attackAnimationClock(cue,o.presentation?.time??time);
  const active=cue&&clock>=cue.start-.03&&clock<cue.end,guard=o.guardHeld||(o.guardUntil??0)>time;
- const melee=active&&cue.kind==='melee',u=melee?minmax((clock-cue.start)/Math.max(.08,cue.end-cue.start),0,1):0;
+ const melee=active&&cue.kind==='melee'&&!cue.kick,u=melee?minmax((clock-cue.start)/Math.max(.08,cue.end-cue.start),0,1):0;
  const combo=melee?meleeComboPose(cue,clock):null;
  const arc=combo?Math.sin(combo.cut*Math.PI)*.19:melee?Math.sin(u*Math.PI)*.19:guard?.13:0;
  const swing=combo?Math.sin(combo.phase):melee?ratio(u,-.6,1):0;
@@ -1223,6 +1783,11 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
   workBeam(mesh,join,target,.083,.083,handInk,-view.s,view.c);
   jewel(mesh,target[0],target[1],target[2]-.036,.048,.042,.079,handInk,5,yaw);
  };
+ const kick=kickMotion(cue,clock);
+ if(kick){
+  const heel=modelPoint(.45+.37*kick.extend,-.14,-.60+.26*kick.lift),toe=modelPoint(.60+.37*kick.extend,-.14,-.59+.26*kick.lift);
+  workBeam(mesh,heel,toe,.115,.10,'#494242',-view.s,view.c);
+ }
  let drawn=false;
  const work=!active&&!guard?sampleActorWork(o,o.presentation?.time??worldTime):null;
  if(work){
@@ -1240,8 +1805,14 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
   const origin=modelPoint(reach,across,down);
   const packs=['sack','bag','backpack','lantern','bucket','dirtBucket'].includes(kind);
   const tipped=kind==='crossbow'||kind==='ballista'||kind==='book'&&active;
-  const axis=tipped?[view.c,view.s,.28]:packs?[view.c*.11,view.s*.11,1]:[view.c*(melee?.89:.39)-view.s*swing,view.s*(melee?.89:.39)+view.c*swing,1-(melee?.57*u:0)];
-  const item=addEquipmentModel(mesh,kind,{origin,yaw,axis,right:kind==='woodShield'?[view.s,-view.c,0]:[-view.s,view.c,0],scale:packs?.69:.71,lit:e.lit&&e.light?.kind===kind,opened:kind==='book'&&active,detail:true});
+  const swordGuard=kind==='sword'&&e.off==='woodShield';
+  const heldAxis=tipped?[view.c,view.s,.28]:packs?[view.c*.11,view.s*.11,1]:[view.c*(melee?.89:.39)-view.s*swing,view.s*(melee?.89:.39)+view.c*swing,1-(melee?.57*u:0)];
+  const strike=melee?Math.sin(u*Math.PI)**2:0;
+  const guardAxis=[view.c*.19+view.s*.80,view.s*.19-view.c*.80,.56];
+  let axis=swordGuard?guardAxis.map((v,i)=>ratio(strike,v,heldAxis[i])):heldAxis;
+  const propActive=active&&cue.propItem===kind&&combo&&clock>=cue.impact&&clock<=cue.contactEnd;
+  if(propActive){const a=meleeVisualHeading(o,cue,clock)+combo.phase;axis=[Math.cos(a),Math.sin(a),0];}
+  const item=addEquipmentModel(mesh,kind,{origin,yaw,axis,right:kind==='woodShield'?[view.s,-view.c,0]:[-view.s,view.c,0],scale:packs?.69:.71,propReach:propActive?Math.max(.3,cue.propReach-.35)/.71:0,lit:e.lit&&e.light?.kind===kind,heated:side>0?e.heatMain:e.heatOff,oiled:side>0?e.oilMain:e.oilOff,heatClock:time,opened:kind==='book'&&active,detail:true});
   if(item){
    drawn=true;
    const grip=kind==='book'?[origin[0]+view.c*.055,origin[1]+view.s*.055,origin[2]-.062]:origin;
@@ -1646,7 +2217,8 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
  const windows=view?.windows?architectureWindows(b):[];
  const tent=architectureTent(b),room=architectureBounds(b),half=Math.min(.47,Math.max(.12,poly[1][1]-.025));
  const entranceRoom={w,d,gap:Math.max(.10,Math.min(room.gap,d-.035)),half,detail};
- const authored=exterior&&view?.mode!=='facade'&&(detail&&mesh.wayfarerShell!==false||b.type==='flag'||b.type==='well')&&addWayfarerExterior(mesh,b,h,a,
+ const fitted=Object.hasOwn(WAYFARER_BUILDINGS,type)&&Number.isFinite(w+d)&&w>0&&d>0;
+ const authored=!fitted&&exterior&&view?.mode!=='facade'&&(detail&&mesh.wayfarerShell!==false||b.type==='flag'||b.type==='well')&&addWayfarerExterior(mesh,b,h,a,
   entranceRoom,stories,tent?architectureTentHeight(b,style.variant):0,snow);
  const box=localBoxes(mesh,b.x,b.y,h+level*2,a),at=localFaces(mesh,b,h+level*2,a);
  if(b.hp===0){
@@ -1654,6 +2226,7 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   return;
  }
  if(type==='flag'){
+  if(fitted){addFittedMarker(mesh,b,h);return;}
   if(authored)return;
   box(0,0,0,.12,.12,1.47,'#7f5b3f');
   box(0,0,1.45,.18,.18,.10,'#c9a260');
@@ -1663,6 +2236,7 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   return;
  }
  if(type==='well'){
+  if(fitted){addFittedWell(mesh,b,h);return;}
   if(authored)return;
   const unit=b.roomDesign===1?1.5:1,outer=.57*unit,inner=.40*unit,tall=.37*unit;
   const fit=(x,y,z,w,d,t,...rest)=>box(x*unit,y*unit,z*unit,w*unit,d*unit,t*unit,...rest);
@@ -1695,10 +2269,13 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
    cloth=mixColor(style.tiles,'#e8e6dc',snow*.42);
   const backTop=style.landmark==='wedge'?tall*.43:tall;
   const bow=style.landmark==='bow',aw=style.landmark==='awning';
-  const half=Math.min(architectureBounds(b).gap,d-.035),frontHeight=authored?Math.min(1.14,tall*.74):tall*(1-.75*half/d);
+  const half=Math.min(architectureBounds(b).gap,d-.035),frontHeight=fitted?Math.min(1.14,tall*.70):authored?Math.min(1.14,tall*.74):tall*(1-.75*half/d);
+  const fittedCanvas=fitted&&exterior;
   // A single A-frame canvas, stitched ridge, two support poles and guy lines.
-  box(0,0,.012,w*1.85,d*1.90,.024,'#9a7650');
-  if(!authored)for(const end of [-1,1]){
+  if(fittedCanvas)addFittedTent(mesh,b,h,tall);
+  else if(fitted)addFittedFloor(mesh,b,h,0,plan,'#9a7650');
+  else box(0,0,.012,w*1.85,d*1.90,.024,'#9a7650');
+  if(!authored&&!fittedCanvas)for(const end of [-1,1]){
    if(end===1&&doorless){
     if(style.landmark!=='bell'){
      for(const j of [-1,1])box(w,j*half,0,.051,.058,frontHeight,'#76523b');
@@ -1710,7 +2287,7 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
     mesh.tri(tie,foot,edge,'#8b7158');box(sx,vy,0,.054,.054,.13,'#70523f');
    }
   }
-  if(authored){/* The fitted canvas keeps the existing door and interior route. */}
+  if(authored||fittedCanvas){/* The canvas is drawn around the existing entrance. */}
   else if(exterior&&style.landmark==='bell'){
    // Bell tent with eight tension panels meeting at the central crown.
    const corners=camp?poly:architectureOutline({type:'tower',radius:rad});
@@ -1779,7 +2356,7 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   // tent designs have none; an old one renders its leaf in the opaque pass.
   if(!doorless&&b.door&&b.door.hp!==0){
    const leaf=doorLayer??view?.doorMesh??mesh,start=leaf.values?.length;
-   const front=style.landmark==='bell'?(camp?poly:architectureOutline({type:'tower',radius:rad}))[0][0]:w;
+   const front=!fitted&&style.landmark==='bell'?(camp?poly:architectureOutline({type:'tower',radius:rad}))[0][0]:w;
    const ink=shade(cloth,b.door.locked?-.30:-.13);
    if(b.door.open){for(const side of [-1,1])
     leaf.tri(vtx(front+.018,side*half,.09),vtx(front+.10,side*half*.72,.18),vtx(front+.018,side*half*.36,frontHeight),ink);}
@@ -1794,6 +2371,11 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
  const material=shade(style.wall,(v-1.5)*.036),timber=style.roof==='crenel'?'#6e635c':'#664935';
  const board=view?(level===0?'#7f6547':'#826649'):(level===0?'#927451':'#957556');
  if(authored){
+  if(view?.furniture)interiorStuff(box,b,0,plan,mesh,h);
+ }else if(exterior&&fitted){
+  addFittedBuildingBody(mesh,b,h,stories,plan);
+  roofModel(mesh,at,box,poly,w,d,stories*2,style,snow,detail);
+  if(detail)buildingLandmark(mesh,at,box,b,w,d,style);
   if(view?.furniture)interiorStuff(box,b,0,plan,mesh,h);
  }else if(exterior){
   const towerCap=detail&&addWayfarerTowerCap(mesh,b,h,a,w,d,snow);
@@ -1813,8 +2395,11 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   if(!towerCap)roofModel(mesh,at,box,poly,w,d,stories*2,style,snow,detail);
   if(view?.furniture)interiorStuff(box,b,0,plan,mesh,h);
  }else{
-  deck(mesh,at,architectureOutline(b,.014),-.06,.095,board);
-  box(0,0,0,w*1.16,d*.88,.038,board);
+  if(fitted)addFittedFloor(mesh,b,h+(b.type==='jail'&&level===0?.022:0),level,plan,board);
+  else{
+   deck(mesh,at,architectureOutline(b,.014),-.06,.095,board);
+   box(0,0,0,w*1.16,d*.88,.038,board);
+  }
   for(let j=0;j<poly.length;j++){
    const [x,y]=poly[j],[u,v]=poly[(j+1)%poly.length];
    edgeBox(box,x*.96,y*.96,u*.96,v*.96,.032,.014,shade(board,.19),.035);
@@ -1822,30 +2407,29 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
   {
    const section=view?.mode==='section',walls=mesh.values.length;
    const wallBox=section&&view.wallMesh?localBoxes(view.wallMesh,b.x,b.y,h+level*2,a):box;
-   shell(wallBox,poly,level,.036,section||view?.mode==='inside'?1.81:1.01,material,timber,v,view?.mode!=='inside'&&!section,section?windows:[]);
+   if(fitted)addFittedInteriorWalls(section&&view.wallMesh?view.wallMesh:mesh,b,h,level,plan,view?.cutaway||view?.mode!=='inside'&&!section,section?windows:[]);
+   else shell(wallBox,poly,level,.036,section||view?.mode==='inside'?1.81:1.01,material,timber,v,view?.mode!=='inside'&&!section,section?windows:[]);
    if(mesh.values.length>walls)mesh.roomWall={start:walls,end:mesh.values.length};
   }
   interiorStuff(box,b,level,plan,mesh,h);
-  if(b.type==='jail'&&level===0){
-   for(const c of jailLayout(b)){
-    const half=c.hi-c.lo;
-    if(c.hi===0)box((c.front+c.back)*.5,0,.02,c.front-c.back,.10,1.18,'#777068');
-    const widths=c.closed?[[c.lo,c.hi]]:[[c.lo,c.mid-c.half],[c.mid+c.half,c.hi]];
-    for(const [a,z] of widths){
-     if(z-a<.025)continue;
-     box(c.front,(a+z)*.5,.25,.058,z-a,.05,'#4e5154');
-     box(c.front,(a+z)*.5,1.12,.064,z-a,.07,'#62666b');
-     for(let v=a+.045;v<z;v+=.16)box(c.front,v,.03,.046,.048,1.13,'#46494d');
-    }
-    if(c.closed)box(c.front+.044,c.mid,.68,.08,.13,.14,'#b89852');
-   }
-  }
+  if(b.type==='jail'&&level===0)addFittedJailCells(mesh,b,h);
  }
  if(authored)addWayfarerServiceEntrance(box,b,entranceRoom);
  if(level===0&&b.door?.hp!==0){
   const doorMesh=doorLayer??view?.doorMesh??mesh,doorBox=doorMesh===mesh?box:localBoxes(doorMesh,b.x,b.y,h,a);
   const start=doorMesh.values?.length;
-  if(!addWayfarerDoor(doorMesh,b,h,a,entranceRoom,stories,authored||mesh.wayfarer&&!exterior&&detail)){
+  if(b.door?.crevice&&!b.door.open&&!b.door.hingeBroken){
+   const side=Math.min(.47,Math.max(.12,poly[1][1]-.025)),gap=1/60,ink='#92694a';
+   // The slot is genuinely open between these two leaves through its full thickness.
+   doorBox(w+.025,0,.035,.19,side*2,.555,ink);
+   doorBox(w+.025,0,1.04,.19,side*2,.25,ink);
+   for(const sign of [-1,1])doorBox(w+.025,sign*(side+gap/2)*.5,.59,.19,side-gap/2,.45,ink);
+  }else if(b.door?.concealed&&!b.door.open&&!b.door.hingeBroken){
+   const side=Math.min(.47,Math.max(.12,poly[1][1]-.025));
+   // Real physical door fits within its existing opening, wall-facing
+   // finish and no exposed handle, seams or lock hardware.
+   doorBox(w+.025,0,.035,.19,side*2+.018,1.25,material);
+  }else if(!(fitted?addFittedDoor(doorMesh,b,h):addWayfarerDoor(doorMesh,b,h,a,entranceRoom,stories,authored||mesh.wayfarer&&!exterior&&detail))){
    const side=Math.min(.47,Math.max(.12,poly[1][1]-.025)),len=side*2,theta=b.door?.open?Math.PI/2:0;
    doorBox(w+(authored?.041:.058)+Math.sin(theta)*len*.5,side-Math.cos(theta)*len*.5,.042,.065,len,authored?1.08:view?1.20:.81,b.door?.locked?'#90594b':'#986947',theta);
    doorBox(w+(authored?.073:.09)+Math.sin(theta)*len*.73,side-Math.cos(theta)*len*.73,.44,.048,.057,.053,'#c7a66b',theta);
@@ -1857,6 +2441,12 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
 // Outdoor furnishing kits. These meshes are independent of a building's
 // roof/cutaway and use the same ground anchor as the Classic 2D silhouettes.
 export function addYardProp(mesh,o,h){
+ if(o.kind==='handcart'&&o.tipped&&mesh.values){
+  const start=mesh.values.length;addYardProp(mesh,{...o,tipped:false},h);
+  const a=o.angle??0,co=Math.cos(a),si=Math.sin(a),angle=(o.tipSide===-1?-1:1)*1.12,c=Math.cos(angle),s=Math.sin(angle);
+  let low=Infinity;for(let i=start;i<mesh.values.length;i+=6){const x=mesh.values[i]-o.x,y=mesh.values[i+1]-o.y,z=mesh.values[i+2]-h,u=x*co+y*si,v=-x*si+y*co,nv=v*c-z*s,nz=v*s+z*c;mesh.values[i]=o.x+u*co-nv*si;mesh.values[i+1]=o.y+u*si+nv*co;mesh.values[i+2]=h+nz;low=Math.min(low,nz);}
+  if(low<0)for(let i=start;i<mesh.values.length;i+=6)mesh.values[i+2]-=low;return;
+ }
  const {x,y,kind}=o,a=o.angle??0,c=Math.cos(a),s=Math.sin(a),v=o.variant??.5;
  const xy=(u,w)=>[x+u*c-w*s,y+u*s+w*c];
  const point=(u,w,z)=>[...xy(u,w),h+z];
@@ -1870,6 +2460,10 @@ export function addYardProp(mesh,o,h){
   for(const i of [-1,1])for(const j of [-1,1])box(u+i*.36,w+j*.14,0,.07,.068,.76,wood);
   for(const z of [.18,.44,.68])box(u,w,z,.85,.38,.048,shade(wood,.16));
  };
+ const assembly=o.kind==='warSite'?o.artKind:kind;
+ const envelope=assembly==='warRam'?[1.94,1.05,1.09]:assembly==='warCatapult'?[1.79,1.12,1.59]:
+  assembly==='warTrebuchet'?[2.09,1.29,1.85]:assembly==='musterBell'?[.99,.49,1.25]:null;
+ if(envelope&&addWayfarerAssembly(mesh,WAYFARER_YARD[assembly],x,y,h,a,envelope,wayfarerAssemblyStage(o.progress,o.labor)))return;
  if(kind==='warSite'||Number.isFinite(o.progress)&&o.progress<o.labor){
   const r=o.radius??.72,f=o.progress<=0?0.12:o.progress/Math.max(o.labor,1);
   for(const u of [-r*.63,r*.63])for(const w of [-r*.53,r*.53])box(u,w,0,.065,.07,.28,'#ba895e');
@@ -1986,7 +2580,7 @@ export function addYardProp(mesh,o,h){
 }
 export function drawYardProp(ctx,o,x,y,z){
  const v=o.variant??.5,wood=['#77593e','#8d6846','#a17c52'][Math.min(2,Math.floor(v*3))],iron='#4a4642';
- ctx.save();ctx.translate(x,y);ctx.rotate(o.angle??0);ctx.scale(z,z);
+ ctx.save();ctx.translate(x,y);ctx.rotate(o.angle??0);ctx.scale(z,z);if(o.kind==='handcart'&&o.tipped)ctx.transform(1,0,.19*(o.tipSide??1),.53,0,0);
  const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x-w/2,y-h/2,w,h);};
  const disc=(x,y,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();};
  const pot=(x,y,r,color)=>{disc(x,y,r,'#42372e');disc(x,y,r*.85,color);disc(x,y,r*.61,'#5d4b3a');};
@@ -2137,39 +2731,16 @@ export function addWorldProp(mesh,kind,o,h,detail=0){
  const x=o.x,y=o.y;if(!Number.isFinite(x)||!Number.isFinite(y))return;
  if(kind==='corpse'){
   const c=o.corpse;if(!c)return;
-  const a=c.angle??0,box=localBoxes(mesh,x,y,h,a),col=c.color??'#806b59';
-  if(c.shape==='ooze'){
-   jewel(mesh,x,y,h,.40,.29,.105,shade(col,-.18),7,a);
-   box(-.27,.13,0,.23,.16,.039,shade(col,.02));
-   return;
-  }
-  if(c.shape==='person'){
-   box(-.03,0,.025,.53,.33,.17,shade(col,-.13));
-   box(-.40,-.08,.014,.37,.10,.12,shade(col,-.34),.18);
-   box(-.42,.079,.015,.34,.10,.12,shade(col,-.40),-.16);
-   box(.004,-.23,.015,.36,.09,.10,shade(col,-.04),-.15);
-   box(.12,.21,.013,.31,.09,.095,shade(col,-.17),.33);
-   jewel(mesh,x+Math.cos(a)*.35,y+Math.sin(a)*.35,h+.016,.112,.11,.18,'#8c895c',6,a);
-   return;
-  }
-  const livestockSize=c.shape==='chicken'?.52:['cattle','horse'].includes(c.shape)?1.25:c.shape==='goat'?.82:1;
-  const big=c.livestock?livestockSize*(c.juvenile?.69:1):['tusk','stinger','shell'].includes(c.shape)?1.16:.90;
-  const p=(u,v)=>[x+Math.cos(a)*u-Math.sin(a)*v,y+Math.sin(a)*u+Math.cos(a)*v];
-  const [hx,hy]=p(.39*big,.03);
-  jewel(mesh,x,y,h+.016,.43*big,.255*big,.24*(c.livestock?big:1),shade(col,-.14),7,a);
-  jewel(mesh,hx,hy,h+.009,.18*big,.135*big,.14*(c.livestock?big:1),shade(col,.04),6,a);
-  if(c.shape!=='shell'){
-   const legs=c.shape==='spider'?4:c.shape==='chicken'?1:2;
-   for(const side of [-1,1])for(let j=0;j<legs;j++)
-    box((j-(legs-1)/2)*.24*big,side*.26*big,.014,.074,.23*big,.065,shade(col,-.35),side*(j%2?.22:-.30));
-  }
-  if(c.shape==='tusk')for(const sign of [-1,1])box(.55*big,sign*.094,.052,.121,.030,.038,'#d7c4a0',sign*.36);
-  if(['hound','raptor','stinger','horse'].includes(c.shape))box(-.53*big,.077,.025,.31*big,.070,.075,shade(col,-.30),-.33);
-  if(c.livestock&&['goat','cattle'].includes(c.shape))for(const sign of [-1,1])box(.39*big,sign*.14*big,.063,.085*big,.036,.040,'#decaa7',sign*.57);
-  if(c.livestock&&c.shape==='chicken')box(.54*big,.016,.04,.11,.044,.036,'#d6ad58');
-  return;
+  remains(mesh,o,h);return;
  }
  if(kind==='drop'){
+  if(o.classSupplyParcel){addSupplyParcelModel(mesh,o,h);return;}
+  const prop=!o.reserved&&!o.carryPack&&!o.modularDrop&&classPropInBag(o.pack);
+  if(prop){const angle=idNumber(o.id)%360*Math.PI/180;addEquipmentModel(mesh,prop,{origin:[x,y,h+.04],yaw:angle,axis:prop==='classHubcap'?[0,0,1]:[Math.cos(angle),Math.sin(angle),0],scale:1});return;}
+  if(!o.reserved&&!o.modularDrop&&!o.carryPack&&!o.corpse){
+   const keys=Object.keys(o.pack??{}).filter(k=>o.pack[k]>0);
+   if(loose(mesh,o.iceBlock?'iceBlock':keys.length>1?'mixed':keys[0],frame(x,y,h,idNumber(o.id)%360*Math.PI/180)))return;
+  }
   if(addWayfarerDrop(mesh,o,h,(idNumber(o.id)%360)*Math.PI/180))return;
   if(!o.reserved&&!o.carryPack&&(o.pack?.emptyBucket>0||o.pack?.water>0)&&Object.keys(o.pack).length===1){
    const filled=o.pack.water>0;
@@ -2195,21 +2766,16 @@ export function addWorldProp(mesh,kind,o,h,detail=0){
   jewel(mesh,x,y,h,.21,.165,.28,cols[0],7,.4);
   mesh.box(x,y,h+.191,.125,.11,.058,cols[1],.4);
  }else if(kind==='ballista'){
-  if(addWayfarerObject(mesh,'mini_ballista',x,y,h+.12,.89,(o.angle??0)+Math.PI/2)){mesh.box(x,y,h,.42,.42,.13,'#675543',o.angle??0);return;}
+  conveyance(mesh,kind,frame(x,y,h,o.angle??0),o.stage);
+  if(o.stage<100||addWayfarerObject(mesh,'mini_ballista',x,y,h+.18,.89,(o.angle??0)+Math.PI/2))return;
   const box=localBoxes(mesh,x,y,h,Number.isFinite(o.angle)?o.angle:0);
   box(0,0,0,.42,.42,.15,'#675543');
   box(0,0,.14,.82,.15,.13,'#b68c55');
   box(.14,0,.22,.14,.71,.095,'#8d6844');
   for(const i of [-1,1])box(-.04,i*.24,.19,.15,.17,.215,'#5d5146');
- }else if(kind==='cart'||kind==='caravan'){
-  const box=localBoxes(mesh,x,y,h,actorForward(o));
-  for(const i of [-1,1]){
-   box(-.24,i*.28,0,.31,.076,.31,'#564939');
-   box(.24,i*.28,0,.31,.076,.31,'#564939');
-  }
-  box(0,0,.18,.70,.47,.20,'#997653');
-  box(0,0,.38,.48,.35,.23,'#bb9b72');
- }else if(kind==='stakes'||kind==='project'){
+ }else if(kind==='cart'||kind==='caravan'||kind==='stakes'){
+  conveyance(mesh,kind,frame(x,y,h,kind==='stakes'?0:actorForward(o)));
+ }else if(kind==='project'){
   for(const i of [-1,1])for(const j of [-1,1])mesh.box(x+i*.29,y+j*.29,h,.047,.047,.22,'#d7a466');
  }
 }
