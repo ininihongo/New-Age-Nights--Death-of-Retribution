@@ -3,6 +3,9 @@ export const TOUCH_INSPECT_HOLD_MS=1000,TOUCH_INSPECT_SLOP_PX=8;
 const PINCH_SLOP_PX=10,MIN_PINCH_SPAN_PX=20;
 export const TOUCH_PAN_HOLD_MS=180;
 const PAN_SLOP_PX=8,PAN_ZOOM_SLOP_PX=5;
+// A slight motion before the second contact is a common staggered pinch.
+// Reserve the larger threshold only for an already established joystick.
+const ACTIVE_STICK_PX=24,ANCHORED_PINCH_PX=24;
 
 export function createTouchCameraGesture(a,b,now){
  const span=(a,b)=>Math.max(MIN_PINCH_SPAN_PX,Math.hypot(a.x-b.x,a.y-b.y));
@@ -127,6 +130,11 @@ export function bindRealmBlockButton(button,{guard,active,canToggle,mobileTouch=
 
 export function attachTouchControls({canvas,canPlay,canDouble=()=>true,canHold=()=>true,hold=()=>{},move,tap,doubleTap,pinchZoom=()=>{},panCamera=()=>{},sprintButton=null,canSprint=canPlay,toggleSprint=()=>{},sneakButton=null,canSneak=canPlay,toggleSneak=()=>{}}){
  stopNativePlayPinch(canvas);
+ // Claim only a multi-touch start on the map early enough to avoid native
+ // page zoom cancelling the pointer stream. Single and HUD taps stay intact.
+ canvas.addEventListener('touchstart',e=>{
+  if(canPlay()&&e.touches.length>=2&&e.cancelable)e.preventDefault();
+ },{passive:false});
  const root=canvas.parentElement,layer=document.createElement('div');
  layer.className='touch-controls';layer.hidden=true;
  layer.innerHTML='<div class="touch-pad" hidden aria-hidden="true"><i></i></div>';
@@ -198,11 +206,13 @@ export function attachTouchControls({canvas,canPlay,canDouble=()=>true,canHold=(
  }
  function steerPinch(id){
   if(!pinch||id!==pinch.first&&id!==pinch.second)return pinchLocked;
-  // A moving joystick plus a stationary/offhand tap still moves and acts.
-  // A deliberate drag with the other finger can take over the camera.
-  if(!pinchLocked&&finger?.dragged&&!secondary.get(pinch.second)?.dragged){
-   pinch.camera.rebase(contacts.get(pinch.first),contacts.get(pinch.second),performance.now());
-   return false;
+  // Both contacts may form an anchored pinch, even if the first finger
+  // briefly began moving before the second landed. Never rebase away that
+  // separation change. An established joystick keeps its offhand tap
+  // unless enough span changes to indicate a deliberate camera gesture.
+  if(!pinchLocked&&pinch.activeStick&&!secondary.get(pinch.second)?.dragged){
+   const a=contacts.get(pinch.first),b=contacts.get(pinch.second);
+   if(!a||!b||Math.abs(Math.hypot(a.x-b.x,a.y-b.y)-pinch.initialSpan)<ANCHORED_PINCH_PX)return false;
   }
   // Pair the two pointer updates before interpreting their centroid and
   // separation, so a parallel drag isn't a series of tiny zooms.
@@ -216,14 +226,17 @@ export function attachTouchControls({canvas,canPlay,canDouble=()=>true,canHold=(
   const id=event.pointerId;
   if(contacts.size>=4||contacts.has(id))return;
   contacts.set(id,{x:event.clientX,y:event.clientY});
-  canvas.setPointerCapture(id);
+  try{canvas.setPointerCapture(id);}catch{}
   if(pinchLocked)return;
   if(finger||secondary.size){
    if(finger){finger.usedForChord=true;cancelHold();}
    secondary.set(id,{x:event.clientX,y:event.clientY,dragged:false});
    if(finger&&!pinch){
     const started=performance.now();
-    pinch={first:finger.id,second:id,started,camera:createTouchCameraGesture(contacts.get(finger.id),contacts.get(id),started)};
+    const a=contacts.get(finger.id),b=contacts.get(id);
+    pinch={first:finger.id,second:id,started,initialSpan:Math.hypot(a.x-b.x,a.y-b.y),
+     activeStick:finger.dragged&&Math.hypot(a.x-finger.x,a.y-finger.y)>=ACTIVE_STICK_PX,
+     camera:createTouchCameraGesture(a,b,started)};
    }
    return;
   }

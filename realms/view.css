@@ -615,12 +615,12 @@ html[data-pad-nav="true"] .minimal-shell :is(dialog,#gameMenu,#lobby) :is(button
 
 /* Keep the default modeless sheet above the hands, including long inventory lists.
    Custom layouts remain free to use any part of the screen. */
-.minimal-shell:has(.hand-status:not([hidden],[data-layout-custom])) :is(#dialog,[data-realm-window])[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
+.minimal-shell:has(.hand-status:not([hidden],[data-layout-custom],[data-hud-minimized])) :is(#dialog,[data-realm-window])[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
  top:var(--safe-top);bottom:calc(var(--safe-bottom) + 125px);
  max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 125px);
 }
 @media (pointer:coarse),(max-width:690px) {
- .minimal-shell:has(.hand-status:not([hidden],[data-layout-custom])) :is(#dialog,[data-realm-window])[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
+ .minimal-shell:has(.hand-status:not([hidden],[data-layout-custom],[data-hud-minimized])) :is(#dialog,[data-realm-window])[data-modeless]:not([data-layout-custom],[data-sheet-minimized]) {
   top:clamp(32px,8dvh,68px);bottom:auto;
   max-height:min(68dvh,calc(100dvh - clamp(32px,8dvh,68px) - var(--safe-bottom) - 139px));
  }

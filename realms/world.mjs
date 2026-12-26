@@ -15,7 +15,7 @@ import {furnitureItem} from './architecture.mjs';
 import {itemBagUnits} from './item-mass.mjs';
 import {realmStorageScale} from './building-levels.mjs';
 import {INDUSTRY_RECIPES} from './industry.mjs';
-import {createRoadAlignment,roadLinePoints,sameRoadLine,segmentGap} from './road-alignment.mjs';
+import {createRoadAlignment,roadLinePoints,sameRoadLine,segmentGap,straightWaterCrossings} from './road-alignment.mjs';
 import {weatherFrontForSlot} from './weather.mjs';
 import {strataFractal,strataGeography,strataEnvironment,strataResourceMaps,strataWatershedBlock} from './strata-noise.mjs';
 export const SIDE=16, DAY=180, CURRENT_REALM_GEN=10;
@@ -1499,7 +1499,7 @@ export function costTile(seed,x,y){
  const t=terrain(seed,x,y);
  return {grass:1,forest:1.1,sand:1.12,hill:1.28,peak:1.85,river:1.65,ocean:2.7}[t];
 }
-const roadsCache=new Map(),segmentCache=new Map(),edgeCandidates=new Map(),roadTierCache=new WeakMap(),roadLinkCache=new WeakMap();
+const roadsCache=new Map(),segmentCache=new Map(),edgeCandidates=new Map(),roadTierCache=new WeakMap(),roadLinkCache=new WeakMap(),nativeBridgePlans=new WeakMap();
 const isHub=p=>p.kind==='town'||p.kind==='city';
 function connectedSettlements(seed,q){
  const id=seed+'/'+q.id;if(edgeCandidates.has(id))return edgeCandidates.get(id);
@@ -1628,6 +1628,7 @@ function regionalLine(seed,a,b,gen=2){
   if(longest<=(gen>=3?8:0)){out=line;break;}
  }
  if(regionalStrokeCache.size>=330)regionalStrokeCache.delete(regionalStrokeCache.keys().next().value);
+ out=straightWaterCrossings(out,t=>waterTile(surface(t.x,t.y)));
  const chunks=new Map();
  for(let i=0;i<out.length;i++){
   const u=out[i],k=cellKey(...chunkAt(u.x,u.y));
@@ -1638,7 +1639,7 @@ function regionalLine(seed,a,b,gen=2){
 }
 function regionalRoads(seed,cx,cy,gen=2){
  const id=gen+'/'+seed+'/'+cellKey(cx,cy);if(regionalRoadCache.has(id))return regionalRoadCache.get(id);
- const points=new Map(),tiers=new Map(),links=new Map(),rx=regionFor(cx,gen),ry=regionFor(cy,gen);
+ const points=new Map(),tiers=new Map(),links=new Map(),bridges=new Map(),rx=regionFor(cx,gen),ry=regionFor(cy,gen);
  const padding=gen>=6?20:gen>=3?6:3;
  const seen=new Set();
  const add=(a,b,isHighway)=>{
@@ -1648,7 +1649,8 @@ function regionalRoads(seed,cx,cy,gen=2){
   const line=regionalLine(seed,a,b,gen).get(cellKey(cx,cy))??[];
   for(const {u,before,after} of line){
    const id=cellKey(u.x,u.y);noteLinkBits(links,id,u,before,after);if(tiers.get(id)==='major')continue;
-   tiers.set(id,isHighway?'major':'town');points.set(id,waterTile(terrain(seed,u.x,u.y,gen))?(isHighway&&gen>=3&&terrain(seed,u.x,u.y,gen)==='river'?'stone':'wood'):isHighway?'stone':'dirt');
+   if(u.bridges?.length)bridges.set(id,u.bridges.map(b=>({...b,kind:isHighway?'stone':'wood'})));
+   tiers.set(id,isHighway?'major':'town');points.set(id,u.bridges?.some(b=>b.deck)?(isHighway?'stone':'wood'):waterTile(terrain(seed,u.x,u.y,gen))?(isHighway&&gen>=3&&terrain(seed,u.x,u.y,gen)==='river'?'stone':'wood'):isHighway?'stone':'dirt');
   }
  };
  for(let y=ry-2;y<=ry+2;y++)for(let x=rx-2;x<=rx+2;x++){
@@ -1668,7 +1670,7 @@ function regionalRoads(seed,cx,cy,gen=2){
   }
  }
  if(regionalRoadCache.size>=550)regionalRoadCache.delete(regionalRoadCache.keys().next().value);
- regionalRoadCache.set(id,points);roadTierCache.set(points,tiers);roadLinkCache.set(points,links);return points;
+ regionalRoadCache.set(id,points);roadTierCache.set(points,tiers);roadLinkCache.set(points,links);nativeBridgePlans.set(points,bridges);return points;
 }
 const annexRoads=new WeakMap();
 export function existingRoads(seed,cx,cy,gen=1){
@@ -1677,23 +1679,24 @@ export function existingRoads(seed,cx,cy,gen=1){
   if(a){
    const memo=annexRoads.get(a)??new Map();annexRoads.set(a,memo);
    const key=cellKey(cx,cy);if(memo.has(key))return memo.get(key);
-   const original=existingRoads(a.seed,cx-a.dx/SIDE,cy-a.dy/SIDE,a.gen),points=new Map(),tiers=new Map(),links=new Map();
+   const original=existingRoads(a.seed,cx-a.dx/SIDE,cy-a.dy/SIDE,a.gen),points=new Map(),tiers=new Map(),links=new Map(),bridges=new Map();
    for(const [id,kind] of original){
     const [ix,iy]=id.split(',').map(Number),x=ix+a.dx,y=iy+a.dy;
     if(atlasDepth(a,x,y)<ATLAS_COAST)continue;
     const k=cellKey(x,y);points.set(k,kind);tiers.set(k,roadTierCache.get(original)?.get(id));
+    const plan=nativeBridgePlans.get(original)?.get(id);if(plan)bridges.set(k,plan);
     const bits=roadLinkCache.get(original)?.get(id)??0;
     links.set(k,bits&roadSteps.reduce((mask,[u,v],i)=>mask|(atlasDepth(a,x+u,y+v)>=ATLAS_COAST?1<<i:0),0));
    }
    if(memo.size>=120)memo.delete(memo.keys().next().value);
-   memo.set(key,points);roadTierCache.set(points,tiers);roadLinkCache.set(points,links);
+   memo.set(key,points);roadTierCache.set(points,tiers);roadLinkCache.set(points,links);nativeBridgePlans.set(points,bridges);
    return points;
   }
   gen=seed.settlementGen;seed=seed.seed;
  }
  if(gen>=2)return regionalRoads(seed,cx,cy,gen);
  const id=seed+'/'+cellKey(cx,cy);if(roadsCache.has(id))return roadsCache.get(id);
- const pts=new Map(),tiers=new Map(),links=new Map(),seen=new Set();
+ const pts=new Map(),tiers=new Map(),links=new Map(),bridges=new Map(),seen=new Set();
  for(let j=cy-5;j<=cy+5;j++)for(let i=cx-5;i<=cx+5;i++){
   const q=sitesFor(seed,i,j);if(!q)continue;
   for(const p of connectedSettlements(seed,q)){
@@ -1717,18 +1720,20 @@ export function existingRoads(seed,cx,cy,gen=1){
      }
     }
     if(segmentCache.size>2200)segmentCache.delete(segmentCache.keys().next().value);
+    line=straightWaterCrossings(line,t=>waterTile(terrain(seed,t.x,t.y)));
     segmentCache.set(edge,line);
    }
    const level=isHub(q)&&isHub(p)?'major':'town';
    for(let i=0;i<line.length;i++){
     const z=line[i];if(Math.floor(z.x/SIDE)!==cx||Math.floor(z.y/SIDE)!==cy)continue;
     const id=cellKey(z.x,z.y);noteLinkBits(links,id,z,line[i-1],line[i+1]);if(tiers.get(id)==='major')continue;
-    tiers.set(id,level);pts.set(id,terrain(seed,z.x,z.y)==='river'?'wood':level==='major'?'stone':'dirt');
+    if(z.bridges?.length)bridges.set(id,z.bridges.map(b=>({...b,kind:level==='major'?'stone':'wood'})));
+    tiers.set(id,level);pts.set(id,z.bridges?.some(b=>b.deck)?(level==='major'?'stone':'wood'):terrain(seed,z.x,z.y)==='river'?'wood':level==='major'?'stone':'dirt');
    }
   }
  }
  if(roadsCache.size>512)roadsCache.delete(roadsCache.keys().next().value);
- roadsCache.set(id,pts);roadTierCache.set(pts,tiers);roadLinkCache.set(pts,links);return pts;
+ roadsCache.set(id,pts);roadTierCache.set(pts,tiers);roadLinkCache.set(pts,links);nativeBridgePlans.set(pts,bridges);return pts;
 }
 function nativeRoad(s,x,y){
  const source=plateSource(s,x,y);
@@ -1799,6 +1804,10 @@ export function roadLinked(s,x,y,u,v){
  return !!((roadLinkCache.get(row.roads)?.get(row.key)??0)&linkBit(target[0]-row.x,target[1]-row.y));
 }
 const planRoadAlignment=createRoadAlignment({
+ fixed:(s,x,y)=>{
+  const row=nativeRoad(s,x,y),plans=row&&nativeBridgePlans.get(row.roads)?.get(row.key);
+  return !!plans?.some(p=>!p.deck);
+ },
  version:s=>[s.settlementGen,s.seed,s.geology?.revision??0,s.atlas?.length??0,roadTopology.get(s)??0,s.roadEditRevision??0,!s.directed?s.mapRevision:0].join('/'),
  neighbours:(s,x,y)=>{
   if(!roadTier(s,x,y)||roadTier(s,x,y)==='foot')return [];
@@ -1811,12 +1820,12 @@ const planRoadAlignment=createRoadAlignment({
  }
 });
 export function exactRoadAt(s,x,y){return s.roadLines?.[cellKey(x,y)]??null;}
-export function setExactRoad(s,x,y,line,legacy,flatZ){
+export function setExactRoad(s,x,y,line,legacy,flatZ,bridgeGrade){
  const k=cellKey(x,y),map=s.roadLines??={},row=map[k]??{legacy,lines:[]};
  const duplicate=row.lines.find(a=>sameRoadLine(a,line));
- if((duplicate||row.lines.length>=8)&&!Number.isFinite(flatZ))return;
+ if((duplicate||row.lines.length>=8)&&!Number.isFinite(flatZ)&&!bridgeGrade)return;
  map[k]={...row,lines:duplicate||row.lines.length>=8?row.lines:[...row.lines,line],
-  ...(Number.isFinite(flatZ)&&(duplicate||row.lines.length<8)?{flatZ,bridgeLine:duplicate??line}:null)};
+  ...(Number.isFinite(flatZ)&&(duplicate||row.lines.length<8)?{flatZ,bridgeLine:duplicate??line}:null),...(bridgeGrade?{bridgeGrade}:null)};
  roadTopology.set(s,(roadTopology.get(s)??0)+1);
 }
 export function roadGeometryAt(s,x,y){
@@ -1913,14 +1922,51 @@ function bridgeMemo(s){
   if(m.raw.size>=22000){m.rows.clear();m.raw.clear();m.levels.clear();m.near.clear();}
   return m;
 }
+function surveyedBridgeRows(s,x,y){
+ const exact=exactRoadAt(s,x,y);
+ if(exact?.bridgeGrade)return [exact.bridgeGrade,...(exact.bridgeGrade.other?[exact.bridgeGrade.other]:[])];
+ if(exact||s.removedRoads?.[cellKey(x,y)])return null;
+ const native=nativeRoad(s,x,y),plans=native&&nativeBridgePlans.get(native.roads)?.get(native.key);
+ if(!plans)return null;
+ return plans.map(({line,banks,deck,kind})=>{
+  const [ax,ay,bx,by]=banks,za=bridgeLandingHeight(s,x+ax,y+ay),zb=bridgeLandingHeight(s,x+bx,y+by),
+   dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy;
+  const z=(u,v)=>za+(zb-za)*((u-ax)*dx+(v-ay)*dy)/den;
+  return {line,z0:z(line[0],line[1]),z1:z(line[2],line[3]),deck,kind};
+ });
+}
+function gradedBridge(s,x,y,a,rows){
+ const width=bridgeLaneWidth(a.tier,roadWidthAt(s,x,y,a.tier));
+ const first=rows[0],l=first.line,deck=rows.some(r=>r.deck);
+ // Bank pieces meet at their dry road center. Intermediate pieces meet
+ // at their exact midpoint, giving the same slopes to render and travel.
+ const bankAtStart=!deck&&Math.abs(l[0]-.5)<1e-7&&Math.abs(l[1]-.5)<1e-7;
+ const t=deck?.5:bankAtStart?0:1;
+ const center={x:x+l[0]+(l[2]-l[0])*t,y:y+l[1]+(l[3]-l[1])*t,height:first.z0+(first.z1-first.z0)*t};
+ // Manually surveyed banks can start at any fractional segment midpoint.
+ if(!deck&&first.bank!=null){const u=first.bank?0:1;center.x=x+l[u*2];center.y=y+l[u*2+1];center.height=u?first.z1:first.z0;}
+ const edges=[];
+ for(const r of rows){
+  const [u,v,k,h]=r.line;
+  for(const [ex,ey,height] of [[x+u,y+v,r.z0],[x+k,y+h,r.z1]]){
+   if(Math.hypot(ex-center.x,ey-center.y)<1e-8)continue;
+   const dx=Math.floor(ex+(ex-center.x)*1e-7)-x,dy=Math.floor(ey+(ey-center.y)*1e-7)-y;
+   edges.push({x:ex,y:ey,height,width,dx,dy});
+  }
+ }
+ const slope=(first.z1-first.z0)/Math.max(1e-10,Math.hypot(l[2]-l[0],l[3]-l[1]));
+ const vx=l[2]-l[0],vy=l[3]-l[1],len=Math.hypot(vx,vy),gx=slope*vx/len,gy=slope*vy/len;
+ const span=[gx,gy,center.height-gx*center.x-gy*center.y].map(n=>Math.round(n*1e6)).join('/');
+ return {...center,graded:true,span,kind:first.kind??(a.kind==='dirt'?'wood':a.kind),tier:a.tier,deck,width,edges,flat:true};
+}
 function bridgeCenter(s,m,x,y){
   const id=cellKey(x,y);
   if(m.raw.has(id))return m.raw.get(id);
   const kind=roadAt(s,x,y);
   if(!kind){m.raw.set(id,null);return null;}
-  const exact=exactRoadAt(s,x,y),stored=s.roadBridges?.[id];
-  const deck=(kind==='wood'||kind==='stone')&&(Number.isFinite(stored)&&stored>0||waterTile(terrain(s,x,y)));
-  const q={x,y,kind,deck,tier:roadTier(s,x,y),flatZ:exact?.flatZ};
+  const exact=exactRoadAt(s,x,y),stored=s.roadBridges?.[id],graded=surveyedBridgeRows(s,x,y);
+  const deck=graded?graded.some(r=>r.deck):(kind==='wood'||kind==='stone')&&(Number.isFinite(stored)&&stored>0||waterTile(terrain(s,x,y)));
+  const q={x,y,kind,deck,tier:roadTier(s,x,y),flatZ:exact?.flatZ,graded};
   m.raw.set(id,q);return q;
 }
 function bridgeLineAt(s,q){
@@ -1998,6 +2044,7 @@ export function roadBridgeAt(s,x,y){
   const done=q=>{memo.rows.set(id,q);return q;};
   const a=bridgeCenter(s,memo,x,y);
   if(!a||!a.deck&&!['town','home','major'].includes(a.tier))return done(null);
+  if(a.graded)return done(gradedBridge(s,x,y,a,a.graded));
   const neighbours=bridgeNeighbours(s,memo,a),incoming=neighbours.filter(q=>q.spot.deck);
   if(!a.deck&&!incoming.length)return done(null);
   const shape=bridgeShape(s,a,neighbours);
@@ -2017,7 +2064,7 @@ function bridgeSurfaceIn(q,x,y){
    const ex=e.x-q.x,ey=e.y-q.y,t=roadStripPhase(ex,ey,dx,dy,e.width);
    if(t===null)continue;
    const gap=(dx-t*ex)**2+(dy-t*ey)**2;
-   if(!best||gap<best.gap)best={gap,height:q.height,deck:q.deck,kind:q.kind,tier:q.tier};
+   if(!best||gap<best.gap)best={gap,height:q.height+(e.height-q.height)*t,deck:q.deck,kind:q.kind,tier:q.tier,graded:q.graded,span:q.span};
   }
   return best;
 }
@@ -2692,11 +2739,13 @@ export function gradeAllows(s,x,y,u,v){
  const dx=u-x,dy=v-y,l=Math.hypot(dx,dy);if(l<1e-7)return true;
  if(l>2.5)return false;
  const memo=gradeSampler(s),n=Math.ceil(l/.13),bridgeProbe={};
- let h=Math.max(roadBridgeSurface(s,x,y,bridgeProbe)?.height??-Infinity,gradeGround(s,memo,x,y));
+ let prev=roadBridgeSurface(s,x,y,bridgeProbe),earth=gradeGround(s,memo,x,y),h=Math.max(prev?.height??-Infinity,earth);
+ let onRamp=!!prev&&prev.height>=earth-1e-6;
  for(let i=1;i<=n;i++){
-  const a=x+dx*i/n,b=y+dy*i/n,bridge=roadBridgeSurface(s,a,b,bridgeProbe),z=Math.max(bridge?.height??-Infinity,gradeGround(s,memo,a,b));
-  if(Math.abs(z-h)>GRADE_LIMIT*l/n+1e-6)return false;
-  h=z;
+  const a=x+dx*i/n,b=y+dy*i/n,bridge=roadBridgeSurface(s,a,b,bridgeProbe),ground=gradeGround(s,memo,a,b),z=Math.max(bridge?.height??-Infinity,ground);
+  const ramp=!!bridge&&bridge.height>=ground-1e-6;
+  if(Math.abs(z-h)>GRADE_LIMIT*l/n+1e-6&&!(onRamp&&ramp&&prev.graded&&bridge.graded&&prev.span&&prev.span===bridge.span))return false;
+  h=z;prev=bridge;onRamp=ramp;
  }
  return true;
 }
@@ -3321,6 +3370,10 @@ export function annexWorld(host,source){
    if(field==='roadWidths'&&value!==1)throw Error('A saved road width is invalid.');
    if(field==='roadLines'&&(!value||typeof value.legacy!=='boolean'||!Array.isArray(value.lines)||value.lines.length>8||value.lines.some(l=>!Array.isArray(l)||l.length!==4||l.some(n=>!Number.isFinite(n)||n<0||n>1))||
     value.flatZ!=null&&(!Number.isFinite(value.flatZ)||Math.abs(value.flatZ)>128||!value.lines.some(l=>Array.isArray(value.bridgeLine)&&value.bridgeLine.length===4&&l.every((n,i)=>n===value.bridgeLine[i])))))throw Error('A saved road line is invalid.');
+   if(field==='roadLines'&&value.bridgeGrade!=null){
+    const grade=value.bridgeGrade;
+    for(const g of [grade,...(grade.other?[grade.other]:[])])if(!g||typeof g.deck!=='boolean'||!Array.isArray(g.line)||g.line.length!==4||g.line.some(n=>!Number.isFinite(n)||n<0||n>1)||!Number.isFinite(g.z0+g.z1)||Math.max(Math.abs(g.z0),Math.abs(g.z1))>128||(!g.deck&&typeof g.bank!=='boolean'))throw Error('A saved bridge grade is invalid.');
+   }
    if(field==='roadBridges'&&(!Number.isFinite(value)||value<=0||value>64))throw Error('A saved bridge height is invalid.');
    if(field==='claims'&&!value)throw Error('A claim points to a missing settlement flag. Repair the source save before transferring.');
    if(field==='nodes'){

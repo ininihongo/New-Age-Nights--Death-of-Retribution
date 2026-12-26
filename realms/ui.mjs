@@ -883,7 +883,7 @@ voicePicker.addEventListener('keydown',e=>{
  function closeTalkOverlay(focus=false){
   const was=talkActive||!voiceOptions.hidden;talkActive=false;talkEpoch++;chatPanel.classList.remove('is-writing');showNearbyVoice();
   if(chatPanel.contains(document.activeElement))document.activeElement.blur();
-  chatInput.value='';chatStatus.textContent='';if(focus&&was)canvas.focus({preventScroll:true});
+  chatInput.value='';chatStatus.textContent='';if(was)hudDock.collapseMobile('chat');if(focus&&was)canvas.focus({preventScroll:true});
  }
  function activateTalkOverlay(preferShout=false){
   if(commandTransition)return;
@@ -958,7 +958,7 @@ function drawPlayerSpeech(t){
 $('resume').hidden=!(get(KEY)||!OFFLINE&&get(LIVE));
 $('otherSaves').hidden=OFFLINE||!(get(ARCHIVE)?.length||get(LIVE+'-guest')?.length);
 $('otherSaves').onclick=()=>open('saves');
-function hint(text){$('notice').textContent=text;noticeUntil=performance.now()+4600;}
+function hint(text){const notice=$('notice');if(notice.textContent!==text)notice.textContent=text;noticeUntil=performance.now()+4600;}
 function thoughtNote(text){
  if(quietRealmFeedback(text))return;
  const p=mode?me():null,owner=thoughtOwner(p);
@@ -1771,21 +1771,22 @@ refillTankButton.onclick=()=>{if(mode&&!layoutEditor.active()&&!sheetBlocksMovem
 const igniteBladeButton=document.createElement('button');igniteBladeButton.id='igniteBladeOil';igniteBladeButton.type='button';igniteBladeButton.textContent='Ignite blade oil';igniteBladeButton.hidden=true;handStatus.append(igniteBladeButton);
 igniteBladeButton.onclick=()=>{if(mode&&!layoutEditor.active()&&!sheetBlocksMovement())action({action:'classIgniteBladeOil'},false);};
 function refreshHandStatus(p,spirit){
- const oil=realmBladeOilState(p,s.time);igniteBladeButton.hidden=!mode||spirit||!oil||oil.litUntil>s.time;
- const breath=p.subclassBreath;breathStatus.hidden=!mode||spirit||!breath;
+ const hide=(node,value)=>{if(node.hidden!==value)node.hidden=value;};
+ const oil=realmBladeOilState(p,s.time);hide(igniteBladeButton,!mode||spirit||!oil||oil.litUntil>s.time);
+ const breath=p.subclassBreath;hide(breathStatus,!mode||spirit||!breath);
  if(!breathStatus.hidden)breathStatus.textContent='Breath '+Math.ceil(breath.remaining*breath.factor)+' / '+Math.ceil(breath.capacity*breath.factor)+' s'+(breath.exposure?' · '+breath.exposure:'');
  const reservoir=p.carriedSlots?.back?.item==='classAirTankEmpty',tank=p.subclassAirTank;
- tankStatus.hidden=!mode||spirit||!reservoir;
+ hide(tankStatus,!mode||spirit||!reservoir);
  if(!tankStatus.hidden)tankStatus.textContent=p.subclassTankRefill?'Refilling air reservoir…':'Air reserve: '+Math.ceil(tank?.remaining??0)+' s';
- refillTankButton.hidden=tankStatus.hidden;refillTankButton.disabled=!!p.subclassTankRefill||(tank?.remaining??0)>=600-.01;
+ hide(refillTankButton,tankStatus.hidden);refillTankButton.disabled=!!p.subclassTankRefill||(tank?.remaining??0)>=600-.01;
  const prone=!!(mode&&!spirit&&p.hp>0&&p.elementalStatuses?.prone?.voluntaryUntil>s.time);
- standProneButton.hidden=!prone;standProneButton.disabled=!!p.elementalChannel||!!(p.combatCue?.contactEnd>s.time);
+ hide(standProneButton,!prone);standProneButton.disabled=!!p.elementalChannel||!!(p.combatCue?.contactEnd>s.time);
  const gripping=!!(mode&&!spirit&&p.hp>0&&p.subclassGrappledUntil>s.time);
- grappleEscapeButton.hidden=!gripping;
+ hide(grappleEscapeButton,!gripping);
  grappleEscapeButton.disabled=gripping&&p.subclassEscapeAfter>s.time;
  grappleEscapeButton.textContent=grappleEscapeButton.disabled?'Break free (recovering)':'Break free';
- handStatus.hidden=!mode||spirit||p.runEnded||!s.realmHandsVersion;
- if(handStatus.hidden)return;
+ hide(handStatus,!!(!mode||spirit||p.runEnded||!s.realmHandsVersion));
+ if(handStatus.hidden||hudDock.mobileActive()&&hudDock.minimized('hands'))return;
  refreshCarryingSummary(p);
  const state=realmHandStatus(p);
  for(const [side,[row,value]] of Object.entries(handRows)){
@@ -1800,13 +1801,14 @@ function refreshHandStatus(p,spirit){
 const hudPanels=[
  ['hero','hero status',$('heroHud')],['world','world status',document.querySelector('.world-readout')],
  ['actions','combat controls',document.querySelector('.combat-tools')],['chat','nearby chat',$('nearbyChat')],
+ ['hands','hands and carrying weight',handStatus],
  ['tutorial','tutorial',$('firstDayTutorial')],['field','quick controls',quickMenu],
  ['notices','notifications',$('noticePanel')],['patch','patch banner',$('patchPanel')],
  ['invites','party and faction invitations',$('socialInvites')]
 ];
 const layoutEditor=installLayoutEditor({
  viewport,dialog:hudSheet,
- targets:[...hudPanels.map(([id,name,node])=>[node,id,name]),[handStatus,'hands','hand status'],[hudSheet,'dialog','menu'],[$('minimizedSheets'),'minimizedMenus','minimized menus']],
+ targets:[...hudPanels.map(([id,name,node])=>[node,id,name]),[hudSheet,'dialog','menu'],[$('minimizedSheets'),'minimizedMenus','minimized menus']],
  toggles:[$('layoutToggle'),$('layoutMenu'),$('layoutSheet')],reset:$('layoutReset'),
  canEdit:()=>!!mode&&dialogContext?.which!=='fallen',
  onToggle(on){
@@ -1870,8 +1872,14 @@ const skillHotbarRoot=$('abilityBar');
    return ok;
   }
  });
+ let worldHudOpen=false,handHudOpen=false;
  const hudDock=installHudDock({
  viewport,sheet:hudSheet,canvas,live:()=>!!mode,
+ mobileParts:['chat','world','hands','notices','tutorial','invites','patch'],
+ mobileAvailable:id=>id!=='patch'||!$('patchNotice').hidden,
+ mobileRequired:id=>id==='hands'&&[grappleEscapeButton,standProneButton,breathStatus,tankStatus,refillTankButton,igniteBladeButton].some(n=>!n.hidden),
+ mobileShortcut:()=>{if(!carryingSummary.hidden)carryingSummary.click();else if(mode&&!layoutEditor.active())toggleHudFromShortcut('pack');},
+
  canMinimizeSheet:()=>!criticalSheet()&&!dialogContext?.exiting,
  onMinimizeSheet:()=>{captureSheet();endTalk();},targets:hudPanels,
  canRestoreSheet:state=>!tooFarFromWorldSheet(state),
@@ -1896,12 +1904,18 @@ const skillHotbarRoot=$('abilityBar');
   $('hudMinimizeSheet').focus({preventScroll:true});
  },
  onBeforeHide(id){
-  if(id==='chat'&&talkActive)closeTalkOverlay();
+  if(id==='chat'&&(talkActive||!voiceOptions.hidden))closeTalkOverlay();
   if(id==='actions'){clearTouchBlock();blockInput('button',false);}
  },
  onChange(){
   $('openMenu').setAttribute('aria-expanded',String(quickOpen()));
   layoutEditor.sync();
+  if(hudDock.mobileActive()&&mode){
+   const world=!hudDock.minimized('world'),hands=!hudDock.minimized('hands');
+   if(world&&!worldHudOpen)refreshWorldStatus(me());
+   if(hands&&!handHudOpen)refreshHandStatus(me(),realmIsSoul(me()));
+   worldHudOpen=world;handHudOpen=hands;
+  }else worldHudOpen=handHudOpen=false;
  }
 });
 document.addEventListener('focusin',e=>{
@@ -1997,7 +2011,7 @@ function playLayout(){
  heldAttack=null;
  tutorialTrail=null;tutorialSampleAt=0;tutorialWalk=0;tutorialPracticeAt=0;
  firstDay.sync(!!mode);restoreTutorialPanel();
- document.body.dataset.playing=String(!!mode);layoutEditor.sync();hudDock.sync();
+ document.body.dataset.playing=String(!!mode);layoutEditor.sync();hudDock.resetMobile();hudDock.sync();
  visiblePartyPings.clear();soloPings=createPartyPingStore();
  thoughtSession++;privateThoughts.clear();overheadSpeech.clear();heardSpeech.clear();closeTalkOverlay();talkFeed.clear();talkFeed.show(!!mode&&(mode==='solo'||SELF));if(mode==='solo')soloSpeechRoom++;
  updateInviteHud();
@@ -2294,7 +2308,7 @@ function open(which,context=null,back=false,restore=null){
   else if(dialogContext?.which!==which||dialogContext?.context!==context)pageTrail.push(dialogContext);
  }
  captureSheet();
- closeTalkOverlay();interactiveMenu();
+ hudDock.collapseMobile();closeTalkOverlay();interactiveMenu();
  dialogContext=nextSheet;
  panelFrame={key:panelMemoryKey(which,dialogContext.context,(s?.realmId??s?.seed??'menu')+'/'+(mode??'title')),context:dialogContext,ready:false};
  panelMemory.hydrate(panelFrame.key,dialogContext);
@@ -4256,6 +4270,29 @@ function rescuePane(target){
    care.state==='resting'?'They recover while Food and Water are both above 25. Recovery ends at full health.':
    'Give them Food and Water, then carry them to an accessible bed and press E.')+'</p>';
 }
+function refreshWorldStatus(p){
+ const time=realmCalendarTime(s),date=realmCalendarDate(s,time);
+ const clockLabel=(hour,minute)=>String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0');
+ const timeLabel=clockLabel(date.hour,date.minute),phase=$('phase');
+ if(s.worldCalendar?.version===1){
+  phase.textContent=date.weekday.slice(0,3).toUpperCase()+' · '+date.monthName.slice(0,3).toUpperCase()+' '+date.monthDay+' · '+timeLabel;
+  phase.dataset.tipNative='Year '+date.year+' · Week '+date.week+' · Day '+date.yearDay+' of 365 · '+(date.dst?'Realm summer time (daylight saving)':'Realm standard time')+' · '+
+   (date.isDay?'Daylight':'Night')+' · Sunrise '+clockLabel(Math.floor(date.sunrise/60),date.sunrise%60)+' · Sunset '+clockLabel(Math.floor(date.sunset/60),date.sunset%60);
+ }else{
+  phase.textContent=(isNight(s)?'NIGHT ':'DAY ')+(Math.floor(time/DAY)+1)+' · '+timeLabel;
+  delete phase.dataset.tipNative;
+ }
+ const climate=realmClimate(s);
+ $('climate').textContent=climate.season+' '+climate.day+'/'+climate.length+' · '+climate.weather+' · '+climate.temperature+'°C';
+ const front=climate.front,climateElement=$('climate'),biome=REALM_BIOMES[realmBiomeAt(s,Math.floor(p.x),Math.floor(p.y))];
+ if(biome)climateElement.textContent+=' · '+biome.name;
+ climateElement.dataset.tipNative='Year '+climate.year+' · '+climate.season+' · Day '+climate.day+' of '+climate.length+
+  (front&&front.kind!=='clear'?' · '+front.name+' front'+(front.severity==='severe'?' · severe':''):'');
+ climateElement.classList.toggle('weather-warning',front?.severity==='severe');
+ const [cx,cy]=chunkAt(p.x,p.y),site=sitesFor(s,cx,cy,s.settlementGen),q=s.director?.towns?.[site?.id]??site;
+ const [hexQ,hexR]=streamingHex(p.x,p.y);
+ $('region').textContent=(q?q.name.toUpperCase()+(q.stage?' · '+q.stage.toUpperCase():''):null)??(territoryAt(s,p.x,p.y)?'CLAIMED FRONTIER':'WILDERNESS')+' · HEX '+hexQ+' / '+hexR;
+}
 function hud(force=false){
  elementalUI.sync();
  updateInviteHud();
@@ -4289,27 +4326,7 @@ function hud(force=false){
  touchControls.refreshActions();
  carryMenu.hidden=!p.carryIce&&!corpseOnActor(s,p);
  carryMenu.textContent=p.carryIce?'Set ice in hex ahead':'Put down body';
- const time=realmCalendarTime(s),date=realmCalendarDate(s,time);
- const clockLabel=(hour,minute)=>String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0');
- const timeLabel=clockLabel(date.hour,date.minute),phase=$('phase');
- if(s.worldCalendar?.version===1){
-  phase.textContent=date.weekday.slice(0,3).toUpperCase()+' · '+date.monthName.slice(0,3).toUpperCase()+' '+date.monthDay+' · '+timeLabel;
-  phase.dataset.tipNative='Year '+date.year+' · Week '+date.week+' · Day '+date.yearDay+' of 365 · '+(date.dst?'Realm summer time (daylight saving)':'Realm standard time')+' · '+
-   (date.isDay?'Daylight':'Night')+' · Sunrise '+clockLabel(Math.floor(date.sunrise/60),date.sunrise%60)+' · Sunset '+clockLabel(Math.floor(date.sunset/60),date.sunset%60);
- }else{
-  phase.textContent=(isNight(s)?'NIGHT ':'DAY ')+(Math.floor(time/DAY)+1)+' · '+timeLabel;
-  delete phase.dataset.tipNative;
- }
- const climate=realmClimate(s);
- $('climate').textContent=climate.season+' '+climate.day+'/'+climate.length+' · '+climate.weather+' · '+climate.temperature+'°C';
- const front=climate.front,climateElement=$('climate'),biome=REALM_BIOMES[realmBiomeAt(s,Math.floor(p.x),Math.floor(p.y))];
- if(biome)climateElement.textContent+=' · '+biome.name;
- climateElement.dataset.tipNative='Year '+climate.year+' · '+climate.season+' · Day '+climate.day+' of '+climate.length+
-  (front&&front.kind!=='clear'?' · '+front.name+' front'+(front.severity==='severe'?' · severe':''):'');
- climateElement.classList.toggle('weather-warning',front?.severity==='severe');
- const [cx,cy]=chunkAt(p.x,p.y),site=sitesFor(s,cx,cy,s.settlementGen),q=s.director?.towns?.[site?.id]??site;
- const [hexQ,hexR]=streamingHex(p.x,p.y);
- $('region').textContent=(q?q.name.toUpperCase()+(q.stage?' · '+q.stage.toUpperCase():''):null)??(territoryAt(s,p.x,p.y)?'CLAIMED FRONTIER':'WILDERNESS')+' · HEX '+hexQ+' / '+hexR;
+ if(!hudDock.mobileActive()||!hudDock.minimized('world'))refreshWorldStatus(p);
  $('heroTitle').textContent=p.name??'Wayfarer';
  const years=s.dynasty&&!spirit?ageText(realmAge(s,p)):'';
  $('heroLevel').textContent=spirit?'Spirit':'Lv. '+(1+Math.floor((p.xp??0)/50))+(years?' · '+years:'');
@@ -8110,6 +8127,7 @@ const realmBrowserCombos=new Set(['a','b','d','e','f','g','h','i','j','l','n','o
 // Use capture so ordinary button and form defaults never fire first.
 function dismissRealmInterface(){
  if(talkActive||!voiceOptions.hidden){closeTalkOverlay(true);return true;}
+ if(hudDock.collapseMobile())return true;
  if(layoutEditor.active()){layoutEditor.lock();return true;}
  const modal=document.querySelector('dialog[open]:modal');
  if(modal){
@@ -9192,7 +9210,7 @@ function frame(t){
   }
   hud();lastHud=t;updatePerformanceReadout();rtsHud.update();syncRtsVoice();
   if(dialogContext&&dialogContext.which!=='talk'&&!(dialogContext.which==='warAdvisor'&&isRtsRules())&&!$('body').contains(document.activeElement))body(true);
-  if(t>noticeUntil)$('notice').textContent='';
+  if(t>noticeUntil&&$('notice').textContent)$('notice').textContent='';
   if(dialogContext?.which==='lockedDoor'){
    const lock=s.buildings[dialogContext.context]?.door,call=lock?.knock;
    const mark=JSON.stringify([lock?.locked,lock?.hp,call?.resident,call?.ready,call?.expires]);

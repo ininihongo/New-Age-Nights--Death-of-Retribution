@@ -5,6 +5,7 @@ export function directHudInput(node){
  return !!node?.closest?.(directKinds);
 }
 const paths={
+ hands:'M5 13V4a2 2 0 0 1 4 0v6-2a2 2 0 0 1 4 0v2-1a2 2 0 0 1 4 0v3-1a2 2 0 0 1 4 0v4c0 4-3 7-7 7h-3l-7-7a2.5 2.5 0 0 1 3-4l2 2',
  hero:'M12 21S2 15.4 2 8.7C2 3.9 8.3 2.4 12 7c3.7-4.6 10-3.1 10 1.7C22 15.4 12 21 12 21Z',
  world:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0ZM2 12h20M12 2c-4 4-4 16 0 20m0-20c4 4 4 16 0 20',
  abilities:'M12 2l2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8Z',
@@ -24,8 +25,16 @@ const paths={
  paper:'M5 2h9l5 5v15H5Zm9 0v5h5M8 13h8m-8 4h8',
 };
 const sheetIcons={inGame:'field',settings:'settings',save:'save',load:'save',connections:'save',spellbook:'abilities',special:'abilities',build:'build',crafting:'build',pack:'pack',resident:'chat',talk:'chat',social:'social',familyTree:'social',quests:'tutorial',chronicle:'tutorial',ledger:'tutorial',recentChanges:'patch',terrain:'world'};
-export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSheet,describeSheet,restoreOtherSheet,canRestoreSheet=()=>true,onMinimizeSheet=()=>{},onBeforeHide=()=>{},onChange=()=>{}}){
+export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSheet,describeSheet,restoreOtherSheet,canRestoreSheet=()=>true,onMinimizeSheet=()=>{},onBeforeHide=()=>{},onChange=()=>{},mobileParts=[],mobileRequired=()=>false,mobileAvailable=()=>true,mobileShortcut=null}){
  const doc=viewport.ownerDocument,enabled=new Set(targets.map(([id])=>id));
+ const mobileIds=new Set(mobileParts),compact=globalThis.matchMedia?.('(pointer: coarse) and (hover: none)');
+ let mobileOpen=null,mobileActive=false,mobileSignature='';
+ const mobileMode=()=>!!(compact?.matches&&live()&&!doc.body.classList.contains('layout-editing')&&doc.body.dataset.spectating!=='true');
+ const required=id=>mobileRequired(id);
+ const available=(id,node)=>!node.hidden&&mobileAvailable(id,node);
+ const mobileHidden=id=>mobileIds.has(id)&&mobileActive&&!required(id)&&mobileOpen!==id;
+ const effectiveHidden=id=>mobileIds.has(id)&&mobileActive?mobileHidden(id):hidden.has(id);
+
  let hidden;
  try{const p=JSON.parse(localStorage.getItem(HUD_KEY));hidden=new Set(Array.isArray(p)?p.filter(x=>enabled.has(x)):[]);}
  catch{hidden=new Set();}
@@ -43,17 +52,37 @@ export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSh
   el.setAttribute('aria-label',what);el.title=what;
  }
  const rows=new Map();
+ const mobileDock=doc.createElement('nav');
+ mobileDock.id='mobileHudDock';mobileDock.className='mobile-hud-dock';mobileDock.dataset.inPlay='';
+ mobileDock.setAttribute('aria-label','Optional HUD panels');mobileDock.hidden=true;
+ viewport.append(mobileDock);
+ const dockNames={chat:'Chat',world:'World',hands:'Hands',notices:'Notices',tutorial:'Guide',invites:'Invites',patch:'News',pack:'Pack'};
+ function mobileButton(id,name,onclick){
+  const el=button('mobile-hud-'+id,'');el.className='mobile-hud-button';icon(el,id);
+  const text=doc.createElement('span');text.textContent=dockNames[id]??name;el.append(text);label(el,name);
+  el.onclick=onclick;mobileDock.append(el);return el;
+ }
+ const notice=doc.getElementById('notice'),noticePanel=doc.getElementById('noticePanel');
+ let lastNotice='',unreadNotice=false;
+ const noticeLast=doc.createElement('div');noticeLast.className='mobile-notice-last';noticeLast.hidden=true;noticePanel?.append(noticeLast);
+ const noticeToast=doc.createElement('div');noticeToast.className='mobile-notice-toast';noticeToast.dataset.inPlay='';
+ noticeToast.setAttribute('role','status');noticeToast.hidden=true;viewport.append(noticeToast);
+
  for(const [id,name,node,slot] of targets){
   if(!node)continue;
   if(!node.id)node.id='hud-panel-'+id;
   node.dataset.hudPart=id;
   const el=button('hud-fold-'+id,'−');el.className='hud-fold';
   el.setAttribute('aria-controls',node.id);
-  el.onclick=()=>setPart(id,!hidden.has(id));
-  rows.set(id,{el,hide:null});
+  el.onclick=()=>setPart(id,!effectiveHidden(id));
+  const dock=mobileIds.has(id)?mobileButton(id,name,()=>setPart(id,mobileOpen===id)):null;
+  dock?.setAttribute('aria-controls',node.id);
+  rows.set(id,{el,dock,node,hide:null});
+
   // Panels with a dedicated header keep their controls together.
   (slot??node).prepend(el);
  }
+ const shortcut=mobileShortcut?mobileButton('pack','Open inventory',()=>{collapseMobile();mobileShortcut();}):null;
  const minimize=button('hudMinimizeSheet','−');
  label(minimize,'Minimize this menu');
  sheet.querySelector('.layout-sheet-tools').prepend(minimize);
@@ -101,17 +130,48 @@ export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSh
   if(menu){menu.button.remove();savedSheets.delete(key);}
  }
  function minimizeSheet(){if(changeSheet(true))canvas.focus({preventScroll:true});}
+ function collapseMobile(id=mobileOpen){
+  if(!mobileActive||!mobileOpen||mobileOpen!==id)return false;
+  const previous=mobileOpen;mobileOpen=null;onBeforeHide(previous);sync();return true;
+ }
  function setPart(id,hide){
-  if(!enabled.has(id)||hidden.has(id)===hide)return;
+  if(!enabled.has(id))return;
+  if(mobileActive&&mobileIds.has(id)){
+   if(required(id))return;
+   if(hide){collapseMobile(id);return;}
+   if(!available(id,rows.get(id).node))return;
+   if(mobileOpen===id)return;
+   if(mobileOpen){const previous=mobileOpen;mobileOpen=null;onBeforeHide(previous);}
+   mobileOpen=id;if(id==='notices')unreadNotice=false;
+   sync();return;
+  }
+  if(hidden.has(id)===hide)return;
   if(hide)onBeforeHide(id);
   if(hide)hidden.add(id);else hidden.delete(id);
   save();sync();
  }
+ function signature(){return [...mobileIds].map(id=>{const row=rows.get(id);return row?Number(available(id,row.node))+':'+Number(required(id)):''}).join('|');}
  function sync(){
+  const next=mobileMode();
+  if(next!==mobileActive){const previous=mobileOpen;mobileOpen=null;mobileActive=next;if(previous)onBeforeHide(previous);}
+  if(mobileOpen&&!available(mobileOpen,rows.get(mobileOpen).node)){const previous=mobileOpen;mobileOpen=null;onBeforeHide(previous);}
+  doc.body.toggleAttribute('data-mobile-hud',mobileActive);
+  mobileDock.hidden=!mobileActive;
+  mobileSignature=signature();
   for(const [id,name,node] of targets){
    if(!node)continue;
-   const hide=live()&&hidden.has(id),row=rows.get(id);
+   const inDock=mobileActive&&mobileIds.has(id),hide=live()&&effectiveHidden(id),row=rows.get(id);
    node.toggleAttribute('data-hud-minimized',hide);
+   node.toggleAttribute('data-mobile-hud-collapsed',inDock&&hide);
+   node.toggleAttribute('data-mobile-hud-active',inDock&&!hide&&!required(id));
+   node.toggleAttribute('data-mobile-hud-required',inDock&&required(id));
+   if(row.dock){
+    row.dock.hidden=!inDock||!available(id,node)||required(id);
+    row.dock.setAttribute('aria-expanded',String(inDock&&!hide));
+    row.dock.setAttribute('aria-label',(hide?'Open ':'Close ')+name);
+    row.dock.toggleAttribute('data-new',id==='notices'&&unreadNotice);
+   }
+
    if(hide!==row.hide){
     row.hide=hide;
     row.el.setAttribute('aria-expanded',String(!hide));
@@ -119,11 +179,39 @@ export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSh
     if(hide)icon(row.el,id);else row.el.textContent='−';
    }
   }
+  if(shortcut)shortcut.hidden=!mobileActive||!available('hands',rows.get('hands').node);
+  noticeLast.hidden=!(mobileActive&&mobileOpen==='notices'&&!notice?.textContent);
+  if(!noticeLast.hidden)noticeLast.textContent=lastNotice||'No notifications yet.';
+  noticeToast.hidden=!(mobileActive&&mobileOpen!=='notices'&&notice?.textContent);
   if(sheetVisible())forget(describeSheet()?.key);
   tray.hidden=!live()||!savedSheets.size;
   minimize.hidden=!live()||!canMinimizeSheet();
   onChange();
  }
+ // Mode switches and dynamic availability (e.g. an invitation or air tank)
+ // do not rewrite the user's desktop minimization preferences.
+ compact?.addEventListener?.('change',sync);
+ const refreshIfChanged=()=>{if(mobileMode()!==mobileActive||signature()!==mobileSignature)sync();};
+ if(typeof MutationObserver==='function'){
+  const availabilityObserver=new MutationObserver(refreshIfChanged);
+  availabilityObserver.observe(doc.body,{attributes:true,attributeFilter:['class','data-spectating','data-playing']});
+  for(const id of mobileIds){
+   const row=rows.get(id);if(row)availabilityObserver.observe(row.node,{attributes:true,attributeFilter:['hidden'],subtree:id==='hands'||id==='patch'});
+  }
+  if(notice){
+   new MutationObserver(()=>{
+    const text=notice.textContent.trim();
+    if(text){lastNotice=text;unreadNotice=mobileOpen!=='notices';}
+    noticeToast.textContent=text;sync();
+   }).observe(notice,{childList:true,characterData:true,subtree:true});
+  }
+ }
+ doc.addEventListener('pointerdown',event=>{
+  if(!mobileActive||!mobileOpen)return;
+  const row=rows.get(mobileOpen);
+  if(row?.node.contains(event.target)||mobileDock.contains(event.target))return;
+  collapseMobile();
+ },true);
  minimize.onclick=minimizeSheet;
  sheet.addEventListener('close',()=>{if(!sheet.open){forget(activeKey);activeKey=null;sheet.removeAttribute('data-sheet-minimized');sheet.removeAttribute('aria-hidden');sync();}});
  return {
@@ -137,8 +225,11 @@ export function installHudDock({viewport,sheet,canvas,targets,live,canMinimizeSh
    }
    if(changed)sync();
   },
-  minimized:id=>hidden.has(id),
+  minimized:id=>effectiveHidden(id),
   reveal(id){setPart(id,false);},
+  collapseMobile,
+  mobileActive:()=>mobileActive,
+  resetMobile(){if(mobileOpen)collapseMobile();},
   resetSheet(clear=false){
    activeKey=null;
    if(clear)for(const key of savedSheets.keys())forget(key);

@@ -842,7 +842,11 @@ export function advanceLiquidWindow(s,start,active,climate){
  let weather;
  try{
   if(s.waterCycle&&!s.waterWaves){s.time=start;advanceVoxelWaves(s,active,weather??=climate());}
-  for(let i=0;i<12;i++){
+  // A .2 s host window can contain eleven inland pressure beats plus
+  // waves and sediment. Leave space for those events without advancing
+  // any subsystem beyond the same wall-clock deadline.
+  const budget=s.fineWaterVersion===1&&end-start>.16?16:12;
+  for(let i=0;i<budget;i++){
    const liquid=flow?.next??Infinity,wave=s.waterWaves?.next??Infinity,fine=fineWaterNextTime(s);
    const due=Math.min(liquid,wave,fine);
    if(due>end+vsEps)break;

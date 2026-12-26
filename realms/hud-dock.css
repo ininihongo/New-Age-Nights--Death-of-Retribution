@@ -152,3 +152,65 @@
  .minimal-shell .realm-window-switcher{top:calc(var(--safe-top,0px) + 54px);left:var(--safe-left,4px);transform:none;max-width:calc(100vw - 110px)}
  .minimal-shell .realm-window-switcher button{min-height:34px}
 }
+/* Phone-only transient side dock. Vitals, combat, movement and explicitly
+   opened inventory/character sheets remain independent. */
+.minimal-shell .mobile-hud-dock,.minimal-shell .mobile-notice-toast,
+.minimal-shell .mobile-notice-last,.minimal-shell:not([data-mobile-hud]) #handStatus>.hud-fold{display:none}
+.minimal-shell[data-mobile-hud] .mobile-hud-dock:not([hidden]){
+ position:absolute;z-index:12;left:var(--safe-left,4px);top:50%;transform:translateY(-50%);
+ display:flex;flex-direction:column;gap:4px;max-height:min(56dvh,392px);width:53px;
+ overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;
+ touch-action:pan-y;padding:2px 1px;pointer-events:none;
+}
+.minimal-shell[data-mobile-hud] .mobile-hud-button:not([hidden]){
+ position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;
+ flex:0 0 48px;min-height:48px;min-width:48px;width:48px;padding:3px;
+ background:#182328e8;color:#f3dfaa;border:1px solid #a9915f;box-shadow:0 2px 5px #0007;
+ border-radius:5px;font:600 10px/1.1 system-ui,sans-serif;touch-action:manipulation;pointer-events:auto;
+}
+.minimal-shell .mobile-hud-button svg{width:20px;height:20px;flex:none}
+.minimal-shell .mobile-hud-button[aria-expanded=true]{background:#5a4631;border-color:#ffe1a3;color:#fff8df}
+.minimal-shell .mobile-hud-button[data-new]::after{
+ content:'';position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:#f6cc76;
+ box-shadow:0 0 0 1px #352719;
+}
+.minimal-shell[data-mobile-hud] [data-hud-part][data-mobile-hud-collapsed]{display:none!important}
+.minimal-shell[data-mobile-hud] [data-mobile-hud-required]>.hud-fold{display:none!important}
+.minimal-shell[data-mobile-hud] [data-mobile-hud-active]:not(.chat-front,[hidden]){
+ position:absolute!important;z-index:15;left:calc(var(--safe-left,4px) + 57px)!important;right:auto!important;
+ top:50%!important;bottom:auto!important;transform:translateY(-50%)!important;
+ max-width:calc(100% - var(--safe-left,4px) - var(--safe-right,4px) - 62px)!important;
+ max-height:min(58dvh,350px)!important;overflow:auto;pointer-events:auto;
+ background:#19232beF;border:1px solid #bda06f;box-shadow:0 5px 18px #000a;
+}
+.minimal-shell[data-mobile-hud] #nearbyChat[data-mobile-hud-active]{
+ opacity:.94;width:min(315px,calc(100% - var(--safe-left,4px) - var(--safe-right,4px) - 62px));
+ height:min(42dvh,260px);grid-template-rows:minmax(0,1fr) 44px;
+}
+.minimal-shell[data-mobile-hud] #nearbyChat[data-mobile-hud-active] .nearby-chat-compose{min-height:44px}
+.minimal-shell[data-mobile-hud] #nearbyChat[data-mobile-hud-active] .nearby-chat-compose input{font-size:16px}
+.minimal-shell[data-mobile-hud] #nearbyChat[data-mobile-hud-active] .nearby-chat-compose :is(button,input){min-height:40px}
+.minimal-shell[data-mobile-hud] #handStatus[data-mobile-hud-active]{padding:32px 6px 7px;min-height:78px}
+.minimal-shell[data-mobile-hud] #noticePanel[data-mobile-hud-active]{display:block!important;width:min(345px,calc(100% - 70px));padding:32px 9px 8px}
+.minimal-shell[data-mobile-hud] #noticePanel[data-mobile-hud-active] #notice:not(:empty){padding:4px 0}
+.minimal-shell[data-mobile-hud] #noticePanel[data-mobile-hud-active] .mobile-notice-last:not([hidden]){display:block;font-size:13px;color:#f1dfb0;overflow-wrap:anywhere}
+.minimal-shell[data-mobile-hud] .mobile-notice-toast:not([hidden]){
+ position:absolute;z-index:6;display:block;left:calc(var(--safe-left,4px) + 56px);
+ bottom:calc(var(--safe-bottom,4px) + 132px);max-width:min(260px,calc(100% - 70px));
+ padding:5px 8px;border-radius:4px;background:#182328bc;color:#f8e5bd;
+ font:600 12px/1.2 system-ui,sans-serif;overflow-wrap:anywhere;pointer-events:none;
+}
+@media(max-height:480px){
+ .minimal-shell[data-mobile-hud] .mobile-hud-dock:not([hidden]){max-height:62dvh}
+ .minimal-shell[data-mobile-hud] #nearbyChat[data-mobile-hud-active]{height:min(64dvh,230px)}
+ .minimal-shell[data-mobile-hud] .mobile-notice-toast:not([hidden]){bottom:calc(var(--safe-bottom,4px) + 84px)}
+}
+
+.minimal-shell #mobile-hud-chat{order:0}
+.minimal-shell #mobile-hud-pack{order:1}
+.minimal-shell #mobile-hud-hands{order:2}
+.minimal-shell #mobile-hud-world{order:3}
+.minimal-shell #mobile-hud-notices{order:4}
+.minimal-shell #mobile-hud-tutorial{order:5}
+.minimal-shell #mobile-hud-invites{order:6}
+.minimal-shell #mobile-hud-patch{order:7}

@@ -324,8 +324,13 @@ export function createRealmTalkTranscript(){
 }
 export function createRealmTalkFeed({panel,list,scroll,older,latest,empty}){
  const doc=list.ownerDocument,history=createRealmTalkTranscript(),page=80;
- let follow=true,start=0,end=0,firstVisible=null;
+ let follow=true,start=0,end=0,firstVisible=null,renderPending=false,pendingPin=true;
+ const collapsed=()=>panel.hidden||panel.hasAttribute('data-mobile-hud-collapsed');
  function update(pin=true){
+  // Keep the complete spoken transcript while the HUD is folded, but
+  // don't rebuild its 80 rows or read scroll geometry on every speech.
+  if(collapsed()){renderPending=true;pendingPin=pin;return;}
+  renderPending=false;
   const oldNodes=new Map([...list.children].map(el=>[Number(el.dataset.message),el]));
   const before=firstVisible&&oldNodes.get(firstVisible),offset=before?before.offsetTop-scroll.scrollTop:0;
   older.hidden=start<=0;latest.hidden=follow;empty.hidden=history.size>0;
@@ -356,6 +361,7 @@ export function createRealmTalkFeed({panel,list,scroll,older,latest,empty}){
  older.onclick=()=>browse(-1);
  latest.onclick=recent;
  scroll.addEventListener('scroll',()=>{
+  if(collapsed())return;
   if(follow&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight>20)follow=false;
   if(!follow){
    const view=[...list.children].find(el=>el.offsetTop+el.offsetHeight>scroll.scrollTop+1);
@@ -371,9 +377,14 @@ export function createRealmTalkFeed({panel,list,scroll,older,latest,empty}){
    e.preventDefault();if(end<history.size)browse(1);else recent();
   }
  });
+ // Flush just once when the player opens the dock. Desktop follow/scroll
+ // and the full underlying history are unchanged.
+ const flush=()=>{if(renderPending&&!collapsed())update(pendingPin);};
+ if(typeof MutationObserver==='function')
+  new MutationObserver(flush).observe(panel,{attributes:true,attributeFilter:['data-mobile-hud-collapsed','hidden']});
  // In history, the first/latest controls remain accessible without mounting thousands of nodes.
  return {
-  show(on){panel.hidden=!on;},
+  show(on){panel.hidden=!on;if(on)flush();},
   clear(){history.clear();recent();},
   receive(payload,self,nameFor){
    if(!history.receive(payload,self,nameFor))return;

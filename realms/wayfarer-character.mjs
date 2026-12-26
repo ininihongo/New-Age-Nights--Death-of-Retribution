@@ -55,7 +55,7 @@ function boneSet(rig){
  return rigIndex.get(rig);
 }
 
-function aimArm(rig,index,poses,i,parent,target){
+function aimArm(rig,index,poses,i,parent,target,pole=null){
  const [name,,base,tip]=rig.bones[i];
  const next=index.get('forearm'+name.slice(-2)),[,,elbowBind,wristBind]=rig.bones[next];
  const shoulder=apply(parent,base),toward=sub(target,shoulder),dir=unit(toward);
@@ -63,7 +63,7 @@ function aimArm(rig,index,poses,i,parent,target){
  const upper=sub(tip,base),lower=sub(wristBind,elbowBind);
  const l1=norm(upper),l2=norm(lower),d=bound(norm(toward),Math.abs(l1-l2)+.002,l1+l2-.002);
  const natural=rotate(parent.q,upper);
- let bend=sub(natural,mul(dir,dot(dir,natural)));
+ let bend=reject(pole??natural,dir);
  if(norm(bend)<.006)bend=cross(dir,[Math.sign(base[0]),0,.3]);
  const along=(l1*l1-l2*l2+d*d)/(2*d),across=Math.sqrt(Math.max(0,l1*l1-along*along));
  const elbow=add(shoulder,add(mul(dir,along),mul(unit(bend),across))),hand=add(shoulder,mul(dir,d));
@@ -76,8 +76,8 @@ function aimArm(rig,index,poses,i,parent,target){
 const footCycle=(phase,side,stance=.56)=>stepCycle(phase,side>0?0:.5,stance);
 const pivot=z=>[0,0,Math.sin(.5*z),Math.cos(.5*z)];
 // Shorten the walking cycle in distance space. Keep the run cycle unchanged.
-// Blend the original distance-driven gait into half cadence at a full sprint.
-const walkRate=(child,run,runBlend=run)=>(1.61-.27*run)*(1-.5*runBlend)*(child?1.5:1);
+// Keep the recovery quick enough to bring the heel underneath the hip.
+const walkRate=(child,run,runBlend=run)=>(1.61-.27*run)*(1-.37*runBlend)*(child?1.5:1);
 const supportTime=run=>.54-.175*run;
 const walkPhase=pose=>pose.ground?.phase??(pose.phase*walkRate(pose.child,pose.motion.run)+Math.PI*.44);
 function groundFeet(rig,index,actor,pose){
@@ -99,20 +99,23 @@ function groundFeet(rig,index,actor,pose){
  // so a turn cannot instantaneously advance or rewind the current step.
  const {run,tempo,effort,drift}=pose.motion;
  const sprint=run*(1-.73*bound(Math.abs(state.grade)*3,0,1));
- const cadence=walkRate(pose.child,sprint,run)*(1+.17*lateral*lateral)*tempo;
+ // A sidestep is a short shuffle, even with the run modifier held.
+ const across=Math.abs(lateral);
+ const cadence=(walkRate(pose.child,sprint,run)*(1-across*across)+
+  (2.16-.36*sprint)*(pose.child?1.5:1)*across*across)*tempo;
  const stance=supportTime(sprint);
  const {lead,swing}=stridePlan(cadence,stance);
  const advance=Math.max(0,pose.phase-(state.previousGait??pose.phase));
- if(moving&&state.wasMoving===false){
-  const leftFirst=Math.abs(lateral)>.4?lateral>0:Math.sin(state.phase)<0;
-  state.phase=Math.PI*(leftFirst?1.34:.34);
+ // Keep the step clock continuous through input taps. Rebase a stale
+ // landing at its last visible position on a cut, never at the old goal.
+ const cut=moving&&state.heading&&heading[0]*state.heading[0]+heading[1]*state.heading[1]<.56;
+ if(moving&&(cut||!state.wasMoving)){
+  for(const row of contacts)if(row){
+   row.landing=null;row.landingYaw=null;row.ground=row.last;row.startYaw=row.yaw;
+  }
  }
- // On a quick cut, shorten the last step in the old direction. Otherwise
- // the planted ankle can be outside the leg's reach before toe-off.
- const turn=moving&&state.wasMoving&&advance>0?
-  Math.acos(bound(heading[0]*state.heading[0]+heading[1]*state.heading[1],-1,1)):0;
- state.heading=heading;
- const phase=state.phase=(state.phase??walkPhase(pose))+advance*cadence+Math.min(1.12,turn*.92);
+ if(moving)state.heading=heading;
+ const phase=state.phase=(state.phase??walkPhase(pose))+Math.min(.62,advance*cadence);
  state.wasMoving=moving;
  state.previousGait=pose.phase;
  const step=phase/Math.PI;
@@ -123,7 +126,8 @@ function groundFeet(rig,index,actor,pose){
  const uphill=weight*bound(state.grade/.32,0,1);
  const rise=uphill*(-.024*loading+.079*push-.055*transfer);
  const sway=(.012*weight+.009*uphill)*Math.sin(phase-.14);
- const compression=weight*(.014+.012*Math.cos(2*phase-.64));
+ // Absorb load on a yielding knee, then extend over the support foot.
+ const compression=weight*(.020+.010*sprint+(.014+.008*sprint)*Math.cos(2*phase-.85));
  const forward=incline*fore+sprint*fore*(.234+.022*drift+.033*Math.sin(phase*2)),
   lateralLean=incline*lateral+.135*sprint*lateral;
  const hipShift=[sway+lateralLean*.078,-forward*.078,0];
@@ -135,12 +139,15 @@ function groundFeet(rig,index,actor,pose){
   // Shift the entire contact interval slightly behind the hip. Keep
   // toe-off and touchdown one full stance distance apart.
   const bias=.009*(1-sprint)*weight*fore*fore;
-  const reach=lead/scale;
-  const desired=distance=>toWorld(ankleBind[0]*.81+lateral*distance,ankleBind[1]-fore*distance+side*Math.abs(lateral)*weight*.045);
+  const reach=lead/scale*(1-.33*pose.duck);
+  const lane=ankleBind[0]*.81+side*.035*pose.duck;
+  const desired=distance=>toWorld(lane+lateral*distance,ankleBind[1]-fore*distance+side*across*weight*.021);
   const yaw=bound(Math.atan2(lateral,Math.max(.38,fore)),-.48,.48)*weight;
   const landing=()=>{
+   // Avoid committing to a full future stride during a direction change.
    const ahead=(1-u)*swing;
-   const forecast=toWorld(lateral*ahead/scale,-fore*ahead/scale);
+   const recover=1-across*Math.min(.82,1.34*(1-u));
+   const forecast=toWorld(lateral*ahead*recover/scale,-fore*ahead/scale);
    const predicted=desired(reach-bias).map((v,k)=>v+forecast[k]-[actor.x,actor.y][k]);
    const toeShift=toWorld(Math.sin(yaw)*.039,-Math.cos(yaw)*.039).map((v,k)=>v-[actor.x,actor.y][k]);
    const tread=sample(predicted[0]+toeShift[0],predicted[1]+toeShift[1]);
@@ -148,16 +155,41 @@ function groundFeet(rig,index,actor,pose){
   };
   const foot=plantedStep(contacts,i,{planted,u},{moving,neutral:desired(0),scale,time:state.time,
    takeoff:desired((planted?reach*(1-2*u):-reach)-bias),landing,yaw:yaw+pose.yaw});
-  const turnYaw=foot.yaw-pose.yaw;
-  const [x,y]=toLocal(foot.position),tc=Math.cos(turnYaw),ts=Math.sin(turnYaw);
+  const angle=foot.yaw-pose.yaw;
+  const turnYaw=bound(Math.atan2(Math.sin(angle),Math.cos(angle)),-.62,.62);
+  // A late reversal can leave the previous world-space landing far
+  // outside the hip. Keep each boot in its own lane, including at rest.
+  const [rawX,rawY]=toLocal(foot.position);
+  // The heel folds back in early swing. Offset only the airborne foot,
+  // leaving both endpoints and the recorded world contact unchanged.
+  const fold=planted||!moving?0:foot.lift*(1-u)*weight;
+  const row=contacts[i],last=state.soles?.[i];
+  const range=(.207+.055*sprint)*(1-.22*pose.duck);
+  const low=ankleBind[1]-range,high=ankleBind[1]+range;
+  const rate=(2.55+.56*sprint)*elapsed;
+  const approach=(v,prev)=>last?bound(v,prev-rate,prev+rate):v;
+  const x=side*bound(side*approach(rawX,last?.x),.032,.154);
+  const baseY=bound(approach(rawY,last?.y),low,high);
+  (state.soles??=[])[i]={x,y:baseY};
+  const y=approach(baseY+fore*fold*(.041+.099*sprint),last?.out);
+  state.soles[i].out=y;
+  if(Math.abs(x-rawX)+Math.abs(baseY-rawY)>1e-6){
+   row.last=toWorld(x,baseY);
+   if(row.planted){row.ground=row.last;row.planted=false;row.idle=true;}
+   else if(row.landing)row.landing=null;
+  }
+  const tc=Math.cos(turnYaw),ts=Math.sin(turnYaw);
   const probe=(a,b)=>sample(...toWorld(x+a*tc-b*ts,y+a*ts+b*tc));
   const heel=probe(0,.030),toe=probe(side*.028,-.109),left=probe(-.028,-.037),right=probe(.028,-.037);
   const edges=[probe(side*.053,-.179),probe(side*.004,-.179),
    probe(-.037,.047),probe(.037,.047),probe(side*.065,-.072)];
   const tread=heel.tread||toe.tread||left.tread||right.tread||edges.some(p=>p.tread);
-  const lift=foot.lift*(tread?.129:.051+.123*sprint*effort)*(.72+.28*weight);
+  let lift=foot.lift*(tread?.135:.068+.130*sprint*effort)*(.72+.28*weight)
+   +fold*(tread?.018:.031+.057*sprint)*(1-.6*across);
+  if(last&&!tread)lift=bound(lift,last.lift-2.85*elapsed,last.lift+2.85*elapsed);
+  state.soles[i].lift=lift;
   // Drop the toes just after push-off, lifting them again for heel strike.
-  const rock=tread||!moving||planted?0:foot.lift*((.17-.33*u)*(1-sprint)+sprint*(.24-.46*u+.48*(1-u)));
+  const rock=tread||!moving||planted?0:foot.lift*((.32-.49*u)*(1-sprint)+sprint*(.39-.62*u+.5*(1-u)));
   const pitch=tread?0:bound(-Math.atan2(toe.z-heel.z,.139*scale),-.58,.58);
   const roll=tread?0:bound(-Math.atan2(right.z-left.z,.056*scale),-.46,.46);
   const height=tread?Math.max(heel.z,toe.z,left.z,right.z,...edges.map(p=>p.z)):heel.z+(toe.z-heel.z)*.216;
@@ -182,15 +214,17 @@ function walkLeg(rig,index,poses,i,parent,pose,stride,side){
  const swing=planted?1-2*u:2*eased-1;
  const lift=planted?0:Math.sin(Math.PI*u)**2;
  const reach=(.100+.082*pose.motion.run)*stride;
- const across=ankleBind[0]*.88+lateral*swing*reach*.8;
+ const across=ankleBind[0]*.88+lateral*swing*reach*.46;
  const placed=pose.ground?.feet[side<0?0:1];
- const ankle=placed?.ankle??[side*Math.max(.042,side*across),
+ const ankle=placed?.ankle??[side*bound(side*across,.042,.154),
   ankleBind[1]-fore*swing*reach+side*Math.abs(lateral)*stride*.032,
-  ankleBind[2]+lift*stride*((Math.abs(lateral)>.65?.055:.065)+.101*pose.motion.run)];
+  ankleBind[2]+lift*stride*((Math.abs(lateral)>.65?.064:.082)+.128*pose.motion.run)];
  const hip=apply(parent,hipBind);
  const thighBind=sub(kneeBind,hipBind),shinBind=sub(ankleBind,kneeBind);
  const toeTurn=placed?.turn??bound(Math.atan2(lateral,Math.max(.38,fore)),-.96,.96)*stride;
- const {knee,end:footAt}=limbContact(hip,ankle,norm(thighBind),norm(shinBind),[Math.sin(toeTurn),-Math.cos(toeTurn),0]);
+ const down=side<0?pose.kneel:0;
+ const pole=[Math.sin(toeTurn)*(1-down),-Math.cos(toeTurn)*(1-down),-down];
+ const {knee,end:footAt}=limbContact(hip,ankle,norm(thighBind),norm(shinBind),pole);
  const thighQ=align(thighBind,sub(knee,hip));
  const shinQ=spin(align(rotate(thighQ,shinBind),sub(footAt,knee)),thighQ);
  const turn=[0,0,Math.sin(toeTurn*.5),Math.cos(toeTurn*.5)];
@@ -227,6 +261,28 @@ function posesFor(rig,index,look){
   }
   const target=name.startsWith('upper_arm.')?look.hands?.[side<0?0:1]:null;
   if(target&&aimArm(rig,index,poses,i,inherited,target))continue;
+  if(!target&&walking&&(stepWeight>0||look.duck>.001)&&name.startsWith('upper_arm.')&&!look.mounted&&look.seat==null){
+   // Free arm pendulum. Shoulder leads, elbow folds on the forward
+   // pass, then the relaxed hand trails. Prop constraints take priority.
+   const tempo=look.motion.tempo,lag=.20+.095*side*look.motion.drift;
+   const a=phase-lag,advance=look.travel.fore,strafe=look.travel.side;
+   const pendulum=-side*(Math.cos(a)+.054*Math.sin(2*a))*advance;
+   const flex=.30+.14*Math.cos(a-.43)*side*advance+1.04*sprint;
+   const arc=pendulum*(.39+.41*sprint)*tempo;
+   const upperAngle=arc+.5*flex-.095*sprint;
+   const lowerAngle=upperAngle-flex;
+   const upper=norm(sub(rig.bones[i][3],base)),lower=norm(sub(...rig.bones[index.get('forearm'+name.slice(-2))].slice(2,4)));
+   const shoulder=apply(inherited,base);
+   const arm=[side*(.072-.023*sprint)+.022*strafe*Math.cos(a),
+    upper*Math.sin(upperAngle)+lower*Math.sin(lowerAngle)-.018-.047*sprint,
+    -upper*Math.cos(upperAngle)-lower*Math.cos(lowerAngle)+.021+.017*sprint];
+   const rest=apply(inherited,rig.bones[index.get('hand'+name.slice(-2))][2]);
+   const free=add(rest,mul(sub(add(shoulder,arm),rest),stepWeight));
+   const low=add(shoulder,[side*.105,-.15+.16*pendulum*stepWeight+look.kneel*(side<0?.156:.036),
+    -.295+look.kneel*(side<0?-.027:.063)]);
+   const goal=add(free,mul(sub(low,free),Math.max(look.duck,look.kneel)));
+   if(aimArm(rig,index,poses,i,inherited,goal,[side*.29,.91,-.28]))continue;
+  }
   let x=0;
   if(name.startsWith('thigh.'))x=.35*step;
   else if(name.startsWith('shin.'))x=Math.max(0,step)*.36;
@@ -249,6 +305,8 @@ function posesFor(rig,index,look){
    if(name==='neck')q=spin(q,spin(pivot(-twist-(look.wind??0)*.8),tilt(-.52*(look.ground?.forward??0))));
    if(name.startsWith('upper_arm.'))q=spin(q,curl(.14*side*drive*look.travel.side));
   }
+  if(walking&&name.startsWith('hand.')&&!look.hands?.[side<0?0:1]&&!look.mounted)
+   q=spin(q,spin(tilt(stepWeight*(.07+.095*side*Math.sin(phase-.36))),curl(side*.085*stepWeight)));
   const gripAxis=name.startsWith('hand.')?look.gripAxes?.[side<0?0:1]:null;
   if(gripAxis){
    const {across,forward}=gripBasis(rig,index,side),axis=unit(gripAxis);
@@ -429,7 +487,23 @@ export function addWayfarerCharacter(mesh,actor,look,visual,pose){
    motion.run=state.runWeight;
   }else motion.run=goal;
  }
- pose={...pose,motion};
+ const contact=pose.footPlacement?.state;
+ const goal=actor.sneaking&&!pose.mounted&&!Number.isFinite(pose.seat)?1:0;
+ // Delay planting a knee across short gaps in movement input. Lift
+ // it immediately on departure, before a full walking stride develops.
+ const moving=actor.gaitMoving??pose.stride>.035;
+ let duck=goal,kneel=moving?0:goal;
+ if(contact){
+  const dt=bound(contact.time-(contact.duckAt??contact.time),0,.1);
+  duck=contact.duck=goal+((contact.duck??goal)-goal)*Math.exp(-dt*13);
+  if(moving||!goal)contact.lastTravel=contact.time;
+  const rest=goal&&!moving&&contact.time-(contact.lastTravel??-Infinity)>.105;
+  const k=contact.kneeBlend=bound((contact.kneeBlend??kneel)+dt*(rest?2.75:-5),0,1);
+  kneel=k*k*(3-2*k);
+  contact.duckAt=contact.time;
+ }
+ motion.run*=1-.85*duck;
+ pose={...pose,motion,duck,kneel};
  if(actor.child)pose={...pose,child:true};
  if(Number.isFinite(pose.seat)){
   const pelvis=rig.bones[index.get('pelvis')][2];
@@ -443,6 +517,38 @@ export function addWayfarerCharacter(mesh,actor,look,visual,pose){
   });
   pose={...pose,stride:0,ground:{feet,pelvis:pose.mounted?pose.seat-pelvis[2]:bound(pose.seat+.035-pelvis[2],-.22,-.043),forward:0,lateral:0}};
  }else if(pose.footPlacement&&pose.travel)pose={...pose,ground:groundFeet(rig,index,actor,pose)};
+ if((duck>.001||kneel>0)&&!Number.isFinite(pose.seat)&&pose.travel){
+  // Move the pelvis back over the heels. Keep foot targets in world
+  // space so the thigh and shin solve the bend at full bone length.
+  const g=pose.ground??{feet:['.R','.L'].map(suffix=>({
+   ankle:rig.bones[index.get('foot'+suffix)][2],turn:0,q:identity})),
+   pelvis:0,forward:0,lateral:0,hipShift:[0,0,0]};
+  // Forward is local -Y. Keep the lead boot flat, fold the hind
+  // shin back and roll up on the toe. Use separate terrain samples for
+  // the knee and the boots so the stance follows a sloped floor.
+  const groundAt=(x,y)=>{
+   if(!pose.footPlacement)return 0;
+   const c=Math.cos(pose.yaw)*pose.scale,s=Math.sin(pose.yaw)*pose.scale;
+   return (pose.footPlacement.sample(actor.x-c*y-s*x,actor.y-s*y+c*x).z-pose.height)/pose.scale;
+  };
+  const kneeFloor=kneel?bound(groundAt(-.078,-.024),-.12,.12):0;
+  const feet=g.feet.map((foot,i)=>{
+   if(!kneel)return foot;
+   const x=i?.105:-.086,y=i?-.19:.174;
+   const z=i?.091+groundAt(x,y-.045):.184+bound(groundAt(x,y),kneeFloor-.08,kneeFloor+.08);
+   const turn=i?.12:-.045,rotation=spin(pivot(turn),tilt(i?0:1.18));
+   const sign=dot(rotation,foot.q)<0?-1:1;
+   const q=foot.q.map((n,k)=>n*(1-kneel)+rotation[k]*sign*kneel);
+   const ankle=add(foot.ankle,mul(sub([x,y,z],foot.ankle),kneel));
+   ankle[2]+=(i?.014:.035)*4*kneel*(1-kneel);
+   return {ankle,turn:foot.turn+(turn-foot.turn)*kneel,q:q.map(n=>n/Math.hypot(...q))};
+  });
+  const sneak=g.pelvis*(1-.56*duck)-.147*duck;
+  const pelvis=sneak+(kneeFloor-.285-sneak)*kneel;
+  const hips=[g.hipShift[0]*(1-kneel),g.hipShift[1]+.062*duck,0];
+  pose={...pose,ground:{...g,feet,pelvis,hipShift:hips,
+   forward:g.forward*(1-.54*duck)+.61*duck-.24*kneel}};
+ }
  if(pose.kick&&!pose.mounted&&!Number.isFinite(pose.seat)){
   const k=pose.kick,feet=['.R','.L'].map((suffix,i)=>{
    const bind=rig.bones[index.get('foot'+suffix)][2],existing=pose.ground?.feet?.[i];
@@ -469,6 +575,12 @@ export function addWayfarerCharacter(mesh,actor,look,visual,pose){
  const c=Math.cos(pose.yaw)*pose.scale,s=Math.sin(pose.yaw)*pose.scale;
  const world=([x,y,z])=>[actor.x-c*y-s*x,actor.y-s*y+c*x,pose.height+(z-floor)*pose.scale];
  const worldVector=([x,y,z])=>[-c*y-s*x,-s*y+c*x,z*pose.scale];
+ if(mesh.captureBones){
+  for(const [i,[name,,at,end]] of rig.bones.entries()){
+   if(/^(pelvis|spine|chest|neck|head|upper_arm|forearm|hand|thigh|shin|foot)(\.|$)/.test(name))
+    mesh.captureBones[name]=[world(apply(frames[i],at)),world(apply(frames[i],end))];
+  }
+ }
  for(const {vertices,faces,materials,choice} of parts){
   const points=vertices.map(world),inks=materials.map(row=>inkFor(row,visual,choice));
   for(let i=0;i<faces.length;i+=4)mesh.tri(points[faces[i]],points[faces[i+1]],points[faces[i+2]],inks[faces[i+3]]);

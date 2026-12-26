@@ -654,6 +654,20 @@ export function scanFineWater(s,active,temperature=null){
  m.scanAt=now+.65;
  fwFocus(m,s,active);
  fwProbeNearby(m,s);
+ // Revisit a bounded set of moving marine cells. The fine solver still
+ // tests the actual side sill, ice, walls and available ocean credit.
+ if(s.waterCycle&&s.waterWaves?.volumeModel===1){
+  const waves=Object.values(s.waterWaves.cells),n=waves.length;
+  for(let i=0,budget=3;i<Math.min(n,32)&&budget;i++){
+   const v=waves[((m.surfCursor??0)+i)%n];
+   if(v.h<.009)continue;
+   const kind=terrain(s,v.x,v.y);
+   if(kind!=='ocean'&&kind!=='sand')continue;
+   for(const c of fineWaterParentCells(v.x,v.y))fwEnqueue(m,c.q,c.r);
+   budget--;
+  }
+  m.surfCursor=n?((m.surfCursor??0)+7)%n:0;
+ }
  if(!m.rows||m.sourceTurns%8===0){
   m.rows=[Object.keys(s.voxelWater??{}),Object.keys(s.waterFeeds??{})];
  }
@@ -688,10 +702,8 @@ export function scanFineWater(s,active,temperature=null){
   }
  }
 }
-// A dissipative six-face shallow-water approximation. Rates are limited
-// by pressure head and free cross-section, never by prior motion direction.
-// At most 1/6 of the common head difference crosses any face per beat;
-// opposite banks therefore cannot slosh via numerical overshoot.
+// A dissipative six-face shallow-water approximation. Common level
+// pressure is limited separately from the downhill depth over the sill.
 export function fineWaterNextTime(s){
  const m=fwUse(s)?fwState(s):null;
  return m?.queue.size?m.next:Infinity;
@@ -709,9 +721,12 @@ function fwOpening(s,a,b,side,surface,receivingBed){
  if(surface>=high)return {sill:Math.max(base,(p+q)*.5),fraction:1};
  return {sill:(low+surface)*.5,fraction:(surface-low)/(high-low)};
 }
+// Half a centre spacing covers a wall that passes through a hex centre.
+// Use the same clearance for hydraulic flux and visual joins.
+const fwWallReach=.250001;
 export function fineWaterSurfacesMeet(s,a,b,side){
  if(a.head===null||b.head===null||a.ice||b.ice||!sameRealmLand(s,a,b)&&!a.sea&&!b.sea||
-    wallBlocks(s,(a.x+b.x)*.5,(a.y+b.y)*.5))return false;
+    wallBlocks(s,(a.x+b.x)*.5,(a.y+b.y)*.5,fwWallReach))return false;
  // A sheltered wet basin can sit below the side even though water spills
  // into it from above. Only beds whose surfaces touch share a water plane.
  return fwOpening(s,a,b,side,Math.min(a.head,b.head),b.bed)!==null;
@@ -720,17 +735,33 @@ export function tickFineWater(s,onFlow=null){
  if(!fwUse(s)||!realmOption(s,'voxelDynamics'))return 0;
  const m=fwState(s);
  if(s.time+fwEPS<m.next)return 0;
- m.next=s.time+fwSTEP/(s.waterFlowPace===2?1.6:1);
+ // Revisit only active inland transfers between normal global sweeps.
+ // Keep one shared deadline for the ordinary queue, including tides,
+ // thawing, edits and distant work. Never multiply the world clock.
+ const beat=fwSTEP/(s.waterFlowPace===2?1.6:1);
+ const rapid=m.rapid??=new Map(),pulse=s.time+fwEPS<(m.sweep??-Infinity);
+ if(!pulse)m.sweep=s.time+beat;
+ m.next=m.sweep;
+ // Prioritize inland flow fronts with a small bounded extra slice.
+ // A moving donor has six neighbours, but most dry cells do no work.
+ const slice=fwSLICE+(!s.waterCycle||!s.waterWaves?.volumeModel?12:0);
  const selected=[],cache=new Map(),delta=new Map(),changed=new Set();
  const take=id=>{
   const spot=m.queue.get(id);if(!spot)return;
   selected.push(spot);m.queue.delete(id);m.near.delete(id);
  };
- if(m.priority)take(m.priority);m.priority=null;
- // Reserve a quarter of each beat for the globally oldest work. A newly
- // busy player cannot stop an existing front in another region.
- if(m.near.size)for(const id of m.near){if(selected.length>=fwSLICE-6)break;take(id);}
- for(const id of m.queue.keys()){if(selected.length>=fwSLICE)break;take(id);}
+ if(pulse){
+  for(const [id,spot] of rapid){
+   rapid.delete(id);
+   if(m.water[id]>0)selected.push(spot);
+   if(selected.length>=16)break;
+  }
+ }else{
+  if(m.priority)take(m.priority);m.priority=null;
+  // Reserve six slots for globally oldest work regardless of view.
+  if(m.near.size)for(const id of m.near){if(selected.length>=slice-6)break;take(id);}
+  for(const id of m.queue.keys()){if(selected.length>=slice)break;take(id);}
+ }
  if(!selected.length)return 0;
  const fluid=fwPhase(s,'water'),solidify=[],liquefy=[],unit=fwProjectedUnit(s),limit=FINE_WATER_BUCKET*mobileColumnLimit(s);
  const fetch=(q,r)=>{
@@ -749,6 +780,12 @@ export function tickFineWater(s,onFlow=null){
   if(fwImportParent(s,m,c.x0,c.y0,stock))imported.add(key);
   return true;
  };
+ // Only the conserved face oscillator supplies run-up pressure. Never
+ // feed camera interpolation, foam or the local SPH residual into mass.
+ const marineHead=c=>{
+  const h=s.waterWaves?.volumeModel===1?s.waterWaves.cells[cellKey(c.x0,c.y0)]?.h??0:0;
+  return c.head+Math.max(-c.depth*.55,Math.min(.12,.48*h));
+ };
  const crossings=new Map(),incoming=new Map(),outgoing=new Map();
  const add=(a,n)=>{delta.set(a.id,(delta.get(a.id)??0)+n);changed.add(cellKey(a.x0,a.y0));};
  let ocean=0,edges=0,allocated=0;
@@ -764,7 +801,7 @@ export function tickFineWater(s,onFlow=null){
    if(voxelProperties('ice',{temperature:m.temperature}).phaseTarget==='water')liquefy.push(a);
    continue;
   }
-  if(!raw&&!a.sea)continue;
+  if((!raw&&!a.sea)||(pulse&&a.sea))continue;
   if(a.sea&&s.waterCycle&&raw){add(a,-raw);ocean+=raw;}
   if(!a.sea&&fluid.phaseTarget==='ice'&&a.depth<.26&&!(s.fineSnowVersion===1&&s.fineSnowWet?.[a.id]>0)){
    const cold=(m.cold??=new Map()),since=cold.get(a.id)??s.time;
@@ -773,16 +810,16 @@ export function tickFineWater(s,onFlow=null){
   }else m.cold?.delete(a.id);
   if(a.sea&&!s.waterCycle)continue;
   if(pending(a))continue;
-  const aHead=a.sea?a.head:a.bed+raw*unit;
+  const aHead=a.sea?marineHead(a):a.bed+raw*unit;
   const targets=[];
   for(let side=0;side<neighbors.length;side++){
    const [dq,dr]=neighbors[side],b=fetch(q+dq,r+dr),midX=(a.x+b.x)*.5,midY=(a.y+b.y)*.5;
-   if(b.ice||a.sea&&b.sea||b.sea&&!s.waterCycle||
-      !sameRealmLand(s,a,b)&&!a.sea&&!b.sea||wallBlocks(s,midX,midY))continue;
+   if(b.ice||pulse&&b.sea||a.sea&&b.sea||b.sea&&!s.waterCycle||
+      !sameRealmLand(s,a,b)&&!a.sea&&!b.sea||wallBlocks(s,midX,midY,fwWallReach))continue;
    if(pending(b)){fwEnqueue(m,q,r);continue;}
    const cover=b.ice?0:fineSnowDepth(s,b.q,b.r);
    const snowBed=cover&&roadSurfaceHeight(s,b.x,b.y)==null?cover:0;
-   const other=b.sea?b.head:b.bed+b.mass*unit,gap=aHead-other;
+   const other=b.sea?marineHead(b):b.bed+b.mass*unit,gap=aHead-other;
    if(gap<unit*1.99)continue;
    const face=fwOpening(s,a,b,side,aHead,b.bed+snowBed);
    if(!face)continue;
@@ -793,10 +830,22 @@ export function tickFineWater(s,onFlow=null){
    // Hydraulic discharge increases with open depth and pressure, with a
    // shallow film limited by its wet cross-section instead of sticky
    // "cohesion". Free drops use the over-sill head (weir flow).
-   const section=Math.min(.40,under+.70*head);
-   const rate=(section*Math.sqrt(head)*2.4+.09*head)*(fall>.012?1.25:1);
-   const discharge=Math.min(head,rate)*fraction;
-   const count=Math.min(Math.floor(gap/unit/8+fwEPS),Math.floor(opening/unit/3+fwEPS),Math.floor(discharge/unit));
+   const inland=!a.sea&&!b.sea;
+   const drop=inland?Math.max(0,a.bed-b.bed):0;
+   const section=Math.min(.40,under+(inland?.92:.70)*head);
+   // Local shallow-water face velocity. Resist thin films and accelerate
+   // over a free lip without drawing from below the wetted sill.
+   const speed=Math.sqrt(2*9.81*(head+Math.min(.18,drop)));
+   const transmission=section/(section+(inland?.003:.012));
+   const rate=section*speed*fwSTEP/.5*transmission*(fall>.012?1.22:1)+.058*head;
+   // Enlarge inland conveyance, retaining the side aperture and stock
+   // limits. A dry receiving channel can accept a larger fraction.
+   const discharge=Math.min(head,rate*(inland?2.85:1))*fraction;
+   // Use the bed drop separately from the pressure in a shared pool.
+   // Retain the six-face pressure limit on level pools and sea edges.
+   const downhill=Math.min(gap,drop);
+   const pressure=(gap-downhill)/7+downhill*.82;
+   const count=Math.min(Math.floor(pressure/unit+fwEPS),Math.floor(opening/unit*(drop>0?.82:1/3)+fwEPS),Math.floor(discharge/unit));
    if(count>0)targets.push({b,count,head});
    else if((fraction===1||discharge>=unit*.25)&&Math.floor(gap/unit+fwEPS)>=2)targets.push({b,count:1,head,min:true});
   }
@@ -805,6 +854,23 @@ export function tickFineWater(s,onFlow=null){
   // to one best face per donor to prevent one-quantum checkerboarding.
   if(targets.some(t=>!t.min))targets.splice(0,targets.length,...targets.filter(t=>!t.min));
   else if(targets.length>1)targets.splice(0,targets.length,targets.reduce((a,b)=>a.head>=b.head?a:b));
+  // Allocate a limited donor proportionally rather than draining into
+  // the first axial direction. Integer largest remainders conserve stock.
+  if(!a.sea&&targets.length>1){
+   const stock=raw-(outgoing.get(a.id)??0);
+   let demand=0;
+   for(const t of targets)demand+=t.count;
+   if(demand>stock&&stock>0){
+    let spare=stock;
+    for(const t of targets){
+     const scaled=t.count*stock;
+     t.count=Math.floor(scaled/demand);spare-=t.count;
+     t.remainder=scaled%demand;
+    }
+    targets.sort((a,b)=>b.remainder-a.remainder||b.head-a.head);
+    for(let i=0;i<spare;i++)targets[i].count++;
+   }
+  }
   let left=a.sea?Infinity:Math.max(0,raw-(outgoing.get(a.id)??0));
   for(const {b,count,head,min} of targets){
    const inflow=incoming.get(b.id)??0;
@@ -818,6 +884,12 @@ export function tickFineWater(s,onFlow=null){
    else{
     if(!m.water[b.id]&&!delta.has(b.id))allocated++;
     incoming.set(b.id,inflow+n);add(b,n);
+   }
+   if(n>=3&&!a.sea&&!b.sea){
+    // FIFO, no duplicates. Preserve a place for both the wetting front
+    // and the pool feeding it, even if the viewer moves away.
+    if(rapid.size<96)rapid.set(b.id,[b.q,b.r]);
+    if(left>n&&rapid.size<96)rapid.set(a.id,[a.q,a.r]);
    }
    left-=n;edges++;
    emit(a,b,n,head);
@@ -853,6 +925,7 @@ export function tickFineWater(s,onFlow=null){
   if(!(m.water[a.id]>0))continue;
   fwWrite(m,a,-m.water[a.id]);changed.add(cellKey(a.x0,a.y0));
  }
+ if(rapid.size)m.next=Math.min(m.sweep,s.time+beat/3);
  if(onFlow)for(const {a,b,n,energy} of crossings.values())onFlow(a,b,n/FINE_WATER_BUCKET,energy);
  fwPublish(s,changed);
  return edges;

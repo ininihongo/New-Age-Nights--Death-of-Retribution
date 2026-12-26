@@ -201,13 +201,14 @@ export function addFittedLinearSite(mesh,job,tile,stage,{height,paint,vertical,w
  }
  const tier=job.tier??'town',width=job.wideStreets===1?settlementStreetWidth(tier):STREET_WIDTH[tier]??STREET_WIDTH.town;
  const approach=tile.bridgeLanding===1||tile.bridgeLanding===-1;
- const bridgeZ=tile.bridgeZ??(approach?job.tiles[job.i+tile.bridgeLanding]?.bridgeZ:undefined);
+ const grade=tile.bridgeGrade;
+ const bridgeZ=grade?(grade.z0+grade.z1)*.5:tile.bridgeZ??(approach?job.tiles[job.i+tile.bridgeLanding]?.bridgeZ:undefined);
  const surveyed=Number.isFinite(bridgeZ);
  const stagePct=Math.min(75,stage);
  if(surveyed){
-  const z=bridgeZ*vertical;
+  const z=(grade?(approach?(grade.bank?grade.z0:grade.z1):(grade.z0+grade.z1)*.5):bridgeZ)*vertical;
   const span=bridgeLaneWidth(tier,width);
-  const edges=(approach?[tile.bridgeLanding===1?b:a]:[a,b]).map(p=>({...p,height:z,width:span}));
+  const edges=(approach?[tile.bridgeLanding===1?b:a]:[a,b]).map(p=>({...p,height:grade?(p===a?grade.z0:grade.z1)*vertical:z,width:span}));
   addBridgeFacing(mesh,{x:f.x,y:f.y,height:z,kind:job.kind,deck:true,edges,approach},stagePct);
   if(stagePct>=50){
    const start=approach&&tile.bridgeLanding===1?0:-f.length/2;
@@ -216,7 +217,8 @@ export function addFittedLinearSite(mesh,job,tile,stage,{height,paint,vertical,w
    const colors=job.kind==='stone'?STONE:WOOD,n=Math.max(1,Math.ceil((lip-start)/.17));
    for(let i=0;i<n;i++){
     const u=blend(start,lip,i/n),v=blend(start,lip,(i+1)/n);
-    mesh.quad(f.at(u,-span/2,h),f.at(v,-span/2,h),f.at(v,span/2,h),f.at(u,span/2,h),colors[1+i%2]);
+    const at=t=>grade?blend(grade.z0,grade.z1,(t-start)/(end-start))*vertical+BRIDGE_TOP_BIAS:h;
+    mesh.quad(f.at(u,-span/2,at(u)),f.at(v,-span/2,at(v)),f.at(v,span/2,at(v)),f.at(u,span/2,at(u)),colors[1+i%2]);
    }
   }
   if(approach){

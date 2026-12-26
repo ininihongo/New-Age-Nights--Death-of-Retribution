@@ -10748,10 +10748,20 @@ function surveyFlatBridges(s,route,kind){
   if(kind==='dirt')return {route};
   const cap=kind==='stone'?24:16,point=route.map(roadWorkPoint),
    land=point.map((p,i)=>({z:bridgeLandingHeight(s,p.x,p.y),wet:wetPlacementTile(s,route[i].x,route[i].y)}));
-  const bridges=new Map(),landings=new Map();
-  const mark=(a,b,z)=>{
+  const bridges=new Map(),landings=new Map(),grades=new Map();
+  const mark=(a,b,za,zb=za)=>{
    landings.set(a,1);landings.set(b,-1);
-   for(let i=a+1;i<b;i++)bridges.set(i,z);
+   const start=point[a],end=point[b],dx=end.x-start.x,dy=end.y-start.y,den=dx*dx+dy*dy;
+   const z=p=>za+(zb-za)*((p.x-start.x)*dx+(p.y-start.y)*dy)/den;
+   for(let i=a;i<=b;i++){
+    const t=route[i],[u,v]=roadLinePoints(t),p=point[i],deck=i>a&&i<b;
+    const first=i===a?p:u,last=i===b?p:v;
+    const line=[first.x-t.x,first.y-t.y,last.x-t.x,last.y-t.y];
+    const grade={line,z0:z(first),z1:z(last),deck,...(!deck?{bank:i===a}:null)};
+    const previous=grades.get(i);if(previous&&!deck&&!previous.deck)grade.other=previous;
+    grades.set(i,grade);
+    if(deck)bridges.set(i,z(p));
+   }
   };
   const match=(a,b)=>{
    if(land[a].wet||land[b].wet||b-a-1>cap||Math.abs(land[a].z-land[b].z)>FLAT_BRIDGE_BANK_TOLERANCE)return null;
@@ -10759,21 +10769,14 @@ function surveyFlatBridges(s,route,kind){
    for(let i=a+1;i<b;i++)if(!land[i].wet&&land[i].z>z+FLAT_BRIDGE_BANK_TOLERANCE)return null;
    return z;
   };
-  // First anchor every water crossing to the closest compatible dry roads.
+  // The nearest dry segments define the straight crossing; bank heights
+  // are independent, and the deck rises uniformly between them.
   for(let i=1;i<land.length-1;i++){
    if(!land[i].wet||bridges.has(i))continue;
    let tail=i;while(land[tail+1]?.wet)tail++;
-   if(tail-i+1>cap)return {route,reason:'That crossing is too wide. Find closer banks for this bridge.'};
-   let best=null;
-   for(let a=i-1;a>=Math.max(0,i-5)&&!land[a].wet;a--)
-    for(let b=tail+1;b<Math.min(land.length,tail+6)&&!land[b].wet;b++){
-     const z=match(a,b);if(z===null)continue;
-     // Equal heights matter more than shaving one short segment off a span.
-     const score=(b-a)*.09+Math.abs(land[a].z-land[b].z)*4;
-     if(!best||score<best.score)best={a,b,z,score};
-    }
-   if(!best)return {route,reason:'A flat bridge needs road landings at the same height. Level the banks or choose another crossing.'};
-   mark(best.a,best.b,best.z);i=best.b-1;
+   const a=i-1,b=tail+1;
+   if(!land[a]||!land[b]||land[a].wet||land[b].wet)return {route,reason:'A bridge needs dry road landings at both ends.'};
+   mark(a,b,land[a].z,land[b].z);i=tail;
   }
   // In a dry trench, bridge a marked depression rather than grading the
   // entire route down and back up. Do not roof an ordinary rolling road.
@@ -10788,7 +10791,7 @@ function surveyFlatBridges(s,route,kind){
     mark(a,b,z);a=b-1;break;
    }
   }
-  return {route:route.map((t,i)=>bridges.has(i)?{...t,bridgeZ:bridges.get(i),flatBridge:true}:landings.has(i)?{...t,bridgeLanding:landings.get(i)}:t)};
+  return {route:route.map((t,i)=>bridges.has(i)?{...t,bridgeZ:bridges.get(i),bridgeGrade:grades.get(i)}:landings.has(i)?{...t,bridgeLanding:landings.get(i),bridgeGrade:grades.get(i)}:t)};
 }
 export function inspectRoadPlacement(s,p,a){
   const b=record(s.buildings,a.flag),end={x:a.x,y:a.y};
@@ -10809,7 +10812,7 @@ export function inspectRoadPlacement(s,p,a){
   const sameFinish=roadAt(s,x,y)===a.kind&&current===tier;
   const keepTier=streetRank(current)>streetRank(tier);
   const error=freeRoadSiteError(s,t,a.kind,tier,p)??(!duplicate&&row?.lines.length>=8?'Too many road segments cross this spot. Choose a slightly different route.':null);
-  if(!error&&(!duplicate||!sameFinish&&!keepTier))tiles.push(t);
+  if(!error&&(!duplicate||!sameFinish&&!keepTier||t.bridgeGrade&&JSON.stringify(t.bridgeGrade)!==JSON.stringify(row?.bridgeGrade)))tiles.push(t);
   return {...t,ok:!error,error};
  });
  const reason=cells.find(t=>t.error)?.error??(!tiles.length?'Choose an open route with at least one new or upgradable road tile.':null);
@@ -10854,7 +10857,7 @@ function commitRoadGeometry(s,r,tile){
   }
   const legacy=!!roadAt(s,tx,ty);
   if(streetRank(roadTier(s,tx,ty))<=streetRank(r.tier))setStreet(s,tx,ty,tile.roadMaterial??r.kind,r.tier??'town',false,r.wideStreets===1);
-  if(tile.line){setExactRoad(s,tx,ty,tile.line,legacy,tile.flatBridge?tile.bridgeZ:undefined);bumpMap(s);}
+  if(tile.line){setExactRoad(s,tx,ty,tile.line,legacy,tile.flatBridge?tile.bridgeZ:undefined,tile.bridgeGrade);bumpMap(s);}
   if(s.buildings[r.flag]&&!s.buildings[r.flag].generated)(s.roadOwners??={})[k]=r.flag;
   const route=r.route??r.tiles,i=route.findIndex(t=>t.x===tx&&t.y===ty);
   for(const adj of [route[i-1],route[i+1]])if(adj&&roadAt(s,adj.x,adj.y))addRoadLink(s,tile,adj);
@@ -12468,10 +12471,25 @@ function takeBodyBelongings(s,d,n){
  // Historic simulation code still expects these dictionaries on actor objects.
  if(o===n){n.pack={};n.quality={};}
 }
+// Save only visible model choices. Neither packs nor private character
+// state belong on a ground prop. Physics remains local to each renderer.
+function fallenModel(s,n){
+ const model={};
+ for(const field of ['gender','child','creature','warKind','hostileForm','wild','animal','stage','sex','coatTrait','tier','armor','size','skinVariant','factionColor']){
+  const v=n[field];if(['string','number','boolean'].includes(typeof v))model[field]=v;
+ }
+ if(n.appearance){
+  model.appearance={};
+  for(const field of ['gender','skin','hair','hairColor','beard','body','height','head','shirt','pants','boots','belt','race']){
+   const v=n.appearance[field];if(typeof v==='string'||Number.isFinite(v))model.appearance[field]=v;
+  }
+ }
+ return {model,fellAt:s.time};
+}
 function leaveCharacterBody(s,n,deferEstate=false){
  if(n.corpseId||!Number.isFinite(n.x+n.y))return;
  const id=next(s,'d'),body={id,x:n.x,y:n.y,flag:null,reserved:null,unclaimed:true,pack:{},
-  corpse:{name:n.name??'Fallen wayfarer',wild:null,shape:'person',person:true,color:'#7e6352',meat:0,angle:Math.atan2(n.aimY??0,n.aimX??1),fadesAt:realmCalendarTime(s)+DAY*4}};
+  corpse:{...fallenModel(s,n),name:n.name??'Fallen wayfarer',wild:null,shape:'person',person:true,color:'#7e6352',meat:0,angle:Math.atan2(n.aimY??0,n.aimX??1),fadesAt:realmCalendarTime(s)+DAY*4}};
  if(n.inside&&s.buildings[n.inside]?.hp>0)Object.assign(body,{inside:n.inside,houseHeight:houseLevel(n)});
  if(!n.role&&!deferEstate&&n.flag){
   body.corpse.originBanner=n.flag;
@@ -12646,7 +12664,7 @@ function leaveHostileBody(s,target,hunted,slayer=null,actualBelongingsOnly=false
  const pack=hunted?{...realmCost(s,equipment,'lootYield')}:{};
  const id=next(s,'d'),wound=target.aimX||target.aimY?Math.atan2(target.aimY??0,target.aimX??1):hash(s.seed,Math.floor(target.x),Math.floor(target.y),2806)*Math.PI*2;
  const body={id,x:target.x,y:target.y,flag:null,reserved:null,unclaimed:true,pack,
-  corpse:{name:target.creature??beast?.label??'Hostile',wild:target.wild??null,shape:beast?.shape??'person',
+  corpse:{...fallenModel(s,target),name:target.creature??beast?.label??'Hostile',wild:target.wild??null,shape:beast?.shape??'person',
    hostileType:beast?.label??smartHostileKin(target)??target.warKind??target.creature??'Hostile',originCamp:target.camp??null,
    color:beast?.color??(smartHostileKin(target)==='Orc'?'#795948':'#82734d'),
    meat:hunted?(record(wildMeat,target.wild)??0):0,angle:wound,fadesAt:realmCalendarTime(s)+DAY*4}};
@@ -12947,7 +12965,7 @@ function towerHit(s,tower,force){
 function leaveWarPlanBody(s,n){
  if(!n.warPlanPapers?.length||!Number.isFinite(n.x+n.y))return;
  const id=next(s,'d'),body={id,x:n.x,y:n.y,flag:null,reserved:null,unclaimed:true,pack:{},
-  corpse:{name:n.name??'Fallen captain',wild:null,shape:'person',color:'#7e6352',meat:0,angle:Math.atan2(n.aimY??0,n.aimX??1),fadesAt:realmCalendarTime(s)+DAY*4}};
+  corpse:{...fallenModel(s,n),name:n.name??'Fallen captain',wild:null,shape:'person',color:'#7e6352',meat:0,angle:Math.atan2(n.aimY??0,n.aimX??1),fadesAt:realmCalendarTime(s)+DAY*4}};
  if(n.inside&&s.buildings[n.inside]?.hp>0)Object.assign(body,{inside:n.inside,houseHeight:houseLevel(n)});
  moveBattlePlanPapers(s,n,body);s.drops[id]=body;
 }
@@ -13351,7 +13369,9 @@ function classForcedMove(s,n,dx,dy,kind='push',sourceType=null,flowElement=null)
   kind==='push'&&classBuff(s,n,'immune:knockback')||['thunder','sonic'].includes(sourceType)&&classBuff(s,n,'immune:acousticMove'))return false;
  if(['push','pull'].includes(kind)&&Math.hypot(dx,dy)>.01&&classMireRoot(s,n))return false;
  const factor=(kind==='push'?Math.max(0,1-classBuff(s,n,'knockbackResist')):1)*(['A','W'].includes(flowElement)?1-clamp(classBuff(s,n,'flowResist'),0,1):1);
- return factor>0&&classMove(s,n,dx*factor,dy*factor);
+ const moved=factor>0&&classMove(s,n,dx*factor,dy*factor);
+ if(moved&&kind==='push'&&Math.hypot(dx,dy)*factor>.25)n.bodyImpulse={at:s.time,x:dx,y:dy};
+ return moved;
 }
 function sneakSpellStamp(s,p){
  const q=p.subclassSneakSpellEdge;return q?.until>s.time&&q.life===familyIdentity(p)&&realmSneaking(s,p)?q.id:null;
@@ -15308,6 +15328,7 @@ function classKickPush(s,p,n,length,direction=null){
   const x=n.x+ux*step,y=n.y+uy*step;
   const before={x:n.x,y:n.y};
   if(!elementalDisplace(s,n,ux*step,uy*step)||distance(n,before)<step-.001)return classKickWallAt(s,n,x,y);
+  n.bodyImpulse={at:s.time,x:ux,y:uy};
   noteClassMotion(s,n,before.x,before.y);
  }
  return false;
@@ -21573,7 +21594,7 @@ function leaveLivestockCarcass(s,n,e){
   feather=Math.floor(feathers*(juvenile?.5:1)),id=next(s,'d'),model=LIVESTOCK[n.animal];
  const body=s.drops[id]={id,x:n.x,y:n.y,flag:null,reserved:null,unclaimed:true,
   pack:{...(hide?{hide}:{}),...(feather?{feather}:{})},
-  corpse:{name:model.name,wild:n.animal,livestock:true,shape:n.animal,color:model.color,meat:portions,portrait:{sex:n.sex,stage:n.stage,coatTrait:n.traits?.coat??n.coatTrait},...(juvenile?{juvenile:true}:{}),
+  corpse:{...fallenModel(s,n),name:model.name,wild:n.animal,livestock:true,shape:n.animal,color:model.color,meat:portions,portrait:{sex:n.sex,stage:n.stage,coatTrait:n.traits?.coat??n.coatTrait},...(juvenile?{juvenile:true}:{}),
    angle:Math.atan2(n.y-e.y,n.x-e.x),fadesAt:realmCalendarTime(s)+DAY*4}};
  n.corpseId=id;
  return body;

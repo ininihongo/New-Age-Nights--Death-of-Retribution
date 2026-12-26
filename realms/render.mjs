@@ -1500,11 +1500,25 @@ export function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
  const farStamp=refreshFar?farBeat:previous?.farBeat??farBeat;
  const version=[viewMark,physical,s.waterMotionRevision??0,modern?farScope+'/'+farStamp:''].join('/');
  if(previous?.version!==version){
-  const first=new Set([...Object.keys(s.voxelWater??{}),...Object.keys(s.waterFeeds??s.waters??{}),...Object.keys(s.waterMotion??{})]);
+  // Build physical candidates only when their revision, bank identity,
+  // or view bounds change. Water outside the sight snapshot could never
+  // contribute here, including to the distant-water path.
+  const within=id=>{const [x,y]=id.split(',').map(Number);return x>=bounds[0]&&x<=bounds[2]&&y>=bounds[1]&&y<=bounds[3];};
+  const bank=s.waterFeeds??s.waters,physicalKey=[s.waterRevision??0,modern,...bounds].join('/');
+  const unchanged=previous?.physicalKey===physicalKey&&previous.voxelBank===s.voxelWater&&previous.nativeBank===bank;
+  const physicalIds=unchanged?previous.physicalIds:new Set([...Object.keys(s.voxelWater??{}),...Object.keys(bank??{})].filter(within));
+  const first=new Set(physicalIds);
+  for(const id of Object.keys(s.waterMotion??{}))if(within(id))first.add(id);
   const ids=new Set([...first,...previous?.cells.keys()??[]]),cells=new Map();
   const fine=new Map(),fineParents=modern?new Set([...first,...previous?.fineParents??[]]):new Set();
-  if(modern)for(const row of fineWaterView(s,Math.max(bounds[0],nearX-reach-1),Math.max(bounds[1],nearY-reach-1),
-   Math.min(bounds[2],nearX+reach+1),Math.min(bounds[3],nearY+reach+1)))fineParents.add(row.key);
+  const nearKey=[physicalKey,nearX,nearY,reach].join('/');
+  let nearFine=previous?.nearKey===nearKey&&previous.fineBank===s.fineWater?previous.nearFine:null;
+  if(modern&&!nearFine){
+   nearFine=[];
+   for(const row of fineWaterView(s,Math.max(bounds[0],nearX-reach-1),Math.max(bounds[1],nearY-reach-1),
+    Math.min(bounds[2],nearX+reach+1),Math.min(bounds[3],nearY+reach+1)))nearFine.push(row.key);
+  }
+  if(modern)for(const id of nearFine)fineParents.add(id);
   const spill=s.waterSpillRevision??0,source=[s.mapRevision??0,s.waterRevision??0,s.waterMotionRevision??0,Math.round(tideLevel(s)*48)].join('/');
   const cadence=source===previous?.source?previous.cadence:time;
   let blend=waterBlendDuration(time,previous?.cadence??null);
@@ -1555,7 +1569,7 @@ export function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
     nextFineParents.add(id);
    }
   }
-  previous={key,version,cells,fine,fineParents:nextFineParents,sight,spill,source,cadence,motionRev,volumeRev,waveAt,volumeAt,waveCadence,volumeCadence,distant,farScope,farBeat:farStamp,farPhysical:refreshFar?physical:previous?.farPhysical};
+  previous={key,version,cells,fine,fineParents:nextFineParents,sight,spill,source,cadence,motionRev,volumeRev,waveAt,volumeAt,waveCadence,volumeCadence,distant,farScope,farBeat:farStamp,farPhysical:refreshFar?physical:previous?.farPhysical,physicalKey,physicalIds,voxelBank:s.voxelWater,nativeBank:bank,nearKey,nearFine,fineBank:s.fineWater};
   waters2d.set(canvas,previous);
  }
  const xmin=cam.x-w/2/z-1,xmax=cam.x+w/2/z,ymin=cam.y-h/2/z-1,ymax=cam.y+h/2/z;

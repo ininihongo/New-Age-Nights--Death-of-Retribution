@@ -95,7 +95,7 @@
  max-height:min(60dvh,calc(100dvh - var(--safe-top) - var(--skill-space)));
  bottom:var(--skill-space);
 }
-.minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #handStatus:not([hidden],[data-layout-custom]) {
+.minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #handStatus:not([hidden],[data-layout-custom],[data-hud-minimized]) {
  bottom:calc(var(--safe-bottom) + var(--skill-hotbar-height,70px) + 6px)
 }
 @media (pointer:coarse),(max-width:690px) {
@@ -104,7 +104,7 @@
  }
  .minimal-shell .skill-hotbar-slots {width:clamp(244px,89vw,398px);gap:2px}
  .minimal-shell .skill-hotbar-window:is([data-skill-column="0"],[data-skill-column="1"]) .skill-hotbar-slots {width:43vw}
- .minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #handStatus:not([hidden],[data-layout-custom]) {
+ .minimal-shell:has(#abilityBar.skill-hotbars:not([hidden])) #handStatus:not([hidden],[data-layout-custom],[data-hud-minimized]) {
   bottom:calc(var(--safe-bottom) + var(--skill-hotbar-height,70px) + 88px)
  }
  .minimal-shell .skill-hotbar-controls button,.minimal-shell .skill-hotbar-reopen button {min-height:30px;min-width:30px}

@@ -102,7 +102,12 @@ export function creatureFoot(actor,index,origin,neutral,{offset=0,scale=1,length
  const stride=clamp((actor.stride??0)*1.75,0,1);
  // Short limbs need more cycles per metre, even at walking speed.
  cadence??=Math.max(1.25,TAU*stance/(16*length*scale*1.24));
- const phase=(actor.gait??0)*cadence+phaseOffset;
+ // Integrate cadence changes instead of multiplying the whole distance
+ // travelled by a new rate every time a creature accelerates.
+ const gait=actor.gait??0,states=placement?(placement.state.cycles??=[]):null;
+ const last=states?.[index],delta=gait-(last?.gait??gait);
+ const phase=last&&delta>=0&&delta<6?last.phase+delta*(cadence+last.cadence)*.5:gait*cadence+phaseOffset;
+ if(states)states[index]={phase,gait,cadence};
  const {lead,swing}=stridePlan(cadence,stance);
  const cycle=stepCycle(phase,offset,stance);
  const direction=unit([actor.gaitX??actor.aimX??1,actor.gaitY??actor.aimY??0]);
@@ -113,6 +118,12 @@ export function creatureFoot(actor,index,origin,neutral,{offset=0,scale=1,length
   takeoff:point(planted?lead*(1-2*u):-lead),
   landing:()=>point(lead+(1-u)*swing),yaw:0
  }):{position:point(Math.cos(phase+offset*TAU)*length*scale*stride),lift:planted?0:Math.sin(Math.PI*u)**2};
+ if(!planted&&foot.lift){
+  const fold=Math.sin(Math.PI*u)**2*(1-u);
+  const strideBack=fold*length*scale*.31*stride;
+  foot.position=foot.position.map((v,i)=>v-direction[i]*strideBack);
+  foot.lift+=fold*.20;
+ }
  if(!planted&&extension&&foot.lift){
   const reach=extension*scale*Math.sin(Math.PI*u)**2*Math.sin(TAU*(u-.5));
   foot.position=foot.position.map((p,i)=>p+reach*direction[i]);

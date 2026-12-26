@@ -875,16 +875,6 @@ export function fineWaterChannel(s,c){
  // footprint so a wet riverbank is not mistaken for a runoff film.
  return c.sea||mappedWaterway(s,c.x0,c.y0)||strataRiverProfile(s,c.x,c.y)?.wet===true;
 }
-function fineWaterShownAsChannel(s,c,sample){
- if(fineWaterChannel(s,c))return true;
- // An isolated puddle keeps the shallow runoff appearance. A wet fine
- // hex outside a square/layer river label can show its full water head
- // when its surface really meets adjacent mapped water on an open edge.
- return c.depth>LAND_WATER_COVER&&waterTerrainNeighbors.some(([dq,dr],side)=>{
-  const b=sample(c.q+dq,c.r+dr);
-  return b.head!==null&&!b.ice&&fineWaterSurfacesMeet(s,c,b,side)&&fineWaterChannel(s,b);
- });
-}
 function fineWaterPhysicalSample(s,q,r,cache){
  const id='fine-raw:'+waterTerrainKey(q,r);
  if(!cache.has(id))cache.set(id,fineWaterCell(s,q,r));
@@ -894,11 +884,14 @@ function fineRenderSample(s,q,r,cache){
  const id='fine:'+waterTerrainKey(q,r);
  if(cache.has(id))return cache.get(id);
  const a=(u,v)=>fineWaterPhysicalSample(s,u,v,cache),c=a(q,r);
- const channel=c.head!==null&&(c.ice||fineWaterShownAsChannel(s,c,a));
- const crest=c.sea?fineOceanCrest(s,c.x,c.y):0;
+ // Preserve a thin wetting film, but expose the actual pool above it
+ // even when a player-dug basin has no waterway label.
+ const channel=c.head!==null&&(c.ice||c.depth>LAND_WATER_COVER||fineWaterChannel(s,c));
+ const crest=c.sea?fineOceanCrest(s,c.x,c.y):
+  !c.ice&&channel?Math.max(-.045,Math.min(.045,(s.waterMotion?.[cellKey(c.x0,c.y0)]?.crest??0)*.42)):0;
  const surface=c.head===null?null:c.sea?
   Math.max(c.bed+.002,c.head+Math.max(-c.depth*.55,Math.min(.43,crest))):
-  channel?c.head:c.bed+Math.min(LAND_WATER_COVER,c.depth);
+  channel?c.head+Math.max(-c.depth*.28,Math.min(c.depth*.28,crest)):c.bed+Math.min(LAND_WATER_COVER,c.depth);
  const row={...c,surface,channel};
  cache.set(id,row);return row;
 }
@@ -910,12 +903,24 @@ export function fineWaterRelief(s,q,r,cache=new Map()){
  const shape=ground.map(([x,y,bed],i)=>{
   if(c.ice||i===6)return [x,y,Math.max(bed+.002,c.surface*vertical)];
   const rows=[c,...fineWaterCorners[i].map(j=>fineRenderSample(s,q+waterTerrainNeighbors[j][0],r+waterTerrainNeighbors[j][1],cache))].sort((a,b)=>a.q-b.q||a.r-b.r);
-  // Smooth only a shared, comparable water level. A dry or high bank
-  // supplies its real ground for clipping but never supplies water.
-  const wet=rows.filter(r=>r.surface!==null&&!r.ice&&r.sea===c.sea&&r.channel===c.channel&&Math.abs(r.surface-c.surface)<=.10&&
-   (r===c||bed<Math.min(r.surface,c.surface)*vertical));
-  const head=wet.reduce((z,r)=>z+r.surface,0)/wet.length*vertical;
-  return [x,y,c.channel?head:Math.min(head,bed+LAND_WATER_COVER*vertical)];
+  // All incident triangles use the same level on an open corner, even
+  // across a steep spill or the transition from a thin film to a pool.
+  // Keep solid dividers and ice out of the connected component.
+  const wet=rows.filter(v=>v.surface!==null&&!v.ice);
+  if(wet.length===1)return [x,y,Math.min(c.surface*vertical,bed)];
+  const connected=new Set([c]);
+  for(let pass=0;pass<2;pass++)for(const a of connected)for(const b of wet){
+   if(connected.has(b))continue;
+   const key='join:'+a.id+'/'+b.id;
+   if(!cache.has(key)){
+    const side=waterTerrainNeighbors.findIndex(([u,v])=>u===b.q-a.q&&v===b.r-a.r);
+    cache.set(key,side>=0&&fineWaterSurfacesMeet(s,a,b,side));
+   }
+   if(cache.get(key))connected.add(b);
+  }
+  const shared=wet.filter(v=>connected.has(v));
+  const head=shared.reduce((z,v)=>z+v.surface,0)/shared.length*vertical;
+  return [x,y,shared.length===1?Math.min(head,bed):head];
  });
  return {ground,shape,ice:c.ice};
 }

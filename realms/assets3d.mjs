@@ -672,7 +672,10 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const ogre=monster&&(orc||morphology?.kind==='Ogre'||morphology?.kind==='Stone Giant'||!o.warKind&&(o.tier>=3||/ogre/i.test(o.creature??''))),wight=monster&&!ogre&&!morphology&&!o.warKind&&(o.tier===2||/wight/i.test(o.creature??''));
  const {look,visual,fit,adult}=!monster?humanVisual(o,seed):{};
  const skinColor=visual?.skin??skin[num%skin.length];
- const goblin=monster&&!ogre&&!wight,scale=(o.child?.66:morphology?.height??(ogre?1.37:goblin?.79:1))*(visual?.height??1)*(o.sneaking?.69:1)*foundationBodyScale(o);
+ const eligibleRig=(detail===true||o.sneaking)&&look&&!o.ghost&&!tactical;
+ if(eligibleRig&&!wayfarerCharactersReady())loadWayfarerCharacters();
+ const useRig=eligibleRig&&wayfarerCharactersReady();
+ const goblin=monster&&!ogre&&!wight,scale=(o.child?.66:morphology?.height??(ogre?1.37:goblin?.79:1))*(visual?.height??1)*(o.sneaking&&!useRig?.69:1)*foundationBodyScale(o);
  const build=visual?(o.child?.75:1)*visual.shoulder:(o.child?.75:morphology?.width??(ogre?1.23:goblin?.94:.89+(num%7)*.035))*(regalia?.width??1);
  const waist=visual?visual.waist/visual.shoulder:1,hips=waist*(visual?.presentation==='female'?1.06:1);
  const leather=o.armor==='leathers',robe=o.armor==='robes',plate=o.armor==='armor';
@@ -783,9 +786,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    townsfolk(mesh,p,steps,phase,span,axes,visual.presentation==='female',hue,hairColor,face);return;
   }
  }
- const eligibleRig=detail===true&&look&&!o.ghost&&!tactical;
- if(eligibleRig&&!wayfarerCharactersReady())loadWayfarerCharacters();
- const useRig=eligibleRig&&wayfarerCharactersReady();
+
  if(!useRig&&!smallKin)for(let i=0;i<2;i++){
   const a=steps[i],cycle=phase+i*Math.PI,swing=span*Math.sin(cycle);
   if(kick&&i===0){const root=p(a*.77,0,.365),foot=p(a*.88,.09*kick.lift+.34*kick.extend,.17*kick.lift+.12*kick.extend);drawJointedLeg(mesh,root,foot,.198*scale,.188*scale,[faceX,faceY,0],.112*scale,pants,.044*scale,1,boot);continue;}
@@ -796,7 +797,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    box(a,.095,sit-.005,.125,.27,.105,pants);
   }else if(o.footPlacement||morphology||wight){
    const root=p(a*.77,0,.365),[nx,ny]=p(a*.88,.012,0);
-   const foot=creatureFoot(o,i,[x,y,h],[nx,ny],{offset:i*.5,scale,length:.116+.037*sprint,lift:.065+.103*sprint*force,stance:.56-.204*sprint,cadence:kinRate,phaseOffset:orc?traits.seed:0,extension:.102*sprint});
+   const foot=creatureFoot(o,i,[x,y,h],[nx,ny],{offset:i*.5,scale,length:.116+.037*sprint,lift:.081+.119*sprint*force,stance:.56-.204*sprint,cadence:kinRate,phaseOffset:orc?traits.seed:0,extension:.102*sprint});
    if(morphology||wight)kinLimb(mesh,root,foot,.198*scale,.188*scale,[faceX,faceY,0],.112*scale,pants,.044*scale,boot);
    else drawJointedLeg(mesh,root,foot,.198*scale,.188*scale,[faceX,faceY,0],.112*scale,pants,.044*scale,1,boot);
   }else{
@@ -1096,7 +1097,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   .014*(1-effort)*Math.sin(motionState.time*2.45+(num%37)):0;
  const rig=useRig?addWayfarerCharacter(mesh,o,look,visual,{
   wind,breath,saddleTurn,rideCut,mounted,kick,
-  yaw,height:h,scale,phase,stride:o.stride??0,travel:axes,footPlacement:o.footPlacement,seat:mounted?.36:sitting?sit:null,lean:lean*2.5+(o.sneaking?.14:0),hands:targets,support,
+  yaw,height:h,scale,phase,stride:o.stride??0,travel:axes,footPlacement:o.footPlacement,seat:mounted?.36:sitting?sit:null,lean:lean*2.5,hands:targets,support,
   gripAxes,freePalm:freeHand&&!(activeSide>0?kit.off:kit.main)?freePalm:null,grips:staffMoving?[staffTravel,staffReach]:bowMoving?[ratio(bowReach,0,1),bowTravel*.48]:leftBow&&!work?[1,ratio(lowReady,1,.48)]:[staffFocus?supportWeight:gripCurl(kit.off??(support?weapon:null)),gripCurl(work?.tool??kit.main)],back:!!(kit.pack||kit.back)
  }):null;
  const chestLow=plate?'#707b88':look&&leather?'#754b36':look&&robe?'#574480':hue;
@@ -1235,10 +1236,11 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   }
  }else if(!rig)for(const a of (brace?[1,-1]:[-1,1])){
   const elbow=.226*a,relay=a*.022,travel=-a*gait;
+  const trail=effort*a*Math.sin(kinCycle-.49)*(.021+.019*sprint);
   const sleeve=armored?'#7b8a96':look&&leather?'#704b38':look&&robe?'#655187':shade(hue,a<0?-.05:.07);
   if(morphology||wight){
    const hand=work?workHands[a<0?0:1]:a===activeSide&&weapon?[aa,bb,hh]:a===-activeSide&&shieldReady?shieldHand:
-    a===-activeSide&&freeHand?freeHand:[elbow+relay,travel*(.8+.42*sprint)+.123*sprint,.38+sprint*(.129+.52*travel)];
+    a===-activeSide&&freeHand?freeHand:[elbow+relay+trail*.32,travel*(.8+.42*sprint)+.123*sprint+trail,.38+sprint*(.129+.52*travel)+.36*trail+.12*travel];
    let grip=null;
    if(brace&&a<0){
     const reach=.183*scale*righthandScale/(Math.hypot(...headed)||1);

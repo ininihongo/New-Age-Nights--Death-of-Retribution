@@ -28,7 +28,7 @@ export function alignRoadRun(points,tolerance=TOLERANCE){
  }
  return out;
 }
-export function createRoadAlignment({version,neighbours}){
+export function createRoadAlignment({version,neighbours,fixed=()=>false}){
  const byRealm=new WeakMap();
  function memo(s){
   const signature=version(s);
@@ -49,6 +49,7 @@ export function createRoadAlignment({version,neighbours}){
    const id=key(now.x,now.y);
    if(seen.has(id))return {run,long:true};
    seen.add(id);run.push(now);
+   if(fixed(s,now.x,now.y))return {run};
    if(partition&&(Math.floor(now.x/128)!==Math.floor(origin.x/128)||Math.floor(now.y/128)!==Math.floor(origin.y/128)))
     return {run};
    const opts=adjacent(s,m,now);
@@ -62,7 +63,7 @@ export function createRoadAlignment({version,neighbours}){
   const id=key(x,y),original=point(x,y);
   if(m.centers.has(id))return m.centers.get(id);
   const tile={x,y},opts=adjacent(s,m,tile);
-  if(opts.length!==2){m.centers.set(id,original);return original;}
+  if(opts.length!==2||fixed(s,x,y)){m.centers.set(id,original);return original;}
   // An exceptionally long road is split at reproducible 128-tile seams.
   // Keep both sides of the seam centered, so the two regions cannot disagree.
   const seam=p=>Math.floor(p.x/128)!==Math.floor(x/128)||Math.floor(p.y/128)!==Math.floor(y/128);
@@ -131,3 +132,31 @@ export function sameRoadLine(a,b){
  return a.every((_,i)=>near(i,i))||[2,3,0,1].every((j,i)=>near(i,j));
 }
 export function segmentGap(p,a,b){const q=slide(p,a,b);return Math.hypot(q.x-p.x,q.y-p.y);}
+
+// Road survey keeps the original dry approach and exit. Water cells from
+// the wandering route are replaced with a single exactly clipped chord.
+export function straightWaterCrossings(path,isWet){
+ const out=[],append=t=>{
+  const last=out.at(-1);
+  if(last&&last.x===t.x&&last.y===t.y){
+   if(t.bridges)(last.bridges??=[]).push(...t.bridges);
+  }else out.push({...t});
+ };
+ for(let i=0;i<path.length;i++){
+  const a=path[i];append(a);
+  if(isWet(a)||!path[i+1]||!isWet(path[i+1]))continue;
+  let j=i+1;while(j<path.length&&isWet(path[j]))j++;
+  if(j>=path.length)continue;
+  const b=path[j],from=point(a.x,a.y),to=point(b.x,b.y),chord=clipRoad(from,to);
+  if(!chord.length)continue;
+  for(let k=0;k<chord.length;k++){
+   const t=chord[k];
+   append({x:t.x,y:t.y,bridges:[{line:t.line,
+    // Store the banks relative to this tile: annex translation is free.
+    banks:[from.x-t.x,from.y-t.y,to.x-t.x,to.y-t.y],
+    deck:k>0&&k<chord.length-1}]});
+  }
+  i=j-1;
+ }
+ return out;
+}

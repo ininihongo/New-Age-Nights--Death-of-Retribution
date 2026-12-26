@@ -178,6 +178,7 @@ export function animal(mesh,o,h,floor,yaw,m,time,k,coat,lower=0,snap=0){
   const hock=[mix(fx,root[0],.18)+(hind?-.06:.026)*size-z*.28,mix(fy,y,.2),ankle+hip*.22];
   const solve=limbContact(root,hock,hip*.33,hip*.354,[hind?1:-1,side*.11,0]);
   const knee=solve.knee;
+  if(mesh.captureLimbs)mesh.captureLimbs[(hind?'leg':'arm')+side]=[at(root),at(knee),at([fx,fy,ankle])];
   const radius=(hind?.131:.094)*size;
   upright([[fx,fy,ankle,.028*size,.029*size],[...hock,.041*size,.033*size],
     [...knee,radius*.58,.056*size],[...root,radius,.091*size],
@@ -240,6 +241,7 @@ export function raiderArm(mesh,at,side,hand,skin,cloth,grip=null){
  const size=Math.hypot(...at(0,0,.62).map((v,i)=>v-at(0,0,.42)[i]))*5;
  const pole=at(side*.302,-.161,.354).map((v,i)=>v-shoulder[i]);
  const {knee:elbow,end:wrist}=limbContact(shoulder,target,.19*size,.213*size,pole);
+ if(mesh.captureLimbs)mesh.captureLimbs['arm'+side]=[shoulder,elbow,wrist];
  const cuff=elbow.map((v,i)=>mix(v,wrist[i],.7));
  rod(shoulder,elbow,size*.081,size*.062,skin,6);
  rod(elbow,wrist,size*.068,size*.044,skin,6);
@@ -270,6 +272,10 @@ export function kinLimb(mesh,root,foot,u,v,pole,width,skin,sole,boot,hand=false)
  const {rod,mass}=facets(mesh,p=>p);
  const target=[foot[0],foot[1],foot[2]+sole];
  const {knee,end}=limbContact(root,target,u,v,pole);
+ if(mesh.captureLimbs){
+  const key=hand?'arm':'leg';
+  mesh.captureLimbs[key+(mesh.captureLimbs[key+'-1']?1:-1)]=[root,knee,end];
+ }
  const cuff=knee.map((x,i)=>mix(x,end[i],.72));
  rod(root,knee,width*.72,width*.48,skin,6);
  rod(knee,cuff,width*.56,width*.41,boot,6);

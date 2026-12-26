@@ -1,3 +1,4 @@
+import {tickWaterDetail} from './detail-water.mjs';
 import {SIDE,cellKey,hash,terrain,groundHeight,groundCornerHeight,waterSurfaceLevel,marineWaterAt,looseWaterAt,realmOption,drawOceanWater,returnOceanWater,waterUnitHeight,MOBILE_WATER_LIMIT,sameRealmLand,wallBlocks} from './world.mjs';
 
 const WAVE_STEP=.18,WAVE_MAX_CELLS=384,WAVE_MAX_SPEED=.22,WAVE_MAX_CREST=.43,WAVE_EPS=1e-7;
@@ -103,7 +104,7 @@ export function waterMomentumRetention(depth,river,sea=false){
 export function carryWaterFlow(s,x,y,u,v,drop,toSea,river=false,units=1){
  const w=waveState(s);if(!w)return;
  const a=cellKey(x,y),b=cellKey(u,v),dx=u-x,dy=v-y,incident=w.momentum[a];
- if(river){registerRiverCurrent(s,w,a,dx,dy,drop,units);if(!toSea&&!w.currents?.[b])registerRiverCurrent(s,w,b,dx,dy,drop,units);}
+ if(river||s.fineWaterVersion===1){registerRiverCurrent(s,w,a,dx,dy,drop,units);if(!toSea&&!w.currents?.[b])registerRiverCurrent(s,w,b,dx,dy,drop,units);}
  const energy=waveClamp((incident?.energy??0)+Math.max(0,drop)*.37-Math.max(0,-drop)*.88,0,.13);
  if(Object.hasOwn(w.momentum,b)||Object.keys(w.momentum).length<WAVE_MAX_CELLS)w.momentum[b]={dx,dy,energy};
  if(!looseWaterAt(s,x,y))delete w.momentum[a];
@@ -244,10 +245,12 @@ export function advectWaveFoam(w,bedAt,linked){
   }
  }
 }
-function publishWaves(s,w){
+function publishWaves(s,w,detail){
  const out={},prior=s.waterMotion??{};
  for(const [id,q] of Object.entries(w.cells)){
-  const crest=waveRound(q.h,.008),foam=waveRound(q.foam,.04);
+  const p=detail[id];
+  const crest=waveRound(Math.max(-WAVE_MAX_CREST,Math.min(WAVE_MAX_CREST,q.h+(p?.lift??0))),.008);
+  const foam=waveRound(q.foam+(p?.froth??0),.04);
   if(!crest&&foam<.04)continue;
   out[id]={crest:Number(crest.toFixed(3)),foam:Number(Math.min(1,foam).toFixed(2)),x:q.dx,y:q.dy};
  }
@@ -260,6 +263,11 @@ function publishWaves(s,w){
   // Bulk direction, from measured transfers, is independent of
   // reflected short waves. Both clients consume the same sparse rows.
   const row=out[id]??={crest:0,foam:0,x:0,y:0};
+  const particle=detail[id];
+  if(particle&&!w.cells[id]){
+   row.crest=particle.lift;
+   row.foam=particle.froth;
+  }
   Object.assign(row,{x:waveRound(c.x/d,.05),y:waveRound(c.y/d,.05),flow});
  }
  const older=Object.keys(prior),now=Object.keys(out);
@@ -281,29 +289,49 @@ export function tickWaterWaves(s,active,climate,{blocked,writeWater}){
  // Reuse static height and shore geometry across pulses. Topology itself
  // is checked against today's wet cells, tide and walls every step, so a
  // new inlet links immediately and a drained sill separates the two sides.
- const geometry=waveGeometryFor(s),cache=new Map(),openCache=new Map();
+ // Keep all dynamic state local to a pulse. Static tiles own stable
+ // coordinate strings, while the live lookup avoids building keys for
+ // each neighboring face, particle and foam probe.
+ const geometry=waveGeometryFor(s),cache=new Map();
  const bedAt=(x,y)=>{
-  const id=cellKey(x,y);let v=cache.get(id);if(v)return v;
-  const {kind}=geometry.tile(x,y),floor=geometry.floor(x,y),sea=marineWaterAt(s,x,y,kind,floor);
+  let col=cache.get(x);
+  if(!col){col=new Map();cache.set(x,col);}
+  let v=col.get(y);if(v)return v;
+  const tile=geometry.tile(x,y),{kind}=tile,id=tile.id??=cellKey(x,y);
+  const floor=tile.floor??geometry.floor(x,y),sea=marineWaterAt(s,x,y,kind,floor);
   const head=waterSurfaceLevel(s,x,y,floor,kind,sea);
-  v={x,y,id,floor,head,sea,river:kind==='river'};cache.set(id,v);return v;
+  v={x,y,id,floor,head,sea,river:kind==='river',tested:0,open:0,blocked:null,water:null,blockRead:0,blockValue:0,
+   east:tile.east??=id+':e',south:tile.south??=id+':s'};
+  col.set(y,v);return v;
  };
- const closed=(x,y,from)=>{
-  const id=cellKey(x,y)+(from?'>'+cellKey(from.x,from.y):'');
-  if(!openCache.has(id))openCache.set(id,blocked(x,y,from));
-  return openCache.get(id);
+ const closedHere=a=>a.blocked??=!!blocked(a.x,a.y);
+ const closedFrom=(b,a)=>{
+  const bit=1<<((a.x-b.x+1)*3+a.y-b.y+1);
+  if(!(b.blockRead&bit)){b.blockRead|=bit;if(blocked(b.x,b.y,a))b.blockValue|=bit;}
+  return !!(b.blockValue&bit);
  };
- const linked=(a,b)=>a.head!==null&&b.head!==null&&
-  Math.min(a.head,b.head)>geometry.sill(a,b)+.002&&!closed(b.x,b.y,a)&&!closed(a.x,a.y);
+ const closed=(x,y,from)=>from?closedFrom(bedAt(x,y),from):closedHere(bedAt(x,y));
+ const linked=(a,b)=>{
+  if(a.head===null||b.head===null)return false;
+  const bit=1<<((b.x-a.x+1)*3+b.y-a.y+1);
+  if(!(a.tested&bit)){
+   a.tested|=bit;
+   if(Math.min(a.head,b.head)>geometry.sill(a,b)+.002&&!closedFrom(b,a)&&!closedHere(a))a.open|=bit;
+  }
+  return !!(a.open&bit);
+ };
  windImpulse(s,w,active,climate,bedAt,linked,geometry.tile);
  const crowded=waveCount(w)>=WAVE_MAX_CELLS*.86;
  const expansion=[];
  for(const q of Object.values(w.cells)){
   const a=bedAt(q.x,q.y);
   if(a.head===null||closed(q.x,q.y)){waveForget(w,a.id);continue;}
-  const moving=Math.abs(q.h)+Math.abs(q.v),linkedKick=waveEdges.some(([dx,dy])=>
-   Math.abs(w.faces[faceKey(a,bedAt(a.x+dx,a.y+dy)).id]??0)>.000015||
-   Math.abs(w.faces[faceKey(a,bedAt(a.x-dx,a.y-dy)).id]??0)>.000015);
+  const moving=Math.abs(q.h)+Math.abs(q.v);
+  // Only a near-rest cell needs an incoming kick to survive or expand.
+  const linkedKick=moving<=.009&&(Math.abs(w.faces[a.east]??0)>.000015||
+   Math.abs(w.faces[a.south]??0)>.000015||
+   Math.abs(w.faces[cellKey(a.x-1,a.y)+':e']??0)>.000015||
+   Math.abs(w.faces[cellKey(a.x,a.y-1)+':s']??0)>.000015);
   if((moving<.00012||crowded&&moving<.009&&w.tick%3===0)&&q.foam<.03&&!linkedKick){waveForget(w,a.id);continue;}
   if(moving>.00035||linkedKick)expansion.push(q);
  }
@@ -319,16 +347,17 @@ export function tickWaterWaves(s,active,climate,{blocked,writeWater}){
  // trough are the volume entering and leaving cells, in equal amounts.
  // Use a common surface snapshot for pressure, and reserve available
  // depth centrally so simultaneous outflows never overdraw a tile.
- const faces={},before={},next={},travel={},cells=Object.values(w.cells);
- for(const q of cells){const id=cellKey(q.x,q.y);before[id]=next[id]=q.h;}
- const carry=(id,dx,dy,n)=>{
-  const d=travel[id]??=[0,0,0];d[0]+=dx*n;d[1]+=dy*n;d[2]+=Math.abs(n);
- };
+ // Accumulate simultaneously on this pulse's temporary samples. No
+ // mass or velocity is written to the oscillator until all faces settle.
+ const faces={},cells=Object.values(w.cells);
+ for(const q of cells){
+  const a=bedAt(q.x,q.y);a.water=q;a.next=q.h;a.tx=a.ty=a.energy=0;
+ }
  for(const q of cells){
   const a=bedAt(q.x,q.y);
   for(const [dx,dy] of waveEdges){
-   const b=bedAt(q.x+dx,q.y+dy),n=w.cells[b.id];if(!n||!linked(a,b))continue;
-   const id=faceKey(a,b).id,da=a.head-a.floor,db=b.head-b.floor;
+   const b=bedAt(q.x+dx,q.y+dy),n=b.water;if(!n||!linked(a,b))continue;
+   const id=dx?a.east:a.south,da=a.head-a.floor,db=b.head-b.floor;
    const depth=Math.min(da,db);
    const river=a.river||b.river,sea=a.sea&&b.sea,last=w.faces[id]??0;
    const retain=waterMomentumRetention(depth,river,sea);
@@ -339,23 +368,24 @@ export function tickWaterWaves(s,active,climate,{blocked,writeWater}){
     const neighbor=w.faces[cellKey(a.x+side*dy,a.y+side*dx)+(dx?':e':':s')];
     if(neighbor) shear+=(neighbor-last)*(river?.019:.011);
    }
-   const crestPressure=(before[a.id]-before[b.id]);
+   const crestPressure=q.h-n.h;
    const rate=waveClamp(last*retain+shear+crestPressure*(.10+Math.min(.11,depth*.13)),-WAVE_MAX_SPEED,WAVE_MAX_SPEED);
-   const amount=rate>=0?Math.min(rate,Math.max(0,da*.84+next[a.id]),Math.max(0,WAVE_MAX_CREST-next[b.id])):
-    -Math.min(-rate,Math.max(0,db*.84+next[b.id]),Math.max(0,WAVE_MAX_CREST-next[a.id]));
+   const amount=rate>=0?Math.min(rate,Math.max(0,da*.84+a.next),Math.max(0,WAVE_MAX_CREST-b.next)):
+    -Math.min(-rate,Math.max(0,db*.84+b.next),Math.max(0,WAVE_MAX_CREST-a.next));
    if(Math.abs(amount)<.000006)continue;
-   next[a.id]-=amount;next[b.id]+=amount;faces[id]=amount;
-   carry(a.id,dx,dy,amount);carry(b.id,dx,dy,amount);
+   a.next-=amount;b.next+=amount;faces[id]=amount;
+   a.tx+=dx*amount;a.ty+=dy*amount;a.energy+=Math.abs(amount);
+   b.tx+=dx*amount;b.ty+=dy*amount;b.energy+=Math.abs(amount);
   }
  }
  w.faces=faces;
  for(const q of cells){
-  const a=bedAt(q.x,q.y),flow=travel[a.id];
-  q.v=next[a.id]-before[a.id];q.h=next[a.id];
-  if(flow&&Math.hypot(flow[0],flow[1])>.003){
-   const m=Math.hypot(flow[0],flow[1]);
-   q.dx=waveRound(flow[0]/m,.05);q.dy=waveRound(flow[1]/m,.05);
-   if(a.head-a.floor<.34&&flow[2]>.092&&q.v>.025)q.foam=Math.max(q.foam,Math.min(.75,(flow[2]-.045)*4.2));
+  const a=bedAt(q.x,q.y);
+  q.v=a.next-q.h;q.h=a.next;
+  const m=Math.hypot(a.tx,a.ty);
+  if(m>.003){
+   q.dx=waveRound(a.tx/m,.05);q.dy=waveRound(a.ty/m,.05);
+   if(a.head-a.floor<.34&&a.energy>.092&&q.v>.025)q.foam=Math.max(q.foam,Math.min(.75,(a.energy-.045)*4.2));
   }
  }
  let moved=0;
@@ -370,12 +400,22 @@ export function tickWaterWaves(s,active,climate,{blocked,writeWater}){
    looseWaterAt(s,b.x,b.y)<MOBILE_WATER_LIMIT).sort((b,c)=>(b.head??b.floor)-(c.head??c.floor))[0];
   if(!toward||!drawOceanWater(s,1))continue;
   if(!writeWater(s,toward.x,toward.y,1,false,a)){returnOceanWater(s,1);continue;}
-  q.h-=unit;w.retired+=unit;cache.delete(toward.id);
+  q.h-=unit;w.retired+=unit;cache.get(toward.x)?.delete(toward.y);
+  // Legacy wet-bed writes invalidate cached links into the changed cell.
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+   const peer=cache.get(toward.x+dx)?.get(toward.y+dy);
+   if(peer){peer.tested=0;peer.open=0;}
+  }
   foamAt(w,toward,toward.x-a.x,toward.y-a.y,.56);moved++;
  }
  if(Object.values(w.cells).some(q=>q.foam>.015))advectWaveFoam(w,bedAt,linked);
  for(const [id,e] of Object.entries(w.beach??{}))if(e.until<s.time||!looseWaterAt(s,...id.split(',').map(Number)))delete w.beach[id];
  if(w.tick%5===0)for(const id of Object.keys(w.momentum))if(!(looseWaterAt(s,...id.split(',').map(Number))>0))delete w.momentum[id];
- if(s.time+WAVE_EPS>=w.publishAt){w.publishAt=s.time+interval*2;publishWaves(s,w);}
+ if(s.time+WAVE_EPS>=w.publishAt){
+  w.publishAt=s.time+interval*2;
+  const solid=(x,y,from)=>from?!linked(bedAt(from.x,from.y),bedAt(x,y)):closed(x,y);
+  const detail=tickWaterDetail(s,w,active,bedAt,solid,interval*2);
+  publishWaves(s,w,detail);
+ }
  return moved;
 }
