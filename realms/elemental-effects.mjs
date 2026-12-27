@@ -184,8 +184,10 @@ export function applyElementalStatus(s,target,status,source,api={}){
  if(!found&&state.actors.length>=L.burnRecipients)return false;
  if(!found)state.actors.push(target.id);
  const saved=target.elementalStatuses??={},old=elementalStatus(target,id,s.time);
- const until=s.time+num(status.duration,1,.04,status.classStatus?180:L.duration)*scale(api),mag=id==='shield'&&status.classStatus?num(status.magnitude,8,1,1000):statusMagnitude(id,status.magnitude);
+ const period=id==='burn'&&!status.classStatus&&!status.physicalFire&&api.materials?.(s)?Math.min(L.duration,num(status.duration,1,.04,L.duration)*1.8):num(status.duration,1,.04,status.classStatus?180:L.duration);
+ const until=s.time+period*scale(api),mag=id==='shield'&&status.classStatus?num(status.magnitude,8,1,1000):statusMagnitude(id,status.magnitude);
  if(id==='wet'&&saved.burn&&status.quench!==false)delete saved.burn;
+ if(id==='burn'&&status.physicalFire&&(api.burnWet?.(s,target)||elementalStatus(target,'wet',s.time)))return false;
  if(id==='burn'&&!status.ignoreWet&&elementalStatus(target,'wet',s.time)){
   if(mag<=3)return false;
   delete saved.wet;
@@ -193,7 +195,7 @@ export function applyElementalStatus(s,target,status,source,api={}){
  if(['burn','acid','bleed','poison','disease'].includes(id)){
   const tick=Array.isArray(status.dice)?Math.max(.5,Math.min(12,status.interval??6)):.5,due=state.clock+tick;
   saved[id]={until:Math.max(old?.until??0,until),magnitude:Math.max(old?.magnitude??0,mag),
-   next:Math.min(old?.next??due,due),...(Array.isArray(status.dice)?{dice:status.dice,interval:tick}:{}),sourceId:source?.id??null,source:actorSnapshot(source,source)};
+   next:Math.min(old?.next??due,due),...(Array.isArray(status.dice)?{dice:status.dice,interval:tick}:{}),sourceId:source?.id??null,source:actorSnapshot(source,source),...(id==='burn'&&(status.physicalFire||old?.physicalFire)?{physicalFire:true,fireOwner:status.fireOwner??old?.fireOwner??source?.id??null}:null)};
  }else if(id==='prone'){
   // Keep a voluntary stance and hostile knockdown independent. The
   // former is ended by the explicit stand action, not by arbitrary
@@ -210,24 +212,33 @@ export function applyElementalStatus(s,target,status,source,api={}){
  return true;
 }
 function stepStatuses(s,state,api){
+ const spreading=[];
  state.actors=state.actors.filter(id=>{
-  const t=api.actor?.(s,id),rows=t?.elementalStatuses;
+  const t=api.statusActor?.(s,id)??api.actor?.(s,id),rows=t?.elementalStatuses;
   if(!rows)return false;
   for(const [key,val] of Object.entries(rows)){
-   if(!alive(t)||!(val.until>s.time-EPS)){delete rows[key];continue;}
+   if(!alive(t)||!(val.until>s.time-EPS)||key==='burn'&&api.burnWet?.(s,t)){
+    if(key==='burn'&&alive(t))t.fireCooledUntil=Math.max(t.fireCooledUntil??0,s.time+1.7*scale(api));
+    delete rows[key];continue;
+   }
    if(['burn','acid','bleed','poison','disease'].includes(key)&&val.next<=state.clock+EPS){
     val.next=state.clock+(val.interval??.5);
     const from=api.actor?.(s,val.sourceId)??val.source;
-    if(from&&from.id!==t.id&&!api.allied?.(s,from,t)){
-     const damage=Array.isArray(val.dice)?Array.from({length:Math.min(12,val.dice[0])},(_,i)=>1+Math.floor(hash(s.seed??0,++s.serial,Math.floor(state.clock*10),i)*Math.min(100,val.dice[1]))).reduce((a,b)=>a+b,0):val.magnitude*.5;
+    const damage=Array.isArray(val.dice)?Array.from({length:Math.min(12,val.dice[0])},(_,i)=>1+Math.floor(hash(s.seed??0,++s.serial,Math.floor(state.clock*10),i)*Math.min(100,val.dice[1]))).reduce((a,b)=>a+b,0):val.magnitude*.5;
+    if(key==='burn'&&val.physicalFire)api.physicalBurn?.(s,t,damage,val);
+    else if(from&&from.id!==t.id&&!api.allied?.(s,from,t)){
      const receipt=api.damage?.(s,from,t,damage,key==='burn'?{name:'Fire',weights:{F:1},damageType:'fire'}:{name:key,id:key,damageType:key==='bleed'?'slashing':key},t,{periodic:true,castingId:null});
      if(key==='bleed'&&receipt>0)api.leechReceipt?.(s,t,from,receipt);
     }
+    if(key==='burn'&&alive(t))spreading.push([t,val]);
    }
   }
   if(!Object.keys(rows).length){delete t.elementalStatuses;return false;}
   return true;
  });
+ // A contact can add a new recipient. Run spread only after reducing the
+ // status list, so the new ID cannot be overwritten by Array.filter.
+ for(const [t,val] of spreading)api.burnSpread?.(s,t,val);
 }
 const MODES=new Set(['projectile','cone','area','line','wave','field','chain','scatter']);
 const TRIGGERS=new Set(['release','impact','along','end']);
@@ -452,9 +463,10 @@ function areaPulse(s,state,c,p,at,v,api,mul=1,already=null,event=null){
   if(p.miasma&&alive(t))api.miasmaPulse?.(s,c,p,t,at,false);
  }
  if(first&&event)runTriggers(s,state,c,{...event,ownerTrigger:p.trigger,v},'impact',positionSnapshot(first),api,'enemy',first.id);
- if(p.miasma?.immune||p.heal||p.cleanse||p.allyCleanseIds?.length||p.allyStatus?.length||p.applyAllies||p.status.some(q=>q.id==='haste'||q.id==='shield'))
+ if(p.miasma?.immune||p.heal||p.cleanse||p.allyCleanseIds?.length||p.allyStatus?.length||p.applyAllies||p.status.some(q=>q.id==='haste'||q.id==='shield'||q.id==='wet'))
   for(const t of nearby(s,c,at,reach,api,'ally')){
    if(!fits(t)||obstructed(s,at,t,api,p))continue;
+   if(p.status.some(q=>q.id==='wet')&&t.elementalStatuses?.burn?.until>s.time)applyElementalStatus(s,t,{id:'wet',duration:3,magnitude:1},sourceOf(s,c,api),api);
    restoreActor(s,state,c,p,t,api);
    if(p.miasma?.immune)api.miasmaPulse?.(s,c,p,t,at,true);
   }
@@ -1026,6 +1038,7 @@ export function elementalEffectsActive(s,viewer=null){
  const field=s.elementalWorld;
  if(field&&(field.wards.some(j=>j.until>s.time&&(!viewer||dist(j,viewer)<30))||field.flights.some(j=>!viewer||dist(j,viewer)<30)||Object.values(field.fires).some(j=>!viewer||dist(j,viewer)<16)))return true;
  const state=peek(s);if(!state)return false;
+ if(state.actors.some(id=>{const n=Object.values(s.players??{}).find(p=>p.id===id)??s.people?.[id]??s.foes?.[id]??s.husbandry?.animals?.[id];return n?.elementalStatuses?.burn?.until>s.time&&(!viewer||dist(n,viewer)<16);}))return true;
  return state.jobs.some(j=>j.type!=='regen'&&(!viewer||dist(j.at??viewer,viewer)<32))||
   state.terrain.some(j=>!viewer||dist(j.opts.origin,viewer)<32);
 }

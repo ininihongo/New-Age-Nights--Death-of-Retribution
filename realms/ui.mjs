@@ -1845,7 +1845,7 @@ function replacePanelMarkup(change){
 const skillHotbarRoot=$('abilityBar');
  skillHotbarRoot.classList.add('skill-hotbars');
  skillHotbarRoot.setAttribute('aria-label','Your skill hotbars');
- const activeSkills=(p,time)=>availableSkills(p,specialNode,specialDescription,time);
+ const activeSkills=(p,time)=>availableSkills(p,specialNode,specialDescription,time).map(q=>({...q,remaining:q.remaining/REALM_PLAY_RATE,cooldown:q.id.startsWith('subclass:')?q.cooldown:Math.ceil(q.cooldown/REALM_PLAY_RATE)}));
  const skillHud=installSkillHotbars({
   root:skillHotbarRoot,viewport,avoidPanel:handStatus,collection:sheetBody,limit:MAX_SKILL_HOTBARS,
   registerPanel:(node,id)=>layoutEditor.register(node,id),syncLayout:()=>layoutEditor.sync(),

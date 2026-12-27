@@ -87,7 +87,7 @@ export function addWorkshopProgress(mesh,s,p,b,ground,plan){
     p.ghost||!(b.hp>0)||!Number.isFinite(ground+s.time+batch.ready))return false;
  const recipe=savedIndustryRecipe(batch,s);
  if(!recipe)return false;
- const duration=industryBatchSeconds(recipe,b);
+ const duration=batch.duration??industryBatchSeconds(recipe,b);
  const stage=timedStage(s,batch,duration);
  if(stage===null)return false;
  const rows=architectureFurnishings(b,0,plan);

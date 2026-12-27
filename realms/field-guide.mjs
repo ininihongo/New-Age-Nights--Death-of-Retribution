@@ -9,6 +9,12 @@ import {realmGender,residentFavor,workSite,roomAt,houseSpec,canTakeDrop,canUseBe
 import {describeRealmBuilding} from './field-buildings.mjs';
 import {buildingHealthLimit} from './building-levels.mjs';
 import {describeRealmItem,describeRealmAbility} from './field-items.mjs';
+import {availableSkills,skillHotbars,hotbarWeapon} from './reinforced-skills.mjs';
+import {specialNode,specialDescription,specialBuff} from './special-tree.mjs';
+import {SUBCLASS_ABILITIES} from './subclass-catalog.mjs';
+import {subclassCastPlan} from './subclass-runtime.mjs';
+import {clearElementText} from './procedural-special.mjs';
+import {realmWeaponHotbarInfo,realmProceduralSkillStatus} from './sim.mjs';
 import {terrainHex} from './hex-grid.mjs';
 import {fineWaterCell,FINE_WATER_BUCKET} from './fine-water.mjs';
 import {soilMoisture,soilWaterlogged} from './soil-moisture.mjs';
@@ -59,10 +65,63 @@ function recipeCard(s,p,k){
  const base=itemCard(s,p,k),shop=s.buildings?.[p.inside];
  return caption(r.name,k==='lockpick'?LOCKPICK_SKILL_TEXT:base?.description||'Process these ingredients into a finished batch.',
   [['Output',r.count+' × '+r.name],['Workshop',display(r.station)],['Ingredients',quantities(r.inputs)],
-   ['Batch time',number(industryBatchSeconds(r,shop?.type===r.station&&shop.hp>0?shop:null)/REALM_PLAY_RATE)+' sec active play'],['In your pack',p.pack?.[k]??0]]);
+   ['Batch time',number(industryBatchSeconds(r,shop?.type===r.station&&shop.hp>0?shop:null,specialBuff(p,'joinery'))/REALM_PLAY_RATE)+' sec active play'],['In your pack',p.pack?.[k]??0]]);
+}
+// One source of truth for every skill hotbar (including extra bars and
+// generated mastery moves). Never guess a move from its icon or key.
+export function realmHotbarCard(s,p,bar,slot,sourceId=null){
+ if(!s||!p)return null;
+ const layout=skillHotbars(p),isSlot=sourceId===null;
+ if(isSlot&&(!Number.isInteger(bar)||!Number.isInteger(slot)||!layout.bars[bar]||slot<0||slot>9))return null;
+ const id=isSlot?layout.bars[bar][slot]:sourceId,label=String((slot+1)%10);
+ const shortcut=isSlot?['Shortcut','Shift + '+label+' · '+(layout.active===bar?'active bar '+(bar+1):'select bar '+(bar+1)+' first')]:['Assign','Select or drag this skill to a hotbar'];
+ if(!id)return caption('Empty hotbar slot','Assign a learned skill from Skills, or drag a carried weapon into this slot.',[shortcut]);
+ if(hotbarWeapon(id)){
+  const info=realmWeaponHotbarInfo(s,p,id),base=info?.kind?itemCard(s,p,info.kind,info.gear):null;
+  const title=info?.gear?.name??base?.title??'Assigned weapon';
+  const action=!info?.available?'This weapon is not currently in your carried inventory.':info.held?
+   'Stow this weapon'+(info.destination?' in its original '+info.destination+' and restore what it displaced.':' in a carried pack with available space.'):
+   'Equip this weapon from your '+(info.source??'carried inventory')+'. Swap conflicting hand items into its original location; if they do not fit, nothing is dropped.';
+  return caption(title,action,[['Activation','Equip / stow toggle'],shortcut,['Recovery','1 second'],['Status',!info?.available?'Unavailable':info.broken&&!info.held?'Repair before equipping':info.remaining>0?'Recovering · '+Math.ceil(info.remaining)+' s':info.held?'Equipped · ready to stow':'Ready to equip'],
+   ...(base?.stats??[]).filter(([k])=>/damage|reach|range|condition|durability|ammunition/i.test(k)).slice(0,5)]);
+ }
+ const q=availableSkills(p,specialNode,specialDescription,s.time).find(n=>n.id===id);
+ if(!q)return caption('Unavailable skill','This assigned skill is no longer learned by this character. Clear the slot or assign another skill in Skills.',[shortcut]);
+ const cls=id.startsWith('subclass:'),core=id.startsWith('classic-'),plan=cls?subclassCastPlan(p,id.slice(9),null,'skill'):null;
+ // Class plans specify real seconds; older signature and core timers use
+ // simulation seconds. Report the same active-play time the player waits.
+ const seconds=q.cooldown>0?Math.ceil(q.cooldown/(cls?1:REALM_PLAY_RATE)):null;
+ const baseMana=plan?.cost??q.cost??(q.effect==='burst'?20:null),mana=baseMana==null?null:Math.max(0,Math.round(baseMana*realmOption(s,'spellCost'))*(1-specialBuff(p,'manaEffort')-(p.mana<35?specialBuff(p,'lowManaCost'):0)));
+ const unmet=q.ops?realmProceduralSkillStatus(s,p,q):null;
+ const rows=[shortcut,['Activation',cls?'Class skill · all learned elements':'Active skill'],
+  ['Recovery',seconds===null?null:seconds+' s active play'],
+  ['Status',q.unavailable?'Cannot activate this combination':q.remaining>0?'Recovering · '+Math.ceil(q.remaining/REALM_PLAY_RATE)+' s':unmet??(mana!=null&&p.mana<mana?'Not enough mana':'Ready (if requirements are met)')]];
+ if(q.ops)rows.push(['Stamina cost',q.staminaCost],['Tier',q.tier]);
+ let description=q.description;
+ if(cls){
+  const a=SUBCLASS_ABILITIES.get(id.slice(9)),names={E:'Earth',A:'Air',F:'Fire',W:'Water'};
+  description='Activates '+q.name+' with all of its currently learned elements. Target and class-resource requirements still apply.';
+  if(plan){rows.push(['Mana cost',number(mana,1)+' ('+baseMana+' base)']);if(Number.isFinite(plan.range))rows.push(['Base reach',number(plan.range,2)+' tiles']);}
+  if(a)for(const l of q.letters??[])rows.push([names[l],clearElementText(a.elements[l])]);
+ }else if(core){
+  const c=describeRealmAbility(s,id.slice(8),p);if(c){description=c.description;const stat=id.slice(8);
+   for(const [k,raw] of c.stats.filter(([k])=>!['Ability cooldown','Current rank','S.P.E.C.I.A.L.','Unlocks at'].includes(k))){
+    let v=raw;
+    if(stat==='perception'&&k==='Duration')v=number(22+specialBuff(p,'eyeTime'),2)+' realm s';
+    if(stat==='agility'&&k==='Duration')v=number(18+specialBuff(p,'fleetTime'),2)+' realm s';
+    if(stat==='luck'&&k==='Expires after')v=number(35+specialBuff(p,'fortuneTime'),2)+' realm s';
+    if(stat==='luck'&&k==='Critical bonus')v=number((s.combatRules===2?1.55:1.75)+specialBuff(p,'critical'),3)+'× weapon damage';
+    if(stat==='charisma'&&k==='Haste'){const extra=specialBuff(p,'rallyTime');v=number(20+extra,2)+' / '+number(12+extra,2)+' realm s';}
+    rows.push([k,v]);
+   }}
+ }else if(mana!=null)rows.push(['Mana cost',number(mana,1)+' ('+baseMana+' base)']);
+ if(!cls&&/\bseconds?\b|\bs\b/.test(description??''))rows.push(['Effect timing','Realm seconds; recovery shown in active-play seconds']);
+ return caption(q.name,description,rows);
 }
 export function realmControlCard(s,p,el,context={}){
  const a=el.dataset??{},act=a.act,id=a.tipId??a.id,section=a.tipKind??a.section,t=label(el);
+ if(a.skillSlot!==undefined)return realmHotbarCard(s,p,Number(a.skillBar),Number(a.skillSlot));
+ if(a.skillSource)return realmHotbarCard(s,p,0,0,a.skillSource);
  if(a.meter&&own(notes,a.meter)){
   const [title,details]=notes[a.meter],bar=el.querySelector('[role=meter]');
   return caption(title,details,[['Current',range(bar?.getAttribute('aria-valuenow'),bar?.getAttribute('aria-valuemax'))]]);

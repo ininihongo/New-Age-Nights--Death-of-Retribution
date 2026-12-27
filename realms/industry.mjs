@@ -180,8 +180,8 @@ export const industryJobSnapshot=(s,r)=>s.stationCraftingVersion===1?
   ...(r.item==='bolts'?{recipeInputs:{...r.inputs},recipeCount:r.count}:{})}:{};
 
 export const industryStation=station=>station==='smith'||industrialOwn(INDUSTRY_STATIONS,station);
-export const industryBatchSeconds=(recipe,building)=>recipe.seconds/buildingWorkRate(building);
-export function workshopAction(s,p,b,a,spend=null){
+export const industryBatchSeconds=(recipe,building,joineryBonus=0)=>recipe.seconds/buildingWorkRate(building)*(1-((recipe.inputs?.wood||recipe.inputs?.plank)?Math.min(.35,Math.max(0,joineryBonus)):0));
+export function workshopAction(s,p,b,a,spend=null,joineryBonus=0){
  if(!Number.isInteger(p.role)||p.role<1||p.ghost)return industrialBad('No active workshop visitor.');
  if(a.mode==='recover'){
   const q=activeIndustryBatch(p),r=savedIndustryRecipe(q,s);
@@ -210,7 +210,7 @@ export function workshopAction(s,p,b,a,spend=null){
   if(!industrialCanPay(p.pack,rec.inputs))return industrialBad('Bring the listed ingredients in your pack.');
   industrialPay(p.pack,rec.inputs);
  }
- p.industryBatch={station:b.id,item:rec.item,...industryJobSnapshot(s,rec),...(s.freePlay===true?{freePlay:true}:{}),ready:s.time+industryBatchSeconds(rec,b)};
+ p.industryBatch={station:b.id,item:rec.item,...industryJobSnapshot(s,rec),...(s.freePlay===true?{freePlay:true}:{}),duration:industryBatchSeconds(rec,b,joineryBonus),ready:s.time+industryBatchSeconds(rec,b,joineryBonus)};
  return industrialOk(rec.label+' begun. Come back for the finished batch.');
 }
 

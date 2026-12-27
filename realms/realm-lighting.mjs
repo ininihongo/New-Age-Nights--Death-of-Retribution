@@ -2,7 +2,7 @@ import {warCampObjects} from './war-camp.mjs';
 import {explored,houseLevel,listFurniture,visiblePortableLight,realmSneakVisible,realmElementalChannelVisual,realmElementalRetainedGlow} from './sim.mjs';
 import {LIGHT_FIXTURES,buildingSconceLit,buildingSconceWorld} from './architecture.mjs';
 import {fogShown} from './distance-fog.mjs';
-import {reliefProject,reliefHeight,reliefTravelHeight,ROOM_HEIGHT} from './terrain3d.mjs';
+import {reliefProject,reliefHeight,reliefTravelHeight,reliefVertical,ROOM_HEIGHT} from './terrain3d.mjs';
 
 import {ELEMENTAL_GLOW} from './elemental-catalog.mjs';
 import {elementalGlowStrength} from './elemental-channel.mjs';
@@ -43,6 +43,7 @@ export function realmLights(s,p,eye,cam,units,time,dark,buildings=Object.values(
   const power=(.14+.86*dark)*(.965+.035*n)*weight;
   const house=(q.mountedOn??q.inside)&&s.buildings[q.mountedOn??q.inside];
   const floor=house?reliefHeight(s,house.x,house.y)+(q.houseHeight??q.floor??0)*ROOM_HEIGHT:
+    actor&&Number.isFinite(q.excavationZ)?q.excavationZ*reliefVertical(s):
     q.bridgeUnder?reliefHeight(s,q.x,q.y):reliefTravelHeight(s,q.x,q.y);
   const z=floor+visual.height;
   output.push({id,actor,x:q.x,y:q.y,z,ground:z-visual.height,radius:visual.radius,rgb:[r/255,g/255,b/255],power,rank:distance-visual.radius*.45});

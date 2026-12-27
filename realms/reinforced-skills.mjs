@@ -1,5 +1,5 @@
 import {STATS} from './rules.mjs';
-import {proceduralLearned} from './procedural-special.mjs';
+import {proceduralLearned,proceduralMediumSkills} from './procedural-special.mjs';
 import {subclassExecutable,subclassCastPlan} from './subclass-runtime.mjs';
 import {subclassBoostDescription,subclassName} from './subclass-spellbook.mjs';
 
@@ -23,7 +23,7 @@ export function hotbarWeapon(id){
  return match?{type:match[1],key:match[2]}:null;
 }
 const nativeSlot=()=>Array(SKILL_HOTBAR_SLOTS).fill(null);
-const hotbarSkillId=id=>!!hotbarWeapon(id)||typeof id==='string'&&/^subclass:cls-[a-z0-9-]{1,100}-[0-9]{2}$/.test(id)||typeof id==='string'&&/^(?:classic|reinforced)-(?:strength|perception|endurance|charisma|intelligence|agility|luck)$/.test(id)||
+const hotbarSkillId=id=>!!hotbarWeapon(id)||typeof id==='string'&&/^ps:(?:strength|perception|endurance|charisma|intelligence|agility|luck):[012]+$/.test(id)||typeof id==='string'&&/^subclass:cls-[a-z0-9-]{1,100}-[0-9]{2}$/.test(id)||typeof id==='string'&&/^(?:classic|reinforced)-(?:strength|perception|endurance|charisma|intelligence|agility|luck)$/.test(id)||
  typeof id==='string'&&/^(?:strength|perception|endurance|charisma|intelligence|agility|luck)-[0-9]{1,3}$/.test(id);
 const hotbarIndex=(n,length)=>Number.isInteger(n)&&n>=0&&n<length;
 
@@ -71,6 +71,7 @@ export function availableSkills(p,lookup,describe,gameTime=0){
   if(!n?.cooldown||n.reinforced)continue;
   add({id,stat:n.stat,name:n.name,description:describe?.(p,n)??n.description,cooldown:n.cooldown,category:'SPECIAL signature moves'});
  }
+ for(const n of proceduralMediumSkills(p))add({...n,category:'Procedural mastery · '+STATS[n.stat][0]},n.clockId);
  for(const a of proceduralLearned(p).filter(q=>q.kind==='skill')){
   const id='subclass:'+a.id,executable=subclassExecutable(a,a.letters),plan=executable?subclassCastPlan(p,a.id,a.letters,'skill'):null;
   add({id,stat:a.stat,name:a.name,category:'Subclass · '+subclassName(a.classId),description:subclassBoostDescription(a),

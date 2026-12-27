@@ -3,6 +3,7 @@ const entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 const esc=(value='')=>String(value).replace(/[&<>"']/g,x=>entities[x]);
 const categories={
  reinforced:{name:'Reinforced Skills',path:'M12 2l2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8zM4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3'},
+ procedural:{name:'Procedural mastery',path:'M12 2 22 8v8l-10 6-10-6V8zM12 7v10M7 12h10'},
  signature:{name:'Signature abilities',path:'m12 3 8 4v7l-8 7-8-7V7zm0 5 3 4-3 4-3-4z'},
  weapon:{name:'Weapon',path:'M3 21l6-6m-4-3 7 7m-3-7 10-10 3 0 0 3-10 10'},
  classic:{name:'Core abilities',path:'M12 3v18M3 12h18M6 6l12 12M6 18 18 6'}
@@ -11,7 +12,7 @@ const fromCategory=value=>{
  const key=String(value??'').toLowerCase();
  return key.includes('reinforced')?'reinforced':key.includes('signature')?'signature':key.includes('classic')||key.includes('core')?'classic':'other';
 };
-const skillCategory=move=>move?.id?.startsWith('subclass:')?'subclass':move?.id?.startsWith('weapon:')?'weapon':move?.id?.startsWith('reinforced-')?'reinforced':move?.id?.startsWith('classic-')?'classic':fromCategory(move?.category);
+const skillCategory=move=>move?.id?.startsWith('ps:')?'procedural':move?.id?.startsWith('subclass:')?'subclass':move?.id?.startsWith('weapon:')?'weapon':move?.id?.startsWith('reinforced-')?'reinforced':move?.id?.startsWith('classic-')?'classic':fromCategory(move?.category);
 const svg=(category,key)=>{
  const c=categories[category];
  return c?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="'+c.path+'"/></svg>':
@@ -25,7 +26,7 @@ export function shiftSkillSlot(e){
 export function renderSkillCollection(moves=[]){
  const groups=new Map();
  for(const move of moves){
-  const category=skillCategory(move),base=category==='subclass'?(move.category??'Subclass skills'):(categories[category]?.name??'Other skills'),
+  const category=skillCategory(move),base=category==='subclass'||category==='procedural'?(move.category??categories[category]?.name??'Subclass skills'):(categories[category]?.name??'Other skills'),
    label=category==='reinforced'&&move.category&&fromCategory(move.category)==='other'?base+' · '+move.category:base;
   const list=groups.get(label)??[];
   list.push({...move,category});groups.set(label,list);
@@ -41,7 +42,7 @@ export function renderSkillCollection(moves=[]){
  return '<section class="skill-collection" data-panel-scroll="skills" aria-label="Unlocked skills"><p>Drag a skill icon onto any open hotbar. You can also select a skill, then select a slot. Only the checked hotbar responds to <kbd>Shift</kbd> + <kbd>1–0</kbd>.</p>'+
   '<div class="skill-assignment-tools"><button type="button" data-skill-clear aria-pressed="false">Clear a slot</button>'+
   '<span data-skill-prompt role="status">Select a skill or drag one onto a slot.</span></div>'+
-  (sections||'<p class="skill-empty">No active skills unlocked. Raise an attribute to rank 4 for a core ability, or learn a signature or Reinforced Skill in SPECIAL.</p>')+'</section>';
+  (sections||'<p class="skill-empty">No active skills unlocked. Raise an attribute to rank 4 for a core ability, or master a skill hex or learn a signature, subclass or Reinforced Skill in SPECIAL.</p>')+'</section>';
 }
 const focusSelector='[data-skill-open],[data-skill-add],[data-skill-select],[data-skill-slot],[data-skill-minimize],[data-skill-close],[data-skill-reopen]';
 const foldedKey='nan-skill-hotbar-folded-v1';
@@ -154,8 +155,8 @@ export function installSkillHotbars({root,viewport,avoidPanel,collection,player,
       const q=known.get(row[i]),label=skillKeyLabel(i),category=skillCategory(q);
       const name='Hotbar '+number+', slot '+label+': '+(q?.name??'Empty')+(q?.unavailable?' · activation unavailable':'');
       return '<button type="button" class="skill-hotbar-slot" data-skill-slot="'+i+'" data-skill-bar="'+b+'" data-skill-category="'+category+
-       '" data-skill-filled="'+!!q+'" aria-label="'+esc(name)+'"'+(enabled?' aria-keyshortcuts="Shift+'+label+'"':'')+
-       ' title="'+esc(name+(enabled?' · Shift + '+label:' · Make this bar active to use'))+'">'+
+       '" data-skill-id="'+esc(row[i]??'')+'" data-skill-filled="'+!!q+'" aria-label="'+esc(name)+'"'+(enabled?' aria-keyshortcuts="Shift+'+label+'"':'')+
+       ' title="'+esc(name+(enabled?' · Shift + '+label:' · Make this bar active to use')+(q?.description?' · '+q.description:''))+'">'+
        (q?(category==='subclass'?subclassIcon(q.letters,q.name?.slice(0,1)):svg(category,q.name?.slice(0,1))):'<span class="skill-placeholder" aria-hidden="true">·</span>')+
        '<kbd aria-hidden="true">'+label+'</kbd><span class="skill-timer" aria-hidden="true"></span></button>';
      }).join(''):'';

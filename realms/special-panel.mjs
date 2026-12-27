@@ -1,6 +1,6 @@
 import {STATS} from './rules.mjs';
-import {specialRank,naturalTalents,SPECIAL_MAX,ownsSpecial,bandagesInstant,BANDAGE_INSTANT_PERK,specialNode,specialNodeState} from './special-tree.mjs';
-import {proceduralBoard} from './procedural-special.mjs';
+import {specialRank,naturalTalents,SPECIAL_MAX,ownsSpecial,bandagesInstant,BANDAGE_INSTANT_PERK,specialNode,specialNodeState,specialDescription} from './special-tree.mjs';
+import {proceduralBoard,SPECIAL_TUTORIAL} from './procedural-special.mjs';
 import {subclassEffect} from './subclass-runtime.mjs';
 import {coreSnapshot,CLASS_CORES} from './subclass-cores.mjs';
 import {recoveryPoint,recoveryCandidates} from './subclass-recovery.mjs';
@@ -20,8 +20,8 @@ function status(n,p,classId,bank){
  if(specialElementPending(n))return 'Implementation pending; no point spent';
  if(n.kind==='root'&&!classId)return (p.points??0)>0&&specialRank(p,n.stat)<SPECIAL_MAX?'Ready · 1 SPECIAL point':'Earn a SPECIAL point to raise this attribute';
  if(n.kind==='root'&&classId)return 'Subclass center';
- if(n.kind==='class')return n.owned?'Unlocked · click again to enter':'Class gate · '+(n.progress??0)+'/4 flat nodes';
- if(n.kind==='medium')return n.owned?'Activated · 4/4':(n.progress??0)+'/4 flat nodes';
+ if(n.kind==='class')return n.owned?'Unlocked · click again to enter':'Class gate · '+(n.progress??0)+'/4 upgrades';
+ if(n.kind==='medium')return n.owned?'Activated · 4/4':(n.progress??0)+'/4 upgrades';
  if(n.kind==='training')return n.owned?'Learned':n.available?'Ready · 1 sub-point':n.missing?.length?'Prerequisite required':'Earn another sub-point';
  if(n.kind==='ability')return n.owned?'Mastered · 4/4 elements':(n.progress??0)+'/4 elements';
  if(n.owned)return 'Learned';
@@ -34,7 +34,7 @@ function smallLabel(n){
  if(n.kind==='root')return (STATS[n.stat]?.[0]??n.name??'?')[0];
  if(n.kind==='class')return '◇';
  if(n.kind==='ability')return '✦';
- return '%';
+ return n.rewardType==='skill'?'✦':n.rewardType==='conditional'?'◈':n.rewardType==='flat'?'＋':'%';
 }
 function visualNode(n,p,classId,scale,originX,originY,active,bank){
  const size=({root:74,medium:44,class:54,ability:48,flat:24,element:30}[n.kind]??46)*scale;
@@ -43,7 +43,12 @@ function visualNode(n,p,classId,scale,originX,originY,active,bank){
  const label=root?STATS[n.stat]?.[0]:n.name;
  const talent=root?(naturalTalents(p)[n.stat]??0):0,talentLabel=talent?(talent>0?'+':'−')+Math.abs(talent)+'%':'';
  const state=root?'Rank '+specialRank(p,n.stat)+(talent?' · Natural talent '+talentLabel:'')+' · '+n.branches+' '+(n.branches===1?'branch':'branches'):status(n,p,classId,bank);
- let tag=n.kind==='root'&&classId?'◇':smallLabel(n);
+ let tag=n.kind==='root'&&classId?'◇':n.rare?'☠':smallLabel(n);
+ if(n.skill?.requirements?.some(r=>r.kind==='companion'||r.kind==='shield'||r.kind==='necromancer'||r.kind==='concord'))tag+=' ♟';
+ else if(n.skill?.requirements?.some(r=>r.kind==='crook'))tag+=' ♧';
+ else if(n.skill?.requirements?.some(r=>r.kind==='weapon'))tag+=' ⚔';
+ else if(n.skill?.requirements?.some(r=>r.kind==='rank'))tag+=' ♦';
+ else if(n.skill?.requirements?.some(r=>r.kind==='lowHealth'))tag+=' !';
  if(n.owned&&!pending&&['flat','element'].includes(n.kind))tag='✓ '+tag.replace('＋','');
  const showName=['root','medium','class','ability'].includes(n.kind);
  const position='--node-x:'+(originX+n.x*scale).toFixed(1)+'px;--node-y:'+(originY+n.y*scale).toFixed(1)+'px;--node-size:'+size.toFixed(1)+'px;--node-ink:'+(elementColor[n.element]??statColor[n.stat]??'#d6bd93');
@@ -57,7 +62,7 @@ function visualNode(n,p,classId,scale,originX,originY,active,bank){
 // prerequisites, so no fixed perk is silently lost when making a new hero.
 export function baseTrainingNode(p,id){
  if(typeof id!=='string'||!/^(?:strength|perception|endurance|charisma|intelligence|agility|luck)-(?:[1-9]|1[0-8])$/.test(id))return null;
- const n=specialNode(id);return n?{...n,...specialNodeState(p,n),kind:'training'}:null;
+ const n=specialNode(id);return n?{...n,...specialNodeState(p,n),description:specialDescription(p,n),kind:'training'}:null;
 }
 function baseTraining(p,n){
  const stats=n?.stat;if(!stats)return '';
@@ -67,13 +72,13 @@ function baseTraining(p,n){
  return '<details class="special-graph-inspector special-training-panel"'+(stats==='charisma'||n.kind==='training'?' open':'')+'><summary>'+heading+'</summary><p>These fixed techniques share this letter’s sub-points. Select twice to learn.</p><div class="special-training-grid">'+buttons+'</div></details>';
 }
 function detail(n,p,classId,banks){
- if(!n)return '<aside class="special-graph-inspector empty"><h3>Explore your skill tree</h3><p>Select any hex to read its effects. Select it again or use the confirm button to spend a point.</p><p>Pick a stat above to jump to its branches. Four small upgrades complete a medium hex and reveal new paths.</p></aside>';
+ if(!n)return '<aside class="special-graph-inspector empty"><h3>Explore your skill tree</h3><p>Select any hex to read its effects. Select it again or use the confirm button to spend a point.</p><p>Pick a stat above to jump to its branches. Read the SPECIAL tutorial below if you are new to progression.</p></aside>';
  const bank=banks[n.stat]??0,heading=n.name??(STATS[n.stat]?.[0]??n.id),state=status(n,p,classId,bank),root=n.kind==='root'&&!classId;
  const talent=root?naturalTalents(p)[n.stat]??0:0;
  const pending=specialElementPending(n),confirm=root&&n.available&&specialRank(p,n.stat)<SPECIAL_MAX?'Raise attribute · 1 SPECIAL point':n.kind==='class'&&n.owned?'Open class tree':['flat','element','training'].includes(n.kind)&&n.available&&!pending?'Learn upgrade · 1 sub-point':'';
- const kind=root?'Base attribute':n.kind==='training'?'Core training':n.kind==='medium'?'Branch mastery':n.kind==='class'?'Class gate':n.kind==='flat'?'Sub-upgrade':n.kind==='element'?'Elemental upgrade':'Class ability';
- const tip=pending?'This gameplay effect is still pending; no point will be spent.':n.kind==='class'&&n.owned?'Select again to enter its tree.':['class','medium'].includes(n.kind)&&!n.owned?'Select any four of the eight small hexes to master this branch.':n.kind==='ability'?'Learn individual elemental hexes. Four elements complete the ability.':n.kind==='training'&&n.missing?.length?'Requires '+n.missing.map(id=>specialNode(id)?.name??id).join(', ')+'.':'';
- return '<aside class="special-graph-inspector" aria-live="polite"><div class="special-detail-kicker">'+esc(kind)+' · '+esc(STATS[n.stat]?.[0]??n.stat)+'</div><h3>'+esc(heading)+'</h3><span class="special-inspector-state">'+esc(state)+'</span>'+
+ const kind=root?'Base attribute':n.kind==='training'?'Core training':n.kind==='medium'?(n.rewardType==='skill'?'Active skill mastery':n.rewardType==='conditional'?'Conditional passive':n.rewardType==='flat'?'Flat bonus mastery':'Percentage mastery'):n.kind==='class'?'Class gate':n.kind==='flat'?'Sub-upgrade':n.kind==='element'?'Elemental upgrade':'Class ability';
+ const tip=pending?'This gameplay effect is still pending; no point will be spent.':n.kind==='class'&&n.owned?'Select again to enter its tree.':n.kind==='medium'&&n.owned&&n.rewardType==='skill'?'Learned: find this move in Skills and assign it to a hotbar.':n.kind==='ability'?'Learn individual elemental hexes. Four elements complete the ability.':n.kind==='training'&&n.missing?.length?'Requires '+n.missing.map(id=>specialNode(id)?.name??id).join(', ')+'.':'';
+ return '<aside class="special-graph-inspector" aria-live="polite"><div class="special-detail-kicker">'+esc((n.rare?'Rare rite · ':'')+kind)+' · '+esc(STATS[n.stat]?.[0]??n.stat)+'</div><h3>'+esc(heading)+'</h3><span class="special-inspector-state">'+esc(state)+'</span>'+
  '<p>'+esc(n.description??'')+'</p>'+(classId&&n.kind==='root'&&SUBCLASS_BY_ID.get(classId)?.core?'<p><strong>Core mechanic:</strong> '+esc(SUBCLASS_BY_ID.get(classId).core)+'</p>':'')+(talent?'<p><strong class="special-talent-detail '+(talent>0?'talent-positive':'talent-negative')+'">Natural talent '+(talent>0?'+':'−')+Math.abs(talent)+'%</strong></p>':'')+
  (tip?'<p class="special-detail-tip">'+esc(tip)+'</p>':'')+
  (confirm?'<button class="special-confirm" type="button" data-act="specialConfirm" data-id="'+esc(n.id)+'">'+esc(confirm)+'</button>':'')+
@@ -127,6 +132,6 @@ export function renderSpecialTree(p,selected='strength',scope={}){
  (!classId?'<div class="special-ring-center" style="left:'+ox+'px;top:'+oy+'px">SPECIAL</div>':'')+
  nodes.map(n=>visualNode(n,p,classId,z,ox,oy,n.id===picked?.id,banks[n.stat]??0)).join('')+
  '</div></div><div class="special-detail-column">'+(scope.graftOpen&&scope.graftView?graftPanel(scope.graftView,scope.graftDraft??scope.graftView.selection):detail(picked,p,classId,banks))+(classId||!(picked?.kind==='root'||picked?.kind==='training')?'':baseTraining(p,picked))+
- '<p class="special-radial-guide"><strong>Explore:</strong> drag to pan, scroll or pinch to zoom. Select twice to learn (double-click, tap or controller Accept). '+(classId?'One point per element.':'Four of eight small hexes → mastery. Each stat and mastered branch generates 1–3 new paths.')+'</p>'+
+ '<p class="special-radial-guide"><strong>Explore:</strong> drag to pan, scroll or pinch to zoom. Select twice to learn (double-click, tap or controller Accept). '+(classId?'One point per element.':'Select the tutorial for progression rules.')+'</p><details data-memory-key="special-progression-help" class="special-graph-inspector special-progression-help"><summary>SPECIAL tutorial</summary><p>'+esc(SPECIAL_TUTORIAL)+'</p><p>Symbols: % increases selected upgrades; ＋ grants a flat bonus; ✦ unlocks a usable skill.</p></details>'+
  legend+(ownsSpecial(p,BANDAGE_INSTANT_PERK)?'<label><input type="checkbox" data-treatment-toggle="'+esc(BANDAGE_INSTANT_PERK)+'"'+(bandagesInstant(p)?' checked':'')+'> Instant Treatment</label>':'')+renderNaturalTalentSummary(p)+'</div></div></section>';
 }

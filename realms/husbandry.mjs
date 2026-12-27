@@ -698,7 +698,7 @@ function advanceStride(s,h,n,now,seconds,api,cohort,site,leader,active,offerings
   if(tameFromHeldStack(n,now,clock,dt,model,api,offerings))return;
  }
  if(site){wildAct(n,site,leader,cohort,now,dt,needs,model,api);return;}
- if(now>=(n.threatCheck??-Infinity)){n.threatCheck=now+paceStep(api,.33);n.followThreat=!!api.threat(n);if(n.followThreat&&(n.task?.kind!=='Fleeing'||gap(n,n.task)<.34)){n.task=null;n.evaluateAt=now;}}
+ if(now>=(n.threatCheck??-Infinity)){const wasThreat=n.followThreat,calm=wasThreat?Math.min(.60,Math.max(0,api.calmFactor?.(n)??0)):0;n.threatCheck=now+paceStep(api,.33*(1-calm));n.followThreat=!!api.threat(n);if(wasThreat&&!n.followThreat&&calm&&n.task?.kind==='Fleeing'){n.task=null;n.evaluateAt=now;}if(n.followThreat&&(n.task?.kind!=='Fleeing'||gap(n,n.task)<.34)){n.task=null;n.evaluateAt=now;}}
  const handler=n.follow&&!n.isolation&&api.keeper(n.owner);
  const keeper=handler&&api.crookHeld(handler)?handler:null;
  if(n.follow&&!keeper)stopVoiceFollow(n);

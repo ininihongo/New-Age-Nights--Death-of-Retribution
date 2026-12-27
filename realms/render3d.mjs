@@ -315,37 +315,31 @@ function makeGPU(canvas,direct=false){
  gl.attachShader(program,compile(gl.VERTEX_SHADER,vertex));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  const p=gl.getAttribLocation(program,'pos'),c=gl.getAttribLocation(program,'color'),eye=gl.getUniformLocation(program,'eye'),unit=gl.getUniformLocation(program,'unit'),ambient=gl.getUniformLocation(program,'ambient');
- // Physical wave packets still interpolate on a connected mesh. The
- // surface uses depth and a subtle soft color cloud, never directional
- // strokes, hard specular lines or per-tile highlights.
+ // Reconstruct a near surface from the moving particle field. On devices
+ // without vertex texture reads keep the same optical reconstruction.
+ const displacement=gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS)>0;
  const fluidVertex=`attribute vec4 surface; attribute float bed; attribute vec4 waterOffset; attribute vec4 aeration; varying mediump vec2 current; varying mediump float bubbles;
  uniform vec3 eye; uniform vec2 unit; uniform mediump vec3 ambient; uniform float phase;
+ uniform lowp sampler2D parcels; uniform highp vec2 patchOrigin;
  varying mediump float depth; varying mediump vec2 waterPos; varying mediump vec3 realmLightPoint;
  ${lensGLSL}
  void main(){
   current=aeration.zw; bubbles=mix(aeration.x,aeration.y,phase);
   float z=mix(surface.z,surface.w,phase);
   vec2 flowShift=mix(waterOffset.xy,waterOffset.zw,phase),xy=surface.xy+flowShift;
+  waterPos=(xy-patchOrigin)/24.;
+  depth=z-bed;
+  ${displacement?`float fade=1.-smoothstep(.38,.48,max(abs(waterPos.x-.5),abs(waterPos.y-.5)));
+  float lift=(texture2D(parcels,waterPos).r-.50196)*fade*.19;
+  z+=lift*smoothstep(.0,.19,depth);`:''}
   vec3 v=vec3(xy,z+.012)-eye;
   gl_Position=projectRealm(v);realmLightPoint=v;mistOffset=xy-worldMist.xy;
-  depth=z-bed;
-  // Keep interpolation precise on faraway continents. The material
-  // repeats every 64 tiles so rebasing the eye doesn't move the color.
-  waterPos=xy-floor(eye.xy/64.)*64.;
  }`;
- const fluidFragment=`precision mediump float; varying mediump float bubbles; varying mediump vec2 current; uniform float driftClock;
+ const fluidFragment=`precision mediump float; varying mediump float bubbles; varying mediump vec2 current; uniform lowp sampler2D parcels;
  varying mediump float depth; varying mediump vec2 waterPos;
  uniform mediump vec3 ambient; uniform mediump vec3 fogSky; uniform mediump float waterVertical; varying mediump float horizon;
  ${mistGLSL}
  ${pointLightsGLSL}
- float bloomSeed(vec2 cell){
-  return fract(sin(dot(mod(cell,8.),vec2(14.31,27.17)))*313.47);
- }
- float softBloom(vec2 p){
-  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-  return mix(mix(bloomSeed(i),bloomSeed(i+vec2(1.,0.)),f.x),
-    mix(bloomSeed(i+vec2(0.,1.)),bloomSeed(i+vec2(1.,1.)),f.x),f.y);
- }
  void main(){
   if(depth<=0.)discard;
   float column=max(0.,depth/waterVertical);
@@ -354,17 +348,23 @@ function makeGPU(canvas,direct=false){
   vec3 color=mix(vec3(${SMOOTH_WATER_DEEP.map(v=>(v/255).toFixed(6)).join(',')}),vec3(${SMOOTH_WATER_SHALLOW.map(v=>(v/255).toFixed(6)).join(',')}),transmission)*clamp(ambient+realmLocalGlow(),.02,1.25);
   float edge=smoothstep(${SMOOTH_WATER_EDGE_START},${SMOOTH_WATER_EDGE_END},column);
   float fill=mix(${SMOOTH_WATER_OPACITY.toFixed(1)}*(1.-exp(-${SMOOTH_WATER_EXTINCTION}*column)),1.,seal)*edge;
-  color*=1.+.024*(1.-seal)*(softBloom(waterPos/8.)-.5);
-  fill=max(fill,.36*edge*smoothstep(.0,.065,column));
-  color=mix(color,vec3(.17,.56,.67)*ambient,.29*(1.-seal));
-  if(bubbles>.025){
-   vec2 uv=waterPos*6.;
-   float t=fract(driftClock),u=fract(driftClock+.5);
-   float froth=mix(softBloom(uv-current*t*3.),softBloom(uv-current*u*3.),abs(2.*t-1.))*.68+softBloom(waterPos*17.)*.32;
-   float cap=smoothstep(.50,.77,froth+bubbles*.44)*sqrt(bubbles)*edge;
-   color=mix(color,vec3(.86,.96,.97)*ambient,cap);
-   fill=mix(fill,.91,cap);
-  }
+  vec2 uv=waterPos;
+  float local=1.-smoothstep(.38,.48,max(abs(uv.x-.5),abs(uv.y-.5)));
+  vec3 sampleP=texture2D(parcels,uv).rgb;
+  vec2 off=vec2(1./192.,0.);
+  vec2 slope=vec2(texture2D(parcels,uv+off).r-texture2D(parcels,uv-off).r,
+                  texture2D(parcels,uv+off.yx).r-texture2D(parcels,uv-off.yx).r)*local;
+  vec3 normal=normalize(vec3(-slope*.98,1.));
+  float gleam=pow(max(0.,dot(normal,normalize(vec3(.24,-.19,1.)))),96.);
+  float density=local*(sampleP.r-.502);
+  color=mix(color,vec3(.075,.47,.57)*ambient,.31*(1.-seal));
+  color+=ambient*(.15*density+.55*gleam*local+.24*dot(slope,vec2(-.6,.8)));
+  float cap=clamp(.52*smoothstep(.13,.87,sampleP.g)*local+.48*bubbles,0.,.92)*edge;
+  color=mix(color,vec3(.86,.96,.97)*ambient,cap);
+  fill=max(fill,edge*smoothstep(.0,.07,column)*(.45+density*.22));
+  fill=mix(fill,.94,cap);
+  float wetFilm=local*smoothstep(.001,.014,column)*smoothstep(.04,.45,sampleP.b);
+  fill=max(fill,wetFilm*(.42+.22*min(1.,length(current))));
   color=mix(color,fogSky,smoothstep(16.,35.,horizon)*.91);
   gl_FragColor=vec4(distanceMist(color),fill);
  }`;
@@ -372,7 +372,16 @@ function makeGPU(canvas,direct=false){
  gl.attachShader(fluid,compile(gl.VERTEX_SHADER,fluidVertex));
  gl.attachShader(fluid,compile(gl.FRAGMENT_SHADER,fluidFragment));gl.linkProgram(fluid);
  if(!gl.getProgramParameter(fluid,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(fluid));
- const driftClock=gl.getUniformLocation(fluid,'driftClock');
+ const sampler=gl.getUniformLocation(fluid,'parcels'),origin=gl.getUniformLocation(fluid,'patchOrigin');
+ const tex=gl.createTexture();
+ let px=0,py=0;
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,patchSize,patchSize,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ gl.activeTexture(gl.TEXTURE0);
  const attrs=['surface','bed','waterOffset','aeration'].map(name=>gl.getAttribLocation(fluid,name));
  const [fe,fu,fa,fp,fd]=['eye','unit','ambient','phase','waterVertical'].map(name=>gl.getUniformLocation(fluid,name));
  const lenses=[program,fluid].map(p=>['perspective','look','fogSky','worldMist','fogRoll'].map(k=>gl.getUniformLocation(p,k)));
@@ -466,6 +475,12 @@ function makeGPU(canvas,direct=false){
    const buffer=prior?.buffer??gl.createBuffer();
    waters.set(id,{buffer,count:upload(buffer,m,gl.DYNAMIC_DRAW),snow:id.startsWith('voxel-snow:')});
   },
+  particleField({ox,oy,field}){
+   px=ox;py=oy;
+   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,patchSize,patchSize,gl.RGBA,gl.UNSIGNED_BYTE,field);
+   gl.activeTexture(gl.TEXTURE0);
+  },
   setFluid(id,values,start,duration,endsDry){
    const prior=fluidBatches.get(id);
    if(!values?.length){if(prior){gl.deleteBuffer(prior.buffer);fluidBatches.delete(id);}return;}
@@ -510,7 +525,7 @@ function makeGPU(canvas,direct=false){
    if(bump){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,groundBump);gl.uniform1i(groundSampler,0);}
    gl.uniform1i(bumpUniform,Number(!!bump));
    if(cut){
-    gl.uniform4f(cavityUniform,cut.x-cam.x,cut.y-cam.y,cut.z-(cam.h3??0),1.22);
+    gl.uniform4f(cavityUniform,cut.x-cam.x,cut.y-cam.y,cut.z-(cam.h3??0),cut.r??1.22);
     for(const q of activeGround)if(q.ground&&shown(q))draw(q.buffer,q.count);
     gl.uniform4f(cavityUniform,0,0,0,0);
     gl.uniform1i(bumpUniform,0);clearGround(false);
@@ -522,7 +537,7 @@ function makeGPU(canvas,direct=false){
    draw(terrain,count);
    if(cut){
     for(const w of waters.values())if(!w.snow)draw(w.buffer,w.count);
-    gl.uniform4f(cavityUniform,cut.x-cam.x,cut.y-cam.y,cut.z-(cam.h3??0),1.22);
+    gl.uniform4f(cavityUniform,cut.x-cam.x,cut.y-cam.y,cut.z-(cam.h3??0),cut.r??1.22);
     for(const w of waters.values())if(w.snow)draw(w.buffer,w.count);
     gl.uniform4f(cavityUniform,0,0,0,0);
    }else{
@@ -558,7 +573,7 @@ function makeGPU(canvas,direct=false){
     gl.uniform1i(coverUniform,1);withFadeMesh(cameraCover);gl.uniform1i(coverUniform,0);
    }
    if(fluidBatches.size){
-   gl.useProgram(fluid);gl.uniform1f(driftClock,time%16);setLens(1,basis,cam,sky,time);updateLight(1,lights,rgb);gl.uniform1f(fd,vertical);
+   gl.useProgram(fluid);gl.uniform1i(sampler,1);gl.uniform2f(origin,px,py);setLens(1,basis,cam,sky,time);updateLight(1,lights,rgb);gl.uniform1f(fd,vertical);
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
    gl.uniform3f(fe,cam.x,cam.y,cam.h3??0);gl.uniform2f(fu,2*cam.scale/cam.w,2*cam.scale/cam.h);gl.uniform3f(fa,...rgb);
    for(const [id,w] of fluidBatches){
@@ -887,7 +902,7 @@ function makeSoftware(owner){
    const cut=cam.cavityCut;
    drawSoftFaces(ctx,mergeFaces(still,moving),view,cam.handheld?4:20,cut?f=>{
     const pt=f.worldCenter;
-    return !pt||pt[2]<=cut.z||Math.hypot(pt[0]-cut.x,pt[1]-cut.y)>=1.22;
+    return !pt||pt[2]<=cut.z||Math.hypot(pt[0]-cut.x,pt[1]-cut.y)>=(cut.r??1.22);
    }:undefined);
   }
   return true;
@@ -1171,7 +1186,262 @@ function sameWaterBatch(a,b){
  return true;
 }
 
+// Local free surface. Particle positions persist across mesh rebuilds.
+// Only the physics bank can wet new terrain. Reconstruct optical thickness,
+// curvature and entrained air with a compact density kernel at 8 samples/tile.
+import {particleForce3} from './fine-water.mjs';
+import {fineGroundHeight as surfaceBed,wallBlocks as surfaceWall} from './world.mjs';
+const patchSize=192;
+export function particleSurface(){
+ const N=patchSize,field=new Uint8Array(N*N*4),density=new Float32Array(N*N),air=new Float32Array(N*N);
+ const cells=new Map(),pool=[],jets=[],credits=new Map(),bins=new Map(),next=new Int32Array(4096);
+ const key=(q,r)=>q+65536*r;
+ let seed=1723,impacts=0;
+ const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+ let then=-Infinity,ox=0,oy=0,previousSeed,previousHandheld;
+ let wallBank,wallRev,hasWalls=false;
+ return (s,packets,eye,time,vertical,handheld=false)=>{
+  if(time>=then&&time-then<1/(handheld?15:pool.length>1600?16:30)-.0001&&s.seed===previousSeed&&handheld===previousHandheld)return;
+  const sampleLimit=handheld?1536:4096;
+  if(wallBank!==s.walls||wallRev!==s.mapRevision){wallBank=s.walls;wallRev=s.mapRevision;hasWalls=!!Object.keys(wallBank??{}).length;}
+  const dt=Math.max(.001,Math.min(.065,time-then));
+  if(time<then||s.seed!==previousSeed){pool.length=jets.length=impacts=0;credits.clear();}
+  then=time;previousSeed=s.seed;previousHandheld=handheld;
+  ox=Math.floor(eye.x)-12;oy=Math.floor(eye.y)-12;
+  cells.clear();
+  for(const [batch,chunk] of packets){
+   const [bx,by]=batch.split(',').map(Number);
+   if(bx*12>ox+24||by*12>oy+24||bx*12<ox-12||by*12<oy-12)continue;
+   for(const [id,p] of chunk.pairs){
+    if(id[0]!=='f')continue;
+    const [x,y,z]=p.ground[6],h=p.to.z[6];
+    if(h<=z||x<ox+.35||y<oy+.35||x>=ox+23.65||y>=oy+23.65)continue;
+    const [q,r]=terrainHex(x,y),m=s.waterMotion?.[cellKey(p.x,p.y)];
+    const flow=m?.flow??0;
+    cells.set(key(q,r),{x,y,q,r,h:h/vertical,floor:z/vertical,u:(m?.x||0)*flow*2,v:(m?.y||0)*flow*2,
+     foam:m?.foam||0,count:0});
+   }
+  }
+  const at=(x,y)=>cells.get(key(...terrainHex(x,y)));
+  const normalTarget=cells.size>1900?1:cells.size>1250?2:3;
+  // Phone samples are spread over the entire patch rather than starving
+  // later cells; use the same texture/mesh and normalize density.
+  const average=handheld?Math.min(normalTarget,sampleLimit/Math.max(1,cells.size)):normalTarget;
+  const wanted=c=>Math.floor(average)+Number(handheld&&((Math.imul(c.q,0x9e3779b1)^Math.imul(c.r,0x85ebca77))>>>0)/4294967296<average%1);
+  let n=0;
+  for(const p of pool){
+   const c=at(p.x,p.y);
+   if(!c||n>=sampleLimit||c.count>=(handheld?Math.ceil(average)+1:cells.size>1250?2:5))continue;
+   c.count++;pool[n++]=p;
+  }
+  pool.length=n;
+  for(const c of cells.values()){
+   let gx=0,gy=0;
+   for(const [dq,dr] of snowHexNeighbors){
+    const b=cells.get(key(c.q+dq,c.r+dr));
+    if(!b)continue;
+    const g=Math.max(-.24,Math.min(.24,c.h-b.h));
+    gx+=g*(b.x-c.x);gy+=g*(b.y-c.y);
+   }
+   c.u+=gx*14;c.v+=gy*14;
+   const target=wanted(c);
+   // Resample only depleted patches, keeping particles free to compress.
+   if(c.count<target)for(let j=c.count;j<target&&pool.length<sampleLimit;j++){
+    const a=c.q*1.34+c.r*.73+j*2.094;
+    pool.push({x:c.x+.146*Math.cos(a),y:c.y+.146*Math.sin(a),vx:c.u,vy:c.v,z:c.h-Math.min(.32,c.h-c.floor)*(j+.35)/target,vz:0,f:c.foam});
+   }
+  }
+  // Resolve the same three-axis kernel on the visible body. Clients
+  // reconstruct from the received wet cells instead of streaming particles.
+  const sub=Math.ceil(dt/.024),ds=dt/sub;
+  for(let step=0;step<sub;step++){
+   bins.clear();
+   for(let i=0;i<pool.length;i++){
+    const p=pool[i],c=at(p.x,p.y);
+    if(!c)continue;
+    const d=Math.max(.005,c.h-c.floor);
+    const support=Math.min(1.55,Math.max(0,(c.h-p.z)/Math.min(.12,d*.55)));
+    p.ax=(c.u-p.vx)*5;p.ay=(c.v-p.vy)*5;
+    p.az=-9.81+9.81*support-p.vz*3;p.rho=0;
+    const k=Math.floor((p.x-ox)*2.5)+64*Math.floor((p.y-oy)*2.5);
+    for(let y=k-64;y<=k+64;y+=64)for(let b=y-1;b<=y+1;b++){
+     for(let j=bins.get(b)??-1;j>=0;j=next[j]){
+      const a=pool[j],dx=p.x-a.x,dy=p.y-a.y,dz=p.z-a.z;
+      if(dx*dx+dy*dy+dz*dz>=.16)continue;
+      particleForce3(p,a,dx,dy,dz,.4);particleForce3(a,p,-dx,-dy,-dz,.4);
+     }
+    }
+    next[i]=bins.get(k)??-1;bins.set(k,i);
+   }
+   for(const p of pool){
+    const f=ds/(1+p.rho);
+    p.vx+=f*p.ax;p.vy+=f*p.ay;p.vz+=f*p.az;
+    const speed=Math.hypot(p.vx,p.vy),travel=ds*Math.min(1,3/(speed||1));
+    const x=p.x+p.vx*travel,y=p.y+p.vy*travel,c=at(x,y),old=at(p.x,p.y);
+    if(c&&c.floor<p.z+.07&&(!hasWalls||!surfaceWall(s,(x+p.x)*.5,(y+p.y)*.5,.06))){
+     p.x=x;p.y=y;
+    }else{p.vx*=-.3;p.vy*=-.3;}
+    p.z+=p.vz*ds;
+    const bed=at(p.x,p.y)?.floor??old.floor;
+    if(p.z<bed){p.z=bed;p.vz=Math.max(0,-p.vz*.18);}
+    p.f=Math.min(1,Math.max(p.f*(1-ds*1.8),c?.foam||0,(speed-.75)*.33,!c?speed*.4:0));
+   }
+  }
+  // Open boundaries emit free jets only across a wet, descending face.
+  // The flow already debited by the authority is sampled at sub-hex scale.
+  let sources=0;
+  for(const c of cells.values()){
+   if(c.h-c.floor<.003||sources>=24)continue;
+   let dx=0,dy=0,drop=0;
+   for(const [dq,dr] of snowHexNeighbors){
+    let b=cells.get(key(c.q+dq,c.r+dr));
+    if(!b){
+     // A ballistic stream can clear the first dry hex. Require a wet
+     // landing farther down the same slope and a clear, charted lip.
+     const landing=cells.get(key(c.q+2*dq,c.r+2*dr))??cells.get(key(c.q+3*dq,c.r+3*dr));
+     if(!landing||c.h-landing.h<.6)continue;
+     const {x,y}=hexCenter(c.q+dq,c.r+dr,TERRAIN_HEX_RADIUS);
+     const floor=surfaceBed(s,x,y);
+     b={x,y,h:floor,floor};
+    }
+    if(c.h-b.h<.37||c.floor-b.floor<.28)continue;
+    if(hasWalls&&surfaceWall(s,(c.x+b.x)*.5,(c.y+b.y)*.5,.25))continue;
+    dx+=b.x-c.x;dy+=b.y-c.y;drop=Math.max(drop,c.h-b.h);
+   }
+   const d=Math.hypot(dx,dy);if(!d)continue;
+   dx/=d;dy/=d;sources++;
+   const velocity=Math.min(3.1,.84+Math.sqrt(19.62*Math.min(.26,c.h-c.floor))+.32*Math.min(1,drop));
+   const rate=Math.min(150,60+900*(c.h-c.floor));
+   let carry=(credits.get(key(c.q,c.r))??0)+rate*dt;
+   for(;carry>=1&&jets.length<1024;carry--){
+    const offset=(random()-.5)*.56,v=velocity*(.75+.42*random()),side=(random()-.5)*.24;
+    const x=c.x+.14*dx-offset*dy,y=c.y+.14*dy+offset*dx;
+    jets.push({source:key(c.q,c.r),dirX:dx,dirY:dy,x,y,z:c.h+.01+random()*.04,vx:v*dx-side*dy,vy:v*dy+side*dx,vz:random()*.36,age:0,spray:false,
+     width:.033+random()*.044,ink:Math.floor(random()*5)});
+   }
+   credits.set(key(c.q,c.r),carry%1);
+  }
+  if(credits.size>150)credits.clear();
+  for(let step=0;step<sub;step++){
+   bins.clear();
+   for(let i=0;i<jets.length;i++){
+    const p=jets[i];p.ax=p.ay=p.az=p.rho=0;
+    if(p.spray)continue;
+    const k=Math.floor((p.x-ox)*6)+256*Math.floor((p.y-oy)*6)+65536*Math.floor(p.z*6);
+    for(let z=k-65536;z<=k+65536;z+=65536)for(let y=z-256;y<=z+256;y+=256)for(let b=y-1;b<=y+1;b++){
+     for(let j=bins.get(b)??-1;j>=0;j=next[j]){
+      const a=jets[j],dx=p.x-a.x,dy=p.y-a.y,dz=p.z-a.z;
+      particleForce3(p,a,dx,dy,dz,.145);particleForce3(a,p,-dx,-dy,-dz,.145);
+     }
+    }
+    next[i]=bins.get(k)??-1;bins.set(k,i);
+   }
+   let keep=0;
+   for(const p of jets){
+    p.age+=ds;if(p.age>1.85)continue;
+    const f=.29*ds/(1+p.rho);
+    p.vx+=p.ax*f;p.vy+=p.ay*f;p.vz+=p.az*f-9.81*ds;
+    const x=p.x+p.vx*ds,y=p.y+p.vy*ds;
+    if(hasWalls&&surfaceWall(s,x,y,.07))continue;
+    p.x=x;p.y=y;p.z+=p.vz*ds;
+    const c=at(x,y),bed=surfaceBed(s,x,y),hit=Math.max(bed,c?.h??-Infinity);
+    if(p.z<hit&&p.age>.085){
+     if(p.spray||p.vz>-.75)continue;
+     if(c)c.impact=1;
+     impacts++;
+     const angle=random()*6.283,speed=Math.min(2,-p.vz*.31)*random();
+     p.z=hit+.012;p.vx=Math.cos(angle)*speed;p.vy=Math.sin(angle)*speed;
+     p.vz=Math.min(2.5,-p.vz*(.09+random()*.29));p.width*=.32;p.spray=true;
+    }
+    jets[keep++]=p;
+   }
+   jets.length=keep;
+  }
+  density.fill(0);air.fill(0);
+  for(const p of pool){
+   const c=at(p.x,p.y);
+   if(c?.impact)p.f=1;
+   const thickness=Math.max(.2,Math.min(1.65,1+(p.z-c.h+Math.min(.12,(c.h-c.floor)*.55))*2.5));
+   const u=(p.x-ox)*8-.5,v=(p.y-oy)*8-.5;
+   for(let j=Math.max(0,Math.ceil(v-3));j<=Math.min(N-1,v+3);j++){
+    for(let i=Math.max(0,Math.ceil(u-3));i<=Math.min(N-1,u+3);i++){
+     const w=1-((i-u)**2+(j-v)**2)/9;
+     if(w<=0)continue;
+     const a=j*N+i,w3=w*w*w;
+     density[a]+=w3*thickness;air[a]+=w3*p.f;
+    }
+   }
+  }
+  const base=cells.size>1900?.51:cells.size>1250?1.02:1.46;
+  const gain=handheld?Math.min(4,normalTarget/Math.max(.25,average)):1;
+  for(let i=0;i<N*N;i++){
+   const h=density[i]*gain,w=Math.min(1,h*2);
+   field[i*4]=Math.min(255,Math.max(0,128+58*(h-base)*w));
+   field[i*4+1]=Math.min(255,air[i]*gain*142);
+   field[i*4+2]=Math.min(255,h*118);
+   field[i*4+3]=255;
+  }
+  return {field,ox,oy,count:pool.length,jets,impacts,sources};
+ };
+}
+
 export function waterDrawCache(backend){
+ const simulate=particleSurface();
+ let spray=[];
+ const palette=['#469eaf','#66b8c2','#88ced2','#ace2de','#539fac'];
+ function drawJets(mesh,vertical){
+  const before=mesh.layer;mesh.layer=3;
+  // Reconstruct continuous strips from successive groups in a jet.
+  // The centerline, width and termination follow the simulated particles.
+  const strands=new Map();
+  for(const p of spray){
+   if(p.spray)continue;
+   let group=strands.get(p.source);
+   if(!group)strands.set(p.source,group=[]);
+   group.push(p);
+  }
+  for(const group of strands.values()){
+   if(group.length<2)continue;
+   const tip=group[0],dx=tip.dirX,dy=tip.dirY;
+   let prior=null;
+   for(let t=0;t<tip.age+.052;t+=.042){
+    let x=0,y=0,z=0,w=0;
+    for(const p of group){
+     const k=Math.max(0,1-Math.abs(t-p.age)/.099)**2;
+     x+=k*p.x;y+=k*p.y;z+=k*p.z;w+=k;
+    }
+    if(w<.04){prior=null;continue;}
+    x/=w;y/=w;z/=w;
+    if(t<.085){
+     const start=1-t/.085;
+     x-=dx*.21*start;y-=dy*.21*start;z-=.028*start;
+    }
+    const rad=Math.min(.315,.178+.035*w);
+    const row=[];
+    for(let j=0;j<=5;j++){
+     const side=(j*.4-1)*rad,round=.067*(1-(side/rad)**2);
+     row.push([x-dy*side+dx*round,y+dx*side+dy*round,(z+round*Math.max(0,1-3*t))*vertical]);
+     if(prior&&j){
+      const ink=['#498d99','#5caebe','#75c0c6','#63b3c1','#4b99a9'][j-1];
+      mesh.tri(prior[j-1],prior[j],row[j],ink);
+      mesh.tri(prior[j-1],row[j],row[j-1],ink);
+     }
+    }
+    prior=row;
+   }
+  }
+  for(const p of spray){
+   if(!p.spray&&p.ink===0)continue;
+   const w=p.width*(p.spray?.78:.38),l=p.spray?.009:.024;
+   const ox=p.spray?0:p.dirX*.035,oy=p.spray?0:p.dirY*.035;
+   const dx=p.vx*l,dy=p.vy*l,dz=p.vz*l*vertical,z=p.z*vertical;
+   const color=p.spray?'#d8f5ef':palette[p.ink];
+   const a=[p.x+ox-dx,p.y+oy-dy,z-dz],b=[p.x+ox+w,p.y+oy-w,z];
+   const c=[p.x+ox+dx,p.y+oy+dy,z+dz],d=[p.x+ox-w,p.y+oy+w,z];
+   mesh.tri(a,b,c,color);mesh.tri(a,c,d,color);
+  }
+  mesh.layer=before;
+ }
  const uploaded=new Set(),snowDrawn=new Set(),active=new Map(),packets=new Map();
  let fresh=new Set(),view=new Map(),region=null,prevSight=()=>false;
  let fixed=new Map(),marine=new Set(),seenView=null,loadedBatches=new Set();
@@ -1180,7 +1450,7 @@ export function waterDrawCache(backend){
  let prevPhysical=new Map(),prevMotion=new Map(),version=null,seenTide=null,lastTime=null,lastSpill=null;
  let motionAt=null,volumeAt=null,lastMotion=null,lastVolume=null,motionCadence=0,volumeCadence=0;
  const at=(map,x,y)=>map.get(cellKey(Math.floor(x/RELIEF_BATCH),Math.floor(y/RELIEF_BATCH)))?.covers(x,y)??false;
- return {backend,stream(next,nextView){
+ return {backend,drawJets,stream(next,nextView){
    const old=view;
    view=new Map(nextView);region=next;loadedBatches=new Set([...view.values()].map(q=>waterBatch(q.x,q.y)));
    prevSight=(x,y)=>at(old,x,y);
@@ -1302,14 +1572,18 @@ export function waterDrawCache(backend){
    // While moving, alternate a distant batch into the second build slot.
    // That way a continuously moving river cannot starve the background.
    if(far.length&&priority.length>1&&renderBeat++%2===0)priority.splice(1,0,far.shift());
-   const queue=[...priority,...far];
+   // Adjacent near patches must share one height snapshot and blend
+   // clock. At most four patches can meet this 5-tile focus radius.
+   const jointNear=!!backend.particleField&&!cam.handheld;
+   const focus=jointNear?priority.filter(b=>gap(b)<=25):[];
+   const queue=jointNear?[...focus,...priority.filter(b=>gap(b)>25),...far]:[...priority,...far];
    let builds=0;const workStart=performance.now(),limit=cam.handheld||!backend.setFluid?3:5;
    for(const b of queue){
     const existing=packets.get(b),close=near(b),builtAt=drawnAt.get(b);
     if(s.fineWaterVersion===1&&existing&&!close&&loadedBatches.has(b)&&builtAt!==undefined&&time-builtAt<.32){
      deferred.set(b,{next:builtAt+.32});continue;
     }
-    if(s.fineWaterVersion===1&&(builds>=limit||builds>=2&&performance.now()-workStart>3.4)){fresh.add(b);continue;}
+    if(s.fineWaterVersion===1&&(!jointNear||gap(b)>25)&&(builds>=limit||builds>=2&&performance.now()-workStart>3.4)){fresh.add(b);continue;}
     builds++;deferred.delete(b);
     if(loadedBatches.has(b))drawnAt.set(b,time);else drawnAt.delete(b);
     const [bx,by]=b.split(',').map(Number).map(v=>v*WATER_BATCH);
@@ -1328,8 +1602,8 @@ export function waterDrawCache(backend){
     if(!built.pairs.size){packets.delete(b);active.delete(b);if(uploaded.delete(b)){backend.setWater(b,null);backend.setFluid?.(b,null);}continue;}
     // Camera and fog updates may reselect batches, but must not reset
     // unchanged water's interpolation or use the opaque scenery shader.
-    if(existing&&sameWaterBatch(existing,built))continue;
-    const q={...built,start:time,duration:built.changed&&close?duration:0};packets.set(b,q);uploaded.add(b);
+    if(existing&&sameWaterBatch(existing,built)&&!(jointNear&&gap(b)<=25&&existing.duration&&time-existing.start<existing.duration))continue;
+    const q={...built,start:time,duration:built.changed&&close?(backend.particleField&&gap(b)<=25?Math.min(duration,.105):duration):0};packets.set(b,q);uploaded.add(b);
     if(backend.setFluid){
      backend.setFluid(b,packFluid(q.pairs),q.start,q.duration,!q.wetNow);
     }else if(q.duration&&(active.has(b)||active.size<8)){
@@ -1339,6 +1613,12 @@ export function waterDrawCache(backend){
     }
    }
 
+  }
+  if(backend.particleField&&packets.size){
+   const patch=simulate(s,packets,eye,time/REALM_PLAY_RATE,reliefVertical(s),!!cam.handheld);
+   if(patch){spray=patch.jets;backend.particleField(patch);}
+  }else{
+   spray=[];
   }
   // Software-only fallback: up to eight locally changing batches, sampled at
   // ~16 Hz. GPU batches need only a single phase uniform at display refresh.
@@ -1749,7 +2029,7 @@ function buildHexGround(s,shade,cells,detail,p,coarse=false){
     const key=excavationChunkKey(...streamingHex(x+.5,y+.5));
     let mesh=chunks.get(key);
     if(!mesh){mesh=new RealmMesh();mesh.layer=0;chunks.set(key,mesh);}
-    for(const [a,b,c,ink] of faces)if(!chart||[a,b,c].every(v=>chartedWorld(p,v[0],v[1])))mesh.tri(a,b,c,ink);
+    for(const [a,b,c,ink] of faces)if(!chart||[a,b,c].every(v=>chartedWorld(p,v[0],v[1])))mesh.groundTri(a,b,c,ink,ink,ink);
    }
   }
  }
@@ -2001,7 +2281,7 @@ export function createReliefOverview(){
    const q=approved.get(id);
    if(!q||signature(q,need(q))!==row.signature){displayed.delete(id);changed=true;}
   }
-  const started=performance.now(),limit=low?26:36,deadline=low?2.75:3.4;
+  const started=performance.now(),limit=low?40:64,deadline=low?3.1:4.2;
   while(cursor<ordered.length){
    const q=ordered[cursor],mask=need(q);
    if(!mask||displayed.has(q.id)){cursor++;continue;}
@@ -2120,7 +2400,8 @@ export function createRealm3d(canvas){
   const eye={...p,...units.get(p.id)},c=realmClimate(s),heraldry=factionVisuals(s);
   const tactical=!!cam.commandTopDown,commandSolids=tactical&&backend.kind==='webgl'?[]:null;
   if(!cam.spectator)cam.h3=cam.fp?realmVisualHeight(s,eye,realmSneaking(s,eye)?.61:.80):reliefCenter(s,cam,eye);
-  cam.cavityCut=!cam.fp&&Number.isFinite(eye.excavationZ)?{x:eye.x,y:eye.y,z:eye.excavationZ*reliefVertical(s)+.67}:null;
+  cam.cavityCut=!cam.fp&&Number.isFinite(eye.excavationZ)?{x:eye.x,y:eye.y,z:eye.excavationZ*reliefVertical(s)+.67,
+   r:s.settlementGen>=11?Math.min(5.4,1.22+Math.max(0,reliefHeight(s,eye.x,eye.y)-eye.excavationZ*reliefVertical(s))):1.22}:null;
   const softGPU=backend.kind==='webgl'&&backend.software;
   if(backend.kind==='webgl'){
    // CPU rasterizers can expose WebGL, but full-density rendering stalls
@@ -2170,7 +2451,7 @@ export function createRealm3d(canvas){
   // for broad coverage. The viewer's exact patch is still immediate, and
   // neighboring detail gets a regular turn even during continued movement.
   if(prime){
-   const cadence=backend.kind==='canvas'?10:5;
+   const cadence=backend.kind==='canvas'?4:3;
    budget.overviewFirst=(primer?.turn??0)%cadence!==cadence-1;
   }
   const frame=schedule(s,p,region,key,cam,budget,{
@@ -2306,6 +2587,7 @@ export function createRealm3d(canvas){
   }
   if(frame.changed||version!==key||!oldWater){waterCache.stream(region,frame.active);version=key;}
   waterCache.update(s,p,t,cam,eye);
+  waterCache.drawJets(scene,reliefVertical(s));
   if(!snowCache||snowCache.backend!==backend){
    snowCache?.cache.clear();snowCache={backend,cache:voxelSnowDrawCache(backend)};
   }

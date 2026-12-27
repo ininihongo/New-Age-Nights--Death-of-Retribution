@@ -1,3 +1,4 @@
+import {specialBuff} from './special-tree.mjs';
 import {previewButton} from './object-studio.mjs';
 import {activeIndustryBatch,savedIndustryRecipe,industryRecipes,industryBatchSeconds,LOCKPICK_SKILL_TEXT,lockpickCraftReady} from './industry.mjs';
 
@@ -25,7 +26,7 @@ export function industryPane(s,p,b,{button,esc,display,available=p.pack??{}}){
  const smith=b.type==='smith'&&s.stationCraftingVersion===1?Object.values(s.people??{}).filter(n=>n.job===b.id&&n.flag===b.flag&&n.settled&&n.hp>0&&!n.party&&!n.unit):[];
  if(b.type==='smith'&&s.stationCraftingVersion===1)out+='<p class="dim">Use the forge yourself or leave the same materials with an assigned blacksmith.</p>';
  return out+'<div class="loot-grid">'+plans.map(r=>'<article class="loot-card" data-tip-kind="recipe" data-tip-id="'+esc(r.item)+'">'+previewButton('item:'+r.item,r.name)+'<small>Batch: '+esc(r.count+' × '+r.name)+'</small><small>'+
-  esc((s.freePlay===true?'No ingredients (Free Play)':Object.entries(r.inputs).map(([k,n])=>n+' '+display(k)+' ('+(available[k]??0)+' available)').join(' · '))+' · '+Number(industryBatchSeconds(r,b).toFixed(1))+' s')+'</small>'+
+  esc((s.freePlay===true?'No ingredients (Free Play)':Object.entries(r.inputs).map(([k,n])=>n+' '+display(k)+' ('+(available[k]??0)+' available)').join(' · '))+' · '+Number(industryBatchSeconds(r,b,specialBuff(p,'joinery')).toFixed(1))+' s')+'</small>'+
   (r.item==='lockpick'?'<small>'+esc(LOCKPICK_SKILL_TEXT)+'</small>':'')+
   (r.item!=='lockpick'||lockpickCraftReady(p)?button(r.label,{act:'industry',id:b.id,mode:'start',item:r.item}):'')+
   (!commission&&smith.some(n=>r.item!=='lockpick'||lockpickCraftReady(n))?' '+button('Commission '+r.name,{act:'industry',id:b.id,mode:'commission',item:r.item}):'')+'</article>').join('')+'</div>';

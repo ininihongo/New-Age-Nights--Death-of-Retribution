@@ -764,12 +764,16 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    box(0,.027,.68,.17,.166,.205,plate?'#9aabb8':face);
    box(0,.101,.811,.10,.057,.031,plate?'#b2c0ca':shade(face,.16));
    const kit=actorEquipment(o,combatTime);
-   if(kit.main||kit.off){
+   if(kit.main&&!isPortableLightKind(kit.main)||kit.off&&!isPortableLightKind(kit.off)){
     const a=kit.weaponSide==='off'?-.23:.23;
     const ink=kit.main==='bow'||kit.main==='crossbow'?'#a98658':/wand|staff|book|grimoire/i.test(kit.main??'')?'#8894bb':'#b9bdc0';
     box(a,.12,guard?.60:.49,.042,.34,.035,ink,guard?.95:.14);
    }
-   if(kit.lit)box(.20,.088,.63,.075,.075,.11,'#ffcc71');
+   if(kit.beltLight){
+    const a=.165;
+    drawBeltLight(mesh,kit.beltLight,{contact:p(a,0,.405),out:[sideX*build,sideY*build,0],up:[0,0,1],forward:[faceX,faceY,0]},yaw,scale*.60,kit.lit,false);
+   }
+   if(kit.light?.mode==='hand')addEquipmentModel(mesh,kit.light.kind,{origin:p(-.23,.12,.49),yaw,scale:scale*.70,detail:false,lit:kit.lit});
    return;
   }
   detail=false;
@@ -782,7 +786,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const face=regalia?.skin??morphology?.skin??(ogre?'#9a9463':wight?'#c0c5bc':goblin?'#849d4f':skinColor);
  if(crowd&&look&&!monster&&!active&&!guard&&!work&&!sitting&&!o.ghost&&!channel&&!release&&!o.sneaking){
   const kit=actorEquipment(o,combatTime);
-  if(!kit.main&&!kit.off&&!kit.back&&!kit.pack&&!kit.lit&&!o.armor){
+  if(!kit.main&&!kit.off&&!kit.back&&!kit.pack&&!kit.beltLight&&!Object.keys(kit.wornCargo??{}).length&&!kit.lit&&!o.armor){
    townsfolk(mesh,p,steps,phase,span,axes,visual.presentation==='female',hue,hairColor,face);return;
   }
  }
@@ -1098,7 +1102,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const rig=useRig?addWayfarerCharacter(mesh,o,look,visual,{
   wind,breath,saddleTurn,rideCut,mounted,kick,
   yaw,height:h,scale,phase,stride:o.stride??0,travel:axes,footPlacement:o.footPlacement,seat:mounted?.36:sitting?sit:null,lean:lean*2.5,hands:targets,support,
-  gripAxes,freePalm:freeHand&&!(activeSide>0?kit.off:kit.main)?freePalm:null,grips:staffMoving?[staffTravel,staffReach]:bowMoving?[ratio(bowReach,0,1),bowTravel*.48]:leftBow&&!work?[1,ratio(lowReady,1,.48)]:[staffFocus?supportWeight:gripCurl(kit.off??(support?weapon:null)),gripCurl(work?.tool??kit.main)],back:!!(kit.pack||kit.back)
+  gripAxes,freePalm:freeHand&&!(activeSide>0?kit.off:kit.main)?freePalm:null,grips:staffMoving?[staffTravel,staffReach]:bowMoving?[ratio(bowReach,0,1),bowTravel*.48]:leftBow&&!work?[1,ratio(lowReady,1,.48)]:[staffFocus?supportWeight:gripCurl(kit.off??(support?weapon:null)),gripCurl(work?.tool??kit.main)],belt:!!(kit.beltLight||isPortableLightKind(kit.wornCargo?.hip?.item)),back:!!(kit.pack||kit.back||isPortableLightKind(kit.wornCargo?.back?.item))
  }):null;
  const chestLow=plate?'#707b88':look&&leather?'#754b36':look&&robe?'#574480':hue;
  const chestTop=plate?'#9ea9ad':look&&leather?'#89634b':look&&robe?'#7865a0':shade(hue,.14);
@@ -1112,6 +1116,12 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   box(.004,.133,.403,.055,.030,.049,role?'#d5aa5c':'#8c835d');
  }
 
+ const beltFrame=side=>{
+  if(rig?.belt)return rig.belt(side);
+  const z=.398,a=((morphology||wight)?.159:.157*waist)*side,b=morphology||wight?lean*Math.min(1,z*1.66):0;
+  const contact=p(a,b,z),origin=p(0,b,z),upper=p(a,b,z+.10),ahead=p(a,b+.1,z);
+  return {contact,out:contact.map((v,i)=>v-origin[i]),up:upper.map((v,i)=>v-contact[i]),forward:ahead.map((v,i)=>v-contact[i])};
+ };
  const show=(kind,a,b,z,{hand,...opt}={})=>{
   if(!kind)return false;
   const out={origin:rig&&hand?rig.hand(hand):p(a,b,z),fit:rig&&hand?'hand':null,yaw,right:side,scale,detail,heated:!!hand&&(hand<0?kit.heatOff:kit.heatMain),oiled:!!hand&&(hand<0?kit.oilOff:kit.oilMain),heatClock:combatTime,...opt};
@@ -1183,6 +1193,14 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  }
  for(const [k,row] of Object.entries(kit.wornCargo??{})){
   if(rig&&k==='back'&&row.item==='woodShield')continue;
+  if(isPortableLightKind(row.item)){
+   if(k==='hip')drawBeltLight(mesh,row.item,beltFrame(-1),yaw,scale*.60,false,detail);
+   else if(rig?.back){
+    const m=rig.back;
+    addEquipmentModel(mesh,row.item,{origin:m.stow(kit.pack?.205:.039),axis:m.axis,right:m.right,yaw,scale:scale*.68,lit:false,detail,fit:'back'});
+   }else show(row.item,0,kit.pack?-.31:-.156,.65,{scale:scale*.68,lit:false});
+   continue;
+  }
   if(k==='back'&&row.item==='classTravelCloak'){for(let j=0;j<5;j++){const a=-.22+j*.088,b=a+.088;mesh.quad(p(a*.70,-.14,.72),p(b*.70,-.14,.72),p(b,-.18,.24),p(a,-.18,.24),j%2?'#526b75':'#607d85');mesh.quad(p(a,-.18,.24),p(b,-.18,.24),p(b*.70,-.14,.72),p(a*.70,-.14,.72),'#405761');}continue;}
   const back=k==='back',n=row.item==='wood'?Math.min(3,row.qty??1):1;
   for(let i=0;i<n;i++)show(row.item,(back?0:-.262)+(i-(n-1)/2)*.082,back?(kit.pack?-.39:-.267):-.041,back?.57:.43,
@@ -1192,9 +1210,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   axis:[-sideX*.23,-sideY*.23,-.89],short:true,scale:scale*.67
  });
  if(kit.body)show(kit.body,-.196,.001,.465,{scale:scale*.72});
- if(kit.beltLight)show(kit.beltLight,.206,.087,.351,{
-  axis:[faceX*.23,faceY*.23,1],scale:scale*.60,lit:kit.lit
- });
+ if(kit.beltLight)drawBeltLight(mesh,kit.beltLight,beltFrame(1),yaw,scale*.60,kit.lit,detail);
  for(let i=0;i<kit.holstered.length;i++){
   const k=kit.holstered[i];if(workUsesEquipment(work,k))continue;
   const pos=i===0&&!kit.hip&&!kit.body?-.234:.235+i*.043;
@@ -1742,6 +1758,25 @@ export function workUsesEquipment(work,kind){
  if(!kind||!work)return false;
  return work.tool===kind||work.tool==='axe'&&kind==='hatchet'||
   (work.container===kind&&(work.cargo==='water'&&kind==='bucket'||work.cargo==='dirtBucket'&&kind==='dirtBucket'));
+}
+function isPortableLightKind(kind){return ['handTorch','lantern','furn_handTorch','furn_lantern'].includes(kind);}
+function drawBeltLight(mesh,kind,mount,yaw,scale,lit,detail){
+ const out=equipUnit(mount.out,[-Math.sin(yaw),Math.cos(yaw),0]);
+ const up=equipUnit(mount.up,[0,0,1]),forward=equipUnit(mount.forward,[Math.cos(yaw),Math.sin(yaw),0]);
+ const lantern=kind==='lantern'||kind==='furn_lantern';
+ const offset=(lantern?.090:.054)*scale;
+ const origin=mount.contact.map((v,i)=>v+out[i]*offset);
+ const axis=lantern?up:up.map((v,i)=>v+.18*out[i]+.25*forward[i]);
+ // The short leather loop itself joins the worn surface to the shaft or
+ // handle. Its cross section is actual geometry rather than a floating glow.
+ const strap=(p,a,b)=>p.map((v,i)=>v+forward[i]*a*scale+up[i]*b*scale);
+ for(const h of [-.015,.015]){
+  const a=strap(mount.contact,-.016,h),b=strap(mount.contact,.016,h),
+        c=strap(origin,.016,h),d=strap(origin,-.016,h);
+  mesh.quad(a,b,c,d,'#634a32');
+ }
+ for(const f of [-.016,.016])mesh.quad(strap(mount.contact,f,-.015),strap(origin,f,-.015),strap(origin,f,.015),strap(mount.contact,f,.015),'#523a27');
+ addEquipmentModel(mesh,kind,{origin,axis,right:out,yaw,scale,lit,detail,fit:detail?'belt':null});
 }
 export function actorEquipment(o,time=0){
  const grip=o.role>=2?realmHandPresentation(o):null;

@@ -1,4 +1,4 @@
-import {proceduralLearned} from './procedural-special.mjs';
+import {proceduralLearned,clearElementText} from './procedural-special.mjs';
 import {SUBCLASSES} from './subclass-catalog.mjs';
 import {subclassExecutable} from './subclass-runtime.mjs';
 
@@ -28,7 +28,7 @@ export function cycleSubclassSlot(p,selection={},letters,step){
  return {...selection,[slot.code]:slot.entries[i].id};
 }
 export function subclassBoostDescription(a,letters=a.letters){
- return elementLetters(letters).map(l=>NAMES[l]+': '+(a.elements?.[l]??'')).join(' · ');
+ return elementLetters(letters).map(l=>NAMES[l]+': '+clearElementText(a.elements?.[l])).join(' · ');
 }
 export function subclassReadyView(p){
  const ready=p?.subclassReady;

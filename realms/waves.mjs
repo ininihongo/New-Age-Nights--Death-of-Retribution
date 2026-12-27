@@ -5,6 +5,7 @@ const WAVE_STEP=.18,WAVE_MAX_CELLS=384,WAVE_MAX_SPEED=.22,WAVE_MAX_CREST=.43,WAV
 const waveEdges=[[1,0],[0,1]];
 const waveAxes=[[0,-1],[-1,0],[1,0],[0,1]];
 const waveLook=[[0,0],[2,0],[-2,0],[0,2],[0,-2],[4,0],[-4,0],[0,4],[0,-4],[3,3],[-3,3],[-3,-3],[3,-3],[7,1],[-7,-1],[1,-7],[-1,7],[9,0],[-9,0],[0,9],[0,-9],[13,0],[-13,0],[0,13],[0,-13],[11,11],[-11,11],[11,-11],[-11,-11],[18,0],[-18,0],[0,18],[0,-18]];
+const waveOuterLook=[28,40,52,64].flatMap(r=>Array.from({length:16},(_,i)=>[Math.round(r*Math.cos(i*Math.PI/8)),Math.round(r*Math.sin(i*Math.PI/8))]));
 const waveInterval=s=>s.waterFlowPace===2?WAVE_STEP/2:WAVE_STEP;
 const waveClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const waveRound=(v,step)=>Math.round(v/step)*step;
@@ -154,6 +155,15 @@ function windImpulse(s,w,active,c,bedAt,linked,terrainTile){
   for(let i=0;i<waveLook.length;i++){
    const [ox,oy]=waveLook[(start+i)%waveLook.length];
    if(band(px+ox,py+oy,dx,dy))break;
+  }
+  // A second independent wind band beyond sight, using the same conserved
+  // wave faces; rotate samples instead of scanning the whole ocean.
+  if(s.settlementGen>=11){
+   const start=(pulse*11+role*17)%waveOuterLook.length;
+   for(let i=0;i<12;i++){
+    const [ox,oy]=waveOuterLook[(start+i)%waveOuterLook.length];
+    if(band(px+ox,py+oy,dx,dy))break;
+   }
   }
   // Previously, standing inland or panning over a surveyed shore meant
   // no wind could enter that body at all. Rotate a bounded set of charted

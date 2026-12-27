@@ -151,28 +151,37 @@ function fwState(s){
  let m=fwRuntime.get(s);
  if(!m||m.water!==s.fineWater){
   const water=s.fineWater??=(Object.create(null));
-  m={water,n:fwIndex(water).cells.size,queue:new Map(),near:new Set(),eyes:[],eyeMark:null,next:s.time??0,scanAt:-Infinity,sourceTurns:0,temperature:15,climateAt:-Infinity};
+  m={water,n:fwIndex(water).cells.size,queue:new Map(),near:new Set(),outer:new Set(),eyes:[],eyeMark:null,next:s.time??0,scanAt:-Infinity,sourceTurns:0,temperature:15,climateAt:-Infinity};
   fwRuntime.set(s,m);
  }
  return m;
 }
-const FW_NEAR=20;
+const FW_NEAR=20,FW_OUTER=64;
 function fwIsNear(m,q,r){
  if(!m.eyes.length)return false;
  const {x,y}=fwPoint(q,r);
  return m.eyes.some(o=>(x-o.x)**2+(y-o.y)**2<=FW_NEAR**2);
 }
+function fwIsOuter(m,q,r){
+ if(!m.extended||!m.eyes.length)return false;
+ const {x,y}=fwPoint(q,r);
+ return m.eyes.some(o=>(x-o.x)**2+(y-o.y)**2<=FW_OUTER**2);
+}
 function fwFocus(m,s,active){
+ m.extended=s.settlementGen>=11;
  const eyes=active.slice(0,4).map(role=>s.players?.[role]).filter(p=>p&&!p.offline&&(p.hp>0||p.soulForm)&&Number.isFinite(p.x+p.y))
   .map(p=>({x:Math.floor(p.x/4)*4+2,y:Math.floor(p.y/4)*4+2}));
  const sight=eyes.map(o=>cellKey(o.x,o.y)).join('/');
  if(m.eyeMark===sight)return;
- m.eyeMark=sight;m.eyes=eyes;m.near.clear();m.nearProbe?.clear();
- for(const [id,[q,r]] of m.queue)if(fwIsNear(m,q,r))m.near.add(id);
+ m.eyeMark=sight;m.eyes=eyes;m.near.clear();m.outer.clear();m.nearProbe?.clear();
+ for(const [id,[q,r]] of m.queue)if(fwIsNear(m,q,r))m.near.add(id);else if(fwIsOuter(m,q,r))m.outer.add(id);
 }
-function* fwLocalCells(s,eye){
- for(const row of fineWaterView(s,eye.x-FW_NEAR,eye.y-FW_NEAR,eye.x+FW_NEAR,eye.y+FW_NEAR))
+function* fwLocalCells(s,eye,radius=FW_NEAR,inner=0){
+ for(const row of fineWaterView(s,eye.x-radius,eye.y-radius,eye.x+radius,eye.y+radius)){
+  const d=(row.x+.5-eye.x)**2+(row.y+.5-eye.y)**2;
+  if(inner&&(d<=inner**2||d>radius**2))continue;
   for(const id of row.ids)yield id;
+ }
 }
 function fwProbeNearby(m,s){
  // A recently loaded save may hold tens of thousands of unrelated
@@ -188,13 +197,23 @@ function fwProbeNearby(m,s){
    if(next.done){m.nearProbe.delete(key);break;}
    if(m.water[next.value])fwEnqueue(m,...fwCoords(next.value));
   }
+  if(m.extended){
+   const farKey='outer/'+key;
+   let outer=m.nearProbe.get(farKey);
+   if(!outer){outer=fwLocalCells(s,eye,FW_OUTER,FW_NEAR);m.nearProbe.set(farKey,outer);}
+   for(let i=0;i<16;i++){
+    const next=outer.next();
+    if(next.done){m.nearProbe.delete(farKey);break;}
+    if(m.water[next.value])fwEnqueue(m,...fwCoords(next.value));
+   }
+  }
  }
 }
 function fwEnqueue(m,q,r,urgent=false){
  const id=hexKey(q,r);
  if(m.queue.has(id)){if(urgent&&m.priority!==id)m.priority=id;return;}
- if(m.queue.size>=1536){if(!urgent)return;const old=m.queue.keys().next().value;m.queue.delete(old);m.near.delete(old);}
- m.queue.set(id,[q,r]);if(fwIsNear(m,q,r))m.near.add(id);if(urgent)m.priority=id;
+ if(m.queue.size>=1536){if(!urgent)return;const old=m.queue.keys().next().value;m.queue.delete(old);m.near.delete(old);m.outer.delete(old);}
+ m.queue.set(id,[q,r]);if(fwIsNear(m,q,r))m.near.add(id);else if(fwIsOuter(m,q,r))m.outer.add(id);if(urgent)m.priority=id;
 }
 function fwWakeFine(m,q,r,urgent=false){
  fwEnqueue(m,q,r,urgent);
@@ -729,7 +748,223 @@ export function fineWaterSurfacesMeet(s,a,b,side){
     wallBlocks(s,(a.x+b.x)*.5,(a.y+b.y)*.5,fwWallReach))return false;
  // A sheltered wet basin can sit below the side even though water spills
  // into it from above. Only beds whose surfaces touch share a water plane.
- return fwOpening(s,a,b,side,Math.min(a.head,b.head),b.bed)!==null;
+ if(fwOpening(s,a,b,side,Math.min(a.head,b.head),b.bed))return true;
+ // Also join short wetted riffles across an open sill. Never interpolate
+ // through a wall, a dry bank, or across a tall waterfall.
+ return Math.abs(a.head-b.head)<.22&&!!fwOpening(s,a,b,side,Math.max(a.head,b.head),Math.max(a.bed,b.bed));
+}
+// Adaptive particle-in-cell transport. The integer column bank is the
+// conservative grid projection. Active mobile water splits into parcels;
+// quiescent, frozen and evicted parcels coalesce back into that projection.
+// Positions are relative to the owning hex. No camera or random inputs.
+const parcelBudget=2048;
+// 3-D compact pressure and viscosity. Density is computed in world space,
+// so vertically separated layers do not transmit spurious lateral force.
+export function particleForce3(p,b,dx,dy,dz,h){
+ const d2=dx*dx+dy*dy+dz*dz;
+ if(d2>=h*h||d2<1e-10)return;
+ const d=Math.sqrt(d2),w=1-d/h;
+ const pressure=44*w*w/d,visc=2.65*w;
+ p.ax+=pressure*dx+visc*(b.vx-p.vx);
+ p.ay+=pressure*dy+visc*(b.vy-p.vy);
+ p.az+=pressure*dz+visc*(b.vz-p.vz);
+ p.rho+=w*w*w;
+}
+function volumeStep(s,m,a,cloud,dt){
+ const base=a.bed;
+ const near=[{parts:cloud.parts,x:0,y:0}];
+ for(const [dq,dr] of neighbors){
+  const k=hexKey(a.q+dq,a.r+dr),other=m.parcels.get(k);
+  if(!other||other.mass!==m.water[k]||!other.mass)continue;
+  const b=fwPoint(a.q+dq,a.r+dr);
+  if(wallBlocks(s,(a.x+b.x)*.5,(a.y+b.y)*.5,fwWallReach))continue;
+  near.push({parts:other.parts,x:b.x-a.x,y:b.y-a.y});
+ }
+ let level=0;
+ for(const p of cloud.parts){
+  if(!p.n)continue;
+  if(!Number.isFinite(p.z)){
+   p.z=base+a.depth*(level+p.n*.5)/cloud.mass;p.vz=0;
+  }
+  level+=p.n;
+  p.ax=0;p.ay=0;p.az=-9.81;p.rho=0;
+ }
+ for(const p of cloud.parts){
+  if(!p.n)continue;
+  for(const row of near)for(const b of row.parts){
+   if(!b.n||!Number.isFinite(b.z))continue;
+   particleForce3(p,b,p.x-row.x-b.x,p.y-row.y-b.y,p.z-b.z,.225);
+  }
+ }
+ // Substep free flight and bed impacts independently of lateral face limits.
+ const sub=Math.ceil(dt/.024),step=dt/sub;
+ for(const p of cloud.parts){
+  if(!p.n)continue;
+  const floor=Math.max(base,Math.min(a.head,fineGroundHeight(s,a.x+p.x,a.y+p.y)));
+  const r=Math.min(.04,a.depth*.18);
+  const gain=1/(1+p.rho);
+  p.vx+=p.ax*dt*gain;p.vy+=p.ay*dt*gain;
+  for(let i=0;i<sub;i++){
+   const support=Math.max(0,Math.min(1,(a.head-p.z)/(.045+a.depth*.38)));
+   p.vz+=step*((p.az+9.81)*gain-9.81+support*10.4);
+   if(p.z<a.head)p.vz*=.86;
+   p.z+=p.vz*step;
+   if(p.z<floor+r){
+    const kick=Math.max(0,-p.vz);
+    p.z=floor+r;p.vz=kick*.14;
+    if(kick>.5){
+     const l=Math.hypot(p.x,p.y)||1;
+     p.vx+=kick*.19*p.x/l;p.vy+=kick*.19*p.y/l;
+    }
+   }
+  }
+ }
+}
+function moveParcels(s,m,a,raw,targets,dt){
+ const bins=m.parcels??=new Map();
+ let cloud=bins.get(a.id);
+ const local=m.eyes.some(e=>(a.x-e.x)**2+(a.y-e.y)**2<=12*12);
+ if(!targets.length){
+  if(local&&cloud?.mass===raw&&cloud.parts.some(p=>p.n&&p.z>a.head+.06)){
+   volumeStep(s,m,a,cloud,.085);fwEnqueue(m,a.q,a.r);
+  }else bins.delete(a.id);
+  return;
+ }
+ if(!cloud||cloud.mass!==raw){
+  const parts=[],size=Math.min(12,raw);
+  let rest=raw;
+  for(let i=0;i<size;i++){
+   const angle=2.39996323*i,rad=.234*Math.sqrt((i+.5)/size);
+   const n=Math.floor(rest/(size-i));rest-=n;
+   parts.push({x:rad*Math.cos(angle),y:rad*Math.sin(angle),vx:0,vy:0,n});
+  }
+  cloud={mass:raw,parts};
+ }
+ bins.delete(a.id);bins.set(a.id,cloud);
+ if(bins.size>parcelBudget)bins.delete(bins.keys().next().value);
+ if(local){
+  const elapsed=Math.min(.135,Math.max(.01,(s.time-(cloud.last??s.time-.025))/.3));
+  volumeStep(s,m,a,cloud,elapsed);cloud.last=s.time;
+ }
+ // Six compact pressure samples. Integrate velocity before position.
+ let ax=0,ay=0,weight=0;
+ for(const t of targets){
+  t.nx=2*(t.b.x-a.x);t.ny=2*(t.b.y-a.y);
+  const g=19.62*t.head*t.aperture;
+  ax+=g*t.nx;ay+=g*t.ny;weight+=t.aperture;
+  t.limit=t.count;t.count=0;t.chunks=[];
+ }
+ const k=dt/Math.max(1,weight*.52);
+ let ux=0,uy=0;
+ for(const p of cloud.parts){ux+=p.n*p.vx;uy+=p.n*p.vy;}
+ ux/=raw;uy/=raw;
+ for(const p of cloud.parts){
+  if(!p.n)continue;
+  p.vx=.79*p.vx+.14*ux+k*ax;p.vy=.79*p.vy+.14*uy+k*ay;
+  // Resolve subcell pressure on the outward hemisphere. In a symmetric
+  // release the centre gradient vanishes but each side still expands.
+  let jet=null,score=-Infinity;
+  for(const t of targets)if(t.count<t.limit){
+   const reach=(p.x+p.vx*dt)*t.nx+(p.y+p.vy*dt)*t.ny;
+   const w=reach+Math.sqrt(t.head)*.65;
+   if(w>score){score=w;jet=t;}
+  }
+  if(jet){
+   const jetSpeed=Math.sqrt(19.62*jet.head)*(local?Math.max(.7,Math.min(1.3,1+.14*p.vz+.23*(p.z-a.head))):1);
+   const diff=Math.max(0,jetSpeed-p.vx*jet.nx-p.vy*jet.ny);
+   p.vx+=diff*jet.nx;p.vy+=diff*jet.ny;
+  }
+  const scale=Math.min(1,.496/(dt*Math.hypot(p.vx,p.vy)||1));
+  p.vx*=scale;p.vy*=scale;p.x+=p.vx*dt;p.y+=p.vy*dt;
+  let outlet=null,best=.25;
+  for(const t of targets){
+   if(t.count===t.limit)continue;
+   const d=p.x*t.nx+p.y*t.ny;
+   if(d>best){outlet=t;best=d;}
+  }
+  if(outlet){
+   const n=Math.min(p.n,outlet.limit-outlet.count);
+   outlet.count+=n;outlet.chunks.push({p,n});
+  }
+  // Project untransferred mass back inside the wall or saturated face.
+  const r=Math.hypot(p.x,p.y);
+  if(r>.248){
+   const dot=Math.max(0,(p.vx*p.x+p.vy*p.y)/(r*r));
+   if(!outlet){p.vx-=1.16*dot*p.x;p.vy-=1.16*dot*p.y;}
+   p.x*=.248/r;p.y*=.248/r;
+  }
+ }
+ // Keep accelerating even while all parcels are inside their cell.
+ if(!targets.some(t=>t.count))fwEnqueue(m,a.q,a.r);
+}
+function crossParcels(m,a,t,n,arrivals){
+ const cloud=m.parcels.get(a.id);
+ for(const {p,n:amount,landing} of t.chunks){
+  const take=Math.min(n,amount);
+  if(!take)break;
+  p.n-=take;cloud.mass-=take;n-=take;
+  if(t.b.sea)continue;
+  let row=arrivals.get(t.b.id);
+  if(!row)arrivals.set(t.b.id,row=[]);
+  row.push({x:-.207*t.nx,y:-.207*t.ny,vx:p.vx,vy:p.vy,z:p.z,vz:p.vz,...landing,n:take});
+ }
+}
+function settleParcels(m,arrivals){
+ const bins=m.parcels;
+ for(const [id,parts] of arrivals){
+  const mass=m.water[id];
+  if(!(mass>0))continue;
+  const old=bins?.get(id);
+  let received=0;
+  for(const p of parts)received+=p.n;
+  if(received>mass){bins?.delete(id);continue;} // absorbed into soil
+  if(old&&old.mass===mass-received){
+   for(const p of old.parts)if(p.n)parts.push(p);
+  }else if(mass>received)parts.push({x:0,y:0,vx:0,vy:0,n:mass-received});
+  // Merge pairs by center of mass, conserving linear momentum.
+  while(parts.length>12){
+   const p=parts.pop(),q=parts[parts.length%12],f=p.n/(p.n+q.n);
+   if(Number.isFinite(p.z)){
+    q.z=Number.isFinite(q.z)?q.z+(p.z-q.z)*f:p.z;
+    q.vz=(q.vz??0)*(1-f)+p.vz*f;
+   }
+   q.x+=(p.x-q.x)*f;q.y+=(p.y-q.y)*f;
+   q.vx+=(p.vx-q.vx)*f;q.vy+=(p.vy-q.vy)*f;q.n+=p.n;
+  }
+  bins.set(id,{mass,parts,last:old?.last});
+  if(bins.size>parcelBudget)bins.delete(bins.keys().next().value);
+ }
+}
+// A free overfall may clear several columns. Trace the actual launch
+// velocities to first contact before committing the bank transaction.
+// Resolve the flight within this authority tick so saving cannot drop
+// in-transit mass. Client particles play out the arc over display time.
+function traceOverfall(s,a,t,fetch){
+ const grouped=new Map();
+ for(const chunk of t.chunks){
+  const p=chunk.p;
+  let x=a.x+.26*t.nx,y=a.y+.26*t.ny,z=p.z,vz=p.vz;
+  const push=Math.max(0,.85-(p.vx*t.nx+p.vy*t.ny));
+  const vx=p.vx+t.nx*push,vy=p.vy+t.ny*push;
+  let hit=t.b;
+  for(let i=0;i<48;i++){
+   const u=x+vx*.025,v=y+vy*.025;
+   vz-=.025*9.81;z+=vz*.025;
+   const c=fetch(...terrainHex(u,v));
+   if(c.ice||c.sea||c.id===a.id||!sameRealmLand(s,a,c)||
+      wallBlocks(s,u,v,.095)||s.fineSnow?.[c.id]||c.bed>=a.head)break;
+   x=u;y=v;hit=c;
+   if(z<=Math.max(c.head??c.bed,fineGroundHeight(s,x,y)))break;
+  }
+  let row=grouped.get(hit.id);
+  if(!row){
+   row={...t,b:hit,count:0,chunks:[]};
+   grouped.set(hit.id,row);
+  }
+  row.count+=chunk.n;
+  row.chunks.push({...chunk,landing:{z:hit.head??hit.bed,vz:Math.min(1.5,-vz*.16),vx:vx*.6,vy:vy*.6}});
+ }
+ return grouped.values();
 }
 export function tickFineWater(s,onFlow=null){
  if(!fwUse(s)||!realmOption(s,'voxelDynamics'))return 0;
@@ -744,22 +979,24 @@ export function tickFineWater(s,onFlow=null){
  m.next=m.sweep;
  // Prioritize inland flow fronts with a small bounded extra slice.
  // A moving donor has six neighbours, but most dry cells do no work.
- const slice=fwSLICE+(!s.waterCycle||!s.waterWaves?.volumeModel?12:0);
+ const nearSlice=fwSLICE+(!s.waterCycle||!s.waterWaves?.volumeModel?12:0),extra=m.extended&&m.outer.size?8:0,slice=nearSlice+extra;
  const selected=[],cache=new Map(),delta=new Map(),changed=new Set();
  const take=id=>{
   const spot=m.queue.get(id);if(!spot)return;
-  selected.push(spot);m.queue.delete(id);m.near.delete(id);
+  selected.push(spot);m.queue.delete(id);m.near.delete(id);m.outer.delete(id);
  };
  if(pulse){
   for(const [id,spot] of rapid){
    rapid.delete(id);
    if(m.water[id]>0)selected.push(spot);
-   if(selected.length>=16)break;
+   if(selected.length>=26)break;
   }
  }else{
   if(m.priority)take(m.priority);m.priority=null;
   // Reserve six slots for globally oldest work regardless of view.
-  if(m.near.size)for(const id of m.near){if(selected.length>=slice-6)break;take(id);}
+  if(m.near.size)for(const id of m.near){if(selected.length>=nearSlice-6)break;take(id);}
+  // Dedicated outer-ring slots never steal near or oldest-global work.
+  if(extra){const end=selected.length+extra;for(const id of m.outer){if(selected.length>=end)break;take(id);}}
   for(const id of m.queue.keys()){if(selected.length>=slice)break;take(id);}
  }
  if(!selected.length)return 0;
@@ -786,7 +1023,7 @@ export function tickFineWater(s,onFlow=null){
   const h=s.waterWaves?.volumeModel===1?s.waterWaves.cells[cellKey(c.x0,c.y0)]?.h??0:0;
   return c.head+Math.max(-c.depth*.55,Math.min(.12,.48*h));
  };
- const crossings=new Map(),incoming=new Map(),outgoing=new Map();
+ const arrivals=new Map(),crossings=new Map(),incoming=new Map(),outgoing=new Map();
  const add=(a,n)=>{delta.set(a.id,(delta.get(a.id)??0)+n);changed.add(cellKey(a.x0,a.y0));};
  let ocean=0,edges=0,allocated=0;
  const emit=(a,b,n,head)=>{
@@ -846,8 +1083,8 @@ export function tickFineWater(s,onFlow=null){
    const downhill=Math.min(gap,drop);
    const pressure=(gap-downhill)/7+downhill*.82;
    const count=Math.min(Math.floor(pressure/unit+fwEPS),Math.floor(opening/unit*(drop>0?.82:1/3)+fwEPS),Math.floor(discharge/unit));
-   if(count>0)targets.push({b,count,head});
-   else if((fraction===1||discharge>=unit*.25)&&Math.floor(gap/unit+fwEPS)>=2)targets.push({b,count:1,head,min:true});
+   if(count>0)targets.push({b,aperture:fraction,count,head});
+   else if((fraction===1||discharge>=unit*.25)&&Math.floor(gap/unit+fwEPS)>=2)targets.push({b,aperture:fraction,count:1,head,min:true});
   }
   // The last few integer quanta touch an edge only when there is a real
   // two-quantum pressure gradient. Restrict these low-depth adjustments
@@ -871,15 +1108,27 @@ export function tickFineWater(s,onFlow=null){
     for(let i=0;i<spare;i++)targets[i].count++;
    }
   }
+  if(!a.sea)moveParcels(s,m,a,raw,targets,fwSTEP*3.4);
   let left=a.sea?Infinity:Math.max(0,raw-(outgoing.get(a.id)??0));
-  for(const {b,count,head,min} of targets){
+  let transfers=targets;
+  if(!a.sea&&m.eyes.some(e=>(a.x-e.x)**2+(a.y-e.y)**2<=144)&&
+     targets.some(t=>t.count&&!t.b.sea&&a.bed-(t.b.head??t.b.bed)>.45)){
+   transfers=[];
+   for(const t of targets){
+    if(t.count&&!t.b.sea&&a.bed-(t.b.head??t.b.bed)>.45)
+     transfers.push(...traceOverfall(s,a,t,fetch));
+    else transfers.push(t);
+   }
+  }
+  for(const t of transfers){
+   const {b,count,head,min}=t;
    const inflow=incoming.get(b.id)??0;
    const room=b.sea?Infinity:Math.max(0,limit-b.mass-inflow);
    if(min&&inflow||!b.sea&&!m.water[b.id]&&!delta.has(b.id)&&m.n+allocated>=fwLIMIT)continue;
    const continuous=a.sea?Math.max(0,ocean+oceanWaterAvailable(s)*FINE_WATER_BUCKET+(s.fineOceanCarry??0)):Infinity;
    const n=Math.min(count,left,room,continuous);
    if(n<1)continue;
-   if(a.sea)ocean-=n;else{add(a,-n);outgoing.set(a.id,(outgoing.get(a.id)??0)+n);}
+   if(a.sea)ocean-=n;else{crossParcels(m,a,t,n,arrivals);add(a,-n);outgoing.set(a.id,(outgoing.get(a.id)??0)+n);}
    if(b.sea)ocean+=n;
    else{
     if(!m.water[b.id]&&!delta.has(b.id))allocated++;
@@ -925,6 +1174,7 @@ export function tickFineWater(s,onFlow=null){
   if(!(m.water[a.id]>0))continue;
   fwWrite(m,a,-m.water[a.id]);changed.add(cellKey(a.x0,a.y0));
  }
+ settleParcels(m,arrivals);
  if(rapid.size)m.next=Math.min(m.sweep,s.time+beat/3);
  if(onFlow)for(const {a,b,n,energy} of crossings.values())onFlow(a,b,n/FINE_WATER_BUCKET,energy);
  fwPublish(s,changed);

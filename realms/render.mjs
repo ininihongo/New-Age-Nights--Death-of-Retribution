@@ -544,7 +544,14 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  if(o.subclassMudSealUntil>workClock)ellipse(ctx,x+leanX+fx*r*.18,y+leanY-r*.49+fy*r*.12,r*.22,r*.13,'#725335');
  drawClassicChief(ctx,regalia,x,y,r,{leanX,leanY,body:morphology});
  if(kit.body)wear(kit.body,-.228,.012,.487,{scale:.78});
- if(kit.beltLight)wear(kit.beltLight,.244,.052,.370,{axis:[fx*.22,fy*.22,1],scale:.67,lit:kit.lit});
+ if(kit.beltLight){
+  // Classic's torso is a screen-space trapezoid. Attach directly to its
+  // waist edge (the very same radius used to draw the shirt above), not
+  // a world-relative offset that rotates away from the sprite.
+  const scale=z*.67,px=x+r*.49*waist,py=y+r*.42;
+  stroke(ctx,px-.012*z,py,px+.032*z,py,'#634a32',Math.max(.7,z*.026));
+  drawClassicGear(ctx,kit.beltLight,px+.032*z,py-.183*scale,scale,forward,0,0,0,{axis:[-.18*fy,.18*fx,1],scale:1,lit:kit.lit});
+ }
  if(kit.off==='woodShield')wear(kit.off,guarded?-.17:-.285,guarded?.31:.065,.493,{right:[fy,-fx,0],scale:.84});
  else if(kit.off&&(work||kit.weaponSide!=='off'))wear(kit.off,-.278,.106,.491,{axis:[fx*.18,fy*.18,1],scale:.85,lit:kit.lit});
  const carriedIce=o.carryIce?.hand??o.iceCarryPose;
@@ -945,7 +952,7 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
  }
 }
 const mapRegionStamps=new WeakMap(),CLASSIC_PATCH=4;
-export const CLASSIC_TILE_BUDGET=64;
+export const CLASSIC_TILE_BUDGET=96;
 function chooseClassicChartGroups(vision,x0,y0,x1,y1,edge,visit){
  const left=Math.floor(x0/edge),top=Math.floor(y0/edge),right=Math.floor(x1/edge),bottom=Math.floor(y1/edge);
  const area=(right-left+1)*(bottom-top+1);
@@ -1034,7 +1041,7 @@ export function classicHexPaintPlan(vision,x0,y0,x1,y1,focusX,focusY){
  return [...out.values()].sort((a,b)=>a.rank-b.rank||a.b-b.b||a.a-b.a);
 }
 export function classicPaintFrame(queue,paint,{low=false,handheld=false,primer=false,wide=false,now=()=>performance.now()}={}){
- const start=now(),budget=handheld?14:low?32:wide?154:CLASSIC_TILE_BUDGET,deadline=handheld?1.6:low?2.2:wide?5.0:3.4;
+ const start=now(),budget=handheld?24:low?48:wide?208:CLASSIC_TILE_BUDGET,deadline=handheld?2:low?2.7:wide?5.8:4.0;
  let work=0,tiles=0;
  while(work<queue.length&&tiles<budget&&(!primer||work<1)&&(work===0||now()-start<deadline)){
   const q=queue[work],count=q.cost??(q.c-q.a)*(q.d-q.b);

@@ -327,7 +327,7 @@ export function installElementalUI({
    const next=manual?choices.querySelector('button:not([disabled],[hidden])'):null;
    (next??(!cancel.hidden?cancel:!attack.disabled?attack:fold)).focus({preventScroll:true});
   }
-  write(cap,legacy?'Clear the readied spell in your Spellbook to channel elements.':v.subclassReady?'Selected subclass recipe · '+v.subclassReady.letters.length+' element(s) · at least 0.5 s funded':grimoire?'Written channel · 0–99 s · up to three cantrips':
+  write(cap,legacy?'Clear the readied spell in your Spellbook to channel elements.':v.subclassReady?'Selected subclass recipe · '+v.subclassReady.letters.length+' element(s) · at least 0.5 s funded'+(v.necromanticConcord?' · Concord offered: +'+v.necromanticConcord.amount+'% to next supported necromancer spell ('+v.necromanticConcord.remaining+'s; donor must stay near)':''):grimoire?'Written channel · 0–99 s · up to three cantrips':
    !v.focus?'Free your hands or equip a casting focus.':
    limit===1&&v.focus==='wand'?'Two wands held: one cantrip only · 3 s maximum':
    (v.cap==null?'No fixed time limit':finite(v.cap)+' s maximum')+' · '+limit+(limit===1?' cantrip':' cantrips'));

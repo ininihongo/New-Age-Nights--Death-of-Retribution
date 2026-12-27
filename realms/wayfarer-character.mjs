@@ -563,12 +563,13 @@ export function addWayfarerCharacter(mesh,actor,look,visual,pose){
  const parts=rig.body.map(record=>skinPart(record,look,matrices));
  if(rig.hair[look.hair])parts.push(skinPart(rig.hair[look.hair],look,matrices));
  if(!actor.child&&!(Number.isFinite(actor.age)&&actor.age<18)&&rig.beard[look.beard])parts.push(skinPart(rig.beard[look.beard],look,matrices));
- let floor=0,tunic;
+ let floor=0,tunic,belt;
  for(const slot of slots){
   if(slot==='belt'&&look.belt==='none')continue;
   const armor=slot==='tunic'&&worn;
   const part=armor?skinPart(armor,look,matrices):skinPart(rig.outfit[slot],look,matrices,slot);
   if(slot==='tunic')tunic=part;
+  if(slot==='belt')belt=part;
   if(slot==='boots'&&!pose.ground)floor=Math.min(...part.vertices.map(v=>v[2]));
   parts.push(part);
  }
@@ -590,5 +591,21 @@ export function addWayfarerCharacter(mesh,actor,look,visual,pose){
    const i=index.get(side<0?'hand.R':'hand.L'),{across,forward}=gripBasis(rig,index,side);
    return {axis:worldVector(rotate(frames[i].q,across)),right:worldVector(rotate(frames[i].q,forward))};
   },
+  belt:pose.belt?side=>{
+   // Find the actual outside of the deformed waist, including the clothing
+   // or armor over it. The attachment follows skeletal motion and body morphs.
+   const pelvis=frames[index.get('pelvis')],inv=[-pelvis.q[0],-pelvis.q[1],-pelvis.q[2],pelvis.q[3]];
+   let edge=null,score=-Infinity;
+   for(const part of [belt,tunic]){
+    for(const point of part?.vertices??[]){
+     const v=rotate(inv,sub(point,pelvis.t));
+     if(v[2]<.575||v[2]>.643||Math.abs(v[1])>.062)continue;
+     const value=side*v[0]-.25*Math.abs(v[1]+.016)-.20*Math.abs(v[2]-.612);
+     if(value>score){score=value;edge=v;}
+    }
+   }
+   edge??=[side*.09,-.016,.612];
+   return {contact:world(apply(pelvis,edge)),out:worldVector(rotate(pelvis.q,[side,0,0])),up:worldVector(rotate(pelvis.q,[0,0,1])),forward:worldVector(rotate(pelvis.q,[0,-1,0]))};
+  }:null,
   back:pose.back?harnessFrame(tunic,frames[index.get('chest')],world,worldVector):null};
 }

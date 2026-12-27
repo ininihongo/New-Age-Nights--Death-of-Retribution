@@ -1102,7 +1102,7 @@ export function stitchedRelief(s,cells){
 // Presentation only. A charted 16×16 simulation chunk is subdivided into
 // 4×4 mesh jobs; neighboring jobs still sample the same canonical heights.
 export const RELIEF_BATCH=4;
-export const reliefBudget=(low,software)=>low||software?{cells:32,near:4.5,ms:2,nearCells:16,nearMs:2}:{cells:64,near:6,ms:3,nearCells:32,nearMs:3};
+export const reliefBudget=(low,software)=>low||software?{cells:48,near:4.5,ms:2.5,nearCells:32,nearMs:2.5}:{cells:112,near:6,ms:4.5,nearCells:64,nearMs:4};
 const batchKey=(x,y)=>cellKey(Math.floor(x/RELIEF_BATCH),Math.floor(y/RELIEF_BATCH));
 
 // Build an edit index once per map revision, rather than searching every

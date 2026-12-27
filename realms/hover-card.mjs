@@ -34,11 +34,11 @@ export function createRealmHover({canvas,dialog,control,map}){
   const a=e.dataset;
   // Rendered inventory lists and HUD rows may be replaced while the
   // pointer stands still. Use their action and stable data, not identity.
-  const key=[e.id,a.act,a.section,a.id,a.tipId,a.tipKind,a.statTip,a.special,a.stat,a.rshopItem,a.rshopSide,a.meter,a.item,a.type,a.kind,a.rshopCommand,a.touchAction,e.name];
+  const key=[e.id,a.act,a.section,a.id,a.tipId,a.tipKind,a.statTip,a.special,a.stat,a.rshopItem,a.rshopSide,a.meter,a.item,a.type,a.kind,a.rshopCommand,a.touchAction,a.skillBar,a.skillSlot,a.skillId,a.skillSource,e.name];
   return key.some(Boolean)?key.join('|'):(e.getAttribute('aria-label')??e.textContent)?.trim().slice(0,90);
  };
  const inside=e=>!!dialog?.open&&dialog.contains(e);
- function eligible(e){return !!e?.isConnected&&(!dialog?.open||inside(e))&&!e.closest('[hidden]');}
+ function eligible(e){return !!e?.isConnected&&(!dialog?.open||inside(e)||e.dataset?.skillSlot!==undefined)&&!e.closest('[hidden]');}
  function render(card,el,x,y){
   const info=(card.stats??[]).filter(pair=>Array.isArray(pair)&&pair[1]!=null&&pair[1]!=='').slice(0,10).map(pair=>pair.map(tipText));
   const key=JSON.stringify([card.title,card.description,info]);

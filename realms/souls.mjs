@@ -400,7 +400,7 @@ export function kickRealmSoul(s,target,api,source=null){
 }
 function addSpirit(s,p,api){
  const w=soulState(s),id='spirit-'+(++w.serial);
- return w.spirits[id]={id,...pose(p),hp:1,name:p.name??'Spirit',soulForm:'ghost',soulGender:p.appearance?.gender??p.gender??'male',due:api.now(s)+api.life};
+ return w.spirits[id]={id,...pose(p),hp:1,name:p.name??'Spirit',soulForm:'ghost',soulGender:p.appearance?.gender??p.gender??'male',due:api.now(s)+api.life,...(p.hp<=0&&p.corpseId?{sourceId:p.id,corpseId:p.corpseId,sourceLife:p.familyIdentity??p.id}:null)};
 }
 export function hurtSoulVessel(s,b,api){
  if(!b.soulVessel||!s.soulWorld)return;
@@ -412,6 +412,27 @@ export function hurtSoulVessel(s,b,api){
  // A hit to a living channeler pulls the soul back immediately.
  if(p?.soulTether===b.id){delete p.soulPossession;cancelSoul(s,p,api);}
 }
+// Recall only a real, living-in-the-spirit original life. Merely having a
+// saved profile, a projected orb, or a body at the same coordinates is not enough.
+export function canRecallFallenSoul(s,p,d,api){
+ return !!(s.soulVersion===2&&p?.role>=2&&isSoul(p)&&p.soulForm==='ghost'&&!p.offline&&!p.soulExpired&&!p.soulTether&&!p.soulPossession&&
+  p.soulSuccession&&!p.estateClaimsReleased&&p.soulLast?.hp<=0&&p.soulLast?.deathCause==='bled out'&&Number.isFinite(p.soulDue)&&api.now(s)<p.soulDue&&
+  d&&s.drops?.[d.id]===d&&d.corpse?.person&&d.corpse.estatePending&&!d.corpse.purified&&!d.corpse.decapitated&&p.soulLast.corpseId===d.id&&
+  !d.reserved&&!d.burial&&!d.cemeteryWorker&&!d.cemeteryInTransit&&!d.carriedByPerson&&!d.carriedByRole&&!d.cartId&&!d.bodyBench);
+}
+export function recallFallenSoul(s,p,d,api,health){
+ if(!canRecallFallenSoul(s,p,d,api))return false;
+ const body={...p.soulLast,...pose(d),inside:d.inside??null,houseHeight:d.houseHeight??0,hp:Math.max(1,health)};
+ const possessed=p.soulLast.possessedBody;
+ // Restore the original escrow once, not a new incarnation of the soul.
+ delete p.soulFallen;delete p.soulSuccession;
+ withBody(s,p,body,null,api);
+ if(possessed!=null)p.possessedBody=possessed;else delete p.possessedBody;
+ for(const k of ['corpseId','deathCause','deathIncident','dead','downed','lastRecordedDeath','soulObservedDeath','soulExpired','runEnded','fallDay','fallYear'])delete p[k];
+ delete s.drops[d.id];
+ api.enter(s,p);return true;
+}
+
 export function cancelSoul(s,p,api){
  if(p.soulChannel?.kind==='homunculus'){
   const ready=api.now(s)>=p.soulChannel.until;

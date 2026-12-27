@@ -80,10 +80,47 @@ export function strataFractal(seed,x,y,span,ch,octaves=5,options){
 }
 function strClimateAt(m,x,y,h){
  const humidity=strSat(.51+.81*strField(m,x+m.ox*.24,y+m.oy*.24,1050,119,5)+.12*strField(m,x,y,116,127,4));
+ let moisture=humidity;
+ if(m.gen>=11&&h>.38){
+  // Prevailing maritime air rises on the exposed flank. A lee-side
+  // humidity deficit persists downwind of the regional divide.
+  const i=Math.floor(x/64)*64,j=Math.floor(y/64)*64;
+  const u=strEase((x-i)/64),v=strEase((y-j)/64);
+  const slopes=m.climateSlopes??=new Map();
+  const slope=(a,b)=>{
+   const key=a+','+b,hit=slopes.get(key);if(hit!==undefined)return hit;
+   const n=strAltitude(m,a+64,b)-strAltitude(m,a-64,b);
+   strRetain(slopes,2048,128);slopes.set(key,n);return n;
+  };
+  const lift=Math.tanh(5*strLerp(strLerp(slope(i,j),slope(i+64,j),u),
+   strLerp(slope(i,j+64),slope(i+64,j+64),u),v))*.105;
+  moisture=strSat(humidity+lift*strEase((h-.38)/.17)*strEase((Math.hypot(x,y)-30)/60));
+ }
  const latitude=.5-.30*Math.tanh(y/5200);
  const temperature=strSat(latitude+.36*strField(m,x,y,1440,131,4)-.43*strEase((h-.51)/.28));
- return {humidity,temperature};
+ return {humidity:moisture,temperature};
 }
+// Drainage-scale negative relief. Width follows the local contour
+// gradient; shoulder and floor masks share a centerline across chunks.
+function strIncision(m,x,y,h){
+ if(h<.406||x*x+y*y<32*32)return h;
+ const gain=strEase((h-.406)/.096)*strEase((Math.hypot(x,y)-32)/48);
+ const warp=strField(m,x,y,59,811,3);
+ const a=x+warp*8,b=y+strField(m,x,y,67,812,3)*8;
+ const wall=strField(m,a,b,43,813,4);
+ const catchment=strEase((strField(m,a,b,162,815,3)+.09)/.32);
+ const valley=1-strEase(Math.abs(wall)/.125);
+ const gorge=1-strEase(Math.abs(wall)/.043);
+ const strata=strField(m,a,b,13,819,3);
+ const ridge=strEase((h-.53)/.22)*(1-Math.abs(wall));
+ const karst=strEase((strField(m,x,y,31,823,3)-.13)/.18);
+ const sink=karst?karst*strEase((strField(m,x,y,8,827,3)-.21)/.20):0;
+ const erosion=catchment*(.031*valley+.047*gorge)+.086*sink;
+ const talus=.011*catchment*valley*(1-gorge);
+ const relief=.019*strata+.041*ridge*(.45+strata)+talus-erosion;
+ return h+gain*Math.max(-.78*(h-.394),relief);
+}
+
 function strTerrainAt(m,x,y){
  const a=x+m.ox,b=y+m.oy;
  const marine=m.gen>=8;
@@ -106,16 +143,22 @@ function strTerrainAt(m,x,y){
  }
  // The initial surveyed province remains suitable for starting on foot.
  const d=Math.hypot(x,y),anchor=1-strEase((d-28)/56);
+ if(m.gen>=11)h=strIncision(m,x,y,h);
  if(anchor===0)return h+0;
  return strLerp(h,.55+.047*strField(m,x,y,28,137,4),anchor);
 }
+function strRetain(map,cap,drop){
+ if(map.size>=cap){let i=0;for(const k of map.keys()){map.delete(k);if(++i>=drop)break;}}
+}
 function strAltitude(m,x,y){
- // This cache is for exact coarse drainage probes, not rounded fine cells.
- if(!Number.isInteger(x)||!Number.isInteger(y))return strTerrainAt(m,x,y);
+ // Exact quarter-lattice samples include cell centres and terrain probes.
+ // No rounding: continuous physical terrain remains unchanged.
+ const grid=m.gen>=11?4:1;
+ if(!Number.isSafeInteger(x*grid)||!Number.isSafeInteger(y*grid))return strTerrainAt(m,x,y);
  const k=x+','+y;
  if(m.heights.has(k))return m.heights.get(k);
  const h=strTerrainAt(m,x,y);
- if(m.heights.size>=16384)m.heights.clear();
+ strRetain(m.heights,m.gen>=11?49152:16384,4096);
  m.heights.set(k,h);return h;
 }
 function strShelf(h,coastal=false){
@@ -525,12 +568,20 @@ export function strataWatershedTrace(seed,ox,oy,i,j,major,gen=9){
 }
 
 export function strataGeography(seed,x,y,ox=0,oy=0,channels=true,gen=7){
- const m=strWorld(seed,ox,oy,gen),h=strAltitude(m,x,y),height=strShelf(h,gen>=10);
+ const m=strWorld(seed,ox,oy,gen);
+ const cache=gen>=11&&channels?(m.samples??=new Map()):null;
+ const key=cache?x+','+y:null,hit=cache?.get(key);
+ if(hit)return {...hit,river:hit.river?{...hit.river}:null};
+ const h=strAltitude(m,x,y),height=strShelf(h,gen>=10);
  const river=channels&&h>STRATA_SEA-.03?(gen>=9?strWsRiverAt(m,x,y,height):strRiverAt(m,x,y,height)):null;
  // Fade river cuts smoothly into the continental shelf instead of turning
  // the tributary off at a classification threshold.
  const relief=river?strLerp(height,river.carved,strEase((h-(STRATA_SEA-.03))/(gen>=10?.024:.042))):height;
  if(river)river.wet&&=river.surface-relief>.006;
+ if(cache){
+  strRetain(cache,49152,4096);
+  cache.set(key,{h,height,relief,river:river?{...river}:null});
+ }
  return {h,height,relief,river};
 }
 export function strataDrainageTrace(seed,ox,oy,i,j,gen=7){
@@ -539,7 +590,13 @@ export function strataDrainageTrace(seed,ox,oy,i,j,gen=7){
 }
 export function strataEnvironment(seed,x,y,ox=0,oy=0,h=null,gen=7){
  const m=strWorld(seed,ox,oy,gen);
- return strClimateAt(m,x,y,h??strAltitude(m,x,y));
+ if(gen<11)return strClimateAt(m,x,y,h??strAltitude(m,x,y));
+ const rows=m.climate??=new Map(),key=x+','+y,alt=h??strAltitude(m,x,y);
+ const old=rows.get(key);
+ if(old?.alt===alt)return {humidity:old.humidity,temperature:old.temperature};
+ const value=strClimateAt(m,x,y,alt);
+ strRetain(rows,49152,4096);
+ rows.set(key,{alt,...value});return value;
 }
 export function strataResourceMaps(seed,x,y){
  const m=strWorld(seed,0,0);

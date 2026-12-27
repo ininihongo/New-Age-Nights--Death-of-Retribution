@@ -1,7 +1,7 @@
 import {seedFineRiverChunk,fineRiverSurveyLevel,depositFineSnow,thawFineSnow,recycleFineSnow,landFineWater,soilGroundCanReceive,returnFineOceanWater,refillSoilFromPond} from './fine-water.mjs';
 import {tickSoil} from './soil-moisture.mjs';
 import {terrainHex,hexKey,hexCenter,hexCentersInRadius,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
-import {cellKey,hash,terrain,groundHeight,marineWaterAt,oceanWaterAvailable,drawOceanWater,returnOceanWater,realmOption,markWaterChanged,looseWaterAt,realmSunIsUp,wallBlocks,chunkAt,SIDE,MOBILE_WATER_LIMIT,sameRealmLand,riverCrossSection,nearbyBuildings,riverShoulderWidth,roadAt,naturalRealmTerrain,waterUnitHeight,FINE_SNOW_PER_PACKET} from './world.mjs';
+import {cellKey,hash,terrain,groundHeight,marineWaterAt,oceanWaterAvailable,drawOceanWater,returnOceanWater,realmOption,markWaterChanged,looseWaterAt,realmSunIsUp,wallBlocks,chunkAt,SIDE,MOBILE_WATER_LIMIT,sameRealmLand,riverCrossSection,nearbyBuildings,riverShoulderWidth,roadAt,naturalRealmTerrain,waterUnitHeight,FINE_SNOW_PER_PACKET,streamKarst,strataWatershedNear} from './world.mjs';
 import {placeLooseWater,wakeVoxel,VOXEL_EDIT_MAX} from './voxels.mjs';
 
 const HYDRO_SIDE=16,HYDRO_MAX_REGIONS=24,HYDRO_MAX_SNOW=4096,HYDRO_STEP=2.8;
@@ -240,9 +240,50 @@ export function prepareRiverChunk(s,cx,cy){
  if(need)markWaterChanged(s);
  return true;
 }
+// A wider authoritative generation envelope, independent of chart/fog or camera.
+// Scan closest chunks first, then rotate through the outskirts while stationary.
+const HYDRO_PREFETCH_RADIUS=64,hydroPrefetchRuntime=new WeakMap();
+const hydroPrefetchOffsets=Array.from({length:121},(_,i)=>[i%11-5,Math.floor(i/11)-5])
+ .sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]||a[1]-b[1]||a[0]-b[0]);
+function hydroPrefetch(s,active){
+ if(s.settlementGen<11||s.fineWaterVersion!==1)return;
+ let cache=hydroPrefetchRuntime.get(s);
+ if(!cache){cache={cursors:new Map(),seen:new Set(),turn:0};hydroPrefetchRuntime.set(s,cache);}
+ const players=active.map(role=>s.players[role]).filter(p=>p&&!p.offline&&p.hp>0&&Number.isFinite(p.x+p.y));
+ if(!players.length)return;
+ // Batch up to four cheap dry sectors per beat, across all players.
+ // A real wet survey still ends the batch, preserving the water-work cap.
+ let budget=4,checks=0;
+ while(budget&&checks++<30){
+  const p=players[cache.turn++%players.length], [cx,cy]=chunkAt(p.x,p.y),stamp=cellKey(cx,cy);
+  let row=cache.cursors.get(p.role);
+  if(!row||row.stamp!==stamp){row={stamp,i:0};cache.cursors.set(p.role,row);}
+  const [dx,dy]=hydroPrefetchOffsets[row.i++%hydroPrefetchOffsets.length],x=cx+dx,y=cy+dy,id=cellKey(x,y);
+  const gapX=Math.max(0,x*SIDE-p.x,p.x-(x+1)*SIDE),gapY=Math.max(0,y*SIDE-p.y,p.y-(y+1)*SIDE);
+  if(gapX*gapX+gapY*gapY>HYDRO_PREFETCH_RADIUS**2||cache.seen.has(id))continue;
+  budget--;
+  // Warm the real terrain's sampled grid and channel model; only wet/edit
+  // columns become persistent data. Never reveal this terrain to a player.
+  for(const u of [4,12])for(const v of [4,12]){
+   const X=x*SIDE+u,Y=y*SIDE+v;
+   terrain(s,X,Y);groundHeight(s,X+.5,Y+.5);
+  }
+  const wet=strataWatershedNear(s,x,y);
+  if(wet){prepareRiverChunk(s,x,y);budget=0;}
+  if(!wet||s.riverChart?.[id]>=fineRiverSurveyLevel(s,x,y)){
+   if(cache.seen.size>=8192)cache.seen.delete(cache.seen.values().next().value);
+   cache.seen.add(id);
+  }
+  // A wet basin at the storage limit is left eligible for a future sweep.
+  // No arbitrary new water is created and the solver keeps its ocean ledger.
+ }
+ const p=players[cache.turn%players.length];
+ streamKarst(s,p.x,p.y,HYDRO_PREFETCH_RADIUS,1,24);
+}
 function hydroStockRivers(s,state,active){
  if(!riverStreaming(s)||s.time<(state.riverAt??0))return;
  state.riverAt=s.time+.62;
+ hydroPrefetch(s,active);
  if(s.waterFlowPace===2){
   const goal=riverChartTarget(s);
   // Repair existing saves near the player first, then visit older charted
@@ -309,7 +350,7 @@ function hydroRegion(s,state,x,y){
  const [cx,cy]=hydroAt(x,y),id=cellKey(cx,cy);
  let r=state.regions[id];if(r){r.seen=state.tick;return r;}
  const keys=Object.keys(state.regions);
- if(keys.length>=HYDRO_MAX_REGIONS){
+ if(keys.length>=(s.settlementGen>=11?48:HYDRO_MAX_REGIONS)){
   // Prefer to retire quiet, distant basins. Stored snow and liquid are
   // not erased, and will resume when that region is visited again.
   const old=keys.sort((a,b)=>{
@@ -477,10 +518,26 @@ export function advanceOceanCycle(s,active,c){
    }
   }
  }
- const keys=Object.keys(state.regions);
+ // Seed remote weather catchments gradually, separate from visibility.
+ if(s.settlementGen>=11&&state.tick%4===0&&((c.rain??0)+(c.snow??0)+(c.hail??0)>.025)){
+  const eyes=active.map(role=>s.players[role]).filter(p=>p&&!p.offline&&p.hp>0);
+  if(eyes.length){
+   const p=eyes[(state.extendedWeatherTurn??0)%eyes.length];
+   state.extendedWeatherTurn=(state.extendedWeatherTurn??0)+1;
+   const [cx,cy]=hydroAt(p.x,p.y);
+   for(let i=0;i<12;i++){
+    const n=(state.extendedWeatherCursor??0)%hydroPrefetchOffsets.length;
+    state.extendedWeatherCursor=n+1;
+    const [u,v]=hydroPrefetchOffsets[n],x=(cx+u)*HYDRO_SIDE,y=(cy+v)*HYDRO_SIDE;
+    if(Math.hypot(x-p.x,y-p.y)>HYDRO_PREFETCH_RADIUS||state.regions[cellKey(cx+u,cy+v)])continue;
+    hydroRegion(s,state,x,y);break;
+   }
+  }
+ }
+ const keys=Object.keys(state.regions),remoteBudget=s.settlementGen>=11?6:3;
  const work=new Set([...fresh].slice(0,5));
- for(let i=0;i<Math.min(3,keys.length);i++)work.add(keys[(state.cursor+i)%keys.length]);
- state.cursor=(state.cursor+3)%Math.max(1,keys.length);
+ for(let i=0;i<Math.min(remoteBudget,keys.length);i++)work.add(keys[(state.cursor+i)%keys.length]);
+ state.cursor=(state.cursor+remoteBudget)%Math.max(1,keys.length);
  for(const id of work){
   const r=state.regions[id];if(!r)continue;
   if(r.scan<hydroOffsets.length)hydroSurvey(s,r,r.scan?36:72);

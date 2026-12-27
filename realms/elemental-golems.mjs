@@ -990,6 +990,11 @@ export function stepElementalGolems(s,dt,api={}){
   }
   if(n.hp<=0){handleElementalGolemDeath(s,n,api);continue;}
   if(n.subclassExpiresAt!=null&&n.subclassExpiresAt<=s.time){releaseBinding(s,n,api,'expired');continue;}
+  const upkeep=n.proceduralUpkeep;
+  if(upkeep&&upkeep.next<=s.time){
+   if(!health(owner)||!(owner.mana>=upkeep.cost)){releaseBinding(s,n,api,'ritual fuel exhausted');continue;}
+   owner.mana-=upkeep.cost;upkeep.next=s.time+clock(api,upkeep.interval);
+  }
   if(n.golemId==='class-bone-chassis'){
    // Bound skeletons keep their original expiry. An assembly cannot turn
    // a timed reanimation into a permanent mount. Dismantle before expiry

@@ -1,4 +1,5 @@
 import {furnitureItem} from './architecture.mjs';
+import {proceduralMediumSkill} from './procedural-special.mjs';
 import {bandageHealing,bandagesInstant,SPECIAL_MAX,specialNode,ownsSpecial,legacySpecialRank} from './special-tree.mjs';
 // Read-only tooltip descriptors for both realm editions. Stats are label/value pairs.
 import {BANDAGES,display,GEAR,WEAPONS,REALM_SPELLS,STATS} from './rules.mjs';
@@ -184,6 +185,7 @@ const passive={
 export function describeRealmAbility(s,key,p=null){
  const k=String(key??'').replace(/^(special|ability|stat|spell):/,'');
  const sp=spell(s,k,p);if(sp)return sp;
+ const generated=proceduralMediumSkill(p,k);if(generated)return description(generated.name,generated.description,[['Recovery',generated.cooldown+' s']]);
  const n=specialNode(k);if(n)return ownsSpecial(p,k)?description(n.name,n.description,[['Cooldown',n.cooldown+' s']]):null;
  const def=read(STATS,k);if(!def)return description(display(k),'Character ability.');
  const [title,ability]=def,scale=effects(s),duels=s?.combatRules===2;

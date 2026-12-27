@@ -532,6 +532,7 @@ export const talentFactor=(p,stat)=>validNaturalTalent(p?.talentSeed)?1+(natural
 // Discrete counts, resource costs and cooldowns do not change. Duration
 // moves scale duration while direct effects scale their reach and amount.
 export function signatureValues(p,n){
+ if(n.procedural)return n.values;
  const scale=talentFactor(p,n.stat),value=n.amount*scale;
  switch(n.effect){
  case 'quake':return {reach:value,damage:20*scale,delay:1.2*scale};
@@ -551,7 +552,7 @@ export function signatureValues(p,n){
 }
 const talentNumber=v=>String(Math.round(v*1000)/1000);
 export function specialDescription(p,n){
- if(n.reinforced)return n.description;
+ if(n.reinforced||n.procedural)return n.description;
  if(n.bonuses)return bonusDescription(n.bonuses,talentFactor(p,n.stat));
  if(n.id===BANDAGE_AID_PERK||n.id===BANDAGE_INSTANT_PERK||talentFactor(p,n.stat)===1)return n.description;
  if(!n.cooldown){

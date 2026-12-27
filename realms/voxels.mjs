@@ -1,7 +1,8 @@
+import {soilWaterlogged} from './soil-moisture.mjs';
 import {wakeFineWater,scanFineWater,tickFineWater,fineWaterNextTime,changeFineWaterSquare} from './fine-water.mjs';
 import {territoryAt} from './territory.mjs';
 import {tickWaterWaves,splashWave,carryWaterFlow,waveDisplacement,waterKineticHead,waterReflectFlow} from './waves.mjs';
-import {syncGrassWater,SIDE,cellKey,groundHeight,groundCornerHeight,tidalCell,terrain,sameRealmLand,voxelType,looseWaterAt,nativeWaterAt,consumeNativeWater,returnOceanWater,marineWaterAt,realmOption,realmDayLength,roadAt,chunkAt,waterUnitHeight,mobileColumnLimit,waterSurfaceLevel,markWaterChanged,wallBlocks} from './world.mjs';
+import {crustMotion,excavationNear,SIDE,syncGrassWater,cellKey,groundHeight,groundCornerHeight,tidalCell,terrain,sameRealmLand,voxelType,looseWaterAt,nativeWaterAt,consumeNativeWater,returnOceanWater,marineWaterAt,realmOption,realmDayLength,roadAt,chunkAt,waterUnitHeight,mobileColumnLimit,waterSurfaceLevel,markWaterChanged,wallBlocks} from './world.mjs';
 
 // A surface stack shares the existing earthwork height. A sparse record only
 // names layers that differ from the locally generated substrate.
@@ -644,7 +645,16 @@ function advanceVoxelSolid(s,x,y,changed){
   if(changed.has(key)||vsEdit(s,u,v)>=VOXEL_HAND_LIMIT||!voxelBorder(s,x,y,u,v,true))continue;
   // Dirt has a resting slope. Stone requires an exposed, unsupported
   // cliff and a contiguous slab, and then becomes immobile rubble.
-  const threshold=kind==='stone'?(dx&&dy?1.32:1.12):(dx&&dy?.65:.47);
+  let threshold=kind==='stone'?(dx&&dy?1.32:1.12):(dx&&dy?.65:.47);
+  if(s.settlementGen>=11&&delta>.28){
+   // Earthquake-triggered failure uses wet soil cohesion and fractured
+   // rock strength. The existing exchange routine conserves both stacks.
+   if(erProtected(s,x,y)||erProtected(s,u,v)||excavationNear(s,x,y)||excavationNear(s,u,v))continue;
+   if(kind==='stone'){
+    const fault=crustMotion(s.seed,x+.5,y+.5);
+    threshold*=1-.18*Math.min(1,fault.shear+fault.rift*.5);
+   }else if(soilWaterlogged(s,x,y)||looseWaterAt(s,x,y)>0)threshold*=.76;
+  }
   if(delta<=threshold+vsEps)continue;
   if(!best||delta>best.delta+vsEps)best={u,v,key,delta};
  }

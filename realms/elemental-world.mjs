@@ -10,6 +10,7 @@ const away=(a,b,v)=>{const d=dist(a,b);return d>.21?{x:(b.x-a.x)/d,y:(b.y-a.y)/d
 const key=(x,y)=>hexKey(...terrainHex(x,y));
 const xy=(a,v,d)=>({...a,x:a.x+v.x*d,y:a.y+v.y*d});
 const world=s=>s.elementalWorld??={version:1,fires:{},wards:[],flights:[],nextFire:0};
+const FIRE_TICK=.42,FIRE_LIMIT=150,FIRE_SPREAD_LIMIT=32;
 const space=(a,b)=>(a.inside??null)===(b.inside??null)&&(!a.inside||Math.round(a.houseHeight??0)===Math.round(b.houseHeight??0));
 const precise=(s,a,b)=>space(a,b)&&sameRealmLand(s,a,b);
 const near=(s,a,r)=>[...hexCentersInRadius(a.x,a.y,r,TERRAIN_HEX_RADIUS)].filter(h=>sameRealmLand(s,a,h));
@@ -22,7 +23,7 @@ function materialCells(s,at,r){
 }
 function spill(s,at,n,r,api){
  if(n<1)return 0;
- at=at.inside?api.drain(s,at):at;
+ const contact=at;at=at.inside?api.drain(s,at):at;
  if(!at)return 0;
  const tiles=materialCells(s,at,r).sort((a,b)=>dist(a,at)-dist(b,at));let remaining=n;
  for(const h of tiles){
@@ -31,7 +32,9 @@ function spill(s,at,n,r,api){
   if(api.water(s,h.x,h.y,take)){remaining-=take;continue;}
   if(take>1&&api.water(s,h.x,h.y,1))remaining--;
  }
- return n-remaining;
+ const placed=n-remaining;
+ if(placed)quenchMaterialFire(s,contact,placed,r,api);
+ return placed;
 }
 export function elementalGroundFireNear(s,a,r,clear=()=>true){
  return Object.values(s.elementalWorld?.fires??{}).some(f=>f.heat>=.7&&f.until>s.time&&precise(s,a,f)&&dist(a,f)<=r&&clear(f));
@@ -39,18 +42,56 @@ export function elementalGroundFireNear(s,a,r,clear=()=>true){
 export function elementalGroundFires(s,a,r){
  return Object.values(s.elementalWorld?.fires??{}).filter(f=>f.until>s.time&&precise(s,a,f)&&dist(a,f)<=r);
 }
+const fireKey=at=>(at.inside??'field')+':'+(at.inside?Math.round(at.houseHeight??0):0)+':'+key(at.x,at.y);
+function fuelAt(s,at,owner,api){
+ const fuel=api.fuel(s,at,owner);
+ return fuel===true?12:Number.isFinite(fuel)?clamp(fuel,0,180):0;
+}
 function ignite(s,at,heat,fuel,owner,api,force=false){
- if(!force&&!api.fuel(s,at)||api.wet(s,at))return false;
- const w=world(s),k=(at.inside??'field')+':'+(at.inside?at.houseHeight??0:0)+':'+key(at.x,at.y);
- let f=w.fires[k];
+ if(api.wet(s,at))return false;
+ const dry=fuelAt(s,at,owner,api);
+ if(!force&&!dry)return false;
+ const w=world(s),k=fireKey(at);let f=w.fires[k];
  if(!f){
-  if(Object.keys(w.fires).length>=150)return false;
-  f=w.fires[k]={id:k,x:at.x,y:at.y,inside:at.inside??null,houseHeight:at.houseHeight??0,heat:0,fuel:0,until:s.time,owner,scorch:0,stage:0};
+  if(Object.keys(w.fires).length>=FIRE_LIMIT)return false;
+  // A patch can live on its transient spell energy or the real dry local
+  // fuel. Its own flame never qualifies as new fuel.
+  f=w.fires[k]={id:k,x:at.x,y:at.y,inside:at.inside??null,houseHeight:at.houseHeight??0,heat:0,fuel:0,until:s.time,owner,scorch:0,stage:0,nextSpread:0};
+  f.fuel=Math.max(fuel,dry);
+ }else {
+  // Spread/contact never resets the fuel budget of an active patch.
+  if(force)f.fuel=Math.max(f.fuel,fuel);
  }
- f.heat=Math.max(f.heat,heat);f.fuel=Math.max(f.fuel,fuel);f.until=Math.max(f.until,s.time+fuel*api.rate);
+ f.heat=Math.max(f.heat,clamp(heat,.35,5.5));f.until=Math.max(f.until,s.time+f.fuel*api.rate);
  return true;
 }
-
+// Burning actors can ignite actual fuel by contact. The ordinary fire grid
+// owns the new flame; there are no separate per-frame explosion effects.
+export function igniteContactFire(s,at,heat,owner,api){
+ if(!physicalElements(s))return false;
+ const w=s.elementalWorld;if(w?.fires?.[fireKey(at)])return false;
+ return ignite(s,at,Math.max(.7,Math.min(2.3,heat)),1.5,owner,api);
+}
+export function quenchMaterialFire(s,at,packets,r,api){
+ let water=Math.max(0,Math.floor(packets));if(!water)return 0;
+ const range=Math.min(3.5,Math.max(.65,r));
+ const w=s.elementalWorld;
+ for(const f of Object.values(w?.fires??{}).filter(f=>precise(s,at,f)&&dist(at,f)<=range&&api.clear(s,at,f)).sort((a,b)=>dist(a,at)-dist(b,at)||String(a.id).localeCompare(String(b.id)))){
+  if(water<=0)break;
+  const n=Math.min(water,Math.max(1,Math.ceil(f.heat/.9)));
+  water-=n;f.heat-=n*.9;f.fuel=Math.max(0,f.fuel-n*2);
+  if(f.heat<=.24||f.fuel<=0)delete w.fires[f.id];
+  else f.until=Math.min(f.until,s.time+f.fuel*api.rate);
+ }
+ // The same funded water passes over nearby burning bodies before landing.
+ // It does not depend on faction or whether water spells can target allies.
+ if(water>0)for(const n of api.targets(s,at,range).filter(n=>precise(s,at,n)&&n.elementalStatuses?.burn?.until>s.time&&api.clear(s,at,n)).sort((a,b)=>dist(at,a)-dist(at,b)||String(a.id).localeCompare(String(b.id)))){
+  if(water<=0)break;
+  if(api.quenchActor?.(s,n))water--;
+ }
+ if(water<packets){api.light?.(s,at,range);api.cue?.(s,{...at,mode:'field',name:'Steam',color:'#d6e8e9',radius:range,lifetime:.45});}
+ return packets-water;
+}
 // A finite game fire field emitted only by an actually paid class footfall.
 export function igniteFurnaceFootfall(s,p,at,api){
  if(!physicalElements(s)||at.inside)return false;
@@ -342,29 +383,56 @@ function stepFlights(s,w,dt,api){
 
 function stepFires(s,w,api){
  if(w.nextFire>s.time||!Object.keys(w.fires).length)return;
- w.nextFire=s.time+.42*api.rate;
- const burning=Object.entries(w.fires),spread=[];
+ w.nextFire=s.time+FIRE_TICK*api.rate;
+ const burning=Object.entries(w.fires),spread=[],queued=new Set();
  for(const [k,f] of burning){
   if(f.until<=s.time||api.wet(s,f)){delete w.fires[k];continue;}
-  const dry=api.fuel(s,f),loss=(dry?.07:.26);
-  f.heat=Math.max(0,f.heat-loss);if(f.heat<.24){delete w.fires[k];continue;}
-  f.scorch+=f.heat*.42;
-  for(const n of api.targets(s,f,.63)){
-   if(precise(s,n,f)&&dist(n,f)<.61&&!api.wet(s,n))api.damage(s,n,Math.max(.4,f.heat*.88),'Wildfire',f);
+  let dry=fuelAt(s,f,f.owner,api);
+  f.fuel=Math.max(0,(f.fuel??0)-FIRE_TICK);
+  // Fuel sustains and gradually heats a young fire. Once the real fuel is
+  // consumed its embers cool quickly rather than lasting until an arbitrary
+  // long timber/building timeout. No unbounded fire-life renewal.
+  if(dry)f.heat=Math.max(0,f.heat+(2.35-f.heat)*.095);
+  else {f.heat=Math.max(0,f.heat-.31);f.fuel=Math.min(f.fuel,2.1);}
+  if(f.heat<.24||f.fuel<=0){delete w.fires[k];continue;}
+  f.until=s.time+f.fuel*api.rate;
+  f.scorch=(f.scorch??0)+f.heat*FIRE_TICK;
+  for(const n of api.targets(s,f,.72)){
+   if(!precise(s,n,f)||dist(n,f)>=.72||api.wet(s,n)||!api.clear(s,f,n))continue;
+   // Contact catches living bodies on fire; their own burn status follows
+   // them when they run away. Direct heat contact still hurts a body if it
+   // cannot take a new burn (stone construct, wet or recently quenched).
+   const lit=api.igniteActor?.(s,n,f);
+   if(!lit&&!(n.elementalStatuses?.burn?.until>s.time)&&!api.actorWet?.(s,n))
+    api.damage(s,n,Math.max(.25,f.heat*.65),'Wildfire',f);
   }
   if(f.scorch>=1.3){
    const outcome=api.burnNode(s,f,f.scorch,f.stage);
-   if(outcome==='fallen'){f.scorch=0;f.stage=1;f.until=Math.max(f.until,s.time+2.8*api.rate);}
+   if(outcome==='fallen'){
+    f.scorch=0;f.stage=1;
+    // Once an actual tree fell its newly exposed stump is a separate
+    // finite source, not a magic replenishment of the old canopy.
+    f.fuel=Math.max(f.fuel,fuelAt(s,f,f.owner,api));
+    f.until=s.time+f.fuel*api.rate;
+   }
   }
-  if(f.heat>1.05&&!f.inside&&spread.length<36&&f.scorch>.92){
-   const [q,r]=terrainHex(f.x,f.y);
-   for(const [u,v] of neighbors){
-    const h=hexCenter(q+u,r+v,TERRAIN_HEX_RADIUS),id='field:0:'+key(h.x,h.y);
-    if(!w.fires[id]&&sameRealmLand(s,h,f)&&api.clear(s,f,h))spread.push([h,f]);
+  if(f.heat>=.82&&spread.length<FIRE_SPREAD_LIMIT&&f.scorch>.85&&(f.nextSpread??0)<=s.time){
+   f.nextSpread=s.time+1.18*api.rate;
+   const [q,r]=terrainHex(f.x,f.y),floor={inside:f.inside??null,houseHeight:f.houseHeight??0};
+   const rotate=((q*3+r*5+Math.floor(f.scorch*2))%6+6)%6;
+   const choices=Array.from({length:6},(_,i)=>neighbors[(i+rotate)%6]).map(([u,v])=>({...hexCenter(q+u,r+v,TERRAIN_HEX_RADIUS),...floor}));
+   for(const h of api.firePassages?.(s,f)??[])choices.push(h);
+   let accepted=0;
+   for(const h of choices){
+    const id=fireKey(h);
+    if(w.fires[id]||queued.has(id)||!sameRealmLand(s,h,f)||api.wet(s,h)||!fuelAt(s,h,f.owner,api))continue;
+    if(!api.clear(s,f,h)&&!h.firePassage)continue;
+    spread.push([h,f]);queued.add(id);accepted++;
+    if(accepted>=2||spread.length>=FIRE_SPREAD_LIMIT)break;
    }
   }
  }
- for(const [h,f] of spread.slice(0,36))ignite(s,h,f.heat*.77,3.2+f.heat*1.6,f.owner,api);
+ for(const [h,f] of spread)ignite(s,h,Math.max(.65,f.heat*.7),1.75,f.owner,api);
 }
 export function stepMaterialElements(s,dt,api){
  const w=s.elementalWorld;if(!w)return;
@@ -404,6 +472,10 @@ export function materialElementRows(s,viewer,api){
  for(const f of Object.values(w?.fires??{})){
   if(f.until>s.time&&visible(f))rows.push({id:f.id,x:f.x,y:f.y,inside:f.inside,houseHeight:f.houseHeight,heat:f.heat,mode:'worldFlame',color:color.F,radius:.22+f.heat*.08});
  }
+ for(const id of s.elementalEffects?.actors??[]){
+  const a=api.statusActor?.(s,id)??api.actor?.(s,id),burn=a?.elementalStatuses?.burn;
+  if(burn?.until>s.time&&a.hp>0&&!a.dead&&visible(a))rows.unshift({id:'body-flame:'+id,x:a.x,y:a.y,inside:a.inside??null,houseHeight:a.houseHeight??0,heat:Math.min(2.6,burn.magnitude??1),mode:'worldFlame',color:color.F,radius:.29});
+ }
  for(const j of w?.wards??[])if(j.until>s.time&&visible(j)){
   for(const kind of j.letters.filter(x=>x==='A'||x==='W')){
    rows.push({id:j.id+kind,x:j.x,y:j.y,inside:j.inside,houseHeight:j.houseHeight,angle:j.angle,all:j.all,mode:kind==='W'?'waterWall':'airWall',radius:j.r,color:color[kind],tier:j.tier,mana:j.mana,opacity:Math.min(1,(j.until-s.time)/.16)});
@@ -427,13 +499,13 @@ export function materialElementRows(s,viewer,api){
 export function fanGroundFirePlan(s,p,v,api,allowed){
  const sources=elementalGroundFires(s,p,2.5).filter(f=>!f.inside&&f.heat>=.40&&f.fuel>0&&api.clear(s,p,f)).sort((a,b)=>dist(p,a)-dist(p,b));
  for(const f of sources){
-  const [q,r]=terrainHex(f.x,f.y),choices=neighbors.map(([u,w])=>hexCenter(q+u,r+w,TERRAIN_HEX_RADIUS)).filter(h=>dot(f,h,v)>.05&&sameRealmLand(s,f,h)&&api.clear(s,f,h)&&api.fuel(s,h)&&!api.wet(s,h)&&allowed(h)&&!world(s).fires['field:0:'+key(h.x,h.y)]).sort((a,b)=>dot(f,b,v)-dot(f,a,v));
+  const [q,r]=terrainHex(f.x,f.y),choices=neighbors.map(([u,w])=>hexCenter(q+u,r+w,TERRAIN_HEX_RADIUS)).filter(h=>dot(f,h,v)>.05&&sameRealmLand(s,f,h)&&api.clear(s,f,h)&&api.fuel(s,h,f.owner)&&!api.wet(s,h)&&allowed(h)&&!world(s).fires[fireKey(h)]).sort((a,b)=>dot(f,b,v)-dot(f,a,v));
   if(choices.length)return {source:f.id,at:choices[0]};
  }return null;
 }
 export function fanGroundFire(s,p,plan,api){
  const f=s.elementalWorld?.fires?.[plan.source],at=plan.at;
- if(!f||f.until<=s.time||!api.fuel(s,at)||api.wet(s,at)||!api.clear(s,f,at))return false;
+ if(!f||f.until<=s.time||!api.fuel(s,at,f.owner)||api.wet(s,at)||!api.clear(s,f,at))return false;
  // The normal wildfire simulator now consumes actual vegetation and
  // spreads this same flame; the source heat is shared rather than duplicated.
  const heat=Math.max(.4,f.heat*.65);

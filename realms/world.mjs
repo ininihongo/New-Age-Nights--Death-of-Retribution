@@ -18,7 +18,7 @@ import {INDUSTRY_RECIPES} from './industry.mjs';
 import {createRoadAlignment,roadLinePoints,sameRoadLine,segmentGap,straightWaterCrossings} from './road-alignment.mjs';
 import {weatherFrontForSlot} from './weather.mjs';
 import {strataFractal,strataGeography,strataEnvironment,strataResourceMaps,strataWatershedBlock} from './strata-noise.mjs';
-export const SIDE=16, DAY=180, CURRENT_REALM_GEN=10;
+export const SIDE=16, DAY=180, CURRENT_REALM_GEN=11;
 // Local definitions are also rendered by the controller. All updates are
 // validated atomically by the simulation, never trusted from a guest.
 const sandboxRule=(label,group,min,max,step,initial,description)=>Object.freeze({label,group,min,max,step,default:initial,description});
@@ -485,6 +485,7 @@ function continentOrigin(seed){
 // existing seed chart. Atlas parcels keep their original generation as well.
 const strataOrigins=new Map();
 function strataOrigin(seed,gen=7){
+ if(gen===11)return strataOrigin(seed,10);
  const key=seed+'/'+gen;
  if(strataOrigins.has(key))return strataOrigins.get(key);
  let winner=[0,0],score=Infinity;
@@ -857,7 +858,7 @@ export function resourceHexAnchor(seed,x,y){
    if(roll<pick){pick=roll;a={q,r,...hexCenter(q,r,TERRAIN_HEX_RADIUS)};}
   }
  }
- if(hexResourceAnchors.size>=24576)hexResourceAnchors.clear();
+ if(hexResourceAnchors.size>=49152){let i=0;for(const k of hexResourceAnchors.keys()){hexResourceAnchors.delete(k);if(++i>=4096)break;}}
  hexResourceAnchors.set(key,a);return a;
 }
 // Patch fields are continuous in world coordinates, not tied to simulation
@@ -869,6 +870,26 @@ function resourcePatch(seed,x,y,t,r,gen,rich,anchor=null){
   const pivotX=anchor?.x??x+.5,pivotY=anchor?.y??y+.5,q=realmStrataGeography(seed,pivotX,pivotY,true,gen),
    c=realmStrataClimate(seed,pivotX,pivotY,q.h,gen),n=strataResourceMaps(seed,pivotX,pivotY);
   if(t==='ocean'||t==='river'||q.river?.wet)return null;
+  if(gen>=11&&pivotX*pivotX+pivotY*pivotY>32*32){
+   const crust=crustMotion(seed,pivotX,pivotY);
+   const fracture=terrainFade((crust.shear+crust.rift+.45*crust.rise)/1.7);
+   const riparian=q.river?terrainFade(1-q.river.distance/(3*q.river.width)):0;
+   const moisture=c.humidity+.22*riparian;
+   if(fracture>.22&&moisture>.50&&r>.989&&t!=='peak')return 'spring';
+   if(n.outcrop>.34-.15*fracture&&n.canopy<.20)return 'stone';
+   if(t!=='hill'&&t!=='grass'&&t!=='forest'||c.temperature<.09)return null;
+   const woodland=n.stand+.20*n.canopy+.29*(moisture-.48)-.09*fracture;
+   // Broad, seed-specific old-growth stands feather into ordinary groves.
+   // Keep the initial settlement clearing, dry climates and exposed highlands
+   // out of the dense canopy. A few natural gaps remain walkable.
+   const grove=terrainFade((strataFractal(seed,pivotX,pivotY,52,11831,3)-.055)/.155)
+    *terrainFade((moisture-.36)/.10)*terrainFade((c.temperature-.14)/.14)
+    *(t==='hill'?.80:1)*terrainFade((Math.hypot(pivotX,pivotY)-32)/24);
+   if(woodland>(t==='forest'?(rich?.15:.20):t==='hill'?.36:.275)||
+      grove>.05&&r<grove*.89)return 'tree';
+   if(n.shrubs+.17*n.canopy+.23*(moisture-.46)>.215&&n.stand>-.15)return 'bush';
+   return null;
+  }
   if((t==='hill'||t==='forest')&&r>.997&&c.humidity>.48)return 'spring';
   // Small loose stones are still useful for an initial tool. Mineral finds
   // belong to excavated geology, not to the vegetation map.
@@ -916,7 +937,7 @@ export function baseNode(seed,x,y,gen=1,rich=false){
  const key=seed+'/'+gen+'/'+Number(rich)+'/'+cellKey(x,y),found=resourcePatchCache.get(key);
  if(found!==undefined)return found;
  const node=resourceBaseNode(seed,x,y,gen,rich);
- if(resourcePatchCache.size>=24576)resourcePatchCache.clear();
+ if(resourcePatchCache.size>=49152){let i=0;for(const k of resourcePatchCache.keys()){resourcePatchCache.delete(k);if(++i>=4096)break;}}
  resourcePatchCache.set(key,node);return node;
 }
 function resourceBaseNode(seed,x,y,gen,rich){
@@ -2524,10 +2545,16 @@ function fineMemo(s){
  let m=fineMemos.get(s);
  if(!m||m.map!==s.mapRevision||m.geo!==s.geology?.revision||m.data!==s.fineEarth){
   m={map:s.mapRevision,geo:s.geology?.revision,data:s.fineEarth,base:new Map(),nature:fineNatureMemo(s),raw:new Map(),heights:new Map(),corners:new Map(),edited:new Set(),open:new Set()};
+  const karstTiles=new Set();
   for(const id of Object.keys(s.fineEarth??{})){
    const edit=s.fineEarth[id];
    if(!edit.n&&!edit.grade&&!edit.magicGrade&&!edit.magicLift&&!edit.wardLift&&!edit.graveDepth&&!edit.magicMaterial&&!edit.magicTransient&&!edit.surfaceWear&&!edit.opened&&!edit.cuts&&!edit.fill&&!Object.keys(edit.layers??{}).length)continue;
    const {x,y}=hexCenter(...id.split(',').map(Number),TERRAIN_HEX_RADIUS);
+   if(edit.karst&&edit.opened){
+    const tile=cellKey(Math.floor(x),Math.floor(y));
+    if(karstTiles.has(tile))continue;
+    karstTiles.add(tile);
+   }
    for(let v=Math.floor(y)-1;v<=Math.floor(y)+1;v++)for(let u=Math.floor(x)-1;u<=Math.floor(x)+1;u++){
     const local=cellKey(u,v);m.edited.add(local);if(s.fineEarth[id].opened)m.open.add(local);
    }
@@ -2675,6 +2702,19 @@ function fineSubstrateMaterial(s,q,r,below=0){
  // Clay belongs to the natural riverbank, not lakes, puddles or arbitrary veins.
  const clayBank=kind!=='river'&&kind!=='ocean'&&depth<=3&&
   (depth===0||value.mineral==='clay')&&[[0,-1],[1,0],[0,1],[-1,0]].some(([dx,dy])=>terrain(s,u+dx,v+dy)==='river');
+ // Fracture-hosted veins intersect the surface on exposed rock.
+ if(!clayBank&&fineGeologyGen(s,x,y)>=11&&depth<=9&&kind!=='ocean'&&kind!=='river'&&kind!=='sand'){
+  const seed=a?.seed??s.seed,X=location.x??location[0],Y=location.y??location[1];
+  const p=crustMotion(seed,X,Y);
+  const belt=terrainFade((p.shear+p.rise*.55+p.rift*.4-.14)/1.55);
+  if(belt>.06){
+   const seam=Math.abs(strataFractal(seed,X+.23*depth,Y-.11*depth,14,841,3));
+   if(seam<.015+.055*belt&&(depth>1||kind==='peak'||kind==='hill'||strataFractal(seed,X,Y,5,844,3)>.15)){
+    const ore=p.rift>p.rise?'copper':p.shear>1.15?'quartz':'iron';
+    return {...GEOLOGY_VOXELS[ore],depthKm:voxelDepthKm(depth)};
+   }
+  }
+ }
  const selected=clayBank?GEOLOGY_VOXELS.clay:value.mineral==='clay'?BASIC_VOXELS.stone:value;
  return {...selected,depthKm:voxelDepthKm(depth)};
 }
@@ -3096,12 +3136,65 @@ function faultCanyon(f,across,along){
  }
  return cut;
 }
+// Generation 11. Average motion over overlapping boundary belts. Pair
+// weights fade at triple junctions instead of switching the second plate.
+const crustNodes=new Map();
+function crustNode(seed,i,j){
+ const k=seed+'/'+i+','+j,prior=crustNodes.get(k);
+ if(prior)return prior;
+ const x=i*.5,y=j*.5;
+ const u=x+2.7*strataFractal(seed,x,y,7.2,214,4),v=y+2.7*strataFractal(seed,x,y,7.4,215,4);
+ const all=plateCandidates(seed,Math.floor(u/12),Math.floor(v/12),11);
+ const rows=all.map(p=>({p,d:Math.hypot(p.x-u,p.y-v)})).sort((a,b)=>a.d-b.d);
+ let vx=0,vy=0,rise=0,rift=0,shear=0,total=0;
+ for(const a of rows){
+  a.w=1-terrainFade((a.d-rows[0].d)/3.8);
+  if(!a.w)continue;
+  total+=a.w;vx+=a.w*a.p.vx;vy+=a.w*a.p.vy;
+ }
+ for(let n=0;n<rows.length;n++){
+  const a=rows[n];if(!a.w)break;
+  for(let l=n+1;l<rows.length;l++){
+   const b=rows[l];if(!b.w)break;
+   const dx=b.p.x-a.p.x,dy=b.p.y-a.p.y,du=a.p.vx-b.p.vx,dv=a.p.vy-b.p.vy;
+   const w=4*a.w*b.w/(total*total*Math.max(.01,Math.hypot(dx,dy)));
+   const normal=w*(dx*du+dy*dv);
+   rise+=Math.max(0,normal);rift+=Math.max(0,-normal);shear+=w*Math.abs(dx*dv-dy*du);
+  }
+ }
+ const row={vx:vx/total,vy:vy/total,rise,rift,shear};
+ if(crustNodes.size>=16384)crustNodes.delete(crustNodes.keys().next().value);
+ crustNodes.set(k,row);return row;
+}
+export function crustMotion(seed,x,y){
+ const i=Math.floor(x/8),j=Math.floor(y/8),tx=terrainFade(x/8-i),ty=terrainFade(y/8-j);
+ const a=crustNode(seed,i,j),b=crustNode(seed,i+1,j),c=crustNode(seed,i,j+1),d=crustNode(seed,i+1,j+1);
+ const field=k=>blend(blend(a[k],b[k],tx),blend(c[k],d[k],tx),ty);
+ return {vx:field('vx'),vy:field('vy'),rise:field('rise'),rift:field('rift'),shear:field('shear')};
+}
+function crustOffset(seed,x,y,age,bed,inland){
+ const p=crustMotion(seed,x,y);
+ const strength=terrainFade((bed-.29)/.72)*inland;
+ const travel=age*(.095+.905*inland)*terrainFade((bed-.29)/.40);
+ const fold=1-Math.min(1,Math.abs(strataFractal(seed,x,y,17,831,4))*2);
+ const slip=terrainFade((p.shear-.22)/1.68);
+ const lift=p.rise*(.53+1.32*fold*fold)-p.rift*(.28+.22*fold)-slip*.17;
+ // Isostatic response saturates as the crust thickens. Slip and rifting
+ // continue to advect the bed and the structures carried by the simulator.
+ const vertical=strength*lift*(1+.63*(1-Math.exp(-age/6)));
+ // Limit tectonic subsidence as overburden runs out near the shoreline.
+ const room=Math.max(.01,bed-.16);
+ return [travel*p.vx,travel*p.vy,vertical<0?room*Math.tanh(vertical/room):vertical];
+}
+
 function plateOffset(g,seed,x,y,worldX,worldY,bucket,bed,inland,gen){
  let dx=0,dy=0,dh=0;
 
  // Existing terrain metadata and settlements are stable, but plate ranges
  // are real relief in the terrain height function, not decorative models.
- if(g.drift>0&&inland<1&&bed>.29){
+ if(gen>=11&&bed>.29){
+  [dx,dy,dh]=crustOffset(seed,x,y,Math.min(64,g.drift??0),bed,inland);
+ }else if(g.drift>0&&inland<1&&bed>.29){
   // Starter provinces retain their gentle terrain profile, but are still
   // coupled to the plates: long-running saves see the bed and lots creep too.
   const p=plateField(seed,x/SIDE,y/SIDE,gen),slow=g.drift*(1-inland)*.095;
@@ -3110,7 +3203,7 @@ function plateOffset(g,seed,x,y,worldX,worldY,bucket,bed,inland,gen){
   dy+=slow*blend((p.vy+p.peerVY)*.5,p.vy,dominance);
   dh+=Math.min(slow,.7)*(1-terrainFade(p.border/1.5))*p.stress*.09;
  }
- if(inland&&bed>.29){
+ if(gen<11&&inland&&bed>.29){
   const p=plateField(seed,x/SIDE,y/SIDE,gen);
   const age=Math.min(64,Math.max(0,g.drift??0))*inland,reliefAge=Math.min(age,8);
   const dominance=terrainFade(p.border/.82),vx=blend((p.vx+p.peerVX)/2,p.vx,dominance),vy=blend((p.vy+p.peerVY)/2,p.vy,dominance);
@@ -3617,4 +3710,102 @@ export function annexWorld(host,source){
  const p=source.players[2];
  const arrival={x:p.x+dx,y:p.y+dy,inside:name(p.inside)};
  return {ok:true,id,offset:{x:dx,y:dy},arrival,bounds:{minX:l,minY:t,maxX:r,maxY:b},towns:Object.keys(towns).length,seaWidth:seam};
+}
+
+// One independent fracture candidate per province. Materialize the
+// connected air layers once, in the ordinary excavatable terrain bank.
+const karstVisits=new WeakMap();
+function* karstWork(s,px,py,radius,maxCandidates,seen){
+ let created=0,examined=0;
+ for(let j=Math.floor((py-radius)/52);j<=Math.floor((py+radius)/52);j++)
+ for(let i=Math.floor((px-radius)/52);i<=Math.floor((px+radius)/52);i++){
+  if(examined>=maxCandidates)break;
+  const id=cellKey(i,j);if(seen.regions.has(id))continue;
+  const rand=k=>hash(s.seed,i,j,k);
+  const x=52*i+16+20*rand(8841),y=52*j+16+20*rand(8842);
+  if(Math.hypot(x-px,y-py)>radius)continue;
+  examined++;
+  if(seen.regions.size>=1024)seen.regions.delete(seen.regions.values().next().value);
+  seen.regions.add(id);
+  yield;
+  if(Math.hypot(x,y)<49||rand(8843)>.78||nearbyBuildings(s,x,y,19).some(b=>Math.hypot(x-b.x,y-b.y)<18))continue;
+  const [q,r]=terrainHex(x,y),center=hexKey(q,r);
+  if(s.fineEarth?.[center]||fineColumnHeight(s,q,r)<.44)continue;
+  const strike=plateField(s.seed,x/SIDE,y/SIDE,11);
+  const axis=((Math.round(Math.atan2(strike.nx,-strike.ny)*3/Math.PI)%6)+6)%6;
+  const [a,b]=neighbors[axis],[c,d]=neighbors[(axis+1)%6];
+  const branch=rand(8844)>.36,rows=[],length=19+Math.floor(5*rand(8845));
+   const inner=length-13;
+  let clear=true;
+  for(let t=-length;t<=length&&clear;t++){
+   const bend=Math.round(1.6*Math.sin(.24*t+rand(8850)*3)*Math.sin(.19*t));
+   const radius=Math.abs(t)<=3?3:1;
+   for(let u=bend-radius;u<=bend+radius+(branch&&Math.abs(t)<=1?6:0);u++){
+    yield;
+    const Q=q+a*t+c*u,R=r+b*t+d*u,k=hexKey(Q,R);
+    const p=hexCenter(Q,R,TERRAIN_HEX_RADIUS),h=fineColumnHeight(s,Q,R);
+    if(s.fineEarth?.[k]||h<.22||roadSurfaceHeight(s,p.x,p.y)!=null||
+       s.fineWater?.[k]||['ocean','river'].includes(terrain(s,Math.floor(p.x),Math.floor(p.y)))){
+     clear=false;break;
+    }
+    rows.push({k,h,t,u});
+   }
+  }
+  if(!clear)continue;
+  // Fit a low-gradient gallery through the rock. Ramp grades interpolate
+   // to the actual height of each mouth; reject cliffs rather than punching
+   // a disconnected entrance through the escarpment.
+   const end=t=>rows.find(p=>p.t===t).h;
+   const left=end(-length),right=end(length);
+   if(Math.abs(left-right)>.85)continue;
+   const schedule=[];
+   for(const {k,h,t,u} of rows){
+    const side=t<0?left:right,along=(t+length)/(2*length);
+    const ramp=Math.min(1,(length+1-Math.abs(t))/14);
+    const floor=blend(blend(left,right,along),side,1-ramp)-ramp*1.01;
+    const row={n:0,opened:true,cuts:{},karst:id,smoothBase:true};
+    if(Math.abs(t)>inner){
+     row.n=Math.min(-1,-Math.round((h-floor)*10));
+     row.grade=floor-h-row.n*.1;
+     if(Math.abs(row.grade)>.12){clear=false;break;}
+    }else{
+     const depth=Math.round((h-floor)*10);
+     if(depth<7||depth>20){clear=false;break;}
+     row.grade=floor-h+.1*depth;
+     const height=Math.min(depth-1,Math.abs(t)<=2&&Math.abs(u)<4?8:6);
+     for(let l=1-depth;l<=height-depth;l++)row.cuts[l]=VOXEL_TENTHS;
+    }
+    schedule.push([k,row]);
+   }
+   if(!clear)continue;
+   // A background candidate can take several beats. A new road, pool,
+   // excavation or construction must win over a not-yet-committed cave.
+   if(schedule.some(([k])=>{
+    const [Q,R]=k.split(',').map(Number),at=hexCenter(Q,R,TERRAIN_HEX_RADIUS);
+    return s.fineEarth?.[k]||s.fineWater?.[k]||roadSurfaceHeight(s,at.x,at.y)!=null||
+     nearbyBuildings(s,at.x,at.y,1).some(o=>o.hp>0&&Math.hypot(at.x-o.x,at.y-o.y)<(o.radius??1)+.5);
+   }))continue;
+   const earth=s.fineEarth??={};seen.bank=earth;
+   for(const [k,row] of schedule)earth[k]=row;
+   created++;s.mapRevision=(s.mapRevision??0)+1;markWaterChanged(s);
+ }
+ return created;
+}
+export function streamKarst(s,px,py,radius=30,maxCandidates=Infinity,steps=Infinity){
+ if(!(s.settlementGen>=11)||!Number.isFinite(px+py)||s.atlas?.length)return 0;
+ let seen=karstVisits.get(s);
+ if(!seen||seen.bank!==s.fineEarth){
+  seen={bank:s.fineEarth,regions:new Set(),job:null};karstVisits.set(s,seen);
+ }
+ if(steps===Infinity){
+  const work=karstWork(s,px,py,radius,maxCandidates,seen);
+  let step;do{step=work.next();}while(!step.done);
+  return step.value;
+ }
+ seen.job??=karstWork(s,px,py,radius,maxCandidates,seen);
+ for(let i=0;i<steps;i++){
+  const step=seen.job.next();
+  if(step.done){seen.job=null;return step.value;}
+ }
+ return 0;
 }
