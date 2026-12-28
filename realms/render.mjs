@@ -1,3 +1,4 @@
+import {HUMANOID_GAIT_RATE,HUMANOID_VISUAL_REACH} from './procedural-locomotion.mjs';
 import {gutterDeckSurface} from './subclass-gutter.mjs';
 import {realmSwimLift,realmSiltDepth} from './subclass-respiration.mjs';
 import {shallowWaterLift} from './subclass-piling.mjs';
@@ -509,7 +510,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
   dot(ctx,x-fx*r*.10,y-fy*r*.12-r*.22,r*.48,ink?.skin??'#cda37b');
   return;
  }
- const phase=o.gait??0,span=(o.stride??0)*r*.33,shoulder=ink?.shoulder??1,waist=ink?.waist??1;
+ const phase=(o.gait??0)*HUMANOID_GAIT_RATE,span=(o.stride??0)*r*.33*HUMANOID_VISUAL_REACH,shoulder=ink?.shoulder??1,waist=ink?.waist??1;
  for(const side of [-1,1]){
   const cycle=phase+(side>0?Math.PI:0),swing=Math.sin(cycle)*span;
   if(kick&&side<0){stroke(ctx,x+side*r*.37*waist,y+r*.28,x+side*r*.54*waist+fx*r*1.35*kick.extend,y+r*.74+fy*r*1.15*kick.extend-r*.65*kick.lift,'#1e2630',r*.29);continue;}

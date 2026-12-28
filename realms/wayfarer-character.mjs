@@ -1,4 +1,4 @@
-import {motionTraits,limbContact,plantedStep,stepCycle,stridePlan} from './procedural-locomotion.mjs';
+import {motionTraits,limbContact,plantedStep,stepCycle,humanoidPlan,HUMANOID_GAIT_RATE,HUMANOID_VISUAL_REACH} from './procedural-locomotion.mjs';
 // Blender-space bind positions are normalized to each body's standing height.
 let rigData=null,armorData=null,request=null;
 export function loadWayfarerCharacters(){
@@ -75,15 +75,14 @@ function aimArm(rig,index,poses,i,parent,target,pole=null){
 }
 const footCycle=(phase,side,stance=.56)=>stepCycle(phase,side>0?0:.5,stance);
 const pivot=z=>[0,0,Math.sin(.5*z),Math.cos(.5*z)];
-// Shorten the walking cycle in distance space. Keep the run cycle unchanged.
-// Keep the recovery quick enough to bring the heel underneath the hip.
-const walkRate=(child,run,runBlend=run)=>(1.61-.27*run)*(1-.37*runBlend)*(child?1.5:1);
-const supportTime=run=>.54-.175*run;
+// Fallback for actors without terrain samples.
+const walkRate=(child,run)=>(Math.PI/4)/(1.028+.936*run)*(child?1.5:1);
+const supportTime=run=>.51-.275*run;
 const walkPhase=pose=>pose.ground?.phase??(pose.phase*walkRate(pose.child,pose.motion.run)+Math.PI*.44);
 function groundFeet(rig,index,actor,pose){
  const {sample,state}=pose.footPlacement;
  const contacts=state.feet;
- const weight=Math.min(1,pose.stride*2.5),moving=actor.gaitMoving??weight>.012;
+ const goal=Math.min(1,pose.stride*2.5),moving=actor.gaitMoving??goal>.012;
  const {fore,side:lateral}=pose.travel;
  const c=Math.cos(pose.yaw),s=Math.sin(pose.yaw),scale=pose.scale;
  const toWorld=(x,y)=>[actor.x+(-c*y-s*x)*scale,actor.y+(-s*y+c*x)*scale];
@@ -92,6 +91,8 @@ function groundFeet(rig,index,actor,pose){
  const section=offset=>sample(actor.x+heading[0]*offset,actor.y+heading[1]*offset).z;
  const grade=moving?bound((section(.39)-section(-.39))/.78,-.75,.78):0;
  const elapsed=bound(state.time-(state.gradeAt??state.time-1/60),0,.1);
+ // Load progressively on departure and keep supporting a settling foot.
+ const weight=state.load=goal+((state.load??goal)-goal)*Math.exp(-elapsed*(moving?17:13));
  state.grade=(state.grade??0)+(grade-(state.grade??0))*(1-Math.exp(-elapsed*10));
  state.gradeAt=state.time;
  const incline=weight*bound(Math.atan(state.grade)*.73,-.075,.36);
@@ -101,10 +102,7 @@ function groundFeet(rig,index,actor,pose){
  const sprint=run*(1-.73*bound(Math.abs(state.grade)*3,0,1));
  // A sidestep is a short shuffle, even with the run modifier held.
  const across=Math.abs(lateral);
- const cadence=(walkRate(pose.child,sprint,run)*(1-across*across)+
-  (2.16-.36*sprint)*(pose.child?1.5:1)*across*across)*tempo;
- const stance=supportTime(sprint);
- const {lead,swing}=stridePlan(cadence,stance);
+ const {cadence,stance,lead,swing}=humanoidPlan(sprint,across,scale,tempo,pose.duck,state.grade);
  const advance=Math.max(0,pose.phase-(state.previousGait??pose.phase));
  // Keep the step clock continuous through input taps. Rebase a stale
  // landing at its last visible position on a cut, never at the old goal.
@@ -115,7 +113,11 @@ function groundFeet(rig,index,actor,pose){
   }
  }
  if(moving)state.heading=heading;
- const phase=state.phase=(state.phase??walkPhase(pose))+Math.min(.62,advance*cadence);
+ // Integrate displacement. Start in double support, then pick the
+ // unweighted foot up first. Never rewind the clock when the heading flips.
+ const rate=moving&&state.wasMoving&&!cut ? .5*(cadence+(state.rate??cadence)):cadence;
+ state.rate=cadence;
+ const phase=state.phase=(state.phase??0)+Math.min(1.36,advance*rate);
  state.wasMoving=moving;
  state.previousGait=pose.phase;
  const step=phase/Math.PI;
@@ -125,13 +127,17 @@ function groundFeet(rig,index,actor,pose){
  // Yield at contact, rise over the supporting leg, then settle before the next step.
  const uphill=weight*bound(state.grade/.32,0,1);
  const rise=uphill*(-.024*loading+.079*push-.055*transfer);
- const sway=(.012*weight+.009*uphill)*Math.sin(phase-.14);
+ const sway=(1-.55*across)*(.022*weight+.007*uphill)*(1-.43*sprint)*Math.sin(phase+.10);
  // Absorb load on a yielding knee, then extend over the support foot.
- const compression=weight*(.020+.010*sprint+(.014+.008*sprint)*Math.cos(2*phase-.85));
- const forward=incline*fore+sprint*fore*(.234+.022*drift+.033*Math.sin(phase*2)),
-  lateralLean=incline*lateral+.135*sprint*lateral;
+ // Transfer weight over the stance leg. Momentum carries the pelvis
+ // through the flight phase of a run before the other knee takes load.
+ const crossWeight=state.crossWeight=across+((state.crossWeight??across)-across)*Math.exp(-elapsed*13);
+ const compression=(1-.43*crossWeight)*weight*(.047+.002*sprint+(.029+.002*sprint)*Math.cos(2*phase-.36-1.04*sprint));
+ const settle=(v,prev)=>v+((prev??v)-v)*Math.exp(-elapsed*16);
+ const forward=state.pitch=settle(incline*fore+sprint*fore*(.234+.022*drift+.033*Math.sin(phase*2)),state.pitch);
+ const lateralLean=state.bank=settle(incline*lateral+.135*sprint*lateral,state.bank);
  const hipShift=[sway+lateralLean*.078,-forward*.078,0];
- let pelvis=-compression-.016*weight-Math.max(0,incline)*.038+rise+sprint*effort*(.012-.028*Math.sin(phase*2-.31));
+ let pelvis=-compression-.016*weight-Math.max(0,incline)*.038+rise+sprint*effort*.007;
  const feet=[-1,1].map((side,i)=>{
   const suffix=side<0?'.R':'.L',ankleBind=rig.bones[index.get('foot'+suffix)][2];
   const hip=rig.bones[index.get('thigh'+suffix)][2],knee=rig.bones[index.get('shin'+suffix)][2];
@@ -139,21 +145,20 @@ function groundFeet(rig,index,actor,pose){
   // Shift the entire contact interval slightly behind the hip. Keep
   // toe-off and touchdown one full stance distance apart.
   const bias=.009*(1-sprint)*weight*fore*fore;
-  const reach=lead/scale*(1-.33*pose.duck);
-  const lane=ankleBind[0]*.81+side*.035*pose.duck;
-  const desired=distance=>toWorld(lane+lateral*distance,ankleBind[1]-fore*distance+side*across*weight*.021);
+  const reach=lead/scale;
+  const lane=ankleBind[0]*.81*(1-across)+side*(.108*across+.018*pose.duck);
+  const desired=distance=>toWorld(lane+lateral*distance,ankleBind[1]-fore*distance);
   const yaw=bound(Math.atan2(lateral,Math.max(.38,fore)),-.48,.48)*weight;
   const landing=()=>{
    // Avoid committing to a full future stride during a direction change.
    const ahead=(1-u)*swing;
-   const recover=1-across*Math.min(.82,1.34*(1-u));
-   const forecast=toWorld(lateral*ahead*recover/scale,-fore*ahead/scale);
+   const forecast=toWorld(lateral*ahead/scale,-fore*ahead/scale);
    const predicted=desired(reach-bias).map((v,k)=>v+forecast[k]-[actor.x,actor.y][k]);
    const toeShift=toWorld(Math.sin(yaw)*.039,-Math.cos(yaw)*.039).map((v,k)=>v-[actor.x,actor.y][k]);
    const tread=sample(predicted[0]+toeShift[0],predicted[1]+toeShift[1]);
    return tread.center?tread.center.map((v,k)=>v-toeShift[k]):predicted;
   };
-  const foot=plantedStep(contacts,i,{planted,u},{moving,neutral:desired(0),scale,time:state.time,
+  const foot=plantedStep(contacts,i,{planted,u},{moving,human:stance,neutral:desired(0),scale,time:state.time,
    takeoff:desired((planted?reach*(1-2*u):-reach)-bias),landing,yaw:yaw+pose.yaw});
   const angle=foot.yaw-pose.yaw;
   const turnYaw=bound(Math.atan2(Math.sin(angle),Math.cos(angle)),-.62,.62);
@@ -164,17 +169,31 @@ function groundFeet(rig,index,actor,pose){
   // leaving both endpoints and the recorded world contact unchanged.
   const fold=planted||!moving?0:foot.lift*(1-u)*weight;
   const row=contacts[i],last=state.soles?.[i];
-  const range=(.207+.055*sprint)*(1-.22*pose.duck);
+  // Longer planting distance, but never demand an anatomically impossible reach.
+  const legLength=norm(sub(knee,hip))+norm(sub(ankleBind,knee));
+  const range=Math.min((.207+.055*sprint)*HUMANOID_VISUAL_REACH,legLength*.84)*(1-.22*pose.duck);
   const low=ankleBind[1]-range,high=ankleBind[1]+range;
-  const rate=(2.55+.56*sprint)*elapsed;
+  // The rate limit is for correction, not stance travel. Account for
+  // root displacement even on a long frame at a high movement speed.
+  const rate=Math.max((2.10+1.55*sprint)*elapsed,advance/(8*scale)*1.45);
   const approach=(v,prev)=>last?bound(v,prev-rate,prev+rate):v;
-  const x=side*bound(side*approach(rawX,last?.x),.032,.154);
+  let x=side*bound(side*approach(rawX,last?.x),.021,.202);
   const baseY=bound(approach(rawY,last?.y),low,high);
   (state.soles??=[])[i]={x,y:baseY};
-  const y=approach(baseY+fore*fold*(.041+.099*sprint),last?.out);
+  let y=approach(baseY+fore*fold*(.014+.068*sprint),last?.out);
+  // A diagonal redirect shares one correction budget between axes.
+  // Stance still gets the full root travel, even at a low draw rate.
+  if(last){
+   const dx=x-last.x,dy=y-last.out;
+   const step=Math.hypot(dx,dy),budget=Math.max((1.94+1.03*sprint)*elapsed,advance/(8*scale)*1.16);
+   if(step>budget){
+    x=last.x+dx*budget/step;y=last.out+dy*budget/step;
+    state.soles[i].x=x;
+   }
+  }
   state.soles[i].out=y;
-  if(Math.abs(x-rawX)+Math.abs(baseY-rawY)>1e-6){
-   row.last=toWorld(x,baseY);
+  if(Math.abs(x-rawX)+Math.abs((planted?y:baseY)-rawY)>1e-6){
+   row.last=toWorld(x,planted?y:baseY);
    if(row.planted){row.ground=row.last;row.planted=false;row.idle=true;}
    else if(row.landing)row.landing=null;
   }
@@ -184,25 +203,38 @@ function groundFeet(rig,index,actor,pose){
   const edges=[probe(side*.053,-.179),probe(side*.004,-.179),
    probe(-.037,.047),probe(.037,.047),probe(side*.065,-.072)];
   const tread=heel.tread||toe.tread||left.tread||right.tread||edges.some(p=>p.tread);
-  let lift=foot.lift*(tread?.135:.068+.130*sprint*effort)*(.72+.28*weight)
-   +fold*(tread?.018:.031+.057*sprint)*(1-.6*across);
-  if(last&&!tread)lift=bound(lift,last.lift-2.85*elapsed,last.lift+2.85*elapsed);
+  let lift=foot.lift*(tread?.135:.038+.078*sprint*effort)*(.72+.28*weight)*(1-.42*across)
+   +fold*(tread?.018:.016+.054*sprint)*(1-.6*across);
+  if(last&&!tread&&(!moving||!planted))lift=bound(lift,Math.max(0,last.lift-1.85*elapsed),last.lift+1.85*elapsed);
   state.soles[i].lift=lift;
   // Drop the toes just after push-off, lifting them again for heel strike.
-  const rock=tread||!moving||planted?0:foot.lift*((.32-.49*u)*(1-sprint)+sprint*(.39-.62*u+.5*(1-u)));
+  // Rotate around the ball of the foot during push-off, not the ankle.
+  // Carry the heel height continuously into swing and settle before contact.
+  const ease=t=>{const v=bound(t,0,1);return v*v*(3-2*v);};
+  const rollGoal=tread||!moving?0:(.29+.08*sprint)*weight*Math.max(0,fore)*
+   (planted?ease((u-.68)/.32):1-ease(u/.38));
+  const rollOff=state.soles[i].roll=last?bound(rollGoal,(last.roll??0)-elapsed*4.6,(last.roll??0)+elapsed*4.6):rollGoal;
+  const rock=rollOff+(tread||!moving||planted?0:foot.lift*(.17-.39*u+.33*sprint*(1-u)));
   const pitch=tread?0:bound(-Math.atan2(toe.z-heel.z,.139*scale),-.58,.58);
   const roll=tread?0:bound(-Math.atan2(right.z-left.z,.056*scale),-.46,.46);
   const height=tread?Math.max(heel.z,toe.z,left.z,right.z,...edges.map(p=>p.z)):heel.z+(toe.z-heel.z)*.216;
   const lowest=Math.min(heel.z,toe.z,left.z,right.z,...edges.map(p=>p.z));
   const riserClearance=tread&&height-lowest>.065?.036:0;
-  const z=ankleBind[2]+(height-pose.height)/scale+lift+.008+riserClearance;
+  const toeBack=.139*(1-Math.cos(rollOff))+ankleBind[2]*Math.sin(rollOff);
+  const ankleX=x+ts*toeBack,ankleY=y-tc*toeBack;
+  const z=ankleBind[2]*Math.cos(rollOff)+.139*Math.sin(rollOff)+(height-pose.height)/scale+lift+.008+riserClearance;
   const upper=norm(sub(knee,hip)),lower=norm(sub(ankleBind,knee)),span=upper+lower-.006;
-  const gap=Math.hypot(x-hip[0]-hipShift[0],y-hip[1]-hipShift[1]);
+  const gap=Math.hypot(ankleX-hip[0]-hipShift[0],ankleY-hip[1]-hipShift[1]);
   pelvis=Math.min(pelvis,z+Math.sqrt(Math.max(.013,span*span-gap*gap))-hip[2]);
   const turn=[0,0,Math.sin(turnYaw*.5),Math.cos(turnYaw*.5)];
-  return {ankle:[x,y,z],turn:turnYaw,q:spin(turn,spin(curl(roll),tilt(pitch+rock)))};
+  return {ankle:[ankleX,ankleY,z],turn:turnYaw,q:spin(turn,spin(curl(roll),tilt(pitch+rock)))};
  });
- return {feet,phase,pelvis:Math.max(-.27,pelvis),hipShift,forward,lateral:lateralLean};
+ // Limit upward recoil while allowing terrain clearance on the way down.
+ pelvis=state.dip=Math.min(pelvis,(state.dip??pelvis)+elapsed*1.1);
+ const blend=1-Math.exp(-elapsed*14);
+ const armFore=state.armFore=fore+((state.armFore??fore)-fore)*(1-blend);
+ const armSide=state.armSide=lateral+((state.armSide??lateral)-lateral)*(1-blend);
+ return {feet,phase,pelvis:Math.max(-.27,pelvis),hipShift,forward,lateral:lateralLean,armFore,armSide,weight};
 }
 function walkLeg(rig,index,poses,i,parent,pose,stride,side){
  const [name,,hipBind,kneeBind]=rig.bones[i],suffix=name.slice(-2);
@@ -213,12 +245,12 @@ function walkLeg(rig,index,poses,i,parent,pose,stride,side){
  const eased=u*u*(3-2*u);
  const swing=planted?1-2*u:2*eased-1;
  const lift=planted?0:Math.sin(Math.PI*u)**2;
- const reach=(.100+.082*pose.motion.run)*stride;
+ const reach=(.112+.026*pose.motion.run)*stride*HUMANOID_VISUAL_REACH;
  const across=ankleBind[0]*.88+lateral*swing*reach*.46;
  const placed=pose.ground?.feet[side<0?0:1];
  const ankle=placed?.ankle??[side*bound(side*across,.042,.154),
   ankleBind[1]-fore*swing*reach+side*Math.abs(lateral)*stride*.032,
-  ankleBind[2]+lift*stride*((Math.abs(lateral)>.65?.064:.082)+.128*pose.motion.run)];
+  ankleBind[2]+lift*stride*((Math.abs(lateral)>.65?.041:.049)+.092*pose.motion.run)];
  const hip=apply(parent,hipBind);
  const thighBind=sub(kneeBind,hipBind),shinBind=sub(ankleBind,kneeBind);
  const toeTurn=placed?.turn??bound(Math.atan2(lateral,Math.max(.38,fore)),-.96,.96)*stride;
@@ -236,22 +268,22 @@ function walkLeg(rig,index,poses,i,parent,pose,stride,side){
 function posesFor(rig,index,look){
  const poses=[],stride=bound(look.stride,0,1.35);
  const walking=look.travel&&(look.ground||stride>.001)&&Number.isFinite(look.phase);
- const stepWeight=Math.min(1,stride*2.5);
+ const stepWeight=look.kick||look.kneel||look.duck||look.seat!=null?Math.min(1,stride*2.5):(look.ground?.weight??Math.min(1,stride*2.5));
  const phase=walkPhase(look);
  const drive=walking?Math.cos(phase-.18)*stepWeight:0;
- const swing=drive*(look.travel?.fore??1);
+ const swing=drive*(look.ground?.armFore??look.travel?.fore??1);
  const sprint=walking?look.motion.run*look.motion.effort:0;
  const twist=swing*(look.hands?.some(Boolean)?.031+.038*sprint:.065+.081*sprint);
  for(const [i,[name,parent,base]] of rig.bones.entries()){
   if(poses[i])continue;
   const inherited=poses[parent]??{q:identity,t:zero};
   const side=name.endsWith('.L')?1:name.endsWith('.R')?-1:0;
-  const step=stride*Math.sin(look.phase)*side;
+  const step=stride*Math.sin(look.phase*HUMANOID_GAIT_RATE)*side;
   if(walking&&name==='pelvis'){
    const dip=look.ground?-look.ground.pelvis:(.045+.009*Math.abs(look.travel.side))*stepWeight;
    const forward=look.ground?.forward??.18*sprint,lateral=look.ground?.lateral??0;
    const q=spin(inherited.q,spin(pivot((look.saddleTurn??0)-twist),spin(curl(lateral*.34),tilt(forward*.34))));
-   const shift=look.ground?.hipShift??[.014*Math.cos(look.phase)*stepWeight,0,0];
+   const shift=look.ground?.hipShift??[.014*Math.cos(phase)*stepWeight,0,0];
    poses[i]=around(q,base,add(apply(inherited,base),[shift[0],shift[1],-dip]));
    continue;
   }
@@ -265,10 +297,12 @@ function posesFor(rig,index,look){
    // Free arm pendulum. Shoulder leads, elbow folds on the forward
    // pass, then the relaxed hand trails. Prop constraints take priority.
    const tempo=look.motion.tempo,lag=.20+.095*side*look.motion.drift;
-   const a=phase-lag,advance=look.travel.fore,strafe=look.travel.side;
-   const pendulum=-side*(Math.cos(a)+.054*Math.sin(2*a))*advance;
-   const flex=.30+.14*Math.cos(a-.43)*side*advance+1.04*sprint;
-   const arc=pendulum*(.39+.41*sprint)*tempo;
+   const a=phase-lag+.73*sprint,advance=look.ground?.armFore??look.travel.fore,strafe=look.ground?.armSide??look.travel.side;
+   // At left heel strike the right hand leads. Flex and wrist motion
+   // trail shoulder rotation. Weapon IK above retains priority.
+   const pendulum=side*(Math.cos(a)+.045*Math.sin(2*a))*advance;
+   const flex=.32-.145*Math.cos(a-.49)*side*advance+.87*sprint;
+   const arc=pendulum*(.29+.35*sprint)*tempo;
    const upperAngle=arc+.5*flex-.095*sprint;
    const lowerAngle=upperAngle-flex;
    const upper=norm(sub(rig.bones[i][3],base)),lower=norm(sub(...rig.bones[index.get('forearm'+name.slice(-2))].slice(2,4)));

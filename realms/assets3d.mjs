@@ -2,7 +2,7 @@ import {addSupplyParcelModel} from './subclass-supply-art.mjs';
 import {CLASS_PROPS,classPropKind,classPropInBag,addClassPropModel} from './subclass-props.mjs';
 import {animal,carapace,raider,raiderArm,kinLimb} from './faceted-fauna.mjs';
 import {frame,loose,fieldTool,conveyance,remains,townsfolk,facets} from './frontier-art.mjs';
-import {motionTraits,creatureFoot,drawJointedLeg} from './procedural-locomotion.mjs';
+import {motionTraits,creatureFoot,drawJointedLeg,HUMANOID_GAIT_RATE,HUMANOID_VISUAL_REACH} from './procedural-locomotion.mjs';
 import {addWayfarerDoor,addWayfarerServiceEntrance,addWayfarerWorksiteLandmark,addWayfarerTowerCap,addWayfarerExterior,addWayfarerFixture,addWayfarerGate,addWayfarerWorldMesh,WAYFARER_BUILDINGS,WAYFARER_YARD} from './wayfarer-world.mjs';
 import {addFittedBuildingBody,addFittedDoor,addFittedFloor,addFittedInteriorWalls,addFittedMarker,addFittedTent,addFittedWell} from './fitted-buildings.mjs';
 export {addWayfarerMarketStall,addWayfarerCemetery} from './wayfarer-world.mjs';
@@ -701,15 +701,17 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  // The short hind legs gather below the pelvis while the forearms
  // bear weight. Keep the cadence fixed through the transition to gallop.
  const traits=motionTraits(o),sprint=traits.run,force=traits.effort;
- const boundRate=2.14*traits.tempo,runCycle=(o.gait??0)*boundRate+traits.seed;
+ const boundRate=2.14*traits.tempo*HUMANOID_GAIT_RATE,runCycle=(o.gait??0)*boundRate+traits.seed;
  // Gather both hind feet for one bound every few strides. A continuous
  // envelope keeps the supporting foot fixed as the next pair lines up.
  const gather=smallKin?minmax((Math.cos(runCycle*.153+traits.seed)-.827)/.136,0,1):0;
  const split=.5-rush*(.21+.29*gather);
  const hop=Math.sin(runCycle*2+split*Math.PI*2-1.15);
- const kinRate=1.33*traits.tempo;
+ // Keep both sides of a biped on the same clock as its shoulders.
+ // The four-limb scurry and animal gait planners have separate timing.
+ const kinRate=(smallKin?1.33:1.26)*traits.tempo*HUMANOID_GAIT_RATE;
  const kinCycle=(o.gait??0)*kinRate+(orc?traits.seed:0),effort=Math.min(1,(o.stride??0)*2.6);
- const kinLift=monster&&!smallKin&&!sitting?effort*force*(.007-.012*Math.cos(2*kinCycle-.65)-.031*sprint*Math.sin(2*kinCycle-.19)):0;
+ const kinLift=monster&&!smallKin&&!sitting?effort*force*(-.021-.014*Math.cos(2*kinCycle-.56)-.012*sprint*Math.sin(2*kinCycle-.19)):0;
  const shoulderRoll=monster&&!smallKin&&!work&&!active?effort*(.053+.107*sprint)*force*Math.cos(kinCycle-.18):0;
  const bodyPitch=hunch*(.79+.21*rush+.109*rush*force*Math.cos(runCycle+split*Math.PI));
  const bodyRise=hunch*(-.093-.019*rush+rush*force*(.027+.042*hop+.028*gather*hop+.015*Math.cos(runCycle))+.017*(1-rush)*Math.sin(2*runCycle));
@@ -747,7 +749,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   jewel(mesh,sx(0,.34),sy(0,.34),h+.01,.10,.095,.18,monster?'#8b8c62':skinColor,6,yaw);
   return;
  }
- const phase=o.gait??0,span=(o.stride??0)*.055;
+ const rawPhase=o.gait??0,phase=rawPhase*HUMANOID_GAIT_RATE,span=(o.stride??0)*.055*HUMANOID_VISUAL_REACH;
  const axes=realmStrideAxes(o.gaitX??faceX,o.gaitY??faceY,faceX,faceY),steps=[-.105*hips,.105*hips];
  // A compact world mesh for small upright humanoids seen directly from
  // above. Preserve gait, facing, colors, lit gear and full active combat
@@ -778,8 +780,8 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   }
   detail=false;
  }
- const rate=1.34*(o.child?1.5:1)*(1+.23*axes.side**2);
- const strideAngle=motionState?.phase!=null?motionState.phase+Math.max(0,phase-motionState.previousGait)*rate:phase*rate+Math.PI*.44;
+ const rate=1.34*(o.child?1.5:1)*(1+.23*axes.side**2)*HUMANOID_GAIT_RATE;
+ const strideAngle=motionState?.phase!=null?motionState.phase+Math.max(0,rawPhase-motionState.previousGait)*rate:rawPhase*rate+Math.PI*.44;
  const gait=monster?(.084+.077*sprint)*force*effort*Math.cos(kinCycle-.18)*axes.fore:
   .066*effort*Math.cos(strideAngle-.18)*axes.fore;
  const boot=regalia?.boot??(monster?'#4c442f':'#494242'),pants=o.armor==='armor'?'#78838e':shade(hue,-.36);
@@ -801,7 +803,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    box(a,.095,sit-.005,.125,.27,.105,pants);
   }else if(o.footPlacement||morphology||wight){
    const root=p(a*.77,0,.365),[nx,ny]=p(a*.88,.012,0);
-   const foot=creatureFoot(o,i,[x,y,h],[nx,ny],{offset:i*.5,scale,length:.116+.037*sprint,lift:.081+.119*sprint*force,stance:.56-.204*sprint,cadence:kinRate,phaseOffset:orc?traits.seed:0,extension:.102*sprint});
+   const foot=creatureFoot(o,i,[x,y,h],[nx,ny],{offset:i*.5,scale,length:(.116+.037*sprint)*HUMANOID_VISUAL_REACH,lift:.049+.084*sprint*force,stance:Math.min(.51-.19*sprint,.26*scale*kinRate*8/(Math.PI*2)),cadence:kinRate,phaseOffset:orc?traits.seed:0,extension:.028*sprint,biped:true});
    if(morphology||wight)kinLimb(mesh,root,foot,.198*scale,.188*scale,[faceX,faceY,0],.112*scale,pants,.044*scale,boot);
    else drawJointedLeg(mesh,root,foot,.198*scale,.188*scale,[faceX,faceY,0],.112*scale,pants,.044*scale,1,boot);
   }else{
@@ -1101,7 +1103,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   .014*(1-effort)*Math.sin(motionState.time*2.45+(num%37)):0;
  const rig=useRig?addWayfarerCharacter(mesh,o,look,visual,{
   wind,breath,saddleTurn,rideCut,mounted,kick,
-  yaw,height:h,scale,phase,stride:o.stride??0,travel:axes,footPlacement:o.footPlacement,seat:mounted?.36:sitting?sit:null,lean:lean*2.5,hands:targets,support,
+  yaw,height:h,scale,phase:rawPhase,stride:o.stride??0,travel:axes,footPlacement:o.footPlacement,seat:mounted?.36:sitting?sit:null,lean:lean*2.5,hands:targets,support,
   gripAxes,freePalm:freeHand&&!(activeSide>0?kit.off:kit.main)?freePalm:null,grips:staffMoving?[staffTravel,staffReach]:bowMoving?[ratio(bowReach,0,1),bowTravel*.48]:leftBow&&!work?[1,ratio(lowReady,1,.48)]:[staffFocus?supportWeight:gripCurl(kit.off??(support?weapon:null)),gripCurl(work?.tool??kit.main)],belt:!!(kit.beltLight||isPortableLightKind(kit.wornCargo?.hip?.item)),back:!!(kit.pack||kit.back||isPortableLightKind(kit.wornCargo?.back?.item))
  }):null;
  const chestLow=plate?'#707b88':look&&leather?'#754b36':look&&robe?'#574480':hue;

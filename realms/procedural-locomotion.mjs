@@ -1,4 +1,8 @@
 const TAU=Math.PI*2;
+// Presentation only: humanoid walk/run cycles cover twice the original travel
+// distance. Keep actual locomotion and non-humanoid animal gait untouched.
+export const HUMANOID_GAIT_RATE=.5;
+export const HUMANOID_VISUAL_REACH=1.5;
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const mix=(a,b,u)=>a+(b-a)*u;
 const add=(a,b)=>a.map((v,i)=>v+b[i]);
@@ -10,6 +14,18 @@ const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
 export function stepCycle(phase,offset=0,stance=.56){
  const cycle=((phase/TAU+offset)%1+1)%1;
  return cycle<stance?{planted:true,u:cycle/stance}:{planted:false,u:(cycle-stance)/(1-stance)};
+}
+
+// One step plan for the detailed rigs. A contact must fit inside the
+// available hip travel. Cross steps are short shuffles, never splits.
+export function humanoidPlan(run,across,scale,tempo,duck=0,grade=0){
+ const load=clamp(Math.abs(grade)*1.7,0,.66);
+ const stance=.51-.275*run+.034*load*run-across*across*(.106-.084*run);
+ const distance=(1.028+.936*run)*scale*(1-.28*duck)*(1-.24*load)/tempo;
+ const lateral=scale*(.166+.006*run)/stance;
+ const cycle=1/Math.hypot(Math.sqrt(Math.max(0,1-across*across))/distance,across/lateral);
+ const cadence=TAU/(8*cycle);
+ return {cadence,stance,...stridePlan(cadence,stance)};
 }
 
 const ease=t=>t*t*(3-2*t);
@@ -25,7 +41,7 @@ export function stridePlan(cadence,stance){
 
 // A stance is a fixed world anchor. While airborne the target can follow a
 // change of direction. Close the arc even if the final swing frame was skipped.
-export function plantedStep(contacts,index,cycle,{moving,neutral,takeoff,landing,yaw,time=0,scale=1}){
+export function plantedStep(contacts,index,cycle,{moving,neutral,takeoff,landing,yaw,time=0,scale=1,human=0}){
  const {planted,u}=cycle;
  let row=contacts[index],lift=0;
  if(!moving){
@@ -40,7 +56,7 @@ export function plantedStep(contacts,index,cycle,{moving,neutral,takeoff,landing
     rest:adjust?{start:time+wait,yaw:row.yaw,from:row.lift??0}:null};
   }
   if(row.rest){
-   const r=row.rest,t=clamp((time-r.start)/.16,0,1),w=ease(t);
+   const r=row.rest,t=clamp((time-r.start)/(human?.205:.16),0,1),w=ease(t);
    row.last=interpolate(row.ground,neutral,w);
    row.yaw=r.yaw+arc(r.yaw,yaw)*w;
    row.planted=time<r.start||t>=1;
@@ -54,13 +70,21 @@ export function plantedStep(contacts,index,cycle,{moving,neutral,takeoff,landing
    row=contacts[index]={ground:start,last:start,planted,yaw:angle,startYaw:angle};
   }
   if(!planted){
-   const target=landing(),w=ease(u);
+   const target=landing();
+   // A long swing includes the distance travelled by the pelvis. Ease
+   // only the reach component. Round off both ends in world space so
+   // contact has zero velocity without pulling the hips to the floor.
+   const edge=.047,near=Math.min(u,1-u);
+   const rounded=near<edge?near*near/(2*edge):near-edge*.5;
+   const travel=rounded/(1-edge);
+   const w=human?mix(u<.5?travel:1-travel,ease(u),human):ease(u);
    // Reduce retargeting near touchdown, particularly at stair edges.
-   row.landing=row.landing?interpolate(row.landing,target,1-w):target;
+   row.landing=row.landing?interpolate(row.landing,target,human?1-ease(clamp((u-.72)/.28,0,1)):1-w):target;
    row.landingYaw=row.startYaw+arc(row.startYaw,yaw);
    row.last=interpolate(row.ground,row.landing,w);
    row.yaw=mix(row.startYaw,row.landingYaw,w);
-   lift=Math.sin(Math.PI*u)**1.5;
+   // Recover the heel early. The forefoot settles slowly into load.
+   lift=human?Math.sin(Math.PI*(u+.064*Math.sin(Math.PI*u)))**2:Math.sin(Math.PI*u)**1.5;
   }
   row.u=u;
  }
@@ -97,7 +121,7 @@ export function motionTraits(actor){
  return {seed,lead:hash<0?-1:1,run:ease(r),tempo:.951+((hash>>>8)&255)*.00038,
   effort:.91+((hash>>>16)&255)*.0007+.052*drift,drift};
 }
-export function creatureFoot(actor,index,origin,neutral,{offset=0,scale=1,length=.13,lift=.06,stance=.62,cadence=null,phaseOffset=0,extension=0}={}){
+export function creatureFoot(actor,index,origin,neutral,{offset=0,scale=1,length=.13,lift=.06,stance=.62,cadence=null,phaseOffset=0,extension=0,biped=false}={}){
  const placement=actor.footPlacement,height=origin[2];
  const stride=clamp((actor.stride??0)*1.75,0,1);
  // Short limbs need more cycles per metre, even at walking speed.
@@ -114,7 +138,7 @@ export function creatureFoot(actor,index,origin,neutral,{offset=0,scale=1,length
  const point=distance=>[neutral[0]+direction[0]*distance,neutral[1]+direction[1]*distance];
  const {planted,u}=cycle;
  const foot=placement?plantedStep(placement.state.limbs??=[],index,cycle,{
-  moving:actor.gaitMoving??stride>.018,neutral,scale,time:placement.state.time,
+  moving:actor.gaitMoving??stride>.018,human:biped?stance:0,neutral,scale,time:placement.state.time,
   takeoff:point(planted?lead*(1-2*u):-lead),
   landing:()=>point(lead+(1-u)*swing),yaw:0
  }):{position:point(Math.cos(phase+offset*TAU)*length*scale*stride),lift:planted?0:Math.sin(Math.PI*u)**2};
