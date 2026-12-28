@@ -124,7 +124,7 @@ import {royalActorFaction,recordRoyalFall,checkRoyalSuccession,royalAdoptTown,ad
 import {advanceBattlefieldRecovery,battlefieldActing,recordBattlefieldRecovery,releaseBattlefieldLoad} from './battlefield-recovery.mjs';
 import {ELEMENTAL_GLOW} from './elemental-catalog.mjs';
 import {magicAcademyAction,magicAcademyCard,magicAcademyStatus,magicStudyTick,magicTeacherTick,magicTrialElement,magicTrialLegacy,magicExamActive,magicCastInterrupted,magicCastResult,magicCastPermitted} from './magic-academy.mjs';
-import {elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
+import {startProceduralChannel,proceduralChannelStatus,elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
 import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,stepMaterialElements,materialElementRows,igniteFurnaceFootfall,igniteContactFire} from './elemental-world.mjs';
 import {ELEMENTAL_EFFECT_LIMITS,applyElementalStatus,releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalProjectileDeflection,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield,raiseElementalWard,elementalWardBlocks} from './elemental-effects.mjs';
 import {summonSubclassMinion,canSummonSubclassMinion,elementalGolemCountActors,GOLEM_LIMITS,summonElementalGolem,stepElementalGolems,activateUndeadHorde,commandElementalGolem,elementalGolemOwner,handleElementalGolemDeath,elementalGolemActors,elementalGolemArmor,elementalGolemAffinity,boneChassisFor,boneChassisFits,boneChassisMoved,boneChassisSync,boneChassisContact,boneChassisView,bonePilotIsDriver,pilotBoneGolemAttack,armBoneCharge,necroTurretContact,necroTurretSave,canTeleportBoneFortress,boneChassisMobility,noteFortressLimbDamage,boneCatapultSeat,detachBoneCatapultPassenger} from './elemental-golems.mjs';
@@ -14434,6 +14434,8 @@ function padBonusAllowed(s,p,plan){
  return padBonusReady(s,p)&&padBonusPlan(plan)&&!p.elementalChannel&&!p.guardHeld&&!classIncapacitated(s,p)&&!classGrappled(s,p)&&!(p.stunnedUntil>s.time)&&!(p.combat&&p.combat.w?.line!=='melee');
 }
 const elementalChannelApi={
+ proceduralSpell:proceduralMediumSkill,
+ proceduralRelease:releaseProceduralMastery,
  subtleStart:(s,p)=>{const row=p.subclassSubtleLease;if(row?.until>s.time&&row.life===familyIdentity(p)){delete p.subclassSubtleLease;return true;}return false;},
  bonusReady:padBonusReady,bonusFocus:padBonusFocus,bonusAllowed:padBonusAllowed,
  consumeBonus:(s,p,plan)=>{if(!padBonusAllowed(s,p,plan))return false;delete p.subclassPadBonus;if(p.subclassBonusActionUntil>s.time)delete p.subclassLichBonus;else p.subclassBonusActionUntil=s.time+6*REALM_PLAY_RATE;return true;},
@@ -21106,7 +21108,7 @@ function hotbarSkillAction(s,p,a){
  if(hotbarWeapon(id))return useWeaponHotbar(s,p,id);
  if(id.startsWith('subclass:')){const plan=subclassCastPlan(p,id.slice(9),null,'skill');return plan?executeSubclass(s,p,plan):msg(false,'That class skill is not ready.');}
  const error=Object.hasOwn(REINFORCED_SKILLS,id)?useReinforcedSkill(s,p,id):
-  id.startsWith('classic-')?ability(s,p,{stat:id.slice(8),target:a.target}):useTreeMove(s,p,id);
+  id.startsWith('classic-')?ability(s,p,{stat:id.slice(8),target:a.target}):useTreeMove(s,p,id,a);
  return msg(!error,error??'');
 }
 
@@ -21296,8 +21298,40 @@ function compositionPlan(s,p,n){
  }
  return {rows,mana,stamina,ammo,api,aim};
 }
+function proceduralMagicRequirements(s,p,n,release=false){
+ const rank=proceduralRankRequirement(p,n);
+ if(rank)return 'Requires '+STATS[rank.stat][0]+' '+rank.rank+'.';
+ if(p.stamina<n.staminaCost)return 'Requires '+n.staminaCost+' stamina.';
+ if(n.requirements.some(r=>r.kind==='companion'||r.kind==='castingPartner')){
+  const party=compositionCompany(s,p);
+  if(!party.length)return 'A living party companion must be within six tiles.';
+  if(release&&n.magic.cooperative&&!party.some(q=>q.elementalChannel&&q.elementalChannel.fundedSeconds>=.5&&q.elementalChannel.elements.some(e=>n.magic.elements.includes(e))))
+   return 'A party companion must actively channel a shared element when this spell releases.';
+ }
+ return null;
+}
+function releaseProceduralMastery(s,p,n,cast){
+ const failure=proceduralMagicRequirements(s,p,n,true);
+ if(failure)return msg(false,failure);
+ if((p.cooldowns?.[n.clockId]??0)>s.time)return msg(false,'Elemental mastery is recovering.');
+ if(!alive(p)||p.offline||p.ghost||p.rescue||p.rest||isSoul(p)||classIncapacitated(s,p)||p.frozenUntil>s.time)return msg(false,'You cannot finish the mastery spell.');
+ const magic=n.magic;const outcome={kind:magic.golem?'golem':'spell',...(magic.golem?{golemId:magic.golem.id,primary:magic.golem.primary,modifiers:magic.golem.modifiers,upgrades:magic.golem.upgrades}:{}),name:n.name,recipe:magic.recipe,elements:magic.elements,tier:magic.tier,threshold:magic.seconds,profile:magic.profile,effect:{phases:magic.phases,healBudget:Math.max(0,...magic.phases.map(q=>q.healBudget??q.heal??0))}};
+ let result;
+ if(cast.defensive)result=elementalChannelApi.ward(s,p,cast,{...outcome,kind:'ward',allDirections:magic.tier>=4});
+ else result=elementalChannelApi.release(s,{...cast,power:cast.power*(magic.cooperative?1.15:1)},outcome);
+ if(!result||result.ok===false)return msg(false,result?.message??'The elemental effect limit was reached.');
+ p.stamina=Math.max(0,p.stamina-n.staminaCost);(p.cooldowns??={})[n.clockId]=s.time+n.cooldown;
+ return msg(true,n.name+(cast.defensive?' ward raised.':' cast.'));
+}
 export function realmProceduralSkillStatus(s,p,n){
  if(!n?.ops)return null;
+ if(n.magic){
+  const rank=proceduralRankRequirement(p,n);if(rank)return 'Requires '+STATS[rank.stat][0]+' '+rank.rank+'.';
+  if(p.stamina<n.staminaCost)return 'Requires '+n.staminaCost+' stamina.';
+  // Client views intentionally omit other players' private channel data.
+  if(s.sneakServerView)return 'Authority checks magical focus, sources, full mana and companions.';
+  return proceduralMagicRequirements(s,p,n)??proceduralChannelStatus(s,p,n,elementalChannelApi);
+ }
  if(n.necromantic&&s.sneakServerView){const rank=proceduralRankRequirement(p,n);if(rank)return 'Requires '+STATS[rank.stat][0]+' '+rank.rank+'.';if(p.stamina<n.staminaCost)return 'Requires '+n.staminaCost+' stamina.';if(p.mana<Math.max(0,manaCost(s,n.cost,p)))return 'Not enough mana.';return 'Authority checks corpse, soul and concord requirements on activation.';}
  const plan=n.necromantic?necroPlan(s,p,n):compositionPlan(s,p,n);
  return plan.error??null;
@@ -21358,12 +21392,18 @@ function useComposition(s,p,n,clockId){
  return null;
 }
 
-function useTreeMove(s,p,id){
+function useTreeMove(s,p,id,input=null){
  const generated=proceduralMediumSkill(p,id),n=generated??specialNode(id);if(!n?.cooldown||(!generated&&!ownsSpecial(p,id)))return 'Learn that move first.';
  const clockId=generated?.clockId??id;
  if((p.cooldowns?.[clockId]??0)>s.time)return 'That move is recovering.';
  if(generated&&(!alive(p)||p.offline||p.ghost||p.rescue||p.rest||isSoul(p)||realmActionChannel(p)||classIncapacitated(s,p)||p.stunnedUntil>s.time||p.frozenUntil>s.time||p.bodyCarry||p.carryingPlayerRole))return 'Finish what you are doing before using a skill.';
  if(p.guardHeld||attackInProgress(p,s.time))return 'Finish your swing or lower your guard first.';
+ if(generated?.magic){
+  const failure=proceduralMagicRequirements(s,p,generated);
+  if(failure)return failure;
+  const started=startProceduralChannel(s,p,generated,elementalChannelApi,input??{});
+  return started.ok?null:started.message;
+ }
  if(generated?.necromantic)return useNecroComposition(s,p,generated,clockId);
  if(generated?.ops)return useComposition(s,p,generated,clockId);
  const v=signatureValues(p,n),end=s.time+(v.duration??n.amount),heal=(b,h)=>b.hp=Math.min(maxHealth(s,b),b.hp+h*option(s,'healingPower')*elementalHealing(b,s.time)),
@@ -27669,7 +27709,7 @@ function applyRealmAction(s,role,a){
   return msg(ok,ok?'Part harvested from corpse.':'No eligible part in reach or the graft satchel is full.');
  }
  case 'specialSlot':err=assignSpecialSlot(p,a.id??null,a.slot);break;
- case 'specialMove':err=useTreeMove(s,p,a.id);break;
+ case 'specialMove':err=useTreeMove(s,p,a.id,a);break;
  case 'skillHotbar':case 'reinforcedUse':{
   if(hotbarCast&&(p.offline||p.rescue||p.bodyCarry||p.carryingPlayerRole||p.guardHeld||attackInProgress(p,s.time)&&!classHotbarBonus(s,p,a)||
      (p.stunnedUntil??0)>s.time&&!classHotbarRecovery(s,p,a)||(p.frozenUntil??0)>s.time))return msg(false,'Finish what you are doing before using a skill.');

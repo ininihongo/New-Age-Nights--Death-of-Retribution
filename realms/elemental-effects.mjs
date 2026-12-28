@@ -48,7 +48,7 @@ const KNOWN=new Set([...HARMFUL,'haste','shield','ignite','extinguish']);
 export function raiseElementalWard(s,p,cast,o,api={}){
  if(!alive(p))return {ok:false,message:'You cannot raise a ward in this state.'};
  const facing=unit(cast.dir.x,cast.dir.y),tier=num(o.tier,1,1,5),all=!!o.allDirections;
- const seconds=2+tier;
+ const seconds=2+tier+(!cast.interrupted&&cast.fundedSeconds>=99?8:0);
  p.elementalWard={x:facing.x,y:facing.y,all,tier,color:colorOf({...cast,profile:o.profile}),
   at:s.time,until:s.time+seconds*scale(api),mana:cast.manaSpent};
  return {ok:true,message:all?'Greater ward raised in all directions.':'Directional ward raised.'};
@@ -294,9 +294,22 @@ function runTriggers(s,state,c,job,kind,at,api,reason=null,exclude=null){
 }
 export function releaseElementalEffect(s,cast,outcome,api={}){
  if(outcome?.kind!=='spell'||!validPoint(cast?.origin)||!Array.isArray(outcome.effect?.phases))return false;
- const phases=outcome.effect.phases.slice(0,20).map(phaseRuntime).filter(Boolean);
+ // Fully funded apex spells amplify their actual existing delivery, not a
+ // separate free explosion. Keep hard simulation caps and source accounting.
+ const apex=!cast.interrupted&&cast.fundedSeconds>=99&&cast.elements?.length>0;
+ const amplify=p=>!apex?p:{...p,
+  ...(p.damage>0?{damage:p.damage*3}:{}),
+  ...(p.range>0?{range:p.range*1.65}:{}),
+  ...(p.radius>0?{radius:p.radius*1.65}:{}),
+  ...(p.width>0?{width:p.width*1.65}:{}),
+  ...(p.push?{push:p.push*1.8}:{}),
+  ...(p.heal>0?{heal:p.heal*2}:{}),
+  ...(p.duration>0?{duration:p.duration*1.5}:{}),
+  ...(p.status?{status:p.status.map(q=>({...q,duration:Math.min(24,(q.duration??1)*1.5)}))}:{}),
+  ...(p.allyStatus?{allyStatus:p.allyStatus.map(q=>({...q,duration:Math.min(24,(q.duration??1)*1.5),magnitude:q.id==='shield'?(q.magnitude??1)*2:q.magnitude}))}:{})};
+ const phases=outcome.effect.phases.slice(0,20).map((p,i)=>phaseRuntime(amplify(p),i)).filter(Boolean);
  for(const p of [...phases])if(p.trail&&phases.length<24){
-  const q=phaseRuntime({...p.trail,trigger:'trace'},20+phases.length);
+  const q=phaseRuntime({...amplify(p.trail),trigger:'trace'},20+phases.length);
   if(q){q.trigger='trace';p.trailPhase=q.index;phases.push(q);}
  }
  if(!phases.some(q=>q.trigger==='release'))return false;
@@ -305,10 +318,10 @@ export function releaseElementalEffect(s,cast,outcome,api={}){
  const origin=positionSnapshot(cast.origin),v=unit(cast.dir?.x,cast.dir?.y),source=cast.actor??api.actor?.(s,cast.sourceId);
  const id='elemental-'+(++state.serial);
  const power=num(cast.power,1,.12,L.power);
- const healBudget=num(outcome.effect.healBudget,Math.max(0,...phases.map(q=>num(q.healBudget,q.heal,0,L.restoration))),0,L.restoration);
+ const healBudget=num((outcome.effect.healBudget??Math.max(0,...phases.map(q=>q.healBudget??q.heal??0)))*(apex?2:1),0,0,L.restoration);
  const c={id,name:outcome.name,recipe:outcome.recipe,profile:outcome.profile,elements:outcome.elements,origin,v,
   aim:validPoint(cast.aim)?{x:cast.aim.x,y:cast.aim.y}:null,sourceId:cast.sourceId??source?.id,
-  actor:actorSnapshot(source,origin),...(cast.sneakStamp&&!cast.interrupted?{sneakStamp:cast.sneakStamp}:{}),...(cast.keyStamp&&!cast.interrupted?{keyStamp:cast.keyStamp}:{}),...(cast.volatileShift&&!cast.interrupted?{volatileShift:true,ownerLife:cast.ownerLife}:{}),power,tier:outcome.tier,seconds:cast.fundedSeconds,mana:cast.manaSpent,interrupted:cast.interrupted===true,healBudget:Math.min(healBudget*power,L.restoration),
+  actor:actorSnapshot(source,origin),...(cast.sneakStamp&&!cast.interrupted?{sneakStamp:cast.sneakStamp}:{}),...(cast.keyStamp&&!cast.interrupted?{keyStamp:cast.keyStamp}:{}),...(cast.volatileShift&&!cast.interrupted?{volatileShift:true,ownerLife:cast.ownerLife}:{}),power,tier:apex?Math.max(5,outcome.tier):outcome.tier,seconds:cast.fundedSeconds,mana:cast.manaSpent,interrupted:cast.interrupted===true,healBudget:Math.min(healBudget*power,L.restoration),
   jobCount:0,phases,color:null,scaleProjectile:api.scaleProjectileLaunch?.(s,api.actor?.(s,cast.sourceId)??source,origin)===true,materials:api.prepareMaterials?.(s,cast,outcome)??null};
  c.color=colorOf(c);state.casts[id]=c;
  influence(s,c,origin,v,api);

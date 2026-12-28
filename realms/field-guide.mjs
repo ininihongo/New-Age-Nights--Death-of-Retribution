@@ -94,10 +94,11 @@ export function realmHotbarCard(s,p,bar,slot,sourceId=null){
  const seconds=q.cooldown>0?Math.ceil(q.cooldown/(cls?1:REALM_PLAY_RATE)):null;
  const baseMana=plan?.cost??q.cost??(q.effect==='burst'?20:null),mana=baseMana==null?null:Math.max(0,Math.round(baseMana*realmOption(s,'spellCost'))*(1-specialBuff(p,'manaEffort')-(p.mana<35?specialBuff(p,'lowManaCost'):0)));
  const unmet=q.ops?realmProceduralSkillStatus(s,p,q):null;
- const rows=[shortcut,['Activation',cls?'Class skill · all learned elements':'Active skill'],
+ const rows=[shortcut,['Activation',q.magic?'Channel & auto-release':cls?'Class skill · all learned elements':'Active skill'],
   ['Recovery',seconds===null?null:seconds+' s active play'],
   ['Status',q.unavailable?'Cannot activate this combination':q.remaining>0?'Recovering · '+Math.ceil(q.remaining/REALM_PLAY_RATE)+' s':unmet??(mana!=null&&p.mana<mana?'Not enough mana':'Ready (if requirements are met)')]];
  if(q.ops)rows.push(['Stamina cost',q.staminaCost],['Tier',q.tier]);
+ if(q.magic)rows.push(['Channel',q.magic.seconds+' active-play seconds'],['Elements',q.magic.elements.map(k=>({E:'Earth',A:'Air',F:'Fire',W:'Water'}[k])).join(' + ')]);
  let description=q.description;
  if(cls){
   const a=SUBCLASS_ABILITIES.get(id.slice(9)),names={E:'Earth',A:'Air',F:'Fire',W:'Water'};
@@ -115,8 +116,10 @@ export function realmHotbarCard(s,p,bar,slot,sourceId=null){
     if(stat==='charisma'&&k==='Haste'){const extra=specialBuff(p,'rallyTime');v=number(20+extra,2)+' / '+number(12+extra,2)+' realm s';}
     rows.push([k,v]);
    }}
- }else if(mana!=null)rows.push(['Mana cost',number(mana,1)+' ('+baseMana+' base)']);
- if(!cls&&/\bseconds?\b|\bs\b/.test(description??''))rows.push(['Effect timing','Realm seconds; recovery shown in active-play seconds']);
+ }else if(q.magic)rows.push(['Base mana',q.cost+' (focus, Intelligence and mana efficiency alter cost)']);
+ else if(mana!=null)rows.push(['Mana cost',number(mana,1)+' ('+baseMana+' base)']);
+ if(q.magic)rows.push(['Effect timing','Active-play seconds']);
+ else if(!cls&&/\bseconds?\b|\bs\b/.test(description??''))rows.push(['Effect timing','Realm seconds; recovery shown in active-play seconds']);
  return caption(q.name,description,rows);
 }
 export function realmControlCard(s,p,el,context={}){

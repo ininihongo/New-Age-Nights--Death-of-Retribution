@@ -234,14 +234,14 @@ function weatherGround(s,c,e,at,v,{strong=false,span=.9}={},api){
 
 export function materialImpact(s,c,phase,at,v,api,fits=null){
  if(!physicalElements(s)||!c.elements?.length||!Number.isFinite(at?.x+at?.y))return;
- const t=c.tier??1,f=elementalMaterialStrength(c,t),r=clamp(phase.radius??.8,.58,2.9),bits=c.materialDone??={};
+ const t=c.tier??1,apex=!c.interrupted&&(c.seconds??0)>=99,f=elementalMaterialStrength(c,t),r=clamp(phase.radius??.8,.58,apex?5:2.9),bits=c.materialDone??={};
  const weight=e=>c.elements.filter(k=>k===e).length/c.elements.length;
  const area=(phase.mode==='line'||phase.mode==='cone');
  const origin=area?xy(at,v,.22):at;
  const strong=t>=5&&(c.seconds??0)>=20&&!c.interrupted;
  const effectPoint=(range,ratio)=>area?xy(origin,v,Math.min(range,(phase.range??r)*ratio)):origin;
  if(c.elements.includes('A')){
-  if(strong)toss(s,c,origin,v,(f+.65)*(.55+.45*weight('A')),area?Math.min(phase.range??r,8):r,api,fits,{element:'A'});
+  if(strong)toss(s,c,origin,v,(f+.65)*(apex?1.4:1)*(.55+.45*weight('A')),area?Math.min(phase.range??r,apex?13:8):r,api,fits,{element:'A'});
   weatherGround(s,c,'A',effectPoint(strong?2.0:.8,.44),v,{strong},api);
  }
  if(c.elements.includes('W')&&!bits.W){
@@ -259,11 +259,11 @@ export function materialImpact(s,c,phase,at,v,api,fits=null){
    weatherGround(s,c,'F',where,v,{strong},api);
    if(strong)toss(s,c,where,v,f*.90,clamp(r,.78,2.2),api,null,{element:'F',propsOnly:true});
   }
-  if(!where.inside)for(const h of materialCells(s,where,Math.min(r,1.48)).slice(0,22)){
+  if(!where.inside)for(const h of materialCells(s,where,Math.min(r,apex?2.9:1.48)).slice(0,apex?42:22)){
    if(api.clear(s,where,h))ignite(s,h,heat*.90,3+f,c.sourceId,api);
   }
  }
- if(strong&&c.elements.includes('E'))toss(s,c,effectPoint(2, .36),v,f+.80,clamp(r,1.1,3.0),api,fits,{element:'E',propsOnly:true});
+ if(strong&&c.elements.includes('E'))toss(s,c,effectPoint(2, .36),v,f+.80,clamp(r,1.1,apex?5:3.0),api,fits,{element:'E',propsOnly:true});
 }
 function wardGeometry(a,r,all,angle){
  const out=[],extent=all?Math.PI*2:Math.PI*.91,count=all?24:13;

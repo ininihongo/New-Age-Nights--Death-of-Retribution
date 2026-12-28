@@ -1,11 +1,12 @@
 import {SUBCLASSES} from './subclass-catalog.mjs';
+import {canonicalElementalRecipe,resolveElementalOutcome} from './elemental-catalog.mjs';
 import {naturalTalents} from './special-tree.mjs';
 
 // Authoritative identifiers encode the complete route. No client supplied seed,
 // coordinate, magnitude or prerequisite is ever accepted by a purchase.
 export const PROCEDURAL_STATS=Object.freeze(['strength','perception','endurance','charisma','intelligence','agility','luck']);
 export const PROCEDURAL_ELEMENTS=Object.freeze(['E','A','F','W']);
-export const SPECIAL_TUTORIAL='Earn one sub-point for every five ranks in a letter. Select a hex to inspect it; select again or press Learn to spend a point. Choose four of eight small upgrades to complete a medium hex. The other four lock, and 1–3 further branches appear. Percent mastery strengthens your chosen upgrades; flat and conditional mastery grant lasting bonuses, and skill mastery unlocks a usable technique in Skills. Deeper branches combine more effects and may require another SPECIAL attribute, a nearby companion, equipment or an owned animal. Each revealed branch keeps its identity. From tier 4, certain branches can reveal rare necromantic rites, some powered by another necromancer’s paid concord. Assign learned moves to a hotbar; variants of the same technique share recovery. Stacking bonuses taper at high investment, so spread your choices for more variety. Class gates unlock a separate tree with four elemental options per ability.';
+export const SPECIAL_TUTORIAL='Earn one sub-point for every five ranks in a letter. Select a hex to inspect it; select again or press Learn to spend a point. Choose four of eight small upgrades to complete a medium hex. The other four lock, and 1–3 further branches appear. Percent mastery strengthens your chosen upgrades; flat and conditional mastery grant lasting bonuses, and skill mastery unlocks a usable technique in Skills. Deeper branches combine more effects and may require another SPECIAL attribute, a nearby companion, equipment or an owned animal. Each revealed branch keeps its identity. From tier 4, certain branches can reveal rare necromantic rites, some powered by another necromancer’s paid concord. Elemental mastery hexes discover a unique sourced and funded spell; assign one to a hotbar to start its automatic channel, aim while it charges, or Block to prepare a ward. Assign learned moves to a hotbar; variants of the same technique share recovery. Stacking bonuses taper at high investment, so spread your choices for more variety. Class gates unlock a separate tree with four elemental options per ability.';
 const letters='SPECIAL';
 const classes=new Map(SUBCLASSES.map(c=>[c.id,c]));
 const abilities=new Map(SUBCLASSES.flatMap(c=>c.abilities.map(a=>[a.id,{ability:a,klass:c}])));
@@ -268,6 +269,139 @@ function composeSkill(seed,n,tag){
  const description=ops.map(operationText).join(' ')+' Requires '+requirements.map(requirementText).filter(Boolean).concat(staminaCost+' stamina'+(cost?' and '+cost+' base mana':'')).join('; ')+'.';
  return {id:n.id,stat:n.stat,name,effect:'composition',values:{duration:Math.max(...ops.map(o=>o.duration),1)},amount:1,cooldown,clockId:'procedural-'+n.stat,procedural:true,tier,ops,requirements,cost,staminaCost,description};
 }
+// Elemental mastery is generated from closed, executable phase primitives.
+// Branch identity and mastered parents select recipe, delivery and secondary
+// mechanics. No generated client payload is trusted by the channel authority.
+const magicAffinity={
+ strength:'EEAF',perception:'AAEF',endurance:'WWEE',charisma:'WWAE',
+ intelligence:'EAFW',agility:'AAWF',luck:'EAFW'
+};
+const magicNames={E:'Earth',A:'Air',F:'Fire',W:'Water'};
+const magicForms={
+ projectile:'Dart',cone:'Breath',line:'Lance',wave:'Front',area:'Burst',
+ field:'Field',scatter:'Volley',chain:'Chain'
+};
+const magicTips={root:'roots',stagger:'staggers',slow:'slows',aim:'disrupts aim',burn:'burns',ignite:'ignites',wet:'wets',extinguish:'extinguishes',haste:'hastens',shield:'shields',healBlock:'suppresses healing'};
+const magicSeconds=[1,5,9,12,20];
+const magicElementTitle={E:'Stone',A:'Gale',F:'Ember',W:'Tide',EE:'Granite',EA:'Dust',EF:'Magma',EW:'Clay',AA:'Zephyr',AF:'Thunder',AW:'Frost',FF:'Cinder',FW:'Steam',WW:'Current',EEE:'Mountain',EEA:'Gravel',EEF:'Basalt',EEW:'Stonewood',EAA:'Echo',EAF:'Ash',EAW:'Silt',EFF:'Obsidian',EFW:'Geothermal',EWW:'Mire',AAA:'Cyclone',AAF:'Lightning',AAW:'Rime',AFF:'Wildfire',AFW:'Tempest',AWW:'Rain',FFF:'Inferno',FFW:'Boiler',FWW:'Vital Steam',WWW:'Flood'};
+function magicPhaseText(p){
+ const where=p.anchor==='caster'?'around you':p.trigger==='impact'||p.trigger==='end'?'at the impact or endpoint':p.mode==='field'||p.mode==='area'||p.mode==='chain'?'at your aimed point':'along your aim';
+ const form=magicForms[p.mode]??p.mode;
+ const stat=[p.damage>0?p.damage+' base damage per hit':null,p.heal>0?'up to '+p.heal+' base healing per recipient (shared '+(p.healBudget??p.heal)+' budget)':null,p.push?Math.abs(p.push)+' tiles of '+(p.push>0?'push':'pull'):null,p.cleanse?'cleanses '+p.cleanse+' harmful effect(s) from allies':null,p.duration>0?'lasts '+p.duration+' s':null,
+ ...[...(p.status??[]),...(p.allyStatus??[])].map(q=>(magicTips[q.id]??q.id)+' '+(q.id==='shield'?q.magnitude+' HP':q.duration+' s'+(['slow','haste','aim'].includes(q.id)?' ('+Math.round(q.magnitude*100)+'%)':''))),
+ p.terrain?'terrain '+p.terrain.kind:null,p.veil?'obscures vision':null,p.wind?'deflects incoming projectiles':null].filter(Boolean);
+ return form+' '+where+(p.range?' · '+p.range+' tile reach':'')+(p.radius&&['area','field'].includes(p.mode)?' · '+p.radius+' tile radius':'')+(stat.length?': '+stat.join(', '):'')+'.';
+}
+function composeElementalMastery(seed,n,tag){
+ const tier=n.path.length,aff=naturalTalents({talentSeed:seed}),r=k=>noise(tag+'/magic/'+k),pick=(arr,k)=>arr[hash(tag+'/magic/'+k)%arr.length];
+ // The caster's letter biases elements, but deeper branches can favor a
+ // different affinity or repeated school. Every canonical recipe is reachable.
+ const want=tier===1?1:tier===2?(r('count')>.28?2:1):(r('count')>.26?3:r('count2')>.35?2:1);
+ let elements=Array.from({length:want},(_,i)=>pick(i===0&&r('bias')>.23?magicAffinity[n.stat].split(''):PROCEDURAL_ELEMENTS,'element'+i));
+ // The introductory Intelligence mastery is always a safe, naturally sourced
+ // Earth or Air recipe. Other branches retain all four schools and affinities.
+ if(n.stat==='intelligence'&&n.path==='0')elements=[pick(['E','A'],'introElement')];
+ let seconds=magicSeconds[Math.min(4,tier-1)];
+ if(elements.length>1)seconds=Math.max(3,seconds===5?6:seconds);
+ // Rare cataclysms require a genuine uninterrupted 100/200 second channel;
+ // they cannot be produced through an instant hotbar or an underfunded focus.
+ const cataclysm=tier>=6&&['strength','intelligence'].includes(n.stat)&&r('cataclysm')>.88;
+ if(cataclysm){elements=['E'];seconds=tier>=8&&r('quake')>.45?200:100;}
+ else if(tier>=5&&r('apex')>.78)seconds=99;
+ const recipe=canonicalElementalRecipe(elements),resolved=resolveElementalOutcome(elements,seconds);
+ if(resolved.kind!=='spell')return null;
+ const binding=tier>=5&&elements.length===3&&seconds>=20&&r('binding')>.78?resolveElementalOutcome(elements,seconds,{focus:'grimoire'}):null;
+ const golem=binding?.kind==='golem'?binding:null;
+ const unique=[...new Set(elements)],has=e=>unique.includes(e);
+ const scale=1+Math.min(.35,Math.log2(tier)*.075)+(aff[n.stat]??0)/250;
+ const strength=(a,b,k)=>Math.max(1,Math.round((a+(b-a)*r(k))*scale));
+ const number=(a,b,k)=>round(a+(b-a)*r(k),1);
+ const status=(id,duration,magnitude=1)=>({id,duration,magnitude});
+ let phases,stem=magicElementTitle[recipe]??unique.map(e=>magicNames[e]).join(' & '),form,qualifier;
+ const support=!golem&&has('W')&&!has('F')&&(n.stat==='charisma'||n.stat==='endurance'||r('support')>.82);
+ const companion=tier>=2&&support&&r('company')>.45;
+ const cooperative=!golem&&tier>=4&&elements.length>=2&&r('cooperate')>.81;
+ const requirements=[];
+ if(tier>1&&r('cross')>.25){const others=PROCEDURAL_STATS.filter(k=>k!==n.stat),fav=others.filter(k=>(aff[k]??0)>0);
+  requirements.push({kind:'rank',stat:pick(fav.length&&r('aff')>.4?fav:others,'crossStat'),rank:Math.min(200,5+tier*5+Math.round(r('crossRank')*5))});}
+ if(companion||cooperative)requirements.push({kind:'companion',reach:6});
+ if(cooperative)requirements.push({kind:'castingPartner',reach:6});
+ if(golem){
+  phases=[];stem='';form=golem.name;qualifier='Binding';
+ }else if(support){
+  const mode=tier>1&&r('supportForm')>.48?'field':'area',radius=number(companion?3.2:1.5,companion?5:3.1,'radius');
+  const kind=pick(['heal','cleanse','ward',...(has('A')?['haste']:[])],'supportKind');
+  const q={mode,anchor:'caster',radius,damage:0,...(mode==='field'?{duration:strength(3,6,'duration'),interval:1}:{}),applyAllies:true};
+  if(kind==='heal'){q.heal=strength(6,15,'heal');q.healBudget=q.heal*(companion?3:2);if(mode==='field')q.healMode='regen';}
+  if(kind==='cleanse'){q.cleanse=tier>=4?2:1;q.status=[status('wet',3),status('extinguish',.6)];q.heal=strength(3,7,'cleanseHeal');q.healBudget=q.heal*2;}
+  if(kind==='ward')q.allyStatus=[status('shield',strength(4,8,'wardDuration'),strength(9,21,'shield'))];
+  if(kind==='haste')q.allyStatus=[status('haste',strength(3,6,'hasteDuration'),number(.20,.40,'haste'))];
+  // An explicitly restorative cast need not place water beneath its own
+  // recipients. The real sourced water is still discharged at the field.
+  phases=[q];form={heal:'Renewal',cleanse:'Cleansing',ward:'Sanctuary',haste:'Quickening'}[kind];qualifier=companion?'Shared':'';
+ }else if(cataclysm||tier>=4&&r('authored')>.55){
+  // Existing physical profiles have secondary contact/travel triggers,
+  // terrain protection, material budgets and particles. Keep their logic.
+  phases=structuredClone(resolved.effect.phases);
+  form=cataclysm?(seconds===200?'Earthquake':'Ravine'):resolved.name;
+  stem='';qualifier=pick(['Tempered','Resonant','Deep','Wild'],'authoredName');
+  for(const p of phases){if(p.damage)p.damage=Math.max(1,Math.round(p.damage*(.78+.30*r('authDamage'))));if(p.range)p.range=round(p.range*(.86+.22*r('authReach')),1);}
+ }else{
+  const modes=tier===1?['projectile','cone','line','area']:tier===2?['projectile','cone','line','wave','area','scatter']:['projectile','cone','line','wave','area','scatter','field',...(has('A')&&has('F')?['chain']:[])];
+  const mode=pick(modes,'delivery'),amount=strength(5+Math.min(4,tier)*2,9+Math.min(5,tier)*3,'damage');
+  const q={mode,damage:amount,range:number(mode==='cone'?3:5,mode==='cone'?6:12+Math.min(5,tier),'reach')};
+  if(mode==='projectile')Object.assign(q,{speed:number(10,21,'speed'),radius:number(.16,.40,'radius')});
+  if(mode==='cone')q.angle=number(.65,1.5,'angle');
+  if(mode==='line')q.width=number(.25,1.1,'width');
+  if(mode==='wave')Object.assign(q,{width:number(1.6,3.7,'width'),speed:number(4,8,'speed')});
+  if(mode==='area'||mode==='field')q.radius=number(1.35,3.2,'radius');
+  if(mode==='field')Object.assign(q,{damage:Math.ceil(amount/3),duration:strength(3,6,'duration'),interval:1});
+  if(mode==='scatter')Object.assign(q,{damage:Math.ceil(amount*.48),count:Math.min(7,2+tier),spread:number(.8,1.65,'spread'),speed:12});
+  if(mode==='chain')Object.assign(q,{damage:Math.ceil(amount*.75),count:Math.min(5,tier),range:number(2.5,4,'chainRange'),falloff:.66});
+  const flavors=[];
+  if(has('E'))flavors.push('stagger','root',...(mode==='projectile'||mode==='scatter'?['pierce']:[]));
+  if(has('A'))flavors.push('push','pull','aim','slow');
+  if(has('F'))flavors.push('burn','healBlock','ignite');
+  if(has('W'))flavors.push('wet','slow','quench');
+  if(has('F')&&has('A'))flavors.push('stagger');
+  const feature=pick(flavors,'feature'),extra=tier>=3?pick(flavors.filter(k=>k!==feature).length?flavors.filter(k=>k!==feature):flavors,'extra'):null;
+  const add=(key)=>{
+   const duration=number(1.1,Math.min(5,2.4+tier*.38),'status'+key);
+   if(key==='push'||key==='pull')q.push=(key==='push'?1:-1)*number(.5,1.5+Math.min(.6,tier*.12),'push');
+   else if(key==='pierce')q.pierce=Math.min(5,tier+1);
+   else if(key==='quench')(q.status??=[]).push(status('wet',2),status('extinguish',.6));
+   else (q.status??=[]).push(status(key,duration,key==='burn'?number(1,2.5,'burn'):key==='slow'||key==='aim'?number(.17,.52,'slow'):key==='healBlock'?.65:1));
+  };
+  add(feature);if(extra&&extra!==feature)add(extra);
+  if(has('A')&&['cone','wave'].includes(mode)){q.wind=true;q.loose=true;}
+  // Fire actually ignites physical fuel; water actually wets & extinguishes.
+  if(has('F')&&!q.status?.some(t=>t.id==='ignite'))(q.status??=[]).push(status('ignite',1.2));
+  if(has('W')&&!has('F')&&!q.status?.some(t=>t.id==='wet'))(q.status??=[]).push(status('wet',2));
+  phases=[q];form=magicForms[mode];
+  qualifier={root:'Binding',stagger:'Shattering',pierce:'Piercing',push:'Driving',pull:'Drawing',aim:'Blinding',slow:'Lingering',burn:'Burning',healBlock:'Withering',ignite:'Kindling',wet:'Soaking',quench:'Quenching'}[feature]??'';
+  // At deeper tiers the extra phase is a real follow-up, not a duplicate
+  // full-damage attack: a bounded impact ring, echo, mist or slowing field.
+  if(tier>=3&&r('follow')>.43&&mode!=='field'){
+   const next={mode:pick(['area','field'],'followShape'),trigger:['projectile','wave','scatter'].includes(mode)?'end':'release',radius:number(1.2,2.7,'followRadius'),
+    damage:Math.ceil(amount*.28),delay:number(.35,.85,'followDelay'),...(mode==='cone'||mode==='line'?{anchor:'aim',range:q.range}:{})};
+   if(next.mode==='field')Object.assign(next,{duration:3,interval:1,damage:Math.ceil(amount*.15)});
+   if(has('W')&&!has('F'))Object.assign(next,{heal:strength(3,6,'followHeal'),healBudget:strength(8,14,'followBudget'),status:[status('wet',2)]});
+   else if(has('F'))next.status=[status('burn',2,1.4),status('ignite',1.2)];
+   else if(has('A'))Object.assign(next,{push:-.5,status:[status('slow',2,.25)]});
+   else next.status=[status('stagger',.85)];
+   phases.push(next);
+  }
+ }
+ const cooldown=Math.round((10+Math.min(tier,10)*4+seconds*.5+r('cooldown')*6)*.3);
+ const letters=elements.map(e=>magicNames[e]).join(' + '),name=[cooperative?'Concordant':qualifier,stem,form].filter(Boolean).join(' ')+' · '+routeLabel(n);
+ const cost=3+seconds*4,staminaCost=Math.min(12,3+tier);
+ const description='Elemental spell · '+letters+' · '+seconds+' s funded channel. '+(golem?'Summon a real '+golem.name+' at the aimed position, subject to safe terrain and existing construct limits. ':phases.map(magicPhaseText).join(' '))+
+  (cataclysm?' Genuine terrain rupture requires the full channel.':'')+(!golem&&seconds>=99?' Fully funded apex: up to 3× base impact, wider reach and stronger displacement, subject to effect limits.':'')+(cooperative?' Requires an allied caster channeling a shared element nearby when released.':'')+
+  ' Requires '+(elements.length===1?'free hands or an appropriate focus':elements.length===2?'a focus with two slots':'a grimoire')+', actual elemental sources'+(requirements.filter(q=>q.kind!=='castingPartner').length?'; '+requirements.filter(q=>q.kind!=='castingPartner').map(requirementText).join('; '):'')+'. Costs '+cost+' base mana over the channel and '+staminaCost+' stamina on successful release. Blocking prepares a ward instead.';
+ const magic={elements,recipe,seconds,tier:resolved.tier,phases,profile:resolved.profile,cooperative,companion,support,...(golem?{golem:{id:golem.golemId,primary:golem.primary,modifiers:golem.modifiers,upgrades:golem.upgrades}}:{})};
+ return {id:n.id,stat:n.stat,name,effect:'elementalMastery',values:{duration:seconds},amount:1,cooldown:Math.max(1,cooldown),clockId:'procedural-elemental',procedural:true,tier,ops:[{op:'elementalMastery',target:support?'party':'aim',amount:0,duration:seconds,reach:0}],requirements,cost,staminaCost,description,magic};
+}
+
 const statSet=new Set(PROCEDURAL_STATS);
 const emptyPicks=Object.freeze([]);
 const cache=new WeakMap();
@@ -383,6 +517,7 @@ function mediumReward(seed,n,counts){
  const id=n.medium??n.id,tag=seed+'/'+id+ancestryTag(n,counts);
  if(n.klass)return {type:'percent',percent:mediumPercent(id)};
  const necro=necroMastery(seed,{...n,id},tag);if(necro)return necro;
+ if(n.stat==='intelligence'&&n.path==='0'){const spell=composeElementalMastery(seed,{...n,id},tag);if(spell)return {type:'skill',skill:spell};}
  const type=hash(tag+'/reward')%10;
  if(type<3)return {type:'percent',percent:mediumPercent(tag)};
  if(type<7){
@@ -396,6 +531,10 @@ function mediumReward(seed,n,counts){
    bonuses.push({key,amount});
   }
   return {type:conditional?'conditional':'flat',...bonuses[0],bonuses};
+ }
+ const magicChance={strength:22,perception:35,endurance:34,charisma:48,intelligence:92,agility:35,luck:40}[n.stat];
+ if(hash(tag+'/elemental-reward')%100<magicChance){
+  const spell=composeElementalMastery(seed,{...n,id},tag);if(spell)return {type:'skill',skill:spell};
  }
  return {type:'skill',skill:composeSkill(seed,{...n,id},tag)};
 }
@@ -468,7 +607,7 @@ export function proceduralNode(p,id){
  }
  const reward=mediumReward(a.seed,n,a.counts),variety=['Discipline','Mastery','Focus','Practice','Expertise','Attunement','Resolve','Technique'][hash(a.seed+'/'+id+'/name')%8];
  const name=n.klass?.name??(reward.type==='skill'?reward.skill.name:reward.bonuses?reward.bonuses.map(q=>effects[q.key][1]).join(' & ')+' · '+routeLabel(n):title(stat)+' '+variety+' · '+routeLabel(n));
- const description=(n.klass?.concept?n.klass.concept+' ':'')+(reward.type==='skill'?reward.skill.description+' Recovery: '+reward.skill.cooldown+' realm seconds.':reward.bonuses?reward.bonuses.map(q=>effectText(q.key,q.amount)).join(' '):'Increase the strength of the four surrounding upgrades you learn by '+reward.percent+'%.')+(wrongGate?' Class is already bound to another letter.':'');
+ const description=(n.klass?.concept?n.klass.concept+' ':'')+(reward.type==='skill'?reward.skill.description+' Recovery: '+(reward.skill.magic?Math.ceil(reward.skill.cooldown/.3)+' active-play seconds.':reward.skill.cooldown+' realm seconds.'):reward.bonuses?reward.bonuses.map(q=>effectText(q.key,q.amount)).join(' '):'Increase the strength of the four surrounding upgrades you learn by '+reward.percent+'%.')+(wrongGate?' Class is already bound to another letter.':'');
  return {...n,parent,classId:n.klass?.id,name,description,rewardType:reward.type,rare:!!reward.rare,percent:reward.percent,key:reward.key,amount:reward.amount,bonuses:reward.bonuses,skill:reward.skill,owned:complete,available:prereq&&!complete&&canSpend,locked:!prereq,progress};
 }
 export function proceduralChoose(p,id){

@@ -121,7 +121,7 @@ export function elementalView(s,p,api){
  return {mode:p.elementalMode===true,focus:f?.kind??null,focusSlot:f?.slot,focusOptions,focusLabel:f?.label??'No casting focus',
   capacity:p.subclassReady?4:f?.capacity??0,cap:p.subclassReady?null:f?.cap??null,bookId:f?.kind==='grimoire'?f.id:null,books:b,known:elementalKnown(p),mana:finite(p.mana),
   ...rates(s,p,f,api),grimoireManaPerSecond:rates(s,p,ELEMENTAL_BALANCE.focus.grimoire,api).manaPerSecond,cooldown:expiry(s,f,p,api),
-  bonusReady:!!api?.bonusReady?.(s,p),elementSwapReady:!!api?.elementSwapReady?.(s,p),elementSwapMode:api?.elementSwapState?.(s,p)?.mode??null,subclassReady:p.subclassReady??null,channel:c?{focus:c.focus,bonusCast:!!c.bonusCast,subclassId:c.subclassId,subclassLetters:c.subclassLetters,elements:c.elements,fundedSeconds:c.fundedSeconds,defensive:!!c.defensive,id:c.spellId,name:c.name,duration:c.limit,targetSeconds:c.limit,
+  bonusReady:!!api?.bonusReady?.(s,p),elementSwapReady:!!api?.elementSwapReady?.(s,p),elementSwapMode:api?.elementSwapState?.(s,p)?.mode??null,subclassReady:p.subclassReady??null,channel:c?{proceduralId:c.proceduralId,focus:c.focus,bonusCast:!!c.bonusCast,subclassId:c.subclassId,subclassLetters:c.subclassLetters,elements:c.elements,fundedSeconds:c.fundedSeconds,defensive:!!c.defensive,id:c.spellId,name:c.name,duration:c.limit,targetSeconds:c.limit,
    walkPace:elementalChannelWalkPace(p,api)}:null,
   queued:p.elementalQueue?{name:p.elementalQueue.name,id:p.elementalQueue.id}:null,last:p.elementalLast??null};
 }
@@ -221,6 +221,39 @@ function issue(s,p,a,api,forced=null,bonus=false){
  if(c.limit===0)return finishElementalChannel(s,p,'automatic',api);
  return ok();
 }
+// Learned mastery channels use the same focus, mana, material and aim
+// pipeline as normal spells. The ID is resolved again by authority on release.
+export function proceduralChannelStatus(s,p,n,api){
+ const m=n?.magic;if(!m)return 'This elemental mastery is not learned.';
+ const f=getFocus(p,api);
+ if(!f||!['hands','wand','staff','grimoire'].includes(f.kind))return 'Free both hands or hold an elemental casting focus.';
+ if(f.capacity<m.elements.length)return 'This spell needs a casting focus with '+m.elements.length+' element slots.';
+ if(f.cap!=null&&f.cap<m.seconds||f.kind==='wand'&&m.elements.length===1&&m.tier>1)return 'Use a focus that can fund this '+m.seconds+' second channel.';
+ if(expiry(s,f,p,api)>0)return 'That wand is still cooling down.';
+ if(!m.elements.every(e=>elementalKnown(p).includes(e)))return 'Learn every required element first.';
+ for(const e of new Set(m.elements)){const error=api?.missingSource?.(s,p,e);if(error)return error;}
+ const rate=rates(s,p,f,api);
+ if(p.mana+1e-6<rate.activationMana+rate.manaPerSecond*m.seconds)return 'Not enough mana to fund the full '+m.seconds+' second channel.';
+ return null;
+}
+export function startProceduralChannel(s,p,n,api,a={}){
+ if(p.elementalChannel||!usable(s,p,api))return bad('Finish what you are doing before casting.');
+ const invalid=proceduralChannelStatus(s,p,n,api);if(invalid)return bad(invalid);
+ let f=getFocus(p,api);
+ if((f.kind==='grimoire'||f.kind==='wand')&&!f.id){
+  const item=api?.bindLegacy?.(s,p,f.from,f.slot);
+  if(!item?.ok)return item??bad('Bind your casting focus first.');
+  f=getFocus(p,api);if(!f)return bad('No casting focus.');
+ }
+ const {activationMana,manaPerSecond}=rates(s,p,f,api);
+ p.mana-=activationMana;
+ const m=n.magic,c=p.elementalChannel={id:(p.elementalSerial=1+(p.elementalSerial??0)),proceduralId:n.id,spellId:n.id,name:n.name,proceduralGolemId:m.golem?.id??null,
+  focus:f.kind,focusId:f.id,slot:f.slot,limit:m.seconds,capacity:m.elements.length,elements:[...m.elements],
+  activationMana,manaPerSecond,manaSpent:activationMana,fundedSeconds:0,focusPower:f.power,
+  ownerRole:p.role,sourceId:p.id,ownerLife:api?.ownerLife?.(p),...point(p,api,s,a)};
+ retarget(p,c,a.castAim,api,s);refreshSources(s,p,c,api);api?.stop?.(s,p);delete p.elementalLast;
+ return ok('Channeling '+n.name+'.');
+}
 function refreshSources(s,p,c,api){
  if(!api?.channelSources||!c.elements.length)return;
  c.sources=api.channelSources(s,p,c);c.nextSourceRefresh=s.time+.27;
@@ -251,10 +284,25 @@ export function finishElementalChannel(s,p,reason,api){
  // Correct only accumulated floating-point error at a funded threshold.
  // A display rounded to the next second never changes the cast.
  const precision=Number.EPSILON*Math.max(1,c.fundedSeconds)*64;
- const n=(c.elements.length<2?[...SINGLE_THRESHOLDS,100,200]:[...COMPOSITE_THRESHOLDS,...Array.from({length:26},(_,i)=>23+i*3)])
+ const n=(c.elements.length<2?[...SINGLE_THRESHOLDS,99,100,200]:[...COMPOSITE_THRESHOLDS,99,...Array.from({length:26},(_,i)=>23+i*3)])
   .find(t=>Math.abs(c.fundedSeconds-t)<=precision);
  if(n!=null)c.fundedSeconds=n;
  const assessing=api?.isExam?.(s,p)===true;
+ if(c.proceduralId){
+  const n=api?.proceduralSpell?.(p,c.proceduralId),m=n?.magic;
+  const exact=!!m&&m.elements.join('')===c.elements.join('')&&m.seconds===c.limit&&(!api?.ownerLife||c.ownerLife===api.ownerLife(p));
+  let result;
+  if(interrupted)result=bad('Mastery spell interrupted; spent mana dissipated.');
+  else if(!exact||c.fundedSeconds+1e-6<c.limit)result=bad('Mastery spell needs its full funded channel.');
+  else{
+   const missing=m.elements.map(e=>api?.missingSource?.(s,p,e)).find(Boolean);
+   const power=c.focusPower*clamp(finite(api?.power?.(s,p),1),.25,3);
+   result=missing?bad(missing):api?.proceduralRelease?.(s,p,n,{...c,...spatial,power,interrupted:false,actor:api?.source?.(p)??p})??bad('Mastery spell unavailable.');
+  }
+  p.elementalLast={kind:result.ok?'spell':'failure',name:c.name,message:result.message,fundedSeconds:c.fundedSeconds,reason,at:s.time,id:c.id};
+  api?.castVisual?.(s,p,{...c,...spatial},{kind:c.defensive?'ward':m?.golem?'golem':'spell',name:c.name,tier:m?.tier??1,allDirections:c.defensive&&m?.tier>=4},!result.ok);
+  return result;
+ }
  if(c.subclassId){
   const letters=canonicalSubclassLetters(c.elements);
   const selected=canonicalSubclassLetters(c.subclassLetters);
@@ -326,6 +374,7 @@ export function stepElementalChannel(s,p,dt,api){
 export function elementalAction(s,p,a,api){
  if(!allowed.has(a.op))return bad('Choose an elemental magic action.');
  const c=p.elementalChannel;
+ if(c?.proceduralId&&['start','bonusStart','add','swap','release'].includes(a.op))return bad('This learned recipe releases automatically when fully funded. Use Interrupt to cancel.');
  switch(a.op){
  case 'toggle':
   if(typeof a.enabled!=='boolean')return bad('Choose whether to use elemental Attack.');
@@ -408,7 +457,7 @@ export function elementalAction(s,p,a,api){
 export function elementalChannelVisual(s,p){
  const c=p?.elementalChannel;if(!c||c.subtle)return null;
  const base=resolveElementalOutcome(c.elements,c.fundedSeconds,{focus:c.focus==='bonusHand'?'hands':c.focus});
- const out=c.defensive&&base?.kind!=='failure'?elementalGuardOutcome(base):base;
+ const out=c.proceduralId?{kind:c.defensive?'ward':c.proceduralGolemId?'golem':'spell',golemId:c.defensive?null:c.proceduralGolemId,name:c.name,tier:Math.max(1,base?.tier??1)}:c.defensive&&base?.kind!=='failure'?elementalGuardOutcome(base):base;
  return {id:c.id,focus:c.focus,elements:c.elements,seconds:c.fundedSeconds,defensive:!!c.defensive,kind:out?.kind,sources:c.sources,tier:out?.tier??0,mana:c.manaSpent,
   golemId:out?.golemId,name:out?.name,upgrades:out?.upgrades??0,...mobileCastPoint(p,c),light:out?.kind==='light'?out.tier:0};
 }

@@ -71,7 +71,7 @@ export function availableSkills(p,lookup,describe,gameTime=0){
   if(!n?.cooldown||n.reinforced)continue;
   add({id,stat:n.stat,name:n.name,description:describe?.(p,n)??n.description,cooldown:n.cooldown,category:'SPECIAL signature moves'});
  }
- for(const n of proceduralMediumSkills(p))add({...n,category:'Procedural mastery · '+STATS[n.stat][0]},n.clockId);
+ for(const n of proceduralMediumSkills(p))add({...n,category:(n.magic?'Elemental spellcraft · ':'Procedural mastery · ')+STATS[n.stat][0]},n.clockId);
  for(const a of proceduralLearned(p).filter(q=>q.kind==='skill')){
   const id='subclass:'+a.id,executable=subclassExecutable(a,a.letters),plan=executable?subclassCastPlan(p,a.id,a.letters,'skill'):null;
   add({id,stat:a.stat,name:a.name,category:'Subclass · '+subclassName(a.classId),description:subclassBoostDescription(a),

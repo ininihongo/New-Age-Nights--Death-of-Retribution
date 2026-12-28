@@ -303,22 +303,22 @@ export function installElementalUI({
   const legacy=Boolean(v.mode&&v.readiedSpell),grimoire=!legacy&&!v.subclassReady&&v.focus==='grimoire',book=selectedBook(v),channel=v.channel??null,manual=v.mode&&!legacy&&!grimoire&&!!v.focus,slots=channel?.elements??[];
   const limit=Math.max(0,finite(v.capacity,grimoire?3:v.focus==='hands'?1:2));
   const cooling=finite(v.cooldown)>0;
-  write(title,legacy?'Magic casting: '+v.readiedSpell:v.subclassReady?'Subclass · '+v.subclassReady.name:grimoire?'Grimoire · '+(book?.name??'Written spells'):'Elemental casting · '+(v.focusLabel??(v.focus==='hands'?'Bare hands':v.focus==='wand'?'Wand':v.focus==='staff'?'Staff':'No free focus')));
+  write(title,channel?.proceduralId?'Elemental mastery · '+channel.name:legacy?'Magic casting: '+v.readiedSpell:v.subclassReady?'Subclass · '+v.subclassReady.name:grimoire?'Grimoire · '+(book?.name??'Written spells'):'Elemental casting · '+(v.focusLabel??(v.focus==='hands'?'Bare hands':v.focus==='wand'?'Wand':v.focus==='staff'?'Staff':'No free focus')));
   hide(selection,!grimoire);if(grimoire)updateBookList(book);
   hide(choices,!manual);
   if(manual)for(const b of choices.children){
    const k=b.dataset.elementalAdd;
    const known=Boolean(v.known?.includes(k)||(channel?.subclassId&&channel.subclassLetters.includes(k)));
    hide(b,!known&&!v.subclassReady?.letters?.includes(k));
-   const swap=v.elementSwapReady&&channel&&!channel.subclassId&&slots.length>0&&slots.length>=limit;
+   const swap=v.elementSwapReady&&channel&&!channel.proceduralId&&!channel.subclassId&&slots.length>0&&slots.length>=limit;
    const volatile=swap&&v.elementSwapMode==='volatile',firstOther=v.known?.find(l=>l!==slots.at(-1));
    if(volatile)hide(b,k!==firstOther);
    b.textContent=volatile?'Volatile shift (random)':swap?'Swap last → '+COLORS[k].name:COLORS[k].key+' · '+COLORS[k].name;
-   b.disabled=!known||!channel||slots.length>=limit&&(!swap||slots.at(-1)===k)||channel.focus==='grimoire'&&!channel.subclassId||
+   b.disabled=!known||!channel||!!channel.proceduralId||slots.length>=limit&&(!swap||slots.at(-1)===k)||channel.focus==='grimoire'&&!channel.subclassId||
     !!channel.subclassId&&(!channel.subclassLetters.includes(k)||slots.includes(k));
   }
-  attack.disabled=!v.mode||!legacy&&(!v.focus||cooling||(grimoire&&(!book?.selectedId||!!v.queued))||(!grimoire&&!!channel&&!press));
-  write(attack,legacy?'Cast '+v.readiedSpell:grimoire?(v.queued?'Next cast queued':channel?'Queue selected spell':'Cast selected spell'):press?'Release to cast':'Hold to channel');
+  attack.disabled=!!channel?.proceduralId||!v.mode||!legacy&&(!v.focus||cooling||(grimoire&&(!book?.selectedId||!!v.queued))||(!grimoire&&!!channel&&!press));
+  write(attack,channel?.proceduralId?'Mastery channel active':legacy?'Cast '+v.readiedSpell:grimoire?(v.queued?'Next cast queued':channel?'Queue selected spell':'Cast selected spell'):press?'Release to cast':'Hold to channel');
   hide(bonusButton,!channel?.bonusCast&&!v.bonusReady);bonusButton.disabled=!!channel&&!channel.bonusCast;write(bonusButton,channel?.bonusCast?'Release bonus cast':'Bonus cast');
   hide(cancel,!channel&&!v.queued);
   // Switching from held Attack to element selection must not eject controller
@@ -327,7 +327,7 @@ export function installElementalUI({
    const next=manual?choices.querySelector('button:not([disabled],[hidden])'):null;
    (next??(!cancel.hidden?cancel:!attack.disabled?attack:fold)).focus({preventScroll:true});
   }
-  write(cap,legacy?'Clear the readied spell in your Spellbook to channel elements.':v.subclassReady?'Selected subclass recipe · '+v.subclassReady.letters.length+' element(s) · at least 0.5 s funded'+(v.necromanticConcord?' · Concord offered: +'+v.necromanticConcord.amount+'% to next supported necromancer spell ('+v.necromanticConcord.remaining+'s; donor must stay near)':''):grimoire?'Written channel · 0–99 s · up to three cantrips':
+  write(cap,channel?.proceduralId?'Learned recipe · aim while channeling · Block for ward · releases automatically':legacy?'Clear the readied spell in your Spellbook to channel elements.':v.subclassReady?'Selected subclass recipe · '+v.subclassReady.letters.length+' element(s) · at least 0.5 s funded'+(v.necromanticConcord?' · Concord offered: +'+v.necromanticConcord.amount+'% to next supported necromancer spell ('+v.necromanticConcord.remaining+'s; donor must stay near)':''):grimoire?'Written channel · 0–99 s · up to three cantrips':
    !v.focus?'Free your hands or equip a casting focus.':
    limit===1&&v.focus==='wand'?'Two wands held: one cantrip only · 3 s maximum':
    (v.cap==null?'No fixed time limit':finite(v.cap)+' s maximum')+' · '+limit+(limit===1?' cantrip':' cantrips'));
@@ -341,7 +341,7 @@ export function installElementalUI({
    const outcome=resolveElementalOutcome(slots,funded,{focus:channel.focus==='bonusHand'?'hands':channel.focus??v.focus});
    const recipe=slots.length?slots.map(k=>COLORS[k]?.key??k).join(' → '):'Unshaped';
    const classRecipe=channel.subclassId,exact=classRecipe&&slots.length===channel.subclassLetters.length&&channel.subclassLetters.every(k=>slots.includes(k));
-   const message=classRecipe?(exact&&funded>=.5?'Ready to release':'Imbue all shown elements and fund 0.5 s'):channel.defensive?(outcome?.kind==='failure'?'Ward needs more mana':outcome?.tier>=4?'Greater ward (all directions)':'Ward (cast direction)'):slots.length>1&&funded<3?'Not ready · composite needs 3 s':outcome?.name??'Gathering light';
+   const message=channel.proceduralId?(channel.defensive?'Ward prepared · automatic release':'Fully funded mastery releases automatically'):classRecipe?(exact&&funded>=.5?'Ready to release':'Imbue all shown elements and fund 0.5 s'):channel.defensive?(outcome?.kind==='failure'?'Ward needs more mana':outcome?.tier>=4?'Greater ward (all directions)':'Ward (cast direction)'):slots.length>1&&funded<3?'Not ready · composite needs 3 s':outcome?.name??'Gathering light';
    const earthDepth=!classRecipe&&!channel.defensive&&slots.length===1&&slots[0]==='E'&&funded>=20?(funded>=200?' · Earthquake empowered':funded>=100?' · Ravine empowered · Earthquake at 200 s':' · Ravine at 100 s'):'';
    write(active,(channel.name?channel.name+' · ':'')+recipe+' · '+message+
     (!classRecipe&&outcome?.kind==='golem'?' · '+(outcome.upgrades??0)+' upgrades':'')+earthDepth);
@@ -363,7 +363,7 @@ export function installElementalUI({
    return true;
   }
   const k=ELEMENTS.find(k=>e.code==='Digit'+COLORS[k].key||e.code==='Numpad'+COLORS[k].key);
-  if(!k||!v?.channel||v.channel.focus==='grimoire'&&!v.channel.subclassId||
+  if(!k||!v?.channel||v.channel.proceduralId||v.channel.focus==='grimoire'&&!v.channel.subclassId||
      e.target?.closest?.('input,select,textarea,[contenteditable="true"]'))return false;
   e.preventDefault();
   if(!e.repeat&&v.elementSwapReady&&!v.channel.subclassId&&v.channel.elements.length>0&&v.channel.elements.length>=(v.capacity??0)&&v.known?.includes(k)&&v.channel.elements.at(-1)!==k){void invoke('swap',{element:k,slot:v.channel.elements.length-1});return true;}
@@ -391,7 +391,7 @@ export function installElementalUI({
  }
  function spellbookMarkup(){
   const v=read();if(!v)return '';
-  return '<section class="elemental-spellbook-intro"><h3>Elemental magic</h3><p>Press X to switch between normal attacks and magic casting. Hold Attack to gather mana. Add Earth, Air, Fire or Water while you channel. Release Attack to cast. A grimoire releases its written recipe automatically.</p>'+
+  return '<section class="elemental-spellbook-intro"><h3>Elemental magic</h3><p>Press X to switch between normal attacks and magic casting. Hold Attack to gather mana. Add Earth, Air, Fire or Water while you channel. Release Attack to cast. A grimoire releases its written recipe automatically. Procedural elemental spells learned in SPECIAL start a fixed, sourced channel when activated from a Skills hotbar; aim while they charge.</p>'+
    '<p>On keyboard, use 1 Earth, 2 Air, 3 Fire and 4 Water while channeling. Each element reduces walking speed by one third; three plant your feet. Release without adding an element to keep the charged light. Block fades a held light when you are not casting. Block during a cast to prepare a defensive ward instead; release to protect the cast direction. Tier 4–5 wards protect every direction. To write a spell, open the individual grimoire from its Inventory actions.</p>'+
    '<button type="button" data-act="'+modeAction+'" data-enabled="'+String(!v.mode)+'" aria-pressed="'+String(!!v.mode)+'">'+(v.mode?'Use ordinary Attack':'Ready elemental casting')+'</button>'+
    (relevantControls(v)?' <button type="button" data-act="'+focusAction+'">Focus elemental controls</button>':'')+'</section>';
@@ -432,7 +432,7 @@ export function installElementalUI({
   panel.innerHTML='<div class="elemental-writing">'+
    '<fieldset><legend>Known cantrips</legend><div class="elemental-palette"></div><p>Choose a cantrip for the selected slot. You can use the same element more than once.</p></fieldset>'+
    '<fieldset><legend>Ordered recipe</legend><div class="elemental-ordered" role="group" aria-label="Ordered cantrip slots"></div><button type="button" data-elemental-remove-slot>Remove selected cantrip</button><p>Order stays exactly as written.</p></fieldset>'+
-   '<fieldset><legend>Channel</legend><label>Duration <input data-elemental-duration type="text" maxlength="2" inputmode="numeric" pattern="[0-9]{1,2}" aria-label="Channel duration in seconds" autocomplete="off"> seconds</label><p>0–99 seconds. Composite spells need at least 3 funded seconds.</p></fieldset></div>'+
+   '<fieldset><legend>Channel</legend><label>Duration <input data-elemental-duration type="text" maxlength="2" inputmode="numeric" pattern="[0-9]{1,2}" aria-label="Channel duration in seconds" autocomplete="off"> seconds</label><p>0–99 seconds. Composite spells need at least 3 funded seconds. At 99 fully funded seconds, offensive spells have greatly amplified damage and reach; golems gain their normal upgrades.</p></fieldset></div>'+
    '<div class="elemental-write-name"><label>Spell name <input data-elemental-name type="text" maxlength="48" autocomplete="off"></label><button type="button" data-elemental-save>Write spell</button><button type="button" data-elemental-new hidden>Write another spell</button></div>'+
    '<dl class="elemental-preview"><div><dt>Expected effect</dt><dd data-preview-effect></dd></div><div><dt>Estimated mana</dt><dd data-preview-cost></dd></div>'+
    '<div data-preview-body-row hidden><dt>First element / body</dt><dd data-preview-body></dd></div>'+

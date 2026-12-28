@@ -69,7 +69,7 @@ import {createFootstepOverlay,recentFootsteps,FOOTSTEP_LIFE} from './footsteps.m
 import {enableRealmHearing,realmListeningRadius,realmHeardFootsteps,realmActorDeaf} from './sim.mjs';
 import {renderSpecialTree,specialZoom,specialElementPending,baseTrainingNode} from './special-panel.mjs';
 import {realmSubclassGraftView} from './sim.mjs';
-import {proceduralNode,proceduralClassUnlocked} from './procedural-special.mjs';
+import {proceduralNode,proceduralClassUnlocked,proceduralMediumSkills,PROCEDURAL_STATS} from './procedural-special.mjs';
 import {equippedSpecial,naturalTalents,specialNode,specialDescription} from './special-tree.mjs';
 import {civicRankLevel,isCivicCaptain} from './civic-ranks.mjs';
 import {enableRoyalRealms,enableCargoMass,PLAYER_CARGO,realmCartCapacity,realmStoreCapacity,enableCarryPacks,realmCargoBreakdown,inventoryTransferItem,realmPackView,realmPackPose,realmInventoryGrid,packCarryCapacity,cargoWeight,granaryStockUnits,playerCargo} from './sim.mjs';
@@ -1878,7 +1878,10 @@ const skillHotbarRoot=$('abilityBar');
   openCollection:()=>open('skills'),
   async dispatch(payload){
    const current=thoughtSession;
-   if(payload.op==='use')payload.target=['person','rescue','enemy'].includes(selected?.sel)?selected.id:null;
+   if(payload.op==='use'){
+    payload.target=['person','rescue','enemy'].includes(selected?.sel)?selected.id:null;
+    const aim=elementalCursorAim()?.castAim;if(aim)payload.castAim=aim;
+   }
    const ok=await action(payload);
    if(ok&&mode==='solo'&&thoughtSession===current)put(KEY,s);
    return ok;
@@ -5926,6 +5929,43 @@ function soloGameplayAction(a){
  if(res.ok&&a.op!=='view')put(KEY,s);
  return {...res,gameplay:{targetRole:role,character:devCharacterState(s,p),world:devWorldState(s)}};
 }
+// Explicit local developer convenience. This never executes against a server,
+ // does not bypass any spell's casting predicates, and will not overwrite a
+ // character that has already spent SPECIAL points.
+function prepareSpellcraftPractice(){
+ if(mode!=='solo'||!soloTools.unlocked()||dialogContext?.which!=='gameplayTools')return;
+ const p=me(),pane=dialogContext;
+ if(p.specialPicks?.length||realmActionChannel(p)||p.combat||p.rest||p.hp<=0){pane.line='Start a fresh solo character before preparing the practice kit.';pane.error=true;body();return;}
+ const stats=Object.fromEntries(PROCEDURAL_STATS.map(k=>[k,200]));
+ const update=applyDevCharacter(s,p,{special:stats,maxMp:1000,maxSp:400,refill:true});
+ if(!update.ok){pane.line=update.message;pane.error=true;body();return;}
+ const learn=(id)=>applyRealm(s,role,{action:'specialLearn',id}).ok;
+ // Complete legitimate seeded routes, then one sibling per root where it
+ // exists. Each route uses normal rank points and real purchase checks.
+ for(const stat of PROCEDURAL_STATS){
+  for(let tier=1;tier<=8;tier++)for(let j=0;j<4;j++)learn('ps:'+stat+':'+('0'.repeat(tier))+':f'+j);
+  for(const branch of ['1','2'])if(proceduralNode(p,'ps:'+stat+':'+branch))for(let j=0;j<4;j++)learn('ps:'+stat+':'+branch+':f'+j);
+ }
+ const spells=proceduralMediumSkills(p).filter(n=>n.magic);
+ const ordered=[],mark=new Set(),add=n=>{if(n&&!mark.has(n.id)){mark.add(n.id);ordered.push(n);}};
+ const easy=spells.filter(n=>!n.magic.cooperative&&!n.magic.companion).sort((a,b)=>a.magic.seconds-b.magic.seconds||a.id.localeCompare(b.id));
+ for(const e of ['E','A','F','W'])add(easy.find(n=>n.magic.elements.length===1&&n.magic.elements[0]===e));
+ add(easy.find(n=>n.magic.support));add(easy.find(n=>n.magic.elements.length===2));add(easy.find(n=>n.magic.elements.length===3&&!n.magic.golem));add(easy.find(n=>n.magic.golem));add(easy.find(n=>n.magic.seconds>=100));
+ for(const n of [...easy,...spells])add(n);
+ // Fresh practice characters use the primary bar so phone and desktop
+ // have a reachable identical layout. The normal core skills remain learned.
+ const bar=0;applyRealm(s,role,{action:'skillHotbar',op:'select',bar});
+ for(let i=0;i<10;i++)applyRealm(s,role,{action:'skillHotbar',op:'assign',bar,slot:i,id:ordered[i]?.id??null});
+ for(const [item,amount] of [['book',1],['water',24],['wood',8],['furn_handTorch',1]])realmEditStock(s,role,{targetRole:role,item,amount});
+ // The test materials use real ordinary inventory and equipment actions.
+ const equip=applyRealm(s,role,{action:'equip',item:'book'});
+ if(!p.portableLight)applyRealm(s,role,{action:'portableLight',item:'furn_handTorch',mode:'belt'});
+ if(p.portableLight?.litUntil<=s.time)applyRealm(s,role,{action:'portableLight',item:'furn_handTorch',mode:'light'});
+ const drop=applyRealm(s,role,{action:'drop',item:'water',quantity:20});
+ put(KEY,s);pane.gameplay=soloGameplayAction({op:'view',targetRole:role}).gameplay;
+ pane.line='Prepared '+spells.length+' actual seeded mastery spells and '+Math.min(10,ordered.length)+' hotbar slots. '+(equip.ok?'Grimoire equipped. ':'Equip the grimoire from your inventory. ')+(drop.ok?'Water dropped next to you. ':'Drop water from inventory on dry ground.')+' Close this window and test; refill vitals here when needed.';
+ pane.error=false;hud(true);body();
+}
 function gameplayFormValues(form){
  const fields={};
  for(const e of form.querySelectorAll('[data-value]')){
@@ -6671,7 +6711,7 @@ function body(keepDrafts=false){
  if(which==='developerTools'&&localDeveloperControls()&&!mode)out=
   '<p>Developer mode is enabled for this tab. You can change the rules for your next solo realm or start Spectator. Tools that affect a realm are available after you enter it.</p>'+
   '<div class="commands">'+button('Game rules',{act:'gameOptions'})+' '+button('Start Spectator',{act:'developerSpectator'})+'</div>';
- if(which==='gameplayTools'&&mayUseGameplay())out=developerGameplayPanel(dialogContext.gameplay,role,gameplayTargets(),dialogContext.gameplayBusy);
+ if(which==='gameplayTools'&&mayUseGameplay())out=(mode==='solo'&&soloTools.unlocked()?'<section><h3>Spellcraft practice</h3><p class="dim">Fresh solo characters only. Raises SPECIAL to 200, learns genuine seeded branches, assigns a practice hotbar, and supplies a grimoire, lit torch and water. No multiplayer access or source requirements are bypassed.</p>'+button('Prepare spellcraft practice kit',{act:'devSpellcraftPractice'})+' '+button('Refill & reset spellcraft recovery',{act:'devSpellcraftRefill'})+'</section>':'')+developerGameplayPanel(dialogContext.gameplay,role,gameplayTargets(),dialogContext.gameplayBusy);
  if(which==='gameOptions')out=gameOptionsPanel();
  if(which==='connections')out=connectionsPanel();
  if(which==='talk')out='<form id="talkForm" class="talk-compose" autocomplete="off"><label class="talk-voice">Voice <select name="voice" aria-describedby="talkVoiceHint">'+Object.entries(REALM_VOICES).map(([id,name])=>'<option value="'+id+'"'+(id===talkVoice?' selected':'')+'>'+name+'</option>').join('')+'</select></label><input id="talkInput" name="message" maxlength="360" enterkeyhint="send" aria-label="Message" placeholder="Say something…" required><button class="prim" type="submit">Send</button></form>'+
@@ -7777,6 +7817,11 @@ if(act==='livestockAction'){
  if(act==='partyOpen'){if(mode!=='solo'||soloTools.unlocked()){open('party');void refreshSoulRoster();}return;}
  if(act==='openGameplay'&&mayUseGameplay()){open('gameplayTools');void useGameplay('view',null,role);return;}
  if(act==='refreshGameplay'&&dialogContext?.which==='gameplayTools'){void useGameplay('view');return;}
+ if(act==='devSpellcraftPractice'){prepareSpellcraftPractice();return;}
+ if(act==='devSpellcraftRefill'&&mode==='solo'&&soloTools.unlocked()&&dialogContext?.which==='gameplayTools'){
+  const p=me(),r=applyDevCharacter(s,p,{refill:true,clearRecovery:true});if(r.ok){if(p.cooldowns)delete p.cooldowns['procedural-elemental'];put(KEY,s);}
+  dialogContext.gameplay=soloGameplayAction({op:'view',targetRole:role}).gameplay;dialogContext.line=r.ok?'Vitals and elemental mastery recovery reset.':r.message;dialogContext.error=!r.ok;hud(true);body();return;
+ }
  if(act==='devRefill'&&dialogContext?.which==='gameplayTools'){void useGameplay('character',{refill:true});return;}
  if(act==='devClearRecovery'&&dialogContext?.which==='gameplayTools'){void useGameplay('character',{clearRecovery:true});return;}
  if(act==='devSetHour'&&dialogContext?.which==='gameplayTools'){void useGameplay('world',{hour:Number(a.hour)});return;}
