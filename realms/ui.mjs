@@ -1,3 +1,4 @@
+import {foliageVisible} from './resource-art.mjs';
 import {realmGridFlankView} from './sim.mjs';
 import {realmSecretDoorKnown} from './sim.mjs';
 import {learnedSubclassAbility as learnedInspectAbility} from './subclass-runtime.mjs';
@@ -114,7 +115,7 @@ import {devCharacterState,applyDevCharacter} from './sim.mjs';
 import {devWorldState,applyDevWorld} from './world.mjs';
 import {ASHEN_REPOSITORY} from './radio.mjs';
 import {hubQuestOffers,validateHubQuests} from './campaign.mjs';
-import {resourceForInstance,resourceNodesAt,resourceInstanceId,enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,enableWorldCalendar,realmCalendarDate,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,resourcePositionAt,cellKey,distance,placementWallRun,roadAt,roadTier,STREET_WIDTH,groundHeight,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,enableHigherConstructionCosts,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
+import {woodlandResourceAt,resourceForInstance,resourceNodesAt,resourceInstanceId,enableBountifulResources,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,DAY,CURRENT_REALM_GEN,realmCalendarTime,enableWorldCalendar,realmCalendarDate,realmClimate,terrain,chunkAt,sitesFor,nearSites,waterTile,nodeAt,resourceNodeAt,resourcePositionAt,cellKey,distance,placementWallRun,roadAt,roadTier,STREET_WIDTH,groundHeight,REALM_OPTIONS,realmOption,setRealmOptions,realmCost,enableHigherConstructionCosts,waterAt,waterHarvestInfo,looseWaterAt,voxelType,surfaceAt} from './world.mjs';
 import {STATS,GEAR,WEAPONS,REALM_SPELLS,BUILD,structureLabor,JOBS,MILITARY,HOUSING,realmHousingTier,realmHousingStudy,COMMODITIES,display} from './rules.mjs';
 import {sealRealmTalents,sealRealmAppearances,realmHeirs,familyOptions,familyEligibleBed,sharedHeroHome,familyTree,realmAge,heirCareerOptions,enableDynasty,residentFavor,npcQuestDetails,residentPartyReadiness,residentGiftReadyAt,RESIDENT_GIFT_ITEMS,canUseBed,canBuildSite,canBuildProperty,canInteractProperty,canManageFactionJobs,canUseFactionService,canOpenFactionDoor,canTakeDrop,realmModularDropView,canReachCorpse,corpseOnGround,corpseOnActor,bodyCartViews,canReachBodyCart,ownsProperty,createRealm,advanceRestingRealm,applyRealm,usesConstruction,roadSectionMaterials,REALM_PLAY_RATE,reveal,explored,isNight,buildingsOf,predictRealmGoal,replayRealmMotion,stopRealmStride,enableDirector,enableHostileFrontier,enableGoblinBands,enableSteadyWater,enableRetribution,workSite,heroBed,enableLivingFrontier,enableSlowerClock,roomAt,doorPoint,houseSpec,houseLevel,matchingHouseFloor,realmEditStock,realmCustomEvent,applyRealmCreationOptions,realmTradePrice,realmCommissionSeconds,previewCombatCue,combatIsHot,alertRealmSpeech,setRealmFacing,inspectStructurePlacement,inspectRoadTile,inspectRoadStart,inspectRoadPlacement,industryEarthMaterial} from './sim.mjs';
 import {battlePlanSpeechOrder} from './battle-plan.mjs';
@@ -662,28 +663,39 @@ function rtsAdvisorPanel(id){
   const stock=stores.length?'<ul>'+stores.map(([k,q])=>'<li>'+esc(display(k))+': '+Number(q)+'</li>').join('')+'</ul>':'<p>No surplus equipment in the Armory.</p>';
   return '<div class="rts-advisor-orders"><h3>Troops and Armory</h3><p>'+esc(data.town)+'</p><p>'+Number(data.regiments)+' regiments · '+Number(data.troops)+' troops · '+Number(data.escort)+' in your escort.</p><p>Complete kits available: '+Number(data.ready.melee??0)+' melee, '+Number(data.ready.ranged??0)+' ranged, '+Number(data.ready.magic??0)+' magic.</p><h4>Armory stock ('+Number(data.armories)+')</h4>'+stock+button('Refresh report',{act:'rtsAdvisorPage',page:'readiness',id})+' '+back+'</div>';
  }
- if(backstage==='escort')return '<div class="rts-advisor-orders"><h3>Escort duties</h3><p>Send your War Advisor and guards to defend the settlement flag, or call them back to protect you.</p>'+button('Guard the settlement flag',{act:'rtsAdvisorPage',page:'post',id})+' '+button('Return to my side',{act:'rtsAdvisorPage',page:'recall',id})+' '+back+'</div>';
- if(!q.fieldActive&&backstage!=='campaign'&&backstage!=='orders')return '<div class="rts-advisor-orders"><h3>War Advisor</h3><p>Your escort is at your service. What do you need?</p>'+button(muster?.captains?.some(c=>c.sent)?'Manage muster requests':'Start a new war party',{act:'rtsAdvisorPage',page:'campaign',id})+' '+button('Give the advisor an assignment',{act:'rtsAdvisorPage',page:'escort',id})+' '+button('Check troops and Armory',{act:'rtsAdvisorPage',page:'readiness',id})+'</div>';
+ if(backstage==='escort')return '<div class="rts-advisor-orders"><h3>Escort duties</h3><p>Send your War Advisor and guards to defend the settlement flag, or call them back to protect you.</p><div class="interaction-quick-actions">'+button('Guard the settlement flag',{act:'rtsAdvisorPage',page:'post',id})+' '+button('Return to my side',{act:'rtsAdvisorPage',page:'recall',id})+'</div>'+back+'</div>';
+ if(!q.fieldActive&&backstage!=='campaign'&&backstage!=='orders')return '<div class="rts-advisor-orders"><h3>War Advisor</h3><p>Your escort is at your service. What do you need?</p><div class="interaction-quick-actions">'+button(muster?.captains?.some(c=>c.sent)?'Manage muster requests':'Start a new war party',{act:'rtsAdvisorPage',page:'campaign',id})+' '+button('Give the advisor an assignment',{act:'rtsAdvisorPage',page:'escort',id})+' '+button('Check troops and Armory',{act:'rtsAdvisorPage',page:'readiness',id})+'</div></div>';
  if(muster&&muster.phase!=='active'){
   const checked=dialogContext?.musterSelection??[];
   const list=muster.captains.map(c=>'<label><input type="checkbox" name="inviteCaptain" value="'+esc(c.id)+'" '+(c.sent?'disabled':checked.includes(c.id)?'checked':'')+'> '+esc(c.name)+' · '+esc(c.town)+' ('+c.count+')</label>').join('');
-  return '<div class="rts-advisor-orders"><p>Send the muster call here, or address a war-party request yourself at the Post Office.</p><h3>Invite captains</h3><div class="rts-address-list">'+list+'</div>'+button('Send muster requests',{act:'rtsMusterInvite',id})+
-   '<h3>Replies & arrivals</h3><div id="rtsMusterStatus" data-recruiting="1" aria-live="polite"></div>'+
-   button('Muster the troops',{act:'rtsMusterStart',id})+'<p class="dim">Start with any regiment that has reached the town flag. Say "Form up" where your War Advisor can hear you; late regiments will join when they arrive.</p>'+back+'</div>';
+  return '<div class="rts-advisor-orders"><p>Send the muster call here, or address a war-party request yourself at the Post Office.</p>'+
+   '<div class="interaction-muster"><section class="interaction-group"><h3>Invite captains</h3>'+button('Send muster requests',{act:'rtsMusterInvite',id})+'<div class="rts-address-list">'+list+'</div></section>'+
+   '<section class="interaction-group"><h3>Replies & arrivals</h3>'+button('Muster the troops',{act:'rtsMusterStart',id})+'<div id="rtsMusterStatus" data-recruiting="1" aria-live="polite"></div></section></div>'+
+   '<p class="dim">Start with any regiment that has reached the town flag. Say "Form up" where your War Advisor can hear you; late regiments will join when they arrive.</p>'+back+'</div>';
  }
  const captains=q.units.filter(n=>n.selectable&&n.captain&&n.captainNumber).sort((a,b)=>a.captainNumber-b.captainNumber);
- const capt=captains.map(n=>'<label><input type="checkbox" name="captain" value="'+n.captainNumber+'"> '+n.captainNumber+' · '+esc(n.name)+'</label>').join('');
- const types=['Melee','Ranged','Magic'].map(type=>'<label><input type="checkbox" name="troop" value="'+type+'"> '+type+'</label>').join('');
- const section=(name,lines)=>'<details><summary>'+name+'</summary><div class="replyChoices">'+lines.map(([line,tip])=>button(line,{act:'rtsSpeak',line,...(name==='Map orders'?{map:'1'}:{})}).replace('<button ','<button aria-label="'+esc(line)+'" title="'+esc(tip)+'" ')).join(' ')+'</div></details>';
- return '<div class="rts-advisor-orders"><p>Call captains by number or troops by type, wait for “Sir!”, then give the order.</p>'+
- (!commandCamera&&q.canCommand?button('Command mode',{act:'rtsEnter',id}):'')+
- '<p id="rtsVoiceStatus" class="dim" role="status"></p><details><summary>Who should answer?</summary><form id="rtsAddress">'+
- '<div class="rts-address-list">'+types+capt+'</div><button type="submit">Call checked troops</button> '+button('Call all troops',{act:'rtsSpeak',line:'All troops'}).replace('<button ','<button type="button" ')+'</form></details>'+
- RTS_SPOKEN_MENU.map(([name,lines])=>section(name,lines)).join('')+
+ const capt=captains.map(n=>'<label><input type="checkbox" name="captain" value="'+n.captainNumber+'"'+(dialogContext?.addressCaptains?.includes(String(n.captainNumber))?' checked':'')+'> '+n.captainNumber+' · '+esc(n.name)+'</label>').join('');
+ const types=['Melee','Ranged','Magic'].map(type=>'<label><input type="checkbox" name="troop" value="'+type+'"'+(dialogContext?.addressTypes?.includes(type)?' checked':'')+'> '+type+'</label>').join('');
+ const preferred=['Movement','Field camp','Formation','Engagement','Facing','Map orders','Campaign'];
+ const categoryRank=name=>preferred.includes(name)?preferred.indexOf(name):preferred.length;
+ const commandMenu=[...RTS_SPOKEN_MENU].sort(([a],[b])=>categoryRank(a)-categoryRank(b));
+ const page=commandMenu.some(([name])=>name===dialogContext.advisorCommandGroup)?dialogContext.advisorCommandGroup:'Movement';
+ const section=(name,lines)=>'<section class="interaction-group rts-command-group" data-command-group="'+esc(name)+'" data-current="'+(page===name)+'"><h3>'+esc(name)+'</h3><div class="interaction-actions">'+lines.map(([line,tip])=>button(line,{act:'rtsSpeak',line,...(name==='Map orders'?{map:'1'}:{})}).replace('<button ','<button aria-label="'+esc(line)+'" title="'+esc(tip)+'" ')).join(' ')+'</div></section>';
+ return '<div class="rts-advisor-orders interaction-command-board"><div class="interaction-command-header"><div><p>Call captains by number or troops by type, wait for “Sir!”, then give the order.</p><p id="rtsVoiceStatus" class="dim" role="status"></p></div>'+
+ '<div class="interaction-quick-actions">'+(!commandCamera&&q.canCommand?button('Command mode',{act:'rtsEnter',id}):'')+button('Call all troops',{act:'rtsSpeak',line:'All troops'})+'</div></div>'+
+ '<details class="interaction-address" data-keep-detail="rtsAddress"><summary>Who should answer?</summary><form id="rtsAddress">'+
+ '<div class="rts-address-list">'+types+capt+'</div><button type="submit">Call checked troops</button></form></details>'+
+ '<nav class="interaction-command-categories" aria-label="Command categories">'+commandMenu.map(([name])=>button(name,{act:'rtsCommandGroup',group:name}).replace('<button ','<button type="button" aria-label="'+esc(name)+'" aria-pressed="'+(name===page)+'" ')).join('')+'</nav>'+
+ '<div class="interaction-command-grid">'+commandMenu.map(([name,lines])=>section(name,lines)).join('')+'</div>'+
  (muster?'<details data-keep-detail="warMusterLog"><summary>Replies & arrivals</summary><div id="rtsMusterStatus" aria-live="polite"></div></details>':'')+
  '<p class="dim">You can also use Nearby Talk or Shout. Try “Captain 1, 2” or “Melee + ranged”. “All troops” clears the address.</p></div>';
+
 }
 document.addEventListener('change',e=>{
+ if(dialogContext?.which==='warAdvisor'&&e.target.closest?.('#rtsAddress')){
+  dialogContext.addressCaptains=[...$('body').querySelectorAll('#rtsAddress input[name=captain]:checked')].map(el=>el.value);
+  dialogContext.addressTypes=[...$('body').querySelectorAll('#rtsAddress input[name=troop]:checked')].map(el=>el.value);
+ }
  if(dialogContext?.which==='warAdvisor'&&e.target.matches?.('input[name=inviteCaptain]'))
   dialogContext.musterSelection=[...$('body').querySelectorAll('input[name=inviteCaptain]:checked')].map(el=>el.value);
 });
@@ -3174,6 +3186,10 @@ function targetAtPoint(pt){
    const n=node.kind,pos={x:node.x??u+.5,y:node.y??v+.5};
    if(explored(eye,pos.x,pos.y))candidates.push({...pos,id:resourceInstanceId(u,v,node),grassSlot:node.grassSlot,sel:'node',label:display(n),kind:n,r:.54});
   }
+  if(foliageVisible(cam)){
+   const row=woodlandResourceAt(s,u,v);
+   if(row&&explored(eye,row.x,row.y))candidates.push({...row,id:resourceInstanceId(u,v,row),sel:'node',r:.36});
+  }
   if(!base||roots[0]?.kind==='spring')return;
   if(s.fineWaterVersion===1){
    const [q,r]=terrainHex(pt.x,pt.y),source=fineWaterCell(s,q,r);
@@ -3451,6 +3467,10 @@ function canGather(kind,x,y,grassSlot=null){
  if(stock)return stock.amount>0||kind==='stump'||kind==='sapling';
  return !(['bush','stone'].includes(kind)&&s.nodes[cellKey(x,y)]?.ready>s.time);
 }
+function canGatherTarget(node){
+ if(node.kind==='woodland')return (resourceForInstance(s,node.id)?.amount??0)>0;
+ return canGather(node.kind,...(node.grassSlot!=null?[Math.floor(node.x),Math.floor(node.y),node.grassSlot]:node.id.split(',').map(Number)));
+}
 function nearbyResources(eye,aim){
  if(eye.inside||houseLevel(eye))return [];
  const found=[],reach=1.7;
@@ -3458,6 +3478,11 @@ function nearbyResources(eye,aim){
   if(!explored(eye,x,y))continue;
   const id=cellKey(x,y),node=nodeAt(s,x,y),bare=!node||node==='clear';
   const kind=node==='spring'?'spring':looseWaterAt(s,x,y)>=1?'water':bare?(waterAt(s,x,y)>=1?'water':null):node;
+  if(foliageVisible(cam)){
+   const row=woodlandResourceAt(s,x,y);
+   if(row){const d=inFront(eye,aim,row.x,row.y,reach);
+    if(Number.isFinite(d)&&explored(eye,row.x,row.y)&&(s.realmSight!==1||realmCanSee(s,eye,row)))found.push({...row,id:resourceInstanceId(x,y,row),sel:'node',d});}
+  }
   if(!kind)continue;
   const roots=kind==='grass'?resourceNodesAt(s,x,y):[kind==='water'?{x:x+.5,y:y+.5}:resourcePositionAt(s,x,y)];
   for(const at of roots){
@@ -3542,7 +3567,7 @@ function heldGatherTarget(point){
  if(node?.kind==='snowCover')return distance(eye,node)<=2.15&&
   (p.earthHands==='shovel'&&activeEarthTool(p)==='shovel'||node.loose>0&&snowHandAvailable(p))?node:null;
  if(node?.sel!=='node'||['sapling','ice'].includes(node.kind)||s.wildwoodVersion!==1&&rootedTimber(node.kind)||distance(eye,node)>1.7||
-    !canGather(node.kind,...(node.grassSlot!=null?[Math.floor(node.x),Math.floor(node.y),node.grassSlot]:node.id.split(',').map(Number))))return null;
+    !canGatherTarget(node))return null;
  if(node.kind==='water'&&s.fineEarth&&pointedPool(point,eye))return null;
  return node;
 }
@@ -3613,7 +3638,7 @@ function primaryAction(picked,allowCombat=true){
  if(picked?.sel==='node'){
   const d=distance(eye,picked);
   if(!eye.inside&&!houseLevel(eye)&&d<=(picked.kind==='snowCover'?2.15:1.7)){
-   if(!canGather(picked.kind,...(picked.grassSlot!=null?[Math.floor(picked.x),Math.floor(picked.y),picked.grassSlot]:picked.id.split(',').map(Number)))){thoughtNote('Nothing to gather from that tile right now.');return;}
+   if(!canGatherTarget(picked)){thoughtNote('Nothing to gather from that tile right now.');return;}
    // A crown or boulder can be drawn above its root tile in Relief.
    // Use the root bearing for authoritative reach/facing checks.
    return gatherClick(picked,d>.06?[(picked.x-eye.x)/d,(picked.y-eye.y)/d]:aim);
@@ -3767,7 +3792,7 @@ function mapRelease(e){
    if(guardKey)return;
    const {eye,aim}=lookingAround(),d=distance(eye,picked);pointer=null;
    if(d>(picked.kind==='snowCover'?2.15:1.7)||eye.inside||houseLevel(eye))return thoughtNote('Move closer to gather this resource.');
-   if(!canGather(picked.kind,...(picked.grassSlot!=null?[Math.floor(picked.x),Math.floor(picked.y),picked.grassSlot]:picked.id.split(',').map(Number))))return thoughtNote('Nothing to gather here right now.');
+   if(!canGatherTarget(picked))return thoughtNote('Nothing to gather here right now.');
    return gatherClick(picked,d>.06?[(picked.x-eye.x)/d,(picked.y-eye.y)/d]:aim);
   }
   if(picked?.sel==='enemy'){
@@ -5369,11 +5394,11 @@ const choice=(label,id,what,extra={})=>button(label,{act:'localReply',id,choice:
 function localTown(id,t){
  if(!t)return '<p>No leader is available.</p>';
  const n=s.people[t.leader], opts={banner:'yes'};
- return '<p><b>'+esc(t.name)+'</b> · '+esc(n?.name??'The leader')+' · Relations '+(t.relation??0)+(t.pact?' · Allied':'')+'</p>'+
-  choice('Tell me about this settlement',id,'town',opts)+' '+choice('Where can I trade?',id,'trade',opts)+' '+
+ return '<p><b>'+esc(t.name)+'</b> · '+esc(n?.name??'The leader')+' · Relations '+(t.relation??0)+(t.pact?' · Allied':'')+'</p>'+interactionBoard(interactionGroup('Conversation',
+  choice('Tell me about this settlement',id,'town',opts)+' '+choice('Where can I trade?',id,'trade',opts)),interactionGroup('Relations',
   choice('Offer 3 food as a gift',id,'gift',opts)+' '+choice(t.pact?'Ask about our alliance':'Propose an alliance',id,'pact',opts)+' '+choice('Ask for reinforcements',id,'reinforcements',opts)+
   (Object.values(s.director.towns).some(v=>v.faction==='hero:'+role)?
-    ' '+choice('Declare war',id,'declareWar',opts)+' '+choice('Offer a truce',id,'offerTruce',opts):'')+nomadCapturePanel(t);
+    ' '+choice('Declare war',id,'declareWar',opts)+' '+choice('Offer a truce',id,'offerTruce',opts):'')))+nomadCapturePanel(t);
 }
 function hubResidentChoices(n,p,scope){
  const offers=hubQuestOffers(s,p,n);if(!offers.length)return '';
@@ -5760,6 +5785,14 @@ function advisorGuidePane(n,p){
  return audienceCard('Advisor walkthrough · '+(step+1)+' of '+lessons.length,lesson.title,
   '<blockquote class="rpg-voice">'+esc(lesson.say)+'</blockquote><p>'+esc(lesson.how)+'</p>',next);
 }
+// A conversational board keeps actions in named, responsive groups. These
+// wrappers have no action logic: existing reply buttons still use the same
+// permissions, speech, draft preservation and authority handlers.
+function interactionGroup(title,content,kind=''){
+ if(!content.trim())return '';
+ return '<section class="interaction-group'+(kind?' interaction-'+kind:'')+'" aria-label="'+esc(title)+'"><h3>'+esc(title)+'</h3><div class="interaction-actions">'+content+'</div></section>';
+}
+function interactionBoard(...groups){return '<div class="interaction-board">'+groups.join('')+'</div>';}
 function localResident(n,qs,p){
  if(!n)return '<p>This resident has moved on.</p>';
  const town=s.buildings[n.flag],work=s.buildings[n.job],mission=s.director?.messengers?.[n.messenger];
@@ -5842,7 +5875,7 @@ function localResident(n,qs,p){
  const services={tavern:'See the tavern menu',smith:'Craft me something',market:'Let’s trade',bank:'Use the bank',store:'Open the storehouse',granary:'Open the granary',armory:'Open the armory',barracks:'See recruits',range:'See recruits',university:'See recruits',posthouse:'Discuss mail'};
  const civicActions=(n.advisor?button('Settlement information',{act:'talkPage',kind:'settlementRoster'}):'')+(n.advisor&&govern?choice('Give me a town report',n.id,'royalCounsel'):'')+
   (canManageCivicTown(s,p,n)?button('Settlement management',{act:'talkPage',kind:'settlementManagement'}):'');
- const report=counsel?audienceCard('Advisor report',scope.requestedTownReport?'Current town report':counsel.day!=null?'Morning town report':'Town advisor report',reportSections(counsel),civicActions):
+ const report=counsel?audienceCard('Advisor report',scope.requestedTownReport?'Current town report':counsel.day!=null?'Morning town report':'Town advisor report','<details class="interaction-report"'+(scope.requestedTownReport?' open':'')+'><summary>Read the town report</summary>'+reportSections(counsel)+'</details>',civicActions):
   civicActions?audienceCard('Advisor','Settlement reports and policies','<p>Review town supplies, defenses, and what needs attention.</p>',civicActions):'';
  const petition=favor?.kind==='job'?audienceCard('Citizen request','A request for work','<p>'+esc(favor.why)+'</p>',
    button('Choose a job',{act:'talkPage',kind:'jobs'})+' '+choice('Not now',n.id,'royalFavorDecline')):
@@ -5850,21 +5883,34 @@ function localResident(n,qs,p){
    '<p class="audience-need"><strong>Requested</strong> '+esc(favor.qty+' '+display(favor.item))+'</p>'+
    (s.settlementAudiences?'<p class="dim">Approval uses the settlement’s available storehouse stock, not your pack.</p>':''),
    [choice('Tell me what you need',n.id,'royalFavor'),choice(s.settlementAudiences?'Grant from town stores':'Grant the request',n.id,'royalFavorHelp'),choice('Decline the request',n.id,'royalFavorDecline')].join(' ')):'';
- const royal=(advisorGuideAvailable(n)?audienceCard('Advisor','Quick settlement walkthrough',
-  '<p>Three short pointers on what to do here and how to get started.</p>',button('Walk me through this settlement',{act:'talkPage',kind:'advisorGuide'}))+(isRtsRules()?audienceCard('Military guidance','War Advisor basics',
-   '<p>Learn how an advisor helps you muster, command, and protect a war party.</p>',button('Teach me about War Advisors',{act:'talkPage',kind:'warAdvisorGuide'})):''):'')+report+petition;
- return civicHomeAdvisorPanel(n,p)+nomadResidentPanel(n,p)+royal+b+townResidentWork(n,p)+(n.adventurer?'<p class="dim">Signed on with a tavern company.</p>':'')+talkToWarTrapper(n)+warCaptainOptions(n.id)+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'')+trust+household+residentTalents(n)+careerHint+careerButton+civicMarketStock(n,p)+'<div class="replyChoices">'+choice('What do you do?',n.id,'work')+' '+choice('Tell me about this settlement',n.id,'town')+' '+
-  (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id})+' ':'')+
-  (researchMageRow(n)?button('Research a building upgrade',{act:'talkPage',kind:'buildingResearch'})+' ':'')+
-  (magicLessonData(n)?.teacher?button('Ask about magic lessons',{act:'talkPage',kind:'magicLessons'})+' ':'')+
-  (s.warPlanning===1&&!n.child?button('Who can I write to?',{act:'warPostIntroduce',id:n.id})+' ':'')+
-  (canOpenRequisition(s,p,n)?button(n.advisor?'Requisition from our blacksmith':'Commission arms',{act:'openRequisition',id:n.id})+' ':'')+
-  button('Do you have a quest?',{act:'talkPage',kind:'quests'})+' '+
-  (schedule?.rows?.length?button(schedule.advisor?'Manage workers’ schedules':'Discuss your daily schedule',{act:'talkPage',kind:'residentSchedule'})+' ':'')+
-  (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'})+' ':'')+hires+' '+
-  (sitter?.children?.length?button('Ask about babysitting',{act:'talkPage',kind:'babysitting'})+' ':'')+
-  petitionInvite+' '+invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+' '+
-  (n.party===p.role?button('Give supplies or gear',{act:'talkPage',kind:'give'})+' ':'')+back+'</div>';
+ const guides=advisorGuideAvailable(n)?button('Walk me through this settlement',{act:'talkPage',kind:'advisorGuide'})+
+  (isRtsRules()?button('Teach me about War Advisors',{act:'talkPage',kind:'warAdvisorGuide'}):''):'';
+ const servicesGroup=townResidentWork(n,p)+
+  (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id}):'')+
+  (researchMageRow(n)?button('Research a building upgrade',{act:'talkPage',kind:'buildingResearch'}):'')+
+  (magicLessonData(n)?.teacher?button('Ask about magic lessons',{act:'talkPage',kind:'magicLessons'}):'')+
+  (canOpenRequisition(s,p,n)?button(n.advisor?'Requisition from our blacksmith':'Commission arms',{act:'openRequisition',id:n.id}):'')+
+  (schedule?.rows?.length?button(schedule.advisor?'Manage workers’ schedules':'Discuss your daily schedule',{act:'talkPage',kind:'residentSchedule'}):'')+
+  (canAssign?button('I have a job for you',{act:'talkPage',kind:'jobs'}):'')+hires;
+ const everyday=choice('What do you do?',n.id,'work')+choice('Tell me about this settlement',n.id,'town')+
+  button('Do you have a quest?',{act:'talkPage',kind:'quests'})+
+  (s.warPlanning===1&&!n.child?button('Who can I write to?',{act:'warPostIntroduce',id:n.id}):'');
+ const relations=petitionInvite+' '+invite+' '+button('Offer a gift',{act:'talkPage',kind:'gift'})+
+  (n.party===p.role?button('Give supplies or gear',{act:'talkPage',kind:'give'}):'')+household+careerButton+
+  (sitter?.children?.length?button('Ask about babysitting',{act:'talkPage',kind:'babysitting'}):'');
+ const military=talkToWarTrapper(n)+warCaptainOptions(n.id)+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'');
+ const status='<div class="interaction-identity">'+b+trust+(n.adventurer?'<p class="dim">Signed on with a tavern company.</p>':'')+careerHint+residentTalents(n)+'</div>';
+ const specialCards=civicHomeAdvisorPanel(n,p)+nomadResidentPanel(n,p)+report+petition;
+ return status+interactionBoard(
+  specialCards,
+  interactionGroup('Conversation',everyday),
+  interactionGroup('Work & services',servicesGroup),
+  interactionGroup('Relationships',relations),
+  interactionGroup('Military duties',military),
+  interactionGroup('Guidance',guides),
+  interactionGroup('Market',civicMarketStock(n,p))
+ );
+
 }
 
 function mayUseGameplay(){
@@ -6508,7 +6554,7 @@ function body(keepDrafts=false){
   return;
  }
  const corpse=which==='corpse'?s.drops[context]:null;
- const title=which==='physicalPack'?carryPackLabel(context?.kind):which==='corpse'?corpseName(p,corpse)+' · loot':b&&which==='building'?display(b.type):({husbandry:'Animal husbandry',livestock:'Animal care',posthouse:'Post Office',postalNote:'Note',warCamp:'War party & siege camp',fieldCampStaff:'Field camp command table',warAdvisor:'War advisor',warPolicy:'Camp entry rules',warChallenge:'Gate watch',requisition:'Requisition',bodyCart:'Handcart',groundPile:'Ground pile',social:context!=null?'Player interaction':'Friends',fallen:'Game over',soulSuccession:'Choose an heir',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'GitHub backups',inGame:'In-game menu',save:'Save',load:'Load',display:'Display settings',build:'Build a settlement',buildGuide:'Before you build',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',skills:'Skills',pack:'Your pack',crafting:'Crafting',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
+ const title=which==='physicalPack'?carryPackLabel(context?.kind):which==='corpse'?corpseName(p,corpse)+' · loot':b&&which==='building'?display(b.type):({husbandry:'Animal husbandry',livestock:'Animal care',posthouse:'Post Office',postalNote:'Note',warCamp:'War party & siege camp',fieldCampStaff:'Field camp command table',warAdvisor:'War advisor',warPolicy:'Camp entry rules',warChallenge:'Gate watch',requisition:'Requisition',bodyCart:'Handcart',groundPile:'Ground pile',social:context!=null?(s.players[context]?.name??'Player interaction'):'Friends',fallen:'Game over',soulSuccession:'Choose an heir',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'GitHub backups',inGame:'In-game menu',save:'Save',load:'Load',display:'Display settings',build:'Build a settlement',buildGuide:'Before you build',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',skills:'Skills',pack:'Your pack',crafting:'Crafting',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
  $('title').textContent=which==='fieldCampPolicy'?'Gate permissions':which==='fieldCampEntry'?'Request camp entry':which==='developerTools'?'Developer options':which==='gameplayTools'?'Gameplay testing':which==='pack'?'Inventory':title;
  const sections={social:'Relationships',fallen:'Succession',familyTree:'Household',pack:'Character',crafting:'Character',spellbook:'Character',special:'Character',skills:'Character',quests:'Journal',chronicle:'Journal',ledger:'Settlement',
   build:'Settlement',construction:'Settlement',requisition:'Settlement',building:'Interior',furniture:'Interior',resident:'Conversation',parley:'Diplomacy',site:'Travel',
@@ -6532,7 +6578,8 @@ function body(keepDrafts=false){
   const q=s.players[context],near=q&&!q.ghost&&!q.offline&&q.hp>0&&active.includes(Number(context))&&distance(p,q)<=1.85&&
    (p.inside??null)===(q.inside??null)&&matchingHouseFloor(p,q);
   const peers=q&&!q.ghost?{...socialPeers,[context]:{name:q.name??'Wayfarer',online:active.includes(Number(context)),...socialPeers[context]}}:socialPeers;
-  out=socialPane({role,target:context,view:mode==='solo'?realmSocialView(s,role):s.socialView,peers,near,button,esc,memberTabs:dialogContext.factionMemberTabs})+(context?bandageTreatment(p,q)+warCaptainOptions(q?.id):'');
+  out=socialPane({role,target:context,view:mode==='solo'?realmSocialView(s,role):s.socialView,peers,near,button,esc,memberTabs:dialogContext.factionMemberTabs})+
+   (context!=null?interactionBoard(interactionGroup('Care',bandageTreatment(p,q)),interactionGroup('Military duties',warCaptainOptions(q?.id))):'');
  }
  if(which==='groundPile'){
   const pile=s.drops[context],rows=pile&&canTakeDrop(s,p,pile)?list(pile.pack).filter(([k])=>inventoryTransferItem(k)):[];
@@ -6801,11 +6848,15 @@ function body(keepDrafts=false){
  if(which==='requisition')out=requisitionPanel(s.people[context],p);
  if(which==='resident'){
   const n=s.people[context],qs=Object.values(p.quests).filter(q=>q.person===context);
-  out=localResident(n,qs,p)+bandageTreatment(p,n);
+  const treatment=bandageTreatment(p,n);
+  out=localResident(n,qs,p)+(treatment?interactionBoard(interactionGroup('Care',treatment)): '');
  }
  if(which==='node'&&context.kind==='ice'){
   out='<p>Lift this whole block with one free hand. Face the destination hex and use Attack or the Field Menu to set it down. It melts into water when the weather warms.</p>'+
    button('Lift ice block',{act:'carryIceBlock',x:context.x,y:context.y});
+ }else if(which==='node'&&context.kind==='woodland'){
+  const row=resourceForInstance(s,context.id);
+  out=row?'<p>'+esc(row.label)+' · '+row.amount+' / '+row.cap+' available.</p><p>Gather one '+esc(display(row.item).toLowerCase())+' at a time. The plant replenishes naturally.</p>'+button('Gather '+display(row.item),{act:'gather',target:context.id}):'<p>This plant has been harvested. Return after it grows back.</p>';
  }else if(which==='node'){
   const x=Math.floor(context.x),y=Math.floor(context.y),kind=context.kind==='grass'?'grass':nodeAt(s,x,y),stock=context.kind==='grass'?resourceForInstance(s,context.id):resourceNodeAt(s,x,y);
   const name=kind&&kind!=='clear'?kind:context.kind;
@@ -6851,7 +6902,9 @@ function body(keepDrafts=false){
  const exchange=dialogContext.conversation;
  const dialogue=exchange?'<aside class="service-conversation" aria-live="polite"><p><b>You:</b> '+esc(exchange.ask)+'</p>'+
   '<p><b>'+esc(exchange.speaker)+':</b> '+esc(exchange.reply)+'</p></aside>':'';
- const markup=dialogue+out+(dialogContext.line&&!exchange?'<p class="dialog-result'+(dialogContext.error?' error':'')+'" role="status">'+esc(dialogContext.line)+'</p>':'');
+ const result=dialogContext.line&&!exchange?'<p class="dialog-result'+(dialogContext.error?' error':'')+'" role="status">'+esc(dialogContext.line)+'</p>':'';
+ const interactionResult=['resident','social','warAdvisor','parley','rescue','warPolicy','fieldCampEntry','fieldCampPolicy','warChallenge','requisition','posthouse'].includes(which);
+ const markup=dialogue+(interactionResult?result+out:out+result);
  if(h.dataset.rendered!==markup||!panelFrame?.ready)replacePanelMarkup(()=>renderSheetMarkup(h,markup,keepDrafts));
  if(which==='special'){
   const board=h.querySelector('[data-special-board]');
@@ -7166,6 +7219,14 @@ if(act==='livestockAction'){
    if(here.which==='physicalPack'&&reply.pack)here.context=reply.pack;
    here.line=reply.message;here.error=false;body();
   } finally {if(b.isConnected)b.disabled=false;}
+  return;
+ }
+ if(act==='rtsCommandGroup'){
+  if(dialogContext?.which==='warAdvisor'&&RTS_SPOKEN_MENU.some(([name])=>name===a.group)){
+   dialogContext.advisorCommandGroup=a.group;
+   for(const node of $('body').querySelectorAll('[data-command-group]'))node.dataset.current=String(node.dataset.commandGroup===a.group);
+   for(const node of $('body').querySelectorAll('[data-act=rtsCommandGroup]'))node.setAttribute('aria-pressed',String(node.dataset.group===a.group));
+  }
   return;
  }
  if(act==='rtsAdvisorPage'){

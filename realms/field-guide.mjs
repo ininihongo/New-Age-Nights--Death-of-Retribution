@@ -1,3 +1,4 @@
+import {woodlandResourceAt} from './world.mjs';
 import {LIVESTOCK,livestockFavorite,livestockSymptoms,heldAnimalItem} from './husbandry.mjs';
 import {civicRankLevel,isCivicCaptain} from './civic-ranks.mjs';
 import {hostileLevel,hostileVeteran,hostileEvolutionForm,orcChieftainClass} from './wildlife.mjs';
@@ -291,6 +292,11 @@ export function realmWorldCard(s,p,o,tile,{resourceNodeAt}){
  if(sel==='node'){
   if(o.kind==='snowCover')return {...caption(o.label,o.loose?'Scoop with a free hand, or use a shovel to clear it twice as fast.':'Walk on it like firm ground. Use a shovel to clear it.',
    [['Loose snow',o.loose?o.loose+' units':null],['Packed snow',o.packed?o.packed+' units':null]]),key:'snow:'+id};
+  if(o.kind==='woodland'){
+   const row=woodlandResourceAt(s,Math.floor(o.x),Math.floor(o.y));
+   return {...caption(o.label,row?'Gather one unit by hand. This plant replenishes naturally.':'Depleted or out of season.',
+    [['Available',row?range(row.amount,row.cap):0],['Yield',row?display(row.item):null]]),key:'node:'+id};
+  }
   const x=Math.floor(o.x),y=Math.floor(o.y),q=resourceNodeAt(s,x,y,o.kind==='grass'&&s.meadowClusters===1?{grassSlot:String(id).endsWith('~g')?1:0}:undefined),k=o.kind==='water'?'water':q?.kind??o.kind??nodeAt(s,x,y);
   if(k==='water'||k==='spring'){
    if(k==='water'&&s.fineWaterVersion===1){

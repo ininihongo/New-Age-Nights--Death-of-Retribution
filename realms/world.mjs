@@ -1332,11 +1332,87 @@ export function recordGrassClump(s,x,y,node,record){
   s.nodes[key]=record;
  }
 }
-export const resourceInstanceId=(x,y,node)=>cellKey(x,y)+(node?.grassSlot===1?'~g':'');
+export const resourceInstanceId=(x,y,node)=>cellKey(x,y)+(node?.woodland?'~w':node?.grassSlot===1?'~g':'');
 export function resourceForInstance(s,id){
- const m=/^(-?[0-9]+),(-?[0-9]+)(~g)?$/.exec(id);
- return m?resourceNodeAt(s,+m[1],+m[2],{grassSlot:m[3]?1:0}):null;
+ const m=/^(-?[0-9]+),(-?[0-9]+)(~g|~w)?$/.exec(id);
+ return m?(m[3]==='~w'?woodlandResourceAt(s,+m[1],+m[2]):resourceNodeAt(s,+m[1],+m[2],{grassSlot:m[3]?1:0})):null;
 }
+// The very same seed-derived roots drive drawing, inspection and harvesting.
+export const WOODLAND_RESOURCES=Object.freeze({
+ meadow:{label:'Meadow grass',item:'fiber',cap:3},mat:{label:'Spreading grass',item:'fiber',cap:3},
+ fountain:{label:'Tall grass',item:'fiber',cap:3},fern:{label:'Forest fern',item:'fernFrond',cap:2},
+ rosette:{label:'Wild greens',item:'wildGreens',cap:3},sorrel:{label:'Wood sorrel',item:'woodSorrel',cap:3},
+ moss:{label:'Moss bed',item:'moss',cap:2},flowers:{label:'Woodland flowers',item:'wildflower',cap:2},
+ mushrooms:{label:'Edible forest mushrooms',item:'forestMushroom',cap:2},leaves:{label:'Fallen leaves',item:'leafLitter',cap:3},
+ sedge:{label:'Sedge',item:'sedgeReed',cap:3}
+});
+const woodlandClamp=n=>Math.max(0,Math.min(1,n)),woodlandMix=(a,b,t)=>a+(b-a)*t;
+function woodlandField(seed,x,y,k){
+ const span=4,u=x/span,v=y/span,i=Math.floor(u),j=Math.floor(v);
+ const f=t=>t*t*(3-2*t),a=f(u-i),b=f(v-j);
+ return woodlandMix(woodlandMix(hash(seed,i,j,k),hash(seed,i+1,j,k),a),woodlandMix(hash(seed,i,j+1,k),hash(seed,i+1,j+1,k),a),b);
+}
+export function woodlandCoverAt(s,x,y,kind,tier,nodes,climate={}){
+ if(kind!=='forest'||tier||s.settlementGen<3||woodlandClamp(climate.snowCover??0)>.74)return null;
+ const key=cellKey(x,y);
+ if(s.nodes?.[key]&&s.nodes[key].kind!=='tree'||s.grassFlood?.[key]||s.tileEarth?.[key]||s.voxelStrata?.[key]||s.terrainGrade?.[key]||s.footpaths?.[key]||s.roadTypes?.[key]||s.waterFeeds?.[key])return null;
+ if(nodes.some(n=>n.kind!=='tree'))return null;
+ const seed=s.seed,field=woodlandField(seed,x,y,126431),pick=hash(seed,x,y,126433);
+ if(pick>.36+.51*field)return null;
+ const roll=hash(seed,x,y,126437),patch=woodlandField(seed,x,y,126439);
+ // Same form in nearby cells, broken by individual variations, with rare
+ // flowers/mushrooms among the more common grass, moss and leaf litter.
+ const species=woodlandClamp(.68*roll+.32*patch);
+ let name=species<.18?'mat':species<.32?'fern':species<.43?'rosette':species<.56?'moss':species<.68?'sorrel':species<.77?'leaves':species<.85?'meadow':species<.91?'mushrooms':species<.96?'sedge':'flowers';
+ if(name==='flowers'&&(climate.index===3||climate.index===2))return null;
+ if(name==='meadow'&&[[0,1],[1,0],[0,-1],[-1,0]].some(([dx,dy])=>waterTile(terrain(s,x+dx,y+dy))))name='sedge';
+ const variation=hash(seed,x,y,126443),scale=.68+.38*hash(seed,x,y,126449);
+ let rx=x+.18+.64*hash(seed,x,y,126451),ry=y+.18+.64*hash(seed,x,y,126457);
+ // A standing trunk remains the exact authoritative root. Move the purely
+ // decorative companion away from it, not the tree itself.
+ if(nodes.length){
+  const n=nodes[0],nx=n.x??x+.5,ny=n.y??y+.5;
+  if(Math.hypot(rx-nx,ry-ny)<.34){
+   rx=x+(nx>x+.5?.15:.85);ry=y+(ny>y+.5?.15:.85);
+  }
+  if(Math.hypot(rx-nx,ry-ny)<.25)return null;
+ }
+ const [q,r]=terrainHex(rx,ry);
+ if(s.fineEarth?.[hexKey(q,r)]||workedRoadAt(s,rx,ry)||looseWaterAt(s,x,y)>0||soilHealthAt(s,rx,ry)<.4)return null;
+ if(resourceSetback(s,x,y,{x:rx,y:ry}))return null;
+ if(!s.directed)for(const b of nearbyBuildings(s,rx,ry)){
+  if(b.hp>0&&(b.x-rx)**2+(b.y-ry)**2<((b.radius??1)*1.1+.85)**2)return null;
+ }
+ for(const w of nearbyFortWalls(s,rx,ry))if(fortSegmentGap(w,rx,ry)<FORT_WIDTH*.5+.24)return null;
+ const def=WOODLAND_RESOURCES[name],cap=def.cap,held=s.woodlandNodes?.[key],amount=held&&held.ready>s.time?Math.min(cap,Math.max(0,held.amount)):cap;
+ if(amount<1)return null;
+ return {name,kind:'woodland',woodland:true,label:def.label,item:def.item,cap,amount,x:rx,y:ry,scale:scale*(.67+.33*amount/cap),variation};
+}
+
+export function woodlandResourceAt(s,x,y,climate=realmClimate(s)){
+ if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||Math.abs(x)>1e8||Math.abs(y)>1e8||terrain(s,x,y)!=='forest')return null;
+ return woodlandCoverAt(s,x,y,'forest',roadTier(s,x,y),resourceNodesAt(s,x,y),climate);
+}
+export function takeWoodlandResource(s,x,y,node){
+ if(!node||node.kind!=='woodland'||node.amount<1)return false;
+ const ready=s.time+DAY*2/Math.max(.025,realmOption(s,'resourceRegrow'));
+ (s.woodlandNodes??={})[cellKey(x,y)]={amount:node.amount-1,ready};
+ s.woodlandRegrowAt=Math.min(s.woodlandRegrowAt??Infinity,ready);
+ s.mapRevision=(s.mapRevision??0)+1;
+ return true;
+}
+// Only actually harvested roots are stored; remove edits when they recover.
+export function regrowWoodlandResources(s){
+ if(!s.woodlandNodes||s.woodlandRegrowAt>s.time)return;
+ let next=Infinity,changed=false;
+ for(const [id,row] of Object.entries(s.woodlandNodes)){
+  if(!Number.isFinite(row.ready)||row.ready<=s.time){delete s.woodlandNodes[id];changed=true;}
+  else next=Math.min(next,row.ready);
+ }
+ if(Number.isFinite(next))s.woodlandRegrowAt=next;else delete s.woodlandRegrowAt;
+ if(changed)s.mapRevision=(s.mapRevision??0)+1;
+}
+
 const NO_CELL_NODES=Object.freeze([]);
 export function resourceNodesAt(s,x,y,paired=true){
  const first=resourceNodeAt(s,x,y,{grassSlot:0});

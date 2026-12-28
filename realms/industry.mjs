@@ -6,10 +6,11 @@ import {FURNITURE_ITEMS,isWorkshopFurniture} from './architecture.mjs';
 // Stock components shared by factories, stores, market baskets and wagon trade.
 export const REALM_FORAGE={
  blackberry:['Blackberries',3,35],salmonberry:['Salmonberries',3,34],
- huckleberry:['Huckleberries',4,38],serviceberry:['Serviceberries',3,36]
+ huckleberry:['Huckleberries',4,38],serviceberry:['Serviceberries',3,36],wildGreens:['Wild greens',2,20],woodSorrel:['Wood sorrel',2,17],forestMushroom:['Forest mushrooms',4,28]
 };
 export const INDUSTRY_RAW={
  ...GEOLOGY_GOODS,
+ fernFrond:['Fern fronds',1],moss:['Moss',1],wildflower:['Wildflowers',2],leafLitter:['Leaf litter',1],sedgeReed:['Sedge reeds',2],
  classVenomSalve:['Graft healing salve',12],classBrokenSpokeClub:['Broken wheel-spoke club',2],
  snow:['Snow',1],ice:['Ice',2],
  ...Object.fromEntries(Object.entries(REALM_FORAGE).map(([k,[name,price]])=>[k,[name,price]])),
@@ -19,6 +20,13 @@ export const INDUSTRY_STATIONS={
  bloomery:'Bloomery',joinery:'Joinery',tannery:'Tannery',loomhouse:'Loomhouse',dyehouse:'Dyehouse',
  pottery:'Potter’s kiln',glassworks:'Glassworks',gristmill:'Gristmill',bakehouse:'Bakehouse',farmstead:'Farmstead'
 };
+// Small field conversions use the same inventory spending and output path as other hand crafts.
+export const WOODLAND_CRAFTS=Object.freeze({
+ reedFiber:{name:'Strip sedge reeds',item:'fiber',count:2,inputs:{sedgeReed:2},description:'Strip and dry the tough reeds into usable fiber.'},
+ fernCompost:{name:'Prepare fern compost',item:'compost',count:1,inputs:{fernFrond:2,leafLitter:2},description:'Mix fern fronds with fallen leaves for garden compost.'},
+ mossCompost:{name:'Prepare moss compost',item:'compost',count:1,inputs:{moss:2,leafLitter:2},description:'Mix moss and fallen leaves into moisture-retaining compost.'},
+ flowerDye:{name:'Crush flower pigment',item:'dye',count:1,inputs:{wildflower:2,water:1,ash:1},description:'Crush the petals with water and ash into dyestuff for woven cloth.'}
+});
 const industrialRecipes=[
  ...Object.values(CLASS_PROPS).filter(o=>o.recipe).map(o=>o.recipe),
  ['shepherdCrook',"Shepherd’s crook",8,'workshop','Carve a shepherd’s crook',{wood:3},1,5],

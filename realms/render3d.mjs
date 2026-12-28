@@ -1,3 +1,4 @@
+import {grassHabitat,grassModelDetail,woodlandCoverAt,woodlandPlantDetail,addWoodlandPlant,foliageVisible,foliageCacheRadii} from './resource-art.mjs';
 import {createBodyMotion} from './body-motion.mjs';
 import {gutterDeckSurface} from './subclass-gutter.mjs';
 import {realmSwimLift,realmSiltDepth} from './subclass-respiration.mjs';
@@ -908,11 +909,13 @@ function makeSoftware(owner){
   return true;
  }};
 }
-function appendLandResources(s,p,cam,climate,region,x,y,t,tier,model,native,falls,contacts,previewHeight=null){
+function appendLandResources(s,p,cam,climate,region,x,y,t,tier,model,native,falls,contacts,previewHeight=null,lowFoliage=false){
   model.layer=2;
   if(!waterTile(t)&&(!tier||tier==='foot')){
     const close=(x+.5-region.x)**2+(y+.5-region.y)**2<=34.8**2;
-    for(const node of resourceNodesAt(s,x,y,close)){
+    const nodes=resourceNodesAt(s,x,y,close);
+    const habitat=nodes.some(n=>n.kind==='grass')?grassHabitat(s,x,y,t):'meadow';
+    for(const node of nodes){
      const n=node.kind;if(n==='spring')native.push({x,y,t});
      const rx=node.x??x+.5,ry=node.y??y+.5;
     if(n&&n!=='clear'&&chartedWorld(p,rx,ry)&&(n!=='grass'||close)){
@@ -923,17 +926,23 @@ function appendLandResources(s,p,cam,climate,region,x,y,t,tier,model,native,fall
      const detail=cam.mist?.mode!=='low'&&gap<=(cam.fp?10:cam.scale>=22?18:9)**2?1:0;
      const start=model.values.length;
      const dry=n==='spring'&&s.directed&&!waterAt(s,x,y),kind=dry?(detail?'drySpring':'stone'):n;
-     addLandscapeModel(model,kind,rx,ry,h,resourceDesignSeed(node),climate,resourceVisualScale(node),REALM_FLORA[node.species],n!=='bush'||node.food>0,node.deposit,detail,node.axes);
+     addLandscapeModel(model,kind,rx,ry,h,resourceDesignSeed(node),climate,resourceVisualScale(node),REALM_FLORA[node.species],n!=='bush'||node.food>0,node.deposit,n==='grass'?grassModelDetail(gap,lowFoliage,!!previewHeight):detail,node.axes,habitat);
      if(n==='stump'&&node.growth>0)addLandscapeModel(model,'tree',rx,ry,h+.24*(1-node.growth),resourceDesignSeed(node,'growth'),climate,
       resourceVisualScale(node)*(.055+.945*node.growth),REALM_FLORA[node.species],true,null,detail);
      contacts.set(resourceInstanceId(x,y,node),renderedBounds(model,start));
      if(rootedTimber(n)&&Number.isFinite(node.fellAt)&&node.fellAt+TREE_FALL_SECONDS>=s.time-.5)falls.push({node,x:rx,y:ry,v:resourceDesignSeed(node,'fallen'),detail});
     }
     }
-
+    // Never populate the early overview with cosmetic meshes. That path
+    // exists only to make the terrain appear quickly during cold streaming.
+    if(!previewHeight&&foliageVisible(cam)){
+     const gap=(x+.5-region.x)**2+(y+.5-region.y)**2,detail=woodlandPlantDetail(gap,lowFoliage);
+     const row=detail>=0&&t==='forest'?woodlandCoverAt(s,x,y,t,tier,nodes,climate):null;
+     if(row&&chartedWorld(p,row.x,row.y)){const start=model.values.length;addWoodlandPlant(model,row,reliefHeight(s,row.x,row.y),climate,detail);contacts.set(resourceInstanceId(x,y,row),renderedBounds(model,start));}
+    }
  }
 }
-function paintLand(s,p,cam,climate,region,cells,roadPainter){
+function paintLand(s,p,cam,climate,region,cells,roadPainter,lowFoliage=false){
  const model=new RealmMesh(),native=[],falls=[],contacts=new Map();
  const roadArt=!cam.fp&&!cam.commandTopDown&&!cam.handheld&&cam.mist?.mode!=='low'&&cam.scale>=22;
  const snow=Math.round(climate.snowCover*10)/10;
@@ -962,7 +971,7 @@ function paintLand(s,p,cam,climate,region,cells,roadPainter){
     paint(model,a.x,a.y,b.x,b.y,width,finish);
    }
   }
-  appendLandResources(s,p,cam,climate,region,x,y,t,tier,model,native,falls,contacts);
+  appendLandResources(s,p,cam,climate,region,x,y,t,tier,model,native,falls,contacts,null,lowFoliage);
   if(!waterTile(t)&&(!tier||tier==='foot')){
      if(material==='rubble'){
     const h=reliefHeight(s,x+.5,y+.5);for(let i=0;i<3;i++)model.box(x+.31+i*.15,y+.52-i*.075,h,.14+i*.021,.16,.07+i*.02,'#9b9a8c',v*4+i);
@@ -2427,6 +2436,7 @@ export function createRealm3d(canvas){
    c.index,c.blendTo,Math.round(c.blend*12),Math.round(c.snowCover*10)]);
   const fine=(x,y)=>backend.kind==='webgl'&&reliefBand(x,y,rx,ry,16)!=='out';
   const resourceArtBand=cam.mist?.mode==='low'?0:cam.fp?1:cam.scale>=22?2:3;
+  const lowFoliage=cam.handheld||cam.mist?.mode==='low'||softGPU||backend.kind!=='webgl',showFoliage=foliageVisible(cam),foliageRadii=foliageCacheRadii(lowFoliage,showFoliage);
   // Keep exact terrain below the character and simplify only distant
   // ground on the handheld CPU fallback. Heights still sample the same
   // world, and chart clipping, excavations, water and objects are unchanged.
@@ -2434,8 +2444,8 @@ export function createRealm3d(canvas){
   const ax=lean?Math.floor(eye.x/4)*4+2:0,ay=lean?Math.floor(eye.y/4)*4+2:0;
   const coarse=(x,y)=>lean&&reliefBand(x,y,ax,ay,5)==='out';
   const roadArt=!cam.fp&&!cam.commandTopDown&&!cam.handheld&&cam.mist?.mode!=='low'&&cam.scale>=22;
-  const style=(x,y,land)=>(land?calendar+'/'+reliefBand(x,y,rx,ry,34)+'/'+resourceArtBand+'/'+Number(roadArt):'-')+'/'+Number(fine(x,y))+'/'+Number(coarse(x,y));
-  const key=[environment,calendar,resourceArtBand,roadArt,fogStamp(cam.mist),rx,ry,region.r,p.role,s.mapRevision,p.fogRevision,s.soilPaintVersion??0,lean,ax,ay].join('/');
+  const style=(x,y,land)=>(land?[calendar,resourceArtBand,Number(roadArt),Number(lowFoliage),Number(showFoliage),...foliageRadii.map(r=>reliefBand(x,y,rx,ry,r))].join('/'):'-')+'/'+Number(fine(x,y))+'/'+Number(coarse(x,y));
+  const key=[environment,calendar,resourceArtBand,roadArt,lowFoliage,showFoliage,fogStamp(cam.mist),rx,ry,region.r,p.role,s.mapRevision,p.fogRevision,s.soilPaintVersion??0,lean,ax,ay].join('/');
   let shade,roads;
   const roadPainter=()=>roads??=createTerrainRoadPainter({
    see:(x,y)=>explored(p,x,y),diamond:(x,y)=>reliefDiamond(s,x,y),
@@ -2464,7 +2474,7 @@ export function createRealm3d(canvas){
      mesh=buildHexGround(s,shade,reliefCells(q.x,q.y,q.ground),hexDetail,p,leanTerrain);
     }
     return {mesh,hexDetail,leanTerrain,
-     scenery:paintLand(s,p,cam,c,region,reliefCells(q.x,q.y,q.land),roadPainter)};
+     scenery:paintLand(s,p,cam,c,region,reliefCells(q.x,q.y,q.land),roadPainter,lowFoliage)};
    }
   });
   canvas.dataset.terrainChunkShape='hex';canvas.dataset.reliefPending=String(frame.pending);canvas.dataset.reliefNear=String(frame.local);canvas.dataset.reliefFar=String(frame.far);

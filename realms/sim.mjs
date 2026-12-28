@@ -1,3 +1,5 @@
+import {woodlandResourceAt,takeWoodlandResource,regrowWoodlandResources} from './world.mjs';
+import {WOODLAND_CRAFTS} from './industry.mjs';
 import {streamKarst} from './world.mjs';
 import {prepareGridFlank,armGridFlank,acceptGridFlank,cancelGridFlank,stepGridFlanks,gridFlankView} from './subclass-grid-flank.mjs';
 import {deadZoneAt,deadZoneView,stepDeadZones} from './subclass-dead-zone.mjs';
@@ -24863,6 +24865,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   settleOldCorpses(s);
   advanceSettlementLedger(s,dt,{speech:warSpeech,walk,sector});
   // Resolve delayed visual transitions once, not on every renderer frame.
+  regrowWoodlandResources(s);
   if((s.resourceMaturesAfter??0)<=s.time){
    s.resourceMaturesAfter=s.time+.6;
    for(const [k,n] of Object.entries(s.nodes)){
@@ -27403,8 +27406,27 @@ function applyRealmAction(s,role,a){
   if(distance(p,job)>Math.max(3,job.radius+.7)||p.inside&&p.inside!==job.target){err='Stand next to the construction site to cancel it.';break;}
   dialogue=msg(true,cancelBuildingSite(s,job));break;
  }
+ case 'woodlandCraft':{
+  const r=Object.hasOwn(WOODLAND_CRAFTS,a.recipe)?WOODLAND_CRAFTS[a.recipe]:null;
+  if(!r||!alive(p)||p.ghost||p.offline||p.combat||p.guardHeld||p.rest||royalDetained(s,p)||jailedActor(s,p))return msg(false,'Choose a woodland recipe while safe.');
+  const paid=spendRealmCraft(s,p,r.inputs);if(!paid.ok)return paid;
+  const floor=craftLooseOutput(s,p,r.item,r.count,bannerForCraft(s,p));
+  return msg(true,'Made '+r.count+' '+display(r.item)+'.'+(floor?' Extra output is on the ground nearby.':''));
+ }
  case 'gather':{
   if(gatheringBusy(s,p))return msg(false,gatherWait);
+  const wild=/^(-?\d+),(-?\d+)~w$/.exec(String(a.target));
+  if(wild){
+   const x=Number(wild[1]),y=Number(wild[2]);
+   if(a.mode!=null||a.grassSlot!=null||!alive(p)||p.ghost||p.offline||p.inside||houseLevel(p)||p.rest||royalDetained(s,p)||jailedActor(s,p)||!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||Math.abs(x)>1e8||Math.abs(y)>1e8||distance(p,{x:x+.5,y:y+.5})>2.5)return msg(false,'Choose a nearby outdoor plant.');
+   const q=woodlandResourceAt(s,x,y);
+   if(!q||distance(p,q)>1.7||!explored(p,q.x,q.y)||s.realmSight===1&&!realmCanSee(s,p,q))return msg(false,'Choose a visible plant within reach.');
+   if(!harvestCanCarry(s,p,q.item))return packFull();
+   if(!takeWoodlandResource(s,x,y,q))return msg(false,'This plant has been depleted.');
+   add(p.pack,q.item,1);grant(s,p,2);gatherPose(s,p,q.item==='fiber'||q.item==='sedgeReed'?'reap':'forage',q,null,q.item);
+   eventPoint(s,'gather',p.x,p.y,q.x,q.y,null,'gather',true,'foliage');
+   return msg(true,'Gathered 1 '+display(q.item)+'.');
+  }
   if(!harvestCanCarry(s,p,a.mode==='scoop'?'water':'wood'))return packFull();
   if(a.mode==='scoop'&&a.z!==undefined){
    err=scoopExcavatedPool(s,p,a);
@@ -28959,7 +28981,7 @@ function carryPlateSurface(s,d,g,mutate,f=null){
   const x=c.x+(v.dx??0),y=c.y+(v.dy??0);
   if(scoped(x,y))fineRiders.push({k,v,x,y,old:plateDisplacement(s,g,x,y)});
  }
- const tilesFields=['nodes','roads','roadTypes','roadLinks','roadBridges','footpaths','roadWidths','roadLines'];
+ const tilesFields=['nodes','woodlandNodes','roads','roadTypes','roadLinks','roadBridges','footpaths','roadWidths','roadLines'];
  const solidFields=['tileEarth','terrainGrade','voxelStrata','sedimentBed'];
  const offsets=s.plateTileOffsets??{},roadPoints=[];
  for(const k of new Set([...tilesFields,...solidFields].flatMap(field=>Object.keys(s[field]??{})))){

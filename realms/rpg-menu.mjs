@@ -1,3 +1,4 @@
+import {WOODLAND_CRAFTS} from './industry.mjs';
 import {learnedSubclassAbility} from './subclass-runtime.mjs';
 import {gearCommonPartInputs,gearFinePartInputs} from './gear.mjs';
 import {isFoodItem} from './food-items.mjs';
@@ -620,7 +621,7 @@ const disabledCraft=(label='Craft')=>'<button type="button" disabled>'+rpgEsc(la
 export function renderRpgCraft(p,state,packRecipes=[]){
  const supplies=state.craftInventory??p.pack??{};
  const groups=[
-  ['ammunition','Ammunition',[]],['bandages','Bandages',[]],['components','Equipment components',[]],['furniture','Furniture & decor',[]],['gardening','Gardening',[]],
+  ['ammunition','Ammunition',[]],['bandages','Bandages',[]],['components','Equipment components',[]],['furniture','Furniture & decor',[]],['gardening','Gardening',[]],['woodland','Woodland materials',[]],
   ['lighting','Lighting',[]],['packs','Packs & cloth',packRecipes],['shields','Shields',[]],['siege','Siege & camp gear',[]],
   ['storage','Storage & hauling',[]],['products','Workshop products',[]],['workstations','Workstations',[]]
  ];
@@ -635,6 +636,7 @@ export function renderRpgCraft(p,state,packRecipes=[]){
  find('ammunition').push(recipe('arrows','Arrows',state.arrowCost??{wood:1,fiber:1}, {act:'ammo',props:{item:'arrows'},label:'Make '+(state.ammoYield??8)+' arrows'}),
   recipe('bolts','Bolts',state.stationCraftingVersion===1?(industryRecipe('bolts',state)?.inputs??{}):state.boltCost??{wood:1,ore:1},
    {act:'ammo',props:{item:'bolts'},label:'Make '+(state.ammoYield??8)+' bolts',locked:state.stationCraftingVersion===1?'Made at a blacksmith.':''}));
+ for(const [id,r] of Object.entries(WOODLAND_CRAFTS))find('woodland').push(recipe('woodland:'+id,r.name,r.inputs,{act:'woodlandCraft',props:{recipe:id},label:'Make '+r.count+' '+display(r.item),object:'item:'+r.item,desc:r.description}));
  find('gardening').push(recipe('seed','Tree seed',{seed:1},{act:'plant',label:'Plant tree seed',desc:'Plant a seed to grow a tree.'}));
  if(state.handsVersion)find('shields').push(recipe('woodShield','Wooden shield',WOOD_SHIELD_COST,{act:'shieldCraft',label:'Craft wooden shield'}));
  for(const [item,def] of Object.entries(BANDAGES)){

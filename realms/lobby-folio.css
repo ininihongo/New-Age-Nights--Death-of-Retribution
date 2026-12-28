@@ -606,3 +606,127 @@
  .minimal-shell #lobby.lobby-folio .lobby-launch {padding:16px;}
  .minimal-shell #lobby.lobby-folio .lobby-launch .join button {flex-basis:100%;}
 }
+
+/* Character interactions: wide boards, compact response blocks, and usable
+   cards on touch. Scoped to conversation surfaces (including parked windows). */
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet]:is(
+ [data-sheet=resident],[data-sheet=social],[data-sheet=warAdvisor],[data-sheet=parley],
+ [data-sheet=rescue],[data-sheet=warPolicy],[data-sheet=fieldCampEntry],[data-sheet=fieldCampPolicy],
+ [data-sheet=warChallenge],[data-sheet=requisition],[data-sheet=posthouse],[data-sheet=talk]) {
+ width:min(1120px,calc(100vw - 24px));max-width:calc(100vw - 24px);container-type:inline-size;
+}
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet]:is(
+ [data-sheet=resident],[data-sheet=social],[data-sheet=warAdvisor],[data-sheet=parley],
+ [data-sheet=rescue],[data-sheet=warPolicy],[data-sheet=fieldCampEntry],[data-sheet=fieldCampPolicy],
+ [data-sheet=warChallenge],[data-sheet=requisition],[data-sheet=posthouse],[data-sheet=talk]) > header {
+ padding:9px 15px;position:sticky;top:0;z-index:6;
+}
+.minimal-shell :is(#dialog,[data-realm-window]):is([data-sheet=resident],[data-sheet=social],[data-sheet=warAdvisor],[data-sheet=parley],[data-sheet=rescue],[data-sheet=warPolicy],[data-sheet=fieldCampEntry],[data-sheet=fieldCampPolicy],[data-sheet=warChallenge],[data-sheet=requisition],[data-sheet=posthouse],[data-sheet=talk]) > :is(#body,[data-realm-window-body]){
+ padding:12px 15px;line-height:1.35;overflow-wrap:anywhere;
+}
+.minimal-shell .interaction-identity {
+ display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 10px;padding:0 0 8px;border-bottom:1px solid #b38b5866;
+}
+.minimal-shell .interaction-identity > :is(p,blockquote,details){margin:0!important;}
+.minimal-shell .interaction-identity .rpg-voice{padding:5px 9px;font-size:1rem;line-height:1.25;flex:1 1 235px;}
+.minimal-shell .interaction-identity .resident-talents{padding:2px 6px;border:1px solid #c6956555;border-radius:4px;}
+.minimal-shell .interaction-board,.minimal-shell .interaction-command-grid,.minimal-shell .interaction-muster {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));align-items:start;gap:10px;margin:0 0 8px;
+}
+.minimal-shell .interaction-board:empty{display:none}
+.minimal-shell .interaction-muster{grid-template-columns:repeat(2,minmax(0,1fr))}
+.minimal-shell :is(.interaction-group,.interaction-board>.audience-card){
+ border:1px solid #ac7b4b9c;border-top-color:#d3aa72b0;border-radius:6px;
+ padding:9px;background:linear-gradient(135deg,#aa754b15,#170f0a20);min-width:0;margin:0!important;
+}
+.minimal-shell :is(#body,[data-realm-window-body]) :is(.interaction-group,.interaction-board>.audience-card) > h3{
+ margin:0 0 7px;color:#f4d599;font:600 1.03rem/1.2 var(--rpg-serifs);letter-spacing:.015em;
+ padding:0 0 5px;border-bottom:1px solid #ad7b4f55;
+}
+.minimal-shell :is(.interaction-actions,.interaction-quick-actions){
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:5px;align-items:stretch;min-width:0;
+}
+.minimal-shell :is(.interaction-actions,.interaction-quick-actions) > :not(button){grid-column:1/-1;min-width:0;margin:0}
+.minimal-shell :is(.interaction-actions,.interaction-quick-actions,.interaction-command-categories) button{
+ text-align:left;height:auto;min-height:40px;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px 9px;
+ font-size:.92rem;line-height:1.25;color:#f8e8ce;border-color:#ac805986;background:#bc8a5515;
+}
+.minimal-shell :is(.interaction-actions,.interaction-quick-actions,.interaction-command-categories) button:disabled{opacity:.5;cursor:not-allowed}
+.minimal-shell :is(.interaction-actions,.interaction-quick-actions,.interaction-command-categories) button:not(:disabled):is(:hover,:focus-visible){background:#ad805343;border-color:#facb84;outline-color:#facb84}
+.minimal-shell .interaction-group .replyChoices,.minimal-shell .interaction-board .audience-actions{
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:5px;
+}
+.minimal-shell :is(.interaction-group,.interaction-board>.audience-card) :is(p,small){margin:3px 0 6px;line-height:1.35}
+.minimal-shell .interaction-group .replyChoices > :not(button){grid-column:1/-1}
+.minimal-shell .interaction-group .bandage-treatment{display:flex;flex-wrap:wrap;gap:6px}
+.minimal-shell .interaction-group .bandage-treatment select{flex:1 1 180px;min-width:0;max-width:100%}
+.minimal-shell .interaction-group .bandage-treatment button{flex:1 0 auto}
+.minimal-shell .interaction-report{padding:5px 0!important;margin:4px 0!important}
+.minimal-shell :is(#dialog,[data-realm-window]):is([data-sheet=resident],[data-sheet=social],[data-sheet=warAdvisor],[data-sheet=parley],[data-sheet=rescue],[data-sheet=warPolicy],[data-sheet=fieldCampEntry],[data-sheet=fieldCampPolicy],[data-sheet=warChallenge],[data-sheet=requisition],[data-sheet=posthouse]) .replyChoices{
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:5px;
+}
+.minimal-shell :is(#dialog,[data-realm-window]):is([data-sheet=resident],[data-sheet=social],[data-sheet=warAdvisor]) .workplace-list,
+.minimal-shell :is(#dialog,[data-realm-window])[data-sheet=social] .social-list{
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));align-items:start;gap:7px;
+}
+.minimal-shell :is(#dialog,[data-realm-window]) .interaction-command-header{
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin-bottom:6px;
+}
+.minimal-shell .interaction-command-header p{margin:3px 0}
+.minimal-shell .interaction-command-categories{display:none}
+.minimal-shell .interaction-command-grid{
+ grid-template-columns:repeat(6,minmax(0,1fr));
+ grid-template-areas:'movement movement camp camp formation formation' 'engagement engagement facing map map campaign';
+}
+.minimal-shell .interaction-command-grid [data-command-group="Movement"]{grid-area:movement}
+.minimal-shell .interaction-command-grid [data-command-group="Field camp"]{grid-area:camp}
+.minimal-shell .interaction-command-grid [data-command-group="Formation"]{grid-area:formation}
+.minimal-shell .interaction-command-grid [data-command-group="Engagement"]{grid-area:engagement}
+.minimal-shell .interaction-command-grid [data-command-group="Facing"]{grid-area:facing}
+.minimal-shell .interaction-command-grid [data-command-group="Map orders"]{grid-area:map}
+.minimal-shell .interaction-command-grid [data-command-group="Campaign"]{grid-area:campaign}
+.minimal-shell .interaction-muster .rts-address-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+.minimal-shell .interaction-muster [id=rtsMusterStatus]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:5px}
+.minimal-shell .interaction-muster [id=rtsMusterStatus] p{padding:6px;border:1px solid #ad805344;border-radius:4px;}
+.minimal-shell .interaction-muster :is(.rts-address-list,[id=rtsMusterStatus]){max-height: min(42dvh,360px);overflow:auto;overscroll-behavior:contain;margin-top:6px}
+.minimal-shell .interaction-address{margin:4px 0 9px!important;padding:4px 8px!important;}
+.minimal-shell .interaction-address .rts-address-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));max-height:32dvh;overflow:auto}
+.minimal-shell :is(#dialog,[data-realm-window]) [data-act=talkPage][data-kind=""]{margin-top:6px;}
+@container (max-width:790px){
+ .minimal-shell .interaction-command-categories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:5px;margin:8px 0;}
+ .minimal-shell .interaction-command-categories button{text-align:center}
+ .minimal-shell .interaction-command-categories button[aria-pressed=true]{background:#bd8b434a;border-color:#e2ba79;color:#fff0c9}
+ .minimal-shell .interaction-command-grid{display:block}
+ .minimal-shell .interaction-command-grid .rts-command-group[data-current=false]{display:none}
+}
+@container (max-width:540px){
+ .minimal-shell .interaction-board{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .minimal-shell .interaction-board>.audience-card{grid-column:1/-1}
+ .minimal-shell .interaction-board>.interaction-group{padding:7px}
+ .minimal-shell .interaction-board>.interaction-group .interaction-actions{grid-template-columns:1fr}
+ .minimal-shell .interaction-muster{grid-template-columns:1fr}
+ .minimal-shell .interaction-identity{gap:3px 8px}
+ .minimal-shell .interaction-identity .rpg-voice{flex-basis:100%}
+ .minimal-shell .interaction-muster :is(.rts-address-list,[id=rtsMusterStatus]){max-height:30dvh}
+}
+@container (max-width:310px){.minimal-shell .interaction-board{grid-template-columns:1fr}}
+@media (max-width:760px),(max-height:500px),(pointer:coarse) and (max-width:1000px){
+ .minimal-shell :is(#dialog,[data-realm-window])[open]:is([data-sheet=resident],[data-sheet=social],[data-sheet=warAdvisor],[data-sheet=parley],[data-sheet=rescue],[data-sheet=warPolicy],[data-sheet=fieldCampEntry],[data-sheet=fieldCampPolicy],[data-sheet=warChallenge],[data-sheet=requisition],[data-sheet=posthouse],[data-sheet=talk]):not([data-layout-custom],[data-realm-window-position],[data-sheet-minimized]){
+  inset:calc(var(--safe-top) + 5px) var(--safe-right) auto var(--safe-left);width:calc(100vw - var(--safe-left) - var(--safe-right) - 12px);margin:0 auto;
+  max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 12px);
+  max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 14px);overflow:auto;
+ }
+ .minimal-shell :is(#dialog,[data-realm-window]):is([data-sheet=resident],[data-sheet=social],[data-sheet=warAdvisor],[data-sheet=parley],[data-sheet=rescue],[data-sheet=warPolicy],[data-sheet=fieldCampEntry],[data-sheet=fieldCampPolicy],[data-sheet=warChallenge],[data-sheet=requisition],[data-sheet=posthouse],[data-sheet=talk]) > :is(#body,[data-realm-window-body]){padding:8px;touch-action:pan-y}
+ .minimal-shell :is(.interaction-actions,.interaction-quick-actions,.interaction-command-categories) button{min-height:44px;font-size:.87rem;padding:5px 7px}
+}
+/* Short landscape screens cannot display the full command atlas. */
+@media(max-height:570px){
+ .minimal-shell .interaction-command-categories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,98px),1fr));gap:5px;margin:5px 0}
+ .minimal-shell .interaction-command-categories button{text-align:center;min-height:36px;padding:3px 5px}
+ .minimal-shell .interaction-command-categories button[aria-pressed=true]{background:#bd8b434a;border-color:#e2ba79;color:#fff0c9}
+ .minimal-shell .interaction-command-grid{display:block}
+ .minimal-shell .interaction-command-grid .rts-command-group[data-current=false]{display:none}
+ .minimal-shell .interaction-command-grid .interaction-actions{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
+}
+
+.minimal-shell :is(#dialog,[data-realm-window]):is([data-sheet=resident],[data-sheet=social],[data-sheet=warAdvisor],[data-sheet=parley],[data-sheet=rescue]) .dialog-result{margin:0 0 8px}

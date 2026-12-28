@@ -23,7 +23,7 @@ import {soilShadeBand,soilWetShadeBand,soilPaintRevision} from './soil-moisture.
 import {classicGroundBump} from './ground-bump.mjs';
 import {fineSnowSurface,withBuildingQueries} from './world.mjs';
 import {fineSnowRelief,snowDiamondPlan,connectedSnowPlan} from './terrain3d.mjs';
-import {drawResourceSprite,resourceBundle} from './resource-art.mjs';
+import {drawResourceSprite,resourceBundle,grassUniformScale,grassHabitat,grassModel,paintFoliageFlat,woodlandCoverAt,foliageVisible} from './resource-art.mjs';
 import {appendExplorationHexPath,chartedHex,chartedWorld,settledSnowHexes} from './exploration-hex.mjs';
 import {resourceBaseDesign,resourceDesignSeed,resourceDesignStyle} from './resource-designs.mjs';
 import {contactPaint,createFlatContact} from './object-contact.mjs';
@@ -711,12 +711,12 @@ function classicResourceInk(c){
  return {snow,plants};
 }
 function paintClassicResource(ctx,s,node,u,v,x,y,cam,c,ink){
- const {snow,plants}=ink,n=node.kind,z=cam.scale,skew=n==='grass'&&node.axes&&typeof ctx.transform==='function';
- if(skew){
-  // The Classic image projects the tuft's ground depth and height onto one
-  // screen axis; retain its exact anchor for both artwork and picking.
-  const [sx,sy,sz]=node.axes,py=.26*sy+.74*sz;
-  ctx.save();ctx.transform(sx,0,0,py,x*(1-sx),y*(1-py));
+ const {snow,plants}=ink,n=node.kind,z=cam.scale;
+ if(n==='grass'){
+  const variation=resourceDesignSeed(node),habitat=grassHabitat(s,u,v,terrain(s,u,v)),
+   size=z*resourceVisualScale(node)*grassUniformScale(node.axes);
+  if(classicRichArt(z,cam.mist?.mode==='low')&&drawResourceSprite(ctx,'grass',x,y,size,variation,c,null,true,null,null,habitat))return;
+  paintFoliageFlat(ctx,grassModel(variation,habitat),x,y,size,variation,c,0);return;
  }
  const art=(kind,size,hasFruit,deposit,stage)=>{
   const plant=REALM_FLORA[node.species],variation=resourceDesignSeed(node,stage);
@@ -726,7 +726,7 @@ function paintClassicResource(ctx,s,node,u,v,x,y,cam,c,ink){
  const growing=(n==='stump'||n==='sapling')&&node.growth>0;
  if(n!=='sapling'||node.growth==null)art(n==='spring'&&s.directed&&!waterAt(s,u,v)?'drySpring':n,z*resourceVisualScale(node),n!=='bush'||node.food>0,node.deposit);
  if(growing)art('tree',z*resourceVisualScale(node)*(.055+.945*node.growth),true,null,'growth');
- if(skew)ctx.restore();
+
 }
 // The 208 px sprite baseline at 71 pixels per world unit, times the
 // largest (1.62) node scale, can place canopy pixels 4.75 tiles north.
@@ -906,15 +906,26 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
    const plantsAtY=[];
    for(let x=x0-side;x<=x1+side;x++){
     if(!explored(p,x,y)||!fogShown(mist,x+.5,y+.5,6,true))continue;
-     for(const node of resourceNodesAt(s,x,y)){
+     const nodes=resourceNodesAt(s,x,y);
+     for(const node of nodes){
       if(y>y1+1&&!timberKind(node.kind))continue;
       const rx=node.x??x+.5,ry=node.y??y+.5;
       if(chartedWorld(p,rx,ry))plantsAtY.push({x,y,rx,ry,node});
      }
+     if(y<=y1+1&&foliageVisible(cam)){
+      const kind=terrain(s,x,y),row=kind==='forest'?woodlandCoverAt(s,x,y,kind,roadTier(s,x,y),nodes,c):null;
+      if(row&&chartedWorld(p,row.x,row.y))plantsAtY.push({x,y,rx:row.x,ry:row.y,woodland:row});
+     }
    }
    // The hover probe picks the frontmost root by these same coordinates.
    plantsAtY.sort((a,b)=>a.ry-b.ry||a.rx-b.rx);
-   for(const {x,y,rx,ry,node} of plantsAtY){
+   for(const {x,y,rx,ry,node,woodland} of plantsAtY){
+    if(woodland){
+     const size=z*woodland.scale,power=cam.handheld||cam.mist?.mode==='low';
+     if(!classicRichArt(z,power)||!drawResourceSprite(ctx,'woodland:'+woodland.name,X(rx),Y(ry),size,woodland.variation,c))
+      paintFoliageFlat(ctx,woodland.name,X(rx),Y(ry),size,woodland.variation,c,power?0:1);
+     continue;
+    }
     paintClassicResource(ctx,s,node,x,y,X(rx),Y(ry),cam,c,ink);
     if(rootedTimber(node.kind)&&Number.isFinite(node.fellAt)&&node.fellAt+TREE_FALL_SECONDS>=s.time-.5)falls.push({x:rx,y:ry,node});
    }
@@ -1275,10 +1286,10 @@ function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
  const x0=Math.floor(cx-rx)-1,x1=Math.ceil(cx+rx)+1,y0=Math.floor(cy-ry)-1,y1=Math.ceil(cy+ry)+1;
  let track=mapRegionStamps.get(canvas);if(!track){track={};mapRegionStamps.set(canvas,track);}
  const stamp=regionMapStamp(track,s,p,cx-rx,cy-ry,cx+rx,cy+ry);
- const theme=[heraldry.stamp,Math.floor(realmCalendarTime(s)/DAY*4),fogStamp(cam.mist),s.seed,s.settlementGen,
+ const theme=[heraldry.stamp,Number(!!cam.commandTopDown),Math.floor(realmCalendarTime(s)/DAY*4),fogStamp(cam.mist),s.seed,s.settlementGen,
   s.waterFeeds?0:s.waterRevision??0,c.index,c.blendTo,Math.round(c.blend*16),Math.round(c.snowCover*14),s.directed?Math.round(tideLevel(s)*6):0].join('/');
  const version=theme+'/'+stamp+'/'+(s.hexTerritory===1?s.mapRevision:0)+'/'+groundSoilStamp(s,x0,y0,x1,y1);
- const tileTheme=[heraldry.stamp,cam.mist?.mode??'',s.seed,s.settlementGen,s.waterFeeds?0:s.waterRevision??0,c.index,c.blendTo,Math.round(c.blend*16),Math.round(c.snowCover*14)].join('/');
+ const tileTheme=[heraldry.stamp,Number(!!cam.commandTopDown),cam.mist?.mode??'',s.seed,s.settlementGen,s.waterFeeds?0:s.waterRevision??0,c.index,c.blendTo,Math.round(c.blend*16),Math.round(c.snowCover*14)].join('/');
  let atlas=old,bank=classicPatchBanks.get(canvas);
  if(!scope||!bank){bank={entries:new Map(),pixels:0};classicPatchBanks.set(canvas,bank);}
  const artScale=classicRasterScale(z,cam.mist?.mode==='low'),artRatio=cam.handheld?1:Math.max(1,ratio);

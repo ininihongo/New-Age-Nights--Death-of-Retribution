@@ -4,6 +4,7 @@ import {CLASS_PROPS} from './subclass-props.mjs';
 const CARRY_MASS=Object.freeze({
  ...Object.fromEntries(Object.entries(CLASS_PROPS).map(([k,o])=>[k,o.mass])),
  gold:0,farmEgg:12,rawWool:18,freshMilk:38,feather:5,manure:40,compost:35,cheese:22,farmMeal:37,woolYarn:20,woolCloth:36,wood:500,stone:250,dirt:100,wetDirt:132,ore:300,crystal:35,fiber:10,driedFruit:50,water:65,emptyBucket:35,seed:5,arrows:5,bolts:8,
+ fernFrond:8,moss:10,wildflower:6,leafLitter:8,sedgeReed:14,wildGreens:12,woodSorrel:8,forestMushroom:15,
  snow:25,ice:100,blackberry:12,salmonberry:12,huckleberry:10,serviceberry:10,meat:70,
  sand:110,clay:125,hide:100,grain:40,bark:35,ash:15,
  quartz:65,feldspar:125,calcite:125,coal:110,goldOre:375,silverOre:325,copperOre:275,zincOre:225,

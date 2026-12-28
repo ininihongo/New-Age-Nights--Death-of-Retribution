@@ -24,10 +24,12 @@ const ores={
 };
 const palettes={
  blackberry:'#433858',salmonberry:'#e9826e',huckleberry:'#635d99',serviceberry:'#8c576d',gold:'#d9a14b',grain:'#d4aa5a',seed:'#946b3a',
+ fernFrond:'#508143',moss:'#65884a',wildflower:'#d6a05a',leafLitter:'#a37b43',sedgeReed:'#a3a95d',wildGreens:'#499154',woodSorrel:'#76a84c',forestMushroom:'#c4916e',
  fiber:'#b6aa6b',cloth:'#ddd1ad',canvas:'#bea67c',dyedCloth:'#965362',fullcloth:'#677f98',leather:'#995934',hide:'#b98458',strap:'#7b4734',
  wraps:'#d7caa7',rag:'#c8b992',bandageCloth:'#c6bdad',bandageWrap:'#e6dfd1',meat:'#aa514a',bread:'#be793d',driedFruit:'#8c6350',dough:'#dfc89a',
 };
 const family={
+ fernFrond:'leaf',moss:'leaf',wildflower:'leaf',leafLitter:'leaf',sedgeReed:'strands',wildGreens:'leaf',woodSorrel:'leaf',forestMushroom:'berries',
  gold:'coins',grain:'seeds',seed:'seeds',fiber:'strands',yarn:'strands',thread:'strands',string:'strands',
  cloth:'fabric',canvas:'fabric',dyedCloth:'fabric',fullcloth:'fabric',leather:'hide',hide:'hide',strap:'straps',rag:'fabric',
  bandageCloth:'fabric',bandageWrap:'fabric',wrap:'fabric',lining:'fabric',binding:'straps',

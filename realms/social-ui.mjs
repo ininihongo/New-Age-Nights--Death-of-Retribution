@@ -45,7 +45,7 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
   button('Accept',{act:'socialReply',id:o.id,accept:'yes'})+' '+button('Decline',{act:'socialReply',id:o.id})+'</li>').join('')+'</ul>';
  if(outgoing.length)out+='<h3>Awaiting a reply</h3><ul class="social-list">'+outgoing.map(o=>'<li>'+kinds[o.kind]+' offered to '+esc(name(o.to))+'</li>').join('')+'</ul>';
  if(detail){
-  out+='<div class="replyChoices">';
+  out+='<section class="interaction-group" aria-label="Relationships & invitations"><h3>Relationships & invitations</h3><div class="interaction-quick-actions">';
   if(peers?.[target]?.online){
    for(const kind of Object.keys(kinds)){
     const group=view[kind],same=group?.members?.includes(target);
@@ -57,8 +57,8 @@ export function socialPane({role,target,view,peers,near,button,esc,memberTabs={}
    }
   }
   if(view.friends.includes(target))out+=button('Remove friend',{act:'socialLeave',kind:'friend',target});
-  out+='</div>';
-  return out+'<p class="dim">'+help.party+' '+help.faction+'</p>';
+  out+='</div></section>';
+  return out+'<details aria-label="Membership permissions"><summary>Membership permissions</summary><p class="dim">'+help.party+'</p><p class="dim">'+help.faction+'</p></details>';
  }
  out+='<h3>Friends</h3>';
  if(!view.friends.length)out+='<p>No friends yet. Stand next to another player and press E or choose Interact to offer friendship.</p>';

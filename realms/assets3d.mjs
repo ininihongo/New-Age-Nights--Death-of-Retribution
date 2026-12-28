@@ -20,7 +20,7 @@ import {sampleActorWork,workCargoInk,workLogStack,visibleWorkEquipment} from './
 import {realmHandPresentation} from './sim.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
 import {addWayfarerCharacter,loadWayfarerCharacters,wayfarerCharactersReady} from './wayfarer-character.mjs';
-import {resourceBundle,sculptBundle,sculptResource,sculptGrass} from './resource-art.mjs';
+import {resourceBundle,sculptBundle,sculptResource,sculptGrass,grassUniformScale} from './resource-art.mjs';
 import {humanAppearance,appearancePalette,adultClothedProfile} from './appearance.mjs';
 import {REALM_FLORA} from './world.mjs';
 import {wildType,oozeMass,oozeTint} from './wildlife.mjs';
@@ -121,13 +121,14 @@ export function addFallingTreeModel(mesh,node,x,y,h,variation,climate,time,detai
  };
  addLandscapeModel(tree,node.kind==='deadStump'?'deadTree':'tree',0,0,0,variation,climate,k,REALM_FLORA[node.species],true,null,detail);
 }
-export function addLandscapeModel(mesh,kind,x,y,h,variation=.5,climate,sizeScale=1,plant=null,hasFruit=true,deposit=null,detail=0,axes=null){
+export function addLandscapeModel(mesh,kind,x,y,h,variation=.5,climate,sizeScale=1,plant=null,hasFruit=true,deposit=null,detail=0,axes=null,habitat='meadow'){
  if(!kind||kind==='clear')return;
  if(kind==='grass'||woodyDebris(kind)||detail>0){
-  const [sx,sy,sz]=axes??[1,1,1];
+  const uniform=kind==='grass'?grassUniformScale(axes):1;
+  const [sx,sy,sz]=kind==='grass'?[uniform,uniform,uniform]:axes??[1,1,1];
   const at=([a,b,z])=>[x+a*sizeScale*sx,y+b*sizeScale*sy,h+z*sizeScale*sz];
   const local={tri(a,b,d,color){mesh.tri(at(a),at(b),at(d),color);}};
-  if(kind==='grass')sculptGrass(local,variation,climate,detail);
+  if(kind==='grass')sculptGrass(local,variation,climate,detail,habitat);
   else sculptResource(local,kind,variation,climate,plant,hasFruit,deposit,detail);
   return;
  }

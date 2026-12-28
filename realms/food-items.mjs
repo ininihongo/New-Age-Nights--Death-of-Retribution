@@ -1,5 +1,5 @@
 // Food is a category, not a physical stack. Every transfer keeps its item ID.
-export const FOOD_FORAGE_NUTRITION=Object.freeze({blackberry:35,salmonberry:34,huckleberry:38,serviceberry:36});
+export const FOOD_FORAGE_NUTRITION=Object.freeze({blackberry:35,salmonberry:34,huckleberry:38,serviceberry:36,wildGreens:20,woodSorrel:17,forestMushroom:28});
 export const FOOD_NUTRITION=Object.freeze({meat:30,bread:46,stew:52,cheese:42,farmMeal:54,
  driedFruit:36,farmEgg:23,freshMilk:25,grain:14,...FOOD_FORAGE_NUTRITION});
 const foodIngredientSet=new Set(['flour','meal','dough']);

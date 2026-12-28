@@ -25,7 +25,7 @@ function gridGroup(w,h,stack,names){
 }
 gridGroup(1,1,30,'fiber seed sand ash yarn');
 gridGroup(1,1,24,'arrows bolts grain');
-gridGroup(1,1,12,'driedFruit blackberry salmonberry huckleberry serviceberry bark crystal diamond charcoal flour meal');
+gridGroup(1,1,12,'fernFrond moss wildflower leafLitter sedgeReed wildGreens woodSorrel forestMushroom driedFruit blackberry salmonberry huckleberry serviceberry bark crystal diamond charcoal flour meal');
 gridGroup(1,1,10,'dirt wetDirt snow clay quartz feldspar calcite coal mica amphibole pyroxene olivine garnet');
 gridGroup(1,1,8,'cloth dyedCloth fullcloth leather strap canvas lockpick rag clothBandage wrapping dough bread stew dye');
 gridGroup(1,1,6,'stone ore goldOre silverOre copperOre ironOre zincOre granite basalt gabbro peridotite ice ironFittings horseshoes');
