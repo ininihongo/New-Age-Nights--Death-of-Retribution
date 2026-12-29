@@ -1,3 +1,4 @@
+import {manualFineEarthCount} from './world.mjs';
 import {canApplyDeadZone,applyDeadZone} from './subclass-dead-zone.mjs';
 import {canApplyFaultRoof,applyFaultRoof} from './subclass-shoring.mjs';
 import {canApplyMargin,applyMargin} from './subclass-margin.mjs';
@@ -84,7 +85,7 @@ function chasmRows(ctx,at,o){
  const actors=[p,...(api.near?.(s,at.x,at.y,radius+1)??[])].filter(a=>a.hp>0&&!a.ghost&&!a.dead&&api.sameSpace(s,p,a));
  if(legal.some(h=>actors.some(a=>gap(a,h)<.48)))return [];
  const needed=legal.filter(h=>!s.fineEarth[hexKey(h.q,h.r)]).length;
- if(Object.keys(s.fineEarth).length+needed>VOXEL_EDIT_MAX)return [];
+ if(manualFineEarthCount(s)+needed>VOXEL_EDIT_MAX)return [];
  return legal;
 }
 function waterPlacementRows(ctx,at,o){
@@ -372,7 +373,7 @@ function repairRows(p,o){
 }
 function glassTerrainRows(ctx,at,o){
  const {s}=ctx;if(at.inside||!s.fineEarth)return [];
- let available=VOXEL_EDIT_MAX-Object.keys(s.fineEarth).length;
+ let available=VOXEL_EDIT_MAX-manualFineEarthCount(s);
  return local(ctx,at,clamp(o.radius??.65,.29,6)).filter(h=>{
   const row=s.fineEarth[hexKey(h.q,h.r)];
   if(row?.magicMaterial==='glass'||row?.opened||row?.graveDepth||row?.wardLift)return false;

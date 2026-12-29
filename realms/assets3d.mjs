@@ -25,7 +25,7 @@ import {resourceBundle,sculptBundle,sculptResource,sculptGrass,grassUniformScale
 import {humanAppearance,appearancePalette,adultClothedProfile} from './appearance.mjs';
 import {REALM_FLORA} from './world.mjs';
 import {wildType,oozeMass,oozeTint} from './wildlife.mjs';
-import {YARD_FURNITURE,architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,architectureTent,architectureTentHeight,campTentProfile,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts} from './architecture.mjs';
+import {YARD_FURNITURE,architectureStyle,architectureBounds,architectureOutline,architectureWindows,architectureDoorless,architectureTent,architectureTentHeight,campTentProfile,entranceSign,architectureFurnishings,buildingSconce,drawFurnitureParts,drawNoticePosterParts,noticePosterStages} from './architecture.mjs';
 // Original, dependency-free low-poly meshes. X/Y are the terrain plane, H is up.
 const tau=Math.PI*2;
 const wristGripWeapons=new Set(['sword','axe','hatchet','greatclub','wand','quarterstaff','spellstaff','shepherdCrook']);
@@ -2051,16 +2051,37 @@ function addMountedSconce(box,b,exterior,cutaway=false,mesh=null,h=0){
  const [x,y,z]=at([lamp.x,lamp.y,lamp.z??0]);
  if(!addWayfarerFixture(mesh,lamp,x,y,z,a+(lamp.angle??0)))drawFixture(furnitureBoxes(box,lamp),lamp);
 }
-function interiorStuff(box,b,story,plan,mesh,h=0){
+function interiorStuff(box,b,story,plan,mesh,h=0,view=null,structure=true){
  if(story===0)addMountedSconce(box,b,false,false,mesh,h);
  const a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2,at=localFaces(mesh,b,h+story*2,a);
  for(const prop of architectureFurnishings(b,story,plan)){
   const start=mesh?.values?.length,[x,y,z]=at([prop.x,prop.y,prop.z??0]);
-  if(!addWayfarerFixture(mesh,prop,x,y,z,a+(prop.angle??0)))drawFixture(furnitureBoxes(box,prop),prop);
+  if(prop.kind==='noticeBoard'){
+   const parts=furnitureBoxes(box,prop);
+   drawFixture(parts,prop);
+   drawNoticePosterParts(parts,prop,b.noticePosterStages??noticePosterStages(b));
+  }else if(!addWayfarerFixture(mesh,prop,x,y,z,a+(prop.angle??0)))drawFixture(furnitureBoxes(box,prop),prop);
   mesh?.contactPart?.('furniture',prop.id,start);
  }
+ if(structure)interiorStructure(box,b,story,plan,view);
+}
+function interiorStructure(box,b,story,plan,view){
  if(plan){
   if(plan.screen){const q=plan.screen;box(q.u,(q.v0+q.v1)/2,0,.09,q.v1-q.v0,.72,'#936b50');}
+  for(const q of plan.partitions?.find(w=>w.floor===story)?.segments??[]){
+   const len=Math.hypot(q.u1-q.u0,q.v1-q.v0);
+   if(len>.01){
+    const u=(q.u0+q.u1)*.5,v=(q.v0+q.v1)*.5,a=Math.atan2(q.v1-q.v0,q.u1-q.u0);
+    const height=view?.fullHeight?1.81:1.08;
+    box(u,v,0,len,.095,height,'#94704d',a);
+    box(u,v,height-.03,len,.115,.07,'#684b35',a);
+   }
+  }
+  if(b.type==='tavern'&&story===1)for(const r of plan.tavernRooms??[]){
+   const height=view?.fullHeight?1.69:1.02,open=view?.tavernRoom===r.id,width=r.gap*2-.025;
+   box(open?r.u-r.gap:r.u,open?r.hallV-width/2:r.hallV,.02,width,.075,height,'#795536',open?Math.PI/2:0);
+   box(open?r.u-r.gap:r.u+r.gap-.09,open?r.hallV-width+.08:r.hallV+.065,.48,.06,.06,.08,'#ddbb75');
+  }
   for(const r of plan.ramps){
    if(r.lower!==story&&r.lower+1!==story)continue;
    const up=r.lower===story,step=(r.to-r.from)/8,y=r.v,base=up?0:-1.74;
@@ -2526,9 +2547,13 @@ export function addBuildingModel(mesh,b,h,story=null,plan=null,snow=0,detail=tru
    const wallBox=section&&view.wallMesh?localBoxes(view.wallMesh,b.x,b.y,h+level*2,a):box;
    if(fitted)addFittedInteriorWalls(section&&view.wallMesh?view.wallMesh:mesh,b,h,level,plan,view?.cutaway||view?.mode!=='inside'&&!section,section?windows:[]);
    else shell(wallBox,poly,level,.036,section||view?.mode==='inside'?1.81:1.01,material,timber,v,view?.mode!=='inside'&&!section,section?windows:[]);
+   // Interior partitions, private bedroom doors and stairs can obscure the hero
+   // just like the exterior shell. Include their actual triangles in the same
+   // camera-only window; furnishings keep their own individual contact ranges.
+   interiorStructure(box,b,level,plan,view);
    if(mesh.values.length>walls)mesh.roomWall={start:walls,end:mesh.values.length};
   }
-  interiorStuff(box,b,level,plan,mesh,h);
+  interiorStuff(box,b,level,plan,mesh,h,view,false);
   if(b.type==='jail'&&level===0)addFittedJailCells(mesh,b,h);
  }
  if(authored)addWayfarerServiceEntrance(box,b,entranceRoom);

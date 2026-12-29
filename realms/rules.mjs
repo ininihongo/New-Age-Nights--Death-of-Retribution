@@ -118,7 +118,7 @@ export const HOUSING=['tent','hovel','house','home'];
 // Preserve serialized housing/mesh IDs: the visible chain is Tent, Hut, Hovel, House.
 export const realmHousingTier=type=>HOUSING.indexOf(type);
 export const realmHousingStudy='housing';
-export const JOBS={gatherer:'Gatherer',lumber:'Forester',mine:'Miner',store:'Hauler',granary:'Granary Hauler',armory:'Armory Clerk',builder:'Builder',market:'Trader',bank:'Banker',tavern:'Innkeeper',school:'Teacher',posthouse:'Messenger',cemetery:'Cemetery worker',smith:'Smith',bloomery:'Smelter',joinery:'Joiner',tannery:'Tanner',loomhouse:'Weaver',dyehouse:'Dyer',pottery:'Potter',glassworks:'Glassworker',gristmill:'Miller',bakehouse:'Baker',farmstead:'Farmer'};
+export const JOBS={gatherer:'Gatherer',lumber:'Forester',mine:'Miner',store:'Hauler',granary:'Granary Hauler',armory:'Armory Clerk',builder:'Builder',market:'Trader',bank:'Banker',tavern:'Innkeeper',school:'Teacher',posthouse:'Messenger',cemetery:'Cemetery worker',smith:'Smith',bloomery:'Smelter',joinery:'Joiner',tannery:'Tanner',loomhouse:'Weaver',dyehouse:'Dyer',pottery:'Potter',glassworks:'Glassworker',gristmill:'Miller',bakehouse:'Chef / Baker',farmstead:'Farmer'};
 export const MILITARY={barracks:{line:'melee',arms:['quarterstaff','axe','sword','gauntlet'],armor:['armor','leathers']},
  range:{line:'ranged',arms:['bow','crossbow'],armor:['leathers','armor']},
  university:{line:'magic',arms:['wand','spellstaff','book'],armor:['robes','leathers']}};

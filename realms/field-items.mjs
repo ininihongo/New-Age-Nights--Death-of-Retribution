@@ -1,3 +1,4 @@
+import {DRINK_HYDRATION,isDrinkItem} from './food-items.mjs';
 import {spellMediaGearName,isSpellMediaKind} from './spell-media.mjs';
 import {furnitureItem} from './architecture.mjs';
 import {proceduralMediumSkill} from './procedural-special.mjs';
@@ -174,8 +175,8 @@ export function describeRealmItem(s,key,p=null,instance=null){
   return description(info.title+' scroll','Use once to permanently learn '+info.title+'. '+info.description,info.stats);
  }
  if(read(REALM_SPELLS,k)||k==='heal'||k==='shield')return describeRealmAbility(s,k,p);
- const rec=industryRecipe(k,s),meal=read(INDUSTRY_FOOD,k),nutrient=k==='water'?'Thirst':meal?'Food':null,stats=[];
- if(nutrient)stats.push([nutrient+' restored',fmt((meal??36)*opt(s,k==='water'?'waterRestore':'foodRestore'))]);
+ const rec=industryRecipe(k,s),meal=isDrinkItem(k)?DRINK_HYDRATION[k]:read(INDUSTRY_FOOD,k),nutrient=isDrinkItem(k)?'Thirst':meal?'Food':null,stats=[];
+ if(nutrient)stats.push([nutrient+' restored',fmt((meal??36)*opt(s,isDrinkItem(k)?'waterRestore':'foodRestore'))]);
  const prop=furnitureItem(k);
  if(s?.stationCraftingVersion===1&&canHandcraftFurniture(s,prop))stats.push(['Craft by hand',quantities(handFurnitureCost(s,prop))]);
  else if(rec?.station==='workshop')stats.push(['Workshop Table',quantities(rec.inputs)]);
@@ -185,7 +186,7 @@ export function describeRealmItem(s,key,p=null,instance=null){
   if(k==='lockpick')stats.push(['Forge requirement',LOCKPICK_SKILL_TEXT]);
  }
  const inPack=read(p?.pack,k);if(Number.isFinite(inPack))stats.push(['In pack',inPack]);
- const text=read(ordinary,k)??(read(REALM_FORAGE,k)?'Eat this fruit or store it as food.':meal?'Eat it to replenish food.':rec?'A workshop product that can be stored or traded.':read(INDUSTRY_ITEMS,k)?'A material for workshops, storage, and trade.':'Inventory item.');
+ const text=read(ordinary,k)??(read(REALM_FORAGE,k)?'Eat this fruit or store it as food.':isDrinkItem(k)?'Drink to replenish thirst.':meal?'Eat it to replenish food.':rec?'A workshop product that can be stored or traded.':read(INDUSTRY_ITEMS,k)?'A material for workshops, storage, and trade.':'Inventory item.');
  return description(display(k),text,stats);
 }
 

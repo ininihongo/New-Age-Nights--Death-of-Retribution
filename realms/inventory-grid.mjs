@@ -34,7 +34,8 @@ gridGroup(1,1,8,'cloth dyedCloth fullcloth leather strap canvas lockpick rag clo
 gridGroup(1,1,6,'stone ore goldOre silverOre copperOre ironOre zincOre granite basalt gabbro peridotite ice ironFittings horseshoes');
 gridGroup(1,1,4,'book spellbook wand bottle glass pot tannin ironBar');
 gridGroup(1,1,1,'battlePlan furn_ledger furn_slate furn_jar furn_loaf furn_bowl');
-gridGroup(1,2,8,'water');
+gridGroup(1,2,8,'water beer herbalTea berryJuice wort');
+gridGroup(1,1,8,'malt roastMeat berryPreserve');
 gridGroup(1,2,5,'meat');
 gridGroup(1,2,4,'brick ironBloom');
 gridGroup(1,2,1,'axe sword mace club hammer dagger gauntlet hatchet sickle shortbow furn_handTorch furn_wallSconce furn_lantern furn_books');

@@ -19,7 +19,7 @@ export const INDUSTRY_RAW={
 };
 export const INDUSTRY_STATIONS={
  bloomery:'Bloomery',joinery:'Joinery',tannery:'Tannery',loomhouse:'Loomhouse',dyehouse:'Dyehouse',
- pottery:'Potter’s kiln',glassworks:'Glassworks',gristmill:'Gristmill',bakehouse:'Bakehouse',farmstead:'Farmstead'
+ pottery:'Potter’s kiln',glassworks:'Glassworks',gristmill:'Gristmill',bakehouse:'Bakehouse kitchen',farmstead:'Farmstead',tavern:'Tavern kitchen & brewery'
 };
 // Small field conversions use the same inventory spending and output path as other hand crafts.
 export const WOODLAND_CRAFTS=Object.freeze({
@@ -75,6 +75,13 @@ const industrialRecipes=[
  ['bread','Bread',5,'bakehouse','Bake bread',{dough:3,wood:1},3,13],
  ['stew','Pottage',6,'bakehouse','Simmer pottage',{meal:2,meat:1,water:2,wood:1},3,10],
  ['grain','Grain',2,'farmstead','Sow, water, and reap grain',{grain:1,water:2},5,65],
+ ['malt','Malted grain',4,'tavern','Steep grain, germinate and dry the malt',{grain:3,water:1,wood:1},3,28],
+ ['wort','Sweet wort',5,'tavern','Mash malt and boil the wort',{malt:3,water:4,wood:1},4,16],
+ ['beer','Beer (ale)',8,'tavern','Ferment the cooled wort in a covered barrel',{wort:4},4,100],
+ ['herbalTea','Herbal infusion',5,'bakehouse','Steep wild herbs in hot water',{woodSorrel:1,water:2,wood:1},2,6],
+ ['berryJuice','Berry juice',6,'bakehouse','Press and strain berries',{blackberry:2,water:1},2,7],
+ ['roastMeat','Roast meat',7,'bakehouse','Roast meat over the hearth',{meat:2,wood:1},2,10],
+ ['berryPreserve','Berry preserve',7,'bakehouse','Slow-cook berries into preserves',{serviceberry:3,wood:1},2,12],
  ...Object.values(FURNITURE_ITEMS).map(o=>[o.item,o.name,o.price,'joinery','Make '+o.name.toLowerCase(),o.cost,1,5])
 ];
 export const INDUSTRY_RECIPES=Object.fromEntries(industrialRecipes.map(([item,name,price,station,label,inputs,count,seconds])=>[item,{item,name,price,station,label,inputs,count,seconds}]));
@@ -171,6 +178,11 @@ export function recipeStationName(station){
  return station==='hand'?'By hand':station==='smith'?'Blacksmith forge':station==='workshop'?'Workshop Table':
   ({dryingRack:'Drying rack',cuttingBench:'Cutting bench',researchBench:'Research bench'})[station]??industrialLookup(INDUSTRY_STATIONS,station)??'Workshop';
 }
+const tavernKitchenItems=new Set(['herbalTea','berryJuice','roastMeat','berryPreserve','stew','farmMeal','bread']);
+export function industryRecipeAtStation(k,s,station){
+ const r=industryRecipe(k,s);if(!r)return undefined;
+ return r.station===station?r:station==='tavern'&&tavernKitchenItems.has(k)?{...r,station}:undefined;
+}
 export function industryRecipe(k,s){
  if(['cheese','farmMeal','woolYarn','woolCloth','compost'].includes(k)&&s?.husbandry?.version!==1)return undefined;
  return adjustedIndustryRecipe(industrialLookup(s?.stationCraftingVersion===1?industryV5:INDUSTRY_RECIPES,k),s);
@@ -199,18 +211,18 @@ export const industryRecipes=(station,s)=>{
  const modern=s?.stationCraftingVersion===1;
  const candidates=(modern?currentIndustryByStation:previousIndustryByStation).get(station)??industryNoRecipes;
  const list=s?.husbandry?.version===1?candidates:candidates.filter(r=>!['cheese','farmMeal','woolYarn','woolCloth','compost'].includes(r.item));
- return modern&&station==='smith'?list.map(r=>r.item==='bolts'?industryRecipe(r.item,s):r):list;
+ return station==='tavern'?[...list,...[...tavernKitchenItems].map(k=>industryRecipeAtStation(k,s,station)).filter(Boolean)]:modern&&station==='smith'?list.map(r=>r.item==='bolts'?industryRecipe(r.item,s):r):list;
 };
 export const savedIndustryRecipe=(q,s)=>{
  const version=q?.recipeVersion??0;
  // Never re-route an already paid batch because a recipe moved.
  const catalogue=version>=5?industryV5:version>=4?industryV4:version>=3?currentIndustries:version===2?industry186:version===1?industry185:INDUSTRY_RECIPES;
  const r=adjustedIndustryRecipe(industrialLookup(catalogue,q?.item),s);
- return r&&q.recipeInputs?{...r,inputs:q.recipeInputs,count:q.recipeCount}:r;
+ return r?{...r,...(q.recipeInputs?{inputs:q.recipeInputs,count:q.recipeCount}:{}),...(q.recipeStation==='tavern'&&tavernKitchenItems.has(r.item)?{station:'tavern'}:{})}:r;
 };
 export const industryJobSnapshot=(s,r)=>s.stationCraftingVersion===1?
  {recipeVersion:industryV5[r.item]!==industryV4[r.item]?5:industryV4[r.item]!==currentIndustries[r.item]?4:currentIndustries[r.item]!==industry186[r.item]?3:r.station==='workshop'?2:1,
-  ...(r.item==='bolts'?{recipeInputs:{...r.inputs},recipeCount:r.count}:{})}:{};
+  ...(r.station==='tavern'&&tavernKitchenItems.has(r.item)?{recipeStation:'tavern'}:{}),...(r.item==='bolts'?{recipeInputs:{...r.inputs},recipeCount:r.count}:{})}:r.station==='tavern'&&tavernKitchenItems.has(r.item)?{recipeStation:'tavern'}:{};
 
 export const industryStation=station=>station==='smith'||industrialOwn(INDUSTRY_STATIONS,station);
 export const industryBatchSeconds=(recipe,building,joineryBonus=0)=>recipe.seconds/buildingWorkRate(building)*(1-((recipe.inputs?.wood||recipe.inputs?.plank)?Math.min(.35,Math.max(0,joineryBonus)):0));
@@ -235,7 +247,7 @@ export function workshopAction(s,p,b,a,spend=null,joineryBonus=0){
   delete p.industryBatch;
   return industrialOk('Collected '+industryOutputLabel(rec)+'.');
  }
- const rec=industryRecipe(a.item,s);
+ const rec=industryRecipeAtStation(a.item,s,b.type);
  if(a.mode!=='start'||!rec||rec.station!==b.type)return industrialBad('This workshop does not make that product.');
  if(q)return industrialBad('Collect your current batch first.');
  if(rec.item==='lockpick'&&!lockpickCraftReady(p))return industrialBad(LOCKPICK_SKILL_TEXT);

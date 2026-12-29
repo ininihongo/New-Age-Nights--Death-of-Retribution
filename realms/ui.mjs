@@ -1,3 +1,5 @@
+import {realmTavernRoomView} from './sim.mjs';
+import {realmAdventureView} from './sim.mjs';
 import {foliageVisible} from './resource-art.mjs';
 import {realmGridFlankView} from './sim.mjs';
 import {realmSecretDoorKnown} from './sim.mjs';
@@ -97,7 +99,7 @@ import {createRealmWindows} from './realm-windows.mjs';
 import {socialPane,inviteHudMarkup} from './social-ui.mjs';
 import {realmIncomingInvitations,realmNpcInviteKind,realmSocialView,canSpeakToCitizen} from './sim.mjs';
 import {createImpactAudio,createImpactReader,impactSettings} from './impact-audio.mjs';
-import {TAVERN_MENU,tavernPrice,civicRetailPrice,civicSmithPrice,civicStallQuantity,CIVIC_POLICY_FIELDS,civicTownPolicy,civicTaxBalance,civicTaxForBuilding} from './civic-economy.mjs';
+import {TAVERN_MENU,tavernStaffRole,tavernPrice,civicRetailPrice,civicSmithPrice,civicStallQuantity,CIVIC_POLICY_FIELDS,civicTownPolicy,civicTaxBalance,civicTaxForBuilding} from './civic-economy.mjs';
 import {canManageCivicTown} from './sim.mjs';
 import {realmCivicHomeAdvice} from './sim.mjs';
 import {townMarketStock,farmGoodsReceipt} from './shop.mjs';
@@ -262,7 +264,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRealmAm
 window.addEventListener('offline',()=>{if(mode==='live')stopRealmAmbience();});
 window.addEventListener('pagehide',stopRealmAmbience);
 function soundRealmAction(a,res){
- const kind=a.action==='eat'?(a.item==='water'?'drink':'eat'):
+ const kind=a.action==='eat'?(['water','beer','herbalTea','berryJuice'].includes(a.item)?'drink':'eat'):
   a.action==='drink'?'drink':
   ['equip','gearEquip','gearUnequip','handEquip','weaponReady','backWeapon'].includes(a.action)||
   a.action==='equipmentDrag'&&a.target?.slot||a.action==='carryPack'&&['equip','unequip'].includes(a.mode)?'equip':
@@ -1797,6 +1799,11 @@ standProneButton.id='standProne';standProneButton.type='button';standProneButton
 standProneButton.setAttribute('aria-label','Stand from voluntary prone stance');
 handStatus.append(standProneButton);
 standProneButton.onclick=()=>{if(mode&&!layoutEditor.active()&&!sheetBlocksMovement())action({action:'standProne'},false);};
+const standSeatButton=document.createElement('button');
+standSeatButton.id='standSeat';standSeatButton.type='button';standSeatButton.hidden=true;standSeatButton.textContent='Stand up';
+standSeatButton.setAttribute('aria-label','Stand up from your chair');
+handStatus.append(standSeatButton);
+standSeatButton.onclick=()=>{if(mode&&!layoutEditor.active()&&!sheetBlocksMovement())void action({action:'standSeat'},false);};
 const breathStatus=document.createElement('small');breathStatus.id='breathStatus';breathStatus.hidden=true;handStatus.append(breathStatus);
 const tankStatus=document.createElement('small');tankStatus.id='tankStatus';tankStatus.hidden=true;handStatus.append(tankStatus);
 const refillTankButton=document.createElement('button');refillTankButton.id='refillTank';refillTankButton.type='button';refillTankButton.textContent='Refill air tank';refillTankButton.hidden=true;handStatus.append(refillTankButton);
@@ -1814,6 +1821,9 @@ function refreshHandStatus(p,spirit){
  hide(refillTankButton,tankStatus.hidden);refillTankButton.disabled=!!p.subclassTankRefill||(tank?.remaining??0)>=600-.01;
  const prone=!!(mode&&!spirit&&p.hp>0&&p.elementalStatuses?.prone?.voluntaryUntil>s.time);
  hide(standProneButton,!prone);standProneButton.disabled=!!p.elementalChannel||!!(p.combatCue?.contactEnd>s.time);
+ const takingSeat=!!(mode&&!spirit&&p.hp>0&&p.seatFixture);
+ hide(standSeatButton,!takingSeat);standSeatButton.textContent=p.seatFixture?.arrived?'Stand up':'Cancel seating';
+ standSeatButton.setAttribute('aria-label',p.seatFixture?.arrived?'Stand up from your chair':'Cancel approaching the chair');
  const gripping=!!(mode&&!spirit&&p.hp>0&&p.subclassGrappledUntil>s.time);
  hide(grappleEscapeButton,!gripping);
  grappleEscapeButton.disabled=gripping&&p.subclassEscapeAfter>s.time;
@@ -1913,7 +1923,7 @@ const skillHotbarRoot=$('abilityBar');
  viewport,sheet:hudSheet,canvas,live:()=>!!mode,
  mobileParts:['chat','world','hands','notices','tutorial','invites','patch'],
  mobileAvailable:id=>id!=='patch'||!$('patchNotice').hidden,
- mobileRequired:id=>id==='hands'&&[grappleEscapeButton,standProneButton,breathStatus,tankStatus,refillTankButton,igniteBladeButton].some(n=>!n.hidden),
+ mobileRequired:id=>id==='hands'&&[grappleEscapeButton,standProneButton,standSeatButton,breathStatus,tankStatus,refillTankButton,igniteBladeButton].some(n=>!n.hidden),
  mobileShortcut:()=>{if(!carryingSummary.hidden)carryingSummary.click();else if(mode&&!layoutEditor.active())toggleHudFromShortcut('pack');},
 
  canMinimizeSheet:()=>!criticalSheet()&&!dialogContext?.exiting,
@@ -2820,11 +2830,50 @@ function placePartyPing(pt){
   if(ok&&placing===plan){placing=null;cursor=null;}
  }).finally(()=>{plan.pending=false;});
 }
+let adventureCache=null;
+function adventureData(p=me()){
+ if(mode!=='solo')return s.adventureView??null;
+ const t=performance.now();
+ if(!adventureCache||adventureCache.s!==s||adventureCache.p!==p||adventureCache.until<t)adventureCache={s,p,until:t+220,value:realmAdventureView(s,p)};
+ return adventureCache.value;
+}
+function adventureAct(text,op,id,inn,worker=null){return button(text,{act:'adventureAct',op,id,inn,...(worker?{worker}:{})});}
+function adventureNoticeBoard(p,b){
+ const v=adventureData(p);if(!v||v.inn!==b?.id)return '<p>No posted notices yet.</p>';
+ return '<h3>Notice board</h3><p class="dim">Read a notice, then speak to the waiting worker at the tavern counter to register your quest. New notices arrive in person from neighboring settlements.</p>'+
+ (v.board.length?v.board.map(n=>'<article class="row"><div><strong>'+esc(n.title)+'</strong><small>Danger '+n.stage+'/4 · '+esc(n.reward)+' gold</small><p>'+esc(n.detail)+'</p>'+
+ (n.needs?'<p>'+esc(Object.entries(n.needs).map(([k,v])=>v+' '+display(k)).join(', '))+'</p>':'')+'<p class="dim">Location '+Math.round(n.x)+', '+Math.round(n.y)+'</p></div>'+
+ (n.status==='open'&&!v.completed?.includes(n.id)?adventureAct(v.selected?.id===n.id?'Selected':'Read notice','read',n.id,b.id):'<span>Answered</span>')+'</article>').join(''):'<p>No posted notices yet. Check again after the tavern workers arrive with local reports.</p>');
+}
+function adventureConversation(n,p){
+ const v=adventureData(p);if(!v)return '';
+ let out='';
+ const company=v.companies?.find(c=>c.leader===n.id);
+ if(company)out+=audienceCard('Adventurer recruitment',company.title??'Seeking company','<p>'+esc(company.count)+' companions so far. Introduce yourself and the leader will decide.</p>',company.eligible?adventureAct('Introduce myself and ask to join','join',company.id,v.inn):'<button disabled>Not currently eligible</button>');
+ if(v.own?.leader===n.id)out+=audienceCard('Your adventuring company',v.own.name??'Party leader','<p>'+esc(v.own.initiative?'Taking initiative':v.own.order?.label??v.own.phase)+'</p><p class="dim">'+v.own.strikes+' / 2 warnings</p>',adventureAct('Leave this company','leave',v.own.id,v.inn??''));
+ if(v.worker===n.id){
+  const chosen=v.board?.find(q=>q.id===v.selected?.id);
+  out+=audienceCard('Notice desk','Register or report a quest',
+   '<p>Choose a notice from the wall board before starting a quest.</p>'+
+   (chosen?'<p><strong>Selected: '+esc(chosen.title)+'</strong></p>':'')+
+   (v.quest?'<p><strong>'+esc(v.quest.title)+'</strong> · '+(v.quest.ready?'Ready to turn in':'In progress')+'</p>':''),
+   (!v.quest&&chosen?adventureAct('Start selected quest','start',chosen.id,v.inn,n.id):'')+
+   (v.quest&&v.quest.inn===v.inn?adventureAct(v.quest.ready?'Turn in quest':'Report progress','finish',v.quest.id,v.inn,n.id):''));
+ }
+ return out;
+}
+function adventureJournal(p){
+ const v=adventureData(p),q=v?.quest;if(!q&&!v?.own)return '';
+ return '<section class="interaction-group"><h3>Adventuring</h3>'+
+ (q?'<strong>'+esc(q.title)+'</strong><p>'+esc(q.detail)+'</p><p>Danger '+q.stage+'/4 · '+q.reward+' gold · '+(q.ready?'Ready: return to the original counter':'In progress')+'</p><p>'+Math.round(q.x)+', '+Math.round(q.y)+'</p>':'')+
+ (v.own?'<p>'+esc(v.own.name??'Party leader')+' · '+esc(v.own.order?.label??v.own.phase)+'</p><p class="dim">'+v.own.strikes+' warnings</p>'+adventureAct('Leave company','leave',v.own.id,v.inn??''):'')+'</section>';
+}
 function paintNomadOrder(now,p){
  // Interpolated poses carry positions, not the player's explored tiles.
  const lesson=magicLessonData()?.own?.active,teacher=s.people?.[lesson?.teacher];
  const academy=lesson?.stage==='escort'&&teacher&&(!teacher.inside||teacher.inside===p.inside)?{x:teacher.x,y:teacher.y,label:'Follow '+teacher.name,kind:teacher.inside?'lesson':'magicTeacher'}:null;
- const q=academy??realmTownWorkTarget(s,p)??realmNomadOrderTarget(s,p);
+ const adv=adventureData(p),order=adv?.own?.initiative?null:adv?.own?.order??(!adv?.own&&adv?.quest&&!adv.quest.ready?{x:adv.quest.x,y:adv.quest.y,label:adv.quest.title}:null);
+ const q=academy??(order?{...order,kind:order.inside?'lesson':'adventure'}:null)??realmTownWorkTarget(s,p)??realmNomadOrderTarget(s,p);
  if(!q||p.inside&&q.kind!=='lesson'||p.ghost||!p.vision||!explored(p,q.x,q.y)||!fogShown(cam.mist,q.x,q.y,0))return;
  const y=Number.isFinite(q.y)?q.y:0;
  const project=drawingRelief?reliefProject(cam,q.x,y,realmVisualHeight(s,{x:q.x,y,inside:q.kind==='lesson'?p.inside:null,houseHeight:p.houseHeight},.66)):
@@ -4978,6 +5027,7 @@ function furnitureUsePanel(context){
  const p=me(),b=context?.inside?s.buildings[context.inside]:null,id=context?.id;
  const result=furnitureUseOptions(s,p,b,id),f=result?.fixture;
  if(!f)return '<p class="dim">'+esc(result?.reason??'This furnishing is no longer here.')+'</p>';
+ if(f.kind==='noticeBoard')return result.reason?'<p>'+esc(result.reason)+'</p>':adventureNoticeBoard(p,b);
  const link={id,building:b?.id??''},act=(label,mode,extra={})=>button(label,{act:mode==='inspectCampaignMap'?'warInspectMap':'furnitureUse',...link,mode,...extra});
  const use=(result.actions??[]).map(a=>a.disabled?'<button type="button" disabled>'+esc(a.label)+'</button>':
   act(a.label,a.mode,{...(a.item?{item:a.item}:{}),...(a.qty?{qty:a.qty}:{})})).join(' ');
@@ -5365,7 +5415,7 @@ function buildingPane(b){
  if(HOUSING.includes(b.type))return top+'<p>Capacity '+BUILD[b.type][3]+'. Travellers inspect the town and only move in if food and water are stocked.</p>';
  const station=industryStation(b.type);
  const workshop=station?industryPane(s,me(),b,{button,esc,display,available:realmCraftInventory(s,me()),context:dialogContext})+(['joinery','loomhouse'].includes(b.type)&&me().inside===b.id&&!houseLevel(me())&&canUseFactionService(s,me(),b)?packStationLink({id:b.id,station:'building'}):''):'';
- if(scripted()&&b.type==='tavern')return top+(me().inside!==b.id?'<p>Open the door and enter to see the menu.</p>':'<p>The innkeeper carries supplies from the storehouse. The banker collects '+civicTownPolicy(s.buildings[b.flag]).tavernLevy+'% of sales each evening.</p><h3>Food &amp; drink</h3>'+Object.keys(TAVERN_MENU).map(k=>{const price=tavernPrice(s,b,k);return '<div class="row"><span>'+esc(display(k))+' · '+(b.stock[k]??0)+' available</span>'+((b.stock[k]??0)>0?button('Buy · '+price+'g',{act:'tavernBuy',id:b.id,item:k,quote:price}):'<small>Sold out</small>')+'</div>';}).join(''));
+ if(scripted()&&b.type==='tavern')return top+(me().inside!==b.id?'<p>Open the door and enter to see the menu.</p>':'<p>The counter keeper serves arriving customers, while serving staff circulate and supply the kitchen. The banker collects '+civicTownPolicy(s.buildings[b.flag]).tavernLevy+'% of sales each evening.</p><h3>Staff on site</h3><p>'+Object.values(s.people??{}).filter(n=>n.hp>0&&n.job===b.id&&n.inside===b.id).map(n=>esc(n.name)+' · '+(tavernStaffRole(n)==='server'?'Serving staff':'Counter keeper')).join('<br>')+'</p>'+(b.tavernBatch?'<p class="dim">Preparing '+esc(display(b.tavernBatch.item))+' · '+Math.max(0,Math.ceil(b.tavernBatch.ready-s.time))+' s until ready</p>':'')+'<h3>Food &amp; drink</h3>'+Object.keys(TAVERN_MENU).map(k=>{const price=tavernPrice(s,b,k);return '<div class="row"><span>'+esc(display(k))+' · '+(b.stock[k]??0)+' available</span>'+((b.stock[k]??0)>0?button('Buy · '+price+'g',{act:'tavernBuy',id:b.id,item:k,quote:price}):'<small>Sold out</small>')+'</div>';}).join('')+workshop);
  if(scripted()&&b.type==='smith')return top+(me().inside===b.id?civicForgeStock(b)+localForge(b)+workshop:'<p>Enter the forge to use the smithing equipment or talk to the smith.</p>'+workshop);
  if(b.type!=='smith'&&workshop)return top+workshop+(['joinery','tannery'].includes(b.type)&&me().inside===b.id&&!houseLevel(me())?
   renderRealmWorkshopParts(s,me(),{id:b.id,kind:b.type},{button,available:realmCraftInventory(s,me())}):'');
@@ -5879,6 +5929,14 @@ function localResident(n,qs,p){
  if(scope.page==='settlementWatch')return settlementWatchPanel(n,p);
  if(scope.page==='buildingResearch')return universityResearchPane(n);
  if(scope.page==='magicLessons')return magicLessonPane(n);
+ if(scope.page==='tavernRooms'){
+  const inn=s.buildings[n.job],view=realmTavernRoomView(s,p,inn),back=button('Back to conversation',{act:'talkPage',kind:''});
+  if(!view)return '<p>Speak to a worker inside the tavern.</p>'+back;
+  if(view.own)return '<h3>Your upstairs room</h3><p>Room '+esc(String(view.rooms.find(r=>r.id===view.own.room)?.number??''))+' · '+view.own.nights+' nights booked · '+view.own.paid+' gold paid.</p><p>Use your room’s chest for delivered food, water and gift; the furnishings are for use only.</p>'+back;
+  const nights=Math.max(1,Math.min(7,scope.roomNights??1)),quote=view.quotes.find(q=>q.nights===nights);
+  return '<h3>Rent a furnished room</h3><p>Every night includes one meal, water, a gift and room upkeep. The price reflects the actual provisions and staff labor.</p><div class="row">'+Array.from({length:7},(_,i)=>button(String(i+1)+' night'+(i?'s':''),{act:'roomDuration',nights:i+1})).join('')+'</div><p>'+nights+' night'+(nights===1?'':'s')+' · '+(quote?quote.cost+' gold':'Not enough provisions available')+'</p>'+view.rooms.map(r=>'<div class="row"><span>Room '+r.number+' · '+(r.available?'Available':'Reserved')+'</span>'+(r.available&&quote?button('Rent · '+quote.cost+'g',{act:'tavernRoomBook',id:inn.id,person:n.id,bed:r.id,nights,quote:quote.cost,signature:quote.signature}):'')+'</div>').join('')+back;
+ }
+
  const schedule=residentScheduleMenu(n,p);
  if(scope.page==='residentSchedule')return residentSchedulePanel(n,p,schedule);
  const title=n.royalCrown||n.royalTitle?'King':n.royalDeputy?'Stand-in king':isCivicCaptain(n)?'Captain':null;
@@ -5954,7 +6012,7 @@ function localResident(n,qs,p){
    [choice('Tell me what you need',n.id,'royalFavor'),choice(s.settlementAudiences?'Grant from town stores':'Grant the request',n.id,'royalFavorHelp'),choice('Decline the request',n.id,'royalFavorDecline')].join(' ')):'';
  const guides=advisorGuideAvailable(n)?button('Walk me through this settlement',{act:'talkPage',kind:'advisorGuide'})+
   (isRtsRules()?button('Teach me about War Advisors',{act:'talkPage',kind:'warAdvisorGuide'}):''):'';
- const servicesGroup=townResidentWork(n,p)+
+ const servicesGroup=townResidentWork(n,p)+(work?.type==='tavern'?button('Rent an upstairs room',{act:'talkPage',kind:'tavernRooms'}):'')+
   (services[work?.type]||industryStation(work?.type)?button(services[work.type]??'Use the workshop',{act:'residentService',id:work.id,person:n.id}):'')+
   (researchMageRow(n)?button('Research a building upgrade',{act:'talkPage',kind:'buildingResearch'}):'')+
   (magicLessonData(n)?.teacher?button('Ask about magic lessons',{act:'talkPage',kind:'magicLessons'}):'')+
@@ -5969,7 +6027,7 @@ function localResident(n,qs,p){
   (sitter?.children?.length?button('Ask about babysitting',{act:'talkPage',kind:'babysitting'}):'');
  const military=talkToWarTrapper(n)+warCaptainOptions(n.id)+(govern&&isCivicCaptain(n)&&!n.royalRegiment?button('Commission a regiment',{act:'commissionRegiment',id:n.id}):'');
  const status='<div class="interaction-identity">'+b+trust+(n.adventurer?'<p class="dim">Signed on with a tavern company.</p>':'')+careerHint+residentTalents(n)+'</div>';
- const specialCards=civicHomeAdvisorPanel(n,p)+nomadResidentPanel(n,p)+report+petition;
+ const specialCards=civicHomeAdvisorPanel(n,p)+nomadResidentPanel(n,p)+report+petition+adventureConversation(n,p);
  return status+interactionBoard(
   specialCards,
   interactionGroup('Conversation',everyday),
@@ -6910,7 +6968,7 @@ function body(keepDrafts=false){
    id:'lead-'+i,icon:'journal',name:q.name,label:display(q.kind),info:[['Distance',Math.round(distance(p,q))+' tiles']],
    desc:'Follow a road or set a walking goal. Fog clears as you travel.',actions:[rpgButton('Walk there','goto',{x:q.x,y:q.y},true)]
   })):quests.map(([id,q])=>questJournalEntry(p,q,id));
-  out=((s.frontier||s.settlementGen>=2)?rpgTabs({journal:'Journal',leads:'Travel leads'},view,'questTab','Quest sections'):'')+
+  out=adventureJournal(p)+((s.frontier||s.settlementGen>=2)?rpgTabs({journal:'Journal',leads:'Travel leads'},view,'questTab','Quest sections'):'')+
    renderRpgDossier(entries.sort(rpgByName),dialogContext.rpgFocus?.quests,{section:'quests',name:'Quests',floating:true,iconsOnly:true,
     empty:view==='leads'?'No nearby settlements are marked.':'Visit a farm, village, town, or city and speak to a resident to find a quest.'});
  }
@@ -7543,13 +7601,16 @@ if(act==='livestockAction'){
   b.disabled=true;try{if(await action({action:act,id:a.id})){selected=null;$('dialog').close();}}
   finally{if(b.isConnected)b.disabled=false;}return;
  }
+ if(act==='adventureAct'){
+  const here=dialogContext;b.disabled=true;try{await action({action:'adventure',op:a.op,id:a.id,inn:a.inn||undefined,worker:a.worker||undefined});adventureCache=null;if(dialogContext===here)body();}finally{if(b.isConnected)b.disabled=false;}return;
+ }
  if(act==='furnitureUse'){
   const here=dialogContext;
   b.disabled=true;
   try{
    const ok=await action({action:'furnitureUse',id:a.id,building:a.building||undefined,mode:a.mode,
     ...(a.item?{item:a.item}:{}),...(a.qty?{qty:Number(a.qty)}:{})});
-   if(ok&&dialogContext===here){if(me().rest){stopMotion();$('dialog').close();selected=null;hud(true);}else body();}
+   if(ok&&dialogContext===here){if(me().rest||a.mode==='sit'){stopMotion();$('dialog').close();selected=null;hud(true);}else body();}
   }finally{if(b.isConnected)b.disabled=false;}
   return;
  }
@@ -7909,6 +7970,7 @@ if(act==='livestockAction'){
   if(dialogContext?.which==='resident'&&dialogContext.page==='advisorGuide'&&canManageCivicTown(s,me(),s.people[dialogContext.context]))open('build');
   return;
  }
+ if(act==='roomDuration'){dialogContext.roomNights=Number(a.nights)||1;body();return;}
  if(act==='talkPage'){
   dialogContext.page=a.kind;dialogContext.line='';dialogContext.conversation=null;
   if(a.kind==='advisorGuide'||a.kind==='warAdvisorGuide')dialogContext.guideStep=0;
@@ -9391,14 +9453,15 @@ function frame(t){
    const prev=interpolated.get(o.id);
    const resident=!!walkPose&&(s.people[o.id]===o||!!o.animal&&s.husbandry?.animals?.[o.id]===o);
    const target=mode==='live'&&o.id===p.id?liveLocal:mode==='live'?realmActorAtPair(o.id,prevSample,nextSample,history,w,o):resident?walkPose(o):o;
-   if(!prev||prev.clearanceMove!==o.clearanceMove)interpolated.set(o.id,{x:target.x,y:target.y,clearanceMove:o.clearanceMove,houseHeight:target.houseHeight??0,excavationZ:target.excavationZ,inside:target.inside??null,gait:0,aimX:o.aimX,aimY:o.aimY,face:o.face});
+   const seatedPose=o.id===p.id&&mode==='live'?liveLocal.seatPose??null:o.seatPose??null;
+   if(!prev||prev.clearanceMove!==o.clearanceMove)interpolated.set(o.id,{x:target.x,y:target.y,clearanceMove:o.clearanceMove,houseHeight:target.houseHeight??0,excavationZ:target.excavationZ,inside:target.inside??null,gait:0,seatPose:seatedPose,aimX:o.aimX,aimY:o.aimY,face:o.face});
    else{
     const blend=o.id===p.id||resident?1:1-Math.exp(-renderDt*(mode==='solo'?22:o.role?(SELF?39:29):16));
     const x=(target.x-prev.x)*blend,y=(target.y-prev.y)*blend;
-    prev.x+=x;prev.y+=y;prev.houseHeight=target.houseHeight??0;prev.excavationZ=target.excavationZ;prev.houseRamp=target.houseRamp;prev.inside=target.inside??null;
+    prev.x+=x;prev.y+=y;prev.houseHeight=target.houseHeight??0;prev.excavationZ=target.excavationZ;prev.houseRamp=target.houseRamp;prev.inside=target.inside??null;prev.seatPose=seatedPose;
     if(o.id===p.id){prev.bodyCartX=target.bodyCartX;prev.bodyCartY=target.bodyCartY;}
     if(o.id===p.id){prev.face=(mode==='live'?liveLocal.face:o.face)??o.face;prev.aimX=(mode==='live'?liveLocal.aimX:o.aimX)??o.aimX;prev.aimY=(mode==='live'?liveLocal.aimY:o.aimY)??o.aimY;prev.marchX=(mode==='live'?liveLocal.marchX:o.marchX)??o.marchX;prev.marchY=(mode==='live'?liveLocal.marchY:o.marchY)??o.marchY;if(movingInput()){walkFrames++;const size=Math.hypot(x,y);if(size>.0005)walkMoved++;walkPeak=Math.max(walkPeak,size);}}
-    else if(o.role&&o.mouseFacing||o.combatCue?.end>renderTime||o.marchFacing||o.movingFacingUntil>renderTime){
+    else if(seatedPose||o.role&&o.mouseFacing||o.combatCue?.end>renderTime||o.marchFacing||o.movingFacingUntil>renderTime){
      prev.aimX=o.aimX??prev.aimX;prev.aimY=o.aimY??prev.aimY;prev.face=o.face??prev.face;
     }else{
      const length=Math.hypot(x,y);

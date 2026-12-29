@@ -1,3 +1,4 @@
+import {isDrinkItem} from './food-items.mjs';
 import {WOODLAND_CRAFTS} from './industry.mjs';
 import {learnedSubclassAbility} from './subclass-runtime.mjs';
 import {gearCommonPartInputs,gearFinePartInputs} from './gear.mjs';
@@ -50,9 +51,9 @@ const grades=['','Plain','Fine','Superior','Masterwork','Legendary'];
 const scrolls=Object.fromEntries(Object.entries(REALM_SPELLS).map(([k,v])=>[v.scroll,k]));
 const spellMediaTabs={spellScroll:'scroll',spellCard:'card',spellDeck:'deck',parchmentRoll:'parchment'};
 const spellMediaNames={spellScroll:'Spell scroll',spellCard:'Spell card',spellDeck:'Spell deck',parchmentRoll:'Parchment roll'};
-const foods=k=>k==='water'||own(INDUSTRY_FOOD,k);
-const materialGroup=k=>lightingItem(k)?'lighting':own(FURNITURE_ITEMS,k)?'furniture':k==='water'?'water':isFoodItem(k)?'provisions':(own(scrolls,k)||['paper','blankSpellCard','spellDeck','parchmentRoll','spellScroll','spellCard'].includes(k))?'scrolls':(['arrows','bolts','seed','gold','lockpick'].includes(k)||own(BANDAGES,k))?'field':'materials';
-const materialNames={provisions:'Food',water:'Water',field:'Field supplies',materials:'Materials',scrolls:'Scrolls',furniture:'Furniture',lighting:'Lighting'};
+const foods=k=>isDrinkItem(k)||own(INDUSTRY_FOOD,k);
+const materialGroup=k=>lightingItem(k)?'lighting':own(FURNITURE_ITEMS,k)?'furniture':isDrinkItem(k)?'water':isFoodItem(k)?'provisions':(own(scrolls,k)||['paper','blankSpellCard','spellDeck','parchmentRoll','spellScroll','spellCard'].includes(k))?'scrolls':(['arrows','bolts','seed','gold','lockpick'].includes(k)||own(BANDAGES,k))?'field':'materials';
+const materialNames={provisions:'Food',water:'Drinks',field:'Field supplies',materials:'Materials',scrolls:'Scrolls',furniture:'Furniture',lighting:'Lighting'};
 const equipmentNames={armor:'Armor',packs:'Packs',offhand:'Shields',tool:'Tools',weapon:'Weapons'};
 const rarityName=rank=>GEAR_RARITIES[rank]??'Common';
 const stat=(k,v)=>[k,String(v)];
@@ -474,7 +475,7 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
    actions.push(rpgButton(selected?'Stow bucket':k==='wetDirt'?'Equip wet dirt bucket':'Equip dirt bucket','earthHands',{mode:selected?'stow':'dirtBucket',material:k}));
   }
   if(k==='hatchet'||k==='pick'||k==='shovel'||k==='shepherdCrook')actions.push(rpgButton(p.earthHands===k?'Stow tool':k==='shepherdCrook'?'Hold in both hands':'Hold in hand','earthHands',{mode:p.earthHands===k?'stow':k}));
-  if(foods(k))actions.push(rpgButton(k==='water'?'Drink':'Eat','eat',{item:k},true));
+  if(foods(k))actions.push(rpgButton(isDrinkItem(k)?'Drink':'Eat','eat',{item:k},true));
   if(k==='book')actions.unshift(elementalLegacyBookAction());
   if(k==='paper'||k==='blankSpellCard'||k==='spellDeck'||k==='parchmentRoll')actions.unshift(
    rpgButton(k==='paper'?'Write scroll':k==='blankSpellCard'?'Write spell card':'Prepare '+spellMediaNames[k],'spellMediaOpen',{kind:k==='paper'?'scroll':k==='blankSpellCard'?'card':spellMediaTabs[k]},true));

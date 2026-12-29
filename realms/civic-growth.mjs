@@ -9,11 +9,11 @@ export const civicGrowthTown=(s,t,f=s.buildings?.[t?.flag])=>Boolean(civicGrowth
 export const growthLive=n=>Boolean(n?.hp>0&&!n.dead&&!n.ghost&&!n.soulForm);
 export const growthResident=n=>growthLive(n)&&n.settled&&!n.child&&!n.party&&!n.leader&&!n.unit&&!n.watch&&!n.event&&!n.campDuty&&
  !n.messenger&&!n.royalDuty&&!n.royalDeployment&&!n.royalDeputy&&!n.royalTitle&&!n.watchRecruit&&!n.civicStall;
-export const rawExpansionGoods=new Set(['wood','stone','fiber','food','water']);
+export const rawExpansionGoods=new Set(['wood','stone','fiber','food','water','grain']);
 export const constructionBalance=(need={},supplied={},bag={})=>Object.fromEntries(Object.entries(need)
  .map(([k,n])=>[k,Math.max(0,n-(supplied[k]??0)-(bag[k]??0))]).filter(([,n])=>n>0));
 const capBySize={hamlet:16,village:29,town:46,city:64};
-export const CIVIC_TAVERN_MIN_POPULATION=12;
+export const CIVIC_TAVERN_MIN_POPULATION=6;
 export const CIVIC_TAVERN_OPENING_SERVINGS=6;
 // The inn's opening stock is surplus: resident supplies stay in the public stores.
 export const civicTavernReserve=pop=>Math.max(8,Math.ceil(pop*.65));
@@ -52,7 +52,8 @@ export function civicGrowthNeeds(s,t,buildings,people,projects,stock,capacity,pr
  if(!have('cemetery')&&have('store')&&pop>=6)add('cemetery','Assign cemetery workers to tend burials outside town');
  if(!have('builder')&&pop>=4)add('builder','The town needs regular builders');
  if(!have('well')&&pop>=6&&stock('water')<pop)add('well','Gatherers need a closer water source');
- if(!have('tavern')&&pressure.tavernReady===true)add('tavern','Set aside a stocked inn for travelers');
+ if(!have('tavern')&&pressure.tavernReady===true)plans.unshift({type:'tavern',reason:'Open an early tavern for meals, drink and travelers'});
+ if((have('tavern')||pressure.tavernReady===true)&&!have('farmstead')&&pop>=6)add('farmstead','Plant grain for the tavern brewery and settlement meals');
  if(!developing&&!have('market')&&pop>=6)add('market','The town needs a place to trade');
  if(trade&&!have('smith')&&pop>=7&&have('mine'))add('smith','Equip workers and defenders after opening the trade road');
  for(const station of pressure.stations??[])if(!have(station)&&JOBS[station]&&pop>=7&&(trade||!['smith','bloomery'].includes(station)))add(station,'Make materials the workshops are waiting on');

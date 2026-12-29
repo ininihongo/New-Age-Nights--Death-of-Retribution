@@ -158,7 +158,7 @@ function adDesiredWork(s,subject,f,api){
  const jobs=adJobsAt(s,f,api).filter(b=>buildingHasVacancy(s,b,subject)&&
   Object.values(s.people).filter(n=>n!==subject&&adIsStaff(n,b)).length<adJobLimit(s,b));
  const normal=jobs.sort((a,b)=>{
-  const urgency=q=>f.generated&&f.civicEmploymentNeeds?.[q.type]&&!Object.values(s.people).some(n=>adIsStaff(n,q))?16:0;
+  const urgency=q=>f.generated&&f.civicEmploymentNeeds?.[q.type]>Object.values(s.people).filter(n=>adIsStaff(n,q)).length?16:0;
   const score=advisorJobSuitability(s,subject,b.type)-advisorJobSuitability(s,subject,a.type)+urgency(b)-urgency(a);
   return score||distance(subject,a)-distance(subject,b)||a.id.localeCompare(b.id);
  })[0];
@@ -209,7 +209,7 @@ function adEmploymentPlan(s,n,f,candidates,api){
  const scores=civil.map(a=>slots.map(({b,i})=>{
   const core=(['gatherer','store','builder'].includes(b.type)?11:7)+(f.generated&&f.civicEmploymentNeeds?.[b.type]?16:0);
   const stability=a.job===b.id?12:0;
-  return 220+advisorJobSuitability(s,a,b.type)+(i===0?core:0)+stability-Math.min(6,distance(a,b.marketWork?f:b)*.09);
+  return 220+advisorJobSuitability(s,a,b.type)+(i===0||b.type==='tavern'&&i<2&&f.civicEmploymentNeeds?.tavern>=2?core:0)+stability-Math.min(6,distance(a,b.marketWork?f:b)*.09);
  }).concat(Array(civil.length).fill(0)));
  const assigned=adMatchEmployment(scores),moves=new Map();
  for(let i=0;i<civil.length;i++){

@@ -51,14 +51,14 @@ export function foundingTownDepot(s,t,profile,index=0){
  // Small emergency stores are expected even when the geography is poor. It
  // takes regional abundance or trade to begin play with more than that.
  const stock={
-  food:units(8+pop*1.18+Math.min(33,foodSources*2.2)+(roadAccess?8:0),4,108,7720),
+  driedFruit:units(8+pop*1.18+Math.min(33,foodSources*2.2)+(roadAccess?8:0),4,108,7720),
   water:units(9+pop*1.34+(freshWater?23:0)+(roadAccess?9:0),5,130,7721),
   wood:units(8+pop*.48+Math.min(75,woodSources*2.8)+(roadAccess?6:0),3,114,7722),
   stone:units(3+pop*.28+Math.min(42,stoneSources*1.9)+(roadAccess?4:0),2,65,7723),
   gold:units(2+pop*.15+(roadAccess?pop*.24:0),1,35,7724)
  };
  if(fiberSources||roadAccess)stock.fiber=units(3+fiberSources*.95+(roadAccess?3:0),1,46,7725);
- if((foodSources>=3&&farmland>=18)||roadAccess&&pop>=15)stock.grain=units(pop*.24+(roadAccess?4:0),2,18,7726);
+ if((foodSources>=3&&farmland>=18)||freshWater&&farmland>=18||roadAccess&&pop>=15)stock.grain=units(pop*.24+(roadAccess?4:0),2,18,7726);
  if(upland>8&&(stoneSources>3||roadAccess)&&pop>=12)stock.ore=units(upland*.26+stoneSources*.31,1,16,7727);
  if(shore>4&&pop>=12)stock.clay=units(shore*.36,1,10,7728);
  if(shore>10&&roadAccess&&pop>=15)stock.sand=units(shore*.31,1,10,7729);
@@ -71,7 +71,7 @@ export function seedTownHistoricalIndustry(s,t,buildings){
  // A few actual recipe batches, charged from the same starting supplies.
  // No shop gets stock that didn't have materials and a building to make it.
  const days=t.stage==='flourishing'?2:1, pantry=Math.max(8,Math.ceil((t.urbanProfile?.pop??8)*.65));
- const basics={food:pantry,water:pantry,wood:8,fiber:3,grain:1};
+ const basics={driedFruit:pantry,water:pantry,wood:8,fiber:3,grain:1};
  for(const k of ['plank','bark','yarn','cloth','charcoal','ironBloom','ironBar','brick','flour','meal','dough','bread','stew']){
   const recipe=INDUSTRY_RECIPES[k];
   if(!recipe||!stations.has(recipe.station))continue;

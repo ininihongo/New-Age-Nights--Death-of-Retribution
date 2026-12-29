@@ -48,7 +48,7 @@ import {impactSpace} from "./impact-audio.mjs";
 import {paintWorldPrecipitation} from './precipitation.mjs';
 import {fogShown,fogStamp} from './distance-fog.mjs';
 import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wildlife.mjs';
-import {architectureStyle,architectureOutline,architectureDoorless,architectureTent,campTentProfile,entranceSign,buildingSconce,buildingSconceWorld} from './architecture.mjs';
+import {architectureStyle,architectureOutline,architectureDoorless,architectureTent,campTentProfile,entranceSign,buildingSconce,buildingSconceWorld,noticePosterStages,noticePosterLayout} from './architecture.mjs';
 import {addEquipmentModel,actorEquipment,workUsesEquipment,attackAnimationClock,meleeVisualHeading,meleeComboPose,kickMotion,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {roadBodyCell,bridgeJointWidth,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,resourceNodesAt,resourceForInstance,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,realmCalendarTime,DAY,roadSurfaceHeight} from './world.mjs';
@@ -159,7 +159,9 @@ export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12
   }
   rgb=blendVector(rgb,soilTints.stone,rock);
   if(material==='rubble')rgb=blendVector(rgb,soilTints.rubble,.83);
-  rgb=blendVector(rgb,soilTints.seabed,(1-smooth(-.47,.09,h))*.93);
+  if(fineEdit?.karstPart&&fineEdit.karstPart!=='gallery'&&cut>4)
+   rgb=blendVector(rgb,material==='stone'||material==='mineral'?[102,96,86]:[92,77,57],Math.min(.86,.45+cut*.027));
+  else rgb=blendVector(rgb,soilTints.seabed,(1-smooth(-.47,.09,h))*.93);
   rgb=blendVector(rgb,soilTints.snow,snow*smooth(-.02,.58,h)*(.65+.24*alpine-.16*forest));
   if(wet&&material!=='road')rgb=rgb.map((v,i)=>v*(1-wet*[.039,.036,.028][i]));
   const len=Math.hypot(dx*2.55,dy*2.55,1),facing=(.73+1.18*dx+1.30*dy)/len;
@@ -1871,10 +1873,25 @@ function houseRoof(ctx,b,x,y,z,snow,spec){
  }[style.landmark]??[]))dot(ctx,x*w*z,y*h*z,Math.max(1.2,z*.104),k);
  ctx.restore();
 }
-function paintFurnitureFlat(ctx,entry,z){
- const {kind,x,y,w,d,ink,trim}=entry;
+function paintFurnitureFlat(ctx,entry,z,posters=[]){
+ const {kind,x,y,w,d,t,ink,trim}=entry;
  ctx.save();ctx.translate(x*z,y*z);if(entry.angle)ctx.rotate(entry.angle);
  if(drawPlacedLightModelFlat(ctx,entry,z)){ctx.restore();return;}
+ if(kind==='noticeBoard'){
+  // A readable top-down representation of the vertical board; no change
+  // to the actual placement footprint or interaction targets.
+  const face=Math.max(w*z,t*z*.42),width=d*z;
+  ctx.fillStyle=ink;ctx.fillRect(-w*z*.5,-width*.5,face,width);
+  ctx.fillStyle='#ad885a';ctx.fillRect(-w*z*.5+face*.08,-width*.44,face*.84,width*.88);
+  for(const p of noticePosterLayout(posters)){
+   const px=-w*z*.5+face*(.91-.82*(p.v+p.h/2)),py=width*(p.u-p.w/2);
+   const pw=face*.82*p.h,ph=width*p.w;
+   ctx.fillStyle=p.paper;ctx.fillRect(px,py,pw,ph);
+   ctx.fillStyle='#695139';ctx.fillRect(px+pw*.22,py+ph*.18,pw*.10,ph*.64);
+   ctx.fillStyle=p.seal;ctx.fillRect(px+pw*.72,py+ph*.71,pw*.13,ph*.16);
+  }
+  ctx.restore();return;
+ }
  if(['vat','millstone','jar','wheel','barrel','basket','sack','bowl','brazier','kiln','target'].includes(kind)){
   ellipse(ctx,0,0,w*z*.53,d*z*.53,ink);ellipse(ctx,0,-z*.025,w*z*.36,d*z*.35,trim);
  }else{
@@ -1948,16 +1965,25 @@ export function drawFurnitureGhost(ctx,s,cam,preview,relief=false){
  }finally{ctx.restore();}
  return true;
 }
-function floorPlan(ctx,b,x,y,z,tm,spec=null,story=0,pulse=null,roomView=null){
+function floorPlan(ctx,b,x,y,z,tm,spec=null,story=0,pulse=null,roomView=null,posters=[]){
  ctx.save();ctx.translate(x,y);ctx.rotate(buildingAngle(b));
  const {gap}=roomBounds(b),poly=architectureOutline(b);
  const groundFloor=story===0;
  shape(ctx,poly.map(([u,v])=>[u*z,v*z]),roomView?story===2?'#51493c':story===1?'#715844':'#654f39':story===2?'#5d5544':story===1?'#7e624b':'#715941');
- for(const entry of architectureFurnishings(b,story,spec).sort((a,b)=>(a.z??0)-(b.z??0)))contactPaint(ctx,pulse?.sel==='bed'&&pulse.furniture===entry.id?{...pulse,sel:'furniture',id:entry.id}:pulse,entry,['furniture'],()=>paintFurnitureFlat(ctx,entry,z));
+ for(const entry of architectureFurnishings(b,story,spec).sort((a,b)=>(a.z??0)-(b.z??0)))contactPaint(ctx,pulse?.sel==='bed'&&pulse.furniture===entry.id?{...pulse,sel:'furniture',id:entry.id}:pulse,entry,['furniture'],()=>paintFurnitureFlat(ctx,entry,z,posters));
  if(spec){
    if(spec.screen){
     const v=spec.screen;stroke(ctx,v.u*z,v.v0*z,v.u*z,v.v1*z,'#382d28',Math.max(1.2,z*.13));
     stroke(ctx,v.u*z,v.v0*z,v.u*z,v.v1*z,'#a37e5d',Math.max(1,z*.045));
+   }
+   for(const wall of spec.partitions?.find(q=>q.floor===story)?.segments??[]){
+    stroke(ctx,wall.u0*z,wall.v0*z,wall.u1*z,wall.v1*z,'#362927',Math.max(1.4,z*.12));
+    stroke(ctx,wall.u0*z,wall.v0*z,wall.u1*z,wall.v1*z,'#bb9871',Math.max(1,z*.044));
+   }
+   if(b.type==='tavern'&&story===1)for(const r of spec.tavernRooms??[]){
+    const open=roomView?.tavernRoom===r.id,edge=r.u-r.gap;
+    stroke(ctx,edge*z,r.hallV*z,(open?edge:r.u+r.gap)*z,(open?r.hallV-.55:r.hallV)*z,'#4a3527',Math.max(2,z*.095));
+    if(!open)dot(ctx,(r.u+r.gap-.09)*z,r.hallV*z,Math.max(1,z*.035),'#d5b276');
    }
    for(const stair of spec.ramps.filter(q=>q.lower===story||q.lower+1===story)){
     const {from,to,v,half}=stair,x0=Math.min(from,to)*z,x1=Math.max(from,to)*z,up=stair.lower===story;
@@ -2256,9 +2282,9 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
  const visible=o=>inView(o)&&chartedWorld(p,o.x,o.y);
  const localActor={...p,...units.get(p.id)};
  if(Number.isFinite(localActor.excavationZ)){
-  const z0=localActor.excavationZ+.04;
-  for(const {q,r,x,y} of hexesOverRect(localActor.x-1.2,localActor.y-1.2,localActor.x+1.2,localActor.y+1.2,TERRAIN_HEX_RADIUS)){
-   if(Math.hypot(x-localActor.x,y-localActor.y)>1.22||!explored(p,x,y))continue;
+  const z0=localActor.excavationZ+.04,reach=s.fineEarth?.[hexKey(...terrainHex(localActor.x,localActor.y))]?.karst?4.8:1.22;
+  for(const {q,r,x,y} of hexesOverRect(localActor.x-reach,localActor.y-reach,localActor.x+reach,localActor.y+reach,TERRAIN_HEX_RADIUS)){
+   if(Math.hypot(x-localActor.x,y-localActor.y)>reach||!explored(p,x,y))continue;
    if(excavationSolid(s,x,y,z0))continue;
    const water=excavationWaterLevel(s,q,r,excavationLevel(s,q,r,z0));
    shape(ctx,hexCorners(q,r,TERRAIN_HEX_RADIUS).map(v=>[X(v.x),Y(v.y)]),water!=null?'#315968':'#514638');
@@ -2268,7 +2294,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
  const eye=localActor,stories=new Map(),sight=classicSight(canvas),sightKey=sightViewKey(s,eye),sightOn=s.realmSight===1;
  const seenAt=(o,options)=>visible(o)&&(!sightOn||realmCanSee(s,eye,o,options));
  const fade=(group,objects,allow=seenAt)=>sight[group](sightKey,time/REALM_PLAY_RATE,objects.filter(o=>allow(o)),{instant:!sightOn});
- const showStructure=o=>realmShowsStructure(eye,o,p)&&inView(o);
+ const showStructure=o=>eye.inside===o.id||realmShowsStructure(eye,o,p)&&inView(o);
  for(const job of Object.values(s.construction??{}))if(showStructure(job)){
   if(z<7){dot(ctx,X(job.x),Y(job.y),Math.max(1.5,z*.16),'#e2b880');continue;}
   const phase=constructionVisual(job,s.time);
@@ -2395,16 +2421,18 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   ctx.globalAlpha=clearance.building(b.id,covers,eye.inside===b.id);
   if(ctx.globalAlpha<1)sight.clearRoofs.add(b.id);
 
+  const posters=b.type==='tavern'?noticePosterStages(b,s.adventureView):[];
   if(roomView){
    stories.set(b.id,roomView.story);
-   floorPlan(ctx,b,x,y,z,time,spec,roomView.story,roomView.mode==='inside'?pulse:null,roomView);
+   const roomDoor=b.type==='tavern'&&roomView.story===1?{...roomView,tavernRoom:(b.tavernRoomView?.own?.room??Object.entries(b.tavernLodging??{}).find(([,q])=>q.actor===eye.id)?.[0])}:roomView;
+   floorPlan(ctx,b,x,y,z,time,spec,roomView.story,roomView.mode==='inside'?pulse:null,roomDoor,posters);
   }else if(spec){
    const story=s.roomArchitecture===1?null:houseView(b,eye,z);stories.set(b.id,story);
    if(story===null){if(architectureTent(b))building(ctx,b,x,y,z,spec);else houseRoof(ctx,b,x,y,z,c.snowCover,spec);}
-   else floorPlan(ctx,b,x,y,z,time,spec,story,pulse);
+   else floorPlan(ctx,b,x,y,z,time,spec,story,pulse,null,posters);
   }else if(z<7)dot(ctx,x,y,Math.max(2,z*.36),(b.type==='flag'?heraldry.banner(b.id)?.color:null)??roofs[b.type]??architectureStyle(b).tiles);
   else if(s.directed&&b.type!=='flag'&&b.type!=='well'&&b.hp>0){
-   if(show)floorPlan(ctx,b,x,y,z,time,null,0,pulse);else if(architectureTent(b))building(ctx,b,x,y,z);else houseRoof(ctx,b,x,y,z,c.snowCover,null);
+   if(show)floorPlan(ctx,b,x,y,z,time,null,0,pulse,null,posters);else if(architectureTent(b))building(ctx,b,x,y,z);else houseRoof(ctx,b,x,y,z,c.snowCover,null);
   }else contactPaint(ctx,pulse,b,['building'],()=>building(ctx,b.type==='flag'?{...b,factionColor:heraldry.banner(b.id)?.color}:b,x,y,z));
   if(b.type==='jail'&&b.hp>0&&(stories.get(b.id)!=null||show)){
    ctx.save();ctx.translate(x,y);ctx.rotate(buildingAngle(b));

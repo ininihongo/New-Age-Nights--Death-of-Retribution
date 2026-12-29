@@ -26,8 +26,9 @@ export function settlementBlueprint(seed,q,{wide=false}={}){
  const stockScale=.85+roll(1446)*.4,offset=Math.floor(roll(1447)*3);
  // Homes and staples come first; tavern lots are only used if a real supply check passes.
  const types=[...deck.civic.slice(0,2),housing[0],...deck.civic.slice(2,4),...housing.slice(1,4)];
- if(size!=='hamlet')types.push('tavern');
- const later=[...deck.civic.slice(4),...ranked.slice(0,tradeCount)];
+ if(size!=='hamlet'||deck.pop>=6)types.push('tavern');
+ if(!types.includes('farmstead'))types.push('farmstead');
+ const later=[...deck.civic.slice(4),...ranked.slice(0,tradeCount).filter(k=>k!=='farmstead')];
  for(const [i,type] of housing.slice(4).entries()){types.push(type);if(later.length&&i%2===0)types.push(later.shift());}
  types.push(...later);
  const inProgress=({hamlet:['lumber','house','market'],village:['house','house','loomhouse'],town:['home','house','bloomery'],city:['home','house','school']})[size];

@@ -118,7 +118,7 @@ function textFor(value,mandatory){
 function allocate(s,data,o){
  if(Object.keys(data.letters).length>=512){
   const held=new Set(people(s).flatMap(noteIds));
-  const archived=values(data.letters).find(x=>final(x)&&!held.has(x.id)&&!x.meetId);
+  const archived=values(data.letters).find(x=>final(x)&&!held.has(x.id)&&!x.meetId&&(!x.adventureNotice||x.phase!=='delivered'||x.noticeCollected?.length||time(s)-x.created>1200));
   if(!archived)return null;delete data.letters[archived.id];
  }
  const id='mail:'+(s.serial=(s.serial??0)+1);
@@ -178,6 +178,17 @@ export function commissionReinforcementMail(s,from,to,advisor,captain,detail,h,d
   reinforcement:{town:detail,dispatch,regiment:captain.royalRegiment}});
  if(note)h.noteWorld?.(s,'postal.reinforcements_queued',{id:note.id,origin:origin.id,destination:destination.id,captain:captain.id});
  return note;
+}
+// Regional public notices are real line-haul letters, collected at the destination
+// office rather than delivered telepathically to the tavern.
+export function commissionAdventureNotice(s,from,to,advisor,notice,h){
+ const origin=office(s,from?.id),destination=office(s,to?.id);
+ if(!origin||!destination||origin.id===destination.id||!ready(advisor)||advisor.flag!==origin.flag||
+   h.sameRealmLand?.(s,origin,destination)===false||!notice?.id||!Number.isSafeInteger(notice.version))return null;
+ const data=book(s),existing=values(data.letters).find(o=>o.adventureNotice?.id===notice.id&&o.adventureNotice.version===notice.version&&o.destination===destination.id&&!['dead','undeliverable','cancelled'].includes(o.phase));
+ if(existing)return existing;
+ return allocate(s,data,{kind:'notice',origin:origin.id,destination:destination.id,from:key(advisor),fromName:name(advisor),to:'office:'+destination.id,toName:label(s,destination),
+  request:['news'],text:'',adventureNotice:{...notice}});
 }
 function beginMeeting(s,o,n,h){
  const p=person(s,o.from),b=office(s,o.meeting==='comeHere'?o.origin:o.destination);
@@ -249,7 +260,7 @@ function canMove(s,n,h){
 }
 function letterTick(s,o,dt,h,byOffice){
  const from=office(s,o.origin),to=office(s,o.destination),n=own(s.people,o.worker),target=person(s,o.to);
- if(!live(target)&&!(o.reinforcement&&o.bundle?.length>1&&o.worker)){
+ if(!o.adventureNotice&&!live(target)&&!(o.reinforcement&&o.bundle?.length>1&&o.worker)){
   release(s,o);o.phase='dead';o.resolution='The recipient is no longer available.';return;
  }
  if(!from||!to){
@@ -329,6 +340,7 @@ function letterTick(s,o,dt,h,byOffice){
  }
  if(o.phase==='transit'){
   if(!canMove(s,n,h)||!arrive(s,n,to,h,dt))return;
+  if(o.adventureNotice){n.postalDuty='return:'+from.id;o.linehaul=n.id;delete o.worker;o.phase='delivered';o.reachedAt=time(s);h.noteWorld?.(s,'postal.notice_arrived',{id:o.id,office:to.id,worker:n.id});return;}
   if(o.reinforcement){o.phase='reinforcementDelivery';o.linehaul=n.id;o.deliveryUntil=time(s)+100;return;}
   n.postalDuty='return:'+from.id;
   o.linehaul=n.id;delete o.worker;o.phase='sorting';

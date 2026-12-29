@@ -1,3 +1,4 @@
+import {manualFineEarthCount} from './world.mjs';
 // Field graves and shallow cover are authoritative earth features. A
 // grave retains the original body and all of its inventory exactly once.
 import {terrainHex,hexCenter,hexKey,TERRAIN_HEX_RADIUS,hexCentersInRadius} from './hex-grid.mjs';
@@ -16,7 +17,7 @@ function legalEarth(ctx,at){
  const {s,p,api}=ctx;if(p.inside||at.inside||!sameRealmLand(s,p,at)||!api.terrainAllowed(s,p,at.x,at.y)||api.golemRuntime.cover(s,p,at))return false;
  const key=hexKey(...terrainHex(at.x,at.y)),r=s.fineEarth?.[key];
  return !bank(s)[key]&&!s.cemeteries?.claims?.[key]&&!r?.graveDepth&&!r?.opened&&!r?.cuts&&!r?.wardLift&&!r?.subclassChasm&&!r?.magicCut&&
-  (r||Object.keys(s.fineEarth??{}).length<VOXEL_EDIT_MAX);
+  (r||manualFineEarthCount(s)<VOXEL_EDIT_MAX);
 }
 function trenchRows(ctx,at,o){
  const rows=[...hexCentersInRadius(at.x,at.y,o.shape==='trench'?.72:.52,TERRAIN_HEX_RADIUS)].filter(h=>legalEarth(ctx,h)&&!trenchAt(ctx.s,h)?.subclassTrench&&!trenchAt(ctx.s,h)?.subclassEscapeCut);

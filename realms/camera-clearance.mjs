@@ -48,15 +48,15 @@ const ROOM_SIDE=Math.SQRT1_2,ROOM_DEPTH_SLOP=.018;
 export function roomWallWindow(eye,feet,height,part){
  if(!part||!Number.isFinite(eye.x+eye.y+feet+height)||height<=0)return null;
  const chest=feet+height*.50,edge=Math.min(.15,height*.18);
- const points=[[0,.15],[0,.48],[0,.83],[-edge,.48],[edge,.48]];
+ const points=[[0,.08],[0,.15],[0,.32],[0,.40],[0,.48],[0,.66],[0,.83],[0,.96],[-edge,.32],[-edge,.48],[-edge,.66],[edge,.32],[edge,.48],[edge,.66]];
  if(!points.some(([side,y])=>rayMeshContact({
   origin:[eye.x+side,eye.y-side,feet+height*y],direction
  },part,height*2+.30)<Infinity))return null;
- return {x:eye.x,y:eye.y,z:chest,radius:ROOM_WINDOW_SCALE*Math.min(.79,Math.max(.36,height*RISE*.5+.18))};
+ return {x:eye.x,y:eye.y,z:chest,depthBias:height*.5*TILT+.035,radius:ROOM_WINDOW_SCALE*Math.min(.89,Math.max(.46,height*RISE*.5+.24))};
 }
 function roomPoint(v,cut){
  const dx=v[0]-cut.x,dy=v[1]-cut.y,dz=v[2]-cut.z,forward=(dx+dy)*ROOM_SIDE;
- return [(dx-dy)*ROOM_SIDE,forward*TILT-dz*RISE,forward*RISE+dz*TILT-ROOM_DEPTH_SLOP];
+ return [(dx-dy)*ROOM_SIDE,forward*TILT-dz*RISE,forward*RISE+dz*TILT-ROOM_DEPTH_SLOP+(cut.depthBias??0)];
 }
 function splitRoomPoly(poly,side){
  const pos=[],neg=[];

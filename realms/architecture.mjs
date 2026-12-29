@@ -318,6 +318,7 @@ const expandedTentRooms=floorsGround.map((layout,i)=>{
  return [bed,[i%2?'basket':'sack',-.52,side*(.41+(i%4)*.055)],[i%3?'chest':'stool',.30+(i%3)*.10,side*.49]];
 });
 export function residenceLayout(b,story,plan){
+ if(b.type==='tavern')return story===0?null:[];
  if(b.roomDesign===1&&b.type==='tent')return expandedTentRooms[expandedStyleIndex(b)];
  if(b.type==='warTent'&&b.fieldBerths===4)return [['cot',-.48,-.49],['cot',-.48,.49],['cot',.48,-.49],['cot',.48,.49]];
  if(b.type==='tent'||b.type==='warTent')return campFurnishings;
@@ -355,7 +356,25 @@ export function schoolRoomPoint(b,index=0){
  const a=Number.isFinite(b.angle)?b.angle:(b.facing??0)*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
  return {x:b.x+u*c-v*s,y:b.y+u*s+v*c};
 }
-export const TAVERN_COTS=Object.freeze([[-.70,.58],[-.70,-.58],[-.30,.63],[-.30,-.64]].map(Object.freeze));
+// Inns have a public ground floor and a separate upper lodging floor.
+ // A long stair sits along the positive local-V wall; bedroom doorways
+ // open into the central hall, with no bedroom placed within the stairwell.
+ export function tavernLodgingPlan(b){
+  const {w,h,cut}=architectureBounds(b);
+  const count=w>=2.45?4:2,left=-w*.83,right=w*.83,span=(right-left)/count,hallV=-h*.19,outer=-h+.075,parts=[],rooms=[];
+  const margin=Math.min(.33,w*.13),from=w*.70,to=-w*.70;
+  const ramp={from,to,v:h*.76,half:Math.min(.27,h*.19),lower:0};
+  for(let i=0;i<count;i++){
+   const a=left+i*span,d=a+span,u=(a+d)/2,gap=Math.min(.32,span*.31);
+   for(const [u0,u1] of [[a,u-gap],[u+gap,d]])if(u1-u0>.015)parts.push({u0,v0:hallV,u1,v1:hallV});
+   if(i>0)parts.push({u0:a,v0:outer,u1:a,v1:hallV});
+   rooms.push({id:'default:tavern:room:'+i+':cot',index:i,u,v:-h*.66,left:a,right:d,hallV,gap});
+  }
+  // The two outside bedroom boundaries also terminate at exterior walls.
+  for(const u of [left,right])parts.push({u0:u,v0:outer,u1:u,v1:hallV});
+  return {variant:0,stories:2,ramps:[ramp],screen:null,tavernRooms:rooms,partitions:[{floor:1,segments:parts}],hallV,landing:margin};
+ }
+ export const TAVERN_COTS=Object.freeze([[-.70,.58],[-.70,-.58],[-.30,.63],[-.30,-.64]].map(Object.freeze));
 export function architectureBed(b,story,plan){
  const cot=architectureFurnishings(b,story,plan).find(row=>row.kind==='cot');
  return cot?{x:cot.x,y:cot.y,id:cot.id}:null;
@@ -405,7 +424,7 @@ const campTentFixtures={
 };
 const furnitureArt={
  basket:[.24,.22,.18,'#ad8b53','#c5a668'],barrel:[.25,.25,.32,'#826144','#b4966f'],shelf:[.49,.19,.55,'#6c513b','#c49e71'],bowl:[.22,.20,.12,'#886c5b','#ab8847'],
- slate:[.075,.68,.96,'#7f6941','#526568'],desk:[.31,.32,.38,'#82583c','#b29760'],
+ noticeBoard:[.055,.72,.95,'#684631','#cdad74'],slate:[.075,.68,.96,'#7f6941','#526568'],desk:[.31,.32,.38,'#82583c','#b29760'],
  bench:[.54,.24,.34,'#886046','#c29a70'],seatBench:[.54,.24,.28,'#72513b','#bb9467'],chair:[.29,.30,.26,'#72513b','#af8255'],logs:[.50,.32,.23,'#936643','#caab70'],log:[.34,.18,.15,'#7c5b43','#b78e64'],rack:[.40,.17,.58,'#775644','#aaa095'],
  mine:[.52,.50,.11,'#2f2826','#9a8068'],cart:[.34,.21,.28,'#805e3f','#ac8863'],ore:[.24,.22,.21,'#706e75','#9f9397'],
  crate:[.30,.28,.27,'#95704d','#bd976d'],sack:[.21,.20,.27,'#b59d7b','#d6bf98'],counter:[.56,.30,.48,'#845b42','#be9163'],
@@ -436,7 +455,7 @@ export const PORTABLE_LIGHTS=Object.freeze({
 const furnitureRecipes=Object.freeze({
  dryingRack:['Drying rack',{wood:3,fiber:2}],cuttingBench:['Cutting bench',{plank:2,wood:1,ore:1}],researchBench:['Research bench',{plank:3,fiber:2}],
  campaignMap:['Campaign relief map',{wood:2,fiber:1}],basket:['Wicker basket',{fiber:3}],barrel:['Coopered barrel',{wood:3}],shelf:['Wall shelf',{wood:3}],bowl:['Carved bowl',{wood:1}],
- slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Workshop Table',{wood:3}],seatBench:['Sitting bench',{wood:4}],chair:['Wooden chair',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
+ noticeBoard:['Notice board',{wood:2,fiber:1}],slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Workshop Table',{wood:3}],seatBench:['Sitting bench',{wood:4}],chair:['Wooden chair',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
  mine:['Mine grate',{wood:2,ore:1}],cart:['Workshop trolley',{wood:4}],ore:['Ore display',{ore:2}],crate:['Wooden crate',{wood:2}],sack:['Burlap sack',{fiber:3}],counter:['Shop counter',{wood:4}],
  scales:['Merchant scales',{wood:1,ore:1}],chest:['Wooden chest',{wood:3,ore:1}],table:['Wooden table',{wood:4}],ledger:['Ledger',{fiber:3}],
  forge:['Forge fixture',{stone:4,ore:2}],anvil:['Anvil fixture',{ore:3}],cot:['Cot',{wood:3,fiber:3}],target:['Practice target',{wood:2,fiber:1}],
@@ -548,14 +567,63 @@ function defaultResidenceFixtures(b,plan){
 // Existing rooms keep legacy procedural defaults until a footprint upgrade.
 // A saved defaults array, including an empty one for new residences, is
 // authoritative across saves. It never spawns a second set for a new type.
+// Fill free space around the tavern's actual tables. Keep beds, counter,
+ // notice board and existing player furniture in place. Stable fixture IDs
+ // honor removed furnishings and support seat leases across save/reload.
+const tavernDiningCache=new Map();
+function tavernDiningFixtures(b,rows,overrides,plan){
+ const bounds=architectureBounds(b),scale=furnitureScale(b);
+ const cacheKey=JSON.stringify([bounds,scale,plan?.screen,plan?.ramps,rows.map(f=>[f.id,f.kind,f.x,f.y,f.angle,f.w,f.d,f.z]),overrides.removed]);
+ if(tavernDiningCache.has(cacheKey))return tavernDiningCache.get(cacheKey);
+ const working=rows.slice(),added=[],exists=id=>working.some(f=>f.id===id),removed=id=>overrides.removed?.[id]===true;
+ const corners=f=>furnitureCorners(f,.035);
+ const fits=(f,obstacles)=>f&&corners(f).every(([x,y])=>architectureContains(bounds,x,y))&&
+  !(f.x>bounds.w*.40&&Math.abs(f.y)<bounds.gap+.23)&&
+  !obstacles.some(q=>q.z<.05&&furnitureOverlap(q,f,.025))&&
+  !(plan?.screen&&Math.abs(f.x-plan.screen.u)<f.w*.5+.12&&f.y+f.d*.5>plan.screen.v0&&f.y-f.d*.5<plan.screen.v1)&&
+  !(plan?.ramps??[]).some(r=>r.lower===0&&Math.abs(f.y-r.v)<r.half+f.d*.5+.09);
+ function chairs(table,obstacles){
+  const result=[],a=table.angle??0,c=Math.cos(a),s=Math.sin(a);
+  for(let j=0;j<4;j++){
+   const id='default:tavern:dining:'+table.id+':'+j;
+   if(removed(id)||exists(id))continue;
+   const turn=j*Math.PI/2;
+   for(const chairScale of [...new Set([scale,Math.min(scale,1.0),Math.min(scale,.85)])]){
+    const offset=(j%2?table.d:table.w)*.5+.15*chairScale+.075;
+    const u=Math.cos(turn)*offset,v=Math.sin(turn)*offset;
+    const seat=furniturePreview(b,'furn_chair',table.x+u*c-v*s,table.y+u*s+v*c,a+turn+Math.PI*.5,id,chairScale);
+    if(fits(seat,[...obstacles,...result])){result.push({...seat,tavernTable:table.id});break;}
+   }
+  }
+  return result;
+ }
+ const tables=working.filter(f=>f.kind==='table'&&f.z<.05);
+ for(const table of tables){const seats=chairs(table,working);added.push(...seats);working.push(...seats);}
+ const target=bounds.w>=2.45?3:2;
+ for(let i=tables.length;i<target;i++){
+  const id=i===1?'default:tavern:dining:table':'default:tavern:dining:table:'+i;
+  if(removed(id)||exists(id))continue;
+  let best=null;
+  for(const u of [.48,.26,.64,-.08,-.31,-.55,-.68,-.4])for(const v of [-.57,.57,-.12,.12,-.33,.30]){
+   const table=furniturePreview(b,'furn_table',u*bounds.w,v*bounds.h,0,id,scale);
+   if(!fits(table,working))continue;
+   const seats=chairs(table,[...working,table]);
+   if(seats.length>=2&&(!best||seats.length>best.seats.length))best={table,seats};
+  }
+  if(best){added.push(best.table,...best.seats);working.push(best.table,...best.seats);}
+ }
+ if(tavernDiningCache.size>=128)tavernDiningCache.delete(tavernDiningCache.keys().next().value);
+ tavernDiningCache.set(cacheKey,added);return added;
+}
 export function architectureFurnishings(b,story=0,plan=null){
  const defaults=b.furniture?.defaults,overrides=b.furniture??{},rows=[],camp=campTentProfile(b);
+ if(b.type==='tavern')plan??=tavernLodgingPlan(b);
  const addDefault=prop=>{
   rows.push({...prop,z:prop.z>0&&!rows.some(q=>q.z===0&&furnitureOverlap(prop,q))?0:prop.z});
  };
  if(Array.isArray(defaults)){
   for(const entry of defaults){
-   if(!entry||entry.floor!==story||overrides.removed?.[entry.id]===true)continue;
+   if(!entry||entry.floor!==story||overrides.removed?.[entry.id]===true||b.type==='tavern'&&story===0&&entry.item==='furn_cot')continue;
    const prop=furniturePreview(b,entry.item,entry.x,entry.y,entry.angle,entry.id,entry.scale);
    if(prop)addDefault({...prop,z:entry.z??0});
   }
@@ -585,8 +653,9 @@ export function architectureFurnishings(b,story=0,plan=null){
   const flight=plan?.ramps?.filter(r=>r.lower===story||r.lower+1===story)??[];
   for(let i=0;i<layout.length;i++){
    const [kind,rawU,rawV,z=0]=layout[i],id='default:'+b.type+':'+story+':'+i;
+   if(b.type==='tavern'&&story===0&&kind==='cot')continue;
    if(b.roomLayout===1&&residenceCapacity(b)&&kind==='cot'||overrides.removed?.[id]===true)continue;
-   const [u,v]=b.roomLayout===1?planPosition(b,rawU,rawV):[rawU,rawV];
+   const [u,v]=b.roomLayout===1&&b.type!=='tavern'?planPosition(b,rawU,rawV):[rawU,rawV];
    const prop=furniturePreview(b,'furn_'+kind,u*w,v*h,0,id);
    if(!prop||flight.some(r=>Math.abs(prop.y-r.v)<r.half+prop.d*.5+.06))continue;
    addDefault({...prop,z});
@@ -596,6 +665,34 @@ export function architectureFurnishings(b,story=0,plan=null){
   if(entry.floor!==story)continue;
   const prop=furniturePreview(b,entry.item,entry.x,entry.y,entry.angle,entry.id,entry.scale);
   if(prop)rows.push({...prop,z:Number.isFinite(entry.z)&&entry.z>=0&&entry.z<=8?entry.z:0,supportId:entry.supportId??null});
+ }
+ // Stable wall notice board identity, including older saved taverns. Never
+ // shift prior fixture IDs; a legitimately removed board stays removed.
+ if(b.type==='tavern'&&story===0&&!rows.some(p=>p.kind==='noticeBoard')&&overrides.removed?.['default:tavern:notice']!==true){
+  const {w,h}=architectureBounds(b),prop=furniturePreview(b,'furn_noticeBoard',-w*.79,h*.25,0,'default:tavern:notice');
+  if(prop)addDefault(prop);
+ }
+ if(b.type==='tavern'&&story===0)rows.push(...tavernDiningFixtures(b,rows,overrides,plan));
+ if(b.type==='tavern'&&story===1){
+  for(const room of plan.tavernRooms??[]){
+   if(overrides.removed?.[room.id]===true||rows.some(p=>p.id===room.id))continue;
+   const scale=Math.min(furnitureScale(b),Math.max(.44,(room.right-room.left-.18)/.51));
+   const cot=furniturePreview(b,'furn_cot',room.u,room.v,0,room.id,scale);
+   if(cot&&!rows.some(q=>q.z<.05&&furnitureOverlap(q,cot,.01)))addDefault(cot);
+   // A bedside supply chest and a small stool in each suite. Both positions
+   // are chosen inside the room, never across the centered doorway.
+   const bounds=architectureBounds(b),span=room.right-room.left;
+   for(const [kind,du,v,k] of [['chest',-.29,room.hallV-(room.hallV-room.v)*.48,.51],['stool',.30,room.hallV-(room.hallV-room.v)*.48,.46]]){
+    const id=room.id.replace(':cot',':'+kind),prop=furniturePreview(b,'furn_'+kind,room.u+span*du,Math.max(-bounds.h+.17,v),0,id,Math.min(scale,k));
+    if(prop&&!rows.some(q=>q.id===id||q.z<.05&&furnitureOverlap(q,prop,.012)))addDefault(prop);
+    else if(kind==='chest'&&!rows.some(q=>q.id===id)){
+     // Compact rooms use a wall-mounted supply shelf at the bed head.
+     const chest=furniturePreview(b,'furn_chest',room.u,Math.max(-bounds.h+.17,room.v-.32),0,id,.42);
+     if(chest)addDefault({...chest,z:.28});
+    }
+   }
+
+  }
  }
  return rows;
 }
@@ -693,6 +790,38 @@ function furnitureLanternParts(box,x,y,z,w,d,t,warm=false){
  box(x,y,z+t*.80,w,d,t*.13,iron,Math.PI/4);
  box(x,y,z+t*.93,w*.66,d*.66,t*.16,'#7a664c',Math.PI/4);
 }
+// Only physically posted open copies count. Hosted clients use the same
+// local board projection as the notice interface, never private world events.
+export function noticePosterStages(b,projection=null){
+ if(b?.type!=='tavern'||b.hp<=0)return [];
+ const rows=projection?.inn===b.id?projection.board:Object.values(b.adventureBoard??{});
+ return (Array.isArray(rows)?rows:[]).filter(n=>n?.status==='open')
+  .map(n=>Math.max(1,Math.min(4,Math.round(Number(n.stage)||1)))).sort((a,b)=>b-a);
+}
+// Normalized positions on the physical wooden panel: each open notice
+// has exactly one separate parchment. Grow the grid, not the fixture.
+export function noticePosterLayout(stages){
+ const count=stages?.length??0;if(!count)return [];
+ const columns=Math.min(count,Math.max(1,Math.ceil(Math.sqrt(count*1.25)))),rows=Math.ceil(count/columns);
+ const sw=.83/columns,sh=.88/rows,w=Math.min(.31,sw*.85,sh*1.05),h=Math.min(.59,sh*.86,w*1.45);
+ const inks=['#e9d6ad','#eddfbc','#e5d0a1','#f2e1b8'],seals=['#86734b','#896340','#a34e32','#903a30'];
+ return stages.map((stage,i)=>{
+  const row=Math.floor(i/columns),n=Math.min(columns,count-row*columns),col=i%columns;
+  return {u:(col-(n-1)/2)*sw,v:.5+(rows-1-2*row)*sh/2,w,h,paper:inks[i%inks.length],seal:seals[stage-1]};
+ });
+}
+export function drawNoticePosterParts(box,o,stages){
+ const {x,y,w,d,t}=o,z=o.z??0;
+ for(const p of noticePosterLayout(stages)){
+  const v=y+p.u*d,h=z+.35+(p.v-p.h/2)*t*.54,pw=p.w*d,ph=p.h*t*.54,face=x+w*.52+.019;
+  // Thin, pinned parchment with a heading, writing and severity wax seal.
+  box(face,v,h,.010,pw,ph,p.paper);
+  box(face+.008,v,h+ph*.69,.004,pw*.72,ph*.075,'#56422c');
+  box(face+.008,v-pw*.07,h+ph*.50,.004,pw*.57,ph*.045,'#81684a');
+  box(face+.008,v-pw*.10,h+ph*.36,.004,pw*.50,ph*.04,'#81684a');
+  box(face+.009,v+pw*.26,h+ph*.13,.005,pw*.15,ph*.11,p.seal);
+ }
+}
 export function drawFurnitureParts(box,o,shade=(ink)=>ink){
  const {x,y,w,d,t,ink,trim,kind}=o,z=o.z??0;
  const support=(...args)=>box(...args,0,true);
@@ -722,6 +851,12 @@ export function drawFurnitureParts(box,o,shade=(ink)=>ink){
   box(x,y,z+t*.61,w*.77,d*.77,Math.max(.028,top-t*.60),shade(ink,.08),Math.PI/4);
   box(x,y,z+top*.90,w*.64,d*.64,.033,trim,Math.PI/4);
   if(kind==='kiln')box(x+w*.14,y,z+.085,w*.80,d*.41,.14,'#3a2d2c');
+ }else if(kind==='noticeBoard'){
+  box(x,y,z+.30,w,d,t*.65,ink);
+  box(x+w*.52,y,z+.35,.018,d*.87,t*.54,trim);
+  // The permanent fixture is bare wood. Posters are a separate, visual-only
+  // overlay of the actual posted notice copies, never solid furniture.
+  for(let i=1;i<4;i++)box(x+w*.64,y,z+.35+t*.54*i/4,.006,d*.85,.006,'#9e774c');
  }else if(kind==='slate'){
   box(x,y,z+.17,w,d,t*.83,ink);
   box(x+w*.52,y,z+.27,.027,d*.88,t*.63,trim);

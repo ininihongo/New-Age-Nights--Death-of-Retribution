@@ -59,7 +59,7 @@ import {roadLinePoints} from './road-alignment.mjs';
 import {factionVisuals} from './factions.mjs';
 import {impactSpace} from "./impact-audio.mjs";
 import {fogShown,fogStamp,fogRectangle,tintFog,fogOpacity,FOG_RGB} from './distance-fog.mjs';
-import {entranceSign,architectureTent} from './architecture.mjs';
+import {entranceSign,architectureTent,noticePosterStages} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
 import {roadBodyCell,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodesAt,resourceInstanceId,terrain,tidalCell,waterAt,waterTile,voxelType,roadAt,roadTier,realmClimate,realmNightShade,tideLevel,hash,distance,withBuildingQueries} from './world.mjs';
 import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance,listFurniture,ownFixtureBatch,realmFabricationSeconds,realmCommissionSeconds} from './sim.mjs';
@@ -2453,7 +2453,7 @@ export function createRealm3d(canvas){
   const tactical=!!cam.commandTopDown,commandSolids=tactical&&backend.kind==='webgl'?[]:null;
   if(!cam.spectator)cam.h3=cam.fp?realmVisualHeight(s,eye,realmSneaking(s,eye)?.61:.80):reliefCenter(s,cam,eye);
   cam.cavityCut=!cam.fp&&Number.isFinite(eye.excavationZ)?{x:eye.x,y:eye.y,z:eye.excavationZ*reliefVertical(s)+.67,
-   r:s.settlementGen>=11?Math.min(5.4,1.22+Math.max(0,reliefHeight(s,eye.x,eye.y)-eye.excavationZ*reliefVertical(s))):1.22}:null;
+   r:s.settlementGen>=11?Math.min(8,2.2+Math.max(0,reliefHeight(s,eye.x,eye.y)-eye.excavationZ*reliefVertical(s))):1.22}:null;
   const softGPU=backend.kind==='webgl'&&backend.software;
   if(backend.kind==='webgl'){
    // CPU rasterizers can expose WebGL, but full-density rendering stalls
@@ -2565,7 +2565,7 @@ export function createRealm3d(canvas){
    const a=o.x-cam.x,b=o.y-cam.y,sx=cam.w*.5+(tactical?a:a*Math.SQRT1_2-b*Math.SQRT1_2)*cam.scale; if(!(sx>-110&&sx<cam.w+110))return false; const d=reliefProject(cam,o.x,o.y,tactical?0:realmVisualHeight(s,o));return d.y>-130&&d.y<cam.h+120;
   };
   const visible=o=>chartedWorld(p,o.x,o.y)&&frame.loaded(Math.floor(o.x),Math.floor(o.y))&&inView(o);
-  const showStructure=o=>realmShowsStructure(eye,o,p)&&inView(o);
+  const showStructure=o=>eye.inside===o.id||realmShowsStructure(eye,o,p)&&inView(o);
   const sightOn=s.realmSight===1,sightKey=sightViewKey(s,eye);
   clearance.begin(sightKey+'/'+Number(!!cam.fp),t/REALM_PLAY_RATE);
   const feet=realmVisualHeight(s,eye);
@@ -2770,12 +2770,13 @@ export function createRealm3d(canvas){
   for(const b of visibleBuildings){
    if(b.hp>0&&(z>=7||cam.fp))lightBuildings.push(b);
    const spec=houseSpec(s,b),presentation=roomPresentation(s,b,eye,z,!!cam.fp);
-   const roomView=b.type==='jail'&&!cam.fp&&presentation?.mode==='inside'?{...presentation,cutaway:true}:presentation;
+   const roomView=presentation?.mode==='inside'?{...presentation,...(b.type==='jail'&&!cam.fp?{cutaway:true}:{}),fullHeight:!!cam.fp,...(b.type==='tavern'?{tavernRoom:b.tavernRoomView?.own?.room??Object.entries(b.tavernLodging??{}).find(([,q])=>q.actor===eye.id)?.[0]}:{})}:presentation;
    const story=s.roomArchitecture===1?(roomView?.story??null):cam.fp?(eye.inside===b.id?houseLevel(eye):null):
     spec?houseView(b,eye,z):eye.inside===b.id||b.door?.open&&distance(eye,b)<4?0:null;
    floors.set(b.id,roomView?.mode==='facade'?0:story);
    const h=reliefHeight(s,b.x,b.y),snow=Math.round(c.snowCover*10)/10,factionColor=b.type==='flag'?heraldry.banner(b.id)?.color:null;
-   const stamp=[s.seed,b.id,b.type,b.x,b.y,b.hp===0,b.radius,b.roomDesign,b.roomVariant,b.roomLayout,b.interiorVariant,b.angle,b.facing,h,story,roomView?.mode,roomView?.cutaway,spec?.variant,spec?.stories,
+   const posters=b.type==='tavern'&&(story!=null||roomView?.furniture)?noticePosterStages(b,s.adventureView):[];
+   const stamp=[posters.join(','),s.seed,b.id,b.type,b.x,b.y,b.hp===0,b.radius,b.roomDesign,b.roomVariant,b.roomLayout,b.interiorVariant,b.angle,b.facing,h,story,roomView?.mode,roomView?.cutaway,roomView?.fullHeight,roomView?.tavernRoom,spec?.variant,spec?.stories,
     story==null&&!roomView?null:b.furnishingRevision??0,b.openTent,b.campTent?.kind,b.campTent?.race,b.campTent?.variant,b.campTent?.legacy,b.door?.open,b.door?.hp===0,b.door?.locked,b.door?.concealed,b.door?.crevice,b.businessHiring,!!b.jailCells?.[0]?.locked,!!b.jailCells?.[1]?.locked,snow,factionColor,wayfarer,shells.has(b.id)].join('/');
    let prior=buildingModels.get(b.id);
    const desired=b.hp>0&&(story!=null||cam.fp&&distance(eye,b)<12||
@@ -2784,7 +2785,8 @@ export function createRealm3d(canvas){
     const detail=desired&&(story!=null||prior?.detail||reliefArtBudget-->0);
     const model=artMesh(),doorMesh=new RealmMesh();
     model.wayfarerShell=shells.has(b.id);
-    addBuildingModel(model,factionColor?{...b,factionColor}:b,h,story,spec,snow,!!detail,roomView,doorMesh);
+    const artBuilding=b.type==='tavern'?{...b,noticePosterStages:posters}:factionColor?{...b,factionColor}:b;
+    addBuildingModel(model,artBuilding,h,story,spec,snow,!!detail,roomView,doorMesh);
     prior={stamp,model,doorMesh,detail:!!detail};
     if(buildingModels.size>180&&!buildingModels.has(b.id))buildingModels.delete(buildingModels.keys().next().value);
     buildingModels.set(b.id,prior);
@@ -2811,9 +2813,9 @@ export function createRealm3d(canvas){
     const height=smallBody?.38:actorVisualHeight(eye,s.seed)*(crouch?.72:1);
     const shape=roomWallWindow(eye,feet,height,wallBounds);
     const amount=clearance.roomWall(b.id,!!shape);
-    if(shape)prior.lastRoomRadius=shape.radius;
+    if(shape){prior.lastRoomRadius=shape.radius;prior.lastRoomDepthBias=shape.depthBias;}
     if(amount>0&&prior.lastRoomRadius){
-     const cut={x:eye.x,y:eye.y,z:feet+height*.50,radius:prior.lastRoomRadius,amount};
+     const cut={x:eye.x,y:eye.y,z:feet+height*.50,radius:prior.lastRoomRadius,depthBias:prior.lastRoomDepthBias,amount};
      const cached=prior.roomSplit;
      if(!cached||Object.keys(cut).some(k=>cut[k]!==cached.cut[k]))
       prior.roomSplit={cut,...splitRoomWall(prior.model,wallRange,cut)};

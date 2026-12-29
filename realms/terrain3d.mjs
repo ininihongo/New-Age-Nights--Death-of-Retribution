@@ -247,13 +247,25 @@ export function fineTerrainFacets(s,x,y,shade){
 }
 // A sparse cut adds only the interior faces exposed by its removed layers.
  // Faces retain the hex/diamond perimeter; intact roof slices still render.
+
+function karstVoidSpan(s,q,r,row){
+ if(row?.karstPart!=='gallery'||row.n!==0||row.fill||row.subclassShore||!row.cuts)return null;
+ const keys=Object.keys(row.cuts).map(Number);if(!keys.length)return null;
+ let lo=Infinity,hi=-Infinity;
+ for(const n of keys){if(row.cuts[n]!==VOXEL_TENTHS)return null;lo=Math.min(lo,n);hi=Math.max(hi,n);}
+ if(keys.length!==hi-lo+1)return null;
+ return [excavationVoidFloor(s,q,r,lo),excavationLayer(s,q,r,hi).z];
+}
 export function excavationFaces(s,x,y,shade){
  if(!excavationNear(s,x,y))return [];
- const out=[],vertical=reliefVertical(s);
+ const out=[],vertical=reliefVertical(s),spanMemo=new Map();
+ const span=(q,r,row)=>{const key=waterTerrainKey(q,r);if(spanMemo.has(key))return spanMemo.get(key);
+  const v=karstVoidSpan(s,q,r,row);spanMemo.set(key,v);return v;};
  for(const {q,r,x:u,y:v} of hexesOverRect(x,y,x+1,y+1,TERRAIN_HEX_RADIUS)){
   if(Math.floor(u)!==x||Math.floor(v)!==y||!excavationRim(s,q,r))continue;
   const c=fineHexSurface(s,q,r),corners=c.corners,row=s.fineEarth[waterTerrainKey(q,r)],top=row?.n??0,cuts=row?.cuts??{};
-  const open=Object.keys(cuts).map(Number).map(n=>[n,excavationVoidFloor(s,q,r,n)]).filter(([,floor])=>floor!=null);
+  const nativeSpan=span(q,r,row);
+  const open=nativeSpan&&!row?.pools?[]:Object.keys(cuts).map(Number).map(n=>[n,excavationVoidFloor(s,q,r,n)]).filter(([,floor])=>floor!=null);
   const z=excavationLayer(s,q,r,top).z;
   const pigment=(h,f)=>shade(u,v).map(k=>k*f);
   const point=(p,h)=>[p.x,p.y,h*vertical];
@@ -274,6 +286,7 @@ export function excavationFaces(s,x,y,shade){
    for(const dx of [-.16,.16])beam(u+dx-.055,v-.07,u+dx+.055,v+.07,sh.floor,sh.ceiling);
    beam(u-.215,v-.07,u+.215,v+.07,sh.ceiling-.035,sh.ceiling);
   }
+  if(nativeSpan&&!row?.pools){slab(nativeSpan[0],false);slab(nativeSpan[1],true);}
   for(const [n,floor] of open){
    const h=z+(n-top)*FINE_LAYER;
    if(cuts[n]!==VOXEL_TENTHS||cuts[n-1]!==VOXEL_TENTHS)slab(floor,false);
@@ -288,8 +301,10 @@ export function excavationFaces(s,x,y,shade){
    const [dq,dr]=waterTerrainNeighbors[i],a=corners[i],b=corners[(i+1)%6];
    const n=fineHexSurface(s,q+dq,r+dr),neighbor=s.fineEarth[waterTerrainKey(q+dq,r+dr)];
    if(!row?.cuts&&!neighbor?.cuts)continue;
-   const floors=(record,c)=>Object.keys(record?.cuts??{}).map(Number)
-    .flatMap(k=>{const floor=excavationVoidFloor(s,c.q,c.r,k);return floor==null?[]:[floor,excavationLayer(s,c.q,c.r,k).z];});
+   const floors=(record,c)=>{
+    const native=span(c.q,c.r,record);if(native)return native;
+    return Object.keys(record?.cuts??{}).map(Number).flatMap(k=>{const floor=excavationVoidFloor(s,c.q,c.r,k);return floor==null?[]:[floor,excavationLayer(s,c.q,c.r,k).z];});
+   };
    const na=n.corners[(i+4)%6],nb=n.corners[(i+3)%6],other=(na.z+nb.z)*.5,own=(a.z+b.z)*.5;
    const breaks=[own,other,...floors(row,{q,r}),...floors(neighbor,{q:q+dq,r:r+dr})].sort((a,b)=>a-b);
    // The edge's endpoint heights are canonical. Only the owner of the
@@ -298,7 +313,7 @@ export function excavationFaces(s,x,y,shade){
    for(let j=1;j<breaks.length;j++){
     const lo=breaks[j-1],hi=breaks[j],mid=(lo+hi)*.5;
     if(hi-lo<1e-7||mid>own||mid<=other&&excavationSolid(s,n.x,n.y,mid)||
-       open.some(([k,floor])=>{const h=z+(k-top)*FINE_LAYER;return mid>floor&&mid<h;}))continue;
+       (nativeSpan?mid>nativeSpan[0]&&mid<nativeSpan[1]:open.some(([k,floor])=>{const h=z+(k-top)*FINE_LAYER;return mid>floor&&mid<h;})))continue;
     const p=point(a,Math.min(a.z,lo)),w=point(b,Math.min(b.z,lo)),t=point(b,Math.min(b.z,hi)),v=point(a,Math.min(a.z,hi));
     out.push([p,w,t,sideInk],[p,t,v,sideInk]);
    }

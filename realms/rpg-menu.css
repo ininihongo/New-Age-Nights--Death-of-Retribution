@@ -1105,8 +1105,33 @@
 .recipe-plan-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
 .craft-workbench-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:.48rem;margin:.5rem 0}
 .craft-workbench-card,.craft-workbench-row {min-width:0;border:1px solid #ba976360;border-radius:4px;background:#33271eee;padding:.5rem;display:flex;flex-direction:column;gap:.3rem}
-.craft-workbench-card>header {position:static!important;display:flex!important;padding:0!important;background:none!important;border:none!important;justify-content:space-between;gap:.3rem;align-items:start}
-.craft-workbench-card>header>button {min-width:0;text-align:left;overflow-wrap:anywhere}
+/* Recipe headers are content, not 36px dialog-title controls. Let the name
+ * occupy its own full-width row, with readiness underneath at every size. */
+.minimal-shell dialog .craft-workbench-card>header {
+ position:static!important;display:grid!important;grid-template-columns:minmax(0,1fr);
+ padding:0!important;background:none!important;border:none!important;box-shadow:none!important;
+ min-height:0!important;margin:0!important;gap:.25rem;align-items:start;z-index:auto!important;
+}
+.minimal-shell dialog .craft-workbench-card>header>button.object-preview-pick {
+ display:flex;width:100%;min-width:0;max-width:100%;height:auto;min-height:34px;padding:.38rem .45rem;
+ align-items:center;gap:.28rem;background:#ab8c4d13;text-align:left;font-size:.88rem;line-height:1.2;
+ white-space:normal;word-break:normal;overflow-wrap:break-word;
+}
+.minimal-shell dialog .craft-workbench-card>header>button.object-preview-pick::before {
+ flex:none;padding-right:0;
+}
+.minimal-shell dialog .craft-workbench-card>header strong {
+ display:block;min-width:0;white-space:normal;word-break:normal;overflow-wrap:break-word;
+ font-size:.9rem;line-height:1.18;
+}
+.craft-workbench-card>header .recipe-status {justify-self:start;padding:.15rem 0}
+.craft-workbench-meta>small {flex:none;white-space:nowrap}
+.craft-workbench-meta>b,.craft-workbench-card .recipe-requirements li>span {
+ min-width:0;overflow-wrap:break-word;
+}
+@media(pointer:coarse){
+ .minimal-shell dialog .craft-workbench-card>header>button.object-preview-pick {min-height:44px}
+}
 .craft-workbench-meta {display:flex;justify-content:space-between;gap:.3rem;align-items:center;color:#eddaad;font-size:.78rem}
 .craft-workbench-card .recipe-actionbar,.craft-workbench-row>button:last-child,.craft-workbench-row>span:last-child {margin-top:auto}
 .craft-workbench-row>span:first-child {min-width:0}

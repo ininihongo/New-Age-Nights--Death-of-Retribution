@@ -41,7 +41,7 @@ const rawIllustrations={
  wood:['logs','#95643e'],stone:['chips','#939e9a'],ore:['chips','#9b5d45'],crystal:['points','#9de1e8'],gold:['coins','#deb447'],
  sand:['heap','#bf9c63'],clay:['clods','#b47154'],dirt:['clods','#8f6d49'],ash:['heap','#9e9992'],
  fiber:['sheaf','#a2a860'],grain:['sheaf','#d0ab62'],seed:['seeds','#a48451'],bark:['bark','#8c5940'],
- hide:['hide','#a77a53'],water:['jug','#72b3c8'],food:['produce','#c48c4e'],
+ hide:['hide','#a77a53'],water:['jug','#72b3c8'],beer:['jug','#cb982f'],wort:['jug','#b08a4d'],herbalTea:['jug','#82a14e'],berryJuice:['jug','#9c395e'],malt:['sheaf','#b68e52'],roastMeat:['produce','#b85c37'],berryPreserve:['jug','#7d2856'],food:['produce','#c48c4e'],
  fernFrond:['sheaf','#508143'],moss:['heap','#65884a'],wildflower:['produce','#d6a05a'],leafLitter:['heap','#a37b43'],sedgeReed:['sheaf','#a3a95d'],wildGreens:['sheaf','#499154'],woodSorrel:['produce','#76a84c'],forestMushroom:['produce','#c4916e'],
  blackberry:['produce','#583654'],salmonberry:['produce','#e6a653'],huckleberry:['produce','#6364a0'],serviceberry:['produce','#934064']
 };

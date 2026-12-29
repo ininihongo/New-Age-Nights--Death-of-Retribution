@@ -7,7 +7,7 @@ import {nearbyFortWalls,fortSegmentGap,FORT_WIDTH} from './fortifications.mjs';
 import {fineWaterCoarseMass,fineWaterFrozenCoarseMass,reconcileFineWaterGrass,fineWaterCover,fineWaterCell,FINE_WATER_BUCKET} from './fine-water.mjs';
 import {terrainHex,hexKey,hexCenter,hexCorners,hexCentersInRadius,neighbors,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
 import {GEOLOGY_VOXELS,BASIC_VOXELS,terrainVoxel,voxelProperties,voxelDepthKm} from './voxel-materials.mjs';
-import {territoryRecordBounds,shiftedTerritoryRows} from './territory.mjs';
+import {territoryAt,territoryRecordBounds,shiftedTerritoryRows} from './territory.mjs';
 import {rollCharacterFoundations,foundationCapacity} from './character-foundations.mjs';
 import {naturalTalentSeed,validNaturalTalent} from './special-tree.mjs';
 import {COMMODITIES} from './rules.mjs';
@@ -1228,7 +1228,14 @@ function foothillStoneAt(s,x,y,point){
   return Math.abs(middle-z)<=limit&&Math.abs(middle-z-step)<=limit;
  });
 }
+function karstBareFloor(s,x,y){
+ if(!s.fineEarth)return false;
+ const middle=s.fineEarth[hexKey(...terrainHex(x+.5,y+.5))];if(!middle?.karstPart)return false;
+ const p=resourcePositionAt(s,x,y),row=s.fineEarth[hexKey(...terrainHex(p.x,p.y))];
+ return row?.karstPart&&row.karstPart!=='gallery'&&(row.n??0)<-4;
+}
 function wildResourceBase(s,x,y,point){
+ if(karstBareFloor(s,x,y))return null;
  let base=baseNode(s,...point);
  if(s.wildwoodVersion===1&&s.settlementGen>=3&&Math.max(Math.abs(point[0]),Math.abs(point[1]))>7&&(base==='tree'||!base)){
   const here=realmLocalCoordinates(s,...point),pick=hash(here.seed,here.x,here.y,105133),scatter=hash(here.seed,here.x,here.y,105143);
@@ -1241,6 +1248,7 @@ function wildResourceBase(s,x,y,point){
  return base;
 }
 function wildResourceKind(s,x,y,point){
+ if(karstBareFloor(s,x,y))return hash(s.seed,x,y,8867)<.018?'stone':null;
  return wildResourceBase(s,x,y,point)??(meadowGrassAt(s,x,y,point)?'grass':foothillStoneAt(s,x,y,point)?'foothill-stone':null);
 }
 export function resourceAt(s,x,y){
@@ -1353,6 +1361,7 @@ function woodlandField(seed,x,y,k){
  return woodlandMix(woodlandMix(hash(seed,i,j,k),hash(seed,i+1,j,k),a),woodlandMix(hash(seed,i,j+1,k),hash(seed,i+1,j+1,k),a),b);
 }
 export function woodlandCoverAt(s,x,y,kind,tier,nodes,climate={}){
+ if(karstBareFloor(s,x,y))return null;
  if(kind!=='forest'||tier||s.settlementGen<3||woodlandClamp(climate.snowCover??0)>.74)return null;
  const key=cellKey(x,y);
  if(s.nodes?.[key]&&s.nodes[key].kind!=='tree'||s.grassFlood?.[key]||s.tileEarth?.[key]||s.voxelStrata?.[key]||s.terrainGrade?.[key]||s.footpaths?.[key]||s.roadTypes?.[key]||s.waterFeeds?.[key])return null;
@@ -2595,7 +2604,7 @@ export function excavationFeet(s,p,x=p.x,y=p.y){
 }
 
 export const fineGeologyGen=(s,x,y)=>(atlasHere(s,x,y)?.gen??s.settlementGen??1);
-const fineMemos=new WeakMap(),fineNature=new WeakMap();
+const fineMemos=new WeakMap(),fineNature=new WeakMap(),karstCoarseMemo=new WeakMap();
 function trimTerrainSamples(map,limit){
  if(map.size<=limit)return;
  let n=map.size-limit+Math.max(64,limit>>4);
@@ -2630,12 +2639,18 @@ function fineMemo(s){
   for(const id of Object.keys(s.fineEarth??{})){
    const edit=s.fineEarth[id];
    if(!edit.n&&!edit.grade&&!edit.magicGrade&&!edit.magicLift&&!edit.wardLift&&!edit.graveDepth&&!edit.magicMaterial&&!edit.magicTransient&&!edit.surfaceWear&&!edit.opened&&!edit.cuts&&!edit.fill&&!Object.keys(edit.layers??{}).length)continue;
-   const {x,y}=hexCenter(...id.split(',').map(Number),TERRAIN_HEX_RADIUS);
+   let center;
    if(edit.karst&&edit.opened){
-    const tile=cellKey(Math.floor(x),Math.floor(y));
+    // Native cave banks remain stable through resource and actor updates.
+    // Reuse their square hierarchy instead of converting every axial key
+    // to coordinates on each new map revision.
+    center=karstCoarseMemo.get(edit);
+    if(!center||center.id!==id){center={id,...hexCenter(...id.split(',').map(Number),TERRAIN_HEX_RADIUS)};karstCoarseMemo.set(edit,center);}
+    const tile=cellKey(Math.floor(center.x),Math.floor(center.y));
     if(karstTiles.has(tile))continue;
     karstTiles.add(tile);
    }
+   const {x,y}=center??hexCenter(...id.split(',').map(Number),TERRAIN_HEX_RADIUS);
    for(let v=Math.floor(y)-1;v<=Math.floor(y)+1;v++)for(let u=Math.floor(x)-1;u<=Math.floor(x)+1;u++){
     const local=cellKey(u,v);m.edited.add(local);if(s.fineEarth[id].opened)m.open.add(local);
    }
@@ -2856,18 +2871,28 @@ function gradeGround(s,m,x,y){
  const edge=b+Number(v>0);
  return gradeLerp(center,gradeLerp(gradeCorner(s,m,a,edge),gradeCorner(s,m,a+1,edge),.5+u/(2*Math.abs(v))),2*Math.abs(v));
 }
+// Excavated natural ramps have sub-tenth steps, like the player's own
+// hand-dug staircase. Allow one ordinary .1 layer of step height for feet,
+// not whole cliffs or a shortcut through the solid roof of a gallery.
+function karstRampStep(s,x,y,u,v,delta){
+ if(!s.fineEarth||delta>.113)return false;
+ const a=s.fineEarth[hexKey(...terrainHex(x,y))],b=s.fineEarth[hexKey(...terrainHex(u,v))];
+ if(!a?.karst&&!b?.karst||a?.karstPart==='gallery'||b?.karstPart==='gallery'||a?.karst&&b?.karst&&a.karst!==b.karst)return false;
+ return !!(a?.karstPart||b?.karstPart);
+}
 export function gradeAllows(s,x,y,u,v){
  if(!s.retribution)return true;
  const dx=u-x,dy=v-y,l=Math.hypot(dx,dy);if(l<1e-7)return true;
  if(l>2.5)return false;
  const memo=gradeSampler(s),n=Math.ceil(l/.13),bridgeProbe={};
  let prev=roadBridgeSurface(s,x,y,bridgeProbe),earth=gradeGround(s,memo,x,y),h=Math.max(prev?.height??-Infinity,earth);
- let onRamp=!!prev&&prev.height>=earth-1e-6;
+ let onRamp=!!prev&&prev.height>=earth-1e-6,lastX=x,lastY=y;
  for(let i=1;i<=n;i++){
   const a=x+dx*i/n,b=y+dy*i/n,bridge=roadBridgeSurface(s,a,b,bridgeProbe),ground=gradeGround(s,memo,a,b),z=Math.max(bridge?.height??-Infinity,ground);
   const ramp=!!bridge&&bridge.height>=ground-1e-6;
-  if(Math.abs(z-h)>GRADE_LIMIT*l/n+1e-6&&!(onRamp&&ramp&&prev.graded&&bridge.graded&&prev.span&&prev.span===bridge.span))return false;
-  h=z;prev=bridge;onRamp=ramp;
+  if(Math.abs(z-h)>GRADE_LIMIT*l/n+1e-6&&!(onRamp&&ramp&&prev.graded&&bridge.graded&&prev.span&&prev.span===bridge.span)&&
+     !(!ramp&&!onRamp&&karstRampStep(s,lastX,lastY,a,b,Math.abs(z-h))))return false;
+  h=z;prev=bridge;onRamp=ramp;lastX=a;lastY=b;
  }
  return true;
 }
@@ -3606,7 +3631,7 @@ export function annexWorld(host,source){
     for(const p of [...(v.marketZone?.points??[]),...(v.marketZone?.slots??[])])at(p);
     if(v.door)clock(v.door,['closeAt']);
     clock(v,['nextVisitor','closesAt']);delete v.nextRoyalFavor;
-    delete v.tavernGuests; // Annexes do not import active campaign trips.
+    delete v.tavernGuests;delete v.tavernLodging;delete v.tavernRoomMaintenance;delete v.tavernRoomView; // Annexes do not import active lodging or campaign trips.
     // Private property titles use seats from the source realm. Those seats
     // are not copied and must not be mistaken for host realm identities.
     if(v.claimedBy!=null&&v.reservedHome===v.claimedBy)delete v.reservedHome;
@@ -3715,6 +3740,7 @@ export function annexWorld(host,source){
     clock(v,['mealUntil','workAt','socialAt','nextHit','lastVisit','nextRefresh','guardUntil','wardUntil']);
     if(v.buffs)clock(v.buffs,Object.keys(v.buffs));
     delete v.nav;delete v.tread;delete v.goblinResolve;delete v.combat;delete v.combatCue;delete v.construction;delete v.watchRecruit;
+    if(v.tavernLodging)v.bed=false;delete v.tavernLodging;delete v.tavernLodgingRetry;delete v.tavernRoomService;delete v.tavernRoomCheck;delete v.seatFixture;delete v.seatPose;
     const roadTask=v.task?.kind==='road'?name(v.task.road??v.task.id):null;
     if(roadTask){if(v.task.road)v.task.road=roadTask;else v.task.id=roadTask;}
     else v.task=null;
@@ -3794,100 +3820,216 @@ export function annexWorld(host,source){
  return {ok:true,id,offset:{x:dx,y:dy},arrival,bounds:{minX:l,minY:t,maxX:r,maxY:b},towns:Object.keys(towns).length,seaWidth:seam};
 }
 
-// One independent fracture candidate per province. Materialize the
-// connected air layers once, in the ordinary excavatable terrain bank.
-const karstVisits=new WeakMap();
-function* karstWork(s,px,py,radius,maxCandidates,seen){
+// A seeded province has at most one cave complex. Existing sandstone/karst
+// rows are not regenerated; newly discovered complexes use the same editable
+// voxel bank as hand-dug mines. Budgeted discovery builds the whole feature in
+// scratch before committing, so an uncharted half-gallery cannot trap anyone.
+const KARST_PROVINCE=88;
+const karstDry=(s,x,y)=>['grass','field','forest','hill','peak'].includes(terrain(s,Math.floor(x),Math.floor(y)));
+const karstRoadMemo=new WeakMap();
+function roadNearKarst(s,x,y){
+ // Reserve the actual road cells and their narrow immediate shoulder.
+ // roadSurfaceHeight is bridge-only; a dry road deserves equal protection.
+ // Cache the square halo, not the more expensive bridge geometry, which
+ // can otherwise request cold regional routes for every fine hex.
+ let memo=karstRoadMemo.get(s);
+ const topology=roadTopology.get(s);
+ if(!memo||memo.revision!==s.mapRevision||memo.topology!==topology){memo={revision:s.mapRevision,topology,tiles:new Map()};karstRoadMemo.set(s,memo);}
+ const a=Math.floor(x),b=Math.floor(y),key=cellKey(a,b);
+ if(memo.tiles.has(key))return memo.tiles.get(key);
+ let reserved=false;
+ for(let v=b-1;v<=b+1&&!reserved;v++)for(let u=a-1;u<=a+1;u++){
+  const k=cellKey(u,v);
+  if(s.roadLines?.[k]||s.roadTypes?.[k]||s.footpaths?.[k]||roadAt(s,u,v)){reserved=true;break;}
+ }
+ memo.tiles.set(key,reserved);if(memo.tiles.size>8192)memo.tiles.clear();
+ return reserved;
+}
+const protectedKarst=(s,x,y)=>territoryAt(s,x,y)||roadNearKarst(s,x,y)||
+ wallBlocks(s,x,y,.5)||nearbyBuildings(s,x,y,1).some(b=>b.hp>0&&Math.hypot(x-b.x,y-b.y)<(b.radius??1)+.7)||
+ !!s.tileEarth?.[cellKey(Math.floor(x),Math.floor(y))]||!!s.terrainGrade?.[cellKey(Math.floor(x),Math.floor(y))];
+export function nearbyKarstSites(s,x,y,reach=38){
+ const out=[];
+ for(let j=Math.floor((y-reach)/KARST_PROVINCE);j<=Math.floor((y+reach)/KARST_PROVINCE);j++)
+ for(let i=Math.floor((x-reach)/KARST_PROVINCE);i<=Math.floor((x+reach)/KARST_PROVINCE);i++){
+  const site=s.karstSites?.['k2:'+cellKey(i,j)];if(site&&Math.hypot(site.x-x,site.y-y)<=reach)out.push(site);
+ }
+ return out;
+}
+export function karstAt(s,x,y){return s.fineEarth?.[hexKey(...terrainHex(x,y))]?.karst??null;}
+// Large natural features count as terrain, rather than consuming the player's
+// finite budget for new earthworks. Manual changes may still edit these rows.
+export function manualFineEarthCount(s){
+ let n=0;for(const e of Object.values(s.fineEarth??{}))if(!e.karst||e.magicGrade||e.magicLift||e.wardLift||e.graveDepth||e.layers||e.fill)n++;
+ return n;
+}
+export function karstFloorAt(s,x,y){
+ const [q,r]=terrainHex(x,y),e=s.fineEarth?.[hexKey(q,r)];
+ if(!e?.karst||e.karstPart!=='gallery')return null;
+ for(const k of Object.keys(e.cuts??{}).map(Number).sort((a,b)=>a-b)){
+  const floor=excavationVoidFloor(s,q,r,k);if(floor!=null&&[.035,.14,.25,.35].every(d=>!excavationSolid(s,x,y,floor+d)))return floor;
+ }
+ return null;
+}
+function* karstWork(s,px,py,radius,maxCandidates){
  let created=0,examined=0;
- for(let j=Math.floor((py-radius)/52);j<=Math.floor((py+radius)/52);j++)
- for(let i=Math.floor((px-radius)/52);i<=Math.floor((px+radius)/52);i++){
+ const provinces=[];
+ if(s.karstPending)provinces.push(s.karstPending.province);
+ for(let j=Math.floor((py-radius)/KARST_PROVINCE);j<=Math.floor((py+radius)/KARST_PROVINCE);j++)
+ for(let i=Math.floor((px-radius)/KARST_PROVINCE);i<=Math.floor((px+radius)/KARST_PROVINCE);i++){
+  const id='k2:'+cellKey(i,j);
+  if(s.karstPending?.province.id===id||s.karstSurveyed?.[id]||s.karstSites?.[id])continue;
+  const x=KARST_PROVINCE*i+36+16*hash(s.seed,i,j,8841),y=KARST_PROVINCE*j+36+16*hash(s.seed,i,j,8842);
+  const distance=Math.hypot(x-px,y-py);if(distance<=radius)provinces.push({i,j,id,x,y,distance});
+ }
+ // A partial plan is always resumed first, even after a host JSON reload.
+ provinces.sort((a,b)=>Number(b.id===s.karstPending?.province.id)-Number(a.id===s.karstPending?.province.id)||a.distance-b.distance||a.id.localeCompare(b.id));
+ for(const province of provinces){
   if(examined>=maxCandidates)break;
-  const id=cellKey(i,j);if(seen.regions.has(id))continue;
-  const rand=k=>hash(s.seed,i,j,k);
-  const x=52*i+16+20*rand(8841),y=52*j+16+20*rand(8842);
-  if(Math.hypot(x-px,y-py)>radius)continue;
+  const {i,j,id,x,y}=province,rand=k=>hash(s.seed,i,j,k);
   examined++;
-  if(seen.regions.size>=1024)seen.regions.delete(seen.regions.values().next().value);
-  seen.regions.add(id);
-  yield;
-  if(Math.hypot(x,y)<49||rand(8843)>.78||nearbyBuildings(s,x,y,19).some(b=>Math.hypot(x-b.x,y-b.y)<18))continue;
-  const [q,r]=terrainHex(x,y),center=hexKey(q,r);
-  if(s.fineEarth?.[center]||fineColumnHeight(s,q,r)<.44)continue;
+  const finished=()=>{(s.karstSurveyed??={})[id]=1;delete s.karstPending;};
+  let work=s.karstPending;
+  if(!work||work.province.id!==id){
+   // Reject occupied/reserved ground before building a large scratch plan.
+   if(Math.hypot(x,y)<62||rand(8843)>.91||!karstDry(s,x,y)||nearbyBuildings(s,x,y,25).some(b=>Math.hypot(x-b.x,y-b.y)<25)){finished();yield;continue;}
+   const [q,r]=terrainHex(x,y),center=hexKey(q,r),h0=fineColumnHeight(s,q,r);
+   if(s.fineEarth?.[center]||h0<.30||protectedKarst(s,x,y)){finished();yield;continue;}
+   work=s.karstPending={province,phase:'survey',survey:0,t:null,u:null,rows:[],validated:0};
+   yield;
+  }
+  const [q,r]=terrainHex(x,y);
+  const roll=rand(8844),kind=roll<.32?'ravine':roll<.76?'cavern':'cave';
+  const refuge=kind==='cavern'&&rand(8849)<.36&&terrain(s,Math.floor(x),Math.floor(y))!=='peak';
   const strike=plateField(s.seed,x/SIDE,y/SIDE,11);
   const axis=((Math.round(Math.atan2(strike.nx,-strike.ny)*3/Math.PI)%6)+6)%6;
   const [a,b]=neighbors[axis],[c,d]=neighbors[(axis+1)%6];
-  const branch=rand(8844)>.36,rows=[],length=19+Math.floor(5*rand(8845));
-   const inner=length-13;
+  const length=kind==='ravine'?48+Math.floor(rand(8845)*13):refuge?47+Math.floor(rand(8845)*9):43+Math.floor(rand(8845)*11);
+  const rampLength=29,inner=length-rampLength;
+  const bend=t=>Math.round(2.1*Math.sin(.13*t+rand(8850)*3)*Math.sin(.14*t));
+  const point=(t,u)=>{const Q=q+a*t+c*u,R=r+b*t+d*u;return {Q,R,...hexCenter(Q,R,TERRAIN_HEX_RADIUS),k:hexKey(Q,R)};};
   let clear=true;
-  for(let t=-length;t<=length&&clear;t++){
-   const bend=Math.round(1.6*Math.sin(.24*t+rand(8850)*3)*Math.sin(.19*t));
-   const radius=Math.abs(t)<=3?3:1;
-   for(let u=bend-radius;u<=bend+radius+(branch&&Math.abs(t)<=1?6:0);u++){
-    yield;
-    const Q=q+a*t+c*u,R=r+b*t+d*u,k=hexKey(Q,R);
-    const p=hexCenter(Q,R,TERRAIN_HEX_RADIUS),h=fineColumnHeight(s,Q,R);
-    if(s.fineEarth?.[k]||h<.22||roadSurfaceHeight(s,p.x,p.y)!=null||
-       s.fineWater?.[k]||['ocean','river'].includes(terrain(s,Math.floor(p.x),Math.floor(p.y)))){
-     clear=false;break;
-    }
-    rows.push({k,h,t,u});
+  // Every iteration stores its cursor. There are no generator closures in
+  // the serialized world, and a resumed host request does not repeat work.
+  if(work.phase==='survey'){
+   for(let t=-length+work.survey*6;t<=length;t+=6){
+    const v=point(t,bend(t));
+    if(!karstDry(s,v.x,v.y)||protectedKarst(s,v.x,v.y)||fineColumnHeight(s,v.Q,v.R)<.25||
+       sitesFor(s,...chunkAt(v.x,v.y),s.settlementGen)){clear=false;break;}
+    work.survey++;yield;
    }
+   if(!clear){finished();yield;continue;}
+   work.phase='shape';work.t=-length;
   }
-  if(!clear)continue;
-  // Fit a low-gradient gallery through the rock. Ramp grades interpolate
-   // to the actual height of each mouth; reject cliffs rather than punching
-   // a disconnected entrance through the escarpment.
-   const end=t=>rows.find(p=>p.t===t).h;
-   const left=end(-length),right=end(length);
-   if(Math.abs(left-right)>.85)continue;
-   const schedule=[];
-   for(const {k,h,t,u} of rows){
-    const side=t<0?left:right,along=(t+length)/(2*length);
-    const ramp=Math.min(1,(length+1-Math.abs(t))/14);
-    const floor=blend(blend(left,right,along),side,1-ramp)-ramp*1.01;
-    const row={n:0,opened:true,cuts:{},karst:id,smoothBase:true};
-    if(Math.abs(t)>inner){
-     row.n=Math.min(-1,-Math.round((h-floor)*10));
-     row.grade=floor-h-row.n*.1;
-     if(Math.abs(row.grade)>.12){clear=false;break;}
-    }else{
-     const depth=Math.round((h-floor)*10);
-     if(depth<7||depth>20){clear=false;break;}
-     row.grade=floor-h+.1*depth;
-     const height=Math.min(depth-1,Math.abs(t)<=2&&Math.abs(u)<4?8:6);
-     for(let l=1-depth;l<=height-depth;l++)row.cuts[l]=VOXEL_TENTHS;
+  const left=point(-length,bend(-length)),right=point(length,bend(length));
+  const lh=work.lh??=fineColumnHeight(s,left.Q,left.R),rh=work.rh??=fineColumnHeight(s,right.Q,right.R);
+  if(Math.abs(lh-rh)>.75){finished();yield;continue;}
+  const amplitude=kind==='ravine'?1.6+rand(8860)*.38:refuge?1.24:1.45+rand(8860)*.3;
+  const floorAt=t=>{
+   const f=(t+length)/(2*length),ramp=Math.min(1,Math.max(0,(length-Math.abs(t))/rampLength));
+   const slope=blend(lh,rh,f);
+   return blend(t<=0?lh:rh,refuge?Math.min(lh,rh)-amplitude:slope-amplitude,ramp);
+  };
+  const occupancy=[...Object.values(s.players??{}),...Object.values(s.people??{}),...Object.values(s.foes??{})]
+   .filter(n=>n?.hp>0&&!n.dead&&!n.offline&&Math.hypot(n.x-x,n.y-y)<length*.6+12);
+  if(work.phase==='shape'){
+   for(let t=work.t;t<=length&&clear;t++){
+    const central=Math.max(0,1-(t/Math.max(1,inner))**2);
+    const widest=kind==='ravine'?5:refuge?22:kind==='cavern'?13:6;
+    const wide=Math.max(2,Math.round(2+central*(widest-2)+(Math.abs(t)<inner?Math.sin(t*.23+rand(8870)*6)*1.6:0)));
+    const branch=kind==='cavern'&&Math.abs(t-4)<9?Math.round(6*(1-Math.abs(t-4)/9)):0;
+    const shift=bend(t),floor=floorAt(t),mouth=Math.abs(t)>=inner;
+    for(let u=work.u??shift-wide;u<=shift+wide+branch;u++){
+     const v=point(t,u),{Q,R,k}=v,h=fineColumnHeight(s,Q,R);
+     if(s.fineEarth?.[k]||s.fineWater?.[k]||!karstDry(s,v.x,v.y)||h<.22||protectedKarst(s,v.x,v.y)||
+        occupancy.some(n=>Math.hypot(n.x-v.x,n.y-v.y)<.75)){clear=false;break;}
+     const lateral=Math.abs(u-shift),edge=lateral/Math.max(1,wide),roof=kind!=='ravine'&&!mouth&&!(refuge&&edge<.90);
+     let target=mouth?blend(h,floor,terrainFade((length-Math.abs(t))/6)):
+       kind==='ravine'&&edge>.72?blend(floor,h,Math.min(.72,(edge-.72)*2)):floor;
+     const depth=Math.round((h-target)*10);
+     if(depth>EXCAVATION_LIMIT-1||depth< -1||roof&&depth<8){clear=false;break;}
+     const part=roof?'gallery':kind==='ravine'?'ravine':refuge&&!mouth?'court':'mouth';
+     const n=roof||depth<=0?0:-depth;
+     let grade=roof?target-h+.1*depth:target-h-n*.1;
+     if(!roof&&depth<0){grade=0;target=h;}
+     if(Math.abs(grade)>.12){clear=false;break;}
+     const height=roof?Math.min(depth-2,Math.max(6,Math.round((kind==='cavern'?12:8)-edge*2+Math.sin(t*.25)*1.2))):0;
+     // Compact scratch tuple, no live voxel/terrain mutation yet.
+     work.rows.push([Q,R,n,grade,part,height,depth,target,t,u,h,lateral<=wide-1]);
+     work.t=t;work.u=u+1;yield;
     }
-    schedule.push([k,row]);
+    work.t=t+1;work.u=null;
    }
-   if(!clear)continue;
-   // A background candidate can take several beats. A new road, pool,
-   // excavation or construction must win over a not-yet-committed cave.
-   if(schedule.some(([k])=>{
-    const [Q,R]=k.split(',').map(Number),at=hexCenter(Q,R,TERRAIN_HEX_RADIUS);
-    return s.fineEarth?.[k]||s.fineWater?.[k]||roadSurfaceHeight(s,at.x,at.y)!=null||
-     nearbyBuildings(s,at.x,at.y,1).some(o=>o.hp>0&&Math.hypot(at.x-o.x,at.y-o.y)<(o.radius??1)+.5);
-   }))continue;
-   const earth=s.fineEarth??={};seen.bank=earth;
-   for(const [k,row] of schedule)earth[k]=row;
-   created++;s.mapRevision=(s.mapRevision??0)+1;markWaterChanged(s);
+   if(!clear||work.rows.length<280){finished();yield;continue;}
+   work.phase='validate';work.validated=0;
+  }
+  // Incrementally verify the whole footprint a second time. At the final
+  // atomic boundary below, check mutable ownership/objects once more.
+  for(let z=work.validated;z<work.rows.length;z++){
+   const [Q,R]=work.rows[z],k=hexKey(Q,R),v=hexCenter(Q,R,TERRAIN_HEX_RADIUS);
+   if(s.fineEarth?.[k]||s.fineWater?.[k]||protectedKarst(s,v.x,v.y)||
+      occupancy.some(n=>Math.hypot(n.x-v.x,n.y-v.y)<.75)){clear=false;break;}
+   work.validated=z+1;yield;
+  }
+  if(!clear){finished();yield;continue;}
+  const mutable=[...Object.values(s.players??{}),...Object.values(s.people??{}),...Object.values(s.foes??{})]
+   .filter(n=>n?.hp>0&&!n.dead&&!n.offline&&Math.hypot(n.x-x,n.y-y)<length*.6+12);
+  const projects=[...Object.values(s.construction??{}),...Object.values(s.outdoorFurniture??{})]
+   .filter(b=>Math.hypot(b.x-x,b.y-y)<length*.6+12);
+  for(const [Q,R] of work.rows){
+   const k=hexKey(Q,R),v=hexCenter(Q,R,TERRAIN_HEX_RADIUS);
+   if(s.fineEarth?.[k]||s.fineWater?.[k]||protectedKarst(s,v.x,v.y)||mutable.some(n=>Math.hypot(n.x-v.x,n.y-v.y)<.75)||
+      projects.some(o=>Math.hypot(o.x-v.x,o.y-v.y)<(o.radius??.5)+.40)){clear=false;break;}
+  }
+  if(!clear){finished();yield;continue;}
+  const earth=s.fineEarth??={},shallow=[],deep=[],rows=work.rows;
+  for(const [Q,R,n,grade,part,height,depth,target,t,u,h,interior] of rows){
+   const v={Q,R,...hexCenter(Q,R,TERRAIN_HEX_RADIUS)},k=hexKey(Q,R);
+   const row={n,grade,opened:true,cuts:{},karst:id,karstPart:part,smoothBase:true};
+   if(part==='gallery'){
+    for(let l=1-depth;l<=height-depth;l++)row.cuts[l]=VOXEL_TENTHS;
+    if(interior&&Math.abs(t)<inner-2)deep.push({...v,h:target,t,u,depth:h-target});
+   }else if(interior&&Math.abs(t)>2)shallow.push({...v,h:target,t,u,depth:h-target,part});
+   earth[k]=row;
+  }
+  // Surface resources are ordinary harvestable nodes, not a second invisible
+  // inventory. Greenery belongs to the light near the entrances; deeper
+  // exposed ravine/court stone deposits can be worked by normal miners.
+  const resources=[];
+  const resourceTiles=new Set();
+  for(const v of shallow){
+   if(v.part==='court'&&Math.abs(v.t)<8||v.depth<.12)continue;
+   const tile=cellKey(Math.floor(v.x),Math.floor(v.y));
+   if(resourceTiles.has(tile)||s.nodes?.[tile]||hash(s.seed,v.Q,v.R,8862)>.08)continue;
+   resourceTiles.add(tile);
+   const pick=hash(s.seed,v.Q,v.R,8863);
+   const type=v.depth<.45?(pick<.39?'bush':pick<.70?'grass':'stone'):'stone';
+   (s.nodes??={})[tile]={kind:type,offsetU:v.x-Math.floor(v.x),offsetV:v.y-Math.floor(v.y),
+    cap:type==='stone'?3+Math.floor(pick*7):4,amount:type==='stone'?3+Math.floor(pick*7):4,ready:0};
+   resources.push({x:v.x,y:v.y,kind:type,depth:v.depth});
+  }
+  const caches=[];
+  // Lower-level deposits and fungi are real loose objects on the cave floor.
+  // Sparse seeded positions leave space to move, and pickup is floor-aware.
+  for(const v of deep){
+   if(caches.length>=18||hash(s.seed,v.Q,v.R,8864)>.04||caches.some(o=>Math.hypot(o.x-v.x,o.y-v.y)<1.7))continue;
+   const pick=hash(s.seed,v.Q,v.R,8865);
+   caches.push({x:v.x,y:v.y,h:v.h,item:v.depth>1.55?(pick<.22?'crystal':pick<.63?'ore':'stone'):(pick<.23?'forestMushroom':pick<.52?'ore':'stone'),amount:pick>.78?3:1+Math.floor(pick*2)});
+  }
+  const anchor=point(0,bend(0)),site={id,x:anchor.x,y:anchor.y,kind,refuge,rows:rows.length,
+   floor:floorAt(0),depth:amplitude,mouths:[{x:left.x,y:left.y},{x:right.x,y:right.y}],resources,caches,populated:false};
+  (s.karstSites??={})[id]=site;finished();
+  created++;s.mapRevision=(s.mapRevision??0)+1;markWaterChanged(s);
  }
  return created;
 }
-export function streamKarst(s,px,py,radius=30,maxCandidates=Infinity,steps=Infinity){
- if(!(s.settlementGen>=11)||!Number.isFinite(px+py)||s.atlas?.length)return 0;
- let seen=karstVisits.get(s);
- if(!seen||seen.bank!==s.fineEarth){
-  seen={bank:s.fineEarth,regions:new Set(),job:null};karstVisits.set(s,seen);
- }
- if(steps===Infinity){
-  const work=karstWork(s,px,py,radius,maxCandidates,seen);
-  let step;do{step=work.next();}while(!step.done);
-  return step.value;
- }
- seen.job??=karstWork(s,px,py,radius,maxCandidates,seen);
+export function streamKarst(s,px,py,radius=64,maxCandidates=1,steps=Infinity){
+ if(!(s.settlementGen>=11)||!Number.isFinite(px+py)||s.atlas?.length||Math.hypot(px,py)<16)return 0;
+ // Runtime calls use bounded steps. Explicit test/survey passes can process
+ // the whole candidate. A persisted pending plan resumes in either mode.
+ const task=karstWork(s,px,py,radius,maxCandidates);
  for(let i=0;i<steps;i++){
-  const step=seen.job.next();
-  if(step.done){seen.job=null;return step.value;}
+  const step=task.next();if(step.done)return step.value;
  }
  return 0;
 }

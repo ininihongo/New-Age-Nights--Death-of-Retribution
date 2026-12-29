@@ -1,8 +1,10 @@
+import {DRINK_HYDRATION,isDrinkItem} from './food-items.mjs';
+import {adventureAction,adventureResidentTick,adventureTick,adventureAllies,adventureHit,adventureActionObserved,adventureView} from './adventure-world.mjs';
 import {styleFor,beat,stroke,kinStrike,comboLimit} from './melee-motion.mjs';
 import {tickWizardScribe,wizardVendorStock,buyWizardScroll,wizardScribingProfile} from './wizard-scribes.mjs';
 import {woodlandResourceAt,takeWoodlandResource,regrowWoodlandResources} from './world.mjs';
 import {WOODLAND_CRAFTS} from './industry.mjs';
-import {streamKarst} from './world.mjs';
+import {streamKarst,karstAt,karstFloorAt,manualFineEarthCount,nearbyKarstSites} from './world.mjs';
 import {prepareGridFlank,armGridFlank,acceptGridFlank,cancelGridFlank,stepGridFlanks,gridFlankView} from './subclass-grid-flank.mjs';
 import {deadZoneAt,deadZoneView,stepDeadZones} from './subclass-dead-zone.mjs';
 import {fanGroundFirePlan,fanGroundFire} from './elemental-world.mjs';
@@ -134,9 +136,9 @@ import {summonSubclassMinion,canSummonSubclassMinion,elementalGolemCountActors,G
 import {humanAppearance,validateHumanAppearance,humanBodyPresentation,humanGenderLabel} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
 import {configureOoze,hostileLevel,hostilePower,hostileTempo,hostileVeteran,growHostileRank,stepHostileEvolution,hostileEvolutionPace,hostileEvolutionForm,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength,orcChieftainClass} from './wildlife.mjs';
-import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureTentHeight,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
+import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,tavernLodgingPlan,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureTentHeight,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
 import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,buildingSconceLit,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap,isFurnitureSeat,furnitureSeatTop} from './architecture.mjs';
-import {civicTaxBalance,civicTaxForBuilding,tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,civicMarketSale,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
+import {civicTaxBalance,civicTaxForBuilding,tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,civicIdleOuting,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,civicMarketSale,buyTavernServing,sellTavernLodging,tavernRoomQuote,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {applyRealmRequisition,createRealmNpcRequisition,tickRequisitionTown,tickRequisitionWorker,quoteRealmRequisition,commissionSummary} from './requisition.mjs';
 import {isSettlementAdvisor,mayTakeCrownStaffOrder,designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,townDefenseBrief,advisorRecordThreat,reviewNpcArmOrders,resolveRoyalFavor,enableSettlementAudiences,closeSettlementAudience,keepSettlementAudience,runSettlementAudience,approachRoyalRequisition} from './advisor.mjs';
 import {rememberMarchBearing,marchPosition,marchPace,marchHeading,realmDirectionalPace} from './march.mjs';
@@ -1861,7 +1863,7 @@ function captureDeathCause(s,p,cause,detail={}){
 }
 function recordPlayerDeath(s,p,cause,detail={},pending=null){
  if(!(p?.role>=2))return;
- releaseCarriedIce(s,p);
+ releasePlayerSeat(s,p);releaseCarriedIce(s,p);
  dropAllHusbandryHeld(s,p);
  const entry=pending?{...pending,outcome:'bleedout',downedWhen:pending.when,when:captureDeathCause(s,p,cause).when}:
   {...captureDeathCause(s,p,cause,detail),outcome:'died'};
@@ -1934,7 +1936,7 @@ export function reveal(s,p,chart=0){
  const px=Math.round(p.x*2)/2,py=Math.round(p.y*2)/2,key=px+','+py+':'+rad;
  const stream=riverStreaming(s),firstStream=stream&&p.riverSight!==1;
  if(p.fogAt===key&&!firstStream)return;p.fogAt=key;
- if(s.settlementGen>=11)streamKarst(s,px,py);
+ if(s.settlementGen>=11)streamKarst(s,px,py,64,1,48);
  const checked=stream?new Set():null;
  let changed=false,newCharted=0;
  const surveying=!!p.specialPicks?.length&&proceduralClassUnlocked(p,'cls-the-cartographer');
@@ -2141,9 +2143,10 @@ export function roomAt(s,x,y){
 // acquire stable floorplans without rewriting the estate or moving anybody.
 const housePlans=new WeakMap();
 export function houseSpec(s,b){
- if(!b||!HOUSING.includes(b.type))return null;
+ if(!b||!HOUSING.includes(b.type)&&b.type!=='tavern')return null;
  const origin=realmLocalCoordinates(s,b.x,b.y),key=[b.type,b.radius,b.roomDesign,b.roomVariant,b.roomLayout,b.interiorVariant,JSON.stringify(b.roomFeatures??null),origin.x,origin.y,origin.seed].join(':'),hit=housePlans.get(b);
  if(hit?.key===key)return hit.spec;
+ if(b.type==='tavern'){const spec=tavernLodgingPlan(b);housePlans.set(b,{key,spec});return spec;}
  const {w,h}=roomBounds(b),raw=hash(origin.seed,Math.round(origin.x*8),Math.round(origin.y*8),783);
  const expanded=b.roomDesign===1,variant=expanded?b.roomLayout===1?roomInteriorIndex(b):expandedStyleIndex(b):Math.floor(raw*4),stories=b.type==='home'?3:b.type==='house'?2:1;
  const ramps=Array.from({length:stories-1},(_,i)=>{
@@ -2163,7 +2166,43 @@ export function matchingHouseFloor(a,b){
  if(!houseLevel(a)&&!houseLevel(b))return true;
  return a.inside===b.inside&&houseLevel(a)===houseLevel(b);
 }
-function moveHouseActor(s,p,x,y){
+// Ordinary perception, conversation and attacks cannot see or act
+ // through the upstairs inn's real partitions or an unopened floor.
+ function tavernActorRoom(s,b,p){
+  if(!p||p.inside!==b.id||houseLevel(p)!==1)return null;
+  const at=roomLocal(b,p.x,p.y),plan=houseSpec(s,b);
+  return at.v<plan.hallV-.03?tavernRoomAt(plan,at.u):null;
+ }
+ function tavernOwnLease(s,b,p,id){
+  const own=b.tavernRoomView?.own;
+  if(s.sneakServerView&&own?.room===id&&own.actor===p.id&&own.wake>realmCalendarTime(s))return own;
+  const row=b.tavernLodging?.[id];
+  return row?.actor===p.id&&row.wake>realmCalendarTime(s)?row:null;
+ }
+ function tavernRoomPass(s,b,p,id){
+  return !!tavernOwnLease(s,b,p,id)||p.job===b.id&&p.tavernRoomService?.room===id;
+ }
+ function tavernFixtureRoom(s,b,f){
+  if(b?.type!=='tavern'||f?.floor!==1)return null;
+  const at=roomLocal(b,f.x,f.y),plan=houseSpec(s,b);
+  return at.v<plan.hallV?tavernRoomAt(plan,at.u):null;
+ }
+ export function tavernPartitionBetween(s,a,c){
+  if(!a||!c||!a.inside||a.inside!==c.inside)return false;
+  const b=s.buildings[a.inside];if(b?.type!=='tavern'||houseLevel(a)!==1||houseLevel(c)!==1)return false;
+  const ar=tavernActorRoom(s,b,a),cr=tavernActorRoom(s,b,c);
+  if(ar!==cr&&(ar||cr))return true; // closed bedroom doors occlude corridor sight and speech
+  const p=roomLocal(b,a.x,a.y),q=roomLocal(b,c.x,c.y);
+  for(const w of houseSpec(s,b)?.partitions?.find(v=>v.floor===1)?.segments??[]){
+   const vertical=Math.abs(w.u1-w.u0)<.001,start=vertical?p.u:p.v,end=vertical?q.u:q.v,axis=vertical?w.u0:w.v0;
+   if(Math.abs(end-start)<1e-7)continue;
+   const t=(axis-start)/(end-start);if(t<=0||t>=1)continue;
+   const at=(vertical?p.v:p.u)+((vertical?q.v:q.u)-(vertical?p.v:p.u))*t;
+   if(at>Math.min(vertical?w.v0:w.u0,vertical?w.v1:w.u1)-.04&&at<Math.max(vertical?w.v0:w.u0,vertical?w.v1:w.u1)+.04)return true;
+  }
+  return false;
+ }
+ function moveHouseActor(s,p,x,y){
  const pos={x,y},before=s.buildings[p.inside],b=before?.hp>0&&inRoom(before,p.x,p.y)?before:null;
  if(!jailCanStep(b,p,x,y))return null;
  const spec=b&&houseSpec(s,b);
@@ -2171,6 +2210,19 @@ function moveHouseActor(s,p,x,y){
  const level=Math.min(spec.stories-1,houseLevel(p)),flight=spec.ramps[p.houseRamp];
  const {u,v}=roomLocal(b,x,y),prev=roomLocal(b,p.x,p.y),within=inRoom(b,x,y);
  const screen=spec.screen;
+ if(b.type==='tavern'&&level===1&&!flight){
+  const from=prev.v<spec.hallV?tavernRoomAt(spec,prev.u):null,to=v<spec.hallV?tavernRoomAt(spec,u):null;
+  // Exit is never locked; entering any neighboring room needs its key.
+  if(to&&to!==from&&!tavernRoomPass(s,b,p,to.id))return null;
+ }
+ if(!flight)for(const wall of spec.partitions?.find(q=>q.floor===level)?.segments??[]){
+  const vertical=Math.abs(wall.u1-wall.u0)<.001,a=vertical?prev.u:prev.v,z=vertical?u:v,axis=vertical?wall.u0:wall.v0;
+  const left=Math.min(vertical?wall.v0:wall.u0,vertical?wall.v1:wall.u1),right=Math.max(vertical?wall.v0:wall.u0,vertical?wall.v1:wall.u1);
+  if(Math.abs(z-a)>1e-8){const q=(axis-a)/(z-a),at=(vertical?prev.v:prev.u)+((vertical?v:u)-(vertical?prev.v:prev.u))*q;
+   if(q>=0&&q<=1&&at>left-.045&&at<right+.045)return null;}
+  const cross=vertical?v:u;
+  if(Math.abs(z-axis)<.065&&cross>left-.025&&cross<right+.025)return null;
+ }
  if(screen&&Math.abs(u-prev.u)>.00001){
   const ab=(screen.u-prev.u)/(u-prev.u),at=prev.v+(v-prev.v)*ab;
   if(ab>=0&&ab<=1&&at>screen.v0-.035&&at<screen.v1+.035)return null;
@@ -2294,6 +2346,7 @@ function combatPartyAllies(s,a,b){
   return !!(ca&&cb&&(ca.id===cb.id||combatPartyAllies(s,ca,cb)||elementalFactionAllies(s,ca,cb)));
  }
  if(a.creature||b.creature)return false;
+ if(adventureAllies(s,a,b))return true;
  if(rtsPlanAllies(s,a,b))return true;
  if(sameNomadTribe(s,a,b))return true;
  const ar=a.role??a.party,br=b.role??b.party;
@@ -3083,6 +3136,9 @@ function validFurnitureFootprint(b,plan,floor,prop){
  if(plan?.screen){
   const {u,v0,v1}=plan.screen;if(over(rect(u,(v0+v1)/2,.12,v1-v0)))return 'Keep the partition clear.';
  }
+ for(const wall of plan?.partitions?.find(q=>q.floor===floor)?.segments??[]){
+  const u=(wall.u0+wall.u1)*.5,v=(wall.v0+wall.v1)*.5;if(over(rect(u,v,Math.abs(wall.u1-wall.u0)+.12,Math.abs(wall.v1-wall.v0)+.12)))return 'Keep the bedroom partitions and doorways clear.';
+ }
  for(const r of plan?.ramps??[]){
   if((r.lower===floor||r.lower+1===floor)&&over(rect((r.from+r.to)/2,r.v,Math.abs(r.to-r.from)+.42,r.half*2+.14)))return 'Keep the stairs and their landings clear.';
  }
@@ -3231,6 +3287,7 @@ export function inspectFurniturePlacement(s,p,item,x,y,angle,z){
  if(def.outdoorOnly)return furnitureFailure('This town prop can only be placed outdoors.');
  if(!b||!furnitureRoomAccess(s,p,b,floor))return furnitureFailure('Enter a building you have claimed and stand on its floor.');
  const plan=houseSpec(s,b);
+ if(b.type==='tavern'&&floor===1)return furnitureFailure('Upstairs guest rooms are maintained by the tavern staff.');
  if(floor>=(plan?.stories??1)||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(angle))
   return furnitureFailure('Choose a valid spot on this floor.');
  const {u,v}=roomLocal(b,x,y),full=Math.PI*2;
@@ -3268,11 +3325,12 @@ export function inspectFurniturePacking(s,p,b,id){
  if(!b||!furnitureRoomAccess(s,p,b,floor))return furnitureFailure('Enter a building you have claimed and stand on the same floor.');
  const fixture=listFurniture(s,b,floor).find(f=>f.id===id);
  if(!fixture)return furnitureFailure('That furnishing is no longer on this floor.');
+ if(tavernFixtureRoom(s,b,fixture))return furnitureFailure('Guest-room furnishings belong to the inn and cannot be removed.',{fixture});
  if(distance(p,fixture)>2.2)return furnitureFailure('Stand closer to the furnishing.',{fixture});
  if(b.furniture?.placed?.some(q=>q.floor===floor&&q.supportId===id))return furnitureFailure('Remove the furnishings resting on this piece first.',{fixture});
  if(fixture.kind==='cot'){
   const acts=[...Object.values(s.players),...Object.values(s.people)];
-  if(b.type==='tavern'&&Object.values(b.tavernGuests??{}).some(until=>until>s.time)||
+  if(b.type==='tavern'&&(Object.values(b.tavernGuests??{}).some(until=>until>s.time)||!!b.tavernLodging?.[id])||
      rescueOccupied(s,{id:b.id,floor,furniture:id})||acts.some(n=>alive(n)&&(n.rest?.house===b.id&&n.rest.floor===floor&&(n.rest.furniture==null||n.rest.furniture===id)||
         n.bed&&n.inside===b.id&&houseLevel(n)===floor&&distance(n,fixture)<.6)))
    return furnitureFailure('Wait until the bed is unoccupied and no guest is expected.',{fixture});
@@ -3368,7 +3426,8 @@ export function furnitureStateView(s,p,b,state,id){
 export function furnitureStateBlocksPacking(s,b,id){
  const state=furnitureFixtureState(s,b,id),fixture=b?null:record(s.outdoorFurniture??{},id);
  const seat=fixtureOccupancy.get(s)?.get((b?.id??'outside')+':'+id);
- if(seat?.actor.seatPose&&seat.until>s.time)return true;
+ if((seat?.actor.seatPose||seat?.actor.seatFixture)&&seat.until>s.time)return true;
+ if(Object.values(s.players??{}).some(p=>alive(p)&&!p.offline&&p.seatFixture?.id===id&&p.seatFixture.room===(b?.id??null)))return true;
  if(state&&(state.batch||state.busy||count(state.stock??{})||state.litUntil>s.time||state.text))return true;
  if(!b&&fixture?.kind==='cot')return Object.values(s.players).some(p=>
   !p.offline&&alive(p)&&p.rest?.outdoor===id||p.rescue?.outdoor===id);
@@ -3381,6 +3440,11 @@ function usableFixture(s,p,b,id){
   if(!alive(b)||b.buried||p.inside!==b.id||!inRoom(b,p.x,p.y))return {fixture:null,reason:'Enter the room to use its furnishings.'};
   fixture=listFurniture(s,b,houseLevel(p)).find(o=>o.id===id);
   if(!fixture)return {fixture:null,reason:'That furnishing is not on this floor.'};
+  const room=tavernFixtureRoom(s,b,fixture);
+  if(room){
+   if(tavernActorRoom(s,b,p)!==room||!tavernOwnLease(s,b,p,room.id))return {fixture,reason:'Only the registered guest may use this private room.'};
+   return distance(p,fixture)>2.2?{fixture,reason:'Stand closer to the furnishing.'}:{fixture,reason:null,craftOnly:false};
+  }
   const locked=b.claimedBy??b.reservedHome;
   if(!furniturePocketAccess(s,p,b)&&(locked!=null||!canUseFactionService(s,p,b))){
    if(!civicFixtureAccess(s,p,b,fixture))return {fixture,reason:locked!=null?'This furnishing belongs to a private building.':'This faction has not granted Interaction permission.'};
@@ -3417,16 +3481,29 @@ export function furnitureUseOptions(s,p,b,id){
  const {fixture,reason,craftOnly}=usableFixture(s,p,b,id);
  if(reason)return {fixture,reason,actions:[],recipes:[],description:reason};
  const {kind}=fixture,state=furnitureFixtureState(s,b,id)??{};
- const pocket=furniturePocketAccess(s,p,b,b?null:rawOutsideFixture(s,id));
+ const pocket=!tavernFixtureRoom(s,b,fixture)&&furniturePocketAccess(s,p,b,b?null:rawOutsideFixture(s,id));
  const capacity=pocket?(fixtureStorage[kind]??0)*realmStorageScale(s):0;const actions=[];
  const make=(mode,label,disabled=false,item)=>actions.push({mode,label,disabled,...(item!=null?{item}:{})});
  const metas=[];
+ const guestRoom=tavernFixtureRoom(s,b,fixture);
+ if(guestRoom&&kind==='chest'){
+  const lease=tavernOwnLease(s,b,p,guestRoom.id);
+  for(const [item,qty] of Object.entries(lease?.stock??{}))if(qty>0)make('roomTake','Take '+display(item)+' · '+qty,false,item);
+  metas.push('Your prepaid food, water and gift. The staff replenish these once per rented night; furniture stays in the room.');
+  return {fixture,description:metas.join(' '),actions,recipes:[],reason:null};
+ }
  if(kind==='campaignMap'){
   make('inspectCampaignMap','Survey the local campaign map');
   metas.push('Shows charted settlements nearby. The command tent’s table can also display and edit its battle plan.');
  }
  const bench=isFurnitureSeat(kind);
- if(bench){make('breathe','Take a breather',(p.fixtureUses?.breath??0)>s.time);metas.push('Recover stamina by taking a short break.');}
+ if(bench){
+  const ownSeat=playerSeatMatches(p,fixture),occupied=playerSeatOccupied(s,p,fixture);
+  if(ownSeat)make('stand','Stand up');
+  else make('sit','Take a seat',occupied||!playerSeatSafe(s,p)||fixture.z>.04);
+  make('breathe','Take a breather',(p.fixtureUses?.breath??0)>s.time);
+  metas.push((ownSeat?'Move or choose Stand up to leave the seat.':occupied?'This seat is occupied.':'Sit in this actual seat. Movement stands you up.')+' Recover stamina by taking a short break.');
+ }
  if(kind==='cot'){
   const bed=fixtureBed(s,b,fixture),busy=!canRestAt(s,p,bed)||restUnsafe(s,p);
   make('restHour','Nap one hour',busy);make('restDawn','Sleep until dawn',busy);
@@ -3552,10 +3629,21 @@ function furnitureUseAction(s,p,a){
  const {fixture:f,reason,craftOnly}=usableFixture(s,p,b,a.id);
  if(reason)return msg(false,reason);
  const kind=f.kind,mode=a.mode,item=a.item;
+ if(!craftOnly&&isFurnitureSeat(kind)&&mode==='sit')return takePlayerSeat(s,p,f);
+ if(!craftOnly&&isFurnitureSeat(kind)&&mode==='stand'){
+  if(!playerSeatMatches(p,f))return msg(false,'You are not using this chair.');
+  releasePlayerSeat(s,p);return msg(true,'You stand up.');
+ }
  if(craftOnly&&!['start','claim'].includes(mode))return msg(false,'Use this shared station with your own materials; its private storage is separate.');
- const pocket=furniturePocketAccess(s,p,b,b?null:rawOutsideFixture(s,a.id));
+ const pocket=!tavernFixtureRoom(s,b,f)&&furniturePocketAccess(s,p,b,b?null:rawOutsideFixture(s,a.id));
  const read=()=>furnitureFixtureState(s,b,a.id)??{},write=()=>furnitureFixtureState(s,b,a.id,true);
  const blocked=(message='You cannot use this furnishing that way.')=>msg(false,message);
+ if(mode==='roomTake'){
+  const room=tavernFixtureRoom(s,b,f),lease=room&&tavernOwnLease(s,b,p,room.id);
+  if(kind!=='chest'||!lease||!own(lease.stock??{},item)||lease.stock[item]<1||!COMMODITIES.includes(item))return blocked('That amenity is not available.');
+  if(!packRoom(s,p,item))return blocked('Make room in your pack first.');
+  add(lease.stock,item,-1);add(p.pack,item,1);return msg(true,'Collected '+display(item)+' from your room.');
+ }
  if(mode==='restHour'||mode==='restDawn'){
   if(kind!=='cot')return blocked();
   const err=startHeroRest(s,p,mode==='restHour'?'hour':'dawn',fixtureBed(s,b,f));
@@ -4044,6 +4132,7 @@ export function canUseBed(s,p,bed=heroBed(s,p)){
  if(bed?.outdoor)return canUseOutdoorFurniture(s,{...p,rest:null},record(s.outdoorFurniture??{},bed.outdoor));
  const b=bed&&s.buildings[bed.id];
  if(!b||b.hp<=0)return false;
+ if(b.type==='tavern')return !!tavernOwnLease(s,b,p,bed?.furniture);
  if(p.nomadJourney===b.nomadJourney&&b.nomadJourney){
   if(b.openTent!==true&&b.nomadBedRole===p.role&&bed?.furniture===b.nomadCot)return true;
   if((s.sneakServerView||(b.openTent===true?nomadTribeMember(s.nomadJourneys?.[b.nomadJourney],p):playerNomadTribe(s,p)))&&b.nomadCots?.[p.role]===bed?.furniture&&bed?.furniture)return true;
@@ -4131,6 +4220,12 @@ export function canTakeDrop(s,p,d){
  return !b||ownsProperty(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'pickup');
 }
 function canReachDrop(s,p,d){
+ if(d.karst||Number.isFinite(p.excavationZ)||Number.isFinite(d.excavationZ)){
+  const a=p.excavationZ??groundHeight(s,p.x,p.y),b=d.excavationZ??groundHeight(s,d.x,d.y);
+  if(Math.abs(a-b)>.42)return false;
+  const n=Math.ceil(distance(p,d)/.14);
+  for(let i=1;i<n;i++){const f=i/n;if(excavationSolid(s,p.x+(d.x-p.x)*f,p.y+(d.y-p.y)*f,a+.16+(b-a)*f))return false;}
+ }
  if(s.realmSight===1&&!realmCanSee(s,p,d))return false;
  if(!matchingHouseFloor(p,d)||distance(p,d)>1.7)return false;
  if(!s.directed)return true;
@@ -4956,7 +5051,7 @@ function clearRescuePatient(s,p){
 }
 function beginRescue(s,p,cause,killer=null,detail={}){
  if(!(p?.role>=2)||p.hp!==0||p.rescue||p.runEnded||p.ghost||p.deathCause==='old age')return false;
- releaseCarriedIce(s,p);releaseDeadBodyLoad(s,p);stopRealmRest(s,p);stopRealmStride(p);
+ releasePlayerSeat(s,p);releaseCarriedIce(s,p);releaseDeadBodyLoad(s,p);stopRealmRest(s,p);stopRealmStride(p);
  p.goal=null;p.task=null;p.combat=null;p.guardHeld=false;p.guardUntil=0;
  delete p.combatCue;delete p.wardHP;
  p.deathCause=cause;
@@ -5259,8 +5354,79 @@ function citizenIndoorWalk(s,p,d,dt,speed,from,to){
  footstepSneak(s,p,before.x,before.y);
  return false;
 }
-function indoorWalk(s,p,d,dt,speed,facing=null){
+// Ground civil paths were historically flat. Inns are the first public
+ // building with civilian upstairs traffic, so walk its real flight and
+ // bedroom doors in small collision-checked strides. Never assign height
+ // or coordinates directly to a bed; moveHouseActor owns each stair step.
+ function tavernLocalStep(s,p,b,u,v,dt,speed){
+  const dest=roomWorld(b,u,v),dx=dest.x-p.x,dy=dest.y-p.y,len=Math.hypot(dx,dy);
+  if(len<.045)return true;
+  const span=Math.min(len,Math.max(0,dt*speed));let done=0;
+  while(done<span-.00001){
+   const m=Math.min(.09,span-done),nx=p.x+dx/len*m,ny=p.y+dy/len*m;
+   if(!inRoom(b,nx,ny)||blocked(s,nx,ny,b.id))break;
+   const q=moveHouseActor(s,p,nx,ny);if(!q)break;
+   const old={x:p.x,y:p.y};p.x=q.x;p.y=q.y;p.inside=b.id;
+   if(Math.hypot(p.x-old.x,p.y-old.y)<.0001)break;
+   aimToward(p,p.x-old.x,p.y-old.y);footstepSneak(s,p,old.x,old.y);done+=m;
+  }
+  return distance(p,dest)<.07;
+ }
+ function tavernRoomAt(plan,u){return (plan.tavernRooms??[]).find(q=>u>=q.left-.035&&u<=q.right+.035)??null;}
+ export function walkTavernFloor(s,p,b,d,dt,speed=2.4){
+  const plan=houseSpec(s,b),r=plan?.ramps?.[0];
+  if(!r||b.type!=='tavern'||p.inside!==b.id||!inRoom(b,p.x,p.y))return false;
+  const at=roomLocal(b,p.x,p.y),target=roomLocal(b,d.x,d.y),floor=houseLevel(p),want=Math.max(0,Math.min(1,d.floor??d.houseHeight??0));
+  const pad=Math.min(.23,plan.landing),up=r.to-pad,low=r.from+pad,hall=0;
+  const go=(u,v)=>tavernLocalStep(s,p,b,u,v,dt,speed);
+  if(p.houseRamp!=null){
+   go(want?up:low,r.v);return false;
+  }
+  const leaveRoom=()=>{
+   const room=tavernRoomAt(plan,at.u);
+   if(room&&at.v<plan.hallV+.09){go(room.u,plan.hallV+.25);return true;}
+   return false;
+  };
+  // An ascending/descending NPC first moves to its own side of the ramp,
+  // then lines up at the actual open landing, then walks across the slope.
+  if(floor!==want){
+   if(floor===1&&leaveRoom())return false;
+   const entry=want?low:up;
+   if(Math.abs(at.u-entry)>.08){
+    if(Math.abs(at.v-hall)>.08){go(at.u,hall);return false;}
+    go(entry,hall);return false;
+   }
+   if(Math.abs(at.v-r.v)>.045){go(entry,r.v);return false;}
+   go(want?up:low,r.v);return false;
+  }
+  if(floor===1){
+   const src=tavernRoomAt(plan,at.u),dst=tavernRoomAt(plan,target.u),srcPrivate=src&&at.v<plan.hallV+.06,dstPrivate=dst&&target.v<plan.hallV-.05;
+   if(srcPrivate&&(!dstPrivate||src!==dst)){go(src.u,plan.hallV+.25);return false;}
+   if(dstPrivate&&!srcPrivate){
+    if(Math.abs(at.v-(plan.hallV+.25))>.09&&Math.abs(at.u-dst.u)>.075){go(at.u,plan.hallV+.25);return false;}
+    if(Math.abs(at.u-dst.u)>.075){go(dst.u,plan.hallV+.25);return false;}
+   }
+   // The top landing must be approached from its open end, not from the
+   // side of the stair aperture.
+   if(Math.abs(at.v-r.v)<r.half+.03&&at.u<=r.to+.02&&Math.abs(target.v-r.v)>r.half+.04){
+    go(up,hall);return false;
+   }
+   return go(target.u,target.v);
+  }
+  const nearFlight=(u,v)=>u>Math.min(r.from,r.to)-.04&&u<Math.max(r.from,r.to)+.04&&Math.abs(v-r.v)<r.half+.08;
+  if([.2,.4,.6,.8].some(t=>nearFlight(at.u+(target.u-at.u)*t,at.v+(target.v-at.v)*t))&&!nearFlight(at.u,at.v)&&!nearFlight(target.u,target.v)){
+   const v=r.v-r.half-.19;
+   if(Math.abs(at.v-v)>.08)return go(at.u,v)&&false;
+   if(Math.abs(at.u-target.u)>.08)return go(target.u,v)&&false;
+  }
+  return go(target.u,target.v);
+ }
+ function indoorWalk(s,p,d,dt,speed,facing=null){
  const from=roomAt(s,p.x,p.y),to=roomAt(s,d.x,d.y);
+ if(!p.role&&!p.creature&&from?.type==='tavern'&&p.inside===from.id&&(houseLevel(p)>0||p.houseRamp!=null||!p.combat&&!p.unit&&to?.id===from.id&&d.inside===from.id)){
+  const same=to?.id===from.id,goal=same?d:{...doorPoint(from,-.37),inside:from.id,floor:0,houseHeight:0};
+  const arrived=walkTavernFloor(s,p,from,goal,dt,Math.min(speed,2.65));return same?arrived:false;
+ }
  // Residents use the precise workplace route. Wildlife and hostile
  // formations retain their existing movement rules.
  if(!p.role&&!p.creature)return citizenIndoorWalk(s,p,d,dt,speed,from,to);
@@ -5308,7 +5474,7 @@ function doorAudience(s,p,n){
   n.inside===b.id&&!houseLevel(n)&&distance(n,doorPoint(b))<=.72);
 }
 export function canSpeakToCitizen(s,p,n){
- return Boolean(n&&alive(n)&&distance(p,n)<=2.2&&(realmCanDetectSneak(s,p,n)||doorAudience(s,p,n))&&
+ return Boolean(n&&alive(n)&&distance(p,n)<=2.2&&!tavernPartitionBetween(s,p,n)&&(realmCanDetectSneak(s,p,n)||doorAudience(s,p,n))&&
   (((p.inside??null)===(n.inside??null)&&matchingHouseFloor(p,n))||doorAudience(s,p,n)));
 }
 function knockOnDoor(s,p,b){
@@ -5789,7 +5955,7 @@ function walkRoute(s,p,d,dt,speed,wagon,jamb,facing){
   const surface=swimming||fall>0?0:cutArea?(support===null?-1:0):jamb||p.inside?0:!p.role&&!wagon?npcBridgeStep(s,p.x,p.y,nx,ny,p.bridgeUnder):gradeAllows(s,p.x,p.y,nx,ny)?0:-1;
   if(surface>=0&&gateAllows)requestSettlementGate(s,p,{x:nx,y:ny},gateAllows,npcGateApi);
   if(surface>=0&&!(wagon&&wagonWaterBarrier(s,nx,ny))&&
-     (!blocked(s,nx,ny)&&(!s.directed||m<=.16||!blocked(s,(p.x+nx)/2,(p.y+ny)/2)&&
+     (!blocked(s,nx,ny,null,null,cutArea&&support!=null&&support<groundHeight(s,nx,ny)-.25)&&(!s.directed||m<=.16||!blocked(s,(p.x+nx)/2,(p.y+ny)/2,null,null,cutArea&&support!=null&&support<groundHeight(s,nx,ny)-.25)&&
        (m<=.42||!blocked(s,p.x+(nx-p.x)*.25,p.y+(ny-p.y)*.25)&&!blocked(s,p.x+(nx-p.x)*.75,p.y+(ny-p.y)*.75)))||
        !s.directed&&(distance(d,{x:nx,y:ny})<.2||blocked(s,p.x,p.y)||terminalObject&&distance(d,{x:nx,y:ny})<terminalObject.radius+.15))){
    if(!p.role&&p.inside&&!jailCanStep(s.buildings[p.inside],p,nx,ny))return;
@@ -6211,7 +6377,7 @@ function sightBetweenFloor(eye,target,structure=false){
 export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,ignoreSneak=false,treeTarget=null,classRelay=false}={}){
  if(!eye||!target||marginPhased(s,eye)||marginPhased(s,target)||!Number.isFinite(eye.x+eye.y+target.x+target.y))return false;
  if(eye[spectatorEyeFlag]||eye===target||eye.id&&eye.id===target.id)return true;
- if(eye.offline)return false;
+ if(eye.offline||!structure&&tavernPartitionBetween(s,eye,target))return false;
  const dx=target.x-eye.x,dy=target.y-eye.y,d2=dx*dx+dy*dy;
  const sightBuffs=eye.subclassBuffs,targetBuffs=target.subclassBuffs;
  const flareReveal=!structure&&!!s.subclassFlares?.length&&classFlareReveals(s,target);
@@ -6445,6 +6611,7 @@ export function realmSightStatus(s,p){
 }
 
 export function realmCanDetectSneak(s,eye,target,range=null){
+ if(tavernPartitionBetween(s,eye,target))return false;
  if(eye&&target&&distance(eye,target)>3&&!classBuff(s,eye,'murkVision')&&Math.max(classBuff(s,eye,'blindsight'),classBuff(s,eye,'truesight'))<distance(eye,target)&&realmMurkyEye(s,eye))return false;
  if(eye&&target&&eye!==target&&distance(eye,target)>1.1&&realmSiltDepth(s,target)>0&&Math.max(classBuff(s,eye,'truesight'),classBuff(s,eye,'blindsight'),classBuff(s,eye,'detectHidden'))<distance(eye,target)&&!realmHearsSneak(s,eye,target))return false;
  if(s.realmSight===1){
@@ -6559,6 +6726,7 @@ export function realmChannelActionAttempt(type,a,p){
 const chassisAutopilot=new WeakSet();
 const cartChargeAuthority=new WeakSet();
 export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
+  if(p.seatFixture&&Number.isFinite(dx+dy)&&Math.hypot(dx,dy)>1e-6&&dt>0)releasePlayerSeat(s,p);
  if(Math.hypot(dx,dy)>0&&p.subclassGridFlankMove)cancelGridFlank(p);
  if(p.subclassDirgeFleeUntil>s.time)return;
  if(pinnedCloak(s,p)||marginPhased(s,p)||collapseHeld(s,p,subclassWorldApi)||classGrappled(s,p)||p.subclassThreadDraggedUntil>s.time||p.subclassPierVaultUntil>s.time||p.furnaceChargeUntil>s.time||p.subclassBlitzUntil>s.time||p.subclassWingCarrier){stopRealmStride(p);return;}
@@ -6642,7 +6810,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
    const fall=!swimming&&!horse&&!houndRide&&!cutArea?elementalFissureFall(s,p,pos.x,pos.y):0;
    const surface=swimming||p.inside||p.houseRamp||fall>0?0:cutArea?(support===null?-1:0):
     p.bodyCart?(gradeAllows(s,p.x,p.y,pos.x,pos.y)?0:-1):npcBridgeStep(s,p.x,p.y,pos.x,pos.y,p.bridgeUnder);
-   if(blocked(s,pos.x,pos.y)||surface<0||!bodyCartStep(s,p,pos)||!classGripDragStep(s,p,pos.x,pos.y)){
+   if(blocked(s,pos.x,pos.y,null,null,cutArea&&support!=null&&support<groundHeight(s,pos.x,pos.y)-.25)||surface<0||!bodyCartStep(s,p,pos)||!classGripDragStep(s,p,pos.x,pos.y)){
     if(height===undefined)delete p.houseHeight;else p.houseHeight=height;
     if(ramp===undefined)delete p.houseRamp;else p.houseRamp=ramp;
     return false;
@@ -6697,6 +6865,7 @@ export function replayRealmMotion(s,p,path,budget=Infinity){
  for(const [dx,dy,ms,sprint,heading] of path){
   let rest=Math.min(ms,budget-used);if(rest<=0)break;
   used+=rest;
+  if(p.seatFixture&&Number.isFinite(dx+dy)&&Math.hypot(dx,dy)>1e-6)releasePlayerSeat(s,p);
   if(heading)setRealmFacing(p,heading);
   while(rest>1e-5){const step=Math.min(rest,20);predictRealmStep(s,p,dx,dy,step*REALM_PLAY_RATE/1000,sprint);rest-=step;}
  }
@@ -6704,6 +6873,7 @@ export function replayRealmMotion(s,p,path,budget=Infinity){
 }
 export function predictRealmGoal(s,p,dt){
  if(rtsPlayerLocked(p)||royalDetained(s,p)||p.hp<=0||p.rest||p.marketStallOpen||!p.goal||isSoul(p)||realmChannelBlocksMotion(p))return;
+ if(p.seatFixture)releasePlayerSeat(s,p);
  if(horseForRider(s,p)){p.goal=null;return;}
  const pace=elementalChannelWalkPace(p,elementalChannelApi)??1;if(pace<=0){stopRealmStride(p);return;}
  const x=p.x,y=p.y;
@@ -7882,6 +8052,7 @@ function harvestUnpaced(s,p,k,mode,works=false,exactWater=null,grassSlot=null){
  const grass=mode!=='scoop'&&(kindHere==='grass'||grassSlot!=null)?resourceNodeAt(s,x,y,{grassSlot}):null;
  if(grassSlot!=null&&grass?.kind!=='grass')return 'This clump is already depleted.';
  const pos=grass?.kind==='grass'?grass:kindHere&&kindHere!=='clear'?resourcePositionAt(s,x,y):tile;
+ if(Number.isFinite(p?.excavationZ)&&Math.abs(p.excavationZ-groundHeight(s,pos.x,pos.y))>.45)return 'That resource is on another floor of the cave.';
  const waterDraw=mode==='scoop'||!works&&(kindHere==='spring'&&mode!=='cap'||(!kindHere||kindHere==='clear')&&waterAt(s,x,y)>=1);
  if(waterDraw){
   // A spring has a visible mouth; a bucket dipped into open water targets
@@ -8448,7 +8619,7 @@ function moveClearOccupant(s,p,q,{actor=false,room=null,floor=0}={}){
  delete p.houseRamp;delete p.bridgeUnder;
  if(actor){
   if(p.bodyCart)haltBodyCart(s,p);
-  if(p.role){stopRealmRest(s,p);stopRealmStride(p);p.goal=null;p.task=null;p.guardHeld=false;}
+  if(p.role){releasePlayerSeat(s,p);stopRealmRest(s,p);stopRealmStride(p);p.goal=null;p.task=null;p.guardHeld=false;}
   else if(p.bed)delete p.bed;
   delete p.nav;delete p.workApproach;delete p.workApproachAt;waypointCache.delete(p);
   p.clearanceMove=(p.clearanceMove??0)+1;
@@ -8812,7 +8983,46 @@ function paperWorkerFixture(s,b,r,id=null){
  if(r.station==='dryingRack')return id?record(s.outdoorFurniture??{},id):nearest(Object.values(s.outdoorFurniture??{}).filter(f=>f.kind==='dryingRack'&&f.flag===b.flag&&f.publicDecor),b);
  return null;
 }
-function industryWorker(s,n,b,dt){
+// Grain workers sow real outdoor rye beds, using the same grain/water
+// recipe as the player's farmstead. These are physical forage nodes, so
+// fire, theft and later construction may reduce the eventual harvest.
+function farmCropPlots(s,b){
+ const cx=Math.floor(b.x),cy=Math.floor(b.y),spots=[];
+ // Compact three-bed rows on nearby usable dry land. Never replace a
+ // native tree, private plot, established path, or a different crop.
+ for(const radius of [4,5,6,7,8])for(let side=0;side<4;side++)for(let cross=-2;cross<=2;cross++){
+  const x=cx+(side===0?radius:side===1?-radius:cross),y=cy+(side===2?radius:side===3?-radius:cross);
+  const root={x:x+.5,y:y+.5},key=cellKey(x,y),holder=sector(s,root.x,root.y),node=nodeAt(s,x,y);
+  if(holder&&holder!==b.flag||!['grass','forest'].includes(terrain(s,x,y))||node&&node!=='clear'&&node!=='grass'||
+   s.nodes[key]?.cropBatch||roadAt(s,x,y)||workedRoadAt(s,root.x,root.y)||resourceSetback(s,x,y,root)||
+   plantWaterAt(s,root.x,root.y)||soilWaterlogged(s,root.x,root.y)||blocked(s,root.x,root.y)||!sameRealmLand(s,b,root))continue;
+  if(spots.every(q=>distance(q,root)>=.75))spots.push({...root,key});
+  if(spots.length===3)return spots;
+ }
+ return null;
+}
+function farmCropHarvest(s,n,b,dt){
+ const crop=b.farmCrop;if(!crop)return false;
+ if(s.time<crop.ready){
+  // Germination and growth run on the world clock; worker needn't
+  // stand inside the farm during the entire growth cycle.
+  if(n.inside)walk(s,n,atBuilding(b),dt);
+  return true;
+ }
+ for(const key of crop.keys){
+  const saved=s.nodes[key];if(saved?.cropBatch!==crop.id)continue;
+  const [x,y]=key.split(',').map(Number),q=resourceNodeAt(s,x,y);
+  if(!q||q.kind!=='bush'||q.species!=='wildgrain'||q.food<=0||plantWaterAt(s,x+.5,y+.5)){delete saved.cropBatch;continue;}
+  if(distance(n,{x:x+.5,y:y+.5})>1.1||n.inside){walk(s,n,{x:x+.5,y:y+.5},dt);return true;}
+  if(!crop.reapAt){crop.reapAt=s.time+.65;startWorkPose(s,n,'reap',.65,n,'grain');return true;}
+  if(s.time<crop.reapAt)return true;
+  add(n.pack,'grain',q.food);crop.harvested??=0;crop.harvested+=q.food;delete crop.reapAt;
+  n.industryCargo={item:'grain',amount:q.food,outputs:{grain:q.food}};
+  s.nodes[key]={kind:'clear',ready:0};bumpMap(s);return true;
+ }
+ delete b.farmCrop;n.task=null;return true;
+}
+export function industryWorker(s,n,b,dt){
  if(n.industryCargo){
   const {item,amount,outputs}=n.industryCargo;workCargo(s,n,item);
   if(!walk(s,n,atBuilding(b),dt))return;
@@ -8825,6 +9035,7 @@ function industryWorker(s,n,b,dt){
   workCargo(s,n,null);startWorkPose(s,n,'drop',.28,n,item);
   delete n.industryCargo;n.task=null;return;
  }
+ if(b.type==='farmstead'&&b.farmCrop&&farmCropHarvest(s,n,b,dt))return;
  let task=n.task?.kind==='industry'&&n.task.station===b.id?n.task:null;
  if(!task&&s.armory===1&&b.type==='farmstead'&&demandTool(s,n,b,'shovel',dt))return;
  if(!task){
@@ -8871,6 +9082,22 @@ function industryWorker(s,n,b,dt){
   task.source=null;
  }
  if(s.workPacing===1&&n.workPose?.kind==='pickup'&&n.workPose.until>s.time)return;
+ if(b.type==='farmstead'&&rec.item==='grain'&&s.biomeEcology===1){
+  const plots=task.farmPlots??=farmCropPlots(s,b);
+  if(!plots){n.task=null;n.industryRetry=s.time+12;return;}
+  const anchor=plots[0];if(n.inside||distance(n,anchor)>1.1){walk(s,n,anchor,dt);return;}
+  // Revalidate reserved-looking tiles after the worker's actual walk.
+  if(plots.some(q=>s.nodes[q.key]?.cropBatch||nodeAt(s,Math.floor(q.x),Math.floor(q.y))&&!['clear','grass'].includes(nodeAt(s,Math.floor(q.x),Math.floor(q.y)))||resourceSetback(s,Math.floor(q.x),Math.floor(q.y),q)||plantWaterAt(s,q.x,q.y)||workedRoadAt(s,q.x,q.y)||blocked(s,q.x,q.y))){delete task.farmPlots;return;}
+  if(!pay(n.pack,rec.inputs)){n.task=null;return;}
+  const id=next(s,'farm-crop'),duration=rate(s,rec.seconds,'workSpeed')/buildingWorkRate(b),ready=s.time+duration;
+  b.farmCrop={id,keys:plots.map(q=>q.key),ready,harvested:0};
+  for(const [i,q] of plots.entries()){
+   const k=q.key,qty=i===2?1:2;
+   s.nodes[k]={kind:'bush',species:'wildgrain',cropBatch:id,design:plantedResourceDesign(s,Math.floor(q.x),Math.floor(q.y)),offsetU:.5,offsetV:.5,
+    cap:qty+1,amount:qty+1,fiberReserve:1,ready,growAt:ready+10000,growEvery:10000};
+  }
+  workCargo(s,n,null);startWorkPose(s,n,'reap',.75,n,'grain');n.task=null;bumpMap(s);return;
+ }
  if(rec.station==='dryingRack'){
   // Stand just clear of the rack collision box, outdoors. A resident
   // walks with its own ingredients instead of crafting at a remote rack.
@@ -12222,6 +12449,7 @@ function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false,weaponContac
  }
  if(target.glassSpareHit&&force>=target.hp&&target.hp>0){delete target.glassSpareHit;force=Math.max(0,target.hp-1);}
  target.hp=Math.max(0,target.hp-force);
+ if(!w.elementalPeriodic&&!w.classSharedDamage&&s.adventureWorld)adventureHit(s,author,target,Math.max(0,hpBefore-target.hp));
  if(physicalElements(s)&&target.hp<hpBefore&&!w.elementalPeriodic&&!w.classSharedDamage&&
     !(w.elementalProfile?.weights?.W>=.35)&&(damageType==='fire'||Array.isArray(damageType)&&damageType.includes('fire')||w.element==='fire'||w.elementalProfile?.weights?.F>=.55)){
   const seed={...target,heat:clamp(1+force*.035,1,3),owner:author.id};
@@ -12258,6 +12486,7 @@ function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false,weaponContac
  }
  if(force>0&&(target.role||target.soulVessel)){
   target.lastHurt=s.time;
+  if(target.seatFixture)releasePlayerSeat(s,target);
   if(target.magicStudy)interruptRealmChannel(target,s);
   if(target.soulChannel){magicCastInterrupted(s,target,magicAcademyApi);delete target.soulChannel;}
   if(target.soulVessel){hurtSoulVessel(s,target,realmSoulAPI);return;}
@@ -13264,7 +13493,7 @@ function aimToward(n,x,y){
 }
 // A hero may walk independently of a validated, explicit facing direction.
 export function setRealmFacing(p,vector){
- if(!p||rtsPlayerLocked(p)||p.hp<=0||realmActionChannel(p)||!Array.isArray(vector)||vector.length!==2)return false;
+ if(!p||rtsPlayerLocked(p)||p.hp<=0||p.seatFixture?.arrived||realmActionChannel(p)||!Array.isArray(vector)||vector.length!==2)return false;
  const [x,y]=vector;
  if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1||Math.abs(y)>1||Math.hypot(x,y)<.01)return false;
  aimToward(p,x,y);p.mouseFacing=true;return true;
@@ -13382,6 +13611,7 @@ function elementalAllies(s,a,b){
  return x===y||x.id===y.id||combatPartyAllies(s,x,y)||elementalFactionAllies(s,x,y);
 }
 export function elementalCoverRay(s,from,to,treeTarget=null,excludedBuilding=null,windThroughFoliage=false,groundWave=false){
+ if(tavernPartitionBetween(s,from,to))return .5;
  const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
  if(len<.03)return null;
  const shot={...from,visionBuilding:null,windThroughFoliage,groundWave},x=dx/len,y=dy/len;
@@ -23025,8 +23255,26 @@ function settlementSecurityCompanies(s,d){
 export {enableSettlementAudiences};
 const audienceTownAt=(s,p)=>s.buildings[p.inside]?.flag??sector(s,p.x,p.y)??null;
 const advisorApi={assignCrownJob:(s,n,b)=>assignJob(s,n,b.type,b),founderEmployment:(s,n,f)=>!!knownBannerTown(s,f.id)?.townFounding,townWellbeingLabel,residentRoutineWorking,storageFull:(s,b)=>cappedCargo(s)&&cargoWeight(b.stock,s)+1e-6>=realmStoreCapacity(b,s),townAt:audienceTownAt,governs:warGoverns,canSpeak:canSpeakToCitizen,freeAt,removeStock:(b,k,n)=>add(b.stock,k,-n),armoryStatus:realmArmoryStatus,canManageFactionJobs,walk,chooseHousing,chooseWork,feed,recruit,releaseDuty,dropBag,buildingsOf,atBuilding,noteWorld,pushReport,isNight,matchingHouseFloor,civicWork,civicEat,talk:citizenExchange};
-const civicApi={walk,atBuilding,workPoint,walkToWork,freeAt,drop:depositDrop,price:realmTradePrice,note:noteWorld,talk:citizenExchange,
- relax:(s,n,f,b,dt)=>useResidentFurnishing(s,n,f,b,dt)};
+export const civicApi={walk,atBuilding,workPoint,walkToWork,freeAt,drop:depositDrop,price:realmTradePrice,note:noteWorld,talk:citizenExchange,
+ relax:(s,n,f,b,dt)=>useResidentFurnishing(s,n,f,b,dt),tavernRest:restTavernSeat,tavernNeedsRest,tavernStanding,tavernBoardVisit,
+ outingInterior:(s,n,b,salt)=>{
+  if(!s.directed||b.door?.locked)return null;
+  const {w,h,gap}=roomBounds(b),fixtures=listFurniture(s,b,0),sign=hash(s.seed,b.x,b.y,familyHash(n.id)+salt*19)>.5?1:-1;
+  for(const [u,v] of [[.56,.45],[.45,-.45],[.22,.55],[.18,-.55],[.38,.12]]){
+   const q={...roomWorld(b,w*u,h*v*sign),inside:b.id,houseHeight:0};
+   if(Math.abs(h*v)>.12&&clearSurface(s,q,b,0)&&!fixtures.some(a=>a.z<.05&&furnitureContains(a,q.x,q.y,.22)))return q;
+  }
+  return null;
+ },
+ outingPoint:(s,n,b,f,salt)=>{
+  const phase=hash(s.seed,b.x,b.y,familyHash(n.id)+salt*137)*Math.PI*2;
+  const base=b===f?f:atBuilding(b),radius=b===f?3.4:.78;
+  for(let i=0;i<8;i++){
+   const a=phase+i*Math.PI/4,q={x:base.x+Math.cos(a)*radius,y:base.y+Math.sin(a)*radius};
+   if(clearSurface(s,q)&&sector(s,q.x,q.y)===f.id)return q;
+  }
+  return b!==f&&clearSurface(s,base)&&sector(s,base.x,base.y)===f.id?base:null;
+ }};
 const emitPlayerStallSpeech=(s,p,text)=>{
  const now=s.time,rows=s.civicSpeech??={ids:0,rows:[]};
  rows.rows=rows.rows.filter(o=>o.until>now&&o.speaker!==p.id);
@@ -24036,6 +24284,7 @@ function setRealmResidentSchedule(s,p,a){
  return msg(true,n.name+' will follow the new daily schedule. Urgent duties may interrupt it.');
 }
 function civicRoutineLeisure(s,n,f,b,dt){
+ if(civicIdleOuting(s,n,f,dt,civicApi))return true;
  if(civicApi.relax?.(s,n,f,b,dt))return true;
  if(townLeisure(s,n,dt))return true;
  // Let a resident with no seat talk outdoors or take a short walk near
@@ -24266,6 +24515,7 @@ function peopleTick(s,dt){
   return residentsByFlag.get(flag)??0;
  };
  for(const b of Object.values(s.buildings)){
+  if(jailReview&&b.type==='tavern'&&b.tavernLodging)pruneTavernLodging(s,b);
   if(jailReview&&b.type==='jail'&&alive(b))jails.push(b);
   if(b.requisitions?.length)tickRequisitionTown(s,b,requisitionApi);
   if(b.type!=='flag'||b.hp<=0)continue;
@@ -24293,7 +24543,7 @@ function peopleTick(s,dt){
    const f=s.buildings[n.flag],h=homeOf(s,n);
    let crown=civicCrowns.get(f.id);
    if(!crown){crown=residentCrownWellbeing(s,f,townFor(f.id)??null);civicCrowns.set(f.id,crown);}
-   const asleep=!!(n.bed&&h?.hp>0&&n.inside===h.id&&!n.sheltering&&!n.combat&&!n.familyDefense&&!civicDefenseHeld(s,n));
+   const asleep=!!(n.bed&&(h?.hp>0&&n.inside===h.id||n.tavernLodging?.phase==='sleeping'&&n.inside===n.tavernLodging.inn&&houseLevel(n)===1)&&!n.sheltering&&!n.combat&&!n.familyDefense&&!civicDefenseHeld(s,n));
    reviewResidentWellbeing(s,n,wellbeingClock,asleep,crown.id,crown.ruler?.role?residentFavor(crown.ruler,n):0);
   }
   if(n.nomadJourney&&!n.settled)continue;
@@ -24371,9 +24621,12 @@ function peopleTick(s,dt){
    const f=s.buildings[n.flag];
    if(f&&runSettlementAudience(s,n,f,dt,advisorApi,f.generated?townFor(f.id):null))continue;
   }
-  if(citizenTalking(s,n))continue;
+  if(citizenTalking(s,n)){maintainTavernSeatDuringTalk(s,n,dt);const v=tavernStandingVisits.get(n);if(v?.arrived&&distance(n,v.point)<.2){v.until=s.time+1.4;const lease=tavernStandingLeases.get(s.buildings[v.room])?.get(v.key);if(lease?.actor===n)lease.until=v.until;}continue;}
   if(n.answerDoor&&tickDoorAnswer(s,n,dt))continue;
   if(n.mana!=null)n.mana=Math.min(maxMana(s,n),n.mana+dt*3.5*option(s,'manaRegen'));
+  if(tickTavernRoomService(s,n,dt))continue;
+  if(ordinaryTavernLodging(s,n,dt))continue;
+  if(adventureResidentTick(s,n,adventureWorldApi,dt))continue;
   if(n.party){
    const p=s.players[n.party];
    if(!p||p.offline)continue;
@@ -24436,8 +24689,8 @@ function peopleTick(s,dt){
   const mealBlocked=s.localDialogue&&(routine?routine!=='sleep':!isNight(s))&&n.mealUntil<s.time&&!civicEat(s,n)&&!feed(s,n,f);
   if(!urgent&&(n.playerMarketCustomer||n.playerMarketExit)&&tickPlayerMarketPatron(s,n,dt,playerVendorApi))continue;
   const civicDuty=n.civic?.tavernCargo||n.civic?.bankCargo||n.civicStall;
-  if(s.localDialogue&&!n.civicSupply&&!n.civicBuild&&(onDuty||!routine||urgent||civicDuty)&&
-     tickCivicResident(s,n,f,b,dt,{...civicApi,urgent,...(routine?{onShift:onDuty}:{})}))continue;
+  if(s.localDialogue&&!n.civicSupply&&!n.civicBuild&&(onDuty||!routine||urgent||civicDuty||routine==='relax'||n.civic?.tavernVisit)&&
+     tickCivicResident(s,n,f,b,dt,{...civicApi,urgent,...(routine?{onShift:onDuty,leisure:routine==='relax'}:{})}))continue;
   if(s.localDialogue&&onDuty&&f.requisitions?.length&&(n.advisor||!mealBlocked&&b?.type==='smith')){
    n.bed=false;
    if(tickRequisitionWorker(s,n,f,dt,requisitionApi))continue;
@@ -24490,7 +24743,7 @@ function peopleTick(s,dt){
   if(n.customJob){plantingWork(s,n,dt);continue;}
   if(s.retribution&&!f.generated&&b?.type==='builder'){
    const assigned=Object.values(s.construction??{}).some(j=>j.worker===n.id)||Object.values(s.roadJobs).some(j=>j.worker===n.id&&j.phase!=='complete');
-   if(!assigned)walkToWork(s,n,b,dt,2.45);
+   if(!assigned&&!civicIdleOuting(s,n,f,dt,civicApi))walkToWork(s,n,b,dt,2.45);
    continue;
   }
   if(n.task?.kind==='road'){
@@ -24507,10 +24760,11 @@ function peopleTick(s,dt){
     n.job=chooseWork(s,n)?.id??null;
     if(n.job)n.advisorEmployment=n.job;
    }
-   else if(!n.leader){
+   if(!n.job&&!n.leader){
+    if(civicIdleOuting(s,n,f,dt,civicApi))continue;
     const town=townFor(f.id);
     if(town?.townFounding){if(civicRoutineLeisure(s,n,f,b,dt))continue;if(distance(n,f)>5)walk(s,n,atBuilding(f),dt);}
-    else walk(s,n,atBuilding(f),dt);
+    else if(!s.localDialogue)walk(s,n,atBuilding(f),dt);
     if(!s.settlementAudiences&&!n.askedJob&&distance(n,f)<2){n.askedJob=true;pushReport(s,n.name,'I’m looking for work. What job should I take?', 'dialogue',{person:n.id,town:f.id});}}
   }else if(b){
    const r=vacantRoad(n.flag);
@@ -25031,7 +25285,7 @@ export function advanceRealmCombatMotion(s,seconds,active,role,path,budget){
 }
 function stepRealmPersonalSpace(s,active,dt){
  separateRealmUnits(s,active,dt,{
-  lock:n=>rtsPlayerLocked(n)||royalDetained(s,n)||jailedActor(s,n)||battleCampDetained(s,n)||!!n.tradeCart||citizenPassage.get(n)?.crossedAt===s.time||n.role&&(n.strideLease>s.time||n.goal||n.rest||n.marketStallOpen||realmActionChannel(n))||Number.isFinite(n.fortHeight),
+  lock:n=>rtsPlayerLocked(n)||royalDetained(s,n)||jailedActor(s,n)||battleCampDetained(s,n)||!!n.seatPose||!!n.seatFixture||tavernStandingLocked(s,n)||!!n.tradeCart||citizenPassage.get(n)?.crossedAt===s.time||n.role&&(n.strideLease>s.time||n.goal||n.rest||n.marketStallOpen||realmActionChannel(n))||Number.isFinite(n.fortHeight),
   sameLayer:(a,b)=>(a.inside??null)===(b.inside??null)&&matchingHouseFloor(a,b)&&
    !!a.fortWall===!!b.fortWall&&(!a.fortWall||Math.abs((a.fortHeight??0)-(b.fortHeight??0))<.23)&&
    !!a.bridgeUnder===!!b.bridgeUnder,
@@ -25109,11 +25363,13 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    }
   }
   stepGridFlanks(s,gridFlankApi);
+  for(const p of Object.values(s.players))if(p.seatFixture&&(!active.includes(p.role)||p.offline||!alive(p)||p.ghost||isSoul(p)))releasePlayerSeat(s,p);
   for(const i of active){
    const p=s.players[i];if(!p)continue;
    if(isSoul(p)){reveal(s,p);continue;}
    const strideX=p.x,strideY=p.y,strideRoom=p.inside;
    if(p.rest)checkHeroRest(s,p,dt);
+   if(p.seatFixture)tickPlayerSeat(s,p,dt);
    const goalPace=p.goal&&!rtsPlayerLocked(p)?(elementalChannelWalkPace(p,elementalChannelApi)??(realmActionChannel(p)?0:1)):0;
    if(!frameDriven&&p.hp>0&&!p.rest&&!p.marketStallOpen&&goalPace>0&&
       walk(s,p,p.goal,dt,REALM_WALK_SPEED*goalPace,false,false,p.elementalChannel?aimVector(p):null)){
@@ -25140,7 +25396,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
      }
     }
    }
-   if(p.hp<=0){if(p.elementalChannel)finishElementalChannel(s,p,'death',elementalChannelApi);delete p.elementalGlow;releaseDeadBodyLoad(s,p);p.goal=null;p.task=null;p.guardHeld=false;delete p.rest;continue;}
+   if(p.hp<=0){if(p.seatFixture)releasePlayerSeat(s,p);if(p.elementalChannel)finishElementalChannel(s,p,'death',elementalChannelApi);delete p.elementalGlow;releaseDeadBodyLoad(s,p);p.goal=null;p.task=null;p.guardHeld=false;delete p.rest;continue;}
    observeQuestTravel(s,p,strideRoom?null:{x:strideX,y:strideY});
    reveal(s,p);
    if((p.nextRefresh??0)<=s.time){refreshEntities(s,p);p.nextRefresh=s.time+1;}
@@ -27004,6 +27260,7 @@ export function applyRealm(s,role,a){
  migrateLegacyRealmFood(s);
  const p=s.players[role],scene=serviceConversation(s,p,a),nomadBefore=nomadOrderPackSnapshot(s,p,a),townInventory=()=>craftCarriedTotals(craftCarriedSources(s,p)),townBefore=townWorkSnapshot(s,p,a??{},townInventory);
  const result=applyRealmWithCargo(s,role,a);
+ if(p&&a&&s.adventureWorld)adventureActionObserved(s,p,a,result);
  if(p&&result?.ok&&s.husbandry&&(['attack','spell','ability','specialMove','reinforcedUse'].includes(a?.action)||
   a?.action==='elemental'&&(p.elementalChannel||/^(cast|release|begin|start|channel)/.test(String(a.op??'')))||a?.action==='skillHotbar'&&a?.op==='use')){
   p.livestockNoiseUntil=s.time+.54;
@@ -27099,7 +27356,7 @@ const civicTargetedActions=new Set([
  'propertyClaim','propertyStaff','reserveHome','settlementStaffing','residentSchedule','settlementPolicy','payPropertyTax','armsRequisition',
  'settlementResearch','magicLesson','advisorHome','townWork','upgrade','upgradeBuildingLevel','deliverConstruction',
  'clearConstructionSpring','cancelConstruction','demolish','scheduleTeardown','workTeardown','cancelTeardown','market','marketZone',
- 'market-zone','livestockZone','livestockZoneGate','livestockZoneTrade','civicStallBuy','wizardScrollBuy','tavernBuy','civicSmithBuy','shopCheckout',
+ 'market-zone','livestockZone','livestockZoneGate','livestockZoneTrade','civicStallBuy','wizardScrollBuy','tavernBuy','tavernRoomBook','civicSmithBuy','shopCheckout',
  'industry','gearPart','gearAssemble','gearCommission','gearClaim','gearRepair','gearCharge','gearScrapPart','forge','ammo','shieldCraft',
  'deposit','withdraw','visit','quest','recruit','commissionRegiment','dialogue','hubOffer','npcQuest','warPostSend','warPostReply',
  'warPostRespond','warPostIntroduce','fortification','road','wall','cancelRoad'
@@ -27126,6 +27383,12 @@ function applyRealmAction(s,role,a){
  if(s.warSpokenMuster===1&&battleCampDetained(s,s.players[role])&&(['move','attack','spell','ability','specialMove','elemental','elementalGolem','reinforcedUse','subclassRecovery','classDrinkPotion','classApplySalve','classThrowOrb'].includes(a?.action)||a?.action==='skillHotbar'&&a.op==='use'))return msg(false,'You are under guard.');
  if(!a||typeof a!=='object'||!s.players[role])return msg(false,'Invalid action.');
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
+ if(type==='standSeat'){
+  if(!p.seatFixture&&!p.seatPose)return msg(false,'You are not sitting.');
+  releasePlayerSeat(s,p);return msg(true,'You stand up.');
+ }
+ if(p.seatFixture&&(['attack','spell','ability','specialMove','reinforcedUse','door','sleep','rtsCommand','sneak','gather','excavate','earth'].includes(type)||
+   type==='guard'&&a.held===true||type==='elemental'&&['start','release','cast'].includes(a.op)||type==='spellMedia'&&a.op==='cast'||type==='skillHotbar'&&a.op==='use'))releasePlayerSeat(s,p);
  if(p.subclassBlitzUntil>s.time&&['move','attack','spell','ability','elemental','elementalGolem','skillHotbar','reinforcedUse','specialMove','equip','equipmentDrag','teleport'].includes(type))return msg(false,'Finish the actual Courier dash.');
  if(p.subclassCatapultUntil>s.time&&['move','attack','spell','ability','elemental','elementalGolem','skillHotbar','reinforcedUse','specialMove','equip','equipmentDrag','teleport'].includes(type))return msg(false,'Wait for the actual catapult landing.');
  if(s.subclassAxleVaults?.[p.id]&&['hitchBodyCart','packBodyCart','loadBodyCart','cartStore','cartTake','attack','skillHotbar','elemental','specialMove','teleport'].includes(type))return msg(false,'Finish the actual axle vault.');
@@ -27140,6 +27403,7 @@ function applyRealmAction(s,role,a){
   return msg(false,'Leave Command mode to control your character.');
  if(rtsEnabled(s)&&type.startsWith('warPlan'))
   return msg(false,'War parties use the War Advisor and the Post Office now.');
+ if(type==='adventure'){if(realmActionChannel(p)||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p))return msg(false,'Finish your current action before speaking about a notice.');return adventureAction(s,p,a,adventureWorldApi);}
  const wasElemental=!!p.elementalChannel;
  if(type==='acceptBuildGuide'){
   if(!alive(p)||p.offline||p.ghost||isSoul(p))return msg(false,'A living wayfarer can open the build menu.');
@@ -27617,7 +27881,7 @@ function applyRealmAction(s,role,a){
   if(p.bodyCart)return msg(false,'Walk with the hitched handcart.');
   const x=Number(a.x),y=Number(a.y);
   if(!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||distance(p,{x,y})>(s.settlementGen>=3?3900:1000))return msg(false,'Choose a nearer destination.');
-  cancelGridFlank(p);p.goal={x,y};p.task=null;break;
+  releasePlayerSeat(s,p);cancelGridFlank(p);p.goal={x,y};p.task=null;break;
  }
  case 'stop':cancelGridFlank(p);p.goal=null;p.task=null;break;
  case 'advisorHome':return civicHomeRequest(s,p,a);
@@ -27870,9 +28134,9 @@ function applyRealmAction(s,role,a){
  case 'classRemovePin':return removeClassPin(s,p);
  case 'classThrowOrb':return classThrowOrb(s,p);
  case 'eat':{
-  const meal=Object.hasOwn(INDUSTRY_FOOD,item)?INDUSTRY_FOOD[item]:null;
-  const need=item==='water'?'water':'food';
-  if((item!=='water'&&!meal)||!p.pack[item]){err='No food or water in your pack.';break;}
+  const meal=isDrinkItem(item)?DRINK_HYDRATION[item]:Object.hasOwn(INDUSTRY_FOOD,item)?INDUSTRY_FOOD[item]:null;
+  const need=isDrinkItem(item)?'water':'food';
+  if(!meal||!p.pack[item]){err='No food or water in your pack.';break;}
   add(p.pack,item,-1);
   p[need]=Math.min(maxNeed(s,p,need),p[need]+(meal??36)*option(s,need==='food'?'foodRestore':'waterRestore')*(1+specialBuff(p,need==='food'?'foodValue':'waterValue')+(need==='water'?((p.stamina<40?specialBuff(p,'drinkTired'):0)+(p.buffs?.fortune>s.time?specialBuff(p,'luckyDrink'):0)):0)));break;
  }
@@ -28094,6 +28358,7 @@ function applyRealmAction(s,role,a){
   case 'livestockZoneTrade':return civicLivestockTradeControl(s,p,a.id,a.enabled,civicHerdApi);
  case 'wizardScrollBuy':return buyWizardScroll(s,p,record(s.people,a.id),a,wizardTradeApi);
  case 'civicStallBuy':if(!packRoom(s,p,a.item))return packFull();return buyCivicStall(s,p,a.id,a.item,{...civicApi,quote:a.quote});
+ case 'tavernRoomBook':return bookTavernRoom(s,p,b,a);
  case 'tavernBuy':if(!packRoom(s,p,a.item))return packFull();return buyTavernServing(s,p,b,a.item,{...civicApi,quote:a.quote});
  case 'civicSmithBuy':if(!packRoom(s,p,b?.civicGear?.[a.gear]?.kind??a.gear))return packFull();return buyCivicSmithGear(s,p,b,a.gear,{...civicApi,quote:a.quote});
  case 'wall':err=planWall(s,p,a);break;
@@ -28501,42 +28766,18 @@ function surveyTownPlot(s,t,kind){
 function townTavernReadiness(s,t,assets,depots,people=null,futurePopulation=null){
  const population=futurePopulation??people?.filter(n=>!n.child).length??0;
  if(population<CIVIC_TAVERN_MIN_POPULATION||!depots.length)return false;
- const reserve=civicTavernReserve(population)+CIVIC_TAVERN_OPENING_SERVINGS;
+ const reserve=civicTavernReserve(population)+Math.min(CIVIC_TAVERN_OPENING_SERVINGS,Math.max(3,population));
  if(['food','water'].some(k=>civicAvailable(s,depots,k)<reserve))return false;
  const gatherers=assets.filter(b=>alive(b)&&b.type==='gatherer'&&!b.claimedBy);
  if(!gatherers.length)return false;
  if(people){
-  // A second civilian must be able to work the inn without taking the forager
-  // or conscripting the advisor or gate watch as its promised staff.
   const gathererIds=new Set(gatherers.map(b=>b.id)),free=people.filter(n=>civicCrewFree(s,n,t.flag));
-  const seats=new Map();
-  for(const n of free)if(n.job)seats.set(n.job,(seats.get(n.job)??0)+1);
-  if(!free.some(n=>gathererIds.has(n.job))||
-     !free.some(n=>!n.job||!n.task&&(s.buildings[n.job]?.type==='builder'||(seats.get(n.job)??0)>1)))return false;
+  if(!free.some(n=>gathererIds.has(n.job))||free.length<3)return false;
  }
- const wells=assets.filter(b=>b.type==='well');
- const homeLand=(pos,q)=>sameRealmLand(s,pos,q);
- return gatherers.some(b=>
-  nearNode(s,b,'bush',CIVIC_BUSH_RANGE,null,t.flag,'food',(q)=>homeLand(b,q))&&
-  (wells.some(w=>distance(w,b)<=22&&homeLand(b,w)&&wellWaterStatus(s,w))||
-   nearNode(s,b,'spring',CIVIC_WATER_RANGE,null,t.flag,null,(q,x,y)=>homeLand(b,q)&&
-    (waterAt(s,x,y)>=1||futurePopulation!=null&&waterCapacity(s,x,y)>=6))||
-   nearNode(s,b,'water',CIVIC_WATER_RANGE,null,t.flag,null,(q,x,y)=>homeLand(b,q)&&
-    terrain(s,x,y)!=='ocean'&&mappedWaterway(s,x,y)&&waterAt(s,x,y)>=1)||
-   futurePopulation!=null&&townFreshRiverNearby(s,b,t.flag)));
-}
-// An unvisited river may not have opened its live liquid ledger yet. Only
-// mapped freshwater, never random loose rainwater or ocean, counts here.
-function townFreshRiverNearby(s,b,flag){
- const r=CIVIC_WATER_RANGE,cx=Math.floor(b.x),cy=Math.floor(b.y);
- for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
-  if(dx*dx+dy*dy>r*r||(dx+dy)%2!==0)continue;
-  const x=cx+dx,y=cy+dy;
-  if(terrain(s,x,y)!=='river')continue;
-  const q={x:x+.5,y:y+.5},owner=sector(s,q.x,q.y);
-  if((!owner||owner===flag)&&sameRealmLand(s,b,q)&&waterCapacity(s,x,y)>=6)return true;
- }
- return false;
+ // A genuine opening surplus and functioning gatherer are sufficient.
+ // Future supply is a logistics problem (farms, wells, trade), not a
+ // permanent generation veto when a wild bush lies far from the inn.
+ return true;
 }
 function fillOpeningTavern(s,depots,inn){
  for(const k of ['food','water']){
@@ -28592,7 +28833,7 @@ function finishTownSurvey(s,t,flag,q,regional,pending,budget){
  if(t.urbanProfile)civicTownBoundary(s,t);else ringWalls(s,t);
  const max=(q.stage==='growing'&&q.kind==='town'?7:q.stage==='flourishing'&&q.kind==='village'?11:q.stage==='flourishing'&&q.kind==='city'?22:({camp:3,farm:4,village:8,town:10,city:16}[q.kind]??4));
  const jobs=t.structures.map(x=>s.buildings[x]).filter(b=>b&&own(JOBS,b.type));
- const firstJobs=t.urbanProfile?['gatherer','tavern','store','gatherer'].map((type,i)=>jobs.filter(b=>b.type===type)[i===3?1:0]).filter(Boolean):[];
+ const firstJobs=t.urbanProfile?['gatherer','tavern','store','gatherer','farmstead','tavern'].map((type,i)=>jobs.filter(b=>b.type===type)[i===3?1:0]).filter(Boolean):[];
  const roleNames=['Keeper','Warden','Merchant','Wayfinder','Craftsperson','Porter'];
  const count=(t.urbanProfile?.pop??(s.settlementGen>=3?Math.max(max,Math.round(t.structures.length*.95)):max))*option(s,'population');
  const slots=t.urbanProfile?houses.flatMap(b=>Array(settlementHousingCapacity(s,b)).fill(b)):null;
@@ -28728,69 +28969,216 @@ function leaveCampaignCargo(s,e,fallback){
  depositDrop(s,point,e.cargo,sector(s,point.x,point.y));
  e.cargo={};
 }
-function clearTavernStop(s,e){
+const tavernRentKey=n=>'lodging:'+n.id;
+ function eligibleLodger(s,n,b){
+  return alive(n)&&!n.role&&!n.child&&!n.ghost&&!n.combat&&!n.rescue&&!n.royalDuty&&!n.party&&!n.unit&&!n.watch&&!n.messenger&&
+   !n.bodyCarry&&!n.workCargo&&!n.civicBuild&&!n.civicSupply&&alive(b)&&b.type==='tavern'&&!b.buried&&n.job!==b.id&&
+   (n.lastHurt??-Infinity)+1.0<s.time;
+ }
+ function tavernEvening(s){
+  const calendar=realmCalendarTime(s),phase=realmDayPhase(s,calendar),hours=realmSunHours(s,calendar);
+  return phase>=hours.sunset-7||phase<hours.sunrise;
+ }
+ function tavernRentPrice(s,b){return tavernRoomQuote(s,b)?.cost??Infinity;}
+ function tavernWallet(s,n,b){return Math.max(n.civic?.purse?.gold??0,n.pack?.gold??0)>=tavernRentPrice(s,b);}
+ function tavernClerk(s,b){
+  return Object.values(s.people).find(q=>alive(q)&&q.job===b.id&&q.civic?.tavernRole==='counter'&&q.inside===b.id&&
+   !houseLevel(q)&&q.houseRamp==null&&!q.bed&&!q.event&&!q.party&&!q.unit&&!q.combat&&!q.messenger);
+ }
+ function releaseTavernRoom(s,n,depart=false){
+  const q=n?.tavernLodging,b=s.buildings[q?.inn];if(!q)return;
+  if(q.bed&&b?.tavernLodging?.[q.bed]?.actor===n.id)endTavernLease(s,b,q.bed);
+  if(b?.tavernGuests)delete b.tavernGuests[tavernRentKey(n)];
+  n.bed=false;
+  if(depart&&alive(n)&&alive(b)&&n.inside===b.id&&(houseLevel(n)>0||n.houseRamp!=null)){
+   n.tavernLodging={inn:b.id,phase:'departing',wake:q.wake};return;
+  }
+  delete n.tavernLodging;n.tavernLodgingRetry=s.time+12;
+ }
+ function endTavernLease(s,b,id){
+  const row=b.tavernLodging?.[id];if(!row)return;
+  // Undelivered/unused provisions stay at the inn after checkout rather
+  // than vanish or become loot for the next renter.
+  for(const bundle of row.bundles??[])for(const k of Object.values(bundle))add(b.stock,k,1);
+  for(const [k,num] of Object.entries(row.stock??{}))if(num>0)add(b.stock,k,num);
+  delete b.tavernLodging[id];
+  (b.tavernRoomMaintenance??={})[id]=true;
+ }
+ function pruneTavernLodging(s,b){
+  for(const [id,row] of Object.entries(b.tavernLodging??{})){
+   const npc=s.people[row.actor],p=npc??Object.values(s.players).find(p=>p.id===row.actor),q=npc?.tavernLodging;
+   if(!alive(p)||p.ghost||realmCalendarTime(s)>=row.wake||npc&&(!eligibleLodger(s,npc,b)||q?.inn!==b.id||q.bed!==id||q.phase!=='sleeping'&&q.deadline<=s.time)){
+    if(npc&&q?.inn===b.id&&q.bed===id)releaseTavernRoom(s,npc,true);
+    else {endTavernLease(s,b,id);if(b.tavernGuests)delete b.tavernGuests['lodging:'+row.actor];}
+   }
+  }
+ }
+ export function realmTavernRoomView(s,p,b){
+  if(!alive(b)||b.type!=='tavern'||p?.inside!==b.id)return null;
+  if(s.sneakServerView)return b.tavernRoomView??null;
+  const prices=new Map(),rooms=houseSpec(s,b).tavernRooms,free=new Set(tavernFreeBeds(s,b).map(f=>f.id)),own=rooms.map(r=>({room:r.id,...tavernOwnLease(s,b,p,r.id)})).find(r=>r.actor===p.id);
+  return {rooms:rooms.map(r=>({id:r.id,number:r.index+1,available:free.has(r.id)})),
+   quotes:Array.from({length:7},(_,i)=>{const q=tavernRoomQuote(s,b,i+1,prices);return q?{nights:i+1,cost:q.cost,signature:q.signature}:null;}).filter(Boolean),
+   own:own?{room:own.room,actor:p.id,wake:own.wake,nights:own.nights,paid:own.paid,stock:{...own.stock},pending:(own.bundles?.length??0)>0}:null};
+ }
+ function createTavernLease(s,b,guest,bed,sale,nights){
+  const now=realmCalendarTime(s);let wake=nextRealmSunrise(s,now);
+  for(let i=1;i<nights;i++)wake=nextRealmSunrise(s,wake+.1);
+  return (b.tavernLodging??={})[bed.id]={actor:guest.id,wake,paid:sale.cost,nights,bundles:sale.bundles,stock:{},nextService:now};
+ }
+ function bookTavernRoom(s,p,b,a){
+  if(!alive(b)||b.type!=='tavern'||p.inside!==b.id||houseLevel(p)!==0||p.houseRamp!=null||!alive(p)||p.ghost)return msg(false,'Speak with a tavern worker downstairs.');
+  const clerk=record(s.people,a.person),nights=Number(a.nights);
+  if(!alive(clerk)||clerk.job!==b.id||clerk.inside!==b.id||houseLevel(clerk)||!canSpeakToCitizen(s,p,clerk)||distance(p,clerk)>1.8)return msg(false,'Speak face to face with a tavern worker.');
+  pruneTavernLodging(s,b);
+  if(Object.values(b.tavernLodging??{}).some(r=>r.actor===p.id))return msg(false,'You already rent a room at this tavern.');
+  const bed=tavernFreeBeds(s,b).find(f=>f.id===a.bed);
+  if(!bed||!Number.isInteger(nights)||nights<1||nights>7)return msg(false,'Choose an available room and one to seven nights.');
+  const sale=sellTavernLodging(s,p,b,clerk,{...civicApi,nights,quote:Number(a.quote),signature:a.signature});
+  if(!sale.ok)return sale;
+  createTavernLease(s,b,p,bed,sale,nights);
+  return msg(true,'Room '+(houseSpec(s,b).tavernRooms.find(r=>r.id===bed.id).index+1)+' is yours for '+nights+' night'+(nights===1?'':'s')+'. The staff will deliver your amenities.');
+ }
+ // Upkeep is a physical service trip; only that worker is authorized to
+ // cross the particular locked doorway, never to use the guest stock.
+ export function tickTavernRoomService(s,n,dt){
+  const b=s.buildings[n.job];
+  if(b?.type!=='tavern'||!alive(n)||n.combat||n.party||n.event||n.unit||n.messenger||n.bed){delete n.tavernRoomService;return false;}
+  const now=realmCalendarTime(s),service=n.tavernRoomService;
+  if(service?.departing){
+   if(n.inside===b.id&&(houseLevel(n)||n.houseRamp!=null)){walk(s,n,{...doorPoint(b,-.37),inside:b.id,floor:0,houseHeight:0},dt,2.45);return true;}
+   delete n.tavernRoomService;return false;
+  }
+  if(!service&&(n.tavernRoomCheck??0)>s.time)return false;
+  n.tavernRoomCheck=s.time+3;
+  const entries=Object.entries(b.tavernLodging??{}),due=entries.filter(([,row])=>row.bundles?.length&&row.nextService<=now&&row.wake>now).map(([id])=>id);
+  const dirty=Object.keys(b.tavernRoomMaintenance??{}).filter(id=>b.tavernRoomMaintenance[id]);
+  if(!service&&!due.length&&!dirty.length)return false;
+  const assigned=new Set(Object.values(s.people).filter(q=>q!==n&&q.tavernRoomService?.room&&q.job===b.id&&alive(q)).map(q=>q.tavernRoomService.room));
+  const id=service?.room??[...due,...dirty].find(room=>!assigned.has(room)),row=b.tavernLodging?.[id];
+  if(!id)return false;
+  const delivery=!!(row?.bundles?.length&&row.nextService<=now&&row.wake>now),clean=!!b.tavernRoomMaintenance?.[id];
+  if(!delivery&&!clean){n.tavernRoomService={room:id,departing:true};return true;}
+  n.tavernRoomService={room:id};
+  const destination=listFurniture(s,b,1).find(f=>f.id===id);
+  if(!destination){delete n.tavernRoomService;return false;}
+  if(n.inside!==b.id||houseLevel(n)!==1||n.houseRamp!=null||distance(n,destination)>.28){walk(s,n,destination,dt,2.45);return true;}
+  // Do not mark cleaning or stock delivery complete until the staffer
+  // actually arrives upstairs. Advance the prepaid service schedule only.
+  if(clean)delete b.tavernRoomMaintenance[id];
+  if(delivery){
+   const bundle=row.bundles.shift();for(const k of Object.values(bundle))add(row.stock,k,1);
+   row.nextService=nextRealmSunrise(s,row.nextService)+.3;row.servicedAt=s.time;
+  }
+  civicWork(s,n,1);n.tavernRoomService={room:id,departing:true};return true;
+ }
+ export function tavernFreeBeds(s,b){
+  if(!alive(b)||b.type!=='tavern')return [];
+  pruneTavernLodging(s,b);
+  const sleepers=[...Object.values(s.people),...Object.values(s.players)].filter(n=>alive(n)&&n.inside===b.id&&houseLevel(n)===1&&(n.bed||n.rest));
+  return listFurniture(s,b,1).filter(f=>f.kind==='cot'&&(houseSpec(s,b)?.tavernRooms??[]).some(r=>r.id===f.id)&&
+   !b.tavernLodging?.[f.id]&&!rescueOccupied(s,{id:b.id,floor:1,furniture:f.id})&&!sleepers.some(n=>distance(n,f)<.65||n.rest?.furniture===f.id));
+ }
+ // The room remains the guest's property for this night only. A real
+ // counter sale atomically debits gold and leases one physical upstairs cot.
+ export function tickTavernLodging(s,n,b,dt,{allow=false}={}){
+  let q=n.tavernLodging;
+  if(q)b=s.buildings[q.inn];
+  if(!eligibleLodger(s,n,b)){if(q)releaseTavernRoom(s,n,false);return 'unavailable';}
+  if(q?.phase==='departing'){
+   const dest={...doorPoint(b,-.37),inside:b.id,floor:0,houseHeight:0};
+   if(n.inside===b.id&&(houseLevel(n)>0||n.houseRamp!=null)){walk(s,n,dest,dt,2.45);return 'departing';}
+   releaseTavernRoom(s,n,false);return 'done';
+  }
+  if(q&&realmCalendarTime(s)>=q.wake||q&&q.phase!=='sleeping'&&s.time>=q.deadline){
+   releaseTavernRoom(s,n,true);return n.tavernLodging?'departing':'done';
+  }
+  if(!q){
+   if(!allow||!tavernEvening(s)||(n.tavernLodgingRetry??0)>s.time||!tavernWallet(s,n,b)||!tavernFreeBeds(s,b).length||!tavernClerk(s,b))return 'unavailable';
+   const calendar=realmCalendarTime(s),wake=nextRealmSunrise(s,calendar);
+   q=n.tavernLodging={inn:b.id,phase:'request',wake,deadline:s.time+45};
+   (b.tavernGuests??={})[tavernRentKey(n)]=q.deadline;
+  }
+  if(q.phase==='request'){
+   releaseTavernSeat(s,n);const clerk=tavernClerk(s,b);
+   if(!clerk||!tavernWallet(s,n,b)){releaseTavernRoom(s,n,false);return 'unavailable';}
+   if(n.inside!==b.id||houseLevel(n)||n.houseRamp!=null||distance(n,clerk)>1.6){
+    walk(s,n,{x:clerk.x,y:clerk.y,inside:b.id,floor:0,houseHeight:0},dt,2.5);return 'seeking';
+   }
+   const bed=tavernFreeBeds(s,b).sort((a,c)=>distance(a,n)-distance(c,n))[0];
+   if(!bed){releaseTavernRoom(s,n,false);return 'unavailable';}
+   const sale=sellTavernLodging(s,n,b,clerk,civicApi);
+   if(!sale.ok)return 'seeking';
+   q.bed=bed.id;q.phase='toBed';q.deadline=s.time+65;
+   const lease=createTavernLease(s,b,n,bed,sale,1);q.wake=lease.wake;
+   delete b.tavernGuests[tavernRentKey(n)]; // sleeping guests don't keep all clerks awake
+   return 'seeking';
+  }
+  const bed=listFurniture(s,b,1).find(f=>f.id===q.bed&&f.kind==='cot');
+  if(!bed||b.tavernLodging?.[q.bed]?.actor!==n.id){releaseTavernRoom(s,n,true);return 'unavailable';}
+  if(n.inside!==b.id||houseLevel(n)!==1||n.houseRamp!=null||distance(n,bed)>.26){
+   q.phase='toBed';n.bed=false;
+   walk(s,n,bed,dt,2.45);return 'seeking';
+  }
+  q.phase='sleeping';n.bed=true;delete n.seatPose;
+  const lease=b.tavernLodging?.[q.bed];
+  if(lease?.stock){
+   const meal=Object.keys(lease.stock).find(k=>lease.stock[k]>0&&INDUSTRY_FOOD[k]);
+   if(meal&&(n.event||(n.food??100)<95)){add(lease.stock,meal,-1);n.food=Math.min(100,(n.food??100)+INDUSTRY_FOOD[meal]);}
+   if(lease.stock.water>0&&(n.event||(n.water??100)<95)){add(lease.stock,'water',-1);n.water=Math.min(100,(n.water??100)+36);}
+   if(!lease.bundles?.length){for(const [k,num] of Object.entries(lease.stock))if(num>0&&k!=='water'&&packRoom(s,n,k)){add(n.pack,k,1);add(lease.stock,k,-1);}n.mealUntil=s.time+realmDayLength(s);}
+  }
+
+  // Sleep uses the same health recovery constraints as daytime tavern
+  // rest; ordinary meal/recovery systems retain ownership of other needs.
+  tavernSeatedRecovery(s,n,dt);return 'resting';
+ }
+ function ordinaryTavernLodging(s,n,dt){
+  if(n.event)return false;
+  if(n.tavernLodging){
+   const r=tickTavernLodging(s,n,s.buildings[n.tavernLodging.inn],dt,{allow:true});
+   return ['resting','seeking','departing'].includes(r);
+  }
+  if(!tavernEvening(s)||(n.tavernLodgingRetry??0)>s.time||n.role||n.child||n.leader||n.advisor||n.party||n.unit||n.watch||n.messenger||n.job&&s.buildings[n.job]?.type==='tavern')return false;
+  const adventurer=!!(n.adventurer||n.adventureCompany||n.adventureRestAt);
+  if(!adventurer&&alive(homeOf(s,n)))return false;
+  const inside=s.buildings[n.inside],suggested=s.buildings[n.adventurer??n.adventureRestAt??s.adventureWorld?.companies[n.adventureCompany]?.inn];
+  const b=inside?.type==='tavern'?inside:alive(suggested)&&suggested.type==='tavern'&&distance(n,suggested)<14?suggested:
+   nearest(nearbyBuildings(s,n.x,n.y,14).filter(b=>b.type==='tavern'&&distance(n,b)<14&&sameRealmLand(s,n,b)&&tavernWallet(s,n,b)&&tavernFreeBeds(s,b).length&&tavernClerk(s,b)),n);
+  n.tavernLodgingRetry=s.time+10;
+  if(!b||!eligibleLodger(s,n,b))return false;
+  delete n.tavernLodgingRetry;
+  return ['resting','seeking','departing'].includes(tickTavernLodging(s,n,b,dt,{allow:true}));
+ }
+ function clearTavernStop(s,e){
  const q=e.tavernStop,inn=s.buildings[q?.inn];
  if(q&&inn?.tavernGuests)delete inn.tavernGuests[e.plan.id];
- for(const id of e.plan.participants){const n=s.people[id];if(n?.event===e.plan.id&&n.bed)n.bed=false;}
+ for(const id of e.plan.participants){const n=s.people[id];if(n?.event===e.plan.id){if(n.tavernLodging?.inn===q?.inn)releaseTavernRoom(s,n,true);if(n.bed)n.bed=false;}}
  delete e.tavernStop;
 }
-function expeditionTavern(s,d,e,t,roster,dt){
+export function expeditionTavern(s,d,e,t,roster,dt){
  if(!s.localDialogue||e.plan.kind!=='adventure'||!['outbound','return'].includes(e.stage))return false;
  const calendar=realmCalendarTime(s),phase=realmDayPhase(s,calendar),sunset=realmSunHours(s,calendar).sunset;
  let stop=e.tavernStop;
  if(!stop){
-  if(phase<sunset-9||phase>sunset+14||e.lodgedDay===Math.floor(calendar/DAY)||(e.tavernRetry??0)>s.time)return false;
+  if(phase<sunset-7||phase>sunset+14||e.lodgedDay===Math.floor(calendar/DAY)||(e.tavernRetry??0)>s.time)return false;
   e.tavernRetry=s.time+6;
   const inns=buildingsOf(s,'tavern').filter(b=>b.flag!==t.flag&&distance(roster[0],b)<14&&sameRealmLand(s,roster[0],b)&&
-   !Object.values(b.tavernGuests??{}).some(v=>v>s.time)&&
-   listFurniture(s,b,0).filter(o=>o.kind==='cot'&&!rescueOccupied(s,{id:b.id,floor:0,furniture:o.id})).length>=roster.length&&
-   !Object.values(d.towns).some(other=>other.kind==='warcamp'&&other.flag===b.flag)&&
-   b.stock.water>=roster.length&&foodAmount(b.stock)>=roster.length&&
-   Object.values(s.people).some(n=>alive(n)&&n.job===b.id&&!n.event&&!n.party&&!n.unit));
+   tavernFreeBeds(s,b).length>=roster.length&&roster.every(n=>tavernWallet(s,n,b))&&
+   !Object.values(d.towns).some(other=>other.kind==='warcamp'&&other.flag===b.flag)&&tavernClerk(s,b));
   const inn=nearest(inns,roster[0]);if(!inn)return false;
-  stop=e.tavernStop={inn:inn.id,walkUntil:s.time+28,wake:s.worldCalendar?.version===1?nextRealmSunrise(s,calendar):(Math.floor(calendar/DAY)+1)*DAY+10,guests:{},slots:roster.map(n=>n.id)};
-  (inn.tavernGuests??={})[e.plan.id]=s.time+(stop.wake-calendar)*realmClockPace(s)+12;
+  stop=e.tavernStop={inn:inn.id,wake:nextRealmSunrise(s,calendar),guests:{}};
   e.lodgedDay=Math.floor(calendar/DAY);
  }
  const inn=s.buildings[stop.inn];
- if(!alive(inn)||calendar>=stop.wake){clearTavernStop(s,e);return false;}
+ if(!alive(inn)){clearTavernStop(s,e);return false;}
  let waiting=false;
  for(const n of roster){
-  const state=stop.guests[n.id];
-  if(state==='left')continue;
-  if(state==='resting'){waiting=true;continue;}
-  let arrival=n.inside===inn.id;
-  if(!arrival&&s.time<=stop.walkUntil){walk(s,n,inn,dt,2.9);arrival=n.inside===inn.id;}
-  if(!arrival){if(s.time<=stop.walkUntil)waiting=true;else stop.guests[n.id]='left';continue;}
-  if(!state){
-   // Check the wallets the two purchases will use before spending any gold.
-   const purse=n.civic?.purse?.gold??0,pack=n.pack?.gold??0,drinkCost=tavernPrice(s,inn,'water');
-   const food=['stew','bread',...Object.keys(INDUSTRY_FOOD).filter(k=>!['stew','bread'].includes(k))].find(k=>{
-    const price=tavernPrice(s,inn,k);
-    if(!(inn.stock[k]>0))return false;
-    if(purse>=price)return purse-price>=drinkCost||pack>=drinkCost;
-    return pack>=price&&(purse>=drinkCost||pack-price>=drinkCost);
-   });
-   if(!food||!inn.stock.water){stop.guests[n.id]='left';continue;}
-   const sold=buyTavernServing(s,n,inn,food,civicApi);
-   if(!sold.ok){if(s.time<=stop.walkUntil)waiting=true;else stop.guests[n.id]='left';continue;}
-   // Consume the exact purchased unit. Pick the same purse used by the sale
-   // (its pre-purchase balance determines which wallet it debited).
-   const mealPack=purse>=tavernPrice(s,inn,food)?n.civic.purse:n.pack;
-   if(mealPack?.[food])add(mealPack,food,-1);
-   const cashBefore=n.civic?.purse?.gold??0;
-   const drink=buyTavernServing(s,n,inn,'water',civicApi);
-   if(drink.ok){
-    const drinkPack=cashBefore>=drinkCost?n.civic.purse:n.pack;
-    add(drinkPack,'water',-1);n.mealUntil=s.time+realmDayLength(s);
-   }
-   stop.guests[n.id]='fed';
-  }
-  const slot=listFurniture(s,inn,0).filter(o=>o.kind==='cot'&&!rescueOccupied(s,{id:inn.id,floor:0,furniture:o.id}))[stop.slots.indexOf(n.id)];
-  if(!slot){stop.guests[n.id]='left';continue;}
-  const bed=slot;
-  if(walk(s,n,bed,dt,2.5)){n.bed=true;stop.guests[n.id]='resting';}
-  waiting=true;
+  if(stop.guests[n.id]==='left')continue;
+  if(calendar>=stop.wake&&!n.tavernLodging){stop.guests[n.id]='left';continue;}
+  const result=tickTavernLodging(s,n,inn,dt,{allow:calendar<stop.wake});
+  if(result==='unavailable'||result==='done')stop.guests[n.id]='left';
+  else {stop.guests[n.id]=result;waiting=true;}
  }
  if(!waiting){clearTavernStop(s,e);return false;}
  e.at+=dt;return true;
@@ -29038,10 +29426,13 @@ function runCampaignEvent(s,d,e,dt){
   if(plan.kind==='patrol'||plan.kind==='adventure'||plan.kind==='relief'){
    const objective=plan.destination.foe?(s.foes[plan.destination.foe]??s.people[plan.destination.foe]):null;
    const camp=knownTerritory(d,plan.destination.town);
-   const foes=e.securityTargets?e.securityTargets.map(id=>securityFoeAt(s,id)).filter(o=>alive(o)&&!o.offline&&!o.ghost&&distance(o,plan.destination)<24&&roster.some(n=>isEnemyOf(s,n,o))):
+   const notice=e.adventureNotice&&s.adventureWorld?.notices?.[e.adventureNotice];
+   const marked=notice?.type==='mercenary'?notice.defenders:notice?.members;
+   const foes=marked?.length?marked.map(id=>s.foes[id]??s.people[id]).filter(alive):e.securityTargets?e.securityTargets.map(id=>securityFoeAt(s,id)).filter(o=>alive(o)&&!o.offline&&!o.ghost&&distance(o,plan.destination)<24&&roster.some(n=>isEnemyOf(s,n,o))):
     plan.destination.foe?(alive(objective)?[objective]:[]):camp?.kind==='warcamp'?campDefenders(s,camp):[];
    // Resolve victories/casualties in the world. The old phase timer
    // ordered the surviving party home even mid-fight.
+   if(notice?.type==='mercenary'&&marked?.length&&marked.length-foes.length>=Math.max(1,Math.ceil(marked.length*.25))){e.outcome='the mercenaries weakened the hostile force';stepTo('return');return;}
    if(foes.length){
     const fight=e.objectiveFight??={};
     if(campaignFightProgress(s,fight,roster,foes)){engage(s,roster,foes,plan.destination,dt);return;}
@@ -30388,6 +30779,63 @@ const warPostApi={
  regimentHooks:royalRegimentApi,canGovern:(s,p,f)=>alive(f)&&ownsProperty(s,p,f),playerCaptain:warOffice,playerRegiment:warPlayerRegiment,
  knownBannerTown,alliedTowns,heroAtWar,distance,packRoom,battleVisible,battleRegimentAttached,
 };
+// Adventure notices share canonical cargo, navigation, diplomacy and fighting.
+const adventureWorldApi={
+ listFurniture,atBuilding,buildingsOf,walk,inSameSpace,localBattle,engage,sameRealmLand,alliedTowns,tavernRest:restTavernSeat,tavernNeedsRest,tavernStanding,tavernBoardVisit,
+ startFactionWar:(s,d,origin,target)=>{
+  if(startFactionWar(s,d,origin,target))return true;
+  if(s.royalRealms!==1||!origin?.generated||!target?.flag||alliedTowns(s,d,origin,target)||royalCampaignActive(s,origin.faction))return false;
+  const k=warKey(origin.flag,target.flag),prior=d.wars?.[k],raid=prior?.event&&d.events[prior.event];
+  // A real raid may have already placed a tentative active conflict here.
+  // The crown can commit its own provisioned regiments to a proper war.
+  if(prior?.state!=='active'||raid?.plan.kind!=='raid'||!requestRoyalCampaign(s,origin,target,{cause:'war',war:k},royalWorldApi))return false;
+  d.wars[k]={origin:origin.id,target:target.id,state:'active',tension:1,royal:true,since:s.time,event:royalCampaignActive(s,origin.faction)?.id};
+  return true;
+ },
+ postal:warPostApi,say:warSpeech,canSpeak:canSpeakToCitizen,
+ boardAccess:(s,p,b,f)=>!usableFixture(s,p,b,f.id).reason,
+ advisor:(s,t)=>s.people[s.buildings[t.flag]?.advisor]??s.people[t.advisor],
+ favor:residentFavor,
+ frontierPoint:(s,t,min,max,salt)=>outskirts(s,t,min,max,salt),
+ defenders:(s,t,origin)=>territorialDefenders(s,t,origin),
+ inventory:(s,n)=>craftCarriedTotals(craftCarriedSources(s,n)),
+ payout:(s,n,depot,reward,checkOnly)=>{
+  const purse=[...buildingsOf(s,'bank',depot.flag),depot].find(b=>b.stock&&freeAt(s,b,'gold')>=reward);
+  if(!purse||packRoom(s,n,'gold')<reward)return false;
+  if(!checkOnly)shift(purse.stock,n.pack,'gold',reward);
+  return true;
+ },
+ takeSupplies:(s,n,depot,needs)=>{
+  const sources=craftCarriedSources(s,n),stock=craftCarriedTotals(sources);
+  if(!Object.entries(needs).every(([k,v])=>stock[k]>=v&&storeRoom(s,depot,k)>=v))return false;
+  if(cargoWeight(needs,s)>realmStoreCapacity(depot,s)-cargoWeight(depot.stock,s)&&cargoUsesMass(s))return false;
+  for(const [k,v] of Object.entries(needs)){let left=v;for(const source of sources){
+    const amount=Math.min(left,source.qty(k));if(!amount)continue;
+    const moved=shift(source.holder.pack,depot.stock,k,amount);source.finish?.();left-=moved;if(left<=0)break;
+   }}
+  return true;
+ },
+ resource:(s,n,k)=>nearNode(s,n,k==='wood'?'timber':k==='fiber'?'grass':k==='water'?'water':'stone',20,null,n.flag??'unfounded',k),
+ gather:(s,n,k,dt)=>{
+  if(gatheringBusy(s,n))return;
+  let task=n.adventureGather;
+  if(!task||task.item!==k||task.until<=s.time){const q=adventureWorldApi.resource(s,n,k);if(!q)return;n.adventureGather=task={...q,item:k,until:s.time+20};}
+  if(distance(n,task)>1.55||n.inside){hAdventureWalk(s,n,task,dt);return;}
+  const err=harvest(s,n,cellKey(Math.floor(task.x),Math.floor(task.y)),k==='water'?'scoop':k==='wood'?'cut':k,false,null,1.2);
+  if(err)delete n.adventureGather;
+ },
+ capture:(s,n,t,dt)=>{
+  if(!t||t.kind!=='warcamp'||!alive(s.buildings[t.flag]))return false;
+  const home=knownBannerTown(s,n.flag),flag=s.buildings[t.flag];
+  if(!home)return false;
+  const foes=campDefenders(s,t,home);
+  if(foes.length){engage(s,[n],foes,flag,dt);return true;}
+  if(distance(n,flag)>1.9){walk(s,n,flag,dt,2.7);return true;}
+  return takeCamp(s,s.director,t,home);
+ },
+};
+function hAdventureWalk(s,n,task,dt){walk(s,n,task,dt,2.6);}
+export function realmAdventureView(s,p){return adventureView(s,p,adventureWorldApi);}
 const warBattleApi={
  defensiveTarget:warDefensiveTarget,defenderRegiments:warDefenderRegiments,defenseGate:warDefensiveGate,
  defenseStillHostile:(s,p,t)=>{const b=s.buildings[t.flag];return alive(b)?warHostileBuilding(s,p,b):true;},
@@ -31817,8 +32265,95 @@ export function enableRoyalRealms(s){
  return true;
 }
 
+// New caves are actual terrain before any residents or loot are introduced.
+// Populate only a nearby discovered complex and once per site, which also
+// prevents cached-world refreshes from producing the same supplies twice.
+export function populateKarstSites(s,active=[2]){
+ if(!s.karstSites||!s.directed)return 0;
+ const d=stewardData(s);
+ if((d.nextKarstPopulation??0)>s.time)return 0;
+ d.nextKarstPopulation=s.time+1.5;
+ const eyes=active.map(role=>s.players?.[role]).filter(p=>alive(p)&&!p.offline);
+ let populated=0;
+ for(const site of new Set(eyes.flatMap(p=>nearbyKarstSites(s,p.x,p.y,38)))){
+  if(site.populated&&(!site.refuge||site.tribeResolved)||!eyes.some(p=>distance(p,site)<38))continue;
+  if(!site.populated){
+   for(const [i,c] of (site.caches??[]).entries()){
+    const floor=karstFloorAt(s,c.x,c.y),id='karst-cache:'+site.id+':'+i;
+    if(floor===null||s.drops[id]||Math.abs(floor-c.h)>.24)continue;
+    // The existing drop and equipment interfaces handle weight, pickup,
+    // ownership, visibility and exhaustion exactly as for loose resources.
+    s.drops[id]={id,x:c.x,y:c.y,excavationZ:floor,pack:{[c.item]:c.amount},flag:null,reserved:null,unclaimed:true,karst:site.id};
+   }
+   site.cacheCount=(site.caches??[]).length;site.resourceCount=(site.resources??[]).length;delete site.caches;delete site.resources;site.populated=true;
+  }
+  if(site.refuge&&!site.tribeResolved&&realmWildHostiles(s)&&option(s,'raidFrequency')){
+   const liveCamps=Object.values(d.towns).filter(t=>t.kind==='warcamp'&&t.stage!=='cleared');
+   const liveRefuges=Object.values(s.hostileBands??{}).filter(b=>b.caveRefuge&&!b.settled&&!b.mergedInto&&b.members.some(id=>alive(s.foes[id])));
+   const crowded=liveCamps.length+liveRefuges.length>=14||liveCamps.some(t=>distance(t,site)<31)||
+     liveRefuges.some(b=>distance(b,site)<31)||Object.values(d.towns).some(t=>t.kind!=='warcamp'&&t.stage!=='cleared'&&distance(t,site)<26);
+   if(!crowded){
+    // A refuge is a broad collapsed-roof chamber connected to its side
+    // galleries and two walkable cave mouths. It can support real tents,
+    // claim flags and work on the central floor without building on a roof.
+    const center={x:site.x,y:site.y},spots=[];
+    if(!sector(s,site.x,site.y)&&karstAt(s,site.x,site.y)===site.id&&
+       !buildingAt(s,site.x,site.y,5)&&!wetBuildingFootprint(s,site.x,site.y,townBody(s,'flag'))&&
+       foundationIsFlat(s,site.x,site.y,townBody(s,'flag'))){
+     for(let i=0;i<68&&spots.length<10;i++){
+      const a=i*2.399963229728653,rad=i===0?0:.8+Math.sqrt(i)*.57,q={x:site.x+Math.cos(a)*rad,y:site.y+Math.sin(a)*rad};
+      const row=s.fineEarth?.[hexKey(...terrainHex(q.x,q.y))];
+      if(row?.karst!==site.id||row.karstPart!=='court'||Math.abs(groundHeight(s,q.x,q.y)-site.floor)>.10||
+         blocked(s,q.x,q.y)||sector(s,q.x,q.y)||spots.some(o=>distance(o,q)<.76)||
+         eyes.some(p=>distance(p,q)<2.5)||nearCombat(s,q.x,q.y,.65).some(n=>alive(n)&&distance(n,q)<.65))continue;
+      spots.push(q);
+     }
+    }
+    const townId='goblin:'+cellKey(...chunkAt(site.x,site.y));
+    if(spots.length===10&&!record(d.towns,townId)){
+     const id='karst-band:'+site.id,band=(s.hostileBands??={})[id]={
+      id,kind:'orc',mixed:true,caveRefuge:site.id,x:site.x,y:site.y,members:[],turn:0,moveAt:s.time+44,seededSize:10
+     };
+     for(let i=0;i<spots.length;i++){
+      const q=spots[i],key=id+':'+i,kin=i<3?'Orc':'Goblin',chief=i===0,n=enemy(s,key,q.x,q.y,1,true);
+      const job=chief?'chieftain':i===1?'scout':i===2?'warrior':'forager';
+      Object.assign(n,{warKind:kin,creature:chief?'Orc Shaman':kin+' '+job,bandId:id,caveRefuge:site.id,
+       chieftain:chief,advisor:chief,bandJob:job,hp:WAR_KIN[kin]?.hp??49,maxHp:WAR_KIN[kin]?.hp??49,
+       tier:chief?3:job==='scout'?2:1,weapon:null,den:center,mealUntil:s.time+realmDayLength(s)});
+      if(chief){n.chieftainClass='magic';equipOrcChieftain(n);band.leader=n.id;n.nextOrcFounding=s.time+18;}
+      initializeFoundations(s,prepareHostileGear(s,n,true),true);
+      // The founders carry supplies on their own bodies. The existing
+      // camp system must physically deposit these before erecting a flag.
+      if(kin==='Goblin'){add(n.pack,'wood',4);add(n.pack,'fiber',2);}
+      band.members.push(n.id);
+     }
+     // The shaman has selected this particular refuge: reserve and rally
+     // the actual founding party for a short time before it raises a flag.
+     // It must still physically arrive, survive and build via mixedCampArrival.
+     const t=d.towns[townId]={x:site.x,y:site.y,id:townId,kind:'warcamp',warKind:'Orc',orcSociety:1,goblinWorkforce:true,
+      caveRefuge:site.id,foundingBand:id,expeditionBand:id,faction:'orc:'+townId,
+      name:'Stonewake Deep camp',flag:null,stage:'scouting',generated:true,roster:band.members.slice(),structures:[],
+      streetPlan:2,count:0,basket:{},leader:band.leader,started:s.time};
+     band.founding={town:t.id,x:t.x,y:t.y,readyAt:s.time+18,until:s.time+198};
+     site.band=id;site.tribeResolved=true;
+     noteWorld(s,'orc.cave_refuge_discovered',{site:site.id,band:id,leader:band.leader,x:site.x,y:site.y,members:band.members.slice()});
+     noteWorld(s,'orc.founders_departed',{town:t.id,faction:t.faction,leader:band.leader,goblins:7,members:t.roster.slice(),x:t.x,y:t.y});
+    }else if(!eyes.some(p=>distance(p,site)<10))site.tribeResolved=true;
+   }else site.tribeResolved=true;
+  }
+  populated++;
+  break;
+ }
+ return populated;
+}
+
 function directedTick(s,dt,active=[2]){
  const d=stewardData(s);
+ if(s.settlementGen>=11&&(d.nextKarstScan??0)<=s.time){d.nextKarstScan=s.time+.45;
+  const eyes=active.map(i=>s.players[i]).filter(p=>alive(p)&&!p.offline);
+  if(eyes.length){const eye=eyes[(d.karstScanCursor??=0)%eyes.length];d.karstScanCursor++;streamKarst(s,eye.x,eye.y,64,1,96);}
+ }
+ populateKarstSites(s,active);
  if((d.nextSiteRecovery??0)<=s.time){
   d.nextSiteRecovery=s.time+5;
   for(const job of Object.values(s.construction??{}))if(job.autonomous&&job.state==='Materials awaiting recovery'){
@@ -31875,6 +32410,7 @@ function directedTick(s,dt,active=[2]){
  }
  if(usesDuels(s))settlementSecurityCompanies(s,d);
  if(s.frontier||s.settlementGen>=3)evolutionTick(s,d,dt);
+ adventureTick(s,adventureWorldApi);
  if(d.dmManual!==true&&option(s,'worldEvents')&&s.time>=d.nextEvent&&!isNight(s)){d.nextEvent=s.time+rate(s,(70+hash(s.seed,d.serial,0,47)*80)*strategicPace(s),'worldEvents');chooseCampaignEvent(s,d);}
  campaignWalkPass.add(s);
  try{for(const e of Object.values(d.events))if(!e.finished)runCampaignEvent(s,d,e,dt);}
@@ -31997,6 +32533,73 @@ const citizenFurnitureUse={
  pottery:['wheel','kiln'],bakehouse:['table','hearth','kiln'],gristmill:['millstone'],farmstead:['crib','basket']
 };
 function residentFurnitureKey(f){return (f.inside??'outside')+':'+f.id;}
+// A player's approached/occupied seat uses the same short occupancy lease as
+// resident visits. The small per-player record survives client reconciliation;
+// no independent chair objects or authority-only teleport are introduced.
+function playerSeatMatches(p,f){
+ const v=p?.seatFixture;
+ return !!v&&v.id===f.id&&(v.room??null)===(f.inside??null)&&v.floor===(f.floor??0);
+}
+function playerSeatSafe(s,p){
+ return p?.role>=2&&alive(p)&&!p.offline&&!p.ghost&&!isSoul(p)&&!p.rescue&&!p.rest&&!p.combat&&!p.guardHeld&&!realmActionChannel(p)&&
+  !p.bodyCarry&&!p.carryIce&&!p.carryingPlayerRole&&!p.bodyCart&&!p.tradeCart&&!p.marketStallOpen&&!p.livestockMount&&!boneChassisFor(s,p)&&!houndForRider(s,p)&&
+  p.houseRamp==null&&!p.fortWall&&!rtsPlayerLocked(p)&&!royalDetained(s,p)&&!battleCampDetained(s,p)&&!jailedActor(s,p)&&!classIncapacitated(s,p)&&
+  !(p.stunnedUntil>s.time)&&!(p.frozenUntil>s.time);
+}
+function playerSeatOccupied(s,p,f){
+ const lease=fixtureOccupancy.get(s)?.get(residentFurnitureKey(f));
+ if(lease&&lease.until>s.time&&alive(lease.actor)&&!lease.actor.offline)return lease.actor!==p;
+ // The live guest only sees projected actors, not private WeakMap leases.
+ // Detect already-drawn occupants; the host rechecks its authoritative leases.
+ if(Object.values(s.players??{}).some(n=>n!==p&&n.id!==p.id&&alive(n)&&!n.offline&&playerSeatMatches(n,f)))return true;
+ return Object.values(s.people??{}).some(n=>alive(n)&&n.seatPose>0&&(n.inside??null)===(f.inside??null)&&houseLevel(n)===(f.floor??0)&&distance(n,f)<.34);
+}
+function releasePlayerSeat(s,p){
+ const v=p?.seatFixture;if(!p||!v&&!p.seatPose||p.role<2)return;
+ const leases=fixtureOccupancy.get(s),key=v&&(v.room??'outside')+':'+v.id;
+ if(key&&leases?.get(key)?.actor===p)leases.delete(key);
+ delete p.seatFixture;delete p.seatPose;
+}
+function takePlayerSeat(s,p,f){
+ if(!playerSeatSafe(s,p)||f.z>.04)return msg(false,'Stand safely on the same floor, with no active fight or carried load.');
+ if(playerSeatMatches(p,f))return msg(true,p.seatFixture.arrived?'You are already seated.':'Moving to the seat.');
+ if(playerSeatOccupied(s,p,f))return msg(false,'This seat is occupied. Choose another one.');
+ releasePlayerSeat(s,p);p.goal=null;p.task=null;stopRealmStride(p);delete p.sneaking;
+ const v=p.seatFixture={id:f.id,room:f.inside??null,floor:f.floor??0,x:f.x,y:f.y,deadline:s.time+4.5,arrived:false,hp:p.hp};
+ let leases=fixtureOccupancy.get(s);if(!leases){leases=new Map();fixtureOccupancy.set(s,leases);}
+ leases.set(residentFurnitureKey(f),{actor:p,until:s.time+.6});
+ tickPlayerSeat(s,p,0);
+ if(!p.seatFixture)return msg(false,'That seat is not safely accessible.');
+ return msg(true,v.arrived?'You take a seat.':'Approaching the seat. Move at any time to cancel.');
+}
+function tickPlayerSeat(s,p,dt){
+ const v=p.seatFixture;if(!v)return;
+ if(!playerSeatSafe(s,p)||p.hp<v.hp-1e-6||p.goal||
+  (p.inside??null)!==v.room||houseLevel(p)!==v.floor||!v.arrived&&s.time>v.deadline){releasePlayerSeat(s,p);return;}
+ const b=v.room?s.buildings[v.room]:null,{fixture:f,reason,craftOnly}=usableFixture(s,p,b,v.id);
+ if(reason||craftOnly||!f||!isFurnitureSeat(f.kind)||!playerSeatMatches(p,f)||Math.hypot(f.x-v.x,f.y-v.y)>.001||f.z>.04||
+   playerSeatOccupied(s,p,f)||v.arrived&&distance(p,f)>.28){releasePlayerSeat(s,p);return;}
+ let leases=fixtureOccupancy.get(s);if(!leases){leases=new Map();fixtureOccupancy.set(s,leases);}
+ leases.set(residentFurnitureKey(f),{actor:p,until:s.time+.6});v.hp=p.hp;
+ if(!v.arrived&&distance(p,f)>.145&&dt>0){
+  // The ordinary walk route checks doors, walls, room divider and ground
+  // grade. It may not carry this chair reservation onto another floor.
+  const x=p.x,y=p.y;walk(s,p,f,dt,Math.min(REALM_WALK_SPEED,2.05));
+  if((p.inside??null)!==v.room||houseLevel(p)!==v.floor||p.houseRamp!=null){releasePlayerSeat(s,p);return;}
+  if(p.x!==x||p.y!==y)noteRealmStride(s,p,false);
+ }
+ if(!v.arrived&&distance(p,f)<=.145){
+  // Exact final alignment is < 15 cm and may not cross a divider/wall or
+  // stair rail. The probe cannot mutate the real actor's floor.
+  const probe={...p},exact=moveHouseActor(s,probe,f.x,f.y);
+  if(!exact||Math.hypot(exact.x-f.x,exact.y-f.y)>.001||roomAt(s,f.x,f.y)?.id!==(v.room??undefined)||
+   houseLevel(probe)!==v.floor||probe.houseRamp!=null||blocked(s,f.x,f.y)||blocked(s,(p.x+f.x)/2,(p.y+f.y)/2)){releasePlayerSeat(s,p);return;}
+  if(!v.room&&!gradeAllows(s,p.x,p.y,f.x,f.y)){releasePlayerSeat(s,p);return;}
+  p.x=f.x;p.y=f.y;v.arrived=true;stopRealmStride(p);waypointCache.delete(p);
+ }
+ if(v.arrived){p.seatPose=furnitureSeatTop(f);const a=f.angle+Math.PI*.5;aimToward(p,Math.cos(a),Math.sin(a));stopRealmStride(p);}
+}
+
 function residentFixtureNow(s,visit){
  const b=visit.room?s.buildings[visit.room]:null;
  if(visit.room)return b?.hp>0&&b.claimedBy==null&&b.reservedHome==null&&listFurniture(s,b,0).find(f=>f.id===visit.id);
@@ -32012,6 +32615,160 @@ function residentFurnishingApproach(s,fixture){
   if(!room||inRoom(room,at.x,at.y)&&inRoom(room,at.x+Math.cos(a)*.13,at.y+Math.sin(a)*.13))return at;
  }
  return null;
+}
+// Tavern recovery uses the existing fixture occupancy leases and actual
+// movement, not a second chair inventory or teleport. The private intent
+// expires when a patron leaves, fights or the furnishing is removed.
+const tavernSeatVisits=new WeakMap();
+ const tavernStandingVisits=new WeakMap(),tavernStandingLayout=new WeakMap(),tavernStandingLeases=new WeakMap(),tavernTalkAt=new WeakMap(),tavernTalkRetry=new WeakMap();
+ function tavernStandingSlots(s,b){
+  const stamp=(b.furnishingRevision??0)+':'+b.radius,prior=tavernStandingLayout.get(b);
+  if(prior?.stamp===stamp)return prior.rows;
+  const {w,h}=roomBounds(b),fixtures=listFurniture(s,b,0),r=houseSpec(s,b)?.ramps?.[0],board=fixtures.find(f=>f.kind==='noticeBoard'),counter=fixtures.find(f=>f.kind==='counter'),rows=[];
+  for(let v=-h+.32;v<=h-.30;v+=.55)for(let u=-w+.32;u<=w-.30;u+=.55){
+   const point={...roomWorld(b,u,v),inside:b.id,floor:0,houseHeight:0};
+   if(!inRoom(b,point.x,point.y)||Math.abs(v)<.59&&u>w-.8||r&&u>Math.min(r.from,r.to)-.15&&u<Math.max(r.from,r.to)+.15&&Math.abs(v-r.v)<r.half+.18||
+      fixtures.some(f=>(f.z??0)<.05&&furnitureContains(f,point.x,point.y,.16)))continue;
+   rows.push({...point,key:rows.length,board:board?distance(board,point):Infinity,counter:counter?distance(counter,point):Infinity,edge:Math.max(Math.abs(u)/w,Math.abs(v)/h)});
+  }
+  tavernStandingLayout.set(b,{stamp,rows,seats:fixtures.filter(f=>isFurnitureSeat(f.kind)).map(residentFurnitureKey)});return rows;
+ }
+ function releaseTavernStanding(s,n){
+  const v=tavernStandingVisits.get(n),leases=v&&tavernStandingLeases.get(s.buildings[v.room]);
+  if(v&&leases?.get(v.key)?.actor===n)leases.delete(v.key);
+  tavernStandingVisits.delete(n);
+ }
+ function tavernStandingLocked(s,n){
+  const v=tavernStandingVisits.get(n);
+  return !!(v?.arrived&&v.until>s.time&&n.inside===v.room&&!n.combat&&!n.bed&&distance(n,v.point)<.18);
+ }
+ // No two visitors are directed to the same standing tile. Board readers
+ // occupy finite positions beside the poster (or wait elsewhere), not its
+ // center. Counter customers likewise use reserved positions.
+ export function tavernStanding(s,n,b,dt,kind='idle',target=null){
+  if(!tavernSeatSafe(s,n,b)){releaseTavernStanding(s,n);return 'unavailable';}
+  if(n.inside!==b.id||houseLevel(n)>0||n.houseRamp!=null){
+   releaseTavernStanding(s,n);walk(s,n,{...doorPoint(b,-.4),inside:b.id,floor:0,houseHeight:0},dt,2.4);return 'seeking';
+  }
+  let all=tavernStandingLeases.get(b);if(!all){all=new Map();tavernStandingLeases.set(b,all);}
+  let v=tavernStandingVisits.get(n);
+  if(v&&(v.room!==b.id||v.kind!==kind&&v.kind!=='idle'||v.until<s.time||distance(n,v.point)>3.5)){
+   releaseTavernStanding(s,n);v=null;
+  }
+  const rows=tavernStandingSlots(s,b),valid=q=>{const k=b.id+':'+q.key,l=all.get(k);return !l||l.actor===n||l.until<=s.time;};
+  if(!v||v.kind!==kind){
+   const rank=q=>distance(n,q)*.32+(kind==='board'?q.board*3:kind==='counter'?q.counter*2:target?distance(target,q)*.35:0)+(kind==='idle'?(1-q.edge)*3:0);
+   const specific=rows.filter(q=>valid(q)&&(kind==='board'?q.board<=1.35:kind==='counter'?q.counter<=1.7:true));
+   const point=specific.sort((a,b)=>rank(a)-rank(b))[0];
+   if(!point){
+    // A full inn has finite space; wait in an unoccupied spot, not at
+    // another guest's shoulder. Returning unavailable lets the caller
+    // choose a seat/leave rather than continually pushing on one actor.
+    if(kind!=='idle')return tavernStanding(s,n,b,dt,'idle')==='unavailable'?'unavailable':'waiting';
+    return 'unavailable';
+   }
+   releaseTavernStanding(s,n);releaseTavernSeat(s,n);v={room:b.id,kind,point,key:b.id+':'+point.key,until:s.time+1.4,deadline:s.time+12,arrived:false};tavernStandingVisits.set(n,v);
+  }
+  const held=all.get(v.key);if(held&&held.actor!==n&&held.until>s.time){releaseTavernStanding(s,n);return 'unavailable';}
+  v.until=s.time+1.4;all.set(v.key,{actor:n,until:v.until});
+  if(distance(n,v.point)>.15){
+   if(v.deadline<s.time){releaseTavernStanding(s,n);return 'unavailable';}
+   v.arrived=false;walk(s,n,v.point,dt,2.05);return 'seeking';
+  }
+  if(!v.arrived){v.arrived=true;v.ready=s.time+(kind==='board'?2.2:0);}
+  if(target)aimToward(n,target.x-n.x,target.y-n.y);
+  if(kind==='idle')tavernTalkNearby(s,n,b,null);
+  return s.time>=v.ready?'ready':'seeking';
+ }
+ function tavernTalkNearby(s,n,b,v){
+  if((tavernTalkAt.get(n)??0)>s.time||(tavernTalkRetry.get(n)??0)>s.time||n.talking)return;
+  // Never interrupt a patron waiting for an actual drink order.
+  if(n.civic?.tavernVisit&&(n.civic?.tavernServedAt??0)<=s.time)return;
+  tavernTalkRetry.set(n,s.time+1.8+hash(s.seed,n.x,n.y,4291)*2);
+  tavernStandingSlots(s,b);
+  const seats=fixtureOccupancy.get(s),standing=tavernStandingLeases.get(b);
+  const local=v?(tavernStandingLayout.get(b)?.seats??[]).map(k=>seats?.get(k)).filter(x=>x?.until>s.time):[...(standing?.values()??[])].filter(x=>x.until>s.time);
+  const other=local.map(x=>x.actor).find(q=>q!==n&&!q.role&&q.inside===b.id&&houseLevel(q)===0&&!q.talking&&!q.combat&&!q.bed&&q.job!==b.id&&
+    (tavernTalkAt.get(q)??0)<=s.time&&distance(n,q)<2.1&&(v?tavernSeatVisits.get(q)?.arrived&&tavernSeatVisits.get(q)?.table===v.table:tavernStandingLocked(s,q)));
+  if(!other)return;
+  const scenes=[{ask:'How has your journey been?',reply:'Not too bad. It is good to rest for a while.'},{ask:'Have you heard any news from the roads?',reply:'I will have a look at the notices before I leave.'},{ask:'There is always room for a good story here.',reply:'Aye, and a warm meal helps.'}];
+  const scene=scenes[Math.floor(hash(s.seed,n.x,n.y,Math.floor(s.time)+4292)*scenes.length)];
+  if(citizenExchange(s,n,other,2.4,scene)){tavernTalkAt.set(n,s.time+8);tavernTalkAt.set(other,s.time+9);}
+ }
+ export function tavernBoardVisit(s,n,b,dt,f){
+  const ready=tavernStanding(s,n,b,dt,'board',f);
+  if(ready==='ready'){n.adventureReadAt=s.time;return true;}
+  return false;
+ }
+
+function tavernNeedsRest(s,n){
+ return n.hp<maxHealth(s,n)*.95||(n.stamina??maxStamina(s,n))<maxStamina(s,n)*.90;
+}
+function tavernSeatSafe(s,n,b){
+ return alive(n)&&!n.bed&&!n.combat&&!n.rescue&&!n.ghost&&!n.bodyCarry&&!n.workCargo&&!n.civicBuild&&!n.civicSupply&&
+  b?.type==='tavern'&&alive(b)&&!b.buried&&(n.lastHurt??-Infinity)+1.5<s.time;
+}
+function releaseTavernSeat(s,n,v=tavernSeatVisits.get(n)){
+ if(v&&fixtureOccupancy.get(s)?.get(v.key)?.actor===n)fixtureOccupancy.get(s).delete(v.key);
+ tavernSeatVisits.delete(n);delete n.seatPose;
+}
+function tavernSeatedRecovery(s,n,dt){
+ if(n.combat||n.rescue||Math.min(n.food??100,n.water??100)<15||elementalStatus(n,'bleed',s.time)||elementalStatus(n,'burn',s.time))return;
+ n.hp=Math.min(maxHealth(s,n),n.hp+dt*Math.max(1.8,maxHealth(s,n)*.018)*option(s,'healingPower')*elementalHealing(n,s.time));
+ n.stamina=Math.min(maxStamina(s,n),(n.stamina??maxStamina(s,n))+dt*7*option(s,'staminaRegen'));
+}
+function keepTavernSeat(s,n,fixture,v,dt,face=true){
+ const lease=fixtureOccupancy.get(s);lease.set(v.key,{actor:n,until:s.time+.6});
+ n.seatPose=furnitureSeatTop(fixture);
+ if(face){const a=fixture.angle+Math.PI*.5;aimToward(n,Math.cos(a),Math.sin(a));}
+ if(v.lastRecovery!==s.time){v.lastRecovery=s.time;tavernSeatedRecovery(s,n,dt);}
+ tavernTalkNearby(s,n,s.buildings[v.room],v);
+}
+function maintainTavernSeatDuringTalk(s,n,dt){
+ const v=tavernSeatVisits.get(n),b=s.buildings[v?.room];
+ if(!v?.arrived)return;
+ if(!tavernSeatSafe(s,n,b)||n.inside!==b.id){releaseTavernSeat(s,n,v);return;}
+ const f=listFurniture(s,b,0).find(q=>q.id===v.id&&isFurnitureSeat(q.kind));
+ if(!f||distance(n,f)>.33){releaseTavernSeat(s,n,v);return;}
+ const lease=fixtureOccupancy.get(s)?.get(v.key);
+ if(lease&&lease.actor!==n&&lease.until>s.time){releaseTavernSeat(s,n,v);return;}
+ keepTavernSeat(s,n,f,v,dt,false);
+}
+export function restTavernSeat(s,n,b,dt,{force=false,hold=false}={}){
+ if(!tavernSeatSafe(s,n,b)){releaseTavernSeat(s,n);return 'unavailable';}
+ let v=tavernSeatVisits.get(n);
+ if(v&&v.room!==b.id){releaseTavernSeat(s,n,v);v=null;}
+ if(!v&&!force&&!tavernNeedsRest(s,n))return 'done';
+ if(!v&&(n.tavernSeatRetry??0)>s.time)return 'unavailable';
+ if(n.inside!==b.id||houseLevel(n)!==0||n.houseRamp!=null){if(v)releaseTavernSeat(s,n,v);walk(s,n,{...doorPoint(b,-.4),inside:b.id,floor:0,houseHeight:0},dt,2.5);return 'seeking';}
+ let leases=fixtureOccupancy.get(s);if(!leases){leases=new Map();fixtureOccupancy.set(s,leases);}
+ const fixtures=listFurniture(s,b,0),tables=fixtures.filter(q=>q.kind==='table');
+ const seatTable=q=>q.tavernTable??tables.filter(t=>distance(t,q)<1.15).sort((a,b)=>distance(a,q)-distance(b,q))[0]?.id;
+ const free=q=>{const lease=leases.get(residentFurnitureKey(q));return !lease||lease.actor===n||lease.until<=s.time;};
+ let fixture=v&&fixtures.find(q=>q.id===v.id&&isFurnitureSeat(q.kind)&&free(q));
+ if(v&&(!fixture||!v.arrived&&s.time>v.deadline)){releaseTavernSeat(s,n,v);n.tavernSeatRetry=s.time+7;return 'unavailable';}
+ if(!v){
+  const company=s.adventureWorld?.companies[n.adventureCompany];
+  const companion=(company?.members??[]).map(k=>k.startsWith('n:')?s.people[k.slice(2)]:null).filter(Boolean).map(a=>tavernSeatVisits.get(a)).find(x=>x?.room===b.id&&x.table);
+  const capacities=new Map();
+  for(const q of fixtures)if(isFurnitureSeat(q.kind)&&free(q)){const id=seatTable(q);if(id)capacities.set(id,(capacities.get(id)??0)+1);}
+  const rank=q=>distance(n,q)+(companion&&seatTable(q)!==companion.table?12:0)+(company&&!companion?Math.max(0,company.members.length-(capacities.get(seatTable(q))??0))*6:0)+(q.kind!=='chair'?2:0)+(seatTable(q)?0:3);
+  fixture=fixtures.filter(q=>isFurnitureSeat(q.kind)&&q.z<.05&&free(q)).sort((a,b)=>rank(a)-rank(b))[0];
+  if(!fixture){n.tavernSeatRetry=s.time+3;return 'unavailable';}
+  releaseTavernStanding(s,n);
+  v={room:b.id,id:fixture.id,key:residentFurnitureKey(fixture),table:seatTable(fixture),deadline:s.time+22,arrived:false};
+  tavernSeatVisits.set(n,v);
+ }
+ leases.set(v.key,{actor:n,until:s.time+.6});
+ if(!v.arrived||distance(n,fixture)>.33){
+  v.arrived=false;n.bed=false;
+  if(!walk(s,n,fixture,dt,2.05)||n.inside!==b.id||distance(n,fixture)>.33)return 'seeking';
+  v.arrived=true;v.readyAt=s.time+16+hash(s.seed,n.x,n.y,4290)*8;v.deadline=s.time+90;
+ }
+ if(!hold&&s.time>=v.readyAt&&(!tavernNeedsRest(s,n)||s.time>=v.deadline)){
+  releaseTavernSeat(s,n,v);return 'done';
+ }
+ keepTavernSeat(s,n,fixture,v,dt);return 'resting';
 }
 function useResidentFurnishing(s,n,f,b,dt,phase='relax'){
  if(!s.directed||n.task||n.combat||n.bodyCarry||n.workCargo||n.civicBuild||n.civicSupply)return false;
@@ -32030,7 +32787,8 @@ function useResidentFurnishing(s,n,f,b,dt,phase='relax'){
    v.fixture=residentFixtureNow(s,v);v.revision=s.mapRevision;v.validate=s.time+.50;
   }
   const fixture=v.fixture;
-  if(!fixture||s.time>=v.expires||v.until&&v.until<=s.time){
+  const heldLease=leases.get(v.key);
+  if(!fixture||s.time>=v.expires||v.until&&v.until<=s.time||heldLease&&heldLease.actor!==n&&heldLease.until>s.time){
    if(leases.get(v.key)?.actor===n)leases.delete(v.key);
    c.previous=v.key;c.visit=null;c.next=s.time+(phase==='relax'?1.8:28);return false;
   }
@@ -32044,7 +32802,7 @@ function useResidentFurnishing(s,n,f,b,dt,phase='relax'){
    v.until=s.time+(phase==='relax'?6.8:2.1);
    privateFurnitureThought.set(n,sit?'A moment to rest before I move on.':phase==='relax'?'I can take a look here.':'This is where I can get my work ready.');
   }
-  if(sit){n.seatPose=furnitureSeatTop(fixture);aimToward(n,Math.cos(a),Math.sin(a));}
+  if(sit){n.seatPose=furnitureSeatTop(fixture);aimToward(n,Math.cos(a),Math.sin(a));if(s.buildings[fixture.inside]?.type==='tavern')tavernSeatedRecovery(s,n,dt);}
   else aimToward(n,fixture.x-n.x,fixture.y-n.y);
   return true;
  }
@@ -32937,7 +33695,7 @@ function scoopExcavatedPool(s,p,a){
 function workRoadHex(s,p,q,r,at,tool){
  const {x,y}=at,key=hexKey(q,r),prior=s.fineEarth?.[key],level=prior?.n??0;
  if(workedRoadLayer(prior,level))return 'This hex already has a compacted road surface.';
- if(!prior&&Object.keys(s.fineEarth??{}).length>=VOXEL_EDIT_MAX)return 'The realm has reached its terrain edit limit.';
+ if(!prior&&manualFineEarthCount(s)>=VOXEL_EDIT_MAX)return 'The realm has reached its terrain edit limit.';
  const layer=excavationLayer(s,q,r,level),feet=p.excavationZ??groundHeight(s,p.x,p.y);
  if(layer.remaining<=0||Math.abs(layer.z-feet)>.86)return 'Choose an exposed surface you can reach.';
  const water=fineWaterCell(s,q,r);
@@ -33031,7 +33789,7 @@ function excavateRealm(s,p,a){
    while(excavationVoidFloor(s,q,r,bottom-1)!=null)bottom--;
   }
   if(dirt){
-   if(!prior&&Object.keys(s.fineEarth??{}).length>=VOXEL_EDIT_MAX)return fail('The realm has reached its terrain edit limit.');
+   if(!prior&&manualFineEarthCount(s)>=VOXEL_EDIT_MAX)return fail('The realm has reached its terrain edit limit.');
    const row={n:0,grade:0,smoothBase:prior?.grade==null||prior?.smoothBase===true,...prior,
     cuts:{...prior?.cuts},fill:{...prior?.fill}};
    let target=underground?bottom:top;
@@ -33078,7 +33836,7 @@ function excavateRealm(s,p,a){
   return error?fail(error):{at};
  }
  const own=terrainHex(p.x,p.y),prior=s.fineEarth?.[k],top=prior?.n??0;
- if(!prior&&Object.keys(s.fineEarth??{}).length>=VOXEL_EDIT_MAX)return fail('The realm has reached its terrain edit limit.');
+ if(!prior&&manualFineEarthCount(s)>=VOXEL_EDIT_MAX)return fail('The realm has reached its terrain edit limit.');
  const feet=p.excavationZ??groundHeight(s,p.x,p.y);
  const level=Number.isFinite(a.z)?excavationLevel(s,q,r,a.z):top;
  if(level>top||level<= -EXCAVATION_LIMIT||level>EXCAVATION_LIMIT||
@@ -33165,7 +33923,7 @@ function alterFineGround(s,p,a){
   pay(p.pack,{water:1});noteWorld(s,'terrain.water_poured',{tile:k,x,y,units:1});return worked();
  }
  const prior=s.fineEarth?.[k];
- if(!prior&&Object.keys(s.fineEarth??{}).length>=VOXEL_EDIT_MAX)return 'The realm has reached its terrain edit limit.';
+ if(!prior&&manualFineEarthCount(s)>=VOXEL_EDIT_MAX)return 'The realm has reached its terrain edit limit.';
  const row={n:0,grade:0,smoothBase:prior?.grade==null||prior?.smoothBase===true,...prior,layers:{...prior?.layers}};
  const material=fineTerrainMaterial(s,q,r),i=Math.floor(x),j=Math.floor(y);
  if(a.mode==='flatten'){
@@ -33753,6 +34511,10 @@ function civicReviewGrowth(s,d,npcs){
   demand[k]=Math.max(demand[k]??0,Math.ceil(people.length*.9));
  if(active&&['delivering','returning','waiting','collecting'].includes(active.status))
   for(const [k,n] of Object.entries(constructionBalance(active.requirements,active.loaded,active.cargo)))demand[k]=(demand[k]??0)+n;
+ if(assets.some(b=>b.type==='tavern'&&!b.claimedBy)&&assets.some(b=>b.type==='farmstead')){
+  // Keep seed grain growing and enough raw inputs available for cooks/brewers.
+  if(stock('grain')<2)demand.grain=Math.max(demand.grain??0,3);
+ }
  const pressure=civicSupplyPlan(demand,stock,k=>industryRecipe(k,s),type=>assets.some(b=>b.type===type));
  pressure.stations=[...new Set([...pressure.stations,...(f.civicForgeNeeds??[])])];
  f.civicProductNeeds=pressure.products;
@@ -33763,7 +34525,7 @@ function civicReviewGrowth(s,d,npcs){
   ...Object.keys(pressure.products).map(item=>[industryRecipe(item,s)?.station,1]).filter(([type])=>type),
   ...Object.keys(pressure.raw).map(k=>[k==='wood'?'lumber':k==='stone'||k==='ore'?'mine':'gatherer',1]),
   ...(assets.some(b=>civicPublicMarket(b,f.id))?[['market',1]]:[]),
-  ...(assets.some(b=>b.type==='tavern'&&!b.claimedBy)?[['tavern',1],['gatherer',1]]:[])
+  ...(assets.some(b=>b.type==='tavern'&&!b.claimedBy)?[['tavern',2],['gatherer',1],['farmstead',1]]:[])
  ]);
  const scarcity=Object.keys(pressure.raw).filter(k=>rawExpansionGoods.has(k));
  const workers=people.filter(n=>n.civicSupply?.flag===f.id&&growthResident(n));
@@ -33816,7 +34578,7 @@ function civicReviewGrowth(s,d,npcs){
  if(!plans.length){t.civicPlanAt=s.time+15;return;}
  const ranked=opening?plans.filter(p=>civicStarterKinds.includes(p.type)||HOUSING.includes(p.type)||p.type==='builder'):plans;
  if(t.townFounding&&!opening&&assets.some(b=>HOUSING.includes(b.type))){
-  const priority=k=>({market:0,mine:1,builder:2,well:3})[k]??4;
+  const priority=k=>({tavern:0,farmstead:1,market:2,mine:3,builder:4,well:5})[k]??6;
   ranked.sort((a,b)=>priority(a.type)-priority(b.type));
  }
  if(!ranked.length)return;
@@ -33928,7 +34690,7 @@ function civicSupplyTick(s,n,f,t,dt){
   drop();return true;
  }
  if(!wanted||!dest.length&&!site&&!cache||s.time-j.started>76){drop();return false;}
- const types={wood:['timber'],stone:['stone'],fiber:['grass','bush'],food:['bush'],water:['water']}[j.item];
+ const types={wood:['timber'],stone:['stone'],fiber:['grass','bush'],food:['bush'],water:['water'],grain:['bush']}[j.item];
  if(!types){drop();return false;}
  if(!j.source){
   const origin={x:Math.floor(f.x)+.5,y:Math.floor(f.y)+.5};
@@ -33936,7 +34698,7 @@ function civicSupplyTick(s,n,f,t,dt){
    let source=null;
    const allowed=(point,x,y)=>{
     const p=campWorkStance(s,t,n,x,y,null,point,t.townFounding?1.32:1.52);
-    if(!p||!sameRealmLand(s,f,point)||j.item==='fiber'&&kind==='bush'&&resourceNodeAt(s,x,y)?.food>0)return false;
+    if(!p||!sameRealmLand(s,f,point)||j.item==='fiber'&&kind==='bush'&&resourceNodeAt(s,x,y)?.food>0||j.item==='grain'&&(resourceNodeAt(s,x,y)?.species!=='wildgrain'||!(resourceNodeAt(s,x,y)?.food>0)||s.nodes[cellKey(x,y)]?.cropBatch))return false;
     source={x,y,p,key:cellKey(x,y),kind,point};return true;
    };
    // A new settlement can use up its nearby stone before the first homes
@@ -33956,7 +34718,7 @@ function civicSupplyTick(s,n,f,t,dt){
  }
  if(gatheringBusy(s,n)||(j.next??0)>s.time)return true;
  const duration=Math.max(.23,rate(s,1.1,'workSpeed')),before=n.pack[j.item]??0;
- const mode=j.item==='water'?'scoop':j.item==='wood'?'cut':j.item;
+ const mode=j.item==='water'?'scoop':j.item==='wood'?'cut':j.item==='grain'?'food':j.item;
  const failure=harvest(s,n,key,mode,false,null,duration);
  j.next=s.time+duration;
  if(!failure){j.cargo=(j.cargo??0)+Math.max(0,(n.pack[j.item]??0)-before);}
@@ -34156,7 +34918,7 @@ function goblinLoc(s,d,center,min,max,accept=()=>true){
   const r=min+(max-min)*hash(s.seed,Math.floor(center.y)+i,Math.floor(s.time/40),637);
   const x=Math.floor(center.x+Math.cos(a)*r)+.5,y=Math.floor(center.y+Math.sin(a)*r)+.5;
   if(Object.values(d.towns).some(t=>t.stage!=='cleared'&&distance({x,y},t)<(t.kind==='warcamp'?30:35))||
-   sector(s,x,y)||buildingAt(s,x,y,6)||!enough(x,y))continue;
+   sector(s,x,y)||karstAt(s,x,y)||buildingAt(s,x,y,6)||!enough(x,y))continue;
   const q=nearNode(s,{x,y},'water',23);
   if(!q||!sameRealmLand(s,q,{x,y})||!accept({x,y}))continue;
   return {x,y};
@@ -34590,14 +35352,18 @@ function orcFoundFromBand(s,d,camps){
   if(!band||band.settled||band.mergedInto||band.clash||band.founding)continue;
   if(s.goblinBands===1)delete band.harass;
   const members=travelingOrcs(s,band),local=realmLocalCoordinates(s,band.x??chief.x,band.y??chief.y);
-  const needed=6+Math.floor(hash(local.seed,Math.floor(local.x),Math.floor(local.y),5231)*3);
+  const needed=chief.caveRefuge&&orcChieftainClass(chief)==='magic'?6:6+Math.floor(hash(local.seed,Math.floor(local.x),Math.floor(local.y),5231)*3);
   if(members.filter(n=>smartHostileKin(n)==='Goblin'&&distance(chief,n)<=14).length<needed)continue;
   chief.nextOrcFounding=s.time+39;
-  const loc=goblinLoc(s,d,chief,8,26,q=>!(band.failedFounding?.until>s.time&&distance(band.failedFounding,q)<8));
+  const refuge=orcChieftainClass(chief)==='magic'&&s.karstSites?.[chief.caveRefuge];
+  const atRefuge=refuge?.refuge&&refuge.band===band.id&&distance(refuge,chief)<14&&!sector(s,refuge.x,refuge.y)&&
+    foundationIsFlat(s,refuge.x,refuge.y,townBody(s,'flag'))&&!band.failedFounding?.until;
+  const loc=atRefuge?{x:refuge.x,y:refuge.y}:goblinLoc(s,d,chief,8,26,q=>!(band.failedFounding?.until>s.time&&distance(band.failedFounding,q)<8));
   if(!loc||wetBuildingFootprint(s,loc.x,loc.y,townBody(s,'flag'))||!sameRealmLand(s,chief,loc)||sitesFor(s,...chunkAt(loc.x,loc.y),s.settlementGen))continue;
   const id='goblin:'+cellKey(...chunkAt(loc.x,loc.y));
   if(record(d.towns,id))continue;
   const t={...loc,id,kind:'warcamp',warKind:'Orc',orcSociety:1,goblinWorkforce:true,foundingBand:band.id,expeditionBand:chief.bandId,
+   ...(atRefuge?{caveRefuge:refuge.id}:{}),
    faction:'orc:'+id,name:'Stonewake '+['Ash','Mire','Iron','Pine'][Math.floor(hash(s.seed,loc.x,loc.y,1647)*4)]+' camp',
    flag:null,stage:'scouting',generated:true,roster:members.map(n=>n.id),structures:[],streetPlan:2,count:0,basket:{},leader:chief.id,started:s.time};
   d.towns[id]=t;band.founding={town:id,...loc,until:s.time+180};
@@ -34619,7 +35385,7 @@ function mixedCampArrival(s,d,t){
   return false;
  }
  t.leader=chief.id;
- if(band.clash||chief.frontierNeed||attackInProgress(chief,s.time)||distance(chief,t)>2.4)return false;
+ if((trip.readyAt??0)>s.time||band.clash||chief.frontierNeed||attackInProgress(chief,s.time)||distance(chief,t)>2.4)return false;
  // The party found the site physically. Two nearby workers are enough
  // to begin clearing; the others keep walking to their own assignments.
  if(builders.filter(n=>distance(n,t)<=6.5&&sameRealmLand(s,t,n)&&!attackInProgress(n,s.time)).length<2)return false;
@@ -36794,7 +37560,7 @@ function evolutionTick(s,d,dt){
   const anchor=towns[Math.floor(hash(s.seed,Math.floor(s.time),0,656)*towns.length)]??hero;
   const q=goblinLoc(s,d,anchor,36,75);if(q)startFounding(s,d,q,false);
  }
- for(const t of near.concat(far.slice(j,j+2)))if(tavernCompany(s,d,t,camps))return;
+ // Tavern adventurers now recruit around the notice board and accept actual quests.
  for(const t of working)if(defenseMission(s,d,t,camps))return;
  if(option(s,'diplomacy')){
   const traders=[...working,...camps.filter(t=>t.flag)];
