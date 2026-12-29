@@ -112,7 +112,7 @@ import {canOpenRequisition,commissionSummary,quoteRealmRequisition,realmRequisit
 import {renderRpgPack,renderRpgCraft,renderRpgBuild,paintCatalogPreviews,renderPaperDoll,renderInventoryGrid,renderInventoryAccessory,portableLightMenu,mountInventoryDrag,renderRpgDossier,rpgTabs,rpgButton,rpgQuantity,rpgGlyph,rpgByName,rpgCategories} from './rpg-menu.mjs';
 import {realmSoulRoster,recordSoulSave,realmSoulAdmin} from './sim.mjs';
 import {partyPanel,readPartyInvite,developerGameplayPanel} from './party-ui.mjs';
-import {devCharacterState,applyDevCharacter} from './sim.mjs';
+import {devCharacterState,applyDevCharacter,devCampaignState,applyDevCampaign} from './sim.mjs';
 import {devWorldState,applyDevWorld} from './world.mjs';
 import {ASHEN_REPOSITORY} from './radio.mjs';
 import {hubQuestOffers,validateHubQuests} from './campaign.mjs';
@@ -3739,6 +3739,13 @@ function mapRelease(e){
   if(cam.fp&&!pt.hit&&placing.type!=='furniture'){hint('Look at the ground to place the project.');return;}
   const plan=placing,x=Math.floor(pt.x)+.5,y=Math.floor(pt.y)+.5;
   if(plan.pending)return;
+  if(plan.type==='dmPoint'){
+   if(Number.isFinite(pt.x+pt.y)&&dialogContext===plan.buildSheet){
+    dialogContext.dmPoint={x:Math.round(pt.x*20)/20,y:Math.round(pt.y*20)/20};finishBuildPlacement(plan);
+    hint('Campaign location selected. Choose a tool and apply.');hud();return;
+   }
+   finishBuildPlacement(plan);return;
+  }
   if(plan.type==='devPlayerMove'){
    plan.pending=true;cancelDeveloperMove.disabled=true;
    void action({action:'partyMovePlayer',targetRole:plan.targetRole,x:pt.x,y:pt.y}).then(ok=>{
@@ -4421,7 +4428,7 @@ function hud(force=false){
  cancelDeveloperMove.hidden=placing?.type!=='devPlayerMove';
  cancelDeveloperMove.disabled=!!placing?.pending;
  const turnHelp=' · Hold R / Shift+R to rotate';
- const taskHint=placing?.type==='devPlayerMove'?'Move '+placing.name+' · Choose clear ground · Esc cancels':placing?.type==='teardown'?teardownLabels[placing.kind]+' · '+(placing.previewReason||'Choose a '+(placing.kind==='building'?'building':'road tile'))+' · Esc cancels':
+ const taskHint=placing?.type==='dmPoint'?'Choose campaign location · Click or tap ground · Esc cancels':placing?.type==='devPlayerMove'?'Move '+placing.name+' · Choose clear ground · Esc cancels':placing?.type==='teardown'?teardownLabels[placing.kind]+' · '+(placing.previewReason||'Choose a '+(placing.kind==='building'?'building':'road tile'))+' · Esc cancels':
   placing?.type==='furniture'?display(placing.item)+' · '+(placing.previewReason||'Aim or tap to position, then Place')+
    (furnitureAxisEnabled(placing)&&Number.isFinite(placing.lastCandidate?.info.fixture?.z)?' · Z '+placing.lastCandidate.info.fixture.z.toFixed(3):'')+turnHelp+' · Esc cancels':
   isPolygonZone(placing)?polygonZoneName(placing)+' · '+placing.points.length+'/12 flags · L-click add / R-click undo / E finish / Esc cancel':
@@ -5984,9 +5991,9 @@ function gameplayTargets(){
 function soloGameplayAction(a){
  if(!soloTools.unlocked()||a.targetRole!==role)return {ok:false,message:'Unlock Developer Options to edit this character.'};
  const p=me();
- const res=a.op==='view'?{ok:true,message:''}:a.op==='world'?applyDevWorld(s,a.fields):a.op==='character'?applyDevCharacter(s,p,a.fields):{ok:false,message:'Unsupported gameplay edit.'};
+ const res=a.op==='view'?{ok:true,message:''}:a.op==='world'?applyDevWorld(s,a.fields):a.op==='character'?applyDevCharacter(s,p,a.fields):a.op==='campaign'?applyDevCampaign(s,p,a.fields):{ok:false,message:'Unsupported gameplay edit.'};
  if(res.ok&&a.op!=='view')put(KEY,s);
- return {...res,gameplay:{targetRole:role,character:devCharacterState(s,p),world:devWorldState(s)}};
+ return {...res,gameplay:{targetRole:role,character:devCharacterState(s,p),world:devWorldState(s),campaign:devCampaignState(s,p)}};
 }
 // Explicit local developer convenience. This never executes against a server,
  // does not bypass any spell's casting predicates, and will not overwrite a
@@ -6060,6 +6067,8 @@ async function useGameplay(op,fields=null,targetRole=dialogContext?.gameplay?.ta
  const pane=dialogContext;
  if(pane?.which!=='gameplayTools'||!mayUseGameplay()||pane.gameplayBusy)return;
  pane.gameplayBusy=true;
+ const dmBox=$('body').querySelector('.dm-editor');
+ const dmDraft=dmBox?Array.from(dmBox.querySelectorAll('details')).map(d=>({open:d.open,fields:Array.from(d.querySelectorAll('input,select,textarea')).map(f=>({name:f.name,value:f.value,checked:f.checked}))})):null;
  const controls=[...$('body').querySelectorAll('fieldset,#gameplayCharacter,[data-act="refreshGameplay"]')];
  for(const e of controls)e.disabled=true;
  try{
@@ -6071,7 +6080,10 @@ async function useGameplay(op,fields=null,targetRole=dialogContext?.gameplay?.ta
   pane.error=!ok;hud(true);
  }finally{
   pane.gameplayBusy=false;
-  if(dialogContext===pane)body();
+  if(dialogContext===pane){body();if(dmDraft){
+   const rows=$('body').querySelectorAll('.dm-editor details');
+   rows.forEach((d,i)=>{if(!dmDraft[i])return;d.open=dmDraft[i].open;for(const f of d.querySelectorAll('input,select,textarea')){const old=dmDraft[i].fields.find(r=>r.name===f.name);if(old){if(f.type==='checkbox')f.checked=old.checked;else if(f.tagName!=='SELECT'||Array.from(f.options).some(o=>o.value===old.value))f.value=old.value;}}});
+  }}
  }
 }
 
@@ -6679,7 +6691,7 @@ function body(keepDrafts=false){
  }
  const corpse=which==='corpse'?s.drops[context]:null;
  const title=which==='physicalPack'?carryPackLabel(context?.kind):which==='corpse'?corpseName(p,corpse)+' · loot':b&&which==='building'?display(b.type):({husbandry:'Animal husbandry',livestock:'Animal care',posthouse:'Post Office',postalNote:'Note',warCamp:'War party & siege camp',fieldCampStaff:'Field camp command table',warAdvisor:'War advisor',warPolicy:'Camp entry rules',warChallenge:'Gate watch',requisition:'Requisition',bodyCart:'Handcart',groundPile:'Ground pile',social:context!=null?(s.players[context]?.name??'Player interaction'):'Friends',fallen:'Game over',soulSuccession:'Choose an heir',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'GitHub backups',inGame:'In-game menu',save:'Save',load:'Load',display:'Display settings',build:'Build a settlement',buildGuide:'Before you build',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',skills:'Skills',pack:'Your pack',crafting:'Crafting',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
- $('title').textContent=which==='fieldCampPolicy'?'Gate permissions':which==='fieldCampEntry'?'Request camp entry':which==='developerTools'?'Developer options':which==='gameplayTools'?'Gameplay testing':which==='pack'?'Inventory':title;
+ $('title').textContent=which==='fieldCampPolicy'?'Gate permissions':which==='fieldCampEntry'?'Request camp entry':which==='developerTools'?'Developer options':which==='gameplayTools'?'Gameplay editor':which==='pack'?'Inventory':title;
  const sections={social:'Relationships',fallen:'Succession',familyTree:'Household',pack:'Character',crafting:'Character',spellbook:'Character',special:'Character',skills:'Character',quests:'Journal',chronicle:'Journal',ledger:'Settlement',
   build:'Settlement',construction:'Settlement',requisition:'Settlement',building:'Interior',furniture:'Interior',resident:'Conversation',parley:'Diplomacy',site:'Travel',
   lockedDoor:'Interaction',bed:'Interaction',corpse:'Scavenging',bodyCart:'Hauling',node:'Field notes',terrain:'Field notes',ballista:'Interaction',
@@ -6687,7 +6699,7 @@ function body(keepDrafts=false){
   gameOptions:'Settings',display:'Settings',sound:'Settings',help:'System'};
  const shell=$('dialog');shell.dataset.sheet=which;
  $('sheetSection').textContent=sections[which]??'New Age Nights';
- shell.classList.toggle('wide-workshop',isCharacterPage(which)||['site','ledger','party','fallen','familyTree','soulSuccession','corpse'].includes(which)||
+ shell.classList.toggle('wide-workshop',isCharacterPage(which)||['site','ledger','party','fallen','familyTree','soulSuccession','corpse','gameplayTools'].includes(which)||
   which==='building'&&(['market','smith'].includes(b?.type)||industryStation(b?.type)));
  let out='';
  if(which==='posthouse')out=warPostPanel(warPostData(),context,dialogContext);
@@ -6795,7 +6807,7 @@ function body(keepDrafts=false){
  if(which==='developerTools'&&localDeveloperControls()&&!mode)out=
   '<p>Developer mode is enabled for this tab. You can change the rules for your next solo realm or start Spectator. Tools that affect a realm are available after you enter it.</p>'+
   '<div class="commands">'+button('Game rules',{act:'gameOptions'})+' '+button('Start Spectator',{act:'developerSpectator'})+'</div>';
- if(which==='gameplayTools'&&mayUseGameplay())out=(mode==='solo'&&soloTools.unlocked()?'<section><h3>Spellcraft practice</h3><p class="dim">Fresh solo characters only. Raises SPECIAL to 200, learns genuine seeded branches, assigns a practice hotbar, and supplies a grimoire, lit torch and water. No multiplayer access or source requirements are bypassed.</p>'+button('Prepare spellcraft practice kit',{act:'devSpellcraftPractice'})+' '+button('Refill & reset spellcraft recovery',{act:'devSpellcraftRefill'})+'</section><section><h3>Spell media materials</h3><p class="dim">Top up blank paper, cards, a deck and a parchment roll in the local character’s real inventory. Uses normal inscription, equipment and spell requirements.</p>'+button('Prepare spell media materials',{act:'devSpellMediaMaterials'})+'</section>':'')+developerGameplayPanel(dialogContext.gameplay,role,gameplayTargets(),dialogContext.gameplayBusy);
+ if(which==='gameplayTools'&&mayUseGameplay())out=developerGameplayPanel(dialogContext.gameplay,role,gameplayTargets(),dialogContext.gameplayBusy,dialogContext.dmPoint)+(mode==='solo'&&soloTools.unlocked()?'<section><h3>Spellcraft practice</h3><p class="dim">Fresh solo characters only. Raises SPECIAL to 200, learns genuine seeded branches, assigns a practice hotbar, and supplies a grimoire, lit torch and water. No multiplayer access or source requirements are bypassed.</p>'+button('Prepare spellcraft practice kit',{act:'devSpellcraftPractice'})+' '+button('Refill & reset spellcraft recovery',{act:'devSpellcraftRefill'})+'</section><section><h3>Spell media materials</h3><p class="dim">Top up blank paper, cards, a deck and a parchment roll in the local character’s real inventory. Uses normal inscription, equipment and spell requirements.</p>'+button('Prepare spell media materials',{act:'devSpellMediaMaterials'})+'</section>':'');
  if(which==='gameOptions')out=gameOptionsPanel();
  if(which==='connections')out=connectionsPanel();
  if(which==='talk')out='<form id="talkForm" class="talk-compose" autocomplete="off"><label class="talk-voice">Voice <select name="voice" aria-describedby="talkVoiceHint">'+Object.entries(REALM_VOICES).map(([id,name])=>'<option value="'+id+'"'+(id===talkVoice?' selected':'')+'>'+name+'</option>').join('')+'</select></label><input id="talkInput" name="message" maxlength="360" enterkeyhint="send" aria-label="Message" placeholder="Say something…" required><button class="prim" type="submit">Send</button></form>'+
@@ -7925,7 +7937,28 @@ if(act==='livestockAction'){
   dialogContext.line='';body();return;
  }
  if(act==='partyOpen'){if(mode!=='solo'||soloTools.unlocked()){open('party');void refreshSoulRoster();}return;}
- if(act==='openGameplay'&&mayUseGameplay()){open('gameplayTools');void useGameplay('view',null,role);return;}
+ if(act==='openGameplay'&&mayUseGameplay()){
+  // This is a subpage of Developer Options, not a second floating window.
+  // Keeping the parent parked would cover the map when picking on phones.
+  if(dialogContext?.which==='party'){pageTrail.push(dialogContext);open('gameplayTools',null,true);}
+  else open('gameplayTools');
+  void useGameplay('view',null,role);return;
+ }
+ if(['dmPickLocation','dmHere','dmAuto','dmMoveHere'].includes(act)&&dialogContext?.which==='gameplayTools'&&dialogContext.gameplay?.campaign&&mayUseGameplay()){
+  const pane=dialogContext;if(pane.gameplayBusy)return;
+  if(act==='dmAuto'){void useGameplay('campaign',{command:'autoEvents',enabled:a.enabled==='true'},role);return;}
+  if(act==='dmMoveHere'){
+   const x=Number($('dmX')?.value),y=Number($('dmY')?.value);
+   if(!Number.isFinite(x+y)||!$('dmX')?.value||!$('dmY')?.value)return interfaceError('Choose map coordinates first.',e);
+   if(!confirm('Move the selected player to this location?'))return;
+   pane.dmPoint={x,y};void action({action:'partyMovePlayer',targetRole:pane.gameplay.targetRole??role,x,y});return;
+  }
+  if(act==='dmHere'){pane.dmPoint={x:me().x,y:me().y};body();return;}
+  stopMotion();if(cam.fp)changePerspective(false);
+  selected=null;cursor=null;placementPreview=null;rotatingPlacement=null;
+  placing={type:'dmPoint',buildSheet:pane};buildPlacementClickFence=true;hudDock.minimizeSheet();canvas.focus({preventScroll:true});
+  hint('Pick a point on the map. This selects a location without modifying it.');hud();return;
+ }
  if(act==='refreshGameplay'&&dialogContext?.which==='gameplayTools'){void useGameplay('view');return;}
  if(act==='devSpellMediaMaterials'){prepareSpellMediaMaterials();return;}
  if(act==='devSpellcraftPractice'){prepareSpellcraftPractice();return;}
@@ -8218,6 +8251,18 @@ $('body').addEventListener('submit',async e=>{
  }
  if(e.target.matches('.party-perms')){
   const f=new FormData(e.target);await action({action:'partyPerms',targetRole:Number(e.target.dataset.role),permissions:f.getAll('permissions'),aiAllowed:f.has('ai')});body();return;
+ }
+ if(e.target.id.startsWith('dm')&&dialogContext?.which==='gameplayTools'&&dialogContext.gameplay?.campaign&&mayUseGameplay()){
+  const key=e.target.id.slice(2),data=Object.fromEntries(new FormData(e.target)),x=Number($('dmX')?.value),y=Number($('dmY')?.value);
+  const commands={Settlement:'settlement',Terrain:data.command,Encounter:'encounter',Supplies:'supplies',Stock:'stock',Event:'event',Quest:'quest',Announce:'announce',Survey:'survey',Landscape:'landscape',Water:'water',Herd:'herd',Construction:'construction'};
+  if(!Object.hasOwn(commands,key))return;
+  const fields={...data,command:commands[key],x,y};
+  if(!['Announce','Stock'].includes(key)&&(!$('dmX')?.value||!$('dmY')?.value||!Number.isFinite(x+y)))return interfaceError('Choose valid world coordinates.',e);
+  for(const k of ['amount','radius','strength','recipient'])if(Object.hasOwn(fields,k))fields[k]=Number(fields[k]);
+  if(key==='Encounter')fields.chief=data.chief==='on';
+  if(Number.isFinite(x+y))dialogContext.dmPoint={x,y};
+  if(!confirm('Apply '+key.toLowerCase()+' to the current realm?'))return;
+  void useGameplay('campaign',fields,role);return;
  }
  if(e.target.id.startsWith('gameplay')&&dialogContext?.which==='gameplayTools'){
   const fields=gameplayFormValues(e.target);
@@ -8954,6 +8999,11 @@ function drawConstructionRoadMarks(marks){
  }finally{ctx.restore();}
 }
 function drawPlacement(plan,pt){
+ if(plan.type==='dmPoint'){
+  if(pt&&Number.isFinite(pt.x+pt.y)){const q=mapPoint(pt.x,pt.y,.12);if(!q.behind){
+   ctx.save();ctx.strokeStyle='#f4cb69';ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x,q.y,12,0,Math.PI*2);ctx.moveTo(q.x-18,q.y);ctx.lineTo(q.x+18,q.y);ctx.moveTo(q.x,q.y-18);ctx.lineTo(q.x,q.y+18);ctx.stroke();ctx.fillStyle='#ffefb8';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(pt.x.toFixed(1)+', '+pt.y.toFixed(1),q.x,q.y-23);ctx.restore();
+  }}return;
+ }
  if(plan.type==='musterGate'){
   for(const [side,g] of Object.entries(warControls()?.camp?.gates??{}))if(g.built){
    const q=mapPoint(g.x,g.y,.68);if(q.behind)continue;

@@ -94,7 +94,35 @@ const devEnum=(key,label,value,rows)=>rows?.length?'<label class="rule-field"><s
  return '<option value="'+esc(id)+'"'+(value===id?' selected':'')+'>'+esc(label)+'</option>';
 }).join('')+'</select></label>':'';
 const devToggle=(key,label,value)=>typeof value!=='boolean'?'':'<label class="rule-field"><span>'+esc(label)+'</span><input type="checkbox" name="'+esc(key)+'" data-value="'+value+'"'+(value?' checked':'')+'></label>';
-export function developerGameplayPanel(view,role,others=[],busy=false){
+// Compact, categorized Dungeon Master tools. A single location is shared by
+// the map-backed operations, and nothing is applied merely by picking a point.
+function dungeonMasterPanel(c,point,busy,role,others){
+ const lock=busy?' disabled':'',options=(rows,placeholder='')=>(placeholder?'<option value="">'+esc(placeholder)+'</option>':'')+rows.map(v=>'<option value="'+esc(v.id??v)+'">'+esc(v.label??v.name??v)+'</option>').join('');
+ const select=(name,label,rows,placeholder='')=>'<label>'+esc(label)+' <select name="'+name+'" required>'+options(rows,placeholder)+'</select></label>';
+ const number=(name,label,val,min,max,step=1)=>'<label>'+esc(label)+' <input type="number" name="'+name+'" value="'+val+'" min="'+min+'" max="'+max+'" step="'+step+'" required></label>';
+ const input=(name,label,max)=>'<label>'+esc(label)+' <input name="'+name+'" maxlength="'+max+'" required></label>';
+ const form=(id,summary,fields,button)=>'<details class="rule-group"><summary>'+summary+'</summary><form id="dm'+id+'"><fieldset'+lock+'>'+fields+' <button type="submit">'+button+'</button></fieldset></form></details>';
+ const towns=c.towns.map(t=>({id:t.id,label:t.name+' · '+t.kind+' ('+Math.round(t.x)+', '+Math.round(t.y)+')'+(t.pending?' — building…':' · '+t.population+' residents')}));
+ const v=point??c,coords='<div class="commands"><label>X <input id="dmX" type="number" min="-130000" max="130000" step=".05" value="'+(Math.round(v.x*20)/20)+'"></label><label>Y <input id="dmY" type="number" min="-130000" max="130000" step=".05" value="'+(Math.round(v.y*20)/20)+'"></label><button type="button" data-act="dmPickLocation">Pick on map</button><button type="button" data-act="dmHere">My location</button><button type="button" data-act="dmMoveHere">Move selected player here</button><button type="button" data-act="refreshGameplay">Refresh campaign status</button></div>';
+ const title='<section class="dm-editor"><h3>Dungeon Master · live campaign</h3><p>Choose coordinates or pick a world location, then open an editing category. Changes affect the actual realm, not a staged backdrop. Structures, residents and encounters use the normal game simulation. Remote locations may be outside the player’s current vision.</p>'+coords;
+ const terrain=form('Terrain','Terrain sculpting',select('command','Tool',[{id:'raise',label:'Raise land'},{id:'lower',label:'Lower land'},{id:'level',label:'Level to center elevation'},{id:'smooth',label:'Smooth slopes'},{id:'ridge',label:'Raise rounded hill / ridge'},{id:'valley',label:'Carve shallow valley'}])+number('radius','Radius',3,.5,6,.5)+number('strength','Height per pass',.3,.1,1,.1)+'<p class="dim">Dry hexes only. Existing roads, buildings, active graves, occupied ground and watercourses are protected; repeat small passes for larger changes.</p>','Apply terrain brush');
+ const settlement=form('Settlement','Generate a settlement',input('name','Name',48)+select('kind','Type',['camp','farm','village','town','city'])+select('stage','Development',['founding','growing','established','flourishing'])+'<p class="dim">Creates a real settlement flag at the selected point and surveys lots in background. Residents, businesses, roads and supplies follow the base generator; choose open, dry land away from existing towns.</p>','Found settlement');
+ const landscape=form('Landscape','Generate natural resources',select('kind','Resource',[{id:'tree',label:'Woodland trees'},{id:'bush',label:'Berry bushes'},{id:'stone',label:'Stone deposits'}])+number('radius','Radius',4,1,6)+number('amount','Maximum nodes',12,1,40)+'<p class="dim">Fills available resource slots without replacing existing resources.</p>','Generate resources');
+ const water=form('Water','Water shaping',select('kind','Tool',[{id:'pour',label:'Release water'},{id:'drain',label:'Drain loose water'}])+number('radius','Radius',2,1,4)+number('amount','Water packets',20,1,100)+'<p class="dim">Uses the actual ocean reserve and moving liquid simulation.</p>','Apply water brush');
+ const survey=form('Survey','Chart a region',number('radius','Chart radius',24,4,48)+'<p class="dim">Reveals previously uncharted terrain on the host map, without teleporting anyone or awarding XP.</p>','Chart region');
+ const construction=form('Construction','Place a civic project',select('town','Settlement',towns,'Choose settlement')+select('kind','Building',c.buildings)+'<p class="dim">Normal settlement construction requires valid plots, materials and labor.</p>','Stake construction');
+ const herds=form('Herd','Generate a wild herd',select('kind','Livestock',c.livestock)+number('amount','Herd size',5,1,12),'Spawn herd');
+ const encounters=form('Encounter','Create hostile encounters',select('kind','Creature / war band',c.creatures)+number('amount','Group size',4,1,20)+'<label><input name="chief" type="checkbox"> Orc chieftain (Orcs only)</label><p class="dim">Normal AI, equipment, loot, evolution and combat. Uses nearby clear spots.</p>','Spawn group');
+ const supplies=form('Supplies','Place loot and supplies',select('item','Item',c.items)+number('amount','Quantity',10,1,999),'Place supply cache')+
+ form('Stock','Edit town storehouse',select('town','Settlement',towns,'Choose settlement')+select('item','Item',c.items)+number('amount','Stock change',10,-999,999),'Apply stock change');
+ const events=form('Event','Direct a world event',select('kind','Event',['fair','survey','build','raid','war','earthquake'])+select('town','Origin town',towns,'Choose (except quake)').replace(' required','')+select('rival','Rival (war)',towns,'None').replace(' required','')+'<p class="dim">Fair, survey and build target the selected coordinates within 36 tiles of the origin. Raid/war use the normal supplied garrisons and rivalry logic. Earthquake uses the selected epicenter.</p>','Start event');
+ const narrative=form('Quest','Write a quest',select('person','Quest giver',c.residents.map(n=>({id:n.id,label:n.name+' · '+(c.towns.find(t=>t.id===n.town)?.name??'resident')})),'Choose resident')+select('kind','Objective',['supplies','scout','hunt'])+select('recipient','Offer to',[{id:role,label:'My character'},...others.map(p=>({id:p.role,label:p.name}))])+select('item','Supply item',c.items)+number('amount','Supply quantity',5,1,99)+input('title','Quest title',80)+'<label>Premise <textarea name="text" required maxlength="400"></textarea></label><p class="dim">Scouting and hunting use the chosen coordinates within 48 tiles of the giver. Supply quests use the selected item and quantity. Uses the normal quest journal.</p>','Offer quest')+
+ form('Announce','Chronicle announcement','<label>Message <textarea name="text" required maxlength="300"></textarea></label>','Record announcement');
+ const status='<details><summary>Campaign status · '+c.towns.length+' settlements · '+c.events.filter(e=>!e.finished).length+' active events</summary><p>'+towns.map(t=>esc(t.label)).join('<br>')+'</p>'+c.events.map(e=>'<p>'+esc(e.title)+' · '+esc(e.stage)+'</p>').join('')+'</details>';
+ return title+'<div class="dm-tool-grid">'+survey+settlement+construction+terrain+landscape+water+encounters+herds+supplies+events+narrative+'</div><p><button type="button" data-act="dmAuto" data-enabled="'+(!c.autoEvents)+'">'+(c.autoEvents?'Pause automatic event planning':'Resume automatic event planning')+'</button></p>'+status+'</section>';
+}
+
+export function developerGameplayPanel(view,role,others=[],busy=false,dmPoint=null){
  const selector='<label>Player <select id="gameplayCharacter" aria-label="Player to edit">'+[{role,name:'My character'},...others]
   .map(p=>'<option value="'+p.role+'"'+((view?.targetRole??role)===p.role?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>';
  const c=view?.character,w=view?.world,lock=busy?' disabled':'';
@@ -102,7 +130,7 @@ export function developerGameplayPanel(view,role,others=[],busy=false){
  const submit=text=>'<button type="submit">'+text+'</button>';
  const form=(scope,text)=>'<form id="gameplay'+scope+'" autocomplete="off"><fieldset'+lock+'>'+text+'</fieldset></form>';
  const quick='<div class="commands"><button type="button" data-act="refreshGameplay">Refresh values</button></div>';
- let html='<p>Only edited fields are applied. These changes affect the current saved realm.</p>'+selector;
+ let html='<p>Only edited fields are applied. These changes affect the current saved realm.</p>';
  if(c){
   html+=form('Vitals','<h3>Vitals</h3>'+list(devVitals,c)+
    '<details><summary>Maximum vitals</summary>'+list(devCaps,c)+'</details>'+submit('Apply vitals')+
@@ -118,5 +146,5 @@ export function developerGameplayPanel(view,role,others=[],busy=false){
    '<label class="rule-field"><span>Time of day</span><input type="time" name="hour" aria-label="Time of day" data-value="'+clock+'" value="'+clock+'"></label>'+season+weather+submit('Apply world changes')+
    ' <button type="button" data-act="devSetHour" data-hour="8">Set 8 AM</button> <button type="button" data-act="devSetHour" data-hour="22">Set 10 PM</button>');
  }
- return html+quick;
+ return selector+(view?.campaign?dungeonMasterPanel(view.campaign,dmPoint,busy,role,others):'')+html+quick;
 }

@@ -35,7 +35,7 @@ import {recoveryPoint,spendRecoveryPoint,recoveringClassSlots,refreshClassSlots,
 import {resolveClassDice,parityMatches} from './subclass-rolls.mjs';
 import {classPropKind} from './subclass-props.mjs';
 import {preparePuppetCast,beginPuppetCast,stepPuppetry,puppetShieldIntercept,prepareDecoyCast,beginDecoyCast,interceptDecoy,decoyAfterContact,stepDecoys,prepareTandemCast,beginTandemCast,tandemOnHit,stepTandems,prepareGrandPuppetry,beginGrandPuppetry} from './subclass-puppetry.mjs';
-import {subclassChasmAt,oceanWaterAvailable} from './world.mjs';
+import {subclassChasmAt,oceanWaterAvailable,drawOceanWater} from './world.mjs';
 import {choirPair,putChoirBond,choirPartner,choirArmor,choirSyncBonus,choirNoteContact,choirHealing,choirEcho} from './subclass-choir.mjs';
 import {ropeContact,ropeView,buildRope,removeRope,ropeConsent,ordinaryRide,stepRopes,startRopeFall} from './subclass-rope.mjs';
 import {stepVerticalLeaps,startEaveBounce,awnHeight,airHeight,hookConsent,hookConsentValid} from './subclass-vertical.mjs';
@@ -60,7 +60,7 @@ import {royalDetained,jailedActor,jailCanStep,jailCellView,unlockJailCell,mainta
 import {chartedWorld} from './exploration-hex.mjs';
 import {makeCartCargoAppearance} from './cart-cargo-art.mjs';
 import {isFoodItem,isEdibleFood,firstFoodItem,foodAmount,migrateLegacyRealmFood,migrateLegacyFoodBag} from './food-items.mjs';
-import {livestockTroughFeedBag,LIVESTOCK,activateHusbandry,livestockButchery,livestockStartle,livestockFavorite,livestockFeedItem,livestockHandItem,heldAnimalItem,heldAnimalItems,heldAnimalStackSize,livestockAnimal,livestockTrough,tickHusbandry,livestockAction,livestockVoiceCommand,husbandryView,farmOps,livestockFitForMarket,openLivestockSale,finishLivestockSale} from './husbandry.mjs';
+import {devSpawnHerd,livestockTroughFeedBag,LIVESTOCK,activateHusbandry,livestockButchery,livestockStartle,livestockFavorite,livestockFeedItem,livestockHandItem,heldAnimalItem,heldAnimalItems,heldAnimalStackSize,livestockAnimal,livestockTrough,tickHusbandry,livestockAction,livestockVoiceCommand,husbandryView,farmOps,livestockFitForMarket,openLivestockSale,finishLivestockSale} from './husbandry.mjs';
 import {civicPenContains,defineCivicLivestockZone,civicLivestockZoneGate,civicLivestockSpace,civicLivestockCapacity,auditCivicLivestockZones,stepCivicLivestockZone,civicLivestockTradeControl} from './settlement-livestock-zone.mjs';
 import {hostileScavengeStep,leavePredatorRemains,leaveSpoilsFight,scavengeStrikeTarget,awardSpoils} from './hostile-scavenging.mjs';
 import {campPenOwner,campPenContains,campLivestockSpace,campLivestockCapacity,campLivestockBreeder,auditCampLivestock,stepCampLivestock,interruptCampLivestock} from './camp-husbandry.mjs';
@@ -133,7 +133,7 @@ import {ELEMENTAL_EFFECT_LIMITS,applyElementalStatus,releaseElementalEffect,step
 import {summonSubclassMinion,canSummonSubclassMinion,elementalGolemCountActors,GOLEM_LIMITS,summonElementalGolem,stepElementalGolems,activateUndeadHorde,commandElementalGolem,elementalGolemOwner,handleElementalGolemDeath,elementalGolemActors,elementalGolemArmor,elementalGolemAffinity,boneChassisFor,boneChassisFits,boneChassisMoved,boneChassisSync,boneChassisContact,boneChassisView,bonePilotIsDriver,pilotBoneGolemAttack,armBoneCharge,necroTurretContact,necroTurretSave,canTeleportBoneFortress,boneChassisMobility,noteFortressLimbDamage,boneCatapultSeat,detachBoneCatapultPassenger} from './elemental-golems.mjs';
 import {humanAppearance,validateHumanAppearance,humanBodyPresentation,humanGenderLabel} from './appearance.mjs';
 import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './factions.mjs';
-import {hostileLevel,hostilePower,hostileTempo,hostileVeteran,growHostileRank,stepHostileEvolution,hostileEvolutionPace,hostileEvolutionForm,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength,orcChieftainClass} from './wildlife.mjs';
+import {configureOoze,hostileLevel,hostilePower,hostileTempo,hostileVeteran,growHostileRank,stepHostileEvolution,hostileEvolutionPace,hostileEvolutionForm,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength,orcChieftainClass} from './wildlife.mjs';
 import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureTentHeight,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
 import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,buildingSconceLit,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap,isFurnitureSeat,furnitureSeatTop} from './architecture.mjs';
 import {civicTaxBalance,civicTaxForBuilding,tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,civicMarketSale,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
@@ -28436,6 +28436,7 @@ export function materializeTown(s,q,regional=false,defer=false){
  const d=stewardData(s);if(d.towns[q.id])return d.towns[q.id];
  const clear=(x,y)=>!wetBuildingFootprint(s,x,y,townBody(s,'flag'))&&!buildingAt(s,x,y,.8)&&!wallNearLot(s,x,y,1)&&!sector(s,x,y)&&sameRealmLand(s,q,{x,y});
  let origin=clear(q.x,q.y)?q:null;
+ if(q.dmAuthored&&!origin)return null;
  search:for(let r=1;!origin&&r<=16;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
   if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
   const x=Math.floor(q.x)+dx+.5,y=Math.floor(q.y)+dy+.5;
@@ -31874,7 +31875,7 @@ function directedTick(s,dt,active=[2]){
  }
  if(usesDuels(s))settlementSecurityCompanies(s,d);
  if(s.frontier||s.settlementGen>=3)evolutionTick(s,d,dt);
- if(option(s,'worldEvents')&&s.time>=d.nextEvent&&!isNight(s)){d.nextEvent=s.time+rate(s,(70+hash(s.seed,d.serial,0,47)*80)*strategicPace(s),'worldEvents');chooseCampaignEvent(s,d);}
+ if(d.dmManual!==true&&option(s,'worldEvents')&&s.time>=d.nextEvent&&!isNight(s)){d.nextEvent=s.time+rate(s,(70+hash(s.seed,d.serial,0,47)*80)*strategicPace(s),'worldEvents');chooseCampaignEvent(s,d);}
  campaignWalkPass.add(s);
  try{for(const e of Object.values(d.events))if(!e.finished)runCampaignEvent(s,d,e,dt);}
  finally{campaignWalkPass.delete(s);}
@@ -37326,6 +37327,222 @@ export function realmEditStock(s,role,a){
  if(playerTarget&&!store[item]){if(playerTarget.weapon===item&&!gearEquippedItem(playerTarget,'weapon'))playerTarget.weapon=null;if(playerTarget.armor===item&&!gearEquippedItem(playerTarget,'armor'))playerTarget.armor=null;}
  noteWorld(s,'developer.stock',{actor:'p'+role,target:playerTarget?.id??town.id,item,amount});
  return msg(true,'Stock updated.');
+}
+
+// Live campaign authoring shares the same authoritative simulation as ordinary play.
+// No client-supplied actor objects, arbitrary code, or save-file patches are accepted.
+const dmSettlementKinds=['camp','farm','village','town','city'];
+const dmStages=['founding','growing','established','flourishing'];
+const dmKin={orc:'Orc',goblin:'Goblin',hobgoblin:'Hobgoblin'};
+const dmOozes=['green','orange','red','blue'];
+const dmText=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
+const dmPoint=a=>devNumber(a.x,-130000,130000)&&devNumber(a.y,-130000,130000)?{x:Math.round(a.x*20)/20,y:Math.round(a.y*20)/20}:null;
+const dmLiving=n=>alive(n)&&!n.offline&&!n.ghost&&!n.rescue&&!n.dead;
+export function devCampaignState(s,p){
+ const d=stewardData(s);
+ const towns=Object.values(d.towns).filter(t=>alive(s.buildings[t.flag])&&t.kind!=='warcamp').sort((a,b)=>distance(p,a)-distance(p,b)).slice(0,80);
+ const ids=new Set(towns.map(t=>t.id));
+ return {x:p.x,y:p.y,autoEvents:d.dmManual!==true,
+  towns:towns.map(t=>({id:t.id,name:t.name,kind:t.kind,x:t.x,y:t.y,pending:!!t.regionalBuild,population:(t.roster??[]).filter(id=>dmLiving(s.people[id])).length})),
+  residents:Object.values(s.people).filter(n=>dmLiving(n)&&!n.child&&ids.has(n.town)).sort((a,b)=>distance(p,a)-distance(p,b)).slice(0,120).map(n=>({id:n.id,name:n.name,town:n.town})),
+  events:Object.values(d.events).slice(-24).reverse().map(e=>({id:e.plan.id,title:e.plan.title,stage:e.finished?e.outcome??'Finished':e.stage,finished:!!e.finished})),
+  items:[...new Set([...COMMODITIES,...Object.keys(GEAR)])].map(id=>({id,label:display(id)})).sort((a,b)=>a.label.localeCompare(b.label)), buildings:Object.keys(BUILD).filter(k=>k!=='flag').map(id=>({id,label:display(id)})), livestock:Object.entries(LIVESTOCK).map(([id,v])=>({id,label:v.name})),
+  creatures:[...Object.entries(WILD_BEASTS).filter(([k])=>k!=='slime').map(([id,q])=>({id,label:q.label})),...dmOozes.map(id=>({id,label:id+' ooze'})),...Object.entries(dmKin).map(([id,label])=>({id,label}))]};
+}
+export function applyDevCampaign(s,p,a){
+ const fail=message=>msg(false,message);
+ if(!s?.directed||s.sneakServerView||!p||!devPlainRecord(a))return fail('Choose a live campaign realm.');
+ const d=stewardData(s),op=a.command;
+ const done=(message,extra={})=>{noteWorld(s,'developer.campaign',{actor:p.id,command:op,...extra});return {ok:true,message,...extra};};
+ if(op==='autoEvents'){
+  if(typeof a.enabled!=='boolean')return fail('Select an event setting.');
+  d.dmManual=!a.enabled;return done(a.enabled?'Automatic campaign events resumed.':'Automatic fair, survey and campaign event planning paused; NPC routines and existing events continue.');
+ }
+ if(op==='announce'){
+  const body=dmText(a.text,300);if(!body)return fail('Write a campaign announcement.');
+  pushReport(s,'Dungeon Master',body,'report');log(s,'Dungeon Master: '+body);return done('Announcement recorded in the realm chronicle.');
+ }
+ if(op==='quest'){
+  const person=dmText(a.person,100),n=record(s.people,person),title=dmText(a.title,80),body=dmText(a.text,400);
+  if(!dmLiving(n)||!title||!body||!['supplies','scout','hunt'].includes(a.kind))return fail('Select a living quest giver, quest type, title and premise.');
+  const recipient=s.players[a.recipient??p.role];if(!dmLiving(recipient)||!Number.isSafeInteger(recipient.role))return fail('Choose a connected living recipient.');
+  if(a.kind==='supplies'&&(!COMMODITIES.includes(a.item)&&!own(GEAR,a.item)||!devInteger(a.amount,1,99)))return fail('Choose supplies and a quantity of 1–99.');
+  const target=dmPoint(a);
+  if(a.kind!=='supplies'&&(!target||distance(n,target)>48||!questDryPoint(s,questSpeakerPoint(s,n)??n,target)||!questPathClear(s,questSpeakerPoint(s,n)??n,target)))return fail('Choose a reachable dry quest target within 48 tiles of the giver.');
+  const id='dm'+(++d.serial);
+  (recipient.quests??={})[id]={id,person:n.id,state:'offered',giverName:n.name,giverFlag:n.flag??d.towns[n.town]?.flag??null,name:title,description:body,kind:a.kind,item:a.item??'wood',qty:a.amount??5,target:target??{x:n.x+5,y:n.y-3},foe:id};
+  pushReport(s,n.name,title+': '+body,'quest',{quest:id,privateTo:recipient.role});
+  return done('Quest offered to '+recipient.name+'. The normal quest journal will track it.',{quest:id,recipient:recipient.role});
+ }
+ if(op==='stock'){
+  if(!devInteger(a.amount,-999,999)||!a.amount||!record(d.towns,a.town))return fail('Choose a settlement, item and nonzero quantity.');
+  return realmEditStock(s,p.role,{town:a.town,item:a.item,amount:a.amount});
+ }
+ if(op==='event'){
+  const t=record(d.towns,a.town),kind=a.kind,pt=dmPoint(a);
+  if(kind==='earthquake'){
+   if(!pt)return fail('Choose a valid epicenter.');
+   // Existing tectonic event accepts the chosen position, not an avatar move.
+   if(s.geology){if((d.manualQuakeAt??0)>s.time)return fail('Let the ground settle before starting another quake.');
+    const res=openTectonicFault(s,d,pt.x,pt.y,null,true);if(res.ok)d.manualQuakeAt=s.time+25;return res;}
+   return realmCustomEvent(s,{...p,...pt},kind,null,null);
+  }
+  if(!t||!alive(s.buildings[t.flag])||t.regionalBuild)return fail('Choose a finished, living settlement.');
+  if(['war','raid'].includes(kind))return realmCustomEvent(s,p,kind,t.id,a.rival);
+  if(!['fair','survey','build'].includes(kind)||!pt)return fail('Choose a valid event and destination.');
+  const res=applyDirector(s,{action:'dmPlan',kind,town:t.id,...pt});return {...res,message:res.message??(res.ok?'Event planned. The real participants will assemble and travel.':'Cannot assemble this event.')};
+ }
+ const pt=dmPoint(a);if(!pt)return fail('Choose valid world coordinates between -130000 and 130000.');
+ if(op==='survey'){
+  if(!devInteger(a.radius,4,48))return fail('Survey radius must be 4–48 tiles.');
+  const rad=a.radius,px=pt.x,py=pt.y,seen=p.vision??={},chunks=new Set();let added=0;
+  for(let y=Math.ceil(py-rad-.5);y<=Math.floor(py+rad-.5);y++){
+   const reach=Math.sqrt(Math.max(0,rad*rad-(y+.5-py)**2)),first=Math.ceil(px-reach-.5),last=Math.floor(px+reach-.5),cy=Math.floor(y/SIDE),row=y-cy*SIDE;
+   for(let cx=Math.floor(first/SIDE);cx<=Math.floor(last/SIDE);cx++){
+    const low=Math.max(0,first-cx*SIDE),high=Math.min(SIDE-1,last-cx*SIDE);if(high<low)continue;
+    const key=cellKey(cx,cy),rows=seen[key]??=Array(SIDE).fill(0),mask=((1<<(high-low+1))-1)<<low;
+    let delta=(rows[row]|mask)^rows[row];while(delta){delta&=delta-1;added++;}rows[row]|=mask;chunks.add(key);
+   }
+  }
+  // Developer charting doesn't grant exploration XP or change guest fog.
+  if(added)p.fogRevision=(p.fogRevision??0)+1;
+  return done('Charted '+added+' previously unexplored tiles for the host map. Terrain is sampled by the normal generator when viewed.',{...pt,tiles:added,chunks:chunks.size});
+ }
+ if(op==='landscape'){
+  if(!['tree','bush','stone'].includes(a.kind)||!devInteger(a.radius,1,6)||!devInteger(a.amount,1,40))return fail('Choose woodland, berries or stone, radius 1–6, count 1–40.');
+  const spots=[];
+  for(let y=Math.floor(pt.y-a.radius);y<=Math.floor(pt.y+a.radius);y++)for(let x=Math.floor(pt.x-a.radius);x<=Math.floor(pt.x+a.radius);x++){
+   const root=resourcePositionAt(s,x,y),key=cellKey(x,y),old=resourceNodeAt(s,x,y,{raw:true});
+   if(distance(pt,root)>a.radius||!sameRealmLand(s,pt,root)||!['grass','forest','hill','sand'].includes(terrain(s,x,y))||
+    old&&old.kind!=='grass'||s.nodes[key]&&s.nodes[key].kind!=='grass'||resourceSetback(s,x,y,root)||roadAt(s,x,y)||!clearSurface(s,root)||
+    cemeteryReserved(s,...terrainHex(root.x,root.y))||[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes)].some(n=>dmLiving(n)&&distance(n,root)<.9))continue;
+   spots.push({x,y,key,root});
+  }
+  spots.sort((a,b)=>distance(a.root,pt)-distance(b.root,pt)||a.key.localeCompare(b.key));
+  const used=spots.slice(0,a.amount);if(!used.length)return fail('No open resource slots in the selected area.');
+  for(const {x,y,key,root} of used)s.nodes[key]={kind:a.kind,ready:0,...resourceRootStamp(root),design:plantedResourceDesign(s,x,y)};
+  bumpMap(s);return done('Generated '+used.length+' harvestable '+a.kind+' resource nodes. Existing resource records were not overwritten.',{...pt,count:used.length});
+ }
+ if(op==='water'){
+  if(!s.fineWaterVersion||!s.waterCycle||!['pour','drain'].includes(a.kind)||!devInteger(a.amount,1,100)||!devInteger(a.radius,1,4))return fail('Water brush: 1–100 packets within 1–4 tiles, in a realm with fine water.');
+  const cells=[...hexesOverRect(pt.x-a.radius,pt.y-a.radius,pt.x+a.radius,pt.y+a.radius,TERRAIN_HEX_RADIUS)].filter(h=>distance(h,pt)<=a.radius&&sameRealmLand(s,pt,h)&&
+   !fineEarthProtected(s,p,h.x,h.y,true,true)&&!cemeteryReserved(s,h.q,h.r)&&!marineWaterAt(s,h.x,h.y)&&!fineWaterCell(s,h.q,h.r).ice).sort((a,b)=>distance(a,pt)-distance(b,pt));
+  if(!cells.length)return fail('No open water-editable hexes.');
+  if(a.kind==='drain'){
+   const res=drainFineWaterCells(s,cells,a.amount);if(!res.packets)return fail('No loose liquid water in the selected area.');
+   returnOceanWater(s,res.packets);return done('Returned '+res.packets+' water packets to the ocean reserve.',{...pt,packets:res.packets});
+  }
+  let left=Math.min(a.amount,oceanWaterAvailable(s));
+  const intended=left;
+  for(const h of cells){
+   if(!left)break;const n=Math.min(left,Math.max(1,Math.ceil(intended/cells.length)));
+   if(!drawOceanWater(s,n))break;
+   if(pourFineWater(s,h.x,h.y,n))left-=n;else returnOceanWater(s,n);
+  }
+  if(intended===left)return fail('None of the selected cells can hold additional liquid.');
+  return done('Released '+(intended-left)+' real water packets from the finite ocean reserve.',{...pt,packets:intended-left});
+ }
+ if(op==='herd'){
+  if(!own(LIVESTOCK,a.kind)||!devInteger(a.amount,1,12))return fail('Choose livestock and herd size 1–12.');
+  const spots=[],model=LIVESTOCK[a.kind],near=[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...Object.values(s.husbandry?.animals??{})].filter(n=>dmLiving(n)&&distance(n,pt)<10);
+  for(let i=0;i<96&&spots.length<a.amount;i++){
+   const angle=i*2.399963229728653,r=i===0?0:(model.r*2.25+.30)*Math.sqrt(i),q={x:pt.x+Math.cos(angle)*r,y:pt.y+Math.sin(angle)*r};
+   if(r>8||!clearSurface(s,q)||!sameRealmLand(s,pt,q)||sector(s,q.x,q.y)||near.some(n=>distance(q,n)<model.r+.5)||spots.some(n=>distance(n,q)<model.r*2+.20))continue;spots.push(q);
+  }
+  if(spots.length!==a.amount)return fail('Choose open wild land with enough space for the herd.');
+  const ids=devSpawnHerd(s,a.kind,spots,realmCalendarTime(s));
+  if(!ids)return fail('The husbandry herd limit has been reached.');
+  return done('Created '+ids.length+' neutral wild '+a.kind+' with normal feeding, fleeing, taming and breeding.',{...pt,ids});
+ }
+ if(op==='construction'){
+  const t=record(d.towns,a.town);
+  if(!t||t.regionalBuild||!alive(s.buildings[t.flag])||!own(BUILD,a.kind)||a.kind==='flag'||distance(t,pt)>28)return fail('Choose a completed settlement, building type and nearby legal plot.');
+  let site;for(let i=0;i<4&&!site;i++)site=seedCivicGrowthSite(s,t,a.kind,{...pt,facing:i,angle:i*Math.PI/2},{deposit:0,progress:0});
+  if(!site)return fail('The civilian lot planner rejected the plot. Choose a clear, flat, legally accessible site.');
+  return done('Staked a real '+display(a.kind)+' construction project for '+t.name+'. Its workers must still supply and build it.',{...pt,id:site.id});
+ }
+
+ if(op==='settlement'){
+  const name=dmText(a.name,48);
+  if(!name||!dmSettlementKinds.includes(a.kind)||!dmStages.includes(a.stage))return fail('Choose a name, settlement size and development stage.');
+  if(Object.values(d.towns).some(t=>t.name.toLowerCase()===name.toLowerCase()))return fail('Use a unique settlement name.');
+  if(Object.values(d.towns).filter(t=>t.regionalBuild).length>=3)return fail('Wait for the current settlement surveys before placing another.');
+  const [cx,cy]=chunkAt(pt.x,pt.y),id=cellKey(cx,cy),size=a.kind==='city'?23:a.kind==='town'?19:12;
+  if(d.towns[id]||sitesFor(s,cx,cy)||Object.values(d.towns).some(t=>distance(t,pt)<size+12)||Object.values(s.buildings).some(b=>alive(b)&&distance(b,pt)<(b.radius??1)+size))
+   return fail('Choose unoccupied land beyond existing settlement sites.');
+  if(wetBuildingFootprint(s,pt.x,pt.y,townBody(s,'flag'))||sector(s,pt.x,pt.y)||terrain(s,pt.x,pt.y)==='peak'||blocked(s,pt.x,pt.y))return fail('Choose clear dry land for the settlement flag.');
+  // The exact selected flag is mandatory; no silent relocation to a bank.
+  const q={...pt,id,cx,cy,name,kind:a.kind,stage:a.stage,role:['town','city'].includes(a.kind)?'hub':'satellite',dmAuthored:true};
+  const t=materializeTown(s,q,true,true);
+  if(!t)return fail('The settlement generator rejected this site. Try another location.');
+  // Record the actual generated site for regional surveying and later discovery.
+  if(s.frontier?.sites)s.frontier.sites[id]=q;
+  return done(name+' founded at '+pt.x+', '+pt.y+'. Roads, lots, residents and civic stock are being generated in background.',{town:t.id,...pt});
+ }
+ if(['raise','lower','level','ridge','valley','smooth'].includes(op)){
+  if(!devNumber(a.radius,.5,6)||!devNumber(a.strength,.1,1))return fail('Brush radius: 0.5–6; strength: 0.1–1.');
+  const cells=[...hexesOverRect(pt.x-a.radius,pt.y-a.radius,pt.x+a.radius,pt.y+a.radius,TERRAIN_HEX_RADIUS)].filter(h=>distance(h,pt)<=a.radius);
+  const center=fineColumnHeight(s,...terrainHex(pt.x,pt.y)),edits=[];
+  const nearby=[...Object.values(s.players),...Object.values(s.people),...Object.values(s.foes),...Object.values(s.husbandry?.animals??{})].filter(n=>dmLiving(n)&&distance(n,pt)<a.radius+1.5);
+  const protectedCells=cells.filter(h=>!sameRealmLand(s,pt,h)||terrain(s,h.x,h.y)==='ocean'||mappedWaterway(s,h.x,h.y)||wetPlacementTile(s,h.x,h.y)||
+   fineEarthProtected(s,p,h.x,h.y,true,true)||cemeteryReserved(s,h.q,h.r)||nearby.some(n=>distance(n,h)<.8)||
+   s.fineEarth?.[hexKey(h.q,h.r)]?.opened||s.fineEarth?.[hexKey(h.q,h.r)]?.cuts||
+   s.fineEarth?.[hexKey(h.q,h.r)]?.graveDepth||s.fineEarth?.[hexKey(h.q,h.r)]?.pools);
+  const skip=new Set(protectedCells.map(h=>hexKey(h.q,h.r)));
+  for(const h of cells){
+   const key=hexKey(h.q,h.r);if(skip.has(key))continue;
+   const old=s.fineEarth?.[key]??{n:0},height=fineColumnHeight(s,h.q,h.r),falloff=Math.max(.1,1-distance(h,pt)/a.radius);
+   const desired=op==='level'?center-height:op==='smooth'?neighbors.reduce((v,[u,r])=>v+fineColumnHeight(s,h.q+u,h.r+r),0)/6-height:
+    (op==='raise'||op==='ridge'?1:-1)*a.strength*(op==='ridge'||op==='valley'?falloff:1);
+   const diff=op==='level'||op==='smooth'?clamp(desired,-a.strength,a.strength):desired;
+   // Heights are stored on the existing fine-hex edit ledger (bounded to its
+   // portable save format); do not overwrite cave layers or magic edits.
+   const total=clamp((old.n??0)*FINE_LAYER+(old.grade??0)+diff,-3.2,3.2);
+   const n=Math.trunc(total/FINE_LAYER),grade=total-n*FINE_LAYER;
+   if(Math.abs(total-(old.n??0)*FINE_LAYER-(old.grade??0))<.0001)continue;
+   edits.push({h,key,row:{...old,n,grade,smoothBase:true}});
+  }
+  if(!edits.length)return fail('No safe editable dry hexes in this brush.');
+  const bank=s.fineEarth??={};
+  if(Object.keys(bank).length+edits.filter(e=>!own(bank,e.key)).length>VOXEL_EDIT_MAX)return fail('The terrain edit ledger is full.');
+  const parents=new Set();for(const {h,key,row} of edits){writeFineEarth(s,h.q,h.r,row);parents.add(cellKey(Math.floor(h.x),Math.floor(h.y)));}
+  s.voxelExcavation=1;bumpMap(s);for(const key of parents)wakeVoxelEdit(s,...key.split(',').map(Number));markWaterChanged(s);
+  return done('Shaped '+edits.length+' terrain hexes; '+skip.size+' protected hexes skipped.',{...pt,edited:edits.length,skipped:skip.size});
+ }
+ if(op==='supplies'){
+  if(!COMMODITIES.includes(a.item)&&!own(GEAR,a.item)||!devInteger(a.amount,1,999))return fail('Choose a real item and quantity from 1–999.');
+  if(!clearSurface(s,pt))return fail('Choose clear dry ground for the supply cache.');
+  const pile=depositDrop(s,pt,{[a.item]:a.amount},null);if(!pile)return fail('Could not place those supplies.');
+  return done('Placed a real lootable cache: '+a.amount+' '+display(a.item)+'.',{...pt,id:pile.id});
+ }
+ if(op==='encounter'){
+  const kind=a.kind,qty=a.amount,kin=own(dmKin,kind)?dmKin[kind]:null,beast=own(WILD_BEASTS,kind)&&kind!=='slime'?WILD_BEASTS[kind]:null,ooze=dmOozes.includes(kind);
+  if(!kin&&!beast&&!ooze||!devInteger(qty,1,20))return fail('Choose a creature and group size of 1–20.');
+  const current=Object.values(s.foes).filter(n=>dmLiving(n)&&n.dmAuthored).length;
+  if(current+qty>160)return fail('Finish existing authored encounters before placing more than 160 living creatures.');
+  const all=[...Object.values(s.people),...Object.values(s.players),...Object.values(s.foes)].filter(n=>dmLiving(n)&&distance(n,pt)<8);
+  const spots=[];
+  for(let i=0;i<100&&spots.length<qty;i++){
+   const angle=i*2.399963229728653,r=i===0?0:.85+Math.sqrt(i)*.70,q={x:pt.x+Math.cos(angle)*r,y:pt.y+Math.sin(angle)*r};
+   if(distance(q,pt)>7||!sameRealmLand(s,pt,q)||!clearSurface(s,q)||all.some(n=>distance(n,q)<.8)||spots.some(n=>distance(n,q)<.85))continue;
+   spots.push(q);
+  }
+  if(spots.length!==qty)return fail('Not enough safe ground for that group; reduce size or choose a clearer spot.');
+  const id=next(s,'dm-band-'),bands=s.hostileBands??={},band=bands[id]={id,kind,min:qty,max:qty,seededSize:qty,members:[],...pt,turn:0,moveAt:s.time+.6};
+  for(const [i,q] of spots.entries()){
+   const key=id+':'+i,n=enemy(s,key,q.x,q.y,1,true);
+   Object.assign(n,{dmAuthored:true,bandId:id,den:{...pt},wanderAt:s.time+1+i*.22});
+   if(kin){
+    const chief=kin==='Orc'&&a.chief===true&&i===0,job=chief?'chieftain':i%3===1?'forager':i%3===2?'scout':'warrior';
+    Object.assign(n,{warKind:kin,creature:kin+' '+job,chieftain:chief,advisor:chief,bandJob:job,hp:WAR_KIN[kin]?.hp??49,maxHp:WAR_KIN[kin]?.hp??49,tier:job==='scout'?2:1,weapon:null});
+    if(chief)equipOrcChieftain(n,s.seed);
+   }else if(beast)Object.assign(n,{wild:kind,creature:beast.label,hp:beast.hp,maxHp:beast.hp});
+   else configureOoze(s,n,kind);
+   initializeFoundations(s,prepareHostileGear(s,n,true),true);band.members.push(key);
+  }
+  return done('Placed '+qty+' '+kind+' encounter members using normal AI and combat.',{...pt,id});
+ }
+ return fail('Choose a supported Dungeon Master command.');
 }
 
 export function realmCustomEvent(s,p,kind,townId,rival){

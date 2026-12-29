@@ -146,6 +146,17 @@ function newAnimal(s,h,id,group,animal,sex,q,now,bornAt,owner=null,parents=null,
  return z;
 }
 
+// The campaign host chooses the species and legal positions through the
+// developer authority. Respect the organic herd and population limits.
+export function devSpawnHerd(s,animal,spots,now){
+ if(!Object.hasOwn(LIVESTOCK,animal)||!Array.isArray(spots)||!spots.length||spots.length>12||!spots.every(valid))return null;
+ activateHusbandry(s);const h=row(s),model=LIVESTOCK[animal];
+ if(Object.keys(h.animals).length+spots.length>HUSBANDRY_CAP||Object.keys(h.sites).length>=HUSBANDRY_SITES)return null;
+ const group='dm-herd:'+(++h.serial);
+ h.sites[group]={animal,born:now,homeX:spots[0].x,homeY:spots[0].y};
+ return spots.map((q,i)=>newAnimal(s,h,group+':'+i,group,animal,i%3===0?'male':'female',q,now,now-model.mature*DAY-12).id);
+}
+
 const region=24;
 
 // Familiar English stock-handling cues. Match a spoken clause, not a substring like
