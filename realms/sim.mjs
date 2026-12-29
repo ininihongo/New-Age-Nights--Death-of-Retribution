@@ -2507,7 +2507,17 @@ function crownBuild(s,p,b){
  const court=knownBannerTown(s,b.flag??b.id);
  return !!(court&&s.crowns?.[court.faction]?.king===p.id);
 }
-function lotBuildProblem(s,p,hexes,{wardFlag=null,landOnly=false,oneClaim=false}={}){
+// Placed portable furnishings belong to their placer, not the crown. A
+// live faction member may set them on unreserved shared faction ground
+// even without construction privileges. This does not grant access to
+// other people's deeds, structures, cargo, or fixtures.
+function factionGroundFurniture(s,p,flag){
+ if(!outdoorFurnitureActor(p)||p.role<2||isSoul(p)||!alive(flag)||flag.type!=='flag'||flag.estateUnclaimed)return false;
+ if(belongsToPropertyFaction(s,p,flag))return true;
+ const town=knownBannerTown(s,flag.id);
+ return !!(flag.generated&&town?.generated&&town.kind!=='warcamp'&&npcBusinessMember(s,p,town,s.sneakServerView===true));
+}
+function lotBuildProblem(s,p,hexes,{wardFlag=null,landOnly=false,oneClaim=false,memberPlacement=false}={}){
  if(!s.directed||!hexes.length)return null;
  let loX=Infinity,hiX=-Infinity,loY=Infinity,hiY=-Infinity;
  for(const {x,y} of hexes){loX=Math.min(loX,x);hiX=Math.max(hiX,x);loY=Math.min(loY,y);hiY=Math.max(hiY,y);}
@@ -2530,7 +2540,10 @@ function lotBuildProblem(s,p,hexes,{wardFlag=null,landOnly=false,oneClaim=false}
   if(!hostile.has(id))hostile.set(id,hostileSettlementCivic(s,p,id));
   if(hostile.get(id))return hostileCivicMessage;
   if(id===wardFlag||hasDeed)continue;
-  if(!grants.has(id))grants.set(id,crownBuild(s,p,record(s.buildings,id)));
+  if(!grants.has(id)){
+   const flag=record(s.buildings,id);
+   grants.set(id,crownBuild(s,p,flag)||memberPlacement&&factionGroundFurniture(s,p,flag));
+  }
   if(!grants.get(id))return 'The crown owns this ground. You can build only on your property or outside faction territory.';
  }
  return null;
@@ -3147,7 +3160,7 @@ function inspectOutdoorFurniturePlacement(s,p,item,x,y,angle,z,municipal=null){
  const flag=sector(s,x,y)??null,samples=outdoorSamples(prop,.07);
  if(samples.some(q=>(sector(s,q.x,q.y)??null)!==flag))return no('Keep the whole piece on one side of the claim boundary.');
  if(municipal){if(flag!==municipal.flag||!s.buildings[flag]?.generated)return no('Keep municipal work on its town claim.');}
- const boundary=lotBuildProblem(s,p,rectangleLotHexes(furnitureCorners(prop,.07)),{wardFlag:municipal?.flag,oneClaim:true});
+ const boundary=lotBuildProblem(s,p,rectangleLotHexes(furnitureCorners(prop,.07)),{wardFlag:municipal?.flag,oneClaim:true,memberPlacement:!municipal});
  if(boundary)return no(boundary);
  const r=Math.hypot(prop.w,prop.d)*.5;
  const neighbours=nearbyBuildings(s,x,y,r+1.6);
