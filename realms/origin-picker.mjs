@@ -9,7 +9,7 @@ const contexts={
  guest:'Choose how your new character enters the realm you were invited to.',
 };
 
-// Only new heroes carry origin fields. Living Copies and seat resumes take the old route.
+// A new realm arrival can use a fresh hero or a living copy. Only a true seat resume skips the origin.
 export function characterOriginFields(selection){
  if(!origins.some(o=>o.kind===selection?.kind))return {};
  return {origin:selection.kind,...(selection.kind==='wolf'&&selection.nearInviter===true?{nearInviter:true}:{})};
@@ -99,7 +99,7 @@ export function createOriginPicker(doc=document){
   back=element('button',{type:'button',id:'originPickerBack'},'Back');
   back.onclick=()=>finish(null);
   const livingNote=element('div',{id:'originPickerLivingNote'});
-  livingNote.append(element('p',{},'Bring a character from another realm: there, open In-game menu → Save → Save living copy. Here, choose any origin, then select that character from Living characters on the next screen. This uses the saved character instead of the origin you picked.'),
+  livingNote.append(element('p',{},'Bring a character from another realm: there, open In-game menu → Save → Save living copy. Here, choose any origin, then select that character from Living characters on the next screen. Your living character keeps their portable progress and belongings and enters the origin you picked. Rejoining the same host resumes its latest character and location.'),
    element('p',{},'Moving devices? Use Download living copy in the old realm, then Import a living character file on the next screen.'));
   footer.append(livingNote,back);
   wrap.append(header,cards,nearRow,description,footer);dialog.append(wrap);doc.body.append(dialog);

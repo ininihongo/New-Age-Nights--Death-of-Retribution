@@ -171,7 +171,7 @@ async function chooseOriginHero(kind,trigger,{available=kind==='solo',nearInvite
    if(available){selection=await originPicker.choose({kind,trigger,nearInviter,prior:selection});if(!selection)return null;}
    const choice=plain?await characterCreator.choose({kind,trigger,originLabel:selection?.title}):
     await pickLiving(kind,trigger,extra,selection?.title);
-   if(choice)return {choice,selection:choice.living?null:selection};
+   if(choice)return {choice,selection};
   }while(available);
   return null;
  }finally{originFlowBusy=false;}
@@ -1671,7 +1671,7 @@ $('solo').onclick=async e=>{
  const next=get(OPTIONS_KEY);if(next&&setRealmOptions(draft,next).ok&&!c)applyRealmCreationOptions(draft);
  enableStarterTorch(draft,!c);enableMinimalStarterKit(draft,!c);enableCargoMass(draft);
  prepareSoloRules(draft);
- const origin=selection?applyRealmOrigin(draft,2,selection.kind,{joinTribe:true}):null;
+ const origin=selection?applyRealmOrigin(draft,2,selection.kind,{joinTribe:true,livingCopy:!!c}):null;
  if(origin&&!origin.ok){$('lobbyStatus').textContent=origin.message??'That origin could not enter this realm.';return;}
  mode='solo';role=2;s=draft;
  put(KEY,s);put(KEY+'-last',mode);$('resume').hidden=false;begin(true);void saveLiving(false,true);
@@ -2969,13 +2969,13 @@ function clickTeardown(pt,plan){
  if(plan.pending)return true;
  if(me().inside||houseLevel(me())){hint('Step outside before marking a teardown.');return true;}
  if(!site){hint(plan.kind==='building'?'Choose a building on the map.':'Choose a road tile on the map.');return true;}
- if(site.job){placing=null;selected=teardownSelected(site);hint('Already marked. Click or tap it from nearby to work.');hud();return true;}
+ if(site.job){finishBuildPlacement(plan);selected=teardownSelected(site);hint('Already marked. Click or tap it from nearby to work.');hud();return true;}
  const order=teardownPayload('scheduleTeardown',site),info=inspectTeardown(s,me(),order);
  if(!info.ok){hint(info.reason);return true;}
  plan.pending=true;
  void action(order).then(ok=>{
   if(!ok||placing!==plan)return;
-  placing=null;selected=teardownSelected(site);
+  finishBuildPlacement(plan);selected=teardownSelected(site);
   if(mode==='solo')put(KEY,s);
   hint(site.kind==='building'?'Building marked. Click or tap it from nearby to salvage materials.':'Road tile marked. Click or tap it from nearby to pull it up.');
   hud();
@@ -3780,7 +3780,7 @@ function mapRelease(e){
    if(!info.ok){hint(info.reason);return;}
    plan.pending=true;
    action({action:'fortification',type:plan.fortType,x:pt.x,y:pt.y}).then(ok=>{
-    plan.pending=false;if(ok&&placing===plan){placing=null;hud();hint('Staked '+FORT_PROJECTS[plan.fortType].name+'. Deliver materials and work beside the wall, or assign a Builder.');}
+    plan.pending=false;if(ok&&finishBuildPlacement(plan)){hud();hint('Staked '+FORT_PROJECTS[plan.fortType].name+'. Deliver materials and work beside the wall, or assign a Builder.');}
    });
    return;
   }
@@ -3795,8 +3795,7 @@ function mapRelease(e){
   const order=['road','wall'].includes(plan.type)?{action:plan.type,...roadChoice(plan,pt)}:{action:'build',type:plan.type,x:pt.x,y:pt.y,...(Number.isFinite(plan.angle)?{angle:plan.angle}:{}),...(plan.factionName?{factionName:plan.factionName,factionColor:plan.factionColor}:{}),...(plan.civicHome?{civicHome:true}:{})};
   action(order).then(ok=>{
    plan.pending=false;
-   if(!ok||placing!==plan)return;
-   placing=null;rotatingPlacement=null;
+   if(!ok||!finishBuildPlacement(plan))return;
    hint(needsClearing?'Site staked. You can unload materials now. Clear the red-marked obstructions before building.':s.retribution?'Staked for free. Click the active site to unload materials or stand beside it to build.':['road','wall'].includes(plan.type)?display(plan.type)+' order placed. A resident will carry out the work.':usesConstruction(s)?display(plan.type)+' site staked. Stand beside it to work.':display(plan.type)+' built.');
   });
   return;
@@ -4071,8 +4070,7 @@ async function interact(){
   let response=null;
   const ok=await action({action:plan.type,flag:plan.id,points:plan.points.map(p=>({...p}))},false,res=>{response=res;});
   plan.pending=false;
-  if(ok&&placing===plan){
-  placing=null;
+  if(ok&&finishBuildPlacement(plan)){
   if(plan.type==='livestockZone'){
    if(mode==='solo')put(KEY,s);
    hint((response?.message??'Livestock zone marked.')+' Check the flag for progress.');
@@ -7786,8 +7784,7 @@ if(act==='livestockAction'){
  if(act==='teardownMode'&&Object.hasOwn(teardownLabels,a.kind)){
   if(me().inside||houseLevel(me())){dialogContext.line='Step outside before marking a teardown.';dialogContext.error=true;body();return;}
   cursor=null;placementPreview=null;selected=null;rotatingPlacement=null;touchInspect=false;
-  placing={type:'teardown',kind:a.kind};blockInput('mouse',false);
-  $('dialog').close();canvas.focus({preventScroll:true});
+  blockInput('mouse',false);beginBuildPlacement({type:'teardown',kind:a.kind});
   hint(a.kind==='building'?'Choose a building to mark for deconstruction.':'Choose a road tile to mark for removal.');hud();
   return;
  }
@@ -8011,22 +8008,29 @@ if(act==='livestockAction'){
   const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
   const download=document.createElement('a');download.href=url;download.download='ashen-realm-campaign.json';download.click();setTimeout(()=>URL.revokeObjectURL(url),5000);return;
  }
- if(act==='placement'&&a.type==='flag'&&!playerFactionStyle(s,role))return open('foundFaction');
+ if(act==='placement'&&a.type==='flag'&&!playerFactionStyle(s,role)){
+  // First-time faction naming is a child of Build, not a separate parked window.
+  if(dialogContext?.which==='build'){
+   pageTrail.push(dialogContext);
+   return open('foundFaction',null,true);
+  }
+  return open('foundFaction');
+ }
  if(act==='fortmode'&&Object.hasOwn(FORT_PROJECTS,a.type)){
-  cursor=null;placementPreview=null;placing={type:'fortification',fortType:a.type};
-  $('dialog').close();hint('Choose a completed wall section.');return;
+  cursor=null;placementPreview=null;beginBuildPlacement({type:'fortification',fortType:a.type});
+  hint('Choose a completed wall section.');return;
  }
  if(act==='workedRoadMode'||act==='roadmode'&&a.kind==='dirt'){
   if(activeEarthTool(me())!=='shovel'){interfaceError('Equip a shovel first, then choose Work road hexes.',e);return;}
-  cursor=null;placementPreview=null;placing={type:'workedRoad'};$('dialog').close();
+  cursor=null;placementPreview=null;beginBuildPlacement({type:'workedRoad'});
   hint('Click or tap dry nearby ground to work one surface hex. Esc finishes.');hud();return;
  }
  if(['placement','roadmode','wallmode','zoning','livestockZoning'].includes(act)){
   cursor=null;placementPreview=null;
   const polygon=act==='zoning'||act==='livestockZoning';
   if(polygon){blockInput('mouse',false);clearInspection();selected=null;}
-  placing=act==='placement'?{...a,angle:0}:polygon?{id:a.id,type:act==='zoning'?'marketZone':'livestockZone',points:[]}:{...a,type:act==='wallmode'?'wall':'road'};
-  $('dialog').close();hint(act==='placement'?'Aim to see the footprint in orange, then click to stake the site.':polygon?'Mark each corner. Right-click or tap Undo to remove one. Press E or tap Finish zone when ready.':'Click the '+placing.type+' start, then the endpoint.');return;
+  beginBuildPlacement(act==='placement'?{...a,angle:0}:polygon?{id:a.id,type:act==='zoning'?'marketZone':'livestockZone',points:[]}:{...a,type:act==='wallmode'?'wall':'road'});
+  hint(act==='placement'?'Aim to see the footprint in orange, then click to stake the site.':polygon?'Mark each corner. Right-click or tap Undo to remove one. Press E or tap Finish zone when ready.':'Click the '+placing.type+' start, then the endpoint.');return;
  }
  if(act==='goto'){action({action:'move',x:Number(a.x),y:Number(a.y)});$('dialog').close();pan=false;return;}
  if(act==='drawWell'){const here=dialogContext;if(await action({action:act,id:a.id})&&dialogContext===here)body();return;}
@@ -8119,8 +8123,11 @@ $('body').addEventListener('submit',async e=>{
  if(e.target.id==='factionFoundingForm'){
   const f=new FormData(e.target),factionName=cleanFactionName(f.get('factionName')),factionColor=cleanFactionColor(f.get('factionColor'));
   if(!factionName||!factionColor){dialogContext.line='Choose a faction name and color.';dialogContext.error=true;body();return;}
-  cursor=null;placementPreview=null;placing={type:'flag',factionName,factionColor,angle:0};
-  $('dialog').close();hint('Aim to preview the orange flag footprint, then click to stake it. Escape or right-click cancels.');return;
+  cursor=null;placementPreview=null;
+  const prior=pageTrail.at(-1);
+  if(prior?.which==='build'){pageTrail.pop();open('build',prior.context,true,prior);}
+  beginBuildPlacement({type:'flag',factionName,factionColor,angle:0});
+  hint('Aim to preview the orange flag footprint, then click to stake it. Escape or right-click cancels.');return;
  }
 
  if(e.target.id==='githubBackupForm'){
@@ -8320,6 +8327,39 @@ async function submitRealmTalk(form,status,isCurrent,refocus){
   e.preventDefault();if(!mode)return;const epoch=talkEpoch;
   void submitRealmTalk(chatForm,chatStatus,()=>talkActive&&talkEpoch===epoch,()=>true);
  });
+// A touch map tap may produce its compatibility click after the menu
+// changes visibility. Do not let that click select another build card.
+// A new deliberate pointer press or keyboard activation remains available.
+let buildPlacementClickFence=false;
+document.addEventListener('pointerdown',()=>{buildPlacementClickFence=false;},true);
+document.addEventListener('click',e=>{
+ if(buildPlacementClickFence&&e.detail>0&&hudSheet.contains(e.target)){
+  e.preventDefault();e.stopImmediatePropagation();
+ }
+},true);
+// Build placement is an operation on the current build sheet, not a new
+// window. Keep its category, scroll, and navigation while the map is exposed.
+function beginBuildPlacement(plan){
+ placing=plan;buildPlacementClickFence=true;
+ if(dialogContext?.which==='build'&&hudDock.sheetVisible()){
+  plan.buildSheet=dialogContext;
+  hudDock.minimizeSheet();
+ }else $('dialog').close();
+ canvas.focus({preventScroll:true});
+}
+function finishBuildPlacement(plan){
+ if(placing!==plan)return false;
+ placing=null;cursor=null;placementPreview=null;rotatingPlacement=null;drag=null;
+ // A late server reply must never reopen a sheet after the player changed
+ // realms, became downed, or deliberately switched to a different interface.
+ if(plan.buildSheet&&mode&&me().hp>0&&!me().rescue&&!realmIsSoul(me())&&
+    hudSheet.open&&dialogContext===plan.buildSheet){
+  buildPlacementClickFence=true;
+  hudDock.showSheet();
+  body(true);
+ }
+ return true;
+}
 function cancelPlacement(){
  if(!placing)return false;
  // A submitted placement cannot be withdrawn before the server replies.
@@ -8327,7 +8367,7 @@ function cancelPlacement(){
  impactAudio.play('scrollFoldAway',.54);
  const kind=placing.type;
  if(kind==='musterGate'){resumeMusterGatePick();return true;}
- placing=null;cursor=null;placementPreview=null;rotatingPlacement=null;drag=null;
+ finishBuildPlacement(placing);
  hint(kind==='partyPing'?'Ping cancelled.':kind==='devPlayerMove'?'Player move cancelled.':'Placement cancelled.');hud();return true;
 }
 function escapeInRealm(){
@@ -8817,8 +8857,7 @@ const previewPalette={ok:['#54ce7024','#7fe99591'],bad:['#e8535625','#f37a7a94']
 let placementPreview=null;
 function enterStarterPlacement(zone){
  cursor=null;placementPreview=null;
- placing={type:'tent',angle:0,civicHome:true,zone};
- $('dialog').close();
+ beginBuildPlacement({type:'tent',angle:0,civicHome:true,zone});
  hint('Place at least half your Tent inside the outlined residential area. Clear, supply and build it to receive your deed.');
 }
 function roadChoice(plan,pt){

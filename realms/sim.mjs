@@ -37074,11 +37074,15 @@ function findStartingInhabitant(s,p){
  candidates.sort((a,b)=>a.id.localeCompare(b.id));
  return candidates[Math.floor(hash(s.seed,p.role,candidates.length,19020)*candidates.length)]??null;
 }
-export function inhabitStartingActor(s,role,npc){
+export function inhabitStartingActor(s,role,npc,{livingCopy=false}={}){
  const p=s.players[role];
  if(!p||p.realmOrigin||p.possessedBody||!alive(p)||!npc||s.people[npc.id]!==npc||!alive(npc)||npc.child||npc.rescue)return null;
  const town=s.director?.towns?.[npc.town]??knownBannerTown(s,npc.flag);
  const legacyJob=s.buildings[npc.job],family=familyIdentity(npc),seat=p.livingId,life=p.life;
+ // A living copy is the character who takes this starting role. Its
+ // portable identity, progression and equipment must not be replaced by
+ // the generated resident's stats or default possessions.
+ const savedHero=livingCopy?structuredClone(p):null;
  const appearance=validateHumanAppearance(p.appearance)??humanAppearance(p,s.seed);
  const pickedHome=alive(s.buildings[npc.home])?s.buildings[npc.home]:null;
  const inheritedHome=pickedHome&&HOUSING.includes(pickedHome.type)&&[null,undefined,npc.id].includes(pickedHome.claimedBy)&&
@@ -37092,13 +37096,22 @@ export function inhabitStartingActor(s,role,npc){
  const body=occupyStartingResident(s,p,npc,{
   ...realmSoulAPI,
   enter(s,q){
+   if(savedHero){
+    // Preserve only scenario-local pose, household, duty and body linkage.
+    // The worker is replaced (not duplicated), with no extra starter kit.
+    const local={};
+    for(const k of ['x','y','inside','houseHeight','houseRamp','aimX','aimY','face','flag','town','job','home','unit','watch','settled','familyIdentity','possessedBody','clearanceMove'])
+     if(q[k]!==undefined)local[k]=q[k];
+    for(const k of Object.keys(q))delete q[k];
+    Object.assign(q,savedHero,local,{vision:{},fogRevision:0});
+   }
    q.livingId=seat;if(life!==undefined)q.life=life;
    if(life===undefined)delete q.life;
    if(!seat)delete q.livingId;
    finishHeroAppearance(q,appearance,s.seed);
    // Household goods and the worker's own purse aren't shop tills or
    // bank deposits. The employing town keeps its own cargo and stock.
-   for(const goods of [npc.civic?.purse,npc.householdGoods])
+   for(const goods of savedHero?[]:[npc.civic?.purse,npc.householdGoods])
     for(const [id,n] of Object.entries(goods??{}))if(Number.isFinite(n)&&n>0)add(q.pack,id,n);
    // Unpaid salary is an entitlement, not gold to create on transfer.
    // Preserve the ledger without carrying the resident’s automated AI.
@@ -37162,14 +37175,14 @@ function nomadResign(s,p,j){
  noteWorld(s,'nomad.left',{journey:j.id,hero:p.id});
  return msg(true,faction?'You left the nomad party and its faction.':'You left the nomad party.');
 }
-export function applyRealmOrigin(s,role,kind,{inviterRole=null,joinTribe=false}={}){
+export function applyRealmOrigin(s,role,kind,{inviterRole=null,joinTribe=false,livingCopy=false}={}){
  const p=Number.isSafeInteger(role)&&role>=2?s.players[role]:null;
  if(!p||!alive(p)||p.realmOrigin||p.possessedBody||p.ghost||isSoul(p)||p.runEnded||p.rescue)return msg(false,'An origin can only begin a fresh character.');
  if(!['inhabitant','nomad','wolf'].includes(kind))return msg(false,'Choose one of the three origins.');
  let text,details={};
  if(kind==='inhabitant'){
   const npc=findStartingInhabitant(s,p);
-  if(!npc||!inhabitStartingActor(s,role,npc))return msg(false,'No eligible inhabitant was found. Please try again or choose a different origin.');
+  if(!npc||!inhabitStartingActor(s,role,npc,{livingCopy}))return msg(false,'No eligible inhabitant was found. Please try again or choose a different origin.');
   text='You awaken as '+p.name+(p.originOccupation?', '+p.originOccupation.toLowerCase():'')+'.';
  }else if(kind==='nomad'){
   if(joinTribe){
@@ -37184,7 +37197,7 @@ export function applyRealmOrigin(s,role,kind,{inviterRole=null,joinTribe=false}=
    text=join.joined?'You joined the nomad tribe. Speak to its captain for work.':'You joined a traveling nomad tribe. Stay close to the captain.';
   }else{
    const npc=createNomadJourney(s,p);
-   if(!npc||!inhabitStartingActor(s,role,npc))return msg(false,'No safe route was found for a nomad party. Please try again or choose a different origin.');
+   if(!npc||!inhabitStartingActor(s,role,npc,{livingCopy}))return msg(false,'No safe route was found for a nomad party. Please try again or choose a different origin.');
    bindNomadHero(s,npc,p);
    text='You awaken among a traveling company. Stay close to the captain.';
   }
