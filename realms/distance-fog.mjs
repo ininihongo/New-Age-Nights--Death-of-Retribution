@@ -3,7 +3,7 @@ const tuning={standard:[15,34],low:[9,23]};
 export function distanceFog(mode,x,y,scale,firstPerson=false,sight=22){
  // Strategic zoom is still a map, not a window through the local mist.
  if(!Object.hasOwn(tuning,mode)||!firstPerson&&scale<7)return null;
- const [near,far]=tuning[mode],extra=mode==='standard'?Math.max(0,sight+6-far):0;
+ const [near,far]=tuning[mode],extra=mode==='standard'?Math.min(14,Math.max(0,sight+6-far)):0;
  const inner=near+Math.round(extra*.78),outer=far+extra;
  return {mode,x,y,inner,outer,
   sx:Math.floor(x/8)*8+4,sy:Math.floor(y/8)*8+4};

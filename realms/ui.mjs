@@ -35,6 +35,7 @@ import {createObjectContacts,resourceContactGrace} from './object-contact.mjs';
 import {constructionLotContains,constructionLotRadius} from './construction-footprint.mjs';
 import {realmMagicAcademyView} from './sim.mjs';
 import {installElementalUI,elementalBookAction,elementalLegacyBookAction} from './elemental-ui.mjs';
+import {installSpellMediaUI} from './spell-media-ui.mjs';
 import {realmElementalView,realmElementalChannelVisual,isElementalEquipmentAction} from './sim.mjs';
 import {realmDeathLog,realmDeathReason,realmActionChannel,realmChannelBlocksMotion,realmChannelActionAttempt,realmBandageChoices,realmCanBandageOther} from './sim.mjs';
 import {BANDAGES} from './rules.mjs';
@@ -50,7 +51,7 @@ import {enableHexTerritory,territoryAt,territoryCount} from './territory.mjs';
 import {hexKey,hexCenter,hexCorners,hexesOverRect,streamingHex,terrainHex,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
 import {enableMarketEconomy} from './market-pricing.mjs';
 import {realmCaravanQuote} from './sim.mjs';
-import {buildingLevelQuote,enableLaborOnlyClaimFlags,isLaborOnlyClaimFlag,realmBuildingMaterials,realmBuildingPlacementQuote,realmResearchView,realmResearchTitle,realmHousingBlueprint,enableSettlementResearch} from './sim.mjs';
+import {buildingLevelQuote,enableLaborOnlyClaimFlags,isLaborOnlyClaimFlag,realmBuildingMaterials,realmBuildingPlacementQuote,realmResearchView,realmWizardVendorView,realmResearchTitle,realmHousingBlueprint,enableSettlementResearch} from './sim.mjs';
 import {enableBuildingLevels,buildingLevel,buildingWorkRate,buildingWorkerLimit,buildingHealthLimit,buildingStaffCount,buildingHasVacancy,workplaceStaffing,MAX_BUILDING_LEVEL,enableExpandedStorage} from './building-levels.mjs';
 import {enableRealmSouls,realmIsSoul} from './sim.mjs';
 import {livingId,newLivingId,isLiving,livingEnded,heroName,livingProfile,livingCopy,createLivingRoster} from './living-heroes.mjs';
@@ -411,6 +412,7 @@ let guardKey=false,pointer=null,localAim=null,gatherPending=false;
 let touchOwnsFacing=false,touchHeading=null,touchStrike=null;
 function releaseTouchFacing(){touchOwnsFacing=false;touchHeading=null;touchStrike=null;}
 const guardInputs=new Set();
+let spellMediaUI=null; // Mounted alongside the ordinary elemental interface.
 let cancelBlockTap=()=>{},guardEpoch=0;
 let selected=null,placing=null,army=null,keys=new Set(),noticeUntil=0,dialogContext=null,drag=null,pan=false,cursor=null;
 let rotatingPlacement=null;
@@ -822,7 +824,7 @@ async function warField(a){
  }
  let markedSoulFall=null;
  const corporealControls=['pack','spellbook','special','quests','build','ledger','talk','unstuck','attack','block','nearbyHeights','warField','partyPing'];
- const corporealPanels=new Set(['skills','pack','crafting','spellbook','elementalGrimoire','special','quests','build','ledger','talk','familyTree','furniture','building','construction','corpse','bodyCart','terrain','site','resident','requisition','ballista','posthouse','warCamp','fieldCampStaff','battlePlan','foundFaction','bed','lockedDoor','node','parley','rescue','social']);
+ const corporealPanels=new Set(['skills','pack','crafting','spellbook','elementalGrimoire','spellMedia','special','quests','build','ledger','talk','familyTree','furniture','building','construction','corpse','bodyCart','terrain','site','resident','requisition','ballista','posthouse','warCamp','fieldCampStaff','battlePlan','foundFaction','bed','lockedDoor','node','parley','rescue','social']);
  function soulStatus(p){
   if(p.magicStudy)return 'Studying a spell lesson · '+Math.max(1,Math.ceil(p.magicStudy.remaining))+'s · stay still';
   if(p.magicFizzleUntil>s.time)return 'The unmastered spell fizzled.';
@@ -1246,6 +1248,20 @@ function pendingAim(){
 }
 function blockInput(source,on){
  if(on&&(!mode||!gameplayControlsFree()||s.combatRules!==2||me().hp<=0||realmIsSoul(me())))return;
+ if(mode&&spellMediaUI?.isEquipped('spellDeck')){
+  // With a deck in hand Block queues one selected card, not sustained guard.
+  // Mobile Block toggles normally; deck taps deliberately leave it untoggled.
+  if(on){
+   if(source!=='touch-block'&&guardInputs.has(source))return;
+   if(source!=='touch-block')guardInputs.add(source);
+   spellMediaUI.queueSelected();
+  }else guardInputs.delete(source);
+  if(guardKey){
+   guardKey=false;guardEpoch++;$('block').setAttribute('aria-pressed','false');
+   void action({action:'guard',held:false},true);
+  }
+  return;
+ }
  if(on){guardInputs.add(source);}else guardInputs.delete(source);
  const held=guardInputs.size>0;
  if(held===guardKey)return;
@@ -1742,6 +1758,11 @@ handStatus.className='hand-status ui-surface';handStatus.setAttribute('aria-labe
 handStatus.innerHTML='<div data-hand-side="off"><span>Left hand</span><strong></strong></div><div data-hand-side="main"><span>Right hand</span><strong></strong></div><div data-hand-side="both" hidden><span>Both hands</span><strong></strong></div>';
 viewport.append(handStatus);
 const handRows=Object.fromEntries([...handStatus.children].map(el=>[el.dataset.handSide,[el,el.lastElementChild]]));
+function visibleMediaHands(p){
+ const state=realmHandStatus(p),n=p.spellMediaHand??p.spellMediaDraw?.held?.length??0;if(!n)return state;
+ const held=realmHandUse(p),label=n+' drawn card'+(n===1?'':'s');
+ if(held.main==='spellDeck'&&!held.off)state.off=label;else if(held.off==='spellDeck'&&!held.main)state.main=label;return state;
+}
 const carryingSummary=document.createElement('button');
 carryingSummary.id='carryingSummary';carryingSummary.className='carrying-summary';carryingSummary.type='button';
 carryingSummary.hidden=true;carryingSummary.setAttribute('aria-controls','dialog');
@@ -1800,7 +1821,7 @@ function refreshHandStatus(p,spirit){
  hide(handStatus,!!(!mode||spirit||p.runEnded||!s.realmHandsVersion));
  if(handStatus.hidden||hudDock.mobileActive()&&hudDock.minimized('hands'))return;
  refreshCarryingSummary(p);
- const state=realmHandStatus(p);
+ const state=visibleMediaHands(p);
  for(const [side,[row,value]] of Object.entries(handRows)){
   const hide=side==='both'?!state.both:state.both;
   if(row.hidden!==hide)row.hidden=hide;
@@ -2498,6 +2519,9 @@ async function toggleAttackMode(){
  finally{attackModePending=false;}
 }
 function elementalAttackStart(from,aim=null){
+ if(mode&&spellMediaUI?.isEquipped()&&!placing&&!me().carryIce&&!me().bodyCarry&&!me().carryingPlayerRole){
+  return spellMediaUI.cast(aim?{aim}:undefined);
+ }
  if(!mode||!me().elementalMode||me().carryIce||me().bodyCarry||me().carryingPlayerRole||placing)return false;
  if(elementalPress&&elementalPress.from===from&&(elementalPress.legacy||me().subclassReady||realmElementalView(s,me())?.focus!=='grimoire'))return true;
  const v=aim??aimHero(me()),picked=targetNow(),spell=readiedAttackSpell();
@@ -2514,6 +2538,7 @@ function elementalAttackEnd(from){
  return true;
 }
 function elementalAbortInput(){
+ if(mode&&spellMediaUI?.interrupt())return true;
  if(!mode||!elementalPress&&!me().elementalChannel)return false;
  const legacy=!!elementalPress?.legacy;
  elementalPress=null;
@@ -2524,7 +2549,7 @@ function elementalAbortInput(){
 const elementalUI=installElementalUI({
  viewport,view:()=>{
   if(!mode||spectator||realmIsSoul(me()))return null;
-  const v=realmElementalView(s,me()),spell=readiedAttackSpell(),subclassReady=subclassReadyView(me());
+  const base=realmElementalView(s,me()),v=mode==='live'&&s.spellMediaView&&base?{...base,media:s.spellMediaView}:base,spell=readiedAttackSpell(),subclassReady=subclassReadyView(me());
   return spell&&v?{...v,readiedSpell:REALM_SPELLS[spell].name,subclassReady:null}:v?{...v,subclassReady}:v;
  },
  dispatch:a=>action(a),canUse:()=>!!mode&&gameplayControlsFree()&&!placing&&!quickOpen()&&me().hp>0,
@@ -2533,6 +2558,19 @@ const elementalUI=installElementalUI({
  focusCasting:()=>{captureSheet();hudSheet.close();requestAnimationFrame(()=>elementalUI.focusCasting());},
  attackStart:aim=>elementalAttackStart('hud',aim),attackEnd:()=>elementalAttackEnd('hud'),attackCancel:elementalAbortInput,
  selectedTarget:()=>['person','enemy','player'].includes(selected?.sel)?selected.id:null
+});
+spellMediaUI=installSpellMediaUI({
+ viewport,view:()=>{
+  if(!mode||spectator||realmIsSoul(me()))return null;
+  if(mode==='live'&&s.spellMediaView)return {...s.spellMediaView,elementLetters:me().elementalKnown??['E','A','F','W']};
+  const v=realmElementalView(s,me()),m=v?.media;
+  return m?{...m,elementLetters:v.known}:null;
+ },
+ dispatch:async a=>{let reply;const ok=await action(a,false,r=>{reply=r;});return {...reply,ok};},
+ canUse:()=>!!mode&&gameplayControlsFree()&&!placing&&!quickOpen()&&me().hp>0,
+ registerPanel:(node,id)=>layoutEditor.register(node,id),syncLayout:()=>layoutEditor.sync(),
+ aim:()=>{const bearing=localAim??aimHero(me()),sample=elementalCursorAim()?.castAim;return {aim:bearing,castAim:sample??{dir:bearing}};},
+ openEditor:context=>open('spellMedia',context),gameplayFocus:()=>canvas.focus({preventScroll:true}),thought:thoughtNote
 });
 const soloTools=mountSoloToolGate({
  canUnlock:()=>mode!=='live',
@@ -2627,7 +2665,7 @@ function zoom(dir){if(movingInput())sample(performance.now());
  const before=cam.f;cam.f=Math.min(1,Math.max(0,cam.f+dir*.046));
  if(cam.f!==before)firstDay.mark('zoom');
 }
-canvas.addEventListener('wheel',e=>{e.preventDefault();if(layoutEditor.active()||adjustRangedMouse(e))return;zoom(Math.sign(-e.deltaY));},{passive:false});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(layoutEditor.active()||spellMediaUI?.wheel(e)||adjustRangedMouse(e))return;zoom(Math.sign(-e.deltaY));},{passive:false});
  // Consume field presses across mouse, pen, and touch before the map
  // handlers can select, attack, start a drag, or lock pointer controls.
  document.addEventListener('pointerdown',e=>{
@@ -3630,6 +3668,7 @@ function dropBodyWithAttack(aim){
 function primaryCombat(aim,quiet=false){
  if(mode&&realmIsSoul(me()))return false;
  if(dropBodyWithAttack(aim))return true;
+ if(mode&&spellMediaUI?.cast(aim?{aim,castAim:{dir:aim}}:undefined))return true;
  const spell=readiedAttackSpell();
  return action(spell?{action:'spell',spell,aim}:{action:'attack',aim,comboTap:true},quiet);
 }
@@ -3649,6 +3688,7 @@ function primaryAction(picked,allowCombat=true){
   if(!allowCombat)return thoughtNote('Move closer to gather this resource.');
  }
  if(!allowCombat)return false;
+ if(mode&&spellMediaUI?.cast(aim?{aim,castAim:{dir:aim}}:undefined))return true;
  const foe=frontActor(eye,aim);
  if(picked?.sel==='enemy'&&foe&&s.combatRules===2)return primaryCombat(aim);
  const node=nearbyResources(eye,aim).filter(q=>!(foe&&q.kind==='grass')).sort((a,b)=>a.d-b.d)[0];
@@ -3909,6 +3949,7 @@ function nearbyDoor(){
 async function attack(quiet=false,comboTap=false){
  if(mode&&realmIsSoul(me()))return false;
  if(layoutEditor.active()||dropBodyWithAttack())return;
+ if(mode&&spellMediaUI?.cast())return true;
  const a=targetNow(),door=a?.sel==='door'?s.buildings[a.id]:!a&&!s.combatRules?nearbyDoor():null;
  if(s.combatRules===2){
   if(door)return action({action:'attack',door:door.id,comboTap},quiet);
@@ -4322,7 +4363,7 @@ function refreshWorldStatus(p){
  $('region').textContent=(q?q.name.toUpperCase()+(q.stage?' · '+q.stage.toUpperCase():''):null)??(territoryAt(s,p.x,p.y)?'CLAIMED FRONTIER':'WILDERNESS')+' · HEX '+hexQ+' / '+hexR;
 }
 function hud(force=false){
- elementalUI.sync();
+ elementalUI.sync();spellMediaUI?.sync();
  updateInviteHud();
  inspectLiving(performance.now());
  refreshRequisitionPanel();
@@ -4421,6 +4462,7 @@ function openCrafting(category){
  pane.craftCategory=category;
  pane.craftSearch='';
  pane.craftOnly=false;
+ pane.craftStation='all';pane.craftPage=0;
  delete pane.craftRecipe;
  if(pane===dialogContext)body();else if(!open('crafting',null,false,pane))return;
  const categoryPicker=$('recipeCategory');
@@ -4486,7 +4528,7 @@ function physicalPackPanel(p,q){
 }
 function bodySlotsPanel(p){
  if(!s.realmHandsVersion)return '';
- const h=realmHandStatus(p);
+ const h=visibleMediaHands(p);
  const name=v=>v?(v==='haul'?'Loose haul':v==='load'?'Carrying load':v==='dirtBucket'?'Dirt bucket':v==='bucket'?'Water bucket':esc(display(v))):'Free';
  const active=p.weapon,mounts=realmWeaponMountOptions(active),slots=realmPackView(s,p)?.packs??[];
  const packAt=k=>slots.find(q=>q.equipped===k)?.kind;
@@ -4509,7 +4551,7 @@ function bodySlotsPanel(p){
 function characterCrafting(p){
  const supplies=realmCraftInventory(s,p);
  return '<section class="character-crafting" aria-label="Crafting recipes">'+nearbyCraftSummary(p)+
-  renderRpgCraft(p,inventoryState(p,supplies),packCraftEntries(p,currentCharacterStation(),supplies))+'</section>';
+  renderRpgCraft(p,{...inventoryState(p,supplies),husbandry:s.husbandry,craftRoom:p.inside&&s.buildings[p.inside]&&!houseLevel(p)&&canUseFactionService(s,p,s.buildings[p.inside])?s.buildings[p.inside]:null},packCraftEntries(p,currentCharacterStation(),supplies))+'</section>';
 }
 function nearbyCraftSummary(p){
  const nearby=realmCraftInventory(s,p,{groundOnly:true}),items=Object.entries(nearby).filter(([,n])=>n>0);
@@ -4578,7 +4620,7 @@ function personalInventorySections(p){
 }
 function packInventoryContents(p){
  const held=corpseOnActor(s,p);
- return (p.carryIce?'<p>Carrying one ice block. '+button('Set ice in hex ahead',{act:'dropIceBlock'})+'</p>':'')+
+ return (spellMediaUI?.inventoryMarkup()??'')+(p.carryIce?'<p>Carrying one ice block. '+button('Set ice in hex ahead',{act:'dropIceBlock'})+'</p>':'')+
   (held?'<p>Carrying '+esc(corpseName(p,held))+'. '+button('Put down body',{act:'dropCorpse'})+'</p>':'')+warPaperInventory(p)+inventory(p);
 }
 function inventory(p){
@@ -4588,7 +4630,7 @@ function inventory(p){
   (realmCarriedSalveCount(s,p)>0?'<p>'+button('Apply healing salve ('+realmCarriedSalveCount(s,p)+')',{act:'classApplySalve'})+'</p>':'')+(realmCarriedPotionCount(s,p)>0?'<p>'+button('Drink healing potion ('+realmCarriedPotionCount(s,p)+')',{act:'classDrinkPotion'})+'</p>':'')+(realmHeldVolatileOrb(p)?'<p>'+button('Throw held alchemist bomb',{act:'classThrowOrb'})+'</p>':'')+(realmHasLiveOrb(s,p)?'<p>'+button('Drop attached live alchemist bomb',{act:'classDropLiveOrb'})+'</p>':'')+(realmHasPinJam(s,p)?'<p>'+button('Remove attached clothespin',{act:'classRemovePin'})+'</p>':'')+carryingBreakdown(p)+renderRpgPack(p,{...inventoryState(p),...stock,objectIcons:dialogContext?.which==='corpse'});
 }
 function inventoryDoll(p,loot=false){
- const hands=realmHandStatus(p),use=realmHandUse(p),grips=realmHandPresentation(p),packs=realmPackPose(s,p)??{},light=p.portableLight?.mode==='belt'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null;
+ const hands=visibleMediaHands(p),use=realmHandUse(p),grips=realmHandPresentation(p),packs=realmPackPose(s,p)??{},light=p.portableLight?.mode==='belt'?PORTABLE_LIGHTS[p.portableLight.kind]?.item:null;
  const item=k=>k?display(k):null,slot=(key,label,item,icon,kind,actions=[],handDrag=null,handDrop=null)=>({key,label,item,icon,kind,actions,handDrag,handDrop});
  const mountedDrag=(source,kind)=>kind?{source,item:kind,gear:p.gearEquipped?.[source+'Weapon']??null}:null;
  const activeDrag=(side,k)=>k&&(k===p.weapon||k===p.auxWeapon)&&realmWeaponMountOptions(k).length?
@@ -4619,10 +4661,10 @@ function inventoryDoll(p,loot=false){
  };
  const slots=[
   slot('armor','Armor',item(p.armor),'armor',p.armor,p.armor?unequip('armor'):[]),
-  slot('left','Left hand',hands.off,'kit',visual(grips.off),handActions('off',use.off),activeDrag('off',use.off),handDrop('off',use.off)),
+  slot('left','Left hand',hands.off,'kit',visual(grips.off)??(hands.off?.includes(' drawn card')?'spellCard':null),handActions('off',use.off),activeDrag('off',use.off),handDrop('off',use.off)),
   slot('bodyPack','Body bag',item(packs.body),'pack',packs.body,gearPack('body')),slot('belt','Belt light',item(light),'rune',light,lightActions(light)),
   slot('back','Back sling',item(p.backWeapon),'kit',p.backWeapon,mounted('back',p.backWeapon),mountedDrag('back',p.backWeapon)),
-  slot('right','Right hand',hands.main,'kit',visual(grips.main),handActions('main',use.main),activeDrag('main',use.main),handDrop('main',use.main)),
+  slot('right','Right hand',hands.main,'kit',visual(grips.main)??(hands.main?.includes(' drawn card')?'spellCard':null),handActions('main',use.main),activeDrag('main',use.main),handDrop('main',use.main)),
   slot('hip','Hip loop',item(p.hipWeapon),'kit',p.hipWeapon,mounted('hip',p.hipWeapon),mountedDrag('hip',p.hipWeapon)),
   slot('backpack','Backpack',item(packs.back),'pack',packs.back,gearPack('back'))
  ];
@@ -4755,7 +4797,7 @@ function realmSpellbook(p){
   actions:p.readySpell===k?[rpgButton('Clear readied spell','clearSpell')]:[rpgButton('Ready spell','readySpell',{spell:k},true)]}));
  return renderRpgDossier(entries,dialogContext.rpgFocus?.spellbook,{section:'spellbook',name:'Learned spells',floating:true,iconsOnly:true,
   empty:'No learned spells. Buy a scroll at a market, then choose Learn spell in your pack.'})+
-  renderSubclassSpellbook(p,dialogContext.subclassSpellSelection)+elementalUI.spellbookMarkup()+
+  (spellMediaUI?.inventoryMarkup()??'')+renderSubclassSpellbook(p,dialogContext.subclassSpellSelection)+elementalUI.spellbookMarkup()+
   (known.length?'<p class="rpg-footnote">Equip a magical weapon. In Magic mode, Attack casts the readied spell. Clear it to return to elemental channeling. Press X to switch back to normal attacks.</p>':'');
 }
 
@@ -4788,11 +4830,11 @@ function localForge(b){
  const old=(b.queue??[]).filter(o=>!o.modular),legacy=Object.entries(b.stock??{}).some(([key,n])=>n>0&&GEAR[key]);
  const smith=s.armory===1?Object.values(s.people).find(n=>n.job===b.id&&canOpenRequisition(s,me(),n)):null;
  const commissions=smith?'<p>'+button('Commission arms',{act:'openRequisition',id:smith.id})+'</p>':'';
- return commissions+renderRealmForge(s,me(),b,dialogContext??{})+
+ return commissions+renderRealmForge(s,me(),b,{...dialogContext,craftInventory:realmCraftInventory(s,me())})+
   ((old.length||legacy||!b.generated&&s.armory!==1)?'<details class="workshop-record"><summary>Settlement and older forge orders</summary>'+
    (old.length?'<p class="dim">'+old.length+' other order(s) in progress.</p>':'')+
    (legacy?storage(b):'')+
-   (!b.generated&&s.armory!==1?'<p class="dim">Order standard supplies for workers and recruits from town stock.</p><div class="loot-grid">'+Object.entries(GEAR).filter(([k])=>k!=='shepherdCrook').map(([k,v])=>'<article class="loot-card"><strong>'+esc(v.name)+'</strong><small>'+esc(showQty(realmCost(s,v.cost,'gearCost')))+'</small>'+button('Order for town',{act:'forge',id:b.id,item:k,source:'town'})+'</article>').join('')+'</div>':'')+'</details>':'');
+   (!b.generated&&s.armory!==1?'<p class="dim">Order standard supplies for workers and recruits from town stock.</p><div class="loot-grid">'+Object.entries(GEAR).filter(([k,g])=>k!=='shepherdCrook'&&!g.spellMedia).map(([k,v])=>'<article class="loot-card"><strong>'+esc(v.name)+'</strong><small>'+esc(showQty(realmCost(s,v.cost,'gearCost')))+'</small>'+button('Order for town',{act:'forge',id:b.id,item:k,source:'town'})+'</article>').join('')+'</div>':'')+'</details>':'');
 }
 function localCounter(t){
  return renderRealmShop(s,me(),t,dialogContext,realmTradePrice);
@@ -4819,8 +4861,8 @@ function market(b){
   renderCaravanOrder(b,st,gold,dialogContext.orderDraft,dialogContext.orderPrice)+animalCounter(b);
 }
 function civicForgeStock(b){
- const modular=Object.values(b.civicGear??{}).filter(g=>g?.id&&GEAR[g.kind]);
- const plain=list(b.stock).filter(([k])=>GEAR[k]&&k!=='ballista');
+ const modular=Object.values(b.civicGear??{}).filter(g=>g?.id&&GEAR[g.kind]&&!GEAR[g.kind].spellMedia);
+ const plain=list(b.stock).filter(([k])=>GEAR[k]&&!GEAR[k].spellMedia&&k!=='ballista');
  if(!modular.length&&!plain.length)return '';
  const money=me().pack.gold??0;
  const row=(kind,id,rarity,detail)=>{
@@ -4834,10 +4876,17 @@ function civicForgeStock(b){
 }
 function civicMarketStock(n,p){
  if(n.civicStall?.phase!=='open')return '';
+ const written=realmWizardVendorView(s,p,n);
  const goods=list(n.civicStall.stock).map(([k])=>[k,civicStallQuantity(s,n,k)]).filter(([k,qty])=>qty>0&&k!=='gold'&&COMMODITIES.includes(k));
  return '<h3>'+(n.civicStall.counter?'Market counter':'Market stall')+'</h3><p class="dim">Your purse: '+(p.pack.gold??0)+'g</p>'+
   (goods.map(([k,qty])=>{const price=s.marketEconomy===1?civicRetailPrice(s,k,n.flag):realmTradePrice(s,k,'buy');return '<div class="row"><span>'+esc(display(k))+'<small>'+qty+' available</small></span>'+
-   button('Buy one · '+price+'g',{act:'civicStallBuy',id:n.id,item:k,quote:price})+'</div>';}).join('')||'<p>The merchant has no goods left.</p>');
+   button('Buy one · '+price+'g',{act:'civicStallBuy',id:n.id,item:k,quote:price})+'</div>';}).join('')||(!written.length?'<p>The merchant has no goods left.</p>':''))+
+  (written.length?'<h4>Written spells from settlement inventory</h4>'+written.map(g=>{
+   const details=g.spells?g.spells.map(x=>x.name+' · '+x.duration+'s').join(' / '):
+    'Tier '+g.tier+' · '+g.duration+'s · '+(g.elements??[]).join(' + ')+(g.offensive?' · Offensive':' · Utility or defense');
+   return '<div class="row"><span><strong>'+esc(g.name)+'</strong><small>'+esc(details)+'</small></span>'+
+    button('Buy · '+g.price+'g',{act:'wizardScrollBuy',id:n.id,store:g.store,gear:g.id,quote:g.price})+'</div>';
+  }).join(''):'');
 }
 function canHostReleaseClaim(b){
  return mode==='live'&&party.host===true&&realmHostClaimAt(s,me(),b);
@@ -4941,15 +4990,25 @@ function furnitureUsePanel(context){
   out+=liveStockRegion('fixture',fixtureBucketContents(p,f,storage));
  }
  if(result.recipes?.length){
-  out+='<details open><summary>Recipes</summary>'+result.recipes.map(q=>{
-   const cost=Object.entries(q.inputs??{}).map(([k,n])=>n+' '+display(k)).join(', ');
-   return '<div class="row"><span><strong>'+esc(q.name??display(q.item))+'</strong><small>'+esc(cost)+'</small></span>'+
-    (q.disabled?'<button type="button" disabled>Make</button>':act('Make','start',{item:q.item}))+'</div>';
-  }).join('')+'</details>';
+  const available=realmCraftInventory(s,p),free=s.freePlay===true,query=String(dialogContext.workshopSearch??'').slice(0,90),only=!!dialogContext.workshopOnly;
+  const terms=query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  const rows=result.recipes.map(q=>{
+   const name=q.name??display(q.item),materials=free?[]:Object.entries(q.inputs??{}).filter(([,n])=>n>0),
+    ready=!q.disabled,short=materials.some(([k,n])=>(available[k]??0)<n),key=[name,...Object.keys(q.inputs??{}).map(display)].join(' ').toLocaleLowerCase();
+   return {q,name,materials,ready,short,key,shown:(!only||ready)&&terms.every(v=>key.includes(v))};
+  }).sort((a,b)=>Number(b.ready)-Number(a.ready)||a.name.localeCompare(b.name));
+  out+='<details class="craft-fixture-list" open><summary>Workshop recipes ('+rows.length+')</summary><section class="craft-workshop-filter" data-craft-workshop>'+
+   '<div class="recipe-filters"><label>Search this workshop<input type="search" data-workshop-search maxlength="90" value="'+esc(query)+'" placeholder="Product or ingredient"></label><label class="craftable-filter"><input type="checkbox" data-workshop-only'+(only?' checked':'')+'> Ready here only</label></div>'+
+   '<p class="dim" data-workshop-count>'+rows.filter(row=>row.shown).length+' / '+rows.length+' recipes</p><div class="craft-workbench-grid">'+rows.map(({q,name,materials,ready,short,key,shown})=>
+    '<article class="craft-workbench-card"'+(shown?'':' hidden')+' data-workshop-recipe="'+esc(key)+'" data-workshop-ready-now="'+String(ready)+'"><header><strong>'+esc(name)+'</strong><span class="recipe-status" data-state="'+(ready?'ready':'missing')+'">'+(ready?'Ready':short?'Materials missing':'Busy / unavailable')+'</span></header>'+
+    '<div class="craft-workbench-meta"><b>Makes ×'+esc(q.count??1)+(q.byproducts?' + '+esc(Object.entries(q.byproducts).map(([k,n])=>n+' '+display(k)).join(', ')):'')+'</b>'+(Number.isFinite(q.seconds)?'<small>'+esc(q.seconds)+' s</small>':'')+'</div>'+
+    (free?'<p class="dim">No ingredients (Free Play)</p>':'<ul class="recipe-requirements">'+materials.map(([k,n])=>'<li '+((available[k]??0)<n?'data-material-short':'')+'><span>'+esc(n+' '+display(k))+'</span><small>'+esc((available[k]??0)+' in reach'+((available[k]??0)<n?' · '+(n-(available[k]??0))+' missing':' ✓'))+'</small></li>').join('')+'</ul>')+
+    '<div class="recipe-actionbar">'+(ready?act(q.item==='plank'?'Saw boards':'Make','start',{item:q.item}):'<button type="button" disabled>Make</button>')+'</div></article>'
+   ).join('')+'</div></section></details>';
  }
  if(result.batch){
   const ready=typeof result.batch.ready==='number'?result.batch.ready<=s.time:!!result.batch.ready;
-  out+='<p class="dim" data-fixture-pending="'+String(!ready)+'">'+esc(ready?'Ready to collect: '+display(result.batch.item):display(result.batch.item)+' is being prepared.')+'</p>'+
+  out+='<p class="dim" data-fixture-pending="'+String(!ready)+'">'+esc(ready?'Ready to collect: '+(result.batch.outputs?Object.entries(result.batch.outputs).map(([k,n])=>n+' '+display(k)).join(' + '):display(result.batch.item)):display(result.batch.item)+' is being prepared.')+'</p>'+
    (ready&&!(result.actions??[]).some(a=>a.mode==='claim')?act('Collect output','claim'):'');
  }
  if(typeof result.text==='string'){
@@ -4957,7 +5016,7 @@ function furnitureUsePanel(context){
   if(result.canWrite)out+='<form id="fixtureWrite"><label>Note <textarea name="note" maxlength="240" rows="3">'+esc(result.text)+'</textarea></label><button type="submit">Save note</button></form>';
  }
  if(result.forge)out+='<p>'+button(dialogContext.fixtureForge?'Back to furnishing':'Open forge',{act:'furnitureForge'})+'</p>';
- if(result.forge&&dialogContext.fixtureForge)return out+renderRealmForge(s,p,{id,generated:true},dialogContext);
+ if(result.forge&&dialogContext.fixtureForge)return out+renderRealmForge(s,p,{id,generated:true},{...dialogContext,craftInventory:realmCraftInventory(s,p)});
  if(!result.reason&&['bench','vat'].includes(f.kind))out+=renderRealmWorkshopParts(s,p,{id,kind:f.kind,fixture:true,building:b?.id},{button,available:realmCraftInventory(s,p)});
  if(!result.reason&&['bench','table','loom'].includes(f.kind))out+=packStationLink({id,inside:b?.id,station:'fixture'});
  if(canPackFurniture(s,p,b,id))out+='<p>'+button('Pack up',{act:'furniturePack',...link})+'</p>';
@@ -5145,6 +5204,7 @@ function universityResearchPane(n){
  return '<section class="university-research" aria-label="University research"><h3>Study a building upgrade</h3>'+
   '<p>Discover the next level for one building type in '+esc(researchTownName(row.flag))+
   '. When the study finishes, you can upgrade existing buildings there. Research the Hut to start permanent housing, then Hovel and House. Tents always remain available.</p>'+
+  '<p class="dim">When not studying buildings, qualified mages seek physical writing materials and inscribe known spells. Completed magic is sent to settlement vendors.</p>'+
   (row.reason?'<p class="dim">'+esc(row.reason)+'</p>':'')+form+(jobs?'<h4>Current studies</h4><ul class="research-job-list">'+jobs+'</ul>':'')+'</section>'+back;
 }
 function universityResearchLedger(b){
@@ -5299,7 +5359,7 @@ function buildingPane(b){
  }
  if(HOUSING.includes(b.type))return top+'<p>Capacity '+BUILD[b.type][3]+'. Travellers inspect the town and only move in if food and water are stocked.</p>';
  const station=industryStation(b.type);
- const workshop=station?industryPane(s,me(),b,{button,esc,display,available:realmCraftInventory(s,me())})+(['joinery','loomhouse'].includes(b.type)&&me().inside===b.id&&!houseLevel(me())&&canUseFactionService(s,me(),b)?packStationLink({id:b.id,station:'building'}):''):'';
+ const workshop=station?industryPane(s,me(),b,{button,esc,display,available:realmCraftInventory(s,me()),context:dialogContext})+(['joinery','loomhouse'].includes(b.type)&&me().inside===b.id&&!houseLevel(me())&&canUseFactionService(s,me(),b)?packStationLink({id:b.id,station:'building'}):''):'';
  if(scripted()&&b.type==='tavern')return top+(me().inside!==b.id?'<p>Open the door and enter to see the menu.</p>':'<p>The innkeeper carries supplies from the storehouse. The banker collects '+civicTownPolicy(s.buildings[b.flag]).tavernLevy+'% of sales each evening.</p><h3>Food &amp; drink</h3>'+Object.keys(TAVERN_MENU).map(k=>{const price=tavernPrice(s,b,k);return '<div class="row"><span>'+esc(display(k))+' · '+(b.stock[k]??0)+' available</span>'+((b.stock[k]??0)>0?button('Buy · '+price+'g',{act:'tavernBuy',id:b.id,item:k,quote:price}):'<small>Sold out</small>')+'</div>';}).join(''));
  if(scripted()&&b.type==='smith')return top+(me().inside===b.id?civicForgeStock(b)+localForge(b)+workshop:'<p>Enter the forge to use the smithing equipment or talk to the smith.</p>'+workshop);
  if(b.type!=='smith'&&workshop)return top+workshop+(['joinery','tannery'].includes(b.type)&&me().inside===b.id&&!houseLevel(me())?
@@ -5319,7 +5379,7 @@ function buildingPane(b){
  if(b.type==='smith'){
   return top+'<p>Self-forge from your pack, or commission legendary work. A smith gathers storehouse materials on foot and works over several days.</p>'+
    (b.queue.length?'<p>'+b.queue.length+' queued · '+esc(display(b.queue[0].item))+' · '+Math.floor(b.queue[0].progress/realmCommissionSeconds(s)*100)+'%</p>':'')+
-   storage(b)+Object.entries(GEAR).filter(([k])=>k!=='shepherdCrook').map(([k,g])=>'<div class="row"><span>'+esc(g.name)+'<small>'+esc(showQty(realmCost(s,g.cost,'gearCost')))+'</small></span>'+
+   storage(b)+Object.entries(GEAR).filter(([k,g])=>k!=='shepherdCrook'&&!g.spellMedia).map(([k,g])=>'<div class="row"><span>'+esc(g.name)+'<small>'+esc(showQty(realmCost(s,g.cost,'gearCost')))+'</small></span>'+
     button('Forge yourself',{act:'forge',id:b.id,item:k,self:1})+button('Commission (pack)',{act:'forge',id:b.id,item:k,source:'pack'})+button('Commission (town)',{act:'forge',id:b.id,item:k,source:'town'})+'</div>').join('');
  }
  if(MILITARY[b.type]||b.type==='trapperYard'){
@@ -5551,6 +5611,7 @@ $('body').addEventListener('input',e=>{
  form.querySelector('[type=submit]').disabled=!valid||!q.ok||!q.total;
 });
 $('body').addEventListener('toggle',e=>{
+ if(e.target.hasAttribute?.('data-craft-shopping')&&dialogContext?.which==='crafting'&&e.target.isConnected)dialogContext.craftShoppingOpen=e.target.open;
  if(dialogContext?.which==='requisition'&&e.target.dataset.armsGroup&&e.target.isConnected)
   dialogContext.armsGroups=[...$('body').querySelectorAll('[data-arms-group][open]')].map(el=>el.dataset.armsGroup);
 },true);
@@ -5965,6 +6026,25 @@ function prepareSpellcraftPractice(){
  put(KEY,s);pane.gameplay=soloGameplayAction({op:'view',targetRole:role}).gameplay;
  pane.line='Prepared '+spells.length+' actual seeded mastery spells and '+Math.min(10,ordered.length)+' hotbar slots. '+(equip.ok?'Grimoire equipped. ':'Equip the grimoire from your inventory. ')+(drop.ok?'Water dropped next to you. ':'Drop water from inventory on dry ground.')+' Close this window and test; refill vitals here when needed.';
  pane.error=false;hud(true);body();
+}
+// Developer-only material kit: supplies physical blank items, not spell
+// knowledge, equipped state, mana, or successful casts.
+function prepareSpellMediaMaterials(){
+ if(mode!=='solo'||!soloTools.unlocked()||dialogContext?.which!=='gameplayTools')return;
+ const p=me(),pane=dialogContext;
+ if(p.hp<=0||p.rest||realmIsSoul(p)||realmActionChannel(p)){
+  pane.line='Return to a healthy, idle body before adding spell media materials.';pane.error=true;body();return;
+ }
+ const stock=realmCraftInventory(s,p);let added=[],failed=[];
+ for(const [item,want] of [['paper',6],['blankSpellCard',12],['spellDeck',1],['parchmentRoll',1]]){
+  const n=Math.max(0,want-(stock[item]??0));if(!n)continue;
+  const r=realmEditStock(s,role,{targetRole:role,item,amount:n});
+  (r.ok?added:failed).push(n+' '+display(item));
+ }
+ put(KEY,s);pane.gameplay=soloGameplayAction({op:'view',targetRole:role}).gameplay;
+ pane.line=(failed.length?'Could not provide '+failed.join(', ')+'. ':'Spell media materials ready. ')+
+  (added.length?'Added '+added.join(', ')+'. ':'')+'Open Inventory → Write & manage spells. Stow weapons, shields and carried tools to leave both hands free, then equip one prepared medium. Test recording and casting normally.';
+ pane.error=failed.length>0;hud(true);body();
 }
 function gameplayFormValues(form){
  const fields={};
@@ -6561,6 +6641,12 @@ function body(keepDrafts=false){
  const oldSpecialCenter=oldSpecialBoard?{x:(oldSpecialBoard.scrollLeft+oldSpecialBoard.clientWidth/2-Number(oldSpecialBoard.dataset.ox))/Number(oldSpecialBoard.dataset.scale),
   y:(oldSpecialBoard.scrollTop+oldSpecialBoard.clientHeight/2-Number(oldSpecialBoard.dataset.oy))/Number(oldSpecialBoard.dataset.scale)}:null;
  syncCharacterTabs(which);
+ if(which==='spellMedia'){
+  $('title').textContent='Spell media';$('sheetSection').textContent='Scrolls, cards and parchment';
+  $('dialog').dataset.sheet=which;$('dialog').classList.add('wide-workshop');
+  $('dialog').classList.remove('object-studio-sheet');
+  delete h.dataset.rendered;spellMediaUI?.renderEditor(h,context);return;
+ }
  if(which==='elementalGrimoire'){
   $('title').textContent='Grimoire';$('sheetSection').textContent='Spell writing';
   $('dialog').dataset.sheet=which;$('dialog').classList.add('wide-workshop');
@@ -6604,7 +6690,7 @@ function body(keepDrafts=false){
  const shell=$('dialog');shell.dataset.sheet=which;
  $('sheetSection').textContent=sections[which]??'New Age Nights';
  shell.classList.toggle('wide-workshop',isCharacterPage(which)||['site','ledger','party','fallen','familyTree','soulSuccession','corpse'].includes(which)||
-  which==='building'&&['market','smith'].includes(b?.type));
+  which==='building'&&(['market','smith'].includes(b?.type)||industryStation(b?.type)));
  let out='';
  if(which==='posthouse')out=warPostPanel(warPostData(),context,dialogContext);
  if(which==='postalNote')out=warPostNoteMarkup(context)+button('Back to inventory',{act:'warPostBackToPack'});
@@ -6711,7 +6797,7 @@ function body(keepDrafts=false){
  if(which==='developerTools'&&localDeveloperControls()&&!mode)out=
   '<p>Developer mode is enabled for this tab. You can change the rules for your next solo realm or start Spectator. Tools that affect a realm are available after you enter it.</p>'+
   '<div class="commands">'+button('Game rules',{act:'gameOptions'})+' '+button('Start Spectator',{act:'developerSpectator'})+'</div>';
- if(which==='gameplayTools'&&mayUseGameplay())out=(mode==='solo'&&soloTools.unlocked()?'<section><h3>Spellcraft practice</h3><p class="dim">Fresh solo characters only. Raises SPECIAL to 200, learns genuine seeded branches, assigns a practice hotbar, and supplies a grimoire, lit torch and water. No multiplayer access or source requirements are bypassed.</p>'+button('Prepare spellcraft practice kit',{act:'devSpellcraftPractice'})+' '+button('Refill & reset spellcraft recovery',{act:'devSpellcraftRefill'})+'</section>':'')+developerGameplayPanel(dialogContext.gameplay,role,gameplayTargets(),dialogContext.gameplayBusy);
+ if(which==='gameplayTools'&&mayUseGameplay())out=(mode==='solo'&&soloTools.unlocked()?'<section><h3>Spellcraft practice</h3><p class="dim">Fresh solo characters only. Raises SPECIAL to 200, learns genuine seeded branches, assigns a practice hotbar, and supplies a grimoire, lit torch and water. No multiplayer access or source requirements are bypassed.</p>'+button('Prepare spellcraft practice kit',{act:'devSpellcraftPractice'})+' '+button('Refill & reset spellcraft recovery',{act:'devSpellcraftRefill'})+'</section><section><h3>Spell media materials</h3><p class="dim">Top up blank paper, cards, a deck and a parchment roll in the local character’s real inventory. Uses normal inscription, equipment and spell requirements.</p>'+button('Prepare spell media materials',{act:'devSpellMediaMaterials'})+'</section>':'')+developerGameplayPanel(dialogContext.gameplay,role,gameplayTargets(),dialogContext.gameplayBusy);
  if(which==='gameOptions')out=gameOptionsPanel();
  if(which==='connections')out=connectionsPanel();
  if(which==='talk')out='<form id="talkForm" class="talk-compose" autocomplete="off"><label class="talk-voice">Voice <select name="voice" aria-describedby="talkVoiceHint">'+Object.entries(REALM_VOICES).map(([id,name])=>'<option value="'+id+'"'+(id===talkVoice?' selected':'')+'>'+name+'</option>').join('')+'</select></label><input id="talkInput" name="message" maxlength="360" enterkeyhint="send" aria-label="Message" placeholder="Say something…" required><button class="prim" type="submit">Send</button></form>'+
@@ -7007,19 +7093,41 @@ function updateRecipeSearch(e){
  const field=e.target,which=dialogContext?.which;
  if(which!=='crafting'||field.id!=='recipeSearch'||e.isComposing||dialogContext.craftSearch===field.value)return;
  const selection=[field.selectionStart,field.selectionEnd,field.selectionDirection];
- dialogContext.craftSearch=field.value.slice(0,90);body();
+ dialogContext.craftSearch=field.value.slice(0,90);dialogContext.craftPage=0;delete dialogContext.craftRecipe;body();
  const next=$('recipeSearch');
  next?.focus({preventScroll:true});
  if(next&&selection[0]!==null)next.setSelectionRange(...selection);
 }
+function filterWorkshopRecipes(root){
+ const field=root?.querySelector('[data-workshop-search]'),filter=root?.querySelector('[data-workshop-only]');
+ if(!field||!filter)return;
+ const terms=field.value.slice(0,90).toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+ let count=0,all=0;
+ for(const row of root.querySelectorAll('[data-workshop-recipe]')){
+  all++;row.hidden=(filter.checked&&row.dataset.workshopReadyNow!=='true')||!terms.every(v=>row.dataset.workshopRecipe.includes(v));
+  if(!row.hidden)count++;
+ }
+ const label=root.querySelector('[data-workshop-count]');if(label)label.textContent=count+' / '+all+' recipes';
+}
+function updateWorkshopSearch(e){
+ if(!dialogContext||e.isComposing||!e.target.matches('[data-workshop-search],[data-workshop-only]'))return;
+ const root=e.target.closest('[data-craft-workshop]');if(!root)return;
+ dialogContext.workshopSearch=root.querySelector('[data-workshop-search]').value.slice(0,90);
+ dialogContext.workshopOnly=root.querySelector('[data-workshop-only]').checked;
+ filterWorkshopRecipes(root);
+}
+$('body').addEventListener('input',updateWorkshopSearch);
+$('body').addEventListener('compositionend',updateWorkshopSearch);
+$('body').addEventListener('change',updateWorkshopSearch);
 $('body').addEventListener('input',updateRecipeSearch);
 $('body').addEventListener('compositionend',updateRecipeSearch);
 $('body').addEventListener('change',async e=>{
- if(dialogContext?.which==='crafting'&&['recipeCategory','recipeOnly'].includes(e.target.id)){
+ if(dialogContext?.which==='crafting'&&['recipeCategory','recipeStation','recipeOnly'].includes(e.target.id)){
   if(e.target.id==='recipeCategory'){
    dialogContext.craftCategory=e.target.value;
-   delete dialogContext.craftRecipe;
-  }else dialogContext.craftOnly=e.target.checked;
+  }else if(e.target.id==='recipeStation')dialogContext.craftStation=e.target.value;
+  else dialogContext.craftOnly=e.target.checked;
+  dialogContext.craftPage=0;delete dialogContext.craftRecipe;
   body();
   markPacksViewed();
   return;
@@ -7557,6 +7665,7 @@ if(act==='livestockAction'){
   if(await action(act==='subclassClear'?{action:'subclassReady',id:null}:{action:'subclassReady',id:a.id,letters:[...(a.code??'')]},false)&&here===dialogContext)body();
   return;
  }
+ if(act==='spellMediaOpen'){itemPopups.close();return spellMediaUI?.open({kind:a.kind??'scroll',id:a.id});}
  if(act==='elementalOpenGrimoire')return elementalUI.open(a.book);
  if(act==='elementalBindLegacyBook'){
   await action({action:'elemental',op:'bindLegacyBook'},false,r=>{if(r?.ok&&r.bookId)elementalUI.open(r.bookId);});return;
@@ -7574,19 +7683,23 @@ if(act==='livestockAction'){
   if(e.detail&&matchMedia('(max-width: 620px)').matches)current?.closest('.rpg-dossier')?.querySelector('.rpg-detail')?.scrollIntoView({block:'nearest'});
   return;
  }
- if(dialogContext?.which==='crafting'&&['selectCraftRecipe','craftPlanChange','clearCraftPlan'].includes(act)){
+ if(dialogContext?.which==='crafting'&&['selectCraftRecipe','craftFindIngredient','craftPage','craftPlanChange','clearCraftPlan'].includes(act)){
   impactAudio.play('paperPlans',.52);
-  if(act==='selectCraftRecipe'){
-   dialogContext.craftRecipe=a.id;
-   body();return;
+  if(act==='selectCraftRecipe'||act==='craftFindIngredient'){
+   if(act==='craftFindIngredient'){dialogContext.craftCategory='all';dialogContext.craftStation='all';dialogContext.craftSearch='';dialogContext.craftOnly=false;delete dialogContext.craftPage;}
+   dialogContext.craftRecipe=a.id;body();
+   const detail=$('body').querySelector('.recipe-detail');
+   if(detail&&detail.getBoundingClientRect().top>=$('body').querySelector('.recipe-browser').getBoundingClientRect().bottom-1)detail.scrollIntoView({block:'nearest'});
+   return;
   }
+  if(act==='craftPage'){dialogContext.craftPage=Math.max(0,Number(a.page)||0);delete dialogContext.craftRecipe;body();return;}
   const plan=dialogContext.craftPlan??={};
   if(act==='clearCraftPlan')dialogContext.craftPlan={};
   else if(/^[A-Za-z0-9:_-]{1,80}$/.test(a.id??'')){
    const n=Object.hasOwn(plan,a.id)?plan[a.id]:0;
    if(a.mode==='remove'&&n<=1)delete plan[a.id];
    else if(a.mode==='remove')plan[a.id]=n-1;
-   else if(a.mode==='add'&&n<99&&(n||Object.keys(plan).length<20))plan[a.id]=n+1;
+   else if(a.mode==='add'&&n<99&&(n||Object.keys(plan).length<20)){plan[a.id]=n+1;dialogContext.craftShoppingOpen=true;}
   }
   body();return;
  }
@@ -7817,6 +7930,7 @@ if(act==='livestockAction'){
  if(act==='partyOpen'){if(mode!=='solo'||soloTools.unlocked()){open('party');void refreshSoulRoster();}return;}
  if(act==='openGameplay'&&mayUseGameplay()){open('gameplayTools');void useGameplay('view',null,role);return;}
  if(act==='refreshGameplay'&&dialogContext?.which==='gameplayTools'){void useGameplay('view');return;}
+ if(act==='devSpellMediaMaterials'){prepareSpellMediaMaterials();return;}
  if(act==='devSpellcraftPractice'){prepareSpellcraftPractice();return;}
  if(act==='devSpellcraftRefill'&&mode==='solo'&&soloTools.unlocked()&&dialogContext?.which==='gameplayTools'){
   const p=me(),r=applyDevCharacter(s,p,{refill:true,clearRecovery:true});if(r.ok){if(p.cooldowns)delete p.cooldowns['procedural-elemental'];put(KEY,s);}
@@ -8304,6 +8418,7 @@ function keydown(e){
  if(!acceptsPerspectiveKeys(e))revealFirst.reset();
  else if(revealFirst.key(e,true)){e.preventDefault();return;}
  if(elementalUI.keydown(e))return;
+ if(mode&&spellMediaUI?.isEquipped()&&e.key===' '&&e.repeat&&!directHudInput(e.target)){e.preventDefault();return;}
  if(mode&&e.key===' '&&!e.synthetic&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&!quickOpen()&&
     gameplayControlsFree()&&!e.target?.closest?.('button,input,textarea,select,summary,a,[contenteditable]')&&elementalAttackStart('key')){
   e.preventDefault();return;
@@ -8501,7 +8616,7 @@ window.addEventListener('keyup',e=>{
 });
 window.addEventListener('blur',()=>{elementalAbortInput();cancelBlockTap();interruptedKeys.clear();earthPress=null;heldAttack=null;revealFirst.reset();if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelBlockTap();earthPress=null;heldAttack=null;if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();}});
-window.addEventListener('pagehide',()=>{clearTouchBlock();cancelIdleSoloSave();if(mode==='solo'){if(me().elementalChannel)applyRealm(s,role,{action:'elemental',op:'interrupt'});put(KEY,s);}});
+window.addEventListener('pagehide',()=>{clearTouchBlock();cancelIdleSoloSave();if(mode==='solo'){if(me().elementalChannel)applyRealm(s,role,{action:spellMediaUI?.isEquipped()?'spellMedia':'elemental',op:'interrupt'});put(KEY,s);}});
 // Feed gamepad through the same motion buffer, actions and targeting as PC/touch.
 function setPadMovement(x,y){
  const was=padX!==0||padY!==0;padX=x;padY=y;
@@ -8527,7 +8642,7 @@ function pollRealmGamepad(now){
  const focused=document.activeElement,menu=$('gameMenu');
  const root=origins?.open?origins:creator?.open?creator:sheetBlocksMovement()?hudSheet:!mode?$('lobby'):
   hudDock.sheetVisible()&&hudSheet.contains(focused)?hudSheet:
-  quickOpen()&&menu.contains(focused)?menu:!elementalUI.elementalRoot.hidden&&elementalUI.elementalRoot.contains(focused)?elementalUI.elementalRoot:firstDay.focused()?$('firstDayTutorial'):null;
+  quickOpen()&&menu.contains(focused)?menu:spellMediaUI?.root&&!spellMediaUI.root.hidden&&spellMediaUI.root.contains(focused)?spellMediaUI.root:!elementalUI.elementalRoot.hidden&&elementalUI.elementalRoot.contains(focused)?elementalUI.elementalRoot:firstDay.focused()?$('firstDayTutorial'):null;
  if(root!==padScope){padScope=root;padMovementNeedsCenter=true;padGuardNeedsRelease=true;}
  const state=realmPad.poll(now,!document.hidden&&document.hasFocus());
  const ready=!!state?.ready;
@@ -8549,6 +8664,13 @@ function pollRealmGamepad(now){
  if(!root&&!touchX&&!touchY&&(state.look.some(Boolean)||state.move.some(Boolean)||state.pushed(PAD.attack)))releaseTouchFacing();
  if(state.move[0]===0&&state.move[1]===0)padMovementNeedsCenter=false;
  if(!state.down(PAD.guard))padGuardNeedsRelease=false;
+ if(root===spellMediaUI?.root){
+  clearPadInput(now);reticle.hidden=true;
+  if(state.pushed(PAD.back)){canvas.focus({preventScroll:true});return;}
+  if(state.pushed(PAD.guard)){spellMediaUI.queueSelected();return;}
+  if(state.pushed(PAD.attack)){spellMediaUI.cast();return;}
+  padMenus.update(state,root);return;
+ }
  if(root===elementalUI.elementalRoot){
   clearPadInput(now);
   reticle.hidden=true;

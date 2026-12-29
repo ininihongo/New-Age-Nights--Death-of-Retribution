@@ -382,10 +382,10 @@ const furnishingSets=Object.freeze({
  builder:[['table',-.55,-.44],['ledger',-.55,-.44,.36],['cart',-.40,.48],['rack',.19,-.63],['crate',.28,.60]],
  barracks:[['cot',-.55,-.52],['cot',-.55,.55],['rack',.38,-.67],['chest',-.56,.03],['table',.18,.55]],
  range:[['target',-.74,-.35],['target',-.74,.35],['rack',.05,-.67],['seatBench',.30,.58],['crate',-.22,.59]],
- university:[['books',-.57,-.50],['books',-.57,.53],['lectern',-.55,0],['table',.30,-.49],['ledger',.30,-.49,.36],['stool',.32,.55]],
+ university:[['books',-.57,-.50],['books',-.57,.53],['lectern',-.55,0],['researchBench',.30,-.49],['ledger',.30,-.49,.36],['stool',.32,.55]],
  tower:[['chest',-.44,-.42],['rack',-.36,.50],['brazier',.21,-.47]],
  bloomery:[['kiln',-.56,-.47],['ore',-.27,.54],['brazier',.18,-.62],['barrel',.45,.52],['anvil',-.53,.52]],
- joinery:[['bench',-.55,-.56],['logs',-.61,.48],['rack',.15,-.65],['crate',.40,.50],['stool',-.06,-.49]],
+ joinery:[['bench',-.55,-.56],['logs',-.61,.48],['cuttingBench',.15,-.65],['crate',.40,.50],['stool',-.06,-.49]],
  tannery:[['vat',-.52,-.41],['vat',-.50,.44],['rack',.20,.65],['bench',.19,-.53],['barrel',.50,-.49]],
  dyehouse:[['vat',-.56,-.47],['vat',-.56,.47],['loom',.07,-.59],['rack',.33,.57],['bowl',.40,-.50]],
  pottery:[['kiln',-.55,-.47],['wheel',-.34,.48],['shelf',.22,-.61],['jar',.28,.55],['jar',.50,.46]],
@@ -416,6 +416,7 @@ const furnitureArt={
  vat:[.41,.32,.30,'#83705d','#798b6e'],loom:[.33,.24,.64,'#79573d','#ac8895'],wheel:[.29,.26,.33,'#8f7457','#b19a87'],
  jar:[.17,.16,.30,'#a88876','#c5a49b'],millstone:[.43,.38,.26,'#888785','#aba9a3'],loaf:[.15,.09,.09,'#c09555','#d9b277']
 };
+Object.assign(furnitureArt,{dryingRack:[.82,.38,.76,'#8e6b48','#d9c6a3'],cuttingBench:[.49,.30,.36,'#836448','#c4a273'],researchBench:[.43,.32,.36,'#896548','#b58d63']});
 furnitureArt.hearth=[.29,.24,.42,'#605457','#db8862'];
 Object.assign(furnitureArt,{
  feedTrough:[.76,.40,.25,'#846648','#d6b47a'],standingTorch:[.28,.25,1.0,'#744e2f','#756055'],wallSconce:[.20,.27,.98,'#4e4b42','#887761'],
@@ -433,6 +434,7 @@ export const PORTABLE_LIGHTS=Object.freeze({
  lantern:Object.freeze({item:'furn_lantern',radius:7.1,height:.73,tint:[255,204,117],fuel:'charcoal',duration:270})
 });
 const furnitureRecipes=Object.freeze({
+ dryingRack:['Drying rack',{wood:3,fiber:2}],cuttingBench:['Cutting bench',{plank:2,wood:1,ore:1}],researchBench:['Research bench',{plank:3,fiber:2}],
  campaignMap:['Campaign relief map',{wood:2,fiber:1}],basket:['Wicker basket',{fiber:3}],barrel:['Coopered barrel',{wood:3}],shelf:['Wall shelf',{wood:3}],bowl:['Carved bowl',{wood:1}],
  slate:['Writing slate',{stone:2,wood:1}],desk:['Writing desk',{wood:4}],bench:['Workshop Table',{wood:3}],seatBench:['Sitting bench',{wood:4}],chair:['Wooden chair',{wood:3}],logs:['Stacked firewood',{wood:2}],log:['Chopping log',{wood:1}],rack:['Tool rack',{wood:3}],
  mine:['Mine grate',{wood:2,ore:1}],cart:['Workshop trolley',{wood:4}],ore:['Ore display',{ore:2}],crate:['Wooden crate',{wood:2}],sack:['Burlap sack',{fiber:3}],counter:['Shop counter',{wood:4}],
@@ -470,7 +472,7 @@ export const FURNITURE_ITEMS=Object.freeze(Object.fromEntries([
  ...Object.entries(furnitureRecipes).map(([kind,[name,cost]])=>{
   const item='furn_'+kind;
   const restrictions=Object.hasOwn(PORTABLE_LIGHTS,kind)?{portableOnly:true}:kind==='wallSconce'?{wallOnly:true}:
-    kind==='lanternPost'?{outdoorOnly:true,roadsideOnly:true}:kind==='feedTrough'?{outdoorOnly:true}:{};
+    kind==='lanternPost'?{outdoorOnly:true,roadsideOnly:true}:['feedTrough','dryingRack'].includes(kind)?{outdoorOnly:true}:{};
   return [item,makeFurnishing(item,kind,name,cost,...furnitureArt[kind],restrictions)];
  }),
  ...Object.values(YARD_FURNITURE).map(row=>[row.item,row])
@@ -498,7 +500,7 @@ const bedAnchors=[
 // Positive local v is the seat front, independent of the room/world rotation.
 export const isFurnitureSeat=kind=>['seatBench','chair','stool'].includes(kind);
 export const furnitureSeatTop=f=>f.t*(f.kind==='stool'?1:1.06);
-export const isWorkshopFurniture=kind=>['cot','seatBench','chair','stool','shelf','desk','rack','crate','counter','chest','table','books','lectern','crib','campaignMap'].includes(kind);
+export const isWorkshopFurniture=kind=>['cot','seatBench','chair','stool','shelf','desk','rack','crate','counter','chest','table','books','lectern','crib','campaignMap','dryingRack','cuttingBench','researchBench'].includes(kind);
 const starterFixtures=['cot','chest','rack'];
 function orderedResidenceLots(b,kind,slot,room){
  const [u,v]=bedAnchors[roomInteriorIndex(b)][slot-1],opp=Math.sign(v)||1;
@@ -725,10 +727,15 @@ export function drawFurnitureParts(box,o,shade=(ink)=>ink){
   box(x+w*.52,y,z+.27,.027,d*.88,t*.63,trim);
   box(x+w*.59,y,z+.29,.039,d*.84,.05,'#b69763');
   for(let i=0;i<3;i++)box(x+w*.70,y+d*(i-1)*.20,z+t*(.62+(i%2)*.10),.014,d*.14,.019,'#d9d0ac');
- }else if(['table','bench','counter','cot','anvil','lectern','desk','seatBench','chair','stool'].includes(kind)){
+ }else if(kind==='dryingRack'){
+  for(const a of [-1,1])for(const b of [-1,1])box(x+a*w*.43,y+b*d*.38,z,.052,.052,t,ink);
+  for(const a of [-1,1])box(x,y+a*d*.39,z+t*.92,w,.05,.045,trim);
+  for(let i=0;i<7;i++)box(x+(i-3)*w*.12,y,z+t*.92,.036,d*.83,.035,ink);
+  box(x-w*.20,y,z+t*.89,w*.22,d*.71,.025,'#d5c7a4');
+ }else if(['table','bench','counter','cot','anvil','lectern','desk','seatBench','chair','stool','cuttingBench','researchBench'].includes(kind)){
   const foot=Math.min(.075,w*.22,d*.24);
   for(const a of [-1,1])for(const b of [-1,1])box(x+a*w*.32,y+b*d*.32,z,foot,foot,t*.78,ink);
-  const lid=['table','bench','counter','desk','lectern','seatBench','chair','stool'].includes(kind)?support:box;
+  const lid=['table','bench','counter','desk','lectern','seatBench','chair','stool','cuttingBench','researchBench'].includes(kind)?support:box;
   lid(x,y,z+t*.72,w,d,t*.22,ink);
   lid(x,y,z+t*.94,w*.94,d*.91,Math.max(.028,t*.12),trim);
   if(kind==='seatBench'||kind==='chair'){
@@ -738,6 +745,8 @@ export function drawFurnitureParts(box,o,shade=(ink)=>ink){
   }
   if(kind==='cot')box(x-w*.29,y,z+t,Math.max(.04,w*.24),d*.68,.067,'#d9c9aa');
   if(kind==='counter')box(x+w*.13,y,z,w*.69,d*.82,t*.67,shade(ink,-.15));
+  if(kind==='cuttingBench'){box(x,y,z+t*1.06,w*.72,d*.64,.016,'#d9c7a5');box(x+w*.24,y,z+t*1.08,w*.035,d*.70,.034,'#92999e');}
+  if(kind==='researchBench'){box(x-w*.16,y,z+t*1.06,w*.33,d*.44,.025,'#ead9ab');box(x+w*.26,y+d*.16,z+t*1.05,.048,.048,.065,'#514b60');}
   if(kind==='anvil')box(x,y,z+t*1.03,w*1.11,d*.56,.088,'#828b91');
  }else if(kind==='rack'||kind==='loom'||kind==='shelf'||kind==='books'){
   for(const a of [-1,1])box(x+a*w*.41,y,z,.036,d*.70,t,ink);

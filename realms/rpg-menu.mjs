@@ -48,8 +48,10 @@ export const rpgTabs=(options,active,act,label)=>'<nav class="loot-tabs rpg-tabs
 const rpgQty=n=>Number.isFinite(n)?Math.round(n*10)/10:0;
 const grades=['','Plain','Fine','Superior','Masterwork','Legendary'];
 const scrolls=Object.fromEntries(Object.entries(REALM_SPELLS).map(([k,v])=>[v.scroll,k]));
+const spellMediaTabs={spellScroll:'scroll',spellCard:'card',spellDeck:'deck',parchmentRoll:'parchment'};
+const spellMediaNames={spellScroll:'Spell scroll',spellCard:'Spell card',spellDeck:'Spell deck',parchmentRoll:'Parchment roll'};
 const foods=k=>k==='water'||own(INDUSTRY_FOOD,k);
-const materialGroup=k=>lightingItem(k)?'lighting':own(FURNITURE_ITEMS,k)?'furniture':k==='water'?'water':isFoodItem(k)?'provisions':own(scrolls,k)?'scrolls':(['arrows','bolts','seed','gold','lockpick'].includes(k)||own(BANDAGES,k))?'field':'materials';
+const materialGroup=k=>lightingItem(k)?'lighting':own(FURNITURE_ITEMS,k)?'furniture':k==='water'?'water':isFoodItem(k)?'provisions':(own(scrolls,k)||['paper','blankSpellCard','spellDeck','parchmentRoll','spellScroll','spellCard'].includes(k))?'scrolls':(['arrows','bolts','seed','gold','lockpick'].includes(k)||own(BANDAGES,k))?'field':'materials';
 const materialNames={provisions:'Food',water:'Water',field:'Field supplies',materials:'Materials',scrolls:'Scrolls',furniture:'Furniture',lighting:'Lighting'};
 const equipmentNames={armor:'Armor',packs:'Packs',offhand:'Shields',tool:'Tools',weapon:'Weapons'};
 const rarityName=rank=>GEAR_RARITIES[rank]??'Common';
@@ -106,7 +108,8 @@ const pixelKind=(token,icon)=>{
  if(/(lockpick|key)/i.test(k))return 'key';
  if(/(crystal|ore|quartz|gem|glass|diamond|rune)/i.test(k))return 'gem';
  if(/(dirt|clay|ore|stone|coal|granite|brick|iron|mortar|sand)/i.test(k))return 'stone';
- if(/(scroll|battlePlan|paper)/i.test(k))return 'paper';
+ if(/(scroll|battlePlan|paper|parchment|spellCard|blankSpellCard)/i.test(k))return 'paper';
+ if(k==='spellDeck')return 'book';
  if(/(book|journal)/i.test(k))return 'book';
  if(/(furn_bench|furn_seatBench|furn_stool|furn_chair|workbench|table)/i.test(k))return 'bench';
  if(/(furn_|cart|chest|crate|rack)/i.test(k))return 'chest';
@@ -473,10 +476,12 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
   if(k==='hatchet'||k==='pick'||k==='shovel'||k==='shepherdCrook')actions.push(rpgButton(p.earthHands===k?'Stow tool':k==='shepherdCrook'?'Hold in both hands':'Hold in hand','earthHands',{mode:p.earthHands===k?'stow':k}));
   if(foods(k))actions.push(rpgButton(k==='water'?'Drink':'Eat','eat',{item:k},true));
   if(k==='book')actions.unshift(elementalLegacyBookAction());
+  if(k==='paper'||k==='blankSpellCard'||k==='spellDeck'||k==='parchmentRoll')actions.unshift(
+   rpgButton(k==='paper'?'Write scroll':k==='blankSpellCard'?'Write spell card':'Prepare '+spellMediaNames[k],'spellMediaOpen',{kind:k==='paper'?'scroll':k==='blankSpellCard'?'card':spellMediaTabs[k]},true));
   const plainSide=p.auxWeapon===k&&!p.gearEquipped?.auxWeapon?'auxWeapon':g?.slot;
-  if(g)actions.push(k==='ballista'?rpgButton('Deploy','deploy',{},true):g.slot!=='tool'?
+  if(g&&!['spellScroll','spellCard','spellDeck','parchmentRoll'].includes(k))actions.push(k==='ballista'?rpgButton('Deploy','deploy',{},true):g.slot!=='tool'?
    (p[plainSide]===k&&!p.gearEquipped?.[plainSide]?rpgButton('Unequip','gearUnequip',{slot:plainSide}):rpgButton('Equip','equip',{item:k},true)):'');
-  if(g?.slot==='weapon')actions.push(...inventoryMountActions(k));
+  if(g?.slot==='weapon'&&!Object.hasOwn(spellMediaTabs,k))actions.push(...inventoryMountActions(k));
   if(bandage)actions.push(rpgButton('Apply to yourself','bandageHeal',{item:k},true));
   if(own(scrolls,k)&&!learned)actions.push(rpgButton('Learn spell','learnSpell',{spell:scrolls[k]},true));
   actions.push(rpgQuantity('drop',k,n,'Drop'));
@@ -513,6 +518,14 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
  const canInspect=tab==='equipment'&&Object.keys(p.gearItems??{}).length>0&&!!learnedSubclassAbility(p,'cls-reliquary-appraiser-01',['A'],'spell');
  if(tab==='equipment')for(const g of Object.values(p.gearItems??{})){
   if(filter!=='all'&&filter!==(GEAR[g.kind]?.slot??'weapon'))continue;
+  if(Object.hasOwn(spellMediaTabs,g.kind)){
+   // Spell cards and scrolls have individual inscriptions. Preserve the item's
+   // actual name in the grid, and open the validated media interface to equip.
+   const name=g.name??spellMediaNames[g.kind],kind=spellMediaTabs[g.kind];
+   put({id:'gear:'+g.id,object:'item:'+g.kind,name,icon:'scroll',label:spellMediaNames[g.kind],tag:equipped.has(g.id)?'Equipped':'',marked:equipped.has(g.id),
+    info:[stat('Medium',spellMediaNames[g.kind])],actions:[rpgButton('Manage spell media','spellMediaOpen',{kind,id:g.id},true)]});
+   continue;
+  }
   const def=GEAR[g.kind],v=gearStats(g)??{},slot=def?.slot??'weapon',marked=equipped.has(g.id);
   const parts=Object.values(g.parts??{}).filter(x=>x&&typeof x==='object');
   const mount=p.gearEquipped?.backWeapon===g.id?'back':p.gearEquipped?.hipWeapon===g.id?'hip':null;
@@ -626,17 +639,17 @@ export function renderRpgCraft(p,state,packRecipes=[]){
   ['storage','Storage & hauling',[]],['products','Workshop products',[]],['workstations','Workstations',[]]
  ];
  const find=id=>groups.find(g=>g[0]===id)[2];
- const recipe=(item,name,cost,{label='Make',act=null,props={},desc='',locked='',object='item:'+item}={})=>{
+ const recipe=(item,name,cost,{label='Make',act=null,props={},desc='',locked='',stationName='',stationKind='',yieldCount=0,object='item:'+item}={})=>{
   const free=state.freePlay===true&&act!=='plant';
   const short=(free?[]:Object.entries(cost)).filter(([k,n])=>(supplies[k]??0)<n).map(([k,n])=>[k,n-(supplies[k]??0)]);
-  return {id:item,name,object,icon:item.startsWith('part:')?'part':'pack',station:locked||'By hand',
+  return {id:item,name,object,icon:item.startsWith('part:')?'part':'pack',station:stationName||'By hand',stationKind:stationKind|| (locked?'other':'hand'),locked,yieldCount,
    ingredients:free?{}:cost,free,available:!!act&&!locked&&!short.length,
    desc,actions:act?[short.length||locked?disabledCraft(label):rpgButton(label,act,props,true)]:[]};
  };
- find('ammunition').push(recipe('arrows','Arrows',state.arrowCost??{wood:1,fiber:1}, {act:'ammo',props:{item:'arrows'},label:'Make '+(state.ammoYield??8)+' arrows'}),
+ find('ammunition').push(recipe('arrows','Arrows',state.arrowCost??{wood:1,fiber:1}, {act:'ammo',props:{item:'arrows'},label:'Make '+(state.ammoYield??8)+' arrows',yieldCount:state.ammoYield??8}),
   recipe('bolts','Bolts',state.stationCraftingVersion===1?(industryRecipe('bolts',state)?.inputs??{}):state.boltCost??{wood:1,ore:1},
-   {act:'ammo',props:{item:'bolts'},label:'Make '+(state.ammoYield??8)+' bolts',locked:state.stationCraftingVersion===1?'Made at a blacksmith.':''}));
- for(const [id,r] of Object.entries(WOODLAND_CRAFTS))find('woodland').push(recipe('woodland:'+id,r.name,r.inputs,{act:'woodlandCraft',props:{recipe:id},label:'Make '+r.count+' '+display(r.item),object:'item:'+r.item,desc:r.description}));
+   {act:'ammo',props:{item:'bolts'},label:'Make '+(state.ammoYield??8)+' bolts',locked:state.stationCraftingVersion===1?'Use the blacksmith forge workshop.':'',stationName:state.stationCraftingVersion===1?'Blacksmith forge':'By hand',stationKind:state.stationCraftingVersion===1?'smith':'hand',yieldCount:state.ammoYield??8}));
+ for(const [id,r] of Object.entries(WOODLAND_CRAFTS))find('woodland').push(recipe('woodland:'+id,r.name,r.inputs,{act:'woodlandCraft',props:{recipe:id},label:'Make '+r.count+' '+display(r.item),yieldCount:r.count,object:'item:'+r.item,desc:r.description}));
  find('gardening').push(recipe('seed','Tree seed',{seed:1},{act:'plant',label:'Plant tree seed',desc:'Plant a seed to grow a tree.'}));
  if(state.handsVersion)find('shields').push(recipe('woodShield','Wooden shield',WOOD_SHIELD_COST,{act:'shieldCraft',label:'Craft wooden shield'}));
  for(const [item,def] of Object.entries(BANDAGES)){
@@ -647,19 +660,19 @@ export function renderRpgCraft(p,state,packRecipes=[]){
   const cost=realmCost(state,gearCommonPartInputs(state,part),'gearCost');
   const hand=gearPartStation(state,part)==='hand';
   find('components').push(recipe('part:'+part,def.name,cost,hand?{act:'gearPart',props:{part},label:'Craft common component',object:'part:'+part}:
-   {locked:'Made at: '+gearPartStationName(state,part)+'.',object:'part:'+part}));
+   {locked:'Use the station named below to craft this component.',stationName:gearPartStationName(state,part),object:'part:'+part}));
   const finer=realmCost(state,gearFinePartInputs(state,part),'gearCost');
   find('components').push(recipe('fine-part:'+part,def.name+' (fine textiles)',finer,hand?{act:'gearPart',props:{part,material:'fine'},label:'Craft with yarn and cloth',object:'part:'+part,desc:'Can roll a higher grade based on skill.'}:
-   {locked:'Made at: '+gearPartStationName(state,part)+'.',object:'part:'+part}));
+   {locked:'Use the station named below to craft this component.',stationName:gearPartStationName(state,part),object:'part:'+part}));
  }
  const siege=new Set(['warRam','warCatapult','warTrebuchet','musterBell']);
  const storage=new Set(['basket','barrel','baskets','cart','chest','crate','handcart','sack','vat']);
- const workstations=new Set(['anvil','bench','forge','kiln','loom','millstone','wheel']);
+ const workstations=new Set(['anvil','bench','forge','kiln','loom','millstone','wheel','dryingRack','cuttingBench','researchBench']);
  for(const [item,def] of Object.entries(FURNITURE_ITEMS)){
   if(!def.cost||!def.name)continue;
   const hand=canHandcraftFurniture(state,def),craft=industryRecipe(item,state),cost=hand?handFurnitureCost(state,def):craft?.inputs??def.cost;
   const g=lightingItem(item)?'lighting':siege.has(def.kind)?'siege':storage.has(def.kind)?'storage':workstations.has(def.kind)?'workstations':'furniture';
-  const entry=recipe(item,def.name,cost,{act:'furnitureCraft',props:{item},label:'Craft',locked:hand?'':'Made at: '+recipeStationName(craft?.station)+(craft?.station==='joinery'?' or Workshop Table':'')+'.',
+  const entry=recipe(item,def.name,cost,{act:'furnitureCraft',props:{item},label:'Craft',locked:hand?'':'Use the station named below to craft this item.',stationName:hand?'By hand':recipeStationName(craft?.station)+(craft?.station==='joinery'?' / Workshop Table':''),stationKind:craft?.station??'hand',yieldCount:craft?.count??1,
    desc:def.kind==='bench'?'Place this and use it nearby to make beds, tables, benches, and other wooden furniture. Cloth and packs can be made by hand.':def.outdoorOnly?'Place outdoors after making it.':''});
   if(state.craftLastItem===item&&p.pack?.[item]>0&&!def.portableOnly)entry.actions.push(rpgButton('Place','furnitureStart',{item},true));
   find(g).push(entry);
@@ -667,55 +680,69 @@ export function renderRpgCraft(p,state,packRecipes=[]){
  for(const item of Object.keys(INDUSTRY_RECIPES)){
   if(FURNITURE_ITEMS[item])continue;
   const r=industryRecipe(item,state);
-  if(r)find('products').push(recipe(item,r.name,r.inputs,{locked:'Made at: '+recipeStationName(r.station)+
-   (r.station==='joinery'?' or Workshop Table':'')+(item==='cloth'?'; simple cloth can also be woven by hand in Packs & cloth':'')+'.'}));
+  if(r)find('products').push(recipe(item,r.name,r.inputs,{stationName:recipeStationName(r.station)+(r.station==='joinery'?' / Workshop Table':''),stationKind:r.station,yieldCount:r.count,desc:r.byproducts?'Also produces '+Object.entries(r.byproducts).map(([k,n])=>n+' '+display(k)).join(', ')+'. Collect both outputs together.':'',locked:['yarn','cloth','canvas'].includes(item)?'Use a Loomhouse or place and use a Loom fixture to make this batch.':'Use the station named below to make a batch.'}));
  }
  const populated=groups.filter(([, ,items])=>items.length),all=populated.flatMap(([id,label,items])=>
   items.map(entry=>({...entry,key:id+':'+entry.id,group:id,groupLabel:label}))).sort(rpgByName);
  const categories={all:'All categories',...rpgCategories(Object.fromEntries(populated.map(([id,label])=>[id,label])))};
+ const stations={all:'Any station',...rpgCategories(Object.fromEntries([...new Set(all.map(v=>v.station??'By hand'))].map(name=>[name,name])))};
  const category=own(categories,state.craftCategory)?state.craftCategory:'all';
- const query=String(state.craftSearch??'').slice(0,90);
- const search=query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
- const active=all.filter(v=>(category==='all'||v.group===category)&&(!state.craftOnly||v.available)&&
-   search.every(term=>(v.name+' '+v.groupLabel+' '+(v.station??'')).toLocaleLowerCase().includes(term)));
- const chosen=active.find(v=>v.key===state.craftRecipe)??active[0]??null;
+ const station=own(stations,state.craftStation)?state.craftStation:'all';
+ const query=String(state.craftSearch??'').slice(0,90),search=query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+ const terms=v=>[v.name,v.groupLabel,v.station,...Object.keys(v.ingredients??{}).map(k=>display(k))].join(' ').toLocaleLowerCase();
+ const active=all.filter(v=>(category==='all'||v.group===category)&&(station==='all'||v.station===station)&&(!state.craftOnly||v.available)&&
+   search.every(term=>terms(v).includes(term))).sort((a,b)=>Number(b.available)-Number(a.available)||rpgByName(a,b));
+ const pageSize=10,pageCount=Math.max(1,Math.ceil(active.length/pageSize));
+ const selectedIndex=active.findIndex(v=>v.key===state.craftRecipe);
+ const page=selectedIndex>=0?Math.floor(selectedIndex/pageSize):Math.min(pageCount-1,Math.max(0,Number.isInteger(state.craftPage)?state.craftPage:0));
+ const rows=active.slice(page*pageSize,(page+1)*pageSize),chosen=active[selectedIndex]??rows[0]??null;
  const plan=all.filter(v=>Number.isSafeInteger(state.craftPlan?.[v.key])&&state.craftPlan[v.key]>0)
   .slice(0,20).map(v=>[v,Math.min(99,state.craftPlan[v.key])]);
  const planTotal=new Map();
  for(const [row,qty] of plan)for(const [k,n] of positiveCosts(row.ingredients))planTotal.set(k,(planTotal.get(k)??0)+n*qty);
+ const lacking=v=>positiveCosts(v.ingredients).filter(([k,n])=>(supplies[k]??0)<n);
+ const status=v=>v.available?['ready','Ready to make']:v.locked?['station','Use '+v.station]:['missing',lacking(v).length?'Materials missing':'Unavailable'];
+ const producer=k=>all.find(v=>v.id===k&&!v.key.startsWith('gardening'))??all.find(v=>v.object==='item:'+k&&v.id!=='seed');
  const needs=(cost,where)=>positiveCosts(cost).map(([k,n])=>{
-  const have=supplies[k]??0,short=Math.max(0,n-have);
-  return '<li '+(short?'data-material-short':'')+'>'+costIcon(k,n)+'<small>'+rpgEsc(where==='plan'?(short?Math.ceil(short)+' more needed':'In reach'):have+' available')+'</small></li>';
+  const have=supplies[k]??0,short=Math.max(0,n-have),source=producer(k);
+  return '<li '+(short?'data-material-short':'')+'><span>'+costIcon(k,n)+(source&&source.key!==chosen?.key?
+   ' <button type="button" class="recipe-source"'+catalogData('craftFindIngredient',{id:source.key})+' aria-label="'+rpgEsc('Find recipe for '+display(k))+'">Recipe ↗</button>':'')+'</span>'+
+   '<small>'+rpgEsc(short?have+' in reach · '+Math.ceil(short)+' missing':have+' in reach ✓')+'</small></li>';
  }).join('');
  const planControl=(name,entry,mode,disabled=false)=>'<button type="button"'+(disabled?' disabled':'')+
   catalogData('craftPlanChange',{id:entry.key,mode})+' aria-label="'+rpgEsc(name)+'">'+(mode==='remove'?'-':'+')+'</button>';
- const options=Object.entries(categories).map(([id,label])=>'<option value="'+rpgEsc(id)+'"'+(id===category?' selected':'')+'>'+rpgEsc(label)+'</option>').join('');
- const browser='<section class="recipe-browser" aria-label="Recipe list"><header><h3>Recipes</h3></header>'+
-  '<label for="recipeSearch">Search recipes</label><input id="recipeSearch" type="search" maxlength="90" value="'+rpgEsc(query)+'" placeholder="Search by name, type or station">'+
-  '<div class="recipe-filters"><label for="recipeCategory"><span>Category</span><select id="recipeCategory" data-craft-category="'+rpgEsc(category)+'">'+options+'</select></label>'+
-  '<label class="craftable-filter"><input id="recipeOnly" type="checkbox"'+(state.craftOnly?' checked':'')+'> Craftable now</label></div>'+
-  '<div class="recipe-index" data-panel-scroll="craft-recipes:'+rpgEsc(category)+'" role="group" aria-label="Choose a recipe">'+
-  active.map(v=>'<button type="button" class="recipe-row"'+catalogData('selectCraftRecipe',{id:v.key})+' aria-pressed="'+String(v===chosen)+'">'+pixelIcon(v.object,v.icon)+
-   '<span>'+rpgEsc(v.name)+'<small>'+rpgEsc(v.groupLabel)+'</small></span></button>').join('')+
-  (!active.length?'<p class="dim">No recipes match. Try a wider search or filter.</p>':'')+'</div></section>';
+ const options=(items,selected)=>Object.entries(items).map(([id,label])=>'<option value="'+rpgEsc(id)+'"'+(id===selected?' selected':'')+'>'+rpgEsc(label)+'</option>').join('');
+ const range=active.length?(page*pageSize+1)+'–'+Math.min((page+1)*pageSize,active.length)+' of '+active.length:'0 results';
+ const pagers='<nav class="recipe-pager" aria-label="Recipe pages"><button type="button"'+catalogData('craftPage',{page:page-1})+(page===0?' disabled':'')+'>‹ Prev</button><span>'+range+'</span><button type="button"'+catalogData('craftPage',{page:page+1})+(page+1===pageCount?' disabled':'')+'>Next ›</button></nav>';
+ const browser='<section class="recipe-browser" aria-label="Recipe list"><header><h3>Recipe book <small>'+all.length+' recipes</small></h3></header>'+
+  '<label for="recipeSearch">Search name, ingredient or station</label><input id="recipeSearch" type="search" maxlength="90" value="'+rpgEsc(query)+'" placeholder="e.g. yarn, wood, Loomhouse">'+
+  '<div class="recipe-filters"><label for="recipeCategory"><span>Category</span><select id="recipeCategory" data-craft-category="'+rpgEsc(category)+'">'+options(categories,category)+'</select></label>'+
+  '<label for="recipeStation"><span>Station</span><select id="recipeStation">'+options(stations,station)+'</select></label>'+
+  '<label class="craftable-filter"><input id="recipeOnly" type="checkbox"'+(state.craftOnly?' checked':'')+'> Ready here only</label></div>'+
+  '<div class="recipe-index" role="group" aria-label="Choose a recipe">'+
+  rows.map(v=>{const [kind,label]=status(v);return '<button type="button" class="recipe-row"'+catalogData('selectCraftRecipe',{id:v.key})+' aria-pressed="'+String(v===chosen)+'">'+pixelIcon(v.object,v.icon)+
+   '<span><strong>'+rpgEsc(v.name)+'</strong><small>'+rpgEsc(v.station)+'</small><small class="recipe-status" data-state="'+kind+'">'+rpgEsc(kind==='station'?'Workshop':label)+'</small></span></button>';}).join('')+
+  (!rows.length?'<p class="dim">No recipes match. Try a wider search or filter.</p>':'')+'</div>'+pagers+'</section>';
  const detail=chosen?'<section class="recipe-detail" aria-label="Selected recipe" tabindex="-1">'+
   '<header><div><span class="rpg-kicker">'+rpgEsc(chosen.groupLabel)+'</span><h3>'+rpgEsc(chosen.name)+'</h3></div>'+
-  (chosen.actions?.length?'<div class="rpg-actions">'+chosen.actions.join('')+'</div>':'')+'</header>'+
+  (chosen.yieldCount?'<span class="recipe-yield">Makes ×'+rpgEsc(chosen.yieldCount)+'</span>':'')+'</header>'+
+  '<div class="recipe-hero"><figure aria-label="'+rpgEsc(chosen.name+' preview')+'">'+catalogPortrait(chosen.object,272,210)+'</figure>'+
+   '<div><span data-state="'+status(chosen)[0]+'" class="recipe-status">'+rpgEsc(status(chosen)[1])+'</span><h4>Station</h4><p>'+rpgEsc(chosen.station??'By hand')+'</p>'+
+   (chosen.locked?'<p class="dim">'+rpgEsc(chosen.locked)+'</p>':'')+'</div></div>'+
   (chosen.desc?'<p class="recipe-description">'+rpgEsc(chosen.desc)+'</p>':'')+
-  '<h4>Requirements</h4>'+(positiveCosts(chosen.ingredients).length?'<ul class="recipe-requirements">'+needs(chosen.ingredients,'recipe')+'</ul>':
+  '<h4>Ingredients</h4>'+(positiveCosts(chosen.ingredients).length?'<ul class="recipe-requirements">'+needs(chosen.ingredients,'recipe')+'</ul>':
    '<p class="dim">'+(chosen.free?'No ingredients in Free Play.':'No ingredients listed.')+'</p>')+
   (chosen.info?.filter(([k])=>k!=='Ingredients').length?'<dl class="rpg-stats">'+chosen.info.filter(([k])=>k!=='Ingredients').map(([k,v])=>'<div><dt>'+rpgEsc(k)+'</dt><dd>'+rpgEsc(v)+'</dd></div>').join('')+'</dl>':'')+
-  '<h4>Tools &amp; station</h4><p class="dim">'+rpgEsc(chosen.station??'By hand')+'</p>'+
-  (chosen.id==='seed'?'':
-   '<button type="button" class="recipe-plan-add"'+catalogData('craftPlanChange',{id:chosen.key,mode:'add'})+
-   ((!state.craftPlan?.[chosen.key]&&plan.length>=20)||(state.craftPlan?.[chosen.key]??0)>=99?' disabled':'')+'>Add to shopping list</button>')+
+  '<div class="recipe-actionbar">'+(chosen.actions??[]).join('')+
+   (chosen.locked&&state.craftRoom?.type===chosen.stationKind?rpgButton('Open workshop','view',{id:state.craftRoom.id},true):'')+
+  (chosen.id==='seed'?'':'<button type="button" class="recipe-plan-add"'+catalogData('craftPlanChange',{id:chosen.key,mode:'add'})+
+   ((!state.craftPlan?.[chosen.key]&&plan.length>=20)||(state.craftPlan?.[chosen.key]??0)>=99?' disabled':'')+'>+ Shopping list</button>')+'</div>'+
   '</section>':'<section class="recipe-detail" aria-label="Selected recipe"><h3>Recipe details</h3><p>Choose a matching recipe to see how to make it.</p></section>';
- const shopping='<aside class="recipe-shopping" aria-label="Shopping list"><h3>Shopping list</h3>'+
-  (chosen?'<figure aria-label="'+rpgEsc(chosen.name+' preview')+'">'+catalogPortrait(chosen.object,272,210)+'<figcaption>'+rpgEsc(chosen.name)+'</figcaption></figure>':'')+
-  (plan.length?'<ul class="recipe-planned">'+plan.map(([v,n])=>'<li><span>'+rpgEsc(v.name)+'</span><span class="recipe-plan-count">'+
-   planControl('Remove one '+v.name,v,'remove')+'<b>'+n+'</b>'+planControl('Add one '+v.name,v,'add',n>=99)+'</span></li>').join('')+'</ul>'+
-   '<h4>Total materials</h4>'+(planTotal.size?'<ul class="recipe-requirements">'+needs(Object.fromEntries(planTotal),'plan')+'</ul>':'<p class="dim">No materials required.</p>')+
-   '<p class="dim">Planning does not reserve materials.</p><button type="button" data-act="clearCraftPlan">Clear list</button>':'')+'</aside>';
+ const shopping='<aside class="recipe-shopping" aria-label="Shopping list"><details data-craft-shopping'+((state.craftShoppingOpen??!!plan.length)?' open':'')+'><summary>Shopping list <small>'+plan.reduce((n,[,qty])=>n+qty,0)+' planned batches</small></summary>'+
+  (plan.length?'<div class="recipe-plan-grid"><div><h4>Planned recipes</h4><ul class="recipe-planned">'+plan.map(([v,n])=>'<li><span>'+rpgEsc(v.name)+'</span><span class="recipe-plan-count">'+
+   planControl('Remove one '+v.name,v,'remove')+'<b>'+n+'</b>'+planControl('Add one '+v.name,v,'add',n>=99)+'</span></li>').join('')+'</ul></div>'+
+   '<div><h4>Total materials</h4>'+(planTotal.size?'<ul class="recipe-requirements">'+needs(Object.fromEntries(planTotal),'plan')+'</ul>':'<p class="dim">No materials required.</p>')+'</div></div>'+
+   '<p class="dim">Planning does not reserve materials.</p><button type="button" data-act="clearCraftPlan">Clear list</button>':'<p class="dim">Choose a recipe and add a batch to plan your ingredients.</p>')+'</details></aside>';
  return '<div class="recipe-workspace"><div class="recipe-layout">'+browser+detail+shopping+'</div></div>';
 
 }

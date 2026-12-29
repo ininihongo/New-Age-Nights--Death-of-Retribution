@@ -291,7 +291,7 @@ export function installElementalUI({
  }
  function sync(){
   const v=read();
-  const casting=!!v&&(!!v.mode||!!v.channel||v.focus==='grimoire');
+  const casting=!!v&&!v.media?.equipped&&(!!v.mode||!!v.channel||v.focus==='grimoire');
   const show=casting||!!v?.courierRedirects?.length||!!v?.golems?.length||!!v?.chassis?.owner||!!v?.chassis?.platforms?.length;
   const visibilityChanged=root.hidden===show;
   hide(root,!show);if(visibilityChanged)syncLayout?.();
@@ -362,6 +362,7 @@ export function installElementalUI({
    if(!e.repeat&&(pendingSelection||v.mode&&!v.queued&&selectedBook(v)?.selectedId))void Promise.resolve(start()).catch(()=>{});
    return true;
   }
+  if(v?.media?.equipped)return false;
   const k=ELEMENTS.find(k=>e.code==='Digit'+COLORS[k].key||e.code==='Numpad'+COLORS[k].key);
   if(!k||!v?.channel||v.channel.proceduralId||v.channel.focus==='grimoire'&&!v.channel.subclassId||
      e.target?.closest?.('input,select,textarea,[contenteditable="true"]'))return false;

@@ -1,3 +1,4 @@
+import {restoreSpellMediaGear,isSpellMediaKind} from './spell-media.mjs';
 import {cleanWrittenGrimoire} from './elemental-channel.mjs';
 import {cargoUsesMass,itemMassTicks} from './item-mass.mjs';
 import {GEAR} from './rules.mjs';
@@ -7,7 +8,7 @@ export const realmTwoHanded=kind=>TWO_HANDED_REALM_GEAR.has(kind);
 const twoHandedRawFreight=new Set(['wood','plank','stone','ore','granite','basalt','gabbro','peridotite','water','dirt','wetDirt','sand','clay','ice','ironBloom']);
 export const realmBulkyHandCargo=pack=>Object.entries(pack??{}).some(([item,n])=>n>0&&(twoHandedRawFreight.has(item)||n>=5));
 export const REALM_WEAPON_MOUNTS=Object.freeze({back:'backWeapon',hip:'hipWeapon'});
-const fitHipWeapons=new Set(['axe','sword','gauntlet','wand','book']);
+const fitHipWeapons=new Set(['axe','sword','gauntlet','wand','book','spellScroll','spellCard','spellDeck','parchmentRoll']);
 const weaponBackSlots=Object.freeze(['back']);
 const weaponBothSlots=Object.freeze(['back','hip']);
 const noWeaponMounts=Object.freeze([]);
@@ -152,6 +153,7 @@ function validRunes(item){
 }
 export const gearCursed=item=>item?.curse==='wightBrand';
 export function gearStats(item){
+ if(item?.spellMedia)return {damage:0,defense:0,reach:0,yield:0,condition:100,maxDurability:1,durability:1};
  const g=gearOwn(GEAR,item?.kind);
  if(!g||!item.parts?.length)return null;
  const mean=item.parts.reduce((n,p)=>n+p.potency,0)/item.parts.length;
@@ -261,6 +263,7 @@ export function gearForgeAction(s,p,b,a,canFit=()=>true,spend=null){
  }
  const entry=gearOwn(p.gearItems,a.gear);
  if(!entry)return gearBad('Choose modular gear from your pack.');
+ if(isSpellMediaKind(entry.kind))return gearBad('Writing media cannot be dismantled, repaired or fitted with forge runes.');
  if(a.action==='gearSalvage'){
   if(Object.values(p.gearEquipped??{}).includes(entry.id))return gearBad('Unequip this gear before dismantling it.');
   if(entry.parts.some(part=>part.broken)){
@@ -368,6 +371,7 @@ export function restoreModularGear(p,source){
  const parts={},items={},runes={},skills={},equipped={},consumed=new Set();
  for(const [id,row] of Object.entries(source.gearItems??{}).slice(0,GEAR_PACK_LIMIT)){
   if(!gearTransferId(id)||!row||!Array.isArray(row.parts)||row.parts.length>5)continue;
+  if(isSpellMediaKind(row.kind)){const media=restoreSpellMediaGear(id,row);if(media)items[id]=media;continue;}
   const payload=row.parts.map(q=>restorePart(q?.id,q));
   if(payload.some(q=>!q||consumed.has(q.id)))continue;
   const item=gearBuild(row.kind,payload,id);if(!item)continue;

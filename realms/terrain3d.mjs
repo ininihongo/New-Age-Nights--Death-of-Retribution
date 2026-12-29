@@ -18,7 +18,7 @@ function sampleCache(bank,s){
  if(!value||signature.some((v,i)=>v!==value.signature[i])){
   value={signature,map:new Map()};bank.set(s,value);
  }
- if(value.map.size>24000)value.map.clear();
+ if(value.map.size>40000){let n=4096;for(const k of value.map.keys()){value.map.delete(k);if(--n===0)break;}}
  return value.map;
 }
 // Map drawing only needs the land and fog in its buffered view. A tree
@@ -1102,7 +1102,7 @@ export function stitchedRelief(s,cells){
 // Presentation only. A charted 16×16 simulation chunk is subdivided into
 // 4×4 mesh jobs; neighboring jobs still sample the same canonical heights.
 export const RELIEF_BATCH=4;
-export const reliefBudget=(low,software)=>low||software?{cells:48,near:4.5,ms:2.5,nearCells:32,nearMs:2.5}:{cells:112,near:6,ms:4.5,nearCells:64,nearMs:4};
+export const reliefBudget=(low,software)=>low||software?{cells:96,near:4.5,ms:3,nearCells:48,nearMs:2.5}:{cells:224,near:6,ms:5.5,nearCells:96,nearMs:3.5};
 const batchKey=(x,y)=>cellKey(Math.floor(x/RELIEF_BATCH),Math.floor(y/RELIEF_BATCH));
 
 // Build an edit index once per map revision, rather than searching every

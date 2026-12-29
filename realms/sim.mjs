@@ -1,3 +1,5 @@
+import {styleFor,beat,stroke,kinStrike,comboLimit} from './melee-motion.mjs';
+import {tickWizardScribe,wizardVendorStock,buyWizardScroll,wizardScribingProfile} from './wizard-scribes.mjs';
 import {woodlandResourceAt,takeWoodlandResource,regrowWoodlandResources} from './world.mjs';
 import {WOODLAND_CRAFTS} from './industry.mjs';
 import {streamKarst} from './world.mjs';
@@ -73,7 +75,7 @@ import {settlementHinterland,foundingTownDepot,seedTownHistoricalIndustry,stampT
 import {settlementBlueprint,civicParcelMask} from './settlement-plans.mjs';
 import {planSettlementStreets} from './settlement-street-network.mjs';
 import {closeSettlementBlocks,insideSettlementBlock} from './settlement-blocks.mjs';
-import {civicGrowthEnabled,civicGrowthTown,growthResident,rawExpansionGoods,constructionBalance,civicGrowthNeeds,civicGrowthAnchor,civicGrowthSite,civicSupplyPlan,chooseCivicSiteWork,CIVIC_TAVERN_MIN_POPULATION,CIVIC_TAVERN_OPENING_SERVINGS,civicTavernReserve,civicPublicMarket} from './civic-growth.mjs';
+import {civicGrowthEnabled,civicGrowthTown,growthResident,rawExpansionGoods,constructionBalance,civicGrowthNeeds,civicGrowthAnchor,civicGrowthSite,civicSupplyPlan,chooseCivicSiteWork,CIVIC_TAVERN_MIN_POPULATION,CIVIC_TAVERN_OPENING_SERVINGS,civicTavernReserve,civicPublicMarket,civicPublicSupply} from './civic-growth.mjs';
 import {enableResidentWellbeing,residentRoutineEligible,residentRoutineJob,validateResidentRoutine,residentRoutine,residentRoutinePhase,residentRoutineWorking,noteResidentTreatment,reviewResidentWellbeing,residentWellbeingLabel,townWellbeingLabel} from './resident-wellbeing.mjs';
 export {enableResidentWellbeing};
 import {STARTER_SERVICE_LIMIT,STARTER_SERVICE_ACTIVE_LIMIT,starterServiceEligible,starterServiceQuote,starterServicePlan} from './citizen-services.mjs';
@@ -124,7 +126,8 @@ import {royalActorFaction,recordRoyalFall,checkRoyalSuccession,royalAdoptTown,ad
 import {advanceBattlefieldRecovery,battlefieldActing,recordBattlefieldRecovery,releaseBattlefieldLoad} from './battlefield-recovery.mjs';
 import {ELEMENTAL_GLOW} from './elemental-catalog.mjs';
 import {magicAcademyAction,magicAcademyCard,magicAcademyStatus,magicStudyTick,magicTeacherTick,magicTrialElement,magicTrialLegacy,magicExamActive,magicCastInterrupted,magicCastResult,magicCastPermitted} from './magic-academy.mjs';
-import {startProceduralChannel,proceduralChannelStatus,elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
+import {spellMediaAction,spellMediaTick,spellMediaView,spellMediaEquipped,spellMediaChannelEntry,spellMediaComplete,spellMediaGearName,isSpellMediaKind} from './spell-media.mjs';
+import {startRecordedChannel,aimRecordedChannel,startProceduralChannel,proceduralChannelStatus,elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
 import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,stepMaterialElements,materialElementRows,igniteFurnaceFootfall,igniteContactFire} from './elemental-world.mjs';
 import {ELEMENTAL_EFFECT_LIMITS,applyElementalStatus,releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalProjectileDeflection,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield,raiseElementalWard,elementalWardBlocks} from './elemental-effects.mjs';
 import {summonSubclassMinion,canSummonSubclassMinion,elementalGolemCountActors,GOLEM_LIMITS,summonElementalGolem,stepElementalGolems,activateUndeadHorde,commandElementalGolem,elementalGolemOwner,handleElementalGolemDeath,elementalGolemActors,elementalGolemArmor,elementalGolemAffinity,boneChassisFor,boneChassisFits,boneChassisMoved,boneChassisSync,boneChassisContact,boneChassisView,bonePilotIsDriver,pilotBoneGolemAttack,armBoneCharge,necroTurretContact,necroTurretSave,canTeleportBoneFortress,boneChassisMobility,noteFortressLimbDamage,boneCatapultSeat,detachBoneCatapultPassenger} from './elemental-golems.mjs';
@@ -133,13 +136,13 @@ import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './facti
 import {hostileLevel,hostilePower,hostileTempo,hostileVeteran,growHostileRank,stepHostileEvolution,hostileEvolutionPace,hostileEvolutionForm,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength,orcChieftainClass} from './wildlife.mjs';
 import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureTentHeight,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
 import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,buildingSconceLit,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap,isFurnitureSeat,furnitureSeatTop} from './architecture.mjs';
-import {civicTaxBalance,civicTaxForBuilding,tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
+import {civicTaxBalance,civicTaxForBuilding,tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,civicMarketSale,buyTavernServing,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {applyRealmRequisition,createRealmNpcRequisition,tickRequisitionTown,tickRequisitionWorker,quoteRealmRequisition,commissionSummary} from './requisition.mjs';
 import {isSettlementAdvisor,mayTakeCrownStaffOrder,designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,townDefenseBrief,advisorRecordThreat,reviewNpcArmOrders,resolveRoyalFavor,enableSettlementAudiences,closeSettlementAudience,keepSettlementAudience,runSettlementAudience,approachRoyalRequisition} from './advisor.mjs';
 import {rememberMarchBearing,marchPosition,marchPace,marchHeading,realmDirectionalPace} from './march.mjs';
 import {advanceOceanCycle,prepareRiverChunk,riverStreaming} from './hydrology.mjs';
 import {advanceWeatherEvents} from './weather.mjs';
-import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_STATIONS,INDUSTRY_FOOD,REALM_FORAGE,industryStation,industryRecipes,industryRecipe,savedIndustryRecipe,industryJobSnapshot,canHandcraftFurniture,handFurnitureCost,recipeStationName,INDUSTRY_RECIPES,lockpickCraftReady,LOCKPICK_SKILL_TEXT} from './industry.mjs';
+import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_STATIONS,INDUSTRY_FOOD,REALM_FORAGE,industryStation,industryRecipes,industryRecipe,savedIndustryRecipe,industryJobSnapshot,industryOutputs,industryOutputLabel,canHandcraftFurniture,handFurnitureCost,recipeStationName,INDUSTRY_RECIPES,lockpickCraftReady,LOCKPICK_SKILL_TEXT} from './industry.mjs';
 import {checkoutRealmShop,inspectRealmShop,settleTownMarket,townMarketStock,townMarketPriceStock,bindMarketBag,bindRealmMarketBags,stampMarketBag,receiveMarketOrigins,withdrawMarketOrigin,marketMadeAvailable,copyMarketOrigins} from './shop.mjs';
 import {radioContext,radioScript,radioMutation} from './radio.mjs';
 import {clipRoad,roadLinePoints,segmentGap,sameRoadLine} from './road-alignment.mjs';
@@ -896,6 +899,7 @@ function equipWeaponByHand(s,p,a){
   }
   row={kind};
  }
+ if(isSpellMediaKind(row.kind)&&!row.gear)return msg(false,'Open the crafted writing medium before equipping it.');
  if(!realmWeaponMountOptions(row.kind).length)return msg(false,row.kind==='ballista'?'Deploy the mini-ballista on the ground to use it.':'Only a weapon fits this hand slot.');
  if(row.gear&&!(p.gearItems?.[row.gear]?.durability>0))return msg(false,'Repair this item before equipping it.');
  const both=realmTwoHanded(row.kind),hand=both?'main':a.hand;
@@ -1616,7 +1620,7 @@ function putModularGroundItem(s,p,row){
 export function realmModularDropView(s,p,d){
  const q=d?.modularDrop;
  if(!q||!canTakeDrop(s,p,d))return null;
- const name=(q.type==='gear'?GEAR_BLUEPRINTS[q.value?.kind]?.name:q.type==='part'?GEAR_PARTS[q.value?.kind]?.name:GEAR_RUNES[q.key]?.name);
+ const name=(q.type==='gear'?(spellMediaGearName(q.value)??GEAR_BLUEPRINTS[q.value?.kind]?.name):q.type==='part'?GEAR_PARTS[q.value?.kind]?.name:GEAR_RUNES[q.key]?.name);
  return name?{name,n:q.n,type:q.type}:null;
 }
 function takeModularGroundItem(s,p,d){
@@ -2686,6 +2690,7 @@ function tickSettlementResearchWorker(s,n,dt){
  if(job.progress+1e-8>=job.total){
   r.unlocked[job.type]=job.tier;r.jobs=r.jobs.filter(j=>j!==job);
   n.studyExperience=(n.studyExperience??0)+1;
+  civicWork(s,n,3);
   bumpMap(s);
   noteWorld(s,'university.research_completed',{town:f.id,type:job.type,tier:job.tier});
   log(s,realmResearchTitle(housingStudyRow(job.type)?realmHousingStudy:job.type,job.tier)+' has been researched.');
@@ -3273,6 +3278,7 @@ const fixtureStorage=Object.freeze({
  timber:32,firewood:26,toolrack:20,baskets:24,wares:32,ceramics:18
 });
 const fixtureStations=Object.freeze({
+ dryingRack:['dryPaperSheet','driedMeat','straw'],cuttingBench:['paper','blankSpellCard','spellDeck','strap'],researchBench:['parchmentRoll'],
   log:['bark','plank'],bench:['bark','plank','barrel','wheel'],table:['dough'],forge:['ironBar','ironFittings','horseshoes','lockpick'],
   anvil:['ironBar','ironFittings','horseshoes','lockpick'],kiln:['ash','charcoal','ironBloom','brick','pot','glass','bottle','bread'],
   vat:['tannin','leather','dye','dyedCloth','fullcloth'],loom:['yarn','cloth','canvas'],wheel:['pot'],
@@ -3289,7 +3295,7 @@ const fixtureStationOwns=(s,b,kind,r)=>{
  }
  return !!fixtureStations[kind]?.includes(r.item)&&(kind!=='kiln'||!industryStation(b?.type)||b.type===r.station);
 };
-const fixtureNotes=new Set(['slate','desk','ledger','books','lectern']);
+const fixtureNotes=new Set(['slate','desk','ledger','books','lectern','researchBench']);
 const fixtureFire=new Set(['brazier','hearth']);
 const fixtureMeals=new Set(['counter','table','bowl','cookware']);
 const rawOutsideFixture=(s,id)=>record(s.outdoorFurniture??{},id)??(typeof npcYardFixture==='function'?npcYardFixture(s,id):null);
@@ -3441,7 +3447,7 @@ export function furnitureUseOptions(s,p,b,id){
  }
  if(capacity)metas.push('Holds up to '+capacity+' items.');
  else if(fixtureStorage[kind]){make('inspectStorage','Inspect the container');metas.push('Only authorized owners can use this storage.');}
- const batch=ownFixtureBatch(p,state.batch)?state.batch:null;
+ const batch=ownFixtureBatch(p,state.batch)?state.batch:null,order=savedIndustryRecipe(batch,s);
  if(!batch&&(state.batch||state.busy))metas.push('Another worker has a batch here.');
  const kinds=fixtureStations[kind]??[];
  // Keep a real kiln's workshop identity, and keep forge-only recipes
@@ -3453,11 +3459,11 @@ export function furnitureUseOptions(s,p,b,id){
  let craftGoods;
  const recipes=[...new Map(offered.filter(r=>fixtureStationOwns(s,b,kind,r)).map(r=>[r.item,r])).values()]
   .sort((a,b)=>a.name.localeCompare(b.name))
-  .map(({item,name,inputs,count,seconds})=>({item,name,inputs,count,seconds,disabled:!!(state.batch||state.busy)||!has((craftGoods??=realmCraftInventory(s,p)),inputs)}));
+  .map(({item,name,inputs,count,seconds,byproducts})=>({item,name,inputs,count,seconds,byproducts,disabled:!!(state.batch||state.busy)||!has((craftGoods??=realmCraftInventory(s,p)),inputs)}));
  if(recipes.length)metas.push('Start a batch with the listed ingredients, then pick it up when it finishes.');
  return {fixture,description:craftOnly?'Use this station with your own materials. Private storage is not included.':metas.join(' '),
   actions:craftOnly?actions.filter(a=>a.mode==='claim'):actions,recipes,reason:null,forge:kind==='forge'||kind==='anvil',
-  ...(batch?{batch:{item:batch.item,at:batch.ready,ready:s.time>=batch.ready}}:{}),...(fixtureNotes.has(kind)?{canWrite:pocket,text:pocket?state.text??'':''}:{}),
+  ...(batch?{batch:{item:batch.item,at:batch.ready,ready:s.time>=batch.ready,...(order?{name:order.name,count:order.count,outputs:industryOutputs(order)}:{})}}:{}),...(fixtureNotes.has(kind)?{canWrite:pocket,text:pocket?state.text??'':''}:{}),
   ...(capacity?{storage:{capacity,used:count(state.stock??{}),contents:things(state.stock??{}).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty})),
     accepts:COMMODITIES.filter(item=>fixtureMayStore(kind,item)),pack:things(p.pack).filter(([item])=>fixtureMayStore(kind,item)).map(([item,qty])=>({item,qty}))}}:{})};
 }
@@ -3619,9 +3625,10 @@ function furnitureUseAction(s,p,a){
   if(mode==='claim'){
    const batch=state.batch,ready=savedIndustryRecipe(batch,s);
    if(!ownFixtureBatch(p,batch)||!ready||batch.ready>s.time)return blocked('Your batch has not finished here.');
-   if(packRoom(s,p,ready.item)<ready.count)return packFull();
-   add(p.pack,ready.item,ready.count);stampMarketBag(p,ready.item,b?.flag??sector(s,f.x,f.y),ready.count);delete state.batch;grant(s,p,4);
-   return msg(true,'Collected '+ready.count+' '+ready.name.toLowerCase()+'.');
+   if(!canCollectIndustry(s,p,ready))return blocked('The finished batch is ready. Make room for all outputs in your current pack.');
+   for(const [k,n] of things(industryOutputs(ready))){add(p.pack,k,n);stampMarketBag(p,k,b?.flag??sector(s,f.x,f.y),n);}
+   delete state.batch;grant(s,p,4);
+   return msg(true,'Collected '+industryOutputLabel(ready,display)+'.');
   }
   if(!fixtureStationOwns(s,b,kind,rec))
    return blocked('This fixture does not make that product.');
@@ -6530,6 +6537,7 @@ export function realmChannelActionAttempt(type,a,p){
  if(type==='husbandry'&&a?.op==='handle'&&realmActionChannel(p)==='livestock'&&p.livestockHandling.id===a.id)return false;
  if(type==='interruptChannel'&&a?.care&&!sameLivestockCare(p,a.care))return false;
  if(type==='move'&&p?.elementalChannel&&!realmChannelBlocksMotion(p))return false;
+ if(type==='spellMedia')return !['aim','interrupt'].includes(a?.op);
  if(type==='elemental')return a?.op!=='aim'&&!!p?.magicStudy;
  if(type==='guard'||type==='skillHotbar'&&a?.op!=='use')return false;
  if(['status','livingSave','stop','keepSpeak','endSpeak','soulCancel'].includes(type))return false;
@@ -6727,6 +6735,7 @@ function miningTool(p,kind,base,oldBonus=1){
  return base+(p.pack[kind]?oldBonus:0);
 }
 function heroWeapon(p,k,gun=null){
+ if(!gun&&isSpellMediaKind(k))return {w:null,modular:null};
  const modular=gun?gun.gearItem:k===p.weapon?gearEquippedItem(p,'weapon'):null;
  if(!modular)return {w:WEAPONS[k]??bareHand,modular:null};
  if(modular.durability<=0)return {w:null,modular};
@@ -8590,13 +8599,11 @@ function touchSite(s,q){
    const qty=profiles[q.kind]??profiles.farm;
   s.known[q.id]={...q,stock:{...qty,...(s.settlementGen>=3?industryRawStock(q.kind):{})},last:s.time};
  }
- const out=s.known[q.id],soulScrolls=s.soulVersion?realmSoulScrollStock(q.kind):{},scrolls={...(q.kind==='farm'?{}:{scrollEmber:3,scrollLance:q.kind==='village'?1:3}),...soulScrolls};
- if(!out.spellShelf){for(const [k,n] of Object.entries(scrolls))if(out.stock[k]===undefined)out.stock[k]=n;out.spellShelf=true;}
- if(s.soulVersion&&!out.soulSpellShelf){for(const [k,n] of Object.entries(soulScrolls))out.stock[k]??=n;out.soulSpellShelf=true;}
+ const out=s.known[q.id];
  const days=Math.floor((s.time-out.last)/realmDayLength(s));
  if(days>0){
   const rateScale=option(s,'marketRestock');
-  const base={...(profiles[q.kind]??profiles.farm),...(s.settlementGen>=3?industryRawStock(q.kind):{}),...scrolls};
+  const base={...(profiles[q.kind]??profiles.farm),...(s.settlementGen>=3?industryRawStock(q.kind):{})};
   for(const [k,baseline] of Object.entries(base)){
    const rate=Math.round(Math.max(1,Math.floor(baseline*.12))*rateScale);
    if((out.stock[k]??0)<baseline)add(out.stock,k,Math.min(days*rate,baseline-(out.stock[k]??0)));
@@ -8779,15 +8786,28 @@ function demandTool(s,n,b,key,dt){
  }
  return true;
 }
+function canCollectIndustry(s,p,recipe){
+ const outputs=industryOutputs(recipe);
+ if(Object.entries(outputs).some(([k,n])=>packRoom(s,p,k)<n||!Number.isSafeInteger((p.pack[k]??0)+n)))return false;
+ return !recipe.byproducts||(cargoFits(s,p,cargoWeight(outputs,s))&&(!gridCargoApplies(s,p)||realmGridCanReceive(s,p,outputs)));
+}
+// Workers process the same ingredients into both saleable products at real stations.
+function paperWorkerFixture(s,b,r,id=null){
+ // Only these shared paper trades are handled by the existing joiner job.
+ if(b.type!=='joinery')return null;
+ if(r.station==='cuttingBench')return listFurniture(s,b,0).find(f=>f.kind==='cuttingBench')??null;
+ if(r.station==='dryingRack')return id?record(s.outdoorFurniture??{},id):nearest(Object.values(s.outdoorFurniture??{}).filter(f=>f.kind==='dryingRack'&&f.flag===b.flag&&f.publicDecor),b);
+ return null;
+}
 function industryWorker(s,n,b,dt){
  if(n.industryCargo){
-  const {item,amount}=n.industryCargo;workCargo(s,n,item);
+  const {item,amount,outputs}=n.industryCargo;workCargo(s,n,item);
   if(!walk(s,n,atBuilding(b),dt))return;
-  const cargo={};shift(n.pack,cargo,item,amount);
+  const cargo={};for(const [k,v] of things(outputs??{[item]:amount}))shift(n.pack,cargo,k,v);
   if(count(cargo)){
    const output=depositDrop(s,n,cargo,n.flag);
-   if(!output){add(n.pack,item,cargo[item]);return;}
-   stampMarketBag(output,item,b.flag,cargo[item]);civicWork(s,n,1);
+   if(!output){for(const [k,v] of things(cargo))add(n.pack,k,v);return;}
+   for(const [k,v] of things(cargo))stampMarketBag(output,k,b.flag,v);civicWork(s,n,1);
   }
   workCargo(s,n,null);startWorkPose(s,n,'drop',.28,n,item);
   delete n.industryCargo;n.task=null;return;
@@ -8798,6 +8818,11 @@ function industryWorker(s,n,b,dt){
   if((n.industryRetry??0)>s.time){walkToWork(s,n,b,dt);return;}
   const basket=YARD_FURNITURE.baskets.item,stock=stockFor(s,b);
   const recipes=industryRecipes(b.type,s).filter(r=>!furnitureItem(r.item));
+  if(b.type==='joinery'){
+   const cutter=paperWorkerFixture(s,b,{station:'cuttingBench'}),rack=paperWorkerFixture(s,b,{station:'dryingRack'});
+   if(cutter)recipes.push(...industryRecipes('cuttingBench',s).filter(r=>['paper','blankSpellCard'].includes(r.item)));
+   if(rack)recipes.push(...industryRecipes('dryingRack',s));
+  }
   if(s.stationCraftingVersion===1&&b.type==='joinery'&&Object.values(s.people).some(q=>
    alive(q)&&q.flag===b.flag&&q.craftToolNeed===basket&&s.buildings[q.job]?.type==='gatherer')){
    const plan=industryRecipe(basket,s);
@@ -8819,6 +8844,9 @@ function industryWorker(s,n,b,dt){
  }
  const rec=savedIndustryRecipe(task,s);
  if(!rec){n.task=null;return;}
+ const paperStation=['cuttingBench','dryingRack'].includes(rec.station),fixture=paperStation?paperWorkerFixture(s,b,rec,task.fixture):null;
+ if(paperStation&&!fixture){n.task=null;return;}
+ if(fixture)task.fixture=fixture.id;
  if(task.source){
   const source=s.buildings[task.source];
   if(!source||source.hp<=0||source.flag!==b.flag){n.task=null;return;}
@@ -8829,7 +8857,15 @@ function industryWorker(s,n,b,dt){
   if(material){workCargo(s,n,material);startWorkPose(s,n,'pickup',.32,source,material);}
   task.source=null;
  }
- if(s.workPacing===1&&n.workPose?.kind==='pickup'&&n.workPose.until>s.time||!walkToWork(s,n,b,dt))return;
+ if(s.workPacing===1&&n.workPose?.kind==='pickup'&&n.workPose.until>s.time)return;
+ if(rec.station==='dryingRack'){
+  // Stand just clear of the rack collision box, outdoors. A resident
+  // walks with its own ingredients instead of crafting at a remote rack.
+  if(n.inside||distance(n,fixture)>1.35){
+   const a=Math.atan2(n.y-fixture.y,n.x-fixture.x);
+   walk(s,n,{x:fixture.x+Math.cos(a)*.95,y:fixture.y+Math.sin(a)*.95},dt,2.85);return;
+  }
+ }else if(!walkToWork(s,n,b,dt))return;
  const farmTool=s.armory===1&&b.type==='farmstead'&&workerHasTool(n,'shovel');
  if(task.ready==null){
   const duration=rate(s,rec.seconds*(farmTool?.74:1),'workSpeed')/buildingWorkRate(b);
@@ -8839,7 +8875,7 @@ function industryWorker(s,n,b,dt){
  if(s.time<task.ready)return;
  if(!pay(n.pack,rec.inputs)){n.task=null;return;}
  if(farmTool)gearWear(gearEquippedItem(n,'shovel'));
- add(n.pack,rec.item,rec.count);n.industryCargo={item:rec.item,amount:rec.count};n.task=null;
+ const outputs=industryOutputs(rec);for(const [k,v] of things(outputs))add(n.pack,k,v);n.industryCargo={item:rec.item,amount:rec.count,outputs};n.task=null;
 }
 function forester(s,n,b,dt){
  if(n.task?.kind!=='tree'&&n.task?.kind!=='return'&&demandTool(s,n,b,'hatchet',dt))return;
@@ -9952,14 +9988,19 @@ function municipalSpot(s,b,item,clear){
  }
  return null;
 }
+function dryingRackYardSpot(s,b,item,clear){
+ for(const [u,v] of [[-.3,b.radius+.95],[-.8,-b.radius-.95],[-b.radius-.95,.3],[.4,-b.radius-1.25]]){
+  const q=roomWorld(b,u,v),angle=buildingAngle(b),owner={...q,pack:{[item]:1},hp:1};
+  if(clear(q)&&sector(s,q.x,q.y)===b.flag&&inspectOutdoorFurniturePlacement(s,owner,item,q.x,q.y,angle,0,{flag:b.flag}).ok)return {...q,angle,item,kind:'dryingRack'};
+ }return null;
+}
 function orderMunicipalDecor(s,jobs,night){
  if(night||(s.municipalSurveyAt??0)>s.time||Object.keys(jobs).length>=8)return;
  s.municipalSurveyAt=s.time+8.75;
  const outside=Object.values(s.outdoorFurniture??{});
  if(outside.length>=512)return;
  const buildings=Object.values(s.buildings??{}).filter(b=>b.hp>0&&!b.buried);
- const stores=buildings.filter(b=>b.type==='store'&&b.stock&&s.buildings[b.flag]?.generated&&
-  cappedCargo(s)&&cargoWeight(b.stock,s)+1e-6>=realmStoreCapacity(b,s));
+ const stores=buildings.filter(b=>b.type==='store'&&b.stock&&s.buildings[b.flag]?.hp>0);
  if(!stores.length)return;
  const assigned=new Set([...Object.values(jobs),...Object.values(s.construction??{}),...Object.values(s.roadJobs??{}).filter(j=>j.phase!=='complete')].map(j=>j.worker));
  const active=new Set(Object.values(jobs).filter(j=>j.publicDecor).map(j=>j.flag));
@@ -9970,20 +10011,22 @@ function orderMunicipalDecor(s,jobs,night){
  const turn=Math.floor(s.time/8.75)%stores.length;
  for(let i=0;i<stores.length&&budget>0;i++){
   const store=stores[(turn+i)%stores.length],flag=store.flag;
-  const made=outside.filter(q=>q.publicDecor&&q.flag===flag);
-  if(active.has(flag)||made.length>=6)continue;
+  const made=outside.filter(q=>q.publicDecor&&q.flag===flag),hasRack=outside.some(q=>q.flag===flag&&q.kind==='dryingRack');
+  const wantsRack=!hasRack,fullDepot=s.buildings[flag]?.generated&&cappedCargo(s)&&cargoWeight(store.stock,s)+1e-6>=realmStoreCapacity(store,s);
+  if(active.has(flag)||!wantsRack&&(!fullDepot||made.length>=6))continue;
   const workers=Object.values(s.people).filter(n=>!assigned.has(n.id)&&yardHand(s,n,{flag})&&!n.task&&
    (!n.job||s.buildings[n.job]?.type==='builder'||s.buildings[n.job]?.type==='store'));
   if(!workers.length)continue;
   budget--;
-  const area=buildings.filter(b=>b.flag===flag&&['store','market','tavern','builder','school','flag'].includes(b.type));
-  const siteStart=(Math.floor(s.time/8.75)+made.length)%area.length;
+  const area=buildings.filter(b=>b.flag===flag&&['store','market','tavern','builder','school','flag','joinery','gatherer','farmstead','university'].includes(b.type));
+  if(!area.length)continue;
+  if(wantsRack)area.sort((a,b)=>Number(b.type==='joinery')-Number(a.type==='joinery'));
+  const siteStart=wantsRack?0:(Math.floor(s.time/8.75)+made.length)%area.length;
   for(let k=0;k<Math.min(3,area.length);k++){
    const b=area[(siteStart+k)%area.length];
-   const item=municipalKinds[made.length%municipalKinds.length],def=furnitureItem(item);
+   const item=wantsRack?'furn_dryingRack':municipalKinds[made.length%municipalKinds.length],def=furnitureItem(item);
    if(!Object.entries(def.cost).every(([material,n])=>municipalFree(s,store,material,flag)>=n))break;
-   const plan=municipalSpot(s,b,item,clear);
-   if(!plan)continue;
+   const plan=municipalSpot(s,b,item,clear)??(wantsRack?dryingRackYardSpot(s,b,item,clear):null);if(!plan)continue;
    const n=nearest(workers,plan);if(!n)break;
    const id='public-decor:'+flag;
    jobs[id]={id,building:b.id,flag,plan,point:plan,worker:n.id,required:{...def.cost},
@@ -11596,7 +11639,7 @@ function marketWorker(s,n,b,dt){
 function addProduct(o,q,k,grade=1,n=1){add(o,k,n);q[k]=Math.max(q[k]??0,grade);}
 function smithOrder(s,p,b,a){
  const gear=record(GEAR,a.item);
- if(!gear)return 'Choose a weapon, armor, or tool.';
+ if(!gear||gear.spellMedia)return 'Choose forgeable weapon, armor, or tool.';
  if(a.item==='shepherdCrook')return 'Carve this at a Workshop Table.';
  const cost=s.freePlay===true?{}:realmCost(s,gear.cost,'gearCost');
  if(a.self){
@@ -11999,6 +12042,8 @@ function hit(s,attacker,target,w,k,mult=1,sound=true,skipWard=false,weaponContac
  if(!w.classSharedDamage&&!w.classExactDamage&&w.line==='melee'){const dice=coreKineticBonuses(author,s.time,REALM_PLAY_RATE).damageDice;if(dice>0)force+=classValue(s,author,{op:'damage',dice:[dice,6]});}
  if(w.backstab>1)force*=w.backstab;
  if(w.comboPower)force*=w.comboPower;
+ if(!w.classExactDamage&&!w.classSharedDamage&&!w.elementalPeriodic&&
+    (w.line==='melee'||w.line==='magic'||w.line==='ranged'))force*=kinStrike(hostileSource??author);
  if(target.golemId){
   force*=1-Math.min(.72,elementalGolemArmor(target,s.time)*.012)*(1-armorBypass);
   if(w.elementalProfile?.weights)force*=Object.entries(w.elementalProfile.weights).reduce((sum,[k,v])=>sum+v*elementalGolemAffinity(target,k),0);
@@ -14433,7 +14478,88 @@ function padBonusPlan(plan){
 function padBonusAllowed(s,p,plan){
  return padBonusReady(s,p)&&padBonusPlan(plan)&&!p.elementalChannel&&!p.guardHeld&&!classIncapacitated(s,p)&&!classGrappled(s,p)&&!(p.stunnedUntil>s.time)&&!(p.combat&&p.combat.w?.line!=='melee');
 }
+// Writing media use the same physical gear and pack paths as other equipment.
+// All requests resolve ids and derive spell recipes on this authority.
+function mediaGridFits(s,p,it,outgoing={}){
+ if(Object.keys(p.gearItems??{}).length>=100||record(p.gearItems??{},it.id))return false;
+ if(!gridCargoApplies(s,p))return true;
+ const {kind,bag,footprint,placements}=realmInventoryGridData(s,p,p);
+ for(const [k,n] of Object.entries(outgoing))if(bag[k])bag[k]=Math.max(0,bag[k]-n);
+ const key='gear:'+it.id,shape='gear:'+it.kind;
+ return inventoryGridAddable(kind,bag,key,1,k=>k===key?inventoryItemFootprint(shape):footprint(k),placements)>=1;
+}
+function mediaInventory(s,p){
+ const out={},keys=['paper','blankSpellCard','spellDeck','parchmentRoll'];
+ const layout=p.carryPacks,has=b=>!!b&&keys.some(k=>b[k]>0);
+ if(!has(p.pack)&&!has(layout?.pockets?.pack)&&!has(layout?.haul?.pack)&&!Object.values(layout?.items??{}).some(r=>has(r.pack))&&!Object.values(p.carriedSlots??{}).some(r=>keys.includes(r.item))&&!animalHandFields.some(k=>keys.includes(p[k]?.item)))return out;
+ for(const source of craftCarriedSources(s,p))for(const k of keys){const n=source.qty(k);if(n>0)out[k]=(out[k]??0)+n;}
+ return out;
+}
+const spellMediaApi={
+ wallRate:REALM_PLAY_RATE,hands:handUseSlots,
+ allowed:(s,p)=>alive(p)&&!p.ghost&&!p.offline&&!p.rescue&&!p.rest&&!p.runEnded&&!p.marketStallOpen&&!p.combat&&!p.guardHeld&&
+  !classIncapacitated(s,p)&&!classGrappled(s,p)&&!royalDetained(s,p)&&!jailedActor(s,p)&&!battleCampDetained(s,p)&&
+  !p.bodyCarry&&!p.carryIce&&!p.carryingPlayerRole&&!p.magicStudy&&!p.soulChannel&&!p.bandageChannel&&!p.livestockHandling&&
+  !(p.stunnedUntil>s.time)&&!(p.frozenUntil>s.time)&&!isSoul(p)&&!pinnedPouch(s,p),
+ inventory:mediaInventory,
+ accessible:(s,p,id)=>!pinnedPouch(s,p,equipmentStoredIn(p,'gear:'+id)),
+ inscribe:(s,p,key,it)=>{
+  if((mediaInventory(s,p)[key]??0)<1&&!s.freePlay)return false;
+  if(!mediaGridFits(s,p,it,{[key]:1}))return false;
+  const paid=spendRealmCraft(s,p,{[key]:1},{[it.kind]:1},0);if(!paid.ok)return false;
+  (p.gearItems??={})[it.id]=it;return true;
+ },
+ receive:(s,p,it)=>{
+  if(!mediaGridFits(s,p,it)||!cargoFits(s,p,cargoUnits(s,it.kind)/100))return false;
+  (p.gearItems??={})[it.id]=it;return true;
+ },
+ removeGear:(s,p,id)=>{
+  for(const slot of ['weapon','auxWeapon'])if(p.gearEquipped?.[slot]===id)unsetHandWeapon(p,slot);
+  for(const slot of ['backWeapon','hipWeapon'])if(p.gearEquipped?.[slot]===id)clearRealmWeaponMount(p,slot);
+  for(const [k,row] of Object.entries(p.carriedSlots??{}))if(row.gear===id)delete p.carriedSlots[k];
+  delete p.gearItems?.[id];delete p.equipmentStorage?.['gear:'+id];
+ },
+ equip:(s,p,it,slot)=>{
+  if(!['left','right'].includes(slot))return msg(false,'Choose a hand.');
+  const hand=slot==='left'?'off':'main',other=hand==='main'?'off':'main';
+  const held=handUseSlots(p),current=weaponOnSide(p,hand);
+  if(current?.gear!==it.id&&held[hand])return msg(false,'Free that hand before equipping the writing medium.');
+  if(held[other])return msg(false,'Leave your other hand free.');
+  if(equipmentCargoHas(p,'gear',it.id))return msg(false,'Move the medium from its carry slot into your inventory first.');
+  const source=['backWeapon','hipWeapon'].find(k=>p.gearEquipped?.[k]===it.id);
+  const result=equipWeaponByHand(s,p,{hand,item:it.kind,source:source==='backWeapon'?'back':source==='hipWeapon'?'hip':'gear',gear:it.id});
+  if(result.ok)equipmentSetStorage(p,{gear:it.id},null);return result;
+ },
+ unequip:(s,p,it)=>{
+  const slot=['weapon','auxWeapon'].find(k=>p.gearEquipped?.[k]===it.id);if(!slot)return msg(false,'This medium is not equipped.');
+  if(!mediaGridFits(s,p,it)&&gridCargoApplies(s,p)){const q=realmInventoryGridData(s,p,p),key='gear:'+it.id;
+   if(inventoryGridAddable(q.kind,q.bag,key,1,k=>k===key?inventoryItemFootprint('gear:'+it.kind):q.footprint(k),q.placements)<1)return packFull();}
+  unsetHandWeapon(p,slot);return msg(true,'Writing medium stowed.');
+ },
+ start:(s,p,e,row,a,card)=>startRecordedChannel(s,p,e,row,a,elementalChannelApi,card),
+ aim:(s,p,a)=>aimRecordedChannel(s,p,a,elementalChannelApi),
+ interrupt:(s,p)=>finishElementalChannel(s,p,'interrupted',elementalChannelApi),
+ castAim:(p,a)=>{
+  const q=a.castAim;if(Number.isFinite(q?.x)&&Number.isFinite(q?.y))return {x:q.x,y:q.y};
+  if(Array.isArray(q?.dir)&&q.dir.length===2&&q.dir.every(n=>Number.isFinite(n)&&Math.abs(n)<=1))return {dir:[...q.dir]};
+  if(Number.isFinite(a.x)&&Number.isFinite(a.y))return {x:a.x,y:a.y};
+  const dir=aimVector(p);return {dir:[dir.x,dir.y]};
+ },
+ returnBlank:(s,p)=>craftLooseOutput(s,p,'blankSpellCard',1,bannerForCraft(s,p)),
+ thought:(s,p,text)=>{p.spellMediaNotice={serial:++s.serial,text,at:s.time};},
+ burn:(s,p,c,row,inkOnly)=>elementalCue(s,{x:p.x,y:p.y,inside:p.inside??null,houseHeight:houseLevel(p),ownerId:p.id,ownerRole:p.role,mode:'castSignature',signature:'mediaBurn',
+  mediaKind:c.media.kind,inkOnly,offensive:row.offensive,letters:[...row.elements],name:row.name,radius:.45,angle:Math.atan2(c.dir.y,c.dir.x),lifetime:.66,tier:Math.min(5,row.tier??1)})
+};
 const elementalChannelApi={
+ mediaEntry:(p,c)=>spellMediaChannelEntry(p,c,spellMediaApi),
+ mediaComplete:(s,p,c,row)=>spellMediaComplete(s,p,c,row,spellMediaApi),
+ mediaRequirements:(s,p,n)=>{
+  if(n.requirements?.some(r=>r.kind==='companion'||r.kind==='castingPartner')){
+   const party=compositionCompany(s,p);if(!party.length)return 'A living party companion must be within six tiles.';
+   if(n.magic.cooperative&&!party.some(q=>q.elementalChannel&&q.elementalChannel.fundedSeconds>=.5&&q.elementalChannel.elements.some(e=>n.magic.elements.includes(e))))return 'A companion must actively channel a shared element.';
+  }
+  return null;
+ },
  proceduralSpell:proceduralMediumSkill,
  proceduralRelease:releaseProceduralMastery,
  subtleStart:(s,p)=>{const row=p.subclassSubtleLease;if(row?.until>s.time&&row.life===familyIdentity(p)){delete p.subclassSubtleLease;return true;}return false;},
@@ -14520,7 +14646,7 @@ function sleightPick(s,p,n){
  if(!carryPackMove(n,p,k,1))return msg(false,'The item is no longer available.');
  return msg(true,'Quietly took one '+display(k)+'.');
 }
-export function realmElementalView(s,p){const v=elementalView(s,p,elementalChannelApi);const trial=s.magicAcademyView?.own?.active;const t=trial?.stage==='field'&&trial.kind==='element'?trial.code:magicTrialElement(s,p,magicAcademyApi);if(v&&t&&!v.known.includes(t))v.known.push(t);if(v)v.golems=elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)).map(g=>({id:g.id,name:g.name,order:g.command}));if(v){v.courierRedirects=courierRedirectView(s,p);v.threadConsents=threadConsentView(s,p,threadConsentApi);v.soulConsents=soulConsentView(s,p,soulTetherApi);if(proceduralClassUnlocked(p,'cls-the-taxidermist-scavenger-weaver')&&learnedSubclassAbility(p,'cls-the-taxidermist-scavenger-weaver-03',['W'],'spell'))v.sinewPull={selected:p.subclassSinewMinion?.id??null,options:elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)&&distance(p,g)<=3&&realmCanSee(s,p,g)).map(g=>({id:g.id,name:g.name}))};v.necromanticConcord=p.proceduralConcord?.until>s.time?{amount:p.proceduralConcord.amount,remaining:Math.ceil((p.proceduralConcord.until-s.time)/REALM_PLAY_RATE)}:null;v.partyBondConsents=partyBondConsentView(s,p,partyBondApi);v.partyBonds=partyBondStatusView(s,p,partyBondApi);v.houndRiding=!!houndForRider(s,p);v.telepathy=telepathyView(s,p,partyBondApi);v.oaths=oathView(s,p,oathApi);if(realmSneaking(s,p))v.sleightTargets=nearCombat(s,p.x,p.y,1.1).filter(n=>sleightTarget(s,p,n)).slice(0,6).map(n=>({id:n.id,name:n.name??n.creature??'NPC'}));if(learnedSubclassAbility(p,'cls-the-choir-master-of-the-damned-09',['A'],'spell'))v.gildedChecks=nearCombat(s,p.x,p.y,3).filter(n=>gildedCheckTarget(s,p,n)).slice(0,6).map(n=>({id:n.id,name:n.name??n.creature??'NPC'}));v.chassis=boneChassisView(s,p,elementalRuntime);v.wingRides=elementalGolemActors(s).filter(g=>g.golemId==='class-graft'&&g.graftParts?.includes('wing')&&g.ownerId!==p.id&&distance(g,p)<=3&&realmCanSee(s,p,g)&&combatPartyAllies(s,p,elementalGolemOwner(s,g))).map(g=>({id:g.id,name:g.name,consented:wingConsentValid(s,p,g,wingApi)}));v.choirLinks=elementalGolemActors(s).filter(g=>g.golemId==='class-thrall'&&g.ownerId!==p.id&&distance(g,p)<=3&&realmCanSee(s,p,g)&&proceduralClassUnlocked(elementalGolemOwner(s,g),'cls-the-choir-master-of-the-damned')&&combatPartyAllies(s,p,elementalGolemOwner(s,g))).map(g=>({id:g.id,name:g.name,consented:choirConsentValid(s,p,g,choirBorrowApi)}));}return v;}
+export function realmElementalView(s,p){const v=elementalView(s,p,elementalChannelApi);if(v)v.media=spellMediaView(s,p,spellMediaApi);const trial=s.magicAcademyView?.own?.active;const t=trial?.stage==='field'&&trial.kind==='element'?trial.code:magicTrialElement(s,p,magicAcademyApi);if(v&&t&&!v.known.includes(t))v.known.push(t);if(v)v.golems=elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)).map(g=>({id:g.id,name:g.name,order:g.command}));if(v){v.courierRedirects=courierRedirectView(s,p);v.threadConsents=threadConsentView(s,p,threadConsentApi);v.soulConsents=soulConsentView(s,p,soulTetherApi);if(proceduralClassUnlocked(p,'cls-the-taxidermist-scavenger-weaver')&&learnedSubclassAbility(p,'cls-the-taxidermist-scavenger-weaver-03',['W'],'spell'))v.sinewPull={selected:p.subclassSinewMinion?.id??null,options:elementalGolemActors(s).filter(g=>g.ownerId===p.id&&g.ownerLife===familyIdentity(p)&&distance(p,g)<=3&&realmCanSee(s,p,g)).map(g=>({id:g.id,name:g.name}))};v.necromanticConcord=p.proceduralConcord?.until>s.time?{amount:p.proceduralConcord.amount,remaining:Math.ceil((p.proceduralConcord.until-s.time)/REALM_PLAY_RATE)}:null;v.partyBondConsents=partyBondConsentView(s,p,partyBondApi);v.partyBonds=partyBondStatusView(s,p,partyBondApi);v.houndRiding=!!houndForRider(s,p);v.telepathy=telepathyView(s,p,partyBondApi);v.oaths=oathView(s,p,oathApi);if(realmSneaking(s,p))v.sleightTargets=nearCombat(s,p.x,p.y,1.1).filter(n=>sleightTarget(s,p,n)).slice(0,6).map(n=>({id:n.id,name:n.name??n.creature??'NPC'}));if(learnedSubclassAbility(p,'cls-the-choir-master-of-the-damned-09',['A'],'spell'))v.gildedChecks=nearCombat(s,p.x,p.y,3).filter(n=>gildedCheckTarget(s,p,n)).slice(0,6).map(n=>({id:n.id,name:n.name??n.creature??'NPC'}));v.chassis=boneChassisView(s,p,elementalRuntime);v.wingRides=elementalGolemActors(s).filter(g=>g.golemId==='class-graft'&&g.graftParts?.includes('wing')&&g.ownerId!==p.id&&distance(g,p)<=3&&realmCanSee(s,p,g)&&combatPartyAllies(s,p,elementalGolemOwner(s,g))).map(g=>({id:g.id,name:g.name,consented:wingConsentValid(s,p,g,wingApi)}));v.choirLinks=elementalGolemActors(s).filter(g=>g.golemId==='class-thrall'&&g.ownerId!==p.id&&distance(g,p)<=3&&realmCanSee(s,p,g)&&proceduralClassUnlocked(elementalGolemOwner(s,g),'cls-the-choir-master-of-the-damned')&&combatPartyAllies(s,p,elementalGolemOwner(s,g))).map(g=>({id:g.id,name:g.name,consented:choirConsentValid(s,p,g,choirBorrowApi)}));}return v;}
 export function realmElementalChannelVisual(s,p){return elementalChannelVisual(s,p);}
 export function realmElementalRetainedGlow(s,p){return elementalRetainedGlow(s,p,REALM_PLAY_RATE);}
 export function realmElementalEffects(s,p){
@@ -14538,6 +14664,50 @@ function academyTeacherWorkshop(s,n){
  const b=record(s.buildings,n.job??n.unit?.base);
  return alive(b)&&b.type==='university'&&!b.buried&&!b.fieldCamp?b:null;
 }
+// Scribing activity uses ordinary resident movement and real public stock.
+// Only these specific eligible workers get a bounded, throttled work task.
+const wizardWorkApi={
+ stores:(s,n)=>n.settled&&n.flag?buildingsOf(s,'store',n.flag).filter(b=>civicPublicSupply(b,n.flag,'store')):[],
+ workshop:academyTeacherWorkshop,free:freeAt,
+ to:(s,n,b,dt,interior)=>interior?walkToWork(s,n,b,dt,2.35):walk(s,n,atBuilding(b),dt,2.65),
+ takeBlank(s,n,b,k){if(freeAt(s,b,k)<1||packWeightRoom(s,n,k)<1)return false;
+  return shift(b.stock,n.pack??={},k,1)===1;},
+ useBlank(n,k){add(n.pack,k,-1);},
+ speed:(s,n,b)=>b?researchSpeed(s,wizardScribingProfile(n),b):Math.max(.01,option(s,'workSpeed'))*researchSkill(wizardScribingProfile(n)),
+ pose:(s,n,q)=>workLoopPose(s,n,'hammer',q,.45),
+ studied(s,n,g){n.studyExperience=(n.studyExperience??0)+1;civicWork(s,n,1);noteWorld(s,'wizard.inscribed',{person:n.id,item:g.id,town:n.flag,kind:g.kind});},
+ delivered:(s,n,b,g)=>noteWorld(s,'wizard.stocked',{person:n.id,store:b.id,item:g.id,town:n.flag,kind:g.kind})
+};
+function wizardScribeWork(s,n,dt){
+ if(!s.localDialogue||!alive(n)||n.role||n.creature||n.child||n.ghost||n.offline||n.rescue||
+    !academyTeacher(s,n)||n.unit?.kind==='magic'&&n.unit.stage!=='active'&&(!n.weapon||!n.armor)||!researchCanWork(s,n)||!researchShift(s,n)||n.magicField||n.magicReturn||n.task||n.construction||
+    !n.wizardScribe&&(n.wizardScribeCheck??0)>s.time)return false;
+ if(attackInProgress(n,s.time)||(n.guardUntil??0)>s.time||usesDuels(s)&&localBattle(s,n,null,dt))return true;
+ n.bed=false;return tickWizardScribe(s,n,dt,wizardWorkApi);
+}
+function wizardGoodsFit(s,p,g){
+ const key='gear:'+g.id,grid=realmInventoryGridData(s,p,p);
+ return cargoFits(s,p,cargoUnits(s,g.kind)/100)&&(!gridCargoApplies(s,p)||
+  inventoryGridAddable(grid.kind,grid.bag,key,1,k=>k===key?inventoryItemFootprint('gear:'+g.kind):grid.footprint(k),grid.placements)>=1);
+}
+const wizardTradeApi={canSpeak:canSpeakToCitizen,canTrade:(s,p,n)=>!hostileSettlementCivic(s,p,n)&&!pinnedPouch(s,p)&&!isSoul(p)&&!p.combat&&!p.rest,
+ canReceive:wizardGoodsFit,pay:(bag,n)=>add(bag,'gold',-n),sale:civicMarketSale,
+ report:(s,p,n,g,price)=>noteWorld(s,'market.written_spell_sale',{person:p.id,vendor:n.id,item:g.id,amount:price,town:n.flag})};
+export function realmWizardVendorView(s,p,n){
+ if(s.wizardMarketView)return s.wizardMarketView[n?.id]??[];
+ return n&&canSpeakToCitizen(s,p,n)&&wizardTradeApi.canTrade(s,p,n)?wizardVendorStock(s,p,n):[];
+}
+export function realmWizardMarketView(s,p){
+ if(!s.localDialogue||!alive(p)||p.ghost)return {};
+ const rows={};
+ for(const n of nearCombat(s,p.x,p.y,3)){
+  if(record(s.people,n.id)!==n||!n.civicStall||distance(n,p)>2.4||
+     !canSpeakToCitizen(s,p,n)||hostileSettlementCivic(s,p,n))continue;
+  const stock=wizardVendorStock(s,p,n);if(stock.length)rows[n.id]=stock;
+ }
+ return rows;
+}
+
 function academyTeacher(s,n){
  if(!alive(n)||n.role||n.creature||n.child||n.ghost||n.offline||n.rescue||!n.settled||n.mode==='leaving')return false;
  if(!researchTown(s,n.flag))return false;
@@ -14686,17 +14856,18 @@ const COMBO_PHASE=REALM_PLAY_RATE,COMBO_RESET=REALM_PLAY_RATE*.25;
 const COMBO_POWER=[0,1.17,.52,.31,.20];
 const COMBO_HALF=1.08;
 function comboApplies(w,opts){return w.line==='melee'&&!opts.strong;}
-function comboCue(s,n,w,at){
+function comboCue(s,n,w,at,key=n.weapon){
  const v=aimVector(n),impact=at+COMBO_PHASE,contactEnd=impact+COMBO_PHASE;
  return {kind:'melee',start:at,impact,contactEnd,end:contactEnd+COMBO_RESET,
-  combo:1,half:COMBO_HALF,x:v.x,y:v.y,range:w.range};
+  ...(!wildType(n)&&!oozeType(n)&&(!n.creature||smartHostileKin(n))&&!w.classPropSwing&&!w.classNamedStrike&&!w.classKick&&!w.classAnkleStab&&!w.classPressurePunch?
+   {style:styleFor(n,key,s.seed)}:{}),combo:1,half:COMBO_HALF,x:v.x,y:v.y,range:w.range};
 }
 const comboPresses=a=>a?.comboTap===true?clamp(Number.isInteger(a.comboCount)?a.comboCount:1,1,4):0;
 function addComboTap(s,n,a){
  if(a.comboTap!==true||!n.combat?.combo||(n.combat.w?.classPropSwing||n.combat.w?.classNamedStrike||n.combat.w?.classKick||n.combat.w?.classPressurePunch||n.combat.w?.classAnkleStab)||n.combat.door||s.time>=n.combat.impact||n.guardHeld)return false;
- const q=n.combat;
- if(q.combo<4){
-  q.combo=Math.min(4,q.combo+comboPresses(a));
+ const q=n.combat,limit=comboLimit(n);
+ if(q.combo<limit){
+  q.combo=Math.min(limit,q.combo+comboPresses(a));
   n.combatCue.combo=q.combo;
  }
  return true;
@@ -14893,7 +15064,7 @@ function startDuelAttack(s,n,k,w,options={}){
  const ambush=s.realmSight===1&&w.line==='melee'&&!options.door&&!options.strong&&realmSneaking(s,n)&&w!==bareHand&&!innateCreatureStrike(n,k);
  breakRealmSneak(s,n);
  const {cooldown}=strikeTiming(s,w,n),combo=comboApplies(w,options);
- const cue=combo?comboCue(s,n,{...w,range:w.range*(options.reach??1)},s.time):attackCue(s,n,k,w,s.time),v={x:cue.x,y:cue.y};
+ const cue=combo?comboCue(s,n,{...w,range:w.range*(options.reach??1)},s.time,k):attackCue(s,n,k,w,s.time),v={x:cue.x,y:cue.y};
  if(combo&&n.role)cue.combo=options.comboCount||1;
  if(w.classPropSwing){
   cue.propItem=k;cue.propSlot=heldSwingProp(n,k);cue.propReach=w.range;
@@ -14910,6 +15081,8 @@ function startDuelAttack(s,n,k,w,options={}){
   const roll=hash(s.seed,Math.floor(n.x*97),Math.floor(n.y*97),Math.floor(s.time*60)+864);
   cue.combo=roll<.49?1:roll<.76?2:roll<.93?3:4;
  }
+ // Limit both the visible cue and the authoritative hit ledger before commitment.
+ if(combo)cue.combo=Math.min(cue.combo,comboLimit(n));
  const error=w.line==='melee'?0:elementalAim(n,s.time);
  if(error){
   const roll=hash(s.seed,Math.floor(n.x*24),Math.floor(n.y*24),Math.floor(s.time*100)+4205);
@@ -14923,7 +15096,7 @@ function startDuelAttack(s,n,k,w,options={}){
  const spellVisual=w.line==='magic'&&!w.spit?(w.spellVisual??(['wand','spellstaff','book'].includes(k)?k:'ember')):null;
  if(spellVisual&&n.role)abilityVisual(s,'spell:'+spellVisual,n,n,n,v);
  const natural=w.line==='melee'&&innateCreatureStrike(n,k);
- n.combat={...(w.line==='melee'?{cleave:strong||natural||meleeCleaves(n,k),natural}:null),...(combo?{combo:cue.combo,comboCritical:crit,comboSwept:0,comboHits:[]}:null),w:{...w,...(crit?{classCritical:true}:{}),...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,...(ambush?{ambush:true}:null),mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null,...(w.line==='ranged'?{shotHeight:shotAimHeight(options.shotHeight),arrowTarget:options.arrowTarget??null,recoverAmmo:Boolean(!w.classBoneBolt&&w.ammo&&ammo&&(!options.unlimited||finite))}:null),...(options.allySafe?{allySafe:true}:null)};
+ n.combat={...(w.line==='melee'?{cleave:strong||natural||meleeCleaves(n,k),natural}:null),...(combo?{combo:cue.combo,style:cue.style,comboCritical:crit,comboSwept:0,comboHits:[]}:null),w:{...w,...(crit?{classCritical:true}:{}),...(spellVisual?{spellVisual}:{}),range:w.range*(options.reach??1)*(w.line==='magic'&&w.spellId!==undefined?1+specialBuff(n,'magicRange'):1)},k,impact:cue.impact,contactEnd:cue.contactEnd,hitAt:cue.hitAt,dir:v,...(ambush?{ambush:true}:null),mult:(crit?1.55+specialBuff(n,'critical'):1)*(strong?1.3:1)*(arcane?1.3:1),wide:strong,door:options.door??null,gun:options.gun?.id??null,...(w.line==='ranged'?{shotHeight:shotAimHeight(options.shotHeight),arrowTarget:options.arrowTarget??null,recoverAmmo:Boolean(!w.classBoneBolt&&w.ammo&&ammo&&(!options.unlimited||finite))}:null),...(options.allySafe?{allySafe:true}:null)};
  n.combatCue=cue;emberThreatWarning(s,n);if(s.subclassPenaltyActive)penaltyTurn(s,n);
  if(s.subclassSnakeUntil>s.time)snakeAttackHex(s,n,w,v,options);
  if(s.subclassInitiativeUntil>s.time&&!options.door&&!options.workBite)classOpeningContest(s,n);
@@ -15298,15 +15471,20 @@ function finishMeleeCombo(s,n,a){
  }
  const bearing=a.livestockTarget?a.dir:a.comboBearing;
  const angle=Math.atan2(bearing.y,bearing.x),count=clamp(a.combo,1,4);
- const to=clamp((s.time-a.impact)/Math.max(1e-6,a.contactEnd-a.impact),0,1)*count;
+ const progress=clamp((s.time-a.impact)/Math.max(1e-6,a.contactEnd-a.impact),0,1);
+ const to=a.style?beat(progress,count):progress*count;
  const from=a.comboSwept??0;
  if(to<=from)return;
  for(let i=Math.floor(from);i<Math.min(count,Math.ceil(to));i++){
   const hits=(a.comboHits[i]??=[]),sign=i%2?-1:1;
   const half=a.w.classNamedStrike?.fullCircle?Math.PI:COMBO_HALF;
-  const turn=u=>sign*(-half+2*half*clamp(u-i,0,1));
+  const move=a.style&&stroke(a.style,count,i,0,half);
+  // Thrust after chambering. Check swept time, including a coarse step
+  // spanning the whole strike, but never award a hit on retraction.
+  if((move?.stab||move?.centre)&&(to<i+.38||from>i+(move.centre?.62:.77)))continue;
+  const turn=u=>move?(move.stab||move.centre?0:stroke(a.style,count,i,clamp(u-i,0,1),half).phase):sign*(-half+2*half*clamp(u-i,0,1));
   const f=turn(from),l=turn(to),lo=Math.min(f,l),hi=Math.max(f,l);
-  const liveW={...a.w,comboPower:COMBO_POWER[count],comboCritical:a.comboCritical,...(a.w.classShadowStrike?{classContactDice:[1,8],classContactType:'necrotic'}:{})};
+  const liveW={...a.w,comboPower:COMBO_POWER[count]*(move&&count>1?(move.last?1+.22*(count-1):.78):1),comboCritical:a.comboCritical,...(a.w.classShadowStrike?{classContactDice:[1,8],classContactType:'necrotic'}:{})};
   // Natural hunters, blind oozes and the scripted spoils duel retain
   // their prey/relationship rules, but share the sweep and per-swing ledger.
   if(a.livestockTarget||a.scavengeTarget||a.oozeTarget?.kind==='actor'){
@@ -23154,8 +23332,8 @@ function freeDefenseHands(s,n){
   const selected=n.defensiveHandSelection??{};
   const items=ref==='pack'?[...new Set([cargo,...Object.keys(selected),!tool&&toolSlot].filter(Boolean))].map(k=>{
    const tool=['hatchet','pick','shovel','shepherdCrook'].includes(k);
-   const desired=selected[k]??(n.industryCargo?.item===k?n.industryCargo.amount:n.civicSupply?.item===k?n.civicSupply.cargo:
-    n.warTrapper?.supplyCarry?.[k]??(tool?1:WEAPONS[k]&&k===n.weapon?0:bag[k]));
+   const desired=selected[k]??(n.industryCargo?.outputs?.[k]??(n.industryCargo?.item===k?n.industryCargo.amount:n.civicSupply?.item===k?n.civicSupply.cargo:
+    n.warTrapper?.supplyCarry?.[k]??(tool?1:WEAPONS[k]&&k===n.weapon?0:bag[k])));
    return [k,Math.min(bag[k]??0,desired??0)];
   }):things(bag);
   for(const [k,quantity] of items){
@@ -24232,7 +24410,7 @@ function peopleTick(s,dt){
   const b=s.buildings[n.job],order=s.markets[n.job],urgent=order && (order.runner===n.id||order.abort&&own(order.errands,n.id));
   if(b?.generated&&!b.npcBusinessDeed&&b.claimedBy==null&&!b.ownerPerson&&civicBusinessAppointable(n,b)&&
     !civicBusinessEligible(record(s.people,b.businessProprietor),b)&&businessProprietor(s,b)===n)b.businessProprietor=n.id;
-  if(n.unit){n.bed=false;if(!tickSettlementResearchWorker(s,n,dt))soldier(s,n,dt);continue;}
+  if(n.unit){n.bed=false;if(!tickSettlementResearchWorker(s,n,dt)&&!(n.unit.kind==='magic'&&wizardScribeWork(s,n,dt)))soldier(s,n,dt);continue;}
   // Do not abandon a finite market itinerary (or bought stock on a lead)
   // midway through its gate crossing for an ordinary leisure/wage errand.
   const tradePens=s.husbandry?.civicPens,livestockTrade=tradePens&&record(tradePens,n.flag)?.job;
@@ -24292,6 +24470,7 @@ function peopleTick(s,dt){
    else if(b?.hp>0)walkToWork(s,n,b,dt);
    continue;
   }
+  if(onDuty&&!urgent&&!mealBlocked&&wizardScribeWork(s,n,dt))continue;
   // While actually on duty, pause at a relevant fixture between errands.
   // Work, personal supplies and active orders always take priority.
   if(!urgent&&!n.customJob&&b?.hp>0&&b.type!=='store'&&b.type!=='granary'&&b.type!=='armory'&&b.type!=='bank'&&useResidentFurnishing(s,n,f,b,dt,'work'))continue;
@@ -24964,6 +25143,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   if(s.husbandry?.version===1)for(const p of Object.values(s.players))if(p.livestockHandling)tickPhysicalLivestockHandling(s,p,active);
   for(const p of Object.values(s.players)){
    if(p.magicStudy)magicStudyTick(s,p,dt/wallRate,active,magicAcademyApi);
+   spellMediaTick(s,p,spellMediaApi);
    if(p.elementalChannel)stepElementalChannel(s,p,dt/wallRate,elementalChannelApi);
    if(p.subclassFlashRelight)stepFlashRelight(s,p);
    if(p.elementalGlow&&Number.isFinite(p.elementalGlow.fadeAt)&&elementalGlowStrength(s,p.elementalGlow,REALM_PLAY_RATE)<=0)delete p.elementalGlow;
@@ -26478,7 +26658,7 @@ function probatePersonalEstate(s,n,heir){
  if(d?.corpse){delete d.corpse.estatePending;d.unclaimed=true;}
  const order=from.industryBatch,recipe=!heir&&savedIndustryRecipe(order,s);
  if(d&&recipe){
-  if(s.time>=order.ready)add(d.pack,recipe.item,recipe.count);
+  if(s.time>=order.ready){for(const [k,v] of things(industryOutputs(recipe)))add(d.pack,k,v);}
   else if(!order.freePlay)for(const [k,v] of things(recipe.inputs))add(d.pack,k,v);
  }
  if(!heir&&order)delete from.industryBatch;
@@ -26780,7 +26960,7 @@ const serviceQuestions={
   propose:'Will you marry me?',tryChild:'Would you like to try for a child?',warTrapperOrder:'Can your crew carry out this order?'},
  npcQuest:{accept:'I can take this on. What should I know?',dispatch:'Is this dispatch for you?',finish:'I’m back to report on your request.'},
  armsRequisition:'Can you complete this requisition?', market:'Can you arrange this caravan trade?',
- civicStallBuy:'Can I buy this from your stall?',tavernBuy:'Do you have this available?',
+ wizardScrollBuy:'May I buy this written spell?',civicStallBuy:'Can I buy this from your stall?',tavernBuy:'Do you have this available?',
  civicSmithBuy:'Can I buy this piece of equipment?',shopCheckout:'Can we trade at these prices?',
  payPropertyTax:'Can I settle my property taxes?',propertyStaff:{hire:'Can we offer this citizen a job?',fire:'Can we release this worker from their duties?'},
  settlementPolicy:'Can we put these policies in place?',businessConversation:'Can you help me at your workplace?'
@@ -26798,7 +26978,7 @@ function serviceConversation(s,p,a){
  let ids,building;
  if(a.action==='npcQuest')ids=[record(p.quests,a.id)?.person];
  else if(a.action==='propertyStaff')ids=[a.person];
- else if(['dialogue','armsRequisition','settlementPolicy','civicStallBuy','businessConversation'].includes(a.action))ids=[a.id];
+ else if(['dialogue','armsRequisition','settlementPolicy','civicStallBuy','wizardScrollBuy','businessConversation'].includes(a.action))ids=[a.id];
  else{
   building=record(s.buildings,a.id)??(a.action==='shopCheckout'?record(s.buildings,p.inside):null);
   if(!building?.hp)return null;
@@ -26906,7 +27086,7 @@ const civicTargetedActions=new Set([
  'propertyClaim','propertyStaff','reserveHome','settlementStaffing','residentSchedule','settlementPolicy','payPropertyTax','armsRequisition',
  'settlementResearch','magicLesson','advisorHome','townWork','upgrade','upgradeBuildingLevel','deliverConstruction',
  'clearConstructionSpring','cancelConstruction','demolish','scheduleTeardown','workTeardown','cancelTeardown','market','marketZone',
- 'market-zone','livestockZone','livestockZoneGate','livestockZoneTrade','civicStallBuy','tavernBuy','civicSmithBuy','shopCheckout',
+ 'market-zone','livestockZone','livestockZoneGate','livestockZoneTrade','civicStallBuy','wizardScrollBuy','tavernBuy','civicSmithBuy','shopCheckout',
  'industry','gearPart','gearAssemble','gearCommission','gearClaim','gearRepair','gearCharge','gearScrapPart','forge','ammo','shieldCraft',
  'deposit','withdraw','visit','quest','recruit','commissionRegiment','dialogue','hubOffer','npcQuest','warPostSend','warPostReply',
  'warPostRespond','warPostIntroduce','fortification','road','wall','cancelRoad'
@@ -26972,6 +27152,16 @@ function applyRealmAction(s,role,a){
   return msg(false,'Pack up your stall by pressing E before moving or working elsewhere.');
  if(type==='guard'&&a.held===true&&classIncapacitated(s,p))return msg(false,'You cannot guard while prone.');
  if(p.marketStallOpen&&type==='guard'&&a.held!==false)return msg(false,'Pack up your stall before guarding.');
+ if(type==='spellMedia'){
+  if(a.op==='aim'||a.op==='interrupt')return spellMediaAction(s,p,a,spellMediaApi);
+  if(realmActionChannel(p)&&!p.elementalChannel?.media)return msg(false,'Finish your current channel first.');
+  return spellMediaAction(s,p,a,spellMediaApi);
+ }
+ const equippedMedia=spellMediaEquipped(p,spellMediaApi);
+ if(equippedMedia?.kind==='spellDeck'&&type==='guard'&&!p.elementalChannel&&typeof a.held==='boolean')
+  return a.held?spellMediaAction(s,p,{op:'queue'},spellMediaApi):msg(true,'');
+ if(equippedMedia&&type==='elemental'&&['start','release'].includes(a.op))
+  return a.op==='start'?spellMediaAction(s,p,{...a,op:'cast'},spellMediaApi):msg(true,'');
  if(type==='interruptChannel'){
   // A late cancel from an older snapshot must not report failure after
   // successful care, or clear a newer/unrelated channel.
@@ -27035,6 +27225,7 @@ function applyRealmAction(s,role,a){
  if(p.runEnded)return msg(false,'Your line has ended. This campaign snapshot cannot be resumed.');
  if(p.rest&&type==='guard'&&a.held===false){p.guardHeld=false;return msg(true,'');}
  if(p.rest&&!['wake','stop','keepSpeak','endSpeak'].includes(type))return msg(false,'Select Wake before moving or doing anything else.');
+ if(type==='attack'&&equippedMedia)return spellMediaAction(s,p,{...a,op:'cast'},spellMediaApi);
  if(type==='attack'&&p.carryingPlayerRole&&p.hp>0)return rescueAction(s,p,a,'rescueDrop');
  if(type==='attack'&&p.bodyCarry&&p.hp>0)return dropHeldCorpse(s,p);
  if(type==='attack'&&p.carryIce&&p.hp>0)return dropIceBlock(s,p,a);
@@ -27375,14 +27566,14 @@ function applyRealmAction(s,role,a){
   if(s.stationCraftingVersion===1&&['commission','collectCommission','recoverCommission'].includes(a.mode))
    return smithFabricationAction(s,p,b,a);
   if(a.mode!=='recover'&&!canUseFactionService(s,p,b)&&!townJobStation(s,p,b))return msg(false,'This faction has not given you Interaction permission.');
-  if(product&&(s.stationCraftingVersion===1||furnitureItem(product.item))&&packRoom(s,p,product.item)<product.count)return packFull();
+  if(product&&(s.stationCraftingVersion===1||furnitureItem(product.item))&&!canCollectIndustry(s,p,product))return msg(false,'Make room in your current pack for all batch outputs.');
   if(s.stationCraftingVersion===1&&a.mode==='recover'&&p.industryBatch){
    const r=savedIndustryRecipe(p.industryBatch,s),inputs=p.industryBatch.freePlay===true?{}:r?.inputs??{};
    if(!cargoFits(s,p,cargoWeight(inputs,s))||gridCargoApplies(s,p)&&!realmGridCanReceive(s,p,inputs))return packFull();
   }
   const result=workshopAction(s,p,b,a,cost=>spendRealmCraft(s,p,cost),specialBuff(p,'joinery'));
   if(!result.ok)err=result.message;
-  else {if(product){stampMarketBag(p,product.item,b.flag,product.count,p.pack,{since:realmCalendarTime(s),grade:2,producer:b.id});grant(s,p,4);}dialogue=result;}
+  else {if(product){for(const [k,n] of things(industryOutputs(product)))stampMarketBag(p,k,b.flag,n,p.pack,{since:realmCalendarTime(s),grade:2,producer:b.id});grant(s,p,4);}dialogue=result;}
   break;
  }
  case 'portableLight':return portableLightAction(s,p,a);
@@ -27888,6 +28079,7 @@ function applyRealmAction(s,role,a){
  case 'livestockZone':return defineCivicLivestockZone(s,p,a.flag,a.points,civicHerdApi);
  case 'livestockZoneGate':return civicLivestockZoneGate(s,p,a.id,civicHerdApi);
   case 'livestockZoneTrade':return civicLivestockTradeControl(s,p,a.id,a.enabled,civicHerdApi);
+ case 'wizardScrollBuy':return buyWizardScroll(s,p,record(s.people,a.id),a,wizardTradeApi);
  case 'civicStallBuy':if(!packRoom(s,p,a.item))return packFull();return buyCivicStall(s,p,a.id,a.item,{...civicApi,quote:a.quote});
  case 'tavernBuy':if(!packRoom(s,p,a.item))return packFull();return buyTavernServing(s,p,b,a.item,{...civicApi,quote:a.quote});
  case 'civicSmithBuy':if(!packRoom(s,p,b?.civicGear?.[a.gear]?.kind??a.gear))return packFull();return buyCivicSmithGear(s,p,b,a.gear,{...civicApi,quote:a.quote});

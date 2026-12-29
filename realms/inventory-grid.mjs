@@ -23,7 +23,10 @@ function gridGroup(w,h,stack,names){
  const value=gridShape(w,h,stack);
  for(const name of names.split(' '))GRID_ITEM_SHAPES[name]=value;
 }
-gridGroup(1,1,30,'fiber seed sand ash yarn');
+gridGroup(1,1,30,'fiber seed sand ash yarn woodShavings straw blankSpellCard');
+gridGroup(1,1,12,'wetPaperSheet dryPaperSheet paper driedMeat');
+gridGroup(1,1,1,'spellDeck spellCard spellScroll');
+gridGroup(1,2,1,'parchmentRoll');
 gridGroup(1,1,24,'arrows bolts grain');
 gridGroup(1,1,12,'fernFrond moss wildflower leafLitter sedgeReed wildGreens woodSorrel forestMushroom driedFruit blackberry salmonberry huckleberry serviceberry bark crystal diamond charcoal flour meal');
 gridGroup(1,1,10,'dirt wetDirt snow clay quartz feldspar calcite coal mica amphibole pyroxene olivine garnet');
@@ -39,7 +42,7 @@ gridGroup(1,3,3,'wood plank');
 gridGroup(1,3,1,'quarterstaff shepherdCrook spear polearm longbow bow greatsword greatclub spellstaff staff halberd pike pick shovel furn_log furn_standingTorch furn_lanternPost');
 gridGroup(2,2,4,'hide');
 gridGroup(2,2,1,'woodShield shield robes sack bag pack furn_sack furn_basket furn_crate furn_stool furn_chair furn_ore furn_target furn_scales furn_brazier furn_barrel barrel wheel furn_yard_baskets furn_yard_wares furn_yard_cookware furn_yard_ceramics');
-gridGroup(2,3,1,'armor leathers crossbow backpack furn_bench furn_seatBench furn_logs furn_rack furn_shelf furn_counter furn_cot furn_chest furn_crib furn_desk furn_lectern furn_table furn_anvil furn_vat furn_loom furn_wheel furn_campaignMap furn_yard_toolrack furn_yard_firewood');
+gridGroup(2,3,1,'armor leathers crossbow backpack furn_dryingRack furn_cuttingBench furn_researchBench furn_bench furn_seatBench furn_logs furn_rack furn_shelf furn_counter furn_cot furn_chest furn_crib furn_desk furn_lectern furn_table furn_anvil furn_vat furn_loom furn_wheel furn_campaignMap furn_yard_toolrack furn_yard_firewood');
 gridGroup(3,3,1,'ballista furn_mine furn_cart furn_forge furn_kiln furn_hearth furn_millstone furn_yard_handcart furn_yard_timber furn_yard_warRam furn_yard_warCatapult furn_yard_warTrebuchet furn_yard_musterBell');
 for(const [k,o] of Object.entries(CLASS_PROPS))GRID_ITEM_SHAPES[k]=gridShape(o.grid?.[0]??1,o.grid?.[1]??1,o.stack);
 Object.freeze(GRID_ITEM_SHAPES);

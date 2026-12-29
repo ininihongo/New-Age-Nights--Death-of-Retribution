@@ -31,6 +31,9 @@ export const GEAR={
  pick:{name:'Miner’s pick',slot:'tool',stat:'strength',cost:{wood:2,ore:2}},
  shovel:{name:'Iron shovel',slot:'tool',stat:'endurance',cost:{wood:2,ore:1}}
 };
+// Spell media are hand-held implements, not ordinary weapons or forge recipes.
+export const SPELL_MEDIA_GEAR=Object.freeze(['spellScroll','spellCard','spellDeck','parchmentRoll']);
+Object.assign(GEAR,Object.fromEntries(SPELL_MEDIA_GEAR.map((k,i)=>[k,{name:['Spell scroll','Spell card','Spell deck','Roll of parchment'][i],slot:'weapon',stat:'intelligence',cost:{},spellMedia:true}])));
 export const WOOD_SHIELD_COST=Object.freeze({wood:3,fiber:1});
 // Out of the weapon and armor slots: light and shield use the same off hand.
 GEAR.woodShield={name:'Wooden shield',slot:'offhand',stat:'endurance',cost:WOOD_SHIELD_COST,guardEffort:.84};
@@ -131,7 +134,7 @@ function baselineTradePrice(k,active=new Set()){
  if(NORMAL_TRADE_PRICES.has(k))return NORMAL_TRADE_PRICES.get(k);
  if(Object.hasOwn(RAW_TRADE_PRICE,k))return RAW_TRADE_PRICE[k];
  if(Object.hasOwn(INDUSTRY_RAW,k)||active.has(k))return PRICE[k]??1;
- const recipe=INDUSTRY_RECIPES[k],gear=GEAR[k];
+ const recipe=INDUSTRY_RECIPES[k],gear=GEAR[k]?.spellMedia?undefined:GEAR[k];
  if(!recipe&&!gear)return Object.hasOwn(PRICE,k)?PRICE[k]:1;
  active.add(k);
  const ingredients=Object.entries(recipe?.inputs??gear.cost).reduce((sum,[part,n])=>sum+baselineTradePrice(part,active)*n,0);

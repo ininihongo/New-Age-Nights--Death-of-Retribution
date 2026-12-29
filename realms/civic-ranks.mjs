@@ -98,7 +98,7 @@ export function advanceCivicLife(s,n){
 export function awardCivicLabor(s,n,units=1){
  if(!belongs(s,n)||!Number.isSafeInteger(units)||units<=0)return null;
  const day=dayOf(s),r=init(s,n,day);dailyBudget(r,day);
- return credit(s,n,r,'labor',Math.min(6,units)*2,workStat[s.buildings?.[n.job]?.type]??'endurance');
+ return credit(s,n,r,'labor',Math.min(6,units)*2,workStat[s.buildings?.[n.job??n.unit?.base]?.type]??'endurance');
 }
 
 export function awardCivicCombat(s,n,{damage=0,defeated=false,stat}={}){

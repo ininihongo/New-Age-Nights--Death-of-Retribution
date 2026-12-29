@@ -10,6 +10,7 @@ export const REALM_FORAGE={
 };
 export const INDUSTRY_RAW={
  ...GEOLOGY_GOODS,
+ woodShavings:['Wood shavings',1],
  fernFrond:['Fern fronds',1],moss:['Moss',1],wildflower:['Wildflowers',2],leafLitter:['Leaf litter',1],sedgeReed:['Sedge reeds',2],
  classVenomSalve:['Graft healing salve',12],classBrokenSpokeClub:['Broken wheel-spoke club',2],
  snow:['Snow',1],ice:['Ice',2],
@@ -45,6 +46,14 @@ const industrialRecipes=[
  ['shears','Hand shears',11,'smith','Forge livestock shears',{ironBar:1,wood:1},1,8],
  ['lockpick','Lockpick',15,'smith','Forge lockpicks',{ore:2,charcoal:1},2,14],
  ['plank','Sawn boards',2,'joinery','Saw boards',{wood:3},4,7],
+ ['wetPaperSheet','Wet paper sheet',3,'joinery','Pulp wood shavings with water',{woodShavings:1,water:1},1,6],
+ ['dryPaperSheet','Dry paper sheet',4,'dryingRack','Dry a paper sheet',{wetPaperSheet:1},1,12],
+ ['paper','Paper',2,'cuttingBench','Cut a dried sheet into paper',{dryPaperSheet:1},4,4],
+ ['blankSpellCard','Blank spell card',1,'cuttingBench','Cut paper into cards',{paper:1},4,3],
+ ['driedMeat','Dried meat',5,'dryingRack','Dry meat',{meat:2},2,15],
+ ['straw','Straw',2,'dryingRack','Dry fiber into straw',{fiber:3},3,10],
+ ['spellDeck','Spell deck',7,'cuttingBench','Make an empty spell deck',{plank:1,fiber:1},1,5],
+ ['parchmentRoll','Roll of parchment',9,'researchBench','Make a parchment roll',{paper:2,wood:1},1,6],
  ['barrel','Barrel',10,'joinery','Cooper a barrel',{plank:3,ironFittings:1},2,12],
  ['wheel','Cart wheel',13,'joinery','Build wheels',{plank:4,ironFittings:1},2,13],
  ['tannin','Tannin liquor',4,'tannery','Steep tanning liquor',{bark:2,water:1},2,7],
@@ -137,6 +146,22 @@ for(const def of Object.values(FURNITURE_ITEMS)){
   def.kind==='barrel'?'joinery':def.kind==='jar'?'pottery':'workshop';
  currentIndustries[def.item]={...r,station};
 }
+// Production fixtures must be constructible before the goods they make.
+// Retain v3 for existing paid orders; never reinterpret a prior batch.
+const progressionFixtureRecipes={
+ furn_forge:{station:'workshop',inputs:{stone:4,ore:2}},
+ furn_anvil:{station:'workshop',inputs:{stone:3,ore:3}},
+ furn_kiln:{station:'workshop',inputs:{stone:4,clay:2}},
+ furn_loom:{station:'workshop',inputs:{plank:4,fiber:2}},
+ furn_vat:{station:'workshop',inputs:{plank:4,fiber:1}},
+ furn_wheel:{station:'workshop',inputs:{plank:2,wood:1}},
+ furn_millstone:{station:'workshop',inputs:{stone:4,wood:1}}
+};
+const industryV4={...currentIndustries,...Object.fromEntries(Object.entries(progressionFixtureRecipes).map(([item,change])=>[item,{...currentIndustries[item],...change}]))};
+// Preserve version 4 paid saw orders; only new orders produce a shavings coproduct.
+const industryV5={...industryV4,plank:{...industryV4.plank,byproducts:{woodShavings:2}}};
+export function industryOutputs(r){return r?{[r.item]:r.count,...(r.byproducts??{})}:{};}
+export const industryOutputLabel=(r,display=k=>INDUSTRY_ITEMS[k]?.[0]??k)=>Object.entries(industryOutputs(r)).map(([k,n])=>n+' '+display(k)).join(' + ');
 export const canHandcraftFurniture=(s,def)=>!!def&&
  (s?.stationCraftingVersion!==1||industryRecipe(def.item,s)?.station==='hand');
 export function handFurnitureCost(s,def){
@@ -144,11 +169,11 @@ export function handFurnitureCost(s,def){
 }
 export function recipeStationName(station){
  return station==='hand'?'By hand':station==='smith'?'Blacksmith forge':station==='workshop'?'Workshop Table':
-  industrialLookup(INDUSTRY_STATIONS,station)??'Workshop';
+  ({dryingRack:'Drying rack',cuttingBench:'Cutting bench',researchBench:'Research bench'})[station]??industrialLookup(INDUSTRY_STATIONS,station)??'Workshop';
 }
 export function industryRecipe(k,s){
  if(['cheese','farmMeal','woolYarn','woolCloth','compost'].includes(k)&&s?.husbandry?.version!==1)return undefined;
- return adjustedIndustryRecipe(industrialLookup(s?.stationCraftingVersion===1?currentIndustries:INDUSTRY_RECIPES,k),s);
+ return adjustedIndustryRecipe(industrialLookup(s?.stationCraftingVersion===1?industryV5:INDUSTRY_RECIPES,k),s);
 }
 function adjustedIndustryRecipe(r,s){
  // Options are sanitized by world state; do not import world here: rules
@@ -168,7 +193,7 @@ function industryStationIndex(recipes){
  }
  return result;
 }
-const previousIndustryByStation=industryStationIndex(INDUSTRY_RECIPES),currentIndustryByStation=industryStationIndex(currentIndustries);
+const previousIndustryByStation=industryStationIndex(INDUSTRY_RECIPES),currentIndustryByStation=industryStationIndex(industryV5);
 const industryNoRecipes=Object.freeze([]);
 export const industryRecipes=(station,s)=>{
  const modern=s?.stationCraftingVersion===1;
@@ -179,12 +204,12 @@ export const industryRecipes=(station,s)=>{
 export const savedIndustryRecipe=(q,s)=>{
  const version=q?.recipeVersion??0;
  // Never re-route an already paid batch because a recipe moved.
- const catalogue=version>=3?currentIndustries:version===2?industry186:version===1?industry185:INDUSTRY_RECIPES;
+ const catalogue=version>=5?industryV5:version>=4?industryV4:version>=3?currentIndustries:version===2?industry186:version===1?industry185:INDUSTRY_RECIPES;
  const r=adjustedIndustryRecipe(industrialLookup(catalogue,q?.item),s);
  return r&&q.recipeInputs?{...r,inputs:q.recipeInputs,count:q.recipeCount}:r;
 };
 export const industryJobSnapshot=(s,r)=>s.stationCraftingVersion===1?
- {recipeVersion:currentIndustries[r.item]!==industry186[r.item]?3:r.station==='workshop'?2:1,
+ {recipeVersion:industryV5[r.item]!==industryV4[r.item]?5:industryV4[r.item]!==currentIndustries[r.item]?4:currentIndustries[r.item]!==industry186[r.item]?3:r.station==='workshop'?2:1,
   ...(r.item==='bolts'?{recipeInputs:{...r.inputs},recipeCount:r.count}:{})}:{};
 
 export const industryStation=station=>station==='smith'||industrialOwn(INDUSTRY_STATIONS,station);
@@ -205,9 +230,10 @@ export function workshopAction(s,p,b,a,spend=null,joineryBonus=0){
  if(a.mode==='claim'){
   if(!q||q.station!==b.id||s.time<q.ready)return industrialBad('Your batch has not finished.');
   const rec=savedIndustryRecipe(q,s);
-  if(!rec||rec.station!==b.type||!industrialCanAdd(p.pack,rec.item,rec.count))return industrialBad('Your pack cannot hold this batch.');
-  industrialSet(p.pack,rec.item,industrialQty(p.pack,rec.item)+rec.count);delete p.industryBatch;
-  return industrialOk('Collected '+rec.count+' '+rec.name.toLowerCase()+'.');
+  if(!rec||rec.station!==b.type||Object.entries(industryOutputs(rec)).some(([k,n])=>!industrialCanAdd(p.pack,k,n)))return industrialBad('Your pack cannot hold this batch.');
+  for(const [k,n] of Object.entries(industryOutputs(rec)))industrialSet(p.pack,k,industrialQty(p.pack,k)+n);
+  delete p.industryBatch;
+  return industrialOk('Collected '+industryOutputLabel(rec)+'.');
  }
  const rec=industryRecipe(a.item,s);
  if(a.mode!=='start'||!rec||rec.station!==b.type)return industrialBad('This workshop does not make that product.');
@@ -232,8 +258,8 @@ const industrialRawStock={
 };
 const industrialRegional={
  farm:['meal','flour','dough','bread','stew'],
- village:['plank','yarn','cloth','canvas','charcoal','tannin','leather','strap','brick','pot','flour','meal','dough','bread','stew'],
- town:['charcoal','ironBloom','ironBar','ironFittings','horseshoes','plank','barrel','wheel','tannin','leather','strap','yarn','cloth','canvas','dye','dyedCloth','fullcloth','brick','pot','flour','meal','dough','bread','stew'],
+ village:['plank','wetPaperSheet','dryPaperSheet','paper','driedMeat','straw','yarn','cloth','canvas','charcoal','tannin','leather','strap','brick','pot','flour','meal','dough','bread','stew'],
+ town:['charcoal','ironBloom','ironBar','ironFittings','horseshoes','plank','wetPaperSheet','dryPaperSheet','paper','blankSpellCard','driedMeat','straw','spellDeck','parchmentRoll','barrel','wheel','tannin','leather','strap','yarn','cloth','canvas','dye','dyedCloth','fullcloth','brick','pot','flour','meal','dough','bread','stew'],
  city:industrialRecipes.map(r=>r[0]).filter(k=>k!=='grain'&&k!=='lockpick'&&!k.startsWith('furn_'))
 };
 export const industryRawStock=kind=>industrialRawStock[kind]??{};
@@ -241,8 +267,8 @@ export function produceMarketGoods(kind,stock,days=1){
  const catalog=industrialRegional[kind]??[];
  // One logical production pass per simulated day, capped against huge gaps.
  for(let i=0;i<Math.min(5,days);i++)for(const key of catalog){
-  const r=INDUSTRY_RECIPES[key];
-  if(industrialQty(stock,key)>=(kind==='city'?12:kind==='town'?8:5)||!industrialCanPay(stock,r.inputs)||!industrialCanAdd(stock,key,r.count))continue;
-  industrialPay(stock,r.inputs);industrialSet(stock,key,industrialQty(stock,key)+r.count);
+  const r=industryV5[key];
+  if(industrialQty(stock,key)>=(kind==='city'?12:kind==='town'?8:5)||!industrialCanPay(stock,r.inputs)||Object.entries(industryOutputs(r)).some(([k,n])=>!industrialCanAdd(stock,k,n)))continue;
+  industrialPay(stock,r.inputs);for(const [k,n] of Object.entries(industryOutputs(r)))industrialSet(stock,k,industrialQty(stock,k)+n);
  }
 }

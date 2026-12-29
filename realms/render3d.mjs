@@ -1942,12 +1942,21 @@ function reliefPlan(s,p,region,cam,edits,environment,style){
    for(let row=0;row<SIDE;row+=RELIEF_BATCH)for(let col=0;col<SIDE;col+=RELIEF_BATCH){
     const u=cx*SIDE+col,v=cy*SIDE+row;
     const full=u>=left&&v>=top&&u+RELIEF_BATCH-1<=right&&v+RELIEF_BATCH-1<=bottom;
+    const clear=(pad)=>{
+     if(!full)return false;
+     const f=cam.mist;
+     if(!f)return true;
+     const dx=Math.max(Math.abs(u+.5-f.sx),Math.abs(u+RELIEF_BATCH-.5-f.sx));
+     const dy=Math.max(Math.abs(v+.5-f.sy),Math.abs(v+RELIEF_BATCH-.5-f.sy));
+     return dx*dx+dy*dy<=(f.outer+pad)**2;
+    };
+    const allLand=clear(6),allWet=allLand||clear(11);
     let ground=0,land=0,count=0,wet=0;
     for(let j=0;j<RELIEF_BATCH;j++){
      let bits=(rows[row+j]??0)>>>col&maskLimit;
      const vbits=bits<<(j*RELIEF_BATCH);
      ground|=vbits;count+=pop[bits];
-     if(full&&!cam.mist){land|=vbits;wet|=vbits;continue;}
+     if(allLand&&allWet){land|=vbits;wet|=vbits;continue;}
      while(bits){
       const i=31-Math.clz32(bits&-bits),X=u+i,Y=v+j,bit=1<<(j*RELIEF_BATCH+i);
       bits&=bits-1;
@@ -2179,7 +2188,7 @@ function coverScenicTerrain(s,c,frame,region,patches){
 // exact ground. Full interiors take just one fan; the frontier is clipped
 // to the exact exploration hexes before upload, including across chunk edges.
 const overviewInk={grass:'#787e50',forest:'#526941',hill:'#8b816a',peak:'#a69e91',sand:'#b4a484',river:'#3c6777',lake:'#3c6777',ocean:'#305766',marsh:'#575f45',snow:'#d9e1df'};
-export function buildReliefOverview(s,p,q,mask,snow=0){
+export function buildReliefOverview(s,p,q,mask,snow=0,samples=null){
  const mesh=new RealmMesh();mesh.layer=0;
  const inkFor=(x,y)=>{
   const kind=terrain(s,x,y),base=rgb(overviewInk[kind]??overviewInk.grass);
@@ -2198,7 +2207,26 @@ export function buildReliefOverview(s,p,q,mask,snow=0){
  // Five samples per patch even at the fog frontier. The exact footprint
  // is cut in XY without resampling heights at every tiny clipped vertex.
  const pads=[[x,y],[x+b,y],[x+b,y+b],[x,y+b],[x+b*.5,y+b*.5]];
- const z=pads.map(([u,v])=>reliefHeight(s,u,v));
+ // Use one shared 8-unit height lattice for the temporary overview.
+ // Exact meshes still reproduce every fine column and edited surface.
+ // Interpolating actual corner heights costs far less than regenerating
+ // five fine hex surfaces for every arriving 4x4 patch.
+ const measure=(u,v)=>{
+  if(!samples)return reliefHeight(s,u,v);
+  const id=cellKey(u,v);let h=samples.get(id);
+  if(h===undefined){h=reliefHeight(s,u,v);samples.set(id,h);}
+  return h;
+ };
+ const z=pads.map(([u,v])=>{
+  if(!samples)return measure(u,v);
+  const x=Math.floor(u/8)*8,y=Math.floor(v/8)*8,dx=(u-x)/8,dy=(v-y)/8;
+  const a=measure(x,y);
+  if(!dx&&!dy)return a;
+  if(!dy)return a+(measure(x+8,y)-a)*dx;
+  if(!dx)return a+(measure(x,y+8)-a)*dy;
+  const b=measure(x+8,y),c=measure(x,y+8),d=measure(x+8,y+8);
+  return (a+(b-a)*dx)*(1-dy)+(c+(d-c)*dx)*dy;
+ });
  if(q.fullChart&&mask===((1<<(b*b))-1)){
   mesh.resourceBase=z;
   const ink=inkFor(...pads[4]),points=pads.map(([x,y],i)=>({x,y,z:z[i],ink}));
@@ -2257,7 +2285,7 @@ export function createReliefOverview(){
  const cache=new Map(),displayed=new Map();
  let world=null,hero=null,plan=null,focus=null,ordered=[],cursor=0,approved=new Map(),groups=new Map(),detail=0;
  const early=new Map(),earlyMemo=new Map();
- let watchFog,lastTime;
+ let watchFog,lastTime,sampleRevision=null,heightSamples=new Map();
  const priority=(q,cam)=>{
   const x=q.x+RELIEF_BATCH*.5,y=q.y+RELIEF_BATCH*.5,dx=x-cam.x,dy=y-cam.y,gap=dx*dx+dy*dy;
   if(cam.fp){
@@ -2271,7 +2299,7 @@ export function createReliefOverview(){
  return (s,p,frame,cam,c,low,resourcePass=null)=>{
   const fog=p.fogRevision??0;
   if(world!==s||hero!==p||watchFog>fog||lastTime>s.time+1e-6){
-   cache.clear();displayed.clear();early.clear();earlyMemo.clear();groups=new Map();plan=focus=null;world=s;hero=p;
+   heightSamples.clear();sampleRevision=null;cache.clear();displayed.clear();early.clear();earlyMemo.clear();groups=new Map();plan=focus=null;world=s;hero=p;
   }
   watchFog=fog;lastTime=s.time;
   // Stay on the same ranked queue when the camera moves within a tile.
@@ -2290,7 +2318,22 @@ export function createReliefOverview(){
    const q=approved.get(id);
    if(!q||signature(q,need(q))!==row.signature){displayed.delete(id);changed=true;}
   }
-  const started=performance.now(),limit=low?40:64,deadline=low?3.1:4.2;
+  // Apply cached previews anywhere in view before allocating cold jobs.
+ // This avoids a strip of blank terrain behind a single cold center patch.
+ const started=performance.now(),limit=low?96:192,deadline=low?3.2:5.2;
+ const stamp=[s.seed,s.mapRevision,s.geology?.revision,s.geology?.drift,s.atlas?.length].join('/');
+ if(sampleRevision!==stamp||heightSamples.size>16000){sampleRevision=stamp;heightSamples.clear();}
+ const samples=heightSamples;
+ if(refresh||frame.changed){
+  let inspected=0;
+  for(const q of ordered){
+   if(++inspected>1024||inspected>64&&performance.now()-started>1.5)break;
+   const mask=need(q);if(!mask||displayed.has(q.id))continue;
+   const key=q.id+'@'+mask,entry=cache.get(key);
+   if(entry?.signature!==signature(q,mask))continue;
+   displayed.set(q.id,entry);cache.delete(key);cache.set(key,entry);used++;changed=true;
+  }
+ }
   while(cursor<ordered.length){
    const q=ordered[cursor],mask=need(q);
    if(!mask||displayed.has(q.id)){cursor++;continue;}
@@ -2298,7 +2341,7 @@ export function createReliefOverview(){
    let entry=cache.get(key);
    if(entry?.signature!==stamp){
     if(work>=limit||work>0&&performance.now()-started>=deadline)break;
-    const mesh=buildReliefOverview(s,p,q,mask,Math.round(c.snowCover*10)/10);
+    const mesh=buildReliefOverview(s,p,q,mask,Math.round(c.snowCover*10)/10,samples);
     entry={mesh,signature:stamp,group:q.group};
     cache.delete(key);cache.set(key,entry);work++;
     if(cache.size>1800)cache.delete(cache.keys().next().value);
@@ -2461,7 +2504,7 @@ export function createRealm3d(canvas){
   // for broad coverage. The viewer's exact patch is still immediate, and
   // neighboring detail gets a regular turn even during continued movement.
   if(prime){
-   const cadence=backend.kind==='canvas'?4:3;
+   const cadence=2;
    budget.overviewFirst=(primer?.turn??0)%cadence!==cadence-1;
   }
   const frame=schedule(s,p,region,key,cam,budget,{
@@ -2480,7 +2523,7 @@ export function createRealm3d(canvas){
   canvas.dataset.terrainChunkShape='hex';canvas.dataset.reliefPending=String(frame.pending);canvas.dataset.reliefNear=String(frame.local);canvas.dataset.reliefFar=String(frame.far);
 
   const resourcePass=backend.kind==='webgl'&&!softGPU&&!cam.fp&&!tactical&&!cam.handheld&&cam.mist?.mode!=='low'?
-   {max:2,ms:1.6,build:(q,mesh)=>earlyReliefScenery(s,p,cam,c,region,q,mesh)}:null;
+   {max:4,ms:2,build:(q,mesh)=>earlyReliefScenery(s,p,cam,c,region,q,mesh)}:null;
   const overview=cam.spectator?null:terrainOverview(s,p,frame,cam,c,lean||softGPU||cam.handheld||cam.mist?.mode==='low',resourcePass);
   if(overview){
    primer={world:s,hero:p,key:primerKey,pending:overview.pending,visible:overview.visible,shown:overview.shown,detail:overview.detail,turn:prime?(primer?.turn??0)+1:0};
@@ -2519,7 +2562,7 @@ export function createRealm3d(canvas){
   const inView=o=>{
    if(!fogShown(cam.mist,o.x,o.y,2))return false;
    if(cam.fp)return Math.hypot(o.x-cam.x,o.y-cam.y)<region.r-4;
-   const d=reliefProject(cam,o.x,o.y,tactical?0:realmVisualHeight(s,o));return d.x>-110&&d.x<cam.w+110&&d.y>-130&&d.y<cam.h+120;
+   const a=o.x-cam.x,b=o.y-cam.y,sx=cam.w*.5+(tactical?a:a*Math.SQRT1_2-b*Math.SQRT1_2)*cam.scale; if(!(sx>-110&&sx<cam.w+110))return false; const d=reliefProject(cam,o.x,o.y,tactical?0:realmVisualHeight(s,o));return d.y>-130&&d.y<cam.h+120;
   };
   const visible=o=>chartedWorld(p,o.x,o.y)&&frame.loaded(Math.floor(o.x),Math.floor(o.y))&&inView(o);
   const showStructure=o=>realmShowsStructure(eye,o,p)&&inView(o);

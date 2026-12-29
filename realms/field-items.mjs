@@ -1,3 +1,4 @@
+import {spellMediaGearName,isSpellMediaKind} from './spell-media.mjs';
 import {furnitureItem} from './architecture.mjs';
 import {proceduralMediumSkill} from './procedural-special.mjs';
 import {bandageHealing,bandagesInstant,SPECIAL_MAX,specialNode,ownsSpecial,legacySpecialRank} from './special-tree.mjs';
@@ -153,6 +154,13 @@ export function describeRealmItem(s,key,p=null,instance=null){
   stats.push(['Crafting station',gearPartStationName(s,k)],['Ingredients',quantities(realmCost(s,gearPartInputs(s,k),'gearCost'))]);
   if(refined&&s?.stationCraftingVersion!==1)stats.push(['Refined alternative',quantities(realmCost(s,refined,'gearCost'))]);
   return description(part.name,'Assemble this component into compatible gear at a forge. Its quality helps determine the finished item’s stats.',stats);
+ }
+ if(isSpellMediaKind(k)){
+  const data=obj?.spellMedia,entries=data?.entries??[],cards=data?.cards??[];
+  const title=spellMediaGearName(obj)??display(k);
+  if(k==='spellDeck')return description(title,'Equip this deck in one hand. Draw cards with your free hand, Block to queue and Attack to cast in queue order.',[['Cards',cards.length+' / 30']]);
+  if(k==='parchmentRoll')return description(title,'Write up to ten spells and cast the selected inscription from the equipped roll. Only the ink burns.',[['Recorded spells',entries.length+' / 10'],['Max duration','40 s']]);
+  const r=entries[0];return description(title,k==='spellScroll'?'Equip this individual scroll and channel its spell; it burns only on success.':'Put this card into a spell deck. A successful offensive throw burns the card; utility and ward cards become blank.',r?[['Spell',r.name],['Elements',r.elements.join(' + ')||'Light'],['Recorded time',r.duration+' s']]:[]);
  }
  if(gear)return equipment(s,k,gear,obj);
  const bandage=read(BANDAGES,k);

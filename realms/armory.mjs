@@ -8,8 +8,8 @@ export const ARMORY_ROLES={
 };
 export const ARMORY_TOOLS=['hatchet','pick','shovel','shepherdCrook'];
 export const ARMORY_AMMO=['arrows','bolts'];
-const armsKinds=[...Object.keys(GEAR),...ARMORY_AMMO];
-export const armoryStockItem=k=>typeof k==='string'&&(Object.hasOwn(GEAR,k)||ARMORY_AMMO.includes(k));
+const armsKinds=[...Object.keys(GEAR).filter(k=>!GEAR[k].spellMedia),...ARMORY_AMMO];
+export const armoryStockItem=k=>typeof k==='string'&&(Object.hasOwn(GEAR,k)&&!GEAR[k].spellMedia||ARMORY_AMMO.includes(k));
 const armsLive=o=>!!o&&o.hp>0&&!o.dead&&!o.buried;
 const armsAmount=n=>Number.isFinite(n)&&n>0?Math.floor(n):0;
 export const townArmoryStockroom=b=>armsLive(b)&&b.claimedBy==null&&!b.estateUnclaimed&&(b.type==='armory'||b.type==='store')&&!!b.stock;

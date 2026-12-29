@@ -1024,6 +1024,7 @@ export function elementalEffectView(s,viewer=null,api={}){
   const pressure=j.type==='wave'&&p.wind?windWidthAt(p,j.distance??0):0;
   result.push({id:j.id,mode:j.type==='pulse'?p.mode:j.type,color:c.color,name:c.name,x:j.at.x,y:j.at.y,tx:extent.x,ty:extent.y,
    ...(pressure?{pressure,travel:j.distance??0}:{}),
+   ...(p.cardCarrier&&j.type==='projectile'?{cardCarrier:true}:{}),
    ...(stone?{stone,stoneSource,travel:j.distance??0}:{}),
    radius:j.type==='wave'?p.width:p.radius,width:p.width,angle:Math.atan2(j.v.y,j.v.x),arc:p.angle,
    inside:j.at.inside??null,houseHeight:j.at.houseHeight??0,fortWall:j.at.fortWall??null,
@@ -1181,6 +1182,23 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
   };
   const meta={...row,z:null};
   const loop=(n,fn)=>{const max=Math.max(3,Math.ceil(n*intensity*(low?.55:1)));for(let i=0;i<max&&budget>0&&attempts>0;i++)fn(i,max);};
+  if(mode==='castSignature'&&row.signature==='mediaBurn'){
+   const a=row.angle??0,card=row.mediaKind==='spellCard'||row.mediaKind==='spellDeck'||row.mediaKind==='card',throwing=card&&row.offensive&&!row.inkOnly;
+   const d=throwing?.24+progress*1.3:.20,ox=row.x+Math.cos(a)*d,oy=row.y+Math.sin(a)*d;
+   if(throwing&&progress<.72&&budget>0&&canSee(ox,oy)){
+    const q=project(ox,oy,.73+.38*Math.sin(progress*Math.PI),meta);
+    if(q&&!q.behind&&Number.isFinite(q.x+q.y)){
+     --budget;ctx.save();ctx.translate(q.x,q.y);ctx.rotate(progress*5+a);const w=Math.max(2,Math.min(11,(q.pixelScale??12)*.11));
+     ctx.globalAlpha=.95*fade;ctx.fillStyle='#cfb582';ctx.fillRect(-w,-w*1.5,2*w,3*w);ctx.fillStyle='#81584c';ctx.fillRect(-w*.65,-w*.75,1.3*w,.35*w);ctx.restore();
+    }
+   }
+   loop(row.inkOnly?15:24,(i,n)=>{
+    const r=rand(seed,i,0),angle=rand(seed,i,1)*TAU,spread=(.045+progress*.25)*r;
+    const x=ox+Math.cos(angle)*spread,y=oy+Math.sin(angle)*spread,h=.62+(throwing?Math.sin(progress*Math.PI)*.38:0)+progress*(.35+.20*r);
+    emitter(x,y,h,.033+.035*r,.80*(1-progress*.55),i,i%5===0,i%3===0?'E':'M',i%4===0?'#5f5047':i%2?'#ffb75a':'#ffe4a5');
+   });
+   continue;
+  }
   if(mode==='castSignature'){
    const letters=row.signature==='fizzle'?['M']:row.letters?.filter(e=>['E','A','F','W'].includes(e))??[];
    if(!letters.length)letters.push('M');
@@ -1246,6 +1264,15 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
   const length=Math.hypot(bx-ax,by-ay),forward=unit(bx-ax,by-ay),heading=row.angle??Math.atan2(forward.y,forward.x);
   if(mode==='projectile'||mode==='chain'||mode==='orbit'){
    const projectile=mode==='projectile';
+   if(projectile&&row.cardCarrier&&canSee(ax,ay)&&budget>0){
+    meta.z=Number.isFinite(row.z)?row.z:null;
+    const q=project(ax,ay,meta.z==null?.45:0,meta);
+    if(q&&!q.behind&&Number.isFinite(q.x+q.y)){
+     --budget;ctx.save();ctx.translate(q.x,q.y);ctx.rotate(heading+clock*8);const r=clamp((q.pixelScale??12)*.095,1.7,9);
+     ctx.globalAlpha=.98;ctx.fillStyle='#e4c99a';ctx.fillRect(-r,-1.5*r,2*r,3*r);ctx.fillStyle='#8f4c36';ctx.fillRect(-r*.64,-r*.8,r*1.28,r*.32);ctx.restore();
+    }
+    meta.z=null;
+   }
    loop(projectile?18:25,(i,n)=>{
     const u=projectile?Math.pow(i/n,.72):i/(n-1),a=rand(seed,i,0)*TAU+clock*8,spread=Math.min(.61,radius)*(.24+u*.88);
     const lateral=Math.sin(a)*spread;

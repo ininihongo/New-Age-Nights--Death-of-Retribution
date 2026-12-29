@@ -590,7 +590,7 @@ function proceduralSample(seed,x,y,gen,layer,calculate){
   if(!chunk)chunk=new Array(SIDE*SIDE);
   else proceduralChunks.delete(key);
   proceduralChunks.set(key,chunk);
-  if(proceduralChunks.size>192)proceduralChunks.delete(proceduralChunks.keys().next().value);
+  if(proceduralChunks.size>384)proceduralChunks.delete(proceduralChunks.keys().next().value);
   lastProceduralKey=key;lastProceduralChunk=chunk;
  }
  const i=(Math.floor(y)-cy*SIDE)*SIDE+Math.floor(x)-cx*SIDE;
@@ -2596,6 +2596,11 @@ export function excavationFeet(s,p,x=p.x,y=p.y){
 
 export const fineGeologyGen=(s,x,y)=>(atlasHere(s,x,y)?.gen??s.settlementGen??1);
 const fineMemos=new WeakMap(),fineNature=new WeakMap();
+function trimTerrainSamples(map,limit){
+ if(map.size<=limit)return;
+ let n=map.size-limit+Math.max(64,limit>>4);
+ for(const k of map.keys()){map.delete(k);if(--n<=0)break;}
+}
 // Resource, road and building edits share mapRevision. They affect the
 // composed bed, not the expensive seeded landscape below it. Keep that
 // layer across those edits, but never across plate or atlas changes.
@@ -2612,7 +2617,7 @@ function fineNatureMemo(s){
 function fineNaturalSample(s,cache,key,x,y,limit){
  let value=cache.get(key);
  if(value===undefined){
-  if(cache.size>=limit)cache.clear();
+  if(cache.size>=limit)trimTerrainSamples(cache,limit-1);
   value=strataNaturalHeight(s,x,y);cache.set(key,value);
  }
  return value;
@@ -2637,17 +2642,18 @@ function fineMemo(s){
   }
   fineMemos.set(s,m);
  }
- if(m.base.size>14000||m.raw.size>84000){m.base.clear();m.raw.clear();m.heights.clear();m.corners.clear();}
+ trimTerrainSamples(m.base,20000);trimTerrainSamples(m.raw,84000);
+ trimTerrainSamples(m.heights,84000);trimTerrainSamples(m.corners,48000);
  return m;
 }
 function fineLegacyBed(s,m,x,y,natural=false){
  const i=Math.floor(x),j=Math.floor(y),u=x-i-.5,v=y-j-.5;
  const read=(a,b)=>{
   const key=cellKey(a,b);
-  if(natural)return fineNaturalSample(s,m.nature.centers,key,a+.5,b+.5,18_000);
+  if(natural)return fineNaturalSample(s,m.nature.centers,key,a+.5,b+.5,24_000);
   let h=m.base.get(key);
   if(h===undefined){
-   const bed=fineNaturalSample(s,m.nature.centers,key,a+.5,b+.5,18_000);
+   const bed=fineNaturalSample(s,m.nature.centers,key,a+.5,b+.5,24_000);
    h=legacyColumnHeight(s,a+.5,b+.5,bed);m.base.set(key,h);
   }
   return h;
@@ -2685,7 +2691,7 @@ export function supportedTerrainHeight(h,firstHigh,secondHigh,firstLow,secondLow
 function fineUneditedBed(s,q,r,m,k=hexKey(q,r)){
  let h=m.raw.get(k);if(h!==undefined)return h;
  const {x,y}=hexCenter(q,r,TERRAIN_HEX_RADIUS);
- h=fineLegacyBed(s,m,x,y)+(fineGeologyGen(s,x,y)>=7?fineNaturalSample(s,m.nature.fine,k,x,y,70_000)-fineLegacyBed(s,m,x,y,true):0);
+ h=fineLegacyBed(s,m,x,y)+(fineGeologyGen(s,x,y)>=7?fineNaturalSample(s,m.nature.fine,k,x,y,84_000)-fineLegacyBed(s,m,x,y,true):0);
  m.raw.set(k,h);return h;
 }
 export function fineColumnHeight(s,q,r,m=fineMemo(s)){

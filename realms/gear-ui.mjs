@@ -9,11 +9,14 @@ const forgeEscape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const forgeButton=(label,act,props={},klass='')=>'<button type="button"'+(klass?' class="'+klass+'"':'')+' data-act="'+act+'"'+Object.entries(props).map(([k,v])=>' data-'+k+'="'+forgeEscape(v)+'"').join('')+'>'+forgeEscape(label)+'</button>';
 const forgeQty=pack=>Object.entries(pack??{}).filter(([,qty])=>qty>0).map(([k,v])=>v+' '+display(k)).join(' · ')||'No materials';
 const forgeCost=(s,raw)=>s.freePlay===true?'No ingredients (Free Play)':forgeQty(realmCost(s,raw??{},'gearCost'));
+const forgeEnough=(s,raw,available)=>s.freePlay===true||Object.entries(realmCost(s,raw??{},'gearCost')).every(([k,n])=>(available[k]??0)>=n);
+const forgeMaterialReadout=(s,raw,available)=>s.freePlay===true?'No ingredients (Free Play)':Object.entries(realmCost(s,raw??{},'gearCost')).filter(([,n])=>n>0).map(([k,n])=>n+' '+display(k)+' ('+(available[k]??0)+' in reach'+((available[k]??0)<n?', '+(n-(available[k]??0))+' missing':'')+')').join(' · ')||'No materials';
+const craftButton=(label,act,props,ready,primary=false)=>ready?rpgButton(label,act,props,primary):'<button type="button" disabled>'+forgeEscape(label)+'</button>';
 const rarityName=i=>GEAR_RARITIES[i]??'Common';
 const forgeGrade=i=>'<span class="loot-grade" data-rarity="'+(Number.isInteger(i)?i:0)+'">'+forgeEscape(rarityName(i))+'</span>';
 const forgeParts=p=>Object.values(p.gearParts??{}).sort((a,b)=>b.rarity-a.rarity||a.kind.localeCompare(b.kind));
-const forgeItems=p=>Object.values(p.gearItems??{}).sort((a,b)=>b.rarity-a.rarity||a.kind.localeCompare(b.kind));
-const forgeLabel=g=>GEAR[g.kind]?.name??display(g.kind);
+const forgeItems=(p,includeMedia=false)=>Object.values(p.gearItems??{}).filter(g=>includeMedia||!g.spellMedia).sort((a,b)=>b.rarity-a.rarity||a.kind.localeCompare(b.kind));
+const forgeLabel=g=>g.spellMedia?g.name??display(g.kind):GEAR[g.kind]?.name??display(g.kind);
 const fmt=n=>Number.isFinite(n)?Math.round(n*10)/10:0;
 const emptyForge=msg=>'<p class="empty-inventory">'+forgeEscape(msg)+'</p>';
 const forgeTabs=(options,active,act)=>'<nav class="loot-tabs" aria-label="Sections">'+Object.entries(options).map(([key,label])=>
@@ -44,9 +47,13 @@ export function renderModularPack(p,tab){
   return '<p class="dim">Runes are made and installed at a forge.</p>'+
    (runes.length?'<div class="loot-grid">'+runes.map(([k,n])=>'<article class="loot-card" data-tip-kind="inventory" data-tip-id="rune:'+forgeEscape(k)+'"><strong>'+forgeEscape(GEAR_RUNES[k].name)+'</strong><b>×'+n+'</b><small>'+forgeEscape(GEAR_RUNES[k].description)+'</small></article>').join('')+'</div>':emptyForge('No runes in your pack.'));
  }
- const items=forgeItems(p),ids=new Set(Object.values(p.gearEquipped??{}));
+ const items=forgeItems(p,true),ids=new Set(Object.values(p.gearEquipped??{}));
  return '<p class="dim">Assembled gear has its own durability, parts and sockets. Visit a forge for repairs and runes.</p>'+
   (items.length?'<div class="loot-grid">'+items.map(g=>{
+   if(g.spellMedia){
+    const kind={spellScroll:'scroll',spellCard:'card',spellDeck:'deck',parchmentRoll:'parchment'}[g.kind];
+    return '<article class="loot-card" data-tip-kind="inventory" data-tip-id="gear:'+forgeEscape(g.id)+'"><strong>'+forgeEscape(forgeLabel(g))+'</strong>'+forgeButton('Manage spell media','spellMediaOpen',{kind,id:g.id})+'</article>';
+   }
    const slot=GEAR[g.kind]?.slot??'weapon';
    return '<article class="loot-card" data-tip-kind="inventory" data-tip-id="gear:'+forgeEscape(g.id)+'"><strong>'+forgeEscape(forgeLabel(g))+'</strong>'+forgeGrade(g.rarity)+gearCaption(g)+
     '<details><summary>Components</summary>'+Object.values(g.parts??{}).map(v=>typeof v==='object'?'<small>'+forgeEscape(partCaption(v))+'</small>':'').join('')+'</details>'+
@@ -62,31 +69,31 @@ export function renderRealmWorkshopParts(s,p,site,{available=p.pack??{},button})
   gearPartAtFixture(s,key,site.kind):gearPartInBuilding(s,key,site.kind))
   .sort(([,a],[,b])=>a.name.localeCompare(b.name));
  if(!recipes.length)return '';
- return '<details><summary>Equipment components</summary><p class="dim">Take completed components to a forge to assemble your equipment.</p>'+
+ return '<details class="craft-fixture-list"><summary>Equipment components ('+recipes.length+')</summary><p class="dim">Take completed components to a forge to assemble your equipment.</p><div class="craft-workbench-grid">'+
   recipes.map(([key,part])=>{
    const cost=realmCost(s,gearCommonPartInputs(s,key),'gearCost'),enough=s.freePlay===true||Object.entries(cost).every(([item,n])=>(available[item]??0)>=n);
    const fine=realmCost(s,gearFinePartInputs(s,key),'gearCost'),fineEnough=s.freePlay===true||Object.entries(fine).every(([item,n])=>(available[item]??0)>=n);
    const fineProps={act:'gearPart',id:site.id,part:key,material:'fine',...(site.fixture?{fixture:site.id,building:site.building??''}:{})};
-   return '<div class="row"><span><strong>'+forgeEscape(part.name)+'</strong><small>'+forgeEscape(s.freePlay===true?'No ingredients (Free Play)':forgeQty(cost))+'</small></span>'+
+   return '<div class="craft-workbench-row"><span><strong>'+forgeEscape(part.name)+'</strong><small>'+forgeEscape(forgeMaterialReadout(s,gearCommonPartInputs(s,key),available))+'</small></span>'+
     (enough?button('Craft common component',{act:'gearPart',id:site.id,part:key,
      ...(site.fixture?{fixture:site.id,building:site.building??''}:{})}):'<button type="button" disabled>Craft common component</button>')+
     (fineEnough?button('Craft with yarn and cloth',fineProps):'<button type="button" disabled>Craft with yarn and cloth</button>')+
-    '<small>'+forgeEscape(s.freePlay===true?'No ingredients (Free Play)':forgeQty(fine))+'</small></div>';
-  }).join('')+'</details>';
+    '<small>'+forgeEscape(forgeMaterialReadout(s,gearFinePartInputs(s,key),available))+'</small></div>';
+  }).join('')+'</div></details>';
 }
 export function renderRealmForge(s,p,b,state){
- const tab=state.gearTab??'parts';
+ const tab=state.gearTab??'parts',available=state.craftInventory??p.pack??{};
  const tabs=forgeTabs({parts:'Craft parts',assembly:'Assemble gear',runes:'Runes & repairs',...(!state.fixtureForge?{orders:'Smith orders'}:{})},tab,'gearForgeTab');
  const hint='<p class="dim">Craft each component separately. Practice improves that part’s rarity rolls. Different parts make different equipment.</p>';
  if(tab==='parts'){
   const filter=state.gearPartFilter??'';
   const rows=Object.entries(GEAR_PARTS).filter(([key,part])=>!filter||GEAR_BLUEPRINTS[filter]?.slots.includes(key));
   const recipes=rows.map(([key,part])=>({id:key,icon:'part',name:part.name,label:'Component recipe',
-   tag:'Rank '+gearCraftRank(p,key),info:[['Alternative to the forge',gearPartStationName(s,key)==='Blacksmith forge'?'None':gearPartStationName(s,key)],['Common materials',forgeCost(s,gearCommonPartInputs(s,key))],['Finer materials',forgeCost(s,gearFinePartInputs(s,key))],['Craft rank',gearCraftRank(p,key)+' / 10'],
+   tag:'Rank '+gearCraftRank(p,key),info:[['Alternative to the forge',gearPartStationName(s,key)==='Blacksmith forge'?'None':gearPartStationName(s,key)],['Common materials',forgeMaterialReadout(s,gearCommonPartInputs(s,key),available)],['Finer materials',forgeMaterialReadout(s,gearFinePartInputs(s,key),available)],['Craft rank',gearCraftRank(p,key)+' / 10'],
       ['Practice',fmt(p.gearSkills?.[key]??0)],...(part.stat?[['Skill',display(part.stat)]]:[])],
    desc:s.stationCraftingVersion!==1&&gearRefinedPartCost(key)?'Refined materials: '+forgeCost(s,gearRefinedPartCost(key)):null,
-   actions:[gearPartInBuilding(s,key,'smith')?rpgButton('Craft common component','gearPart',{id:b.id,part:key},true):'',
-    gearPartInBuilding(s,key,'smith')?rpgButton('Craft with yarn and cloth','gearPart',{id:b.id,part:key,material:'fine'}):'',
+   actions:[gearPartInBuilding(s,key,'smith')?craftButton('Craft common component','gearPart',{id:b.id,part:key},forgeEnough(s,gearCommonPartInputs(s,key),available),true):'',
+    gearPartInBuilding(s,key,'smith')?craftButton('Craft with yarn and cloth','gearPart',{id:b.id,part:key,material:'fine'},forgeEnough(s,gearFinePartInputs(s,key),available)):'',
     s.stationCraftingVersion!==1&&gearRefinedPartCost(key)?rpgButton('Use refined goods','gearPart',{id:b.id,part:key,material:'refined'}):'']}));
   return tabs+'<label class="forge-select">Blueprint filter <select data-gear-change="gearPartFilter"><option value="">All recipes</option>'+
    Object.keys(GEAR_BLUEPRINTS).map(k=>'<option value="'+k+'"'+(filter===k?' selected':'')+'>'+forgeEscape(GEAR[k]?.name??display(k))+'</option>').join('')+'</select></label>'+
@@ -109,7 +116,7 @@ export function renderRealmForge(s,p,b,state){
   const items=forgeItems(p),g=items.find(v=>v.id===state.gearFocus)??items[0];
   const selector=g?'<label class="forge-select">Equipment <select data-gear-change="gearFocus">'+items.map(item=>'<option value="'+forgeEscape(item.id)+'"'+(item===g?' selected':'')+'>'+forgeEscape(forgeLabel(item)+' · '+rarityName(item.rarity)+' · '+item.id)+'</option>').join('')+'</select></label>':'';
   return tabs+'<h3>Runes</h3><div class="loot-grid">'+Object.entries(GEAR_RUNES).map(([k,r])=>'<article class="loot-card" data-tip-kind="inventory" data-tip-id="rune:'+forgeEscape(k)+'">'+previewButton('rune:'+k,r.name)+'<small>'+forgeEscape(r.description??'')+'</small><small>'+forgeEscape(forgeCost(s,r.cost))+' · In pack '+(p.gearRunes?.[k]??0)+'</small>'+
-   forgeButton('Craft '+r.name,'gearRune',{id:b.id,rune:k})+'</article>').join('')+'</div><h3>Socket or repair</h3>'+selector+
+   craftButton('Craft '+r.name,'gearRune',{id:b.id,rune:k},forgeEnough(s,r.cost,available))+'</article>').join('')+'</div><h3>Socket or repair</h3>'+selector+
    (g?'<article class="loot-card forge-focus" data-tip-kind="inventory" data-tip-id="gear:'+forgeEscape(g.id)+'"><strong>'+forgeEscape(forgeLabel(g))+'</strong>'+forgeGrade(g.rarity)+gearCaption(g)+
      (g.sockets??[]).map((socket,i)=>'<div class="socket-row"><b>Slot '+(i+1)+'</b>'+ (socket?forgeEscape(GEAR_RUNES[socket]?.name??socket):
       Object.entries(p.gearRunes??{}).filter(([r,n])=>n>0&&compatibleRune(r,g)).map(([r])=>forgeButton('Set '+GEAR_RUNES[r].name,'gearSocket',{id:b.id,gear:g.id,rune:r,socket:i})).join('')||'<small>No compatible crafted rune.</small>')+'</div>').join('')+

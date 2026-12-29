@@ -108,7 +108,7 @@ const tintGround=(rgb,dye)=>dye?.[3]?rgb.map((v,i)=>clampColor(v*(1-dye[3])+dye[
 export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12)/12,fade=Math.round(climate.blend*12)/12){
  const key=[s.seed,s.settlementGen,s.biomeEcology,s.mapRevision,s.geology?.revision,climate.index,climate.blendTo,snow,fade].join('/');
  let hold=groundBanks.get(s);
- if(hold&&hold.key===key&&hold.earth===s.fineEarth&&hold.atlas===s.atlas&&hold.geo===s.geology&&hold.size()<=22000)return hold.shade;
+ if(hold&&hold.key===key&&hold.earth===s.fineEarth&&hold.atlas===s.atlas&&hold.geo===s.geology){hold.trim();return hold.shade;}
  const colors=new Map(),heights=new Map(),palettes=new Map();
  const p=Object.fromEntries(groundKinds.map(k=>[k,blendVector(colorVector(seasonGround[climate.index][k]),colorVector(seasonGround[climate.blendTo][k]),fade)]));
  const bed=(q,r)=>{
@@ -194,7 +194,13 @@ export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12
   return sampleGroundHex(hex(q,r,light),x,y);
  }
  shade.hex=hex;
- groundBanks.set(s,{key,earth:s.fineEarth,atlas:s.atlas,geo:s.geology,shade,size:()=>heights.size+colors.size+palettes.size});
+ groundBanks.set(s,{key,earth:s.fineEarth,atlas:s.atlas,geo:s.geology,shade,trim:()=>{
+  // Bounded local reuse avoids an entire palette restart as a large view
+  // crosses the old 22k threshold. Each palette is deterministic.
+  for(const [bank,limit] of [[heights,16000],[colors,24000],[palettes,16000]])if(bank.size>limit){
+   let n=bank.size-limit+2048;for(const k of bank.keys()){bank.delete(k);if(--n<=0)break;}
+  }
+ }});
  return shade;
 }
 export function sampleGroundHex(ink,x,y,out=null,k=0){
@@ -597,7 +603,7 @@ export function drawClassicActor(ctx,o,x,y,z,color,combatTime,seed=0){
  if(animated||guarded){
   const ax=x+fx*r*1.45,ay=y+fy*r*1.45;
   const casting=animated&&['magic','heal','shield'].includes(cue.kind);
-  wear(held,side*.171,.245,.53,{axis:held==='book'&&casting||held==='crossbow'?[fx,fy,.35]:[fx*.46,fy*.46,1],scale:.88,opened:held==='book'&&casting,heated,oiled,heatClock:combatTime});
+  wear(held,side*.171,.245,.53,{axis:['book','parchmentRoll','spellScroll'].includes(held)&&casting||held==='crossbow'?[fx,fy,.35]:[fx*.46,fy*.46,1],scale:.88,opened:['book','parchmentRoll','spellScroll'].includes(held)&&casting,heated,oiled,heatClock:combatTime});
   if(casting)dot(ctx,ax,ay,r*(.19+.20*Math.max(0,1-Math.abs(combatTime-cue.impact)*4)),cue.kind==='heal'?'#9ee9ae':cue.kind==='shield'?'#ba9bee':'#ff9d4f');
   if(guarded&&!held){
    const px=x+r*.8*fx,py=y+r*.8*fy;
@@ -1053,7 +1059,7 @@ export function classicHexPaintPlan(vision,x0,y0,x1,y1,focusX,focusY){
  return [...out.values()].sort((a,b)=>a.rank-b.rank||a.b-b.b||a.a-b.a);
 }
 export function classicPaintFrame(queue,paint,{low=false,handheld=false,primer=false,wide=false,now=()=>performance.now()}={}){
- const start=now(),budget=handheld?24:low?48:wide?208:CLASSIC_TILE_BUDGET,deadline=handheld?2:low?2.7:wide?5.8:4.0;
+ const start=now(),budget=handheld?56:low?96:wide?320:160,deadline=handheld?2.6:low?3.2:wide?5.8:4.5;
  let work=0,tiles=0;
  while(work<queue.length&&tiles<budget&&(!primer||work<1)&&(work===0||now()-start<deadline)){
   const q=queue[work],count=q.cost??(q.c-q.a)*(q.d-q.b);
@@ -1150,7 +1156,7 @@ function retainClassicPart(bank,id,entry,handheld){
 // Cartographic batches are cheap world-space previews of real terrain.
 // The exact terrain atlas fills over them. All batches share the existing
 // hex exploration mask, so quick coast silhouettes never unhide terrain.
-const groupedMapBanks=new WeakMap(),overviewRoadBank=new WeakMap(),GROUPED_MAP_SCALE=11.25;
+const groupedMapBanks=new WeakMap(),overviewRoadBank=new WeakMap();
 const GROUPED_SAMPLE_RADIUS=1.48;
 export function classicOverviewPlan(vision,x0,y0,x1,y1,focusX,focusY,view=null){
  const jobs=[];
@@ -1177,18 +1183,27 @@ function overviewRoads(s,q){
  return index.groups.get(q.id)??[];
 }
 function makeGroupedMapPart(owner,s,p,q,c,heraldry,quality,palette){
- const surface=owner.createElement('canvas'),factor=quality===2?.5:1;
+ const surface=owner.createElement('canvas'),factor=1/quality;
  surface.width=surface.height=SIDE*factor;
  const ctx=surface.getContext('2d'),data=ctx.createImageData(surface.width,surface.height),a=data.data;
  const snow=Math.round(c.snowCover*14)/14,snowRgb=[215,226,225],inks=new Map();
  for(let j=0;j<surface.height;j++)for(let i=0;i<surface.width;i++){
-  const x=q.x+(i+.5)/factor,y=q.y+(j+.5)/factor;
+  let x=q.x+(i+.5)/factor,y=q.y+(j+.5)/factor;
   // Adjacent groups sample the same axial centers, rather than making
   // each canvas tile its own district of color.
   const k=4*(j*surface.width+i);
   // Never even sample uncharted source colors: filtering the little
   // atlas image must not bleed colors across the exploration frontier.
-  if(!chartedWorld(p,x,y))continue;
+  if(!chartedWorld(p,x,y)){
+   // A coarse texel may straddle the frontier. Pick a surveyed point
+   // within that texel, never query hidden land. Final clip is exact.
+   let found=false;
+   for(let dy=0;dy<quality&&!found;dy++)for(let dx=0;dx<quality;dx++){
+    const u=q.x+i*quality+dx+.5,v=q.y+j*quality+dy+.5;
+    if(chartedWorld(p,u,v)){x=u;y=v;found=true;break;}
+   }
+   if(!found)continue;
+  }
   const [u,v]=worldHex(x,y,GROUPED_SAMPLE_RADIUS),h=hexCenter(u,v,GROUPED_SAMPLE_RADIUS);
   const known=chartedWorld(p,h.x,h.y),ox=Math.floor(known?h.x:x),oy=Math.floor(known?h.y:y);
   const id=known?hexKey(u,v):'edge:'+cellKey(ox,oy);
@@ -1226,13 +1241,13 @@ function makeGroupedMapPart(owner,s,p,q,c,heraldry,quality,palette){
 }
 function classicGroupOverview(canvas,s,p,c,cam,atlas,heraldry,theme,version,primer){
  const z=cam.scale;
- if(z>=GROUPED_MAP_SCALE||!atlas.chartMask)return null;
+ if(!atlas.chartMask)return null;
  let bank=groupedMapBanks.get(canvas);
  if(!bank||bank.world!==s||bank.hero!==p||s.time+1e-6<bank.time||(p.fogRevision??0)<bank.fog){
   bank={world:s,hero:p,entries:new Map()};groupedMapBanks.set(canvas,bank);
  }
  bank.time=s.time;bank.fog=p.fogRevision??0;
- const scale=z,ratio=atlas.ratio,quality=z<=7||cam.handheld?2:1,pw=atlas.pw,ph=atlas.ph;
+ const scale=z,ratio=atlas.ratio,quality=4,pw=atlas.pw,ph=atlas.ph;
  const qualityMark=theme+'/'+quality+'/'+Math.floor(realmCalendarTime(s)/DAY*4);
  let overview=atlas.overview;
  if(!overview){
@@ -1250,7 +1265,7 @@ function classicGroupOverview(canvas,s,p,c,cam,atlas,heraldry,theme,version,prim
  if(overview.cursor>=overview.pending.length){
   overview.remaining=overview.visiblePending=overview.work=overview.built=0;return overview;
  }
- const started=performance.now(),deadline=primer?1.65:cam.handheld?3.2:6,limit=primer?8:cam.handheld?40:128,budget=primer?2:cam.handheld?6:14;
+ const started=performance.now(),deadline=primer?1.65:cam.handheld?3.2:5.3,limit=primer?8:cam.handheld?64:192,budget=primer?4:cam.handheld?24:72;
  const palette=Object.fromEntries(groundKinds.map(k=>[k,colorVector(seasonColor(seasonGround[c.index][k],seasonGround[c.blendTo][k],Math.round(c.blend*16)/16)).map(x=>x*255)]));
  let built=0,work=0;
  while(overview.cursor<overview.pending.length&&work<limit&&(work===0||performance.now()-started<deadline)){
@@ -1297,12 +1312,23 @@ function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
   const surface=canvas.ownerDocument.createElement('canvas');
   surface.width=Math.ceil(pw*ratio);surface.height=Math.ceil(ph*ratio);
   const layer=surface.getContext('2d');layer.setTransform(ratio,0,0,ratio,0,0);
-  const parts=new Map(),sites=new Map(),copied=new Set();
+  const parts=new Map(),sites=new Map(),copied=new Set();let overview=null;
   if(scope){
    // Reproject the previous atlas while the new one is populated. It
    // carries only this same hero's explored art, never another save's.
    const scale=z/old.scale,dx=(old.x-cx)*z+pw/2-old.pw/2*scale,dy=(old.y-cy)*z+ph/2-old.ph/2*scale;
    layer.drawImage(old.surface,dx,dy,old.pw*scale,old.ph*scale);
+   if(old.overview){
+    const back=canvas.ownerDocument.createElement('canvas');back.width=surface.width;back.height=surface.height;
+    const backLayer=back.getContext('2d');backLayer.setTransform(ratio,0,0,ratio,0,0);
+    backLayer.drawImage(old.overview.surface,dx,dy,old.pw*scale,old.ph*scale);
+    const done=new Map();
+    for(const [id,sig] of old.overview.done){
+     const [a,b]=id.split(',').map(Number),x=a*SIDE,y=b*SIDE;
+     if(x>=old.bounds[0]+2&&y>=old.bounds[1]+2&&x+SIDE<=old.bounds[2]-2&&y+SIDE<=old.bounds[3]-2&&x>=x0&&y>=y0&&x+SIDE<=x1&&y+SIDE<=y1)done.set(id,sig);
+    }
+    overview={surface:back,layer:backLayer,pending:[],done,total:0,available:0};
+   }
    for(const [id,v] of old.parts){
     const q=v.q;
     if(q.a>=x0&&q.b>=y0&&q.c<=x1&&q.d<=y1&&q.a>=old.bounds[0]+1&&q.b>=old.bounds[1]+1&&q.c<=old.bounds[2]-1&&q.d<=old.bounds[3]-1){
@@ -1311,7 +1337,7 @@ function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
    }
    for(const [id,v] of old.sites)if(v&&v.x>=x0&&v.x<=x1&&v.y>=y0&&v.y<=y1)sites.set(id,v);
   }
-  atlas={surface,layer,w,h,pw,ph,pad,x:cx,y:cy,scale:z,ratio,parts,sites,copied,pending:[],falls:[],bridges:[],world:s,hero:p,bounds:[x0,y0,x1,y1]};
+  atlas={surface,layer,w,h,pw,ph,pad,x:cx,y:cy,scale:z,ratio,parts,sites,copied,overview,pending:[],falls:[],bridges:[],world:s,hero:p,bounds:[x0,y0,x1,y1]};
   atlas.falling=new Map();atlas.crossings=new Map();
   for(const v of parts.values()){if(v.falls.length)atlas.falling.set(v.q.id,v.falls);if(v.bridges.length)atlas.crossings.set(v.q.id,v.bridges);}
   mapAtlases.set(canvas,atlas);
@@ -1319,6 +1345,9 @@ function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
  const atlasCam={...cam,x:cx,y:cy,w:pw,h:ph};
  if(atlas.version!==version){
   const jobs=classicHexPaintPlan(p.vision,x0,y0,x1,y1,cam.x,cam.y);
+  const halfW=cam.w/(2*z),halfH=cam.h/(2*z);
+  const visible=q=>q.b<cam.y+halfH&&q.d>cam.y-halfH&&q.a<cam.x+halfW&&q.c>cam.x-halfW;
+  jobs.sort((a,b)=>Number(visible(b))-Number(visible(a))||a.rank-b.rank);
   mergeClassicQueue(atlas,jobs);
   // Cache the same chart boundary for dynamic water, snow and mist.
   if(!atlas.chartMask||atlas.chartRevision!==(p.fogRevision??0)){
@@ -1402,7 +1431,10 @@ function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
   // Leave the untouched suffix in place, even for an atlas-sized queue.
   if(remaining.length<scanned)atlas.pending.splice(0,scanned,...remaining);
  }
- const stats=overview?.visiblePending>0&&overview.work>0?{tiles:0,pending:atlas.pending.length}:
+ // A cold first sweep favors coverage; then exact patches are never
+ // starved by continuous pan/fog updates. Near/visible detail wins.
+ atlas.paintTurn=(atlas.paintTurn??0)+1;
+ const stats=overview?.visiblePending>0&&overview.work>0&&atlas.paintTurn%3!==0?{tiles:0,pending:atlas.pending.length}:
   classicPaintFrame(atlas.pending,q=>use(q,true),{low:cam.mist?.mode==='low',handheld:cam.handheld,primer,wide:!!overview});
  if(altered||!keep){
   atlas.falls=[...atlas.falling.values()].flat().filter(f=>f.node.fellAt+TREE_FALL_SECONDS>=s.time-.5);
@@ -2466,8 +2498,13 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   const x=X(g.x),y=Y(g.y);stroke(ctx,x-z*.26,y,x+z*.26,y,'#402c25',Math.max(2,z*.12));stroke(ctx,x,y-z*.33,x,y+z*.27,'#c39052',Math.max(2,z*.10));
  }
  const carriers=constructionCarriers(s),rescueLabels=[],soulLabels=[],souls=[],channels=[],captainLabels=[];
- const source=[...Object.values(s.people),...Object.values(s.foes).filter(n=>!n.dead),...Object.values(s.players),...elementalGolemActors(s),...livestockAnimals(s),...soulSceneActors(s,eye)].filter(o=>soulGhostVisible(eye,o)&&fogShown(cam.mist,o.x,o.y,4))
-  .map(raw=>({...raw,...units.get(raw.id)})).filter(o=>visible(o)&&(o.id===p.id||visibleActor(o)&&realmSneakVisible(s,eye,o)));
+ const source=[];
+ for(const raw of [...Object.values(s.people),...Object.values(s.foes).filter(n=>!n.dead),...Object.values(s.players),...elementalGolemActors(s),...livestockAnimals(s),...soulSceneActors(s,eye)]){
+  if(!soulGhostVisible(eye,raw)||!fogShown(cam.mist,raw.x,raw.y,4))continue;
+  const pose=units.get(raw.id),point=!pose?raw:Object.hasOwn(pose,'x')&&Object.hasOwn(pose,'y')?pose:{...raw,...pose};
+  if(!visible(point))continue;
+  const o={...raw,...pose};if(o.id===p.id||visibleActor(o)&&realmSneakVisible(s,eye,o))source.push(o);
+ }
  const ents=sight.actors(sightKey,time/REALM_PLAY_RATE,source.filter(o=>o.id!==p.id),{instant:s.realmSight!==1});
  if(sightOn&&canvas.dataset){
   canvas.dataset.sightActors=String(ents.filter(v=>v.seen).length);

@@ -435,8 +435,8 @@ export function civicForgeOutput(s,n,b,o){
  return true;
 }
 function civSmithItems(b,condition){
- return [...Object.values(b.civicGear??{}).filter(v=>v.durability>0&&condition(v.kind)).map(item=>({item,kind:item.kind,rarity:item.rarity})),
-  ...Object.keys(GEAR).filter(k=>civCoins(b.stock,k)>0&&condition(k)).map(kind=>({kind,rarity:Math.max(0,Math.min(4,(b.qualities?.[kind]??1)-1))}))];
+ return [...Object.values(b.civicGear??{}).filter(v=>v.durability>0&&!GEAR[v.kind]?.spellMedia&&condition(v.kind)).map(item=>({item,kind:item.kind,rarity:item.rarity})),
+  ...Object.keys(GEAR).filter(k=>!GEAR[k]?.spellMedia&&civCoins(b.stock,k)>0&&condition(k)).map(kind=>({kind,rarity:Math.max(0,Math.min(4,(b.qualities?.[kind]??1)-1))}))];
 }
 function civSmithPrice(s,q,h,flag){return civPriceOf(s,q.kind,h,flag)+q.rarity*3;}
 export function civicSmithPrice(s,b,kind,rarity){return civSmithPrice(s,{kind,rarity},{},b.flag);}
@@ -499,22 +499,6 @@ function civicMarketSlots(s,f,b,h){
  const entry=h.atBuilding(b),vx=entry.x-b.x,vy=entry.y-b.y,len=Math.hypot(vx,vy)||1;
  return spots.map(i=>({x:entry.x-vy/len*i*1.45,y:entry.y+vx/len*i*1.45}));
 }
-function civicScrollOrder(s,n,f,q,h,m){
- if(!(q.counter||q.workshop)||!h.drop||q.inscription||(n.civic.nextInscription??0)>s.time)return null;
- const town=s.director?.towns?.[n.town],kind=town?.flag===f.id?town.kind:null;
- if(!['village','town','city'].includes(kind))return null;
- const allowed={scrollEmber:1,scrollLance:1,...(s.soulVersion?realmSoulScrollStock(kind):{})},items=Object.keys(allowed);
- const cursor=(n.civic.inscriptionIndex??0)%items.length;
- for(let i=0;i<items.length;i++){
-  const j=(i+cursor)%items.length,k=items[j];
-  const available=m.stores.reduce((sum,t)=>sum+marketMadeAvailable(s,t,k),0)+m.pop.reduce((sum,v)=>{
-   const booth=v.civicStall,waiting=s.drops?.[v.civic?.lastInscription];
-   return sum+(booth?.flag===f.id?marketMadeAvailable(s,booth,k,f.id):0)+Number(!!(booth?.inscription?.item===k||waiting?.flag===f.id&&waiting.pack?.[k]>0||v.marketOrigins?.[k]?.some(row=>row.flag===f.id)));
-  },0);
-  if(available<allowed[k])return {item:k,next:j+1};
- }
- return null;
-}
 function civicVendor(s,n,f,b,dt,h,m){
  let q=n.civicStall;
  const stallRate=buildingWorkRate(b);
@@ -563,17 +547,10 @@ function civicVendor(s,n,f,b,dt,h,m){
   let src=civValidId(s.buildings,q.source);
   if(!civicPublicSupply(src,q.flag,'store')||!civicItems.some(k=>(q.stock[k]??0)<civicStockLimit(k)&&civicDepotOffer(s,src,k,h)>0))
    src=civNearest(stores.filter(v=>civicItems.some(k=>(q.stock[k]??0)<civicStockLimit(k)&&civicDepotOffer(s,v,k,h)>0)),n);
-  const order=civicScrollOrder(s,n,f,q,h,m),need={fiber:1,crystal:1};
-  const ready=b=>!!b&&Object.entries(need).every(([k,qty])=>civSpendable(s,b,k,h)>=qty);
-  if(order&&!ready(src))src=civNearest(stores.filter(ready),n)??src;
   q.source=src?.id??null;
   if(src&&!civHandoff(s,n,src,dt,h))return true;
   if(src){
    bindMarketBag(src);
-   if(order&&ready(src)){
-    const goods={};for(const [raw,amount] of Object.entries(need))civMove(src.stock,goods,raw,amount);
-    q.inscription={item:order.item,goods};n.civic.nextInscription=s.time+12/stallRate;n.civic.inscriptionIndex=order.next;
-   }
    for(const k of civicItems){
     const want=Math.min(civicStockLimit(k)-civCoins(q.stock,k),civicDepotOffer(s,src,k,h));
     civMove(src.stock,q.stock,k,want,strictTownMarkets(s)?q.flag:null,realmCalendarTime(s));
@@ -603,8 +580,7 @@ function civicVendor(s,n,f,b,dt,h,m){
   if(s.time>=q.next){
    q.next=s.time+8/stallRate;
    const replacement=civicItems.some(k=>civCoins(q.stock,k)<=(isEdibleFood(k)||['water','wood'].includes(k)?2:0)&&stores.some(st=>civicDepotOffer(s,st,k,h)>0));
-   const inks=civicScrollOrder(s,n,f,q,h,m)&&stores.some(st=>civSpendable(s,st,'fiber',h)>0&&civSpendable(s,st,'crystal',h)>0);
-   if(replacement||inks){
+   if(replacement){
     q.phase='fetch';
    }
   }

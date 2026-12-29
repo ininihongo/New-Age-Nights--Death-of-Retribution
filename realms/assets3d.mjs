@@ -1,3 +1,4 @@
+import {choreograph} from './melee-motion.mjs';
 import {addSupplyParcelModel} from './subclass-supply-art.mjs';
 import {CLASS_PROPS,classPropKind,classPropInBag,addClassPropModel} from './subclass-props.mjs';
 import {animal,carapace,raider,raiderArm,kinLimb} from './faceted-fauna.mjs';
@@ -235,6 +236,7 @@ export function kickMotion(cue,clock){
 }
 export function meleeComboPose(cue,clock){
  if(!cue?.combo)return null;
+ if(cue.style)return choreograph(cue,clock);
  const half=cue.half??1.08,max=Math.max(1,Math.min(4,cue.combo));
  const at=minmax((clock-cue.impact)/Math.max(.001,cue.contactEnd-cue.impact),0,1)*max;
  const i=Math.min(max-1,Math.floor(at)),cut=at-i,dir=i%2?-1:1,from=-half*dir;
@@ -719,7 +721,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const bodyPoint=(a,b,z)=>{
   const y=z-.405;
   const head=Math.max(0,z-.71);
-  return reach(a,b+Math.sin(bodyPitch)*y-head*.61*hunch,
+  return reach(a,b+Math.sin(bodyPitch)*y-head*.61*hunch+Math.max(0,y)*strikeTurn*a*3,
    z-bodyDrop(z)+bodyRise+(Math.cos(bodyPitch)-1)*y+head*.31*hunch);
  };
  let strikeTurn=0;
@@ -832,6 +834,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const swing=active&&cue.kind==='melee'&&!cue.kick;
  const direction=swing?meleeVisualHeading(o,cue,clock)-yaw:0;
  const combo=swing?meleeComboPose(cue,clock):null;
+ const chain=combo&&cue.style?combo:null;
  const strikeEnd=swing?(cue.contactEnd??cue.impact+.125):0;
  const prepare=swing?minmax((clock-cue.start)/Math.max(.001,cue.impact-cue.start),0,1):0;
  const contact=combo?combo.cut:swing?minmax((clock-cue.impact)/Math.max(.001,strikeEnd-cue.impact),0,1):0;
@@ -844,13 +847,14 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  // planted. Bows and implements brace from the same cue, not a second clock.
  const bowDraw=active&&cue.kind==='ranged',casting=active&&['magic','heal','shield'].includes(cue.kind);
  const charge=(bowDraw||casting)?minmax((clock-cue.start)/Math.max(.001,cue.impact-cue.start),0,1):0;
- const lean=kick?-.08*kick.extend:work?bend*.24:swing?clock<cue.impact?-.045*prepare:.12*Math.sin(contact*Math.PI*.75)*(1-settle):guard?.045:-.035*charge;
+ const lean=kick?-.08*kick.extend:work?bend*.24:chain?
+  chain.blend*((chain.stab?.18:orc?.15:smallKin?.165:.115)*chain.drive*chain.weight-.04*(1-chain.drive)):swing?clock<cue.impact?-.045*prepare:.12*Math.sin(contact*Math.PI*.75)*(1-settle):guard?.045:-.035*charge;
  const twoHands=!work&&!kit.off&&realmTwoHanded(kit.main),supporting=twoHands&&kit.main!=='bucket'&&kit.main!=='dirtBucket';
  const holdActive=guard||active;
  let aa=activeSide*(holdActive?(swing||guard?handA:.22-charge*.11):.249);
  let bb=holdActive?(swing||guard?handB:bowDraw?.25-charge*.15:.19):(monster?-activeSide:1)*gait*.80;
  let hh=holdActive?(swing||guard?handH:.53+charge*.1):.448;
- const weapon=(activeSide<0&&!leftBow?kit.off:kit.main)??(!(role>=2)&&monster&&!regalia&&!o.earnedKit?(ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
+ const weapon=chain&&monster&&cue.style.item!==undefined?cue.style.item:(activeSide<0&&!leftBow?kit.off:kit.main)??(!(role>=2)&&monster&&!regalia&&!o.earnedKit?(orc&&o.tier!==3?'greatclub':ogre?(swing?'greatclub':'wand'):wight?'bow':'axe'):null);
  const crossbow=weapon==='crossbow'||weapon==='ballista';
  const magicPose=Boolean(channel||release||casting),tip=crossbow||weapon==='book'&&magicPose;
  const swordGuard=weapon==='sword'&&kit.off==='woodShield'&&!work;
@@ -962,9 +966,9 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  // The handle follows the fist. Local +X is the cutting edge of the
  // authored axe and tracks the tangent of the descending strike.
  const kinSwing=(morphology||wight)&&!work&&!guard&&!magicPose&&
-  ['axe','hatchet','hammer','greatclub','pick','sword','knife','sickle','shovel'].includes(weapon);
+  ['axe','hatchet','hammer','greatclub','pick','sword','knife','sickle','shovel','quarterstaff','polearm'].includes(weapon);
  if(kinSwing){
-  const wind=swing?smooth(prepare):0,cut=swing?smooth(contact):0,back=swing?smooth(settle):0;
+  const wind=swing&&!chain?smooth(prepare):0,cut=swing&&!chain?smooth(contact):0,back=swing&&!chain?smooth(settle):0;
   const drive=wind*(1-back),power=force*(smallKin?1.08:1);
   const load=drive*(1-cut),follow=drive*cut;
   const jab=drive*Math.sin(Math.PI*cut),handBeat=gait*(1-wind+back);
@@ -978,16 +982,40 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   bb=.137+.076*sprint-.56*activeSide*handBeat-load*.107+follow*.106+jab*.132;
   hh=.484+.091*sprint+.32*handBeat+load*.278-follow*.091+jab*.114;
  }
- // A free support hand closes around the exposed haft during a charge.
- const brace=orc&&kinSwing&&!kit.off&&activeSide===1&&['axe','greatclub','pick','shovel','hammer'].includes(weapon)?
-  sprint*(swing?1-smooth(prepare)*(1-smooth(settle)):1):0;
+ // Use the same world-space attack bearing as the authority. The pose
+ // blends from ready to chamber, through linked cuts, and back to ready.
+ const brace=orc&&kinSwing&&(!kit.off||kit.off==='woodShield')&&activeSide===1;
  if(brace){
-  const tilt=.38+.12*traits.drift+.085*Math.sin(kinCycle);
-  const across=[-sideX*Math.cos(tilt),-sideY*Math.cos(tilt),Math.sin(tilt)];
-  headed=headed.map((v,i)=>ratio(brace,v,across[i]));
-  right=right.map((v,i)=>ratio(brace,v,[faceX,faceY,0][i]));
-  aa=ratio(brace,aa,.076);bb=ratio(brace,bb,.211+.018*Math.sin(kinCycle));
-  hh=ratio(brace,hh,.525+.028*Math.cos(kinCycle*2));
+  const tilt=.52+.12*traits.drift+.065*Math.sin(kinCycle);
+  headed=[-sideX*Math.cos(tilt),-sideY*Math.cos(tilt),Math.sin(tilt)];
+  right=[faceX,faceY,0];aa=.076;bb=.19+.018*Math.sin(kinCycle);
+  hh=.505+.028*Math.cos(kinCycle*2);
+ }
+ if(chain&&!ridingSwing&&!work&&!magicPose){
+  const m=chain.blend,thrust=chain.drive*chain.weight;
+  const pitch=chain.pitch+(smallKin?.44:orc?-.21:0)*thrust;
+  const az=direction+chain.phase,cs=Math.cos(pitch),sn=Math.sin(pitch);
+  const u=faceX*Math.cos(az)+sideX*Math.sin(az),v=faceY*Math.cos(az)+sideY*Math.sin(az);
+  const across=Math.sin(az),knuckles=cue.style.family==='fist';
+  const strikeAxis=[cs*u,cs*v,sn];
+  // Tilt the edge along the sweep; roll it through the chamber
+  // before changing sides rather than flipping it at a beat boundary.
+  const roll=chain.centre?0:chain.dir*chain.drive*(chain.last?.61:1.15);
+  const cr=Math.cos(roll),sr=Math.sin(roll);
+  const edge=[sn*u*cr-v*sr,sn*v*cr+u*sr,-cs*cr];
+  if(!kinSwing&&!brace){
+   aa=activeSide*(swordGuard?.18:.249);bb=swordGuard?.17:-activeSide*gait*.8;hh=swordGuard?.55:.448;
+   headed=swordGuard?guardAxis:weapon==='sword'?[faceX*.84+sideX*.23*activeSide,faceY*.84+sideY*.23*activeSide,.34]:[faceX*.24,faceY*.24,1];
+  }
+  headed=headed.map((v,j)=>ratio(m,v,strikeAxis[j]));
+  right=right.map((v,j)=>ratio(m,v,edge[j]));
+  strikeTurn=-m*.22*across;
+  aa=ratio(m,aa,(brace?.015:activeSide*.126)+across*(brace?.103:smallKin?.22:.147));
+  bb=ratio(m,bb,(brace?.143:.155)+thrust*(brace?.105:smallKin?.284:chain.stab||knuckles?.24:.168));
+  hh=ratio(m,hh,(swordGuard?.722:smallKin?.566:.575)+sn*(brace?.126:.149)+.038*thrust);
+  if(!kit.off&&!twoHands&&!brace){
+   freeHand=[-activeSide*ratio(m,.25,.208+.068*thrust),ratio(m,gait*.8,.167-.126*thrust),ratio(m,.385,.571+.046*across)];
+  }
  }
  // Keep the rider's hips astride the horse while the shoulders follow aim.
  const saddleTurn=mounted?Math.atan2(Math.sin(o.mountYaw-yaw),Math.cos(o.mountYaw-yaw)):0;
@@ -1098,7 +1126,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  }):null;
  // Rotate the shoulders ahead of contact and let them unwind during
  // recovery. The hands are solved afterwards in the same body space.
- const wind=swing?activeSide*(.19*smooth(prepare)-.38*smooth(contact))*(1-smooth(settle)):
+ const wind=chain?-.245*chain.blend*Math.sin(chain.phase):swing?activeSide*(.19*smooth(prepare)-.38*smooth(contact))*(1-smooth(settle)):
   -activeSide*(draw*.32+castDrive*.15);
  const breath=motionState&&!work&&!sitting&&!active&&!guard?
   .014*(1-effort)*Math.sin(motionState.time*2.45+(num%37)):0;
@@ -1243,9 +1271,9 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  if(smallKin){
   for(const [i,a] of [-1,1].entries()){
    const isMain=a===activeSide;
-   const armed=kit.main||kit.off;
+   const armed=weapon||kit.off||swing;
    const hand=workHands[i]??(isMain&&armed?[aa,bb,hh]:
-    a<0&&kit.off?shieldHand:[a*.263,-a*gait*.8,.36]);
+    a<0&&kit.off?shieldHand:!isMain&&freeHand?freeHand:[a*.263,-a*gait*.8,.36]);
    const standing=p(...hand),shoulder=p(a*.214,.006,.606);
    const phase=(i*split+.48+.025*rush)%1;
    const ground=goblinFoot(i+2,a*.235,.315+.045*rush,phase,.177+.087*rush,(.088+.085*rush)*force);
@@ -1258,12 +1286,24 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   const trail=effort*a*Math.sin(kinCycle-.49)*(.021+.019*sprint);
   const sleeve=armored?'#7b8a96':look&&leather?'#704b38':look&&robe?'#655187':shade(hue,a<0?-.05:.07);
   if(morphology||wight){
-   const hand=work?workHands[a<0?0:1]:a===activeSide&&weapon?[aa,bb,hh]:a===-activeSide&&shieldReady?shieldHand:
+   const hand=work?workHands[a<0?0:1]:a===activeSide&&(weapon||swing)?[aa,bb,hh]:a===-activeSide&&shieldReady?shieldHand:
     a===-activeSide&&freeHand?freeHand:[elbow+relay+trail*.32,travel*(.8+.42*sprint)+.123*sprint+trail,.38+sprint*(.129+.52*travel)+.36*trail+.12*travel];
    let grip=null;
-   if(brace&&a<0){
-    const reach=.183*scale*righthandScale/(Math.hypot(...headed)||1);
-    grip=p(...hand).map((v,i)=>ratio(brace,v,kinHands[1][i]+headed[i]*reach));
+   if(brace){
+    // Project the shared grip into both shoulder reach spheres before
+    // either arm solves IK, so the second wrist cannot float off the shaft.
+    const gap=(weapon==='sword'?.094:.166)*scale*righthandScale/(Math.hypot(...headed)||1);
+    const delta=headed.map(v=>v*gap);
+    if(a<0)grip=kinHands[1].map((v,i)=>v+delta[i]);
+    else{
+     grip=p(...hand);
+     const limit=1.985*Math.hypot(...p(0,0,.62).map((v,i)=>v-p(0,0,.42)[i]));
+     const L=p(-.194,0,.62).map((v,i)=>v-delta[i]),R=p(.194,0,.62);
+     for(let pass=0;pass<5;pass++)for(const center of [L,R]){
+      const diff=grip.map((v,i)=>v-center[i]),len=Math.hypot(...diff);
+      if(len>limit)grip=diff.map((v,i)=>center[i]+v*limit/len);
+     }
+    }
    }
    kinHands[a<0?0:1]=raiderArm(mesh,p,a,hand,face,hue,grip);
   }else if(work){
@@ -1361,7 +1401,9 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   if(num%3!==0)box(-.162,.056,.36,.068,.094,.119,'#765441');
  }
  const off=workHands[0]??[-.272,guard?.21:monster?gait*.8:-gait,.45];
- if(kit.off==='woodShield'&&!transfers[0]){
+ if(brace&&kit.off==='woodShield'){
+  show('woodShield',0,kit.pack?-.39:-.204,.512,{axis:[0,0,1],right:side,scale:scale*.89});
+ }else if(kit.off==='woodShield'&&!transfers[0]){
   const mount=shieldReady?shieldHand:[off[0],off[1]+.075,off[2]];
   if(smallKin){
    const putAway=minmax(hunch*1.75,0,1),back=p(-.112,-.153,.531);
@@ -1371,7 +1413,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
    show(kit.off,...mount,{origin,right,scale:scale*ratio(putAway,.91,.78),fit:'hand'});
   }else show(kit.off,...mount,{hand:-1,right:[-sideX,-sideY,0],scale:scale*.91});
  }else if(kit.off&&kit.off!=='woodShield'&&(activeSide===1||work)){
-  show(kit.off,...off,{hand:-1,axis:[faceX*.18,faceY*.18,1],lit:kit.lit,scale:scale*.93});
+  show(kit.off,...off,{hand:-1,axis:[faceX*.18,faceY*.18,1],lit:kit.lit,opened:['parchmentRoll','spellScroll'].includes(kit.off)&&magicPose,scale:scale*.93});
  }
  if(work){
   // The pose's working tool replaces the idle tool, not the other hand's
@@ -1403,10 +1445,10 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
   const origin=hand.map((v,i)=>ratio(putAway,v,carry[i]));
   const across=[sideX*.94+faceX*.28,sideY*.94+faceY*.28,.20];
   const axis=headed.map((v,i)=>ratio(putAway,v,across[i]));
-  const strap=side.map((v,i)=>ratio(putAway,v,[faceX,faceY,0][i]));
+  const strap=right.map((v,i)=>ratio(putAway,v,[faceX,faceY,0][i]));
   show(weapon,aa,bb,hh,{...held,origin,axis,right:strap,fit:'hand',scale:bowScale*ratio(putAway,.80,.67)});
  }else if(!(weapon==='sword'&&transfers[1])&&!(weapon==='bow'&&bowMoving)&&!(weapon==='spellstaff'&&staffMoving))
-  show(weapon,aa,bb,hh,{hand:activeSide,...held,scale:bowScale,opened:weapon==='book'&&magicPose,dynamicString:liveString});
+  show(weapon,aa,bb,hh,{hand:activeSide,...held,scale:bowScale,opened:['book','parchmentRoll','spellScroll'].includes(weapon)&&magicPose,dynamicString:liveString});
  if(liveString){
   const origin=rig.hand(activeSide),{vector}=equipmentAxes(yaw,held.axis,held.right);
   const at=local=>vector(local,bowScale).map((v,i)=>v+origin[i]);
@@ -1446,7 +1488,7 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
 // first-person hands and inventory displays. Canonical coordinates are relative
 // to the grip of implements, not their geometric center.
 const equipmentAliases=Object.freeze({furn_handTorch:'handTorch',furn_lantern:'lantern',furn_bucket:'bucket',furn_sack:'sack'});
-const equipmentKinds=new Set([...Object.keys(CLASS_PROPS),'shepherdCrook','quarterstaff','spellstaff','greatclub','wand','sword','axe','hatchet','pick','shovel','hammer','sickle','knife','gauntlet','bow','crossbow','ballista','book','armor','leathers','robes','woodShield','sack','bag','backpack','handTorch','lantern','bucket','dirtBucket','wood']);
+const equipmentKinds=new Set([...Object.keys(CLASS_PROPS),'shepherdCrook','quarterstaff','spellstaff','greatclub','wand','sword','axe','hatchet','pick','shovel','hammer','sickle','knife','gauntlet','bow','crossbow','ballista','book','armor','leathers','robes','woodShield','sack','bag','backpack','handTorch','lantern','bucket','dirtBucket','wood','spellDeck','parchmentRoll','spellScroll','blankSpellCard','spellCard']);
 const earthVisualKinds=new Set(['pick','shovel','bucket','dirtBucket','hatchet']);
 const trimWood='#c9a176',oak='#855937',deepWood='#563821',steel='#aebec1',brightSteel='#d9e3dd',wornBrass='#b98c55';
 const gearMeshCache=new Map();
@@ -1540,6 +1582,36 @@ function sculptEquipment(mesh,kind,short,lit,detail,opened){
    flat([[-.026,z-.07],[.037,z-.07],[.025,z+.12],[-.011,z+.20],[-.029,z+.10]],0,.014,steel);
   }else{
    flat([[-.024,z-.018],[.119,z+.055],[.150,z+.103],[.114,z+.179],[.051,z+.193],[.091,z+.143],[.071,z+.092],[-.026,z+.026]],0,.017,steel);
+  }
+  return;
+ }
+ // Lightweight spell media geometry, centered on the existing hand grip.
+ if(kind==='spellDeck'||kind==='blankSpellCard'||kind==='spellCard'){
+  const deck=kind==='spellDeck',thickness=deck?.042:.004;
+  box(0,0,-.061,.103,thickness,.148,'#e3d1a1');
+  if(deck){
+   box(0,0,-.064,.109,.007,.154,'#684a43');
+   for(let i=1;i<5;i++)box(0,-thickness/2+.006*i,-.058,.104,.0015,.144,'#8a6d4e');
+  }
+  box(0,thickness/2+.002,-.056,.084,.002,.132,'#c9b781');
+  if(kind!=='blankSpellCard'){
+   box(0,thickness/2+.005,.007,.052,.002,.006,'#765144');
+   box(0,thickness/2+.005,.040,.031,.002,.009,'#513f60');
+   box(0,thickness/2+.005,.068,.038,.002,.005,'#765144');
+  }
+  return;
+ }
+ if(kind==='spellScroll'||kind==='parchmentRoll'){
+  const scroll=kind==='spellScroll',width=scroll?.173:.228;
+  if(opened){
+   box(0,0,-.095,width,.005,.26,'#dfcda0');
+   for(const d of [-1,1])box(d*width*.49,.004,-.095,.017,.008,.26,'#a7895e');
+   for(let i=0;i<6;i++)box(0,.004,-.064+i*.033,width*(i%2?.64:.78),.002,.004,'#715140');
+  }else{
+   cylinder(-.083,.035,.035,.19,'#dfcda0',detail?8:5);
+   cylinder(-.087,.038,.038,.008,'#ac9063',6);
+   cylinder(.104,.038,.038,.008,'#ac9063',6);
+   cylinder(.005,.037,.037,.015,scroll?'#8c302f':'#6b5138',6);
   }
   return;
  }
@@ -1722,7 +1794,7 @@ export function addFlyingArrow(mesh,shot,height){
 }
 
 export function addEquipmentModel(mesh,key,{origin=[0,0,0],yaw=0,axis=[0,0,1],right=null,scale=1,short=false,lit=false,detail=true,opened=false,fit=null,dynamicString=false,heated=false,oiled=false,heatClock=0,propReach=0}={}){
- const kind=Object.hasOwn(equipmentAliases,key)?equipmentAliases[key]:key;
+ const kind=Object.hasOwn(equipmentAliases,key)?equipmentAliases[key]:typeof key==='string'&&/^scroll(?::|Media)/.test(key)?'spellScroll':typeof key==='string'&&/^spellCard:/.test(key)?'spellCard':key;
  if(kind==='furn_basket'){
   if(!(scale>0)||!Number.isFinite(scale+yaw+origin[0]+origin[1]+origin[2]))return false;
   const c=Math.cos(yaw)*scale,s=Math.sin(yaw)*scale,at=([x,y,z])=>[origin[0]+c*x-s*y,origin[1]+s*x+c*y,origin[2]+scale*z];
@@ -1788,9 +1860,10 @@ export function actorEquipment(o,time=0){
  const weaponSide=grip?(grip.off?.slot==='weapon'&&grip.main?.slot!=='weapon'?'off':'main'):
   o.weaponHand==='off'&&!o.auxWeapon&&!realmTwoHanded(o.weapon)?'off':'main';
  const model=h=>h&&['tool','pack','weapon','auxWeapon','shield','light','classProp'].includes(h.slot)?h.model??h.item:null;
- const main=grip?model(grip.main):o.packPose?.hand||tool||(weaponSide==='main'?o.weapon:null)||o.watch?.issued||null;
- const off=grip?(grip.main&&grip.off&&grip.off.slot===grip.main.slot?null:model(grip.off)):
+ let main=grip?model(grip.main):o.packPose?.hand||tool||(weaponSide==='main'?o.weapon:null)||o.watch?.issued||null;
+ let off=grip?(grip.main&&grip.off&&grip.off.slot===grip.main.slot?null:model(grip.off)):
   o.auxWeapon||(weaponSide==='off'?o.weapon:null)||(o.offhand==='woodShield'?'woodShield':light?.mode==='hand'?light.kind:null);
+ if((o.spellMediaHand??o.spellMediaDraw?.held?.length??0)>0){if(main==='spellDeck'&&!off)off='spellCard';else if(off==='spellDeck'&&!main)main='spellCard';}
  const hip=o.hipWeapon??null,back=o.backWeapon??null,body=o.packPose?.body??null,pack=o.packPose?.back??null;
  const holstered=(Array.isArray(o.toolPose)?o.toolPose:['hatchet','pick','shovel'].filter(k=>o.gearEquipped?.[k]))
   .filter(k=>earthVisualKinds.has(k)&&k!==tool).slice(0,3);
@@ -1806,7 +1879,7 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
  const active=cue&&clock>=cue.start-.03&&clock<cue.end,guard=o.guardHeld||(o.guardUntil??0)>time;
  const melee=active&&cue.kind==='melee'&&!cue.kick,u=melee?minmax((clock-cue.start)/Math.max(.08,cue.end-cue.start),0,1):0;
  const combo=melee?meleeComboPose(cue,clock):null;
- const arc=combo?Math.sin(combo.cut*Math.PI)*.19:melee?Math.sin(u*Math.PI)*.19:guard?.13:0;
+ const arc=combo&&cue.style?combo.drive*combo.weight*(combo.stab?.31:.19):combo?Math.sin(combo.cut*Math.PI)*.19:melee?Math.sin(u*Math.PI)*.19:guard?.13:0;
  const swing=combo?Math.sin(combo.phase):melee?ratio(u,-.6,1):0;
  const vertical=cam.h3??0,drift=Math.sin(o.gait??0)*(o.stride??0)*.015;
  const aspect=Math.max(.38,Math.min(1,(cam.w??1)/(cam.h??1)*1.55)),cp=view.cp??1,sp=view.sp??0;
@@ -1841,7 +1914,7 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
   if(!kind)continue;
   const wielding=side===(e.weaponSide==='off'?-1:1);
   const reach=.88+(wielding?arc:0),across=((side===1?.270:-.292)+(wielding?drift+swing*side*.15:0))*aspect;
-  const down=-.345+arc+drift*.5;
+  const down=-.345+arc+drift*.5+(wielding&&combo&&cue.style ? .12*combo.blend*Math.sin(combo.pitch):0);
   const origin=modelPoint(reach,across,down);
   const packs=['sack','bag','backpack','lantern','bucket','dirtBucket'].includes(kind);
   const tipped=kind==='crossbow'||kind==='ballista'||kind==='book'&&active;
@@ -1850,9 +1923,13 @@ export function addFirstPersonEquipment(mesh,o,cam,view,time,worldTime=time,seed
   const strike=melee?Math.sin(u*Math.PI)**2:0;
   const guardAxis=[view.c*.19+view.s*.80,view.s*.19-view.c*.80,.56];
   let axis=swordGuard?guardAxis.map((v,i)=>ratio(strike,v,heldAxis[i])):heldAxis;
+  if(wielding&&combo&&cue.style){
+   const a=meleeVisualHeading(o,cue,clock)+combo.phase,c=Math.cos(combo.pitch);
+   axis=axis.map((v,i)=>ratio(combo.blend,v,[Math.cos(a)*c,Math.sin(a)*c,Math.sin(combo.pitch)][i]));
+  }
   const propActive=active&&cue.propItem===kind&&combo&&clock>=cue.impact&&clock<=cue.contactEnd;
   if(propActive){const a=meleeVisualHeading(o,cue,clock)+combo.phase;axis=[Math.cos(a),Math.sin(a),0];}
-  const item=addEquipmentModel(mesh,kind,{origin,yaw,axis,right:kind==='woodShield'?[view.s,-view.c,0]:[-view.s,view.c,0],scale:packs?.69:.71,propReach:propActive?Math.max(.3,cue.propReach-.35)/.71:0,lit:e.lit&&e.light?.kind===kind,heated:side>0?e.heatMain:e.heatOff,oiled:side>0?e.oilMain:e.oilOff,heatClock:time,opened:kind==='book'&&active,detail:true});
+  const item=addEquipmentModel(mesh,kind,{origin,yaw,axis,right:kind==='woodShield'?[view.s,-view.c,0]:[-view.s,view.c,0],scale:packs?.69:.71,propReach:propActive?Math.max(.3,cue.propReach-.35)/.71:0,lit:e.lit&&e.light?.kind===kind,heated:side>0?e.heatMain:e.heatOff,oiled:side>0?e.oilMain:e.oilOff,heatClock:time,opened:['book','parchmentRoll','spellScroll'].includes(kind)&&active,detail:true});
   if(item){
    drawn=true;
    const grip=kind==='book'?[origin[0]+view.c*.055,origin[1]+view.s*.055,origin[2]-.062]:origin;

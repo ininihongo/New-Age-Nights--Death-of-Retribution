@@ -1,3 +1,4 @@
+import {spellMediaOutcome,spellMediaLimits} from './spell-media.mjs';
 import {subclassCastPlan,canonicalSubclassLetters} from './subclass-runtime.mjs';
 import {resolveElementalOutcome,ELEMENTAL_LETTERS,ELEMENTAL_FOCUSES,SINGLE_THRESHOLDS,COMPOSITE_THRESHOLDS} from './elemental-catalog.mjs';
 
@@ -96,7 +97,7 @@ function rates(s,p,f,api){
 }
 export function guardElementalChannel(p){
  const c=p?.elementalChannel;if(!c)return false;
- if(!c.subclassId)c.defensive=true;return true;
+ if(!c.subclassId&&!c.media)c.defensive=true;return true;
 }
 export function elementalGuardOutcome(o){
  const major=o?.tier>=4;
@@ -150,6 +151,7 @@ function retarget(p,c,raw,api,s){
  return true;
 }
 function lockedFocus(p,c,api){
+ if(c.media)return !!api?.mediaEntry?.(p,c);
  const f=c.focus==='classWeapon'?getFocus(p,api):c.slot?focusRow(p,api,c.slot):getFocus(p,api);
  if(!f||c.focus!==f.kind||c.focusId!==f.id||c.slot!==f.slot||
   c.focus==='wand'&&!c.subclassId&&c.elements.length>f.capacity)return false;
@@ -161,6 +163,7 @@ function lockedFocus(p,c,api){
 export function elementalChannelWalkPace(p,api){
  const c=p?.elementalChannel;
  if(!c||!lockedFocus(p,c,api))return null;
+ if(c.media)return 0;
  return Math.max(c.mobileClassChannel&&c.elements.includes('A')?1/3:0,(3-c.elements.length)/3);
 }
 function mobileCastPoint(p,c){
@@ -254,6 +257,55 @@ export function startProceduralChannel(s,p,n,api,a={}){
  retarget(p,c,a.castAim,api,s);refreshSources(s,p,c,api);api?.stop?.(s,p);delete p.elementalLast;
  return ok('Channeling '+n.name+'.');
 }
+// Stored writing never accepts caller-supplied effects or a partial release.
+export function startRecordedChannel(s,p,e,row,a,api,card=false){
+ if(p.elementalChannel||!usable(s,p,api))return bad('Finish what you are doing before casting.');
+ const outcome=spellMediaOutcome(row);if(!outcome||!e?.id)return bad('That inscription is unavailable.');
+ for(const letter of new Set(row.elements)){const missing=api?.missingSource?.(s,p,letter);if(missing)return bad(missing);}
+ const {activationMana,manaPerSecond}=card?{activationMana:0,manaPerSecond:0}:rates(s,p,ELEMENTAL_BALANCE.focus.grimoire,api);
+ if(!card&&p.mana+1e-6<activationMana+manaPerSecond*row.duration)return bad('Not enough mana to fund the full recorded spell.');
+ p.mana-=activationMana;
+ const c=p.elementalChannel={id:(p.elementalSerial=1+(p.elementalSerial??0)),focus:'grimoire',focusId:e.id,slot:e.field,
+  media:{kind:e.kind,itemId:e.id,entryId:row.id,card,offensive:row.offensive},spellId:row.id,name:row.name,limit:row.duration,
+  capacity:row.elements.length,elements:[...row.elements],defensive:row.defensive,activationMana,manaPerSecond,
+  manaSpent:activationMana,fundedSeconds:card?row.duration:0,focusPower:card?spellMediaLimits(p).power:1,
+  ownerRole:p.role,sourceId:p.id,ownerLife:api?.ownerLife?.(p),...point(p,api,s,a)};
+ retarget(p,c,a.castAim,api,s);refreshSources(s,p,c,api);api?.stop?.(s,p);delete p.elementalLast;
+ return card||c.limit===0?finishElementalChannel(s,p,'automatic',api):ok('Channeling '+row.name+'.');
+}
+export function aimRecordedChannel(s,p,a,api){
+ const c=p.elementalChannel;if(!c?.media)return bad('No stored spell is channeling.');
+ retarget(p,c,a.castAim??a,api,s);return ok();
+}
+function finishRecordedChannel(s,p,c,spatial,reason,api){
+ const row=api?.mediaEntry?.(p,c),interrupted=reason!=='automatic',o=row&&spellMediaOutcome(row);
+ let result=bad('Inscription cast interrupted; the writing remains intact.');
+ if(!interrupted&&row&&o&&c.fundedSeconds+1e-6>=c.limit&&(!api?.ownerLife||c.ownerLife===api.ownerLife(p))){
+  const missing=c.elements.map(e=>api?.missingSource?.(s,p,e)).find(Boolean);
+  const power=c.focusPower*clamp(finite(api?.power?.(s,p),1),.25,3);
+  const cast={...c,...spatial,power,interrupted:false,actor:api?.source?.(p)??p};
+  if(missing)result=bad(missing);
+  else if(o.procedural&&api?.mediaRequirements?.(s,p,o.procedural))result=bad(api.mediaRequirements(s,p,o.procedural));
+  else if(row.defensive){const ward=elementalGuardOutcome(o);result=api?.ward?.(s,p,cast,ward)??bad('Could not raise the recorded ward.');}
+  else if(o.kind==='light'&&canHoldGlow(p)){p.elementalGlow={tier:o.tier};api?.glowChanged?.(s,p);result=ok(row.name);}
+  else if(o.kind==='spell'||o.kind==='golem'){
+   // A card acts as a real aimed projectile even when the original weak
+   // spell was a cone or short burst. The original effect releases where
+   // the carrier stops. Ordinary projectile recipes already have flight.
+   let outcome=c.media.card&&row.offensive&&o.kind==='spell'?{...o,effect:{...o.effect,phases:o.effect.phases.map(q=>q.mode==='projectile'?{...q,cardCarrier:true}:q)}}:o;
+   if(c.media.card&&row.offensive&&o.kind==='spell'&&o.effect?.phases?.every(q=>(q.trigger??'release')==='release')&&!o.effect.phases.some(q=>['projectile','wave','scatter'].includes(q.mode))){
+    const reach=Math.max(2,Math.min(9,Math.hypot(cast.aim.x-cast.origin.x,cast.aim.y-cast.origin.y)));
+    outcome={...o,effect:{...o.effect,phases:[{mode:'projectile',damage:0,range:reach,radius:.12,speed:16,cardCarrier:true},...o.effect.phases.map(q=>({...q,anchor:'impact',trigger:'end',from:0}))]}};
+   }
+   const applied=api?.release?.(s,cast,outcome);
+   result=applied&&applied.ok!==false?ok(row.name):bad(applied?.message??'The recorded spell could not be released.');
+  }
+  if(result.ok)api?.mediaComplete?.(s,p,c,row);
+ }
+ p.elementalLast={kind:result.ok?(row?.defensive?'ward':o?.kind??'spell'):'failure',name:c.name,message:result.message,fundedSeconds:c.fundedSeconds,reason,at:s.time,id:c.id};
+ if(o)api?.castVisual?.(s,p,{...c,...spatial},row?.defensive?elementalGuardOutcome(o):o,!result.ok);
+ return result;
+}
 function refreshSources(s,p,c,api){
  if(!api?.channelSources||!c.elements.length)return;
  c.sources=api.channelSources(s,p,c);c.nextSourceRefresh=s.time+.27;
@@ -278,6 +330,7 @@ export function finishElementalChannel(s,p,reason,api){
  // invoke another game action. The old cast can never be resolved twice.
  delete p.elementalChannel;
  const queued=p.elementalQueue;delete p.elementalQueue;
+ if(c.media)return finishRecordedChannel(s,p,c,spatial,reason,api);
  const interrupted=['interrupted','equipment','death','leave','subclassCounter'].includes(reason);
  const wand=c.focus==='wand'&&owns(p.gearItems,c.focusId);
  if(wand)wand.elementalReadyAt=s.time+ELEMENTAL_BALANCE.wandCooldown*(api?.wallRate??.3);
@@ -374,6 +427,7 @@ export function stepElementalChannel(s,p,dt,api){
 export function elementalAction(s,p,a,api){
  if(!allowed.has(a.op))return bad('Choose an elemental magic action.');
  const c=p.elementalChannel;
+ if(c?.media&&['start','bonusStart','add','swap','release','defend','saveSpell','selectSpell','removeSpell'].includes(a.op))return bad('The recorded spell releases automatically; interrupt to cancel.');
  if(c?.proceduralId&&['start','bonusStart','add','swap','release'].includes(a.op))return bad('This learned recipe releases automatically when fully funded. Use Interrupt to cancel.');
  switch(a.op){
  case 'toggle':
