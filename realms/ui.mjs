@@ -2668,7 +2668,13 @@ $('rotatePlacement').onclick=()=>{turnPlacement(placing,Math.PI/12);canvas.focus
 $('reversePlacement').onclick=()=>{turnPlacement(placing,-Math.PI/12);canvas.focus({preventScroll:true});};
 const isPolygonZone=plan=>plan?.type==='marketZone'||plan?.type==='livestockZone';
 const polygonZoneName=plan=>plan?.type==='livestockZone'?'Livestock zone':'Market zone';
-$('interact').onclick=()=>{if(!placing&&playerStallPanel.interact())return;return me().carryingPlayerRole||isPolygonZone(placing)||nearLivestockGate(me())||!selected||selected.sel==='livestock'?interact():useSelected();};
+$('interact').onclick=()=>{
+ // Touch/controller Interact must use the same door-first decision as E,
+ // even when a stale building/stock selection is still on screen.
+ if(!placing&&me().inside){const {eye,aim}=lookingAround();if(facingInteriorDoor(eye,aim))return interact();}
+ if(!placing&&playerStallPanel.interact())return;
+ return me().carryingPlayerRole||isPolygonZone(placing)||nearLivestockGate(me())||!selected||selected.sel==='livestock'?interact():useSelected();
+};
 $('attack').onclick=e=>{
  interactiveMenu(false,true);
  // Keep the explicit button for touch and controller accessibility.
@@ -4131,6 +4137,14 @@ function interactionFacing(eye,aim,a,reach){
  const dx=a.x-eye.x,dy=a.y-eye.y,gap=Math.hypot(dx,dy);
  return gap>=.06&&gap<=reach&&dx*aim[0]+dy*aim[1]>=gap*.82?gap:Infinity;
 }
+// A stock-counter or furnishing interaction must not trap a character in
+// a room. The actual current room's known door wins when faced within reach.
+function facingInteriorDoor(eye,aim){
+ const b=eye.inside&&s.buildings[eye.inside];
+ if(!b?.hp||b.type==='flag'||b.type==='well'||architectureDoorless(b)||b.door?.hp===0||houseLevel(eye)||eye.houseRamp!=null)return null;
+ const door={...doorPoint(b),sel:'door',id:b.id,label:'Door'};
+ return Number.isFinite(interactionFacing(eye,aim,door,interactionReach.door))&&canSeeGameTarget(eye,door)?door:null;
+}
 function reachableInteraction(eye,aim,a){
  if(a?.sel==='person'&&(!(s.people[a.id]?.hp>0)||s.people[a.id].bed))return false;
  return !!a&&(keyboardInteraction.has(a.sel)||!eye.inside&&a.sel==='building'&&canReachWell(s,eye,s.buildings[a.id]))&&
@@ -4210,6 +4224,10 @@ async function interact(){
  const indoors=!!eye.inside;
  const bed=s.retribution&&heroBed(s,eye);
  if(me().carryingPlayerRole&&Number.isFinite(interactionFacing(eye,aim,bed,.83)))return action({action:'rescueBed'});
+ // Resolve the real door before the broad vendor-counter reach check.
+ // Facing away from it still permits usual face-to-face talk and services.
+ const roomDoor=facingInteriorDoor(eye,aim);
+ if(roomDoor)return useTarget(roomDoor,true);
  if(indoors){
   // An explicit point at furniture counts; standing near furniture or
   // having a person selected from earlier does not override current facing.

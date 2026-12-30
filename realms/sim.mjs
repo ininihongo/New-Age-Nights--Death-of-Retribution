@@ -4191,6 +4191,12 @@ function civicFixtureAccess(s,p,b,obj){
  return !!flag&&sector(s,obj.x,obj.y)===flag&&npcServiceAt(s,p,flag);
 }
 export function canEnterCivicWorkshop(s,p,b){
+ // A hired stall vendor may enter their real public supply depot and
+ // leave it when the shift has closed. Keep the lock for other people.
+ if(b?.type==='store'&&alive(b)&&!b.buried&&!b.fieldCamp&&!b.estateUnclaimed&&b.claimedBy==null&&!b.ownerPerson&&!b.npcBusinessDeed&&!hostileSettlementCivic(s,p,b)){
+  const stall=realmPlayerStallView(s,p);
+  if(stall?.source===b.id&&(stall.time||p.inside===b.id||Object.keys(stall.stock??{}).length))return true;
+ }
  // A public workshop/market entrance is not a key to a private home.
  return canUseCivicWorkshop(s,p,b)&&!HOUSING.includes(b.type)&&
   (b.type==='market'||!!industryStation(b.type)||listFurniture(s,b,0).some(o=>Object.hasOwn(fixtureStations,o.kind)));
