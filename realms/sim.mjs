@@ -128,6 +128,7 @@ import {royalActorFaction,recordRoyalFall,checkRoyalSuccession,royalAdoptTown,ad
 import {advanceBattlefieldRecovery,battlefieldActing,recordBattlefieldRecovery,releaseBattlefieldLoad} from './battlefield-recovery.mjs';
 import {ELEMENTAL_GLOW} from './elemental-catalog.mjs';
 import {magicAcademyAction,magicAcademyCard,magicAcademyStatus,magicStudyTick,magicTeacherTick,magicTrialElement,magicTrialLegacy,magicExamActive,magicCastInterrupted,magicCastResult,magicCastPermitted} from './magic-academy.mjs';
+import {perspectiveAction,perspectiveView,perspectiveTick,perspectiveNpcAttempt,rememberNativePerspective,seedPerspectiveResident,portablePerspectiveProgress,installPerspectiveProgress,queuePerspectiveImport,invalidatePerspectiveNearby} from './perspective-bending.mjs';
 import {spellMediaAction,spellMediaTick,spellMediaView,spellMediaEquipped,spellMediaChannelEntry,spellMediaComplete,spellMediaGearName,isSpellMediaKind} from './spell-media.mjs';
 import {startRecordedChannel,aimRecordedChannel,startProceduralChannel,proceduralChannelStatus,elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
 import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,stepMaterialElements,materialElementRows,igniteFurnaceFootfall,igniteContactFire} from './elemental-world.mjs';
@@ -15002,6 +15003,59 @@ const magicAcademyApi={
  remember:(s,p,text,n)=>pushReport(s,n?.name??'Magic instructor',text,'dialogue',{privateTo:p.role}),
  roll(s,p,k){return hash(s.seed,Math.floor(p.x+1863),Math.floor(p.y-235),++s.serial+831);}
 };
+// Perspective training is an ordinary validated world action: only the
+// actor's own rendering preference changes. No map/fog/site queries are changed.
+const perspectiveWorldApi={
+ wallRate:REALM_PLAY_RATE,
+ actor:elementalActor,
+ near:(s,n,r)=>nearCombat(s,n.x,n.y,r).filter(t=>distance(n,t)<=r+.01),
+ reachable:(s,n,t,r)=>distance(n,t)<=r&&inSameSpace(s,n,t)&&realmCanSee(s,n,t,{range:r,npc:!n.role})&&!elementalCoverRay(s,n,t),
+ hostile:(s,n,t)=>isEnemyOf(s,n,t)&&!elementalAllies(s,n,t)&&!siegeTruce(s,n,t),
+ ready:(s,n)=>alive(n)&&!n.ghost&&!n.offline&&!n.rescue&&!n.rest&&!n.bed&&!n.combat&&!n.guardHeld&&!n.marketStallOpen&&!n.bodyCarry&&!n.carryIce&&!n.carryingPlayerRole&&!isSoul(n)&&!realmActionChannel(n)&&
+  !(n.stunnedUntil>s.time)&&!(n.frozenUntil>s.time)&&!classIncapacitated(s,n)&&!classGrappled(s,n)&&!royalDetained(s,n)&&!jailedActor(s,n)&&!battleCampDetained(s,n),
+ danger:(s,n)=>!!n.combat||nearCombat(s,n.x,n.y,4.8).some(t=>t!==n&&alive(t)&&distance(n,t)<=4.8&&isEnemyOf(s,n,t)&&inSameSpace(s,n,t)&&realmCanSee(s,n,t,{range:4.8,npc:!n.role})),
+ teacherReady:(s,t,n)=>alive(t)&&!t.child&&!t.creature&&!t.bed&&!t.rest&&!t.combat&&!t.rescue&&!t.ghost&&!t.offline&&!t.event&&!t.messenger&&!t.campDuty&&!t.marketStallOpen&&!realmActionChannel(t)&&
+  !isEnemyOf(s,t,n)&&!classIncapacitated(s,t)&&!classGrappled(s,t)&&!royalDetained(s,t)&&!jailedActor(s,t)&&!battleCampDetained(s,t)&&
+  !(t.perspectiveTeaching?.until>s.time&&t.perspectiveTeaching.student!==n.id)&&!(t.talking?.role&&t.talking.role!==n.role&&citizenTalking(s,t)),
+ stop:(s,n)=>{n.goal=null;n.task=null;stopRealmStride(n);},
+ holdTeacher(s,t,n,id){
+  t.perspectiveTeaching={id,student:n.id,life:familyIdentity(n),until:s.time+REALM_PLAY_RATE*2.2};
+  if(!t.role)holdCitizenTalk(s,t,n,REALM_PLAY_RATE*2.2);
+ },
+ releaseTeacher(s,t,n,id){
+  if(t.perspectiveTeaching?.id!==id||t.perspectiveTeaching.student!==n.id)return;
+  delete t.perspectiveTeaching;
+  if(!t.role&&t.talking?.role===n.role)delete t.talking;
+ },
+ casterReady:(s,n)=>alive(n)&&!n.offline&&!n.ghost&&!n.rescue&&!n.rest&&!n.bed&&!n.combat&&!n.guardHeld&&!realmActionChannel(n)&&!classIncapacitated(s,n)&&!classGrappled(s,n)&&
+  !(n.stunnedUntil>s.time)&&!(n.frozenUntil>s.time)&&!elementalStatus(n,'silence',s.time)&&!classBuff(s,n,'spellJam')&&!royalDetained(s,n)&&!jailedActor(s,n)&&!battleCampDetained(s,n)&&!isSoul(n),
+ manaCost:(s,n,cost)=>Math.max(1,manaCost(s,cost,n)),
+ npcConsent:(s,t,n)=>!isEnemyOf(s,t,n)&&(elementalAllies(s,t,n)||residentFavor(n,t)>=10),
+ ward:(s,n,t)=>blockElementalWardContact(s,t,n,null,null,false)||classWardMagic(s,n,t),
+ resisted:(s,n,t,rank)=>classSave(s,n,t,{stat:'perception',dc:12+rank*2},'intelligence','perspective'),
+ disorient:(s,n,t,rank,duration)=>{classStatus(s,n,t,{id:'aim',duration,magnitude:.18+rank*.08});classStatus(s,n,t,{id:'slow',duration,magnitude:.10+rank*.04});},
+ visual:(s,n,t,id,kind)=>elementalCue(s,{x:n.x,y:n.y,tx:t.x,ty:t.y,inside:n.inside??null,houseHeight:houseLevel(n),ownerId:n.id,ownerRole:n.role,mode:'castSignature',signature:'spell',
+  name:kind==='offer'?'Perspective gift':'Perspective distortion',letters:['A','W'],signatureInk:'#bb98e4',radius:.65,lifetime:.7,tier:2})
+};
+export function realmPerspectiveView(s,p){return s.perspectiveView??perspectiveView(s,p,perspectiveWorldApi);}
+// The existing authenticated developer path may create one local test mentor;
+// normal realm actions cannot grant themselves perspectives or spawn a tutor.
+export function prepareRealmPerspectivePractice(s,p){
+ if(!p||!alive(p)||s.sneakServerView)return msg(false,'Choose a living local character.');
+ let teacher=nearCombat(s,p.x,p.y,2.2).find(n=>n!==p&&!n.role&&!n.creature&&perspectiveWorldApi.teacherReady(s,n,p)&&perspectiveWorldApi.reachable(s,p,n,2.2));
+ if(!teacher){
+  const pos=[];for(let i=0;i<12;i++){const a=i*Math.PI/6;pos.push({x:p.x+Math.cos(a)*.85,y:p.y+Math.sin(a)*.85});}
+  const at=pos.find(v=>!blocked(s,v.x,v.y)&&sameRealmLand(s,p,v)&&(!p.inside?!roomAt(s,v.x,v.y):inRoom(s.buildings[p.inside],v.x,v.y)));
+  if(!at)return msg(false,'Stand somewhere with a clear space for a tutor.');
+  const id='perspective-tutor-'+(++s.serial);teacher=actor(id,at.x,at.y,null,s.seed);
+  Object.assign(teacher,{name:'Aster, Perspective Tutor',mode:'visiting',settled:false,inside:p.inside??null,houseHeight:houseLevel(p),perspectivePractice:true});
+  s.people[id]=teacher;
+ }
+ installPerspectiveProgress(teacher,{unlocked:['top-down','third-person','first-person'],bender:true});invalidatePerspectiveNearby(p);
+ // Keep the disposable test character's normal restrictions: the actual
+ // lessons still demand memorized timed inputs after choosing a suitable rank.
+ return {...msg(true,'Perspective tutor ready nearby. Use developer character values to set the desired lesson level and SPECIAL stats if needed.'),teacher:teacher.id};
+}
 export function realmMagicAcademyView(s,p,teacherId=null){
  if(!p||!s.localDialogue)return null;
  if(s.magicAcademyView){const v=s.magicAcademyView;return teacherId?{...v,teacher:v.teachers?.[teacherId]??null}:v;}
@@ -17336,6 +17390,7 @@ function localBattle(s,n,mark,dt,retreatOnly=false){
   f.acted.add(n);return true;
  }
  if(retreatOnly)return false;
+ if(seen.length&&perspectiveNpcAttempt(s,n,seen,perspectiveWorldApi)){f.acted.add(n);return true;}
  let rank=f.orders.get(n);
  const taunted=classTauntedTarget(s,n,view);
  if(taunted){const dx=taunted.x-n.x,dy=taunted.y-n.y,m=Math.hypot(dx,dy)||1;
@@ -24532,6 +24587,7 @@ function peopleTick(s,dt){
  const wellbeingClock=s.residentWellbeingVersion===1?realmCalendarTime(s):null,civicCrowns=new Map();
  const siegeTowns=new Map(Object.values(s.director?.towns??{}).filter(t=>t.siegeOccupation?.phase==='defending'||t.siegeOccupation?.phase==='surrendered').map(t=>[t.flag,t]));
  for(const n of npcs){
+  if(n.perspectiveLesson||n.perspectiveTemporary||n.perspectiveOffers||n.perspectiveTeaching||n.perspectiveImported)perspectiveTick(s,n,perspectiveWorldApi);
   if(stepClassControl(s,n,dt))continue;
   if(stepRoyalSealOrder(s,n))continue;
   if(royalDetained(s,n)||jailedActor(s,n)||n.jailDuty&&stepJailGuard(s,n,dt,jailHooks))continue;
@@ -25411,6 +25467,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   }
   if(s.husbandry?.version===1)for(const p of Object.values(s.players))if(p.livestockHandling)tickPhysicalLivestockHandling(s,p,active);
   for(const p of Object.values(s.players)){
+   if(p.perspectiveLesson||p.perspectiveTemporary||p.perspectiveOffers||p.perspectiveTeaching||p.perspectiveImported)perspectiveTick(s,p,perspectiveWorldApi);
    if(p.magicStudy)magicStudyTick(s,p,dt/wallRate,active,magicAcademyApi);
    spellMediaTick(s,p,spellMediaApi);
    if(p.elementalChannel)stepElementalChannel(s,p,dt/wallRate,elementalChannelApi);
@@ -25694,6 +25751,7 @@ const realmSoulAPI={
  same:(a,b)=>matchingHouseFloor(a,b)&&(a.inside??null)===(b.inside??null),
  space(s,p){const room=roomAt(s,p.x,p.y)?.id??null;if(room!==p.inside){p.inside=room;p.houseHeight=0;delete p.houseRamp;}},
  drop(s,p){
+  if(!p.role)rememberNativePerspective(s,p);
   if(p.carryIce)releaseCarriedIce(s,p);
   if(p.carryingPlayerRole)rescueDrop(s,p);
   if(p.bodyCarry)releaseDeadBodyLoad(s,p);
@@ -27079,6 +27137,7 @@ function continueAfterDeath(s,p,a){
   replacement.succeededAdvisor=successor.id;
   replacement.familyIdentity=familyIdentity(successor);
   replacement.talentSeed=validNaturalTalent(successor.talentSeed)?successor.talentSeed:naturalTalentSeed(s.seed,replacement.familyIdentity);
+  rememberNativePerspective(s,successor);installPerspectiveProgress(replacement,portablePerspectiveProgress(successor));
   finishHeroAppearance(replacement,humanAppearance(successor,s.seed),s.seed);
   if(s.dynasty===1){
    const dead=p.soulSuccession??p;
@@ -27403,6 +27462,7 @@ function applyRealmAction(s,role,a){
   return msg(false,'Leave Command mode to control your character.');
  if(rtsEnabled(s)&&type.startsWith('warPlan'))
   return msg(false,'War parties use the War Advisor and the Post Office now.');
+ if(type==='perspective')return perspectiveAction(s,p,a,perspectiveWorldApi);
  if(type==='adventure'){if(realmActionChannel(p)||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p))return msg(false,'Finish your current action before speaking about a notice.');return adventureAction(s,p,a,adventureWorldApi);}
  const wasElemental=!!p.elementalChannel;
  if(type==='acceptBuildGuide'){
@@ -28862,7 +28922,7 @@ function finishTownSurvey(s,t,flag,q,regional,pending,budget){
   n.pack={gold:2+(i%3),bread:1};
   persona(s,n);
   if(n.job)n.advisorEmployment=n.job;
-  s.people[id]=initializeFoundations(s,n,true);t.roster.push(id);
+  s.people[id]=initializeFoundations(s,n,true);seedPerspectiveResident(s,s.people[id]);t.roster.push(id);
  }
  if(t.urbanProfile&&t.wallLayers?.some(l=>l.name==='perimeter'))stationNewSettlementWatch(s,t.flag,t.roster.map(id=>s.people[id]).filter(Boolean),npcGateApi);
  // Established settlements can fill actual spare beds after being discovered.
@@ -37857,6 +37917,7 @@ function findStartingInhabitant(s,p){
 export function inhabitStartingActor(s,role,npc,{livingCopy=false}={}){
  const p=s.players[role];
  if(!p||p.realmOrigin||p.possessedBody||!alive(p)||!npc||s.people[npc.id]!==npc||!alive(npc)||npc.child||npc.rescue)return null;
+ rememberNativePerspective(s,npc);
  const town=s.director?.towns?.[npc.town]??knownBannerTown(s,npc.flag);
  const legacyJob=s.buildings[npc.job],family=familyIdentity(npc),seat=p.livingId,life=p.life;
  // A living copy is the character who takes this starting role. Its
@@ -37884,6 +37945,7 @@ export function inhabitStartingActor(s,role,npc,{livingCopy=false}={}){
      if(q[k]!==undefined)local[k]=q[k];
     for(const k of Object.keys(q))delete q[k];
     Object.assign(q,savedHero,local,{vision:{},fogRevision:0});
+    installPerspectiveProgress(q,portablePerspectiveProgress(savedHero));
    }
    q.livingId=seat;if(life!==undefined)q.life=life;
    if(life===undefined)delete q.life;
@@ -38033,6 +38095,7 @@ export function realmGuest(s,role,profile,appearance=null,profileSeed=s.seed,ser
   if(profile.auxWeapon)p.auxWeapon=profile.auxWeapon;
   restoreModularGear(p,profile);normalizeHandWeapons(p);
   restoreSpecialPicks(p,implementedSpecialPicks(profile.specialPicks));
+  queuePerspectiveImport(p,portablePerspectiveProgress(profile));
   for(let i=0;i<3;i++)if(typeof profile.specialSlots?.[i]==='string')assignSpecialSlot(p,profile.specialSlots[i],i);
   if(profile.skillBars){p.skillBars=profile.skillBars;p.skillBars=skillHotbars(p,id=>qualifiedHotbarSkill(p,id));}
   if(profile.bandageInstant===true&&ownsSpecial(p,BANDAGE_INSTANT_PERK))p.bandageInstant=true;
@@ -38120,6 +38183,7 @@ export function applyDevCampaign(s,p,a){
  if(!s?.directed||s.sneakServerView||!p||!devPlainRecord(a))return fail('Choose a live campaign realm.');
  const d=stewardData(s),op=a.command;
  const done=(message,extra={})=>{noteWorld(s,'developer.campaign',{actor:p.id,command:op,...extra});return {ok:true,message,...extra};};
+ if(op==='perspectivePractice')return prepareRealmPerspectivePractice(s,p);
  if(op==='autoEvents'){
   if(typeof a.enabled!=='boolean')return fail('Select an event setting.');
   d.dmManual=!a.enabled;return done(a.enabled?'Automatic campaign events resumed.':'Automatic fair, survey and campaign event planning paused; NPC routines and existing events continue.');

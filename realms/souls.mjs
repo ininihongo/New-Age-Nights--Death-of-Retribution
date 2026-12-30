@@ -1,3 +1,4 @@
+import {commitPerspectiveImport} from './perspective-bending.mjs';
 import {graftInheritedPacks} from './carry-packs.mjs';
 import {REALM_WEAPON_MOUNTS,realmWeaponMountOptions} from './gear.mjs';
 // Authoritative soul/body state. Never put an archived character in a public view.
@@ -5,7 +6,7 @@ const own=(o,k)=>typeof k==='string'&&Object.hasOwn(o??{},k)?o[k]:undefined;
 const fail=message=>({ok:false,message}), ok=message=>({ok:true,message});
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const hasBody=b=>b&&b.hp>0&&!b.dead;
-const physicalOnly=['soulForm','soulGender','soulTether','soulDue','soulPossession','soulExpired',
+const physicalOnly=['perspectiveLesson','perspectiveTemporary','perspectiveOffers','perspectiveNotice','perspectiveTeaching','perspectiveLessonRetry','perspectiveCastAt','soulForm','soulGender','soulTether','soulDue','soulPossession','soulExpired',
  'soulChannel','elementalGlow','bandageChannel','bandageRecovery','soulLinkKind','ghost','sneaking','previewSneak','goal','task','combat','combatCue','guardHeld','guardUntil','bed','rest','rescue',
  'bodyCart','bodyCarry','carryIce','iceCarryPose','carryingPlayerRole','nav','strideLease','sprinting','mouseFacing','offline','autoSprintActive','sprintExhausted',
  'deathHistory','lastRecordedDeath','deathIncident','soulExitReason','wardHP','standAfter','soulObservedDeath','soulFallen','soulLast','soulEstate','soulSuccession','soulTemplateSource','estateClaimsReleased','runEnded','soulVersion'];
@@ -15,6 +16,7 @@ function pose(p){return Object.fromEntries(spatial.filter(k=>p[k]!=null).map(k=>
 export const isSoul=p=>p?.soulForm==='ghost'||p?.soulForm==='orb';
 export function soulState(s){return s.soulWorld??={vessels:{},spirits:{},saved:{},serial:0};}
 function snapshot(p){
+ commitPerspectiveImport(p);
  const b=structuredClone(p);
  for(const k of [...physicalOnly,'vision','fogRevision'])delete b[k];
  return b;

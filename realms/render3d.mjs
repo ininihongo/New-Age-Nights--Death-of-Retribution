@@ -2451,7 +2451,7 @@ export function createRealm3d(canvas){
   if(!ready())return false;
   const eye={...p,...units.get(p.id)},c=realmClimate(s),heraldry=factionVisuals(s);
   const tactical=!!cam.commandTopDown,commandSolids=tactical&&backend.kind==='webgl'?[]:null;
-  if(!cam.spectator)cam.h3=cam.fp?realmVisualHeight(s,eye,realmSneaking(s,eye)?.61:.80):reliefCenter(s,cam,eye);
+  if(!cam.spectator&&!cam.fp?.third)cam.h3=cam.fp?realmVisualHeight(s,eye,realmSneaking(s,eye)?.61:.80):reliefCenter(s,cam,eye);
   cam.cavityCut=!cam.fp&&Number.isFinite(eye.excavationZ)?{x:eye.x,y:eye.y,z:eye.excavationZ*reliefVertical(s)+.67,
    r:s.settlementGen>=11?Math.min(8,2.2+Math.max(0,reliefHeight(s,eye.x,eye.y)-eye.excavationZ*reliefVertical(s))):1.22}:null;
   const softGPU=backend.kind==='webgl'&&backend.software;
@@ -3131,7 +3131,7 @@ export function createRealm3d(canvas){
     if(target===fading)for(let i=start;i<target.opacity.length;i++)target.opacity[i]*=alpha;
     continue;
    }
-   if(seen&&z>=8&&(!cam.fp||o.id!==eye.id)&&channelVisualKind(o))
+   if(seen&&z>=8&&(!cam.fp||cam.fp.third||o.id!==eye.id)&&channelVisualKind(o))
     addReliefChannel(souls,o,realmVisualHeight(s,o),t,alpha,cam.mist?.mode==='low'||backend.kind!=='webgl');
    const binding=seen&&(o.elementalVisual??realmElementalChannelVisual(s,o));
    if(binding?.kind==='golem'&&binding.golemId){
@@ -3144,7 +3144,7 @@ export function createRealm3d(canvas){
     continue;
    }
    o.sneaking=realmSneaking(s,o);
-   if(cam.fp&&o.id===eye.id){
+   if(cam.fp&&(!cam.fp.third||cam.fp.close)&&o.id===eye.id){
     addFirstPersonEquipment(scene,{...o,packPose:realmPackPose(s,o)},cam,actorLens??perspectiveBasis(cam),combatTime,s.time,s.seed);
     continue;
    }
@@ -3353,7 +3353,7 @@ export function createRealm3d(canvas){
    ctx.strokeStyle='#1a262bcc';ctx.lineWidth=3;ctx.strokeText(text,v.x,v.y);
    ctx.fillStyle=o.creature?'#f0ad97':o.id===eye.id?'#ffe0a9':'#a2dfc3';ctx.fillText(text,v.x,v.y);
   }
-  if(cam.fp)drawFirstPersonChannel(ctx,own,cam.w,cam.h,t);
+  if(cam.fp&&!cam.fp.third)drawFirstPersonChannel(ctx,own,cam.w,cam.h,t);
   if(!hudless&&z>=13)for(const {o,h} of spectral)if(o.id===eye.id){
    const q=reliefProject(cam,o.x,o.y,h+1);if(q.behind)continue;
    const label='YOU · GHOST';

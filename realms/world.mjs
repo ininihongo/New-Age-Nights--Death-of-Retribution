@@ -1274,9 +1274,9 @@ export function resourceGrowthInterval(s,kind){
  }
  return (kind==='tree'?48:32)/Math.max(.025,q.speed);
 }
-// Put a second real, independently harvestable clump beside an existing natural
-// tuft. Keep both roots inside the same fine hex and the same legacy save cell.
-// Untouched clusters are procedural; only cuts and removals add to the save.
+// Put a second real, independently harvestable clump across the parent cell
+// rather than bunching both roots inside one fine hex. Keep the original
+// harvest IDs and saved offsets; untouched roots remain procedural.
 function grassAxes(here,slot){
  return [.74+.54*hash(here.seed,here.x,here.y,11051+slot*31),
   .72+.58*hash(here.seed,here.y,here.x,11053+slot*31),
@@ -1304,18 +1304,16 @@ function grassCompanionAt(s,x,y,saved,point=null,primary=null){
  }
  const here=realmLocalCoordinates(s,...point);
  const anchor=saved?.meadowAnchor??resourceRootStamp(primary??resourcePositionAt(s,x,y,saved??null,point));
- const root=resourcePositionAt(s,x,y,anchor,point),[q,r]=terrainHex(root.x,root.y);
+ const root=resourcePositionAt(s,x,y,anchor,point);
  let position=override&&Number.isFinite(override.offsetU+override.offsetV)?resourcePositionAt(s,x,y,override,point):null;
  if(!position){
-  const angle=hash(here.seed,here.x,here.y,11049)*Math.PI*2;
-  const radius=.14+hash(here.seed,here.x,here.y,11047)*.07;
-  for(let i=0;i<16;i++){
-   const a=angle+i*Math.PI/4,gap=i<8?radius:.10,px=root.x+Math.cos(a)*gap,py=root.y+Math.sin(a)*gap;
-   if(px<x+.006||px>=x+.994||py<y+.006||py>=y+.994)continue;
-   const [u,v]=terrainHex(px,py);if(q!==u||r!==v)continue;
-   position={x:px,y:py,offsetU:px-x,offsetV:py-y};break;
-  }
-  if(!position)return null;
+  // Select the opposite half of the same parent cell on both axes, with
+  // independent seeded jitter so meadows do not form a repeated grid.
+  // This is a single bounded sample, with no extra grass or render passes.
+  const u=.12+.22*hash(here.seed,here.x,here.y,11049);
+  const v=.12+.22*hash(here.seed,here.x,here.y,11047);
+  const offsetU=root.x-x<.5?1-u:u,offsetV=root.y-y<.5?1-v:v;
+  position={x:x+offsetU,y:y+offsetV,offsetU,offsetV};
  }
  return grassClearGround(s,x,y,position)?grassClump(s,position,here,override,1):null;
 }
@@ -1841,11 +1839,22 @@ export function existingRoads(seed,cx,cy,gen=1){
  if(roadsCache.size>512)roadsCache.delete(roadsCache.keys().next().value);
  roadsCache.set(id,pts);roadTierCache.set(pts,tiers);roadLinkCache.set(pts,links);nativeBridgePlans.set(pts,bridges);return pts;
 }
+// Native roads are an immutable function of the seed and source cell. A
+// resource harvest, NPC update or new construction must not re-survey them.
+const nativeRoadCells=new WeakMap();
 function nativeRoad(s,x,y){
  const source=plateSource(s,x,y);
  if(source){[x,y]=source;if(!Number.isFinite(x))return null;}
- const roads=existingRoads(s,...chunkAt(x,y));
- return roads.size?{roads,key:cellKey(x,y),x,y}:null;
+ if(s.atlas?.length){const roads=existingRoads(s,...chunkAt(x,y));return roads.size?{roads,key:cellKey(x,y),x,y}:null;}
+ let cache=nativeRoadCells.get(s);
+ if(!cache||cache.seed!==s.seed||cache.gen!==s.settlementGen){
+  cache={seed:s.seed,gen:s.settlementGen,cells:new Map()};nativeRoadCells.set(s,cache);
+ }
+ const key=cellKey(x,y),known=cache.cells.get(key);
+ if(known!==undefined)return known;
+ const roads=existingRoads(s.seed,...chunkAt(x,y),s.settlementGen),row=roads.size?{roads,key,x,y}:null;
+ if(cache.cells.size>=32768)cache.cells.clear();
+ cache.cells.set(key,row);return row;
 }
 export function roadAt(s,x,y){
  const k=cellKey(x,y),built=s.roads[k];if(built)return built;
@@ -1942,6 +1951,47 @@ export function roadGeometryAt(s,x,y){
 }
 // Keep the nominal traveled footprint independent of the decorative verge,
 // fog and camera. Legacy roads use the same aligned spans as new, float roads.
+// mapRevision also changes for foliage, livestock, construction progress
+// and many other non-geometric events. Retain exact navigation geometry
+// when all of its input banks are still identical. Large/annexed realms use
+// the original conservative revision invalidation instead of serializing
+// an unbounded landscape. No derived state is saved or sent to peers.
+const surfaceRevisions=new WeakMap();
+const groundBanks=['fineEarth','terrainGrade','earth','tileEarth','riverBeds','sedimentBed','footpaths','voxelStrata'];
+const roadMaskBanks=['roadBridges','roads','roadLines'];
+const roadBanks=[...roadMaskBanks,'roadTypes','roadLinks','roadWidths','removedRoads'];
+function surfaceRevisionsFor(s){
+ const before=surfaceRevisions.get(s),revision=s.mapRevision??0,topology=roadTopology.get(s),geo=s.geology,g=geo?.revision,drift=geo?.drift;
+ const same=before&&before.geo===geo&&before.g===g&&before.drift===drift&&before.geoVersion===geo?.version&&before.directed===s.directed&&before.retribution===s.retribution&&before.seed===s.seed&&before.gen===s.settlementGen&&before.atlas===s.atlas&&before.volume===s.waterVolumeVersion&&before.depth===s.waterBodyVolume&&before.packing===s.waterPacking;
+ if(same&&before.revision===revision&&before.topology===topology&&before.earth===s.fineEarth&&before.roads===s.roads&&before.bridges===s.roadBridges)return before;
+ let gs=null,rs=null,size=0;
+ const ocean=same?before.ocean:new Map();
+ if(!s.atlas?.length){
+  for(const key of groundBanks){size+=Object.keys(s[key]??{}).length;if(size>14000)break;}
+  if(size<=14000){
+   for(const key of roadBanks){size+=Object.keys(s[key]??{}).length;if(size>20000)break;}
+   if(size<=20000){
+    // Roads alter the underlying bed only where the legacy deep-sea mask
+    // applies. Dry construction changes bridge/road paths, not hill heights.
+    const wetMask=[];
+    if(s.waterVolumeVersion===1)for(const field of roadMaskBanks)for(const [key,value] of Object.entries(s[field]??{})){
+     if(!value)continue;
+     let wet=ocean.get(key);if(wet===undefined){
+      const [x,y]=key.split(',').map(Number);wet=naturalRealmTerrain(s,x,y)==='ocean';
+      if(ocean.size>=32768)ocean.clear();ocean.set(key,wet);
+     }
+     if(wet)wetMask.push(key);
+    }
+    gs=JSON.stringify([...groundBanks.map(k=>s[k]??null),wetMask]);
+    rs=JSON.stringify(roadBanks.map(k=>s[k]??null));
+   }
+  }
+ }
+ const ground=same&&gs!==null&&gs===before.gs?before.ground:{};
+ const road=same&&ground===before?.ground&&rs!==null&&rs===before.rs&&topology===before.topology?before.road:{};
+ const row={revision,topology,geo,g,drift,geoVersion:geo?.version,directed:s.directed,retribution:s.retribution,seed:s.seed,gen:s.settlementGen,atlas:s.atlas,volume:s.waterVolumeVersion,depth:s.waterBodyVolume,packing:s.waterPacking,earth:s.fineEarth,roads:s.roads,bridges:s.roadBridges,gs,rs,ocean,ground,road};
+ surfaceRevisions.set(s,row);return row;
+}
 const roadTravelCache=new WeakMap();
 export function roadBodyCell(s,x,y,see=null){
  const tier=roadTier(s,x,y),width=roadWidthAt(s,x,y,tier);
@@ -1980,10 +2030,10 @@ function roadBodyContains(body,x,y){
  return false;
 }
 export function roadPace(s,x,y,ignoreSnow=false,includeWorked=true){
- const tx=Math.floor(x),ty=Math.floor(y),topology=roadTopology.get(s);
+ const tx=Math.floor(x),ty=Math.floor(y),topology=roadTopology.get(s),revision=surfaceRevisionsFor(s).road;
  let m=roadTravelCache.get(s);
- if(!m||m.revision!==s.mapRevision||m.topology!==topology||m.roads!==s.roads||m.geo!==s.geology?.revision){
-  m={revision:s.mapRevision,topology,roads:s.roads,geo:s.geology?.revision,rows:new Map()};roadTravelCache.set(s,m);
+ if(!m||m.revision!==revision||m.topology!==topology||m.roads!==s.roads||m.geo!==s.geology?.revision){
+  m={revision,topology,roads:s.roads,geo:s.geology?.revision,rows:new Map()};roadTravelCache.set(s,m);
  }
  if(m.rows.size>4096)m.rows.clear();
  let speed=includeWorked&&workedRoadAt(s,x,y)?WORKED_ROAD_PACE:0;
@@ -2021,9 +2071,9 @@ export const BRIDGE_LOOKUP_PAD=3;
 export const bridgeLaneWidth=(tier,roadWidth=0)=>3*Math.max(1.08,STREET_WIDTH[tier]??STREET_WIDTH.town,roadWidth);
 export const bridgeLandingHeight=(s,x,y)=>gradeGround(s,gradeSampler(s),x,y);
 function bridgeMemo(s){
-  let m=bridgeTilesCache.get(s);
-  if(!m||m.rev!==s.mapRevision||m.geo!==s.geology?.revision||m.bridges!==s.roadBridges||m.roads!==s.roads||m.topology!==roadTopology.get(s)){
-   m={rev:s.mapRevision,geo:s.geology?.revision,bridges:s.roadBridges,roads:s.roads,topology:roadTopology.get(s),rows:new Map(),raw:new Map(),levels:new Map(),near:new Map()};bridgeTilesCache.set(s,m);
+  let m=bridgeTilesCache.get(s);const rev=surfaceRevisionsFor(s).road;
+  if(!m||m.rev!==rev||m.geo!==s.geology?.revision||m.bridges!==s.roadBridges||m.roads!==s.roads||m.topology!==roadTopology.get(s)){
+   m={rev,geo:s.geology?.revision,bridges:s.roadBridges,roads:s.roads,topology:roadTopology.get(s),rows:new Map(),raw:new Map(),levels:new Map(),near:new Map()};bridgeTilesCache.set(s,m);
   }
   if(m.raw.size>=22000){m.rows.clear();m.raw.clear();m.levels.clear();m.near.clear();}
   return m;
@@ -2632,9 +2682,9 @@ function fineNaturalSample(s,cache,key,x,y,limit){
  return value;
 }
 function fineMemo(s){
- let m=fineMemos.get(s);
- if(!m||m.map!==s.mapRevision||m.geo!==s.geology?.revision||m.data!==s.fineEarth){
-  m={map:s.mapRevision,geo:s.geology?.revision,data:s.fineEarth,base:new Map(),nature:fineNatureMemo(s),raw:new Map(),heights:new Map(),corners:new Map(),edited:new Set(),open:new Set()};
+ let m=fineMemos.get(s);const map=surfaceRevisionsFor(s).ground;
+ if(!m||m.map!==map||m.geo!==s.geology?.revision||m.data!==s.fineEarth){
+  m={map,geo:s.geology?.revision,data:s.fineEarth,base:new Map(),nature:fineNatureMemo(s),raw:new Map(),heights:new Map(),corners:new Map(),edited:new Set(),open:new Set()};
   const karstTiles=new Set();
   for(const id of Object.keys(s.fineEarth??{})){
    const edit=s.fineEarth[id];
@@ -2837,7 +2887,7 @@ export function groundCornerHeight(s,x,y){
 const gradeMemos=new WeakMap(),GRADE_LIMIT=.52;
 function gradeSampler(s){
  let m=gradeMemos.get(s);
- const rev=s.mapRevision??0;
+ const rev=surfaceRevisionsFor(s).ground;
  if(!m||m.rev!==rev||m.geology!==s.geology||m.geologyRevision!==s.geology?.revision||m.atlas!==s.atlas){
   m={rev,geology:s.geology,geologyRevision:s.geology?.revision,atlas:s.atlas,centers:new Map(),corners:new Map()};
   gradeMemos.set(s,m);
@@ -2928,7 +2978,7 @@ export function npcBridgeStep(s,x,y,u,v,under=false){
 // obstacles and actual movement are evaluated live for each actor.
 const centerEdgeMemos=new WeakMap();
 export function navigationCenterStep(s,x,y,u,v,foot,under=false){
- const dir=(u-x+1)*3+(v-y+1),revision=s.mapRevision??0,g=s.geology?.revision;
+ const dir=(u-x+1)*3+(v-y+1),revision=surfaceRevisionsFor(s).road,g=s.geology?.revision;
  let memo=centerEdgeMemos.get(s);
  const topology=roadTopology.get(s);
  if(!memo||memo.revision!==revision||memo.geo!==g||memo.atlas!==s.atlas||memo.earth!==s.fineEarth||

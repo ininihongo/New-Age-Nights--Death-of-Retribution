@@ -1,4 +1,5 @@
-import {realmTavernRoomView} from './sim.mjs';
+import {realmTavernRoomView,realmPerspectiveView,blocked} from './sim.mjs';
+import {perspectiveModes,perspectiveName,perspectiveOptions,perspectiveConversation,createPerspectiveHUD} from './perspective-ui.mjs';
 import {realmAdventureView} from './sim.mjs';
 import {foliageVisible} from './resource-art.mjs';
 import {realmGridFlankView} from './sim.mjs';
@@ -475,7 +476,64 @@ function visibleCaptainRanks(){
 }
 let commandCamera=null,commandTransition=null,rtsNextHeartbeat=0,rtsRecoveredSession=null;
 // Command Mode changes the live renderer, never the saved World View.
-const activeWorldView=()=>commandCamera?'flat':viewStyle;
+let perspectiveOverride=null,perspectiveHUD=null,appliedPerspective=null,perspectiveBody=null,perspectiveZoom=null;
+let perspectiveCache=null,perspectiveCacheAt=-Infinity,perspectiveCacheBody=null;
+function perspectiveView(){
+ if(!mode)return null;
+ if(mode==='live')return s.perspectiveView??null;
+ const body=[thoughtSession,me().id,me().life,me().possessedBody].join('/'),now=performance.now();
+ if(body!==perspectiveCacheBody||now>=perspectiveCacheAt+120){
+  perspectiveCacheBody=body;perspectiveCacheAt=now;perspectiveCache=realmPerspectiveView(s,me());
+ }
+ return perspectiveCache;
+}
+const selectedPerspective=()=>perspectiveView()?.selected??(viewStyle==='flat'?'classic':'orthographic');
+function effectivePerspective(){
+ if(!mode||me().hp<=0||me().rescue||realmIsSoul(me()))return viewStyle==='flat'?'classic':'orthographic';
+ const v=perspectiveView(),temp=v?.temporary;
+ if(temp&&temp.until>s.time&&perspectiveModes.includes(temp.perspective))return temp.perspective;
+ if(perspectiveOverride&&firstPersonDeveloper())return perspectiveOverride;
+ const selected=selectedPerspective();
+ return v?.unlocked?.includes(selected)?selected:viewStyle==='flat'?'classic':'orthographic';
+}
+const activeWorldView=()=>commandCamera?'flat':effectivePerspective()==='classic'?'flat':'relief';
+function applyPerspective(){
+ const body=mode?[thoughtSession,me().id,me().life,me().possessedBody].join('/'):null;
+ if(body!==perspectiveBody){perspectiveBody=body;perspectiveOverride=null;appliedPerspective=null;perspectiveZoom=null;}
+ const id=commandCamera?'classic':effectivePerspective(),fp=id==='first-person'||id==='third-person';
+ if(id===appliedPerspective&&!!cam.fp===fp&&!!cam.commandTopDown===(id==='top-down'))return;
+ const wasSpecial=appliedPerspective==='first-person'||appliedPerspective==='third-person'||appliedPerspective==='top-down';
+ const special=fp||id==='top-down';
+ if(special&&!wasSpecial&&perspectiveZoom==null)perspectiveZoom=cam.f;
+ if(!special&&wasSpecial&&perspectiveZoom!=null&&!commandCamera){cam.f=perspectiveZoom;perspectiveZoom=null;}
+ appliedPerspective=id;
+ if(cam.fp)changePerspective(false);
+ delete cam.commandTopDown;
+ if(id==='top-down'){cam.commandTopDown=true;cam.f=Math.max(cam.f,.72);}
+ if(fp){changePerspective(true,false,id);cam.f=Math.max(cam.f,.75);}
+ clearInspection();selected=null;
+ touchControls.refreshActions();
+}
+function choosePerspective(id){
+ if(!perspectiveModes.includes(id))return Promise.resolve(false);
+ if(!mode){viewStyle=id==='classic'?'flat':'relief';put(VIEW_PREF,viewStyle);return Promise.resolve(true);}
+ perspectiveOverride=null;
+ return action({action:'perspective',op:'select',perspective:id}).then(ok=>{if(ok){perspectiveCacheAt=-Infinity;viewStyle=id==='classic'?'flat':'relief';put(VIEW_PREF,viewStyle);applyPerspective();}return ok;});
+}
+function toggleLookLock(){if(!cam.fp)return;if(document.pointerLockElement===canvas)document.exitPointerLock?.();else requestLookLock();}
+function perspectiveBoom(eye){
+ const y=cam.fp.yaw,dx=-Math.cos(y),dy=-Math.sin(y),base=realmVisualHeight(s,eye,.8);
+ const max=eye.inside?1.05:3.6,rise=eye.inside?.20:1.5;
+ let distance=0;
+ // Probe every segment, never jump behind a wall or into uncharted space.
+ for(let k=.16;k<=max;k+=.16){
+  const x=eye.x+dx*k,y=eye.y+dy*k,h=base+rise*k/max;
+  if(!explored(me(),x,y)||blocked(s,x,y)||!eye.inside&&reliefHeight(s,x,y)>h-.10)break;
+  distance=k;
+ }
+ if(distance<.45){cam.fp.close=true;cam.x=eye.x;cam.y=eye.y;cam.h3=base;return;}
+ cam.fp.close=false;cam.x=eye.x+dx*distance;cam.y=eye.y+dy*distance;cam.h3=base+rise*distance/max;
+}
 function rtsActor(id){return s.people?.[id]??Object.values(s.players??{}).find(p=>p.id===id);}
 function rtsProjection(o,box=canvas.getBoundingClientRect()){
  const q=mapPoint(o.x,o.y,.17);
@@ -643,9 +701,8 @@ function restoreRtsCamera(){
  commandCamera=null;delete cam.commandTopDown;delete canvas.dataset.commandCamera;
  rtsHud.show(false);rtsOverview.show(false);pointer=null;localAim=null;releaseTouchFacing();
  cam.f=old.f;pan=old.pan;cam.x=old.x;cam.y=old.y;
- if(mode&&old.scope===thoughtSession&&old.fp&&firstPersonDeveloper()&&viewStyle==='relief'&&!me().rescue&&me().hp>0){
-  changePerspective(true,false);cam.fp={...old.fp};
- }
+ appliedPerspective=null;applyPerspective();
+ if(cam.fp&&old.fp&&old.scope===thoughtSession&&!!cam.fp.third===!!old.fp.third)Object.assign(cam.fp,old.fp);
  touchControls.refreshActions();
 }
 async function leaveRtsMode(){
@@ -1016,7 +1073,7 @@ function receive(v,a={}){
  const oldClaimGrant=JSON.stringify(s.socialView?.grants?.claim??[]);
  if(v.party){
   party=v.party;
-  if(!firstPersonDeveloper()){revealFirst.reset();if(cam.fp)changePerspective(false);}
+  if(!firstPersonDeveloper()){revealFirst.reset();perspectiveOverride=null;}
  }
  if(v.world||v.patch){
   const wasResting=!!(me().rest||me().marketStallOpen);
@@ -1143,11 +1200,10 @@ let sneakIntent=null;
  if(!mode||!movingInput()||!gameplayControlsFree()||document.hidden||me().hp<=0||me().rest||me().marketStallOpen||ms<=0)return;
  if(realmChannelBlocksMotion(me())||channelAbort){interruptChannelFromInput();return;}
  const onTouch=touchX!==0||touchY!==0,onPad=!onTouch&&!keys.size&&(padX!==0||padY!==0);
- if(cam.fp&&!onPad&&document.pointerLockElement!==canvas&&!hudDock.sheetVisible()&&!quickOpen())return;
  const u=onTouch?touchX:onPad?padX:Number(keys.has('d'))-Number(keys.has('a'));
  const v=onTouch?touchY:onPad?padY:Number(keys.has('s'))-Number(keys.has('w'));
  const analog=onTouch||onPad,touchDirection=analog&&drawingRelief&&!cam.fp?screenShift3d(cam,u,v):null;
- const [x,y]=touchDirection?[touchDirection.x,touchDirection.y]:cam.fp?perspectiveAxes(u,v,cam.fp.yaw):keyboardWorldAxes(u,v,drawingRelief);
+ const [x,y]=touchDirection?[touchDirection.x,touchDirection.y]:cam.fp?perspectiveAxes(u,v,cam.fp.yaw):keyboardWorldAxes(u,v,drawingRelief&&!cam.commandTopDown);
  const direction=realmMotionVector(x,y);if(!direction)return;
  const travelMs=analog?ms*Math.min(1,Math.hypot(u,v)):ms;
  // Independent look means backing/strafe; the touch stick alone means
@@ -2624,19 +2680,19 @@ $('attack').onclick=e=>{
 $('interior').onclick=()=>{const b=visualRoom();if(b)open('building',b.id);};
 function requestLookLock(){
  if(document.pointerLockElement===canvas)return;
- const fail=()=>{if(cam.fp)hint('The browser did not lock the mouse. Click the view to try again.');};
+ const fail=()=>{if(cam.fp)hint('The browser did not lock the mouse. Press L or the Lock mouse button to retry.');};
  if(!canvas.requestPointerLock){fail();return;}
  try{const result=canvas.requestPointerLock();if(result?.catch)result.catch(fail);}catch{fail();}
 }
 function firstPersonDeveloper(){
  return mode==='solo'?soloTools.unlocked():mode==='live'&&(party.host===true||Array.isArray(party.permissions)&&party.permissions.length>0);
 }
-function changePerspective(enable,lock=true){
- if(!!cam.fp===enable||enable&&(viewStyle!=='relief'||!firstUnlocked||!firstPersonDeveloper()))return false;
+function changePerspective(enable,lock=true,id=effectivePerspective()){
+ if(!!cam.fp===enable||enable&&!['first-person','third-person'].includes(id))return false;
  stopMotion();releaseTouchFacing();pan=false;drag=null;pointer=null;localAim=null;
  if(enable){
   const p=localPose??me(),yaw=Math.atan2(p.aimY??0,p.aimX??p.face??1);
-  cam.fp={yaw,pitch:-.12,fov:Math.PI/3};
+  cam.fp={yaw,pitch:id==='third-person'?-.40:-.12,fov:Math.PI/3,third:id==='third-person'};
   cam.x=p.x;cam.y=p.y;cam.h3=realmVisualHeight(s,p,.80);
   if(lock)requestLookLock();
  }else{
@@ -2651,8 +2707,8 @@ document.addEventListener('pointerlockchange',()=>{
  if(!cam.fp)return;
  if(!locked){
   stopMotion();
-  if(mode&&!$('dialog').open)hint('Mouse free. Click the view to lock again, or press V to return.');
- }else canvas.focus({preventScroll:true});
+  if(mode&&!$('dialog').open)hint('Mouse free. Click an object to inspect, or press L to lock the mouse again.');
+ }else{clearInspection();canvas.focus({preventScroll:true});}
 });
 document.addEventListener('mousemove',e=>{
  if(!cam.fp||document.pointerLockElement!==canvas||!gameplayControlsFree())return;
@@ -2672,7 +2728,7 @@ function zoom(dir){if(movingInput())sample(performance.now());
   if(cam.fp.fov!==before)firstDay.mark('zoom');
   return;
  }
- const before=cam.f;cam.f=Math.min(1,Math.max(0,cam.f+dir*.046));
+ const before=cam.f;cam.f=Math.min(1,Math.max(cam.commandTopDown?.58:0,cam.f+dir*.046));
  if(cam.f!==before)firstDay.mark('zoom');
 }
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(layoutEditor.active()||spellMediaUI?.wheel(e)||adjustRangedMouse(e))return;zoom(Math.sign(-e.deltaY));},{passive:false});
@@ -2699,7 +2755,9 @@ function screen(e){
 }
 function screenPoint(e){
  if(cam.fp){
-  const px=cam.w*.5,py=cam.h*.5,eye={...me(),...interpolated.get(me().id)};
+  const locked=document.pointerLockElement===canvas||!Number.isFinite(e.clientX+e.clientY);
+  const point=locked?{x:cam.w*.5,y:cam.h*.5}:canvasPoint({x:e.clientX,y:e.clientY});
+  const px=point.x,py=point.y,eye={...me(),...interpolated.get(me().id)};
   const plane=eye.inside?realmVisualHeight(s,eye):null;
   return {...reliefUnproject(s,cam,px,py,plane),px,py};
  }
@@ -3400,7 +3458,7 @@ createRealmHover({
  control:el=>el?.closest?.('[data-item-popup],.character-crafting [data-object-preview],.pixel-item-popover')?null:
   realmControlCard(s,me(),el,{clock:$('phase')?.textContent}),
  map:(clientX,clientY)=>{
-  if(!mode||!s||!me()||inspection||sheetBlocksMovement()||drag||placing||cam.fp&&document.pointerLockElement!==canvas)return null;
+  if(!mode||!s||!me()||inspection||sheetBlocksMovement()||drag||placing||cam.fp)return null;
   const pt=screen({clientX,clientY});
   if(!Number.isFinite(pt.x+pt.y))return null;
   const eye={...me(),...interpolated.get(me().id)};
@@ -3468,7 +3526,16 @@ function mapPress(e,isPointer=false){
  if(!mode||!gameplayControlsFree()||e.button!==0&&e.button!==1)return;
  if(cam.fp){
   if(e.button!==0)return;
-  if(document.pointerLockElement!==canvas){requestLookLock();return;}
+  if(document.pointerLockElement!==canvas){
+   if(placing)return requestLookLock();
+   // A free cursor is inspection-only; it never attacks or gathers.
+   const pt=screen(e),picked=targetAt(pt);
+   if(picked||pt.hit&&Number.isFinite(pt.x+pt.y)&&explored(me(),pt.x,pt.y)&&fogShown(cam.mist,pt.x,pt.y,2)){
+    const tile={sel:'ground',label:'Terrain',x:pt.x,y:pt.y,forceTerrain:true};
+    inspectTarget(inspectionAt(pt,picked)??(picked??tile));markContact(picked);hud(true);
+   }else clearInspection();
+   return;
+  }
  }
  updateMouseAim(e);
  if(e.button===0&&!placing&&s.directed){
@@ -3769,7 +3836,7 @@ function mapRelease(e){
  }
  if(press.gatherHold&&!cam.fp&&document.elementFromPoint(e.clientX,e.clientY)!==canvas)return;
  const rect=canvas.getBoundingClientRect();
- if(cam.fp?!press.gamepad&&document.pointerLockElement!==canvas:press.travel||press.button===1||e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)return;
+ if(cam.fp?!press.gamepad&&!press.touchMap&&document.pointerLockElement!==canvas:press.travel||press.button===1||e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)return;
  if(interruptChannelFromInput())return;
  if(press.directTap)pointer={x:e.clientX,y:e.clientY};else if(!press.touch)updateMouseAim(e);
  canvas.focus({preventScroll:true});
@@ -3883,7 +3950,7 @@ function mapRelease(e){
   }
   if((!target||target.kind==='water')&&s.fineEarth&&!guardKey&&me().hp>0&&scoopPointedPool(e))return;
   const picked=target;markContact(picked);
-  if(!touch)inspectTarget(inspectionAt(point,picked)??tile);
+  if(!touch&&!cam.fp)inspectTarget(inspectionAt(point,picked)??tile);
   selected=picked??(touch?null:tile);hud(true);
   if(me().hp<=0)return;
   if(picked?.sel==='node'){
@@ -3927,7 +3994,7 @@ function mapRelease(e){
  const point=screen(e),picked=targetAt(point);
  const tile={sel:'ground',label:'Terrain',x:point.x,y:point.y,forceTerrain:true};
  const id=picked?JSON.stringify([picked.sel,picked.id,picked.kind]):'terrain';
- const inspect=continuesWorldClick(e)&&worldClick.id===id;
+ const inspect=!cam.fp&&continuesWorldClick(e)&&worldClick.id===id;
  forgetWorldClick();
  markContact(picked);
  if(inspect){
@@ -6773,7 +6840,7 @@ function body(keepDrafts=false){
    (p.inside??null)===(q.inside??null)&&matchingHouseFloor(p,q);
   const peers=q&&!q.ghost?{...socialPeers,[context]:{name:q.name??'Wayfarer',online:active.includes(Number(context)),...socialPeers[context]}}:socialPeers;
   out=socialPane({role,target:context,view:mode==='solo'?realmSocialView(s,role):s.socialView,peers,near,button,esc,memberTabs:dialogContext.factionMemberTabs})+
-   (context!=null?interactionBoard(interactionGroup('Care',bandageTreatment(p,q)),interactionGroup('Military duties',warCaptainOptions(q?.id))):'');
+   (context!=null?interactionBoard(interactionGroup('Care',bandageTreatment(p,q)),interactionGroup('Military duties',warCaptainOptions(q?.id)))+perspectiveConversation(perspectiveView(),q,{button}):'');
  }
  if(which==='groundPile'){
   const pile=s.drops[context],rows=pile&&canTakeDrop(s,p,pile)?list(pile.pack).filter(([k])=>inventoryTransferItem(k)):[];
@@ -6824,7 +6891,7 @@ function body(keepDrafts=false){
   const status=screenSettings.status();
   out='<form id="displayForm" class="display-settings"><label>Window mode <select name="mode">'+
    pick('windowed','Windowed',d.mode)+pick('borderless','Fit browser window',d.mode==='fullscreen'?'borderless':d.mode)+'</select></label>'+
-   '<label>World view <select name="worldView">'+pick('relief','Orthographic 3D',viewStyle)+pick('flat','Classic 2D',viewStyle)+'</select></label>'+
+   '<label>World view <select name="worldView">'+perspectiveOptions(perspectiveView(),mode?selectedPerspective():viewStyle==='flat'?'classic':'orthographic')+'</select></label><p class="dim">Classic and Orthographic are available to everyone. Other perspectives must be learned from a rare teacher. Unlocks belong to this character.</p>'+
    '<label>Distance fog <select name="distanceFog">'+pick('standard','Standard',fogPreference)+pick('low','Low-power (closer fog)',fogPreference)+pick('off','Off',fogPreference)+'</select></label>'+
    '<label>Render resolution <select name="resolution">'+pick('auto','Match display (Auto)',d.resolution)+pick('custom','Custom',d.resolution)+'</select></label>'+
    '<div class="display-dimensions"'+(d.resolution==='auto'?' hidden':'')+'><label>Width <input name="width" type="number" min="320" max="4096" step="1" required'+(d.resolution==='auto'?' disabled':'')+' value="'+d.width+'"></label>'+
@@ -6832,7 +6899,9 @@ function body(keepDrafts=false){
    '<p class="dim">Custom sizes keep their aspect ratio. '+
    (status?'Current render: '+status.join(' × ')+'. ':'')+'</p>'+
    (firstPersonDeveloper()?'<p class="dim">Developer first person: select Orthographic 3D. In the realm, with menus closed, hold <kbd>Right Ctrl</kbd> and tap and release <kbd>1</kbd>, <kbd>2</kbd>, <kbd>4</kbd>, <kbd>5</kbd>, <kbd>7</kbd>, <kbd>8</kbd> on the number pad. Release <kbd>Right Ctrl</kbd> and press <kbd>V</kbd> to switch views.</p>':'')+
-   '<button class="prim" type="submit">Apply display settings</button><p id="displayResult" role="status"></p></form>';
+   '<button class="prim" type="submit">Apply display settings</button><p id="displayResult" role="status"></p></form>'+
+   (mode?'<section class="perspective-conversation"><h3>Perspective training</h3><p>Seek an experienced teacher to learn a new viewpoint, or train alone with higher level and SPECIAL requirements. Each lesson is a timed sequence with three rounds. Camera mastery belongs only to this character.</p>'+
+    (perspectiveView()?.available??[]).filter(q=>q.tier>0&&!q.unlocked).map(q=>'<div class="row"><span><strong>'+esc(q.name)+'</strong><small>'+esc('Teacher: level '+q.level+' · Perception '+q.perception+' · Intelligence '+q.intelligence+(q.kind==='magic'?' · all three advanced views required':'')+(q.selfEligible?' · Self-training available':' · Seek a teacher'))+'</small></span>'+(q.selfEligible?button('Train alone',{act:'perspectiveAction',op:'begin',teacherId:'self',perspective:q.id}):'')+'</div>').join('')+'</section>':'');
  }
  if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>C</kbd>, press <kbd>D-pad Down</kbd> on a controller, or tap <b>Sneak</b> beside Sprint on a mobile touchscreen. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd> or the wheel to zoom. On touch, pinch to zoom. On controllers, use the shoulder buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target to interact. On desktop, double-click a world object or terrain to inspect it. On touch, hold still on a terrain hex to inspect it. Hold the left mouse button and move between nearby resources. Each cooldown gathers from the eligible resource under the cursor. Release to stop. Use <kbd>E</kbd> for nearby people and doors. Hold <kbd>Shift</kbd> + left click with a pickaxe or shovel to excavate. <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Press <kbd>Escape</kbd> or right-click to cancel a placement (right-click removes the last flag when marking a market). Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. With a bow or crossbow, hold left-click over an enemy or clear ground, scroll to set shot elevation, then release to fire. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Click or tap frozen water to lift one ice block with a free hand. Aim ahead and use Attack to set it in the next hex. Hold right-click or <kbd>Q</kbd> to guard on desktop. On mobile, tap <b>Block</b> to raise or lower your guard. Pressing Block before your attack lands cancels it, but the normal recovery still applies. <kbd>X</kbd> toggles normal attacks and magic casting. Open the Spellbook from the three-line menu; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Interact with the command table inside the command tent to edit the battle plan. After Prepare for battle, say “Battle row 3” (or another number), then “Attack!” to start that row from its own place. Swapping to the front is optional.</p></details><details><summary>Menus</summary><p>Press <kbd>Escape</kbd> when nothing else needs it to open the In-game menu. On a controller, Back also works, or open quick controls with Menu and choose <b>In-game menu</b>. On touch, use the ☰ button.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
 
@@ -7043,7 +7112,7 @@ function body(keepDrafts=false){
  if(which==='resident'){
   const n=s.people[context],qs=Object.values(p.quests).filter(q=>q.person===context);
   const treatment=bandageTreatment(p,n);
-  out=localResident(n,qs,p)+(treatment?interactionBoard(interactionGroup('Care',treatment)): '');
+  out=localResident(n,qs,p)+(treatment?interactionBoard(interactionGroup('Care',treatment)): '')+(!dialogContext.page?perspectiveConversation(perspectiveView(),n,{button}):'');
  }
  if(which==='node'&&context.kind==='ice'){
   out='<p>Lift this whole block with one free hand. Face the destination hex and use Attack or the Field Menu to set it down. It melts into water when the weather warms.</p>'+
@@ -7316,6 +7385,13 @@ installCaravanOrder($('body'),{getOrder:()=>dialogContext?.orderDraft,price:(k,s
 $('body').addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const {act,...a}=b.dataset;
+ if(act==='perspectiveAction'){
+  const here=dialogContext;
+  const ok=await action({action:'perspective',...a});perspectiveCacheAt=-Infinity;
+  if(ok&&a.op==='begin'){$('dialog').close();stopMotion();}
+  else if(here===dialogContext)body();
+  perspectiveHUD?.refresh();return;
+ }
  if(act==='estateWill'){
   const recipient=a.target&&(Object.values(s.players).find(n=>n.id===a.target)??s.people[a.target]);
   if(!confirm(recipient?'Name '+(recipient.name??'this character')+' to receive your estate on permanent death?':'Clear your will? Your unassigned property will become neutral on permanent death.'))return;
@@ -8021,6 +8097,7 @@ if(act==='livestockAction'){
   placing={type:'dmPoint',buildSheet:pane};buildPlacementClickFence=true;hudDock.minimizeSheet();canvas.focus({preventScroll:true});
   hint('Pick a point on the map. This selects a location without modifying it.');hud();return;
  }
+ if(act==='dmPerspectivePractice'&&dialogContext?.which==='gameplayTools'&&mayUseGameplay()){void useGameplay('campaign',{command:'perspectivePractice'},role);return;}
  if(act==='refreshGameplay'&&dialogContext?.which==='gameplayTools'){void useGameplay('view');return;}
  if(act==='devSpellMediaMaterials'){prepareSpellMediaMaterials();return;}
  if(act==='devSpellcraftPractice'){prepareSpellcraftPractice();return;}
@@ -8283,7 +8360,7 @@ $('body').addEventListener('submit',async e=>{
     width:resolution==='custom'?Number(f.get('width')):prev.width,height:resolution==='custom'?Number(f.get('height')):prev.height});
    if(result.ok){
     fogPreference=chooseFog(f.get('distanceFog'));put(FOG_PREF,fogPreference);
-    viewStyle=f.get('worldView')==='flat'?'flat':'relief';if(viewStyle==='flat')changePerspective(false);put(VIEW_PREF,viewStyle);
+    await choosePerspective(f.get('worldView'));
     screenSettings.resize(cam);if(dialogContext?.which==='display')body();
    }
    if($('displayResult'))$('displayResult').textContent=result.message;
@@ -8612,6 +8689,9 @@ function keydown(e){
  if(!mode||!gameplayControlsFree()||directHudInput(e.target)||me().rescue){revealFirst.reset();return;}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();
+ if(perspectiveView()?.active&&['arrowup','arrowright','arrowdown','arrowleft'].includes(k)){
+  e.preventDefault();if(!e.repeat)perspectiveHUD?.repeat({arrowup:'N',arrowright:'E',arrowdown:'S',arrowleft:'W'}[k]);return;
+ }
  if(k==='c'){e.preventDefault();if(!e.repeat)void toggleSneak();return;}
  if(placing?.type==='furniture'&&['pageup','pagedown','arrowleft','arrowright','arrowup','arrowdown'].includes(k)&&furnitureAxisEnabled(placing)){
   e.preventDefault();
@@ -8651,7 +8731,14 @@ function keydown(e){
  if(hudShortcut&&!placing){
   e.preventDefault();if(!e.repeat)toggleHudFromShortcut(hudShortcut);return;
  }
- if(k==='v'&&e.isTrusted&&firstPersonDeveloper()&&firstUnlocked&&viewStyle==='relief'&&!placing&&!e.repeat){e.preventDefault();changePerspective(!cam.fp);return;}
+ if(k==='l'&&cam.fp&&!e.repeat){e.preventDefault();toggleLookLock();return;}
+ if(k==='v'&&!placing&&!e.repeat){
+  e.preventDefault();const v=perspectiveView(),known=perspectiveModes.filter(id=>v?.unlocked?.includes(id));
+  if(e.isTrusted&&firstPersonDeveloper()&&firstUnlocked&&!known.includes('first-person')){
+   perspectiveOverride=cam.fp?null:'first-person';applyPerspective();if(cam.fp)requestLookLock();
+  }else if(known.length>1){const i=known.indexOf(selectedPerspective());void choosePerspective(known[(i+1)%known.length]);}
+  return;
+ }
  if(['arrowup','arrowdown','w','a','s','d','e','b','q','h','r',' ','1','2','3','c','g','f','escape'].includes(k))e.preventDefault();
  if(k==='arrowup'||k==='arrowdown')zoom(k==='arrowup'?1:-1);
  if('wasd'.includes(k)&&k.length===1){
@@ -8675,23 +8762,24 @@ function keydown(e){
  }
 }
 const touchControls=attachTouchControls({
- canvas,canPlay:()=>!!mode&&gameplayControlsFree()&&!cam.fp&&me().hp>0&&!me().rescue,
- canDouble:e=>!realmIsSoul(me())&&!placing&&!touchInspect&&(!s.teardowns||!Object.keys(s.teardowns).length||!teardownTarget(screen(e))?.job),
+ canvas,canPlay:()=>!!mode&&gameplayControlsFree()&&me().hp>0&&!me().rescue,
+ canDouble:e=>!cam.fp&&!realmIsSoul(me())&&!placing&&!touchInspect&&(!s.teardowns||!Object.keys(s.teardowns).length||!teardownTarget(screen(e))?.job),
  pinchZoom(logRatio){
+  if(cam.fp){cam.fp.fov=Math.max(.66,Math.min(1.39,cam.fp.fov-logRatio*.5));return;}
   // cam.f is logarithmic: match the scale change to the distance between fingers.
   const range=zoomRange();
   if(range>0){
-   const before=cam.f;cam.f=Math.max(0,Math.min(1,cam.f+logRatio/range));
+   const before=cam.f;cam.f=Math.max(cam.commandTopDown?.58:0,Math.min(1,cam.f+logRatio/range));
    if(cam.f!==before)firstDay.mark('zoom');
   }
  },
- panCamera(x,y){panByScreen(x,y);},
+ panCamera(x,y){if(cam.fp){cam.fp.yaw=(cam.fp.yaw+x*.006)%(2*Math.PI);cam.fp.pitch=Math.max(-1.42,Math.min(1.42,cam.fp.pitch-y*.005));return;}panByScreen(x,y);},
  sprintButton:$('touchSprint'),
- canSprint:()=>!!mode&&gameplayControlsFree()&&!cam.fp&&me().hp>0&&!me().rescue&&!realmIsSoul(me())&&(mode==='solo'||s.autoSprintVersion===1),
+ canSprint:()=>!!mode&&gameplayControlsFree()&&me().hp>0&&!me().rescue&&!realmIsSoul(me())&&(mode==='solo'||s.autoSprintVersion===1),
  toggleSprint(){sample(performance.now());setTouchSprint(!touchSprint);},
  sneakButton,
  canSneak:()=>!!mode&&!padDrivingTouch&&gameplayControlsFree()&&
-  !cam.fp&&me().hp>0&&!me().rest&&!me().rescue&&!me().ghost&&!realmIsSoul(me())&&!me().soulChannel,
+  me().hp>0&&!me().rest&&!me().rescue&&!me().ghost&&!realmIsSoul(me())&&!me().soulChannel,
  toggleSneak(){void toggleSneak();},
  move(x,y){
   const held=touchX!==0||touchY!==0;
@@ -8699,7 +8787,7 @@ const touchControls=attachTouchControls({
   if(x||y){touchOwnsFacing=true;pointer=null;}
   if(held&&!movingInput()){if(mode==='live')travel.stop();else if(mode==='solo')stopRealmStride(me());}
  },
- canHold:()=>!placing&&!realmIsSoul(me()),
+ canHold:()=>!cam.fp&&!placing&&!realmIsSoul(me()),
  hold(e){
   const point=screen(e);
   if(!Number.isFinite(point.x+point.y)||!explored(me(),point.x,point.y)||!fogShown(cam.mist,point.x,point.y,2))return;
@@ -8707,7 +8795,7 @@ const touchControls=attachTouchControls({
   const tile={...spot,sel:'ground',label:'Terrain',forceTerrain:true};
   touchInspect=false;pointer=null;selected=tile;inspectTarget(tile,true);hud(true);
  },
- tap(e){if(guardPickClick(e,'arrest'))return;touchOwnsFacing=true;pointer=null;drag={button:0,directTap:true,touchMap:true};mapRelease(e);},
+ tap(e){if(cam.fp&&!placing){const pt=screen(e),picked=targetAt(pt);if(picked||pt.hit&&explored(me(),pt.x,pt.y)&&fogShown(cam.mist,pt.x,pt.y,2)){inspectTarget(inspectionAt(pt,picked)??picked??{sel:'ground',label:'Terrain',x:pt.x,y:pt.y,forceTerrain:true});hud(true);}return;}if(guardPickClick(e,'arrest'))return;touchOwnsFacing=true;pointer=null;drag={button:0,directTap:true,touchMap:true};mapRelease(e);},
  doubleTap(e){
   if(guardPickClick(e,'attack'))return;
   if(placing||touchInspect||realmIsSoul(me())||interruptChannelFromInput())return;
@@ -9311,7 +9399,8 @@ function royalAudiencePanel(){
 let heardRefreshAt=0,wasRescue=false,rescuePanelMark='',rescuePanelAt=0;
 let lastSpiritDeathNotice=null;
 let nextFixturePanelCheck=0,nextServicePanelCheck=0,phoneDrawSlowUntil=0;
-let lastLivestockResult=null;
+let lastLivestockResult=null,perspectiveRefreshAt=0;
+perspectiveHUD=createPerspectiveHUD({getView:perspectiveView,send:async a=>{const ok=await action(a);perspectiveCacheAt=-Infinity;return ok;},lock:toggleLookLock,viewMode:()=>mode&&!commandCamera&&!$('dialog').open?appliedPerspective:null});
 function frame(t){
  if(rangedMouseHold&&!rangedMouseHero()){cancelRangedMouse();drag=null;}
  updateRealmAmbience(t);
@@ -9404,8 +9493,10 @@ function frame(t){
  sample(t);
  if(!document.hidden)trackTutorialTravel(t);
  if(cam.handheld&&(stepCost>14||real>48&&real<350))phoneDrawSlowUntil=t+1500;
+ applyPerspective();
+ if(t>=perspectiveRefreshAt){perspectiveRefreshAt=t+120;perspectiveHUD?.refresh();}
  const renderWorldView=activeWorldView();
- const normalDrawInterval=renderWorldView==='relief'&&(cam.fp||cam.scale>=11)?landscape3d.renderInterval():1000/72;
+ const normalDrawInterval=renderWorldView==='relief'&&(cam.fp||cam.commandTopDown||cam.scale>=11)?landscape3d.renderInterval():1000/72;
  const gap=t-renderAt,phoneDue=!cam.handheld||stepCost<=12||gap>=76;
  const interval=cam.handheld&&t<phoneDrawSlowUntil?Math.max(normalDrawInterval,1000/30):normalDrawInterval;
  if(gap>=interval-.4&&phoneDue||screenshots.pending()){
@@ -9479,7 +9570,7 @@ function frame(t){
    v.presentation=combatPresentation.frame(t,p.combatCue,renderTime);
    v.guardHeld=guardKey&&p.hp>0&&p.stamina>0;
   }
-  if(cam.fp){cam.x=v.x;cam.y=v.y;cam.h3=realmVisualHeight(s,{...p,...v},.80);}
+  if(cam.fp){if(cam.fp.third)withBuildingQueries(s,()=>perspectiveBoom({...p,...v}));else{cam.x=v.x;cam.y=v.y;cam.h3=realmVisualHeight(s,{...p,...v},.80);}}
   else if(!pan){const ease=1-Math.exp(-renderDt*18);cam.x+=(v.x-cam.x)*ease;cam.y+=(v.y-cam.y)*ease;}
   const combatClock=mode==='live'?renderTime:s.time;
   const visualTime=t/1000*REALM_PLAY_RATE;
@@ -9521,8 +9612,8 @@ function frame(t){
   // The input above samples the view already on screen. Switch every
   // inverse transform together before drawing the next projection, so
   // a held key starts its next sample in screen axes of that new view.
-  if(cam.fp&&(renderWorldView==='flat'||!firstPersonDeveloper()))changePerspective(false);
-  const wantRelief=renderWorldView==='relief'&&(!!cam.fp||cam.scale>=11)&&landscape3d.available();
+  if(cam.fp&&renderWorldView==='flat')changePerspective(false);
+  const wantRelief=renderWorldView==='relief'&&(!!cam.fp||!!cam.commandTopDown||cam.scale>=11)&&landscape3d.available();
   drawingRelief=wantRelief;
   if(drawingRelief&&!cam.fp&&!cam.commandTopDown)cam.h3=reliefCenter(s,cam,v);
   let castingSample=p.elementalChannel?elementalCursorAim():null;
@@ -9563,11 +9654,11 @@ function frame(t){
   else if(mode){paintHeardFootsteps(t/1000,v);drawTeardownMarkers();paintPartyPings(t);paintNomadOrder(t,p);}
   drawPlayerSpeech(t);
   if(mode&&!spectator)paintElementalAim(p,v,t,cleanFrame,castingSample);
-  const displayView=cam.fp?'first-person':drawingRelief?'3d':'2d';if(canvas.dataset.renderer!==displayView)canvas.dataset.renderer=displayView;
+  const displayView=cam.fp?(cam.fp.third?'third-person':'first-person'):drawingRelief?(cam.commandTopDown?'top-down':'3d'):'2d';if(canvas.dataset.renderer!==displayView)canvas.dataset.renderer=displayView;
   if(cam.fp&&placing)cursor=screen({});
   if(placing&&placing.type!=='partyPing')drawPlacement(placing,cam.fp?screen({}):pointer?screen({clientX:pointer.x,clientY:pointer.y}):cursor);
   else if(mode&&p.hp>0&&terrainHeightsOn&&!cleanFrame)drawPlacement(terrainHeightPlan,null);
-  if(cam.fp&&document.pointerLockElement===canvas){
+  if(cam.fp&&!cam.fp.third&&document.pointerLockElement===canvas){
    ctx.fillStyle='#ffe8ba';ctx.fillRect(cam.w*.5-1,cam.h*.5-1,3,3);
    if(contactUntil>t){
     const x=cam.w*.5,y=cam.h*.5,r=9+(128-(contactUntil-t))*.027;
