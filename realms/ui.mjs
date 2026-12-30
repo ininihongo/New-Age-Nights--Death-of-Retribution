@@ -1,5 +1,5 @@
 import {BOATS,boatSpec,boatContains,actorBoat} from './boats.mjs';
-import {realmTavernRoomView,realmPerspectiveView,blocked} from './sim.mjs';
+import {realmTavernRoomView,realmPerspectiveView,blocked,realmAreaSearchView,realmArcheryDrawProfile} from './sim.mjs';
 import {perspectiveModes,perspectiveName,perspectiveOptions,perspectiveConversation,createPerspectiveHUD} from './perspective-ui.mjs';
 import {realmAdventureView} from './sim.mjs';
 import {foliageVisible} from './resource-art.mjs';
@@ -48,7 +48,7 @@ import {gearEquippedItem,realmWeaponMountOptions} from './gear.mjs';
 import {FORT_PROJECTS,fortStair} from './fortifications.mjs';
 import {formatMass} from './item-mass.mjs';
 import {inspectFortConstruction,fortConstructionMaterials} from './sim.mjs';
-import {fineWaterCell,syncFineWaterPatch} from './fine-water.mjs';
+import {fineWaterCell,fineWaterGatherable,syncFineWaterPatch} from './fine-water.mjs';
 import {excavationLayer,excavationNeighbor,excavationLevel,excavationSolid,excavationWaterLevel,fineColumnHeight,fineTerrainMaterial} from './world.mjs';
 import {drawSightEye,sightLabel,sampleSightStatus} from './sight-fades.mjs';
 import {enableHexTerritory,territoryAt,territoryCount} from './territory.mjs';
@@ -883,8 +883,8 @@ async function warField(a){
   stopMotion();await action({action:'soulPossess',id:found.id});
  }
  let markedSoulFall=null;
- const corporealControls=['pack','spellbook','special','quests','build','ledger','talk','unstuck','attack','block','nearbyHeights','warField','partyPing'];
- const corporealPanels=new Set(['boat','skills','pack','crafting','spellbook','elementalGrimoire','spellMedia','special','quests','build','ledger','talk','familyTree','furniture','building','construction','corpse','bodyCart','terrain','site','resident','requisition','ballista','posthouse','warCamp','fieldCampStaff','battlePlan','foundFaction','bed','lockedDoor','node','parley','rescue','social']);
+ const corporealControls=['areaSearch','pack','spellbook','special','quests','build','ledger','talk','unstuck','attack','block','nearbyHeights','warField','partyPing'];
+ const corporealPanels=new Set(['areaSearch','boat','skills','pack','crafting','spellbook','elementalGrimoire','spellMedia','special','quests','build','ledger','talk','familyTree','furniture','building','construction','corpse','bodyCart','terrain','site','resident','requisition','ballista','posthouse','warCamp','fieldCampStaff','battlePlan','foundFaction','bed','lockedDoor','node','parley','rescue','social']);
  function soulStatus(p){
   if(p.magicStudy)return 'Studying a spell lesson · '+Math.max(1,Math.ceil(p.magicStudy.remaining))+'s · stay still';
   if(p.magicFizzleUntil>s.time)return 'The unmastered spell fizzled.';
@@ -1307,6 +1307,7 @@ function pendingAim(){
 }
 function blockInput(source,on){
  if(on&&(!mode||!gameplayControlsFree()||s.combatRules!==2||me().hp<=0||realmIsSoul(me())))return;
+ if(on&&cancelRangedMouse())return;
  if(mode&&spellMediaUI?.isEquipped('spellDeck')){
   // With a deck in hand Block queues one selected card, not sustained guard.
   // Mobile Block toggles normally; deck taps deliberately leave it untoggled.
@@ -1340,63 +1341,148 @@ function clearTouchBlock(){
  if(guardInputs.has('touch-block'))blockInput('touch-block',false);
 }
 let heldAttack=null,heldAttackPending=false;
-// Mouse-only ranged draw: short clicks retain the normal world actions.
-let rangedMouseHold=null,rangedMouseReadout=null;
+// All physical ranged attack controls share the same press/hold/release
+// transaction. Local progress is presentation; the realm owns draw time.
+let rangedMouseHold=null,rangedMouseReadout=null,rangedSerial=0,rangedButtonClickUntil=0,rangedButtonPointer=null,rangedButtonKey=false;
+const canceledArcheryPointers=new Set();let rangedReleasePending=null,archeryReticle=null;
 function rangedMouseHero(){
  if(!mode||s.combatRules!==2||placing||guardKey||commandCamera||layoutEditor.active()||
     document.hidden||!gameplayControlsFree())return null;
  const p=me();
- if(!p||!['bow','crossbow'].includes(p.weapon)||p.hp<=0||p.rest||p.rescue||p.ghost||p.guardHeld||
+ if(!p||!['bow','crossbow'].includes(p.weapon)||p.elementalMode||spellMediaUI?.isEquipped()||p.hp<=0||p.rest||p.rescue||p.ghost||p.guardHeld||
     p.carryIce||p.bodyCarry||p.carryingPlayerRole||realmIsSoul(p)||realmActionChannel(p)||
     Object.values(s.ballistae??{}).some(b=>b.role===p.role&&b.aim&&distance(p,b)<1.4))return null;
  return p;
 }
-function rangedMouseUpdate(){
- const h=rangedMouseHold;
- if(!h){if(rangedMouseReadout)rangedMouseReadout.hidden=true;return;}
- if(!rangedMouseReadout){
-  const el=document.createElement('div');
-  el.setAttribute('role','status');
-  el.style.cssText='position:fixed;z-index:20;top:16%;left:50%;transform:translateX(-50%);background:#171e25e8;color:#ffe7ba;border:1px solid #a7885d;padding:5px 10px;border-radius:5px;pointer-events:none;font:600 13px system-ui;white-space:nowrap';
-  document.body.append(el);rangedMouseReadout=el;
+function archeryAimSample(eye){
+ const fallback=aimHero(eye)??[eye.aimX??1,eye.aimY??0];
+ if(cam.fp)return {aim:fallback,px:cam.w*.5,py:cam.h*.5};
+ if(!touchOwnsFacing&&!padOwnsCursor&&!padAimLocked&&pointer){
+  const pt=screen({clientX:pointer.x,clientY:pointer.y}),dx=pt.x-eye.x,dy=pt.y-eye.y,len=Math.hypot(dx,dy);
+  if(len>.025&&pt.px>=0&&pt.py>=0&&pt.px<=cam.w&&pt.py<=cam.h&&Number.isFinite(len))return {aim:[dx/len,dy/len],px:pt.px,py:pt.py};
  }
- rangedMouseReadout.hidden=false;
- rangedMouseReadout.textContent='Shot elevation: '+(h.height?Math.round(h.height*100)+'%':'Direct')+' · wheel to adjust';
+ const q=mapPoint(eye.x+fallback[0]*6,eye.y+fallback[1]*6);
+ return {aim:fallback,px:q.x,py:q.y};
+}
+function paintArcheryReticle(p,v,clean){
+ if(!rangedMouseHold||clean||!rangedMouseHero()){
+  if(archeryReticle)archeryReticle.hidden=true;return;
+ }
+ const q=archeryAimSample(v);
+ if(!Number.isFinite(q.px+q.py)||q.px<0||q.py<0||q.px>cam.w||q.py>cam.h){if(archeryReticle)archeryReticle.hidden=true;return;}
+ if(!archeryReticle){
+  const el=document.createElement('div');el.id='archeryReticle';el.setAttribute('aria-hidden','true');
+  el.style.cssText='position:absolute;width:19px;height:19px;transform:translate(-50%,-50%);border:1.6px solid #ffdea2;border-radius:50%;box-shadow:0 0 5px #1d1306;pointer-events:none;z-index:10;background:linear-gradient(#ffdea2,#ffdea2) center/2px 2px no-repeat';
+  for(let i=0;i<4;i++){const tick=document.createElement('i');tick.style.cssText='position:absolute;left:50%;top:50%;width:1.5px;height:5px;background:#ffdea2;transform:rotate('+i*90+'deg) translate(-50%,-14px);transform-origin:0 0';el.append(tick);}
+  canvas.parentElement.append(el);archeryReticle=el;
+ }
+ archeryReticle.hidden=false;archeryReticle.style.left=(canvas.offsetLeft+q.px/cam.w*canvas.clientWidth)+'px';archeryReticle.style.top=(canvas.offsetTop+q.py/cam.h*canvas.clientHeight)+'px';
+ archeryReticle.dataset.aim=q.aim.map(n=>n.toFixed(4)).join(',');
+}
+function rangedMouseUpdate(now=performance.now()){
+ const h=rangedMouseHold;
+ if(!h){if(rangedMouseReadout)rangedMouseReadout.hidden=true;if(archeryReticle)archeryReticle.hidden=true;return;}
+ if(h.lastReadout&&now-h.lastReadout<60)return;
+ h.lastReadout=now;
+ if(!rangedMouseReadout){
+  const el=document.createElement('div');el.id='archeryDrawReadout';
+  el.setAttribute('role','status');
+  el.style.cssText='position:fixed;z-index:20;top:16%;left:50%;transform:translateX(-50%);background:#171e25e8;color:#ffe7ba;border:1px solid #a7885d;padding:7px 12px;border-radius:5px;pointer-events:none;font:600 13px system-ui;width:min(340px,85vw);text-align:center';
+  const caption=document.createElement('span'),meter=document.createElement('progress');
+  meter.max=100;meter.value=0;meter.setAttribute('aria-label','Draw strength');meter.style.cssText='width:100%;height:10px;display:block;margin-top:5px;accent-color:#d9b672';
+  el.append(caption,meter);document.body.append(el);rangedMouseReadout=el;
+ }
+ const p=me(),record=p?.archeryDraw,seconds=record?.token===h.token?Math.max(0,(s.time-record.started)/REALM_PLAY_RATE):Math.max(0,(now-h.at)/1000);
+ const profile=realmArcheryDrawProfile(p,h.weapon,h.waiting?0:seconds),percent=Math.round(profile.charge*100);
+ rangedMouseReadout.hidden=false;rangedMouseReadout.dataset.charge=String(percent);
+ rangedMouseReadout.firstChild.textContent=(h.waiting?'Nocking arrow…':percent===100?'Full draw':'Draw '+percent+'%')+' · Elevation '+(h.height?Math.round(h.height*100)+'%':'Direct')+' · Block cancels';
+ rangedMouseReadout.lastChild.value=percent;
 }
 function cancelRangedMouse(){
- if(!rangedMouseHold)return false;
- rangedMouseHold=null;rangedMouseUpdate();return true;
+ const h=rangedMouseHold,pending=rangedReleasePending;
+ if(pending){
+  rangedReleasePending=null;
+  for(let q=pending;q;q=q.previous){
+   const release=q;release.canceled=true;
+   if(mode&&role===release.role&&thoughtSession===release.session)void release.promise.then(()=>{
+    if(mode&&role===release.role&&thoughtSession===release.session)return action({action:'archeryDraw',op:'cancel',token:release.token},true);
+   });
+  }
+ }
+ if(!h)return !!pending;
+ rangedMouseHold=null;h.canceled=true;rangedMouseUpdate();
+ if(h.from==='button'||h.from==='mobileBow'){
+  if(rangedButtonPointer!==null){if(canceledArcheryPointers.size>=8)canceledArcheryPointers.clear();canceledArcheryPointers.add(rangedButtonPointer);}
+  rangedButtonPointer=null;rangedButtonClickUntil=performance.now()+1000;
+ }
+ if(h.from==='buttonKey'){rangedButtonKey=false;rangedButtonClickUntil=performance.now()+1000;}
+
+ if(h.from==='mouse')drag=null;
+ if(mode&&role===h.role&&me()?.id===h.id)void h.started.then(ok=>{
+  if(ok&&mode&&role===h.role&&me()?.id===h.id&&thoughtSession===h.session)void action({action:'archeryDraw',op:'cancel',token:h.token},true);
+ });
+ return true;
+}
+function beginArcheryHold(from,extra={}){
+ const p=rangedMouseHero();if(!p)return false;
+ if(rangedMouseHold)return true;
+ heldAttack=null;
+ const h={from,id:p.id,role,life:p.life,weapon:p.weapon,gear:p.gearEquipped?.weapon??null,session:thoughtSession,
+  token:'draw-'+Date.now().toString(36)+'-'+(++rangedSerial).toString(36),at:performance.now(),height:0,adjusted:false,...extra};
+ rangedMouseHold=h;
+ const previous=h.previous=rangedReleasePending;
+ h.started=(async()=>{
+  if(previous){
+   h.waiting=true;await previous.promise;
+   const deadline=performance.now()+2000;
+   while(!h.canceled&&mode&&thoughtSession===h.session&&previous.queued&&me()?.archeryDraw?.token===previous.token&&performance.now()<deadline)await new Promise(r=>setTimeout(r,30));
+   h.waiting=false;h.at=performance.now();
+  }
+  if(h.canceled||!mode||thoughtSession!==h.session)return false;
+  return action({action:'archeryDraw',op:'start',token:h.token,aim:archeryAimSample(me()).aim},false);
+ })().then(ok=>{
+  if(!ok&&rangedMouseHold===h){rangedMouseHold=null;rangedMouseUpdate();}
+  return ok;
+ });
+ rangedMouseUpdate();return true;
+}
+function finishArcheryHold(from){
+ const h=rangedMouseHold;if(!h||h.from!==from)return false;
+ const p=rangedMouseHero();
+ if(!p||p.id!==h.id||p.life!==h.life||p.weapon!==h.weapon||(p.gearEquipped?.weapon??null)!==h.gear){cancelRangedMouse();return true;}
+ rangedMouseHold=null;rangedMouseUpdate();
+ const {eye}=lookingAround(),{aim}=archeryAimSample(eye);
+ const pending={token:h.token,role:h.role,session:h.session,canceled:false,queued:false,promise:null,previous:h.previous};
+ rangedReleasePending=pending;
+ pending.promise=h.started.then(ok=>{
+  if(ok&&!h.canceled&&!pending.canceled&&mode&&role===h.role&&me()?.id===h.id&&thoughtSession===h.session)return action({action:'archeryDraw',op:'release',token:h.token,aim,shotHeight:h.height},false,r=>{pending.queued=!!r?.archeryQueued;});
+  return false;
+ }).finally(()=>{if(!pending.queued&&rangedReleasePending===pending)rangedReleasePending=null;});
+ return true;
 }
 function beginRangedMouse(e){
- const p=rangedMouseHero();
- if(!p||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.sourceCapabilities?.firesTouchEvents||touchInspect)return false;
- if(drag?.gatherConsumed||!cam.fp&&heldGatherTarget(e))return false;
+ if(!rangedMouseHero()||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.sourceCapabilities?.firesTouchEvents||touchInspect)return false;
  const picked=cam.fp?null:targetAt(screen(e));
- if(picked&&picked.sel!=='enemy'&&picked.sel!=='ground')return false;
  if(!picked&&continuesWorldClick(e))return false;
- rangedMouseHold={id:p.id,life:p.life,weapon:p.weapon,at:performance.now(),height:0,adjusted:false};
- rangedMouseUpdate();return true;
+ return beginArcheryHold('mouse',{enemy:cam.fp||picked?.sel==='enemy'});
 }
 function adjustRangedMouse(e){
  const h=rangedMouseHold,p=rangedMouseHero();
  if(!h)return false;
  if(!p||h.id!==p.id||h.life!==p.life||h.weapon!==p.weapon){cancelRangedMouse();return false;}
  if(e.deltaY){
-  h.adjusted=true;
-  h.height=Math.min(1,Math.max(0,h.height+Math.sign(-e.deltaY)*.05));
-  rangedMouseUpdate();
+  h.adjusted=true;h.height=Math.min(1,Math.max(0,h.height+Math.sign(-e.deltaY)*.05));
+  h.lastReadout=0;rangedMouseUpdate();
  }
  return true;
 }
 function releaseRangedMouse(e){
  const h=rangedMouseHold;
- if(e.button!==0||!h)return false;
- const p=rangedMouseHero();cancelRangedMouse();
- if(!p||p.id!==h.id||p.life!==h.life||p.weapon!==h.weapon){drag=null;return true;}
- if(!h.adjusted&&performance.now()-h.at<160)return false;
- drag=null;forgetWorldClick();updateMouseAim(e);
- const {aim}=lookingAround();void action({action:'attack',aim,shotHeight:h.height},false);
- return true;
+ if(e.button!==0||h?.from!=='mouse')return false;
+ // A short non-target map click remains selection/inspection; a genuine
+ // enemy/held/trajectory-adjusted attack is always released once.
+ if(!h.enemy&&!h.adjusted&&performance.now()-h.at<160){const press=drag;cancelRangedMouse();drag=press;return false;}
+ drag=null;forgetWorldClick();updateMouseAim(e);return finishArcheryHold('mouse');
 }
 
 function stopMotion(){
@@ -2048,7 +2134,7 @@ invitationList.addEventListener('click',async e=>{
  finally{if(inviteRequest===job)inviteRequest=null;updateInviteHud();}
 });
 function interactiveMenu(open=false,focus=false){
- if(open)stopRealmAmbience();
+ if(open){cancelRangedMouse();stopRealmAmbience();}
  if(open)hudDock.reveal('field');
  quickMenu.hidden=!open&&(!mode||!hudDock.minimized('field'));
  $('openMenu').setAttribute('aria-expanded',String(quickOpen()));
@@ -2386,7 +2472,7 @@ function open(which,context=null,back=false,restore=null){
  if(which==='party'&&mode==='solo'&&!soloTools.unlocked())return;
  const nextSheet=restore??worldSheetState(which,context);
  if(tooFarFromWorldSheet(nextSheet)){hint('Move closer to use that.');return;}
- heldAttack=null;
+ cancelRangedMouse();heldAttack=null;
  if(mode&&realmIsSoul(me())&&corporealPanels.has(which)){hint('You need a living body to do that.');return;}
  if(which==='build'&&mode&&!(s.constructionWelcome?.[role]===true||s.buildGuideAccepted===true))
   return open('buildGuide',null,back);
@@ -2581,7 +2667,7 @@ async function toggleAttackMode(){
     me().hp<=0||me().rest||me().rescue||realmIsSoul(me()))return false;
  attackModePending=true;
  const enabled=!me().elementalMode;
- heldAttack=null;
+ cancelRangedMouse();heldAttack=null;
  if(!enabled)elementalPress=null;
  try{return await action({action:'elemental',op:'toggle',enabled});}
  finally{attackModePending=false;}
@@ -2654,6 +2740,7 @@ $('spectatorFull')?.addEventListener('click',()=>{$('fullscreen')?.click();});
 const releaseNotices=installReleaseNotices({onOpen:()=>open('releaseNotes'),panelMemory,soloTools});
 $('recentChanges').onclick=()=>open('releaseNotes');
 for(const id of ['pack','spellbook','special','quests','ledger','chronicle'])$(id).onclick=()=>open(id);
+const areaSearchControl=document.createElement('button');areaSearchControl.id='areaSearch';areaSearchControl.type='button';areaSearchControl.textContent='Search the area';areaSearchControl.onclick=()=>open('areaSearch');$('pack').after(areaSearchControl);
 $('openInGame').onclick=()=>open('inGame');
 $('build').onclick=()=>mode?open('build'):hint('Start or continue a realm first.');
 const terrainHeightPlan=Object.freeze({heightOnly:true});
@@ -2677,7 +2764,51 @@ $('interact').onclick=()=>{
  if(!placing&&playerStallPanel.interact())return;
  return me().carryingPlayerRole||isPolygonZone(placing)||nearLivestockGate(me())||!selected||selected.sel==='livestock'?interact():useSelected();
 };
+// Mobile players need a persistent two-finger control next to Block,
+// independent of the collapsible field menu.
+const mobileBowAttack=document.createElement('button');
+mobileBowAttack.id='archeryMobileAttack';mobileBowAttack.type='button';mobileBowAttack.hidden=true;
+mobileBowAttack.textContent='Draw / fire';mobileBowAttack.title='Hold to draw; release to shoot. Block cancels.';
+mobileBowAttack.setAttribute('aria-label','Hold to draw bow; release to fire');
+mobileBowAttack.style.touchAction='none';mobileBowAttack.style.minHeight='44px';
+$('block').before(mobileBowAttack);
+const mobileBowVisible=()=>!!mode&&matchMedia('(any-pointer: coarse)').matches&&['bow','crossbow'].includes(me()?.weapon)&&!me()?.elementalMode&&!spellMediaUI?.isEquipped()&&s.combatRules===2;
+function refreshMobileBowAttack(){const hidden=!mobileBowVisible();if(mobileBowAttack.hidden!==hidden)mobileBowAttack.hidden=hidden;}
+function bindArcheryPointer(button,from){
+ button.addEventListener('pointerdown',e=>{
+  if(e.button!==0||!rangedMouseHero())return;
+  canceledArcheryPointers.delete(e.pointerId);
+  if(beginArcheryHold(from,{pointerId:e.pointerId})){
+   e.preventDefault();rangedButtonPointer=e.pointerId;rangedButtonClickUntil=performance.now()+1000;
+   try{button.setPointerCapture(e.pointerId);}catch{}
+  }
+ });
+}
+bindArcheryPointer($('attack'),'button');
+bindArcheryPointer(mobileBowAttack,'mobileBow');
+mobileBowAttack.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();
+ // An assistive activation without a physical press is a quick shot.
+ if(!e.detail&&performance.now()>=rangedButtonClickUntil&&rangedMouseHero()){if(beginArcheryHold('mobileBow'))finishArcheryHold('mobileBow');}
+});
+window.addEventListener('pointerup',e=>{
+ if(canceledArcheryPointers.delete(e.pointerId)){e.preventDefault();rangedButtonClickUntil=performance.now()+1000;return;}
+ if(rangedButtonPointer!==e.pointerId)return;
+ const from=rangedMouseHold?.from;rangedButtonPointer=null;e.preventDefault();rangedButtonClickUntil=performance.now()+1000;
+ if(from==='mobileBow')finishArcheryHold('mobileBow');
+ else if(finishArcheryHold('button'))interactiveMenu(false,true);
+},true);
+window.addEventListener('pointercancel',e=>{
+ if(canceledArcheryPointers.delete(e.pointerId)){rangedButtonClickUntil=performance.now()+1000;return;}
+ if(rangedButtonPointer===e.pointerId){rangedButtonPointer=null;rangedButtonClickUntil=performance.now()+1000;if(['button','mobileBow'].includes(rangedMouseHold?.from))cancelRangedMouse();}
+},true);
+$('attack').addEventListener('keydown',e=>{
+ if((e.key===' '||e.key==='Enter')&&rangedMouseHero()){e.preventDefault();e.stopPropagation();if(!e.repeat){rangedButtonKey=true;beginArcheryHold('buttonKey');}}
+});
+$('attack').addEventListener('keyup',e=>{
+ if((e.key===' '||e.key==='Enter')&&rangedButtonKey){rangedButtonKey=false;finishArcheryHold('buttonKey');e.preventDefault();e.stopPropagation();rangedButtonClickUntil=performance.now()+1000;}
+});
 $('attack').onclick=e=>{
+ if(performance.now()<rangedButtonClickUntil)return;
  interactiveMenu(false,true);
  // Keep the explicit button for touch and controller accessibility.
  // A physical desktop pointer should never trigger a contextual strike.
@@ -3226,7 +3357,7 @@ function currentInspectionTarget(ref,eye){
   }else if(kind==='water'||kind==='ice'){
    if(s.fineWaterVersion===1){
     const q=fineWaterCell(s,...terrainHex(ref.x,ref.y));
-    if(kind==='ice'?q.ice&&q.mass>0:q.head!==null)o=ref;
+    if(kind==='ice'?q.ice&&q.mass>0:!q.ice&&fineWaterGatherable(s,ref.x,ref.y))o=ref;
    }else if(kind==='water'&&(looseWaterAt(s,Math.floor(ref.x),Math.floor(ref.y))||waterTile(surfaceAt(s,ref.x,ref.y))))o=ref;
   }
   else{
@@ -3352,7 +3483,7 @@ function targetAtPoint(pt){
    const [q,r]=terrainHex(pt.x,pt.y),source=fineWaterCell(s,q,r);
    if(source.head!=null&&source.head>groundHeight(s,pt.x,pt.y)+1e-8){
     if(source.ice){candidates.push({x:source.x,y:source.y,id:'ice:'+hexKey(q,r),sel:'node',label:'Ice block',kind:'ice',r:.27,base});return;}
-    candidates.push({x:pt.x,y:pt.y,id,sel:'node',label:'Water',kind:'water',r:.26,base});
+    if(!source.ice&&fineWaterGatherable(s,pt.x,pt.y))candidates.push({x:pt.x,y:pt.y,id,sel:'node',label:'Water',kind:'water',r:.26,base});
    }
    // A neighboring fine cell can be wet while this point is genuinely
    // dry. Do not fall through to the old one-square water pick box.
@@ -3575,7 +3706,7 @@ canvas.addEventListener('mousedown',e=>{
    return;
   }
   if(cancelPlacement()||cam.fp&&document.pointerLockElement!==canvas)return;
-  if(cancelRangedMouse())drag=null;blockInput('mouse',true);return;
+  blockInput('mouse',true);return;
  }
  mapPress(e);
 });
@@ -4040,8 +4171,9 @@ for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
  if(drag?.gatherHold&&['Alt','Control','Meta','Shift'].includes(e.key))
   drag.gatherHold.modified=!!(e.altKey||e.ctrlKey||e.shiftKey||e.metaKey);
 },true);
-const canToggleTouchBlock=()=>!!mode&&!document.hidden&&!placing&&gameplayControlsFree()&&!(!$('gameMenu').hidden&&!$('gameMenu').hasAttribute?.('data-hud-minimized'))&&
+const canToggleTouchBlock=()=>!!mode&&!document.hidden&&!placing&&gameplayControlsFree()&&(!!rangedMouseHold||!(!$('gameMenu').hidden&&!$('gameMenu').hasAttribute?.('data-hud-minimized')))&&
  s.combatRules===2&&me().hp>0&&me().stamina>0&&!me().rest&&!me().rescue&&!me().ghost&&!realmIsSoul(me())&&(!realmActionChannel(me())||!!me().elementalChannel);
+$('block').addEventListener('pointerdown',e=>{if(e.button===0&&(rangedMouseHold||rangedReleasePending)){e.preventDefault();e.stopImmediatePropagation();cancelRangedMouse();}},true);
 const blockControl=bindRealmBlockButton($('block'),{
  guard:blockInput,active:()=>guardInputs.has('touch-block'),canToggle:canToggleTouchBlock
 });
@@ -4095,6 +4227,7 @@ async function attack(quiet=false,comboTap=false){
 }
 function startHeldAttack(){
  if(heldAttack||rangedMouseHold)return;
+ if(beginArcheryHold('key'))return;
  const p=me();
  // Space can still put an object down, but holding it must not swing
  // immediately afterward or transfer the press to a new body.
@@ -4261,7 +4394,7 @@ async function interact(){
  if(a?.sel==='rescue')return useTarget(a);
  if(!a&&w?.camp?.nearSupply&&Number.isFinite(interactionFacing(eye,aim,w.camp.supplyAt,3)))return open('warCamp');
  if(!a){const feed=heldAnimalItems(me()).find(o=>livestockFeedItem(o.item));if(feed)return action({action:'husbandry',op:'dropHand',hand:feed.hand});}
- if(!a){hint(indoors?'Face someone to talk, or point directly at the furniture or door you want to use.':'Face a door, animal, person, boat, cart, or well, or point at a furnishing within reach.');return;}
+ if(!a){hint(indoors?'Face someone to talk, or point directly at furniture or a door. Search the area is in your quick controls.':'Face an object to use it, or choose Search the area in your quick controls to find loose belongings.');return;}
  return useTarget(a,true);
 }
 function useSelected(){
@@ -4768,7 +4901,7 @@ function personalInventorySections(p){
 }
 function packInventoryContents(p){
  const held=corpseOnActor(s,p);
- return (spellMediaUI?.inventoryMarkup()??'')+(p.carryIce?'<p>Carrying one ice block. '+button('Set ice in hex ahead',{act:'dropIceBlock'})+'</p>':'')+
+ return '<p>'+button('Search the area',{act:'areaSearchOpen'})+'</p>'+(spellMediaUI?.inventoryMarkup()??'')+(p.carryIce?'<p>Carrying one ice block. '+button('Set ice in hex ahead',{act:'dropIceBlock'})+'</p>':'')+
   (held?'<p>Carrying '+esc(corpseName(p,held))+'. '+button('Put down body',{act:'dropCorpse'})+'</p>':'')+warPaperInventory(p)+inventory(p);
 }
 function inventory(p){
@@ -4911,12 +5044,12 @@ function compactBucketGrid(bag,width=5){
  const size=Math.max(4,Math.ceil(Object.keys(bag).reduce((sum,k)=>{const p=inventoryItemFootprint(k);return sum+Math.max(1,p.w*p.h);},0)/width)+2);
  return packInventoryGrid('backpack',bag,k=>({...k==='gold'?{w:1,h:1}:inventoryItemFootprint(k),stack:Math.min(10000,bag[k]??999)}),null,{width,height:Math.min(72,size)});
 }
-function bucketStockPanel(p,title,stock,{accept=inventoryTransferItem,incoming=true,titles='Items'}={}){
+function bucketStockPanel(p,title,stock,{accept=inventoryTransferItem,incoming=true,titles='Items',itemInfo=null,extras='',instructions=null}={}){
  const choices=bucketCarried(p,dialogContext?.bucketContainer),carried=choices.find(x=>x.preferred)??choices[0];
  const section=(side,label,bag,board,counter)=> {
   const take=side==='stock',id=(take?'external:':'personal:')+(carried.id??'pack'),rows=Object.entries(bag).filter(([k,n])=>inventoryTransferItem(k)&&n>0);
   const entries=rows.map(([k,n])=>({id:'stack:'+k,object:'item:'+k,name:display(k),n,icon:k==='gold'?'coin':'pack',
-   info:[['Quantity',n]],actions:[take||incoming&&accept(k)?rpgQuantity('bucketMove',k,n,take?'Take':'Store',{mode:take?'take':'store'}):'']}));
+   info:[['Quantity',n],...(take&&itemInfo?itemInfo(k):[])],actions:[take||incoming&&accept(k)?rpgQuantity('bucketMove',k,n,take?'Take':'Store',{mode:take?'take':'store'}):'']}));
   const gold=!take&&bag.gold>0;
   const visible=board?{...board,container:id,editable:false}:null;
   const markup=renderInventoryGrid(visible,entries.filter(row=>!gold||row.id!=='stack:gold'),'bucketInventory-'+side,
@@ -4927,11 +5060,25 @@ function bucketStockPanel(p,title,stock,{accept=inventoryTransferItem,incoming=t
  };
  const payload=Object.fromEntries(Object.entries(stock??{}).filter(([k,n])=>inventoryTransferItem(k)&&Number.isSafeInteger(n)&&n>0));
  const board=carried.grid??compactBucketGrid(carried.bag,4);
- return '<p class="dim">Drag stacks between the grids, or use the item menu to move a quantity.'+(incoming?'':' This storage only allows taking its available output.')+'</p>'+
+ return '<p class="dim">'+esc(instructions??('Drag stacks between the grids, or use the item menu to move a quantity.'+(incoming?'':' This storage only allows taking its available output.')))+'</p>'+
   '<div class="bucket-exchange"><section class="bucket-column" data-bucket-owner="player" data-bucket-container="'+esc(carried.id??'')+'" aria-label="Your inventory"><h3>Your inventory</h3>'+
   (choices.length>1?'<select aria-label="Choose your inventory" data-bucket-select>'+choices.map(q=>'<option value="'+esc(q.id)+'"'+(q.id===carried.id?' selected':'')+'>'+esc(q.name)+'</option>').join('')+'</select>':'')+
   section('player',carried.name,carried.bag,board,null)+'</section><section class="bucket-column" data-bucket-owner="stock" aria-label="'+esc(title)+'"><h3>'+esc(title)+'</h3>'+
-  section('stock',titles,payload,compactBucketGrid(payload),Object.keys(payload).length+' item '+(Object.keys(payload).length===1?'type':'types'))+'</section></div>';
+  section('stock',titles,payload,compactBucketGrid(payload),Object.keys(payload).length+' item '+(Object.keys(payload).length===1?'type':'types'))+extras+'</section></div>';
+}
+function areaSearchPanel(p){
+ const v=realmAreaSearchView(s,p),fmt=n=>n.toFixed(1);
+ const rowInfo=k=>{
+  const rows=v.sources[k]??[];
+  return rows.slice(0,12).map(q=>[q.label,q.n+' · '+fmt(q.distance)+' units away']).concat(rows.length>12?[['Other piles',rows.length-12]]:[]);
+ };
+ const other=v.objects.length?'<h4>Separate belongings</h4>'+v.objects.map(o=>
+  '<article class="loot-card"><strong>'+esc(o.label)+'</strong><small> · '+fmt(o.distance)+' units away</small>'+
+   (o.reachable?button(o.kind==='modular'?'Pick up item':o.kind==='ice'?'Lift ice block':o.kind==='corpse'?'Inspect body':o.kind==='pile'?'Open pile':'Open pack',{act:'areaSearchObject',id:o.id,kind:o.kind}):'<p class="dim">Move closer to interact.</p>')+'</article>').join(''):'';
+ const extra=(!Object.keys(v.stock).length?'<p class="dim">No accessible loose items in range.</p>':'')+other;
+ return '<p data-area-search-radius="'+v.radius+'"><strong>Search radius: '+fmt(v.radius)+' units</strong> · Based on Perception</p>'+
+  bucketStockPanel(p,'Nearby ground',v.stock,{titles:'Loose items',itemInfo:rowInfo,extras:extra,
+   instructions:'Drag or Shift-click to pick up or set down items. Use the item menu for quantities. Loose items are picked up from the closest accessible piles; your discarded items stay at your feet. Separate belongings use their own inventory. Water in bottles or loose piles is included; natural rivers and pools must be scooped directly.'});
 }
 function cartCargoPanel(c,p){
  if(s.cargoCapacityVersion!==1)return '';
@@ -6542,6 +6689,7 @@ function refreshParkedInventory(state,root){
   }
   if(kind==='physicalPack')markup=physicalPackPanel(p,id?.ground?id:realmPackView(s,p,id?.id));
   if(kind==='pile')markup=pileBucketContents(p,s.drops[id]);
+  if(kind==='areaSearch')markup=areaSearchPanel(p);
   if(kind==='fixture'){
    const v=furnitureUseOptions(s,p,id?.inside?s.buildings[id.inside]:null,id?.id);
    if(v?.fixture&&v.storage)markup=fixtureBucketContents(p,v.fixture,v.storage);
@@ -6629,6 +6777,7 @@ function bucketStockTarget(state){
   return {id:id.id,bag:Object.fromEntries(result.storage.contents.map(r=>[r.item,r.qty])),store:true,accept:k=>result.storage.accepts.includes(k),
    request:inward=>({action:'furnitureUse',mode:inward?'withdraw':'deposit',id:id.id,...(id.inside?{building:id.inside}:{})})};
  }
+ if(state?.which==='areaSearch')return {store:true,request:inward=>({action:'areaSearch',mode:inward?'take':'store'})};
  if(state?.which==='groundPile'){
   const pile=s.drops[id];
   return pile&&!pile.modularDrop&&canTakeDrop(s,p,pile)?{id,bag:pile.pack??{},store:true,request:inward=>({action:'bucketPile',mode:inward?'take':'store',id})}:null;
@@ -6843,16 +6992,16 @@ function body(keepDrafts=false){
   return;
  }
  const corpse=which==='corpse'?s.drops[context]:null;
- const title=which==='physicalPack'?carryPackLabel(context?.kind):which==='corpse'?corpseName(p,corpse)+' · loot':b&&which==='building'?display(b.type):({husbandry:'Animal husbandry',livestock:'Animal care',posthouse:'Post Office',postalNote:'Note',warCamp:'War party & siege camp',fieldCampStaff:'Field camp command table',warAdvisor:'War advisor',warPolicy:'Camp entry rules',warChallenge:'Gate watch',requisition:'Requisition',boat:'Boat',bodyCart:'Handcart',groundPile:'Ground pile',social:context!=null?(s.players[context]?.name??'Player interaction'):'Friends',fallen:'Game over',soulSuccession:'Choose an heir',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'GitHub backups',inGame:'In-game menu',save:'Save',load:'Load',display:'Display settings',build:'Build a settlement',buildGuide:'Before you build',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',skills:'Skills',pack:'Your pack',crafting:'Crafting',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
+ const title=which==='physicalPack'?carryPackLabel(context?.kind):which==='corpse'?corpseName(p,corpse)+' · loot':b&&which==='building'?display(b.type):({husbandry:'Animal husbandry',livestock:'Animal care',posthouse:'Post Office',postalNote:'Note',warCamp:'War party & siege camp',fieldCampStaff:'Field camp command table',warAdvisor:'War advisor',warPolicy:'Camp entry rules',warChallenge:'Gate watch',requisition:'Requisition',boat:'Boat',bodyCart:'Handcart',groundPile:'Ground pile',areaSearch:'Search the area',social:context!=null?(s.players[context]?.name??'Player interaction'):'Friends',fallen:'Game over',soulSuccession:'Choose an heir',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'GitHub backups',inGame:'In-game menu',save:'Save',load:'Load',display:'Display settings',build:'Build a settlement',buildGuide:'Before you build',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',skills:'Skills',pack:'Your pack',crafting:'Crafting',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
  $('title').textContent=which==='fieldCampPolicy'?'Gate permissions':which==='fieldCampEntry'?'Request camp entry':which==='developerTools'?'Developer options':which==='gameplayTools'?'Gameplay editor':which==='pack'?'Inventory':title;
  const sections={social:'Relationships',fallen:'Succession',familyTree:'Household',pack:'Character',crafting:'Character',spellbook:'Character',special:'Character',skills:'Character',quests:'Journal',chronicle:'Journal',ledger:'Settlement',
   build:'Settlement',construction:'Settlement',requisition:'Settlement',building:'Interior',furniture:'Interior',resident:'Conversation',parley:'Diplomacy',site:'Travel',
-  lockedDoor:'Interaction',bed:'Interaction',corpse:'Scavenging',bodyCart:'Hauling',node:'Field notes',terrain:'Field notes',ballista:'Interaction',
+  lockedDoor:'Interaction',bed:'Interaction',corpse:'Scavenging',areaSearch:'Scavenging',bodyCart:'Hauling',node:'Field notes',terrain:'Field notes',ballista:'Interaction',
   party:'Campaign',inGame:'New Age Nights',save:'In-game menu',load:'Save',saves:'Main menu',talk:'Nearby speech',connections:'Settings',settings:'System',
   gameOptions:'Settings',display:'Settings',sound:'Settings',help:'System'};
  const shell=$('dialog');shell.dataset.sheet=which;
  $('sheetSection').textContent=sections[which]??'New Age Nights';
- shell.classList.toggle('wide-workshop',isCharacterPage(which)||['site','ledger','party','fallen','familyTree','soulSuccession','corpse','gameplayTools'].includes(which)||
+ shell.classList.toggle('wide-workshop',isCharacterPage(which)||['site','ledger','party','fallen','familyTree','soulSuccession','corpse','areaSearch','gameplayTools'].includes(which)||
   which==='building'&&(['market','smith'].includes(b?.type)||industryStation(b?.type)));
  let out='';
  if(which==='posthouse')out=warPostPanel(warPostData(),context,dialogContext);
@@ -6870,6 +7019,7 @@ function body(keepDrafts=false){
   out=socialPane({role,target:context,view:mode==='solo'?realmSocialView(s,role):s.socialView,peers,near,button,esc,memberTabs:dialogContext.factionMemberTabs})+
    (context!=null?interactionBoard(interactionGroup('Care',bandageTreatment(p,q)),interactionGroup('Military duties',warCaptainOptions(q?.id)))+perspectiveConversation(perspectiveView(),q,{button}):'');
  }
+ if(which==='areaSearch')out=liveStockRegion('areaSearch',areaSearchPanel(p));
  if(which==='groundPile'){
   const pile=s.drops[context],rows=pile&&canTakeDrop(s,p,pile)?list(pile.pack).filter(([k])=>inventoryTransferItem(k)):[];
   const modular=pile?.modularDropView??realmModularDropView(s,p,pile);
@@ -7414,6 +7564,18 @@ installCaravanOrder($('body'),{getOrder:()=>dialogContext?.orderDraft,price:(k,s
 $('body').addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const {act,...a}=b.dataset;
+ if(act==='areaSearchOpen'){open('areaSearch');return;}
+ if(act==='areaSearchObject'&&dialogContext?.which==='areaSearch'){
+  const row=realmAreaSearchView(s,me()).objects.find(o=>o.id===a.id&&o.kind===a.kind&&o.reachable);
+  if(!row){interfaceError('That object is no longer available; move closer.',e);return;}
+  const here=dialogContext;
+  if(row.kind==='modular'){
+   let reply;if(await action({action:'areaSearch',mode:'modular',id:row.id},true,r=>{reply=r;}))inventoryChanged(here);
+   else interfaceError(reply?.message??'Could not pick up the item.',e);
+  }else if(row.kind==='pile')open('groundPile',row.id);
+  else if(s.drops[row.id]){await useTarget({...s.drops[row.id],sel:row.kind==='corpse'?'corpse':'drop',id:row.id});inventoryChanged(here);}
+  return;
+ }
  if(act==='boatAct'){b.disabled=true;try{const ok=await action({action:'boat',op:a.op,id:a.id,kind:a.kind,...(a.seat!==undefined?{seat:Number(a.seat)}:{})});if(ok){if(['assemble','carry','setDown','stand','seat','leave'].includes(a.op)){$('dialog').close();stopMotion();}else body();}}finally{if(b.isConnected)b.disabled=false;}return;}
  if(act==='perspectiveAction'){
   const here=dialogContext;
@@ -8867,7 +9029,7 @@ const touchControls=attachTouchControls({
  });
 window.addEventListener('keyup',e=>{
  interruptedKeys.delete(e.code||e.key);
- if(e.code==='Space'||e.key===' ')heldAttack=null;
+ if(e.code==='Space'||e.key===' '){heldAttack=null;finishArcheryHold('key');}
  if(elementalPress?.from==='key'&&(e.code==='Space'||e.key===' '))elementalAttackEnd('key');
  if(!acceptsPerspectiveKeys(e))revealFirst.reset();
  else if(revealFirst.key(e,false)){e.preventDefault();return;}
@@ -8881,7 +9043,7 @@ window.addEventListener('keyup',e=>{
 });
 window.addEventListener('blur',()=>{elementalAbortInput();cancelBlockTap();interruptedKeys.clear();earthPress=null;heldAttack=null;revealFirst.reset();if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelBlockTap();earthPress=null;heldAttack=null;if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();}});
-window.addEventListener('pagehide',()=>{clearTouchBlock();cancelIdleSoloSave();if(mode==='solo'){if(me().elementalChannel)applyRealm(s,role,{action:spellMediaUI?.isEquipped()?'spellMedia':'elemental',op:'interrupt'});put(KEY,s);}});
+window.addEventListener('pagehide',()=>{clearTouchBlock();cancelIdleSoloSave();if(mode==='solo'){if(me().elementalChannel)applyRealm(s,role,{action:spellMediaUI?.isEquipped()?'spellMedia':'elemental',op:'interrupt'});if(me().archeryDraw)applyRealm(s,role,{action:'archeryDraw',op:'cancel',token:me().archeryDraw.token});put(KEY,s);}});
 // Feed gamepad through the same motion buffer, actions and targeting as PC/touch.
 function setPadMovement(x,y){
  const was=padX!==0||padY!==0;padX=x;padY=y;
@@ -9037,8 +9199,9 @@ function pollRealmGamepad(now){
  sample(now);setPadMovement(...(padMovementNeedsCenter?[0,0]:state.move));
  const guarding=!placing&&!padGuardNeedsRelease&&state.down(PAD.guard);
  if(guarding!==guardInputs.has('gamepad'))blockInput('gamepad',guarding);
+ if(rangedMouseHold?.from==='pad'&&!state.down(PAD.attack))finishArcheryHold('pad');
  if(state.pushed(PAD.accept)&&!me().livestockHandling)padClick();
- else if(state.pushed(PAD.attack)&&!placing&&!dropBodyWithAttack()&&!elementalAttackStart('pad'))void primaryAction(padCursor?targetAt(screen(pointForPad())):null);
+ else if(state.pushed(PAD.attack)&&!placing&&!dropBodyWithAttack()&&!elementalAttackStart('pad')&&!beginArcheryHold('pad'))void primaryAction(padCursor?targetAt(screen(pointForPad())):null);
 }
 window.addEventListener('blur',()=>{realmPad.reset();clearPadInput(performance.now());reticle.hidden=true;});
 document.addEventListener('keydown',e=>{
@@ -9432,7 +9595,12 @@ let nextFixturePanelCheck=0,nextServicePanelCheck=0,phoneDrawSlowUntil=0;
 let lastLivestockResult=null,perspectiveRefreshAt=0;
 perspectiveHUD=createPerspectiveHUD({getView:perspectiveView,send:async a=>{const ok=await action(a);perspectiveCacheAt=-Infinity;return ok;},lock:toggleLookLock,viewMode:()=>mode&&!commandCamera&&!$('dialog').open?appliedPerspective:null});
 function frame(t){
- if(rangedMouseHold&&!rangedMouseHero()){cancelRangedMouse();drag=null;}
+ refreshMobileBowAttack();
+ if(rangedReleasePending?.queued&&me()?.archeryDraw?.token!==rangedReleasePending.token)rangedReleasePending=null;
+ if(rangedMouseHold){const p=rangedMouseHero(),h=rangedMouseHold;
+  if(!p||p.id!==h.id||p.life!==h.life||p.weapon!==h.weapon||(p.gearEquipped?.weapon??null)!==h.gear){cancelRangedMouse();drag=null;}
+  else rangedMouseUpdate(t);
+ }
  updateRealmAmbience(t);
  if(commandCamera&&(!mode||commandCamera.scope!==thoughtSession||!commandTransition&&(me().hp<=0||me().rescue||rtsView()?.active===false)))restoreRtsCamera();
  const result=mode&&me().livestockCareResult;
@@ -9648,7 +9816,7 @@ function frame(t){
   if(drawingRelief&&!cam.fp&&!cam.commandTopDown)cam.h3=reliefCenter(s,cam,v);
   let castingSample=p.elementalChannel?elementalCursorAim():null;
   const applyAim=()=>{
-   const aim=aimHero(v);
+   const aim=rangedMouseHold?archeryAimSample(v).aim:aimHero(v);
    if(!aim||p.hp<=0)return;
    if(p.elementalChannel){
     const current=castingSample?.castAim,dx=current?.dir?.[0]??current?.x-v.x,dy=current?.dir?.[1]??current?.y-v.y;
@@ -9684,6 +9852,7 @@ function frame(t){
   else if(mode){paintHeardFootsteps(t/1000,v);drawTeardownMarkers();paintPartyPings(t);paintNomadOrder(t,p);}
   drawPlayerSpeech(t);
   if(mode&&!spectator)paintElementalAim(p,v,t,cleanFrame,castingSample);
+  paintArcheryReticle(p,v,cleanFrame);
   const displayView=cam.fp?(cam.fp.third?'third-person':'first-person'):drawingRelief?(cam.commandTopDown?'top-down':'3d'):'2d';if(canvas.dataset.renderer!==displayView)canvas.dataset.renderer=displayView;
   if(cam.fp&&placing)cursor=screen({});
   if(placing&&placing.type!=='partyPing')drawPlacement(placing,cam.fp?screen({}):pointer?screen({clientX:pointer.x,clientY:pointer.y}):cursor);

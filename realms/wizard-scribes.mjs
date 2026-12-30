@@ -1,6 +1,6 @@
 // Wizard scrolls are individual gear objects. A public store's finite scroll
 // shelf is the actual inventory which market vendors can offer and transfer.
-import {mediaRecipe,mediaRecipes,makeSpellMediaGear,restoreSpellMediaGear} from './spell-media.mjs';
+import {mediaRecipe,mediaRecipes,makeSpellMediaGear,restoreSpellMediaGear,mediaCapacity} from './spell-media.mjs';
 import {civicRankSpecial,civicRankLevel} from './civic-ranks.mjs';
 import {civicPublicSupply,civicPublicMarket} from './civic-growth.mjs';
 
@@ -37,7 +37,7 @@ export function wizardKnownRecipes(n,maxSeconds=20){
   if(!candidates.length)continue;
   const order=candidates.slice().sort((a,b)=>(Number(!a.elements.includes(first))-Number(!b.elements.includes(first)))||
    (wizardHash((n.talentSeed??n.id)+':'+wizardKey(a))-wizardHash((n.talentSeed??n.id)+':'+wizardKey(b))));
-  put(order[0]);
+  put(order[0]);if(maxSeconds>20&&tier===5)put(candidates.slice().sort((a,b)=>b.duration-a.duration||wizardHash(wizardKey(a))-wizardHash(wizardKey(b)))[0]);
   // The mage also knows one single-element cantrip at the beginner tier.
   // This keeps small cards usable even when their favored spell is a composite.
   if(tier<=2)put(order.find(r=>r.elements.length===1));
@@ -54,7 +54,7 @@ export function wizardKnownRecipes(n,maxSeconds=20){
  return rows;
 }
 const wizardMediumKeys={spellScroll:'paper',spellCard:'blankSpellCard',parchmentRoll:'parchmentRoll'};
-const wizardMediumCap={spellScroll:20,spellCard:2,parchmentRoll:40};
+const wizardMediumLimit=(n,medium)=>mediaCapacity(wizardScribingProfile(n),medium);
 const wizardValidScroll=g=>Object.hasOwn(wizardMediumKeys,g?.kind)&&g.durability>0&&g.id&&
  Array.isArray(g.spellMedia?.entries)&&g.spellMedia.entries.length>0&&g.spellMedia.entries.length<=(g.kind==='parchmentRoll'?10:1);
 const wizardStoreValid=(b,flag)=>civicPublicSupply(b,flag,'store');
@@ -123,7 +123,7 @@ function wizardAvailableStore(stores,near){
  return stores.filter(b=>wizardStoreRows(b).length<wizardShelfLimit).sort((a,b)=>wizardGap(a,near)-wizardGap(b,near))[0]??null;
 }
 function wizardChooseRecipe(n,stores,medium){
- const rows=wizardKnownRecipes(n,wizardMediumCap[medium]).filter(r=>r.duration<=wizardMediumCap[medium]),stock=wizardPublicTownRows(stores);
+ const cap=wizardMediumLimit(n,medium),rows=wizardKnownRecipes(n,cap).filter(r=>r.duration<=cap),stock=wizardPublicTownRows(stores);
  // One personal school may have several distinct spells, but two copies
  // of a recipe are enough on a finite shelf until a customer buys them.
  const wanted=rows.filter(r=>stock.filter(({gear})=>gear.kind===medium&&gear.spellMedia.entries.some(e=>wizardKey(e)===wizardKey(r))).length<2);
@@ -167,7 +167,7 @@ export function tickWizardScribe(s,n,dt,api){
   const {medium,raw,carried,source,recipes}=choice;
   job=n.wizardScribe={phase:carried?'write':'fetch',recipes,medium,raw,source:source?.id??null,
    dest:dest?.id??null,workshop:workshop?.id??null,flag:n.flag??null,
-   remaining:recipes.reduce((total,recipe)=>total+5+recipe.tier*3+recipe.elements.length,0),until:s.time+180};
+   remaining:recipes.reduce((total,recipe)=>total+5+recipe.tier*3+recipe.elements.length+(medium==='spellCard'?Math.max(0,recipe.duration-2)*.35:0),0),until:s.time+180};
  }
  if(job.flag!==(n.flag??null)||wizardMediumKeys[job.medium]!==job.raw||job.until<s.time){wizardRetry(s,n);return false;}
  if(job.phase==='fetch'){
@@ -180,7 +180,7 @@ export function tickWizardScribe(s,n,dt,api){
  if(job.phase==='write'){
   if(wizardInt(n.pack?.[job.raw])<1){wizardRetry(s,n);return false;}
   const profile=wizardScribingProfile(n);
-  const rows=(job.recipes??[]).map(r=>mediaRecipe(profile,r,wizardMediumCap[job.medium]));
+  const rows=(job.recipes??[]).map(r=>mediaRecipe(profile,r,mediaCapacity(profile,job.medium)));
   if(!rows.length||rows.some(r=>!r)||rows.length>(job.medium==='parchmentRoll'?10:1)){wizardRetry(s,n);return false;}
   if(job.workshop&&workshop?.id!==job.workshop){wizardRetry(s,n);return false;}
   if(workshop&&!api.to(s,n,workshop,dt,true))return true;

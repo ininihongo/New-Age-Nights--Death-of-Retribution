@@ -1,3 +1,4 @@
+import {cinematicBillboard} from './elemental-effects.mjs';
 // Confirmed casts carry only a small preset key and world coordinates. Both
 // camera styles project these same shapes; no gameplay/particle state is saved.
 export const ABILITY_FX=Object.freeze({
@@ -66,6 +67,14 @@ export function drawAbilityFx(ctx,row,time,project,open,{low=false,scale=24}={})
  const x=row.x,y=row.y,tx=row.tx??x,ty=row.ty??y,heading=row.angle??0;
  const n=low?12:20,phase=(row.impactId??1)*2.39996;
  const radius=(.19+v*.81)*max;
+ const palette=form==='flame'?'fire':form==='fountain'?'water':form==='wind'||form==='arc'?'air':form==='shard'||form==='crack'?'dust':form==='bloom'||form==='rise'?'vital':form==='clock'||form==='sever'||form==='soulGate'?'storm':'arcane';
+ const billboard=(q,kind,w,h,alpha,seed=0)=>{
+  if(!q||q.behind||!Number.isFinite(q.x+q.y))return;
+  const sprite=cinematicBillboard(kind,palette,seed);if(!sprite)return;
+  const z=q.pixelScale??scale,W=Math.min(low?58:116,z*w),H=Math.min(low?58:116,z*h);
+  if(W<2||H<2)return;
+  ctx.globalAlpha=fade*alpha;ctx.drawImage(sprite,q.x-W/2,q.y-H/2,W,H);
+ };
  const near=(ox,oy,h=0)=>({x:x+ox,y:y+oy,h});
  const polar=(r,a,h=0)=>near(Math.cos(a)*r,Math.sin(a)*r,h);
  const px=p=>open(p.x,p.y)?project(p.x,p.y,p.h??0):null;
@@ -84,6 +93,7 @@ export function drawAbilityFx(ctx,row,time,project,open,{low=false,scale=24}={})
   path(paths(m+1,i=>polar(r,start+i*arc/m,h)),color,alpha,width,arc===TAU);
  const glow=(p,size,color=shine,alpha=.95)=>{
   const q=px(p);if(!q||q.behind)return;
+  billboard(q,'star',size*4.6,size*4.6,alpha*.78,Math.round(p.x*31+p.y*37));
   ctx.globalAlpha=fade*alpha;ctx.fillStyle=color;
   const r=Math.max(1,Math.min(5,(q.pixelScale??scale)*size));ctx.beginPath();ctx.arc(q.x,q.y,r,0,TAU);ctx.fill();
  };
@@ -100,6 +110,9 @@ export function drawAbilityFx(ctx,row,time,project,open,{low=false,scale=24}={})
   }
  };
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+ billboard(px(near(0,0,.30)),'ring',radius*1.6,radius*.8,.70,0);
+ billboard(px(near(0,0,.60+v*.35)),form==='flame'?'flame':form==='wind'?'ribbon':form==='fountain'?'streak':form==='shard'?'shard':'orb',
+  Math.min(1.6,.65+radius*.55),Math.min(2.5,.77+radius*.65),.72,1);
  switch(form){
  case 'arc':{
   const a=heading-.82+u*.23;

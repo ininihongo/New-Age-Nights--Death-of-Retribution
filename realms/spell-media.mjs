@@ -3,6 +3,7 @@
 // existing catalogue or the recorder's immutable procedural ancestry.
 import {ELEMENTAL_LETTERS,SINGLE_THRESHOLDS,COMPOSITE_THRESHOLDS,resolveElementalOutcome} from './elemental-catalog.mjs';
 import {proceduralMediumSkill,proceduralMediumSkills,proceduralRankRequirement} from './procedural-special.mjs';
+import {specialBuff} from './special-tree.mjs';
 export const SPELL_MEDIA_KINDS=Object.freeze(['spellScroll','spellCard','spellDeck','parchmentRoll']);
 export const isSpellMediaKind=k=>SPELL_MEDIA_KINDS.includes(k);
 const mediaNames={spellScroll:'Spell scroll',spellCard:'Spell card',spellDeck:'Spell deck',parchmentRoll:'Roll of parchment'};
@@ -15,12 +16,31 @@ const mediaBad=message=>({ok:false,message});
 const mediaRank=(p,k)=>mediaClamp(Math.floor(Number(p?.stats?.[k])||1),1,200);
 const mediaKnownElements=p=>Array.isArray(p?.elementalKnown)?ELEMENTAL_LETTERS.filter(e=>p.elementalKnown.includes(e)):[...ELEMENTAL_LETTERS];
 const mediaTierRank=t=>[1,1,5,10,15,20][t]??20;
-const mediaCap={spellScroll:20,spellCard:2,parchmentRoll:40};
+// A novice still writes a two-second card. Ranks alone top out at a
+// 40-second imprint; chosen magic upgrades can push the material to 99.
+// Stored cards retain their exact inscription after trade or item transfer.
+const mediaCap={spellScroll:20,spellCard:99,parchmentRoll:40};
+const infusionCache=new WeakMap();
+const infusionPerks=['magic','magicDamage','magicRange','manaEffort','ward','fire','manaRegen','manaLow','healSelf','indoorMana','magicTempo','lowManaCost'];
+function cardInfusion(p,intelligence,perception,agility){
+ const picks=p?.specialPicks,key=Array.isArray(picks)?picks:p,stamp=[intelligence,perception,agility,p?.talentSeed,...['strength','endurance','charisma','luck'].map(k=>mediaRank(p,k))].join(':');
+ const old=key&&infusionCache.get(key);if(old&&old.stamp===stamp)return old.value;
+ const rankSeconds=Math.min(40,2+Math.floor((intelligence-1)/4)+Math.floor((perception-1)/12)+Math.floor((agility-1)/16));
+ let mastery=0,study=0;
+ if(picks?.length){
+  study=infusionPerks.reduce((sum,k)=>sum+Math.max(0,specialBuff(p,k)),0)*95+Math.max(0,specialBuff(p,'maxManaFlat'))*.35;
+  for(const n of proceduralMediumSkills(p))if(n.magic&&!proceduralRankRequirement(p,n))mastery+=Math.min(4,1+(n.magic.tier??1)*.6);
+ }
+ const upgradeSeconds=Math.min(mediaCap.spellCard-rankSeconds,Math.floor((intelligence-1)/2),Math.max(0,Math.round(study+Math.min(24,mastery))));
+ const value={rankSeconds,upgradeSeconds,seconds:rankSeconds+upgradeSeconds};
+ if(key)infusionCache.set(key,{stamp,value});return value;
+}
+export function mediaCapacity(p,kind){return kind==='spellCard'?spellMediaLimits(p).cardSeconds:mediaCap[kind]??0;}
 export function spellMediaLimits(p){
- const intelligence=mediaRank(p,'intelligence'),perception=mediaRank(p,'perception'),agility=mediaRank(p,'agility');
+ const intelligence=mediaRank(p,'intelligence'),perception=mediaRank(p,'perception'),agility=mediaRank(p,'agility'),infusion=cardInfusion(p,intelligence,perception,agility);
  return {hand:mediaClamp(5+Math.floor((perception-1)/5),5,10),deck:mediaClamp(15+Math.floor((intelligence-1)*1.5),15,30),
   drawSeconds:Math.max(.20,.75/(1+(agility-1)*.055)),castSeconds:Math.max(.20,.65/(1+(agility-1)*.042)),
-  power:1+Math.min(.65,(intelligence-1)*.025),scrollSeconds:20,cardSeconds:2,parchmentSeconds:40,parchment:10};
+  power:1+Math.min(.65,(intelligence-1)*.025),scrollSeconds:20,cardSeconds:infusion.seconds,cardRankSeconds:infusion.rankSeconds,cardUpgradeSeconds:infusion.upgradeSeconds,parchmentSeconds:40,parchment:10};
 }
 function mediaOriginFor(p,id){
  const parts=id?.split(':');if(parts?.length!==3||parts[0]!=='ps'||!/^[012]{1,20}$/.test(parts[2]))return null;
@@ -41,17 +61,17 @@ export function spellMediaOutcome(row){
  if(row?.proceduralId&&!n?.magic)return null;
  if(n){const m=n.magic;return {kind:m.golem?'golem':'spell',name:n.name,recipe:m.recipe,elements:[...m.elements],tier:m.tier,threshold:m.seconds,profile:m.profile,
   ...(m.golem?{golemId:m.golem.id,primary:m.golem.primary,modifiers:m.golem.modifiers,upgrades:m.golem.upgrades}:{}),effect:{phases:m.phases,healBudget:Math.max(0,...m.phases.map(q=>q.healBudget??q.heal??0))},procedural:n};}
- if(!Array.isArray(row?.elements)||row.elements.length>3||row.elements.some(e=>!ELEMENTAL_LETTERS.includes(e))||!Number.isInteger(row.duration)||row.duration<0||row.duration>40)return null;
+ if(!Array.isArray(row?.elements)||row.elements.length>3||row.elements.some(e=>!ELEMENTAL_LETTERS.includes(e))||!Number.isInteger(row.duration)||row.duration<0||row.duration>mediaCap.spellCard)return null;
  return resolveElementalOutcome(row.elements,row.duration,{focus:'grimoire'});
 }
 function mediaOffense(o,defensive){
  if(defensive||o.kind==='light'||o.kind==='golem')return false;
- return !!o.effect?.phases?.some(q=>q.damage>0||q.push&&!q.applyAllies||q.status?.some(r=>['burn','ignite','root','stagger','fear','slow','aim','poison','healBlock','sleep'].includes(r.id))&&!q.applyAllies);
+ return !!o.effect?.phases?.some(q=>q.damage>0||(q.push||q.terrain)&&!q.applyAllies&&!q.telegraph||q.status?.some(r=>['burn','ignite','root','stagger','fear','slow','aim','poison','healBlock','sleep'].includes(r.id))&&!q.applyAllies);
 }
 function mediaCleanRecipe(row,max=40){
  const o=spellMediaOutcome(row);if(!o||!['spell','golem','light'].includes(o.kind))return null;
  const n=o.procedural,duration=n?.magic.seconds??row.duration;
- if(!Number.isInteger(duration)||duration<0||duration>max)return null;
+ if(!Number.isInteger(duration)||duration<0||duration>Math.min(max,mediaCap.spellCard))return null;
  const defensive=row.defensive===true;
  return {id:mediaEntryId(row.id)?row.id:null,name:(defensive?'Ward: ':'')+o.name,elements:[...o.elements],duration,defensive,
   offensive:mediaOffense(o,defensive),tier:o.tier,...(n?{proceduralId:n.id,origin:mediaOriginFor(row.origin,n.id)}:{})};
@@ -74,7 +94,7 @@ export function mediaRecipes(p,maxSeconds=20){
  const prior=mediaRecipeCache.get(p);if(prior?.signature===signature&&prior.picks===p.specialPicks)return prior.rows;
  const rows=[],letters=mediaKnownElements(p),combos=[[],...letters.map(a=>[a])];
  for(let i=0;i<letters.length;i++)for(let j=i;j<letters.length;j++){combos.push([letters[i],letters[j]]);for(let k=j;k<letters.length;k++)combos.push([letters[i],letters[j],letters[k]]);}
- for(const elements of combos)for(const duration of (elements.length<=1?SINGLE_THRESHOLDS:COMPOSITE_THRESHOLDS)){
+ for(const elements of combos)for(const duration of [...new Set([...(elements.length<=1?SINGLE_THRESHOLDS:COMPOSITE_THRESHOLDS),...(maxSeconds>20?[40,60,80,99,maxSeconds]:[])])]){
   if(duration>maxSeconds)continue;
   const row=mediaRecipe(p,{elements,duration},maxSeconds);if(row)rows.push({...row,id:'recipe:'+elements.join('')+':'+duration});
  }
@@ -95,7 +115,7 @@ export function restoreSpellMediaGear(id,raw){
  if(!mediaId(id)||!isSpellMediaKind(raw?.kind)||!raw.spellMedia)return null;
  const kind=raw.kind,data={entries:[],cards:[],selectedId:null},seen=new Set();
  if(kind==='spellDeck'){
-  for(const row of (Array.isArray(raw.spellMedia.cards)?raw.spellMedia.cards:[]).slice(0,30)){const r=mediaCleanRecipe(row,2);if(!r||!mediaId(r.id)||r.id===id||seen.has(r.id))continue;data.cards.push(r);seen.add(r.id);}
+  for(const row of (Array.isArray(raw.spellMedia.cards)?raw.spellMedia.cards:[]).slice(0,30)){const r=mediaCleanRecipe(row,mediaCap.spellCard);if(!r||!mediaId(r.id)||r.id===id||seen.has(r.id))continue;data.cards.push(r);seen.add(r.id);}
  }else{
   for(const row of (Array.isArray(raw.spellMedia.entries)?raw.spellMedia.entries:[]).slice(0,kind==='parchmentRoll'?10:1)){
    const r=mediaCleanRecipe(row,mediaCap[kind]);if(!r||!mediaEntryId(r.id)||seen.has(r.id))continue;
@@ -135,7 +155,7 @@ function mediaAccessible(p,id,api,s){const it=mediaOwn(p.gearItems,id);return it
 const mediaIdle=(p,api,s)=>api.allowed(s,p)!==false&&!p.elementalChannel;
 function mediaRecord(s,p,a,api){
  const kind={scroll:'spellScroll',card:'spellCard',parchment:'parchmentRoll'}[a.media];if(!kind)return mediaBad('Choose paper, card, or parchment.');
- const row=mediaRecipe(p,a,mediaCap[kind]);if(!row)return mediaBad('Choose a learned spell and a duration that fits this writing medium.');
+ const cap=mediaCapacity(p,kind),row=mediaRecipe(p,a,cap);if(!row)return mediaBad('Choose a learned spell within this medium’s '+cap+'-second inscription limit.');
  if(kind==='parchmentRoll'){
   const it=mediaAccessible(p,a.id,api,s);if(it?.kind!==kind)return mediaBad('Choose your roll of parchment.');
   const data=it.spellMedia;if(data.entries.length>=10)return mediaBad('This roll already holds ten spells.');
@@ -270,10 +290,10 @@ export function spellMediaView(s,p,api){
  if(!p)return null;
  const equipped=spellMediaEquipped(p,api),d=p.spellMediaDraw?.deckId===equipped?.id?p.spellMediaDraw:null,
   items=Object.values(p.gearItems??{}).filter(g=>g.spellMedia).map(g=>({id:g.id,kind:g.kind,name:g.name??mediaNames[g.kind],...g.spellMedia}));
- const blank=api.inventory(s,p),known=items.length||blank.paper||blank.blankSpellCard||blank.parchmentRoll||blank.spellDeck?mediaRecipes(p,40):[];
+ const limits=spellMediaLimits(p),blank=api.inventory(s,p),known=items.length||blank.paper||blank.blankSpellCard||blank.parchmentRoll||blank.spellDeck?mediaRecipes(p,Math.max(40,limits.cardSeconds)):[];
  const c=p.elementalChannel;
  return {items,equipped:equipped?{id:equipped.id,kind:equipped.kind,slot:equipped.slot,free:equipped.free}:null,
   held:equipped&&d?d.held.map(id=>equipped.item.spellMedia.cards.find(r=>r.id===id)).filter(Boolean):[],queued:[...(d?.queued??[])],selectedCard:d?.selectedId??null,
   casting:c?.media?{kind:c.media.kind,name:c.name,duration:c.limit,fundedSeconds:c.fundedSeconds}:d?.sequence?{kind:'spellDeck',name:'Queued cards',duration:0,fundedSeconds:0}:null,
-  limits:spellMediaLimits(p),blank,known,last:p.spellMediaLast??null,notice:p.spellMediaNotice??null};
+  limits,blank,known,last:p.spellMediaLast??null,notice:p.spellMediaNotice??null};
 }

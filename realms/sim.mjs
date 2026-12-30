@@ -98,11 +98,11 @@ import {audibleRadius,anonymizeFootstep,FOOTSTEP_LIMIT,hearingRadius,recentFoots
 import {separateRealmUnits} from './personal-space.mjs';
 import {gateWatchOf,npcSettlementGate,requestSettlementGate,settlementGateDuty,stationNewSettlementWatch,tickSettlementGates,settlementWatchGates,settlementInterior,settlementWatchRoster,settlementWatchState,assignSettlementWatch,settlementWatchReserved,settlementWatchActor,settlementWatchCourier,stepSettlementWatch} from './settlement-gates.mjs';
 import {FORT_PROJECTS,FORT_WIDTH,FORT_DECK,FORT_TOWER_DECK,fortWallBasis,fortStair,fortSegmentGap,fortDeckRoute,fortJoint,pickFortWall,fortWorldIndex,nearbyFortWalls,fortGateMax,reinforceFortGate} from './fortifications.mjs';
-import {FINE_WATER_BUCKET,fineWaterParentCells,gatherFineWater,gatherFineWaterSquare,drainFineWaterCells} from './fine-water.mjs';
+import {FINE_WATER_BUCKET,fineWaterParentCells,gatherFineWater,gatherFineWaterSquare,fineWaterGatherable,fineWaterGatherPoint,drainFineWaterCells} from './fine-water.mjs';
 import {terrainHex,hexCenter,hexKey,neighbors,hexCorners,hexesOverRect,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
 import {constructionLotContains,constructionLotHexes,constructionLotHalfWithin,pathLotHexes,rectangleLotHexes} from './construction-footprint.mjs';
 import {fineTerrainMaterial,fineColumnHeight,fineGroundHeight,fineVoxel,FINE_LAYER,VOXEL_TENTHS,EXCAVATION_LIMIT,EXCAVATION_AIR_WATER,excavationNeighbor,excavationLayer,excavationFeet,excavationRim,excavationSolid,excavationLevel,excavationVoidFloor,excavationWaterCapacity,excavationWaterLevel,fineSnowUnits,finePackedSnowUnits,fineSnowSurface,snowTravelPace,FINE_SNOW_PER_PACKET} from './world.mjs';
-import {pourFineWater,landFineWater,returnFineOceanWater,fineWaterCell,liftFineIce,placeFineIce,meltLooseFineIce,clearFineSnow} from './fine-water.mjs';
+import {pourFineWater,pourFineWaterFront,advectFineWater,landFineWater,returnFineOceanWater,fineWaterCell,liftFineIce,placeFineIce,meltLooseFineIce,clearFineSnow} from './fine-water.mjs';
 import {territoryAt,territoryConflicts,territoryTileConflicts,buildingClaimRadius,claimTerritoryRadius,claimTerritoryRegion,releaseHexTerritory,carryHexTerritory} from './territory.mjs';
 import {priceAnyMarket,recordMarketTrade} from './market-pricing.mjs';
 import {hasFoundationRoll,rollCharacterFoundations,foundationCapacity} from './character-foundations.mjs';
@@ -132,7 +132,7 @@ import {magicAcademyAction,magicAcademyCard,magicAcademyStatus,magicStudyTick,ma
 import {perspectiveAction,perspectiveView,perspectiveTick,perspectiveNpcAttempt,rememberNativePerspective,seedPerspectiveResident,portablePerspectiveProgress,installPerspectiveProgress,queuePerspectiveImport,invalidatePerspectiveNearby} from './perspective-bending.mjs';
 import {spellMediaAction,spellMediaTick,spellMediaView,spellMediaEquipped,spellMediaChannelEntry,spellMediaComplete,spellMediaGearName,isSpellMediaKind} from './spell-media.mjs';
 import {startRecordedChannel,aimRecordedChannel,startProceduralChannel,proceduralChannelStatus,elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
-import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,stepMaterialElements,materialElementRows,igniteFurnaceFootfall,igniteContactFire} from './elemental-world.mjs';
+import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,finishMaterialWater,stepMaterialElements,materialElementRows,igniteFurnaceFootfall,igniteContactFire} from './elemental-world.mjs';
 import {ELEMENTAL_EFFECT_LIMITS,applyElementalStatus,releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalProjectileDeflection,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield,raiseElementalWard,elementalWardBlocks} from './elemental-effects.mjs';
 import {summonSubclassMinion,canSummonSubclassMinion,elementalGolemCountActors,GOLEM_LIMITS,summonElementalGolem,stepElementalGolems,activateUndeadHorde,commandElementalGolem,elementalGolemOwner,handleElementalGolemDeath,elementalGolemActors,elementalGolemArmor,elementalGolemAffinity,boneChassisFor,boneChassisFits,boneChassisMoved,boneChassisSync,boneChassisContact,boneChassisView,bonePilotIsDriver,pilotBoneGolemAttack,armBoneCharge,necroTurretContact,necroTurretSave,canTeleportBoneFortress,boneChassisMobility,noteFortressLimbDamage,boneCatapultSeat,detachBoneCatapultPassenger} from './elemental-golems.mjs';
 import {humanAppearance,validateHumanAppearance,humanBodyPresentation,humanGenderLabel} from './appearance.mjs';
@@ -4228,7 +4228,7 @@ export function canTakeDrop(s,p,d){
  const b=s.buildings[d.flag??d.inside]??(s.directed?roomAt(s,d.x,d.y):null);
  return !b||ownsProperty(s,p,b)||sharedProperty(s,p,propertyOwner(s,b),'pickup');
 }
-function canReachDrop(s,p,d){
+function canReachDrop(s,p,d,reach=1.7){
  if(d.karst||Number.isFinite(p.excavationZ)||Number.isFinite(d.excavationZ)){
   const a=p.excavationZ??groundHeight(s,p.x,p.y),b=d.excavationZ??groundHeight(s,d.x,d.y);
   if(Math.abs(a-b)>.42)return false;
@@ -4236,12 +4236,112 @@ function canReachDrop(s,p,d){
   for(let i=1;i<n;i++){const f=i/n;if(excavationSolid(s,p.x+(d.x-p.x)*f,p.y+(d.y-p.y)*f,a+.16+(b-a)*f))return false;}
  }
  if(s.realmSight===1&&!realmCanSee(s,p,d))return false;
- if(!matchingHouseFloor(p,d)||distance(p,d)>1.7)return false;
+ if(!matchingHouseFloor(p,d)||distance(p,d)>reach)return false;
  if(!s.directed)return true;
  const inside=d.inside??roomAt(s,d.x,d.y)?.id??null;
  if((p.inside??null)===(inside??null))return true;
  const room=s.buildings[p.inside??inside];
  return Boolean(room&&passableDoor(room)&&distance(p,doorPoint(room))<=1.2&&distance(d,doorPoint(room))<=1.2);
+}
+// Search the real local ground inventory without creating a virtual stash.
+// The neurological stat bounds scanning/transfer reach; the normal visibility,
+// property, floor, excavation and collision rules still apply.
+export function realmAreaSearchRadius(p){
+ return Math.min(12,2+.65*Math.sqrt(specialRank(p,'perception')-1));
+}
+function areaSearchAccessible(s,p,d,range){
+ if(!alive(p)||p.offline||p.ghost||p.rescue||isSoul(p)||!d||!Number.isFinite(d.x+d.y)||
+  distance(p,d)>range||d.reserved||d.burial||d.bodyBench||d.cemeteryWorker||d.cemeteryInTransit||
+  d.carriedByRole!=null||d.carriedByPerson||d.cartId||d.tradeOrder||d.vessel||
+  !sameRealmLand(s,p,d)||!canTakeDrop(s,p,d)||!canReachDrop(s,p,d,range))return false;
+ // Search is local. Never reach through a closed wall or into another room
+ // even if a special vision power reveals it on the map.
+ return !elementalCoverRay(s,p,d);
+}
+function areaSearchLoose(d){
+ return d?.pack&&!d.corpse&&!d.carryPack&&!d.modularDrop&&!d.modularDropView&&!d.iceBlock;
+}
+function areaSearchRows(s,p){
+ const range=realmAreaSearchRadius(p),rows=[];
+ for(const d of Object.values(s.drops??{})){
+  if(!d?.pack&&!d?.modularDrop&&!d?.modularDropView&&!d?.corpse&&!d?.carryPack&&!d?.iceBlock)continue;
+  if(!areaSearchAccessible(s,p,d,range))continue;
+  rows.push(d);
+ }
+ return rows.sort((a,b)=>distance(p,a)-distance(p,b)||String(a.id).localeCompare(String(b.id)));
+}
+export function realmAreaSearchView(s,p){
+ const stock={},sources={},objects=[],rows=areaSearchRows(s,p);
+ let pileNumber=0;
+ for(const d of rows){
+  const dist=distance(p,d);
+  if(d.corpse){objects.push({id:d.id,kind:'corpse',label:d.corpse.captain&&!p.inspectedCorpses?.[d.id]?'Unexamined remains':d.corpse.name??'Remains',distance:dist,reachable:canReachCorpse(s,p,d)});continue;}
+  if(d.carryPack){objects.push({id:d.id,kind:'pack',label:physicalPackKind(d.carryPack.kind)?.name??'Ground pack',distance:dist,reachable:canReachDrop(s,p,d)});continue;}
+  if(d.iceBlock){objects.push({id:d.id,kind:'ice',label:'Ice block',distance:dist,reachable:canReachDrop(s,p,d)});continue;}
+  const modular=d.modularDropView??realmModularDropView(s,p,d);
+  if(modular){objects.push({id:d.id,kind:'modular',label:modular.name+(modular.n>1?' × '+modular.n:''),distance:dist,reachable:true});continue;}
+  if(!areaSearchLoose(d))continue;
+  const label='Ground pile '+(++pileNumber);
+  for(const [item,n] of Object.entries(d.pack)){
+   if(!inventoryTransferItem(item)||!Number.isSafeInteger(n)||n<=0)continue;
+   stock[item]=Math.min(Number.MAX_SAFE_INTEGER,(stock[item]??0)+n);
+   (sources[item]??=[]).push({id:d.id,label,n,distance:dist});
+  }
+  if(d.warPlanPapers?.length)objects.push({id:d.id,kind:'pile',label:'Sealed battle plan pile',distance:dist,reachable:canReachDrop(s,p,d)});
+ }
+ return {radius:realmAreaSearchRadius(p),stock,sources,objects};
+}
+function areaSearchTransfer(s,p,a){
+ if(!alive(p)||p.offline||p.ghost||p.rescue||p.rest||isSoul(p)||p.combat||p.guardHeld||realmActionChannel(p)||
+  royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p)||classIncapacitated(s,p))
+  return msg(false,'Stand ready and finish your current action before searching or transferring items.');
+ if(gatheringBusy(s,p))return msg(false,gatherWait);
+ const range=realmAreaSearchRadius(p),item=a.item;
+ if(a.mode==='modular'){
+  const d=record(s.drops,a.id);
+  if(!d?.modularDrop||!areaSearchAccessible(s,p,d,range))return msg(false,'That loose equipment is no longer available in your search area.');
+  return takeModularGroundItem(s,p,d);
+ }
+ if(!['take','store'].includes(a.mode)||!inventoryTransferItem(item))return msg(false,'Choose an available loose item.');
+ const pouch=quickPersonalCargo(s,p,a);
+ if(!pouch)return msg(false,'Choose one of your carried inventories.');
+ if(a.mode==='store'){
+  if(classHandLocked(s,p)?.kind===item)return msg(false,'That item is bound to your hand.');
+  if(!houseLevel(p)&&wetPlacementTile(s,p.x,p.y))return msg(false,'Move onto dry ground before setting supplies down.');
+  const from=pouch.pack??{},available=pouch===p?availableHeroStack(s,p,item,{...a,quantity:'custom'}):from[item]??0;
+  const pending={pack:{},quality:{}};
+  const amount=Math.min(999,inventoryTransferQuantity(a,available));
+  const moved=carryPackMove(pouch,pending,item,amount);
+  if(!moved)return msg(false,'Nothing loose to set down.');
+  // Put the player's own belongings at their feet, never inside somebody
+  // else's pile. Preserve both market provenance and item quality.
+  const d=depositDrop(s,p,pending.pack,sector(s,p.x,p.y));
+  if(!d){carryPackMove(pending,pouch,item,moved);return msg(false,'No clear ground to set that down.');}
+  if(pending.quality[item]!=null)d.qualities={[item]:pending.quality[item]};
+  if(pouch===p){
+   if(!p.pack[item]&&p.weapon===item&&!gearEquippedItem(p,'weapon'))p.weapon=null;
+   if(!p.pack[item]&&p.armor===item&&!gearEquippedItem(p,'armor'))p.armor=null;
+   if(!p.pack[item]&&p.workCargo===item)workCargo(s,p,null);
+  }
+  return {...msg(true,'Set down '+moved+' '+display(item)+' at your feet.'),transferred:moved};
+ }
+ const piles=areaSearchRows(s,p).filter(d=>areaSearchLoose(d)&&d.pack[item]>0);
+ const available=piles.reduce((n,d)=>Math.min(Number.MAX_SAFE_INTEGER,n+d.pack[item]),0);
+ let left=Math.min(999,inventoryTransferQuantity(a,available)),taken=0;
+ for(const d of piles){
+  if(left<=0)break;
+  const qty=Math.min(left,d.pack[item],quickPersonalRoom(s,p,pouch,item));
+  if(qty<=0)break;
+  bindMarketBag(d,d.pack);bindMarketBag(pouch,pouch.pack);
+  const moved=shift(d.pack,pouch.pack,item,qty);
+  if(!moved)continue;
+  if(d.qualities?.[item]!=null){const quality=pouch.quality??={};quality[item]=Math.max(quality[item]??0,d.qualities[item]);}
+  if(!d.pack[item]&&d.qualities)delete d.qualities[item];
+  if(!count(d.pack)&&!d.warPlanPapers?.length)delete s.drops[d.id];
+  left-=moved;taken+=moved;
+ }
+ return taken?{...msg(true,'Picked up '+taken+' '+display(item)+' from the search area.'),transferred:taken}:
+  msg(false,available?'There is no room for that stack.':'None of that loose item is still available in your search area.');
 }
 // Use the existing pickup radius and ownership rules; cargo in a pack,
 // a cart, a body or an NPC-reserved delivery isn't loose material.
@@ -5820,7 +5920,7 @@ function playerAttackMovementPace(p,now){
 const classMotion=new WeakMap();
 function noteClassMotion(s,p,x,y){if(Math.hypot(p.x-x,p.y-y)>.001){classMotion.set(p,s.time+.2);trailMotion(s,p,x,y,subclassWorldApi);tripWireMotion(s,p,x,y,subclassWorldApi);rimOilMotion(s,p,x,y,subclassWorldApi);sharpEdgeMotion(s,p,x,y,subclassWorldApi);moveVoluntaryTow(s,p,x,y);if(!s.sneakServerView&&s.subclassContactEventUntil>s.time)triggerClassEvent(s,p,'edictMotion',null,'motion');if(!s.sneakServerView&&s.subclassPenaltyActive)penaltyTurn(s,p);if(s.subclassMarrowBraceUntil>s.time)marrowChargeContact(s,p,{x,y});}}
 export function walk(s,p,d,dt,speed=3,wagon=false,jamb=false,facing=null,intent=null){
- if(p.subclassDirgeFleeUntil>s.time)return false;
+ if(realmRagdollLocked(s,p)||p.subclassDirgeFleeUntil>s.time)return false;
  if(cartChargeFor(s,p)&&!cartChargeAuthority.has(p))return false;
  const houndRide=p.role&&houndForRider(s,p),ride=p.role&&boneChassisFor(s,p);if(ride||houndRide){if(ride&&!bonePilotIsDriver(s,ride,p))return false;const dx=d.x-p.x,dy=d.y-p.y;if(Math.hypot(dx,dy)<.16)return true;predictRealmStep(s,p,dx,dy,dt,false);return Math.hypot(d.x-p.x,d.y-p.y)<.18;}
  const {x,y}=p;try{return realmWalkInternal(s,p,d,dt,speed,wagon,jamb,facing,intent);}finally{noteClassMotion(s,p,x,y);}
@@ -6740,6 +6840,7 @@ const boatApi={blocked:(s,x,y)=>blocked(s,x,y),locked:(s,p)=>royalDetained(s,p)|
 const chassisAutopilot=new WeakSet();
 const cartChargeAuthority=new WeakSet();
 export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
+ if(realmRagdollLocked(s,p)){stopRealmStride(p);return;}
   if(p.seatFixture&&Number.isFinite(dx+dy)&&Math.hypot(dx,dy)>1e-6&&dt>0)releasePlayerSeat(s,p);
  if(Math.hypot(dx,dy)>0&&p.subclassGridFlankMove)cancelGridFlank(p);
  if(p.subclassDirgeFleeUntil>s.time)return;
@@ -6873,6 +6974,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  if(!channel&&!p.mouseFacing){if(usesDuels(s))aimToward(p,dx,dy);else if(dx)p.face=Math.sign(dx);}
 }
 export function replayRealmMotion(s,p,path,budget=Infinity){
+ if(realmRagdollLocked(s,p)){stopRealmStride(p);return 0;}
  if(rtsPlayerLocked(p)||royalDetained(s,p)||s.warSpokenMuster===1&&battleCampDetained(s,p))path=[];
  if(p.rest||p.marketStallOpen||p.hp<=0||p.rescue)return 0;
  if(realmChannelBlocksMotion(p)&&path.length&&budget>0){interruptRealmChannel(p,p.livestockHandling?s:null);return 0;}
@@ -6887,7 +6989,7 @@ export function replayRealmMotion(s,p,path,budget=Infinity){
  return used;
 }
 export function predictRealmGoal(s,p,dt){
- if(rtsPlayerLocked(p)||royalDetained(s,p)||p.hp<=0||p.rest||p.marketStallOpen||!p.goal||isSoul(p)||realmChannelBlocksMotion(p))return;
+ if(realmRagdollLocked(s,p)||rtsPlayerLocked(p)||royalDetained(s,p)||p.hp<=0||p.rest||p.marketStallOpen||!p.goal||isSoul(p)||realmChannelBlocksMotion(p))return;
  if(p.seatFixture)releasePlayerSeat(s,p);
  if(horseForRider(s,p)){p.goal=null;return;}
  const pace=elementalChannelWalkPace(p,elementalChannelApi)??1;if(pace<=0){stopRealmStride(p);return;}
@@ -6913,6 +7015,12 @@ function nearNode(s,pos,kind,r=12,flag=null,access=null,item=null,eligible=null)
   const here=kind==='water'?null:nodeAt(s,x,y);
   if(kind==='water'?!waterAt(s,x,y):kind==='timber'?!standingTimber(here)&&!fallenTimber(here):here!==kind)continue;
   let pt={x:x+.5,y:y+.5};
+  if(kind==='water'){
+   // The coarse total contains fractional runoff. Point only to a
+   // collectable, physically wet column (or the real legacy source).
+   if(s.fineWaterVersion===1){const source=fineWaterGatherPoint(s,x,y);if(!source)continue;pt={x:source.x,y:source.y};}
+   else if(waterAt(s,x,y)<1)continue;
+  }
   if(kind!=='water'){
    if(s.settlementGen>=3){
     const stock=resourceNodeAt(s,x,y);
@@ -7024,6 +7132,7 @@ function livestockWildLine(s,a,b){
  return true;
 }
 function livestockWildStep(s,n,to,reach){
+ if(realmRagdollLocked(s,n))return false;
  const dx=to.x-n.x,dy=to.y-n.y,length=Math.hypot(dx,dy);
  if(length<.015||reach<=0)return false;
  const stride=Math.min(length,reach)*snowTravelPace(s,n.x,n.y);
@@ -7501,7 +7610,7 @@ function livestockServices(s,freeShelter=false){
  return {
   hash:(x,y,k)=>hash(s.seed,x,y,k),
   rng:id=>Array.from(id).reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))|0,0),
-  habitat:q=>livestockHabitat(s,q),dry:q=>livestockGround(s,q),playerWalk:REALM_WALK_SPEED,
+  habitat:q=>livestockHabitat(s,q),dry:q=>livestockGround(s,q),playerWalk:REALM_WALK_SPEED,ragdollLocked:n=>realmRagdollLocked(s,n),
   followGround:q=>livestockGround(s,q)||!blocked(s,q.x,q.y)&&!roomAt(s,q.x,q.y)&&Number.isFinite(roadSurfaceHeight(s,q.x,q.y)),
   followPoint:p=>{
    const b=record(s.buildings,p.inside);
@@ -8073,10 +8182,13 @@ function harvestUnpaced(s,p,k,mode,works=false,exactWater=null,grassSlot=null){
  if(waterDraw){
   // A spring has a visible mouth; a bucket dipped into open water targets
   // the selected tile instead of a tree or plant offset within that tile.
-  const at=exactWater&&s.fineWaterVersion===1&&kindHere!=='spring'&&Math.floor(exactWater.x)===x&&Math.floor(exactWater.y)===y?exactWater:kindHere==='spring'?pos:tile;
+  const fine=s.fineWaterVersion===1,exact=fine&&kindHere!=='spring'&&exactWater&&Math.floor(exactWater.x)===x&&Math.floor(exactWater.y)===y;
+  const source=fine?(exact?(fineWaterGatherable(s,exactWater.x,exactWater.y)?exactWater:null):fineWaterGatherPoint(s,x,y)):tile;
+  if(!source)return 'This source is dry or too shallow to scoop.';
+  const at=kindHere==='spring'?pos:source;
   if(distance(p,at)>1.7)return 'Walk within reach first.';
-  if(s.realmSight===1&&exactWater&&!realmCanSee(s,p,at))return 'Choose water you can see.';
-  if(!(at===exactWater?gatherFineWater(s,at.x,at.y):takeSurfaceWater(s,x,y)))return 'This source is dry.';
+  if(s.realmSight===1&&!realmCanSee(s,p,at))return 'Choose water you can see.';
+  if(!(fine?gatherFineWater(s,source.x,source.y):takeSurfaceWater(s,x,y)))return 'This source is dry or too shallow to scoop.';
   add(p.pack,'water',1);return null;
  }
  if(kindHere==='grass'){
@@ -13309,7 +13421,7 @@ function loseSoldier(s,target){
  if(target.unit&&target.hp<=0){if(s.people[target.id]===target)leaveCharacterBody(s,target);target.inside=null;}
 }
 function launch(s,attacker,target,w,k,mult=1,splash=false){
- if(combatPartyAllies(s,attacker,target))return;
+ if(realmRagdollLocked(s,attacker)||combatPartyAllies(s,attacker,target))return;
  if(w.line==='melee'){
   hit(s,attacker,target,w,k,mult);
   if(splash){
@@ -13707,7 +13819,7 @@ function classForcedMove(s,n,dx,dy,kind='push',sourceType=null,flowElement=null)
  if(['push','pull'].includes(kind)&&Math.hypot(dx,dy)>.01&&classMireRoot(s,n))return false;
  const factor=(kind==='push'?Math.max(0,1-classBuff(s,n,'knockbackResist')):1)*(['A','W'].includes(flowElement)?1-clamp(classBuff(s,n,'flowResist'),0,1):1);
  const moved=factor>0&&classMove(s,n,dx*factor,dy*factor);
- if(moved&&kind==='push'&&Math.hypot(dx,dy)*factor>.25)n.bodyImpulse={at:s.time,x:dx,y:dy};
+ if(moved&&kind==='push'&&Math.hypot(dx,dy)*factor>.25)impactRagdoll(s,n,dx,dy);
  return moved;
 }
 function sneakSpellStamp(s,p){
@@ -13806,7 +13918,7 @@ function materialSconceFuel(s,b,id){
  return row?.day===materialSconceDay(s)?row.left:SCONCE_MAX_FUEL;
 }
 const materialSconceBurning=(s,b,id)=>materialSconceFuel(s,b,id)>0;
-function elementalSourceChoices(s,p,letter,{quick=false,dir=aimVector(p),guard=false,scanWater=true}={}){
+function elementalSourceChoices(s,p,letter,{quick=false,dir=aimVector(p),guard=false,scanWater=true,demand=190}={}){
  if(!physicalElements(s))return [];
  const room=s.buildings[p.inside],floor=houseLevel(p),radius=MATERIAL_SOURCE_RANGE,rows=[];
  const sight=q=>{
@@ -13877,7 +13989,7 @@ function elementalSourceChoices(s,p,letter,{quick=false,dir=aimVector(p),guard=f
   push(h,w.sea?'ocean':'hexWater',h,w.depth);
   if(rows.length===n)continue;
   gathered+=w.sea?FINE_WATER_BUCKET*180:w.mass;
-  if(gathered>=FINE_WATER_BUCKET*(quick?1:190))break;
+  if(gathered>=FINE_WATER_BUCKET*(quick?1:Math.max(190,Math.min(1800,demand))))break;
  }
  for(const well of nearbyBuildings(s,p.x,p.y,radius))if(well.type==='well'&&canReachWell(s,p,well)){
   const q=wellWaterStatus(s,well);
@@ -13959,9 +14071,10 @@ function chargeMaterials(s,p,cast,outcome){
   noticeLightActors.delete(s);noticeLightIndices.delete(s);
  }
  if(spells.has('W')){
+  const surge=outcome.kind==='spell'&&outcome.tier>=4&&cast.fundedSeconds>=20&&!cast.interrupted?Math.min(1500,160+(cast.fundedSeconds-8)*12):0;
   const wanted=guard?Math.round(8+f*5+cast.fundedSeconds):
-    Math.round((5+f*6+cast.fundedSeconds*1.15)*cast.elements.filter(c=>c==='W').length/cast.elements.length);
-  let left=wanted;const rows=elementalSourceChoices(s,p,'W'),points=[];
+    Math.round((5+f*6+cast.fundedSeconds*1.15+surge)*cast.elements.filter(c=>c==='W').length/cast.elements.length);
+  let left=wanted;const rows=elementalSourceChoices(s,p,'W',{demand:wanted}),points=[];
   const draw=(q,n)=>{if(n>0){left-=n;if(points.length<8)points.push(q.point);}};
   for(const q of rows){
    if(left<=0)break;
@@ -13986,8 +14099,10 @@ function chargeMaterials(s,p,cast,outcome){
    for(const point of take.points)if(points.length<8)points.push({...point,h:point.depth,inside:null,houseHeight:0});
   }
   for(const q of rows)if(left>0&&q.kind==='ocean'){
-   let n=0;while(left>n&&gatherFineWater(s,q.point.x,q.point.y))n++;
-   draw(q,n);if(n===0)break;
+   const cell=fineWaterCell(s,...terrainHex(q.point.x,q.point.y));
+   const n=cell.sea&&!cell.ice&&s.waterCycle?Math.min(left,oceanWaterAvailable(s)):0;
+   if(n&&drawOceanWater(s,n)){draw(q,n);break;}
+   if(!n)continue;
   }
   sources.W=points;result.waterPackets=wanted-left;
  }
@@ -14259,13 +14374,21 @@ function materialVegetation(s,a){
  }
  return list;
 }
-function removeMagicPlant(s,row,fallen=false){
+function removeMagicPlant(s,row,fallen=false,impact=null){
  const {n,u,v}=row,root=resourceRootStamp(n),base=s.nodes[cellKey(u,v)]??{};
+ const companion=base.grassCompanion?{grassCompanion:base.grassCompanion,meadowAnchor:base.meadowAnchor}:{};
  if(n.kind==='grass')recordGrassClump(s,u,v,n,{kind:'clear',amount:0,ready:0,...root});
  else if(fallen){
-  s.nodes[cellKey(u,v)]={kind:'stump',amount:10,cap:10,ready:0,regrows:false,species:n.species,design:n.design,elementalStumpAt:s.time,...root};
-   if(standingTimber(n.kind))treeFallSound(s,n);
- }else s.nodes[cellKey(u,v)]={kind:'clear',amount:0,ready:0,...root,...(base.grassCompanion?{grassCompanion:base.grassCompanion,meadowAnchor:base.meadowAnchor}:{})};
+  // The ordinary harvesting fall animation is driven by authoritative node
+  // state, not a short-lived cue. A burned tree uses that same real trunk,
+  // keeps its root in the world until the fall ends, and never regrows.
+  const angle=hash(s.seed,u,v,41983)*Math.PI*2;
+  const vx=n.x-(impact?.x??n.x),vy=n.y-(impact?.y??n.y),length=Math.hypot(vx,vy);
+  const amount=s.wildwoodVersion===1?STUMP_MATERIAL:Math.max(1,Math.min(10,n.cap??10));
+  s.nodes[cellKey(u,v)]={...companion,kind:'deadStump',amount,cap:amount,treeCap:n.cap,ready:0,regrows:false,species:n.species,design:n.design,
+   elementalStumpAt:s.time,fellAt:s.time,fallX:length>.07?vx/length:Math.cos(angle),fallY:length>.07?vy/length:Math.sin(angle),...root};
+  if(standingTimber(n.kind))treeFallSound(s,n);
+ }else s.nodes[cellKey(u,v)]={kind:'clear',amount:0,ready:0,...root,...companion};
  bumpMap(s);
 }
 // A physical fire only sustains itself on finite combustible material.
@@ -14389,13 +14512,13 @@ function burnMaterial(s,a,progress,stage){
  if(!a.inside){
   for(const row of materialVegetation(s,a)){
    const {n}=row,wood=['tree','deadTree'].includes(n.kind),thick=['stump','deadStump','fallenTree'].includes(n.kind);
-   if(wood&&progress>=3.6){
-    removeMagicPlant(s,row,true);fallen=true;
-    const dx=n.x-a.x,dy=n.y-a.y,d=Math.hypot(dx,dy)||1;
-    elementalCue(s,{x:n.x,y:n.y,tx:n.x+dx/d*1.2,ty:n.y+dy/d*1.2,mode:'worldTopple',color:'#72543b',radius:.43,lifetime:.8});
+   if(wood&&progress>=Math.min(7.2,3.7+Math.sqrt(Math.max(1,n.cap??4))*.34)){
+    removeMagicPlant(s,row,true,a);fallen=true;
     eventPoint(s,'burst',n.x,n.y,n.x,n.y,n,'wood',false);
    }
-   else if(!wood&&progress>=(thick?(stage?3.25:4.5):1.35)&&s.time-(s.nodes[cellKey(row.u,row.v)]?.elementalStumpAt??-Infinity)>1.05*REALM_PLAY_RATE)removeMagicPlant(s,row);
+   // Do not clear the actual root before the established 1.4 simulation
+   // second trunk animation ends, even if an adjacent fire is hotter.
+   else if(!wood&&progress>=(thick?(stage?3.25:4.5):1.35)&&s.time-(s.nodes[cellKey(row.u,row.v)]?.elementalStumpAt??-Infinity)>=1.4)removeMagicPlant(s,row);
   }
  }
  const source=elementalActor(s,a.owner);
@@ -14428,16 +14551,20 @@ function debrisNatureCandidates(s,c,at,r,force,kind){
  const source=materialSourceActor(s,c);if(!source)return [];
  const reserve=new Set();
  for(const j of Object.values(s.nomadJourneys??{}))for(const id of nomadReservedNodes(s,j))reserve.add(id);
- // Sample at most 81 coarse cells and send at most three natural objects from any cast.
- const radius=Math.min(r,3.7),left=Math.floor(at.x-radius),right=Math.floor(at.x+radius);
+ // A paid high-tier contact samples a finite wider area, while ordinary
+ // attacks and the fixed global flight cap stay unchanged.
+ const surge=clamp(((c.seconds??c.fundedSeconds??0)-20)/79,0,1);
+ const radius=Math.min(r,3.7+1.3*surge),left=Math.floor(at.x-radius),right=Math.floor(at.x+radius);
  const top=Math.floor(at.y-radius),bottom=Math.floor(at.y+radius),out=[];
  for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
   const key=cellKey(x,y);
   if(reserve.has(key)||s.nodes[key]?.reserved||Math.hypot(x+.5-at.x,y+.5-at.y)>radius+.55)continue;
   const n=resourceNodeAt(s,x,y,{grassSlot:0});if(!n||!natureDebrisKinds.has(n.kind))continue;
   const type=naturalFlightType(n.kind);
-  if(kind==='F'&&type!=='brush'||type==='boulder'&&n.amount<=0||!Number.isFinite(n.x+n.y)||distance(n,at)>radius||
-    !sameRealmLand(s,at,n)||fineEarthProtected(s,source,n.x,n.y,true))continue;
+  // Fire chars and drops actual trees via the wildfire solver. At truly
+  // cataclysmic power its blast can also scatter exposed stone.
+  if(kind==='F'&&type!=='brush'&&!(type==='boulder'&&surge>=.60&&force>=7)||type==='boulder'&&n.amount<=0||!Number.isFinite(n.x+n.y)||distance(n,at)>radius||
+    c.origin&&distance(n,c.origin)<.68||!sameRealmLand(s,at,n)||fineEarthProtected(s,source,n.x,n.y,true)||cemeteryReserved(s,...terrainHex(n.x,n.y)))continue;
   const weight=type==='boulder'?4.5+Math.min(4,n.amount*.10):type==='timber'?8.1+Math.min(2.8,(n.cap??5)*.06):2.8+(n.kind==='sapling'?.6:0);
   if(force<weight*.55)continue;
   const size=type==='timber'?Math.min(1.9,1.02+(n.cap??4)*.032):type==='boulder'?Math.min(.74,.30+n.amount*.032):.46;
@@ -14455,7 +14582,7 @@ function materialFlightLift(s,q,c){
    size:item.size,volume:item.volume,originX:point.x,originY:point.y,sourceId:c.sourceId};
  }
  const live=resourceNodeAt(s,item.x,item.y,{grassSlot:0});
- if(!live||live.kind!==item.n.kind||fineEarthProtected(s,source,live.x,live.y,true))return null;
+ if(!live||live.kind!==item.n.kind||fineEarthProtected(s,source,live.x,live.y,true)||cemeteryReserved(s,...terrainHex(live.x,live.y)))return null;
  removeMagicPlant(s,{n:live,u:item.x,v:item.y});
  if(s.grassFlood)delete s.grassFlood[item.key];
  const {design,species,cap,amount,axes,fiberReserve}=live;
@@ -14469,21 +14596,43 @@ function settleMagicDebris(s,n,j){
   attempts.push({x:n.x-j.dx*t,y:n.y-j.dy*t},{x:n.x-j.dy*t,y:n.y+j.dx*t},{x:n.x+j.dy*t,y:n.y-j.dx*t});
  }
  attempts.push({x:n.originX,y:n.originY});
- const free=(p,forNode)=>{
-  if(!source||!sameRealmLand(s,n,p)||fineEarthProtected(s,source,p.x,p.y,true)||wetPlacementTile(s,Math.floor(p.x),Math.floor(p.y)))return false;
+ const free=(p,forNode,allowFlood=false)=>{
+  if(!source||!sameRealmLand(s,n,p)||fineEarthProtected(s,source,p.x,p.y,true)||cemeteryReserved(s,...terrainHex(p.x,p.y))||
+   (!allowFlood&&wetPlacementTile(s,Math.floor(p.x),Math.floor(p.y)))||allowFlood&&marineWaterAt(s,p.x,p.y))return false;
   const obj=resourceNodeAt(s,Math.floor(p.x),Math.floor(p.y),{grassSlot:0});
   return !forNode||!obj||obj.kind==='grass';
  };
- const at=attempts.find(p=>free(p,n.debrisKind!=='earthChunk'));
- if(at&&n.debrisKind==='earthChunk'){
-  const [q,r]=terrainHex(at.x,at.y),k=hexKey(q,r),bank=s.fineEarth??={},old=bank[k];
-  if((old||Object.keys(bank).length<VOXEL_EDIT_MAX)&&!old?.opened&&!old?.cuts&&!old?.magicFault){
-   bank[k]={...old,magicGrade:(old?.magicGrade??0)+n.volume,magicMaterial:'stone'};materialApi.terrainChanged(s,[at]);
+ const chunk=n.debrisKind==='earthChunk';
+ let at=attempts.find(p=>free(p,!chunk));
+ if(!at&&!chunk){
+  // A flood can wet every nearby landing spot. A tree, rock or bush still
+  // exists on the bed when its actual dry landing is unavailable, instead
+  // of disappearing when a moving water spell covers its original root.
+  const home={x:n.originX,y:n.originY},nearby=[home,...attempts];
+  for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)nearby.push({x:Math.floor(home.x)+x+.5,y:Math.floor(home.y)+y+.5});
+  at=nearby.find(p=>free(p,true))??nearby.find(p=>free(p,true,true));
+ }
+ if(chunk){
+  const bank=s.fineEarth??={};
+  const land=[at,...attempts].filter(Boolean).find(p=>{
+   if(!free(p,false))return false;
+   const old=bank[hexKey(...terrainHex(p.x,p.y))];
+   return (old||Object.keys(bank).length<VOXEL_EDIT_MAX)&&!old?.opened&&!old?.cuts&&!old?.magicFault&&(old?.magicGrade??0)+n.volume<=2.4;
+  });
+  if(land){
+   const k=hexKey(...terrainHex(land.x,land.y)),old=bank[k];
+   bank[k]={...old,magicGrade:(old?.magicGrade??0)+n.volume,magicMaterial:'stone'};materialApi.terrainChanged(s,[land]);
+  }else{
+   // A chunk caught against a newly cut ravine returns to its paid source.
+   const home={x:n.originX,y:n.originY},k=hexKey(...terrainHex(home.x,home.y)),row=bank[k];
+   if(row&&free(home,false,true)&&!row.opened&&!row.cuts&&(row.magicGrade??0)+n.volume<=2.4){
+    row.magicGrade=(row.magicGrade??0)+n.volume;row.magicDraw=Math.max(0,(row.magicDraw??0)-n.volume);materialApi.terrainChanged(s,[home]);
+   }
   }
  }else if(at){
   const x=Math.floor(at.x),y=Math.floor(at.y),key=cellKey(x,y),prev=s.nodes[key],brush=n.debrisKind==='brush';
   let amount=n.amount,cap=n.cap;
-  if(brush)amount=Math.max(0,Math.floor((amount??0)*.56));
+  if(brush)amount=Math.max(0,Math.floor((amount??0)*(j.element==='F'?.55-.32*(j.surge??0):.85-.50*(j.surge??0))));
   const kind=n.debrisKind==='boulder'?'stone':brush?n.kind==='sapling'?'bush':n.kind:'fallenTree';
   const root={offsetU:Math.max(.025,Math.min(.975,at.x-x)),offsetV:Math.max(.025,Math.min(.975,at.y-y))};
   s.nodes[key]={kind,...root,amount,cap,species:n.species,design:n.design,...(n.axes?{axes:n.axes}:{}),
@@ -14494,7 +14643,7 @@ function settleMagicDebris(s,n,j){
   // Fallback keeps original resource quantity if the roll ends somewhere blocked.
   const safe=attempts.find(p=>free(p,false));if(safe){
    const item=n.debrisKind==='boulder'?'stone':n.debrisKind==='brush'?'fiber':'wood';
-   const count=Math.max(0,Math.floor((n.amount??0)*(n.debrisKind==='brush'?.56:1)));
+   const count=Math.max(0,Math.floor((n.amount??0)*(n.debrisKind==='brush'?(j.element==='F'?.55-.32*(j.surge??0):.85-.50*(j.surge??0)):1)));
    if(count)depositDrop(s,safe,{[item]:count},sector(s,safe.x,safe.y));
   }
  }
@@ -14534,6 +14683,17 @@ const materialApi={
   const h=fineWaterCell(s,...terrainHex(x,y),{legacy:false});
   return h.ice?false:pourFineWater(s,x,y,n);
  },
+ waterFront:pourFineWaterFront,waterImpulse:advectFineWater,returnWater:(s,n)=>returnFineOceanWater(s,n*FINE_WATER_BUCKET),
+ vaporizeWater(s,c,cells,packets){
+  if(!s.waterCycle||packets<1)return 0;
+  const source=materialSourceActor(s,c);if(!source)return 0;
+  const eligible=cells.filter(h=>sameRealmLand(s,source,h)&&!fineEarthProtected(s,source,h.x,h.y,true)&&!cemeteryReserved(s,h.q,h.r)&&!fineWaterCell(s,h.q,h.r).ice);
+  const result=drainFineWaterCells(s,eligible,packets);
+  // Evaporated liquid is returned to the same finite hydrology reserve,
+  // not destroyed or conjured; later rain/rivers continue that ledger.
+  if(result.packets)returnFineOceanWater(s,result.packets*FINE_WATER_BUCKET);
+  return result.packets;
+ },
  fuel:materialFireFuel,
  burnNode:burnMaterial,
  weatherGround(s,c,element,at,h,strong){
@@ -14541,6 +14701,14 @@ const materialApi={
   if(!source||!sameRealmLand(s,at,h)||fineEarthProtected(s,source,h.x,h.y,true))return null;
   if(element!=='W'&&fineWaterCell(s,h.q,h.r).depth>.04)return null;
   if((element==='F'||strong)&&!materialApi.clear(s,at,h))return null;
+  const q=fineTerrainMaterial(s,h.q,h.r);
+  return q.substrate??q.type;
+ },
+ cinematicGround(s,c,h){
+  const source=materialSourceActor(s,c);
+  if(!source||!sameRealmLand(s,c.origin,h)||fineEarthProtected(s,source,h.x,h.y,true)||cemeteryReserved(s,h.q,h.r)||s.subclassFieldGraves?.[hexKey(h.q,h.r)]||marineWaterAt(s,h.x,h.y))return null;
+  const water=fineWaterCell(s,h.q,h.r);
+  if(water.ice||water.depth>.04&&!c.elements?.includes('W'))return null;
   const q=fineTerrainMaterial(s,h.q,h.r);
   return q.substrate??q.type;
  },
@@ -14589,11 +14757,11 @@ const materialApi={
   return output;
  },
  tossed(s,n,k){
-  if(k==='actor'){
-   n.goal=null;n.dest=null;stopRealmStride(n);
-   applyElementalStatus(s,n,{id:'stagger',magnitude:1,duration:.80},{id:'wind',x:n.x,y:n.y},elementalRuntime);
+  if(k==='actor'||k==='animal'){
+   beginRagdoll(s,n,Math.max(s.time,n.elementalRise?.to??s.time)+RAGDOLL_LANDING);
+   if(k==='actor')applyElementalStatus(s,n,{id:'stagger',magnitude:1,duration:.80},{id:'wind',x:n.x,y:n.y},elementalRuntime);
+   if(k==='animal'){n.task=null;n.evaluateAt=realmCalendarTime(s)+Math.max(.8*REALM_PLAY_RATE,n.ragdollUntil-s.time);}
   }
-  if(k==='animal'){n.task=null;n.evaluateAt=realmCalendarTime(s)+.8*REALM_PLAY_RATE;}
  },
  flightStep(s,n,at,j){
   if(!sameRealmLand(s,n,at)||wallBlocks(s,at.x,at.y,.16))return false;
@@ -14611,7 +14779,9 @@ const materialApi={
    elementalCue(s,{x:n.x,y:n.y,mode:'impact',color:'#ac936a',radius,lifetime:.38});
    return;
   }
-  if(k==='actor'||k==='animal'){const fall=Math.max(0,j.base-groundHeight(s,n.x,n.y));
+  if(k==='actor'||k==='animal'){
+   beginRagdoll(s,n,s.time+RAGDOLL_LANDING);
+   const fall=Math.max(0,j.base-groundHeight(s,n.x,n.y));
    // Only the vertical fall contribution is caught; horizontal crash and
    // airborne impact energy are not cancelled by a safety line.
    const caught=fall>.3&&classFallAnchorCatch(s,n,fall);physicalDamage(s,n,Math.max(0,force-(caught?fall*18:0)),'Wind landing',j);}
@@ -14666,6 +14836,57 @@ export function realmPhalanxIntercept(s,cast,phase,at,target){
  }
  return null;
 }
+// Small, paid environmental spillover while a real cast is building.
+// It is deliberately distinct from release: no attack, no free material,
+// no caster-underfoot edit, and at most one local beat per 12 funded seconds.
+function channelEnvironmentalBeat(s,p,c,beforeSeconds,beforeMana){
+ if(p.elementalChannel!==c||!physicalElements(s)||!alive(p)||p.ghost||p.offline||p.rescue||p.inside||p.fortWall||Number.isFinite(p.excavationZ)||c.media?.card||c.defensive||c.subtle||
+    !(c.fundedSeconds>=20&&c.fundedSeconds>beforeSeconds&&c.manaSpent>beforeMana)||!c.elements?.length)return;
+ const beat=Math.min(8,1+Math.floor((c.fundedSeconds-20)/12));
+ if(beat<=(c.environmentBeat??0))return;c.environmentBeat=beat;
+ if(sector(s,p.x,p.y)&&!canBuildProperty(s,p,s.buildings[sector(s,p.x,p.y)]))return;
+ const force=clamp((c.fundedSeconds-20)/79,0,1),r=1.35+2.05*force;
+ const theta=2*Math.PI*hash(s.seed,Math.floor(p.x)+beat,Math.floor(p.y)+(c.id??0),67619),v={x:Math.cos(theta),y:Math.sin(theta)};
+ const dry=h=>distance(p,h)>1.05&&distance(p,h)<=r&&sameRealmLand(s,p,h)&&!fineEarthProtected(s,p,h.x,h.y,true)&&!cemeteryReserved(s,h.q,h.r)&&!s.subclassFieldGraves?.[hexKey(h.q,h.r)]&&!materialApi.wet(s,h)&&!fineWaterCell(s,h.q,h.r).ice&&materialApi.clear(s,p,h);
+ // At most a few local existing water packets shift through open faces.
+ // This does not draw a bucket/sea or mint water until a successful cast.
+ if(c.elements.includes('W')||c.elements.includes('A')&&beat>=3)
+  advectFineWater(s,p,v,Math.min(3.1,r),.10+.23*force,Math.floor(2+10*force));
+ if(c.elements.includes('F')&&beat>=2){
+  const plan=fanGroundFirePlan(s,p,v,materialApi,h=>{const [q,r]=terrainHex(h.x,h.y);return distance(p,h)>1.65&&dry({...h,q,r});});
+  if(plan)fanGroundFire(s,p,plan,materialApi);
+  else if(beat>=3){
+   // A spark can only leave the caster's own still-lit carried torch,
+   // ignite real nearby fuel, and debit that same source on success.
+   const source=elementalSourceChoices(s,p,'F',{quick:true}).find(q=>q.kind==='portable'&&q.record===p&&q.record.portableLight?.litUntil>s.time+2*REALM_PLAY_RATE);
+   if(source){
+    const points=[...hexesOverRect(p.x-r,p.y-r,p.x+r,p.y+r,TERRAIN_HEX_RADIUS)].filter(h=>distance(p,h)>.82&&distance(p,h)<=r).sort((a,b)=>((b.x-p.x)*v.x+(b.y-p.y)*v.y)-((a.x-p.x)*v.x+(a.y-p.y)*v.y)||a.q-b.q||a.r-b.r).slice(0,24).filter(h=>distance(p,h)>1.65&&dry(h));
+    const at=points.find(h=>materialApi.fuel(s,h,p.id)>0&&igniteContactFire(s,h,.8+.7*force,p.id,materialApi));
+    if(at){p.portableLight.litUntil-=1.25*REALM_PLAY_RATE;noticeLightActors.delete(s);}
+   }
+  }
+ }
+ if(c.elements.includes('E')&&beat>=3){
+  // A shallow fissure and opposing berm on adjacent hex edges. Equal
+  // signed grade keeps local soil volume intact; never edit structures,
+  // waterways, graves, or the cell occupied by the caster.
+  const bank=s.fineEarth??={},capacity=Object.keys(bank).length;
+  const allowed=h=>{const k=hexKey(h.q,h.r),o=bank[k];return dry(h)&&!wetPlacementTile(s,Math.floor(h.x),Math.floor(h.y))&&(!o||!o.wardLift&&!o.magicFault&&!o.opened&&!o.cuts&&!o.pools&&Math.abs(o.magicGrade??0)<2.1&&Math.abs(o.channelGrade??0)<.16)&&!nearCombat(s,h.x,h.y,.46).some(n=>alive(n)&&distance(n,h)<.46);};
+  const points=[...hexesOverRect(p.x-r,p.y-r,p.x+r,p.y+r,TERRAIN_HEX_RADIUS)].filter(h=>distance(p,h)>.82&&distance(p,h)<=r).sort((a,b)=>((b.x-p.x)*v.x+(b.y-p.y)*v.y)-((a.x-p.x)*v.x+(a.y-p.y)*v.y)||a.q-b.q||a.r-b.r).slice(0,36).filter(allowed);
+  for(const a of points.slice(0,10)){
+   const ak=hexKey(a.q,a.r),first=bank[ak]??{},choices=neighbors.map(([dq,dr])=>({q:a.q+dq,r:a.r+dr,...hexCenter(a.q+dq,a.r+dr,TERRAIN_HEX_RADIUS)})).filter(allowed);
+   const b=choices.sort((x,y)=>Math.abs((x.x-a.x)*v.x+(x.y-a.y)*v.y)-Math.abs((y.x-a.x)*v.x+(y.y-a.y)*v.y))[0];
+   if(!b)continue;const bk=hexKey(b.q,b.r),second=bank[bk]??{};
+   if(capacity+Number(!bank[ak])+Number(!bank[bk])>VOXEL_EDIT_MAX)continue;
+   const amount=Math.min(.035+.060*force,.18+(first.channelGrade??0),.18-(second.channelGrade??0));
+   if(amount<.012)continue;
+   const edge=(h,other)=>{const cs=hexCorners(h.q,h.r,TERRAIN_HEX_RADIUS);let best=0,score=Infinity;for(let i=0;i<6;i++){const j=(i+1)%6,d=Math.hypot((cs[i].x+cs[j].x)*.5-other.x,(cs[i].y+cs[j].y)*.5-other.y);if(d<score){score=d;best=i;}}return 1<<best;};
+   bank[ak]={...first,magicGrade:(first.magicGrade??0)-amount,channelGrade:(first.channelGrade??0)-amount,magicSeams:(first.magicSeams??0)|edge(a,b)};
+   bank[bk]={...second,magicGrade:(second.magicGrade??0)+amount,channelGrade:(second.channelGrade??0)+amount,magicSeams:(second.magicSeams??0)|edge(b,a)};
+   s.elementalSeams=true;materialApi.terrainChanged(s,[a,b]);break;
+  }
+ }
+}
 const elementalRuntime={
  scaleProjectileLaunch:(s,p,at)=>scaleProjectile(s,p,subclassWorldApi,at),scaleProjectileDamage:(s,p)=>classValue(s,p,{op:'damage',dice:[1,6]}),
  classWardMagic,
@@ -14673,7 +14894,8 @@ const elementalRuntime={
  phalanxIntercept:realmPhalanxIntercept,
  coffinAreaGuard:(s,c,p,at,target)=>blockCoffinArea(s,elementalActor(s,c.sourceId),target,p.damage>0,(c.profile?.weights?.W??0)>0?'splash':'area'),
  marrowImmune,
- materials:physicalElements,materialImpact:(s,c,p,a,v,fits)=>materialImpact(s,c,p,a,v,materialApi,fits),
+ forcedProne:(s,n,until)=>beginRagdoll(s,n,until),
+ materials:physicalElements,materialImpact:(s,c,p,a,v,fits)=>materialImpact(s,c,p,a,v,materialApi,fits),materialFinish:(s,c)=>finishMaterialWater(s,c,materialApi),
  projectileContact:realmProjectileContact,
  prepareMaterials:(s,c,o)=>{const p=s.players?.[c.actor?.role];return p?.id===c.sourceId?chargeMaterials(s,p,c,o):null;},
  windingContact:noteWindingContact,dualCoreEnergy:(s,n,owner,target)=>classDirectDamage(s,n,target,{damageType:['fire','lightning']},classValue(s,owner,{op:'damage',dice:[2,6]}),true),
@@ -14846,7 +15068,7 @@ const elementalChannelApi={
   const a=c.origin,d=c.dir??aimVector(p),radial=kind==='light'||kind==='golem'||kind==='ward'&&o.allDirections;
   elementalCue(s,{...a,ownerId:p.id,ownerRole:p.role,mode:'castSignature',signature:kind,name:o.name,
    artElements:[...c.elements].slice(0,3),letters:[...new Set(c.elements)].slice(0,3),angle:Math.atan2(d.y,d.x),radial,tx:a.x,ty:a.y,
-   radius:kind==='fizzle'?.32:kind==='ward'?1.08:radial?1.1:1.95,tier:o.tier,mana:c.manaSpent,
+   radius:kind==='fizzle'?.32:kind==='ward'?1.08:radial?1.1:1.95,tier:o.tier,mana:c.manaSpent,seconds:c.fundedSeconds,
    lifetime:kind==='fizzle'?.34:kind==='light'?.72:.85});
  },
  trialElement:(s,p)=>magicTrialElement(s,p,magicAcademyApi),isExam:(s,p)=>magicExamActive(s,p,magicAcademyApi),
@@ -15197,6 +15419,7 @@ function attackInProgress(n,now){
 }
 function setGuard(s,n,held,outcome=null){
  if(!held){n.guardHeld=false;return null;}
+ if(realmRagdollLocked(s,n))return 'Recover from the knockdown before guarding.';
  // Only the authority can take an uncommitted strike out of the queue.
  // Once contact/launch occurs, Block cannot undo the hit or recall a shot.
  const swing=n.combat;
@@ -15281,7 +15504,7 @@ function attackCue(s,n,k,w,at){
 }
 export function previewCombatCue(s,p,a,at=s.time){
  if(realmPackPose(s,p)?.hand||s.realmHandsVersion===1&&!fieldWeaponHandsReady(p))return null;
- if(!usesDuels(s)||p.hp<=0||a.action==='attack'&&p.carryingPlayerRole||p.guardHeld||attackInProgress(p,at)||(p.nextHit??0)>at+.035)return null;
+ if(!usesDuels(s)||realmRagdollLocked(s,p)||p.hp<=0||a.action==='attack'&&p.carryingPlayerRole||p.guardHeld||attackInProgress(p,at)||(p.nextHit??0)>at+.035)return null;
  const spell=a.action==='spell'?canonicalPossessionSpell(a.spell):null;
  const meleeAbility=a.action==='ability'&&a.stat==='strength';
  if(a.action!=='attack'&&!meleeAbility&&!spell)return null;
@@ -15349,6 +15572,7 @@ function femurKit(s,n){
 }
 function scaleMeleeKit(s,n,w){if(!w||w.line!=='melee'||w.classScaleReach)return w;const q=scaleBody(s,n);return q<1?{...w,range:w.range*q,classScaleReach:q}:w;}
 function startDuelAttack(s,n,k,w,options={}){
+ if(realmRagdollLocked(s,n))return 'Recover from the knockdown before attacking.';
  w=scaleMeleeKit(s,n,w);
  if(n.subclassRestrainedUntil>s.time&&classGrappled(s,n))return 'Your weapon arm is physically restrained.';
  if(classBuff(s,n,'weaponJam')>0&&w.line!=='magic'||classBuff(s,n,'spellJam')>0&&w.line==='magic'||(classBuff(s,n,'quiverJam')>0||pinJamActive(s,n,'quiver'))&&w.ammo)return 'Your weapon or ammunition is jammed.';
@@ -15422,7 +15646,86 @@ function startDuelAttack(s,n,k,w,options={}){
  if(s.subclassInitiativeUntil>s.time&&!options.door&&!options.workBite)classOpeningContest(s,n);
  return null;
 }
-function playerDuelAttack(s,n,a,strong=false){
+// Only the game realm's elapsed clock may charge a player's physical bow.
+// The client token identifies a press, not a duration, range, power or hit.
+export function realmArcheryDrawProfile(p,k,seconds=0){
+ const strength=Math.min(1,Math.sqrt(Math.max(0,specialRank(p,'strength')-1))/12);
+ const perception=Math.min(1,Math.sqrt(Math.max(0,specialRank(p,'perception')-1))/12);
+ const agility=Math.min(1,Math.sqrt(Math.max(0,specialRank(p,'agility')-1))/12);
+ const fullSeconds=(k==='crossbow'?2.15:1.8)*(1-.25*agility),charge=clamp(seconds/fullSeconds,0,1);
+ return {fullSeconds,charge,damage:.50+charge*(.85+.35*strength+.15*perception),
+  range:.48+charge*(.90+.28*strength+.24*perception),speed:.64+charge*(.50+.23*strength+.13*agility)};
+}
+const archeryExtraReady=(s,p)=>p.subclassExtraPrimaryTurn?.until>s.time&&p.subclassExtraPrimaryTurn.life===familyIdentity(p)&&p.nextHit>s.time&&!attackInProgress(p,s.time);
+function archeryDrawKit(s,p,allowReload=false){
+ if(!usesDuels(s)||!p?.role||!alive(p)||p.ghost||p.offline||p.rest||p.rescue||isSoul(p)||p.elementalMode||realmActionChannel(p)||
+  p.carryIce||p.bodyCarry||p.carryingPlayerRole||p.marketStallOpen||p.guardHeld||p.boatCarry||p.bodyCart||
+  royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p)||rtsPlayerLocked(p)||classIncapacitated(s,p)||p.stunnedUntil>s.time||
+  p.subclassRestrainedUntil>s.time||classBuff(s,p,'weaponJam')||classBuff(s,p,'quiverJam')||pinJamActive(s,p,'quiver')||
+  elementalStatus(p,'fear',s.time)||attackInProgress(p,s.time)||p.nextHit>s.time&&!archeryExtraReady(s,p)&&!(allowReload&&p.nextHit===p.archeryRecoveryUntil)||
+  s.realmHandsVersion===1&&!fieldWeaponHandsReady(p)||!['bow','crossbow'].includes(p.weapon)||
+  Object.values(s.ballistae??{}).some(b=>b.role===p.role&&b.aim&&distance(p,b)<1.4))return null;
+ const k=p.weapon,{w,modular}=heroWeapon(p,k);
+ if(!w||!modular&&!(p.pack?.[k]>0))return null;
+ return {k,w,modular};
+}
+function cancelArcheryDraw(p){
+ if(!p?.archeryDraw)return false;
+ delete p.archeryDraw;
+ if(p.combatCue?.archeryDrawing)p.combatCue=null;
+ return true;
+}
+function currentArcheryDraw(s,p){
+ const q=p?.archeryDraw,kit=q&&archeryDrawKit(s,p,true);
+ if(!q||!kit||q.life!==familyIdentity(p)||q.weapon!==kit.k||q.gear!==(kit.modular?.id??null)||
+  q.expires<=s.time||!p.combatCue?.archeryDrawing)return null;
+ return {q,kit};
+}
+function commitArcheryShot(s,p,a,profile){
+ const prior=p.nextHit,extra=archeryExtraReady(s,p);
+ if(extra)p.nextHit=s.time;
+ const error=playerDuelAttack(s,p,{...a,door:undefined},false,profile);
+ if(extra){if(error)p.nextHit=prior;else{delete p.subclassExtraPrimaryTurn;delete p.subclassExtraPrimaryUntil;}}
+ return error;
+}
+function archeryDrawAction(s,p,a){
+ if(typeof a.token!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(a.token))return msg(false,'That draw is not available.');
+ if(a.op==='cancel'){
+  if(p.archeryDraw?.token===a.token)cancelArcheryDraw(p);
+  return {...msg(true,''),archeryCancelled:true};
+ }
+ if(a.op==='start'){
+  const kit=archeryDrawKit(s,p,true);
+  if(!kit)return msg(false,'Equip a ready bow or crossbow, and finish your current action.');
+  if(p.archeryDraw?.released)return msg(false,'The previous arrow is about to release.');
+  if(p.archeryDraw?.token===a.token&&currentArcheryDraw(s,p))return msg(true,'');
+  const ammo=option(s,'ammoUse');
+  if(kit.w.ammo&&(p.pack?.[kit.w.ammo]??0)<ammo)return msg(false,'Not enough '+kit.w.ammo+' in your pack.');
+  cancelArcheryDraw(p);
+  const profile=realmArcheryDrawProfile(p,kit.k),start=s.time,expires=start+30*REALM_PLAY_RATE;
+  p.archeryDraw={token:a.token,weapon:kit.k,gear:kit.modular?.id??null,life:familyIdentity(p),started:start,expires};
+  const v=aimVector(p);
+  // This presentation cue holds a drawn pose. No combat, ammo debit,
+  // damage or projectile is committed until the same press releases.
+  p.combatCue={kind:'ranged',archeryDrawing:true,start,impact:start+profile.fullSeconds*REALM_PLAY_RATE,end:expires,contactEnd:expires,x:v.x,y:v.y,range:kit.w.range};
+  return msg(true,'');
+ }
+ if(a.op!=='release'||p.archeryDraw?.token!==a.token)return msg(false,'That shot was canceled or already released.');
+ const active=currentArcheryDraw(s,p);if(!active){cancelArcheryDraw(p);return msg(false,'The drawn shot is no longer ready.');}
+ if(active.q.released)return msg(false,'That arrow is already releasing.');
+ const seconds=Math.max(0,(s.time-active.q.started)/REALM_PLAY_RATE),profile=realmArcheryDrawProfile(p,active.kit.k,seconds);
+ // A release during the short nocking recovery is queued, not lost.
+ // Freeze power on release; subsequent elapsed time cannot add charge.
+ if(p.nextHit>s.time&&!archeryExtraReady(s,p)){
+  const aim=Array.isArray(a.aim)&&a.aim.length===2&&a.aim.every(Number.isFinite)?a.aim.map(v=>clamp(v,-1,1)):null;
+  active.q.released={aim,shotHeight:shotAimHeight(a.shotHeight),profile};
+  return {...msg(true,''),archeryQueued:true,charge:profile.charge};
+ }
+ cancelArcheryDraw(p);setRealmFacing(p,a.aim);
+ const error=commitArcheryShot(s,p,a,profile);
+ return error?msg(false,error):{...msg(true,''),archeryReleased:true,charge:profile.charge};
+}
+function playerDuelAttack(s,n,a,strong=false,archery=null){
  if(!strong&&addComboTap(s,n,a))return null;
  let k=n.weapon;
  const door=a.door?record(s.buildings,a.door):null;
@@ -15431,11 +15734,28 @@ function playerDuelAttack(s,n,a,strong=false){
  if(gun){
   k='ballista';
  }else if(k==='ballista')return 'Deploy and aim the mini-ballista before firing.';
- const {w,modular}=heroWeapon(n,k,gun);
+ let {w,modular}=heroWeapon(n,k,gun);
  if(!w)return 'Repair the broken weapon at a forge first.';
+ if(archery&&!gun&&['bow','crossbow'].includes(k)&&w.line==='ranged'){
+  w={...w,damage:w.damage*archery.damage,range:w.range*archery.range,speed:(w.speed??(w.ammo==='bolts'?15:12))*archery.speed,archeryCharge:archery.charge};
+ }else archery=null;
  if(door&&(architectureDoorless(door)||!door.hp||!door.door?.hp||distance(n,doorPoint(door))>1.65||houseLevel(n)))return 'Stand within reach of a solid door.';
  const err=startDuelAttack(s,n,k,w,{strong,gun,door:door?.id,comboCount:door?1:comboPresses(a),shotHeight:w.line==='ranged'?a.shotHeight:0,reach:w.line==='ranged'?((n.buffs?.eye??0)>s.time?(w.range+4)/w.range:1)*(1+specialBuff(n,'range')+((n.buffs?.eye??0)>s.time?specialBuff(n,'eyeRange'):0)):1});
- if(!err)classWeaponWear(s,n,modular);
+ if(!err){
+  classWeaponWear(s,n,modular);
+  if(archery&&n.combat&&n.combatCue){
+   // Release is the contact, not another delayed wind-up. The exact
+   // original projectile path handles cover, terrain and impact.
+   const cue=n.combatCue,v=n.combat.dir;
+   cue.start=s.time-.22;cue.impact=cue.contactEnd=s.time;cue.end=s.time+.30;cue.x=v.x;cue.y=v.y;
+   n.combat.impact=n.combat.contactEnd=s.time;delete n.combat.hitAt;
+   finishDuelAttacks(s,[n]);
+   // The held draw already supplies the wind-up. Keep only the post-shot
+   // recover/nock delay, not the old full auto-attack cycle.
+   n.nextHit=s.time+clamp((n.nextHit-s.time)*.15,.06,.24);
+   n.archeryRecoveryUntil=n.nextHit;
+  }
+ }
  return err;
 }
 function rayCircle(x,y,vx,vy,run,actor,r){
@@ -15497,12 +15817,13 @@ function shotFloor(s,n){
 }
 export function realmProjectileHeight(shot,d){const a=shot?.flight;return a?a.z0+d*(a.lift-d*a.fall):null;}
 export const realmProjectileSlope=(shot,d)=>shot?.flight?shot.flight.lift-2*d*shot.flight.fall:0;
-function arrowFlight(s,n,w,origin,mode,target=null){
+function arrowFlight(s,n,w,origin,mode,target=null,direction=null){
  const height=shotAimHeight(mode),speed=(w.speed??(w.ammo==='bolts'?15:12))*(1-.44*height),fall=REALM_ARROW_FALL/(2*speed*speed),z0=shotFloor(s,n)+.73*scaleBody(s,n);
  const gap=target?Math.max(1.05,distance(origin,target)):null;
  const horizon=w.range*(1.07+.48*height),lift=target?(shotFloor(s,target)+.62-z0)/gap+fall*gap:Math.min(fall*w.range*.77+height*.84,fall*horizon-.73/horizon);
  const landing=(lift+Math.sqrt(lift*lift+4*fall*.73))/(2*fall);
- return {speed,flight:{z0,lift,fall},travel:0,left:Math.max(target?gap+.9:w.range,landing+Math.min(3,w.range*.22))};
+ const downhill=typeof w.archeryCharge==='number'&&direction&&!n.inside&&!target?clamp((shotFloor(s,n)-groundHeight(s,origin.x+direction.x*w.range,origin.y+direction.y*w.range))*1.6,0,w.range*.4):0;
+ return {speed,flight:{z0,lift,fall},travel:0,left:Math.max(target?gap+.9:w.range,landing+Math.min(3,w.range*.22)+downhill)};
 }
 function projectileCoverHeight(s,b){
  const tier=buildingLevel(b);
@@ -15979,7 +16300,7 @@ function classKickPush(s,p,n,length,direction=null){
   const x=n.x+ux*step,y=n.y+uy*step;
   const before={x:n.x,y:n.y};
   if(!elementalDisplace(s,n,ux*step,uy*step)||distance(n,before)<step-.001)return classKickWallAt(s,n,x,y);
-  n.bodyImpulse={at:s.time,x:ux,y:uy};
+  impactRagdoll(s,n,ux,uy);
   noteClassMotion(s,n,before.x,before.y);
  }
  return false;
@@ -16182,6 +16503,7 @@ function mediumPossessContact(s,n,a){
 function finishDuelAttacks(s,actors){
  for(const n of actors){
   if(n.hp<=0||n.dead)continue;
+  if(realmRagdollLocked(s,n)){n.combat=null;n.combatCue=null;n.guardHeld=false;continue;}
   const a=n.combat;
   if(!a||(a.hitAt??a.impact)>s.time+1e-8)continue;
   if(a.w?.classMediumPossess){n.combat=null;mediumPossessContact(s,n,a);continue;}
@@ -16266,7 +16588,7 @@ function finishDuelAttacks(s,actors){
    if(!ok){n.magicFizzleUntil=s.time+3;continue;}
   }
   const speed=a.k==='ballista'?18:a.w.line==='ranged'?(a.w.speed??(a.w.ammo==='bolts'?15:12)):(a.w.speed??7.5),room=s.buildings[n.inside];
-  const physical=a.w.line==='ranged'?arrowFlight(s,n,{...a.w,speed},origin,a.shotHeight,a.arrowTarget):null;
+  const physical=a.w.line==='ranged'?arrowFlight(s,n,{...a.w,speed},origin,a.shotHeight,a.arrowTarget,a.dir):null;
   s.shots.push({free:true,source:n.id,ref:next(s,'missile'),x:origin.x,y:origin.y,x0:origin.x,y0:origin.y,born:s.time,vx:a.dir.x,vy:a.dir.y,left:a.w.range,w:scaleProjectile(s,n,subclassWorldApi)?{...a.w,classScaleDice:[1,6]}:a.w,k:a.k,mult:a.mult,
    speed,...(physical??{}),...(a.w.classBoneBolt?{thrownKind:'classBoneToss'}:null),classShotRules:takeClassShotRules(s,n,a.w),...(a.recoverAmmo?{recoverAmmo:true}:null),skip:room?.type==='tower'?room.id:null,inside:n.inside,...(a.allySafe?{allySafe:true}:null),houseHeight:houseLevel(n),...(a.fortAim?{fortWall:n.fortWall,fortHeight:n.fortHeight,fortRay:{from:n.fortWall,x:n.x,y:n.y,high:fortEyeLevel(s,n,.79),...a.fortAim}}:{}),expires:s.time+Math.max(2,(physical?.left??a.w.range)/(physical?.speed??speed)+1)});
   const launched=s.shots[s.shots.length-1];ambientProjectileWind(s,launched);if(shotRule(launched,'ghostPrecision'))ghostShotCue(s,launched);
@@ -18118,7 +18440,7 @@ function classReactionHistory(s,p){
  const life=familyIdentity(p);return (p.subclassSpentReactions??[]).filter(r=>r.life===life&&r.expires>s.time&&CLASS_REACTION_BAGS.has(r.bag));
 }
 function classReactionAvailable(s,p){
- return alive(p)&&!classBuff(s,p,'suppressReactions')&&!classMarkSuppress(s,p,{allied:elementalAllies});
+ return alive(p)&&!realmRagdollLocked(s,p)&&!classBuff(s,p,'suppressReactions')&&!classMarkSuppress(s,p,{allied:elementalAllies});
 }
 function spendClassReaction(s,p,bag,row){
  if(row.once===false)return;
@@ -18488,7 +18810,39 @@ function classHotbarRecovery(s,p,a){
  const row=skillHotbars(p),id=row.bars[row.active]?.[a.slot];
  return typeof id==='string'&&id.startsWith('subclass:')&&classSelfRecovery(s,p,subclassCastPlan(p,id.slice(9),null,'skill'));
 }
-function classIncapacitated(s,n){return ['prone','sleep','paralysis','wireRestraint'].some(k=>elementalStatus(n,k,s.time));}
+// Ragdoll is a physical lock distinct from a removable magic status.
+// Simulation time and presentation share the same grounded recovery
+// deadline, including the .52 wall-second rise-to-standing blend.
+const RAGDOLL_BLEND=.52*REALM_PLAY_RATE,RAGDOLL_IMPACT=.36,RAGDOLL_LANDING=.28;
+function realmRagdollLocked(s,n){
+ const now=s.time;
+ return (n?.ragdollUntil??0)>now||((n?.elementalRise?.to??0)>now&&!(n.subclassPierVaultUntil>now))||
+  (Number.isFinite(n?.bodyImpulse?.at)&&n.bodyImpulse.at+RAGDOLL_IMPACT+RAGDOLL_BLEND>now);
+}
+function ragdollActionAllowed(a){return ['status','stop','livingSave','endSpeak'].includes(a?.action)||a?.action==='guard'&&a.held===false;}
+function beginRagdoll(s,n,activeUntil){
+ if(!alive(n)||n.ghost||n.offline||n.rescue)return;
+ const was=n.ragdollUntil??0;
+ n.ragdollRecoverAt=Math.max(n.ragdollRecoverAt??0,activeUntil,s.time);
+ n.ragdollUntil=n.ragdollRecoverAt+RAGDOLL_BLEND;
+ n.stunnedUntil=Math.max(n.stunnedUntil??0,n.ragdollUntil);
+ // Always abandon scheduled attacks immediately. A stale pre-hit wind-up
+ // may never complete while the model is physically on the ground.
+ n.combat=null;n.combatCue=null;n.guardHeld=false;n.guardUntil=0;
+ n.goal=null;n.dest=null;delete n.livestockStrike;delete n.spoilsStrike;delete n.workPose;
+ stopRealmStride(n);
+ if(n.elementalChannel||n.role&&realmActionChannel(n))interruptRealmChannel(n,s);
+ if(n.role){
+  n.task=null;
+  if(n.seatFixture)releasePlayerSeat(s,n);
+ }
+ return was<n.ragdollUntil;
+}
+function impactRagdoll(s,n,x,y){
+ n.bodyImpulse={at:s.time,x,y};
+ beginRagdoll(s,n,s.time+RAGDOLL_IMPACT);
+}
+function classIncapacitated(s,n){return realmRagdollLocked(s,n)||['prone','sleep','paralysis','wireRestraint'].some(k=>elementalStatus(n,k,s.time));}
 function classTauntedTarget(s,n,r=12){
  const q=n?.subclassTaunt;if(!q||q.until<=s.time||n.role)return null;
  const target=elementalActor(s,q.id);
@@ -18889,6 +19243,7 @@ function stepThreadYanks(s,dt){
  if(!Object.keys(rows).length)delete s.subclassThreadMoves;
 }
 function stepClassControl(s,n,dt){
+ if(realmRagdollLocked(s,n)){n.combat=null;n.combatCue=null;n.guardHeld=false;stopRealmStride(n);return true;}
  if(marginPhased(s,n))return true;
  if(!alive(n)||n.ghost||n.offline)return false;
  if(s.subclassThreadMoves?.[n.id]?.until>s.time||threadStepAt.get(n)===s.time)return true;
@@ -22499,7 +22854,7 @@ function goblinRaidAudit(s){
 
 // Both editions deliver orders only from accepted ordinary speech. Only effects, not text, are saved.
 export function realmLivestockCommandSpeech(s,p,text,voice){
- if(!s.husbandry||!p?.role||!alive(p)||p.offline||p.ghost||p.rest||p.bed||p.livestockMount||isSoul(p)||deadZoneAt(s,p,subclassWorldApi))return null;
+ if(!s.husbandry||!p?.role||!alive(p)||realmRagdollLocked(s,p)||p.offline||p.ghost||p.rest||p.bed||p.livestockMount||isSoul(p)||deadZoneAt(s,p,subclassWorldApi))return null;
  const utterance=cleanRealmSpeech(text);if(!utterance)return null;
  return livestockVoiceCommand(s,p,utterance,voice,realmCalendarTime(s),livestockServices(s));
 }
@@ -22507,7 +22862,7 @@ export function realmLivestockCommandSpeech(s,p,text,voice){
 // A voice points listeners to where it was spoken, not to a moving
 // player's hidden coordinates. Normal sight/combat still picks targets.
 export function alertRealmSpeech(s,p,voice){
- if(!alive(p)||p.offline||p.ghost||p.rest||p.bed||deadZoneAt(s,p,subclassWorldApi))return 0;
+ if(!alive(p)||realmRagdollLocked(s,p)||p.offline||p.ghost||p.rest||p.bed||deadZoneAt(s,p,subclassWorldApi))return 0;
  let heard=0;
  if(s.civicDefenseVersion===1&&voice==='shout'&&p.role&&usesDuels(s)){
   const journey=s.nomadJourneys?.[p.nomadJourney];
@@ -23753,6 +24108,7 @@ function tickDefensiveHands(s,dt){
  for(const [id,r] of Object.entries(s.defensiveHandOwners??{})){
   const n=s.people[id];
   if(!alive(n)||n.role){defenseReleaseHands(s,id,n,r);continue;}
+  if(realmRagdollLocked(s,n))continue;
   const j=s.nomadJourneys?.[n.nomadJourney];
   if(j&&!n.settled&&!['lost','settled'].includes(j.phase))continue; // process after this company's defense scan
   if(!civicDefenseHeld(s,n)&&resumeDefenseHands(s,n,dt))civicDefenseActors.get(s)?.add(n);
@@ -23766,7 +24122,7 @@ const civicDefenseApi={
  near:(s,n,r)=>nearCombat(s,n.x,n.y,r),
  visible:civicDefenseCanSee,
  armed:n=>Boolean(WEAPONS[n.weapon??n.watch?.issued]),range:(s,n)=>civicDefenseKit(s,n).w.range,
- busy:(s,n)=>attackInProgress(n,s.time)||(n.stunnedUntil??0)>s.time||(n.frozenUntil??0)>s.time,
+ busy:(s,n)=>realmRagdollLocked(s,n)||attackInProgress(n,s.time)||(n.stunnedUntil??0)>s.time||(n.frozenUntil??0)>s.time,
  awake:(s,n,flee=false)=>{
   freeDefenseHands(s,n);
   n.bed=false;
@@ -24190,7 +24546,7 @@ const nomadTravelApi={
  },
  cargoRoom:(s,cart,k)=>cargoQuantity(s,k,realmCartCapacity(s)-cargoWeight(cart.cargo??{},s)),
  gatherAmount:(s,q)=>{
-  if(q.item==='water')return waterAt(s,q.xTile,q.yTile)>=1?6:0;
+  if(q.item==='water')return gatherSourceAt(s,q.xTile,q.yTile)?6:0;
   const node=resourceNodeAt(s,q.xTile,q.yTile),kind=node?.kind;
   const item=standingTimber(kind)||fallenTimber(kind)?'wood':kind==='grass'?'fiber':kind==='bush'?(node.food>0?'food':'fiber'):
    kind==='stone'&&(node.deposit??'stone')==='stone'?'stone':null;
@@ -25401,7 +25757,7 @@ export function advanceRealmCombatMotion(s,seconds,active,role,path,budget){
 }
 function stepRealmPersonalSpace(s,active,dt){
  separateRealmUnits(s,active,dt,{
-  lock:n=>rtsPlayerLocked(n)||royalDetained(s,n)||jailedActor(s,n)||battleCampDetained(s,n)||!!n.seatPose||!!n.seatFixture||tavernStandingLocked(s,n)||!!n.tradeCart||citizenPassage.get(n)?.crossedAt===s.time||n.role&&(n.strideLease>s.time||n.goal||n.rest||n.marketStallOpen||realmActionChannel(n))||Number.isFinite(n.fortHeight),
+  lock:n=>realmRagdollLocked(s,n)||rtsPlayerLocked(n)||royalDetained(s,n)||jailedActor(s,n)||battleCampDetained(s,n)||!!n.seatPose||!!n.seatFixture||tavernStandingLocked(s,n)||!!n.tradeCart||citizenPassage.get(n)?.crossedAt===s.time||n.role&&(n.strideLease>s.time||n.goal||n.rest||n.marketStallOpen||realmActionChannel(n))||Number.isFinite(n.fortHeight),
   sameLayer:(a,b)=>(a.inside??null)===(b.inside??null)&&matchingHouseFloor(a,b)&&
    !!a.fortWall===!!b.fortWall&&(!a.fortWall||Math.abs((a.fortHeight??0)-(b.fortHeight??0))<.23)&&
    !!a.bridgeUnder===!!b.bridgeUnder,
@@ -25479,7 +25835,17 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    }
   }
   stepGridFlanks(s,gridFlankApi);
-  for(const p of Object.values(s.players))if(p.seatFixture&&(!active.includes(p.role)||p.offline||!alive(p)||p.ghost||isSoul(p)))releasePlayerSeat(s,p);
+  for(const p of Object.values(s.players)){
+   if(p.seatFixture&&(!active.includes(p.role)||p.offline||!alive(p)||p.ghost||isSoul(p)))releasePlayerSeat(s,p);
+   if(p.archeryDraw){
+    const draw=active.includes(p.role)&&currentArcheryDraw(s,p);
+    if(!draw)cancelArcheryDraw(p);
+    else if(draw.q.released&&p.nextHit<=s.time){
+     const a=draw.q.released;cancelArcheryDraw(p);setRealmFacing(p,a.aim);
+     commitArcheryShot(s,p,a,a.profile);
+    }
+   }
+  }
   for(const i of active){
    const p=s.players[i];if(!p)continue;
    if(isSoul(p)){reveal(s,p);continue;}
@@ -25530,7 +25896,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    if(p.perspectiveLesson||p.perspectiveTemporary||p.perspectiveOffers||p.perspectiveTeaching||p.perspectiveImported)perspectiveTick(s,p,perspectiveWorldApi);
    if(p.magicStudy)magicStudyTick(s,p,dt/wallRate,active,magicAcademyApi);
    spellMediaTick(s,p,spellMediaApi);
-   if(p.elementalChannel)stepElementalChannel(s,p,dt/wallRate,elementalChannelApi);
+   if(p.elementalChannel){const c=p.elementalChannel,beforeSeconds=c.fundedSeconds,beforeMana=c.manaSpent;stepElementalChannel(s,p,dt/wallRate,elementalChannelApi);channelEnvironmentalBeat(s,p,c,beforeSeconds,beforeMana);}
    if(p.subclassFlashRelight)stepFlashRelight(s,p);
    if(p.elementalGlow&&Number.isFinite(p.elementalGlow.fadeAt)&&elementalGlowStrength(s,p.elementalGlow,REALM_PLAY_RATE)<=0)delete p.elementalGlow;
   }
@@ -27379,7 +27745,9 @@ function serviceConversation(s,p,a){
 }
 export function applyRealm(s,role,a){
  migrateLegacyRealmFood(s);
- const p=s.players[role],scene=serviceConversation(s,p,a),nomadBefore=nomadOrderPackSnapshot(s,p,a),townInventory=()=>craftCarriedTotals(craftCarriedSources(s,p)),townBefore=townWorkSnapshot(s,p,a??{},townInventory);
+ const p=s.players[role];
+ if(realmRagdollLocked(s,p)&&!ragdollActionAllowed(a))return msg(false,'You are stunned while recovering from the knockdown.');
+ const scene=serviceConversation(s,p,a),nomadBefore=nomadOrderPackSnapshot(s,p,a),townInventory=()=>craftCarriedTotals(craftCarriedSources(s,p)),townBefore=townWorkSnapshot(s,p,a??{},townInventory);
  const result=applyRealmWithCargo(s,role,a);
  if(p&&a&&s.adventureWorld)adventureActionObserved(s,p,a,result);
  if(p&&result?.ok&&s.husbandry&&(['attack','spell','ability','specialMove','reinforcedUse'].includes(a?.action)||
@@ -27504,6 +27872,12 @@ function applyRealmAction(s,role,a){
  if(s.warSpokenMuster===1&&battleCampDetained(s,s.players[role])&&(['move','attack','spell','ability','specialMove','elemental','elementalGolem','reinforcedUse','subclassRecovery','classDrinkPotion','classApplySalve','classThrowOrb'].includes(a?.action)||a?.action==='skillHotbar'&&a.op==='use'))return msg(false,'You are under guard.');
  if(!a||typeof a!=='object'||!s.players[role])return msg(false,'Invalid action.');
  const p=s.players[role],b=record(s.buildings,a.id),type=String(a.action??'');let err=null;
+ if(type==='guard'&&a.held===true&&cancelArcheryDraw(p))return {...msg(true,'Shot canceled.'),attackCancelled:true,guardRaised:false};
+ if(type==='archeryDraw')return archeryDrawAction(s,p,a);
+ if(p.archeryDraw&&type==='attack')return msg(false,'Release or cancel the drawn shot first.');
+ if(p.archeryDraw&&!['status','stop','move','keepSpeak','endSpeak','livingSave','guard'].includes(type))cancelArcheryDraw(p);
+ if(realmRagdollLocked(s,p)&&!ragdollActionAllowed(a))
+  return msg(false,'You are stunned while recovering from the knockdown.');
  if(type==='standSeat'){
   if(!p.seatFixture&&!p.seatPose)return msg(false,'You are not sitting.');
   releasePlayerSeat(s,p);return msg(true,'You stand up.');
@@ -28157,6 +28531,7 @@ function applyRealmAction(s,role,a){
   }
   removeSpentCorpse(s,d);return taken?msg(true,'Moved loot into your inventory.'):packFull();
  }
+ case 'areaSearch':return areaSearchTransfer(s,p,a);
  case 'bucketPile':{
   const d=record(s.drops,a.id),storing=a.mode==='store';
   if(!d?.pack||d.reserved||d.corpse||d.carryPack||d.iceBlock||d.modularDrop||d.cartId||d.carriedByRole!=null||
@@ -28443,7 +28818,7 @@ function applyRealmAction(s,role,a){
   }else g.aim=!g.aim;
   break;
  }
- case 'attack':{const rig=pilotBoneGolemAttack(s,p,a,elementalRuntime);if(rig)return rig;const r=p.subclassExtraPrimaryTurn,prior=p.nextHit,extra=r?.until>s.time&&r.life===familyIdentity(p)&&p.nextHit>s.time&&!attackInProgress(p,s.time);if(extra)p.nextHit=s.time;err=usesDuels(s)?playerDuelAttack(s,p,a):playerAttack(s,p,a.target);if(extra){if(err)p.nextHit=prior;else{delete p.subclassExtraPrimaryTurn;delete p.subclassExtraPrimaryUntil;}}break;}
+ case 'attack':{const rig=pilotBoneGolemAttack(s,p,a,elementalRuntime);if(rig)return rig;if(usesDuels(s)&&['bow','crossbow'].includes(p.weapon)&&!a.door&&!Object.values(s.ballistae??{}).some(b=>b.role===p.role&&b.aim&&distance(p,b)<1.4)){if(!archeryDrawKit(s,p))return msg(false,'The bow or crossbow is not ready.');return (err=commitArcheryShot(s,p,a,realmArcheryDrawProfile(p,p.weapon)))?msg(false,err):msg(true,'');}const r=p.subclassExtraPrimaryTurn,prior=p.nextHit,extra=r?.until>s.time&&r.life===familyIdentity(p)&&p.nextHit>s.time&&!attackInProgress(p,s.time);if(extra)p.nextHit=s.time;err=usesDuels(s)?playerDuelAttack(s,p,a):playerAttack(s,p,a.target);if(extra){if(err)p.nextHit=prior;else{delete p.subclassExtraPrimaryTurn;delete p.subclassExtraPrimaryUntil;}}break;}
  case 'guard':{
   const outcome={};
   err=usesDuels(s)&&typeof a.held==='boolean'?setGuard(s,p,a.held,outcome):'Guard is not available.';
@@ -28617,7 +28992,7 @@ export function wellWaterStatus(s,b){
   if(prior.point){
    const {x,y}=prior.point;
    const units=waterAt(s,x,y);
-   if(prior.map===map&&units>=1&&wellIntakeEligible(s,b,x,y))return {x,y,units};
+   if(prior.map===map&&units>=1&&gatherSourceAt(s,x,y)&&wellIntakeEligible(s,b,x,y))return {x,y,units};
   }else if(prior.map===map&&prior.liquid===liquid)return null;
  }
  // Only survey the geology of tiles that already hold actual water;
@@ -30349,7 +30724,7 @@ function warGround(s,p,x,y,r,connected=null){
  return !nearbyBuildings(s,x,y,r+4).some(b=>alive(b)&&distance(b,{x,y})<(b.radius??.7)+r+.22);
 }
 function warSpeech(s,n,text,voice,delay=0,campCall=false){
- if(!alive(n)||typeof text!=='string'||!text||deadZoneAt(s,n,subclassWorldApi))return;
+ if(!alive(n)||realmRagdollLocked(s,n)||typeof text!=='string'||!text||deadZoneAt(s,n,subclassWorldApi))return;
  const id=-(s.warSpeechSerial=(s.warSpeechSerial??0)+1),lines=s.warSpeech??=[];
  while(lines.length&&lines[0].until<=s.time)lines.shift();
  lines.push({id,speaker:n.id,text:text.slice(0,170),voice,start:s.time+delay,until:s.time+delay+REALM_PLAY_RATE*4,...(campCall?{campCall:true}:{})});
@@ -31690,6 +32065,7 @@ function warAddressedDialogue(s,p,text,voice){
 
 export function realmWarCommandSpeech(s,p,text,voice){
  if(s.warPlanning!==1)return null;
+ if(realmRagdollLocked(s,p))return msg(false,'Recover from the knockdown before giving orders.');
  if(deadZoneAt(s,p,subclassWorldApi))return msg(false,'Your voice cannot carry inside this dead zone.');
  if(rtsEnabled(s)){const out=rtsTalk(s,p,text,voice,warRtsApi);if(out)return out;return warAddressedDialogue(s,p,text,voice);}
  if(s.warSpokenMuster===1){
@@ -31782,8 +32158,9 @@ const royalWorldApi={
 // preventing several seats from being sent for the same missing ration.
 function nomadDemandMaterial(s,p,x,y,allowFruit){
  const node=resourceNodeAt(s,x,y),kind=node?.kind;
- if((!kind||kind==='spring')&&waterAt(s,x,y)>=1)
-  return {item:'water',amount:7,node:kind==='spring'?node:null,byHand:true};
+ if((!kind||kind==='spring')&&waterAt(s,x,y)>=1){
+  const source=gatherSourceAt(s,x,y);if(source)return {item:'water',amount:7,node:kind==='spring'?node:source,byHand:true};
+ }
  if(!node||node.amount<1)return null;
  const fruit=kind==='bush'&&node.food>0?(s.biomeEcology===1?REALM_FLORA[node.species]?.fruit:null)??'serviceberry':null;
  if(fruit&&!allowFruit)return null;
@@ -32179,10 +32556,11 @@ function pickTownTask(s,p,e){
    }
    let id=null;
    const point=nearNode(s,p,kind,12,null,e.flag,item,(pt,u,v)=>{
+    if(item==='water'&&kind==='spring'&&!gatherSourceAt(s,u,v))return false;
     if(!explored(p,pt.x,pt.y)||buildingAt(s,pt.x,pt.y,.12)||s.realmSight===1&&!realmCanSee(s,p,pt,{treeTarget:kind==='timber'?cellKey(u,v):null}))return false;
     id=cellKey(u,v);return true;
    });
-   if(point){task={...point,kind:'gather',id,label:'Gather '+display(item).toLowerCase(),detail:'Collect the marked supply for this settlement.'};break;}
+   if(point){task={...point,kind:'gather',id,item,label:'Gather '+display(item).toLowerCase(),detail:item==='water'?'Scoop water from the marked source for this settlement.':'Collect the marked supply for this settlement.'};break;}
   }
   if(count(cargo)&&(!task||playerCargo(p,s)>=packCarryCapacity(s,p)*.82))return handoff();
   return task;
@@ -32252,15 +32630,29 @@ function updateTownTask(s,p,{fast=false}={}){
   }else e.nextNotice=s.time+3.5;
  }
 }
-function visibleTownWorkTask(p,e,shift){
+function gatherSourceAt(s,x,y){
+ return s.fineWaterVersion===1?fineWaterGatherPoint(s,x,y):waterAt(s,x,y)>=1?{x:x+.5,y:y+.5}:null;
+}
+function visibleTownWorkTask(s,p,e,shift){
  const q=shift.open||e.task?.kind==='deposit'||e.task?.kind==='marketReturn'?e.task:null;
- return q&&Number.isFinite(q.x+q.y)&&explored(p,q.x,q.y)?q:null;
+ if(!q||!Number.isFinite(q.x+q.y)||!explored(p,q.x,q.y))return null;
+ // A stream can run dry between task refreshes. Never leave a green
+ // gather arrow at its old dry point. Retarget within the same square
+ // only when a real, visible, reachable water column remains.
+ if(q.kind==='gather'&&(q.item==='water'||q.label==='Gather water')){
+  const x=Math.floor(q.x),y=Math.floor(q.y),source=gatherSourceAt(s,x,y);
+  if(!source)return null;
+  const target=nodeAt(s,x,y)==='spring'?q:source;
+  if(!explored(p,target.x,target.y)||buildingAt(s,target.x,target.y,.12)||s.realmSight===1&&!realmCanSee(s,p,target))return null;
+  if(target!==q)return {...q,x:target.x,y:target.y,item:'water'};
+ }
+ return q;
 }
 export function realmTownWorkView(s,p){
  if(s.sneakServerView)return s.townWork??null;
  const e=townEmployment(s,p);
  if(!e)return null;
- const f=s.buildings[e.flag],shift=townShift(s,e.job,s.buildings[e.workplace]),task=visibleTownWorkTask(p,e,shift);
+ const f=s.buildings[e.flag],shift=townShift(s,e.job,s.buildings[e.workplace]),task=visibleTownWorkTask(s,p,e,shift);
  const b=s.buildings[e.workplace];
  return {job:e.job,label:townJobLabel(e.job),flag:e.flag,town:f.factionName??knownBannerTown(s,f.id)?.name??'Settlement',
   workplace:b?.id??null,shift,task,cargo:Object.values(e.cargo??{}).reduce((sum,n)=>sum+n,0),logs:townJobLogCount(s,p,e),completed:e.completed??0,...(e.job==='planter'&&b?{seedReason:planterSeedReason(s,p,e,b)}:{})};
@@ -32269,7 +32661,7 @@ export function realmTownWorkTarget(s,p){
  // The renderer needs a marker, not a recount of every carried stack.
  if(s.sneakServerView)return s.townWork?.task??null;
  const e=townEmployment(s,p);
- return e&&visibleTownWorkTask(p,e,townShift(s,e.job,s.buildings[e.workplace]));
+ return e&&visibleTownWorkTask(s,p,e,townShift(s,e.job,s.buildings[e.workplace]));
 }
 function townWorkAction(s,p,a){
  if(!s.townShiftsVersion||p.offline||p.ghost||p.rescue||p.fortWall||p.combat)return msg(false,'Stand somewhere safe and speak to a resident about your shift.');

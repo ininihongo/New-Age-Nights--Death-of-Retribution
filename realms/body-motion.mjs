@@ -154,9 +154,12 @@ export function createBodyMotion(){
   if(flight.size>256)flight.delete(flight.keys().next().value);
   const prone=o.elementalStatuses?.prone?.until>clock;
   const hit=o.bodyImpulse,impact=hit&&clock>=hit.at&&clock-hit.at<.36;
-  const active=dead||down||prone||impact||launched||inAir&&now-flight.get(key)>=1.5;
+  const authoritative=Number.isFinite(o.ragdollUntil)&&Number.isFinite(o.ragdollRecoverAt);
+  const locked=authoritative&&clock<o.ragdollUntil,settling=locked&&clock<o.ragdollRecoverAt;
+  const active=dead||down||prone||impact||launched||settling||inAir&&now-flight.get(key)>=1.5;
   let body=bodies.get(key);
-  if(!active&&!body)return false;
+  if(!active&&!locked&&Number.isFinite(body?.authorityUntil)&&clock>=body.authorityUntil){bodies.delete(key);return false;}
+  if(!active&&!locked&&!body)return false;
   if(!dead&&(o.livestockMount||o.ghost||o.subclassSwimPose||o.rescue&& !down||o.bed)){
    bodies.delete(key);return false;
   }
@@ -164,7 +167,7 @@ export function createBodyMotion(){
    bodies.delete(key);body=null;
   }
   if(!body){
-   if(!active)return false;
+   if(!active&&!locked)return false;
    const angle=corpse?.angle??Math.atan2(o.aimY??0,o.aimX??1);
    const model=dead?{id:key,name:corpse.name,...(corpse.livestock?{animal:corpse.wild,...corpse.portrait}:corpse.wild?{wild:corpse.wild}:corpse.person?{}:{creature:corpse.hostileType??corpse.name}),...corpse.model,aimX:Math.cos(angle),aimY:Math.sin(angle)}:o;
    const source=make({...model,x:0,y:0,dead:false,rescue:null,hp:10,rest:null,footPlacement:null,
@@ -183,6 +186,7 @@ export function createBodyMotion(){
    if(dead&&(!Number.isFinite(corpse.fellAt)||clock-corpse.fellAt>.8))advance(body,2.46,ground,false);
   }
   if(dead)body.dead=true;
+  if(locked)body.authorityUntil=o.ragdollUntil;else if(active)delete body.authorityUntil;
   if(impact&&body.impact!==hit.at){
    if(body.impact!=null||body.age>.02){
     const push=unit([hit.x,hit.y,0]);
@@ -193,7 +197,7 @@ export function createBodyMotion(){
   }
   if(active)body.recover=null;
   else body.recover??=now;
-  const blend=active?1:1-ease(clamp((now-body.recover)/.52,0,1));
+  const blend=active?1:locked?1-ease(clamp((clock-o.ragdollRecoverAt)/Math.max(.001,o.ragdollUntil-o.ragdollRecoverAt),0,1)):1-ease(clamp((now-body.recover)/.52,0,1));
   if(!blend){bodies.delete(key);return false;}
   const age=body.age;
   if(inAir){body.age=Math.min(body.age,.9);body.lag=Math.min(dt,body.lag);}

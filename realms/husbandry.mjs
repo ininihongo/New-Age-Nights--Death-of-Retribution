@@ -701,6 +701,7 @@ function advanceStride(s,h,n,now,seconds,api,cohort,site,leader,active,offerings
  const dt=Math.min(.36,Math.max(0,n.strideAt==null?seconds:(now-n.strideAt)*api.pace()));
  if(dt<=1e-8)return;
  n.strideAt=now;n.rng??=api.rng(n.id);
+ if(api.ragdollLocked?.(n)){n.activity='Stunned';return;}
  if(n.subclassLockedUntil>s.time){n.activity='Chocked';return;}
  if(n.campLeash||n.civicLeash)return;
  const needs=dt/api.pace()/DAY;

@@ -13,7 +13,7 @@ import {jailLayout} from './jail.mjs';
 import {chieftainArt,drawClassicChief,hostileBodyArt} from './hostile-visuals.mjs';
 import {livestockAnimals} from './husbandry.mjs';
 import {drawClassicLivestock,livestockLeashPairs,drawClassicLivestockLeash} from './husbandry-art.mjs';
-import {drawElementalEffects,elementalChannelRows,elementalAmbientAirRow} from './elemental-effects.mjs';
+import {drawElementalEffects,elementalChannelRows,elementalAmbientAirRow,visibleChannelAtmospheres} from './elemental-effects.mjs';
 import {elementalGolemActors,drawClassicGolem,addReliefGolem,elementalGolemProjection,elementalGolemPoint} from './elemental-golems.mjs';
 import {cemeteryScene,realmElementalChannelVisual,realmElementalEffects,realmProjectileHeight,realmProjectileSlope,realmSubclassTrapView,realmSubclassScoutView,realmSubclassGlassDropView,realmSubclassSupplyView} from './sim.mjs';
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,siteArtStamp,linearArtStamp} from './construction-art.mjs';
@@ -39,7 +39,7 @@ import {hexKey,hexesOverRect,hexCenter,hexCorners,neighbors as groundHexNeighbor
 import {foundationBodyScale} from './character-foundations.mjs';
 import {soulSceneActors,soulSpectral,soulGhostVisible,soulHue,soulVesselLabel,drawClassicSoul} from './soul-visual.mjs';
 import {warCampObjects} from './war-camp.mjs';
-import {effectiveRealmDarkness,realmLights,realmManaLight,paintRealmLightMap} from './realm-lighting.mjs';
+import {effectiveRealmDarkness,realmLights,realmManaLight,paintRealmLightMap,paintRealmSpellHighlights} from './realm-lighting.mjs';
 import {channelVisualKind,drawClassicChannel} from "./channel-fx.mjs";
 import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
@@ -1545,13 +1545,13 @@ export function drawMovingWater(canvas,ctx,s,p,cam,time,atlas){
  const modern=s.fineWaterVersion===1,eye=cam.spectator?cam:p,reach=cam.handheld?14:20;
  const nearX=Math.floor(eye.x/4)*4+2,nearY=Math.floor(eye.y/4)*4+2;
  const near=(x,y)=>Math.max(Math.abs(x+.5-nearX),Math.abs(y+.5-nearY))<=reach;
- const bounds=[rx-rw,ry-rh,rx+rw,ry+rh],farBeat=Math.floor(time/.32);
+ const bounds=[rx-rw,ry-rh,rx+rw,ry+rh],farBeat=Math.floor(time/(cam.handheld?.20:.14));
  const viewMark=[fogStamp(cam.mist),key,rx,ry,rw,rh,p.fogRevision??0,nearX,nearY].join('/');
  let previous=waters2d.get(canvas);
  if(previous?.key!==key)previous=null;
  const farScope=[viewMark,atlas.parts.size,atlas.copied.size,atlas.overview?.done.size??0].join('/');
  const physical=[s.mapRevision??0,s.waterRevision??0,Math.round(tideLevel(s)*48)].join('/');
- const refreshFar=modern&&(!previous?.distant||previous.farScope!==farScope||previous.farBeat!==farBeat&&previous.farPhysical!==physical);
+ const refreshFar=modern&&(!previous?.distant||previous.farScope!==farScope||(previous.spill!==(s.waterSpillRevision??0)||previous.farBeat!==farBeat)&&previous.farPhysical!==physical);
  const farStamp=refreshFar?farBeat:previous?.farBeat??farBeat;
  const version=[viewMark,physical,s.waterMotionRevision??0,modern?farScope+'/'+farStamp:''].join('/');
  if(previous?.version!==version){
@@ -2592,9 +2592,17 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
  }
  drawSky(ctx,s,c,cam,time,!!eye.inside);
  const darkness=effectiveRealmDarkness(realmNightShade(s,combatTime),cam,!!eye.inside,!eye.inside&&Number.isFinite(eye.excavationZ));
- const lights=realmLights(s,p,eye,cam,units,time,darkness,lightBuildings);
+ const magicRows=[...(s.elementalCues??[]).slice().reverse(),...(s.elementalEffectRows??realmElementalEffects(s,eye))];
+ const channelWeather=visibleChannelAtmospheres(s,eye,units,realmElementalChannelVisual,
+  actor=>visibleActor(actor)&&visible(actor)&&(actor.id===eye.id||realmSneakVisible(s,eye,actor)),
+  (x,y)=>chartedWorld(p,x,y)&&fogShown(cam.mist,x,y,2),time/REALM_PLAY_RATE,cam.handheld||cam.mist?.mode==='low');
+ for(const row of channelWeather)row.shadow=true;
+ if(channelWeather.length)magicRows.unshift(...channelWeather);
+ const lights=realmLights(s,p,eye,cam,units,time,darkness,lightBuildings,magicRows,combatTime);
  if(darkness>.02)paintRealmLightMap(ctx,canvas.ownerDocument??globalThis.document,cam,darkness,lights);
+ ctx.save();clipClassicChart(ctx,cam,atlas);paintRealmSpellHighlights(ctx,cam,lights,false,darkness);ctx.restore();
  if(z>=8)for(const q of lights){
+  if(q.magic)continue;
   // The small hot core sits on the fixture, above the diffuse light map.
   const tint=q.rgb.map(v=>Math.round(v*255));
   dot(ctx,X(q.x),Y(q.y),Math.max(1.2,z*.066),'rgb('+tint.join(',')+')');
@@ -2643,7 +2651,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   }else if(visible(shot))dot(ctx,X(shot.x),Y(shot.y),Math.max(1.5,z*.085),shot.w.line==='magic'?'#a3fdf2':'#f5d88e');
  }
  for(const parcel of realmSubclassSupplyView(s,eye))if(visibleActor(parcel)&&visible(parcel)){if(parcel.kind==='liveOrb'||parcel.kind==='jamPin')drawClassicGear(ctx,parcel.kind==='jamPin'?'classClothespin':'classVolatileOrb',X(parcel.x),Y(parcel.y)-parcel.height*z*.68,z,0,0,0,.04);else drawSupplyParcel(ctx,X(parcel.x),Y(parcel.y),z,parcel.height);}
- const magicRows=[...(s.elementalCues??[]).slice().reverse(),...(s.elementalEffectRows??realmElementalEffects(s,eye))];
+
  let localAirChannel=false;
  const glows=[];
  for(const raw of Object.values(s.players)){

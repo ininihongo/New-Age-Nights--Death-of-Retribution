@@ -25,7 +25,7 @@ import {loadWayfarerCharacters,wayfarerCharactersReady} from './wayfarer-charact
 import {cartCargoStamp} from './cart-cargo-art.mjs';
 import {livestockAnimals} from './husbandry.mjs';
 import {saddleHeight,addReliefLivestock,livestockLeashPairs,addReliefLivestockLeash} from './husbandry-art.mjs';
-import {drawElementalEffects,elementalChannelRows,elementalAmbientAirRow} from './elemental-effects.mjs';
+import {drawElementalEffects,elementalChannelRows,elementalAmbientAirRow,visibleChannelAtmospheres,strongestChannelAtmosphere} from './elemental-effects.mjs';
 import {elementalGolemActors,drawClassicGolem,addReliefGolem,elementalGolemProjection,elementalGolemPoint} from './elemental-golems.mjs';
 import {realmElementalChannelVisual,realmElementalEffects,realmProjectileHeight,realmProjectileSlope,realmSubclassTrapView,realmSubclassScoutView,realmSubclassGlassDropView,realmSubclassSupplyView} from './sim.mjs';
 import {constructionVisual,addConstructionArt,addLinearConstructionArt,linearConstructionEndpoints,siteArtStamp,linearArtStamp} from './construction-art.mjs';
@@ -51,7 +51,7 @@ import {territoryAt,territoryCells} from './territory.mjs';
 import {hexCenter,neighbors as snowHexNeighbors,streamingHex,hexKey as excavationChunkKey,splitReliefHexes,hexCorners,hexesOverRect,cutReliefPolygon,terrainHex,TERRAIN_HEX_RADIUS,CHUNK_HEX_RADIUS} from './hex-grid.mjs';
 import {soulSceneActors,soulSpectral,soulGhostVisible,soulHue,soulVesselLabel,addReliefSoul} from './soul-visual.mjs';
 import {warCampObjects} from './war-camp.mjs';
-import {REALM_LIGHT_LIMIT,effectiveRealmDarkness,realmLightAmbient,realmSkyColor,realmLights,realmManaLight,realmLightAt,paintRealmLightMap} from './realm-lighting.mjs';
+import {REALM_LIGHT_LIMIT,effectiveRealmDarkness,realmLightAmbient,realmSkyColor,realmLights,realmManaLight,realmLightAt,paintRealmLightMap,paintRealmSpellHighlights} from './realm-lighting.mjs';
 import {channelVisualKind,addReliefChannel,drawFirstPersonChannel} from "./channel-fx.mjs";
 import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
@@ -250,6 +250,7 @@ function makeGPU(canvas,direct=false){
  const pointLightsGLSL=`
  varying mediump vec3 realmLightPoint;
  uniform int realmLightCount;
+ uniform mediump float realmLightCeiling;
  uniform mediump vec4 realmLightPos[${lightLimit}];
  uniform mediump vec3 realmLightRGB[${lightLimit}];
  vec3 realmLocalGlow(){
@@ -261,6 +262,7 @@ function makeGPU(canvas,direct=false){
    float falloff=max(0.,1.-(dot(d.xy,d.xy)+1.9*d.z*d.z)*lamp.w);
    glow+=realmLightRGB[i]*(falloff*falloff);
   }
+  if(realmLightCeiling>1.3){float peak=max(glow.r,max(glow.g,glow.b));glow/=1.+.62*peak;}
   return glow;
  }`;
  const lensGLSL=`
@@ -281,10 +283,26 @@ function makeGPU(canvas,direct=false){
   float x=.70710678*(v.x-v.y),h=.70710678*(v.x+v.y);
   return vec4(x*unit.x,(v.z*.69397406-h*.72)*unit.y,-(h*.69397406+v.z*.72)/224.,1.);
  }`;
- const vertex=`attribute vec3 pos; attribute vec3 color; attribute float transparency; varying mediump float fade; uniform vec3 eye; uniform vec2 unit; varying mediump vec3 shade; varying mediump vec3 realmLightPoint; varying mediump vec2 groundUV;
+ const vertex=`attribute vec3 pos; attribute vec3 color; attribute float transparency; varying mediump float fade; uniform vec3 eye; uniform vec2 unit; uniform vec4 localGust; uniform float gustClock; varying mediump vec3 shade; varying mediump vec3 realmLightPoint; varying mediump vec2 groundUV;
  ${lensGLSL}
- void main(){groundUV=(pos.xy-floor(eye.xy/${GROUND_BUMP_PERIOD}.0)*${GROUND_BUMP_PERIOD}.0)/${GROUND_BUMP_PERIOD}.0;gl_Position=projectRealm(pos-eye);shade=color;fade=transparency;realmLightPoint=pos-eye;mistOffset=pos.xy-worldMist.xy;}`;
- const fragment=`precision mediump float; varying mediump vec3 shade; varying mediump float horizon; uniform mediump vec3 fogSky; uniform mediump vec3 ambient; varying mediump float fade; uniform bool spectral; uniform mediump vec4 cavityCut; uniform mediump vec4 viewCut; uniform bool coverPass; varying mediump vec2 groundUV; uniform sampler2D groundGrain; uniform bool bumpGround;
+ void main(){
+  vec3 v=pos-eye;shade=color;
+  // Authored foliage flex is encoded in the otherwise unused integer
+  // portion of red; no extra vertex attribute, upload or terrain rebuild.
+  if(color.r>=2.){
+   float tag=floor(color.r),flex=(tag-2.)/32.;shade.r=fract(color.r)*2.;
+   if(localGust.w>0.){
+    vec2 d=v.xy-localGust.xy;float r=length(d);
+    float bound=1.-smoothstep(.10,1.,r/max(.1,localGust.z));
+    vec2 radial=d/max(.1,r),curl=vec2(-radial.y,radial.x);
+    float gust=.55+.45*sin(gustClock*(1.8+1.4*localGust.w)+dot(d,vec2(1.1,1.7)));
+    v.xy+=(radial*.65+curl*.45)*(.12+.35*gust)*flex*flex*localGust.w*bound;
+   }
+  }
+  groundUV=(pos.xy-floor(eye.xy/${GROUND_BUMP_PERIOD}.0)*${GROUND_BUMP_PERIOD}.0)/${GROUND_BUMP_PERIOD}.0;
+  gl_Position=projectRealm(v);fade=transparency;realmLightPoint=v;mistOffset=pos.xy-worldMist.xy;
+ }`;
+ const fragment=`precision mediump float; varying mediump vec3 shade; varying mediump float horizon; uniform mediump vec3 fogSky; uniform mediump vec3 ambient; varying mediump float fade; uniform bool spectral; uniform mediump vec4 cavityCut; uniform mediump vec4 viewCut; uniform mediump vec4 localShade; uniform bool coverPass; varying mediump vec2 groundUV; uniform sampler2D groundGrain; uniform bool bumpGround;
  ${mistGLSL}
  ${pointLightsGLSL}
  // Ordered coverage is stable across frames and writes depth only where a
@@ -308,7 +326,9 @@ function makeGPU(canvas,direct=false){
   coverage*=1.-viewCut.w*.97*area*rise*front;
  }
  if(coverage<1.&&coverage<coveragePattern())discard;
- vec3 lit=spectral?shade:shade*clamp(ambient+realmLocalGlow(),.02,1.25);if(bumpGround){vec2 slope=texture2D(groundGrain,groundUV).rg-vec2(.5019608);lit*=1.+dot(slope,vec2(.22,.25));}gl_FragColor=vec4(distanceMist(mix(lit,fogSky,smoothstep(16.,35.,horizon)*.91)),coverPass?1.:fade);}`;
+ vec3 lit=spectral?shade:shade*clamp(ambient+realmLocalGlow(),.02,realmLightCeiling);
+ if(localShade.w>0.&&!spectral)lit*=1.-localShade.w*(1.-smoothstep(.1,1.,distance(realmLightPoint.xy,localShade.xy)/max(.1,localShade.z)));
+ if(bumpGround){vec2 slope=texture2D(groundGrain,groundUV).rg-vec2(.5019608);lit*=1.+dot(slope,vec2(.22,.25));}gl_FragColor=vec4(distanceMist(mix(lit,fogSky,smoothstep(16.,35.,horizon)*.91)),coverPass?1.:fade);}`;
  function compile(type,code){
   const shader=gl.createShader(type);gl.shaderSource(shader,code);gl.compileShader(shader);
   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
@@ -332,14 +352,15 @@ function makeGPU(canvas,direct=false){
   vec2 flowShift=mix(waterOffset.xy,waterOffset.zw,phase),xy=surface.xy+flowShift;
   waterPos=(xy-patchOrigin)/24.;
   depth=z-bed;
-  ${displacement?`float fade=1.-smoothstep(.38,.48,max(abs(waterPos.x-.5),abs(waterPos.y-.5)));
-  float lift=(texture2D(parcels,waterPos).r-.50196)*fade*.19;
+  ${displacement?`float fade=1.-smoothstep(.24,.48,length(waterPos-.5));
+  float lift=(texture2D(parcels,waterPos).r-.50196)*fade*.035;
   z+=lift*smoothstep(.0,.19,depth);`:''}
   vec3 v=vec3(xy,z+.012)-eye;
   gl_Position=projectRealm(v);realmLightPoint=v;mistOffset=xy-worldMist.xy;
  }`;
  const fluidFragment=`precision mediump float; varying mediump float bubbles; varying mediump vec2 current; uniform lowp sampler2D parcels;
  varying mediump float depth; varying mediump vec2 waterPos;
+ uniform highp vec2 patchOrigin; uniform float surfaceTime;
  uniform mediump vec3 ambient; uniform mediump vec3 fogSky; uniform mediump float waterVertical; varying mediump float horizon;
  ${mistGLSL}
  ${pointLightsGLSL}
@@ -348,21 +369,28 @@ function makeGPU(canvas,direct=false){
   float column=max(0.,depth/waterVertical);
   float seal=smoothstep(2.2,${SMOOTH_WATER_OPAQUE_AT.toFixed(1)},column);
   float transmission=exp(-${SMOOTH_WATER_ABSORB}*max(0.,column-.06))*(1.-seal);
-  vec3 color=mix(vec3(${SMOOTH_WATER_DEEP.map(v=>(v/255).toFixed(6)).join(',')}),vec3(${SMOOTH_WATER_SHALLOW.map(v=>(v/255).toFixed(6)).join(',')}),transmission)*clamp(ambient+realmLocalGlow(),.02,1.25);
+  vec3 color=mix(vec3(${SMOOTH_WATER_DEEP.map(v=>(v/255).toFixed(6)).join(',')}),vec3(${SMOOTH_WATER_SHALLOW.map(v=>(v/255).toFixed(6)).join(',')}),transmission)*clamp(ambient+realmLocalGlow(),.02,realmLightCeiling);
   float edge=smoothstep(${SMOOTH_WATER_EDGE_START},${SMOOTH_WATER_EDGE_END},column);
   float fill=mix(${SMOOTH_WATER_OPACITY.toFixed(1)}*(1.-exp(-${SMOOTH_WATER_EXTINCTION}*column)),1.,seal)*edge;
   vec2 uv=waterPos;
-  float local=1.-smoothstep(.38,.48,max(abs(uv.x-.5),abs(uv.y-.5)));
+  float local=1.-smoothstep(.24,.48,length(uv-.5));
   vec3 sampleP=texture2D(parcels,uv).rgb;
   vec2 off=vec2(1./192.,0.);
   vec2 slope=vec2(texture2D(parcels,uv+off).r-texture2D(parcels,uv-off).r,
-                  texture2D(parcels,uv+off.yx).r-texture2D(parcels,uv-off.yx).r)*local;
-  vec3 normal=normalize(vec3(-slope*.98,1.));
-  float gleam=pow(max(0.,dot(normal,normalize(vec3(.24,-.19,1.)))),96.);
+                  texture2D(parcels,uv+off.yx).r-texture2D(parcels,uv-off.yx).r)*local*.22;
+  // The ambient ripple is defined once in world space, independent of
+  // chunk, camera or particle-density patch. Local impacts add detail
+  // smoothly, never a bright rectangle of unrelated standing waves.
+  highp vec2 world=uv*24.+patchOrigin;
+  highp float t=surfaceTime;
+  vec2 ripple=vec2(cos(dot(world,vec2(4.1,1.7))+t*1.8),sin(dot(world,vec2(-1.4,3.7))-t*1.3))*.06;
+  ripple+=vec2(sin(dot(world,vec2(1.2,-2.1))+t*.67),cos(dot(world,vec2(2.4,.4))-t*.9))*.034;
+  vec3 normal=normalize(vec3(-slope-ripple,1.));
+  float gleam=pow(max(0.,dot(normal,normalize(vec3(.24,-.19,1.)))),68.);
   float density=local*(sampleP.r-.502);
   color=mix(color,vec3(.075,.47,.57)*ambient,.31*(1.-seal));
-  color+=ambient*(.15*density+.55*gleam*local+.24*dot(slope,vec2(-.6,.8)));
-  float cap=clamp(.52*smoothstep(.13,.87,sampleP.g)*local+.48*bubbles,0.,.92)*edge;
+  color+=ambient*(.045*density+.17*gleam+.12*dot(slope+ripple,vec2(-.6,.8)));
+  float cap=clamp(.19*smoothstep(.19,.87,sampleP.g)*local+.29*bubbles,0.,.64)*edge;
   color=mix(color,vec3(.86,.96,.97)*ambient,cap);
   fill=max(fill,edge*smoothstep(.0,.07,column)*(.45+density*.22));
   fill=mix(fill,.94,cap);
@@ -386,12 +414,13 @@ function makeGPU(canvas,direct=false){
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,patchSize,patchSize,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
  gl.activeTexture(gl.TEXTURE0);
  const attrs=['surface','bed','waterOffset','aeration'].map(name=>gl.getAttribLocation(fluid,name));
- const [fe,fu,fa,fp,fd]=['eye','unit','ambient','phase','waterVertical'].map(name=>gl.getUniformLocation(fluid,name));
+ const [fe,fu,fa,fp,fd,ft]=['eye','unit','ambient','phase','waterVertical','surfaceTime'].map(name=>gl.getUniformLocation(fluid,name));
  const lenses=[program,fluid].map(p=>['perspective','look','fogSky','worldMist','fogRoll'].map(k=>gl.getUniformLocation(p,k)));
- const lightingUniforms=[program,fluid].map(p=>['realmLightCount','realmLightPos[0]','realmLightRGB[0]','realmFogInk'].map(k=>gl.getUniformLocation(p,k)));
+ const lightingUniforms=[program,fluid].map(p=>['realmLightCount','realmLightPos[0]','realmLightRGB[0]','realmFogInk','realmLightCeiling'].map(k=>gl.getUniformLocation(p,k)));
  const lightPos=new Float32Array(4*lightLimit),lightInk=new Float32Array(3*lightLimit);
  const updateLight=(i,lights,rgb)=>{
-  const [count,positions,colors,mist]=lightingUniforms[i];
+  const [count,positions,colors,mist,ceiling]=lightingUniforms[i];
+  gl.uniform1f(ceiling,lights.some(l=>l.magic)?2.35:1.25);
   gl.uniform1i(count,Math.min(lightLimit,lights.length));
   if(lights.length){gl.uniform4fv(positions,lightPos);gl.uniform3fv(colors,lightInk);}
   gl.uniform3f(mist,.43*rgb[0],.53*rgb[1],.55*rgb[2]);
@@ -406,6 +435,7 @@ function makeGPU(canvas,direct=false){
  const cavityUniform=gl.getUniformLocation(program,'cavityCut'), bumpUniform=gl.getUniformLocation(program,'bumpGround');
  const groundSampler=gl.getUniformLocation(program,'groundGrain');
  const viewCutUniform=gl.getUniformLocation(program,'viewCut'),coverUniform=gl.getUniformLocation(program,'coverPass');
+ const gustUniform=gl.getUniformLocation(program,'localGust'),gustClock=gl.getUniformLocation(program,'gustClock'),shadeUniform=gl.getUniformLocation(program,'localShade');
  const spectralInk=gl.getUniformLocation(program,'spectral'),spectralFade=gl.getAttribLocation(program,'transparency');
  const soulBuffer=gl.createBuffer(),fadeBuffer=gl.createBuffer();
  // Project exact extrema once per static batch. At runtime orthographic
@@ -503,7 +533,8 @@ function makeGPU(canvas,direct=false){
    if(gl.isContextLost())return false;
    gl.viewport(0,0,canvas.width,canvas.height);
    const basis=cam.fp?perspectiveBasis(cam):null;
-   const sky=realmSkyColor(night);
+   const channel=cam.channelWeather,skyDimming=basis&&channel?.shade?channel.shade*Math.max(0,1-Math.hypot(channel.x-cam.x,channel.y-cam.y)/Math.max(.1,channel.radius)):0;
+   const sky=realmSkyColor(night).map(v=>v*(1-.64*skyDimming));
    if(basis)gl.clearColor(...sky,1);
    else gl.clearColor(.072*(1-.82*night),.114*(1-.82*night),.145*(1-.82*night),1);
    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -513,6 +544,9 @@ function makeGPU(canvas,direct=false){
     lightInk.set(q.rgb.map(v=>v*q.power),i*3);
    }
    gl.useProgram(program);setLens(0,basis,cam,sky,time);updateLight(0,lights,rgb);
+   gl.uniform4f(gustUniform,channel?channel.x-cam.x:0,channel?channel.y-cam.y:0,channel?.radius??0,channel?.wind??0);
+   gl.uniform4f(shadeUniform,channel?channel.x-cam.x:0,channel?channel.y-cam.y:0,channel?.radius??0,channel?.shade??0);
+   gl.uniform1f(gustClock,(time/REALM_PLAY_RATE)%3600);
    gl.uniform1i(spectralInk,0);gl.disableVertexAttribArray(spectralFade);gl.vertexAttrib1f(spectralFade,1);
    gl.uniform3f(eye,cam.x,cam.y,cam.h3??0);gl.uniform2f(unit,2*cam.scale/cam.w,2*cam.scale/cam.h);gl.uniform3f(ambient,...rgb);
    const cut=cam.cavityCut,clear=cam.viewCut;
@@ -576,7 +610,7 @@ function makeGPU(canvas,direct=false){
     gl.uniform1i(coverUniform,1);withFadeMesh(cameraCover);gl.uniform1i(coverUniform,0);
    }
    if(fluidBatches.size){
-   gl.useProgram(fluid);gl.uniform1i(sampler,1);gl.uniform2f(origin,px,py);setLens(1,basis,cam,sky,time);updateLight(1,lights,rgb);gl.uniform1f(fd,vertical);
+   gl.useProgram(fluid);gl.uniform1i(sampler,1);gl.uniform2f(origin,px,py);setLens(1,basis,cam,sky,time);updateLight(1,lights,rgb);gl.uniform1f(fd,vertical);gl.uniform1f(ft,time/REALM_PLAY_RATE);
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
    gl.uniform3f(fe,cam.x,cam.y,cam.h3??0);gl.uniform2f(fu,2*cam.scale/cam.w,2*cam.scale/cam.h);gl.uniform3f(fa,...rgb);
    for(const [id,w] of fluidBatches){
@@ -605,6 +639,15 @@ function makeGPU(canvas,direct=false){
 }
 // Some embedded browsers restrict WebGL. Keep the same 3D geometry and
 // orthographic projection with an ordered Canvas software surface instead.
+export function foliageRed(value){return value>=2?(value-Math.floor(value))*2:value;}
+export function markFoliageFlex(model,start,height,reach=1.6){
+ // Retain the original red color to float precision. Root vertices
+ // have zero flex; upper foliage has progressively more displacement.
+ for(let i=start;i<model.values.length;i+=6){
+  const w=Math.round(Math.max(0,Math.min(1,(model.values[i+2]-height)/reach))*32);
+  if(w)model.values[i+3]=2+w+model.values[i+3]*.5;
+ }
+}
 function projectPolygons(mesh,mist=null,topDown=false){
  const m=mesh.values,items=[],S=Math.SQRT1_2,T=.72,R=Math.sqrt(1-T*T);
  for(let k=0;k<m.length;k+=18){
@@ -615,8 +658,8 @@ function projectPolygons(mesh,mist=null,topDown=false){
    else{pane.push((m[i]-m[i+1])*S,p*T-m[i+2]*R);depth+=p*R+m[i+2]*T;}
   }
   const layer=mesh.layers[k/18]??2;
-  const tint=mist?[0,6,12].map(o=>tintFog(mist,m[k+o],m[k+o+1],m[k+o+3],m[k+o+4],m[k+o+5])):null;
-  const n=(offset,j)=>Math.round(Math.max(0,Math.min(1,tint?tint[offset/6][j-3]:m[k+offset+j]))*255);
+  const tint=mist?[0,6,12].map(o=>tintFog(mist,m[k+o],m[k+o+1],foliageRed(m[k+o+3]),m[k+o+4],m[k+o+5])):null;
+  const n=(offset,j)=>Math.round(Math.max(0,Math.min(1,tint?tint[offset/6][j-3]:j===3?foliageRed(m[k+offset+j]):m[k+offset+j]))*255);
   const colors=layer===0?[0,6,12].map(offset=>[n(offset,3),n(offset,4),n(offset,5)]):null;
   const component=(i)=>colors?Math.round((colors[0][i]+colors[1][i]+colors[2][i])/3):n(0,i+3);
   const spread=colors?Math.max(...[0,1,2].map(i=>Math.max(colors[0][i],colors[1][i],colors[2][i])-Math.min(colors[0][i],colors[1][i],colors[2][i]))):0;
@@ -786,7 +829,7 @@ function paintPerspectiveSoftware(ctx,cam,meshes,night,climate,lights){
    if(q.every(v=>v[0]<0)||q.every(v=>v[0]>w)||q.every(v=>v[1]<0)||q.every(v=>v[1]>h))continue;
    const x=(values[i]+values[i+6]+values[i+12])/3,y=(values[i+1]+values[i+7]+values[i+13])/3;
    const z=(values[i+2]+values[i+8]+values[i+14])/3,lightRGB=mesh.layers[i/18]===3?[1,1,1]:realmLightAt(ambient,lights,x,y,z);
-   const shade=[3,4,5].map((k,n)=>(values[i+k]+values[i+k+6]+values[i+k+12])/3*lightRGB[n]);
+   const shade=[3,4,5].map((k,n)=>(k===3?foliageRed(values[i+k])+foliageRed(values[i+k+6])+foliageRed(values[i+k+12]):values[i+k]+values[i+k+6]+values[i+k+12])/3*lightRGB[n]);
    const mist=cam.mist?fogOpacity(cam.mist,x,y):0;
    const rgb=shade.map((v,n)=>Math.round(Math.max(0,Math.min(1,v+(FOG_RGB[n]*ambient[n]-v)*mist))*255));
    faces.push({q,z:points.reduce((n,v)=>n+v.z,0)/points.length,rgb,alpha:opacities[i/18]??1,
@@ -929,8 +972,13 @@ function appendLandResources(s,p,cam,climate,region,x,y,t,tier,model,native,fall
      const start=model.values.length;
      const dry=n==='spring'&&s.directed&&!waterAt(s,x,y),kind=dry?(detail?'drySpring':'stone'):n;
      addLandscapeModel(model,kind,rx,ry,h,resourceDesignSeed(node),climate,resourceVisualScale(node),REALM_FLORA[node.species],n!=='bush'||node.food>0,node.deposit,n==='grass'?grassModelDetail(gap,lowFoliage,!!previewHeight):detail,node.axes,habitat);
-     if(n==='stump'&&node.growth>0)addLandscapeModel(model,'tree',rx,ry,h+.24*(1-node.growth),resourceDesignSeed(node,'growth'),climate,
-      resourceVisualScale(node)*(.055+.945*node.growth),REALM_FLORA[node.species],true,null,detail);
+     if(n==='tree'||n==='bush'||n==='grass'||n==='sapling')markFoliageFlex(model,start,h,n==='tree'?1.8:n==='grass'?.46:.7);
+     if(n==='stump'&&node.growth>0){
+      const growing=model.values.length;
+      addLandscapeModel(model,'tree',rx,ry,h+.24*(1-node.growth),resourceDesignSeed(node,'growth'),climate,
+       resourceVisualScale(node)*(.055+.945*node.growth),REALM_FLORA[node.species],true,null,detail);
+      markFoliageFlex(model,growing,h,.35+1.25*node.growth);
+     }
      contacts.set(resourceInstanceId(x,y,node),renderedBounds(model,start));
      if(rootedTimber(n)&&Number.isFinite(node.fellAt)&&node.fellAt+TREE_FALL_SECONDS>=s.time-.5)falls.push({node,x:rx,y:ry,v:resourceDesignSeed(node,'fallen'),detail});
     }
@@ -940,7 +988,7 @@ function appendLandResources(s,p,cam,climate,region,x,y,t,tier,model,native,fall
     if(!previewHeight&&foliageVisible(cam)){
      const gap=(x+.5-region.x)**2+(y+.5-region.y)**2,detail=woodlandPlantDetail(gap,lowFoliage);
      const row=detail>=0&&t==='forest'?woodlandCoverAt(s,x,y,t,tier,nodes,climate):null;
-     if(row&&chartedWorld(p,row.x,row.y)){const start=model.values.length;addWoodlandPlant(model,row,reliefHeight(s,row.x,row.y),climate,detail);contacts.set(resourceInstanceId(x,y,row),renderedBounds(model,start));}
+     if(row&&chartedWorld(p,row.x,row.y)){const start=model.values.length,h=reliefHeight(s,row.x,row.y);addWoodlandPlant(model,row,h,climate,detail);markFoliageFlex(model,start,h,.6);contacts.set(resourceInstanceId(x,y,row),renderedBounds(model,start));}
     }
  }
 }
@@ -1254,7 +1302,7 @@ export function particleSurface(){
     const g=Math.max(-.24,Math.min(.24,c.h-b.h));
     gx+=g*(b.x-c.x);gy+=g*(b.y-c.y);
    }
-   c.u+=gx*14;c.v+=gy*14;
+   c.u+=gx*7;c.v+=gy*7;
    const target=wanted(c);
    // Resample only depleted patches, keeping particles free to compress.
    if(c.count<target)for(let j=c.count;j<target&&pool.length<sampleLimit;j++){
@@ -1295,7 +1343,7 @@ export function particleSurface(){
     p.z+=p.vz*ds;
     const bed=at(p.x,p.y)?.floor??old.floor;
     if(p.z<bed){p.z=bed;p.vz=Math.max(0,-p.vz*.18);}
-    p.f=Math.min(1,Math.max(p.f*(1-ds*1.8),c?.foam||0,(speed-.75)*.33,!c?speed*.4:0));
+    p.f=Math.min(1,Math.max(p.f*(1-ds*1.8),c?.foam||0,(speed-1.25)*.15,0));
    }
   }
   // Open boundaries emit free jets only across a wet, descending face.
@@ -1315,7 +1363,7 @@ export function particleSurface(){
      const floor=surfaceBed(s,x,y);
      b={x,y,h:floor,floor};
     }
-    if(c.h-b.h<.37||c.floor-b.floor<.28)continue;
+    if(c.h-b.h<.48||c.floor-b.floor<.45)continue;
     if(hasWalls&&surfaceWall(s,(c.x+b.x)*.5,(c.y+b.y)*.5,.25))continue;
     dx+=b.x-c.x;dy+=b.y-c.y;drop=Math.max(drop,c.h-b.h);
    }
@@ -1457,7 +1505,7 @@ export function waterDrawCache(backend){
  let fresh=new Set(),view=new Map(),region=null,prevSight=()=>false;
  let fixed=new Map(),marine=new Set(),seenView=null,loadedBatches=new Set();
  let sampleStamp=null,physicalStamp=null,physicalBanks=null,motionStamp=null,sampleView=null,fineSquares=new Set(),recentFine=new Set(),renderBeat=0;
- const deferred=new Map(),drawnAt=new Map();
+ const deferred=new Map(),drawnAt=new Map(),physicalDirty=new Set();
  let prevPhysical=new Map(),prevMotion=new Map(),version=null,seenTide=null,lastTime=null,lastSpill=null;
  let motionAt=null,volumeAt=null,lastMotion=null,lastVolume=null,motionCadence=0,volumeCadence=0;
  const at=(map,x,y)=>map.get(cellKey(Math.floor(x/RELIEF_BATCH),Math.floor(y/RELIEF_BATCH)))?.covers(x,y)??false;
@@ -1487,7 +1535,7 @@ export function waterDrawCache(backend){
   clear(){
    for(const b of uploaded){backend.setWater(b,null);backend.setFluid?.(b,null);}
    for(const b of snowDrawn)backend.setWater(b+'/snow',null);
-   drawnAt.clear();deferred.clear();
+   drawnAt.clear();deferred.clear();physicalDirty.clear();
   },update(s,p,time,cam,position=p){
   if(!region)return;
   const eye=cam.spectator?cam:position,r=cam.handheld?15:21;
@@ -1500,7 +1548,7 @@ export function waterDrawCache(backend){
   };
   const near=b=>s.fineWaterVersion!==1||gap(b)<=r*r;
   if(deferred.size)for(const [id,job] of deferred){
-   if(job.next<=time||near(id)||!loadedBatches.has(id)){fresh.add(id);deferred.delete(id);}
+   if(physicalDirty.has(id)||job.next<=time||near(id)||!loadedBatches.has(id)){fresh.add(id);deferred.delete(id);}
   }
   const tide=Math.round(tideLevel(s)*48),rev=s.waterRevision??0,motion=s.waterMotionRevision??0;
   const nextVersion=tide+'/'+rev+'/'+motion;
@@ -1528,10 +1576,10 @@ export function waterDrawCache(backend){
    }
    if(sampleStamp!==nextVersion||sampleView!==view){
     const changedView=sampleView!==view,sampled=(x,y)=>at(view,x,y);
-    const touched=id=>affectWaterBatches(dirty,...id.split(',').map(Number));
-    const compare=(old,next)=>{
-     for(const [id,v] of next)if(old.get(id)!==v)touched(id);
-     for(const id of old.keys())if(!next.has(id))touched(id);
+    const touched=(id,physical)=>{const xy=id.split(',').map(Number);affectWaterBatches(dirty,...xy);if(physical)affectWaterBatches(physicalDirty,...xy);};
+    const compare=(old,next,physical=false)=>{
+     for(const [id,v] of next)if(old.get(id)!==v)touched(id,physical);
+     for(const id of old.keys())if(!next.has(id))touched(id,physical);
     };
     // Physical volume is revision tracked independently of crest/foam.
     // Keep the same dirty-batch comparisons, but don't re-enumerate all
@@ -1558,7 +1606,7 @@ export function waterDrawCache(backend){
       }
       for(const id of recentFine)if(!nextFine.has(id))nextFine.add('old:'+id);
      }
-     compare(prevPhysical,signatures);prevPhysical=signatures;
+     compare(prevPhysical,signatures,true);prevPhysical=signatures;
      recentFine=new Set([...nextFine].filter(id=>!id.startsWith('old:')));fineSquares=nextFine;
      physicalStamp=newPhysical;physicalBanks=banks;
     }else if(fineSquares.size!==recentFine.size){fineSquares=recentFine;}
@@ -1576,26 +1624,31 @@ export function waterDrawCache(backend){
    const priority=[],far=[];
    for(const b of dirty){
     const lag=deferred.get(b);
-    if(packets.has(b)&&loadedBatches.has(b)&&!near(b)&&lag?.next>time)continue;
+    if(!physicalDirty.has(b)&&packets.has(b)&&loadedBatches.has(b)&&!near(b)&&lag?.next>time)continue;
     (near(b)?priority:far).push(b);
    }
-   priority.sort((a,b)=>gap(a)-gap(b));
-   // While moving, alternate a distant batch into the second build slot.
-   // That way a continuously moving river cannot starve the background.
-   if(far.length&&priority.length>1&&renderBeat++%2===0)priority.splice(1,0,far.shift());
-   // Adjacent near patches must share one height snapshot and blend
-   // clock. At most four patches can meet this 5-tile focus radius.
-   const jointNear=!!backend.particleField&&!cam.handheld;
-   const focus=jointNear?priority.filter(b=>gap(b)<=25):[];
-   const queue=jointNear?[...focus,...priority.filter(b=>gap(b)>25),...far]:[...priority,...far];
-   let builds=0;const workStart=performance.now(),limit=cam.handheld||!backend.setFluid?3:5;
+   // Volume edits update the entire affected neighborhood ahead of mere
+   // crest animation. Several adjacent GPU batches share one authoritative
+   // sample cache and interpolation clock; no .32s crest throttle for floods.
+   const rank=(a,b)=>Number(physicalDirty.has(b))-Number(physicalDirty.has(a))||gap(a)-gap(b);
+   priority.sort(rank);far.sort(rank);
+   const jointNear=!!backend.particleField,focusRadius=cam.handheld?10:14;
+   const focus=jointNear?priority.filter(b=>physicalDirty.has(b)&&gap(b)<=focusRadius**2):[];
+   const focusSet=new Set(focus);
+   const rest=priority.filter(b=>!focusSet.has(b));
+   // Preserve one distant slot when a sustained local river is busy.
+   if(far.length&&(focus.length||rest.length>1)&&renderBeat++%3===0){if(focus.length>2)focus.splice(2,0,far.shift());else rest.splice(1,0,far.shift());}
+   const queue=[...focus,...rest,...far];
+   const volumeWork=queue.some(b=>physicalDirty.has(b));
+   const low=cam.handheld||!backend.setFluid;
+   let builds=0;const workStart=performance.now(),limit=volumeWork?(low?4:8):(low?3:5),slice=volumeWork?(low?4.1:6.1):3.4;
    for(const b of queue){
-    const existing=packets.get(b),close=near(b),builtAt=drawnAt.get(b);
-    if(s.fineWaterVersion===1&&existing&&!close&&loadedBatches.has(b)&&builtAt!==undefined&&time-builtAt<.32){
+    const existing=packets.get(b),close=near(b),builtAt=drawnAt.get(b),physical=physicalDirty.has(b);
+    if(!physical&&s.fineWaterVersion===1&&existing&&!close&&loadedBatches.has(b)&&builtAt!==undefined&&time-builtAt<.32){
      deferred.set(b,{next:builtAt+.32});continue;
     }
-    if(s.fineWaterVersion===1&&(!jointNear||gap(b)>25)&&(builds>=limit||builds>=2&&performance.now()-workStart>3.4)){fresh.add(b);continue;}
-    builds++;deferred.delete(b);
+    if(s.fineWaterVersion===1&&(builds>=limit||builds>=(volumeWork?3:2)&&performance.now()-workStart>slice)){fresh.add(b);continue;}
+    builds++;deferred.delete(b);physicalDirty.delete(b);
     if(loadedBatches.has(b))drawnAt.set(b,time);else drawnAt.delete(b);
     const [bx,by]=b.split(',').map(Number).map(v=>v*WATER_BATCH);
     const f=region.mist;
@@ -1613,8 +1666,8 @@ export function waterDrawCache(backend){
     if(!built.pairs.size){packets.delete(b);active.delete(b);if(uploaded.delete(b)){backend.setWater(b,null);backend.setFluid?.(b,null);}continue;}
     // Camera and fog updates may reselect batches, but must not reset
     // unchanged water's interpolation or use the opaque scenery shader.
-    if(existing&&sameWaterBatch(existing,built)&&!(jointNear&&gap(b)<=25&&existing.duration&&time-existing.start<existing.duration))continue;
-    const q={...built,start:time,duration:built.changed&&close?(backend.particleField&&gap(b)<=25?Math.min(duration,.105):duration):0};packets.set(b,q);uploaded.add(b);
+    if(existing&&sameWaterBatch(existing,built)&&!(focusSet.has(b)&&existing.duration&&time-existing.start<existing.duration))continue;
+    const q={...built,start:time,duration:built.changed&&close?(physical?Math.min(duration,.105):backend.particleField&&gap(b)<=25?Math.min(duration,.105):duration):0};packets.set(b,q);uploaded.add(b);
     if(backend.setFluid){
      backend.setFluid(b,packFluid(q.pairs),q.start,q.duration,!q.wetNow);
     }else if(q.duration&&(active.has(b)||active.size<8)){
@@ -3249,8 +3302,16 @@ export function createRealm3d(canvas){
     for(let i=0;i<4;i++)scene.tri(rim[i],rim[(i+1)%4],top,color);
    });
   const darkness=effectiveRealmDarkness(realmNightShade(s,combatTime),cam,!!eye.inside,!eye.inside&&Number.isFinite(eye.excavationZ));
-  const lights=realmLights(s,p,eye,cam,units,t,darkness,lightBuildings);
-  for(const q of lights)if(!q.actor){
+  const magicRows=[...(s.elementalCues??[]).slice().reverse(),...(s.elementalEffectRows??realmElementalEffects(s,eye))];
+  const channelWeather=visibleChannelAtmospheres(s,eye,units,realmElementalChannelVisual,
+   actor=>visible(actor)&&(actor.id===eye.id||realmSneakVisible(s,eye,actor)),
+   (x,y)=>chartedWorld(p,x,y)&&fogShown(cam.mist,x,y,2)&&frame.loaded(Math.floor(x),Math.floor(y)),
+   t/REALM_PLAY_RATE,cam.handheld||cam.mist?.mode==='low'||backend.kind!=='webgl');
+  cam.channelWeather=strongestChannelAtmosphere(channelWeather,eye);
+  if(backend.kind!=='webgl')for(const row of channelWeather)row.shadow=true;
+  if(channelWeather.length)magicRows.unshift(...channelWeather);
+  const lights=realmLights(s,p,eye,cam,units,t,darkness,lightBuildings,magicRows,combatTime);
+  for(const q of lights)if(!q.actor&&!q.magic){
    const h=.063+q.power*.025,ink='#'+q.rgb.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('');
    scene.box(q.x,q.y,q.z-h*.48,h*.68,h*.68,h,ink,.78);
   }
@@ -3337,7 +3398,7 @@ export function createRealm3d(canvas){
 
   drawReliefClaimEdges(ctx,s,p,cam,region,heraldry,frame.loaded);
   drawSky(ctx,s,c,cam,t,!!eye.inside,true,backend.kind==='webgl'||cam.fp?darkness:0);
-  if(!cam.fp&&backend.kind!=='webgl')paintRealmLightMap(ctx,canvas.ownerDocument??globalThis.document,cam,darkness,lights,true);
+  if(!cam.fp&&backend.kind!=='webgl'){paintRealmLightMap(ctx,canvas.ownerDocument??globalThis.document,cam,darkness,lights,true);paintRealmSpellHighlights(ctx,cam,lights,true,darkness);}
   ctx.textAlign='center';ctx.font='700 '+Math.min(13,Math.max(10,z*.30))+'px system-ui';
   for(const {sign,h} of entranceLabels){
    const a=reliefProject(cam,sign.x,sign.y,h+sign.z);if(a.behind||cam.fp&&a.forward>9)continue;
@@ -3428,7 +3489,7 @@ export function createRealm3d(canvas){
   for(const shot of shownShots){
    if(!isArrow(shot))drawMissile(shot,shot.free?shot.vx:0,shot.free?shot.vy:0,shot.w?.line==='magic');
   }
-  const magicRows=[...(s.elementalCues??[]).slice().reverse(),...(s.elementalEffectRows??realmElementalEffects(s,eye))];
+
  let localAirChannel=false;
  const glows=[];
  for(const raw of Object.values(s.players)){

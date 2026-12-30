@@ -125,14 +125,16 @@ function crackRows(s,viewer,visible){
 }
 
 
+const materialSurgeScale=c=>c.interrupted?0:clamp(((c.seconds??c.fundedSeconds??0)-20)/79,0,1);
 function toss(s,c,at,v,power,r,api,fits,opts={}){
  const w=world(s),moved=c.moved??=[];
  const available=48-w.flights.length;if(available<=0)return;
- const naturalRemaining=3-(c.naturalMoved??0);
+ const surge=materialSurgeScale(c),naturalCap=3+Math.floor(9*surge),moveCap=14+Math.floor(14*surge);
+ const naturalRemaining=naturalCap-(c.naturalMoved??0),naturalAt=opts.scar?.center??at,contacted=opts.scar?.footprint;
  const bag=api.movable(s,at,r,c,opts).filter(q=>!opts.propsOnly||q.kind!=='actor'&&q.kind!=='animal');
- if(opts.element&&naturalRemaining>0&&(c.naturalProbes??0)<6&&!at.inside){
+ if(opts.element&&naturalRemaining>0&&(c.naturalProbes??0)<6+Math.floor(6*surge)&&!at.inside){
   c.naturalProbes=(c.naturalProbes??0)+1;
-  for(const q of api.natural?.(s,c,at,r,power,opts.element)??[])bag.push(q);
+  for(const q of api.natural?.(s,c,naturalAt,r,power,opts.element)??[])bag.push(q);
  }
  if(opts.element==='E'&&!c.earthSourceDebris){
   c.earthSourceDebris=true;
@@ -141,24 +143,33 @@ function toss(s,c,at,v,power,r,api,fits,opts={}){
    bag.push({id,kind:'debris',entity:{...point,id},weight:4,node:{type:'earthChunk',size:.44,volume:point.looseVolume}});
   }
  }
- const picks=bag.filter(q=>!moved.includes(q.id)&&!w.flights.some(f=>f.id===q.id)&&precise(s,at,q.entity)&&
-  (q.node?.type==='earthChunk'||dist(q.entity,at)<=r&&(!fits||fits(q.entity))&&api.clear(s,at,q.entity)))
-  .sort((a,b)=>dist(a.entity,at)-dist(b.entity,at)||String(a.id).localeCompare(String(b.id)));
+ const touch=q=>q.kind==='debris'?naturalAt:at;
+ const picks=bag.filter(q=>!moved.includes(q.id)&&!w.flights.some(f=>f.id===q.id)&&precise(s,touch(q),q.entity)&&
+  (q.node?.type==='earthChunk'||dist(q.entity,touch(q))<=r&&(!fits||fits(q.entity))&&
+   (q.kind==='debris'&&contacted?.has(key(q.entity.x,q.entity.y))||api.clear(s,touch(q),q.entity))))
+  .sort((a,b)=>dist(a.entity,touch(a))-dist(b.entity,touch(b))||String(a.id).localeCompare(String(b.id)));
  let accepted=0;
  for(const q of picks){
-  if(accepted>=available||moved.length>=14)break;
+  if(accepted>=available||moved.length>=moveCap)break;
   const strength=power*(q.kind==='actor'&&['A','W'].includes(opts.element)?1-(api.flowResist?.(s,q.entity)??0):1);
-  if(q.entity.id===c.sourceId||strength<q.weight*.55||q.kind==='debris'&&(c.naturalMoved??0)>=3)continue;
-  const n=q.kind==='debris'?api.lift?.(s,q,c):q.entity;
+  const natural=q.kind==='debris',sourceChunk=q.node?.type==='earthChunk';
+  if(q.entity.id===c.sourceId||strength<q.weight*.55||natural&&!sourceChunk&&(c.naturalMoved??0)>=naturalCap)continue;
+  const n=natural?api.lift?.(s,q,c):q.entity;
   if(!n)continue;
-  const dir=q.node?.type==='earthChunk'?v:away(at,n,v);
-  const range=clamp((strength-q.weight*.35)*.84,.25,5.2);
-  const natural=q.kind==='debris',height=natural?Math.min(2.0,.38+strength*.17):Math.min(1.2,.30+strength*.13);
+  let dir=sourceChunk?v:away(touch(q),n,v);
+  // Violent wind and torrents carry uprooted timber and rocks downstream;
+  // explosive earth and fire still scatter debris away from actual contact.
+  if(natural&&!sourceChunk&&['A','W'].includes(opts.element)){
+   const f=.22+.36*surge,dx=dir.x*(1-f)+v.x*f,dy=dir.y*(1-f)+v.y*f,len=Math.hypot(dx,dy);
+   if(len>.06)dir={x:dx/len,y:dy/len};
+  }
+  const range=clamp((strength-q.weight*.35)*.84,.25,natural?5.2+3.0*surge:5.2);
+  const height=natural?Math.min(2.0+.65*surge,.38+strength*.17):Math.min(1.2,.30+strength*.13);
   const flight={id:q.id,kind:q.kind,ref:n.id,x:n.x,y:n.y,inside:n.inside??null,houseHeight:n.houseHeight??0,
    dx:dir.x,dy:dir.y,range,d:0,base:groundHeight(s,n.x,n.y),time:0,span:.23+range*.085,force:strength,weight:q.weight,
-   height,sourceId:c.sourceId,...(natural?{type:n.debrisKind,size:n.size,source:c.actor}:{}),element:opts.element??'A'};
+   height,sourceId:c.sourceId,...(natural?{type:n.debrisKind,size:n.size,source:c.actor,surge}:{}),element:opts.element??'A'};
   w.flights.push(flight);n.elementalRise={from:s.time,to:s.time+flight.span*api.rate,height};
-  if(natural)c.naturalMoved=(c.naturalMoved??0)+1;
+  if(natural&&!sourceChunk)c.naturalMoved=(c.naturalMoved??0)+1;
   moved.push(q.id);accepted++;api.tossed(s,n,q.kind);
  }
 }
@@ -232,38 +243,305 @@ function weatherGround(s,c,e,at,v,{strong=false,span=.9}={},api){
  if(changed.length)api.weatherChanged?.(s,changed);
 }
 
+// A funded destructive release reshapes only the terrain its physical
+// delivery actually reached. Each cast has a finite edit budget, never a
+// map-wide scan. A wave leaves scars behind its front so it cannot block
+// itself with the ground it just raised. Wind and water move real loose
+// substrate: their signed transfers balance exactly after clipping.
+export const CINEMATIC_TERRAIN_LIMITS=Object.freeze({cells:390,spots:3,delta:2.15,absolute:2.4,radius:4.55});
+const scarEligible=(c,p)=>!c.interrupted&&(c.seconds??0)>=20&&c.tier>=4&&
+ Number.isFinite(c.mana)&&c.mana>0&&(c.elements?.some(e=>e!=='W')||c.materials?.waterPackets!==0)&&(p.damage>0||['crater','quake','fissures','ripple'].includes(p.terrain?.kind));
+const softStep=(n)=>{n=clamp(n,0,1);return n*n*(3-2*n);};
+function scarContact(s,c,p,at,v,radius,api){
+ if(!c.origin||at.inside||at.fortWall||Number.isFinite(at.excavationZ))return null;
+ if(p.mode==='wave'){
+  const travel=dot(c.origin,at,v);
+  if(p.materialFinal){
+   if(travel<.94)return null;
+   return xy(at,v,-Math.min(radius*.88,Math.max(.08,(travel-.68)*.38)));
+  }
+  if(travel<Math.min(5.0,radius*1.08+.92))return null;
+  return xy(at,v,-radius*.92);
+ }
+ if(p.mode==='line'||p.mode==='cone'){
+  // This is the farthest unobstructed point inside the released ray/cone;
+  // do not leave the scar under the caster or behind a struck wall.
+  let reached=0;
+  const extent=clamp(p.range??radius,0,44);
+  for(let d=.56;d<=extent+.01;d+=Math.min(1.15,extent*.28)){
+   const q=xy(at,v,d);
+   if(!sameRealmLand(s,at,q)||!api.clear(s,at,q))break;
+   reached=d;
+  }
+  if(reached<.56)return null;
+  return xy(at,v,reached*.87);
+ }
+ return at;
+}
+export function cinematicTerrainImpact(s,c,p,at,v,api,fits=null){
+ if(!api.cinematicGround||!api.weatherChanged||!scarEligible(c,p)||c.actor?.golemId)return null;
+ const L=CINEMATIC_TERRAIN_LIMITS,t=clamp(((c.seconds??20)-20)/79,0,1),strength=t**1.18;
+ const radius=Math.min(L.radius,1.25+2.85*t+Math.min(.45,Math.max(0,p.radius??0)*.09));
+ const center=scarContact(s,c,p,at,v,radius,api);
+ if(!center||!sameRealmLand(s,c.origin,center))return null;
+ const ledger=c.cinematicTerrain??={spots:0,cells:[],last:null},maxCells=Math.round(86+(L.cells-86)*t);
+ const isWave=p.mode==='wave';
+ if(ledger.spots>=(isWave?L.spots:1)||ledger.cells.length>=maxCells||
+    ledger.last&&dist(center,ledger.last)<Math.max(1.10,radius*1.42))return null;
+ // Bound even unsuccessful contacts. This matters when a wave is blocked
+ // by a whole city and the protection tests would otherwise repeat.
+ ledger.spots++;ledger.last={x:center.x,y:center.y};
+ const letters=c.elements??[],weight=e=>letters.filter(q=>q===e).length/Math.max(1,letters.length);
+ const E=weight('E'),A=weight('A'),F=weight('F'),W=weight('W');
+ const wetOrAir=A+W,destructive=E+F;
+ if(!wetOrAir&&!destructive)return null;
+ const bank=s.fineEarth??={},seen=new Set(ledger.cells),rows=[],limit=Math.min(maxCells-ledger.cells.length,Math.round(55+240*t));
+ // Mix the world, actual cast identity and contacted patch once, not
+ // Math.random() per cell. Replaying the same authoritative cast produces
+ // identical geometry; a new cast from the same location draws new shapes.
+ let bits=2166136261;
+ const key=[s.seed??0,c.id??c.sourceId??'cast',c.recipe??letters.join(''),p.index??0,ledger.spots,...terrainHex(center.x,center.y)].join(':');
+ for(let i=0;i<key.length;i++)bits=Math.imul(bits^key.charCodeAt(i),16777619)>>>0;
+ const roll=i=>{let n=(bits+Math.imul(i+1,0x9e3779b9))>>>0;n=Math.imul(n^(n>>>16),0x21f0aaad);n=Math.imul(n^(n>>>15),0x735a2d97);return ((n^(n>>>15))>>>0)/4294967296;};
+ const seed=roll(0)*Math.PI*2,branch=roll(1)<.5?1:-1,angle=(roll(2)-.5)*.43;
+ const cs=Math.cos(angle),sn=Math.sin(angle),stretch=.86+.31*roll(3),lobes=3+Math.floor(roll(4)*5),bend=4.5+4.5*roll(5),ridges=11+8*roll(6),offset=(roll(7)-.5)*.21;
+ const forkSpread=.47+.30*roll(8),forkOrigin=-.24+.39*roll(9),thirdFork=roll(10)>.48;
+ const channelWidth=.25+.13*roll(11),channelCut=.09+.12*roll(12),streakAngle=(roll(13)-.5)*.6;
+ const blend=1+(new Set(letters).size-1)*.14;
+ const depth=(.19+1.88*strength)*blend,soilDepth=(.20+3.12*strength)*blend,maxShift=.24+1.91*strength;
+ let occupied=Object.keys(bank).length;
+ const candidates=materialCells(s,center,radius);
+ for(const h of candidates){
+  if(rows.length>=limit)break;
+  const k=hexKey(h.q,h.r),old=bank[k];
+  if(seen.has(k)||dist(h,c.origin)<.68||isWave&&dot(at,h,v)>.02||
+     fits&&['line','cone'].includes(p.mode)&&!fits(h)||
+     old?.opened||old?.pools||old?.cuts||old?.fill||old?.n||old?.grade||old?.roadLayers||old?.layers||old?.wardLift||
+     old?.graveDepth||old?.subclassChasm||old?.subclassShore||!old&&occupied>=VOXEL_EDIT_MAX)continue;
+  if(!sameRealmLand(s,center,h)||!api.clear(s,center,h))continue;
+  const material=api.cinematicGround(s,c,h);if(!material)continue;
+  const soft=weatherSoft(material),along=dot(center,h,v)/radius,across=((h.x-center.x)*-v.y+(h.y-center.y)*v.x)/radius,rad=Math.hypot(along,across);
+  const u=(along*cs+across*sn)*stretch,w=(across*cs-along*sn)/stretch;
+  const noise=.83+.17*Math.sin(u*(15+lobes)+w*23.1+seed)*Math.cos(w*9.2-u*12.4+seed);
+  const envelope=softStep(1-rad),inner=softStep(1-Math.hypot(u,w)/.84),raggedRad=Math.hypot(u,w)*(1+.11*Math.sin(Math.atan2(w,u)*lobes+seed)+.055*Math.cos(Math.atan2(w,u)*(lobes+3)-seed));
+  let direct=0,shift=0;
+  if(E){
+   const spine=offset*(1-rad)+.10*Math.sin(u*bend+seed)+.035*Math.sin(u*(bend*2.4)-seed);
+   const sideBranch=spine+branch*Math.max(0,u-forkOrigin)*(forkSpread+.16*t);
+   const otherBranch=spine-branch*Math.max(0,-u-.12)*(.42+forkSpread*.32);
+   const fissure=(x,width)=>softStep(1-Math.abs(w-x)/width);
+   const trench=Math.max(fissure(spine,.14+.10*t),t>.32?.77*fissure(sideBranch,.12+.07*t)*softStep((u-forkOrigin)/.28):0,
+    t>.65&&thirdFork?.55*fissure(otherBranch,.10+.06*t)*softStep((-u-.12)/.30):0);
+   // A violent fault raises its actual flanks, not just a shallow cosmetic
+   // edge. Wider terraces and broken shoulders grow with the funded time.
+   const rim=softStep(1-Math.abs(Math.abs(w-spine)-(.30+.11*t))/(.20+.07*t));
+   const shoulder=.72+.28*Math.cos(u*(bend+4)+seed);
+   direct+=E*depth*noise*(-.99*trench*envelope-.42*inner*envelope+(.68+.48*t)*rim*envelope**.57*shoulder);
+  }
+  if(F){
+   const hole=softStep(1-raggedRad/.74),rim=softStep(1-Math.abs(raggedRad-.76)/.18);
+   // Different lobes leave broken raised lips instead of identical circles.
+   const broken=.66+.34*Math.cos(Math.atan2(w,u)*(lobes-1)+seed);
+   direct+=F*depth*noise*(soft?1:.32)*(-.88*hole+.26*rim*broken);
+  }
+  if(wetOrAir&&(soft||material==='stone'||material==='mineral')){
+   // Air gouges broad windward troughs into the ground and raises pointed
+   // lee drifts. Water cuts a winding channel and builds raised opposing
+   // banks. Neither can invent dirt: all deposits use the signed cut
+   // quantity below, including high-energy abrasion of exposed rock.
+   const resistance=soft?1:.24+.54*strength;
+   const streak=.66+.34*Math.cos((w+u*streakAngle)*ridges+Math.sin(u*bend+seed));
+   const shear=along+offset*.38,windward=softStep((-shear+.03)/.30),leeward=softStep((shear-.03)/.30);
+   const airGully=.60+.40*softStep(1-Math.abs(w-.16*Math.sin(u*bend+seed))/.48);
+   const airShift=leeward*(.66+.34*streak)-windward*airGully;
+   const waterCourse=Math.abs(w-channelCut*Math.sin(u*bend+seed)-offset*(1-rad));
+   const width=channelWidth+.12*t;
+   const waterCut=softStep(1-waterCourse/width)*(.8+.2*softStep((u+.65)/.7));
+   const bankWidth=.34+.07*t,bankCenter=width+.13+.035*Math.sin(u*7+seed);
+   const waterBank=softStep(1-Math.abs(waterCourse-bankCenter)/bankWidth);
+   const wash=waterCourse<width?-waterCut:waterBank*(.85+.15*softStep((u+.25)/.65));
+   shift=soilDepth*resistance*noise*envelope**.52*(A*airShift+W*wash);
+  }
+  const prior=old?.magicGrade??0,scar=old?.cinematicGrade??0;
+  const lo=Math.max(-L.absolute-prior,-L.delta-scar),hi=Math.min(L.absolute-prior,L.delta-scar);
+  if(lo>hi)continue;
+  direct=clamp(direct,Math.min(0,lo),Math.max(0,hi));
+  shift=clamp(shift,Math.max(-maxShift,Math.min(0,lo-direct)),Math.min(maxShift,Math.max(0,hi-direct)));
+  if(Math.abs(direct)<.008)direct=0;
+  if(Math.abs(shift)<.006)shift=0;
+  const appearance=F>=Math.max(E,A,W)&&F>0?'charred':W>=Math.max(E,A,F)&&W>0?'silt':'scuffed';
+  // Do not allocate empty hexes merely to reach an edit counter.
+  if(!direct&&!shift&&!(F>0&&rad<.87))continue;
+  rows.push({h,k,old,prior,scar,direct,shift,lo,hi,appearance});
+  if(!old)occupied++;
+ }
+ let cuts=rows.reduce((n,h)=>n+Math.max(0,-h.shift),0),fills=rows.reduce((n,h)=>n+Math.max(0,h.shift),0);
+ // Widen the smaller side's permitted berm/trench when the masks have
+ // unequal area. This supports deep, visible scour without creating
+ // sediment or losing it to clipped protected land.
+ if(cuts>0&&fills>0){
+  const ratio=Math.min(2.15,Math.max(cuts,fills)/Math.min(cuts,fills)),raise=cuts>fills;
+  for(const q of rows)if(raise?q.shift>0:q.shift<0)
+   q.shift=clamp(q.shift*ratio,Math.max(-maxShift,Math.min(0,q.lo-q.direct)),Math.min(maxShift,Math.max(0,q.hi-q.direct)));
+  cuts=rows.reduce((n,h)=>n+Math.max(0,-h.shift),0);fills=rows.reduce((n,h)=>n+Math.max(0,h.shift),0);
+  // If one side remains clipped, give up its weakest edges first, not the
+  // deep physical channels and mounds. This still transports exactly the
+  // same quantity and keeps strong casts visibly stronger.
+  let extra=Math.abs(cuts-fills);
+  const sign=cuts>fills?-1:1;
+  for(const q of rows.filter(q=>q.shift*sign>0).sort((a,b)=>Math.abs(a.shift)-Math.abs(b.shift))){
+   if(extra<1e-9)break;
+   const take=Math.min(extra,Math.abs(q.shift)*.85);
+   q.shift-=sign*take;extra-=take;
+  }
+  cuts=rows.reduce((n,h)=>n+Math.max(0,-h.shift),0);fills=rows.reduce((n,h)=>n+Math.max(0,h.shift),0);
+ }
+ const moved=Math.min(cuts,fills),changed=[];
+ for(const q of rows){
+  const shift=q.shift>0?(fills>0?q.shift*moved/fills:0):cuts>0?q.shift*moved/cuts:0,delta=q.direct+shift;
+  // No positive/negative rounding difference on the conserved component.
+  if(Math.abs(delta)<1e-9&&!(F>0&&q.appearance==='charred'))continue;
+  const row={...q.old,surfaceWear:q.appearance};
+  if(delta){row.cinematicGrade=q.scar+delta;row.magicGrade=q.prior+delta;}
+  if(F>0&&q.appearance==='charred')row.magicMaterial='scorch';
+  else if(E>.0&&(q.direct<-.12||q.direct>.24)){row.magicMaterial='stone';if(q.direct<-.42)row.magicFault=true;}
+  if(delta<-.12)row.magicCut=Math.max(row.magicCut??0,Math.max(0,-(row.cinematicGrade??0))*.76);
+  bank[q.k]=row;ledger.cells.push(q.k);
+  changed.push({...q.h,grade:Math.abs(delta)>1e-9});
+ }
+ if(!changed.length)return null;
+ api.weatherChanged(s,changed);
+ return {center,radius,cells:changed.length,moved,footprint:new Set(changed.map(q=>hexKey(q.q,q.r)))};
+}
+
+// Track a cast's real withdrawn water until its moving delivery reaches
+// the terrain. Repeated phases share the same budget; no visual ever mints it.
+function waterBudget(c){
+ const actual=c.materials?.waterPackets;
+ if(!Number.isSafeInteger(actual)||actual<=0)return null;
+ return c.materialWater??={total:actual,left:actual,last:null,steps:0};
+}
+function releaseWaterFront(s,c,where,v,amount,radius,api){
+ const w=waterBudget(c);if(!w||w.left<=0||amount<=0)return 0;
+ const original=where;
+ where=where.inside?api.drain(s,where):where;if(!where)return 0;
+ const n=Math.min(w.left,Math.floor(amount)),r=clamp(radius,.58,2.8);
+ const cells=materialCells(s,where,r).filter(h=>api.clear(s,where,h)).slice(0,18);
+ if(!cells.length)return 0;
+ // Lay a thick leading strip and leave the rest on the actual ground as
+ // a wake. A batch publishes once, then ordinary hydraulics takes over.
+ const rows=[];let remaining=n;
+ for(let i=0;i<cells.length&&remaining>0;i++){
+  const h=cells[i],take=Math.min(remaining,Math.max(1,Math.ceil(remaining/(cells.length-i))));
+  rows.push({...h,packets:take});remaining-=take;
+ }
+ const placed=api.waterFront?api.waterFront(s,rows):spill(s,where,n,r,api);
+ if(placed){w.left-=placed;w.last={...where};quenchMaterialFire(s,original,placed,r,api);}
+ return placed;
+}
+function deliverWater(s,c,phase,at,v,r,api,fits){
+ const w=waterBudget(c);if(!w)return 0;
+ const strong=(c.seconds??0)>=20&&!c.interrupted,t=clamp(((c.seconds??0)-20)/79,0,1);
+ const extent=clamp(phase.range??r,.6,26),width=clamp((phase.width??r)*.54,.65,strong?2.35:1.4);
+ let placed=0;
+ const impulse=(q,force)=>{
+  if(strong&&api.waterImpulse&&!q.inside)api.waterImpulse(s,q,v,width,.25+.27*t,Math.min(100,Math.max(4,force*.45)));
+ };
+ if(phase.mode==='wave'){
+  // Physical jobs call this from their actual moving contact and terminal
+  // collision, including interrupted/deflected/blocked paths.
+  if(phase.materialFinal){placed=releaseWaterFront(s,c,at,v,w.left,width,api);if(placed)impulse(at,placed);}
+  else if(!w.last||dist(w.last,at)>=.65){
+   const portion=Math.min(w.left,Math.max(1,Math.ceil(w.total*(strong?.13:.22))));
+   placed=releaseWaterFront(s,c,at,v,portion,width,api);if(placed)impulse(at,placed);
+  }
+ }else if(phase.mode==='cone'||phase.mode==='line'){
+  if(!w.steps){
+   const count=strong?5:3,spots=[];
+   for(let i=1;i<=count;i++){
+    const q=xy(at,v,extent*i/count);
+    if(!sameRealmLand(s,at,q)||!api.clear(s,at,q))break;
+    spots.push(q);
+   }
+   for(let i=0;i<spots.length;i++){
+    const q=spots[i],n=Math.ceil(w.left/(spots.length-i));placed+=releaseWaterFront(s,c,q,v,n,width,api);impulse(q,n);
+   }
+  }
+ }else if(!w.steps){placed=releaseWaterFront(s,c,at,v,w.left,width,api);if(placed)impulse(at,placed);}
+ w.steps++;
+ return placed;
+}
+// A projectile may be absorbed by a ward or a phase interrupted by a job
+// limit. Settle unused real water at the last reachable point; if all
+// nearby ground rejects it, return exactly the remainder to the sea ledger.
+export function finishMaterialWater(s,c,api){
+ const w=waterBudget(c);if(!w||!w.left)return;
+ const at=w.last??c.origin;if(at)releaseWaterFront(s,c,at,c.v,w.left,1.5,api);
+ if(w.left&&api.returnWater?.(s,w.left))w.left=0;
+}
+// Other elements couple to real existing water at their actual contact.
+// Keep three bounded conservative impulses per cast; ordinary waves and
+// the already-funded Water delivery solver remain independent.
+function surgeSurfaceWater(s,c,phase,at,v,scar,advance,api){
+ if(!api.waterImpulse&&!api.vaporizeWater||at.inside||c.interrupted)return;
+ const letters=c.elements??[],weight=e=>letters.filter(k=>k===e).length/Math.max(1,letters.length);
+ const kinetic=weight('A')+weight('E'),flame=weight('F');
+ if(!kinetic&&!(flame&&advance>=.43))return;
+ const place=phase.mode==='wave'?at:scar?.center??((phase.mode==='line'||phase.mode==='cone')?scarContact(s,c,phase,at,v,2,api):at);
+ if(!place||!sameRealmLand(s,c.origin??at,place)||dist(c.origin??at,place)<.70)return;
+ const ledger=c.surfaceWaterSurge??={count:0,probes:0,last:null};
+ if(ledger.count>=1+Math.floor(2*advance+.01)||ledger.probes>=6+Math.floor(4*advance)||ledger.last&&dist(ledger.last,place)<1.5)return;
+ ledger.probes++;ledger.last={x:place.x,y:place.y};
+ const radius=1.1+2.0*advance;
+ let changed=kinetic&&api.waterImpulse?api.waterImpulse(s,place,v,radius,.15+.39*advance,Math.round((5+80*advance)*kinetic)):0;
+ if(flame&&advance>=.43&&api.vaporizeWater){
+  const cells=materialCells(s,place,radius).filter(h=>api.clear(s,place,h)).slice(0,24);
+  const removed=api.vaporizeWater(s,c,cells,Math.round((3+23*advance)*flame));
+  if(removed){changed+=removed;api.cue?.(s,{...place,mode:'field',name:'Steam',color:'#d6e8e9',radius:.7+radius*.65,lifetime:.46+.3*advance});}
+ }
+ if(changed)ledger.count++;
+}
+
 export function materialImpact(s,c,phase,at,v,api,fits=null){
  if(!physicalElements(s)||!c.elements?.length||!Number.isFinite(at?.x+at?.y))return;
  const t=c.tier??1,apex=!c.interrupted&&(c.seconds??0)>=99,f=elementalMaterialStrength(c,t),r=clamp(phase.radius??.8,.58,apex?5:2.9),bits=c.materialDone??={};
  const weight=e=>c.elements.filter(k=>k===e).length/c.elements.length;
  const area=(phase.mode==='line'||phase.mode==='cone');
  const origin=area?xy(at,v,.22):at;
- const strong=t>=5&&(c.seconds??0)>=20&&!c.interrupted;
+ const strong=t>=5&&(c.seconds??0)>=20&&!c.interrupted,advance=materialSurgeScale(c);
+ const scar=cinematicTerrainImpact(s,c,phase,at,v,api,fits);
+ if(strong)surgeSurfaceWater(s,c,phase,at,v,scar,advance,api);
+ const empowered=scarEligible(c,phase);
  const effectPoint=(range,ratio)=>area?xy(origin,v,Math.min(range,(phase.range??r)*ratio)):origin;
  if(c.elements.includes('A')){
-  if(strong)toss(s,c,origin,v,(f+.65)*(apex?1.4:1)*(.55+.45*weight('A')),area?Math.min(phase.range??r,apex?13:8):r,api,fits,{element:'A'});
-  weatherGround(s,c,'A',effectPoint(strong?2.0:.8,.44),v,{strong},api);
+  if(strong)toss(s,c,origin,v,(f+.65)*(1+.65*advance)*(.55+.45*weight('A')),area?Math.min(phase.range??r,8+5*advance):Math.max(r,2.0+3*advance),api,fits,{element:'A',scar});
+  if(!empowered)weatherGround(s,c,'A',effectPoint(strong?2.0:.8,.44),v,{strong},api);
  }
- if(c.elements.includes('W')&&!bits.W){
-  bits.W=true;{
-   const where=area?xy(origin,v,Math.min(2.6,phase.range*.5)):origin;
-   const placed=spill(s,where,c.materials?.waterPackets??Math.round((5+f*6+(c.seconds??0)*1.15)*weight('W')),.56+f*.15,api);
-   if(placed>0)weatherGround(s,c,'W',where,v,{strong:strong&&placed>=12,span:1.5+Math.min(1.1,placed*.024)},api);
-   if(strong&&placed>=12)toss(s,c,where,v,f+.68,clamp(.72+placed*.018,.72,3.3),api,null,{element:'W',propsOnly:true});
+ if(c.elements.includes('W')){
+  const where=phase.mode==='wave'?at:scar?.center??(area?xy(origin,v,Math.min(2.6,phase.range*.5)):origin);
+  const placed=deliverWater(s,c,phase,phase.mode==='wave'||area?at:where,v,r,api,fits);
+  if(placed>0&&!empowered)weatherGround(s,c,'W',where,v,{strong:strong&&placed>=12,span:1.5+Math.min(1.1,placed*.024)},api);
+  if(strong&&placed>=12)toss(s,c,where,v,(f+.68)*(1+.63*advance),clamp(.72+placed*.018+2.1*advance,.72,3.3+1.7*advance),api,null,{element:'W',propsOnly:true,scar});
+ }
+ if(c.elements.includes('F')&&(!bits.F||scar&&phase.mode==='wave')){
+  // A high moving flame ignites its actual contacted path rather than
+  // consuming the entire ignition budget beside the caster at release.
+  const where=scar?.center??(area?xy(origin,v,Math.min(2,phase.range*.45)):origin);
+  if(!empowered||phase.mode!=='wave'||scar||phase.materialFinal){
+   bits.F=true;
+   const heat=(.56+f*.53)*(.65+.35*weight('F'))*(1+advance*.32);
+   if(ignite(s,where,heat,2+f*.85,c.sourceId,api,true)){
+    if(!empowered)weatherGround(s,c,'F',where,v,{strong},api);
+    if(strong)toss(s,c,where,v,f*.90*(1+.68*advance),clamp(Math.max(r,1.25+2.9*advance),.78,2.2+2.8*advance),api,null,{element:'F',propsOnly:true,scar});
+   }
+   const reach=empowered?Math.max(.8,scar?scar.radius*.85:Math.min(r,1.7+advance*1.5)):Math.min(r,apex?2.9:1.48);
+   const cap=empowered?Math.round(22+34*advance):apex?42:22;
+   if(!where.inside)for(const h of materialCells(s,where,reach).slice(0,cap)){
+    if(api.clear(s,where,h))ignite(s,h,heat*.90,3+f,c.sourceId,api);
+   }
   }
  }
- if(c.elements.includes('F')&&!bits.F){
-  bits.F=true;
-  const where=area?xy(origin,v,Math.min(2,phase.range*.45)):origin,heat=(.56+f*.53)*(.65+.35*weight('F'));
-  if(ignite(s,where,heat,2+f*.85,c.sourceId,api,true)){
-   weatherGround(s,c,'F',where,v,{strong},api);
-   if(strong)toss(s,c,where,v,f*.90,clamp(r,.78,2.2),api,null,{element:'F',propsOnly:true});
-  }
-  if(!where.inside)for(const h of materialCells(s,where,Math.min(r,apex?2.9:1.48)).slice(0,apex?42:22)){
-   if(api.clear(s,where,h))ignite(s,h,heat*.90,3+f,c.sourceId,api);
-  }
- }
- if(strong&&c.elements.includes('E'))toss(s,c,effectPoint(2, .36),v,f+.80,clamp(r,1.1,apex?5:3.0),api,fits,{element:'E',propsOnly:true});
+ if(strong&&c.elements.includes('E'))toss(s,c,effectPoint(2, .36),v,(f+.80)*(1+.65*advance),clamp(Math.max(r,1.6+3.4*advance),1.1,3.0+2*advance),api,fits,{element:'E',propsOnly:true,scar});
 }
 function wardGeometry(a,r,all,angle){
  const out=[],extent=all?Math.PI*2:Math.PI*.91,count=all?24:13;
@@ -370,7 +648,7 @@ function stepFlights(s,w,dt,api){
    const fall=Math.max(0,j.base-groundHeight(s,n.x,n.y)),force=Math.max(0,j.force-1)*3.3+j.d*2+fall*18+(crash?5:0);
    if(j.kind==='debris'&&!j.rolling&&!crash&&(j.type==='boulder'||j.type==='earthChunk')&&j.d>.34){
     api.debrisHits?.(s,n,n,j,Math.min(31,force*.80),.42+j.size*.56);
-    const range=Math.min(2.7,.62+j.d*.35+fall*.38);
+    const range=Math.min(2.7+1.3*(j.surge??0),.62+j.d*.35+fall*.38);
     Object.assign(j,{rolling:true,x:n.x,y:n.y,base:groundHeight(s,n.x,n.y),d:0,range,time:0,span:.32+range*.20,force:force*.46});
     continue;
    }

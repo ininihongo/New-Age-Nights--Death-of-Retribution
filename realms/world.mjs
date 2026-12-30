@@ -18,7 +18,7 @@ import {INDUSTRY_RECIPES} from './industry.mjs';
 import {createRoadAlignment,roadLinePoints,sameRoadLine,segmentGap,straightWaterCrossings} from './road-alignment.mjs';
 import {weatherFrontForSlot} from './weather.mjs';
 import {strataFractal,strataGeography,strataEnvironment,strataResourceMaps,strataWatershedBlock} from './strata-noise.mjs';
-export const SIDE=16, DAY=180, CURRENT_REALM_GEN=11;
+export const SIDE=16, DAY=180, CURRENT_REALM_GEN=12;
 // Local definitions are also rendered by the controller. All updates are
 // validated atomically by the simulation, never trusted from a guest.
 const sandboxRule=(label,group,min,max,step,initial,description)=>Object.freeze({label,group,min,max,step,default:initial,description});
@@ -485,7 +485,7 @@ function continentOrigin(seed){
 // existing seed chart. Atlas parcels keep their original generation as well.
 const strataOrigins=new Map();
 function strataOrigin(seed,gen=7){
- if(gen===11)return strataOrigin(seed,10);
+ if(gen>=11)return strataOrigin(seed,10);
  const key=seed+'/'+gen;
  if(strataOrigins.has(key))return strataOrigins.get(key);
  let winner=[0,0],score=Infinity;
@@ -3616,7 +3616,7 @@ export function annexWorld(host,source){
   }
   for(const field of atlasTileMaps.concat(atlasChunkMaps))for(const [k,raw] of mapRows(source,field)){
    const value=field==='claims'?name(raw):structuredClone(field==='nodes'&&host.resourceRich===1&&source.resourceRich!==1?migrateResourceRecord(source,k,raw):raw);
-   if(field==='riverChart'&&value!==1&&value!==2&&value!==3&&value!==4&&value!==5&&value!==6&&value!==7&&value!==8&&value!==9)throw Error('A saved river survey is invalid.');
+   if(field==='riverChart'&&value!==1&&value!==2&&value!==3&&value!==4&&value!==5&&value!==6&&value!==7&&value!==8&&value!==9&&value!==10)throw Error('A saved river survey is invalid.');
    if(field==='roadWidths'&&value!==1)throw Error('A saved road width is invalid.');
    if(field==='roadLines'&&(!value||typeof value.legacy!=='boolean'||!Array.isArray(value.lines)||value.lines.length>8||value.lines.some(l=>!Array.isArray(l)||l.length!==4||l.some(n=>!Number.isFinite(n)||n<0||n>1))||
     value.flatZ!=null&&(!Number.isFinite(value.flatZ)||Math.abs(value.flatZ)>128||!value.lines.some(l=>Array.isArray(value.bridgeLine)&&value.bridgeLine.length===4&&l.every((n,i)=>n===value.bridgeLine[i])))))throw Error('A saved road line is invalid.');

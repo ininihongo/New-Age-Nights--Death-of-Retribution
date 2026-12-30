@@ -247,6 +247,7 @@ export function meleeComboPose(cue,clock){
 // Sample the sweep and recovery at 2x speed, anchored to the server's
 // impact/release time. No hitboxes, missiles, cooldowns or world time move.
 export function attackAnimationClock(cue,time){
+ if(cue?.archeryDrawing)return Math.max(cue.start,Math.min(time,cue.impact-.000001));
  if(cue?.combo)return time;
  if(!cue||!(cue.kind==='melee'||cue.kind==='ranged'||cue.kind==='magic'))return time;
  const anchor=cue.hitAt??cue.impact;

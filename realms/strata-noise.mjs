@@ -319,7 +319,7 @@ function strWsSource(m,kind,i,j){
  }
  return strWsSet(cache,id,best&&rank>.38?best:null,512);
 }
-function strWsCurve(a,b,next){
+function strWsCurve(a,b,next,style=null){
  const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
  let ux=dx/d,uy=dy/d;
  if(next){
@@ -330,11 +330,16 @@ function strWsCurve(a,b,next){
  }
  const cx=b.x-ux*d*.26,cy=b.y-uy*d*.26;
  const out=[{x:a.x,y:a.y,t:0}];
- for(let i=1;i<=5;i++){
-  const t=i/5,u=1-t;
-  out.push({x:u*u*u*a.x+3*u*u*t*(a.x+dx*.33)+3*u*t*t*cx+t*t*t*b.x,
-   y:u*u*u*a.y+3*u*u*t*(a.y+dy*.33)+3*u*t*t*cy+t*t*t*b.y,t});
+ const steps=style?7:5;
+ for(let i=1;i<=steps;i++){
+  const t=i/steps,u=1-t;
+  // A zero-slope envelope joins the original nodes without shifting a
+  // source, junction or terminal basin. Each reach can be a bow or an S.
+  const bend=style?d*style.bend*16*t*t*u*u*(1-style.sweep+style.sweep*Math.sin(2*Math.PI*t)):0;
+  out.push({x:u*u*u*a.x+3*u*u*t*(a.x+dx*.33)+3*u*t*t*cx+t*t*t*b.x-dy/d*bend,
+   y:u*u*u*a.y+3*u*u*t*(a.y+dy*.33)+3*u*t*t*cy+t*t*t*b.y+dx/d*bend,t});
  }
+
  return out;
 }
 function strWsTrace(m,kind,i,j){
@@ -439,11 +444,25 @@ function strCoastTrace(m,kind,i,j){
  if(nodes.length<5)return strWsSet(cache,id,{edges,bowl:null},384);
  const sourceId=head.sea[0].k;
  const datum=d=>-.026-.064*strEase(d/(major?320:117));
- const width=d=>kind.width*(1+.31*strEase(d/(major?220:90)));
+ // Distinct streams have a consistent identity, but their reaches can
+ // constrict at rapids and swell at pools. The distance profile is shared
+ // by both edges at a node and is evaluated only while tracing.
+ const shaped=m.gen>=12,source=head.sea[0],random=salt=>strHash(m.seed,source.q,source.r,kind.salt+salt);
+ const scale=shaped?.79+random(81)*.78:1,phase=shaped?random(82)*2*Math.PI:0;
+ const span=shaped?36+random(83)*(major?110:40):90;
+ const width=d=>{
+  const base=kind.width*(1+.31*strEase(d/(major?220:90)));
+  if(!shaped)return base;
+  const wave=.38*Math.sin(2*Math.PI*d/span+phase)+.16*Math.sin(2*Math.PI*d/(span*.43)-phase*.73);
+  return Math.max(major?1.38:.85,base*scale*(1+wave));
+ };
+
  let distance=0;
  for(let n=1;n<nodes.length;n++){
   const a=nodes[n-1],b=nodes[n],len=Math.hypot(a.x-b.x,a.y-b.y),to=distance+len;
-  edges.push({id:sourceId+'/'+a.k+'/'+b.k,sourceId,chain:strWsCurve(a,b,nodes[n+1]),z0:datum(distance),z1:datum(to),
+  const style=shaped?{bend:(strHash(m.seed,a.q,a.r,11084)-.5)*.56,
+   sweep:strHash(m.seed,b.q,b.r,11085)<.48?.84:.14}:null;
+  edges.push({id:sourceId+'/'+a.k+'/'+b.k,sourceId,chain:strWsCurve(a,b,shaped?null:nodes[n+1],style),z0:datum(distance),z1:datum(to),
    w0:width(distance),w1:width(to),s0:1,s1:1,major});
   distance=to;
  }
@@ -451,6 +470,15 @@ function strCoastTrace(m,kind,i,j){
  const bowl={id:sourceId+'/'+last.k,sourceId,x:last.x,y:last.y,z:datum(distance),rx:radius,ry:radius*(.68+.23*strHash(m.seed,last.q,last.r,9445)),
    angle:strHash(m.seed,last.q,last.r,9447)*2*Math.PI,phase:strHash(m.seed,last.q,last.r,9449)*2*Math.PI,
    depth:major?.74:.47,kind:major?'lake':'pond',major};
+ if(shaped){
+  // A wider variety of elongation, peninsulas and coves while keeping the
+  // receiving point deep and the whole standing basin on the same datum.
+  bowl.ry=radius*(.48+.59*strHash(m.seed,last.q,last.r,kind.salt+86));
+  bowl.shape=[.06+.09*random(87),.08+.10*random(88),.10+.10*random(89),.045+.055*random(90),.018+.045*random(91)];
+  bowl.phase2=random(92)*2*Math.PI;
+  bowl.cos=Math.cos(bowl.angle);bowl.sin=Math.sin(bowl.angle);
+  bowl.outer=1.36*(1+bowl.shape.reduce((a,v)=>a+v,0))*Math.max(bowl.rx,bowl.ry);
+ }
  return strWsSet(cache,id,{edges,bowl},384);
 }
 
@@ -482,14 +510,24 @@ function strWsBin(m,x,y){
    if(Math.hypot(Math.max(0,left-head.x,head.x-right),Math.max(0,top-head.y,head.y-bottom))>pad)continue;
    const trace=(coastal?strCoastTrace:strWsTrace)(m,kind,i,j);
    const bowl=trace.bowl;
-   if(bowl&&strWsExtentHit(left,top,right,bottom,bowl.x,bowl.y,bowl.rx*(coastal?1.62:1.38))){
+   if(bowl&&strWsExtentHit(left,top,right,bottom,bowl.x,bowl.y,(bowl.outer??Math.max(bowl.rx,bowl.ry)*(coastal?1.62:1.38)))){
     const old=bowlMap.get(bowl.id);if(!old||bowl.rx>old.rx)bowlMap.set(bowl.id,bowl);
    }
    for(const e of trace.edges){
     const reach=Math.max(e.w0,e.w1)*2.32+.65;
     if(!e.chain.some(p=>strWsExtentHit(left,top,right,bottom,p.x,p.y,reach+2.1)))continue;
     const old=edgeMap.get(e.id);
-    if(!old){edgeMap.set(e.id,{...e});continue;}
+    if(!old){
+     const entry={...e};
+     if(m.gen>=12){
+      entry.bounds=[Math.min(...e.chain.map(p=>p.x)),Math.min(...e.chain.map(p=>p.y)),Math.max(...e.chain.map(p=>p.x)),Math.max(...e.chain.map(p=>p.y))];
+      entry.segments=e.chain.slice(1).map((b,i)=>{
+       const a=e.chain[i],wx=b.x-a.x,wy=b.y-a.y,n=wx*wx+wy*wy,len=Math.sqrt(n);
+       return {a,b,wx,wy,n,u:wx/len,v:wy/len};
+      });
+     }
+     edgeMap.set(e.id,entry);continue;
+    }
     old.w0=Math.max(old.w0,e.w0);old.w1=Math.max(old.w1,e.w1);
     old.s0=Math.max(old.s0,e.s0);old.s1=Math.max(old.s1,e.s1);
     old.major||=e.major;
@@ -499,8 +537,16 @@ function strWsBin(m,x,y){
  return strWsSet(cache,id,{edges:[...edgeMap.values()].sort((a,b)=>a.id<b.id?-1:1),bowls:[...bowlMap.values()].sort((a,b)=>a.id<b.id?-1:1)},512);
 }
 function strWsBowl(b,x,y){
- const u=x-b.x,v=y-b.y,c=Math.cos(b.angle),s=Math.sin(b.angle),a=(c*u+s*v)/b.rx,d=(c*v-s*u)/b.ry;
- const t=Math.atan2(d,a),rim=1+.10*Math.cos(3*t+b.phase)+.063*Math.sin(5*t-b.phase);
+ const u=x-b.x,v=y-b.y;
+ if(b.outer&&u*u+v*v>b.outer*b.outer)return Infinity;
+ const c=b.cos??Math.cos(b.angle),s=b.sin??Math.sin(b.angle),a=(c*u+s*v)/b.rx,d=(c*v-s*u)/b.ry;
+ const t=Math.atan2(d,a);
+ let rim=1+.10*Math.cos(3*t+b.phase)+.063*Math.sin(5*t-b.phase);
+ if(b.shape){
+  const [a1,a2,a3,a5,a7]=b.shape,p=b.phase,q=b.phase2;
+  rim=1+a1*Math.cos(t+p)+a2*Math.sin(2*t+q)+a3*Math.cos(3*t-p)
+       +a5*Math.sin(5*t+q)+a7*Math.cos(7*t+p-q);
+ }
  return Math.hypot(a,d)/rim;
 }
 function strWsRiverAt(m,x,y,height){
@@ -533,7 +579,15 @@ function strWsRiverAt(m,x,y,height){
  };
  for(const row of edges){
   let t=0,d=Infinity,u=0,v=0;
-  for(let i=1;i<row.chain.length;i++){
+  if(row.bounds){
+   const [left,top,right,bottom]=row.bounds,pad=Math.max(row.w0,row.w1)*2.11;
+   if(x<left-pad||x>right+pad||y<top-pad||y>bottom+pad)continue;
+   for(const {a,b,wx,wy,n,u:su,v:sv} of row.segments){
+    if(n<1e-8)continue;
+    const slide=strSat(((x-a.x)*wx+(y-a.y)*wy)/n),sq=(x-a.x-wx*slide)**2+(y-a.y-wy*slide)**2;
+    if(sq<d){d=sq;t=strLerp(a.t,b.t,slide);u=su;v=sv;}
+   }
+  }else for(let i=1;i<row.chain.length;i++){
    const a=row.chain[i-1],b=row.chain[i],wx=b.x-a.x,wy=b.y-a.y,n=wx*wx+wy*wy;
    if(n<1e-8)continue;
    const slide=strSat(((x-a.x)*wx+(y-a.y)*wy)/n),sq=(x-a.x-wx*slide)**2+(y-a.y-wy*slide)**2;

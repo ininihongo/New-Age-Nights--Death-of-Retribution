@@ -30,7 +30,9 @@ export function contactPaint(ctx,pulse,object,types,paint){
 }
 export function brightenContact(mesh,from,ink,end=mesh.values.length){
  for(let i=from+3;i<end;i+=6)for(let j=0;j<3;j++){
-  const k=i+j,v=mesh.values[k];mesh.values[k]=Math.min(1,v*(1+ink)+ink*.04);
+  const k=i+j,v=mesh.values[k],tag=j===0&&v>=2?Math.floor(v):0;
+  const color=tag?(v-tag)*2:v,lit=Math.min(1,color*(1+ink)+ink*.04);
+  mesh.values[k]=tag?tag+lit*.5:lit;
  }
 }
 export function appendContact(mesh,source,start,end,ink){

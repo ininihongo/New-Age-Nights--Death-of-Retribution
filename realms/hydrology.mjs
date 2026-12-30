@@ -253,7 +253,7 @@ function hydroPrefetch(s,active){
  if(!players.length)return;
  // Batch up to four cheap dry sectors per beat, across all players.
  // A real wet survey still ends the batch, preserving the water-work cap.
- let budget=4,checks=0;
+ let budget=s.settlementGen>=12&&s.waterBodyVolume===2?6:4,checks=0;
  while(budget&&checks++<30){
   const p=players[cache.turn++%players.length], [cx,cy]=chunkAt(p.x,p.y),stamp=cellKey(cx,cy);
   let row=cache.cursors.get(p.role);

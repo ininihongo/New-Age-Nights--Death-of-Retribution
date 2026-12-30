@@ -903,12 +903,38 @@ function fineRenderSample(s,q,r,cache){
  // even when a player-dug basin has no waterway label.
  const channel=c.head!==null&&(c.ice||c.depth>LAND_WATER_COVER||fineWaterChannel(s,c));
  const crest=c.sea?fineOceanCrest(s,c.x,c.y):
-  !c.ice&&channel?Math.max(-.045,Math.min(.045,(s.waterMotion?.[cellKey(c.x0,c.y0)]?.crest??0)*.42)):0;
+  !c.ice&&channel?Math.max(-.018,Math.min(.018,fineOceanCrest(s,c.x,c.y)*.38)):0;
  const surface=c.head===null?null:c.sea?
   Math.max(c.bed+.002,c.head+Math.max(-c.depth*.55,Math.min(.43,crest))):
   channel?c.head+Math.max(-c.depth*.28,Math.min(c.depth*.28,crest)):c.bed+Math.min(LAND_WATER_COVER,c.depth);
  const row={...c,surface,channel};
  cache.set(id,row);return row;
+}
+// Reconstruct a single free surface from the connected face stencil.
+// The water ledger remains unchanged. All incident triangles use the
+// same smoothed sample and corner, even when different batches draw them.
+function fineWaterJoins(s,a,b,cache){
+ const key=a.id<b.id?'join:'+a.id+'/'+b.id:'join:'+b.id+'/'+a.id;
+ if(!cache.has(key)){
+  const first=a.id<b.id?a:b,second=first===a?b:a;
+  const side=waterTerrainNeighbors.findIndex(([u,v])=>u===second.q-first.q&&v===second.r-first.r);
+  cache.set(key,side>=0&&fineWaterSurfacesMeet(s,first,second,side));
+ }
+ return cache.get(key);
+}
+function fineSmoothedSurface(s,c,cache){
+ if(c.surface===null||c.ice||c.sea||s.settlementGen<12)return c.surface;
+ const key='fine-level:'+c.id;
+ if(cache.has(key))return cache.get(key);
+ let level=c.surface*2,count=2;
+ for(const [u,v] of waterTerrainNeighbors){
+  const n=fineRenderSample(s,c.q+u,c.r+v,cache);
+  // Surfaces cannot transmit optical curvature across barriers or falls.
+  if(n.surface===null||n.ice||Math.abs(n.head-c.head)>.32||!fineWaterJoins(s,c,n,cache))continue;
+  level+=n.surface;count++;
+ }
+ const smoothed=Math.max(c.bed+.001,c.surface+Math.max(-.12,Math.min(.12,(level/count-c.surface)*.82)));
+ cache.set(key,smoothed);return smoothed;
 }
 export function fineWaterRelief(s,q,r,cache=new Map()){
  const c=fineRenderSample(s,q,r,cache),raw=fineHexSurface(s,q,r),vertical=reliefVertical(s);
@@ -916,54 +942,47 @@ export function fineWaterRelief(s,q,r,cache=new Map()){
  const ground=[...raw.corners,raw].map(p=>[p.x,p.y,newGround?p.z*vertical:reliefHeight(s,p.x,p.y)]);
  if(c.surface===null)return {ground,shape:null,ice:false};
  const shape=ground.map(([x,y,bed],i)=>{
-  if(c.ice||i===6)return [x,y,Math.max(bed+.002,c.surface*vertical)];
+  if(c.ice||i===6)return [x,y,Math.max(bed+.002,fineSmoothedSurface(s,c,cache)*vertical)];
   const rows=[c,...fineWaterCorners[i].map(j=>fineRenderSample(s,q+waterTerrainNeighbors[j][0],r+waterTerrainNeighbors[j][1],cache))].sort((a,b)=>a.q-b.q||a.r-b.r);
-  // All incident triangles use the same level on an open corner, even
-  // across a steep spill or the transition from a thin film to a pool.
-  // Keep solid dividers and ice out of the connected component.
   const wet=rows.filter(v=>v.surface!==null&&!v.ice);
   if(wet.length===1)return [x,y,Math.min(c.surface*vertical,bed)];
   const connected=new Set([c]);
   for(let pass=0;pass<2;pass++)for(const a of connected)for(const b of wet){
    if(connected.has(b))continue;
-   const key='join:'+a.id+'/'+b.id;
-   if(!cache.has(key)){
-    const side=waterTerrainNeighbors.findIndex(([u,v])=>u===b.q-a.q&&v===b.r-a.r);
-    cache.set(key,side>=0&&fineWaterSurfacesMeet(s,a,b,side));
-   }
-   if(cache.get(key))connected.add(b);
+   if(fineWaterJoins(s,a,b,cache))connected.add(b);
   }
   const shared=wet.filter(v=>connected.has(v));
-  const head=shared.reduce((z,v)=>z+v.surface,0)/shared.length*vertical;
+  const head=shared.reduce((z,v)=>z+fineSmoothedSurface(s,v,cache),0)/shared.length*vertical;
   return [x,y,shared.length===1?Math.min(head,bed):head];
  });
  return {ground,shape,ice:c.ice};
 }
-// Classic uses the same authoritative column head, clipping its plan
-// view against the triangulated hex rather than coloring the whole tile.
+// Classic clips the very same reconstructed triangles as 3D; no independent
+// flat-column masks. A dry or impassable edge stays dry in both renderers.
 export function fineWaterDrawLevel(s,c,cache=new Map()){
- return fineRenderSample(s,c.q,c.r,cache).surface;
+ return fineSmoothedSurface(s,fineRenderSample(s,c.q,c.r,cache),cache);
 }
 export function fineWaterFootprint(s,c,cache=new Map()){
  if(c.head===null)return [];
- const surface=fineWaterDrawLevel(s,c,cache);
- if(surface===null)return [];
- const surf=fineHexSurface(s,c.q,c.r),rim=surf.corners;
- if(c.ice||rim.every(p=>p.z<surface))return [rim];
- const out=[];
- for(let i=0;i<6;i++){
-  const face=[rim[i],rim[(i+1)%6],surf],wet=[];
+ const key='fine-rim:'+c.id;
+ if(cache.has(key))return cache.get(key);
+ const {ground,shape}=fineWaterRelief(s,c.q,c.r,cache);
+ if(!shape)return [];
+ const points=ground.map(([x,y,z],i)=>({x,y,d:shape[i][2]-z}));
+ let out=[];
+ if(c.ice||points.slice(0,6).every(p=>p.d>0))out=[points.slice(0,6)];
+ else for(let i=0;i<6;i++){
+  const face=[points[i],points[(i+1)%6],points[6]],wet=[];
   for(let j=0;j<3;j++){
-   const a=face[j],b=face[(j+1)%3],da=surface-a.z,db=surface-b.z;
+   const a=face[j],b=face[(j+1)%3],da=a.d,db=b.d;
    if(da>0)wet.push(a);
    if((da>0)!==(db>0)){
-    const f=da/(da-db);
-    wet.push({x:mix(a.x,b.x,f),y:mix(a.y,b.y,f)});
+    const f=da/(da-db);wet.push({x:mix(a.x,b.x,f),y:mix(a.y,b.y,f)});
    }
   }
   if(wet.length>=3)out.push(wet);
  }
- return out;
+ cache.set(key,out);return out;
 }
 export function waterDiamond(s,x,y,surface=null,corner=null){
  surface??=(u,v)=>waterRenderHead(s,u,v);
