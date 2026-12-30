@@ -5892,8 +5892,9 @@ function townWorkBuilding(p,b){
  if(w.cargo&&['store','bank'].includes(b.type))
   return '<section aria-label="Work delivery"><p>Deliver the supplies picked up for this shift from your carried inventories.</p>'+
    button('Deliver work cargo',{act:'townWork',mode:'deliver',id:b.id})+'</section>';
- if(w.job==='planter'&&w.workplace===b.id&&w.shift.open&&!p.pack.seed)
-  return '<p>'+button('Collect seed for this shift',{act:'townWork',mode:'seed',id:b.id})+'</p>';
+ if(w.job==='planter'&&w.workplace===b.id)
+  return '<section aria-label="Planting supplies"><h3>Planting supplies</h3>'+
+   (w.seedReason?'<p>'+esc(w.seedReason)+'</p>':'<p>Collect one tree seed, plant it, then return for another.</p>'+button('Collect tree seed',{act:'townWork',mode:'seed',id:b.id}))+'</section>';
  return '';
 }
 

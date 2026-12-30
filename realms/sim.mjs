@@ -7949,6 +7949,7 @@ function harvestResourcePatch(s,p,k,x,y,mode,works){
   s.nodes[k]=saved;if(q.species&&kind==='bush'&&q.food===1)bumpMap(s);return null;
  }
  if(standingTimber(kind)){
+  if(kind==='tree')add(p.pack,'seed',1);
   const root=resourcePositionAt(s,x,y,q),dx=root.x-p.x,dy=root.y-p.y,length=Math.hypot(dx,dy),regrows=kind==='tree',modern=s.wildwoodVersion===1;
   s.nodes[k]={kind:regrows?'stump':'deadStump',...resourceRootStamp(root),...(q.species?{species:q.species}:{}),...resourceRegrowthDesign(s,x,y,q.design),
    ...(modern?{cap:STUMP_MATERIAL,amount:STUMP_MATERIAL,treeCap:q.cap}:{cap:q.cap}),
@@ -8128,14 +8129,22 @@ function soilGardenAction(s,p,a,type){
  s.nodes[key]={...place.node,...(place.node.kind==='grass'?{meadowCluster:false}:{}),...resourceRootStamp(root)};delete p.soilRootBall;
  bumpMap(s);return msg(true,'Plant replanted.');
 }
+function inspectSeedPlacement(s,p,px,py,preview=false){
+ if(!Number.isFinite(px)||!Number.isFinite(py)||Math.abs(px)>1e8||Math.abs(py)>1e8)return {ok:false};
+ const x=Math.floor(px),y=Math.floor(py),root=s.wildwoodVersion===1?resourcePositionAt(s,x,y,{offsetU:px-x,offsetV:py-y}):resourcePositionAt(s,x,y);
+ if(!preview&&(p.inside||distance(p,root)>2)||soilWaterlogged(s,root.x,root.y)||workedRoadAt(s,root.x,root.y)||plantWaterAt(s,root.x,root.y)||blocked(s,root.x,root.y)||roadAt(s,x,y)||resourceSetback(s,x,y,root)||!['grass','forest'].includes(terrain(s,x,y)))return {ok:false};
+ const kind=nodeAt(s,x,y);
+ if(kind&&kind!=='clear'&&kind!=='grass'&&(s.settlementGen>=3||kind!=='stump')||s.nodes[cellKey(x,y)]?.kind==='bushDormant')return {ok:false};
+ return {ok:true,x,y,root};
+}
 function plant(s,p,x,y,placedX,placedY){
- if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||Math.abs(x)>1e8||Math.abs(y)>1e8||distance(p,{x:x+.5,y:y+.5})>2.5)return false;
- const root=s.wildwoodVersion===1&&Number.isFinite(placedX+placedY)&&Math.floor(placedX)===x&&Math.floor(placedY)===y?
-  resourcePositionAt(s,x,y,{offsetU:placedX-x,offsetV:placedY-y}):
-  resourcePositionAt(s,x,y);
- if(!p.pack.seed||soilWaterlogged(s,root.x,root.y)||workedRoadAt(s,root.x,root.y)||plantWaterAt(s,root.x,root.y)||distance(p,root)>2||blocked(s,root.x,root.y)||roadAt(s,x,y)||resourceSetback(s,x,y,root)||!['grass','forest'].includes(terrain(s,x,y)))return false;
- const n=nodeAt(s,x,y);if(n&&n!=='clear'&&(s.settlementGen>=3||n!=='stump')||s.nodes[cellKey(x,y)]?.kind==='bushDormant')return false;
- add(p.pack,'seed',-1);s.nodes[cellKey(x,y)]={kind:'sapling',...resourceRootStamp(root),design:plantedResourceDesign(s,x,y),ready:s.time+rate(s,40,'resourceRegrow')/realmPlantWeather(s).regrow};bumpMap(s);return true;
+ const source=craftCarriedSources(s,p).find(q=>q.qty('seed')>=1);
+ if(!source)return false;
+ const check=inspectSeedPlacement(s,p,placedX,placedY);
+ if(!check.ok)return false;
+ const {root}=check;
+ if(carryPackMove(source.holder,{pack:{}},'seed',1)!==1)return false;
+ source.finish?.();s.nodes[cellKey(x,y)]={kind:'sapling',...resourceRootStamp(root),design:plantedResourceDesign(s,x,y),ready:s.time+rate(s,40,'resourceRegrow')/realmPlantWeather(s).regrow};bumpMap(s);return true;
 }
 const clearMode={tree:'cut',deadTree:'cut',fallenTree:'cut',stump:'uproot',deadStump:'uproot',sapling:'uproot',bush:'cut',stone:'haul',spring:'cap'};
 const plotAdvice={tree:'Cut the trees, then uproot the stumps.',deadTree:'Cut the dead trees, then uproot the stumps.',fallenTree:'Gather the fallen timber.',stump:'Uproot the stumps.',deadStump:'Uproot the dead stumps.',sapling:'Uproot the saplings.',bush:'Cut the bushes.',stone:'Haul away the stones.',spring:'Cap the springs.'};
@@ -23321,14 +23330,15 @@ export const civicApi={walk,atBuilding,workPoint,walkToWork,freeAt,drop:depositD
   }
   return null;
  },
- outingPoint:(s,n,b,f,salt)=>{
+ outingPoint:(s,n,b,f,salt,used=[])=>{
   const phase=hash(s.seed,b.x,b.y,familyHash(n.id)+salt*137)*Math.PI*2;
-  const base=b===f?f:atBuilding(b),radius=b===f?3.4:.78;
-  for(let i=0;i<8;i++){
-   const a=phase+i*Math.PI/4,q={x:base.x+Math.cos(a)*radius,y:base.y+Math.sin(a)*radius};
+  const base=b===f?f:atBuilding(b);
+  for(const radius of b===f?[3.4,5,6.4]:[1.05,1.8,2.6])for(let i=0;i<12;i++){
+   const a=phase+i*Math.PI/6,q={x:base.x+Math.cos(a)*radius,y:base.y+Math.sin(a)*radius};
+   if(used.some(p=>distance(p,q)<.85)||distance(q,atBuilding(f))<1.35)continue;
    if(clearSurface(s,q)&&sector(s,q.x,q.y)===f.id)return q;
   }
-  return b!==f&&clearSurface(s,base)&&sector(s,base.x,base.y)===f.id?base:null;
+  return null;
  }};
 const emitPlayerStallSpeech=(s,p,text)=>{
  const now=s.time,rows=s.civicSpeech??={ids:0,rows:[]};
@@ -24338,19 +24348,52 @@ function setRealmResidentSchedule(s,p,a){
  }
  return msg(true,n.name+' will follow the new daily schedule. Urgent duties may interrupt it.');
 }
+// Idle residents must have individual destinations even when the town has
+// not built enough houses or shops. Leases are transient and expire when
+// work, combat or another duty takes over; no invented beds or teleporting.
+const civicStandbyPlans=new WeakMap();
+function civicStandby(s,n,f,dt,rest=false){
+ let bank=civicStandbyPlans.get(s);
+ if(!bank){bank={plans:new Map(),cleanAt:0};civicStandbyPlans.set(s,bank);}
+ if(bank.cleanAt<=s.time){
+  bank.cleanAt=s.time+12;
+  for(const [id,q] of bank.plans)if(q.lease<=s.time||!alive(s.people[id])||s.people[id].flag!==q.flag)bank.plans.delete(id);
+ }
+ let q=bank.plans.get(n.id);
+ const legal=point=>clearSurface(s,point)&&sector(s,point.x,point.y)===f.id&&distance(point,atBuilding(f))>1.35;
+ if(q?.flag!==f.id||q.rest!==rest||q.lease<=s.time||q.until<=s.time){q=null;bank.plans.delete(n.id);}
+ if(q?.point&&q.checkAt<=s.time){q.checkAt=s.time+2;if(!legal(q.point)){q=null;bank.plans.delete(n.id);}}
+ if(!q){
+  const used=[...bank.plans.values()].filter(v=>v.flag===f.id&&v.lease>s.time&&v.point).map(v=>v.point);
+  const home=homeOf(s,n),seed=familyHash(n.id),phase=hash(s.seed,f.x,f.y,seed+(rest?7:Math.floor(s.time/12)*71))*Math.PI*2;
+  const base=alive(home)?home:f;
+  let point=null;
+  for(const radius of [3.1,4.7,6.2,8.0]){
+   for(let i=0;i<16;i++){
+    const a=phase+i*Math.PI/8,c={x:base.x+Math.cos(a)*radius,y:base.y+Math.sin(a)*radius};
+    if(used.some(v=>distance(v,c)<.93)||!legal(c))continue;
+    point=c;break;
+   }
+   if(point)break;
+  }
+  // A cramped or flooded settlement is not a reason to converge on the
+  // flag. Stay where you are and retry when the ground opens.
+  q={flag:f.id,rest,point,lease:s.time+5,until:point&&rest?Infinity:s.time+(point?16:4),checkAt:s.time+2,progressAt:s.time,best:Infinity};
+  bank.plans.set(n.id,q);
+ }
+ q.lease=s.time+5;
+ if(!q.point)return true;
+ const gap=distance(n,q.point);
+ if(gap<q.best-.15){q.best=gap;q.progressAt=s.time;}
+ if(gap>.4&&(s.time-q.progressAt)>6){bank.plans.delete(n.id);return true;}
+ if(gap>.38||n.inside)walk(s,n,q.point,dt,2.15);
+ return true;
+}
 function civicRoutineLeisure(s,n,f,b,dt){
  if(civicIdleOuting(s,n,f,dt,civicApi))return true;
  if(civicApi.relax?.(s,n,f,b,dt))return true;
- if(townLeisure(s,n,dt))return true;
- // Let a resident with no seat talk outdoors or take a short walk near
- // home, rather than turn the idle block into another work assignment.
- if((n.civicRestAt??0)<=s.time||!n.civicRestPoint){
-  const home=homeOf(s,n),base=alive(home)?doorPoint(home,2):atBuilding(f);
-  const phase=hash(s.seed,base.x,base.y,Math.floor(s.time/12)+familyHash(n.id))*Math.PI*2;
-  const spot={x:base.x+Math.cos(phase)*2.5,y:base.y+Math.sin(phase)*2.5};
-  n.civicRestPoint=clearSurface(s,spot)?spot:base;n.civicRestAt=s.time+11;
- }
- walk(s,n,n.civicRestPoint,dt,2);return true;
+ if(!s.localDialogue&&townLeisure(s,n,dt))return true;
+ return civicStandby(s,n,f,dt);
 }
 function reserveSettlementAdvisorWork(s,n){
  if(!isSettlementAdvisor(s,n))return;
@@ -24765,18 +24808,22 @@ function peopleTick(s,dt){
   if(n.town&&s.directed&&!s.localDialogue&&!n.party&&!isNight(s)&&townLeisure(s,n,dt))continue;
   if((routine?routine==='sleep':isNight(s))&&!urgent){
    const h=homeOf(s,n);if(n.leisure){n.leisure=null;n.socialAt=s.time+30;}if(h?.hp>0&&walk(s,n,s.directed?bedPoint(s,n,h):h,dt,2.7)){n.bed=true;n.inside=h.id;}
-   else if(!(h?.hp>0)&&(n.partySettler||routine)){n.bed=false;walk(s,n,atBuilding(f),dt);}
+   else if(!(h?.hp>0)&&(n.partySettler||routine)){n.bed=false;civicStandby(s,n,f,dt,true);}
    continue;
   }
   if(n.bed){n.bed=false;if(!s.directed)n.inside=null;}
-  if(routine==='relax'&&!urgent&&!mealBlocked&&civicRoutineLeisure(s,n,f,b,dt))continue;
+  if(routine==='relax'&&!urgent&&civicRoutineLeisure(s,n,f,b,dt))continue;
   if(!urgent&&yardHands.get(n.id)?.flag===n.flag)continue;
   if(!urgent&&!mealBlocked&&civicArmoryCarrier(s,n,f,b,dt))continue;
   if((!mealBlocked||order?.abort)&&order?.approval&&b?.type==='market'){
    modernMarketWorker(s,n,b,order,dt);continue;
   }
-  if(mealBlocked||!s.localDialogue&&n.mealUntil<s.time&&!feed(s,n,f)){
-   const h=homeOf(s,n);if(h?.hp>0)walk(s,n,atBuilding(h),dt);else if(n.partySettler)walk(s,n,atBuilding(f),dt);continue;
+  // A missing shared meal must not freeze the whole workforce and stop
+  // the gatherers/haulers from producing tomorrow's supplies. Modern
+  // residents keep working or choose an independent outing; actual meals
+  // remain supply-backed and are retried through civicEat/feed above.
+  if(!s.localDialogue&&n.mealUntil<s.time&&!feed(s,n,f)){
+   const h=homeOf(s,n);if(h?.hp>0)walk(s,n,atBuilding(h),dt);else if(n.partySettler)civicStandby(s,n,f,dt);continue;
   }
   if(s.husbandry?.civicPens&&stepCivicLivestockZone(s,n,dt,civicHerdApi))continue;
   if(husbandryWork&&n.husbandryWork&&farmOps.work(s,n,dt,realmCalendarTime(s),husbandryWork))continue;
@@ -24817,11 +24864,9 @@ function peopleTick(s,dt){
     if(n.job)n.advisorEmployment=n.job;
    }
    if(!n.job&&!n.leader){
-    if(civicIdleOuting(s,n,f,dt,civicApi))continue;
-    const town=townFor(f.id);
-    if(town?.townFounding){if(civicRoutineLeisure(s,n,f,b,dt))continue;if(distance(n,f)>5)walk(s,n,atBuilding(f),dt);}
-    else if(!s.localDialogue)walk(s,n,atBuilding(f),dt);
-    if(!s.settlementAudiences&&!n.askedJob&&distance(n,f)<2){n.askedJob=true;pushReport(s,n.name,'I’m looking for work. What job should I take?', 'dialogue',{person:n.id,town:f.id});}}
+    if(!s.settlementAudiences&&!n.askedJob&&distance(n,f)<2){n.askedJob=true;pushReport(s,n.name,'I’m looking for work. What job should I take?', 'dialogue',{person:n.id,town:f.id});}
+    if(civicRoutineLeisure(s,n,f,b,dt))continue;
+   }
   }else if(b){
    const r=vacantRoad(n.flag);
    if(r&&(!r.frontierMarketRoad||['builder','store'].includes(b.type))&&(!s.retribution||f.generated)&&b.type!=='market'&&!(b.type==='smith'&&b.queue?.length)&&!count(n.pack)&&!n.task&&!n.inside){
@@ -32059,6 +32104,23 @@ function townJobDropoffCargo(s,p,e){
  const credited=townJobCargoLimit(s,p,e),wood=townJobLogCount(s,p,e);
  return wood>(credited.wood??0)?{...credited,wood}:credited;
 }
+export function planterHasSeed(s,p){return craftCarriedSources(s,p).some(q=>q.qty('seed')>=1);}
+function planterReceivingPack(s,p){
+ if(packRoom(s,p,'seed')>=1)return p;
+ for(const id of weaponHotbarContainers(p)){const bag=quickPersonalCargo(s,p,{container:id});
+  if(bag&&bag!==p&&quickPersonalRoom(s,p,bag,'seed')>=1)return bag;
+ }
+ return null;
+}
+function planterSeedReason(s,p,e,b){
+ if(e?.job!=='planter'||b?.id!==e.workplace||b.type!=='store'||b.hp<=0)return 'Use your assigned storehouse.';
+ if(!townShift(s,e.job,b).open)return 'Your planting shift is closed.';
+ if(!nearPrivateProperty(s,p,b))return 'Stand at the entrance or inside your assigned storehouse.';
+ if(planterHasSeed(s,p))return 'You already have a seed in your carried inventory. Plant it first.';
+ if(freeAt(s,b,'seed')<1)return 'No unreserved tree seeds are in this storehouse. Lumber workers replenish them when living trees are felled.';
+ if(!planterReceivingPack(s,p))return 'Make room in a carried inventory for one tree seed.';
+ return '';
+}
 function pickTownTask(s,p,e){
  const f=s.buildings[e.flag],b=s.buildings[e.workplace],active=townShift(s,e.job,s.buildings[e.workplace]);
  if(!active.open&&e.job!=='civicMerchant'){
@@ -32129,14 +32191,17 @@ function pickTownTask(s,p,e){
   if(w&&p.inside===b.id)return townWorkPoint(w,'lesson','Teach '+w.name,'Speak to this pupil in the classroom to give today’s lesson.');
  }
  if(e.job==='planter'&&b){
-  if(!p.pack.seed)return townWorkPoint(b,'seeds','Collect one seed','Open this storehouse, collect a seed for your shift, and plant it on marked ground.');
-  for(let r=1;r<=5;r++)for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){
-   if(Math.max(Math.abs(u),Math.abs(v))!==r)continue;
-   const x=Math.floor(b.x)+u,y=Math.floor(b.y)+v,kind=nodeAt(s,x,y);
-   if(kind&&kind!=='clear'&&kind!=='grass'||!explored(p,x+.5,y+.5)||sector(s,x+.5,y+.5)!==e.flag||
-    buildingAt(s,x+.5,y+.5,.28)||roadAt(s,x,y)||plantWaterAt(s,x,y))continue;
-   return {kind:'plant',id:cellKey(x,y),x:x+.5,y:y+.5,label:'Plant a seed',detail:'Use Plant on the marked ground.'};
+  if(!planterHasSeed(s,p)){
+   const point=s.directed?doorPoint(b):b;
+   return {...townWorkPoint(b,'seeds','Collect one seed','Open your assigned storehouse and collect a seed. Plant it, then return for another.'),x:point.x,y:point.y};
   }
+  for(let r=1;r<=12;r++)for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){
+   if(Math.max(Math.abs(u),Math.abs(v))!==r)continue;
+   const x=Math.floor(b.x)+u,y=Math.floor(b.y)+v,px=x+.5,py=y+.5;
+   if(!explored(p,px,py)||sector(s,px,py)!==e.flag||!inspectSeedPlacement(s,p,px,py,true).ok)continue;
+   return {kind:'plant',id:cellKey(x,y),x:px,y:py,label:'Plant a seed',detail:'Use Crafting → Gardening → Plant tree seed at the marked point.'};
+  }
+  return townWorkPoint(b,'station','Find planting ground','Explore more clear, dry ground within your settlement to find a planting site.');
  }
  if(b&&industryStation(b.type)){
   const batch=p.industryBatch,product=batch?.station===b.id?savedIndustryRecipe(batch,s):null;
@@ -32177,7 +32242,7 @@ export function realmTownWorkView(s,p){
  const f=s.buildings[e.flag],shift=townShift(s,e.job,s.buildings[e.workplace]),task=visibleTownWorkTask(p,e,shift);
  const b=s.buildings[e.workplace];
  return {job:e.job,label:townJobLabel(e.job),flag:e.flag,town:f.factionName??knownBannerTown(s,f.id)?.name??'Settlement',
-  workplace:b?.id??null,shift,task,cargo:Object.values(e.cargo??{}).reduce((sum,n)=>sum+n,0),logs:townJobLogCount(s,p,e),completed:e.completed??0};
+  workplace:b?.id??null,shift,task,cargo:Object.values(e.cargo??{}).reduce((sum,n)=>sum+n,0),logs:townJobLogCount(s,p,e),completed:e.completed??0,...(e.job==='planter'&&b?{seedReason:planterSeedReason(s,p,e,b)}:{})};
 }
 export function realmTownWorkTarget(s,p){
  // The renderer needs a marker, not a recount of every carried stack.
@@ -32247,10 +32312,12 @@ function townWorkAction(s,p,a){
   return {...msg(true,'Lesson delivered.'),conversation:{speaker:n.name,ask:'Ready for your lesson?',reply:'Yes! I’ll practice what we learned today.',status:'agreed'}};
  }
  if(a.mode==='seed'){
-  if(e.job!=='planter'||e.workplace!==b?.id||!nearPrivateProperty(s,p,b)||p.pack.seed||e.seedIssuedDay===townShift(s,e.job,s.buildings[e.workplace]).day||freeAt(s,b,'seed')<1||packRoom(s,p,'seed')<1)
-   return msg(false,'Collect a seed at your assigned storehouse when you have space and no seeds.');
-  bindMarketBag(b,b.stock);bindMarketBag(p,p.pack);shift(b.stock,p.pack,'seed',1);e.seedIssuedDay=townShift(s,e.job,s.buildings[e.workplace]).day;updateTownTask(s,p,{fast:true});
-  return msg(true,'One seed issued for planting on the marked ground.');
+  const reason=planterSeedReason(s,p,e,b);if(reason)return msg(false,reason);
+  const receiving=planterReceivingPack(s,p);if(!receiving)return packFull();
+  bindMarketBag(b,b.stock);bindMarketBag(receiving,receiving.pack);
+  if(shift(b.stock,receiving.pack,'seed',1)!==1)return msg(false,'The storehouse has no seed available.');
+  delete e.seedIssuedDay;updateTownTask(s,p,{fast:true});
+  return msg(true,'One tree seed issued. Plant it, then return for another.');
  }
  if(a.mode==='deliver'||a.mode==='dropOffResources'){
   const type=e.job==='bank'?'bank':'store';

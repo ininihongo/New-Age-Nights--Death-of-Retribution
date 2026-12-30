@@ -1000,20 +1000,20 @@ export function civicIdleOuting(s,n,f,dt,h={}){
   }
   if(!offer){
    const stores=m.places.filter(b=>b.id!==former&&b.hp>0&&idleVisitTypes.has(b.type)&&b.claimedBy==null&&!b.npcBusinessDeed&&!b.buried&&!b.estateUnclaimed&&!b.fieldCamp);
-   const occupied=new Map();
-   for(const a of m.pop){const v=idleOutings.get(a);if(v?.target&&v.expires>s.time)occupied.set(v.target,(occupied.get(v.target)??0)+1);}
+   const occupied=new Map(),used=[];
+   for(const a of m.pop){const v=idleOutings.get(a);if(v?.target&&v.expires>s.time){occupied.set(v.target,(occupied.get(v.target)??0)+1);if(v.point&&!v.inside&&a!==n)used.push(v.point);}}
    const rank=b=>(occupied.get(b.id)??0)*9+civGap(n,b)*.32+hash(s.seed,b.x,b.y,Math.floor(seed*10000)+salt*97)*12;
    stores.sort((a,b)=>rank(a)-rank(b));
-   const lots=stores.length?stores:m.places.filter(b=>b.id!==f.id&&b.id!==former&&b.hp>0&&!b.buried);
+   const lots=stores.length?stores:m.places.filter(b=>b.id!==f.id&&b.id!==former&&b.hp>0&&!b.buried).sort((a,b)=>rank(a)-rank(b));
    for(const lot of lots.slice(0,10)){
     const retail=['market','tavern','smith','bakehouse'].includes(lot.type)&&(occupied.get(lot.id)??0)<2&&
      !lot.door?.locked&&m.pop.some(a=>a.job===lot.id&&a.hp>0&&a.inside===lot.id&&!a.combat&&!a.bed);
     const indoor=retail?h.outingInterior?.(s,n,lot,salt):null;
-    const point=indoor??h.outingPoint?.(s,n,lot,f,salt)??(!h.outingPoint?h.atBuilding?.(lot):null);
+    const point=indoor??h.outingPoint?.(s,n,lot,f,salt,used)??(!h.outingPoint?h.atBuilding?.(lot):null);
     if(point){offer={target:lot.id,kind:'visit',point,inside:indoor?lot.id:null};break;}
    }
    if(!offer){
-    const point=h.outingPoint?.(s,n,f,f,salt);
+    const point=h.outingPoint?.(s,n,f,f,salt,used);
     if(point)offer={target:'street:'+salt,kind:'street',point};
    }
   }
