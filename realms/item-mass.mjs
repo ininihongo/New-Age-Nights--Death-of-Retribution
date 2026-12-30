@@ -11,7 +11,7 @@ const CARRY_MASS=Object.freeze({
  granite:250,basalt:275,gabbro:300,mica:35,amphibole:165,pyroxene:150,peridotite:240,olivine:80,garnet:30,diamond:8,
  charcoal:45,ironBloom:230,ironBar:180,ironFittings:95,horseshoes:75,lockpick:12,
  woodShavings:25,wetPaperSheet:45,dryPaperSheet:12,paper:3,blankSpellCard:1,spellCard:1,spellScroll:4,spellDeck:35,parchmentRoll:120,driedMeat:45,straw:5,
- plank:195,barrel:700,wheel:550,tannin:60,leather:55,strap:15,yarn:15,cloth:25,canvas:45,
+ boatHull:600,boatBench:250,boatOars:190,plank:195,barrel:700,wheel:550,tannin:60,leather:55,strap:15,yarn:15,cloth:25,canvas:45,
  dye:25,dyedCloth:30,fullcloth:35,brick:155,pot:90,glass:80,bottle:35,flour:35,meal:40,dough:55,bread:55,stew:85,
  rag:12,clothBandage:22,wrapping:55,
  quarterstaff:220,axe:200,sword:185,gauntlet:65,bow:115,crossbow:325,ballista:1250,

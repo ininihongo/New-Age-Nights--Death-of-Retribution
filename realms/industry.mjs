@@ -56,6 +56,9 @@ const industrialRecipes=[
  ['parchmentRoll','Roll of parchment',9,'researchBench','Make a parchment roll',{paper:2,wood:1},1,6],
  ['barrel','Barrel',10,'joinery','Cooper a barrel',{plank:3,ironFittings:1},2,12],
  ['wheel','Cart wheel',13,'joinery','Build wheels',{plank:4,ironFittings:1},2,13],
+ ['boatHull','Boat hull section',9,'joinery','Shape and caulk a hull section',{plank:4,fiber:2},1,9],
+ ['boatBench','Boat bench',3,'joinery','Make a boat bench',{plank:1},1,4],
+ ['boatOars','Pair of oars',5,'joinery','Carve a pair of oars',{wood:1,plank:1},1,6],
  ['tannin','Tannin liquor',4,'tannery','Steep tanning liquor',{bark:2,water:1},2,7],
  ['leather','Leather',8,'tannery','Tan hides',{hide:2,tannin:2,water:1},2,14],
  ['strap','Leather straps',4,'tannery','Cut leather straps',{leather:2},4,7],
@@ -181,7 +184,7 @@ export function recipeStationName(station){
 const tavernKitchenItems=new Set(['herbalTea','berryJuice','roastMeat','berryPreserve','stew','farmMeal','bread']);
 export function industryRecipeAtStation(k,s,station){
  const r=industryRecipe(k,s);if(!r)return undefined;
- return r.station===station?r:station==='tavern'&&tavernKitchenItems.has(k)?{...r,station}:undefined;
+ return r.station===station?r:station==='workshop'&&['boatHull','boatBench','boatOars'].includes(k)?{...r,station}:station==='tavern'&&tavernKitchenItems.has(k)?{...r,station}:undefined;
 }
 export function industryRecipe(k,s){
  if(['cheese','farmMeal','woolYarn','woolCloth','compost'].includes(k)&&s?.husbandry?.version!==1)return undefined;

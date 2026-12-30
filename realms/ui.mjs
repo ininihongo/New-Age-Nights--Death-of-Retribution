@@ -1,3 +1,4 @@
+import {BOATS,boatSpec,boatContains,actorBoat} from './boats.mjs';
 import {realmTavernRoomView,realmPerspectiveView,blocked} from './sim.mjs';
 import {perspectiveModes,perspectiveName,perspectiveOptions,perspectiveConversation,createPerspectiveHUD} from './perspective-ui.mjs';
 import {realmAdventureView} from './sim.mjs';
@@ -883,7 +884,7 @@ async function warField(a){
  }
  let markedSoulFall=null;
  const corporealControls=['pack','spellbook','special','quests','build','ledger','talk','unstuck','attack','block','nearbyHeights','warField','partyPing'];
- const corporealPanels=new Set(['skills','pack','crafting','spellbook','elementalGrimoire','spellMedia','special','quests','build','ledger','talk','familyTree','furniture','building','construction','corpse','bodyCart','terrain','site','resident','requisition','ballista','posthouse','warCamp','fieldCampStaff','battlePlan','foundFaction','bed','lockedDoor','node','parley','rescue','social']);
+ const corporealPanels=new Set(['boat','skills','pack','crafting','spellbook','elementalGrimoire','spellMedia','special','quests','build','ledger','talk','familyTree','furniture','building','construction','corpse','bodyCart','terrain','site','resident','requisition','ballista','posthouse','warCamp','fieldCampStaff','battlePlan','foundFaction','bed','lockedDoor','node','parley','rescue','social']);
  function soulStatus(p){
   if(p.magicStudy)return 'Studying a spell lesson · '+Math.max(1,Math.ceil(p.magicStudy.remaining))+'s · stay still';
   if(p.magicFizzleUntil>s.time)return 'The unmastered spell fizzled.';
@@ -1203,7 +1204,7 @@ let sneakIntent=null;
  const u=onTouch?touchX:onPad?padX:Number(keys.has('d'))-Number(keys.has('a'));
  const v=onTouch?touchY:onPad?padY:Number(keys.has('s'))-Number(keys.has('w'));
  const analog=onTouch||onPad,touchDirection=analog&&drawingRelief&&!cam.fp?screenShift3d(cam,u,v):null;
- const [x,y]=touchDirection?[touchDirection.x,touchDirection.y]:cam.fp?perspectiveAxes(u,v,cam.fp.yaw):keyboardWorldAxes(u,v,drawingRelief&&!cam.commandTopDown);
+ const [x,y]=Number.isInteger(me().boatSeat)?[u,v]:touchDirection?[touchDirection.x,touchDirection.y]:cam.fp?perspectiveAxes(u,v,cam.fp.yaw):keyboardWorldAxes(u,v,drawingRelief&&!cam.commandTopDown);
  const direction=realmMotionVector(x,y);if(!direction)return;
  const travelMs=analog?ms*Math.min(1,Math.hypot(u,v)):ms;
  // Independent look means backing/strafe; the touch stick alone means
@@ -1856,10 +1857,10 @@ standProneButton.setAttribute('aria-label','Stand from voluntary prone stance');
 handStatus.append(standProneButton);
 standProneButton.onclick=()=>{if(mode&&!layoutEditor.active()&&!sheetBlocksMovement())action({action:'standProne'},false);};
 const standSeatButton=document.createElement('button');
-standSeatButton.id='standSeat';standSeatButton.type='button';standSeatButton.hidden=true;standSeatButton.textContent='Stand up';
+standSeatButton.id='standSeat';standSeatButton.style.pointerEvents='auto';standSeatButton.type='button';standSeatButton.hidden=true;standSeatButton.textContent='Stand up';
 standSeatButton.setAttribute('aria-label','Stand up from your chair');
 handStatus.append(standSeatButton);
-standSeatButton.onclick=()=>{if(mode&&!layoutEditor.active()&&!sheetBlocksMovement())void action({action:'standSeat'},false);};
+standSeatButton.onclick=()=>{if(mode&&!layoutEditor.active()&&!sheetBlocksMovement())void action(Number.isInteger(me().boatSeat)?{action:'boat',op:'stand',id:me().boatId}:{action:'standSeat'},false);};
 const breathStatus=document.createElement('small');breathStatus.id='breathStatus';breathStatus.hidden=true;handStatus.append(breathStatus);
 const tankStatus=document.createElement('small');tankStatus.id='tankStatus';tankStatus.hidden=true;handStatus.append(tankStatus);
 const refillTankButton=document.createElement('button');refillTankButton.id='refillTank';refillTankButton.type='button';refillTankButton.textContent='Refill air tank';refillTankButton.hidden=true;handStatus.append(refillTankButton);
@@ -1877,9 +1878,9 @@ function refreshHandStatus(p,spirit){
  hide(refillTankButton,tankStatus.hidden);refillTankButton.disabled=!!p.subclassTankRefill||(tank?.remaining??0)>=600-.01;
  const prone=!!(mode&&!spirit&&p.hp>0&&p.elementalStatuses?.prone?.voluntaryUntil>s.time);
  hide(standProneButton,!prone);standProneButton.disabled=!!p.elementalChannel||!!(p.combatCue?.contactEnd>s.time);
- const takingSeat=!!(mode&&!spirit&&p.hp>0&&p.seatFixture);
- hide(standSeatButton,!takingSeat);standSeatButton.textContent=p.seatFixture?.arrived?'Stand up':'Cancel seating';
- standSeatButton.setAttribute('aria-label',p.seatFixture?.arrived?'Stand up from your chair':'Cancel approaching the chair');
+ const takingSeat=!!(mode&&!spirit&&p.hp>0&&(p.seatFixture||Number.isInteger(p.boatSeat)));
+ hide(standSeatButton,!takingSeat);standSeatButton.textContent=p.seatFixture?.arrived||Number.isInteger(p.boatSeat)?'Stand up':'Cancel seating';
+ standSeatButton.setAttribute('aria-label',Number.isInteger(p.boatSeat)?'Stand on the deck':p.seatFixture?.arrived?'Stand up from your chair':'Cancel approaching the chair');
  const gripping=!!(mode&&!spirit&&p.hp>0&&p.subclassGrappledUntil>s.time);
  hide(grappleEscapeButton,!gripping);
  grappleEscapeButton.disabled=gripping&&p.subclassEscapeAfter>s.time;
@@ -2289,6 +2290,7 @@ function tooFarFromWorldSheet(scope,p=spatialSheetActor()){
    // Pickup authority also permits reaching through an open door.
    return !sameLevel(d)||!near(d,1.7);
   }
+  case 'boat':{const c=s.boats?.[context];return !!p.inside||!c||!near(c,(boatSpec(c)?.length??0)*.5+1.3);}
   case 'bodyCart':{
    const c=bodyCartViews(s,interpolated).find(q=>q.id===context);
    return !!p.inside||houseLevel(p)>0||!near(c,1.85);
@@ -3322,6 +3324,7 @@ function targetAtPoint(pt){
   ...Object.values(s.foes).filter(x=>!x.dead&&sameRoom(x)).map(x=>pickable(x,{...x,sel:'enemy',label:x.creature,r:.56})),
   ...Object.values(s.people).filter(x=>!x.bed&&x.hp>0&&sameRoom(x)).map(x=>pickable(x,{...x,sel:'person',label:x.name,r:.47})),
   ...Object.values(s.drops).filter(x=>corpseOnGround(x)&&sameRoom(x)).map(x=>pickable(x,{...x,sel:x.corpse?'corpse':'drop',label:x.corpse?corpseName(me(),x):x.iceBlock?'Ice block':x.carryPack?carryPackLabel(x.carryPack.kind):(x.modularDropView??realmModularDropView(s,me(),x))?.name??'Dropped supplies',r:x.corpse?(x.corpse.shape==='ooze'?.48:.68):.4})),
+  ...Object.values(s.boats??{}).filter(sameRoom).filter(x=>boatSpec(x)).map(x=>pickable(x,{...x,sel:'boat',label:boatSpec(x).name,r:boatSpec(x).length*.53})),
   ...bodyCartViews(s,interpolated).filter(sameRoom).map(x=>pickable(x,{...x,sel:'bodyCart',label:'Handcart',r:.77})),
   ...Object.values(s.ballistae).filter(sameRoom).map(x=>pickable(x,{...x,sel:'ballista',label:'Mini-ballista',r:.5})),
   ...(s.retribution?Object.values(s.roadJobs??{}).map(j=>workSite(s,j.id)).filter(Boolean).map(j=>({...j,sel:'project',r:.60})):[]),
@@ -4121,8 +4124,8 @@ function pulseHeldAttack(t){
  }).finally(()=>{heldAttackPending=false;});
 }
 
-const interactionReach={livestock:1.65,rescue:2.2,furniture:2.3,bed:.83,project:2.75,door:1.2,building:2.4,drop:1.7,corpse:1.7,bodyCart:1.85,person:2.2,partner:1.8,ballista:1.4,node:1.7,site:2.4,enemy:2};
-const keyboardInteraction=new Set(['livestock','door','person','partner','bed','corpse','bodyCart','furniture','rescue']);
+const interactionReach={boat:3.3,livestock:1.65,rescue:2.2,furniture:2.3,bed:.83,project:2.75,door:1.2,building:2.4,drop:1.7,corpse:1.7,bodyCart:1.85,person:2.2,partner:1.8,ballista:1.4,node:1.7,site:2.4,enemy:2};
+const keyboardInteraction=new Set(['boat','livestock','door','person','partner','bed','corpse','bodyCart','furniture','rescue']);
 const conversationTarget=a=>!!a&&['person','partner','rescue'].includes(a.sel);
 const furnitureTarget=a=>a&&(a.sel==='furniture'||a.sel==='bed');
 function pointedInteraction(){
@@ -4173,6 +4176,7 @@ function interactionTarget(eye,aim,{peopleOnly=false}={}){
  if(peopleOnly)return best;
  for(const d of Object.values(s.drops))if(canReachCorpse(s,eye,d))consider(d,'corpse',1.7,{label:corpseName(eye,d)});
  for(const n of livestockAnimals(s))if((eye.inside??null)===(n.inside??null)&&matchingHouseFloor(eye,n))consider(n,'livestock',1.65,{label:LIVESTOCK[n.animal]?.name??'Livestock'});
+ for(const c of Object.values(s.boats??{}))if(boatSpec(c)&&!eye.inside)consider(c,'boat',boatSpec(c).length*.5+1.3,{label:boatSpec(c).name});
  for(const c of bodyCartViews(s,interpolated))if(canReachBodyCart(s,eye,c))consider(c,'bodyCart',1.85,{label:'Handcart'});
  if(!eye.inside&&!houseLevel(eye))for(const b of Object.values(s.buildings))
   if(b.hp>0&&b.type==='flag'&&b.estateUnclaimed)consider(b,'building',2.4,{label:'Vacant banner'});
@@ -4218,6 +4222,8 @@ async function interact(){
  }
  if(placing)return;
  if(realmIsSoul(me()))return trySoulVessel();
+ if(me().boatCarry){const {eye,aim}=lookingAround(),d=BOATS[me().boatCarry],at=pointer&&!cam.fp?screen({clientX:pointer.x,clientY:pointer.y}):null,forward={x:eye.x+aim[0]*(d.length*.5+1),y:eye.y+aim[1]*(d.length*.5+1)};const q=at&&Number.isFinite(at.x+at.y)&&distance(eye,at)<=d.length*.5+2.25&&distance(eye,at)>.35?at:forward;return action({action:'boat',op:'launch',x:q.x,y:q.y,angle:Math.atan2(aim[1],aim[0])});}
+ if(me().boatId&&s.boats?.[me().boatId])return open('boat',me().boatId);
  if(me().livestockMount)return action({action:'husbandry',op:'handle',id:me().livestockMount});
  const {eye,aim}=lookingAround(),candidate=pointedInteraction();
  const pointed=reachableInteraction(eye,aim,candidate)?candidate:null;
@@ -4255,7 +4261,7 @@ async function interact(){
  if(a?.sel==='rescue')return useTarget(a);
  if(!a&&w?.camp?.nearSupply&&Number.isFinite(interactionFacing(eye,aim,w.camp.supplyAt,3)))return open('warCamp');
  if(!a){const feed=heldAnimalItems(me()).find(o=>livestockFeedItem(o.item));if(feed)return action({action:'husbandry',op:'dropHand',hand:feed.hand});}
- if(!a){hint(indoors?'Face someone to talk, or point directly at the furniture or door you want to use.':'Face a door, animal, person, cart, or well, or point at a furnishing within reach.');return;}
+ if(!a){hint(indoors?'Face someone to talk, or point directly at the furniture or door you want to use.':'Face a door, animal, person, boat, cart, or well, or point at a furnishing within reach.');return;}
  return useTarget(a,true);
 }
 function useSelected(){
@@ -4319,6 +4325,7 @@ function animalCounter(b,processing=false){
  return contents?'<section><h3>'+esc(processing?'Farmstead work table':'Livestock at this market')+'</h3>'+contents+'</section>':'';
 }
 async function useTarget(a,ride=false){
+ if(a.sel==='boat')return open('boat',a.id);
  if(!canSeeGameTarget({...me(),...interpolated.get(me().id)},a))return thoughtNote('Move where you can see that target.');
  if(a.sel==='door'){
   if(pCrook(me())&&livestockShelter(s,a.id)){
@@ -4687,9 +4694,11 @@ function bodySlotsPanel(p){
   mounted('back','Weapon sling (back)',p.backWeapon)+mounted('hip','Weapon loop (hip)',p.hipWeapon)+
   '<p class="dim">Drag gear between compatible equipment slots and your inventories. Items only move if the destination has room. Two-handed weapons need both hands free. With two weapons equipped, attacks use the right-hand weapon. You can still gather into your inventory with occupied hands, but carrying an overflow load needs both. Long weapons fit on your back, not your hip.</p></details>';
 }
+function boatCraftPanel(p,supplies){return (p.boatCarry?'<p>'+button('Set boat down',{act:'boatAct',op:'setDown'})+'</p>':'')+'<details class="rpg-fieldcraft"><summary>Boat assembly</summary><p>Make hull sections, benches and oars at a Joinery or Workshop Table. Assemble on land with both hands empty. Face or point at nearby water and press E to launch.</p>'+Object.entries(BOATS).map(([kind,d])=>'<div class="row"><span><strong>'+esc(d.name)+'</strong><small>'+d.seats+' seats · '+Object.entries(d.cost).map(([k,n])=>esc(display(k)+' '+(supplies[k]??0)+'/'+n)).join(' · ')+'</small></span>'+button('Assemble and lift',{act:'boatAct',op:'assemble',kind})+'</div>').join('')+'</details>'; }
+function boatPanel(p,id){const b=s.boats?.[id],d=boatSpec(b);if(!d)return '<p>The boat is no longer here.</p>';const aboard=p.boatId===b.id;const people=Object.values(s.players).filter(q=>q.boatId===id);return '<p><strong>'+esc(d.name)+'</strong> · '+d.seats+' seats</p>'+(aboard?'<p>W/S row and A/D turn from any seat when nobody else is rowing. Stand on deck to walk, crouch, shoot or use skills. Walk off the side or disembark to swim.</p>'+Array.from({length:d.seats},(_,i)=>{const q=people.find(q=>q.boatSeat===i);return '<div class="row"><span>'+esc('Seat '+(i+1))+(q?' · '+esc(q.name??'Occupied'):'')+'</span>'+(!q?button('Take a seat',{act:'boatAct',op:'seat',id,seat:i}):q===p?button('Stand up',{act:'boatAct',op:'stand',id}):'')+'</div>';}).join('')+button('Disembark',{act:'boatAct',op:'leave',id}):button('Board boat',{act:'boatAct',op:'board',id})+((b.ownerRole===p.role||b.unclaimed)&&!people.length?' '+button('Lift boat',{act:'boatAct',op:'carry',id}):''));}
 function characterCrafting(p){
  const supplies=realmCraftInventory(s,p);
- return '<section class="character-crafting" aria-label="Crafting recipes">'+nearbyCraftSummary(p)+
+ return '<section class="character-crafting" aria-label="Crafting recipes">'+boatCraftPanel(p,supplies)+nearbyCraftSummary(p)+
   renderRpgCraft(p,{...inventoryState(p,supplies),husbandry:s.husbandry,craftRoom:p.inside&&s.buildings[p.inside]&&!houseLevel(p)&&canUseFactionService(s,p,s.buildings[p.inside])?s.buildings[p.inside]:null},packCraftEntries(p,currentCharacterStation(),supplies))+'</section>';
 }
 function nearbyCraftSummary(p){
@@ -6834,7 +6843,7 @@ function body(keepDrafts=false){
   return;
  }
  const corpse=which==='corpse'?s.drops[context]:null;
- const title=which==='physicalPack'?carryPackLabel(context?.kind):which==='corpse'?corpseName(p,corpse)+' · loot':b&&which==='building'?display(b.type):({husbandry:'Animal husbandry',livestock:'Animal care',posthouse:'Post Office',postalNote:'Note',warCamp:'War party & siege camp',fieldCampStaff:'Field camp command table',warAdvisor:'War advisor',warPolicy:'Camp entry rules',warChallenge:'Gate watch',requisition:'Requisition',bodyCart:'Handcart',groundPile:'Ground pile',social:context!=null?(s.players[context]?.name??'Player interaction'):'Friends',fallen:'Game over',soulSuccession:'Choose an heir',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'GitHub backups',inGame:'In-game menu',save:'Save',load:'Load',display:'Display settings',build:'Build a settlement',buildGuide:'Before you build',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',skills:'Skills',pack:'Your pack',crafting:'Crafting',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
+ const title=which==='physicalPack'?carryPackLabel(context?.kind):which==='corpse'?corpseName(p,corpse)+' · loot':b&&which==='building'?display(b.type):({husbandry:'Animal husbandry',livestock:'Animal care',posthouse:'Post Office',postalNote:'Note',warCamp:'War party & siege camp',fieldCampStaff:'Field camp command table',warAdvisor:'War advisor',warPolicy:'Camp entry rules',warChallenge:'Gate watch',requisition:'Requisition',boat:'Boat',bodyCart:'Handcart',groundPile:'Ground pile',social:context!=null?(s.players[context]?.name??'Player interaction'):'Friends',fallen:'Game over',soulSuccession:'Choose an heir',rescue:'Rescue a player',familyTree:'Family tree',saves:'Earlier cloud realms',party:'Players and developer options',settings:'Settings',gameOptions:'Game rules',chronicle:'Chronicle',talk:'Talk',sound:'Sound settings',connections:'GitHub backups',inGame:'In-game menu',save:'Save',load:'Load',display:'Display settings',build:'Build a settlement',buildGuide:'Before you build',foundFaction:'Found your faction',construction:'Construction site',bed:'Rest in bed',lockedDoor:'Locked door',help:'Controls',special:'S.P.E.C.I.A.L.',skills:'Skills',pack:'Your pack',crafting:'Crafting',spellbook:'Spellbook',quests:'Quest journal',ledger:'Town ledger',site:context?.name,resident:s.people[context]?.name,node:context?.label,terrain:'Terrain and water',furniture:'Furniture',ballista:'Mini-ballista'})[which]??'New Age Nights: Death of Retribution';
  $('title').textContent=which==='fieldCampPolicy'?'Gate permissions':which==='fieldCampEntry'?'Request camp entry':which==='developerTools'?'Developer options':which==='gameplayTools'?'Gameplay editor':which==='pack'?'Inventory':title;
  const sections={social:'Relationships',fallen:'Succession',familyTree:'Household',pack:'Character',crafting:'Character',spellbook:'Character',special:'Character',skills:'Character',quests:'Journal',chronicle:'Journal',ledger:'Settlement',
   build:'Settlement',construction:'Settlement',requisition:'Settlement',building:'Interior',furniture:'Interior',resident:'Conversation',parley:'Diplomacy',site:'Travel',
@@ -6881,6 +6890,7 @@ function body(keepDrafts=false){
     bodyCartViews(s).filter(q=>canReachBodyCart(s,p,q)&&distance(q,corpse)<=2.2&&(q.bodyIds?.length??0)<3).slice(0,1)
      .map(q=>button('Load onto nearby handcart',{act:'loadBodyCart',id:q.id,body:context})).join('')+'</p>';
  }
+ if(which==='boat')out=boatPanel(p,context);
  if(which==='bodyCart'){
   const c=bodyCartViews(s).find(q=>q.id===context),held=corpseOnActor(s,p);
   const bodies=c?.bodyIds?.map(id=>s.drops[id]).filter(d=>d?.corpse)??[];
@@ -7404,6 +7414,7 @@ installCaravanOrder($('body'),{getOrder:()=>dialogContext?.orderDraft,price:(k,s
 $('body').addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const {act,...a}=b.dataset;
+ if(act==='boatAct'){b.disabled=true;try{const ok=await action({action:'boat',op:a.op,id:a.id,kind:a.kind,...(a.seat!==undefined?{seat:Number(a.seat)}:{})});if(ok){if(['assemble','carry','setDown','stand','seat','leave'].includes(a.op)){$('dialog').close();stopMotion();}else body();}}finally{if(b.isConnected)b.disabled=false;}return;}
  if(act==='perspectiveAction'){
   const here=dialogContext;
   const ok=await action({action:'perspective',...a});perspectiveCacheAt=-Infinity;

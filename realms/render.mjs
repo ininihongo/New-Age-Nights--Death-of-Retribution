@@ -1,3 +1,5 @@
+import {boatSpec,boatActorLift} from './boats.mjs';
+import {drawBoatFlat} from './boat-art.mjs';
 import {HUMANOID_GAIT_RATE,HUMANOID_VISUAL_REACH} from './procedural-locomotion.mjs';
 import {gutterDeckSurface} from './subclass-gutter.mjs';
 import {realmSwimLift,realmSiltDepth} from './subclass-respiration.mjs';
@@ -2380,6 +2382,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   if(!hudless)constructionRedFlat(ctx,construction?.props.get(row.id)?.alpha,paint);
  }
  ctx.globalAlpha=1;
+ if(z>=8)for(const b of Object.values(s.boats??{}))if(boatSpec(b)&&distance(eye,b)<105&&seenAt(b))contactPaint(ctx,pulse,b,['boat'],()=>drawBoatFlat(ctx,b,X(b.x),Y(b.y),z));
  if(z>=8)for(const {o:cart,alpha,seen} of fade('carts',bodyCartViews(s,units),o=>distance(eye,o)<105&&seenAt(o))){
   ctx.globalAlpha=alpha;
   contactPaint(ctx,pulse,cart,['bodyCart'],()=>drawYardProp(ctx,{...cart,cargoAppearance:seen?bodyCartAppearance(s,cart):undefined},X(cart.x),Y(cart.y),z));
@@ -2550,7 +2553,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   if(o.bridgeUnder&&roadSurfaceHeight(s,o.x,o.y)!==null)continue;
   const mounted=Boolean(o.livestockMount&&s.husbandry?.animals?.[o.livestockMount]?.rider===o.role);
   const rise=o.elementalRise,air=rise?.to>s.time&&rise.from<=s.time?z*rise.height*Math.sin(Math.PI*(s.time-rise.from)/Math.max(.001,rise.to-rise.from)):0;
-  const x=X(o.x),y=Y(o.y)-(mounted?z*.55:o.chassisRide?z*Math.min(1.0,o.chassisLift??0):0)-air-z*(shallowWaterLift(s,o)+realmSwimLift(s,o)-realmSiltDepth(s,o))-z*Math.max(0,Math.min(8,o.subclassRopeLift??0))-z*Math.max(0,Math.min(3,o.subclassWingLift??0)), color=o.creature?'#ad554c':o===p||o.role===p.role?'#f2c47d':o.role||o.party?'#7ed3bd':o.unit||o.watch?'#8caccd':'#bc9c86';
+  const x=X(o.x),y=Y(o.y)-(mounted?z*.55:o.chassisRide?z*Math.min(1.0,o.chassisLift??0):0)-air-z*(o.boatId?0:shallowWaterLift(s,o)+realmSwimLift(s,o)-realmSiltDepth(s,o))-z*Math.max(0,Math.min(8,o.subclassRopeLift??0))-z*Math.max(0,Math.min(3,o.subclassWingLift??0)), color=o.creature?'#ad554c':o===p||o.role===p.role?'#f2c47d':o.role||o.party?'#7ed3bd':o.unit||o.watch?'#8caccd':'#bc9c86';
   ctx.globalAlpha=alpha*(o.ghost?.42:1);
   const uniform=heraldry.actor(o)?.color??color,shown=seen?(realmSwimLift(s,o)>0?{...o,subclassSwimPose:true}:o):withoutActorWork(o);
   contactPaint(ctx,seen?pulse:null,o,[o.rescue?'rescue':o.role?'partner':o.creature?'enemy':'person'],()=>{
@@ -2558,6 +2561,7 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
   });
   if(seen&&z>=8&&z<10&&!o.ghost){const torch=visiblePortableLight(s,o);if(torch)drawPortableLightModel(ctx,o,x,y,z,torch);}
   if(!seen){ctx.globalAlpha=1;continue;}
+  if(o.boatCarry&&boatSpec({kind:o.boatCarry})){for(const sign of [-1,1])stroke(ctx,x+sign*z*.16,y-z*.08,x+sign*z*.25,y-z*.83,'#c09a77',Math.max(1,z*.07));drawBoatFlat(ctx,{kind:o.boatCarry,angle:Math.atan2(o.aimY??0,o.aimX??1)+Math.PI*.5},x,y-z*.9,z);}
   const held=corpseOnActor(s,o);
   if(held&&z>=8){
    const d=corpseCarryPose(held,o);

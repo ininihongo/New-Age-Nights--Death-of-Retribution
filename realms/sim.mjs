@@ -32,7 +32,8 @@ import {prepareVentriloquist,startVentriloquist,ventriloquistRelay,ventriloquist
 import {stepUpdraft,releaseUpdraft} from './subclass-updraft.mjs';
 import {choirConsentValid,choirConsent,chooseChoirPair,startChoirBorrow,choirBorrowPartner} from './subclass-choir-borrow.mjs';
 import {prepareWingFlight,startWingFlight,finishWingFlight,stepWingFlights,wingFrame,wingCarryConsent,wingConsentValid} from './subclass-winged-graft.mjs';
-import {stepRealmRespiration,realmSwimLift,realmSwimCross,realmSiltSite,realmSiltDepth} from './subclass-respiration.mjs';
+import {stepRealmRespiration,realmSwimLift,realmSwimCross,realmSiltSite,realmSiltDepth,naturalSwimDepth} from './subclass-respiration.mjs';
+import {BOATS,boatSpec,boatActorLift,actorBoat,boatAction,boatStep,maintainBoats} from './boats.mjs';
 import {recoveryPoint,spendRecoveryPoint,recoveringClassSlots,refreshClassSlots,noteClassSlot,slotRefundStamp,refundBlockedSlot} from './subclass-recovery.mjs';
 import {resolveClassDice,parityMatches} from './subclass-rolls.mjs';
 import {classPropKind} from './subclass-props.mjs';
@@ -561,6 +562,7 @@ function heldAnimalField(p,hand){
 function handUseSlots(p,ignore=null){
  let main=null,off=null;
  if(!p)return {main,off};
+ if(p.boatCarry)return {main:'boat',off:'boat'};
  if(p.bodyCarry||p.carryingPlayerRole||p.bodyCart)return {main:'load',off:'load'};
  if(ignore!=='pack'&&(carryPackSlotsInUse(p).hand||p.packPose?.hand))main='pack';
  const tool=(['hatchet','pick','shovel','shepherdCrook'].includes(p.earthHands)?realmHeldTool(p,p.earthHands):
@@ -604,7 +606,7 @@ function handUseSlots(p,ignore=null){
 }
 function resolveHandItems(p,{main,off}){
  const pack=main==='pack'||off==='pack'?carryPackSlotsInUse(p).hand:null;
- const item=k=>typeof k==='string'&&k.startsWith('carry:')?p.carriedSlots?.[k.slice(6)]?.item:k==='weapon'?p.weapon:k==='auxWeapon'?p.auxWeapon:k==='shield'?'woodShield':k==='tool'?p.earthHands:
+ const item=k=>k==='boat'?(BOATS[p.boatCarry]?.name??'Boat'):typeof k==='string'&&k.startsWith('carry:')?p.carriedSlots?.[k.slice(6)]?.item:k==='weapon'?p.weapon:k==='auxWeapon'?p.auxWeapon:k==='shield'?'woodShield':k==='tool'?p.earthHands:
   k==='pack'?p.carryPacks?.items?.[pack]?.kind??p.packPose?.hand??'pack':
   animalHandFields.includes(k)?p[k].item:k==='light'?PORTABLE_LIGHTS[p.portableLight?.kind]?.item??'light':k==='ice'?'Ice block':k;
  return {main:item(main),off:item(off)};
@@ -5829,7 +5831,7 @@ function classTravelCost(s,p,x,y){
 }
 function classTravelCostBase(s,p,x,y){
  if(shallowWaterLift(s,p)>0)return 1;
- if(realmSwimLift(s,p)>0)return p.subclassSwimUntil>s.time?1:2;
+ if(realmSwimLift(s,p)>0||naturalSwimDepth(s,p)>.55)return p.subclassSwimUntil>s.time?1:2.4;
  // Lead Sole is bottom walking, never water-walking or air breathing.
  // Once physically submerged, genuine deep-water drag applies even to
  // inland inundation. The class cancels only that drag; normal slope,
@@ -6655,14 +6657,14 @@ function handcartLoadPace(s,p,ice=false){
  if(classBuff(s,p,'ignoreLoadSlow'))return 1;
  const patient=p.carryingPlayerRole!=null?s.players?.[p.carryingPlayerRole]:null;
  if(patient?.rescue?.state==='carried'&&patient.rescue.carrierRole===p.role)return classBuff(s,p,'carryAllyFullSpeed')?1:.75;
- return p.bodyCart?(s.handcartWalkVersion===1?1:.71):(p.bodyCarry||ice&&p.carryIce ? .82 : 1);
+ return p.boatCarry?.length ? .62 :p.bodyCart?(s.handcartWalkVersion===1?1:.71):(p.bodyCarry||ice&&p.carryIce ? .82 : 1);
 }
 function horseForRider(s,p){
  const n=p.livestockMount&&livestockAnimal(s,p.livestockMount);
  return n&&!n.dead&&n.rider===p.role&&n.animal==='horse'&&n.hp>=24&&!p.inside&&!p.bodyCarry&&!p.bodyCart&&!p.rest?n:null;
 }
 function canRealmSprint(s,p){
- return !realmSwimLift(s,p)&&!realmSneaking(s,p)&&!(usesDuels(s)&&p.guardHeld)&&!p.ghost&&!p.bodyCart&&!p.tradeCart&&!p.bodyCarry&&!p.carryIce;
+ return !p.boatCarry&&!p.boatId&&naturalSwimDepth(s,p)<=.55&&!realmSwimLift(s,p)&&!realmSneaking(s,p)&&!(usesDuels(s)&&p.guardHeld)&&!p.ghost&&!p.bodyCart&&!p.tradeCart&&!p.bodyCarry&&!p.carryIce;
 }
 function realmSprintDrain(s,p){
  return Math.max(.000001,SPRINT_DRAIN*(1-specialBuff(p,'sprintEffort'))*(p.buffs?.treeMarch>s.time?.55:1)*(1-classBuff(s,p,'sprintCost')));
@@ -6680,6 +6682,7 @@ function noteRealmStride(s,p,sprinting){
 function heavyMailWorn(n){const g=gearEquippedItem(n,'armor');return (g?.kind??n.armor)==='armor'&&(g?g.durability>0:n.pack?.armor>0);}
 function armorRestPace(n){return n.rest?.settled&&heavyMailWorn(n)&&n.rest.armoredComfort!==true ? .75 : 1;}
 function recoverRealmStamina(s,p,start,dt){
+ if(naturalSwimDepth(s,p)>.55&&!(p.subclassSwimUntil>s.time||p.subclassFloatUntil>s.time)){p.stamina=Math.max(0,(p.stamina??maxStamina(s,p))-dt*(p.strideLease>s.time?5:1.3));return;}
  if(usesDuels(s)&&p.guardHeld||p.subclassBreath?.exposure&&p.subclassBreath.remaining<=0&&!airTankLease(s,p)?.breathing)return;
  // A brief lease covers the gap between movement packets. Releasing
  // movement cancels it immediately, and a lost packet cannot latch it.
@@ -6730,6 +6733,10 @@ export function realmChannelActionAttempt(type,a,p){
  if(['status','livingSave','stop','keepSpeak','endSpeak','soulCancel'].includes(type))return false;
  return true;
 }
+const boatApi={blocked:(s,x,y)=>blocked(s,x,y),locked:(s,p)=>royalDetained(s,p)||jailedActor(s,p)||rtsPlayerLocked(p)||realmActionChannel(p)||battleCampDetained(s,p),
+ handsFree:p=>{const h=handUseSlots(p);return !h.main&&!h.off;},spend:(s,p,cost)=>spendRealmCraft(s,p,cost).ok,
+ canPlace:(s,p,a)=>{const [q,r]=terrainHex(a.x,a.y);return !lotBuildProblem(s,p,[{q,r,x:a.x,y:a.y}],{memberPlacement:true})},
+ canSee:(s,p,b)=>s.realmSight!==1||realmCanSee(s,p,b),owns:(p,b)=>b.ownerRole===p.role||b.ownerPerson===familyIdentity(p)||b.unclaimed&&!b.ownerRole&&!b.ownerPerson,id:s=>next(s,'boat')};
 const chassisAutopilot=new WeakSet();
 const cartChargeAuthority=new WeakSet();
 export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
@@ -6742,6 +6749,7 @@ export function predictRealmStep(s,p,dx,dy,dt,sprint=false){
  const fear=classFearDestination(s,p);if(fear){dx=fear.x-p.x;dy=fear.y-p.y;}
  const length=Math.hypot(dx,dy);if(!length)return;
  if(p.rest||p.marketStallOpen||p.hp<=0||p.rescue)return;
+ if(p.boatId){if(s.sneakServerView&&s.players?.[p.role]!==p)return;const ox=p.x,oy=p.y;if(boatStep(s,p,dx,dy,dt,boatApi)){if(p.x!==ox||p.y!==oy){noteRealmStride(s,p,false);if(!Number.isInteger(p.boatSeat)&&!p.mouseFacing)aimToward(p,dx,dy);}return;}}
  const channelPace=elementalChannelWalkPace(p,elementalChannelApi),channel=realmActionChannel(p);
  if(channel&&channelPace===null){interruptRealmChannel(p,s);return;}
  if(channelPace!==null){
@@ -15475,6 +15483,7 @@ function rayTreeCover(s,x,y,u,v,memo){
 const REALM_ARROW_FALL=7.8;
 const shotAimHeight=n=>typeof n==='number'&&Number.isFinite(n)?clamp(n,0,1):0;
 function shotFloor(s,n){
+ if(actorBoat(s,n))return groundHeight(s,n.x,n.y)+boatActorLift(s,n);
  if(n.subclassWingLift>0)return groundHeight(s,n.x,n.y)+n.subclassWingLift;
  if(n.subclassRopeLift>0)return groundHeight(s,n.x,n.y)+n.subclassRopeLift;
  const silt=realmSiltDepth(s,n);if(silt>0)return groundHeight(s,n.x,n.y)-silt;
@@ -25526,6 +25535,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
    if(p.elementalGlow&&Number.isFinite(p.elementalGlow.fadeAt)&&elementalGlowStrength(s,p.elementalGlow,REALM_PLAY_RATE)<=0)delete p.elementalGlow;
   }
   stepElementalEffects(s,dt/wallRate,elementalRuntime);
+  maintainBoats(s);
   stepRealmRespiration(s,dt/wallRate,respirationApi);
   stepDrownPools(s);
   stepEctoTrails(s,subclassWorldApi);
@@ -25648,6 +25658,7 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   if(s.nomadJourneys)tickNomadOrders(s,dt,active,nomadOrderApi);
   if(s.townShiftsVersion===1)for(const role of active){const p=s.players[role];if(p)updateTownTask(s,p);}
   stepRealmPersonalSpace(s,active,dt);
+  maintainBoats(s);
   updateMeadowGrass(s);
   if(duels)combatStamina(s,dt,f.actors);else projectiles(s,dt);
   if(s.directed){
@@ -26947,7 +26958,7 @@ function rebindEstateClaims(s,dead,heir=null){
    if(b.civicHomeDeed?.role===old)b.civicHomeDeed=heirRole?{body:familyIdentity(heir),role:heirRole}:undefined;
   }else releasePrivateProperty(s,b,old);
  }
- for(const rows of [s.drops,s.outdoorFurniture,s.bodyCarts])for(const n of Object.values(rows??{})){
+ for(const rows of [s.drops,s.outdoorFurniture,s.bodyCarts,s.boats])for(const n of Object.values(rows??{})){
   if(person?n.ownerPerson!==old:n.ownerRole!==old)continue;
   delete n.ownerRole;delete n.ownerPerson;
   if(heir){if(heirRole)n.ownerRole=dest;else n.ownerPerson=dest;delete n.unclaimed;}
@@ -27513,6 +27524,9 @@ function applyRealmAction(s,role,a){
   return msg(false,'Leave Command mode to control your character.');
  if(rtsEnabled(s)&&type.startsWith('warPlan'))
   return msg(false,'War parties use the War Advisor and the Post Office now.');
+ if(type==='boat'){if(p.marketStallOpen||classIncapacitated(s,p)||(s.warSpokenMuster===1&&battleCampDetained(s,p)))return msg(false,'Finish your current action first.');return boatAction(s,p,a,boatApi);}
+ if(Number.isInteger(p.boatSeat)&&['attack','spell','specialMove','elemental','elementalGolem','reinforcedUse'].includes(type))return msg(false,'Stand up on the deck before fighting or casting.');
+ if(p.boatCarry&&['attack','spell','guard','specialMove','reinforcedUse','elemental','elementalGolem','skillHotbar','equipmentDrag','equip','equipHand','handEquip','gearEquip','furnitureUse','door','sleep','gather','harvest'].includes(type))return msg(false,'Launch your boat before using your hands.');
  if(type==='perspective')return perspectiveAction(s,p,a,perspectiveWorldApi);
  if(type==='adventure'){if(realmActionChannel(p)||royalDetained(s,p)||jailedActor(s,p)||battleCampDetained(s,p))return msg(false,'Finish your current action before speaking about a notice.');return adventureAction(s,p,a,adventureWorldApi);}
  const wasElemental=!!p.elementalChannel;
@@ -27989,6 +28003,7 @@ function applyRealmAction(s,role,a){
  case 'wake':stopRealmRest(s,p);return msg(true,'You are awake.');
  case 'unstuck':return unstuckHero(s,p);
  case 'move':{
+  if(p.boatId)return msg(false,'Use movement controls to walk or row on the boat.');
   if(p.bodyCart)return msg(false,'Walk with the hitched handcart.');
   const x=Number(a.x),y=Number(a.y);
   if(!Number.isFinite(x+y)||Math.abs(x)>1e8||Math.abs(y)>1e8||distance(p,{x,y})>(s.settlementGen>=3?3900:1000))return msg(false,'Choose a nearer destination.');

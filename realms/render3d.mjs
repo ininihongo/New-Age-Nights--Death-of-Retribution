@@ -1,3 +1,5 @@
+import {boatSpec,actorBoat,boatDeckZ,boatActorLift} from './boats.mjs';
+import {drawBoatMesh} from './boat-art.mjs';
 import {grassHabitat,grassModelDetail,woodlandCoverAt,woodlandPlantDetail,addWoodlandPlant,foliageVisible,foliageCacheRadii} from './resource-art.mjs';
 import {createBodyMotion} from './body-motion.mjs';
 import {gutterDeckSurface} from './subclass-gutter.mjs';
@@ -1750,6 +1752,7 @@ function voxelSnowDrawCache(backend){
  }};
 }
 export function realmVisualHeight(s,o,offset=0){
+ if(o.boatId&&s.boats?.[o.boatId]){const b=s.boats[o.boatId],deck=boatDeckZ(s,b);if(Number.isFinite(deck))return deck*reliefVertical(s)+offset;}
  if(o.subclassWingLift>0)offset+=Math.min(3,Math.max(0,o.subclassWingLift))*reliefVertical(s);
  if(o.subclassRopeLift>0)offset+=Math.min(8,Math.max(0,o.subclassRopeLift))*reliefVertical(s);
  offset+=(shallowWaterLift(s,o)+realmSwimLift(s,o)-realmSiltDepth(s,o))*reliefVertical(s);
@@ -1779,6 +1782,7 @@ export function realmVisualHeight(s,o,offset=0){
 }
 function footSurface(s,actor,eye,zoom,height){
  if(actor.livestockMount)return null;
+ if(actor.boatId)return ()=>({z:height,tread:false});
  if(realmSiltDepth(s,actor)>0||shallowWaterLift(s,actor)>0||realmSwimLift(s,actor)>0||actor.subclassRopeLift>0)return ()=>({z:height,tread:false});
  if(actor.inside||Number.isFinite(actor.excavationZ))return ()=>({z:height,tread:false});
  const wall=actor.fortWall&&s.walls?.[actor.fortWall];
@@ -2979,6 +2983,7 @@ export function createRealm3d(canvas){
    const stage=a.phase==='pitch'?Math.max(25,worldFeatureStage(s.time-start,a.ready-start)):100;
    paintProp('stall:'+a.x+':'+a.y,a,m=>addFittedStall(m,a,featureGround,stage));
   }
+  if(z>=8||cam.fp)for(const b of Object.values(s.boats??{}))if(boatSpec(b)&&distance(eye,b)<105&&seenAt(b)){const h=boatDeckZ(s,b)*reliefVertical(s);paintProp('boat:'+b.id,b,m=>drawBoatMesh(m,{...b,rowSeat:Object.values(s.players).find(p=>p.role===b.rower&&p.boatId===b.id)?.boatSeat,rowPhase:b.rowUntil>s.time?Math.sin(s.time*15):0},h),{types:['boat']});}
   if(z>=8||cam.fp)for(const {o:c,alpha,seen} of fade(sightCarts,bodyCartViews(s,units),o=>distance(eye,o)<105&&seenAt(o))){
    const h=roadSurfaceHeight(s,c.x,c.y)!=null?reliefTravelHeight(s,c.x,c.y):reliefHeight(s,c.x,c.y);
    const cargoAppearance=seen?bodyCartAppearance(s,c):undefined,cartArt={...c,cargoAppearance};
@@ -3192,6 +3197,7 @@ export function createRealm3d(canvas){
      const spin=t*2+i*Math.PI/2;
      scene.box(o.x+Math.cos(spin)*.47,o.y+Math.sin(spin)*.47,h+.67+(1+Math.sin(spin*1.5))*.19,.071,.071,.071,i%2?'#edc47e':'#fff0ad');
     }
+    if(o.boatCarry&&boatSpec({kind:o.boatCarry}))drawBoatMesh(target,{kind:o.boatCarry,x:o.x,y:o.y,angle:Math.atan2(o.aimY??0,o.aimX??1)+Math.PI*.5},h+actorVisualHeight(o,s.seed)*1.08+.25);
     const held=corpseOnActor(s,o);
     if(held)addWorldProp(scene,'corpse',corpseCarryPose(held,o),h+.43);
     if(o.hp>0&&!(o.role>=2)&&!o.workCargo&&carriers.has(o.id))scene.box(o.x+(o.aimX??1)*.21,o.y+(o.aimY??0)*.21,h+.39,.30,.23,.22,'#bf965c');

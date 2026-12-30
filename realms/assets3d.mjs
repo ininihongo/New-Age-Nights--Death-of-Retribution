@@ -1092,6 +1092,8 @@ export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true
  const staffPoseAxis=staffMountAxis.map((v,i)=>ratio(staffTravel,v,[-.81,-.16,.59][i]));
  if(staffMoving&&support)support.weight=staffTravel;
  const targets=useRig?[-1,1].map((a,i)=>{
+  if(o.boatCarry)return [a*.29,0,1.02];
+  if(o.boatRowUntil>combatTime)return [a*.30,.14*Math.sin(combatTime*15)-.16,.50];
   if(a>0&&staffMoving){
    const rest=[.212,-gait*.8,.52],carry=[.15*build,-.133,.607];
    const target=staffMount.map((v,k)=>staffPath<.30?ratio(staffReach,rest[k],v):ratio(staffTravel,v,carry[k]));
