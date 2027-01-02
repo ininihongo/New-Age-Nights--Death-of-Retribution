@@ -1,3 +1,5 @@
+import {marchingCubes} from './marching-cubes.mjs';
+import {volumeOnlyMapSince,volumetricTerrainActive,volumetricField,volumetricBounds,volumetricTileSamples,volumetricMaterial} from './world.mjs';
 import {jaggedGroundAt} from './subclass-chasm-edge.mjs';
 import {fineSnowStandingHeight,fineSnowSurface,fineSnowUnits,snowSurfaceRing} from './world.mjs';
 import {strataRiverProfile} from './world.mjs';
@@ -81,6 +83,8 @@ export function regionMapStamp(cache,s,p,l,t,r,b){
   return q?hexCenter(q.x,q.y,TERRAIN_HEX_RADIUS):null;
  });
  forStampBounds(fine,ox-1,oy-1,ex+1,ey+1,({id})=>details.push(id,JSON.stringify(s.fineEarth[id])));
+ const volume=mapStampField(index,'volumeVoxels',s.volumetricTerrain?.cells,k=>{const [i,j]=k.split(',').map(Number);return {x:i*.25,y:j*.25};});
+ forStampBounds(volume,ox-1,oy-1,ex+1,ey+1,({id})=>details.push(id,JSON.stringify(s.volumetricTerrain.cells[id])));
  const geo=g=>{
   details.push(g?.version??0,g?.drift??0);
   for(const f of g?.faults??[])if(f.x+f.radius+2>=ox&&f.x-f.radius-2<=ex&&f.y+f.radius+2>=oy&&f.y-f.radius-2<=ey)
@@ -166,6 +170,7 @@ export function waterSightSnapshot(p,l,t,r,b){
 }
 export const waterMix=mix;
 export function reliefHeight(s,x,y){
+ if(volumetricTerrainActive(s))return groundHeight(s,x,y)*reliefVertical(s);
  if(fineTerrainActive(s,x,y))return fineGroundHeight(s,x,y)*reliefVertical(s);
  const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;
  const h=tileElevation(s,a,b),dx=u-.5,dy=v-.5;
@@ -184,8 +189,8 @@ const tintClear=Object.freeze([0,0,0,0]),fineTintStores=new WeakMap();
 const tintWedges=hexCorners(0,0,TERRAIN_HEX_RADIUS);
 function fineTintStore(s){
  let bank=fineTintStores.get(s);
- if(!bank||bank.rev!==s.mapRevision||bank.geo!==s.geology?.revision||bank.earth!==s.fineEarth){
-  bank={rev:s.mapRevision,geo:s.geology?.revision,earth:s.fineEarth,cells:new Map(),vertices:new Map()};
+ if(!bank||bank.rev!==s.mapRevision||bank.volume!==s.volumetricTerrain?.revision||bank.features!==s.volumetricFeatureRevision||bank.geo!==s.geology?.revision||bank.earth!==s.fineEarth){
+  bank={rev:s.mapRevision,volume:s.volumetricTerrain?.revision,features:s.volumetricFeatureRevision,geo:s.geology?.revision,earth:s.fineEarth,cells:new Map(),vertices:new Map()};
   fineTintStores.set(s,bank);
  }
  if(bank.cells.size>36000){bank.cells.clear();bank.vertices.clear();}
@@ -217,7 +222,47 @@ export function applyFineTerrainTint(row,q,r,x,y,channels,offset){
  const c=row.corners[i],d=row.corners[j],m=row.dye,opacity=m[3]*w+c[3]*u+d[3]*v;
  for(let k=0;k<3;k++)channels[offset+k]=channels[offset+k]*(1-opacity)+255*(m[k]*w+c[k]*u+d[k]*v);
 }
+// Mesh only the finite local interval that can intersect terrain/voids or
+// physical debris. No dense global volume. Neighboring cells share all
+// Cartesian lattice coordinates and gradient halo samples.
+export function volumetricTerrainFacets(s,x,y,shade){
+ const field=volumetricField(s),sample=volumetricTileSamples(s,x,y),[lo,hi]=sample.bounds,vertical=reliefVertical(s),out=[];
+ const cache=new Map(),materialCache=new Map(),vertexCache=new Map(),rockInk={stone:[.48,.45,.40],mineral:[.51,.46,.40],bedrock:[.39,.38,.35],dirt:[.43,.34,.25],clay:[.48,.34,.28],sand:[.62,.51,.35],snow:[.78,.80,.79],ice:[.56,.68,.75]};
+ const color=(x,y,z,nx,ny,nz)=>{const id=x+','+y;let base=cache.get(id);if(!base){base=shade(x,y);cache.set(id,base);}
+  // Steep/underside faces reveal their actual material rather than being
+  // painted like snow or lake water from a surface biome.
+  const matMix=Math.max(0,Math.min(.88,(.65-nz)*1.7));
+  if(matMix){const u=x-nx*.13,v=y-ny*.13,w=z-nz*.13,key=Math.round(u*4)+','+Math.round(v*4)+','+Math.round(w*4);let type=materialCache.get(key);
+   if(type===undefined){type=volumetricMaterial(s,u,v,w);materialCache.set(key,type);}
+   const rock=rockInk[type]??rockInk.dirt;
+   base=base.map((v,i)=>v+(rock[i]-v)*matMix);}
+  const l=nz<.15?.69+.16*Math.max(0,nz):.86+.14*nz;
+  return base.map(v=>v*l);
+ };
+ if(sample.simple){
+  // Exact optimized 0x0f case: no other vertical edges or internal
+  // surfaces can cross. This is the same linear edge interpolation on
+  // the same lattice, avoiding a general 256-case scan for flat ground.
+  const vertices=sample.grid.map((z,k)=>{const u=x+(k%5)*.25,v=y+Math.floor(k/5)*.25;
+   const dx=field.height(u-.25,v)-field.height(u+.25,v),dy=field.height(u,v-.25)-field.height(u,v+.25),len=Math.hypot(dx,dy,.5);
+   return {x:u,y:v,z:z*vertical,ink:color(u,v,z,dx/len,dy/len,.5/len)};});
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++){const a=vertices[j*5+i],b=vertices[j*5+i+1],c=vertices[(j+1)*5+i+1],d=vertices[(j+1)*5+i];out.push([a,b,c],[a,c,d]);}
+  return out;
+ }
+ const mesh=marchingCubes({sample:field.density,origin:[x,y,lo],cells:[4,4,Math.max(1,Math.round((hi-lo)*4))],spacing:.25,maxCells:4096,indexedVertices:true});
+ for(let i=0;i<mesh.positions.length;i+=9){
+  const face=[];
+  for(let j=i;j<i+9;j+=3){const u=mesh.positions[j],v=mesh.positions[j+1],z=mesh.positions[j+2],nx=mesh.normals[j],ny=mesh.normals[j+1],nz=mesh.normals[j+2];
+   // Adjacent triangles share edge vertices and gradients; reuse the
+   // complete colored vertex instead of repeatedly querying geology.
+   const key=mesh.vertexIds[j/3];let vertex=key>=0?vertexCache.get(key):null;
+   if(!vertex){vertex={x:u,y:v,z:z*vertical,ink:color(u,v,z,nx,ny,nz)};if(key>=0)vertexCache.set(key,vertex);}face.push(vertex);}
+  out.push(face);
+ }
+ return out;
+}
 export function fineTerrainFacets(s,x,y,shade){
+ if(volumetricTerrainActive(s))return volumetricTerrainFacets(s,x,y,shade);
  const square=[{x,y},{x:x+1,y},{x:x+1,y:y+1},{x,y:y+1}],vertical=reliefVertical(s),out=[],bank=fineTintStore(s);
  for(const {q,r} of hexesOverRect(x,y,x+1,y+1,TERRAIN_HEX_RADIUS)){
   const center=fineHexSurface(s,q,r),palette=shade.hex?.(q,r);
@@ -257,7 +302,7 @@ function karstVoidSpan(s,q,r,row){
  return [excavationVoidFloor(s,q,r,lo),excavationLayer(s,q,r,hi).z];
 }
 export function excavationFaces(s,x,y,shade){
- if(!excavationNear(s,x,y))return [];
+ if(volumetricTerrainActive(s)||!excavationNear(s,x,y))return [];
  const out=[],vertical=reliefVertical(s),spanMemo=new Map();
  const span=(q,r,row)=>{const key=waterTerrainKey(q,r);if(spanMemo.has(key))return spanMemo.get(key);
   const v=karstVoidSpan(s,q,r,row);spanMemo.set(key,v);return v;};
@@ -1142,34 +1187,72 @@ const batchKey=(x,y)=>cellKey(Math.floor(x/RELIEF_BATCH),Math.floor(y/RELIEF_BAT
 // Build an edit index once per map revision, rather than searching every
 // world dictionary separately for every queued tile. Halos cover corners,
 // normals, links, and resource placement checks across patch boundaries.
+const reliefIndexBank=new WeakMap(),EMPTY_RELIEF_STAMP=Object.freeze({ground:0,scenery:0});
+const reliefGroundFields=new Set(['roads','roadTypes','roadLinks','roadBridges','roadLines','roadWidths','removedRoads','footpaths','tileEarth','terrainGrade','riverBeds','voxelStrata','sedimentBed']);
+const reliefIndexedFields=[...stampCellFields,'removedRoads','fineEarth','volume','earth','buildings','features'];
+// Compare exact records once per map revision. Preserve stable numerical
+// patch epochs for unchanged ground/scenery: weather and a distant tree
+// must not force the terrain mesh and palettes to be reconstructed.
 export function reliefEditIndex(s,area){
- const index=new Map();
- const overlaps=(x,y,rx,ry)=>!area||rx>=area.x-area.r&&x<=area.x+area.r&&ry>=area.y-area.r&&y<=area.y+area.r;
- const push=(x,y,text,pad=2,rx=x+1,ry=y+1)=>{
-  if(!overlaps(x-pad,y-pad,rx+pad,ry+pad))return;
-  for(let j=Math.floor((y-pad)/RELIEF_BATCH);j<=Math.floor((ry+pad)/RELIEF_BATCH);j++)
-   for(let i=Math.floor((x-pad)/RELIEF_BATCH);i<=Math.floor((rx+pad)/RELIEF_BATCH);i++){
-    const k=cellKey(i,j);index.set(k,(index.get(k)??'')+text);
-   }
+ const revision=s.mapRevision??0,volume=s.volumetricTerrain?.revision??0,features=s.volumetricFeatureRevision??0;
+ let memo=reliefIndexBank.get(s);
+ if(memo&&memo.revision===revision&&memo.volume===volume&&memo.features===features&&memo.seed===s.seed&&memo.gen===s.settlementGen&&memo.time<=s.time){
+  memo.time=s.time;return memo.patches;
+ }
+ if(!memo||memo.seed!==s.seed||memo.gen!==s.settlementGen||memo.time>s.time){
+  memo={seed:s.seed,gen:s.settlementGen,rows:new Map(),volumeKeys:new Set(),patches:new Map(),epoch:(memo?.epoch??0)+1};
+  reliefIndexBank.set(s,memo);
+ }
+ const {rows,patches}=memo,epoch=++memo.epoch;
+ const onlyVolume=memo.features===features&&volumeOnlyMapSince(s,memo.revision)&&!patches.fallback;
+ Object.assign(memo,{revision,volume,features,time:s.time});
+ const affected=(x,y,x1,y1,pad)=>{
+  const keys=[];
+  for(let j=Math.floor((y-pad)/RELIEF_BATCH);j<=Math.floor((y1+pad)/RELIEF_BATCH);j++)
+   for(let i=Math.floor((x-pad)/RELIEF_BATCH);i<=Math.floor((x1+pad)/RELIEF_BATCH);i++)keys.push(cellKey(i,j));
+  return keys;
  };
- const point=id=>id.split(',').map(Number);
- for(const field of stampCellFields)for(const [id,value] of Object.entries(s[field]??{})){
-  const [x,y]=point(id);if(!Number.isFinite(x)||!Number.isFinite(y))continue;
-  const pad=field==='roadLines'?3:2;
-  if(overlaps(x-pad,y-pad,x+1+pad,y+1+pad))push(x,y,field+id+JSON.stringify(value)+';',pad);
+ const bump=row=>{
+  for(const id of row.keys){const prev=patches.get(id)??(patches.fallback?{ground:patches.fallback,scenery:patches.fallback}:EMPTY_RELIEF_STAMP);
+   patches.set(id,{ground:row.ground?epoch:prev.ground,scenery:epoch});
+  }
+ };
+ for(const field of onlyVolume?['volume']:reliefIndexedFields){
+  const bank=field==='volume'?s.volumetricTerrain?.cells:field==='features'?s.volumetricFeatures:s[field];
+  const ground=reliefGroundFields.has(field)||field==='fineEarth'||field==='volume'||field==='earth'||field==='buildings'||field==='features';
+  for(const id in bank){
+   const value=bank[id],key=field+'|'+id;
+   if(field==='buildings'&&(!(value.hp>0)||value.buried))continue;
+   const payload=field==='buildings'?[value.id,value.x,value.y,value.type,value.radius,value.angle,value.facing]:value;
+   const signature=typeof payload==='object'?JSON.stringify(payload):payload;
+   let old=rows.get(key);
+   if(old?.signature===signature){old.seen=epoch;continue;}
+   let x,y,x1,y1,pad=ground?4:2;
+   if(field==='buildings'){x=value.x;y=value.y;x1=x+1;y1=y+1;pad=(value.radius??1)+5;}
+   else if(field==='features'){x=value.x-value.reach;y=value.y-value.reach;x1=value.x+value.reach;y1=value.y+value.reach;}
+   else{
+    const k=id.indexOf(','),l=id.indexOf(',',k+1),u=Number(id.slice(0,k)),v=Number(id.slice(k+1,l<0?undefined:l));
+    if(!Number.isFinite(u+v)||k<1)continue;
+    if(field==='fineEarth'){const pt=hexCenter(u,v,TERRAIN_HEX_RADIUS);x=pt.x;y=pt.y;}
+    else if(field==='volume'){x=u*.25;y=v*.25;}
+    else if(field==='earth'){x=u*SIDE;y=v*SIDE;x1=x+SIDE;y1=y+SIDE;}
+    else{x=u;y=v;}
+    x1??=x+1;y1??=y+1;
+   }
+   if(!Number.isFinite(x+y+x1+y1))continue;
+   if(old)bump(old);
+   old={signature,ground,seen:epoch,keys:affected(x,y,x1,y1,pad)};
+   rows.set(key,old);if(field==='volume')memo.volumeKeys.add(key);bump(old);
+  }
  }
- for(const [id,value] of Object.entries(s.fineEarth??{})){
-  const p=hexCenter(...point(id),TERRAIN_HEX_RADIUS);push(p.x,p.y,'fine'+id+JSON.stringify(value)+';',2);
- }
- for(const [id,value] of Object.entries(s.earth??{})){
-  const [x,y]=point(id);if(!Number.isFinite(x)||!Number.isFinite(y))continue;
-  push(x*SIDE,y*SIDE,'earth'+id+value+';',2,(x+1)*SIDE,(y+1)*SIDE);
- }
- for(const b of Object.values(s.buildings??{}))if(b.hp>0&&!b.buried){
-  const pad=(b.radius??1)+5;
-  push(b.x,b.y,'building'+JSON.stringify([b.id,b.x,b.y,b.type,b.radius,b.angle,b.facing])+';',pad);
- }
- return index;
+ if(onlyVolume){for(const id of memo.volumeKeys){const row=rows.get(id);if(row?.seen!==epoch){if(row)bump(row);rows.delete(id);memo.volumeKeys.delete(id);}}}else for(const [id,row] of rows)if(row.seen!==epoch){bump(row);rows.delete(id);memo.volumeKeys.delete(id);}
+ // A global fallback keeps memory bounded even for very long-lived worlds.
+ // The renderer still compares exact revision epochs, never a lossy hash.
+ if(patches.size>32000){memo.patches=new Map();memo.patches.fallback=epoch;memo.rows.clear();memo.volumeKeys.clear();}
+ return memo.patches;
+}
+export function reliefLocalGroundStamp(index,x,y){
+ return index.get(batchKey(x,y))?.ground??index.fallback??0;
 }
 
 // Keep chart truth independent from any cached mesh, including hexes
@@ -1224,10 +1307,10 @@ export function createReliefSchedule(){
   if(wantedKey!==key){
    wantedKey=key;queuePlace=null;
    const {x,y,r}=region;
-   if(!editIndex||rev!==s.mapRevision||
+   if(!editIndex||rev!==s.mapRevision+"/"+(s.volumetricTerrain?.revision??0)+"/"+(s.volumetricFeatureRevision??0)||
       Math.max(Math.abs(x-indexArea.x),Math.abs(y-indexArea.y))+r+SIDE+4>indexArea.r){
     indexArea={x,y,r:r+SIDE*3};
-    editIndex=reliefEditIndex(s,indexArea);rev=s.mapRevision;
+    editIndex=reliefEditIndex(s,indexArea);rev=s.mapRevision+"/"+(s.volumetricTerrain?.revision??0)+"/"+(s.volumetricFeatureRevision??0);
    }
    const list=planned=callbacks.plan(editIndex);
    const wanted=new Set(list.map(q=>q.id));
@@ -1261,24 +1344,27 @@ export function createReliefSchedule(){
   const near=settings.near;
   const interval=(a,b)=>Math.max(0,b-a,a-b-RELIEF_BATCH);
   const distance=q=>interval(x,q.x)**2+interval(y,q.y)**2;
-  const orderKey=cellKey(Math.floor(x/2),Math.floor(y/2))+'/'+(fp?Math.round(fp.yaw*4):'ortho')+'/'+near;
+  const orderKey=cellKey(Math.floor(x/2),Math.floor(y/2))+'/'+(fp?Math.round(fp.yaw*4):'ortho')+'/'+near+'/'+(settings.priorityKey??'');
   if(queuePlace!==orderKey&&pending.length){
    queuePlace=orderKey;
    const dx=Math.cos(fp?.yaw??0),dy=Math.sin(fp?.yaw??0);
    const rank=q=>{
     const d=distance(q);
-    if(d<=near*near||!fp)return d;
+    if(d<=near*near)return d;
+    if(settings.visible&&!settings.visible(q))return d+1000000;
+    if(!fp)return d;
     const front=(q.x+2-x)*dx+(q.y+2-y)*dy;
     return near*near+(d-near*near)*(front>=0?1:3);
    };
    pending=pending.map(q=>[q,rank(q)]).sort((a,b)=>a[1]-b[1]).map(v=>v[0]);
   }
   let local=0,far=0;
-  const build=q=>{
-   const built={...q,...callbacks.build(q,cache.get(q.id))};
+  const build=(q,force=false)=>{
+   const result=callbacks.build(q,cache.get(q.id),force);if(!result)return false;
+   const built={...q,...result};
    if(settings.retain)built.residentBytes=reliefPatchBytes(built);
    cache.delete(q.id);cache.set(q.id,built);active.set(q.id,built);
-   fresh.push(built);changed=true;
+   fresh.push(built);changed=true;return true;
   };
   // Keep the viewer's own batch immediate (including edits and lost fog),
   // then let a bounded number of adjacent batches share the render budget.
@@ -1288,21 +1374,22 @@ export function createReliefSchedule(){
    const own=batchKey(Math.floor(x),Math.floor(y));
    const current=pending.findIndex(q=>q.id===own);
    if(current>=0){
-    const q=pending.splice(current,1)[0];build(q);local+=q.count;
+    const q=pending.splice(current,1)[0];if(build(q,true))local+=q.count;else pending.unshift(q);
    }
+   callbacks.prefetch?.(pending,cache);
    const deferred=[];
    if(!settings.overviewFirst)pending=pending.filter(q=>{
     if(distance(q)>near*near)return true;
     if(local&&(local+q.count>nearCap||start()-time>=nearTime)){deferred.push(q);return false;}
-    build(q);local+=q.count;return false;
+    if(build(q)){local+=q.count;return false;}deferred.push(q);return false;
    });
    const farTime=start();
-   let done=0;
+   const done=new Set();
    if(!settings.overviewFirst)for(const q of pending){
     if(far+q.count>settings.cells||far>0&&start()-farTime>=settings.ms)break;
-    build(q);far+=q.count;done++;
+    if(build(q)){far+=q.count;done.add(q.id);}
    }
-   if(done)pending.splice(0,done);
+   if(done.size)pending=pending.filter(q=>!done.has(q.id));
    if(deferred.length)pending=deferred.concat(pending);
   }
   return {active,planned,changed,fresh,local,far,scope,pending:pending.length,loaded:(x,y)=>active.get(batchKey(x,y))?.covers(x,y)??false};

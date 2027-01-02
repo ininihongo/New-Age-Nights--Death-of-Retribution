@@ -3,6 +3,18 @@ const arrow={N:'↑',E:'→',S:'↓',W:'←'};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 export const perspectiveName=id=>id==='perspective-bender'?'Perspective Bender':names[id]??id;
 export const perspectiveModes=Object.keys(names);
+const perspectiveBaseModes=new Set(['classic','orthographic']);
+// The ordinary display setting is the return point, not an unlocked skill.
+// Only the learned alternatives make V available. A forced spell or
+// training session keeps its current perspective until it ends.
+export function nextLearnedPerspective(view,current,ordinary='orthographic',now=view?.now){
+ if(!view||view.active||view.temporary&&(!Number.isFinite(now)||!Number.isFinite(view.temporary.until)||view.temporary.until>now))return null;
+ const learned=perspectiveModes.filter(id=>!perspectiveBaseModes.has(id)&&view.unlocked?.includes(id));
+ if(!learned.length)return null;
+ const i=learned.indexOf(current);
+ return i<0?learned[0]:learned[i+1]??(ordinary==='classic'?'classic':'orthographic');
+}
+
 export function perspectiveOptions(view,current){
  const known=new Set(view?.unlocked??['classic','orthographic']);
  return perspectiveModes.map(id=>'<option value="'+id+'"'+(id===current?' selected':'')+(!known.has(id)?' disabled':'')+'>'+esc(names[id])+(!known.has(id)?' · Train to unlock':'')+'</option>').join('');
@@ -41,7 +53,8 @@ export function createPerspectiveHUD({getView,send,lock,viewMode}){
   const targets=eligible?view.targets??[]:[];
   if(!targets.some(t=>t.id===target))target=targets[0]?.id??'';
   const magic=eligible?'<section class="perspective-magic"><button type="button" data-perspective-op="toggleMagic" aria-expanded="'+magicOpen+'">Perspective Bender '+(magicOpen?'−':'+')+'</button>'+(magicOpen?'<p>'+esc(view.bender.mana??'')+' mana · '+esc(view.bender.range??'')+' tiles</p><label>Target <select data-perspective-target>'+targets.map(t=>'<option value="'+esc(t.id)+'"'+(t.id===target?' selected':'')+'>'+esc(t.name)+(t.hostile?' · hostile':'')+'</option>').join('')+'</select></label><button type="button" data-perspective-op="cast" data-kind="disorient"'+(!target?' disabled':'')+'>Disorient</button><div class="perspective-arrows">'+perspectiveModes.filter(id=>!['classic','orthographic'].includes(id)).map(id=>'<button type="button" data-perspective-op="cast" data-kind="offer" data-perspective="'+id+'"'+(!target?' disabled':'')+'>'+esc(perspectiveName(id))+'</button>').join('')+'</div>':'')+'</section>':'';
-  const markup=perspectiveLessonMarkup(view)+magic+(motion?'<div class="perspective-look"><b>'+esc(perspectiveName(m))+'</b> <button type="button" data-perspective-op="lock">'+(document.pointerLockElement?'Free mouse':'Lock mouse')+'</button><small>Unlocked: click an object to inspect. L to toggle mouse lock; V to switch perspective. On touch, drag two fingers to look.</small></div>':'');
+  const shortcut=nextLearnedPerspective(view,view?.selected)!==null?' V cycles learned perspectives or returns to your normal view.':'';
+  const markup=perspectiveLessonMarkup(view)+magic+(motion?'<div class="perspective-look"><b>'+esc(perspectiveName(m))+'</b> <button type="button" data-perspective-op="lock">'+(document.pointerLockElement?'Free mouse':'Lock mouse')+'</button><small>Unlocked: click an object to inspect. L to toggle mouse lock.'+shortcut+' On touch, drag two fingers to look.</small></div>':'');
   if(stamp!==markup){stamp=markup;hud.innerHTML=markup;}
   hud.hidden=!markup;
  };

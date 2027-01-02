@@ -54,7 +54,8 @@ export function fortWorldIndex(s){
  }
  fortIndexCache.set(s,c);return c;
 }
-export const nearbyFortWalls=(s,x,y)=>fortWorldIndex(s).grid.get(fortGridKey(x,y))??[];
+const NO_FORT_WALLS=Object.freeze([]);
+export const nearbyFortWalls=(s,x,y)=>fortWorldIndex(s).grid.get(fortGridKey(x,y))??NO_FORT_WALLS;
 // The projection axes depend only on endpoint coordinates, never gate state.
 const segmentBasisMemo=new WeakMap();
 export function fortSegmentGap(w,x,y){

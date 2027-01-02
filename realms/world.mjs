@@ -1,3 +1,4 @@
+import {createVoxelTerrainState,voxelDensity,voxelSurfaceHeight,voxelMaterialAt,applyVoxelImpulse,awakenUnstableVoxels,stepVoxelTerrain,VOXEL_RESOLUTION} from './voxel-physics.mjs';
 import {soilHealthAt,soilWaterlogged,validSoilRow} from './soil-moisture.mjs';
 import {STUMP_MATERIAL,standingTimber,rootedTimber,woodyDebris,timberKind,continuousResourceRoot,woodlandSuccession} from './wildwood.mjs';
 import {workedRoadAt,workedRoadLayer,validRoadLayers,WORKED_ROAD_PACE,WORKED_ROAD_INK} from './worked-road.mjs';
@@ -5,7 +6,7 @@ import {physicalPackId,physicalPackKind,cleanPhysicalPack,CARRY_PACK_COPY_LIMIT}
 import {nextResourceDesign,resourceDesignFromRoll,validResourceDesign} from './resource-designs.mjs';
 import {nearbyFortWalls,fortSegmentGap,FORT_WIDTH} from './fortifications.mjs';
 import {fineWaterCoarseMass,fineWaterFrozenCoarseMass,reconcileFineWaterGrass,fineWaterCover,fineWaterCell,FINE_WATER_BUCKET} from './fine-water.mjs';
-import {terrainHex,hexKey,hexCenter,hexCorners,hexCentersInRadius,neighbors,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
+import {terrainHex,hexKey,hexCenter,hexCorners,hexCentersInRadius,hexesOverRect,neighbors,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
 import {GEOLOGY_VOXELS,BASIC_VOXELS,terrainVoxel,voxelProperties,voxelDepthKm} from './voxel-materials.mjs';
 import {territoryAt,territoryRecordBounds,shiftedTerritoryRows} from './territory.mjs';
 import {rollCharacterFoundations,foundationCapacity} from './character-foundations.mjs';
@@ -1962,10 +1963,15 @@ const roadMaskBanks=['roadBridges','roads','roadLines'];
 const roadBanks=[...roadMaskBanks,'roadTypes','roadLinks','roadWidths','removedRoads'];
 function surfaceRevisionsFor(s){
  const before=surfaceRevisions.get(s),revision=s.mapRevision??0,topology=roadTopology.get(s),geo=s.geology,g=geo?.revision,drift=geo?.drift;
- const same=before&&before.geo===geo&&before.g===g&&before.drift===drift&&before.geoVersion===geo?.version&&before.directed===s.directed&&before.retribution===s.retribution&&before.seed===s.seed&&before.gen===s.settlementGen&&before.atlas===s.atlas&&before.volume===s.waterVolumeVersion&&before.depth===s.waterBodyVolume&&before.packing===s.waterPacking;
- if(same&&before.revision===revision&&before.topology===topology&&before.earth===s.fineEarth&&before.roads===s.roads&&before.bridges===s.roadBridges)return before;
+ const baseSame=before&&before.geo===geo&&before.g===g&&before.drift===drift&&before.geoVersion===geo?.version&&before.directed===s.directed&&before.retribution===s.retribution&&before.seed===s.seed&&before.gen===s.settlementGen&&before.atlas===s.atlas&&before.volume===s.waterVolumeVersion&&before.depth===s.waterBodyVolume&&before.packing===s.waterPacking;
+ const same=baseSame&&before.volumeRevision===(s.volumetricTerrain?.revision??0)&&before.volumeMode===s.volumetricTerrainVersion&&before.featureRevision===(s.volumetricFeatureRevision??0);
+ if(baseSame&&before.revision===revision&&before.topology===topology&&before.earth===s.fineEarth&&before.roads===s.roads&&before.bridges===s.roadBridges){
+  if(same)return before;
+  const row={...before,volumeRevision:s.volumetricTerrain?.revision??0,volumeMode:s.volumetricTerrainVersion,featureRevision:s.volumetricFeatureRevision??0,ground:{},road:{}};
+  surfaceRevisions.set(s,row);return row;
+ }
  let gs=null,rs=null,size=0;
- const ocean=same?before.ocean:new Map();
+ const ocean=baseSame?before.ocean:new Map();
  if(!s.atlas?.length){
   for(const key of groundBanks){size+=Object.keys(s[key]??{}).length;if(size>14000)break;}
   if(size<=14000){
@@ -1987,9 +1993,10 @@ function surfaceRevisionsFor(s){
    }
   }
  }
+ const baseGround=baseSame&&gs!==null&&gs===before.gs?before.baseGround:{};
  const ground=same&&gs!==null&&gs===before.gs?before.ground:{};
  const road=same&&ground===before?.ground&&rs!==null&&rs===before.rs&&topology===before.topology?before.road:{};
- const row={revision,topology,geo,g,drift,geoVersion:geo?.version,directed:s.directed,retribution:s.retribution,seed:s.seed,gen:s.settlementGen,atlas:s.atlas,volume:s.waterVolumeVersion,depth:s.waterBodyVolume,packing:s.waterPacking,earth:s.fineEarth,roads:s.roads,bridges:s.roadBridges,gs,rs,ocean,ground,road};
+ const row={revision,topology,geo,g,drift,volumeRevision:s.volumetricTerrain?.revision??0,volumeMode:s.volumetricTerrainVersion,featureRevision:s.volumetricFeatureRevision??0,geoVersion:geo?.version,directed:s.directed,retribution:s.retribution,seed:s.seed,gen:s.settlementGen,atlas:s.atlas,volume:s.waterVolumeVersion,depth:s.waterBodyVolume,packing:s.waterPacking,earth:s.fineEarth,roads:s.roads,bridges:s.roadBridges,gs,rs,ocean,baseGround,ground,road};
  surfaceRevisions.set(s,row);return row;
 }
 const roadTravelCache=new WeakMap();
@@ -2019,42 +2026,98 @@ function roadStripPhase(u,v,dx,dy,width){
  const cross=dx*v-dy*u;
  return cross*cross<=width*width*l*.25+1e-9?Math.max(0,Math.min(1,phase)):null;
 }
-function roadBodyContains(body,x,y){
- const {shape,edges,joint,lines}=body;
- if(shape){
-  const dx=x-shape.x,dy=y-shape.y;
-  if(joint&&dx*dx+dy*dy<=joint*joint*.25)return true;
-  for(const e of edges)if(roadStripPhase(e.x-shape.x,e.y-shape.y,dx,dy,e.width)!==null)return true;
+// The old one-unit squares remain a sparse storage/route index. Land
+// road coverage is the actual half-unit pointy terrain lattice in both views
+// and physical travel. Only the deck of a bridge stays a continuous surface.
+const roadPaceFor=(kind,tier)=>({stone:1.28,wood:1.17,dirt:1.08}[kind]??1.04)+({major:.22,town:.08,home:.01,foot:0}[tier]??0);
+const roadHexReach=TERRAIN_HEX_RADIUS;
+// Test a segment against a real hex; this supercover keeps even a very
+// narrow track continuous across the six-neighbour lattice without gaps.
+const roadHexOffsets=hexCorners(0,0,TERRAIN_HEX_RADIUS);
+function roadSegmentEntersHex(a,b,c){
+ let lo=0,hi=1;
+ const dx=b.x-a.x,dy=b.y-a.y;
+ for(let i=0;i<6;i++){
+  const u=roadHexOffsets[i],v=roadHexOffsets[(i+1)%6],ex=v.x-u.x,ey=v.y-u.y;
+  const at=ex*(a.y-c.y-u.y)-ey*(a.x-c.x-u.x),change=ex*dy-ey*dx;
+  if(Math.abs(change)<1e-12){if(at< -1e-9)return false;continue;}
+  const t=(-1e-9-at)/change;
+  if(change>0)lo=Math.max(lo,t);else hi=Math.min(hi,t);
+  if(lo>hi)return false;
  }
- for(const span of lines)if(roadStripPhase(span[1].x-span[0].x,span[1].y-span[0].y,x-span[0].x,y-span[0].y,body.width)!==null)return true;
- return false;
+ return true;
 }
-export function roadPace(s,x,y,ignoreSnow=false,includeWorked=true){
- const tx=Math.floor(x),ty=Math.floor(y),topology=roadTopology.get(s),revision=surfaceRevisionsFor(s).road;
+export function roadHexFootprint(a,b,width){
+ if(!Number.isFinite(a?.x+a?.y+b?.x+b?.y+width)||width<=0||width>8||Math.hypot(a.x-b.x,a.y-b.y)>201)return [];
+ const half=width*.5,reach=Math.max(half,roadHexReach),out=[];
+ for(const h of hexesOverRect(Math.min(a.x,b.x)-reach,Math.min(a.y,b.y)-reach,Math.max(a.x,b.x)+reach,Math.max(a.y,b.y)+reach,TERRAIN_HEX_RADIUS)){
+  if(roadStripPhase(b.x-a.x,b.y-a.y,h.x-a.x,h.y-a.y,width)!==null||
+   roadSegmentEntersHex(a,b,h))out.push(h);
+ }
+ return out;
+}
+function roadTravelMemo(s){
+ const topology=roadTopology.get(s),revision=surfaceRevisionsFor(s).road;
  let m=roadTravelCache.get(s);
  if(!m||m.revision!==revision||m.topology!==topology||m.roads!==s.roads||m.geo!==s.geology?.revision){
-  m={revision,topology,roads:s.roads,geo:s.geology?.revision,rows:new Map()};roadTravelCache.set(s,m);
+  m={revision,topology,roads:s.roads,geo:s.geology?.revision,rows:new Map(),hexes:new Map()};roadTravelCache.set(s,m);
  }
- if(m.rows.size>4096)m.rows.clear();
- let speed=includeWorked&&workedRoadAt(s,x,y)?WORKED_ROAD_PACE:0;
- // The level bridge surface and its speed bonus share the same wide footprint.
- const bridge=roadBridgeSurface(s,x,y);
- const pace=(kind,tier)=>({stone:1.28,wood:1.17,dirt:1.08}[kind]??1.04)+({major:.22,town:.08,home:.01,foot:0}[tier]??0);
- if(bridge)speed=Math.max(speed,pace(bridge.kind,bridge.tier));
- for(let j=ty-1;j<=ty+1;j++)for(let i=tx-1;i<=tx+1;i++){
-  const id=cellKey(i,j);
-  let row=m.rows.get(id);
-  if(row===undefined){
-   const tier=roadTier(s,i,j),material=roadAt(s,i,j);
-   if(!STREET_WIDTH[tier]||tier!=='foot'&&roadBridgeAt(s,i,j)?.deck)row=null;
-   else{
-    const body=roadBodyCell(s,i,j);
-    row={body:{...body,lines:body.lines.map(line=>roadLinePoints({x:i,y:j,line}))},pace:pace(material,tier)};
+ if(m.rows.size>8192||m.hexes.size>24000){m.rows.clear();m.hexes.clear();}
+ return m;
+}
+function roadTravelRow(s,m,x,y){
+ const id=cellKey(x,y);if(m.rows.has(id))return m.rows.get(id);
+ const tier=roadTier(s,x,y),kind=roadAt(s,x,y);
+ let row=null;
+ if(STREET_WIDTH[tier]&&(tier==='foot'||!roadBridgeAt(s,x,y)?.deck)){
+  const body=roadBodyCell(s,x,y),cells=new Map();
+  const add=h=>cells.set(hexKey(h.q,h.r),h);
+  if(body.shape){
+   if(body.joint){
+    const {x:u,y:v}=body.shape,half=body.joint*.5;
+    for(const h of hexesOverRect(u-half,v-half,u+half,v+half,TERRAIN_HEX_RADIUS))
+     if((h.x-u)**2+(h.y-v)**2<=half*half+1e-9)add(h);
+    const [q,r]=terrainHex(u,v);add({q,r,...hexCenter(q,r,TERRAIN_HEX_RADIUS)});
    }
-   m.rows.set(id,row);
+   for(const edge of body.edges)for(const h of roadHexFootprint(body.shape,edge,edge.width))add(h);
   }
-  if(row&&row.pace>speed&&roadBodyContains(row.body,x,y))speed=row.pace;
+  for(const span of body.lines)for(const h of roadHexFootprint(...roadLinePoints({x,y,line:span}),body.width))add(h);
+  row={x,y,tier,kind,pace:roadPaceFor(kind,tier),cells};
  }
+ m.rows.set(id,row);return row;
+}
+function roadHexInMemo(s,m,q,r){
+ const id=hexKey(q,r);if(m.hexes.has(id))return m.hexes.get(id);
+ const h=hexCenter(q,r,TERRAIN_HEX_RADIUS),tx=Math.floor(h.x),ty=Math.floor(h.y);
+ let best=null;
+ // Alignment may place a span at the edge of its old square's index.
+ // A two-square halo also covers the full-width town roads.
+ for(let j=ty-2;j<=ty+2;j++)for(let i=tx-2;i<=tx+2;i++){
+  const row=roadTravelRow(s,m,i,j);
+  if(row?.cells.has(id)&&(!best||row.pace>best.pace+1e-9))best=row;
+ }
+ const result=best?{q,r,...h,tier:best.tier,kind:best.kind,pace:best.pace,ownerX:best.x,ownerY:best.y}:null;
+ m.hexes.set(id,result);return result;
+}
+export function roadHexSurfaceAt(s,q,r){
+ if(!Number.isSafeInteger(q)||!Number.isSafeInteger(r))return null;
+ return roadHexInMemo(s,roadTravelMemo(s),q,r);
+}
+export function roadLandHexesForCell(s,x,y){
+ const m=roadTravelMemo(s),row=roadTravelRow(s,m,x,y),out=[];
+ if(row)for(const h of row.cells.values()){
+  const a=roadHexInMemo(s,m,h.q,h.r);
+  if(a?.ownerX===x&&a.ownerY===y)out.push(a);
+ }
+ return out;
+}
+export function roadPace(s,x,y,ignoreSnow=false,includeWorked=true){
+ let speed=includeWorked&&workedRoadAt(s,x,y)?WORKED_ROAD_PACE:0;
+ // A bridge is never hex rasterized; its deck stays straight and graded.
+ const bridge=roadBridgeSurface(s,x,y);
+ if(bridge)speed=Math.max(speed,roadPaceFor(bridge.kind,bridge.tier));
+ const [q,r]=terrainHex(x,y),land=roadHexSurfaceAt(s,q,r);
+ if(land)speed=Math.max(speed,land.pace);
  // A trace leaves the road usable, a complete white layer hides it.
  if(speed&&!ignoreSnow&&s.fineSnowVersion===1){
   const [q,r]=terrainHex(x,y);
@@ -2066,14 +2129,25 @@ export function roadPace(s,x,y,ignoreSnow=false,includeWorked=true){
 }
 // A bridge is a horizontal extension of the landing roads, never a water-
 // relative platform. Old elevation entries identify bridge cells only.
-const bridgeTilesCache=new WeakMap(),BRIDGE_SPAN_LIMIT=512;
+const bridgeTilesCache=new WeakMap(),bridgeAbsentCache=new WeakMap(),BRIDGE_SPAN_LIMIT=512;
 export const BRIDGE_LOOKUP_PAD=3;
 export const bridgeLaneWidth=(tier,roadWidth=0)=>3*Math.max(1.08,STREET_WIDTH[tier]??STREET_WIDTH.town,roadWidth);
 export const bridgeLandingHeight=(s,x,y)=>gradeGround(s,gradeSampler(s),x,y);
 function bridgeMemo(s){
-  let m=bridgeTilesCache.get(s);const rev=surfaceRevisionsFor(s).road;
+  let m=bridgeTilesCache.get(s);const revisions=surfaceRevisionsFor(s),rev=revisions.road;
   if(!m||m.rev!==rev||m.geo!==s.geology?.revision||m.bridges!==s.roadBridges||m.roads!==s.roads||m.topology!==roadTopology.get(s)){
-   m={rev,geo:s.geology?.revision,bridges:s.roadBridges,roads:s.roads,topology:roadTopology.get(s),rows:new Map(),raw:new Map(),levels:new Map(),near:new Map()};bridgeTilesCache.set(s,m);
+   // A proven road-free tile cannot become a bridge due to soil, footpath,
+   // or water-height changes. Retain only those negative results across
+   // geometric refreshes, with the exact road/source signature.
+   let absent=null;
+   if(revisions.rs!==null&&!s.atlas?.length){
+    absent=bridgeAbsentCache.get(s);
+    if(!absent||absent.rs!==revisions.rs||absent.geo!==s.geology||absent.g!==s.geology?.revision||absent.drift!==s.geology?.drift||absent.seed!==s.seed||absent.gen!==s.settlementGen||absent.topology!==revisions.topology){
+     absent={rs:revisions.rs,geo:s.geology,g:s.geology?.revision,drift:s.geology?.drift,seed:s.seed,gen:s.settlementGen,topology:revisions.topology,tiles:new Set(),windows:new Set()};
+     bridgeAbsentCache.set(s,absent);
+    }
+   }
+   m={rev,geo:s.geology?.revision,bridges:s.roadBridges,roads:s.roads,topology:roadTopology.get(s),rows:new Map(),raw:new Map(),levels:new Map(),near:new Map(),absent};bridgeTilesCache.set(s,m);
   }
   if(m.raw.size>=22000){m.rows.clear();m.raw.clear();m.levels.clear();m.near.clear();}
   return m;
@@ -2118,8 +2192,12 @@ function gradedBridge(s,x,y,a,rows){
 function bridgeCenter(s,m,x,y){
   const id=cellKey(x,y);
   if(m.raw.has(id))return m.raw.get(id);
+  if(m.absent?.tiles.has(id)){m.raw.set(id,null);return null;}
   const kind=roadAt(s,x,y);
-  if(!kind){m.raw.set(id,null);return null;}
+  if(!kind){
+   if(m.absent){if(m.absent.tiles.size>=65536)m.absent.tiles.clear();m.absent.tiles.add(id);}
+   m.raw.set(id,null);return null;
+  }
   const exact=exactRoadAt(s,x,y),stored=s.roadBridges?.[id],graded=surveyedBridgeRows(s,x,y);
   const deck=graded?graded.some(r=>r.deck):(kind==='wood'||kind==='stone')&&(Number.isFinite(stored)&&stored>0||waterTile(terrain(s,x,y)));
   const q={x,y,kind,deck,tier:roadTier(s,x,y),flatZ:exact?.flatZ,graded};
@@ -2193,9 +2271,9 @@ function levelBridgeSpan(s,m,start){
 export function bridgeJointWidth(b){
   return !b.flat&&roadJointNeeded(b,b.edges)?Math.min(b.width,...b.edges.map(e=>e.width)):0;
 }
-export function roadBridgeAt(s,x,y){
+export function roadBridgeAt(s,x,y,memo=bridgeMemo(s)){
   x=Math.floor(x);y=Math.floor(y);
-  const memo=bridgeMemo(s),id=cellKey(x,y);
+  const id=cellKey(x,y);
   if(memo.rows.has(id))return memo.rows.get(id);
   const done=q=>{memo.rows.set(id,q);return q;};
   const a=bridgeCenter(s,memo,x,y);
@@ -2224,21 +2302,25 @@ function bridgeSurfaceIn(q,x,y){
   }
   return best;
 }
-export function roadBridgeCandidates(s,i,j){
+export function roadBridgeCandidates(s,i,j,memo=bridgeMemo(s)){
  // Three-times-wide shoulders can reach up to three work tiles away.
  // Candidate footprints are gathered once per local tile for movement and picking.
- const memo=bridgeMemo(s),id=cellKey(i,j);
+ const id=cellKey(i,j);
  let near=memo.near.get(id);
  if(!near){
   near=[];
-  const here=roadBridgeAt(s,i,j);if(here)near.push(here);
+  if(memo.absent?.windows.has(id))return near;
+  const here=roadBridgeAt(s,i,j,memo);if(here)near.push(here);
+  let hasRoad=!!bridgeCenter(s,memo,i,j);
   for(let v=-BRIDGE_LOOKUP_PAD;v<=BRIDGE_LOOKUP_PAD;v++)for(let u=-BRIDGE_LOOKUP_PAD;u<=BRIDGE_LOOKUP_PAD;u++){
    if(!u&&!v)continue;
    const center=bridgeCenter(s,memo,i+u,j+v);
    if(!center)continue;
-   const candidate=roadBridgeAt(s,i+u,j+v);
+   hasRoad=true;
+   const candidate=roadBridgeAt(s,i+u,j+v,memo);
    if(candidate)near.push(candidate);
   }
+  if(!hasRoad&&memo.absent){if(memo.absent.windows.size>=16000)memo.absent.windows.clear();memo.absent.windows.add(id);}
   if(memo.near.size>3200)memo.near.clear();
   memo.near.set(id,near);
  }
@@ -2248,18 +2330,28 @@ function roadBridgeSurface(s,x,y,probe=null){
  const i=Math.floor(x),j=Math.floor(y);
  let q;
  if(probe){
-  if(probe.x!==i||probe.y!==j){probe.x=i;probe.y=j;probe.near=null;probe.deck=roadBridgeAt(s,i,j);}
-  q=probe.deck;
+  const memo=probe.memo??=bridgeMemo(s);
+  if(probe.x!==i||probe.y!==j){probe.x=i;probe.y=j;probe.near=null;probe.deck=roadBridgeAt(s,i,j,memo);}
+  q=probe.deck;if(q)probe.hasBridge=true;
  }else q=roadBridgeAt(s,i,j);
  let best=bridgeSurfaceIn(q,x,y);
  if(best!==null)return best;
- for(const candidate of probe?(probe.near??=roadBridgeCandidates(s,i,j)):roadBridgeCandidates(s,i,j)){
+ const candidates=probe?(probe.near??=roadBridgeCandidates(s,i,j,probe.memo)):roadBridgeCandidates(s,i,j);
+ if(probe&&candidates.length)probe.hasBridge=true;
+ for(const candidate of candidates){
    const pick=bridgeSurfaceIn(candidate,x,y);
    if(pick&&(!best||pick.gap<best.gap))best=pick;
   }
   return best;
 }
 export const roadSurfaceHeight=(s,x,y)=>roadBridgeSurface(s,x,y)?.height??null;
+// A deck is a physical supporting surface, not the river bed below it.
+// Ignore an overhead deck only for an actor explicitly on the underpass.
+export function realmGroundSupport(s,x,y,under=false){
+ const ground=groundHeight(s,x,y);
+ const deck=under?null:roadSurfaceHeight(s,x,y);
+ return deck===null?ground:Math.max(ground,deck);
+}
 export const WALL_STEP=2;
 export const wallKey=(a,b)=>a.x===b.x?'v:'+a.x+','+Math.min(a.y,b.y):'h:'+Math.min(a.x,b.x)+','+a.y;
 export function wallRun(a,b){
@@ -2315,29 +2407,32 @@ function wallOffsets(s){
  }
  offsetWallMaps.set(s,{revision:s.mapRevision,grid});return grid;
 }
+const wallGateClear=(w,gateAllows)=>w.gate?.open||w.gate&&gateAllows?.(w);
+const staticWallAt=(walls,gateAllows,id)=>{const w=walls[id];return w&&!w.shifted&&!wallGateClear(w,gateAllows)?w:null;};
 export function wallContactAt(s,x,y,tolerance=.20,gateAllows=null){
  if(!s.walls)return null;
  // Path planning can account for gated access without changing collision or
  // sight for anyone else. All physical strikes still see the real door.
- const clear=w=>w.gate?.open||w.gate&&gateAllows?.(w);
- if(s.fortifications===1)for(const w of nearbyFortWalls(s,x,y))if(!clear(w)&&fortSegmentGap(w,x,y)<=Math.max(tolerance,FORT_WIDTH*.5))return w;
+
+ if(s.fortifications===1)for(const w of nearbyFortWalls(s,x,y))if(!wallGateClear(w,gateAllows)&&fortSegmentGap(w,x,y)<=Math.max(tolerance,FORT_WIDTH*.5))return w;
  // A displaced segment keeps its ID but uses its real endpoints for cover.
  const index=wallOffsets(s);
- for(const w of index?.get(cellKey(Math.floor(x/4),Math.floor(y/4)))??[]){
-  if(clear(w))continue;
+ const moved=index?.get(cellKey(Math.floor(x/4),Math.floor(y/4)));
+ if(moved)for(const w of moved){
+  if(wallGateClear(w,gateAllows))continue;
   const dx=w.b.x-w.a.x,dy=w.b.y-w.a.y;
   const t=Math.max(0,Math.min(1,((x-w.a.x)*dx+(y-w.a.y)*dy)/Math.max(.0001,dx*dx+dy*dy)));
   if(Math.hypot(x-w.a.x-dx*t,y-w.a.y-dy*t)<=tolerance)return w;
  }
- const staticWall=id=>{const w=s.walls[id];return w&&!w.shifted&&!clear(w)?w:null;};
+ const walls=s.walls;
  let gx=Math.round(x/WALL_STEP)*WALL_STEP,gy=Math.round(y/WALL_STEP)*WALL_STEP;
  if(Math.abs(y-gy)<=tolerance){
   const u=Math.floor(x/WALL_STEP)*WALL_STEP;
-  const wall=(staticWall('h:'+u+','+gy)||x-u<tolerance&&staticWall('h:'+(u-WALL_STEP)+','+gy)||u+WALL_STEP-x<tolerance&&staticWall('h:'+(u+WALL_STEP)+','+gy));if(wall)return wall;
+  const wall=(staticWallAt(walls,gateAllows,'h:'+u+','+gy)||x-u<tolerance&&staticWallAt(walls,gateAllows,'h:'+(u-WALL_STEP)+','+gy)||u+WALL_STEP-x<tolerance&&staticWallAt(walls,gateAllows,'h:'+(u+WALL_STEP)+','+gy));if(wall)return wall;
  }
  if(Math.abs(x-gx)<=tolerance){
   const v=Math.floor(y/WALL_STEP)*WALL_STEP;
-  const wall=(staticWall('v:'+gx+','+v)||y-v<tolerance&&staticWall('v:'+gx+','+(v-WALL_STEP))||v+WALL_STEP-y<tolerance&&staticWall('v:'+gx+','+(v+WALL_STEP)));if(wall)return wall;
+  const wall=(staticWallAt(walls,gateAllows,'v:'+gx+','+v)||y-v<tolerance&&staticWallAt(walls,gateAllows,'v:'+gx+','+(v-WALL_STEP))||v+WALL_STEP-y<tolerance&&staticWallAt(walls,gateAllows,'v:'+gx+','+(v+WALL_STEP)));if(wall)return wall;
  }
  return null;
 }
@@ -2617,6 +2712,7 @@ export function excavationSolid(s,x,y,z){
   const support=s.snowDriftsVersion===1?packedSnowFooting(s,q,r,x,y,layer):layer.depth;
   if(z>base+1e-7&&z<=base+support+1e-7)return true;
  }
+ if(volumetricTerrainActive(s))return volumetricDensity(s,x,y,z)>1e-7;
  if(!excavationRim(s,q,r))return z<=groundHeight(s,x,y);
  const top=row?.n??0;
  // Only the surface solid can use the sloped cap. Interior layers are
@@ -2639,6 +2735,15 @@ export function excavationFeet(s,p,x=p.x,y=p.y){
  // Small steps, but no stepping through overhead rock or teleporting
  // onto the roof. A new opening can drop a player onto its pit floor.
  if(surface<=old+.115&&surface>=old-.52&&clear(surface))return surface;
+ if(volumetricTerrainActive(s)){
+  const c=volumeContext(s);let best=null;
+  for(let h=old+.115;h>=old-.52;h-=.025){
+   if(c.density(x,y,h)>0&&c.density(x,y,h+.026)<=0){
+    let a=h,b=h+.026;for(let i=0;i<8;i++){const k=(a+b)*.5;if(c.density(x,y,k)>0)a=k;else b=k;}
+    if(clear(b)&&(!Number.isFinite(best)||Math.abs(b-old)<Math.abs(best-old)))best=b;
+   }
+  }return best;
+ }
  if(!row?.cuts)return null;
  const top=row.n??0;
  let best=null;
@@ -2668,7 +2773,7 @@ function fineNatureMemo(s){
  let m=fineNature.get(s);
  if(!m||m.geo!==geo||m.rev!==geo?.revision||m.drift!==geo?.drift||m.version!==geo?.version||
     m.atlas!==atlas||m.stamp!==stamp||m.seed!==s.seed||m.gen!==s.settlementGen){
-  m={geo,rev:geo?.revision,drift:geo?.drift,version:geo?.version,atlas,stamp,seed:s.seed,gen:s.settlementGen,centers:new Map(),fine:new Map()};
+  m={geo,rev:geo?.revision,drift:geo?.drift,version:geo?.version,atlas,stamp,seed:s.seed,gen:s.settlementGen,centers:new Map(),fine:new Map(),cart:new Map()};
   fineNature.set(s,m);
  }
  return m;
@@ -2682,7 +2787,7 @@ function fineNaturalSample(s,cache,key,x,y,limit){
  return value;
 }
 function fineMemo(s){
- let m=fineMemos.get(s);const map=surfaceRevisionsFor(s).ground;
+ let m=fineMemos.get(s);const map=surfaceRevisionsFor(s).baseGround;
  if(!m||m.map!==map||m.geo!==s.geology?.revision||m.data!==s.fineEarth){
   m={map,geo:s.geology?.revision,data:s.fineEarth,base:new Map(),nature:fineNatureMemo(s),raw:new Map(),heights:new Map(),corners:new Map(),edited:new Set(),open:new Set()};
   const karstTiles=new Set();
@@ -2759,7 +2864,7 @@ function fineUneditedBed(s,q,r,m,k=hexKey(q,r)){
  h=fineLegacyBed(s,m,x,y)+(fineGeologyGen(s,x,y)>=7?fineNaturalSample(s,m.nature.fine,k,x,y,84_000)-fineLegacyBed(s,m,x,y,true):0);
  m.raw.set(k,h);return h;
 }
-export function fineColumnHeight(s,q,r,m=fineMemo(s)){
+function legacyFineColumnHeight(s,q,r,m=fineMemo(s)){
  const k=hexKey(q,r),cached=m.heights.get(k);if(cached!==undefined)return cached;
  const e=s.fineEarth?.[k],p=hexCenter(q,r,TERRAIN_HEX_RADIUS);
  let h=fineUneditedBed(s,q,r,m,k);
@@ -2779,16 +2884,496 @@ export function fineColumnHeight(s,q,r,m=fineMemo(s)){
  h+=((e?.n??0)-(e?.cuts?.[e.n]??0)/VOXEL_TENTHS)*FINE_LAYER+(e?.grade??0)+(e?.magicGrade??0)+(e?.magicLift??0)+(e?.wardLift??0)+(e?.graveDepth??0);
  m.heights.set(k,h);return h;
 }
+// Volumetric terrain lives in world-space Cartesian coordinates. The previous
+// height edits remain supported as a compatibility input for existing jobs,
+// hydrology and special abilities; they are not the mesh topology.
+const volumeContexts=new WeakMap(),volumeEditBounds=new WeakMap(),volumeFeatureIndices=new WeakMap(),volumeOnlyMaps=new WeakMap();
+ // Only changes made by the voxel step itself can be classified as
+ // volume-only. An intervening legacy map revision invalidates the range.
+ export function volumeOnlyMapSince(s,revision){
+  const v=volumeOnlyMaps.get(s);return !!v&&v.to===s.mapRevision&&revision>=v.from&&revision<=v.to;
+ }
+export const volumetricTerrainActive=s=>s.volumetricTerrainVersion===1;
+export function enableVolumetricTerrain(s){
+ if(volumetricTerrainActive(s))return false;
+ s.volumetricTerrainVersion=1;s.volumetricTerrain=createVoxelTerrainState();s.volumetricFeatures={};
+ s.mapRevision=(s.mapRevision??0)+1;return true;
+}
+function volumeBounds(state){
+ if(!state?.edits)return null;
+ let m=volumeEditBounds.get(state);if(m?.revision===state.revision&&m.count===state.edits)return m.map;
+ const map=new Map(),h=VOXEL_RESOLUTION;
+ for(const id in state.cells){
+  const [i,j,k]=id.split(',').map(Number);if(!Number.isFinite(i+j+k))continue;
+  for(const a of [Math.floor((i-1)*h),Math.floor((i+1)*h)])for(const b of [Math.floor((j-1)*h),Math.floor((j+1)*h)]){
+   const key=cellKey(a,b),prior=map.get(key);if(prior){prior[0]=Math.min(prior[0],k*h-h);prior[1]=Math.max(prior[1],k*h+h);}
+   else map.set(key,[k*h-h,k*h+h]);
+  }
+ }
+ volumeEditBounds.set(state,{revision:state.revision,count:state.edits,map});return map;
+}
+function volumeFeaturesAt(s,x,y){
+ const source=s.volumetricFeatures;if(!source)return [];
+ let memo=volumeFeatureIndices.get(s);
+ if(memo?.source!==source||memo.revision!==(s.volumetricFeatureRevision??0)){
+  const map=new Map();
+  for(const f of Object.values(source)){
+   for(let j=Math.floor((f.y-f.reach)/16);j<=Math.floor((f.y+f.reach)/16);j++)
+    for(let i=Math.floor((f.x-f.reach)/16);i<=Math.floor((f.x+f.reach)/16);i++){
+     const k=cellKey(i,j);let a=map.get(k);if(!a){a=[];map.set(k,a);}a.push(f);
+    }
+  }memo={source,revision:s.volumetricFeatureRevision??0,map};volumeFeatureIndices.set(s,memo);
+ }return memo.map.get(cellKey(Math.floor(x/16),Math.floor(y/16)))??[];
+}
+const rimCrackBank=new WeakMap();
+function nativeRim(f,t){
+ const center=2.1*Math.sin(.13*t+f.bendPhase)*Math.sin(.14*t);
+ const middle=Math.max(0,1-(t/Math.max(1,f.inner))**2);
+ const fade=terrainFade((f.length-Math.abs(t))/9);
+ // Independent continuous rock shoulders, not aligned to the hex axes.
+ const rough=fade*(.65*Math.sin(t*.59+f.widthPhase)+.32*Math.sin(t*1.21-f.bendPhase)+.18*Math.sin(t*2.42+f.widthPhase));
+ const wide=Math.max(2,2+middle*(f.widest-2)+(Math.abs(t)<f.inner?Math.sin(t*.23+f.widthPhase)*1.6:0)+rough);
+ const branch=f.kind==='cavern'&&Math.abs(t-4)<9?6*(1-Math.abs(t-4)/9):0;
+ return {center,wide,branch};
+}
+function rimPoint(f,t,side,out=0){
+ const {center,wide,branch}=nativeRim(f,t),u=center+side*(wide+(side>0?branch:0)+out);
+ return {x:f.x+f.ax*t+f.bx*u,y:f.y+f.ay*t+f.by*u};
+}
+function rimFissures(f){
+ if(Array.isArray(f.cracks))return f.cracks;
+ let old=rimCrackBank.get(f);if(old)return old;
+ const seed=(Math.round(f.x*4096)^Math.round(f.y*4096))>>>0,rows=[];
+ for(const side of [-1,1])for(let i=0;i<Math.ceil(f.length*2/8.2);i++){
+  const roll=k=>hash(seed,i,side,9210+k);
+  const t=-f.length+5.2+i*8.2+(roll(0)-.5)*3.2;
+  if(Math.abs(t)>f.length-6||roll(1)<.18||f.kind!=='ravine'&&!f.refuge&&Math.abs(t)<f.inner-2)continue;
+  rows.push({id:side+':'+i,t,side,length:3.1+roll(2)*3.8,width:.72+roll(3)*.45,depth:.29+roll(4)*.36,lean:(roll(5)-.5)*1.5,phase:roll(6)*Math.PI*2,fork:roll(7)>.38,loose:roll(8)>.28});
+ }
+ rimCrackBank.set(f,rows);return rows;
+}
+function crackSpine(row,out){
+ return row.t+row.lean*Math.max(0,out)*.55+.52*Math.sin(out*.92+row.phase)-.52*Math.sin(row.phase);
+}
+function crackAt(f,t,lateral,extent){
+ const side=lateral<0?-1:1,out=Math.abs(lateral)-extent;
+ if(out<-.85||out>7.2)return null;
+ let best=null;
+ for(const q of rimFissures(f)){
+  if(q.side!==side||Math.abs(t-q.t)>8.5||out>q.length)continue;
+  const u=Math.max(0,out),fade=terrainFade((q.length-u)/1.55);
+  const width=q.width*(.44+.56*fade),spine=crackSpine(q,out);
+  let a=terrainFade(1-Math.abs(t-spine)/width)*fade;
+  if(q.fork&&u>1.4){
+   const branch=spine+(q.lean<0?-1:1)*(u-1.4)*.78;
+   a=Math.max(a,.70*terrainFade(1-Math.abs(t-branch)/(width*.84))*fade*terrainFade((u-1.4)/.9));
+  }
+  const cut=q.depth*a;
+  // Thin, genuinely unsupported rock lips occur only beside a loosened
+  // fracture root, rather than along the entire ravine.
+  const under=q.loose?Math.max(Math.abs(t-spine)-q.width*.95,out-1.15,-out-.55)*.5:Infinity;
+  if((cut>.003||under<.12)&&(!best||cut>best.cut||under<best.under))best={cut,under,loose:q.loose,crack:q};
+ }
+ return best;
+}
+function nativeKarstProfile(f,x,y,natural){
+ const dx=x-f.x,dy=y-f.y,det=f.ax*f.by-f.ay*f.bx;
+ const t=(dx*f.by-dy*f.bx)/det,u=(f.ax*dy-f.ay*dx)/det;
+ if(Math.abs(t)>f.length+.5)return null;
+ const {center,wide,branch}=nativeRim(f,t);
+ const lateral=u-center,extent=wide+(lateral>0?branch:0),edge=Math.abs(lateral)/Math.max(1,extent);
+ const signed=(Math.abs(lateral)-extent)*.5,fracture=crackAt(f,t,lateral,extent);
+ if(signed>=0&&!fracture)return null;
+ const ramp=Math.min(1,Math.max(0,(f.length-Math.abs(t))/f.ramp)),slope=blend(f.left,f.right,(t+f.length)/(2*f.length));
+ const baseFloor=blend(t<=0?f.left:f.right,f.refuge?Math.min(f.left,f.right)-f.depth:slope-f.depth,ramp);
+ // Sloping broken shoulders and smaller intermittent rock shelves.
+ const lip=terrainFade((1-edge)/.27)*terrainFade((f.length-Math.abs(t))/6);
+ const shelf=.11*Math.sin(edge*19+t*.47+f.bendPhase)*terrainFade((edge-.54)/.27)*(1-terrainFade((edge-.91)/.10));
+ const floor=blend(natural,Math.min(natural,baseFloor+.075*Math.sin(.63*t+f.bendPhase)*Math.cos(.53*u)+.035*Math.cos(t*1.61+u*.91)+shelf),lip);
+ const broken=Math.min(floor,natural-(fracture?.cut??0));
+ if(f.kind==='ravine'||signed>=0){
+  // The rim profile is single-valued until a local undercut opens a real
+  // void below the surface. The MC volume contains the roof and underside.
+  const pocket=fracture?.under<0&&broken>baseFloor+.55?[fracture.under,Math.max(baseFloor+.10,broken-.80),broken-.13]:null;
+  return {floor:broken,top:broken,void:pocket,fracture};
+ }
+ const coreRoof=terrainFade((f.inner-Math.abs(t)+1.4)/2.8);
+ const roof=f.refuge?coreRoof*terrainFade((edge-.82)/.13):coreRoof;
+ const interiorHeight=Math.max(.60,(f.kind==='cavern'?1.2:.82)-edge*.20+Math.sin(t*.25)*.12);
+ const ceiling=blend(natural+.30,floor+interiorHeight,roof);
+ const top=ceiling>=natural-.015?broken:Math.min(natural,natural-(fracture?.cut??0));
+ return {floor,top,void:[signed,floor,ceiling],fracture};
+}
+// Three octaves of small continuous relief over the independent Cartesian
+// terrain. World-space noise is deterministic and only sampled at voxel
+// lattice points; preserve wet shorelines and intentionally worked land.
+function terrainDetailNoise(seed,x,y,span,channel){
+ const u=x/span,v=y/span,a=Math.floor(u),b=Math.floor(v),dx=terrainFade(u-a),dy=terrainFade(v-b);
+ return blend(blend(hash(seed,a,b,channel),hash(seed,a+1,b,channel),dx),blend(hash(seed,a,b+1,channel),hash(seed,a+1,b+1,channel),dx),dy)*2-1;
+}
+// Stable natural heights survive local terrain edits. A new volume
+// context normally followed a single worn footpath or excavation; retain
+// the exact samples outside the changed input's conservative four-unit
+// halo. No rounding or height approximation is used for pathfinding.
+const VOLUME_SAMPLE_GROUP=4;
+function volumeGroundChanges(s,old){
+ const next=new Map(),touched=new Set();
+ const fields=[...new Set([...groundBanks,...roadMaskBanks])];
+ const touch=(field,id)=>{
+  const at=id.indexOf(',');if(at<=0)return;
+  let x=Number(id.slice(0,at)),y=Number(id.slice(at+1));if(!Number.isFinite(x+y))return;
+  let extent=1;
+  if(field==='fineEarth'){const p=hexCenter(x,y,TERRAIN_HEX_RADIUS);x=p.x;y=p.y;}
+  else if(field==='earth'){x*=SIDE;y*=SIDE;extent=SIDE;}
+  const size=VOLUME_SAMPLE_GROUP;
+  for(let j=Math.floor((y-4)/size);j<=Math.floor((y+extent+4)/size);j++)
+   for(let i=Math.floor((x-4)/size);i<=Math.floor((x+extent+4)/size);i++)touched.add(cellKey(i,j));
+ };
+ for(const field of fields)for(const id in s[field]){
+  const v=s[field][id],key=field+'|'+id,signature=typeof v==='object'?JSON.stringify(v):v;
+  next.set(key,signature);
+  if(old&&old.get(key)!==signature)touch(field,id);
+ }
+ if(old)for(const key of old.keys())if(!next.has(key)){const i=key.indexOf('|');touch(key.slice(0,i),key.slice(i+1));}
+ return {next,touched};
+}
+function invalidateVolumeSamples(c,touched){
+ if(!touched.size)return;
+ const banks=[[c.baseSamples,2],[c.deltaSamples,1],[c.detailSamples,4],[c.surfaceSamples,4],[c.detailMasks,1],[c.latticeColumns,4]];
+ if(touched.size>80){for(const [bank] of banks)bank.clear();c.floatHeights.clear();return;}
+ for(const id of touched){
+  c.floatHeights.delete(id);
+  const comma=id.indexOf(','),x=Number(id.slice(0,comma))*VOLUME_SAMPLE_GROUP,y=Number(id.slice(comma+1))*VOLUME_SAMPLE_GROUP;
+  for(const [bank,scale] of banks){
+   for(let j=y*scale;j<(y+VOLUME_SAMPLE_GROUP)*scale;j++)
+    for(let i=x*scale;i<(x+VOLUME_SAMPLE_GROUP)*scale;i++)bank.delete(cellKey(i,j));
+  }
+ }
+}
+// The renderer runs a synchronous read batch. Reuse the exact physical
+// context and repeated coordinate heights inside that batch only, without
+// sharing stale estimates with simulation or authority. All edit stamps
+// remain live in case a lazy visual query updates terrain metadata.
+const volumeRenderScope=new WeakMap();
+export function withVolumeRenderQueries(s,read){
+ if(volumeRenderScope.has(s))return read();
+ volumeRenderScope.set(s,{context:null});
+ try{return read();}finally{volumeRenderScope.delete(s);}
+}
+function currentVolumeRenderScope(s){
+ const q=volumeRenderScope.get(s);if(!q)return null;
+ const revision=s.mapRevision??0,topology=roadTopology.get(s),state=s.volumetricTerrain,voxel=state?.revision,editCount=state?.edits,features=s.volumetricFeatures,featureRevision=s.volumetricFeatureRevision,geo=s.geology,g=geo?.revision,drift=geo?.drift;
+ if(q.revision!==revision||q.topology!==topology||q.state!==state||q.voxel!==voxel||q.editCount!==editCount||q.features!==features||q.featureRevision!==featureRevision||q.geo!==geo||q.g!==g||q.drift!==drift){
+  q.revision=revision;q.topology=topology;q.state=state;q.voxel=voxel;q.editCount=editCount;q.features=features;q.featureRevision=featureRevision;q.geo=geo;q.g=g;q.drift=drift;q.context=null;
+ }
+ return q;
+}
+function volumeContext(s){
+ const q=currentVolumeRenderScope(s);
+ if(!q)return volumeContextUnscoped(s);
+ return q.context??=volumeContextUnscoped(s);
+}
+function volumeContextUnscoped(s){
+ const revisions=surfaceRevisionsFor(s),g=revisions.baseGround,roadStamp=revisions.rs,revision=s.volumetricTerrain?.revision??0,featureRevision=s.volumetricFeatureRevision??0;
+ let c=volumeContexts.get(s);if(c?.g===g&&c.roadStamp===roadStamp&&c.state===s.volumetricTerrain&&c.featureRevision===featureRevision&&c.features===s.volumetricFeatures){if(c.revision!==revision||c.editCount!==s.volumetricTerrain?.edits){c.revision=revision;c.editCount=s.volumetricTerrain?.edits;c.heightSamples.clear();c.clearTopPoints();}return c;}
+ const m=fineMemo(s),nature=m.nature,state=s.volumetricTerrain;
+ const contextKey=[s.seed,s.settlementGen,s.waterVolumeVersion,s.waterBodyVolume,s.waterPacking,s.directed,s.retribution].join('/');
+ const reuse=c&&c.nature===nature&&c.contextKey===contextKey&&c.state===state&&c.featureRevision===featureRevision&&c.features===s.volumetricFeatures&&!s.atlas?.length&&c.edits;
+ const edits=volumeGroundChanges(s,reuse?c.edits:null);
+ if(reuse)invalidateVolumeSamples(c,edits.touched);
+ let epochIdentity=reuse?c.epochIdentity:{},localEpochs=reuse?c.localEpochs:new Map(),localEpoch=reuse?c.localEpoch+Number(edits.touched.size>0):1;
+ for(const id of edits.touched)localEpochs.set(id,localEpoch);
+ if(localEpochs.size>32000){epochIdentity={};localEpochs=new Map();localEpoch=1;}
+ const navStamps=new Map();
+ const baseSamples=reuse?c.baseSamples:new Map(),deltaSamples=reuse?c.deltaSamples:new Map(),detailSamples=reuse?c.detailSamples:new Map(),heightSamples=new Map(),columnSamples=new Map(),nativeSamples=new Map(),surfaceSamples=reuse?c.surfaceSamples:new Map(),detailMasks=reuse?c.detailMasks:new Map(),latticeColumns=reuse?c.latticeColumns:new Map(),floatHeights=reuse?c.floatHeights:new Map();
+ // Strata's underlying continuous terrain is sampled on a regular
+ // Cartesian lattice. Existing coarse jobs add their original height
+ // delta, smoothly interpolated across lattice cells rather than hex faces.
+ const raw=(i,j)=>{
+  const key=cellKey(i,j);let h=baseSamples.get(key);if(h!==undefined)return h;
+  const x=i*.5,y=j*.5;
+  const natural=fineNaturalSample(s,nature.cart,key,x,y,84000);
+  const center=(u,v)=>{const k=cellKey(u,v);let n=deltaSamples.get(k);if(n!==undefined)return n;const nx=u+.5,ny=v+.5,bed=fineNaturalSample(s,nature.centers,k,nx,ny,24000);n=legacyColumnHeight(s,nx,ny,bed)-bed;if(deltaSamples.size>=24000)trimTerrainSamples(deltaSamples,23000);deltaSamples.set(k,n);return n;};
+  const a=Math.floor(x-.5),b=Math.floor(y-.5),u=x-a-.5,v=y-b-.5;
+  const delta=blend(blend(center(a,b),center(a+1,b),u),blend(center(a,b+1),center(a+1,b+1),u),v);
+  // Compatibility bridge for existing digging/grading/ward operations.
+  // Blend the signed changes with a compact smooth radial kernel; untouched
+  // terrain is generated solely by the Cartesian field.
+  let edit=0,weight=0;
+  if(m.edited.has(cellKey(Math.floor(x),Math.floor(y)))){
+   const [q,r]=terrainHex(x,y);
+   for(const [a,b] of [[q,r],...neighbors.map(([u,v])=>[q+u,r+v])]){
+    const pt=hexCenter(a,b,TERRAIN_HEX_RADIUS),d=Math.hypot(pt.x-x,pt.y-y),w=Math.max(0,1-d/.70)**2;
+    const e=s.fineEarth?.[hexKey(a,b)];weight+=w;
+    if(e)edit+=w*(((e.n??0)-(e.karstBaseN??0)-(e.cuts?.[e.n]??0)/VOXEL_TENTHS)*FINE_LAYER+(e.grade??0)-(e.karstBaseGrade??0)+(e.magicGrade??0)+(e.magicLift??0)+(e.wardLift??0)+(e.graveDepth??0));
+   }
+  }
+  h=natural+delta+(weight?edit/weight:0);
+  if(baseSamples.size>=64000)trimTerrainSamples(baseSamples,62000);baseSamples.set(key,h);return h;
+ };
+ const coarse=(x,y)=>{
+  const i=Math.floor(x*2),j=Math.floor(y*2),u=x*2-i,v=y*2-j;
+  return blend(blend(raw(i,j),raw(i+1,j),u),blend(raw(i,j+1),raw(i+1,j+1),u),v);
+ };
+ const detail=(i,j)=>{
+  const key=cellKey(i,j);let h=detailSamples.get(key);if(h!==undefined)return h;
+  const x=i*.25,y=j*.25,bed=coarse(x,y),u=Math.floor(x),v=Math.floor(y),id=cellKey(u,v);
+  // Smooth, dry hills carry more texture; avoid changing the coast datum,
+  // liquid beds, flattened foundations, or consciously graded roads.
+  let strength=terrainFade((bed-.12)/.24)*(.045+.027*terrainFade((bed-.65)/1.0));
+  let mask=detailMasks.get(id);
+  if(mask===undefined&&strength){mask=[!!(s.terrainGrade?.[id]||s.tileEarth?.[id]||s.roads?.[id]||s.roadLines?.[id]||s.roadBridges?.[id]||s.footpaths?.[id]),waterTile(terrain(s,u,v))];if(detailMasks.size>=12000)trimTerrainSamples(detailMasks,11000);detailMasks.set(id,mask);}
+  if(mask?.[0])strength*=.15;
+  if(mask?.[1])strength*=.08;
+  const [q,r]=terrainHex(x,y),row=s.fineEarth?.[hexKey(q,r)];if(row&&!row.karst&&(row.n||row.grade||row.roadLayers||row.wardLift||row.graveDepth))strength*=.15;
+  h=bed+strength*(terrainDetailNoise(s.seed,x,y,1.6,9871)*.52+terrainDetailNoise(s.seed,x,y,.68,9872)*.33+terrainDetailNoise(s.seed,x,y,.31,9873)*.15);
+  if(detailSamples.size>=68000)trimTerrainSamples(detailSamples,66000);detailSamples.set(key,h);return h;
+ };
+ const interpolation=reuse&&!edits.touched.size&&c.interpolation?c.interpolation:new Map();
+ let interpolationCount=reuse&&!edits.touched.size&&c.interpolation?c.interpolationCount():0;
+ let recentI,recentJ,recentCell;
+ const underlying=(x,y)=>{
+  const i=Math.floor(x*4),j=Math.floor(y*4),u=x*4-i,v=y*4-j;
+  if(!u&&!v)return detail(i,j);
+  let cell;
+  if(i===recentI&&j===recentJ)cell=recentCell;
+  else{
+   let row=interpolation.get(j);
+   cell=row?.get(i);
+   if(!cell){
+    if(interpolationCount>=32768){interpolation.clear();row=null;interpolationCount=0;}
+    if(!row){row=new Map();interpolation.set(j,row);}
+    cell=[detail(i,j),detail(i+1,j),detail(i,j+1),detail(i+1,j+1)];
+    row.set(i,cell);interpolationCount++;
+   }
+   recentI=i;recentJ=j;recentCell=cell;
+  }
+  return blend(blend(cell[0],cell[1],u),blend(cell[2],cell[3],u),v);
+ };
+ let featureI,featureJ,featureRows;
+ const localFeatures=(x,y)=>{
+  const i=Math.floor(x/16),j=Math.floor(y/16);
+  if(i!==featureI||j!==featureJ){featureI=i;featureJ=j;featureRows=volumeFeaturesAt(s,x,y);}
+  return featureRows;
+ };
+ const nativeProfiles=(x,y,h)=>{
+  const features=localFeatures(x,y);if(!features.length)return [];
+  const key=x+','+y;let result=nativeSamples.get(key);if(result)return result;
+  if(h===undefined)h=underlying(x,y);
+  result=features.map(f=>nativeKarstProfile(f,x,y,h)).filter(Boolean);
+  if(nativeSamples.size>=24000)trimTerrainSamples(nativeSamples,23000);nativeSamples.set(key,result);return result;
+ };
+ const height=(x,y)=>{
+  // The MC and collision queries repeatedly address the same lattice
+  // columns at different Z. Cache the composed physical surface once.
+  const aligned=Number.isInteger(x*4)&&Number.isInteger(y*4);
+  // Ordinary interpolated terrain needs only four immutable scalar samples;
+  // the complex feature path retains the former exact-coordinate memo.
+  if(!aligned&&!localFeatures(x,y).length)return underlying(x,y);
+  const key=aligned?cellKey(x*4,y*4):x+','+y;
+  let floats=null;
+  if(!aligned){
+   const group=cellKey(Math.floor(x/VOLUME_SAMPLE_GROUP),Math.floor(y/VOLUME_SAMPLE_GROUP));
+   floats=floatHeights.get(group);
+   if(!floats){if(floatHeights.size>=192)floatHeights.delete(floatHeights.keys().next().value);floatHeights.set(group,floats=new Map());}
+  }
+  const bank=aligned?surfaceSamples:floats,cached=bank.get(key);if(cached!==undefined)return cached;
+  const h=underlying(x,y);let top=h;for(const f of nativeProfiles(x,y,h))top=Math.min(top,f.top);
+  if(aligned&&bank.size>=68000)trimTerrainSamples(bank,66000);
+  else if(!aligned&&bank.size>=768)trimTerrainSamples(bank,640);
+  bank.set(key,top);
+  return top;
+ };
+ // Project old excavation records to continuous capped volumes. Multiple
+ // overlapping cavities union in the scalar field; roofs and undersides
+ // survive. Cache each horizontal column so vertical meshing is inexpensive.
+ const cavities=(x,y)=>{
+  const id=x+','+y;if(columnSamples.has(id))return columnSamples.get(id);
+  const features=volumeFeaturesAt(s,x,y);if(!features.length&&!m.open.has(cellKey(Math.floor(x),Math.floor(y)))){if(columnSamples.size>=40000)trimTerrainSamples(columnSamples,38000);columnSamples.set(id,null);return null;}
+  const [q,r]=terrainHex(x,y),out=nativeProfiles(x,y).filter(f=>f.void).map(f=>f.void);
+  for(const [a,b] of [[q,r],...neighbors.map(([u,v])=>[q+u,r+v])]){
+   const row=s.fineEarth?.[hexKey(a,b)];if(!row?.cuts||row.karst&&s.volumetricFeatures?.[row.karst])continue;
+   const p=hexCenter(a,b,TERRAIN_HEX_RADIUS),horizontal=Math.hypot(x-p.x,y-p.y)-.325;
+   if(horizontal>.26)continue;
+   const top=row.n??0,origin=legacyFineColumnHeight(s,a,b,m)-top*FINE_LAYER+(row.cuts[top]??0)*FINE_LAYER/VOXEL_TENTHS;
+   const cuts=Object.keys(row.cuts).map(Number).sort((a,b)=>a-b);let start=null,end=null;
+   const add=()=>{if(start!==null)out.push([horizontal,start,end]);};
+   for(const k of cuts){const n=row.cuts[k];if(k>=top||n<=0||n!==VOXEL_TENTHS&&!row.fill?.[k])continue;
+    const high=origin+k*FINE_LAYER,low=high-FINE_LAYER*n/VOXEL_TENTHS;
+    if(start!==null&&low<=end+1e-7)end=high;else{add();start=low;end=high;}
+   }add();
+  }
+  const result=out.length?out:null;if(columnSamples.size>=40000)trimTerrainSamples(columnSamples,38000);columnSamples.set(id,result);return result;
+ };
+ const base=(x,y,z)=>{
+  // Cache the vertical column as a single record for exact lattice
+  // sampling; arbitrary world queries still use continuous interpolation.
+  const i=x*4,j=y*4;let column;
+  if(Number.isInteger(i)&&Number.isInteger(j)){
+   const key=cellKey(i,j);column=latticeColumns.get(key);
+   if(!column){column={h:height(x,y),voids:cavities(x,y)};if(latticeColumns.size>=68000)trimTerrainSamples(latticeColumns,66000);latticeColumns.set(key,column);}
+  }else column={h:height(x,y),voids:cavities(x,y)};
+  let value=column.h-z;
+  const voids=column.voids;if(voids)for(const [d,lo,hi] of voids)value=Math.min(value,Math.max(d,lo-z,z-hi));
+  return value;
+ };
+ const density=(x,y,z)=>voxelDensity(state,base,x,y,z);
+ const computeTop=(x,y)=>{
+  const h=height(x,y),bounds=volumeBounds(state),box=bounds?.size?bounds.get(cellKey(Math.floor(x),Math.floor(y))):null;
+  if(!box)return h;
+  const k=x+','+y;let found=heightSamples.get(k);if(found!==undefined)return found;
+  // Search the local edited vertical band, including deposits over the
+  // original surface. Remote stationary terrain never runs a voxel scan.
+  const lower=Math.min(h-.5,box[0]),upper=Math.max(h+.5,box[1]);
+  found=voxelSurfaceHeight(state,base,x,y,(lower+upper)*.5,(upper-lower)*.5)??h;
+  if(heightSamples.size>=16000)trimTerrainSamples(heightSamples,15000);heightSamples.set(k,found);return found;
+ };
+ // The same physical surface is queried repeatedly at exact road,
+ // furniture, collision and actor coordinates. Cache actual numbers (no
+ // rounding), not approximated terrain cells, within this context's
+ // existing geometry stamps and voxel revision. Bound memory in motion.
+ const topPoints=new Map();let topPointCount=0;
+ const clearTopPoints=()=>{topPoints.clear();topPointCount=0;};
+ const top=(x,y)=>{
+  let row=topPoints.get(x);const prior=row?.get(y);if(prior!==undefined)return prior;
+  const h=computeTop(x,y);
+  if(topPointCount>=8192){clearTopPoints();row=null;}
+  if(!row){row=new Map();topPoints.set(x,row);}
+  row.set(y,h);topPointCount++;return h;
+ };
+ c={g,roadStamp,revision,editCount:state?.edits,featureRevision,features:s.volumetricFeatures,state,base,density,top,height,cavities,heightSamples,clearTopPoints,nature,contextKey,edits:edits.next,baseSamples,deltaSamples,detailSamples,surfaceSamples,detailMasks,latticeColumns,floatHeights,epochIdentity,localEpochs,localEpoch,navStamps,interpolation,interpolationCount:()=>interpolationCount};
+ volumeContexts.set(s,c);return c;
+}
+export function volumetricDensity(s,x,y,z){return volumeContext(s).density(x,y,z);}
+export function volumetricField(s){return volumeContext(s);}
+export function volumetricHeight(s,x,y){return volumeContext(s).top(x,y);}
+export function volumetricTileSamples(s,x,y){
+ const c=volumeContext(s),h=VOXEL_RESOLUTION,grid=[];let lo=Infinity,hi=-Infinity,complex=false;
+ const boxes=volumeBounds(c.state);
+ for(let j=0;j<=4;j++)for(let i=0;i<=4;i++){
+  const u=x+i*h,v=y+j*h,z=c.height(u,v);grid.push(z);lo=Math.min(lo,z);hi=Math.max(hi,z);
+  for(const [,a,b] of c.cavities(u,v)??[]){complex=true;lo=Math.min(lo,a);hi=Math.max(hi,b);}
+  const box=boxes?.get(cellKey(Math.floor(u),Math.floor(v)));if(box){complex=true;lo=Math.min(lo,box[0]);hi=Math.max(hi,box[1]);}
+ }
+ // The 0x0f/0xf0 cube case crosses only the four vertical edges. A
+ // single-slab height-only tile can use its exact same case directly.
+ const simple=!complex&&Math.floor(lo/h)===Math.floor(hi/h);
+ return {grid,simple,bounds:[Math.floor((lo-h)/h)*h,Math.ceil((hi+h)/h)*h]};
+}
+export function volumetricBounds(s,x,y){return volumetricTileSamples(s,x,y).bounds;}
+ // Render-only adaptive 2x2 patch. Refuse all nearby cavities, physical
+ // edits and karst features. Canonical quarter-unit boundary vertices
+ // remain unchanged; verify every interior lattice height against the
+ // proposed fan before accepting it.
+ export function volumetricSmoothPatch(s,x,y,tolerance=.025){
+  const c=volumeContext(s),boxes=volumeBounds(c.state),n=8,grid=[];
+  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+   const u=x+i*.25,v=y+j*.25;
+   if(volumeFeaturesAt(s,u,v).length||boxes?.has(cellKey(Math.floor(u),Math.floor(v)))||c.cavities(u,v))return null;
+   const h=c.height(u,v);if(i&&Math.abs(h-grid[grid.length-1])>.16||j&&Math.abs(h-grid[grid.length-(n+1)])>.16)return null;
+   grid.push(h);
+  }
+  const get=(i,j)=>grid[j*(n+1)+i],mid=get(4,4);
+  const edge=(a,b)=>{const i=Math.floor(a),t=a-i;
+   if(b===0)return blend(get(i,0),get(Math.min(n,i+1),0),t);
+   if(b===1)return blend(get(n,i),get(n,Math.min(n,i+1)),t);
+   if(b===2)return blend(get(i,n),get(Math.min(n,i+1),n),t);
+   return blend(get(0,i),get(0,Math.min(n,i+1)),t);
+  };
+  for(let j=1;j<n;j++)for(let i=1;i<n;i++){
+   const dx=i-4,dy=j-4,d=Math.max(Math.abs(dx),Math.abs(dy));if(!d)continue;
+   const rz=Math.abs(dx)>=Math.abs(dy)?edge(4+dy*4/d,dx>0?1:3):edge(4+dx*4/d,dy>0?2:0);
+   if(Math.abs(get(i,j)-blend(mid,rz,d/4))>tolerance)return null;
+  }
+  // Return the same ring winding as the canonical detailed tiles.
+  const ring=[];for(let i=0;i<n;i++)ring.push([x+i*.25,y,get(i,0)]);
+  for(let j=0;j<n;j++)ring.push([x+2,y+j*.25,get(n,j)]);
+  for(let i=n;i>0;i--)ring.push([x+i*.25,y+2,get(i,n)]);
+  for(let j=n;j>0;j--)ring.push([x,y+j*.25,get(0,j)]);
+  return {ring,center:[x+1,y+1,mid]};
+ }
+
+export function volumetricMaterial(s,x,y,z){
+ const c=volumeContext(s);
+ const baselineMaterial=(u,v,w)=>{const [a,b]=terrainHex(u,v),depth=Math.max(0,Math.round((c.height(u,v)-w)/FINE_LAYER));
+  return fineTerrainMaterial(s,a,b,depth);};
+ return voxelMaterialAt(c.state,c.base,baselineMaterial,x,y,z);
+}
+export function impulseVolumetricTerrain(s,impulse,protectedAt){
+ if(!volumetricTerrainActive(s))return 0;
+ const state=s.volumetricTerrain??=createVoxelTerrainState(),c=volumeContext(s);
+ return applyVoxelImpulse(state,c.base,impulse,(x,y,z)=>{
+  const [q,r]=terrainHex(x,y),depth=Math.max(0,Math.round((c.height(x,y)-z)/FINE_LAYER));
+  return fineTerrainMaterial(s,q,r,depth);
+ },{protectedAt});
+}
+export function tickVolumetricRims(s,roles,protectedAt){
+ if(!volumetricTerrainActive(s)||!realmOption(s,'voxelDynamics')||!s.volumetricTerrain||!s.volumetricFeatures||!Object.keys(s.volumetricFeatures).length)return 0;
+ if((s.volumetricRimNext??0)>s.time||Object.keys(s.volumetricTerrain.active??{}).length>240)return 0;
+ s.volumetricRimNext=s.time+.35;
+ const active=roles.map(r=>s.players?.[r]).filter(p=>p&&!p.offline&&p.hp>0&&!p.ghost);
+ if(!active.length)return 0;
+ const state=s.volumetricTerrain,c=volumeContext(s),work=s.volumetricRimWork??={};
+ const candidates=[],known=new Set();
+ for(const p of active)for(const f of volumeFeaturesAt(s,p.x,p.y)){
+  if(known.has(f.id))continue;known.add(f.id);
+  const seen=work[f.id]??={};
+  for(const crack of rimFissures(f)){
+   if(!crack.loose||(seen[crack.id]??0)>=3)continue;
+   const at=rimPoint(f,crack.t,crack.side,.4),gap=Math.min(...active.map(n=>Math.hypot(n.x-at.x,n.y-at.y)));
+   if(gap<=21)candidates.push({f,crack,gap,seen});
+  }
+ }
+ candidates.sort((a,b)=>a.gap-b.gap||a.f.id.localeCompare(b.f.id)||a.crack.id.localeCompare(b.crack.id));
+ let count=0;
+ for(const {f,crack,seen} of candidates.slice(0,1)){
+  const samples=[],attempt=seen[crack.id]??0;
+  // Spread each root over three deterministic passes. Generate only
+  // physical lattice parcels and let the material support test decide.
+  for(const step of [-.55,0,.55,1.1])for(const shift of [-.75,-.3,.2,.65]){
+   const t=crackSpine(crack,step)+shift+(attempt-1)*.22,pt=rimPoint(f,t,crack.side,step),h=VOXEL_RESOLUTION;
+   const x=Math.round(pt.x/h)*h,y=Math.round(pt.y/h)*h,top=c.top(x,y),z=Math.floor((top-1e-6)/h)*h;
+   for(const dz of [0,-h])samples.push({x,y,z:z+dz});
+  }
+  seen[crack.id]=attempt+1;
+  count+=awakenUnstableVoxels(state,c.base,samples,(x,y,z)=>{
+   const [q,r]=terrainHex(x,y),depth=Math.max(0,Math.round((c.height(x,y)-z)/FINE_LAYER));return fineTerrainMaterial(s,q,r,depth);
+  },{strength:1.65+crack.depth*3.2,budget:10,maxActive:240,maxProbes:64,protectedAt});
+ }
+ return count;
+}
+export function tickVolumetricTerrain(s,dt,protectedAt){
+ if(!volumetricTerrainActive(s)||!s.volumetricTerrain||!Object.keys(s.volumetricTerrain.active??{}).length||!realmOption(s,'voxelDynamics'))return [];
+ const state=s.volumetricTerrain,c=volumeContext(s),result=stepVoxelTerrain(state,c.base,dt,{budget:160,protectedAt});
+ if(result.moved){
+  const before=surfaceRevisions.get(s),oldMap=s.mapRevision??0;
+  s.mapRevision=oldMap+1;
+  const prior=volumeOnlyMaps.get(s);volumeOnlyMaps.set(s,{from:prior?.to===oldMap?prior.from:oldMap,to:s.mapRevision});
+  if(before?.revision===oldMap&&before.geo===s.geology&&before.earth===s.fineEarth&&before.roads===s.roads&&before.bridges===s.roadBridges&&before.topology===roadTopology.get(s)){
+   surfaceRevisions.set(s,{...before,revision:s.mapRevision,volumeRevision:state.revision,ground:{},road:{}});
+  }
+  markWaterChanged(s);
+ }
+ return result.changed??[];
+}
+export function fineColumnHeight(s,q,r,m=fineMemo(s)){
+ if(!volumetricTerrainActive(s))return legacyFineColumnHeight(s,q,r,m);
+ const p=hexCenter(q,r,TERRAIN_HEX_RADIUS);return volumetricHeight(s,p.x,p.y);
+}
 const fineCornerNeighbors=[[5,0],[0,1],[1,2],[2,3],[3,4],[4,5]];
 export function fineCornerColumns(q,r,i){
  return [[q,r],...fineCornerNeighbors[i].map(j=>[q+neighbors[j][0],r+neighbors[j][1]])].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
 }
 export function fineHexSurface(s,q,r){
- const m=fineMemo(s),id=hexKey(q,r);let row=m.corners.get(id);if(row)return row;
+ const m=fineMemo(s),id=hexKey(q,r);
+ if(volumetricTerrainActive(s)){const state=s.volumetricTerrain,revision=state?.revision??0,feature=s.volumetricFeatureRevision??0;
+  if(m.volumeState!==state||m.volumeRevision!==revision||m.featureRevision!==feature){m.corners.clear();m.volumeState=state;m.volumeRevision=revision;m.featureRevision=feature;}}
+ let row=m.corners.get(id);if(row)return row;
  const c=hexCenter(q,r,TERRAIN_HEX_RADIUS),z=fineColumnHeight(s,q,r,m);
  // Corner i borders exactly three hexagons; their shared height is
  // independent of which cell renders or queries that corner.
  row={...c,z,corners:hexCorners(q,r,TERRAIN_HEX_RADIUS).map((p,i)=>{
+  if(volumetricTerrainActive(s))return {...p,z:volumetricHeight(s,p.x,p.y)};
   const ids=fineCornerColumns(q,r,i);
   const rows=s.fineEarth;
    if(rows&&ids.some(([u,v])=>{const row=rows[hexKey(u,v)];return row?.opened===true;}))return {...p,z};
@@ -2797,6 +3382,7 @@ export function fineHexSurface(s,q,r){
  m.corners.set(id,row);return row;
 }
 export function fineGroundHeight(s,x,y){
+ if(volumetricTerrainActive(s))return volumetricHeight(s,x,y);
  const [q,r]=terrainHex(x,y),u=fineHexSurface(s,q,r),dx=x-u.x,dy=y-u.y;
  if(Math.abs(dx)+Math.abs(dy)<1e-10)return u.z;
  const turn=(Math.atan2(dy,dx)*3/Math.PI+.5+6)%6,i=Math.floor(turn);
@@ -2808,6 +3394,7 @@ export function fineTerrainActive(s,x,y){
  return (!!(s.settlementGen>=7||s.atlas?.length)&&fineGeologyGen(s,x,y)>=7)||!!s.fineEarth&&fineMemo(s).edited.has(cellKey(Math.floor(x),Math.floor(y)));
 }
 export function groundHeight(s,x,y){
+ if(volumetricTerrainActive(s))return volumetricHeight(s,x,y);
  return fineTerrainActive(s,x,y)?fineGroundHeight(s,x,y):legacyColumnHeight(s,x,y);
 }
 // Class chasms are deliberately impassable during ground locomotion even
@@ -2820,7 +3407,15 @@ export function subclassChasmAt(s,x,y){
 }
 export function fineTerrainMaterial(s,q,r,below=0){
  const column=s.fineEarth?.[hexKey(q,r)],cut=Math.max(0,Math.round((column?.magicCut??0)/FINE_LAYER));
- const base=fineSubstrateMaterial(s,q,r,below+cut);
+ let base=fineSubstrateMaterial(s,q,r,below+cut);
+ if(volumetricTerrainActive(s)&&s.volumetricTerrain?.edits){
+  const point=hexCenter(q,r,TERRAIN_HEX_RADIUS),state=s.volumetricTerrain,h=VOXEL_RESOLUTION;
+  if(volumeBounds(state)?.has(cellKey(Math.floor(point.x),Math.floor(point.y)))){
+   const z=volumetricHeight(s,point.x,point.y)-below*FINE_LAYER-.04;
+   const at=state.cells[Math.round(point.x/h)+','+Math.round(point.y/h)+','+Math.round(z/h)];
+   if(at?.solid&&at.type&&at.type!=='air'){const v=BASIC_VOXELS[at.type]??GEOLOGY_VOXELS[at.type];if(v)base={...base,...v};}
+  }
+ }
  const material=column?.wardLift>.04?'stone':column?.magicTransient??column?.magicMaterial;
  if(below===0&&material){
   const magic={scorch:['scorch','#423334'],stone:['stone','#777982'],frost:['ice','#bbddeb'],glass:['glass','#8fc9d3']}[material];
@@ -2887,9 +3482,9 @@ export function groundCornerHeight(s,x,y){
 const gradeMemos=new WeakMap(),GRADE_LIMIT=.52;
 function gradeSampler(s){
  let m=gradeMemos.get(s);
- const rev=surfaceRevisionsFor(s).ground;
- if(!m||m.rev!==rev||m.geology!==s.geology||m.geologyRevision!==s.geology?.revision||m.atlas!==s.atlas){
-  m={rev,geology:s.geology,geologyRevision:s.geology?.revision,atlas:s.atlas,centers:new Map(),corners:new Map()};
+ const revisions=surfaceRevisionsFor(s),rev=revisions.ground;
+ if(!m||m.rev!==rev||m.road!==revisions.road||m.geology!==s.geology||m.geologyRevision!==s.geology?.revision||m.atlas!==s.atlas){
+  m={rev,road:revisions.road,volume:volumetricTerrainActive(s)?volumeContext(s):null,geology:s.geology,geologyRevision:s.geology?.revision,atlas:s.atlas,centers:new Map(),corners:new Map()};
   gradeMemos.set(s,m);
  }
  if(m.centers.size>8192){m.centers.clear();m.corners.clear();}
@@ -2910,6 +3505,7 @@ function gradeCorner(s,m,x,y){
 }
 const gradeLerp=(a,b,f)=>a+(b-a)*f;
 function gradeGround(s,m,x,y){
+ if(m.volume)return m.volume.top(x,y);
  if(fineTerrainActive(s,x,y))return fineGroundHeight(s,x,y);
  const a=Math.floor(x),b=Math.floor(y),u=x-a-.5,v=y-b-.5;
  const center=gradeCenter(s,m,a,b);
@@ -2930,11 +3526,11 @@ function karstRampStep(s,x,y,u,v,delta){
  if(!a?.karst&&!b?.karst||a?.karstPart==='gallery'||b?.karstPart==='gallery'||a?.karst&&b?.karst&&a.karst!==b.karst)return false;
  return !!(a?.karstPart||b?.karstPart);
 }
-export function gradeAllows(s,x,y,u,v){
+export function gradeAllows(s,x,y,u,v,observation=null){
  if(!s.retribution)return true;
  const dx=u-x,dy=v-y,l=Math.hypot(dx,dy);if(l<1e-7)return true;
  if(l>2.5)return false;
- const memo=gradeSampler(s),n=Math.ceil(l/.13),bridgeProbe={};
+ const memo=gradeSampler(s),n=Math.ceil(l/.13),bridgeProbe=observation??{};
  let prev=roadBridgeSurface(s,x,y,bridgeProbe),earth=gradeGround(s,memo,x,y),h=Math.max(prev?.height??-Infinity,earth);
  let onRamp=!!prev&&prev.height>=earth-1e-6,lastX=x,lastY=y;
  for(let i=1;i<=n;i++){
@@ -2949,12 +3545,12 @@ export function gradeAllows(s,x,y,u,v){
 // Foot traffic has a separate passage below a raised deck. Approaching
 // from a road landing still uses the ordinary deck, and actors already
 // on it cannot step off a high edge by switching to the ground layer.
-export function npcBridgeStep(s,x,y,u,v,under=false){
+export function npcBridgeStep(s,x,y,u,v,under=false,observation=null){
  if(!s.retribution)return 0;
- if(!under&&gradeAllows(s,x,y,u,v))return 0;
+ if(!under&&gradeAllows(s,x,y,u,v,observation))return 0;
  // Adjacent points of one synchronous stride can share candidate geometry, not the footprint test.
- const bridgeProbe={},start=roadBridgeSurface(s,x,y,bridgeProbe);
- if(under&&!start&&gradeAllows(s,x,y,u,v))return 0;
+ const bridgeProbe=observation??{},start=roadBridgeSurface(s,x,y,bridgeProbe);
+ if(under&&!start&&gradeAllows(s,x,y,u,v,bridgeProbe))return 0;
  const len=Math.hypot(u-x,v-y);
  if(len>2.5)return -1;
  const memo=gradeSampler(s);
@@ -2976,21 +3572,44 @@ export function npcBridgeStep(s,x,y,u,v,under=false){
 // A* revisits the same adjacent tile-center edge for many different
 // citizens. Only the terrain/deck result is shared. Actor permissions,
 // obstacles and actual movement are evaluated live for each actor.
-const centerEdgeMemos=new WeakMap();
+const centerEdgeMemos=new WeakMap(),dryCenterMemos=new WeakMap();
+function navigationLocalEpoch(c,x,y){
+ const u=Math.floor(x/VOLUME_SAMPLE_GROUP),v=Math.floor(y/VOLUME_SAMPLE_GROUP),id=cellKey(u,v),old=c.navStamps.get(id);
+ if(old!==undefined)return old;
+ // Include adjacent groups as well as the four-unit change halo, to
+ // cover the entire edge, tree-free land and all possible bridge probes.
+ let stamp=0;
+ for(let j=v-1;j<=v+1;j++)for(let i=u-1;i<=u+1;i++)stamp=Math.max(stamp,c.localEpochs.get(cellKey(i,j))??0);
+ c.navStamps.set(id,stamp);return stamp;
+}
 export function navigationCenterStep(s,x,y,u,v,foot,under=false){
- const dir=(u-x+1)*3+(v-y+1),revision=surfaceRevisionsFor(s).road,g=s.geology?.revision;
+ const dir=(u-x+1)*3+(v-y+1),revisions=surfaceRevisionsFor(s),revision=revisions.road,g=s.geology?.revision;
  let memo=centerEdgeMemos.get(s);
  const topology=roadTopology.get(s);
  if(!memo||memo.revision!==revision||memo.geo!==g||memo.atlas!==s.atlas||memo.earth!==s.fineEarth||
     memo.bridges!==s.roadBridges||memo.roads!==s.roads||memo.topology!==topology||memo.geology!==s.geology){
-  memo={revision,geo:g,atlas:s.atlas,earth:s.fineEarth,bridges:s.roadBridges,roads:s.roads,topology,geology:s.geology,edges:new Map()};
+  const volume=volumetricTerrainActive(s)&&revisions.rs!==null&&!s.atlas?.length?volumeContext(s):null;
+  let dry=volume?dryCenterMemos.get(s):null;
+  if(volume&&(!dry||dry.identity!==volume.epochIdentity||dry.volumeRevision!==volume.revision||dry.roadStamp!==revisions.rs||dry.topology!==topology)){
+   dry={identity:volume.epochIdentity,volumeRevision:volume.revision,roadStamp:revisions.rs,topology,edges:new Map()};dryCenterMemos.set(s,dry);
+  }
+  memo={revision,geo:g,atlas:s.atlas,earth:s.fineEarth,bridges:s.roadBridges,roads:s.roads,topology,geology:s.geology,edges:new Map(),volume,dry};
   centerEdgeMemos.set(s,memo);
  }
  const key=cellKey(x,y)+'/'+(dir*3+(foot?(under?2:1):0));
  let value=memo.edges.get(key);
  if(value===undefined){
-  value=foot?npcBridgeStep(s,x+.5,y+.5,u+.5,v+.5,under):gradeAllows(s,x+.5,y+.5,u+.5,v+.5)?0:-1;
-  if(memo.edges.size>=65536)memo.edges.clear();
+  const dry=!under&&memo.dry,stamp=dry?navigationLocalEpoch(memo.volume,x,y):null,saved=dry?dry.edges.get(key):null;
+  if(saved?.stamp===stamp)value=saved.value;
+  else{
+   const probe=dry?{}:null;
+   value=foot?npcBridgeStep(s,x+.5,y+.5,u+.5,v+.5,under,probe):gradeAllows(s,x+.5,y+.5,u+.5,v+.5,probe)?0:-1;
+   if(dry&&!probe.hasBridge){
+    if(dry.edges.size>=65536)trimTerrainSamples(dry.edges,60000);
+    dry.edges.set(key,{stamp,value});
+   }
+  }
+  if(memo.edges.size>=65536)trimTerrainSamples(memo.edges,60000);
   memo.edges.set(key,value);
  }
  return value;
@@ -3275,7 +3894,7 @@ function geoBucket(g){
  let b=geoHeightMaps.get(g);
  if(b?.revision!==g.revision){
   b={revision:g.revision};geoFaultIndex(g,b);geoHeightMaps.set(g,b);
- }else if(b.beds.size>24_000)b.beds.clear();
+ }else if(b.beds.size>96_000)trimTerrainSamples(b.beds,88_000);
  return b;
 }
 function geoAffectedFaults(bucket,x,y){
@@ -3415,7 +4034,7 @@ function plateSource(s,x,y){
   const [dx,dy]=geologyAt(s,i+.5,j+.5)===g?plateLocation(s,g,i+.5,j+.5):[0,0];
   source=Math.floor(i+.5+dx)===x&&Math.floor(j+.5+dy)===y?[i,j]:[NaN,NaN];
  }
- if(bucket.sources.size>=24_000)bucket.sources.clear();
+ if(bucket.sources.size>=24_000)trimTerrainSamples(bucket.sources,22_000);
  bucket.sources.set(key,source);return source;
 }
 function geologyBed(g,seed,x,y,worldX,worldY,gen){
@@ -3478,7 +4097,7 @@ function chartWorld(s){
   const rows=mapRows(s,field);consume(rows.length);
   for(const [,v] of rows){
    point(v,Number.isFinite(v.radius)?v.radius:0);point(v.a);point(v.b);
-   if(field==='buildings')for(const q of [...(v.marketZone?.points??[]),...(v.marketZone?.slots??[])])point(q);
+   if(field==='buildings')for(const q of [...(v.marketZone?.points??[]),...(v.marketZone?.holes??[]).flat(),...(v.marketZone?.slots??[])])point(q);
    if(field==='people')point(v.civicStall);
    if(field==='foes'){point({x:v.x0,y:v.y0});point(v.campDuty?.target);point(v.den);point(v.wanderGoal);}
    if(field==='formations'){point(v.base);for(const o of Object.values(v.anchored??{}))point(o);}
@@ -3678,7 +4297,7 @@ export function annexWorld(host,source){
    if(field==='buildings'){
     if(v.access)v.access=v.access.map(k=>coord(k));
     idFields(v,['advisor']);
-    for(const p of [...(v.marketZone?.points??[]),...(v.marketZone?.slots??[])])at(p);
+    for(const p of [...(v.marketZone?.points??[]),...(v.marketZone?.holes??[]).flat(),...(v.marketZone?.slots??[])])at(p);
     if(v.door)clock(v.door,['closeAt']);
     clock(v,['nextVisitor','closesAt']);delete v.nextRoyalFavor;
     delete v.tavernGuests;delete v.tavernLodging;delete v.tavernRoomMaintenance;delete v.tavernRoomView; // Annexes do not import active lodging or campaign trips.
@@ -3916,6 +4535,10 @@ export function manualFineEarthCount(s){
 export function karstFloorAt(s,x,y){
  const [q,r]=terrainHex(x,y),e=s.fineEarth?.[hexKey(q,r)];
  if(!e?.karst||e.karstPart!=='gallery')return null;
+ if(volumetricTerrainActive(s)){
+  const c=volumeContext(s),roof=c.height(x,y);
+  for(const [,floor,ceiling] of c.cavities(x,y)??[])if(ceiling-floor>.36&&floor<roof-.20&&[.035,.14,.25,.35].every(d=>c.density(x,y,floor+d)<=0))return floor;
+ }
  for(const k of Object.keys(e.cuts??{}).map(Number).sort((a,b)=>a-b)){
   const floor=excavationVoidFloor(s,q,r,k);if(floor!=null&&[.035,.14,.25,.35].every(d=>!excavationSolid(s,x,y,floor+d)))return floor;
  }
@@ -4032,10 +4655,29 @@ function* karstWork(s,px,py,radius,maxCandidates){
       projects.some(o=>Math.hypot(o.x-v.x,o.y-v.y)<(o.radius??.5)+.40)){clear=false;break;}
   }
   if(!clear){finished();yield;continue;}
+  if(volumetricTerrainActive(s)){
+   const center=point(0,0),axesA=hexCenter(a,b,TERRAIN_HEX_RADIUS),axesB=hexCenter(c,d,TERRAIN_HEX_RADIUS);
+   const volume={id,x:center.x,y:center.y,ax:axesA.x,ay:axesA.y,bx:axesB.x,by:axesB.y,
+    kind,refuge,length,ramp:rampLength,inner,left:lh,right:rh,depth:amplitude,
+    widest:kind==='ravine'?5:refuge?22:kind==='cavern'?13:6,bendPhase:rand(8850)*3,widthPhase:rand(8870)*6,
+    reach:(length+24)*.5+2};
+   volume.cracks=rimFissures(volume).filter(row=>{
+    // The fracture can reach outside the old surveyed hex projection.
+    // Reject only overlapping branches; do not reject the entire cave.
+    for(let step=0;step<=row.length+.1;step+=.9){
+     const t=crackSpine(row,step);
+     for(const shift of [-row.width,0,row.width]){
+      const p=rimPoint(volume,t+shift,row.side,step);
+      if(protectedKarst(s,p.x,p.y)||!karstDry(s,p.x,p.y))return false;
+     }
+    }return true;
+   });
+   (s.volumetricFeatures??={})[id]=volume;s.volumetricFeatureRevision=(s.volumetricFeatureRevision??0)+1;
+  }
   const earth=s.fineEarth??={},shallow=[],deep=[],rows=work.rows;
   for(const [Q,R,n,grade,part,height,depth,target,t,u,h,interior] of rows){
    const v={Q,R,...hexCenter(Q,R,TERRAIN_HEX_RADIUS)},k=hexKey(Q,R);
-   const row={n,grade,opened:true,cuts:{},karst:id,karstPart:part,smoothBase:true};
+   const row={n,grade,opened:true,cuts:{},karst:id,karstPart:part,smoothBase:true,...(volumetricTerrainActive(s)?{karstBaseN:n,karstBaseGrade:grade}:{})};
    if(part==='gallery'){
     for(let l=1-depth;l<=height-depth;l++)row.cuts[l]=VOXEL_TENTHS;
     if(interior&&Math.abs(t)<inner-2)deep.push({...v,h:target,t,u,depth:h-target});

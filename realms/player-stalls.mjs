@@ -27,7 +27,7 @@ const psSource=(s,p,f)=>Object.values(s.buildings??{}).filter(b=>b.flag===f?.id&
 const psAvailable=(s,b,k,api)=>Math.max(0,Math.min(psPositive(b.stock,k),marketMadeAvailable(s,b,k)-Math.max(0,psPositive(b.stock,k)-api.freeAt(s,b,k))));
 function psSlot(s,p,f,api){
  const pts=f.marketZone?.points;
- if(!pts?.length||p.inside||p.fortWall||!insideMarketZone(pts,p.x,p.y))return null;
+ if(!pts?.length||p.inside||p.fortWall||!insideMarketZone(f.marketZone,p.x,p.y))return null;
  const claims=Object.values(s.playerMarketShifts??{}).filter(q=>q.open);
  const sellers=Object.values(s.people??{}).filter(n=>n.flag===f.id&&n.civicStall&&!n.civicStall.counter).map(n=>n.civicStall);
  const codes=[...claims,...sellers];
@@ -177,7 +177,7 @@ export function playerStallView(s,p,api){
  const request=open&&c?.phase==='offer'&&c.until>s.time&&psGap(psGet(s.people,c.id),p)<=2.35?
    {id:c.id,request:c.request,name:s.people[c.id].name,item:c.item,asking:civicRetailPrice(s,c.item,q.flag)}:null;
  return {open,source:source?.id??null,sourceName:source?display(source.type):null,time,reachable,stock,request,
-   insideZone:!p.inside&&insideMarketZone(f.marketZone.points,p.x,p.y),
+   insideZone:!p.inside&&insideMarketZone(f.marketZone,p.x,p.y),
    supplies:reachable&&!open&&time?psRows(source.stock).filter(k=>psAvailable(s,source,k,api)>0).sort().map(k=>[k,psAvailable(s,source,k,api)]):[]};
 }
 export function playerStallMarks(s){

@@ -403,7 +403,19 @@ function unpack(record){
  const bytes=s=>Uint8Array.from(atob(s),v=>v.charCodeAt(0));
  const [xyz,tri,weights,materials,targets]=record;
  const value={points:new Int16Array(bytes(xyz).buffer),faces:new Uint16Array(bytes(tri).buffer),
-  weights:bytes(weights),materials,targets,morphs:new Map()};
+  weights:bytes(weights),materials,targets,morphs:new Map(),restShapes:new Map(),inks:new Map()};
+ value.weightFactors=Float64Array.from(value.weights,(v,i)=>i%2?v/255:0);
+ // Pack nonzero influences in their original authored order. No weight
+ // renormalization; exact same floating-point operations for each bone.
+ const count=value.points.length/3,offsets=new Uint32Array(count+1),bones=[],factors=[];
+ for(let i=0;i<count;i++){
+  offsets[i]=bones.length;
+  for(let j=i*8;j<i*8+8;j+=2)if(value.weightFactors[j+1]){
+   bones.push(value.weights[j]);factors.push(value.weightFactors[j+1]);
+  }
+ }
+ offsets[count]=bones.length;
+ value.influenceOffsets=offsets;value.influenceBones=Uint8Array.from(bones);value.influenceFactors=Float64Array.from(factors);
  decoded.set(record,value);
  return value;
 }
@@ -452,36 +464,53 @@ function affine({q,t}){
  return [x[0],y[0],z[0],t[0],x[1],y[1],z[1],t[1],x[2],y[2],z[2],t[2]];
 }
 function skinPart(record,look,matrices,slot){
- const data=unpack(record),shape=morph(data,look.head)??morph(data,look.body);
- const vertices=[],choice=look[slot];
- for(let v=0,i=0;i<data.points.length;i+=3,v+=8){
-  const [u,w,h]=vertexShape((data.points[i]+(shape?.[i]??0))*.0001,
-   (data.points[i+1]+(shape?.[i+1]??0))*.0001,(data.points[i+2]+(shape?.[i+2]??0))*.0001,slot,choice);
+ const data=unpack(record),shapeKey=Object.hasOwn(data.targets,look.head)?look.head:Object.hasOwn(data.targets,look.body)?look.body:'',choice=look[slot];
+ const cut=slot==='tunic'&&choice==='indigo'||slot==='trousers'&&choice==='charcoal'||slot==='boots'&&choice==='black'?choice:'';
+ const restKey=shapeKey+'/'+cut,vertices=new Array(data.points.length/3);
+ let rest=data.restShapes.get(restKey);
+ if(!rest){
+  const shape=shapeKey?morph(data,shapeKey):null;
+  rest=new Float64Array(data.points.length);
+  for(let i=0;i<data.points.length;i+=3){
+   const [u,w,h]=vertexShape((data.points[i]+(shape?.[i]??0))*.0001,(data.points[i+1]+(shape?.[i+1]??0))*.0001,(data.points[i+2]+(shape?.[i+2]??0))*.0001,slot,choice);
+   rest[i]=u;rest[i+1]=w;rest[i+2]=h;
+  }
+  if(data.restShapes.size>=24)data.restShapes.delete(data.restShapes.keys().next().value);
+  data.restShapes.set(restKey,rest);
+ }
+ // Character morphology, cut and weight fractions never change during
+ // a pose. Reuse exact double-precision bind vertices; animate every bone
+ // and preserve the authored model, equipment anchors and skin tones.
+ const weights=data.influenceFactors,bones=data.influenceBones,offsets=data.influenceOffsets;
+ for(let v=0,i=0;i<rest.length;i+=3,v++){
+  const u=rest[i],w=rest[i+1],h=rest[i+2];
   let x=0,y=0,z=0;
-  for(let j=v;j<v+8;j+=2){
-   const weight=data.weights[j+1]/255;
-   if(!weight)continue;
-   const m=matrices[data.weights[j]];
+  const end=offsets[v+1];
+  for(let j=offsets[v];j<end;j++){
+   const weight=weights[j],m=matrices[bones[j]];
    x+=(u*m[0]+w*m[1]+h*m[2]+m[3])*weight;
    y+=(u*m[4]+w*m[5]+h*m[6]+m[7])*weight;
    z+=(u*m[8]+w*m[9]+h*m[10]+m[11])*weight;
   }
-  vertices.push([x,y,z]);
+  vertices[i/3]=[x,y,z];
  }
- return {vertices,faces:data.faces,materials:data.materials,choice};
+ return {vertices,faces:data.faces,materials:data.materials,inkBank:data.inks,choice};
 }
 
 function harnessFrame(tunic,chest,world,worldVector){
  const inverse=[-chest.q[0],-chest.q[1],-chest.q[2],chest.q[3]];
  const points=tunic.vertices.map(point=>rotate(inverse,sub(point,chest.t)));
  function depth(x,z,rear){
-  const cut=points.filter(p=>Math.abs(p[0]-x)<.058&&Math.abs(p[2]-z)<.062);
-  if(!cut.length)return rear?.069:-.078;
-  return rear?Math.max(...cut.map(p=>p[1])):Math.min(...cut.map(p=>p[1]));
+  let result=rear?-Infinity:Infinity,found=false;
+  for(const p of points)if(Math.abs(p[0]-x)<.058&&Math.abs(p[2]-z)<.062){
+   found=true;result=rear?Math.max(result,p[1]):Math.min(result,p[1]);
+  }
+  return found?result:rear?.069:-.078;
  }
  function shoulder(x,y){
-  const cut=points.filter(p=>Math.abs(p[0]-x)<.032&&Math.abs(p[1]-y)<.038&&p[2]>.73);
-  return cut.length?Math.max(...cut.map(p=>p[2]))+.006:.806;
+  let result=-Infinity;
+  for(const p of points)if(Math.abs(p[0]-x)<.032&&Math.abs(p[1]-y)<.038&&p[2]>.73)result=Math.max(result,p[2]);
+  return result===-Infinity?.806:result+.006;
  }
  const at=(x,y,z)=>world(apply(chest,[x,y,z]));
  const y=Math.max(depth(0,.68,true),depth(0,.76,true))+.009;
@@ -616,9 +645,14 @@ export function addWayfarerCharacter(mesh,actor,look,visual,pose){
     mesh.captureBones[name]=[world(apply(frames[i],at)),world(apply(frames[i],end))];
   }
  }
- for(const {vertices,faces,materials,choice} of parts){
-  const points=vertices.map(world),inks=materials.map(row=>inkFor(row,visual,choice));
-  for(let i=0;i<faces.length;i+=4)mesh.tri(points[faces[i]],points[faces[i+1]],points[faces[i+2]],inks[faces[i+3]]);
+ const colorKeys=new Map();
+ for(const {vertices,faces,materials,inkBank,choice} of parts){
+  let key=colorKeys.get(choice);
+  if(key===undefined){key=[visual.skin,visual.hair,visual.eyes,choice].join('/');colorKeys.set(choice,key);}
+  let inks=inkBank.get(key);
+  if(!inks){inks=materials.map(row=>inkFor(row,visual,choice));if(inkBank.size>=64)inkBank.delete(inkBank.keys().next().value);inkBank.set(key,inks);}
+  if(mesh.indexedTriangles)mesh.indexedTriangles(vertices,faces,inks,[actor.x,actor.y,c,s,pose.height,floor,pose.scale]);
+  else {const points=vertices.map(world);for(let i=0;i<faces.length;i+=4)mesh.tri(points[faces[i]],points[faces[i+1]],points[faces[i+2]],inks[faces[i+3]]);}
  }
  return {bindPoint:(bone,point)=>world(apply(frames[index.get(bone)],point)),pinch:side=>world(pinch(rig,index,frames,side)),hand:side=>world(palm(rig,index,frames,side,Boolean(pose.gripAxes?.[side<0?0:1]))),
   grip:side=>{

@@ -1,3 +1,4 @@
+import {enableVolumetricTerrain,volumetricTerrainActive,impulseVolumetricTerrain,tickVolumetricRims,tickVolumetricTerrain} from './world.mjs';
 import {DRINK_HYDRATION,isDrinkItem} from './food-items.mjs';
 import {adventureAction,adventureResidentTick,adventureTick,adventureAllies,adventureHit,adventureActionObserved,adventureView} from './adventure-world.mjs';
 import {styleFor,beat,stroke,kinStrike,comboLimit} from './melee-motion.mjs';
@@ -130,7 +131,7 @@ import {advanceBattlefieldRecovery,battlefieldActing,recordBattlefieldRecovery,r
 import {ELEMENTAL_GLOW} from './elemental-catalog.mjs';
 import {magicAcademyAction,magicAcademyCard,magicAcademyStatus,magicStudyTick,magicTeacherTick,magicTrialElement,magicTrialLegacy,magicExamActive,magicCastInterrupted,magicCastResult,magicCastPermitted} from './magic-academy.mjs';
 import {perspectiveAction,perspectiveView,perspectiveTick,perspectiveNpcAttempt,rememberNativePerspective,seedPerspectiveResident,portablePerspectiveProgress,installPerspectiveProgress,queuePerspectiveImport,invalidatePerspectiveNearby} from './perspective-bending.mjs';
-import {spellMediaAction,spellMediaTick,spellMediaView,spellMediaEquipped,spellMediaChannelEntry,spellMediaComplete,spellMediaGearName,isSpellMediaKind} from './spell-media.mjs';
+import {spellMediaAction,spellMediaTick,spellMediaView,spellMediaEquipped,spellMediaChannelEntry,spellMediaComplete,spellMediaGearName,isSpellMediaKind,spellCardStackKey,makeSpellMediaGear,restoreSpellMediaGear} from './spell-media.mjs';
 import {startRecordedChannel,aimRecordedChannel,startProceduralChannel,proceduralChannelStatus,elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
 import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,finishMaterialWater,stepMaterialElements,materialElementRows,igniteFurnaceFootfall,igniteContactFire} from './elemental-world.mjs';
 import {ELEMENTAL_EFFECT_LIMITS,applyElementalStatus,releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalProjectileDeflection,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield,raiseElementalWard,elementalWardBlocks} from './elemental-effects.mjs';
@@ -140,7 +141,7 @@ import {validateFactionChoice,playerFactionKey,playerFactionStyle} from './facti
 import {configureOoze,hostileLevel,hostilePower,hostileTempo,hostileVeteran,growHostileRank,stepHostileEvolution,hostileEvolutionPace,hostileEvolutionForm,creditHostileVictory,wildPackRivals,wildPackAllies,promoteVeteranOrc,advanceWildAlphaPacks,wildEliteScout,wildType,wildFoes,wildWeapon,wildIdle,smartHostileKin,equipOrcChieftain,WAR_KIN,WILD_BEASTS,advanceWildWarbands,goblinBandMembers,registerGoblinBandEvents,rivalWildWarbands,wildBandDamage,HOSTILE_GROUP_RANGES,scoutWildPacks,seededHostileSize,wildHabitat,hostileBandWalk,oozeType,oozeMass,oozeStrength,orcChieftainClass} from './wildlife.mjs';
 import {architectureBounds,architectureContains,architectureOutline,architectureWallAt,architectureBed,tavernLodgingPlan,schoolRoomPoint,expandedStyleIndex,architectureSightOpening,architectureTent,architectureTentHeight,architectureDoorless,roomInteriorDesign,roomInteriorIndex,residenceCapacity,campTentProfile} from './architecture.mjs';
 import {YARD_FURNITURE,LIGHT_FIXTURES,PORTABLE_LIGHTS,buildingSconceWorld,buildingSconceLit,architectureFurnishings,preserveResidenceFurnishings,refreshRoomFurnishings,furniturePreview,furnitureCorners,furnitureContains,furnitureOverlap,furnitureItem,furnitureSolidParts,furnitureSurfaces,furnitureSolidsOverlap,isFurnitureSeat,furnitureSeatTop} from './architecture.mjs';
-import {civicTaxBalance,civicTaxForBuilding,tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,civicIdleOuting,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,civicMarketSale,buyTavernServing,sellTavernLodging,tavernRoomQuote,civicEat,assignCivicMerchant} from './civic-economy.mjs';
+import {civicTaxBalance,civicTaxForBuilding,tavernPrice,sweepCivicResidents,tickCivicTaxes,changeCivicTownPolicy,payCivicPropertyTaxes,civicWork,tickCivicResident,civicIdleOuting,defineMarketZone,civicAdvisorMarketPlan,civicAdvisorMarkMarket,civicMarketZoneTouches,maybeCivicSmithOrder,civicForgeOutput,buyCivicSmithGear,buyCivicStall,civicMarketSale,buyTavernServing,sellTavernLodging,tavernRoomQuote,civicEat,assignCivicMerchant} from './civic-economy.mjs';
 import {applyRealmRequisition,createRealmNpcRequisition,tickRequisitionTown,tickRequisitionWorker,quoteRealmRequisition,commissionSummary} from './requisition.mjs';
 import {isSettlementAdvisor,mayTakeCrownStaffOrder,designateAdvisor,revokeAdvisor,advisorWelcomes,advisorTick,townDefenseBrief,advisorRecordThreat,reviewNpcArmOrders,resolveRoyalFavor,enableSettlementAudiences,closeSettlementAudience,keepSettlementAudience,runSettlementAudience,approachRoyalRequisition} from './advisor.mjs';
 import {rememberMarchBearing,marchPosition,marchPace,marchHeading,realmDirectionalPace} from './march.mjs';
@@ -150,7 +151,7 @@ import {industryRawStock,produceMarketGoods,workshopAction,INDUSTRY_STATIONS,IND
 import {checkoutRealmShop,inspectRealmShop,settleTownMarket,townMarketStock,townMarketPriceStock,bindMarketBag,bindRealmMarketBags,stampMarketBag,receiveMarketOrigins,withdrawMarketOrigin,marketMadeAvailable,copyMarketOrigins} from './shop.mjs';
 import {radioContext,radioScript,radioMutation} from './radio.mjs';
 import {clipRoad,roadLinePoints,segmentGap,sameRoadLine} from './road-alignment.mjs';
-import {resourceForInstance,resourceNodesAt,resourceInstanceId,recordGrassClump,updateMeadowGrass,roadBodyCell,exactRoadAt,setExactRoad,STREET_WIDTH,settlementStreetWidth,roadWidthAt,bridgeLaneWidth,BRIDGE_LOOKUP_PAD,bridgeLandingHeight,roadGroundGrade,foundationTiles,roadGeometryAt,placementWallRun,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarDate,realmCalendarTime,realmSolarClock,realmDayPhase,realmCalendarYears,realmSunHours,realmSunIsUp,realmNightShade,nextRealmSunrise,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,standingTreeCover,resourceAt,resourceNodeAt,resourcePositionAt,resourceRootStamp,plantedResourceDesign,resourceRegrowthDesign,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,gradeAllows,npcBridgeStep,navigationCenterStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,mappedWaterway,plantWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,groundCornerHeight,plateDisplacement,foundationIsFlat,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
+import {resourceForInstance,resourceNodesAt,resourceInstanceId,recordGrassClump,updateMeadowGrass,roadHexFootprint,roadLandHexesForCell,roadBodyCell,exactRoadAt,setExactRoad,STREET_WIDTH,settlementStreetWidth,roadWidthAt,bridgeLaneWidth,BRIDGE_LOOKUP_PAD,bridgeLandingHeight,roadGroundGrade,foundationTiles,roadGeometryAt,placementWallRun,realmSettlementSpacing,surveySettlementConnector,DAY,REALM_FLORA,realmClockPace,realmCalendarDate,realmCalendarTime,realmSolarClock,realmDayPhase,realmCalendarYears,realmSunHours,realmSunIsUp,realmNightShade,nextRealmSunrise,realmDayLength,realmClimate,realmPlantWeather,retimeRealmCalendar,realmOption,realmCost,SIDE,cellKey,chunkAt,distance,hash,terrain,nodeAt,standingTreeCover,resourceAt,resourceNodeAt,resourcePositionAt,resourceRootStamp,plantedResourceDesign,resourceRegrowthDesign,resourceSetback,RESOURCE_VERGE,curvingTrail,waterTile,nearSites,sitesFor,costTile,roadAt,roadTier,roadLinked,roadPace,roadBridgeAt,roadSurfaceHeight,realmGroundSupport,gradeAllows,npcBridgeStep,navigationCenterStep,wetPlacementTile,wetPlacementFootprint,foundationWaterAt,mappedWaterway,plantWaterAt,addRoadLink,eraseRealmRoad,existingRoads,wallRun,wallBlocks,wallContactAt,trail,groundHeight,groundCornerHeight,plateDisplacement,foundationIsFlat,foundationFootprint,waterAt,waterSurfaceLevel,consumeNativeWater,marineWaterAt,returnOceanWater,markWaterChanged,looseWaterAt,voxelType,VOXEL_HEIGHT,waterCapacity,surfaceAt,plateField,geologyBase,geologyAt,GEOLOGY_FAULT_LIMIT,beginBuildingQueries,endBuildingQueries,resetBuildingQueries,nearbyBuildings,sameRealmLand,realmLocalCoordinates} from './world.mjs';
 import {initializeSteadyWater,advanceLiquidWindow,wakeVoxel,wakeVoxelEdit,wakeVoxelFault,writeVoxelSolid,placeLooseWater,refillRiverIntake,tickVoxelTerrain,advanceVoxelWaves,advanceTidalWater,noticeVoxelSources,VOXEL_HAND_LIMIT,VOXEL_EDIT_MAX} from './voxels.mjs';
 import {stewardData,noteWorld,persona,pushReport,directorOverview,validateJob,jobFromWords,WORLD_JOBS,PLANT_LOOP,EVENT_PLANS,planEvent,finishEvent,eventStage,visibleTownSeeds,hubQuestOffers,localQuestContract,REPORT_RANGE} from './campaign.mjs';
 import {STATS,WEAPONS,GEAR,REALM_SPELLS,realmSoulScrollStock,canonicalPossessionSpell,canonicalPossessionScroll,mergePossessionScrollStack,COMMODITIES,BUILD,structureLabor,HOUSING,realmHousingTier,realmHousingStudy,JOBS,MILITARY,display} from './rules.mjs';
@@ -1088,14 +1089,22 @@ function carryPackSlotsInUse(p){return carryPackLayout(p);}
 function realmGridContainer(p,pouch){
  return pouch===p?(activePhysicalPack(p)??p.carryPacks?.pockets):pouch;
 }
-function realmInventoryGridData(s,p,pouch,kind=null){
+function realmInventoryGridData(s,p,pouch,kind=null,omitGear=null){
  const active=pouch===p;
  const box=kind??(active?activePhysicalPack(p)?.kind:pouch?.kind)??'pockets';
  const bag=Object.fromEntries(packGoods(s,p,pouch).filter(([item])=>item!=='gold'));
  const shapes=Object.create(null);
  const put=(type,id,n,key)=>{const item=type+':'+id;bag[item]=n;shapes[item]=key;};
  const id=equipmentContainerId(p,pouch),wearing=new Set([...Object.values(p.gearEquipped??{}),...Object.values(p.carriedSlots??{}).map(o=>o.gear).filter(Boolean)]);
- for(const [key,row] of Object.entries(p.gearItems??{}))if(!wearing.has(key)&&equipmentStoredIn(p,'gear:'+key)===id)put('gear',key,1,'gear:'+(row?.kind??'gear'));
+ const cardGroups=new Map(),cardIds=new Map();
+ for(const [key,row] of Object.entries(p.gearItems??{}))if(key!==omitGear&&!wearing.has(key)&&equipmentStoredIn(p,'gear:'+key)===id){
+  const signature=spellCardStackKey(row);
+  if(signature!==null){
+   let group=cardGroups.get(signature);
+   if(!group){group=[];cardGroups.set(signature,group);cardIds.set('gear:'+key,group);put('gear',key,0,'spellCard');}
+   group.push(key);bag['gear:'+group[0]]=group.length;
+  }else put('gear',key,1,'gear:'+(row?.kind??'gear'));
+ }
  for(const [key,row] of Object.entries(p.carryPacks?.items??{}))if(!row.slot&&!equipmentCargoHas(p,'pack',key)&&equipmentStoredIn(p,'pack:'+key)===id)put('pack',key,1,row.kind);
  if(active){
   for(const [id,row] of Object.entries(p.gearParts??{}))put('part',id,1,'part:'+row?.kind);
@@ -1104,7 +1113,7 @@ function realmInventoryGridData(s,p,pouch,kind=null){
   const lesson=p.magicAcademy?.life===familyIdentity(p)?p.magicAcademy.active:null;
   if(lesson)put('paper',lesson.id,1,'scrollEmber');
  }
- return {kind:box,bag,footprint:key=>inventoryItemFootprint(shapes[key]??key),placements:realmGridContainer(p,pouch)?.gridPins};
+ return {kind:box,bag,cardGroups,cardIds,footprint:key=>cardIds.has(key)?{w:1,h:1,stack:100}:inventoryItemFootprint(shapes[key]??key),placements:realmGridContainer(p,pouch)?.gridPins};
 }
 function realmPackGridRoom(s,p,pouch,item,quantity,kind=null){
  if(quantity<=0)return 0;
@@ -1126,7 +1135,7 @@ function realmGridCanReceive(s,p,incoming,outgoing={}){
  return true;
 }
 function realmInventoryGridView(s,p,pouch,kind=null){
- const {kind:box,bag,footprint,placements}=realmInventoryGridData(s,p,pouch,kind);
+ const {kind:box,bag,footprint,placements,cardIds}=realmInventoryGridData(s,p,pouch,kind);
  const grid=packInventoryGrid(box,bag,footprint,placements);
  const holder=realmGridContainer(p,pouch),container=holder?.id??'pockets';
  const editable=pouch===p||holder===p.carryPacks?.pockets||!!holder?.id&&record(p.carryPacks?.items??{},holder.id)===holder;
@@ -1134,7 +1143,7 @@ function realmInventoryGridView(s,p,pouch,kind=null){
   const item=row.item,index=item.indexOf(':'),prefix=item.slice(0,index);
   const unique=index>=0&&['gear','part','pack','paper','rune'].includes(prefix);
   const raw=unique?item.slice(index+1):item;
-  return {...row,key:unique?item:'stack:'+item,actionKind:unique?prefix:'stack',actionItem:raw};
+  return {...row,key:unique?item:'stack:'+item,actionKind:unique?prefix:'stack',actionItem:raw,...(cardIds.has(item)?{cardIds:cardIds.get(item)}:{})};
  };
  return {...grid,kind:box,container,editable,entries:grid.entries.map(viewEntry),overflow:grid.overflow.map(viewEntry)};
 }
@@ -1333,7 +1342,7 @@ function equipmentPutAway(s,p,row,id,pending){
   }
  }
  // Taking off the active pack can switch the container behind p.pack.
- const pouch=carryPackTarget(p,id),{kind,bag,footprint,placements}=realmInventoryGridData(s,p,pouch);
+ const pouch=carryPackTarget(p,id),{kind,bag,footprint,placements,cardGroups,cardIds}=realmInventoryGridData(s,p,pouch,null,row.gear??null);
  const key=row.gear?'gear:'+row.gear:row.pack?'pack:'+row.pack:pending.component?'part:'+pending.component.id:row.kind;
  if((pending.rune||pending.component)&&pouch!==p)return msg(false,'Components and runes go in your active inventory.');
 
@@ -1343,13 +1352,14 @@ function equipmentPutAway(s,p,row,id,pending){
  if(row.gear||row.pack)delete bag[key];
  let units=Math.round(packUsed(s,p,pouch)*100);
  for(const k of Object.keys(bag)){
-  if(k.startsWith('gear:'))units+=cargoUnits(s,p.gearItems?.[k.slice(5)]?.kind??'gear');
+  if(k.startsWith('gear:'))units+=cargoUnits(s,p.gearItems?.[k.slice(5)]?.kind??'gear')*(bag[k]??1);
   else if(k.startsWith('pack:')){const q=p.carryPacks.items[k.slice(5)];if(q)units+=storedPackMass(s,p,q);}
  }
  const amount=row.pack||row.gear||pending.component?1:pending.rune?.qty??pending.pack?.[row.kind]??0;
  const mass=row.pack?storedPackMass(s,p,p.carryPacks.items[row.pack]):cargoUnits(s,pending.rune?'rune':row.kind)*amount;
  if(units+mass>Math.round((physicalPackKind(kind)?.capacity??pocketCapacity(s))*100))return packFull();
- if(inventoryGridAddable(kind,bag,key,amount,k=>k===key?inventoryItemFootprint(row.gear?'gear:'+row.kind:row.kind):footprint(k),placements)<amount)
+ const sameCard=row.gear?cardGroups.get(spellCardStackKey(p.gearItems?.[row.gear])):null,fitKey=sameCard?.length?'gear:'+sameCard[0]:key;
+ if(inventoryGridAddable(kind,bag,fitKey,amount,k=>k===fitKey?(row.kind==='spellCard'?{w:1,h:1,stack:100}:inventoryItemFootprint(row.gear?'gear:'+row.kind:row.kind)):footprint(k),placements)<amount)
   return msg(false,'Make space in the destination inventory grid first.');
  if(row.gear||row.pack)equipmentSetStorage(p,row,id);
  else if(pending.component)(p.gearParts??={})[pending.component.id]=pending.component;
@@ -1484,6 +1494,19 @@ function equipmentDrag(s,p,a){
  // the source, touch world drops, or consume the item's provenance or fuel.
  const draft={...p,...structuredClone(Object.fromEntries(equipmentDragFields.filter(k=>own(p,k)).map(k=>[k,p[k]])))};
  const row=src.slot?equipmentAtSlot(draft,src.slot):equipmentFromStorage(s,draft,src);
+ if(row?.gear&&row.kind==='spellCard'&&src.container&&dest.container&&src.container!==dest.container&&Number.isSafeInteger(src.qty)&&src.qty>1){
+  const actual=realmInventoryGridData(s,draft,row.pouch).cardIds.get('gear:'+row.gear);
+  if(!actual||actual.length!==src.qty)return msg(false,'That card stack has changed. Pick it up again.');
+  for(const id of actual){
+   const q=equipmentFromStorage(s,draft,{container:src.container,gear:id});
+   if(!q)return msg(false,'A card is no longer available.');
+   const result=equipmentPutAway(s,draft,q,dest.container,{pack:{}});
+   if(!result.ok)return result;
+  }
+  for(const k of equipmentDragFields)if(own(draft,k))p[k]=draft[k];else delete p[k];
+  bindMarketBag(p,p.pack);return msg(true,'Moved '+actual.length+' matching cards.');
+ }
+
  if(!row||src.item!=null&&![row.kind,row.pack&&'pack:'+row.pack,row.gear&&'gear:'+row.gear,row.component&&'part:'+row.component.id].includes(src.item)||
     ('gear' in src&&src.gear!==undefined&&(src.gear??null)!==(row.gear??null))||
     ('pack' in src&&src.pack!==undefined&&(src.pack??null)!==(row.pack??null)))
@@ -1626,7 +1649,7 @@ export function realmModularDropView(s,p,d){
  const q=d?.modularDrop;
  if(!q||!canTakeDrop(s,p,d))return null;
  const name=(q.type==='gear'?(spellMediaGearName(q.value)??GEAR_BLUEPRINTS[q.value?.kind]?.name):q.type==='part'?GEAR_PARTS[q.value?.kind]?.name:GEAR_RUNES[q.key]?.name);
- return name?{name,n:q.n,type:q.type}:null;
+ return name?{name,n:q.n,type:q.type,...(q.value?.kind==='spellCard'?{kind:'spellCard'}:{})}:null;
 }
 function takeModularGroundItem(s,p,d){
  const q=d.modularDrop,info=realmModularDropView(s,p,d);
@@ -1640,7 +1663,7 @@ function takeModularGroundItem(s,p,d){
  const grid=realmInventoryGridData(s,p,p);
  const footprint=k=>k===item?inventoryItemFootprint(shape):grid.footprint(k);
  if(!cargoFits(s,p,cargoUnits(s,loadKey)*n/100)||
-   gridCargoApplies(s,p)&&inventoryGridAddable(grid.kind,grid.bag,item,n,footprint,grid.placements)<n)return packFull();
+   gridCargoApplies(s,p)&&(value?.kind==='spellCard'? !mediaGridFits(s,p,value):inventoryGridAddable(grid.kind,grid.bag,item,n,footprint,grid.placements)<n))return packFull();
  if(type==='gear')(p.gearItems??={})[key]=value;
  else if(type==='part')(p.gearParts??={})[key]=value;
  else add(p.gearRunes??={},key,n);
@@ -1701,7 +1724,11 @@ function carryPackAction(s,p,a){
   let dropped;
   if(row.actionKind==='pack')dropped=carryPackAction(s,p,{mode:'drop',id:row.actionItem});
   else if(pouch===p&&row.actionKind==='paper')dropped=applyRealmAction(s,p.role,{action:'warPlanDrop',id:row.actionItem});
-  else if(row.actionKind==='gear'||pouch===p&&['part','rune'].includes(row.actionKind))dropped=putModularGroundItem(s,p,row);
+  else if(row.cardIds?.length>1){
+   // Every physical card keeps its identity when the selected stack is dropped.
+   if(!houseLevel(p)&&wetPlacementTile(s,Math.floor(p.x+.27),Math.floor(p.y)))return fail('Move onto dry ground before dropping equipment.');
+   for(const id of row.cardIds){dropped=putModularGroundItem(s,p,{actionKind:'gear',actionItem:id,n:1});if(!dropped.ok)return dropped;}
+  }else if(row.actionKind==='gear'||pouch===p&&['part','rune'].includes(row.actionKind))dropped=putModularGroundItem(s,p,row);
   else if(row.actionKind!=='stack'||!inventoryTransferItem(row.actionItem))
    return fail('This item cannot be placed on the ground.');
   else if(pouch===p&&!overflow)dropped=applyRealmAction(s,p.role,{action:'drop',item:row.actionItem,quantity:'custom',qty:row.n});
@@ -1908,6 +1935,7 @@ export function createRealm(seed,settlementGen=1,appearance=null){
  const p=starterCharacter(2,-.2,0,seed),a=starterCharacter(1,1.4,0,seed);
  if(appearance)finishHeroAppearance(p,appearance,seed);
  const s={v:1,seed:seed>>>0,naturalTalentsVersion:1,citizenServicesVersion:1,settlementGen,...(settlementGen>=3?{combatRules:2,surfaceGrain:1}:{}),time:30,serial:0,players:{1:a,2:p},buildings:{},claims:{},nodes:{},roads:{},roadTypes:{},roadLinks:{},footpaths:{},walls:{},roadJobs:{},drops:{},people:{},foes:{},markets:{},known:{},formations:{},ballistae:{},shots:[],fx:[],log:[],lastVisit:0,mapRevision:0,earth:{},waters:{},founding:'Ashen Company'};
+ if(settlementGen>=12)enableVolumetricTerrain(s);
  activateHusbandry(s);
  log(s,'The Ashen Company reaches the frontier. Raise a flag on neutral land to found your settlement.');
  // Both adventurers arrive with a locally surveyed starting clearing.
@@ -1983,16 +2011,11 @@ export function realmShowsStructure(eye,o,chart=eye){
 export const buildingsOf=(s,type,flag)=>Object.values(s.buildings).filter(b=>(!type||b.type===type)&&(!flag||b.flag===flag)&&b.hp>0);
 const nearest=(xs,p)=>xs.reduce((best,x)=>!best||distance(p,x)<distance(p,best)?x:best,null);
 const buildingAt=(s,x,y,r=.2,except=null)=>nearbyBuildings(s,x,y,Math.max(0,r-.91)).find(b=>b.hp>0&&b.id!==except&&Math.hypot(b.x-x,b.y-y)<b.radius+r);
-export function blocked(s,x,y,except=null,candidates=null,ignoreTrees=false,ignoreWall=false,visionBuilding=null,gateAllows=null,ray=null){
- // Sight has already checked elemental cover at this sample. Navigation
- // reuses only the tree memo and still checks live walls and wards.
- if(s.directed&&!ignoreWall&&(wallContactAt(s,x,y,.20,gateAllows)||(!ray||ray.navigation)&&(elementalCoverAt(s,x,y)||subclassGlassContact(s,x,y,null,except)||subclassPillarContact(s,x,y,null,except))))return true;
- if((!ray||ray.navigation)&&(subclassChasmAt(s,x,y)||pierContact(s,x,y,except)||ropeContact(s,x,y,except)))return true;
+function treeBlocksSample(s,x,y,ignoreTrees,ray){
  const u=Math.floor(x),v=Math.floor(y);
  // Only the center circle of a tree blocks movement. Don’t look up the
  // resource (and all its road/building setbacks) for probes outside it.
- const tree=()=>{
-  if(ignoreTrees)return false;
+ if(ignoreTrees)return false;
   if(ray)return rayTreeCover(s,x,y,u,v,ray);
   if(s.wildwoodVersion===1){
    for(let j=Math.floor(y-.21);j<=Math.floor(y+.21);j++)for(let i=Math.floor(x-.21);i<=Math.floor(x+.21);i++){
@@ -2007,9 +2030,17 @@ export function blocked(s,x,y,except=null,candidates=null,ignoreTrees=false,igno
   if(s.settlementGen<8&&!s.atlas?.length)return Math.hypot(x-u-.5,y-v-.5)<.21&&standingTreeCover(s,u,v);
   const root=resourcePositionAt(s,u,v);
   return (root.x-x)**2+(root.y-y)**2<.21**2&&standingTreeCover(s,u,v,undefined,root);
- };
- if(!s.directed)return tree()||!!buildingAt(s,x,y,.11,except);
- const b=(candidates??nearbyBuildings(s,x,y)).find(o=>o.hp>0&&(!o.fortWall||s.walls?.[o.fortWall])&&o.id!==except&&o.type!=='flag'&&(o.x-x)**2+(o.y-y)**2<(o.radius*1.09+.21)**2);
+}
+export function blocked(s,x,y,except=null,candidates=null,ignoreTrees=false,ignoreWall=false,visionBuilding=null,gateAllows=null,ray=null){
+ // Sight has already checked elemental cover at this sample. Navigation
+ // reuses only the tree memo and still checks live walls and wards.
+ if(s.directed&&!ignoreWall&&(wallContactAt(s,x,y,.20,gateAllows)||(!ray||ray.navigation)&&(elementalCoverAt(s,x,y)||subclassGlassContact(s,x,y,null,except)||subclassPillarContact(s,x,y,null,except))))return true;
+ if((!ray||ray.navigation)&&(subclassChasmAt(s,x,y)||pierContact(s,x,y,except)||ropeContact(s,x,y,except)))return true;
+ if(!s.directed)return treeBlocksSample(s,x,y,ignoreTrees,ray)||!!buildingAt(s,x,y,.11,except);
+ let b;
+ for(const o of candidates??nearbyBuildings(s,x,y)){
+  if(o.hp>0&&(!o.fortWall||s.walls?.[o.fortWall])&&o.id!==except&&o.type!=='flag'&&(o.x-x)**2+(o.y-y)**2<(o.radius*1.09+.21)**2){b=o;break;}
+ }
  if(b?.type==='well'&&distance(b,{x,y})<b.radius*.72)return true;
  if(b?.fortWall&&!b.buried&&Math.hypot(b.x-x,b.y-y)<b.radius*.80)return true;
  if(b&&b.type!=='flag'&&b.type!=='well'){
@@ -2022,7 +2053,7 @@ export function blocked(s,x,y,except=null,candidates=null,ignoreTrees=false,igno
    return !!divider&&Math.abs(u-divider.u)<.065&&v>divider.v0-.03&&v<divider.v1+.03;
   }
  }
- return tree();
+ return treeBlocksSample(s,x,y,ignoreTrees,ray);
 }
 const sector=territoryAt;
 function bumpMap(s){s.mapRevision=(s.mapRevision??0)+1;}
@@ -3641,6 +3672,20 @@ function furnitureUseAction(s,p,a){
  const pocket=!tavernFixtureRoom(s,b,f)&&furniturePocketAccess(s,p,b,b?null:rawOutsideFixture(s,a.id));
  const read=()=>furnitureFixtureState(s,b,a.id)??{},write=()=>furnitureFixtureState(s,b,a.id,true);
  const blocked=(message='You cannot use this furnishing that way.')=>msg(false,message);
+ if(mode==='placeSpellCard'){
+  if(!['desk','table','cot','bench','counter'].includes(kind)||distance(p,f)>1.7||
+     !pocket&&!(b&&tavernFixtureRoom(s,b,f)&&tavernOwnLease(s,b,p,tavernFixtureRoom(s,b,f).id))||!spellMediaApi.allowed(s,p)||p.elementalChannel)
+   return blocked('Stand beside an accessible writing surface.');
+  const source=craftCarriedSources(s,p).find(q=>q.qty('blankSpellCard')>=1);
+  if(!source)return blocked('Bring a blank card to put here.');
+  bindMarketBag(source.holder,source.holder.pack);add(source.holder.pack,'blankSpellCard',-1);
+  if(!source.holder.pack.blankSpellCard&&source.holder.quality)delete source.holder.quality.blankSpellCard;
+  source.finish?.();
+  const d={id:next(s,'d'),x:f.x,y:f.y,pack:{blankSpellCard:1},ownerRole:p.role,flag:b?.flag??sector(s,f.x,f.y),reserved:null,
+   ...(b?{inside:b.id,houseHeight:houseLevel(p)}:{}),surfaceFixture:f.id,surfaceZ:(f.z??0)+(f.t??.3)*1.06+.012};
+  s.drops[d.id]=d;return {...msg(true,'Blank card placed on the furnishing.'),drop:d.id};
+ }
+
  if(mode==='roomTake'){
   const room=tavernFixtureRoom(s,b,f),lease=room&&tavernOwnLease(s,b,p,room.id);
   if(kind!=='chest'||!lease||!own(lease.stock??{},item)||lease.stock[item]<1||!COMMODITIES.includes(item))return blocked('That amenity is not available.');
@@ -5715,7 +5760,14 @@ function legPath(s,start,target,wagon,max=950,resume=null,quota=max,gateAllows=n
  }
  const {open,seen,tiles,edges}=state;
  // Tree roots can be reused only for this synchronous slice of the search.
- const nav={navigation:true},forecast=(x,y)=>blocked(s,x,y,null,null,false,false,null,gateAllows,nav);
+ // Same synchronous search slice, same collision inputs and gate permissions.
+ // Cache only bit-identical coordinate pairs; discard it before resumption.
+ const nav={navigation:true},forecastRows=new Map(),forecast=(x,y)=>{
+  let row=forecastRows.get(x);if(!row){row=new Map();forecastRows.set(x,row);}
+  let v=row.get(y);
+  if(v===undefined){v=blocked(s,x,y,null,null,false,false,null,gateAllows,nav);row.set(y,v);}
+  return v;
+ };
  let best=state.best,done=false,spent=0;
  for(;state.visited<max&&open.a.length&&spent<quota;state.visited++,spent++){
   const cur=open.pop();
@@ -8054,6 +8106,11 @@ function harvestResourcePatch(s,p,k,x,y,mode,works){
   add(p.pack,'wood',1);return null;
  }
  if(kind==='spring'&&works&&mode==='cap'){s.nodes[k]={kind:'clear',ready:0};bumpMap(s);return null;}
+ // Dormant bushes and depleted stone deposits can still physically occupy
+ // a foundation. Clearing them produces no imaginary stock.
+ if(works&&amount<1&&(kind==='bush'&&mode==='cut'||kind==='stone'&&mode==='haul')){
+  s.nodes[k]={kind:'clear',ready:0};bumpMap(s);return null;
+ }
  if(!(standingTimber(kind)||fallenTimber(kind)||kind==='bush'||kind==='stone')||amount<1)return 'Nothing to gather here.';
  if(kind==='bush'){
   if(mode==='seed')return 'Bushes yield food first, then fiber.';
@@ -8304,12 +8361,11 @@ function constructionRoadTargets(s,j){
    for(const [i,e] of bridge.edges.entries())strip(bridge,e,e.width,'road',x+','+y+'/bridge/'+i);
    if(bridge.deck)continue;
   }
-  row.lines.forEach((line,k)=>strip(...(typeof line[0]==='number'?roadLinePoints({x,y,line}):line),row.width,'road',x+','+y+'/'+k));
-  if(row.shape){
-   const a=row.shape;
-   for(const e of row.edges)strip(a,e,e.width,'road',x+','+y+'/'+e.dx+','+e.dy);
-   const w=row.joint;
-   if(row.joint&&distance(j,a)<r+w*.5-1e-8)targets.push({kind:'road',id:x+','+y+'/joint',x:a.x,y:a.y,w});
+  for(const h of roadLandHexesForCell(s,x,y)){
+   if(h.tier==='foot')continue;
+   const corners=hexCorners(h.q,h.r,TERRAIN_HEX_RADIUS);
+   if(distance(j,h)<r||corners.some((a,i)=>segmentGap(j,a,corners[(i+1)%corners.length])<r-1e-8))
+    targets.push({kind:'road',id:'hex:'+hexKey(h.q,h.r),x:h.x,y:h.y,corners});
   }
  }
  if(s.fineEarth)for(const t of hexesOverRect(j.x-r,j.y-r,j.x+r,j.y+r,TERRAIN_HEX_RADIUS)){
@@ -8338,9 +8394,11 @@ function constructionRoadTargets(s,j){
  }
  return targets;
 }
-const constructionTracksNomadLot=(s,j)=>!!(j.nomadJourney||j.civicGrowth&&s.director?.towns?.[j.town]?.townFounding);
+// Established civic settlements must prepare land just like founding
+// tribes and player projects. Legacy campaign sites use prepareLot instead.
+const constructionTracksCivicLot=j=>!!(j.nomadJourney||j.civicGrowth);
 function constructionLotTargets(s,j){
- const nomadLot=constructionTracksNomadLot(s,j);if(j.autonomous&&!nomadLot||j.levelTo||!(j.radius>0))return [];
+ const civicLot=constructionTracksCivicLot(j);if(j.autonomous&&!civicLot||j.levelTo||!(j.radius>0))return [];
  const revision=s.mapRevision??0,prior=clearingSurveys.get(j);
  if(prior&&prior.world===s&&prior.revision===revision&&prior.until>s.time)return prior.targets;
  const range=j.radius*1.09,targets=[],sponsor=s.players[j.role];
@@ -8351,7 +8409,7 @@ function constructionLotTargets(s,j){
    for(const point of roots){
     if(distance(j,point)>=range-1e-8)continue;
     const land=sector(s,point.x,point.y);
-    if(!nomadLot&&land&&land!==j.flag&&!canBuildProperty(s,sponsor,s.buildings[land]))continue;
+    if(!civicLot&&land&&land!==j.flag&&!canBuildProperty(s,sponsor,s.buildings[land]))continue;
     const key=cellKey(x,y),id=resourceInstanceId(x,y,point);
     targets.push({x:point.x,y:point.y,xTile:x,yTile:y,key,id,kind,grassSlot:point.grassSlot});
    }
@@ -10796,9 +10854,26 @@ function townLanes(s,flag,kind,profile=null){
   localStreet(s,lane(a,bend,b));
  }
 }
+const lotWallIndex=new WeakMap(),LOT_WALL_GRID=8;
 function wallNearLot(s,x,y,r){
  const reach=r+.20;
- for(const w of Object.values(s.walls??{})){
+ let index=lotWallIndex.get(s);
+ if(!index||index.rev!==s.mapRevision||index.walls!==s.walls){
+  const grid=new Map();
+  for(const w of Object.values(s.walls??{})){
+   if(!w.a||!w.b)continue;
+   for(let v=Math.floor(Math.min(w.a.y,w.b.y)/LOT_WALL_GRID);v<=Math.floor(Math.max(w.a.y,w.b.y)/LOT_WALL_GRID);v++)
+    for(let u=Math.floor(Math.min(w.a.x,w.b.x)/LOT_WALL_GRID);u<=Math.floor(Math.max(w.a.x,w.b.x)/LOT_WALL_GRID);u++){
+     const k=cellKey(u,v);let list=grid.get(k);if(!list)grid.set(k,list=[]);list.push(w);
+    }
+  }
+  index={rev:s.mapRevision,walls:s.walls,grid};lotWallIndex.set(s,index);
+ }
+ const candidates=new Set();
+ for(let v=Math.floor((y-reach-1e-6)/LOT_WALL_GRID);v<=Math.floor((y+reach+1e-6)/LOT_WALL_GRID);v++)
+  for(let u=Math.floor((x-reach-1e-6)/LOT_WALL_GRID);u<=Math.floor((x+reach+1e-6)/LOT_WALL_GRID);u++)
+   for(const w of index.grid.get(cellKey(u,v))??[])candidates.add(w);
+ for(const w of candidates){
   const ax=Math.min(w.a.x,w.b.x),ay=Math.min(w.a.y,w.b.y),bx=Math.max(w.a.x,w.b.x),by=Math.max(w.a.y,w.b.y);
   if(ax-x>reach+1e-6||x-bx>reach+1e-6||ay-y>reach+1e-6||y-by>reach+1e-6)continue;
   if(Math.hypot(x-clamp(x,ax,bx),y-clamp(y,ay,by))<reach)return true;
@@ -11145,8 +11220,14 @@ function freeRoadSiteError(s,t,kind,tier,actor=null){
  const width=bridge||t.bridgeLanding?bridgeLaneWidth(tier,roadWidthAt(s,t.x,t.y,tier)):STREET_WIDTH[tier]??.53;
  const half=width*.5,r=half+.05;
  const boundary=actor&&lotBuildProblem(s,actor,pathLotHexes(a,b,half));if(boundary)return boundary;
- if(nearbyBuildings(s,p.x,p.y,r+1).some(o=>o.hp>0&&segmentGap(o,a,b)<=o.radius*1.09+r)||
-    Object.values(s.construction??{}).some(o=>segmentGap(o,a,b)<=o.radius*1.09+r))
+ const footprint=!bridge&&!t.bridgeLanding?roadHexFootprint(a,b,width):[];
+ const overlaps=o=>segmentGap(o,a,b)<=o.radius*1.09+r||footprint.some(h=>{
+  if(distance(o,h)>o.radius*1.09+TERRAIN_HEX_RADIUS)return false;
+  const corners=hexCorners(h.q,h.r,TERRAIN_HEX_RADIUS);
+  return distance(o,h)<=o.radius*1.09||corners.some((v,i)=>segmentGap(o,v,corners[(i+1)%6])<=o.radius*1.09);
+ });
+ if(nearbyBuildings(s,p.x,p.y,r+1).some(o=>o.hp>0&&overlaps(o))||
+    Object.values(s.construction??{}).some(overlaps))
   return 'Keep the full road width clear of buildings and construction sites.';
  const n=Math.max(1,Math.ceil(distance(a,b)*8));
  for(let i=0;i<=n;i++){
@@ -11159,8 +11240,12 @@ function freeRoadSiteError(s,t,kind,tier,actor=null){
  if(!bridge&&!wet&&!roadGroundGrade(s,low,high,t.bridgeLanding ? .04 : width))return 'This stretch is too steep. Level the terrain or choose a flatter route.';
  return null;
 }
+function roadTerrainPoint(p){
+ if(!Number.isFinite(p?.x+p?.y))return {x:NaN,y:NaN};
+ return hexCenter(...terrainHex(p.x,p.y),TERRAIN_HEX_RADIUS);
+}
 export function inspectRoadStart(s,p,a){
- const at={x:a.x,y:a.y};
+ const at=roadTerrainPoint({x:a.x,y:a.y});
  const problem=roadTargetError(s,p,a,at);
  if(problem)return {ok:false,reason:problem};
  if(wetPlacementTile(s,at.x,at.y))return {ok:false,reason:'Start the road or bridge on dry land.'};
@@ -11219,8 +11304,8 @@ function surveyFlatBridges(s,route,kind){
   return {route:route.map((t,i)=>bridges.has(i)?{...t,bridgeZ:bridges.get(i),bridgeGrade:grades.get(i)}:landings.has(i)?{...t,bridgeLanding:landings.get(i),bridgeGrade:grades.get(i)}:t)};
 }
 export function inspectRoadPlacement(s,p,a){
-  const b=record(s.buildings,a.flag),end={x:a.x,y:a.y};
-  const start=Number.isFinite(a.sx+a.sy)?{x:a.sx,y:a.sy}:b?atBuilding(b):null;
+  const b=record(s.buildings,a.flag),end=roadTerrainPoint({x:a.x,y:a.y});
+  const start=Number.isFinite(a.sx+a.sy)?roadTerrainPoint({x:a.sx,y:a.sy}):b?roadTerrainPoint(atBuilding(b)):null;
   const problem=roadTargetError(s,p,a,end,start);
   if(problem)return {ok:false,reason:problem,route:[],tiles:[]};
   const tier=s.directed&&['major','town','home'].includes(a.tier)?a.tier:'town';
@@ -11238,10 +11323,12 @@ export function inspectRoadPlacement(s,p,a){
   const keepTier=streetRank(current)>streetRank(tier);
   const error=freeRoadSiteError(s,t,a.kind,tier,p)??(!duplicate&&row?.lines.length>=8?'Too many road segments cross this spot. Choose a slightly different route.':null);
   if(!error&&(!duplicate||!sameFinish&&!keepTier||t.bridgeGrade&&JSON.stringify(t.bridgeGrade)!==JSON.stringify(row?.bridgeGrade)))tiles.push(t);
-  return {...t,ok:!error,error};
+  const [from,to]=roadLinePoints(t);
+  const width=t.bridgeGrade?bridgeLaneWidth(tier):STREET_WIDTH[tier];
+  return {...t,hexes:roadHexFootprint(from,to,width),ok:!error,error};
  });
  const reason=cells.find(t=>t.error)?.error??(!tiles.length?'Choose an open route with at least one new or upgradable road tile.':null);
- return {ok:!reason,reason,tier,route,tiles,cells};
+ return {ok:!reason,reason,tier,route,tiles,cells,start,end};
 }
 function planRoad(s,p,a){
  const {ok,reason,route,tiles,tier}=inspectRoadPlacement(s,p,a);
@@ -14712,6 +14799,12 @@ const materialApi={
   const q=fineTerrainMaterial(s,h.q,h.r);
   return q.substrate??q.type;
  },
+ voxelImpact(s,c,center,radius,strength,v){
+  if(!volumetricTerrainActive(s))return 0;
+  const source=materialSourceActor(s,c);if(!source)return 0;
+  const blocked=(x,y)=>!sameRealmLand(s,source,{x,y})||fineEarthProtected(s,source,x,y,true)||cemeteryReserved(s,...terrainHex(x,y));
+  return impulseVolumetricTerrain(s,{x:center.x,y:center.y,z:groundHeight(s,center.x,center.y)-.12,radius:Math.min(2.5,radius),force:1.6+10*strength,vx:v.x*(.6+strength),vy:v.y*(.6+strength),vz:.8+2.1*strength},blocked);
+ },
  weatherChanged(s,cells){
   bumpMap(s);
   const columns=new Set(cells.filter(q=>q.grade).map(q=>cellKey(Math.floor(q.x),Math.floor(q.y))));
@@ -14972,10 +15065,10 @@ function padBonusAllowed(s,p,plan){
 function mediaGridFits(s,p,it,outgoing={}){
  if(Object.keys(p.gearItems??{}).length>=100||record(p.gearItems??{},it.id))return false;
  if(!gridCargoApplies(s,p))return true;
- const {kind,bag,footprint,placements}=realmInventoryGridData(s,p,p);
+ const {kind,bag,footprint,placements,cardGroups}=realmInventoryGridData(s,p,p);
  for(const [k,n] of Object.entries(outgoing))if(bag[k])bag[k]=Math.max(0,bag[k]-n);
- const key='gear:'+it.id,shape='gear:'+it.kind;
- return inventoryGridAddable(kind,bag,key,1,k=>k===key?inventoryItemFootprint(shape):footprint(k),placements)>=1;
+ const group=cardGroups.get(spellCardStackKey(it)),key='gear:'+(group?.[0]??it.id),shape='gear:'+it.kind;
+ return inventoryGridAddable(kind,bag,key,1,k=>k===key?(it.kind==='spellCard'?{w:1,h:1,stack:100}:inventoryItemFootprint(shape)):footprint(k),placements)>=1;
 }
 function mediaInventory(s,p){
  const out={},keys=['paper','blankSpellCard','spellDeck','parchmentRoll'];
@@ -14997,6 +15090,37 @@ const spellMediaApi={
   if(!mediaGridFits(s,p,it,{[key]:1}))return false;
   const paid=spendRealmCraft(s,p,{[key]:1},{[it.kind]:1},0);if(!paid.ok)return false;
   (p.gearItems??={})[it.id]=it;return true;
+ },
+ rewriteCard:(s,p,it,revised)=>{
+  const container=equipmentStoredIn(p,'gear:'+it.id),pouch=carryPackTarget(p,container);
+  if(!pouch)return false;
+  const grid=realmInventoryGridData(s,p,pouch,null,it.id),same=grid.cardGroups.get(spellCardStackKey(revised)),key='gear:'+(same?.[0]??it.id);
+  if(gridCargoApplies(s,p)&&inventoryGridAddable(grid.kind,grid.bag,key,1,k=>k===key?{w:1,h:1,stack:100}:grid.footprint(k),grid.placements)<1)return false;
+  p.gearItems[it.id]=revised;return true;
+ },
+ inscribeGroundCard:(s,p,id,row)=>{
+  const d=record(s.drops??{},id);
+  if(!areaSearchAccessible(s,p,d,1.7)||d.corpse||d.carryPack||d.iceBlock)return msg(false,'Stand beside a card you may use.');
+  if(d.surfaceFixture){
+   const b=d.inside?record(s.buildings,d.inside):null,check=usableFixture(s,p,b,d.surfaceFixture);
+   if(check.reason||check.craftOnly||distance(p,check.fixture)>1.7)return msg(false,'Stand beside an accessible writing surface.');
+  }
+  const q=d.modularDrop;
+  if(q){
+   if(q.type!=='gear'||q.value?.kind!=='spellCard')return msg(false,'Choose a physical spell card.');
+   const revised=restoreSpellMediaGear(q.key,{kind:'spellCard',spellMedia:{entries:[{...row,id:q.key}]}});
+   if(!revised)return msg(false,'The card cannot be inscribed.');
+   q.value=revised;return {ok:true,message:row.name+' inscribed in place.',id:q.key,drop:id};
+  }
+  if(!(d.pack?.blankSpellCard>0))return msg(false,'The blank card is no longer here.');
+  const it=makeSpellMediaGear(s,'spellCard',row);if(!it)return msg(false,'This spell cannot be inscribed.');
+  bindMarketBag(d,d.pack);add(d.pack,'blankSpellCard',-1);if(!d.pack.blankSpellCard&&d.qualities)delete d.qualities.blankSpellCard;
+  // Preserve the original coordinates, room, elevation, permission and surface metadata.
+  const single=!count(d.pack)&&!d.warPlanPapers?.length;
+  const dest=single?d:{...d,id:next(s,'d'),pack:{}};
+  if(!single){delete dest.qualities;delete dest.marketOrigins;s.drops[dest.id]=dest;}
+  dest.modularDrop={type:'gear',key:it.id,n:1,value:it};
+  return {ok:true,message:row.name+' inscribed in place.',id:it.id,drop:dest.id};
  },
  receive:(s,p,it)=>{
   if(!mediaGridFits(s,p,it)||!cargoFits(s,p,cargoUnits(s,it.kind)/100))return false;
@@ -15175,6 +15299,7 @@ function wizardScribeWork(s,n,dt){
  n.bed=false;return tickWizardScribe(s,n,dt,wizardWorkApi);
 }
 function wizardGoodsFit(s,p,g){
+ if(g.kind==='spellCard')return cargoFits(s,p,cargoUnits(s,g.kind)/100)&&mediaGridFits(s,p,g);
  const key='gear:'+g.id,grid=realmInventoryGridData(s,p,p);
  return cargoFits(s,p,cargoUnits(s,g.kind)/100)&&(!gridCargoApplies(s,p)||
   inventoryGridAddable(grid.kind,grid.bag,key,1,k=>k===key?inventoryItemFootprint('gear:'+g.kind):grid.footprint(k),grid.placements)>=1);
@@ -15778,6 +15903,27 @@ function fortEyeLevel(s,n,head=.68){
 // Cache only within one synchronous ray. Felling, placement, regrowth,
 // roadwork, gates and elemental wards remain live for the very next ray.
 function rayTreeCover(s,x,y,u,v,memo){
+ if((memo.navigation||memo.renderRoots)&&s.wildwoodVersion===1){
+  // Search probes are read-only during one synchronous A* slice.
+  // Cache full-precision trunk roots and cover tests, not the collision
+  // result for an entire tile. Every probe still tests its own radius.
+  const roots=memo.renderRoots??(memo.roots??=new Map());
+  const left=Math.floor(x-.21),right=Math.floor(x+.21),top=Math.floor(y-.21),bottom=Math.floor(y+.21);
+  for(let j=top;j<=bottom;j++){
+   let row=roots.get(j);if(!row){row=new Map();roots.set(j,row);}
+   for(let i=left;i<=right;i++){
+    const middle=i===u&&j===v;let q=row.get(i);
+    if(!q){
+     const saved=s.nodes[cellKey(i,j)];
+     if(!middle&&!saved)continue;
+     q={saved,at:resourcePositionAt(s,i,j,saved)};row.set(i,q);
+    }
+    if(!middle&&!q.saved)continue;
+    if((q.at.x-x)**2+(q.at.y-y)**2<.21**2&&(q.tree??=standingTreeCover(s,i,j,q.saved,q.at)))return true;
+   }
+  }
+  return false;
+ }
  if(s.wildwoodVersion!==1&&s.settlementGen<8&&!s.atlas?.length){
   if(!(Math.hypot(x-u-.5,y-v-.5)<.21))return false;
   if(memo.u!==u||memo.v!==v){memo.u=u;memo.v=v;memo.tree=undefined;}
@@ -15807,13 +15953,13 @@ function shotFloor(s,n){
  if(n.subclassWingLift>0)return groundHeight(s,n.x,n.y)+n.subclassWingLift;
  if(n.subclassRopeLift>0)return groundHeight(s,n.x,n.y)+n.subclassRopeLift;
  const silt=realmSiltDepth(s,n);if(silt>0)return groundHeight(s,n.x,n.y)-silt;
- const swim=realmSwimLift(s,n);if(swim>0)return groundHeight(s,n.x,n.y)+swim-.42;
- const waterLift=shallowWaterLift(s,n);if(waterLift>0)return groundHeight(s,n.x,n.y)+waterLift;
+ const swim=realmSwimLift(s,n);if(swim>0)return realmGroundSupport(s,n.x,n.y,n.bridgeUnder)+swim-.42;
+ const waterLift=shallowWaterLift(s,n);if(waterLift>0)return realmGroundSupport(s,n.x,n.y,n.bridgeUnder)+waterLift;
  if(boneChassisFor(s,n)&&Number.isFinite(n.chassisLift))return groundHeight(s,n.x,n.y)+Math.min(1.0,Math.max(0,n.chassisLift));
  if(n.fortWall)return fortEyeLevel(s,n,0);
  if(Number.isFinite(n.excavationZ)&&!n.inside)return n.excavationZ;
  const b=n.inside&&s.buildings[n.inside];
- return b?groundHeight(s,b.x,b.y)+houseLevel(n)*1.36:groundHeight(s,n.x,n.y);
+ return b?groundHeight(s,b.x,b.y)+houseLevel(n)*1.36:realmGroundSupport(s,n.x,n.y,n.bridgeUnder);
 }
 export function realmProjectileHeight(shot,d){const a=shot?.flight;return a?a.z0+d*(a.lift-d*a.fall):null;}
 export const realmProjectileSlope=(shot,d)=>shot?.flight?shot.flight.lift-2*d*shot.flight.fall:0;
@@ -15829,10 +15975,24 @@ function projectileCoverHeight(s,b){
  const tier=buildingLevel(b);
  return groundHeight(s,b.x,b.y)+(b.type==='tower'?4.05:b.type==='tent'?1.52:1.92+Math.max(0,tier-1)*1.32);
 }
+// Rendering is a synchronous, read-only sequence of exact sight rays.
+// Reuse only stable tree roots for this frame; authority never enters this
+// scope. A changed map revision or realm time discards all cached roots.
+const renderSightRoots=new WeakMap();
+export function withRealmRenderQueries(s,read){
+ if(renderSightRoots.has(s))return read();
+ renderSightRoots.set(s,{revision:s.mapRevision,time:s.time,roots:new Map()});
+ try{return read();}finally{renderSightRoots.delete(s);}
+}
+function currentRenderRoots(s){
+ const memo=renderSightRoots.get(s);if(!memo)return null;
+ if(memo.revision!==s.mapRevision||memo.time!==s.time){memo.revision=s.mapRevision;memo.time=s.time;memo.roots.clear();}
+ return memo.roots;
+}
 function firstCover(s,x,y,vx,vy,run,exclude=null,shot=null,treeTarget=null){
  // Sample a thin swept segment rather than teleporting across doors, trees and walls on a slow update.
  if(run<.02)return null;
- const n=Math.ceil(run/.10),walls=battleFields.get(s)?.walls,ray={u:NaN,v:NaN,root:null,tree:undefined};
+ const n=Math.ceil(run/.10),walls=battleFields.get(s)?.walls,ray={u:NaN,v:NaN,root:null,tree:undefined,renderRoots:currentRenderRoots(s)};
  const obstacle=(x,y,z=null,except=null)=>subclassGlassContact(s,x,y,z,except)??subclassPillarContact(s,x,y,z,except,shot?.visionRay===true)??boneChassisContact(s,x,y,z,except)??necroTurretContact(s,x,y,z,except);
  const glassSource=obstacle(x,y)?.id??shot?.source??shot?.id,glassEnd=obstacle(x+vx*run,y+vy*run,null,glassSource)?.id;
  const glassAt=(nx,ny,z=null)=>{const g=obstacle(nx,ny,z,glassSource);return g?.id===glassEnd?null:g;};
@@ -25907,6 +26067,10 @@ export function advanceRealm(s,seconds,active=[1,2],frameDriven=false,moves=null
   stepEctoTrails(s,subclassWorldApi);
   stepTankRefills(s);
   stepMaterialElements(s,dt/wallRate,materialApi);
+  // Active parcels are budgeted; stationary terrain has no simulation cost.
+  const volumeProtection=(x,y)=>!!sector(s,x,y)||fineEarthProtected(s,null,x,y,true,true)||cemeteryReserved(s,...terrainHex(x,y));
+  tickVolumetricRims(s,active,volumeProtection);
+  for(const key of tickVolumetricTerrain(s,dt/wallRate,volumeProtection)){const [x,y]=key.split(',').map(Number);wakeVoxelEdit(s,x,y);}
   stepSubclassTraps(s,subclassWorldApi);
   stepLeechSwarm(s,subclassWorldApi);
   stepCartCharges(s,dt,subclassWorldApi);
@@ -29106,6 +29270,7 @@ const townBody=(s,k)=>(k==='flag'?1:k==='tent'?1.28:k==='tower'?1.42:s.settlemen
 function townHouse(s,t,kind,x,y,stock={},facing=null,angle=null,project=null){
  if(unableToClaim(s,t)&&(kind==='flag'||!t.flag||sector(s,x,y)!==t.flag))return null;
  const r=project?.radius??townBody(s,kind);
+ if(project?.civicGrowth&&constructionLotTargets(s,project).length)return null;
  if(kind==='cemetery'&&cemeterySiteError(s,s.buildings[t.flag],{x,y},r,project))return null;
  if(wetBuildingFootprint(s,x,y,r)||territoryConflicts(s,{x,y},{x,y},r+.12,id=>id!==t.flag))return null;
  const id='g'+t.id+':'+(++t.count);
@@ -30131,7 +30296,7 @@ function carryPlateSurface(s,d,g,mutate,f=null){
  }
  for(const b of buildingsOf(s)){
   point(b,'building',null,true);
-  for(const o of [...(b.marketZone?.points??[]),...(b.marketZone?.slots??[])])point(o);
+  for(const o of [...(b.marketZone?.points??[]),...(b.marketZone?.holes??[]).flat(),...(b.marketZone?.slots??[])])point(o);
  }
  for(const w of Object.values(s.walls??{})){
   const r=point(w,'wall',null,true);
@@ -34675,7 +34840,7 @@ function territorialClash(s,d,e,army,dt){
 
 // NPC advisors reserve a site only after walking out to inspect it. The same
 // construction banks, terrain clearance and real storehouse hauling do the work.
-const civicLotSearch=new WeakMap(),founderLotSearch=new WeakMap(),civicGrowthActive=new WeakMap(),civicMarketSurveys=new WeakMap();
+const civicLotSearch=new WeakMap(),founderLotSearch=new WeakMap(),civicGrowthActive=new WeakMap();
 const civicStores=(s,flag)=>buildingsOf(s,'store',flag).filter(b=>!b.claimedBy);
 const civicAvailable=(s,stores,item)=>stores.reduce((n,b)=>n+freeAt(s,b,item),0);
 
@@ -34916,7 +35081,7 @@ function civicLotValid(s,t,type,point,drafts){
    !alignedEntranceError(s,plot,true);
  return !civicMarketFootprint(s.buildings[t.flag],point,r+1.02)&&sameRealmLand(s,t,point)&&legalLot(s,point.x,point.y,r,false,t.flag)&&
    !outdoorFurnitureLotOverlap(s,point.x,point.y,r+.22)&&
-   (!t.townFounding||!constructionRoadTargets(s,plot).length)&&
+   !constructionRoadTargets(s,plot).length&&
    !drafts.some(j=>j.flag&&distance(j,plot)<j.radius+r+.55)&&
    (point.founderAnnex?founderAnnexLane(s,t,plot):straightApron(s,plot,point.facing,point.angle));
 }
@@ -34936,6 +35101,10 @@ export function seedCivicGrowthSite(s,t,type,point,options={}){
  if(drafts.length>=(t.townFounding?32:24)||!point||!own(BUILD,type)||type==='flag'||!civicLotValid(s,t,type,point,drafts))return null;
  const plot=civicGrowthSite(s,t,type,{...point,radius:townBody(s,type),...roomDesign(s,{...point,type})},options);
  if(!plot)return null;
+ // A generated settlement can start with a paid, partly built project.
+ // Only give it that historical labor if its plot actually has no blockers.
+ const uncleared=constructionLotTargets(s,plot)[0];
+ if(uncleared){plot.work=0;plot.state=constructionClearingState(uncleared);}
  if(type===civicHousingType&&options.advisor){
   if(!civicHomeWard(t)&&!point.founderAnnex)setCivicHomeWard(t,plot);
   const occupied=new Set(drafts.map(j=>j.civicHomeResident).filter(Boolean));
@@ -35134,44 +35303,46 @@ function civicReviewGrowth(s,d,npcs){
 function civicAdvisorMarketplaceTick(s,n,f,t,dt){
  if(!t||f.marketZone||s.townFoundationsVersion!==1||!option(s,'townGrowth')||isNight(s)||
   !civicGrowthTown(s,t,f)||f.advisor!==n.id||n.sheltering||n.combat||n.familyDefense)return false;
- // No temporary survey is written into saves. The designated plaza is,
- // so reloading does not create another one or move workers' stalls.
- let q=civicMarketSurveys.get(t);
+ // The compact candidate survives hosted request reloads while the advisor
+ // travels. It is kept in the private director bank, not the guest view.
+ const surveys=s.director.marketSurveys??={};
+ let q=surveys[t.id];
  const due=!q||q.advisor!==n.id||q.until<=s.time;
  if(due){
   if(q?.retry>s.time&&q.advisor===n.id)return false;
   const market=buildingsOf(s,'market',f.id).find(b=>civicPublicMarket(b,f.id)),depot=civicStores(s,f.id).find(b=>!b.buried);
-  if(!market||!depot){civicMarketSurveys.set(t,{advisor:n.id,retry:s.time+8,until:s.time});return false;}
+  if(!market||!depot){surveys[t.id]={advisor:n.id,retry:s.time+8,until:s.time};return false;}
   const step=q?.advisor===n.id?q?.plan?.next??0:0;
   const sites=civicMarketPlannedWorks(s,f);
-  const clear=(x,y)=>civicMarketClear(s,sites,x,y);
+  const clear=(x,y,r)=>civicMarketClear(s,sites,x,y,r);
   const plan=civicAdvisorMarketPlan(s,f,n,market,depot,step,clear);
-  if(!plan?.zone){civicMarketSurveys.set(t,{advisor:n.id,retry:s.time+(plan?3:15),until:s.time,plan});return false;}
-  q={advisor:n.id,plan,until:s.time+22};civicMarketSurveys.set(t,q);
+  if(!plan?.zone){surveys[t.id]={advisor:n.id,retry:s.time+(plan?3:15),until:s.time,plan};return false;}
+  delete plan.cells;delete plan.score;
+  q={advisor:n.id,plan,until:s.time+22};surveys[t.id]=q;
  }
  const point=q.plan.stand;
  if(n.inside||distance(n,point)>1.55){n.bed=false;walk(s,n,point,dt,2.75);return true;}
  const sites=civicMarketPlannedWorks(s,f);
- if(!civicAdvisorMarkMarket(s,f,n,q.plan,(x,y)=>civicMarketClear(s,sites,x,y))){
+ if(!civicAdvisorMarkMarket(s,f,n,q.plan,(x,y,r)=>civicMarketClear(s,sites,x,y,r))){
   q.until=s.time;q.retry=s.time+4;return false;
  }
- civicMarketSurveys.delete(t);
+ delete surveys[t.id];
  noteWorld(s,'advisor.market_designated',{town:t.id,person:n.id,x:point.x,y:point.y,slots:f.marketZone.slots.length});
  aimToward(n,point.x-n.x,point.y-n.y);startWorkPose(s,n,'pickup',.55,point,null);
  return true;
 }
-const civicMarketFootprint=(f,p,radius)=>f?.marketZone?.advisor&&f.marketZone.slots.some(q=>distance(q,p)<radius);
+const civicMarketFootprint=(f,p,radius)=>f?.marketZone?.advisor&&civicMarketZoneTouches(f.marketZone,p,radius);
 const civMarketSiteOverlap=(j,to,radius)=>Number.isFinite(j?.x+j?.y)&&distance(j,to)<radius+(j.radius??1);
 function civicMarketPlannedWorks(s,f){
  const sites=Object.values(s.construction??{}).filter(j=>civMarketSiteOverlap(j,f,21));
  for(const r of Object.values(s.roadJobs??{}))if(r.phase!=='complete'&&(r.flag===f.id||r.peer)){
   for(const t of (r.tiles??[]).slice(r.i??0))if(Number.isFinite(t.x+t.y)&&distance({x:t.x+.5,y:t.y+.5},f)<20)
-   sites.push({x:t.x+.5,y:t.y+.5,radius:.4});
+   sites.push({x:t.x+.5,y:t.y+.5,radius:Math.max(.55,settlementStreetWidth(r.tier??'town')*.5+.5)});
  }
  return sites;
 }
-const civicMarketClear=(s,sites,x,y)=>!blocked(s,x,y)&&!roomAt(s,x,y)&&
- !sites.some(j=>civMarketSiteOverlap(j,{x,y},.95));
+const civicMarketClear=(s,sites,x,y,r=.95)=>!blocked(s,x,y)&&!roomAt(s,x,y)&&
+ !sites.some(j=>civMarketSiteOverlap(j,{x,y},r));
 function civicSurveyTick(s,n,f,t,dt){
  const q=t?.civicSurvey;
  if(!q||q.advisor!==n.id||!civicGrowthTown(s,t,f)||isNight(s)||!option(s,'townGrowth'))return false;
@@ -35314,7 +35485,20 @@ function civicConstructionTick(s,dt){
    }
   }
   if(!n)continue;
-  if(clearConstructionResources(s,null,j,n,dt))continue;
+  if(clearConstructionResources(s,null,j,n,dt)){
+   const blockers=constructionLotTargets(s,j);
+   // A new road or immovable private obstruction is not a harvestable
+   // resource. Never erase the road or another owner's property for a lot.
+   const stalled=blockers.length>0&&blockers.every(q=>!q.key||!!sector(s,q.x,q.y)&&sector(s,q.x,q.y)!==j.flag);
+   if(stalled&&!order){
+    j.clearanceBlockedSince??=s.time;
+    if(s.time-j.clearanceBlockedSince>55){
+     delete n.civicBuild;cancelBuildingSite(s,j);t.civicPlanAt=s.time+12;
+    }
+   }else delete j.clearanceBlockedSince;
+   continue;
+  }
+  delete j.clearanceBlockedSince;
   const trip=t.townFounding&&count(t.basket??{})?civicDeliverFounding(s,t,n,j,dt):deliverWork(s,n,j,j.required,j.materials,j,dt);
   if(!siteReady(j,j.required)){
    j.state=trip??'Workers gathering missing supplies';

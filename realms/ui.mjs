@@ -1,6 +1,7 @@
+import {mediaRecipes} from './spell-media.mjs';
 import {BOATS,boatSpec,boatContains,actorBoat} from './boats.mjs';
 import {realmTavernRoomView,realmPerspectiveView,blocked,realmAreaSearchView,realmArcheryDrawProfile} from './sim.mjs';
-import {perspectiveModes,perspectiveName,perspectiveOptions,perspectiveConversation,createPerspectiveHUD} from './perspective-ui.mjs';
+import {perspectiveModes,nextLearnedPerspective,perspectiveName,perspectiveOptions,perspectiveConversation,createPerspectiveHUD} from './perspective-ui.mjs';
 import {realmAdventureView} from './sim.mjs';
 import {foliageVisible} from './resource-art.mjs';
 import {realmGridFlankView} from './sim.mjs';
@@ -134,7 +135,7 @@ import {createRealm3d,realmVisualHeight,drawHeroPreview} from './render3d.mjs';
 import {createCharacterCreator} from './character-create.mjs';
 import {characterOriginFields,createOriginPicker} from './origin-picker.mjs';
 import {applyRealmOrigin,realmHostMovePlayer} from './sim.mjs';
-import {excavationRay,fineSnowRayContact,reliefContactRay,reliefVertical,reliefHeight,reliefProject,reliefUnproject,screenShift3d,keyboardWorldAxes,pointerWorldAim,reliefCenter,reliefDiamond,hiddenPerspectiveKeys,perspectiveAxes} from './terrain3d.mjs';
+import {excavationRay,fineSnowRayContact,reliefContactRay,reliefVertical,reliefHeight,reliefProject,reliefUnproject,screenShift3d,keyboardWorldAxes,pointerWorldAim,reliefCenter,reliefDiamond,perspectiveAxes} from './terrain3d.mjs';
 import {createDisplay} from './display.mjs';
 import {realmMotionVector,realmTravelOffset,realmTravelFrame,motionBuffer,createRealmTransport,realmPeerDelay,realmActorAtPair,realmActorSamples,createRealmPlayback,createCombatPresentation,sampleRealmGait,createSoloResidentPlayback} from './motion.mjs';
 const $=id=>document.getElementById(id),canvas=$('map'),ctx=canvas.getContext('2d',{alpha:true});
@@ -279,13 +280,7 @@ let viewStyle=get(VIEW_PREF)==='flat'?'flat':'relief',drawingRelief=false;
 const FOG_PREF=KEY+'-distance-fog';
 const chooseFog=value=>['off','standard','low'].includes(value)?value:'standard';
 let fogPreference=chooseFog(get(FOG_PREF));
-const FIRST_VIEW_PREF=KEY+'-developer-perspective-v2';
-let firstUnlocked=get(FIRST_VIEW_PREF)===true;
-const revealFirst=hiddenPerspectiveKeys(()=>{
- if(firstUnlocked)return;
- firstUnlocked=true;put(FIRST_VIEW_PREF,true);
- hint(viewStyle==='flat'?'Perspective unlocked. In Display, select Orthographic 3D, then press V.':'Perspective unlocked. Release Right Ctrl, then press V.');
-},firstPersonDeveloper);
+
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const list=(obj={})=>Object.entries(obj).filter(([,v])=>v>0);
 const showQty=(obj={})=>list(obj).map(([k,v])=>v+' '+display(k)).join(' · ')||'None';
@@ -477,7 +472,7 @@ function visibleCaptainRanks(){
 }
 let commandCamera=null,commandTransition=null,rtsNextHeartbeat=0,rtsRecoveredSession=null;
 // Command Mode changes the live renderer, never the saved World View.
-let perspectiveOverride=null,perspectiveHUD=null,appliedPerspective=null,perspectiveBody=null,perspectiveZoom=null;
+let perspectiveHUD=null,appliedPerspective=null,perspectiveBody=null,perspectiveZoom=null,perspectiveShortcutPending=null;
 let perspectiveCache=null,perspectiveCacheAt=-Infinity,perspectiveCacheBody=null;
 function perspectiveView(){
  if(!mode)return null;
@@ -493,14 +488,13 @@ function effectivePerspective(){
  if(!mode||me().hp<=0||me().rescue||realmIsSoul(me()))return viewStyle==='flat'?'classic':'orthographic';
  const v=perspectiveView(),temp=v?.temporary;
  if(temp&&temp.until>s.time&&perspectiveModes.includes(temp.perspective))return temp.perspective;
- if(perspectiveOverride&&firstPersonDeveloper())return perspectiveOverride;
  const selected=selectedPerspective();
  return v?.unlocked?.includes(selected)?selected:viewStyle==='flat'?'classic':'orthographic';
 }
 const activeWorldView=()=>commandCamera?'flat':effectivePerspective()==='classic'?'flat':'relief';
 function applyPerspective(){
  const body=mode?[thoughtSession,me().id,me().life,me().possessedBody].join('/'):null;
- if(body!==perspectiveBody){perspectiveBody=body;perspectiveOverride=null;appliedPerspective=null;perspectiveZoom=null;}
+ if(body!==perspectiveBody){perspectiveBody=body;perspectiveShortcutPending=null;appliedPerspective=null;perspectiveZoom=null;}
  const id=commandCamera?'classic':effectivePerspective(),fp=id==='first-person'||id==='third-person';
  if(id===appliedPerspective&&!!cam.fp===fp&&!!cam.commandTopDown===(id==='top-down'))return;
  const wasSpecial=appliedPerspective==='first-person'||appliedPerspective==='third-person'||appliedPerspective==='top-down';
@@ -518,8 +512,15 @@ function applyPerspective(){
 function choosePerspective(id){
  if(!perspectiveModes.includes(id))return Promise.resolve(false);
  if(!mode){viewStyle=id==='classic'?'flat':'relief';put(VIEW_PREF,viewStyle);return Promise.resolve(true);}
- perspectiveOverride=null;
- return action({action:'perspective',op:'select',perspective:id}).then(ok=>{if(ok){perspectiveCacheAt=-Infinity;viewStyle=id==='classic'?'flat':'relief';put(VIEW_PREF,viewStyle);applyPerspective();}return ok;});
+ return action({action:'perspective',op:'select',perspective:id}).then(ok=>{
+  if(ok){
+   perspectiveCacheAt=-Infinity;
+   // Advanced perspectives do not overwrite the ordinary Display choice.
+   if(id==='classic'||id==='orthographic'){viewStyle=id==='classic'?'flat':'relief';put(VIEW_PREF,viewStyle);}
+   applyPerspective();
+  }
+  return ok;
+ });
 }
 function toggleLookLock(){if(!cam.fp)return;if(document.pointerLockElement===canvas)document.exitPointerLock?.();else requestLookLock();}
 function perspectiveBoom(eye){
@@ -1066,7 +1067,7 @@ async function request(a,gameplay=false){
 function receive(v,a={}){
  if(v.ok)realmAudioContact=performance.now();
  if(!v.ok){
-  if(v.accessRevoked){changePerspective(false);revealFirst.reset();net?.close();net=null;mode=null;playLayout();guestRoom=null;travel.reset();$('dialog').close();$('lobby').hidden=false;$('lobbyStatus').textContent=v.error;}
+  if(v.accessRevoked){changePerspective(false);net?.close();net=null;mode=null;playLayout();guestRoom=null;travel.reset();$('dialog').close();$('lobby').hidden=false;$('lobbyStatus').textContent=v.error;}
   else if(a.action!=='status'&&!interfaceRequests.has(a))hint(v.error||'Network request failed.');
   return false;
  }
@@ -1074,7 +1075,6 @@ function receive(v,a={}){
  const oldClaimGrant=JSON.stringify(s.socialView?.grants?.claim??[]);
  if(v.party){
   party=v.party;
-  if(!firstPersonDeveloper()){revealFirst.reset();perspectiveOverride=null;}
  }
  if(v.world||v.patch){
   const wasResting=!!(me().rest||me().marketStallOpen);
@@ -2716,9 +2716,10 @@ const elementalUI=installElementalUI({
 spellMediaUI=installSpellMediaUI({
  viewport,view:()=>{
   if(!mode||spectator||realmIsSoul(me()))return null;
-  if(mode==='live'&&s.spellMediaView)return {...s.spellMediaView,elementLetters:me().elementalKnown??['E','A','F','W']};
+  const d=dialogContext?.which==='spellMedia'?s.drops?.[dialogContext.context?.drop]:null,ground=d?{id:d.id,blank:d.pack?.blankSpellCard??0,written:(d.modularDropView??realmModularDropView(s,me(),d))?.kind==='spellCard'}:null;
+  if(mode==='live'&&s.spellMediaView)return {...s.spellMediaView,ground,...(ground&&!s.spellMediaView.known?.length?{known:mediaRecipes(me(),Math.max(40,s.spellMediaView.limits?.cardSeconds??2))}:{}),elementLetters:me().elementalKnown??['E','A','F','W']};
   const v=realmElementalView(s,me()),m=v?.media;
-  return m?{...m,elementLetters:v.known}:null;
+  return m?{...m,ground,...(ground&&!m.known?.length?{known:mediaRecipes(me(),Math.max(40,m.limits?.cardSeconds??2))}:{}),elementLetters:v.known}:null;
  },
  dispatch:async a=>{let reply;const ok=await action(a,false,r=>{reply=r;});return {...reply,ok};},
  canUse:()=>!!mode&&gameplayControlsFree()&&!placing&&!quickOpen()&&me().hp>0,
@@ -2823,9 +2824,7 @@ function requestLookLock(){
  if(!canvas.requestPointerLock){fail();return;}
  try{const result=canvas.requestPointerLock();if(result?.catch)result.catch(fail);}catch{fail();}
 }
-function firstPersonDeveloper(){
- return mode==='solo'?soloTools.unlocked():mode==='live'&&(party.host===true||Array.isArray(party.permissions)&&party.permissions.length>0);
-}
+
 function changePerspective(enable,lock=true,id=effectivePerspective()){
  if(!!cam.fp===enable||enable&&!['first-person','third-person'].includes(id))return false;
  stopMotion();releaseTouchFacing();pan=false;drag=null;pointer=null;localAim=null;
@@ -5276,6 +5275,13 @@ function furnitureUsePanel(context){
   (result.description?'<p>'+esc(result.description)+'</p>':'')+
   (result.reason?'<p class="dim">'+esc(result.reason)+'</p>':'')+
   (use?'<div class="rpg-actions">'+use+'</div>':'');
+ if(!result.reason&&['desk','table','cot','bench','counter'].includes(f.kind)){
+  out+='<div class="row"><span>Cards on this furnishing</span>'+act('Place blank card','placeSpellCard')+'</div>';
+  for(const d of Object.values(s.drops??{}))if(d.surfaceFixture===id&&(d.inside??null)===(b?.id??null)&&canTakeDrop(s,p,d)){
+   const m=d.modularDropView??realmModularDropView(s,p,d);
+   if(m?.kind==='spellCard'||d.pack?.blankSpellCard>0)out+='<div class="row"><span>'+esc(m?.name??'Blank card')+'</span>'+button('Inscribe card here',{act:'spellMediaOpen',kind:'card',drop:d.id})+button('Take card',{act:'pickup',id:d.id})+'</div>';
+  }
+ }
  if(!result.reason){
   const work=Object.values(p.quests??{}).filter(q=>q.state==='active'&&q.kind==='service'&&q.service?.building===b?.id&&q.service.fixture===id&&q.service.readyAt==null);
   out+=work.map(q=>'<div class="row"><span>'+esc(q.name)+'<small>Resident service</small></span>'+
@@ -6560,7 +6566,7 @@ $('importRealmFile').onchange=async e=>{
 };
 function showRealmMainMenu(message=''){
  restoreRtsCamera();
- changePerspective(false);revealFirst.reset();net?.close();net=null;travel.reset();mode=null;playLayout();
+ changePerspective(false);net?.close();net=null;travel.reset();mode=null;playLayout();
  $('dialog').close();$('lobby').hidden=false;$('resume').hidden=!(get(KEY)||!OFFLINE&&get(LIVE));
  $('lobbyStatus').textContent=message;
  $('mainMenuLabel').focus({preventScroll:true});
@@ -6900,7 +6906,7 @@ async function transferInventoryStack(mode,other,source,event,destination,node){
  if(mode==='inline'){
   if(here?.which!=='pack'||!other||!destination||other===destination)return;
   const gear=source.item.startsWith('gear:')?{gear:source.item.slice(5)}:source.item.startsWith('pack:')?{pack:source.item.slice(5)}:null;
-  if(gear)return equipInventorySlot({container:destination},{container:other,...gear},event,node);
+  if(gear)return equipInventorySlot({container:destination},{container:other,...gear,...(gear.gear&&me().gearItems?.[gear.gear]?.kind==='spellCard'?{qty:source.n}:{})},event,node);
   if(!inventoryTransferItem(source.item))return;
   let reply;
   const ok=await action({action:'carryPack',mode:'take',id:other,other:destination,item:source.item,
@@ -7023,8 +7029,8 @@ function body(keepDrafts=false){
  if(which==='groundPile'){
   const pile=s.drops[context],rows=pile&&canTakeDrop(s,p,pile)?list(pile.pack).filter(([k])=>inventoryTransferItem(k)):[];
   const modular=pile?.modularDropView??realmModularDropView(s,p,pile);
-  if(modular)out='<div class="row"><strong>'+esc(modular.name+(modular.n>1?' × '+modular.n:''))+'</strong>'+button('Take item',{act:'pickup',id:context})+'</div>';
-  else out=liveStockRegion('pile',pileBucketContents(p,pile))+
+  if(modular)out='<div class="row"><strong>'+esc(modular.name+(modular.n>1?' × '+modular.n:''))+'</strong>'+button('Take item',{act:'pickup',id:context})+(modular.kind==='spellCard'?button('Inscribe card here',{act:'spellMediaOpen',kind:'card',drop:context}):'')+'</div>';
+  else out=liveStockRegion('pile',pileBucketContents(p,pile))+(rows.some(([k,n])=>k==='blankSpellCard'&&n>0)?button('Inscribe card here',{act:'spellMediaOpen',kind:'card',drop:context}):'')+
    (rows.length||pile?.warPlanPapers?.length?button('Take what fits',{act:'pickup',id:context}):'')+
    (s.carryPacksVersion===1&&rows.some(([k])=>k==='wood')?carryPackAct('Carry logs by hand','liftLogs',{drop:context}):'');
   if(pile&&!pile.inside&&!p.inside&&(rows.length||modular)&&(p.pack?.shovel||p.earthHands==='shovel'))out+=button('Bury hidden cache',{act:'buryCache',id:context});
@@ -7077,12 +7083,12 @@ function body(keepDrafts=false){
    '<label>Height <input name="height" type="number" min="180" max="4096" step="1" required'+(d.resolution==='auto'?' disabled':'')+' value="'+d.height+'"></label></div>'+
    '<p class="dim">Custom sizes keep their aspect ratio. '+
    (status?'Current render: '+status.join(' × ')+'. ':'')+'</p>'+
-   (firstPersonDeveloper()?'<p class="dim">Developer first person: select Orthographic 3D. In the realm, with menus closed, hold <kbd>Right Ctrl</kbd> and tap and release <kbd>1</kbd>, <kbd>2</kbd>, <kbd>4</kbd>, <kbd>5</kbd>, <kbd>7</kbd>, <kbd>8</kbd> on the number pad. Release <kbd>Right Ctrl</kbd> and press <kbd>V</kbd> to switch views.</p>':'')+
+   '<p class="dim"><kbd>V</kbd> cycles only perspectives this character has learned, returning to your normal view after the last. Classic 2D and Orthographic 3D are changed here in Display, not with V.</p>'+
    '<button class="prim" type="submit">Apply display settings</button><p id="displayResult" role="status"></p></form>'+
    (mode?'<section class="perspective-conversation"><h3>Perspective training</h3><p>Seek an experienced teacher to learn a new viewpoint, or train alone with higher level and SPECIAL requirements. Each lesson is a timed sequence with three rounds. Camera mastery belongs only to this character.</p>'+
     (perspectiveView()?.available??[]).filter(q=>q.tier>0&&!q.unlocked).map(q=>'<div class="row"><span><strong>'+esc(q.name)+'</strong><small>'+esc('Teacher: level '+q.level+' · Perception '+q.perception+' · Intelligence '+q.intelligence+(q.kind==='magic'?' · all three advanced views required':'')+(q.selfEligible?' · Self-training available':' · Seek a teacher'))+'</small></span>'+(q.selfEligible?button('Train alone',{act:'perspectiveAction',op:'begin',teacherId:'self',perspective:q.id}):'')+'</div>').join('')+'</section>':'');
  }
- if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>C</kbd>, press <kbd>D-pad Down</kbd> on a controller, or tap <b>Sneak</b> beside Sprint on a mobile touchscreen. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd> or the wheel to zoom. On touch, pinch to zoom. On controllers, use the shoulder buttons.</p></details><details><summary>Interact and build</summary><p>Tap or click a target to interact. On desktop, double-click a world object or terrain to inspect it. On touch, hold still on a terrain hex to inspect it. Hold the left mouse button and move between nearby resources. Each cooldown gathers from the eligible resource under the cursor. Release to stop. Use <kbd>E</kbd> for nearby people and doors. Hold <kbd>Shift</kbd> + left click with a pickaxe or shovel to excavate. <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Press <kbd>Escape</kbd> or right-click to cancel a placement (right-click removes the last flag when marking a market). Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. With a bow or crossbow, hold left-click over an enemy or clear ground, scroll to set shot elevation, then release to fire. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Click or tap frozen water to lift one ice block with a free hand. Aim ahead and use Attack to set it in the next hex. Hold right-click or <kbd>Q</kbd> to guard on desktop. On mobile, tap <b>Block</b> to raise or lower your guard. Pressing Block before your attack lands cancels it, but the normal recovery still applies. <kbd>X</kbd> toggles normal attacks and magic casting. Open the Spellbook from the three-line menu; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Interact with the command table inside the command tent to edit the battle plan. After Prepare for battle, say “Battle row 3” (or another number), then “Attack!” to start that row from its own place. Swapping to the front is optional.</p></details><details><summary>Menus</summary><p>Press <kbd>Escape</kbd> when nothing else needs it to open the In-game menu. On a controller, Back also works, or open quick controls with Menu and choose <b>In-game menu</b>. On touch, use the ☰ button.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
+ if(which==='help')out='<div class="control-guide"><details open><summary>Move and look</summary><p><kbd>WASD</kbd> or drag to walk. Tap <kbd>C</kbd>, press <kbd>D-pad Down</kbd> on a controller, or tap <b>Sneak</b> beside Sprint on a mobile touchscreen. Hold <kbd>Shift</kbd> while walking to sprint; standing still restores stamina twice as fast as walking. On touch, toggle <b>Sprint</b> to start at 25 stamina or more. Point the mouse to face a direction. Middle-drag pans. Use <kbd>↑</kbd> / <kbd>↓</kbd> or the wheel to zoom. On touch, pinch to zoom. On controllers, use the shoulder buttons. <kbd>V</kbd> cycles this character’s learned perspectives and returns to the normal view. Classic 2D and Orthographic 3D are selected in Display.</p></details><details><summary>Interact and build</summary><p>Tap or click a target to interact. On desktop, double-click a world object or terrain to inspect it. On touch, hold still on a terrain hex to inspect it. Hold the left mouse button and move between nearby resources. Each cooldown gathers from the eligible resource under the cursor. Release to stop. Use <kbd>E</kbd> for nearby people and doors. Hold <kbd>Shift</kbd> + left click with a pickaxe or shovel to excavate. <kbd>Alt</kbd>-click selects an object, and <kbd>B</kbd> opens Build. Press <kbd>Escape</kbd> or right-click to cancel a placement (right-click removes the last flag when marking a market). Raise a claim flag, then build shelter and storage.</p></details><details><summary>Combat and companies</summary><p><kbd>Space</kbd> attacks on desktop; left-click selects, interacts or gathers. With a bow or crossbow, hold left-click over an enemy or clear ground, scroll to set shot elevation, then release to fire. On touch, double-tap the map to attack in that direction; a single tap still interacts. While carrying a body, Attack puts it down instead. Click or tap frozen water to lift one ice block with a free hand. Aim ahead and use Attack to set it in the next hex. Hold right-click or <kbd>Q</kbd> to guard on desktop. On mobile, tap <b>Block</b> to raise or lower your guard. Pressing Block before your attack lands cancels it, but the normal recovery still applies. <kbd>X</kbd> toggles normal attacks and magic casting. Open the Spellbook from the three-line menu; <kbd>H</kbd> heals and <kbd>R</kbd> shields. Use the action bar or <kbd>Shift</kbd> + <kbd>1–7</kbd> for unlocked SPECIAL moves. Interact with the command table inside the command tent to edit the battle plan. After Prepare for battle, say “Battle row 3” (or another number), then “Attack!” to start that row from its own place. Swapping to the front is optional.</p></details><details><summary>Menus</summary><p>Press <kbd>Escape</kbd> when nothing else needs it to open the In-game menu. On a controller, Back also works, or open quick controls with Menu and choose <b>In-game menu</b>. On touch, use the ☰ button.</p></details><details><summary>Performance</summary><p id="performanceReadout" class="dim"></p></details></div>';
 
  if(which==='help'&&isRtsRules())out=out.replace('<details><summary>Menus','<details><summary>Command mode</summary><p>Talk to your War advisor to enter Command mode. Left-click or drag a box to select. Right-click to move; right-drag sets facing. On touch, select or drag, then double-tap to move. Use Set facing to drag a destination and bearing. Open Talk with Enter or talk to your War advisor for groups of spoken orders. Call “Captain 1, 2” or “Melee + ranged”, wait for “Sir!”, then give the order. Right-click a hostile unit to charge in its direction. Troops stop for nearby enemies on ordinary moves and resume their destination. Hold Shift to queue a map order. Ctrl + a number saves a control group. Use the minimap or arrow keys to pan. Escape returns to your character. Say March on foot to form up in columns behind you, or Hold to leave the troops where they stand. If the War Advisor falls, use Shout to give orders directly to troops who can hear you. Recruit from a Post Office.</p></details><details><summary>Menus');
  if(which==='sound')out='<form class="display-settings" id="soundForm"><label><input name="muted" type="checkbox"'+(audioPref.muted?' checked':'')+'> Mute sound effects</label><label>Sound volume <input name="volume" type="range" min="0" max="100" value="'+audioPref.volume+'"></label><button class="prim" type="submit">Save sound settings</button><p class="dim">Applies to this browser, not the realm or other players. <a target="_blank" rel="noopener" href="'+esc(new URL('./realm-sound-credits.html',import.meta.url).href)+'">Sound credits</a></p></form>';
@@ -8004,7 +8010,7 @@ if(act==='livestockAction'){
   if(await action(act==='subclassClear'?{action:'subclassReady',id:null}:{action:'subclassReady',id:a.id,letters:[...(a.code??'')]},false)&&here===dialogContext)body();
   return;
  }
- if(act==='spellMediaOpen'){itemPopups.close();return spellMediaUI?.open({kind:a.kind??'scroll',id:a.id});}
+ if(act==='spellMediaOpen'){itemPopups.close();return spellMediaUI?.open({kind:a.kind??'scroll',id:a.drop??a.id,drop:a.drop});}
  if(act==='elementalOpenGrimoire')return elementalUI.open(a.book);
  if(act==='elementalBindLegacyBook'){
   await action({action:'elemental',op:'bindLegacyBook'},false,r=>{if(r?.ok&&r.bookId)elementalUI.open(r.bookId);});return;
@@ -8819,20 +8825,13 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
  if(mode&&e.isTrusted&&e.target.matches?.('select:not(dialog[open]:modal select)')&&document.activeElement===e.target)e.target.blur();
 });
-function acceptsPerspectiveKeys(e){
- return e.isTrusted&&mode&&gameplayControlsFree()&&!directHudInput(e.target)&&!me().rescue&&
-  !placing&&!quickOpen()&&!hudDock.sheetVisible();
-}
+
 function keydown(e){
  if(spectator){if(e.key==='Escape'&&!document.fullscreenElement){e.preventDefault();exitSpectator();}return;}
  if(rtsHud.handleKey(e))return;
  if(commandTransition){e.preventDefault();return;}
  if(layoutEditor.active()&&layoutEditor.key(e))return;
  if(e.isComposing||e.keyCode===229)return;
- // Num Lock off produces ArrowUp/Left/Down as key names. Handle the
- // physical developer chord before generic browser-hotkey suppression.
- if(!acceptsPerspectiveKeys(e))revealFirst.reset();
- else if(revealFirst.key(e,true)){e.preventDefault();return;}
  if(elementalUI.keydown(e))return;
  if(mode&&spellMediaUI?.isEquipped()&&e.key===' '&&e.repeat&&!directHudInput(e.target)){e.preventDefault();return;}
  if(mode&&e.key===' '&&!e.synthetic&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&!quickOpen()&&
@@ -8878,7 +8877,7 @@ function keydown(e){
   if(!e.repeat)escapeInRealm();
   return;
  }
- if(!mode||!gameplayControlsFree()||directHudInput(e.target)||me().rescue){revealFirst.reset();return;}
+ if(!mode||!gameplayControlsFree()||directHudInput(e.target)||me().rescue)return;
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();
  if(perspectiveView()?.active&&['arrowup','arrowright','arrowdown','arrowleft'].includes(k)){
@@ -8924,11 +8923,15 @@ function keydown(e){
   e.preventDefault();if(!e.repeat)toggleHudFromShortcut(hudShortcut);return;
  }
  if(k==='l'&&cam.fp&&!e.repeat){e.preventDefault();toggleLookLock();return;}
- if(k==='v'&&!placing&&!e.repeat){
-  e.preventDefault();const v=perspectiveView(),known=perspectiveModes.filter(id=>v?.unlocked?.includes(id));
-  if(e.isTrusted&&firstPersonDeveloper()&&firstUnlocked&&!known.includes('first-person')){
-   perspectiveOverride=cam.fp?null:'first-person';applyPerspective();if(cam.fp)requestLookLock();
-  }else if(known.length>1){const i=known.indexOf(selectedPerspective());void choosePerspective(known[(i+1)%known.length]);}
+ if(k==='v'){
+  if(placing||commandCamera||quickOpen()||hudDock.sheetVisible()||me().hp<=0||realmIsSoul(me()))return;
+  const next=nextLearnedPerspective(perspectiveView(),selectedPerspective(),viewStyle==='flat'?'classic':'orthographic',s.time);
+  if(next===null)return; // Nothing learned: V has no gameplay binding.
+  e.preventDefault();
+  if(e.repeat||perspectiveShortcutPending)return;
+  const ticket={};
+  perspectiveShortcutPending=ticket;
+  void choosePerspective(next).finally(()=>{if(perspectiveShortcutPending===ticket)perspectiveShortcutPending=null;});
   return;
  }
  if(['arrowup','arrowdown','w','a','s','d','e','b','q','h','r',' ','1','2','3','c','g','f','escape'].includes(k))e.preventDefault();
@@ -9031,8 +9034,6 @@ window.addEventListener('keyup',e=>{
  interruptedKeys.delete(e.code||e.key);
  if(e.code==='Space'||e.key===' '){heldAttack=null;finishArcheryHold('key');}
  if(elementalPress?.from==='key'&&(e.code==='Space'||e.key===' '))elementalAttackEnd('key');
- if(!acceptsPerspectiveKeys(e))revealFirst.reset();
- else if(revealFirst.key(e,false)){e.preventDefault();return;}
  const k=e.key.toLowerCase();
  if(k==='r'&&rotatingPlacement){rotatingPlacement=null;e.preventDefault();return;}
  if(k==='shift'){sample(performance.now());shiftKeys.delete(e.code||'Shift');shiftKeys.delete('Shift');if(!shiftKeys.size)earthPress=null;return;}
@@ -9041,7 +9042,7 @@ window.addEventListener('keyup',e=>{
  sample(performance.now());keys.delete(k);
  if(!movingInput()){if(mode==='live')travel.stop();else if(mode==='solo')stopRealmStride(me());}
 });
-window.addEventListener('blur',()=>{elementalAbortInput();cancelBlockTap();interruptedKeys.clear();earthPress=null;heldAttack=null;revealFirst.reset();if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();});
+window.addEventListener('blur',()=>{elementalAbortInput();cancelBlockTap();interruptedKeys.clear();earthPress=null;heldAttack=null;if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelBlockTap();earthPress=null;heldAttack=null;if(movingInput()||shiftKeys.size||guardKey||drag||rotatingPlacement)stopMotion();}});
 window.addEventListener('pagehide',()=>{clearTouchBlock();cancelIdleSoloSave();if(mode==='solo'){if(me().elementalChannel)applyRealm(s,role,{action:spellMediaUI?.isEquipped()?'spellMedia':'elemental',op:'interrupt'});if(me().archeryDraw)applyRealm(s,role,{action:'archeryDraw',op:'cancel',token:me().archeryDraw.token});put(KEY,s);}});
 // Feed gamepad through the same motion buffer, actions and targeting as PC/touch.
@@ -9502,18 +9503,27 @@ function drawPlacement(plan,pt){
   plan.previewReason=info.reason??(info.clearance?'Valid site · clear nearby '+display(info.clearance.kind).toLowerCase()+' before building.':null);
   ctx.lineWidth=1.25;
   if(plan.type==='road'){
-   if(plan.start)for(const t of info.cells??[])if(explored(p,t.x,t.y))paint(t.x,t.y,previewPalette[t.ok?'okHover':'badHover']);
-   if(explored(p,x,y))paint(x,y,palette,true);
+   if(plan.start){
+    const covered=new Map();
+    for(const t of info.cells??[])for(const h of t.hexes??[]){
+     const k=hexKey(h.q,h.r),prior=covered.get(k);
+     covered.set(k,{...h,ok:t.ok&&prior?.ok!==false});
+    }
+    for(const h of covered.values())if(explored(p,h.x,h.y))paintHex(h.q,h.r,previewPalette[h.ok?'okHover':'badHover']);
+   }
+   const routeEnd=info.end??target,routeStart=info.start??plan.start;
+   const [rq,rr]=terrainHex(routeEnd.x,routeEnd.y);
+   if(explored(p,x,y))paintHex(rq,rr,palette,true);
    if(plan.start&&info.route?.length&&info.route.every(t=>explored(p,t.x,t.y))){
-    const d=Math.hypot(target.x-plan.start.x,target.y-plan.start.y),n=Math.max(1,Math.ceil(d*3));
+    const d=Math.hypot(routeEnd.x-routeStart.x,routeEnd.y-routeStart.y),n=Math.max(1,Math.ceil(d*3));
     ctx.strokeStyle=info.ok?'#c2f6bb':'#ff98a0';ctx.lineWidth=2.1;ctx.beginPath();
     for(let i=0;i<=n;i++){
-     const f=i/n,q=xy(plan.start.x+(target.x-plan.start.x)*f,plan.start.y+(target.y-plan.start.y)*f,.18);
+     const f=i/n,q=xy(routeStart.x+(routeEnd.x-routeStart.x)*f,routeStart.y+(routeEnd.y-routeStart.y)*f,.18);
      if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);
     }
     ctx.stroke();
    }
-   if(explored(p,x,y))marker(target,.72);
+   if(explored(p,x,y))marker(routeEnd,.72);
   }
   drawHeightLabels(area);
  }
@@ -9591,7 +9601,7 @@ function royalAudiencePanel(){
 }
 let heardRefreshAt=0,wasRescue=false,rescuePanelMark='',rescuePanelAt=0;
 let lastSpiritDeathNotice=null;
-let nextFixturePanelCheck=0,nextServicePanelCheck=0,phoneDrawSlowUntil=0;
+let nextFixturePanelCheck=0,nextServicePanelCheck=0,presentedFrames=0;
 let lastLivestockResult=null,perspectiveRefreshAt=0;
 perspectiveHUD=createPerspectiveHUD({getView:perspectiveView,send:async a=>{const ok=await action(a);perspectiveCacheAt=-Infinity;return ok;},lock:toggleLookLock,viewMode:()=>mode&&!commandCamera&&!$('dialog').open?appliedPerspective:null});
 function frame(t){
@@ -9644,7 +9654,7 @@ function frame(t){
  if(talkSession&&$('dialog').open&&!document.hidden&&t>=talkPingAfter){
   talkPingAfter=t+12000;void action({action:'keepSpeak',id:talkSession},true);
  }
- if(!document.hidden&&real>1&&real<400)fps+=.045*(1000/real-fps);
+ // Measure actual completed world draws, not merely animation callbacks.
  if(mode==='solo'&&!document.hidden&&(me().hp>0||me().rescue)){
   // Aim is input to the contact step, not only a renderer update afterwards.
   const hero=me();
@@ -9690,14 +9700,15 @@ function frame(t){
  pollRealmGamepad(t);
  sample(t);
  if(!document.hidden)trackTutorialTravel(t);
- if(cam.handheld&&(stepCost>14||real>48&&real<350))phoneDrawSlowUntil=t+1500;
  applyPerspective();
  if(t>=perspectiveRefreshAt){perspectiveRefreshAt=t+120;perspectiveHUD?.refresh();}
  const renderWorldView=activeWorldView();
- const normalDrawInterval=renderWorldView==='relief'&&(cam.fp||cam.commandTopDown||cam.scale>=11)?landscape3d.renderInterval():1000/72;
- const gap=t-renderAt,phoneDue=!cam.handheld||stepCost<=12||gap>=76;
- const interval=cam.handheld&&t<phoneDrawSlowUntil?Math.max(normalDrawInterval,1000/30):normalDrawInterval;
- if(gap>=interval-.4&&phoneDue||screenshots.pending()){
+ const drawRelief=renderWorldView==='relief'&&(cam.fp||cam.commandTopDown||cam.scale>=11);
+ const gap=t-renderAt;
+ // Let the browser pace actual 3D presentation. The old 72 FPS elapsed
+ // gate discarded every other refresh on 75/90 Hz, even if work was ready.
+ // The existing classic-map pacing, simulation and screenshot path remain.
+ if(drawRelief||gap>=1000/72-.4||screenshots.pending()){
   if(document.hidden)return;
   const frameStart=performance.now();
   const renderDt=Math.min(.06,Math.max(0,(t-renderAt)/1000));renderAt=t;
@@ -9866,6 +9877,8 @@ function frame(t){
     ctx.stroke();ctx.globalAlpha=1;
    }
   }
+  if(Number.isFinite(gap)&&gap>1)fps+=.045*(1000/gap-fps);
+  canvas.dataset.presentedFrames=String(++presentedFrames);
   frameMs+=.08*((performance.now()-frameStart)-frameMs);
   maxFrameMs=Math.max(frameMs,maxFrameMs*.997,performance.now()-frameStart);
  }

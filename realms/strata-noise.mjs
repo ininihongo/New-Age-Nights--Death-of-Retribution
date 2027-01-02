@@ -158,7 +158,7 @@ function strAltitude(m,x,y){
  const k=x+','+y;
  if(m.heights.has(k))return m.heights.get(k);
  const h=strTerrainAt(m,x,y);
- strRetain(m.heights,m.gen>=11?49152:16384,4096);
+ strRetain(m.heights,m.gen>=11?98304:16384,4096);
  m.heights.set(k,h);return h;
 }
 function strShelf(h,coastal=false){
@@ -265,7 +265,7 @@ const strWsKinds=[
  {span:29,steps:59,limit:925,salt:8101,width:2.24}
 ];
 function strWsSet(map,k,v,limit){
- if(map.size>=limit)map.delete(map.keys().next().value);
+ strRetain(map,limit,Math.max(16,Math.floor(limit/12)));
  map.set(k,v);return v;
 }
 function strWsCache(m){
@@ -276,7 +276,7 @@ function strWsNode(m,q,r){
  const x=strWsSpacing*(q+r*.5)+(strHash(m.seed,q,r,7181)-.5)*2.8;
  const y=strWsRow*r+(strHash(m.seed,q,r,7183)-.5)*2.8;
  const h=strTerrainAt(m,x,y);
- return strWsSet(cache,k,{k,q,r,x,y,h},18000);
+ return strWsSet(cache,k,{k,q,r,x,y,h},36000);
 }
 function strWsPotential(m,p){
  if(p.potential!==undefined)return p.potential;
@@ -534,7 +534,7 @@ function strWsBin(m,x,y){
    }
   }
  }
- return strWsSet(cache,id,{edges:[...edgeMap.values()].sort((a,b)=>a.id<b.id?-1:1),bowls:[...bowlMap.values()].sort((a,b)=>a.id<b.id?-1:1)},512);
+ return strWsSet(cache,id,{edges:[...edgeMap.values()].sort((a,b)=>a.id<b.id?-1:1),bowls:[...bowlMap.values()].sort((a,b)=>a.id<b.id?-1:1)},1024);
 }
 function strWsBowl(b,x,y){
  const u=x-b.x,v=y-b.y;
@@ -633,7 +633,7 @@ export function strataGeography(seed,x,y,ox=0,oy=0,channels=true,gen=7){
  const relief=river?strLerp(height,river.carved,strEase((h-(STRATA_SEA-.03))/(gen>=10?.024:.042))):height;
  if(river)river.wet&&=river.surface-relief>.006;
  if(cache){
-  strRetain(cache,49152,4096);
+  strRetain(cache,98304,8192);
   cache.set(key,{h,height,relief,river:river?{...river}:null});
  }
  return {h,height,relief,river};
@@ -649,7 +649,7 @@ export function strataEnvironment(seed,x,y,ox=0,oy=0,h=null,gen=7){
  const old=rows.get(key);
  if(old?.alt===alt)return {humidity:old.humidity,temperature:old.temperature};
  const value=strClimateAt(m,x,y,alt);
- strRetain(rows,49152,4096);
+ strRetain(rows,65536,4096);
  rows.set(key,{alt,...value});return value;
 }
 export function strataResourceMaps(seed,x,y){

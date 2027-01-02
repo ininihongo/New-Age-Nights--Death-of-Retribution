@@ -128,6 +128,12 @@ export function restoreSpellMediaGear(id,raw){
  data.selectedId=rows.some(r=>r.id===raw.spellMedia.selectedId)?raw.spellMedia.selectedId:rows[0]?.id??null;
  return {id,kind,name:kind==='spellScroll'||kind==='spellCard'?data.entries[0].name+' '+(kind==='spellCard'?'card':'scroll'):mediaNames[kind],parts:[],rarity:0,durability:1,maxDurability:1,sockets:[],spellMedia:data};
 }
+// An identical inscription is a stack; the individual identity still
+// travels with each card and is retained in the ordered deck.
+export function spellCardStackKey(g){
+ const r=g?.kind==='spellCard'?g.spellMedia?.entries?.[0]:null;
+ return r?JSON.stringify([r.elements,r.duration,r.defensive===true,r.proceduralId??null,r.origin?.talentSeed??null,r.origin?.specialPicks??[]]):null;
+}
 export function spellMediaGearName(g){return g?.spellMedia?g.name??mediaNames[g.kind]:null;}
 export function spellMediaEquipped(p,api){
  if(!p||!isSpellMediaKind(p.weapon)&&!isSpellMediaKind(p.auxWeapon))return null;
@@ -161,6 +167,16 @@ function mediaRecord(s,p,a,api){
   const data=it.spellMedia;if(data.entries.length>=10)return mediaBad('This roll already holds ten spells.');
   row.id='m'+(++s.serial);data.entries.push(row);data.selectedId=row.id;
   return mediaOk(row.name+' recorded in your parchment.',{id:row.id});
+ }
+ if(kind==='spellCard'&&a.drop!=null){
+  return api.inscribeGroundCard?.(s,p,a.drop,row)??mediaBad('That card is no longer within reach.');
+ }
+ if(kind==='spellCard'&&a.id!=null){
+  const it=mediaAccessible(p,a.id,api,s);
+  if(it?.kind!=='spellCard'||Object.values(p.gearEquipped??{}).includes(it.id)||Object.values(p.carriedSlots??{}).some(x=>x.gear===it.id))return mediaBad('Choose a loose card in your inventory.');
+  const revised=restoreSpellMediaGear(it.id,{kind:'spellCard',spellMedia:{entries:[{...row,id:it.id}]}});
+  if(!revised||!api.rewriteCard?.(s,p,it,revised))return mediaBad('Make room for the new inscription in its inventory.');
+  return mediaOk(row.name+' recorded on the same card.',{id:it.id});
  }
  const it=makeSpellMediaGear(s,kind,row),blank=kind==='spellScroll'?'paper':'blankSpellCard';
  if(!it||!api.inscribe(s,p,blank,it))return mediaBad('Bring the blank writing material and make room for the finished spell.');
@@ -204,7 +220,8 @@ export function spellMediaAction(s,p,a,api){
   if(a.op==='deckAdd'){
    const card=mediaAccessible(p,a.cardId,api,s);
    if(card?.kind!=='spellCard'||Object.values(p.gearEquipped??{}).includes(card.id)||Object.values(p.carriedSlots??{}).some(x=>x.gear===card.id)||rows.length>=spellMediaLimits(p).deck)return mediaBad('Choose a loose spell card and a deck with room.');
-   rows.push({...card.spellMedia.entries[0],id:card.id});mediaDelete(p,card.id,api,s);return mediaOk('Card added to the deck.');
+   if(rows.some(r=>r.id===card.id))return mediaBad('This card is already in the deck.');
+   mediaDelete(p,card.id,api,s);rows.push({...card.spellMedia.entries[0],id:card.id});return mediaOk('Card added to the deck.');
   }
   const index=rows.findIndex(r=>r.id===a.cardId);
   if(index<0)return mediaBad('That card is no longer in the deck.');

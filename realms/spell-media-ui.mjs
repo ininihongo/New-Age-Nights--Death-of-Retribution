@@ -1,4 +1,5 @@
 import {ELEMENTAL_CANTRIPS,resolveElementalOutcome} from './elemental-catalog.mjs';
+import {spellCardStackKey} from './spell-media.mjs';
 
 const recipeKey=e=>[...e].sort().join('');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -95,6 +96,13 @@ const style=`
 const actionButton=(label,op,attrs={},disabled=false)=>'<button type="button" data-sm-op="'+esc(op)+'"'+Object.entries(attrs).map(([k,v])=>' data-sm-'+k+'="'+esc(v)+'"').join('')+(disabled?' disabled':'')+'>'+esc(label)+'</button>';
 const openButton=(label,kind='scroll',id=null)=>'<button type="button" data-act="spellMediaOpen" data-kind="'+esc(kind)+'"'+(id?' data-id="'+esc(id)+'"':'')+'>'+esc(label)+'</button>';
 const available=v=>v?.items??[];
+function groupedCards(rows){
+ const groups=new Map();
+ for(const r of rows){const key=spellCardStackKey({kind:r.kind,spellMedia:{entries:r.entries}})??r.id;
+  if(!groups.has(key))groups.set(key,{...r,count:0});groups.get(key).count++;
+ }
+ return [...groups.values()];
+}
 const itemBy=(v,id)=>available(v).find(r=>r.id===id);
 const cantripPreview=(elements,duration,defensive)=>{
  const r=resolveElementalOutcome(elements,duration,{focus:'grimoire'});
@@ -262,15 +270,15 @@ export function installSpellMediaUI({viewport,view,dispatch,canUse=()=>true,regi
  }
  function draftFor(context,v){
   const k=tabs.some(([x])=>context?.kind===x)?context.kind:'scroll',id=context?.id??'';
-  const key=k+':'+id;let d=editorDrafts.get(key);
-  if(!d){d={tab:k,container:id,mode:'manual',selectedKnown:'',elements:['E'],duration:k==='card'?'2':'5',defensive:false};if(editorDrafts.size>=12)editorDrafts.delete(editorDrafts.keys().next().value);editorDrafts.set(key,d);}
+  const key=k+':'+id+':'+(context?.drop??'');let d=editorDrafts.get(key);
+  if(!d){d={tab:k,container:id,drop:context?.drop??'',cardId:k==='card'?id:'',mode:'manual',selectedKnown:'',elements:['E'],duration:k==='card'?'2':'5',defensive:false};if(editorDrafts.size>=12)editorDrafts.delete(editorDrafts.keys().next().value);editorDrafts.set(key,d);}
   return d;
  }
  function renderEditor(host,context={}){
   delete host.dataset.rendered;
   const v=read();
   if(!v){host.innerHTML='<p class="dim">Spell media is not available in this realm.</p>';return;}
-  const key=(context?.kind??'scroll')+':'+(context?.id??'');
+  const key=(context?.kind??'scroll')+':'+(context?.id??'')+':'+(context?.drop??'');
   if(editor?.root.isConnected&&host.contains(editor.root)&&editor.key===key){refreshEditor();return;}
   const panel=doc.createElement('section');panel.className='spell-media-editor';panel.dataset.spellMediaEditor='true';
   panel.innerHTML='<h3>Record and prepare magic</h3><p>Inscribe spells you know on physical media. Paper becomes a single-use scroll, cards fit in a deck, and parchment stores up to ten spells. The equipment and casting rules are enforced by the realm.</p><nav class="spell-media-nav" aria-label="Spell media categories">'+tabs.map(([k,n])=>'<button type="button" data-sm-tab="'+k+'">'+n+'</button>').join('')+'</nav><div data-sm-editor-body></div><p data-media-status role="status" aria-live="polite"></p>';
@@ -308,25 +316,25 @@ export function installSpellMediaUI({viewport,view,dispatch,canUse=()=>true,regi
   const kind=d.tab,limit=max(v,kind),options=(v.known??[]).filter(r=>r.duration<=limit);
   const target=kind==='parchment'?targetContainer(v,d):null;
   const count=kind==='scroll'?v.blank?.paper??0:kind==='card'?v.blank?.blankSpellCard??0:target?.entries?.length??0;
-  const summary=kind==='scroll'?count+' paper available · 20s maximum':kind==='card'?count+' blank cards available · '+limit+'s maximum ('+(v.limits?.cardRankSeconds??2)+'s ranks + '+(v.limits?.cardUpgradeSeconds??0)+'s magical upgrades)':target?count+'/10 inscriptions · '+limit+'s maximum per spell':'Prepare and select a parchment roll.';
-  return '<div class="spell-media-box"><h4>Write '+(kind==='scroll'?'a scroll':kind==='card'?'a card':'an inscription')+'</h4><p>'+esc(summary)+'</p><div class="spell-media-fields"><fieldset><legend>Choose a spell</legend><label>Source<select data-sm-field="mode"><option value="manual"'+(d.mode==='manual'?' selected':'')+'>Compose elemental recipe</option><option value="learned"'+(d.mode==='learned'?' selected':'')+'>Known recipes &amp; learned abilities</option></select></label><div data-sm-manual'+(d.mode==='manual'?'':' hidden')+'><div class="spell-media-elements">'+Object.entries(ELEMENTAL_CANTRIPS).map(([k,r])=>'<button type="button" data-sm-element="'+esc(k)+'" style="--element-color:'+esc(r.color)+'" title="Add '+esc(r.name)+'">'+esc(r.name)+'</button>').join('')+'</div><div class="spell-media-element-order" data-sm-elements></div><div class="spell-media-controls">'+actionButton('Remove last','pop')+actionButton('Clear','clear')+'</div></div><label data-sm-learned'+(d.mode==='learned'?'':' hidden')+'>Known spell<select data-sm-field="known" aria-label="Known spell"><option value="">Choose a learned spell</option>'+options.map(r=>'<option value="'+esc(r.id)+'"'+(r.id===d.selectedKnown?' selected':'')+'>'+esc(r.name)+' · '+esc(r.duration)+'s</option>').join('')+'</select></label></fieldset><fieldset><legend>Inscription</legend><label>Cast duration (seconds)<input data-sm-field="duration" type="number" min="0" max="'+limit+'" step="1" value="'+esc(d.duration)+'" inputmode="numeric"></label><label class="spell-media-check"><input data-sm-field="defensive" type="checkbox"'+(d.defensive?' checked':'')+'> Defensive ward</label><p>'+esc(kind==='card'?'Intelligence, Perception and Agility determine imprint capacity. Selected mana, spellcraft, ward and elemental mastery upgrades increase it further, to 99s. Cards cast without mana; offensive cards burn up, other cards return blank.':kind==='scroll'?'A scroll is destroyed only after a successful cast.':'Casting burns away the written ink, not the parchment itself.')+'</p><div class="spell-media-info"><strong data-sm-preview-name></strong><small data-sm-preview-description></small></div>'+actionButton(kind==='scroll'?'Inscribe scroll':kind==='card'?'Inscribe card':'Record spell','record')+'</fieldset></div></div>';
+  const summary=kind==='card'&&(d.drop||d.cardId)?'Inscribe the selected card in place · '+limit+'s maximum':kind==='scroll'?count+' paper available · 20s maximum':kind==='card'?count+' blank cards available · '+limit+'s maximum ('+(v.limits?.cardRankSeconds??2)+'s ranks + '+(v.limits?.cardUpgradeSeconds??0)+'s magical upgrades)':target?count+'/10 inscriptions · '+limit+'s maximum per spell':'Prepare and select a parchment roll.';
+  return '<div class="spell-media-box"><h4>Write '+(kind==='scroll'?'a scroll':kind==='card'?'a card':'an inscription')+'</h4><p>'+esc(summary)+'</p>'+(kind==='card'&&(d.cardId||d.drop)?actionButton('Write a new blank card','newCard'):'')+'<div class="spell-media-fields"><fieldset><legend>Choose a spell</legend><label>Source<select data-sm-field="mode"><option value="manual"'+(d.mode==='manual'?' selected':'')+'>Compose elemental recipe</option><option value="learned"'+(d.mode==='learned'?' selected':'')+'>Known recipes &amp; learned abilities</option></select></label><div data-sm-manual'+(d.mode==='manual'?'':' hidden')+'><div class="spell-media-elements">'+Object.entries(ELEMENTAL_CANTRIPS).map(([k,r])=>'<button type="button" data-sm-element="'+esc(k)+'" style="--element-color:'+esc(r.color)+'" title="Add '+esc(r.name)+'">'+esc(r.name)+'</button>').join('')+'</div><div class="spell-media-element-order" data-sm-elements></div><div class="spell-media-controls">'+actionButton('Remove last','pop')+actionButton('Clear','clear')+'</div></div><label data-sm-learned'+(d.mode==='learned'?'':' hidden')+'>Known spell<select data-sm-field="known" aria-label="Known spell"><option value="">Choose a learned spell</option>'+options.map(r=>'<option value="'+esc(r.id)+'"'+(r.id===d.selectedKnown?' selected':'')+'>'+esc(r.name)+' · '+esc(r.duration)+'s</option>').join('')+'</select></label></fieldset><fieldset><legend>Inscription</legend><label>Cast duration (seconds)<input data-sm-field="duration" type="number" min="0" max="'+limit+'" step="1" value="'+esc(d.duration)+'" inputmode="numeric"></label><label class="spell-media-check"><input data-sm-field="defensive" type="checkbox"'+(d.defensive?' checked':'')+'> Defensive ward</label><p>'+esc(kind==='card'?'Intelligence, Perception and Agility determine imprint capacity. Selected mana, spellcraft, ward and elemental mastery upgrades increase it further, to 99s. Cards cast without mana; offensive cards burn up, other cards return blank.':kind==='scroll'?'A scroll is destroyed only after a successful cast.':'Casting burns away the written ink, not the parchment itself.')+'</p><div class="spell-media-info"><strong data-sm-preview-name></strong><small data-sm-preview-description></small></div>'+actionButton(kind==='scroll'?'Inscribe scroll':kind==='card'?'Inscribe card':'Record spell','record')+'</fieldset></div></div>';
  }
  function listMarkup(v,d){
   const rows=tabItems(v,d.tab),target=targetContainer(v,d);
   if(d.tab==='deck'){
-   const cards=(target?.cards??[]),free=tabItems(v,'card'),hand=v.equipped?.id===target?.id?v.held?.length??0:0,cap=v.limits?.deck??30;
-   return '<div class="spell-media-columns"><section class="spell-media-box"><h4>Deck order · '+cards.length+' / '+cap+'</h4><p>Draws from the top. '+hand+' card(s) currently held. Move cards using arrows or drag.</p><div class="spell-media-list" data-panel-scroll="spell-deck-order">'+(target?cards.map((r,i)=>'<article class="spell-media-row" draggable="true" data-media-entry="'+esc(r.id)+'" data-sm-id="'+esc(target.id)+'" data-sm-index="'+i+'">'+entryLabel(r,'#'+(i+1))+actionButton('↑','reorder',{id:target.id,entry:r.id,index:i-1},i===0)+actionButton('↓','reorder',{id:target.id,entry:r.id,index:i+1},i===cards.length-1)+actionButton('Remove','deckRemove',{id:target.id,card:r.id})+'</article>').join('')||'<p>No cards in this deck.</p>':'<p>Select a deck first.</p>')+'</div></section><section class="spell-media-box"><h4>Loose recorded cards</h4><p>Only cards in your inventory can be put in a deck.</p><div class="spell-media-list" data-panel-scroll="spell-deck-cards">'+free.map(r=>'<article class="spell-media-row">'+entryLabel(r.entries?.[0]??r)+actionButton('Add','deckAdd',{id:target?.id??'',card:r.id},!target||cards.length>=cap)+'</article>').join('')+(free.length?'':'<p>Inscribe cards to fill a deck.</p>')+'</div></section></div>';
+   const cards=(target?.cards??[]),free=groupedCards(tabItems(v,'card')),hand=v.equipped?.id===target?.id?v.held?.length??0:0,cap=v.limits?.deck??30;
+   return '<div class="spell-media-columns"><section class="spell-media-box"><h4>Deck order · '+cards.length+' / '+cap+'</h4><p>Draws from the top. '+hand+' card(s) currently held. Move cards using arrows or drag.</p><div class="spell-media-list" data-panel-scroll="spell-deck-order">'+(target?cards.map((r,i)=>'<article class="spell-media-row" draggable="true" data-media-entry="'+esc(r.id)+'" data-sm-id="'+esc(target.id)+'" data-sm-index="'+i+'">'+entryLabel(r,'#'+(i+1))+actionButton('↑','reorder',{id:target.id,entry:r.id,index:i-1},i===0)+actionButton('↓','reorder',{id:target.id,entry:r.id,index:i+1},i===cards.length-1)+actionButton('Remove','deckRemove',{id:target.id,card:r.id})+'</article>').join('')||'<p>No cards in this deck.</p>':'<p>Select a deck first.</p>')+'</div></section><section class="spell-media-box"><h4>Loose recorded cards</h4><p>Only cards in your inventory can be put in a deck.</p><div class="spell-media-list" data-panel-scroll="spell-deck-cards">'+free.map(r=>'<article class="spell-media-row">'+entryLabel(r.entries?.[0]??r,'×'+r.count)+actionButton('Add one','deckAdd',{id:target?.id??'',card:r.id},!target||cards.length>=cap)+'</article>').join('')+(free.length?'':'<p>Inscribe cards to fill a deck.</p>')+'</div></section></div>';
   }
   if(d.tab==='parchment'){
    const spells=target?.entries??[];
    return '<section class="spell-media-box"><h4>Written spells · '+spells.length+'/10</h4><p>Priority order can be changed with the arrows or drag. Select the spell you want to cast when equipped.</p><div class="spell-media-list" data-panel-scroll="spell-parchment-order">'+spells.map((r,i)=>'<article class="spell-media-row" draggable="true" data-media-entry="'+esc(r.id)+'" data-sm-id="'+esc(target.id)+'" data-sm-index="'+i+'"'+(r.id===target.selectedId?' data-selected':'')+'>'+entryLabel(r,'#'+(i+1))+actionButton(r.id===target.selectedId?'Selected':'Select','select',{id:target.id,entry:r.id},r.id===target.selectedId)+actionButton('↑','reorder',{id:target.id,entry:r.id,index:i-1},i===0)+actionButton('↓','reorder',{id:target.id,entry:r.id,index:i+1},i===spells.length-1)+'</article>').join('')+(spells.length?'':'<p>No recorded spells yet.</p>')+'</div></section>';
   }
-  return '<section class="spell-media-box"><h4>Recorded '+(d.tab==='scroll'?'scrolls':'cards')+' · '+rows.length+'</h4><div class="spell-media-list" data-panel-scroll="spell-media-stock">'+rows.map(r=>'<article class="spell-media-row"'+(v.equipped?.id===r.id?' data-selected':'')+'>'+entryLabel(r.entries?.[0]??r)+(d.tab==='scroll'?equipButtons(v,r):'<span class="spell-media-tag">Deck-ready</span>')+'</article>').join('')+(rows.length?'':'<p>No recorded spells of this media type yet.</p>')+'</div></section>';
+  return '<section class="spell-media-box"><h4>Recorded '+(d.tab==='scroll'?'scrolls':'cards')+' · '+rows.length+'</h4><div class="spell-media-list" data-panel-scroll="spell-media-stock">'+(d.tab==='card'?groupedCards(rows):rows).map(r=>'<article class="spell-media-row"'+(v.equipped?.id===r.id?' data-selected':'')+'>'+entryLabel(r.entries?.[0]??r,r.count?'×'+r.count:'')+(d.tab==='scroll'?equipButtons(v,r):actionButton('Edit one','editCard',{id:r.id})+'<span class="spell-media-tag">Deck-ready</span>')+'</article>').join('')+(rows.length?'':'<p>No recorded spells of this media type yet.</p>')+'</div></section>';
  }
  function refreshEditor(force=false){
   const e=editor,v=read();if(!e||!e.root.isConnected||!v)return;
   const d=e.draft;for(const b of e.root.querySelectorAll('[data-sm-tab]'))b.setAttribute('aria-pressed',String(b.dataset.smTab===d.tab));
-  const stamp=JSON.stringify([d.tab,d.container,v.blank,v.equipped,v.limits?.deck,v.limits?.hand,v.limits?.cardSeconds,v.limits?.cardRankSeconds,v.limits?.cardUpgradeSeconds,v.held?.length,available(v).map(r=>[r.id,r.kind,r.selectedId,r.entries?.map(x=>[x.id,x.name]),r.cards?.map(x=>[x.id,x.name])]),(v.known??[]).map(r=>[r.id,r.duration])]);
+  const stamp=JSON.stringify([d.tab,d.container,d.drop,d.cardId,v.ground,v.blank,v.equipped,v.limits?.deck,v.limits?.hand,v.limits?.cardSeconds,v.limits?.cardRankSeconds,v.limits?.cardUpgradeSeconds,v.held?.length,available(v).map(r=>[r.id,r.kind,r.selectedId,r.entries?.map(x=>[x.id,x.name]),r.cards?.map(x=>[x.id,x.name])]),(v.known??[]).map(r=>[r.id,r.duration])]);
   if(force||e.stamp!==stamp||e.tab!==d.tab){
    const active=doc.activeElement?.dataset?.smField;
    e.tab=d.tab;e.stamp=stamp;
@@ -359,7 +367,7 @@ export function installSpellMediaUI({viewport,view,dispatch,canUse=()=>true,regi
    outcome.valid=false;outcome.description='This spell tier has not been unlocked. Choose a lower duration or improve the relevant SPECIAL stat.';
   }
   write(e.body.querySelector('[data-sm-preview-name]'),outcome.name);write(e.body.querySelector('[data-sm-preview-description]'),outcome.description);
-  const space=d.tab==='scroll'?v.blank?.paper>0:d.tab==='card'?v.blank?.blankSpellCard>0:target&&(target.entries?.length??0)<10;
+  const space=d.tab==='scroll'?v.blank?.paper>0:d.tab==='card'?(d.drop?!!(v.ground?.id===d.drop&&(v.ground?.blank>0||v.ground?.written)):d.cardId?!!itemBy(v,d.cardId):v.blank?.blankSpellCard>0):target&&(target.entries?.length??0)<10;
   e.body.querySelector('[data-sm-op=record]').disabled=e.busy||!outcome.valid||!space;
  }
  function handleEditorChange(event){
@@ -374,13 +382,15 @@ export function installSpellMediaUI({viewport,view,dispatch,canUse=()=>true,regi
  function handleEditorClick(event){
   const e=editor,b=event.target.closest('button');if(!e||!b||b.disabled||e.busy||!e.root.contains(b))return;
   const d=e.draft,v=read();
-  if(b.dataset.smTab){if(d.tab!==b.dataset.smTab){d.tab=b.dataset.smTab;d.container='';d.mode='manual';d.selectedKnown='';d.duration=d.tab==='card'?'2':'5';write(e.status,'');refreshEditor(true);}return;}
+  if(b.dataset.smTab){if(d.tab!==b.dataset.smTab){d.tab=b.dataset.smTab;d.container='';d.drop='';d.cardId='';d.mode='manual';d.selectedKnown='';d.duration=d.tab==='card'?'2':'5';write(e.status,'');refreshEditor(true);}return;}
   if(b.dataset.smElement){if(d.elements.length<3)d.elements.push(b.dataset.smElement);updatePreview();return;}
   const op=b.dataset.smOp;
+  if(op==='newCard'){d.cardId='';d.drop='';refreshEditor(true);return;}
+  if(op==='editCard'){d.cardId=b.dataset.smId;d.drop='';refreshEditor(true);return;}
   if(op==='pop'||op==='clear'){if(op==='clear')d.elements=[];else d.elements.pop();updatePreview();return;}
   if(op==='record'){
    const learned=d.mode==='learned'?(v.known??[]).find(r=>r.id===d.selectedKnown):null;
-   const fields={media:d.tab,...(d.tab==='parchment'?{id:targetContainer(v,d)?.id}:{}),
+   const fields={media:d.tab,...(d.tab==='parchment'?{id:targetContainer(v,d)?.id}:d.tab==='card'&&d.drop?{drop:d.drop}:d.tab==='card'&&d.cardId?{id:d.cardId}:{}),
     elements:[...(learned?.elements??d.elements)],duration:learned?.duration??Number(d.duration),defensive:learned?.defensive??d.defensive,...(learned?.proceduralId?{proceduralId:learned.proceduralId}:{})};
    void submitEditor('record',fields);return;
   }

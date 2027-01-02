@@ -5,7 +5,11 @@ import {priceAnyMarket,recordMarketTrade} from './market-pricing.mjs';
 import {buildingLevel,buildingWorkRate} from './building-levels.mjs';
 import {awardCivicLabor} from './civic-ranks.mjs';
 import {INDUSTRY_ITEMS,INDUSTRY_RECIPES,industryRecipes,industryOutputs,industryBatchSeconds} from './industry.mjs';
-import {DAY,realmCalendarTime,realmDayPhase,realmDayLength,realmSunHours,realmSunIsUp,cellKey,chunkAt,hash,wetPlacementTile,wetPlacementFootprint,nodeAt,roadTier,wallBlocks} from './world.mjs';
+import {DAY,realmCalendarTime,realmDayPhase,realmDayLength,realmSunHours,realmSunIsUp,cellKey,chunkAt,hash,wetPlacementTile,wetPlacementFootprint,nodeAt,resourcePositionAt,roadTier,roadBodyCell,roadBridgeAt,bridgeJointWidth,roadLandHexesForCell,wallBlocks} from './world.mjs';
+import {architectureOutline} from './architecture.mjs';
+import {segmentGap} from './road-alignment.mjs';
+import {hexCorners,hexesOverRect,TERRAIN_HEX_RADIUS} from './hex-grid.mjs';
+import {workedRoadHex} from './worked-road.mjs';
 import {GEAR,HOUSING,JOBS,REALM_SPELLS,realmSoulScrollStock,display,itemPrice} from './rules.mjs';
 import {bindMarketBag,stampMarketBag,withdrawMarketOrigin,receiveMarketOrigins,marketMadeAvailable,strictTownMarkets,townMarketPriceStock} from './shop.mjs';
 import {GEAR_BLUEPRINTS,gearBuild,gearCommissionCost,generateGearPart,gearEquippedItem} from './gear.mjs';
@@ -147,7 +151,8 @@ function civIntersects(a,b,c,d){
  const a1=civOrient(a,b,c),a2=civOrient(a,b,d),b1=civOrient(c,d,a),b2=civOrient(c,d,b);
  return a1*a2<0&&b1*b2<0||civOnEdge(a,b,c)||civOnEdge(a,b,d)||civOnEdge(c,d,a)||civOnEdge(c,d,b);
 }
-export function insideMarketZone(points,x,y){
+function civMarketInsideRing(points,x,y){
+ if(!points?.length)return false;
  const test={x,y};let inside=false;
  for(let j=points.length-1,i=0;i<points.length;j=i++){
   const a=points[j],b=points[i];
@@ -155,6 +160,23 @@ export function insideMarketZone(points,x,y){
   if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)inside=!inside;
  }
  return inside;
+}
+export function insideMarketZone(zone,x,y){
+ if(Array.isArray(zone))return civMarketInsideRing(zone,x,y);
+ return civMarketInsideRing(zone?.points,x,y)&&!(zone.holes??[]).some(ring=>civMarketInsideRing(ring,x,y));
+}
+const civMarketRingGap=(points,p)=>{
+ if(!points?.length)return Infinity;
+ let gap=Infinity;
+ for(let i=0;i<points.length;i++)gap=Math.min(gap,segmentGap(p,points[i],points[(i+1)%points.length]));
+ return gap;
+};
+// Used by both the placement survey and later roads/buildings. An excluded
+// courtyard does not become occupied merely because it lies inside the rim.
+export function civicMarketZoneTouches(zone,p,radius=0){
+ if(!zone?.points?.length)return false;
+ if(insideMarketZone(zone,p.x,p.y))return true;
+ return [zone.points,...(zone.holes??[])].some(ring=>civMarketRingGap(ring,p)<radius);
 }
 const civOwns=(s,f,x,y)=>territoryAt(s,x,y)===f.id;
 function civStallGround(s,x,y,places){
@@ -194,6 +216,9 @@ function civMarketLayout(s,f,input,check=null){
  if(Math.abs(area)<12||Math.abs(area)>280)return civicNo('Mark an area between 6 and 140 square tiles.');
  const l=Math.min(...points.map(a=>a.x)),r=Math.max(...points.map(a=>a.x)),t=Math.min(...points.map(a=>a.y)),b=Math.max(...points.map(a=>a.y));
  const candidates=[],places=check?.places??Object.values(s.buildings).filter(o=>o.hp>0&&!o.buried);
+ // A manually drawn zone also cannot reserve a road or building interior.
+ const geometry=civMarketGeometry(s,l,t,r,b,places);
+ if(geometry.overlaps(points))return civicNo('Keep the market boundary clear of roads, buildings, and obstructing resources.');
  for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){
   if(!insideMarketZone(points,x,y))continue;
   if(!civOwns(s,f,x,y))return civicNo('The whole market must be within your claim.');
@@ -212,38 +237,211 @@ function civMarketLayout(s,f,input,check=null){
 
 const civAdvisorAt=(s,f,n)=>n&&f?.generated&&f.type==='flag'&&f.hp>0&&!f.estateUnclaimed&&f.advisor===n?.id&&
  n.flag===f.id&&n.advisor&&n.hp>0&&!n.dead&&!n.ghost&&!n.party&&!n.unit&&!n.watch;
-const civMarketBox=(x,y,r)=>{
- const left=Math.floor(x)+.5-r,north=Math.floor(y)+.5-r;
- return [{x:left,y:north},{x:left+2*r,y:north},{x:left+2*r,y:north+2*r},{x:left,y:north+2*r}];
-};
-// Check only a bounded portion of the public market neighborhood at a time.
-export function civicAdvisorMarketPlan(s,f,n,market,depot,step=0,clear=null){
- if(!civAdvisorAt(s,f,n)||f.marketZone||!civicPublicMarket(market,f.id)||!civicPublicSupply(depot,f.id,'store'))return null;
- const places=Object.values(s.buildings).filter(b=>b.hp>0&&!b.buried&&civGap(b,f)<24+(b.radius??0));
- const points=[];
- for(const anchor of [market,f,depot]){
-  for(let d=4;d<=13;d+=2)for(let i=0;i<12;i++){
-   const angle=i*Math.PI/6+(d%3)*Math.PI/12, x=Math.floor(anchor.x+Math.cos(angle)*d)+.5,
-    y=Math.floor(anchor.y+Math.sin(angle)*d)+.5;
-   if(civGap({x,y},f)<=15)points.push({x,y});
+// Half-tile cells are a conservative survey lattice, not the saved market.
+// We trace their union into world-space boundaries after visiting every
+// connected candidate. The full cell (not just its center) is kept off the
+// actual collision footprint, including angled buildings and curved roads.
+const civMarketStep=.5,civMarketHalf=civMarketStep/2,civMarketCellR=Math.SQRT2*civMarketHalf+.035,
+ civMarketSurveyRadius=10.5,civMarketRoadAccess=1.6,civMarketMaxCells=560,civMarketMinCells=24;
+const civMarketDirs=[[1,0],[0,1],[-1,0],[0,-1]];
+const civMarketKey=(i,j)=>i+','+j;
+const civMarketCell=(i,j)=>({i,j,x:(i+.5)*civMarketStep,y:(j+.5)*civMarketStep});
+const civMarketPolyGap=(poly,p)=>civMarketInsideRing(poly,p.x,p.y)?0:civMarketRingGap(poly,p);
+function civMarketStrip(a,b,width){
+ const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(!len||!(width>0))return null;
+ const u=-dy*width/(2*len),v=dx*width/(2*len);
+ return [{x:a.x+u,y:a.y+v},{x:b.x+u,y:b.y+v},{x:b.x-u,y:b.y-v},{x:a.x-u,y:a.y-v}];
+}
+// Build a bounded spatial index once per survey. RoadBodyCell is the same
+// actual travel/render body, with bridges and worked earth added explicitly.
+function civMarketGeometry(s,l,t,r,b,places){
+ const bins=new Map(),all=[],S=2,margin=civMarketRoadAccess+civMarketCellR;
+ const add=(poly=null,circle=null,road=false)=>{
+  if(!poly&&!circle)return;
+  const x=poly?poly.map(p=>p.x):[circle.x-circle.r,circle.x+circle.r],y=poly?poly.map(p=>p.y):[circle.y-circle.r,circle.y+circle.r];
+  const left=Math.min(...x),right=Math.max(...x),top=Math.min(...y),bottom=Math.max(...y);
+  if(left>r+margin||right<l-margin||top>b+margin||bottom<t-margin)return;
+  const row={poly,circle,road,left,right,top,bottom};all.push(row);
+  for(let j=Math.floor((top-margin)/S);j<=Math.floor((bottom+margin)/S);j++)
+   for(let i=Math.floor((left-margin)/S);i<=Math.floor((right+margin)/S);i++){
+    const k=civMarketKey(i,j);let arr=bins.get(k);if(!arr)bins.set(k,arr=[]);arr.push(row);
+   }
+ };
+ const near=(x,y)=>x>=l-margin&&x<=r+margin&&y>=t-margin&&y<=b+margin;
+ for(const p of places){
+  const radius=p.radius??1;if(p.x+radius+2<l||p.x-radius-2>r||p.y+radius+2<t||p.y-radius-2>b)continue;
+  if(['flag','well'].includes(p.type)||p.fortWall){add(null,{x:p.x,y:p.y,r:radius*.82+.16});continue;}
+  const angle=Number.isFinite(p.angle)?p.angle:(p.facing??0)*Math.PI/2,c=Math.cos(angle),d=Math.sin(angle);
+  add(architectureOutline(p,.20).map(([u,v])=>({x:p.x+u*c-v*d,y:p.y+u*d+v*c})));
+  // Keep the door apron open for buyers and residents, too.
+  const frame=architectureOutline(p),door=Math.max(...frame.map(a=>a[0])),a={x:p.x+c*door,y:p.y+d*door};
+  add(civMarketStrip(a,{x:a.x+c*.85,y:a.y+d*.85},1.1));
+ }
+ for(let j=Math.floor(t)-4;j<=Math.floor(b)+4;j++)for(let i=Math.floor(l)-4;i<=Math.floor(r)+4;i++){
+  const row=roadBodyCell(s,i,j);
+  if(row){
+   const bridge=row.tier!=='foot'?roadBridgeAt(s,i,j):null;
+   if(bridge){
+    for(const e of bridge.edges)add(civMarketStrip(bridge,e,e.width),null,true);
+    const joint=bridgeJointWidth(bridge);if(joint)add(null,{x:bridge.x,y:bridge.y,r:joint*.5},true);
+   }
+   if(!bridge?.deck)for(const h of roadLandHexesForCell(s,i,j))add(hexCorners(h.q,h.r,TERRAIN_HEX_RADIUS),null,true);
+  }
+  // Forest, boulders, stumps and similar real obstructions remain outside
+  // the reserved market. Soft grass doesn't prescribe the perimeter.
+  if(near(i+.5,j+.5)){
+   const kind=nodeAt(s,i,j);
+   if(kind&&kind!=='clear'&&kind!=='grass'){
+    const p=resourcePositionAt(s,i,j);add(null,{x:p.x,y:p.y,r:kind==='stone'?.34:.26});
+   }
   }
  }
- const unique=[...new Map(points.map(q=>[q.x+','+q.y,q])).values()];
- unique.sort((a,b)=>civGap(a,market)+civGap(a,depot)*.28-civGap(b,market)-civGap(b,depot)*.28||a.x-b.x||a.y-b.y);
- const end=Math.min(step+10,unique.length);
- for(let i=step;i<end;i++)for(const r of [2,1.5]){
-  const zone=civMarketLayout(s,f,civMarketBox(unique[i].x,unique[i].y,r),{clear,places});
-  if(zone.slots)return {zone,stand:zone.slots[0],next:i+1,market:market.id,depot:depot.id};
- }
- return end<unique.length?{next:end}:null;
+ if(s.fineEarth)for(const h of hexesOverRect(l-margin,t-margin,r+margin,b+margin,TERRAIN_HEX_RADIUS))
+  if(workedRoadHex(s,h.q,h.r))add(hexCorners(h.q,h.r,TERRAIN_HEX_RADIUS),null,true);
+ const query=p=>{
+  let obstacle=Infinity,road=Infinity;
+  for(const row of bins.get(civMarketKey(Math.floor(p.x/S),Math.floor(p.y/S)))??[]){
+   if(Math.max(row.left-p.x,p.x-row.right,row.top-p.y,p.y-row.bottom)>margin)continue;
+   const gap=row.circle?Math.max(0,civGap(p,row.circle)-row.circle.r):civMarketPolyGap(row.poly,p);
+   if(row.road)road=Math.min(road,gap);else obstacle=Math.min(obstacle,gap);
+  }
+  return {road,obstacle};
+ };
+ // Manual boundaries can be diagonal or concave; intersect the actual
+ // shape rather than sampling them and missing a thin path between samples.
+ query.overlaps=points=>all.some(({poly,circle,left,right,top,bottom})=>{
+  if(left>r||right<l||top>b||bottom<t)return false;
+  if(circle)return civMarketPolyGap(points,circle)<=circle.r;
+  if(points.some(p=>civMarketInsideRing(poly,p.x,p.y))||poly.some(p=>civMarketInsideRing(points,p.x,p.y)))return true;
+  return points.some((p,i)=>poly.some((q,j)=>civIntersects(p,points[(i+1)%points.length],q,poly[(j+1)%poly.length])));
+ });
+ return query;
 }
-// The advisor must actually visit the site; stale plans cannot mark it from afar.
+function civMarketProbe(s,f,market,places,clear,bounds){
+ const gap=civMarketGeometry(s,...bounds,places),wet=new Map();
+ const claim=(p)=>{
+  if(!civOwns(s,f,p.x,p.y))return false;
+  for(const [dx,dy] of [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]])
+   if(!civOwns(s,f,p.x+dx*civMarketHalf,p.y+dy*civMarketHalf))return false;
+  return true;
+ };
+ return p=>{
+  if(civGap(p,market)>civMarketSurveyRadius-civMarketCellR||civGap(p,f)>18-civMarketCellR||!claim(p))return null;
+  const g=gap(p);if(Math.min(g.road,g.obstacle)<=civMarketCellR)return null;
+  // A square's corners may be in a neighboring coarse terrain cell.
+  for(let j=Math.floor(p.y-civMarketHalf);j<=Math.floor(p.y+civMarketHalf);j++)for(let i=Math.floor(p.x-civMarketHalf);i<=Math.floor(p.x+civMarketHalf);i++){
+   const k=civMarketKey(i,j);let q=wet.get(k);if(q===undefined){q=wetPlacementTile(s,i,j);wet.set(k,q);}if(q)return null;
+  }
+  if(wallBlocks(s,p.x,p.y,civMarketCellR)||clear&&!clear(p.x,p.y,civMarketCellR))return null;
+  return {...p,road:g.road};
+ };
+}
+function civMarketCellOutline(cells){
+ const keys=new Set(cells.map(p=>civMarketKey(p.i,p.j))),edges=new Map(),outgoing=new Map();
+ const add=(a,b,dir)=>{
+  const k=civMarketKey(...a),id=k+'>'+civMarketKey(...b),e={a,b,id,dir};edges.set(id,e);
+  let rows=outgoing.get(k);if(!rows)outgoing.set(k,rows=[]);rows.push(e);
+ };
+ for(const {i,j} of cells){
+  if(!keys.has(civMarketKey(i,j-1)))add([i,j],[i+1,j],0);
+  if(!keys.has(civMarketKey(i+1,j)))add([i+1,j],[i+1,j+1],1);
+  if(!keys.has(civMarketKey(i,j+1)))add([i+1,j+1],[i,j+1],2);
+  if(!keys.has(civMarketKey(i-1,j)))add([i,j+1],[i,j],3);
+ }
+ const rings=[];
+ while(edges.size){
+  let e=edges.values().next().value,first=e.a,ring=[];
+  while(e){
+   ring.push(e.a);edges.delete(e.id);
+   if(e.b[0]===first[0]&&e.b[1]===first[1])break;
+   // Prefer a right turn at a shared corner. This preserves closed rings
+   // at pinches and never treats diagonal cells as a connected market.
+   const turn=q=>[1,0,3,2][(q.dir-e.dir+4)%4];
+   e=(outgoing.get(civMarketKey(...e.b))??[]).filter(q=>edges.has(q.id)).sort((a,b)=>turn(a)-turn(b))[0];
+  }
+  if(!e||ring.length<4)return null;
+  ring=ring.filter((p,i)=>{
+   const a=ring[(i+ring.length-1)%ring.length],b=ring[(i+1)%ring.length];
+   return (p[0]-a[0])*(b[1]-p[1])!==(p[1]-a[1])*(b[0]-p[0]);
+  }).map(([x,y])=>({x:x*civMarketStep,y:y*civMarketStep}));
+  const area=ring.reduce((n,p,i)=>{const q=ring[(i+1)%ring.length];return n+p.x*q.y-q.x*p.y;},0)*.5;
+  if(area)rings.push({ring,area});
+ }
+ const outer=rings.filter(q=>q.area>0);
+ if(outer.length!==1)return null;
+ return {points:outer[0].ring,holes:rings.filter(q=>q.area<0).map(q=>q.ring),area:cells.length*civMarketStep*civMarketStep};
+}
+function civMarketSlotPoints(s,cells,places,clear,market,depot){
+ const keys=new Set(cells.map(p=>civMarketKey(p.i,p.j))),ordered=cells.slice().sort((a,b)=>civGap(a,market)+.18*civGap(a,depot)-civGap(b,market)-.18*civGap(b,depot)||a.i-b.i||a.j-b.j),slots=[];
+ for(const p of ordered){
+  if(slots.some(q=>civGap(q,p)<2.4))continue;
+  // Three cells across each axis reserve a real 1.5 × 1.5 pitch.
+  if(![-1,0,1].every(i=>[-1,0,1].every(j=>keys.has(civMarketKey(p.i+i,p.j+j)))))continue;
+  if(!civStallGround(s,p.x,p.y,places)||clear&&!clear(p.x,p.y,.95))continue;
+  slots.push({x:p.x,y:p.y});if(slots.length>=6)break;
+ }
+ return slots;
+}
+const civMarketBounds=m=>[m.x-civMarketSurveyRadius,m.y-civMarketSurveyRadius,m.x+civMarketSurveyRadius,m.y+civMarketSurveyRadius];
+function civMarketPlaces(s,m){return Object.values(s.buildings).filter(b=>b.hp>0&&!b.buried&&civGap(b,m)<civMarketSurveyRadius+(b.radius??1)+5);}
+export function civicAdvisorMarketPlan(s,f,n,market,depot,step=0,clear=null){
+ if(!civAdvisorAt(s,f,n)||f.marketZone||!civicPublicMarket(market,f.id)||!civicPublicSupply(depot,f.id,'store'))return null;
+ const places=civMarketPlaces(s,market),bounds=civMarketBounds(market),[l,t,r,b]=bounds,probe=civMarketProbe(s,f,market,places,clear,bounds);
+ const cells=new Map();
+ for(let j=Math.floor(t/civMarketStep);j<=Math.floor(b/civMarketStep);j++)for(let i=Math.floor(l/civMarketStep);i<=Math.floor(r/civMarketStep);i++){
+  const p=probe(civMarketCell(i,j));if(p)cells.set(civMarketKey(i,j),p);
+ }
+ // Flood every component, ordered by actual usable area, not the first
+ // rectangle with one free pitch. A component must meet an existing road.
+ const seen=new Set(),patches=[];
+ for(const [key,p] of cells){
+  if(seen.has(key))continue;
+  const rows=[p];seen.add(key);
+  for(let at=0;at<rows.length;at++)for(const [dx,dy] of civMarketDirs){
+   const k=civMarketKey(rows[at].i+dx,rows[at].j+dy),q=cells.get(k);
+   if(q&&!seen.has(k)){seen.add(k);rows.push(q);}
+  }
+  const frontage=rows.filter(p=>p.road<=civMarketRoadAccess);
+  if(rows.length>=civMarketMinCells&&frontage.length)patches.push({rows,frontage});
+ }
+ patches.sort((a,b)=>b.rows.length-a.rows.length);
+ let best=null;
+ for(const patch of patches){
+  if(best&&Math.min(patch.rows.length,civMarketMaxCells)<best.cells.length)break;
+  let selected=patch.rows;
+  if(selected.length>civMarketMaxCells){
+   // Respect the same 140-square-tile limit as hand-drawn markets. Start
+   // on the nearest roadside frontage and retain contiguous cells.
+   const start=patch.frontage.sort((a,b)=>civGap(a,market)-civGap(b,market)||a.i-b.i||a.j-b.j)[0];
+   selected=[start];const keep=new Set([civMarketKey(start.i,start.j)]);
+   outer:for(let at=0;at<selected.length;at++)for(const [dx,dy] of civMarketDirs){
+    const k=civMarketKey(selected[at].i+dx,selected[at].j+dy),q=cells.get(k);
+    if(q&&!keep.has(k)){keep.add(k);selected.push(q);if(selected.length===civMarketMaxCells)break outer;}
+   }
+  }
+  const slots=civMarketSlotPoints(s,selected,places,clear,market,depot);if(!slots.length)continue;
+  const outline=civMarketCellOutline(selected);if(!outline)continue;
+  const score=civGap(slots[0],market);
+  if(!best||selected.length>best.cells.length||selected.length===best.cells.length&&score<best.score)
+   best={zone:{...outline,slots,contour:1},stand:slots[0],cells:selected.map(({i,j})=>({i,j})),score,market:market.id,depot:depot.id};
+ }
+ return best;
+}
+// The advisor must visit the site and revalidate every reserved tile,
+// including new works or roads laid while they were walking.
 export function civicAdvisorMarkMarket(s,f,n,plan,clear=null){
+ const market=s.buildings[plan?.market],depot=s.buildings[plan?.depot];
  if(!civAdvisorAt(s,f,n)||f.marketZone||n.inside||!plan?.stand||civGap(n,plan.stand)>1.55||
-  !civicPublicMarket(s.buildings[plan.market],f.id)||!civicPublicSupply(s.buildings[plan.depot],f.id,'store'))return false;
- const zone=civMarketLayout(s,f,plan.zone.points,{clear});
- if(!zone.slots)return false;
- f.marketZone={...zone,advisor:n.id,x:plan.stand.x,y:plan.stand.y};
+  !civicPublicMarket(market,f.id)||!civicPublicSupply(depot,f.id,'store')||plan.zone?.contour!==1)return false;
+ const places=civMarketPlaces(s,market),probe=civMarketProbe(s,f,market,places,clear,civMarketBounds(market));
+ const [l,t,r,b]=civMarketBounds(market),cells=[];
+ for(let j=Math.floor(t/civMarketStep);j<=Math.floor(b/civMarketStep);j++)for(let i=Math.floor(l/civMarketStep);i<=Math.floor(r/civMarketStep);i++){
+  const cell=civMarketCell(i,j);if(insideMarketZone(plan.zone,cell.x,cell.y))cells.push(probe(cell));
+ }
+ if(cells.length< civMarketMinCells||cells.length>civMarketMaxCells||cells.some(p=>!p)||!cells.some(p=>p.road<=civMarketRoadAccess))return false;
+ const boundary=civMarketCellOutline(cells),slots=civMarketSlotPoints(s,cells,places,clear,market,depot);
+ if(!boundary||!slots.length||!slots.some(q=>civGap(q,plan.stand)<.01))return false;
+ f.marketZone={...boundary,slots,contour:1,advisor:n.id,x:plan.stand.x,y:plan.stand.y};
  return true;
 }
 

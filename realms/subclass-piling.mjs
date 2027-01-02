@@ -1,7 +1,7 @@
 // A genuine paid wooden stake with directional half cover, physical contact
 // spikes and a sampled, voluntary vault. No ordinary movement may clip it.
 import {canSummonSubclassMinion,summonSubclassMinion,elementalGolemOwner} from './elemental-golems.mjs';
-import {sameRealmLand,hash,groundHeight} from './world.mjs';
+import {sameRealmLand,hash,groundHeight,realmGroundSupport} from './world.mjs';
 import {fineWaterCell} from './fine-water.mjs';
 import {terrainHex} from './hex-grid.mjs';
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -117,6 +117,7 @@ export function applyMarshPole(ctx){
 export function shallowWaterLift(s,p){
  if(!(p?.subclassWaterWalkUntil>s.time)||p.inside||p.livestockMount||p.chassisRide||p.bodyCart||p.fortWall||p.bridgeUnder||Number.isFinite(p.excavationZ)||s.fineWaterVersion!==1)return 0;
  const w=fineWaterCell(s,...terrainHex(p.x,p.y));
- if(w.ice||!Number.isFinite(w.head)||w.depth<.035||w.depth>.55)return 0;
- return Math.max(0,Math.min(.55,w.head-groundHeight(s,p.x,p.y)));
+ if(w.ice||!Number.isFinite(w.head))return 0;
+ const depth=w.head-realmGroundSupport(s,p.x,p.y,p.bridgeUnder);
+ return depth>=.035&&depth<=.55?depth:0;
 }

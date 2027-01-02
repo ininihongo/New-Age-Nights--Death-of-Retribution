@@ -197,17 +197,17 @@ const gridRowAttrs=c=>' data-inventory-grid-row="'+rpgEsc(JSON.stringify([c.item
 const inventoryMenuAttrs=section=>section==='inventory'||section==='inventoryAccessory'||section.startsWith('inventory-')||(section.startsWith('physicalPack')||section.startsWith('corpseLoot')||section.startsWith('bucketInventory'))?' data-inventory-item aria-description="Click for information; right-click or hold for actions."':'';
 const lootIcon=(token,icon,objectIcons)=>objectIcons&&token?'<canvas class="loot-model-icon" width="62" height="62" data-catalog-preview="'+rpgEsc(token)+'" aria-hidden="true" hidden></canvas><span class="loot-fallback-icon">'+pixelIcon(token,icon)+'</span>':pixelIcon(token,icon);
 function pixelCell(item,section,index,c=null,normal=false,editable=false,objectIcons=false){
- const stamp=section+':'+item.id+':'+(normal?c.stackIndex:index),amount=c?.n??item.n??0,preview=item.object??null;
+ const stamp=section+':'+item.id+':'+(normal?c.stackIndex:index),amount=item.deckCount??c?.n??item.n??0,preview=item.object??null;
  const hand=section==='inventory'&&item.handDrag?' data-hand-drag="'+rpgEsc(JSON.stringify(item.handDrag))+'"':'';
  const coords=normal?' style="'+pos('x',c.x+1)+pos('y',c.y+1)+pos('w',c.w)+pos('h',c.h)+'"':'';
- return '<button type="button" class="pixel-cell'+(normal?' pixel-cell-placed':'')+'" data-item-popup="'+rpgEsc(stamp)+'" data-act="rpgFocus" data-section="'+section+'" data-id="'+rpgEsc(item.id)+'" aria-label="'+rpgEsc(item.name+(amount>1?' × '+amount:''))+'"'+
+ return '<button type="button" class="pixel-cell'+(normal?' pixel-cell-placed':'')+'" data-item-popup="'+rpgEsc(stamp)+'" data-act="rpgFocus" data-section="'+section+'" data-id="'+rpgEsc(item.id)+'" aria-label="'+rpgEsc(item.name+(item.deckCount!=null?' · '+amount+' cards remaining':amount>1?' × '+amount:''))+'"'+
   (preview?previewAttributes(preview,item.name):'')+coords+hand+inventoryMenuAttrs(section)+(editable&&c?gridRowAttrs(c)+(normal?' aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"':''):'')+'>' +lootIcon(preview,item.icon,objectIcons)+
-  (amount>1?'<span class="pixel-stack" aria-hidden="true">'+amount+'</span>':'')+(item.marked?'<span class="pixel-equipped" aria-hidden="true">✓</span>':'')+'</button>'+itemTemplate(item,section,stamp,c?.n);
+  (amount>1||item.deckCount!=null?'<span class="pixel-stack" aria-hidden="true">'+amount+'</span>':'')+(item.marked?'<span class="pixel-equipped" aria-hidden="true">✓</span>':'')+'</button>'+itemTemplate(item,section,stamp,c?.n);
 }
 export function renderInventoryAccessory(item){return pixelCell(item,'inventoryAccessory',0);}
 export function renderInventoryGrid(grid,allItems,section='inventory',{filter=null,unpacked=false,transfer=null,objectIcons=false,caption=null,counter=null}={}){
  if(!grid)return '';
- const grouped=new Map(allItems.map(v=>[v.id,v])),match=item=>!filter||filter.has(item.id),used=new Set(),dragStacks=grid.editable||transfer;
+ const grouped=new Map(allItems.map(v=>[v.id,v])),stackedCards=new Set([...grid.entries,...grid.overflow].flatMap(r=>(r.cardIds??[]).slice(1).map(id=>'gear:'+id))),match=item=>!filter||filter.has(item.id),used=new Set(),dragStacks=grid.editable||transfer;
  const lookup=entry=>{const key=entry.key??itemKey(entry.item);return grouped.get(key)??(unpacked?{id:key,object:'item:'+entry.item,name:display(entry.item),icon:'pack',label:'Stored item',info:[['Quantity',entry.n]]}:null);};
  const toCell=(entry,i)=>{const item=lookup(entry);if(item)used.add(item.id);
   return item&&match(item)?pixelCell(item,section,i,entry,true,dragStacks,objectIcons):'<span'+(grid.editable?gridRowAttrs(entry):'')+' aria-hidden="true" class="pixel-cell pixel-cell-placed pixel-cell-muted" style="'+pos('x',entry.x+1)+pos('y',entry.y+1)+pos('w',entry.w)+pos('h',entry.h)+'"></span>';
@@ -215,7 +215,7 @@ export function renderInventoryGrid(grid,allItems,section='inventory',{filter=nu
  const ordered=entries=>[...entries].sort((a,b)=>abc(lookup(a)?.name??a.item,lookup(b)?.name??b.item)||a.stackIndex-b.stackIndex);
  const rows=ordered(grid.entries).map(toCell).join('');
  const overflow=ordered(grid.overflow).flatMap((e,i)=>{const item=lookup(e);if(item)used.add(item.id);return item&&match(item)?[pixelCell(item,section,'overflow-'+i,e,false,dragStacks,objectIcons)]:[];}).join('');
- const extras=allItems.filter(item=>!used.has(item.id)&&match(item)).sort(rpgByName);
+ const extras=allItems.filter(item=>!used.has(item.id)&&!stackedCards.has(item.id)&&match(item)).sort(rpgByName);
  const extra=extras.length?'<section class="pixel-carry-extra"><h3>Equipped &amp; separate items</h3><div class="pixel-cell-strip">'+extras.map((item,i)=>pixelCell(item,section,'extra-'+i)).join('')+'</div></section>':'';
  return '<section class="pixel-carry" data-inventory-shell><div class="pixel-carry-cap"><strong>'+rpgEsc(caption??storageKindCaption[grid.kind]??storageKindCaption.pockets)+'</strong><span>'+rpgEsc(counter??(grid.used+' / '+grid.total+' spaces'))+'</span></div><div class="pixel-grid-scroll" data-panel-scroll="pixel-gear:'+rpgEsc(grid.container??section)+'">'+
   '<div class="pixel-bag-grid" role="group" aria-label="'+rpgEsc(grid.width+' by '+grid.height+' inventory grid')+'"'+(dragStacks?' data-inventory-container="'+rpgEsc(grid.container)+'" data-grid-width="'+grid.width+'" data-grid-height="'+grid.height+'"':'')+
@@ -524,7 +524,8 @@ export function packEntries(p,tab,filter='all',healingPower=1,realmTime=0){
    // actual name in the grid, and open the validated media interface to equip.
    const name=g.name??spellMediaNames[g.kind],kind=spellMediaTabs[g.kind];
    put({id:'gear:'+g.id,object:'item:'+g.kind,name,icon:'scroll',label:spellMediaNames[g.kind],tag:equipped.has(g.id)?'Equipped':'',marked:equipped.has(g.id),
-    info:[stat('Medium',spellMediaNames[g.kind])],actions:[rpgButton('Manage spell media','spellMediaOpen',{kind,id:g.id},true)]});
+     ...(g.kind==='spellDeck'?{deckCount:Math.max(0,(g.spellMedia?.cards?.length??0)-(p.spellMediaDraw?.deckId===g.id?(p.spellMediaDraw.held?.filter(id=>g.spellMedia.cards.some(r=>r.id===id)).length??0):0))}:{}),
+    info:[stat('Medium',spellMediaNames[g.kind]),...(g.kind==='spellDeck'?[stat('Unspent cards',g.spellMedia?.cards?.length??0)]:[])],actions:[rpgButton('Manage spell media','spellMediaOpen',{kind,id:g.id},true)]});
    continue;
   }
   const def=GEAR[g.kind],v=gearStats(g)??{},slot=def?.slot??'weapon',marked=equipped.has(g.id);

@@ -411,6 +411,7 @@ export function cinematicTerrainImpact(s,c,p,at,v,api,fits=null){
  }
  if(!changed.length)return null;
  api.weatherChanged(s,changed);
+ api.voxelImpact?.(s,c,center,radius,strength,v);
  return {center,radius,cells:changed.length,moved,footprint:new Set(changed.map(q=>hexKey(q.q,q.r)))};
 }
 

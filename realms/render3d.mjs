@@ -1,3 +1,5 @@
+import {stageIndexedFaces,createGpuPackedStream} from './mesh-kernel.mjs';
+import {volumetricTerrainActive,volumetricSmoothPatch,volumetricField,withVolumeRenderQueries} from './world.mjs';
 import {boatSpec,actorBoat,boatDeckZ,boatActorLift} from './boats.mjs';
 import {drawBoatMesh} from './boat-art.mjs';
 import {grassHabitat,grassModelDetail,woodlandCoverAt,woodlandPlantDetail,addWoodlandPlant,foliageVisible,foliageCacheRadii} from './resource-art.mjs';
@@ -44,7 +46,7 @@ import {FORT_DECK,FORT_WIDTH,FORT_STAIR_RUN,FORT_STAIR_WIDTH,fortStair,fortWallB
 import {withoutActorWork} from './work-visual.mjs';
 import {fineWaterParentCells,fineWaterView} from './fine-water.mjs';
 import {fineOceanCrest,fineWaterRelief} from './terrain3d.mjs';
-import {fineTerrainActive} from './world.mjs';
+import {fineTerrainActive,fineHexSurface} from './world.mjs';
 import {fineTerrainFacets,excavationFaces} from './terrain3d.mjs';
 import {createSightFades,sightViewKey} from './sight-fades.mjs';
 import {territoryAt,territoryCells} from './territory.mjs';
@@ -63,13 +65,13 @@ import {impactSpace} from "./impact-audio.mjs";
 import {fogShown,fogStamp,fogRectangle,tintFog,fogOpacity,FOG_RGB} from './distance-fog.mjs';
 import {entranceSign,architectureTent,noticePosterStages} from './architecture.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
-import {roadBodyCell,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodesAt,resourceInstanceId,terrain,tidalCell,waterAt,waterTile,voxelType,roadAt,roadTier,realmClimate,realmNightShade,tideLevel,hash,distance,withBuildingQueries} from './world.mjs';
-import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance,listFurniture,ownFixtureBatch,realmFabricationSeconds,realmCommissionSeconds} from './sim.mjs';
+import {roadLandHexesForCell,roadBodyCell,DAY,realmCalendarTime,REALM_FLORA,SIDE,cellKey,resourceNodesAt,resourceInstanceId,terrain,tidalCell,waterAt,waterTile,voxelType,roadAt,roadTier,realmClimate,realmNightShade,tideLevel,hash,distance,withBuildingQueries} from './world.mjs';
+import {withRealmRenderQueries,realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,explored,blocked,inRoom,houseSpec,houseLevel,matchingHouseFloor,constructionCarriers,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance,listFurniture,ownFixtureBatch,realmFabricationSeconds,realmCommissionSeconds} from './sim.mjs';
 import {visibleCemeteryRows,cemeteryArtCount,addCemeteryArt,houseView,roomPresentation,drawSky,drawRallyCall,drawComboDots,comboRingHue,makeGroundShading,groundSoilStamp,downedCountdown,drawDownedCountdown,drawCaptainChevron} from './render.mjs';
 import {foundationBodyScale} from './character-foundations.mjs';
 import {addFixtureWorkshopProgress,addSmithWorkshopProgress,addWorkshopProgress} from './wayfarer-workshop.mjs';
 import {addFlyingClassProp,addFlyingArrow,resourceVisualScale,addFallingTreeModel,TREE_FALL_SECONDS,addLandscapeModel,addActorModel,actorVisualHeight,addBuildingModel,addWorldProp,addYardProp,addFurnitureModel,drawEntrancePlaque,addFirstPersonEquipment} from './assets3d.mjs';
-import {ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
+import {reliefEditIndex,reliefLocalGroundStamp,ROOM_HEIGHT,reliefVertical,tileElevation,reliefHeight,reliefProject,reliefCenter,stitchedRelief,joinedWaterCorner,reliefDiamond,waterDiamond,waterRenderHead,waterBlend,waterBlendDuration,waterTravelDuration,waterCrestOffset,waterMix,waterFacets,smoothWaterRGB,smoothWaterOpacity,SMOOTH_WATER_SHALLOW,SMOOTH_WATER_DEEP,SMOOTH_WATER_ABSORB,SMOOTH_WATER_OPACITY,SMOOTH_WATER_EXTINCTION,SMOOTH_WATER_OPAQUE_AT,SMOOTH_WATER_EDGE_START,SMOOTH_WATER_EDGE_END,RELIEF_BATCH,reliefBudget,createReliefSchedule,bridgeRenderCell,bridgeSurfaceFaces,reliefTravelHeight,perspectiveBasis,perspectiveSpace,VIEW_NEAR,VIEW_FAR} from './terrain3d.mjs';
 
 const rgbCache=new Map();
 function rgb(hex){
@@ -131,47 +133,170 @@ export class RealmMesh {
 // Dynamic drawing uses two reusable stores. Keep Double precision until
 // the existing WebGL upload to preserve colors and previous-frame hit bounds.
 export class StagedRealmMesh extends RealmMesh {
- constructor(slot,retainBytes=16*1024*1024){
+ constructor(slot,retainBytes=16*1024*1024,packedFaces=false){
   super();this.slot=slot;this.retainBytes=retainBytes;this.used=0;if(slot.data?.byteLength>retainBytes)delete slot.data;this.back=slot.data??new Float64Array(0);this.prefix=null;
-  Object.defineProperty(this,'values',{get(){return this.prefix??=this.back.subarray(0,this.used);}});
+  this.packedFaces=packedFaces;this.packets=[];this.runs=[];this.packedUsed=0;this.regularUsed=0;
+  if(slot.packed?.byteLength>retainBytes)delete slot.packed;
+  this.packedData=slot.packed??new Float64Array(0);
+  this.gpuStream=packedFaces&&slot.gpuDirect?(slot.stream??=createGpuPackedStream()):null;
+  if(this.gpuStream&&this.gpuStream.byteLength>retainBytes*2)this.gpuStream=slot.stream=createGpuPackedStream();
+
+  Object.defineProperty(this,'values',{get(){this.expandAll();return this.prefix??=this.back.subarray(0,this.used);}});
  }
  reserve(n){
-  const end=this.used+n;
+  const from=this.used,start=this.regularUsed,end=start+n;
   if(end>this.back.length){
    const bigger=new Float64Array(2**Math.ceil(Math.log2(Math.max(4096,end))));
-   bigger.set(this.back.subarray(0,this.used));this.back=bigger;
-   // Keep at most 16 MiB per slot; oversized frames use temporary space.
-   if(bigger.byteLength<=this.retainBytes)this.slot.data=bigger;
-   else delete this.slot.data;
+   bigger.set(this.back.subarray(0,start));this.back=bigger;
+   if(bigger.byteLength<=this.retainBytes)this.slot.data=bigger;else delete this.slot.data;
   }
-  this.used=end;this.prefix=null;return this.back;
+  this.used+=n;this.regularUsed=end;this.prefix=null;
+  const last=this.runs.at(-1);
+  if(last?.kind==='regular'&&last.to===from)last.to=this.used;
+  else this.runs.push({kind:'regular',from,to:this.used,offset:start});
+  return this.back;
+ }
+ reservePacked(n){
+  const end=this.packedUsed+n;
+  if(end>this.packedData.length){
+   const bigger=new Float64Array(2**Math.ceil(Math.log2(Math.max(4096,end))));
+   bigger.set(this.packedData.subarray(0,this.packedUsed));this.packedData=bigger;
+   if(bigger.byteLength<=this.retainBytes)this.slot.packed=bigger;else delete this.slot.packed;
+  }
+  return this.packedData;
+ }
+ packedGpuView(){return this.gpuStream?this.gpuStream.view(this.packedUsed):null;}
+ exactPacket(row){
+  if(!row.native)return this.packedData;
+  if(row.exact)return row.exact;
+  const data=new Float64Array((row.to-row.from)/18*12),[points,faces,palette,layer,transform]=row.inputs;
+  if(!stageIndexedFaces(points,faces,palette,data,0,layer,transform,true))throw Error('Exact actor packet reconstruction failed');
+  row.exact=data;return data;
+ }
+ // Compact virtual offsets preserve the original contact spans without
+ // allocating unused 18-double triangles. Ordinary geometry and packed
+ // faces occupy independent dense buffers in their original draw order.
+ exactRange(start,end){
+  if(!this.packets.length)return this.back.subarray(start,end);
+  const out=new Float64Array(end-start),fields=[0,1,2,9,10,11,3,4,5,9,10,11,6,7,8,9,10,11];
+  for(const row of this.runs){
+   const lo=Math.max(start,row.from),hi=Math.min(end,row.to);if(lo>=hi)continue;
+   if(row.kind==='regular'){out.set(this.back.subarray(row.offset+lo-row.from,row.offset+hi-row.from),lo-start);continue;}
+   const src=this.exactPacket(row),base=row.native?0:row.offset;
+   if((lo-row.from)%18||(hi-row.from)%18){
+    for(let k=lo;k<hi;k++){const d=k-row.from;out[k-start]=src[base+Math.floor(d/18)*12+fields[d%18]];}
+    continue;
+   }
+   for(let k=lo-start,j=base+(lo-row.from)/18*12;k<hi-start;k+=18,j+=12){
+    const r=src[j+9],g=src[j+10],b=src[j+11];
+    out[k]=src[j];out[k+1]=src[j+1];out[k+2]=src[j+2];out[k+3]=r;out[k+4]=g;out[k+5]=b;
+    out[k+6]=src[j+3];out[k+7]=src[j+4];out[k+8]=src[j+5];out[k+9]=r;out[k+10]=g;out[k+11]=b;
+    out[k+12]=src[j+6];out[k+13]=src[j+7];out[k+14]=src[j+8];out[k+15]=r;out[k+16]=g;out[k+17]=b;
+   }
+  }
+  return out;
+ }
+ updateRange(start,values){
+  if(!this.packets.length){this.back.set(values,start);return;}
+  const end=start+values.length;
+  // Selection and uniform size changes retain single face color. A
+  // future arbitrary per-vertex edit still works via the exact full buffer.
+  if(start%18||end%18){this.expandAll();this.back.set(values,start);return;}
+  for(const row of this.packets){
+   const lo=Math.max(start,row.from),hi=Math.min(end,row.to);if(lo>=hi)continue;
+   for(let i=lo-start;i<hi-start;i+=18)
+    if(values[i+3]!==values[i+9]||values[i+3]!==values[i+15]||values[i+4]!==values[i+10]||values[i+4]!==values[i+16]||values[i+5]!==values[i+11]||values[i+5]!==values[i+17]){
+     this.expandAll();this.back.set(values,start);return;
+    }
+  }
+  for(const row of this.runs){
+   const lo=Math.max(start,row.from),hi=Math.min(end,row.to);if(lo>=hi)continue;
+   if(row.kind==='regular'){this.back.set(values.subarray(lo-start,hi-start),row.offset+lo-row.from);continue;}
+   const out=this.exactPacket(row),base=row.native?0:row.offset;
+   for(let i=lo-start,j=base+(lo-row.from)/18*12;i<hi-start;i+=18,j+=12){
+    out[j]=values[i];out[j+1]=values[i+1];out[j+2]=values[i+2];
+    out[j+3]=values[i+6];out[j+4]=values[i+7];out[j+5]=values[i+8];
+    out[j+6]=values[i+12];out[j+7]=values[i+13];out[j+8]=values[i+14];
+    out[j+9]=values[i+3];out[j+10]=values[i+4];out[j+11]=values[i+5];
+   }
+   if(row.native)this.gpuStream.view(out.length,row.offset).set(out);
+  }
+ }
+ expandAll(){
+  if(!this.packets.length)return;
+  const exact=this.exactRange(0,this.used);this.back=exact;this.regularUsed=this.used;
+  this.packets=[];this.runs=[{kind:'regular',from:0,to:this.used,offset:0}];this.packedUsed=0;this.packedFaces=false;this.prefix=null;
+  if(exact.byteLength<=this.retainBytes)this.slot.data=exact;else delete this.slot.data;
+ }
+ drawRanges(){
+  const rows=[];
+  for(const row of this.runs){
+   const last=rows.at(-1),stride=row.kind==='packed'?12/18:1;
+   if(last?.kind===row.kind&&last.to===row.from&&last.offset+(last.to-last.from)*stride===row.offset)last.to=row.to;
+   else rows.push({...row});
+  }
+  return {rows,regular:this.regularUsed,packed:this.packedUsed};
  }
  copyVertexRange(source,start,end){
-  const values=source.values,i=this.used,data=this.reserve(end-start);
-  if(ArrayBuffer.isView(values))data.set(values.subarray(start,end),i);
-  else for(let j=start;j<end;j++)data[i+j-start]=values[j];
+  const values=source.exactRange?source.exactRange(start,end):source.values.subarray?source.values.subarray(start,end):source.values.slice(start,end),
+   i=this.regularUsed,data=this.reserve(end-start);
+  data.set(values,i);
  }
  append(m){
   const n=this.layers.length;
   for(const [i,v] of m.waterDepth??[])this.waterDepth.set(n+i,v);
   if(m.roomDepth?.size){const order=this.roomDepth??=new Map();for(const [i,v] of m.roomDepth)order.set(n+i,v);}
-  this.copyVertexRange(m,0,m.values.length);
+  this.copyVertexRange(m,0,m.used??m.values.length);
   for(let i=0;i<m.layers.length;i++){this.layers.push(m.layers[i]);this.opacity.push(m.opacity[i]??1);}
  }
  tri(a,b,c,color,opacity=1){
   const ax=b[0]-a[0],ay=b[1]-a[1],az=b[2]-a[2],bx=c[0]-a[0],by=c[1]-a[1],bz=c[2]-a[2];
-  const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,len=Math.hypot(nx,ny,nz)||1;
+  const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,sq=nx*nx+ny*ny+nz*nz,len=Number.isFinite(sq)&&sq>1e-280?Math.sqrt(sq):Math.hypot(nx,ny,nz)||1;
   const direction=(nx*-.39+ny*-.43+nz*.815)/len;
   const l=this.layer===3?1:this.layer===0?.54+Math.max(0,direction)*.57+Math.max(0,-direction)*.028:
   .71+Math.max(0,direction)*.34+Math.max(0,-direction)*.045;
   const col=rgb(color),r=col[0]*l,g=col[1]*l,bv=col[2]*l;
   this.layers.push(this.layer);this.opacity.push(opacity);
   // Emit the same three vertices without a temporary per-triangle array.
-  const i=this.used,v=this.reserve(18);
+  const i=this.regularUsed,v=this.reserve(18);
   v[i]=a[0];v[i+1]=a[1];v[i+2]=a[2];v[i+3]=r;v[i+4]=g;v[i+5]=bv;
   v[i+6]=b[0];v[i+7]=b[1];v[i+8]=b[2];v[i+9]=r;v[i+10]=g;v[i+11]=bv;
   v[i+12]=c[0];v[i+13]=c[1];v[i+14]=c[2];v[i+15]=r;v[i+16]=g;v[i+17]=bv;
  }
+ // Emit indexed skin faces in a single exact staging operation. Face order,
+ // vertex positions, directional shading and hit ranges are unchanged.
+ indexedTriangles(points,faces,inks,transform=null){
+  const count=faces.length/4,layer=this.layer,first=this.layers.length;
+  this.layers.length=first+count;this.opacity.length=first+count;
+  this.layers.fill(layer,first);this.opacity.fill(1,first);
+  const palette=inks.map(rgb);
+  if(this.packedFaces){
+   const offset=this.packedUsed,stream=this.gpuStream;
+   const staged=stream?stream.stage(points,faces,palette,offset,layer,transform):stageIndexedFaces(points,faces,palette,this.reservePacked(count*12),offset,layer,transform,true);
+   if(staged){
+    const from=this.used;this.used+=count*18;this.prefix=null;this.packedUsed+=count*12;
+    const row={kind:'packed',from,to:this.used,offset,native:!!stream};
+    if(stream)row.inputs=[points,faces,palette,layer,transform];
+    this.packets.push(row);this.runs.push(row);return;
+   }
+  }
+  const begin=this.regularUsed,v=this.reserve(count*18);
+  if(stageIndexedFaces(points,faces,palette,v,begin,layer,transform))return;
+  if(transform){const [x,y,c,s,h,floor,scale]=transform;points=points.map(([a,b,z])=>[x-c*b-s*a,y-s*b+c*a,h+(z-floor)*scale]);}
+  for(let f=0,i=begin;f<faces.length;f+=4,i+=18){
+   const a=points[faces[f]],b=points[faces[f+1]],c=points[faces[f+2]];
+   const ax=b[0]-a[0],ay=b[1]-a[1],az=b[2]-a[2],bx=c[0]-a[0],by=c[1]-a[1],bz=c[2]-a[2];
+   const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,sq=nx*nx+ny*ny+nz*nz,len=Number.isFinite(sq)&&sq>1e-280?Math.sqrt(sq):Math.hypot(nx,ny,nz)||1;
+   const direction=(nx*-.39+ny*-.43+nz*.815)/len;
+   const l=layer===3?1:layer===0?.54+Math.max(0,direction)*.57+Math.max(0,-direction)*.028:
+    .71+Math.max(0,direction)*.34+Math.max(0,-direction)*.045;
+   const col=palette[faces[f+3]],r=col[0]*l,g=col[1]*l,bv=col[2]*l;
+   v[i]=a[0];v[i+1]=a[1];v[i+2]=a[2];v[i+3]=r;v[i+4]=g;v[i+5]=bv;
+   v[i+6]=b[0];v[i+7]=b[1];v[i+8]=b[2];v[i+9]=r;v[i+10]=g;v[i+11]=bv;
+   v[i+12]=c[0];v[i+13]=c[1];v[i+14]=c[2];v[i+15]=r;v[i+16]=g;v[i+17]=bv;
+  }
+ }
+
 }
 // At map zoom the face is only a few CSS pixels across. Keep close actors
 // detailed regardless of zoom, while distant faces follow projected scale.
@@ -234,6 +359,8 @@ function makeGPU(canvas,direct=false){
   renderer=info?String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)):null;
  const groundBump=installGroundBump(gl);
  const software=/swiftshader|llvmpipe|softpipe|software raster|basic render|lavapipe/i.test(renderer??'');
+ const faceInstancing=!software&&gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=8?gl.getExtension('ANGLE_instanced_arrays'):null;
+ const packedFaces=!!faceInstancing;
  // Older WebGL implementations can expose a smaller fragment-uniform budget.
  const budget=gl.getParameter?.(gl.MAX_FRAGMENT_UNIFORM_VECTORS);
  const lightLimit=Number.isFinite(budget)&&budget>=16?Math.min(REALM_LIGHT_LIMIT,Math.max(2,Math.floor((budget-8)/2))):REALM_LIGHT_LIMIT;
@@ -285,8 +412,11 @@ function makeGPU(canvas,direct=false){
  }`;
  const vertex=`attribute vec3 pos; attribute vec3 color; attribute float transparency; varying mediump float fade; uniform vec3 eye; uniform vec2 unit; uniform vec4 localGust; uniform float gustClock; varying mediump vec3 shade; varying mediump vec3 realmLightPoint; varying mediump vec2 groundUV;
  ${lensGLSL}
+ ${packedFaces?'attribute vec3 cornerB; attribute vec3 cornerC; attribute float cornerIndex; uniform bool compactFace;':''}
  void main(){
-  vec3 v=pos-eye;shade=color;
+  vec3 modelPos=pos;
+  ${packedFaces?'if(compactFace)modelPos=cornerIndex<.5?pos:cornerIndex<1.5?cornerB:cornerC;':''}
+  vec3 v=modelPos-eye;shade=color;
   // Authored foliage flex is encoded in the otherwise unused integer
   // portion of red; no extra vertex attribute, upload or terrain rebuild.
   if(color.r>=2.){
@@ -299,8 +429,8 @@ function makeGPU(canvas,direct=false){
     v.xy+=(radial*.65+curl*.45)*(.12+.35*gust)*flex*flex*localGust.w*bound;
    }
   }
-  groundUV=(pos.xy-floor(eye.xy/${GROUND_BUMP_PERIOD}.0)*${GROUND_BUMP_PERIOD}.0)/${GROUND_BUMP_PERIOD}.0;
-  gl_Position=projectRealm(v);fade=transparency;realmLightPoint=v;mistOffset=pos.xy-worldMist.xy;
+  groundUV=(modelPos.xy-floor(eye.xy/${GROUND_BUMP_PERIOD}.0)*${GROUND_BUMP_PERIOD}.0)/${GROUND_BUMP_PERIOD}.0;
+  gl_Position=projectRealm(v);fade=transparency;realmLightPoint=v;mistOffset=modelPos.xy-worldMist.xy;
  }`;
  const fragment=`precision mediump float; varying mediump vec3 shade; varying mediump float horizon; uniform mediump vec3 fogSky; uniform mediump vec3 ambient; varying mediump float fade; uniform bool spectral; uniform mediump vec4 cavityCut; uniform mediump vec4 viewCut; uniform mediump vec4 localShade; uniform bool coverPass; varying mediump vec2 groundUV; uniform sampler2D groundGrain; uniform bool bumpGround;
  ${mistGLSL}
@@ -338,6 +468,10 @@ function makeGPU(canvas,direct=false){
  gl.attachShader(program,compile(gl.VERTEX_SHADER,vertex));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  const p=gl.getAttribLocation(program,'pos'),c=gl.getAttribLocation(program,'color'),eye=gl.getUniformLocation(program,'eye'),unit=gl.getUniformLocation(program,'unit'),ambient=gl.getUniformLocation(program,'ambient');
+ const cb=packedFaces?gl.getAttribLocation(program,'cornerB'):-1,cc=packedFaces?gl.getAttribLocation(program,'cornerC'):-1,ci=packedFaces?gl.getAttribLocation(program,'cornerIndex'):-1,compactUniform=packedFaces?gl.getUniformLocation(program,'compactFace'):null;
+ const packedBuffer=packedFaces?gl.createBuffer():null,cornerBuffer=packedFaces?gl.createBuffer():null;
+ if(packedFaces){gl.bindBuffer(gl.ARRAY_BUFFER,cornerBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,1,2]),gl.STATIC_DRAW);}
+
  // Reconstruct a near surface from the moving particle field. On devices
  // without vertex texture reads keep the same optical reconstruction.
  const displacement=gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS)>0;
@@ -450,7 +584,7 @@ function makeGPU(canvas,direct=false){
   return {left,right,top,bottom,north,south,west,east};
  };
  const terrain=gl.createBuffer(),groundBuffers=new Map(),waters=new Map(),fluidBatches=new Map(),objects=gl.createBuffer();
- const commandBuffers=new Map();let count=0,activeGround=[],terrainScope,terrainModel;
+ const commandBuffers=new Map();let staticBatch=null;let count=0,activeGround=[],terrainScope,terrainModel;
  // WebGL takes a copy. Reuse CPU upload space and pass only this draw's exact range.
  let streamVertices=new Float32Array(0),streamOpacity=new Float32Array(0);
  const capacity=need=>2**Math.ceil(Math.log2(Math.max(1,need)));
@@ -466,14 +600,55 @@ function makeGPU(canvas,direct=false){
   gl.bufferData(gl.ARRAY_BUFFER,vertexData(mesh.values,usage),usage);
   return mesh.values.length/6;
  }
- function draw(buffer,n){
+ function draw(buffer,n,start=0){
   if(!n)return;
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,3,gl.FLOAT,false,24,0);
   gl.enableVertexAttribArray(c);gl.vertexAttribPointer(c,3,gl.FLOAT,false,24,12);
-  gl.drawArrays(gl.TRIANGLES,0,n);
+  gl.drawArrays(gl.TRIANGLES,start,n);
  }
- return {kind:'webgl',software,setTerrain(m,mist,patches){
+ let compactUpload=new Float32Array(0);
+ function drawDynamic(scene){
+  if(!packedFaces||!scene.packets?.length){
+   draw(objects,upload(objects,scene,gl.STREAM_DRAW));return;
+  }
+  const {rows,regular,packed}=scene.drawRanges();
+  if(streamVertices.length<regular)streamVertices=new Float32Array(capacity(regular));
+  let gpuPacked=scene.packedGpuView();
+  if(!gpuPacked){
+   if(compactUpload.length<packed)compactUpload=new Float32Array(capacity(packed));
+   compactUpload.set(scene.packedData.subarray(0,packed));gpuPacked=compactUpload.subarray(0,packed);
+  }
+  streamVertices.set(scene.back.subarray(0,regular));
+  gl.bindBuffer(gl.ARRAY_BUFFER,objects);gl.bufferData(gl.ARRAY_BUFFER,streamVertices.subarray(0,regular),gl.STREAM_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER,packedBuffer);gl.bufferData(gl.ARRAY_BUFFER,gpuPacked,gl.STREAM_DRAW);
+  let instanced=false;
+  const reset=()=>{
+   if(!instanced)return;
+   gl.uniform1i(compactUniform,0);
+   for(const attr of [p,c,cb,cc])faceInstancing.vertexAttribDivisorANGLE(attr,0);
+   for(const attr of [cb,cc,ci])gl.disableVertexAttribArray(attr);
+   instanced=false;
+  };
+  for(const row of rows){
+   if(row.kind==='regular'){reset();draw(objects,(row.to-row.from)/6,row.offset/6);continue;}
+   if(!instanced){
+    gl.uniform1i(compactUniform,1);gl.bindBuffer(gl.ARRAY_BUFFER,cornerBuffer);
+    gl.enableVertexAttribArray(ci);gl.vertexAttribPointer(ci,1,gl.FLOAT,false,4,0);
+    for(const attr of [p,c,cb,cc]){gl.enableVertexAttribArray(attr);faceInstancing.vertexAttribDivisorANGLE(attr,1);}
+    instanced=true;
+   }
+   gl.bindBuffer(gl.ARRAY_BUFFER,packedBuffer);
+   const offset=row.offset*4;
+   gl.vertexAttribPointer(p,3,gl.FLOAT,false,48,offset);
+   gl.vertexAttribPointer(cb,3,gl.FLOAT,false,48,offset+12);
+   gl.vertexAttribPointer(cc,3,gl.FLOAT,false,48,offset+24);
+   gl.vertexAttribPointer(c,3,gl.FLOAT,false,48,offset+36);
+   faceInstancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,3,(row.to-row.from)/18);
+  }
+  reset();
+ }
+ return {kind:'webgl',software,packedFaces,setTerrain(m,mist,patches){
    if(terrainModel!==m){count=upload(terrain,m,gl.STATIC_DRAW);terrainModel=m;}
    if(terrainScope!==patches.scope){terrainScope=patches.scope;for(const q of groundBuffers.values())gl.deleteBuffer(q.buffer);groundBuffers.clear();}
    activeGround=[];
@@ -506,7 +681,7 @@ function makeGPU(canvas,direct=false){
    const prior=waters.get(id);
    if(!m?.values.length){if(prior){gl.deleteBuffer(prior.buffer);waters.delete(id);}return;}
    const buffer=prior?.buffer??gl.createBuffer();
-   waters.set(id,{buffer,count:upload(buffer,m,gl.DYNAMIC_DRAW),snow:id.startsWith('voxel-snow:')});
+   waters.set(id,{buffer,count:upload(buffer,m,gl.DYNAMIC_DRAW),snow:id.startsWith('voxel-snow:'),bounds:orthoBounds(m)});
   },
   particleField({ox,oy,field}){
    px=ox;py=oy;
@@ -573,29 +748,51 @@ function makeGPU(canvas,direct=false){
    if(!cut)for(const q of activeGround)if(!q.ground&&shown(q))draw(q.buffer,q.count);
    draw(terrain,count);
    if(cut){
-    for(const w of waters.values())if(!w.snow)draw(w.buffer,w.count);
+    for(const w of waters.values())if(!w.snow&&shown(w))draw(w.buffer,w.count);
     gl.uniform4f(cavityUniform,cut.x-cam.x,cut.y-cam.y,cut.z-(cam.h3??0),cut.r??1.22);
-    for(const w of waters.values())if(w.snow)draw(w.buffer,w.count);
+    for(const w of waters.values())if(w.snow&&shown(w))draw(w.buffer,w.count);
     gl.uniform4f(cavityUniform,0,0,0,0);
    }else{
-    for(const w of waters.values())if(!w.snow)draw(w.buffer,w.count);
+    for(const w of waters.values())if(!w.snow&&shown(w))draw(w.buffer,w.count);
     if(clear)clearGround(true);
-    for(const w of waters.values())if(w.snow)draw(w.buffer,w.count);
+    for(const w of waters.values())if(w.snow&&shown(w))draw(w.buffer,w.count);
     clearGround(false);
    }
    // Reuse GPU copies of unchanged opaque town models. Their live scene,
    // material, depth and lighting are unchanged; only the upload is skipped.
-   for(const mesh of commandSolids??[]){
+   // A stable ordered list of opaque geometry can be issued as one draw.
+   // Keep original primitive order, same shader, and all original vertices.
+   // Fall back to the existing per-model cache when the list is changing.
+   const solids=commandSolids??[],byteLimit=(cam.handheld?8:48)*1024*1024;
+   const same=staticBatch&&staticBatch.meshes.length===solids.length&&solids.every((m,i)=>m===staticBatch.meshes[i]);
+   if(!same){
+    if(staticBatch?.buffer)gl.deleteBuffer(staticBatch.buffer);
+    staticBatch=solids.length>3?{meshes:solids.slice(),buffer:null}:null;
+   }else if(!staticBatch.buffer){
+    const length=solids.reduce((n,m)=>n+m.values.length,0);
+    if(length*4<=byteLimit){
+     const data=new Float32Array(length);let at=0;
+     for(const m of solids){data.set(m.values,at);at+=m.values.length;}
+     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+     staticBatch.buffer=buffer;staticBatch.count=length/6;staticBatch.bytes=length*4;
+     for(const q of commandBuffers.values())gl.deleteBuffer(q.buffer);commandBuffers.clear();
+    }
+   }
+   if(staticBatch?.buffer)draw(staticBatch.buffer,staticBatch.count);
+   else for(const mesh of solids){
     let q=commandBuffers.get(mesh);
-    if(!q){const buffer=gl.createBuffer();q={buffer,count:upload(buffer,mesh,gl.STATIC_DRAW)};}
+    if(!q){const buffer=gl.createBuffer();q={buffer,count:upload(buffer,mesh,gl.STATIC_DRAW),bytes:mesh.values.length*4};}
     else commandBuffers.delete(mesh);
     commandBuffers.set(mesh,q);draw(q.buffer,q.count);
    }
    const limit=commandSolids?Math.max(96,commandSolids.length*2):0;
-   while(commandBuffers.size>limit){
-    const [mesh,q]=commandBuffers.entries().next().value;gl.deleteBuffer(q.buffer);commandBuffers.delete(mesh);
+   let residentBytes=0;for(const q of commandBuffers.values())residentBytes+=q.bytes;
+   // Current visible models are touched last. Clear older GPU copies first;
+   // even if a huge view exceeds the cap, no simulation/picking is affected.
+   while(commandBuffers.size>limit||residentBytes>byteLimit){
+    const [mesh,q]=commandBuffers.entries().next().value;gl.deleteBuffer(q.buffer);commandBuffers.delete(mesh);residentBytes-=q.bytes;
    }
-   draw(objects,upload(objects,scene,gl.STREAM_DRAW));
+   drawDynamic(scene);
    const withFadeMesh=mesh=>{
     gl.bindBuffer(gl.ARRAY_BUFFER,fadeBuffer);
     const n=mesh.opacity.length*3;
@@ -1010,15 +1207,16 @@ function paintLand(s,p,cam,climate,region,cells,roadPainter,lowFoliage=false){
    if(roadArt)addBridgeFacing(model,bridge);
   }
   if(tier&&!bridge?.deck){
-   const base=roadFinish(roadAt(s,x,y),tier,snow);
-   const finish=roadArt&&base.type==='dirt'&&s.fineEarth&&workedRoadHex(s,...terrainHex(x+.5,y+.5))?wayfarerWorkedTrailFinish(base):base;
-   const {shape,edges,joint,width,lines}=roadBodyCell(s,x,y,(u,v)=>explored(p,u,v));
    const paint=roadPainter();
-   if(joint)paint.joint(model,shape.x,shape.y,joint,finish);
-   for(const e of edges)paint(model,shape.x,shape.y,e.x,e.y,e.width,finish);
-   for(const line of lines){
-    const [a,b]=roadLinePoints({x,y,line});
-    paint(model,a.x,a.y,b.x,b.y,width,finish);
+   for(const h of roadLandHexesForCell(s,x,y)){
+    if(!chartedHex(p,h.q,h.r))continue;
+    const base=roadFinish(h.kind,h.tier,snow);
+    const finish=roadArt&&base.type==='dirt'&&s.fineEarth&&workedRoadHex(s,h.q,h.r)?wayfarerWorkedTrailFinish(base):base;
+    const fine=fineTerrainActive(s,h.x,h.y)?fineHexSurface(s,h.q,h.r):null;
+    if(fine){
+     const vertical=reliefVertical(s);
+     paint.hex(model,fine.corners,finish,{x:h.x,y:h.y,z:fine.z},vertical);
+    }else paint.hex(model,hexCorners(h.q,h.r,TERRAIN_HEX_RADIUS),finish);
    }
   }
   appendLandResources(s,p,cam,climate,region,x,y,t,tier,model,native,falls,contacts,null,lowFoliage);
@@ -1870,7 +2068,7 @@ export function createGroundChunks(limit=112){
  return (s,p,region,c)=>{
   if(s!==world||p!==hero){cache.clear();world=s;hero=p;}
   const terrainGeo=g=>[g?.version,g?.drift,g?.revision];
-  const environment=JSON.stringify([s.seed,s.settlementGen,s.basinRelief,s.biomeEcology,terrainGeo(s.geology),
+  const environment=JSON.stringify([s.seed,s.settlementGen,s.basinRelief,s.biomeEcology,s.volumetricTerrainVersion,s.waterVolumeVersion,s.waterBodyVolume,s.waterPacking,terrainGeo(s.geology),
    (s.atlas??[]).map(a=>[a.seed,a.dx,a.dy,a.l,a.t,a.r,a.b,a.west,a.east,a.north,a.south,terrainGeo(a.geology)]),
    c.index,c.blendTo,Math.round(c.blend*12),Math.round(c.snowCover*10)]);
   const {x,y,r}=region,active=new Map();
@@ -1930,6 +2128,23 @@ function visibleClaimBoundaries(s,region,heraldry,tactical=false){
  // busy tactical regions at most a few times per second; keep the per-frame
  // fog and explored checks below, including when stepping into new ground.
  if(found?.scope===scope&&(found.revision===s.mapRevision||tactical&&now-found.at<330))return found.edges;
+ // Terrain erosion, footpaths and construction progress frequently advance
+ // mapRevision without modifying ownership. For bounded, non-annex worlds
+ // retain exact edges when the compact claims and every banner are identical.
+ // Do not hash individual hexes, and fall back on large/annexed worlds.
+ let ownership=null;
+ if(!s.atlas?.length){
+  const hex=s.hexClaims??{},legacy=s.claims??{},keys=Object.keys(hex),oldKeys=Object.keys(legacy);
+  if(keys.length<=4096&&oldKeys.length<=4096){
+   const owners=new Set(Object.values(legacy));
+   let runs=0;
+   for(const key of keys){const row=hex[key];runs+=row.length;if(runs>16000)break;for(const r of row)owners.add(r[2]);}
+   if(runs<=16000)ownership=JSON.stringify([hex,legacy,[...owners].map(id=>{const b=heraldry.banner(id);return [id,b?.id,b?.color];})]);
+  }
+ }
+ if(ownership!==null&&found?.scope===scope&&found.ownership===ownership){
+  found.revision=s.mapRevision;found.at=now;return found.edges;
+ }
  const edges=[];
  for(const t of territoryCells(s,region.x-region.r,region.y-region.r,region.x+region.r,region.y+region.r)){
   const style=heraldry.banner(t.owner);if(!style)continue;
@@ -1941,7 +2156,7 @@ function visibleClaimBoundaries(s,region,heraldry,tactical=false){
    edges.push({a,b,x,y,t,color:style.color+'bf'});
   }
  }
- reliefClaimMemo.set(s,{scope,revision:s.mapRevision,at:now,edges});return edges;
+ reliefClaimMemo.set(s,{scope,revision:s.mapRevision,at:now,ownership,edges});return edges;
 }
 // Draw only controlled, charted boundaries, not a grid or full-world mesh.
 export function drawReliefClaimEdges(ctx,s,p,cam,region,heraldry,loaded=()=>true){
@@ -2024,7 +2239,7 @@ function reliefPlan(s,p,region,cam,edits,environment,style){
     }
     if(!ground)continue;
     const id=cellKey(Math.floor(u/RELIEF_BATCH),Math.floor(v/RELIEF_BATCH));
-    const cover=ground+'/'+land+'/'+wet,local=edits.get(id)??'';
+    const cover=ground+'/'+land+'/'+wet,local=edits.get(id),groundEdit=local?.ground??edits.fallback??0,sceneryEdit=local?.scenery??edits.fallback??0;
     // A road or bridge can acquire a missing half-span when the chart
     // opens its adjoining tile, even if this batch was already complete.
     // Read the 1-tile sight halo via chart masks, not world generation.
@@ -2039,8 +2254,8 @@ function reliefPlan(s,p,region,cam,edits,environment,style){
      else bits=(own?.[r]??0)>>(col-1);
      sightHalo+=(bits&((1<<(RELIEF_BATCH+2))-1))*64**part++;
     }
-    const groundStamp=[environment,ground,local,sightHalo,groundSoilStamp(s,u,v,u+RELIEF_BATCH,v+RELIEF_BATCH)].join('/');
-    const stamp=[groundStamp,cover,style(u,v,land)].join('/');
+    const groundStamp=[environment,ground,groundEdit,sightHalo,groundSoilStamp(s,u,v,u+RELIEF_BATCH,v+RELIEF_BATCH)].join('/');
+    const stamp=[groundStamp,sceneryEdit,cover,style(u,v,land)].join('/');
     const covers=(x,y)=>!!(wet&(1<<((y-v)*RELIEF_BATCH+x-u)));
     plan.push({id,x:u,y:v,cover,stamp,groundStamp,ground,land,wet,covers,count,sightHalo,fullChart:sightHalo===64**6-1,group:cellKey(cx,cy)});
    }
@@ -2071,11 +2286,38 @@ function buildGround(s,shade,terrainCells){
 }
 // Keep the canonical height samples under the hex mesh so old terrain,
 // houses, bridges and water still meet exactly across the cache transition.
-function buildHexGround(s,shade,cells,detail,p,coarse=false){
- const chunks=new Map();
+export function buildHexGround(s,shade,cells,detail,p,coarse=false){
+ const chunks=new Map(),volume=volumetricTerrainActive(s),skip=new Set();
+ // Distant smooth ground may use a thin error-bounded fan on low-power
+ // renderers. Full spatial detail and every altered/cave patch stay MC.
+ if(volume&&coarse){
+  const keys=new Set(cells.map(({x,y})=>cellKey(x,y))),vertical=reliefVertical(s),field=volumetricField(s);
+  for(const {x,y} of cells){if(x%2||y%2)continue;
+   if(![[0,0],[1,0],[0,1],[1,1]].every(([a,b])=>keys.has(cellKey(x+a,y+b))&&chartedHexesInSquare(p,x+a,y+b)===null))continue;
+   const patch=volumetricSmoothPatch(s,x,y);if(!patch)continue;
+   const key='volume:'+cellKey(Math.floor(x/4),Math.floor(y/4));let mesh=chunks.get(key);if(!mesh){mesh=new RealmMesh();mesh.layer=0;chunks.set(key,mesh);}
+   const vert=([u,v,z])=>{const dx=field.height(u-.25,v)-field.height(u+.25,v),dy=field.height(u,v-.25)-field.height(u,v+.25),nz=.5/Math.hypot(dx,dy,.5);return {p:[u,v,z*vertical],ink:shade(u,v).map(a=>a*(.86+.14*nz))};};
+   const ring=patch.ring.map(vert),mid=vert(patch.center);
+   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];mesh.groundTri(a.p,b.p,mid.p,a.ink,b.ink,mid.ink);}
+   for(const [a,b] of [[0,0],[1,0],[0,1],[1,1]])skip.add(cellKey(x+a,y+b));
+  }
+ }
  for(const {x,y} of cells){
+  if(skip.has(cellKey(x,y)))continue;
   const chart=chartedHexesInSquare(p,x,y);
   if(chart?.length===0)continue;
+  if(volumetricTerrainActive(s)){
+   const facets=fineTerrainFacets(s,x,y,shade);
+   const key='volume:'+cellKey(Math.floor(x/4),Math.floor(y/4));
+   let mesh=chunks.get(key);if(!mesh){mesh=new RealmMesh();mesh.layer=0;chunks.set(key,mesh);}
+   // Fog is a gameplay mask, not geometry. Entire uncharted squares
+   // were already skipped; partly charted tiles clip only visible XY.
+   for(const tri of facets){
+    if(chart&&tri.some(a=>!chartedWorld(p,a.x,a.y)))continue;
+    const [a,b,c]=tri;mesh.groundTri([a.x,a.y,a.z],[b.x,b.y,b.z],[c.x,c.y,c.z],a.ink,b.ink,c.ink);
+   }
+   continue;
+  }
   const fine=fineTerrainActive(s,x+.5,y+.5);
   const precise=fine&&!coarse;
   const corners=precise?null:(fine?[[x,y],[x+1,y],[x+1,y+1],[x,y+1],[x+.5,y+.5]]
@@ -2274,6 +2516,39 @@ export function buildReliefOverview(s,p,q,mask,snow=0,samples=null){
   if(h===undefined){h=reliefHeight(s,u,v);samples.set(id,h);}
   return h;
  };
+ if(volumetricTerrainActive(s)){
+  // The near MC mesh and temporary overview must share the exact same
+  // edge samples. The old 8-unit preview lattice left black gaps at
+  // steep elevation changes between streamed batches. Keep quarter-unit
+  // seam vertices and a coarser interior fan; no discontinuous skirts.
+  const rim=(u,v,size)=>{
+   const ring=[],steps= Math.round(size*4);
+   for(let i=0;i<steps;i++){const t=i*.25;ring.push([u+t,v]);}
+   for(let i=0;i<steps;i++){const t=i*.25;ring.push([u+size,v+t]);}
+   for(let i=0;i<steps;i++){const t=i*.25;ring.push([u+size-t,v+size]);}
+   for(let i=0;i<steps;i++){const t=i*.25;ring.push([u,v+size-t]);}
+   return ring;
+  };
+  const pieces=[];
+  const patch=(u,v,size,chart=null)=>{
+   const ink=inkFor(Math.floor(u+size*.5),Math.floor(v+size*.5));
+   const lift=([x,y])=>({x,y,z:measure(x,y),ink});
+   const boundary=rim(u,v,size).map(lift),mid=lift([u+size*.5,v+size*.5]);
+   if(!chart)pieces.push({u,v,size,boundary,mid});
+   for(let i=0;i<boundary.length;i++){
+    const tri=[boundary[i],boundary[(i+1)%boundary.length],mid];
+    if(!chart)emit(tri);else for(const h of chart){const poly=cutReliefPolygon(tri,h.corners);if(poly.length>=3)emit(poly);}
+   }
+  };
+  // Two-unit interior fans keep the cold preview cheap but still
+  // use quarter-unit edge samples. Fog partials use one-unit fans.
+  if(q.fullChart&&mask===((1<<(b*b))-1)){
+   for(let j=0;j<b;j+=2)for(let i=0;i<b;i+=2)patch(x+i,y+j,2);
+  }else for(const {x:u,y:v} of reliefCells(x,y,mask)){
+   const chart=chartedHexesInSquare(p,u,v);if(chart?.length===0)continue;patch(u,v,1,chart);
+  }
+  mesh.resourceBase={volume:true,pieces};mesh.values=new Float32Array(mesh.values);return mesh;
+ }
  const z=pads.map(([u,v])=>{
   if(!samples)return measure(u,v);
   const x=Math.floor(u/8)*8,y=Math.floor(v/8)*8,dx=(u-x)/8,dy=(v-y)/8;
@@ -2318,6 +2593,16 @@ export function buildReliefOverview(s,p,q,mask,snow=0,samples=null){
 
 // Match the 4 triangle overview fan exactly, not its bilinear fallback.
 export function overviewResourceBase(q,z,x,y,natural){
+ if(z.volume){
+  const p=z.pieces.find(p=>x>=p.u&&x<p.u+p.size&&y>=p.v&&y<p.v+p.size);if(!p)return null;
+  const {mid,boundary}=p;
+  for(let i=0;i<boundary.length;i++){
+   const a=boundary[i],b=boundary[(i+1)%boundary.length],ax=a.x-mid.x,ay=a.y-mid.y,bx=b.x-mid.x,by=b.y-mid.y,dx=x-mid.x,dy=y-mid.y,d=ax*by-ay*bx;
+   if(Math.abs(d)<1e-10)continue;
+   const u=(dx*by-dy*bx)/d,v=(ax*dy-ay*dx)/d;
+   if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7){const h=mid.z+(a.z-mid.z)*u+(b.z-mid.z)*v;return Math.abs(natural-h)<=.16?h:null;}
+  }return null;
+ }
  const u=(x-q.x)/RELIEF_BATCH,v=(y-q.y)/RELIEF_BATCH;
  if(u<0||u>=1||v<0||v>=1)return null;
  let h;
@@ -2443,9 +2728,65 @@ export function createReliefOverview(){
   return {groups,changed,work,used,visible:ordered.length,pending:ordered.length-cursor,shown:displayed.size,detail,early,propsChanged};
  };
 }
+// Static geometry is the most expensive cold-streaming operation. The
+// dedicated worker owns only disposable render snapshots. Authoritative
+// simulation, picking and chart logic remain on the main thread.
+function createMeshWorker(){
+ let worker=null,world=null,hero=null,serial=0,busy=0,started=0,failed=false,lastSnapshot='',lastWorldTime=0,used=0;
+ const ready=new Map();
+ const stop=()=>{worker?.terminate();worker=null;busy=0;ready.clear();lastSnapshot='';serial++;};
+ const key=(q,fine,coarse)=>q.id+'/'+q.groundStamp+'/'+Number(fine)+'/'+Number(coarse);
+ function sync(s,p){
+  if(world!==s||hero!==p||s.time+1e-6<lastWorldTime){stop();world=s;hero=p;failed=false;}
+  lastWorldTime=s.time;
+  if(worker&&busy&&performance.now()-started>15000){stop();failed=true;}
+  if(!worker&&!failed&&typeof Worker==='function'){
+   try{
+    worker=new Worker(new URL('./terrain-mesh-worker.mjs',import.meta.url),{type:'module'});
+    const active=worker;
+    worker.onmessage=({data:d})=>{
+     if(worker!==active||d.batch!==busy)return;
+     if(d.error){stop();failed=true;return;}
+     if(d.key&&d.mesh){ready.set(d.key,new Map(d.mesh));while(ready.size>24)ready.delete(ready.keys().next().value);}
+     if(d.done)busy=0;
+    };
+    worker.onerror=()=>{if(worker===active){stop();failed=true;}};
+   }catch{failed=true;}
+  }
+ }
+ return {
+  prefetch(s,p,c,pending,cache,fine,coarse){
+   sync(s,p);if(!worker||busy)return;
+   const jobs=[];
+   for(const q of pending){
+    const f=fine(q.x,q.y),l=coarse(q.x,q.y),old=cache.get(q.id),id=key(q,f,l);
+    if(ready.has(id)||old?.groundStamp===q.groundStamp&&old.hexDetail===f&&old.leanTerrain===l)continue;
+    jobs.push({key:id,cells:reliefCells(q.x,q.y,q.ground),detail:f,coarse:l});
+    if(jobs.length>=6)break;
+   }
+   if(!jobs.length)return;
+   // Every job in a batch samples one consistent world and chart. If
+   // unrelated physics advances, a result may still be used only when the
+   // exact current local geometry and chart stamp match the submitted job.
+   const stamp=[s.mapRevision,s.volumetricTerrain?.revision,s.volumetricFeatureRevision,p.fogRevision,s.soilPaintVersion,s.geology?.revision,s.geology?.drift,s.seed,s.settlementGen,c.index,c.blendTo,Math.round(c.blend*12),Math.round(c.snowCover*10)].join('/');
+   const replace=lastSnapshot!==stamp;
+   busy=++serial;started=performance.now();
+   try{
+    worker.postMessage({batch:busy,s:replace?s:null,p:replace?{vision:p.vision}:null,c,jobs});
+    lastSnapshot=stamp;
+   }catch{stop();failed=true;}
+  },
+  take(q,fine,coarse,force){
+   const id=key(q,fine,coarse),mesh=ready.get(id);
+   if(mesh){ready.delete(id);used++;return {mesh};}
+   return !worker||force?null:false;
+  },
+  get used(){return used;},get running(){return !!worker;}
+ };
+}
 export function createRealm3d(canvas){
  let snowCache=null;
- const clearance=createCameraClearance();
+ const clearance=createCameraClearance(),meshWorker=createMeshWorker();
  let terrainCoverSample=null,resourceCover=new Map(),resourceProbe=null,sceneryOuter=new Set();
  const sightActors=createSightFades(),sightProps=createSightFades(),sightCarts=createSightFades(),sightFixtures=createSightFades();
  let surface=null,backend=null,version=null,terrainMist=null,waterCache=null,falls=[],direct=false;
@@ -2455,7 +2796,7 @@ export function createRealm3d(canvas){
  const canPresentDirectly=!!canvas.parentElement?.insertBefore&&canvas.id==='map';
  const showSurface=show=>{if(direct&&surface.hidden===show)surface.hidden=!show;};
  let constructionGhostModel=null,primer=null,groupScope=null,keptTerrain=0;
- const dynamicStores=[{},{}];let nextDynamicStore=0;
+ const dynamicStores=[{gpuDirect:true},{gpuDirect:true}];let nextDynamicStore=0;
  let contactWorld=null,contactRoots=new Map(),contactThings=new Map(),contactBlockers=[],contactPassThrough=new Set();
  const footContacts=new Map(),bodyMotion=createBodyMotion();
  const trapModels=new Map(),cemeteryModels=new Map(),bodyCartModels=new Map(),outdoorFurnitureModels=new Map(),buildingModels=new Map(),siteModels=new Map(),linearModels=new Map(),wallModels=new Map(),schedule=createReliefSchedule(),terrainOverview=createReliefOverview(),groups=new Map(),blank=new RealmMesh();
@@ -2479,7 +2820,7 @@ export function createRealm3d(canvas){
   }
   return true;
  };
- return {available:ready,renderInterval:()=>backend?.software?1000/30:1000/72,hide:()=>showSurface(false),contactDepth(s,ray,target,max){
+ return {available:ready,renderInterval:()=>1000/72,hide:()=>showSurface(false),contactDepth(s,ray,target,max){
   if(!contactWorld||s.seed!==contactWorld.seed||s.settlementGen!==contactWorld.settlementGen)return null;
   const part=target.sel==='node'?contactRoots.get(target.id):contactThings.get(target.sel+':'+target.id);
   if(!part)return target.sel==='node'&&target.kind!=='spring'?Infinity:null;
@@ -2502,13 +2843,20 @@ export function createRealm3d(canvas){
   for(const part of contactBlockers)t=Math.min(t,rayMeshContact(ray,part,t));
   return t<max?t+.055:max;
  },draw(ctx,s,...args){
-  return withBuildingQueries(s,()=>draw(ctx,s,...args));
+  return withBuildingQueries(s,()=>withRealmRenderQueries(s,()=>withVolumeRenderQueries(s,()=>draw(ctx,s,...args))));
  }};
  function draw(ctx,s,p,cam,selection,units,t,combatTime=s.time,hudless=false,footsteps=[],pulse=null,construction=null){
   if(!ready())return false;
   const eye={...p,...units.get(p.id)},c=realmClimate(s),heraldry=factionVisuals(s);
-  const tactical=!!cam.commandTopDown,commandSolids=tactical&&backend.kind==='webgl'?[]:null;
-  if(!cam.spectator&&!cam.fp?.third)cam.h3=cam.fp?realmVisualHeight(s,eye,realmSneaking(s,eye)?.61:.80):reliefCenter(s,cam,eye);
+  const heights=new WeakMap();
+  const visualHeight=(o,offset=0)=>{
+   if(offset!==0||!o||typeof o!=='object')return realmVisualHeight(s,o,offset);
+   const q=heights.get(o);
+   if(q&&q.sneaking===o.sneaking&&q.x===o.x&&q.y===o.y)return q.z;
+   const z=realmVisualHeight(s,o);heights.set(o,{sneaking:o.sneaking,x:o.x,y:o.y,z});return z;
+  };
+  const tactical=!!cam.commandTopDown,commandSolids=backend.kind==='webgl'&&!backend.software?[]:null;
+  if(!cam.spectator&&!cam.fp?.third)cam.h3=cam.fp?visualHeight(eye,realmSneaking(s,eye)?.61:.80):reliefCenter(s,cam,eye);
   cam.cavityCut=!cam.fp&&Number.isFinite(eye.excavationZ)?{x:eye.x,y:eye.y,z:eye.excavationZ*reliefVertical(s)+.67,
    r:s.settlementGen>=11?Math.min(8,2.2+Math.max(0,reliefHeight(s,eye.x,eye.y)-eye.excavationZ*reliefVertical(s))):1.22}:null;
   const softGPU=backend.kind==='webgl'&&backend.software;
@@ -2531,7 +2879,7 @@ export function createRealm3d(canvas){
 
   const calendar=Math.floor(realmCalendarTime(s)/DAY*4);
   const terrainGeo=g=>[g?.version,g?.drift,g?.revision];
-  const environment=JSON.stringify([s.seed,s.settlementGen,s.basinRelief,s.biomeEcology,terrainGeo(s.geology),
+  const environment=JSON.stringify([s.seed,s.settlementGen,s.basinRelief,s.biomeEcology,s.volumetricTerrainVersion,s.waterVolumeVersion,s.waterBodyVolume,s.waterPacking,terrainGeo(s.geology),
    (s.atlas??[]).map(a=>[a.seed,a.dx,a.dy,a.l,a.t,a.r,a.b,a.west,a.east,a.north,a.south,terrainGeo(a.geology)]),
    c.index,c.blendTo,Math.round(c.blend*12),Math.round(c.snowCover*10)]);
   const fine=(x,y)=>backend.kind==='webgl'&&reliefBand(x,y,rx,ry,16)!=='out';
@@ -2542,10 +2890,11 @@ export function createRealm3d(canvas){
   // world, and chart clipping, excavations, water and objects are unchanged.
   const lean=cam.handheld&&backend.kind==='canvas'&&!cam.fp;
   const ax=lean?Math.floor(eye.x/4)*4+2:0,ay=lean?Math.floor(eye.y/4)*4+2:0;
-  const coarse=(x,y)=>lean&&reliefBand(x,y,ax,ay,5)==='out';
+  const volumeLow=volumetricTerrainActive(s)&&(cam.handheld||softGPU||cam.mist?.mode==='low'||cam.scale<14);
+  const coarse=(x,y)=>volumeLow?reliefBand(x,y,rx,ry,14)==='out':lean&&reliefBand(x,y,ax,ay,5)==='out';
   const roadArt=!cam.fp&&!cam.commandTopDown&&!cam.handheld&&cam.mist?.mode!=='low'&&cam.scale>=22;
   const style=(x,y,land)=>(land?[calendar,resourceArtBand,Number(roadArt),Number(lowFoliage),Number(showFoliage),...foliageRadii.map(r=>reliefBand(x,y,rx,ry,r))].join('/'):'-')+'/'+Number(fine(x,y))+'/'+Number(coarse(x,y));
-  const key=[environment,calendar,resourceArtBand,roadArt,lowFoliage,showFoliage,fogStamp(cam.mist),rx,ry,region.r,p.role,s.mapRevision,p.fogRevision,s.soilPaintVersion??0,lean,ax,ay].join('/');
+  const key=[environment,calendar,resourceArtBand,roadArt,lowFoliage,showFoliage,fogStamp(cam.mist),rx,ry,region.r,p.role,s.mapRevision,p.fogRevision,s.soilPaintVersion??0,s.volumetricTerrain?.revision??0,s.volumetricFeatureRevision??0,volumeLow,lean,ax,ay].join('/');
   let shade,roads;
   const roadPainter=()=>roads??=createTerrainRoadPainter({
    see:(x,y)=>explored(p,x,y),diamond:(x,y)=>reliefDiamond(s,x,y),
@@ -2554,6 +2903,13 @@ export function createRealm3d(canvas){
   const keepTerrain=backend.kind==='webgl'&&!softGPU&&!cam.spectator&&(cam.handheld||cam.mist?.mode!=='low');
   const budget=reliefBudget(cam.handheld||cam.mist?.mode==='low',backend.kind!=='webgl');
   if(keepTerrain)budget.retain=(cam.handheld?6:32)*1024*1024;
+  if(!cam.fp&&!cam.spectator){
+   budget.priorityKey=[Math.round(cam.scale),cam.w,cam.h,Number(tactical)].join('/');
+   budget.visible=q=>{
+    const v=reliefProject(cam,q.x+RELIEF_BATCH*.5,q.y+RELIEF_BATCH*.5,cam.h3??0),pad=cam.scale;
+    return v.x>=-4*pad&&v.x<=cam.w+4*pad&&v.y>=-12*pad&&v.y<=cam.h+16*pad;
+   };
+  }
   const sizeBand=Math.floor(cam.scale/2),primerKey=[rx,ry,sizeBand,cam.fp?Math.round(cam.fp.yaw*3):'ortho',cam.w,cam.h].join('/');
   const prime=!cam.spectator&&(!primer||primer.world!==s||primer.hero!==p||primer.key!==primerKey||
     primer.visible>0&&primer.pending>0&&(primer.shown+primer.detail)<primer.visible*.88);
@@ -2566,18 +2922,24 @@ export function createRealm3d(canvas){
   }
   const frame=schedule(s,p,region,key,cam,budget,{
    plan:edits=>reliefPlan(s,p,region,cam,edits,environment,style),
-   build:(q,old)=>{
+   prefetch:volumetricTerrainActive(s)&&!cam.spectator?(pending,cache)=>meshWorker.prefetch(s,p,c,pending,cache,fine,coarse):null,
+   build:(q,old,force)=>{
     const hexDetail=fine(q.x,q.y),leanTerrain=coarse(q.x,q.y);
     let mesh=old?.groundStamp===q.groundStamp&&old.hexDetail===hexDetail&&old.leanTerrain===leanTerrain?old.mesh:null;
     if(!mesh){
-     shade??=makeGroundShading(s,c,Math.round(c.snowCover*10)/10);
-     mesh=buildHexGround(s,shade,reliefCells(q.x,q.y,q.ground),hexDetail,p,leanTerrain);
+     const streamed=volumetricTerrainActive(s)&&!cam.spectator?meshWorker.take(q,hexDetail,leanTerrain,force):null;
+     if(streamed===false)return null;
+     mesh=streamed?.mesh;
+     if(!mesh){
+      shade??=makeGroundShading(s,c,Math.round(c.snowCover*10)/10);
+      mesh=buildHexGround(s,shade,reliefCells(q.x,q.y,q.ground),hexDetail,p,leanTerrain);
+     }
     }
     return {mesh,hexDetail,leanTerrain,
      scenery:paintLand(s,p,cam,c,region,reliefCells(q.x,q.y,q.land),roadPainter,lowFoliage)};
    }
   });
-  canvas.dataset.terrainChunkShape='hex';canvas.dataset.reliefPending=String(frame.pending);canvas.dataset.reliefNear=String(frame.local);canvas.dataset.reliefFar=String(frame.far);
+  canvas.dataset.terrainChunkShape=volumetricTerrainActive(s)?'marching-cubes':'hex';canvas.dataset.reliefPending=String(frame.pending);canvas.dataset.reliefNear=String(frame.local);canvas.dataset.reliefFar=String(frame.far);canvas.dataset.reliefWorker=meshWorker.running?'active':'fallback';canvas.dataset.reliefWorkerUsed=String(meshWorker.used);
 
   const resourcePass=backend.kind==='webgl'&&!softGPU&&!cam.fp&&!tactical&&!cam.handheld&&cam.mist?.mode!=='low'?
    {max:4,ms:2,build:(q,mesh)=>earlyReliefScenery(s,p,cam,c,region,q,mesh)}:null;
@@ -2614,18 +2976,18 @@ export function createRealm3d(canvas){
    for(const [id,part] of e.scenery.contacts)if(!contactRoots.has(id))contactRoots.set(id,{bounds:part});
   const wayfarer=!cam.fp&&!tactical;
   const artMesh=(mesh=new RealmMesh())=>{mesh.wayfarer=wayfarer;return mesh;};
-  const carriers=constructionCarriers(s),scene=backend.kind==='webgl'&&(!cam.handheld||!softGPU)?new StagedRealmMesh(dynamicStores[nextDynamicStore++&1],(cam.handheld?4:16)*1024*1024):new RealmMesh(),fading=new RealmMesh(),souls=new RealmMesh(),cameraCover=new RealmMesh(),spectral=[],floors=new Map(),labels=[],advisors=[],captainLabels=[],wards=[],entranceLabels=[],rescueLabels=[],lightBuildings=[],z=cam.fp?22:cam.scale;
+  const carriers=constructionCarriers(s),scene=backend.kind==='webgl'&&(!cam.handheld||!softGPU)?new StagedRealmMesh(dynamicStores[nextDynamicStore++&1],(cam.handheld?8:16)*1024*1024,backend.packedFaces):new RealmMesh(),fading=new RealmMesh(),souls=new RealmMesh(),cameraCover=new RealmMesh(),spectral=[],floors=new Map(),labels=[],advisors=[],captainLabels=[],wards=[],entranceLabels=[],rescueLabels=[],lightBuildings=[],z=cam.fp?22:cam.scale;
   artMesh(scene);artMesh(fading);
   const inView=o=>{
    if(!fogShown(cam.mist,o.x,o.y,2))return false;
    if(cam.fp)return Math.hypot(o.x-cam.x,o.y-cam.y)<region.r-4;
-   const a=o.x-cam.x,b=o.y-cam.y,sx=cam.w*.5+(tactical?a:a*Math.SQRT1_2-b*Math.SQRT1_2)*cam.scale; if(!(sx>-110&&sx<cam.w+110))return false; const d=reliefProject(cam,o.x,o.y,tactical?0:realmVisualHeight(s,o));return d.y>-130&&d.y<cam.h+120;
+   const a=o.x-cam.x,b=o.y-cam.y,sx=cam.w*.5+(tactical?a:a*Math.SQRT1_2-b*Math.SQRT1_2)*cam.scale; if(!(sx>-110&&sx<cam.w+110))return false; const d=reliefProject(cam,o.x,o.y,tactical?0:visualHeight(o));return d.y>-130&&d.y<cam.h+120;
   };
   const visible=o=>chartedWorld(p,o.x,o.y)&&frame.loaded(Math.floor(o.x),Math.floor(o.y))&&inView(o);
   const showStructure=o=>eye.inside===o.id||realmShowsStructure(eye,o,p)&&inView(o);
   const sightOn=s.realmSight===1,sightKey=sightViewKey(s,eye);
   clearance.begin(sightKey+'/'+Number(!!cam.fp),t/REALM_PLAY_RATE);
-  const feet=realmVisualHeight(s,eye);
+  const feet=visualHeight(eye);
   const viewRelief=!tactical&&!cam.fp&&z>=7&&!cam.cavityCut&&!cam.spectatorFlight;
   if(viewRelief){
    const stamp=[sightKey,p.fogRevision,s.mapRevision,s.fineSnowRevision,frame.loaded(Math.floor(eye.x+2),Math.floor(eye.y+2))].join('/');
@@ -2719,7 +3081,14 @@ export function createRealm3d(canvas){
    if(dither)markCameraDither(cameraCover,start);
    return start*18;
   };
-  const seenAt=(o,options)=>visible(o)&&(!sightOn||realmCanSee(s,eye,o,options));
+  const seenMemo=new WeakMap();
+  const seenAt=(o,options)=>{
+   if(options||!o||typeof o!=='object')return visible(o)&&(!sightOn||realmCanSee(s,eye,o,options));
+   const old=seenMemo.get(o);
+   if(old&&old.x===o.x&&old.y===o.y&&old.sneaking===o.sneaking&&old.revision===s.mapRevision)return old.seen;
+   const seen=visible(o)&&(!sightOn||realmCanSee(s,eye,o));
+   seenMemo.set(o,{x:o.x,y:o.y,sneaking:o.sneaking,revision:s.mapRevision,seen});return seen;
+  };
   const fade=(cache,objects,allow=seenAt)=>cache(sightKey,t/REALM_PLAY_RATE,objects.filter(o=>allow(o)),{instant:!sightOn});
   const withSightAlpha=(alpha,paint)=>{
    const target=alpha<.995?fading:scene,from=target.opacity.length;
@@ -2746,6 +3115,7 @@ export function createRealm3d(canvas){
   // The same rendered frame owns both the cover mask and hit geometry.
   // Keep exact contact triangles for other queries.
   const paintProp=(id,o,paint,{model=null,bounds=null,alpha=1,seen=true,types=[],reach=12}={})=>{
+   const retained=!!model;
    if(objectCut&&(clearance.hasObject(id)||seen&&distance(eye,o)<reach)){
     if(!model){model=artMesh();paint(model);}
     const opacity=objectAlpha(id,seen?(bounds??renderedBounds(model)):null);
@@ -2755,7 +3125,10 @@ export function createRealm3d(canvas){
      return opacity;
     }
    }
-   withSightAlpha(alpha,mesh=>contact(mesh,o,types,()=>model?mesh.append(model):paint(mesh),seen));
+   if(retained&&commandSolids&&alpha>=.995&&model.values.length&&!contactMatches(pulse,o,...types)){
+    commandSolids.push(model);
+    if(seen&&o.id!=null)for(const type of types)contactThings.set(type+':'+o.id,{mesh:model,start:0,end:model.values.length});
+   }else withSightAlpha(alpha,mesh=>contact(mesh,o,types,()=>model?mesh.append(model):paint(mesh),seen));
    return 1;
   };
   if(falls.length)falls=falls.filter(q=>{
@@ -2790,7 +3163,8 @@ export function createRealm3d(canvas){
     },houseSpec(s,job)))addConstructionArt(model,job,h,phase,existing);
     row={stamp,model};siteModels.set(job.id,row);
    }
-   contact(scene,job,['project'],()=>scene.append(row.model));
+   if(commandSolids&&!contactMatches(pulse,job,'project')){commandSolids.push(row.model);contactThings.set('project:'+job.id,{mesh:row.model,start:0,end:row.model.values.length});}
+   else contact(scene,job,['project'],()=>scene.append(row.model));
   }
   const redPart=(part,alpha)=>{
    if(!part||!(alpha>.005))return;
@@ -2817,6 +3191,15 @@ export function createRealm3d(canvas){
   }
   let reliefArtBudget=1;
   const featureGround=(x,y)=>reliefHeight(s,x,y);
+  const landIndex=reliefEditIndex(s);
+  const landArtStamp=(x,y,r=2,x1=x,y1=y)=>{
+   let change=landIndex.fallback??0;
+   const a=Math.floor((Math.min(x,x1)-r)/RELIEF_BATCH),b=Math.floor((Math.max(x,x1)+r)/RELIEF_BATCH),
+    c=Math.floor((Math.min(y,y1)-r)/RELIEF_BATCH),d=Math.floor((Math.max(y,y1)+r)/RELIEF_BATCH);
+   for(let j=c;j<=d;j++)for(let i=a;i<=b;i++)
+    change=Math.max(change,reliefLocalGroundStamp(landIndex,i*RELIEF_BATCH,j*RELIEF_BATCH));
+   return environment+'/'+change;
+  };
   const visibleBuildings=Object.values(s.buildings).filter(b=>!b.fortWall&&showStructure(b));
   // Distant structures retain the original LOD. Limit dense authored shells
   // independently of interiors, doors, light and collision.
@@ -2880,7 +3263,7 @@ export function createRealm3d(canvas){
      if(wallCut.cover.opacity.length)roomCutRadius=cut.radius;
     }
    }
-   const staticShell=commandSolids&&alpha>=1&&!localParts.size&&!wallCut&&!(pulse?.id===b.id||prior.model.contactParts?.some(part=>part.id===pulse?.id));
+   const staticShell=commandSolids&&alpha>=1&&!localParts.size&&!wallCut&&!(pulse?.id===b.id||prior.model.contactParts?.some(part=>part.id===pulse?.id||part.id===pulse?.furniture));
    let modelMesh=scene,buildStart=scene.values.length;
    if(alpha<1){
     fadedBuildings++;modelMesh=cameraCover;
@@ -2937,7 +3320,7 @@ export function createRealm3d(canvas){
     // Only the shell participates in cutaway coverage. The door is normal
     // opaque scene geometry (including depth, lighting, fog and interaction).
     const model=prior.doorMesh,from=scene.values.length;
-    if(commandSolids&&!contactMatches(pulse,b,'door'))commandSolids.push(model);else scene.append(model);
+    if(commandSolids&&!contactMatches(pulse,b,'door')&&!model.contactParts?.some(part=>part.id===pulse?.id||part.id===pulse?.furniture))commandSolids.push(model);else scene.append(model);
     const doorBounds=prior.doorBounds??=renderedBounds(model);
     doorBounds.inspection??={id:b.id,sel:'building',x:b.x,y:b.y};contactBlockers.push(doorBounds);
     for(const part of model.contactParts??[])contactThings.set(part.sel+':'+part.id,{mesh:model,start:part.start,end:part.end});
@@ -2971,7 +3354,7 @@ export function createRealm3d(canvas){
    const gateClose=o.gate?.open&&o.gate.closeAt?Math.min(.96,Math.max(0,Math.round((s.time-o.gate.closeStart)/(o.gate.closeAt-o.gate.closeStart)*14)/14)):0;
    const h=reliefHeight(s,x,y),foot=stairFoot,
     footOffset=foot?reliefHeight(s,foot.x,foot.y)-h:0,towerActive=s.buildings[o.towerId]?.hp>0,
-    fortDetail=z>=16&&distance(eye,o)<17,deckSurface=gutterDeckSurface(s,o),mark=[o.a.x,o.a.y,o.b.x,o.b.y,o.kind,o.walkable,h,footOffset,o.stair?.side,o.gate?.open,o.gate?.span,gateClose,towerActive,fortDetail,wayfarer,s.mapRevision,deckSurface.kind].join('/');
+    fortDetail=z>=16&&distance(eye,o)<17,deckSurface=gutterDeckSurface(s,o),mark=[o.a.x,o.a.y,o.b.x,o.b.y,o.kind,o.walkable,h,footOffset,o.stair?.side,o.gate?.open,o.gate?.span,gateClose,towerActive,fortDetail,wayfarer,JSON.stringify(o),landArtStamp(o.a.x,o.a.y,3,o.b.x,o.b.y),deckSurface.kind].join('/');
    let row=wallModels.get(o.id);
    if(row?.mark!==mark){
     const model=artMesh();
@@ -2983,7 +3366,7 @@ export function createRealm3d(canvas){
     if(!row&&wallModels.size>=320)wallModels.delete(wallModels.keys().next().value);
     row={mark,model};wallModels.set(o.id,row);
    }
-   scene.append(row.model);
+   if(commandSolids&&!contactMatches(pulse,o,'wall'))commandSolids.push(row.model);else scene.append(row.model);
    const bounds=row.contactBounds??=renderedBounds(row.model);
    bounds.inspection??={id:o.id,sel:'wall',x,y};contactBlockers.push(bounds);
   }
@@ -2996,18 +3379,18 @@ export function createRealm3d(canvas){
   if(z>=6||cam.fp){
    const shown=new Set();
    for(const t of (Array.isArray(s.subclassTrapRows)?s.subclassTrapRows:realmSubclassTrapView(s,eye)))if((!eye.inside||['collapseRubble','redrawGrid','marginPocket','deadZone'].includes(t.kind)&&t.inside===eye.inside)&&seenAt(t)){
-    shown.add(t.id);const mark=[t.x,t.y,t.kind,t.radius,t.a?.x,t.a?.y,t.b?.x,t.b?.y,t.spent,t.cap,s.mapRevision].join('/');let cached=trapModels.get(t.id);
-    if(cached?.mark!==mark){const model=artMesh();addReliefSubclassTrap(model,t,t.inside||Number.isFinite(t.excavationZ)?()=>realmVisualHeight(s,t):featureGround);cached={mark,model};trapModels.set(t.id,cached);}
-    scene.append(cached.model);
+    shown.add(t.id);const mark=[t.x,t.y,t.kind,t.radius,t.a?.x,t.a?.y,t.b?.x,t.b?.y,t.spent,t.cap,landArtStamp(t.a?.x??t.x,t.a?.y??t.y,Math.max(2,t.radius??0),t.b?.x??t.x,t.b?.y??t.y)].join('/');let cached=trapModels.get(t.id);
+    if(cached?.mark!==mark){const model=artMesh();addReliefSubclassTrap(model,t,t.inside||Number.isFinite(t.excavationZ)?()=>visualHeight(t):featureGround);cached={mark,model};trapModels.set(t.id,cached);}
+    if(commandSolids)commandSolids.push(cached.model);else scene.append(cached.model);
    }
    for(const id of trapModels.keys())if(!shown.has(id))trapModels.delete(id);
   }
-  if(z>=6||cam.fp)for(const d of (Array.isArray(s.subclassGlassDropRows)?s.subclassGlassDropRows:realmSubclassGlassDropView(s,eye)))if(seenAt(d))addGlassChandelier(scene,d,realmVisualHeight(s,d));
+  if(z>=6||cam.fp)for(const d of (Array.isArray(s.subclassGlassDropRows)?s.subclassGlassDropRows:realmSubclassGlassDropView(s,eye)))if(seenAt(d))addGlassChandelier(scene,d,visualHeight(d));
   if(!eye.inside&&(z>=6||cam.fp)){
    const detail=z>=12||cam.fp;
    for(const o of visibleCemeteryRows(s,eye,seenAt)){
     const h=featureGround(o.x,o.y),stage=worldFeatureStage(o.work,o.labor);
-    const mark=[o.x,o.y,o.kind,o.state,cemeteryArtCount(o),h,detail,Boolean(o.type),o.angle,o.workMode,stage,s.mapRevision].join('/');
+    const mark=[o.x,o.y,o.kind,o.state,cemeteryArtCount(o),h,detail,Boolean(o.type),o.angle,o.workMode,stage,landArtStamp(o.x,o.y,Math.max(3,o.radius??0))].join('/');
     let cached=cemeteryModels.get(o.id);
     if(cached?.mark!==mark){
      const model=artMesh();
@@ -3015,7 +3398,7 @@ export function createRealm3d(canvas){
      if(!cached&&cemeteryModels.size>=192)cemeteryModels.delete(cemeteryModels.keys().next().value);
      cached={mark,model};cemeteryModels.set(o.id,cached);
     }
-    scene.append(cached.model);
+    if(commandSolids)commandSolids.push(cached.model);else scene.append(cached.model);
    }
   }
 
@@ -3097,15 +3480,15 @@ export function createRealm3d(canvas){
    if(o.corpse&&o.corpse.shape!=='ooze'){
     const target=alpha<.995?fading:scene,start=target.opacity.length;
     let drawn=false;
-    contact(target,o,['corpse'],()=>{drawn=looseBody(target,o,realmVisualHeight(s,o));},seen);
+    contact(target,o,['corpse'],()=>{drawn=looseBody(target,o,visualHeight(o));},seen);
     if(target===fading)for(let i=start;i<target.opacity.length;i++)target.opacity[i]*=alpha;
     if(drawn)continue;
    }
-   paintProp('drop:'+o.id,o,mesh=>o.glassShard&&o.pack?.glass>0?addGlassShards(mesh,o,realmVisualHeight(s,o)):addWorldProp(mesh,o.corpse?'corpse':'drop',o,realmVisualHeight(s,o)),{alpha,seen,reach:5,types:[o.corpse?'corpse':'drop']});
+   paintProp('drop:'+o.id,o,mesh=>o.glassShard&&o.pack?.glass>0?addGlassShards(mesh,o,visualHeight(o)):addWorldProp(mesh,o.corpse?'corpse':'drop',o,visualHeight(o)),{alpha,seen,reach:5,types:[o.corpse?'corpse':'drop']});
   }
-  for(const parcel of realmSubclassSupplyView(s,eye))if(same(parcel)&&seenAt(parcel)){if(parcel.kind==='liveOrb'||parcel.kind==='jamPin')addWorldProp(scene,'drop',{...parcel,pack:{[parcel.kind==='jamPin'?'classClothespin':'classVolatileOrb']:1}},realmVisualHeight(s,parcel,parcel.height));else addSupplyParcelModel(scene,parcel,realmVisualHeight(s,parcel,parcel.height));}
+  for(const parcel of realmSubclassSupplyView(s,eye))if(same(parcel)&&seenAt(parcel)){if(parcel.kind==='liveOrb'||parcel.kind==='jamPin')addWorldProp(scene,'drop',{...parcel,pack:{[parcel.kind==='jamPin'?'classClothespin':'classVolatileOrb']:1}},visualHeight(parcel,parcel.height));else addSupplyParcelModel(scene,parcel,visualHeight(parcel,parcel.height));}
   for(const o of Object.values(s.ballistae))if(same(o)&&seenAt(o))
-   paintProp('ballista:'+o.id,o,mesh=>addWorldProp(mesh,'ballista',{...o,stage:deploymentStage(o,s.time)},realmVisualHeight(s,o)),{types:['ballista']});
+   paintProp('ballista:'+o.id,o,mesh=>addWorldProp(mesh,'ballista',{...o,stage:deploymentStage(o,s.time)},visualHeight(o)),{types:['ballista']});
   const industryStation=eye.inside&&s.buildings[eye.inside];
   if(!tactical&&industryStation?.hp>0&&eye.inside===p.inside&&eye.houseRamp==null){
    const floor=houseLevel(eye),base=reliefHeight(s,industryStation.x,industryStation.y);
@@ -3154,13 +3537,13 @@ export function createRealm3d(canvas){
   let crowdVertices=0,detailedActors=0;
   souls.layer=3;
   if(z>=9&&sceneActors.some(row=>row.seen&&(row.o.campLeash||row.o.civicLeash)))
-   for(const pair of livestockLeashPairs(sceneActors))addReliefLivestockLeash(pair.alpha<.995?fading:scene,pair,o=>realmVisualHeight(s,o));
+   for(const pair of livestockLeashPairs(sceneActors))addReliefLivestockLeash(pair.alpha<.995?fading:scene,pair,o=>visualHeight(o));
   const releases=new Map();
   let sigils=cam.handheld||z<13?0:10;
   for(const event of s.elementalCues??[]){
    if(sigils>0&&(event.mode==='castSignature'||event.mode==='impact')&&Number.isFinite(event.x+event.y+event.at)&&
       combatTime>=event.at&&combatTime<event.at+(event.lifetime||.85)&&same(event)&&visible(event)){
-    sigil(scene,event,realmVisualHeight(s,event),combatTime-event.at);sigils--;
+    sigil(scene,event,visualHeight(event),combatTime-event.at);sigils--;
    }
    if(event.mode==='castSignature'&&combatTime>=event.at&&combatTime<event.at+.19)releases.set(event.ownerId,event);
   }
@@ -3184,21 +3567,21 @@ export function createRealm3d(canvas){
   for(const {o,alpha,seen} of sceneActors){
    if(o.animal){
     const target=alpha<.995?fading:scene,start=target.opacity.length;
-    const h=realmVisualHeight(s,o),footPlacement=actorFeet(o,h,seen&&!tactical);
+    const h=visualHeight(o),footPlacement=actorFeet(o,h,seen&&!tactical);
     contact(target,o,['livestock'],()=>looseBody(target,o,h)||addReliefLivestock(target,footPlacement?{...o,footPlacement}:o,h,t/REALM_PLAY_RATE),seen);
     if(target===fading)for(let i=start;i<target.opacity.length;i++)target.opacity[i]*=alpha;
     continue;
    }
    if(seen&&z>=8&&(!cam.fp||cam.fp.third||o.id!==eye.id)&&channelVisualKind(o))
-    addReliefChannel(souls,o,realmVisualHeight(s,o),t,alpha,cam.mist?.mode==='low'||backend.kind!=='webgl');
+    addReliefChannel(souls,o,visualHeight(o),t,alpha,cam.mist?.mode==='low'||backend.kind!=='webgl');
    const binding=seen&&(o.elementalVisual??realmElementalChannelVisual(s,o));
    if(binding?.kind==='golem'&&binding.golemId){
     const spot=elementalGolemPoint(binding),form=spot&&elementalGolemProjection(binding,{golemId:binding.golemId,upgrades:binding.upgrades},spot.x,spot.y);
-    if(form&&same(form)&&visible(form)){const start=souls.opacity.length;addReliefGolem(souls,form,realmVisualHeight(s,form),t/REALM_PLAY_RATE);
+    if(form&&same(form)&&visible(form)){const start=souls.opacity.length;addReliefGolem(souls,form,visualHeight(form),t/REALM_PLAY_RATE);
      for(let i=start;i<souls.opacity.length;i++)souls.opacity[i]*=.56;}
    }
    if(soulSpectral(o)){
-    if(!cam.fp||o.id!==eye.id)spectral.push({o,h:realmVisualHeight(s,o),alpha});
+    if(!cam.fp||o.id!==eye.id)spectral.push({o,h:visualHeight(o),alpha});
     continue;
    }
    o.sneaking=realmSneaking(s,o);
@@ -3207,17 +3590,17 @@ export function createRealm3d(canvas){
     continue;
    }
    if(o.dead&&Number.isFinite(o.absorbedAt)&&s.time-o.absorbedAt<3&&same(o)&&visible(o))
-    addWorldProp(scene,'corpse',{...o,corpse:{shape:'ooze',color:'#687556',angle:0}},realmVisualHeight(s,o));
+    addWorldProp(scene,'corpse',{...o,corpse:{shape:'ooze',color:'#687556',angle:0}},visualHeight(o));
    // A defeated unit with no loot can have no drop. Keep the body
    // while the authority still supplies that visible dead actor.
    if(o.dead&&!o.corpseId&&!o.absorbedAt&&!o.ghost&&!o.bed&&seen&&o.wild!=='ooze'){
     looseBody(scene,{id:'fallen:'+o.id,x:o.x,y:o.y,inside:o.inside,
-     corpse:{model:o,wild:o.wild,angle:Math.atan2(o.aimY??0,o.aimX??1),fellAt:s.time}},realmVisualHeight(s,o));
+     corpse:{model:o,wild:o.wild,angle:Math.atan2(o.aimY??0,o.aimX??1),fellAt:s.time}},visualHeight(o));
    }
    if(!o.dead&&!o.bed){
     const mount=ridden.get(o.livestockMount),mounted=!!mount;
     const seat=mount?saddleHeight(mount,seen&&!tactical):0;
-    const h=realmVisualHeight(s,o,mount?seat-.36:0),field=heraldry.actor(o);
+    const h=visualHeight(o,mount?seat-.36:0),field=heraldry.actor(o);
     let detail=tactical&&z<30&&o.id!==eye.id?'tactical':actorMeshDetail(cam,o,eye.id,h,actorLens);
     // Keep close subjects, playable characters and creature silhouettes at
     // normal fidelity. In a crowd, mid-distance humanoids keep all gear and
@@ -3272,7 +3655,7 @@ export function createRealm3d(canvas){
      const h=a&&b?reliefHeight(s,(a.x+b.x)*.5,(a.y+b.y)*.5):reliefHeight(s,x,y);
      const phase=constructionVisual(job,s.time);
      const stamp=[linearArtStamp(job,tile,phase),job.tier,job.wideStreets,job.fort?.type,job.fort?.side,
-       tile.bridgeZ,tile.bridgeLanding,tile.bridgeGrade?.z0,tile.bridgeGrade?.z1,h,s.mapRevision,wayfarer].join('/');
+       tile.bridgeZ,tile.bridgeLanding,tile.bridgeGrade?.z0,tile.bridgeGrade?.z1,h,landArtStamp(a?.x??x,a?.y??y,3,b?.x??x,b?.y??y),wayfarer].join('/');
      let row=linearModels.get(job.id);
      if(row?.stamp!==stamp){
       const model=new RealmMesh();
@@ -3283,7 +3666,7 @@ export function createRealm3d(canvas){
       if(!row&&linearModels.size>=120)linearModels.delete(linearModels.keys().next().value);
       row={stamp,model};linearModels.set(job.id,row);
      }
-     scene.append(row.model);
+     if(commandSolids)commandSolids.push(row.model);else scene.append(row.model);
     }else addWorldProp(scene,'stakes',{x,y,radius:.43},reliefHeight(s,x,y));
    }
   }
@@ -3327,7 +3710,7 @@ export function createRealm3d(canvas){
   }
   const missileHeight=(o,spit)=>Number.isFinite(o.arrowHeight)?
    reliefTravelHeight(s,o.x,o.y)+o.arrowHeight-groundHeight(s,o.x,o.y):
-   realmVisualHeight(s,o,o.siegeHeight??(spit?.32:.58));
+   visualHeight(o,o.siegeHeight??(spit?.32:.58));
   const isArrow=o=>!o.siege&&!o.w?.spit&&!o.spit&&(o.w?.line??o.line)==='ranged';
   const shownShots=[];
   for(const shot of s.shots??[]){
@@ -3386,6 +3769,7 @@ export function createRealm3d(canvas){
   if(backend.kind==='webgl'&&direct)showSurface(true);
   if(!backend.render(cam,scene,c,darkness,ctx,t,reliefVertical(s),lights,souls,fading,cameraCover,commandSolids)){showSurface(false);return false;}
   canvas.dataset.backend=backend.kind;
+  const packedCount=String((scene.packedUsed??0)/12);if(canvas.dataset.packedFaces!==packedCount)canvas.dataset.packedFaces=packedCount;reportClearance('directPacked',Boolean(scene.gpuStream));
   if(canvas.dataset.actorDetailed!==String(detailedActors))canvas.dataset.actorDetailed=String(detailedActors);
   if(canvas.dataset.crowdVertices!==String(crowdVertices))canvas.dataset.crowdVertices=String(crowdVertices);
   if(backend.kind==='webgl'){
@@ -3405,7 +3789,7 @@ export function createRealm3d(canvas){
    drawEntrancePlaque(ctx,sign,a.x,a.y,z);
   }
   if(!hudless){
-   const head=realmVisualHeight(s,eye,1.05*actorVisualHeight(eye,s.seed)*foundationBodyScale(eye));
+   const head=visualHeight(eye,1.05*actorVisualHeight(eye,s.seed)*foundationBodyScale(eye));
    const point=cam.fp?{x:canvas.width*.5,y:canvas.height*.37}:reliefProject(cam,eye.x,eye.y,head);
    if(!point.behind)drawComboDots(ctx,point.x,point.y-Math.max(10,z*.28),point.pixelScale??z,eye,combatTime);
   }
@@ -3454,11 +3838,11 @@ export function createRealm3d(canvas){
   }
   if(!eye.inside&&z>=7){
    const pixel=o=>reliefProject(cam,o.x,o.y,reliefHeight(s,o.x,o.y)+.03);
-   for(const b of Object.values(s.buildings))if(b.hp>0)for(const [i,o] of (b.marketZone?.points??[]).entries()){
+   for(const b of Object.values(s.buildings))if(b.hp>0&&b.marketZone)for(const ring of [b.marketZone.points??[],...(b.marketZone.holes??[])])for(const [i,o] of ring.entries()){
     if(!visible(o)||pixel(o).behind)continue;
-    const a=pixel(o),next=b.marketZone.points[(i+1)%b.marketZone.points.length];
+    const a=pixel(o),next=ring[(i+1)%ring.length];
     if(visible(next)&&!pixel(next).behind){const q=pixel(next);ctx.strokeStyle='#e9b46b65';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
-    drawMarchPennant(ctx,a.x,a.y,z*.65);
+    if(!b.marketZone.contour||i%4===0)drawMarchPennant(ctx,a.x,a.y,z*.65);
    }
    for(const o of marchBanners(s,units))if(visible(o)){const a=pixel(o);if(a.behind)continue;drawMarchPennant(ctx,a.x,a.y,z);}
   }
@@ -3470,7 +3854,7 @@ export function createRealm3d(canvas){
      pts.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.closePath();ctx.stroke();
     }
    }else{
-    const q=reliefProject(cam,selection.x,selection.y,realmVisualHeight(s,selection,.04));
+    const q=reliefProject(cam,selection.x,selection.y,visualHeight(selection,.04));
     if(!q.behind)ring(ctx,q,Math.max(6,Math.min(z*.39,(q.pixelScale??z)*.39)),'#f6d49b');
    }
   }
@@ -3511,7 +3895,7 @@ export function createRealm3d(canvas){
  }
  for(const g of glows)if(!g.golemId)magicRows.push(g);
  if(!localAirChannel&&(z>=9||cam.fp)){const ambient=elementalAmbientAirRow(eye);if(ambient)magicRows.push(ambient);}
-  drawElementalEffects(ctx,magicRows,(x,y,h,row)=>reliefProject(cam,x,y,Number.isFinite(row?.z)?row.z:realmVisualHeight(s,{...row,x,y},h)),s.time,
+  drawElementalEffects(ctx,magicRows,(x,y,h,row)=>reliefProject(cam,x,y,Number.isFinite(row?.z)?row.z:visualHeight({...row,x,y},h)),s.time,
    {filter:row=>same(row)&&((row.mode==='castSignature'||row.mode==='elementGather')&&row.ownerId===eye.id?inView(row)&&chartedWorld(p,row.x,row.y):visible(row)),clockScale:REALM_PLAY_RATE,motionTime:t/REALM_PLAY_RATE,low:cam.handheld||cam.mist?.mode==='low'||backend.software===true||backend.kind!=='webgl'||z<13,pixelCap:{w:cam.w,h:cam.h},
     pointVisible:(x,y,row)=>chartedWorld(p,x,y)&&fogShown(cam.mist,x,y,2)&&((row.mode==='castSignature'||row.mode==='elementGather')&&row.ownerId===eye.id||frame.loaded(Math.floor(x),Math.floor(y))),
     sourceVisible:o=>same(o)&&inView(o)&&chartedWorld(p,o.x,o.y)&&(s.realmSight!==1||realmCanSee(s,eye,o))});
@@ -3520,7 +3904,7 @@ export function createRealm3d(canvas){
    if(f.k==='treeFall')continue; // Audio-only, never a combat ring.
    if(f.k==='abilityVisual'){
     if(castBudget>0&&impactSpace(f,eye)&&(!f.ghostRole||f.ghostRole===p.role||p.role===2)&&same(f)&&visible(f)){
-     const anchor=realmVisualHeight(s,f,.04),room=f.inside?s.buildings[f.inside]:null;
+     const anchor=visualHeight(f,.04),room=f.inside?s.buildings[f.inside]:null;
      if(drawAbilityFx(ctx,f,combatTime,(x,y,h)=>reliefProject(cam,x,y,anchor+h),
        (x,y)=>(!room||inRoom(room,x,y))&&fogShown(cam.mist,x,y,2)&&explored(p,x,y)&&frame.loaded(Math.floor(x),Math.floor(y)),{low:cam.mist?.mode==='low'||z<17,scale:z}))castBudget--;
     }
@@ -3534,7 +3918,7 @@ export function createRealm3d(canvas){
    if(f.k==='rally'||f.k==='townAlarm'||f.k==='watchMuster'||f.k==='townBell'){
     const age=(combatTime-f.t)/.68;
     if(!hudless&&age>=0&&age<1&&impactSpace(f,eye)&&same(f)&&visible(f)){
-     const q=reliefProject(cam,f.x,f.y,realmVisualHeight(s,f,1.28));
+     const q=reliefProject(cam,f.x,f.y,visualHeight(f,1.28));
      if(!q.behind)drawRallyCall(ctx,q.x,q.y,q.pixelScale??z,age,f.contact);
     }
     continue;
@@ -3544,7 +3928,7 @@ export function createRealm3d(canvas){
    if(f.damageRing){
     const age=(combatTime-f.t)/.30;
     if(age>=0&&age<1){
-     const at={...f,x:f.tx,y:f.ty},ground=reliefProject(cam,at.x,at.y,realmVisualHeight(s,at,.055));
+     const at={...f,x:f.tx,y:f.ty},ground=reliefProject(cam,at.x,at.y,visualHeight(at,.055));
      if(!ground.behind){
       ctx.globalAlpha=(1-age)*.84;
       ring(ctx,ground,Math.max(2,(ground.pixelScale??z)*(.075+age*.46)),comboRingHue[f.damageRing]);
@@ -3553,7 +3937,7 @@ export function createRealm3d(canvas){
     }
     continue;
    }
-   const q=reliefProject(cam,f.tx,f.ty,realmVisualHeight(s,{...f,x:f.tx,y:f.ty},.6));
+   const q=reliefProject(cam,f.tx,f.ty,visualHeight({...f,x:f.tx,y:f.ty},.6));
    if(q.behind)continue;
    const age=Math.max(0,(combatTime-f.t)/.43),size=Math.min(38,Math.max(4,(q.pixelScale??z)*.46));
    const hue=f.k==='heal'?'#9ef4bf':f.k==='ward'?'#b5a5ff':f.k==='burst'?'#ffab65':

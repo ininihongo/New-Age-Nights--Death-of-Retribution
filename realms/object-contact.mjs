@@ -28,12 +28,14 @@ export function contactPaint(ctx,pulse,object,types,paint){
  paint();
  ctx.restore();
 }
-export function brightenContact(mesh,from,ink,end=mesh.values.length){
- for(let i=from+3;i<end;i+=6)for(let j=0;j<3;j++){
-  const k=i+j,v=mesh.values[k],tag=j===0&&v>=2?Math.floor(v):0;
+export function brightenContact(mesh,from,ink,end=mesh.used??mesh.values.length){
+ const packed=!!mesh.exactRange,values=packed?mesh.exactRange(from,end):mesh.values,base=packed?0:from,limit=packed?end-from:end;
+ for(let i=base+3;i<limit;i+=6)for(let j=0;j<3;j++){
+  const k=i+j,v=values[k],tag=j===0&&v>=2?Math.floor(v):0;
   const color=tag?(v-tag)*2:v,lit=Math.min(1,color*(1+ink)+ink*.04);
-  mesh.values[k]=tag?tag+lit*.5:lit;
+  values[k]=tag?tag+lit*.5:lit;
  }
+ if(packed)mesh.updateRange(from,values);
 }
 export function appendContact(mesh,source,start,end,ink){
  if(mesh.copyVertexRange)mesh.copyVertexRange(source,start,end);
@@ -41,7 +43,7 @@ export function appendContact(mesh,source,start,end,ink){
   if(!mesh.copyVertexRange)for(let k=i;k<i+18;k++)mesh.values.push(source.values[k]);
   mesh.layers.push(source.layers[i/18]);mesh.opacity.push(source.opacity[i/18]??1);
  }
- brightenContact(mesh,mesh.values.length-end+start,ink);
+ brightenContact(mesh,(mesh.used??mesh.values.length)-end+start,ink);
 }
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -56,10 +58,10 @@ function rayTriangle(origin,direction,a,b,c){
  const t=dot(f,q)/det;
  return t>0?t:Infinity;
 }
-export function renderedBounds(mesh,start=0,end=mesh.values.length){
- const v=mesh.values,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
- for(let i=start;i<end;i+=6)for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],v[i+j]);hi[j]=Math.max(hi[j],v[i+j]);}
- return {mesh,start,end,lo,hi};
+export function renderedBounds(mesh,start=0,end=mesh.used??mesh.values.length){
+ const data=mesh.exactRange?.(start,end),v=data??mesh.values,base=data?0:start,limit=data?end-start:end,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ for(let i=base;i<limit;i+=6)for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],v[i+j]);hi[j]=Math.max(hi[j],v[i+j]);}
+ return {mesh,start,end,lo,hi,...(data?{data}:null)};
 }
 export function rayMeshContact(ray,part,max=Infinity){
  if(!ray||!part)return Infinity;
@@ -72,9 +74,9 @@ export function rayMeshContact(ray,part,max=Infinity){
   a=Math.max(a,Math.min(u,v));b=Math.min(b,Math.max(u,v));
  }
  if(a>b)return Infinity;
- const v=mesh.values;
+ const data=part.data??mesh.exactRange?.(start,end),v=data??mesh.values,base=data?0:start,limit=data?end-start:end;
  let t=max,result=Infinity;
- for(let i=start;i<end;i+=18){
+ for(let i=base;i<limit;i+=18){
   const q=rayTriangle(origin,direction,[v[i],v[i+1],v[i+2]],[v[i+6],v[i+7],v[i+8]],[v[i+12],v[i+13],v[i+14]]);
   if(q<t){t=q;result=q;}
  }

@@ -60,6 +60,14 @@ export function classicRoadStroke(ctx,x,y,u,v,width,finish,scale,fill){
   ctx.stroke();
  }
 }
+// A land road material occupies the same complete axial terrain
+// hex that movement uses. The bridge renderer remains a continuous strip.
+export function classicRoadHex(ctx,corners,finish){
+ if(corners.length!==6)return;
+ ctx.fillStyle=rgbCSS(finish.color,finish.weight);ctx.beginPath();
+ corners.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+ ctx.closePath();ctx.fill();
+}
 export function classicRoadJoint(ctx,x,y,width,finish,scale){
  const {outside,core}=roadVerge(width,finish.type),r=Math.max(.38,outside*scale);
  let brush=rgbCSS(finish.color,finish.weight);
@@ -138,6 +146,22 @@ export function createTerrainRoadPainter({see,diamond,shade}){
   }
   return count;
  }
+ terrainRoad.hex=(mesh,outline,finish,center=null,vertical=1)=>{
+  if(outline.length!==6)return 0;
+  if(!center)return paint(mesh,outline.map(p=>[p.x,p.y,finish.weight]),finish);
+  // Precisely follow the physical hex's six terrain facets rather than
+  // laying a flat ribbon that can float over a steep or edited hex.
+  const vertex=p=>{
+   const grain=1+.043*Math.sin(p.x*11.8+p.y*8.4);
+   return [[p.x,p.y,p.z*vertical+.025],finish.color.map((v,k)=>clamp(mix(shade(p.x,p.y)[k],v*grain,finish.weight)))];
+  };
+  const [m,c]=vertex(center),rim=outline.map(vertex);
+  for(let i=0;i<6;i++){
+   const [a,ac]=rim[i],[b,bc]=rim[(i+1)%6];
+   mesh.groundTri(m,a,b,c,ac,bc);
+  }
+  return 6;
+ };
  terrainRoad.joint=(mesh,x,y,width,finish)=>{
   const {outside,core}=roadVerge(width,finish.type),steps=8;
   const ring=(radius,value,i)=>{

@@ -1,3 +1,4 @@
+import {volumetricTerrainActive} from './world.mjs';
 import {boatSpec,boatActorLift} from './boats.mjs';
 import {drawBoatFlat} from './boat-art.mjs';
 import {HUMANOID_GAIT_RATE,HUMANOID_VISUAL_REACH} from './procedural-locomotion.mjs';
@@ -43,7 +44,7 @@ import {effectiveRealmDarkness,realmLights,realmManaLight,paintRealmLightMap,pai
 import {channelVisualKind,drawClassicChannel} from "./channel-fx.mjs";
 import {drawAbilityFx,spellProjectileInk} from "./ability-fx.mjs";
 import {paintFootSplashes} from './foot-splash.mjs';
-import {roadFinish,classicRoadStroke,classicRoadJoint} from './road-surfaces.mjs';
+import {roadFinish,classicRoadStroke,classicRoadHex,classicRoadJoint} from './road-surfaces.mjs';
 import {roadLinePoints} from './road-alignment.mjs';
 import {factionVisuals} from './factions.mjs';
 import {impactSpace} from "./impact-audio.mjs";
@@ -53,9 +54,9 @@ import {hostileRankLabel,isWildPackAlpha,wildType,oozeMass,oozeTint} from './wil
 import {architectureStyle,architectureOutline,architectureDoorless,architectureTent,campTentProfile,entranceSign,buildingSconce,buildingSconceWorld,noticePosterStages,noticePosterLayout} from './architecture.mjs';
 import {addEquipmentModel,actorEquipment,workUsesEquipment,attackAnimationClock,meleeVisualHeading,meleeComboPose,kickMotion,humanHeadShape,humanVisual,resourceVisualScale,treeFallPose,TREE_FALL_SECONDS,architectureFurnishings,addFurnitureModel,addYardProp,drawYardProp,drawEntrancePlaque,drawPortableLightModel,drawPlacedLightModelFlat} from './assets3d.mjs';
 import {drawMarchPennant,marchBanners} from './march.mjs';
-import {roadBodyCell,bridgeJointWidth,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,resourceNodesAt,resourceForInstance,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,realmCalendarTime,DAY,roadSurfaceHeight} from './world.mjs';
+import {roadLandHexesForCell,roadBodyCell,bridgeJointWidth,REALM_BIOMES,REALM_FLORA,realmBiomeAt,SIDE,chunkAt,terrain,hash,resourceNodeAt,resourceNodesAt,resourceForInstance,roadAt,roadTier,sitesFor,waterTile,cellKey,distance,surfaceAt,marineWaterAt,tidalCell,tideLevel,waterSurfaceLevel,waterAt,voxelType,realmClimate,realmNightShade,realmCalendarTime,DAY,roadSurfaceHeight} from './world.mjs';
 import {realmPackPose,REALM_PLAY_RATE,realmSneaking,realmSneakVisible,realmCanSee,realmShowsStructure,visiblePortableLight,explored,constructionCarriers,roomBounds,doorPoint,inRoom,buildingAngle,houseSpec,houseLevel,matchingHouseFloor,yardPropAt,outdoorFurnitureView,corpseOnGround,corpseOnActor,corpseCarryPose,bodyCartViews,bodyCartAppearance,RESCUE_SECONDS} from './sim.mjs';
-import {fineWaterDrawLevel,fineWaterFootprint,fineOceanCrest,fineTerrainDyes,tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
+import {reliefEditIndex,reliefLocalGroundStamp,fineWaterDrawLevel,fineWaterFootprint,fineOceanCrest,fineTerrainDyes,tileElevation,waterRenderHead,smoothWaterColor as waterColor,smoothWaterOpacity as waterOpacity,waterBlend,waterBlendDuration,waterTravelDuration,waterSightSnapshot,waterMix,regionMapStamp,bridgeRenderCell} from './terrain3d.mjs';
 import {ROOM_HEIGHT,reliefHeight,reliefProject} from './terrain3d.mjs';
 const seasonGround=[
  {sand:'#b8aa83',grass:'#759258',forest:'#4a754c',hill:'#86815e',peak:'#92968a'},
@@ -81,6 +82,10 @@ const groundWedge=(dx,dy)=>Math.floor((Math.atan2(dy,dx)*3/Math.PI+.5+6)%6);
 // Interpolate seed detail across an axial lattice too: no square grain or
 // diagonal seams reintroduced from a lower-frequency color overlay.
 function groundField(s,x,y,span,channel){
+ if(volumetricTerrainActive(s)){
+  const u=x/span,v=y/span,a=Math.floor(u),b=Math.floor(v),dx=smooth(0,1,u-a),dy=smooth(0,1,v-b);
+  return lerp(lerp(hash(s.seed,a,b,channel),hash(s.seed,a+1,b,channel),dx),lerp(hash(s.seed,a,b+1,channel),hash(s.seed,a+1,b+1,channel),dx),dy);
+ }
  const radius=span/Math.sqrt(3),[q,r]=worldHex(x,y,radius),center=hexCenter(q,r,radius);
  const scale=TERRAIN_HEX_RADIUS/radius,dx=(x-center.x)*scale,dy=(y-center.y)*scale,i=groundWedge(dx,dy);
  const a=groundOffsets[i],b=groundOffsets[(i+1)%6],inv=groundDets[i];
@@ -108,22 +113,24 @@ const tintGround=(rgb,dye)=>dye?.[3]?rgb.map((v,i)=>clampColor(v*(1-dye[3])+dye[
 // colors use the hex's real surface height; the slope comes from the six
 // actual neighboring columns, including translated earth and excavations.
 export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12)/12,fade=Math.round(climate.blend*12)/12){
- const key=[s.seed,s.settlementGen,s.biomeEcology,s.mapRevision,s.geology?.revision,climate.index,climate.blendTo,snow,fade].join('/');
+ const key=[s.seed,s.settlementGen,s.biomeEcology,s.directed,s.retribution,s.fineSoilVersion,s.geology?.revision,s.geology?.drift,s.geology?.version,s.waterVolumeVersion,s.waterBodyVolume,s.waterPacking,s.volumetricTerrainVersion,climate.index,climate.blendTo,snow,fade,
+  (s.atlas??[]).map(a=>[a.seed,a.gen,a.dx,a.dy,a.l,a.t,a.r,a.b,a.west,a.east,a.north,a.south,a.geology?.revision,a.geology?.drift]).join(';')].join('/');
+ const index=reliefEditIndex(s);
  let hold=groundBanks.get(s);
- if(hold&&hold.key===key&&hold.earth===s.fineEarth&&hold.atlas===s.atlas&&hold.geo===s.geology){hold.trim();return hold.shade;}
+ if(hold&&hold.key===key&&hold.earth===s.fineEarth&&hold.atlas===s.atlas&&hold.geo===s.geology){hold.index=index;hold.trim();return hold.shade;}
  const colors=new Map(),heights=new Map(),palettes=new Map();
  const p=Object.fromEntries(groundKinds.map(k=>[k,blendVector(colorVector(seasonGround[climate.index][k]),colorVector(seasonGround[climate.blendTo][k]),fade)]));
  const bed=(q,r)=>{
-  const id=hexKey(q,r);let info=heights.get(id);if(info)return info;
-  const c=hexCenter(q,r,TERRAIN_HEX_RADIUS),fine=fineTerrainActive(s,c.x,c.y);
-  info={...c,fine,h:fine?fineColumnHeight(s,q,r):groundHeight(s,c.x,c.y)};
+  const c=hexCenter(q,r,TERRAIN_HEX_RADIUS),id=hexKey(q,r),stamp=reliefLocalGroundStamp(hold.index,c.x,c.y);let info=heights.get(id);if(info?.stamp===stamp)return info;
+  const fine=fineTerrainActive(s,c.x,c.y);
+  info={...c,fine,stamp,h:fine?fineColumnHeight(s,q,r):groundHeight(s,c.x,c.y)};
   heights.set(id,info);return info;
  };
  const pigment=(q,r,light)=>{
 
-  const {x,y,h,fine}=bed(q,r),soil=s.fineSoilVersion===1?soilShadeBand(s,x,y):null;
+  const {x,y,h,fine,stamp}=bed(q,r),soil=s.fineSoilVersion===1?soilShadeBand(s,x,y):null;
   const wet=soil===null?0:soilWetShadeBand(s,q,r);
-  const id=hexKey(q,r)+(light?'+':'-')+(soil??'')+':'+wet;let rgb=colors.get(id);if(rgb)return rgb;
+  const id=hexKey(q,r)+(light?'+':'-')+(soil??'')+':'+wet;let cached=colors.get(id);if(cached?.stamp===stamp)return cached.rgb;let rgb;
   const kind=terrain(s,x,y),ecology=realmBiomeAt(s,x,y,kind);
   const u=Math.floor(x),v=Math.floor(y),square=cellKey(u,v);
   const material=workedRoadHex(s,q,r)?'road':fine?fineTerrainMaterial(s,q,r).type:voxelType(s,u,v);
@@ -157,25 +164,25 @@ export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12
   rgb=blendVector(rgb,soilTints.mud,Math.min(.40,cut*.033));
   if(fineEdit?.surfaceWear&&material!=='road'){
    const wear=fineEdit.surfaceWear;
-   rgb=blendVector(rgb,wear==='charred'?[82,68,58]:wear==='silt'?[117,100,79]:[160,149,118],wear==='charred'?.62:wear==='silt'?.54:.45);
+   rgb=blendVector(rgb,wear==='charred'?colorVector('#52443a'):wear==='silt'?colorVector('#75644f'):colorVector('#a09576'),wear==='charred'?.62:wear==='silt'?.54:.45);
   }
   rgb=blendVector(rgb,soilTints.stone,rock);
   if(material==='rubble')rgb=blendVector(rgb,soilTints.rubble,.83);
   if(fineEdit?.karstPart&&fineEdit.karstPart!=='gallery'&&cut>4)
-   rgb=blendVector(rgb,material==='stone'||material==='mineral'?[102,96,86]:[92,77,57],Math.min(.86,.45+cut*.027));
+   rgb=blendVector(rgb,material==='stone'||material==='mineral'?colorVector('#666056'):colorVector('#5c4d39'),Math.min(.86,.45+cut*.027));
   else rgb=blendVector(rgb,soilTints.seabed,(1-smooth(-.47,.09,h))*.93);
   rgb=blendVector(rgb,soilTints.snow,snow*smooth(-.02,.58,h)*(.65+.24*alpine-.16*forest));
   if(wet&&material!=='road')rgb=rgb.map((v,i)=>v*(1-wet*[.039,.036,.028][i]));
   const len=Math.hypot(dx*2.55,dy*2.55,1),facing=(.73+1.18*dx+1.30*dy)/len;
   const grade=light?1+Math.max(-.56,Math.min(.25,(facing-.73)*.93))+
    Math.max(-.24,Math.min(.12,-curvature*.54))+detail*.075:1+detail*.045;
-  rgb=rgb.map(v=>clampColor(v*grade));colors.set(id,rgb);
+  rgb=rgb.map(v=>clampColor(v*grade));colors.set(id,{stamp,rgb});
   return rgb;
  };
  function hex(q,r,light=true){
   const c=bed(q,r);
   const changes=s.fineSoilVersion===1?groundSoilStamp(s,c.x,c.y,c.x,c.y):'';
-  const id=hexKey(q,r)+(light?'+':'-')+changes;let ink=palettes.get(id);if(ink)return ink;
+  const id=hexKey(q,r)+(light?'+':'-'),tag=c.stamp+'/'+changes;let ink=palettes.get(id);if(ink?.tag===tag)return ink;
   const dye=c.fine||workedRoadHex(s,q,r)||groundHexNeighbors.some(([a,b])=>workedRoadHex(s,q+a,r+b))?fineTerrainDyes(s,q,r):null;
   const corners=groundOffsets.map((_,i)=>{
    const near=fineCornerColumns(q,r,i);
@@ -190,7 +197,7 @@ export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12
    },null);
    return tintGround(inks[0].map((_,i)=>(inks[0][i]+inks[1][i]+inks[2][i])/3),finer?.borrowed??finer?.corners[i]);
   });
-  ink={x:c.x,y:c.y,center:tintGround(pigment(q,r,light),dye?.dye),corners};
+  ink={tag,x:c.x,y:c.y,center:tintGround(pigment(q,r,light),dye?.dye),corners};
   palettes.set(id,ink);return ink;
  }
  function shade(x,y,light=true){
@@ -198,13 +205,13 @@ export function makeGroundShading(s,climate,snow=Math.round(climate.snowCover*12
   return sampleGroundHex(hex(q,r,light),x,y);
  }
  shade.hex=hex;
- groundBanks.set(s,{key,earth:s.fineEarth,atlas:s.atlas,geo:s.geology,shade,trim:()=>{
+ hold={key,index,earth:s.fineEarth,atlas:s.atlas,geo:s.geology,shade,trim:()=>{
   // Bounded local reuse avoids an entire palette restart as a large view
   // crosses the old 22k threshold. Each palette is deterministic.
   for(const [bank,limit] of [[heights,16000],[colors,24000],[palettes,16000]])if(bank.size>limit){
    let n=bank.size-limit+2048;for(const k of bank.keys()){bank.delete(k);if(--n<=0)break;}
   }
- }});
+ }};groundBanks.set(s,hold);
  return shade;
 }
 export function sampleGroundHex(ink,x,y,out=null,k=0){
@@ -941,37 +948,13 @@ function mapArt(ctx,s,p,cam,c,owner,falls,bridges,heraldry,bounds){
    }
   }
  }
- // Roads are a separate atlas layer so the next ground tile cannot paint
- // over the softer verge of a diagonal route or an off-center link.
- for(const {x,y,r,tier} of landRoads){
-  const {shape,edges,joint,width:w,lines}=roadBodyCell(s,x,y,(i,j)=>explored(p,i,j));
-  const finish=roadFinish(r,tier,snow);
-  let mask=false;
-  for(let j=y-1;j<=y+1&&!mask;j++)for(let i=x-1;i<=x+1;i++)if(!explored(p,i,j)){mask=true;break;}
-  if(mask){
-   ctx.save();ctx.beginPath();
-   for(let j=y-1;j<=y+1;j++)for(let i=x-1;i<=x+1;i++)if(explored(p,i,j))ctx.rect(X(i),Y(j),z,z);
-   ctx.clip();
-  }
-  const draw=(a,b,u,v,k)=>classicRoadStroke(ctx,a,b,u,v,k,finish,z,false);
-  const detail=(a,b,u,v,k)=>classicRoadStroke(ctx,a,b,u,v,k,finish,z,true);
-
-  if(shape){
-   const px=X(shape.x),py=Y(shape.y);
-   if(joint)classicRoadJoint(ctx,px,py,joint,finish,z);
-   if(!joint&&edges[0].width===edges[1].width){
-    const [a,b]=edges,k=a.width;
-    draw(X(a.x),Y(a.y),X(b.x),Y(b.y),k);detail(X(a.x),Y(a.y),X(b.x),Y(b.y),k);
-   }else for(const e of edges){
-    draw(px,py,X(e.x),Y(e.y),e.width);detail(px,py,X(e.x),Y(e.y),e.width);
-   }
-  }
-  for(const line of lines){
-   const [a,b]=roadLinePoints({x,y,line}),ax=X(a.x),ay=Y(a.y),bx=X(b.x),by=Y(b.y);
-   draw(ax,ay,bx,by,w);detail(ax,ay,bx,by,w);
-  }
-  if(mask)ctx.restore();
+ // Paint each road-owned terrain hex just once. The underlying route
+ // square is a lookup index only, never a square road surface.
+ for(const {x,y} of landRoads)for(const h of roadLandHexesForCell(s,x,y)){
+  if(!chartedHex(p,h.q,h.r))continue;
+  classicRoadHex(ctx,hexCorners(h.q,h.r,TERRAIN_HEX_RADIUS).map(v=>[X(v.x),Y(v.y)]),roadFinish(h.kind,h.tier,snow));
  }
+
 }
 const mapRegionStamps=new WeakMap(),CLASSIC_PATCH=4;
 export const CLASSIC_TILE_BUDGET=96;
@@ -1252,7 +1235,7 @@ function classicGroupOverview(canvas,s,p,c,cam,atlas,heraldry,theme,version,prim
  }
  bank.time=s.time;bank.fog=p.fogRevision??0;
  const scale=z,ratio=atlas.ratio,quality=4,pw=atlas.pw,ph=atlas.ph;
- const qualityMark=theme+'/'+quality+'/'+Math.floor(realmCalendarTime(s)/DAY*4);
+ const qualityMark=theme+'/'+quality+'/'+Math.floor(realmCalendarTime(s)/DAY*4)+'/'+classicClaimVersion(s);
  let overview=atlas.overview;
  if(!overview){
   const surface=canvas.ownerDocument.createElement('canvas');
@@ -1295,6 +1278,14 @@ function classicGroupOverview(canvas,s,p,c,cam,atlas,heraldry,theme,version,prim
  overview.work=work;overview.built=built;
  return overview;
 }
+const classicClaimVersions=new WeakMap();
+function classicClaimVersion(s){
+ let old=classicClaimVersions.get(s);
+ if(old?.map===s.mapRevision&&old.claims===s.hexClaims&&old.legacy===s.claims)return old.version;
+ const signature=JSON.stringify([s.hexClaims??null,s.claims??null]);
+ const version=(old?.version??0)+Number(old?.signature!==signature);
+ classicClaimVersions.set(s,{map:s.mapRevision,claims:s.hexClaims,legacy:s.claims,signature,version});return version;
+}
 function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
  const primer=!ctx;
  const old=mapAtlases.get(canvas),z=cam.scale,w=cam.w,h=cam.h,pad=Math.max(112,z*2.6),ratio=Math.min(cam.handheld?1:1.5,canvas.width/Math.max(1,w));
@@ -1307,7 +1298,7 @@ function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
  const stamp=regionMapStamp(track,s,p,cx-rx,cy-ry,cx+rx,cy+ry);
  const theme=[heraldry.stamp,Number(!!cam.commandTopDown),Math.floor(realmCalendarTime(s)/DAY*4),fogStamp(cam.mist),s.seed,s.settlementGen,
   s.waterFeeds?0:s.waterRevision??0,c.index,c.blendTo,Math.round(c.blend*16),Math.round(c.snowCover*14),s.directed?Math.round(tideLevel(s)*6):0].join('/');
- const version=theme+'/'+stamp+'/'+(s.hexTerritory===1?s.mapRevision:0)+'/'+groundSoilStamp(s,x0,y0,x1,y1);
+ const claimVersion=classicClaimVersion(s),version=theme+'/'+stamp+'/'+claimVersion+'/'+groundSoilStamp(s,x0,y0,x1,y1);
  const tileTheme=[heraldry.stamp,Number(!!cam.commandTopDown),cam.mist?.mode??'',s.seed,s.settlementGen,s.waterFeeds?0:s.waterRevision??0,c.index,c.blendTo,Math.round(c.blend*16),Math.round(c.snowCover*14)].join('/');
  let atlas=old,bank=classicPatchBanks.get(canvas);
  if(!scope||!bank){bank={entries:new Map(),pixels:0};classicPatchBanks.set(canvas,bank);}
@@ -1376,9 +1367,11 @@ function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
    return false;
   })();
   const artTheme=tileTheme+'/'+mist.tag+'/'+(tidal?Math.round(tideLevel(s)*6):0);
-  const territorial=validated?null:[...territoryCells(s,q.a-.5,q.b-.5,q.c+.5,q.d+.5)];
-  const sig=validated?key.sig:local+'/'+groundSoilStamp(s,q.a,q.b,q.c,q.d)+'/'+territorial.map(v=>[v.x,v.y,v.owner].join(',')).join(';');
-  if(key?.sig===sig&&key.theme===artTheme)key.epoch=epoch;
+  let territorial=null;
+  const claimSig=key?.claimVersion===claimVersion?key.claimSig:
+   (territorial=[...territoryCells(s,q.a-.5,q.b-.5,q.c+.5,q.d+.5)]).map(v=>[v.x,v.y,v.owner].join(',')).join(';');
+  const sig=validated?key.sig:local+'/'+groundSoilStamp(s,q.a,q.b,q.c,q.d)+'/'+claimSig;
+  if(key?.sig===sig&&key.theme===artTheme){key.epoch=epoch;key.claimVersion=claimVersion;key.claimSig=claimSig;}
   if(layers&&layers.sig===sig&&layers.theme===artTheme)return true;
   let item=key;
   if(item?.sig!==sig||item?.theme!==artTheme){
@@ -1403,9 +1396,9 @@ function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
    const chart=exploredPath(p,patchCam,{x0:q.a-1,y0:q.b-1,x1:q.c,y1:q.d});
    if(chart)layer.clip(chart);
    mapArt(layer,s,p,patchCam,c,canvas.ownerDocument,falls,bridges,heraldry,{x0:q.a-1,y0:q.b-1,x1:q.c,y1:q.d});
-   classicHexClaims(layer,s,p,patchCam,q,heraldry,territorial??[]);
+   classicHexClaims(layer,s,p,patchCam,q,heraldry,territorial??[...territoryCells(s,q.a-.5,q.b-.5,q.c+.5,q.d+.5)]);
    const core=o=>hexKey(...streamingHex(o.x,o.y))===q.id;
-   item={q,region,local,tidal,sig,epoch,theme:artTheme,falls:falls.filter(core),bridges:bridges.filter(core),surface,left,top,
+   item={q,region,local,tidal,sig,epoch,claimVersion,claimSig,theme:artTheme,falls:falls.filter(core),bridges:bridges.filter(core),surface,left,top,
     w:w/artScale,h:h/artScale,pixels:surface.width*surface.height};
    retainClassicPart(bank,id,item,cam.handheld);paints++;
   }else{
@@ -1445,7 +1438,7 @@ function drawCachedMap(canvas,ctx,s,p,cam,c,heraldry){
   atlas.bridges=[...atlas.crossings.values()].flat();
  }
  if(ctx&&canvas.dataset){
-  canvas.dataset.terrainChunkShape='hex';canvas.dataset.classicTerrainTiles=String(stats.tiles);canvas.dataset.classicTerrainPending=String(stats.pending);
+  canvas.dataset.terrainChunkShape=volumetricTerrainActive(s)?'continuous-height':'hex';canvas.dataset.classicTerrainTiles=String(stats.tiles);canvas.dataset.classicTerrainPending=String(stats.pending);
   canvas.dataset.classicTerrainPaints=String(paints);canvas.dataset.classicTerrainCacheHits=String(hits);
   canvas.dataset.classicOverviewPending=String(overview?.visiblePending??0);
   canvas.dataset.classicOverviewOnscreen=String(overview?.total??0);
@@ -2466,11 +2459,11 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
  for(const sign of entranceLabels)drawEntrancePlaque(ctx,sign,X(sign.x),Y(sign.y),z,-z*.20);
  if(z>=7){
   ctx.save();
-  for(const b of Object.values(s.buildings))if(b.hp>0)for(const [i,a] of (b.marketZone?.points??[]).entries()){
+  for(const b of Object.values(s.buildings))if(b.hp>0&&b.marketZone)for(const ring of [b.marketZone.points??[],...(b.marketZone.holes??[])])for(const [i,a] of ring.entries()){
    if(!visible(a))continue;
-   const next=b.marketZone.points[(i+1)%b.marketZone.points.length];
+   const next=ring[(i+1)%ring.length];
    if(visible(next))stroke(ctx,X(a.x),Y(a.y),X(next.x),Y(next.y),'#e9b46b65',1);
-   drawMarchPennant(ctx,X(a.x),Y(a.y),z*.65);
+   if(!b.marketZone.contour||i%4===0)drawMarchPennant(ctx,X(a.x),Y(a.y),z*.65);
   }
   for(const a of [...playerStallMarks(s),...Object.values(s.people).filter(n=>n.hp>0&&n.civicStall?.phase==='open'&&!n.civicStall.counter).map(n=>n.civicStall)])if(showStructure(a)){
    building(ctx,{type:'tent',radius:.65,hp:1},X(a.x),Y(a.y),z);
@@ -2508,6 +2501,13 @@ function drawClassicRealm(canvas,ctx,s,p,cam,selection,units,time,combatTime,hud
    ellipse(ctx,x,y-a*.19,a*.90,a*.62,'#b88454');
    ellipse(ctx,x,y-a*.22,a*.70,a*.44,d.pack.water>0?'#68aeb7':'#413023');
    stroke(ctx,x-a*.69,y-a*.08,x+a*.69,y-a*.08,'#766b5b',Math.max(1,a*.18));return;
+  }
+  const written=(d.modularDropView??d.modularDrop?.value)?.kind==='spellCard';
+  if(written||d.pack?.blankSpellCard>0&&Object.keys(d.pack).length===1){
+   const x=X(d.x),y=Y(d.y),w=Math.max(3,z*.13),h=Math.max(2,z*.09);
+   ctx.fillStyle='#dac18c';ctx.fillRect(x-w/2,y-h/2,w,h);
+   if(written){ctx.fillStyle='#71523b';ctx.fillRect(x-w*.3,y-h*.10,w*.6,Math.max(1,h*.10));}
+   return;
   }
   if(d.classSupplyParcel){drawSupplyParcel(ctx,X(d.x),Y(d.y),z);return;}
   const prop=!d.reserved&&!d.carryPack&&classPropInBag(d.pack);if(prop){drawClassicGear(ctx,prop,X(d.x),Y(d.y),z,.43,0,0,.04,{axis:prop==='classHubcap'?[0,0,1]:[.9,.43,0]});return;}

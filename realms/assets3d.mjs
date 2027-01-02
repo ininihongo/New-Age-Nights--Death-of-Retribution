@@ -643,9 +643,10 @@ function addProneActor(mesh,o,h,time,combatTime,seed,detail,swim=false){
 }
 export function addActorModel(mesh,o,h,time=0,combatTime=time,seed=0,detail=true){
  if(o.subclassBodyScale===.65&&o.subclassBodyScaleUntil>combatTime&&o.hp>0){
-  const start=mesh.values.length;
+  const start=mesh.used??mesh.values.length;
   addActorModel(mesh,{...o,subclassBodyScale:1,...(o.arrowReleaseVisual?{arrowReleaseVisual:a=>o.arrowReleaseVisual({...a,tip:[o.x+(a.tip[0]-o.x)*.65,o.y+(a.tip[1]-o.y)*.65,h+(a.tip[2]-h)*.65],length:a.length*.65})}:null)},h,time,combatTime,seed,detail);
-  const values=mesh.values;for(let i=start;i<values.length;i+=6){values[i]=o.x+(values[i]-o.x)*.65;values[i+1]=o.y+(values[i+1]-o.y)*.65;values[i+2]=h+(values[i+2]-h)*.65;}return;
+  const end=mesh.used??mesh.values.length,range=mesh.exactRange?.(start,end),values=range??mesh.values,first=range?0:start,limit=range?end-start:end;
+  for(let i=first;i<limit;i+=6){values[i]=o.x+(values[i]-o.x)*.65;values[i+1]=o.y+(values[i+1]-o.y)*.65;values[i+2]=h+(values[i+2]-h)*.65;}if(range)mesh.updateRange(start,range);return;
  }
 
  if(o.subclassHarnessPlateUntil>combatTime&&o.hp>0&&!o.dead&&!o.rescue&&!o.elementalStatuses?.prone){const f=facets(mesh,frame(o.x,o.y,h,actorForward(o)));for(let i=0;i<4;i++){const z=.61+i*.12;for(const side of [-1,1]){f.rod([.23,0,z],[.16,side*.24,z],.035,.035,'#dfd1ac',5);f.rod([.16,side*.24,z],[-.16,side*.19,z+.02],.032,.032,'#d4c59f',5);}}f.rod([.23,0,.57],[.23,0,1.02],.047,.047,'#e4d8b8',5);}
@@ -2879,6 +2880,13 @@ export function addWorldProp(mesh,kind,o,h,detail=0){
   remains(mesh,o,h);return;
  }
  if(kind==='drop'){
+  const written=(o.modularDropView??o.modularDrop?.value)?.kind==='spellCard';
+  if(written||o.pack?.blankSpellCard>0&&Object.keys(o.pack).length===1){
+   const z=h+(Number.isFinite(o.surfaceZ)?o.surfaceZ:0);
+   mesh.box(x,y,z,.13,.09,.006,'#dabf89',.12);
+   if(written)for(let i=-1;i<=1;i++)mesh.box(x,y+i*.018,z+.008,.078,.009,.003,'#71523b',.12);
+   return;
+  }
   if(o.classSupplyParcel){addSupplyParcelModel(mesh,o,h);return;}
   const prop=!o.reserved&&!o.carryPack&&!o.modularDrop&&classPropInBag(o.pack);
   if(prop){const angle=idNumber(o.id)%360*Math.PI/180;addEquipmentModel(mesh,prop,{origin:[x,y,h+.04],yaw:angle,axis:prop==='classHubcap'?[0,0,1]:[Math.cos(angle),Math.sin(angle),0],scale:1});return;}
