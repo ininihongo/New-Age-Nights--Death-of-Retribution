@@ -666,7 +666,7 @@ function tavernPatronVisit(s,n,b,dt,h,m){
   if(rest==='resting'||rest==='seeking')return true;
   if(rest==='done'&&(server||(c.tavernServedAt??0)>s.time)){delete c.tavernVisit;delete c.tavernVisitUntil;c.tavernVisitAt=s.time+32;return false;}
  }
- if((c.tavernServedAt??0)>s.time){if(h.tavernStanding&&c.tavernVisitUntil>s.time+12){const r=h.tavernStanding(s,n,inn,dt,'idle');if(r==='ready'||r==='seeking')return true;}delete c.tavernVisit;delete c.tavernVisitUntil;c.tavernVisitAt=s.time+32;return false;}
+ if((c.tavernServedAt??0)>s.time){if(h.tavernStanding&&c.tavernVisitUntil>s.time+12){const r=h.tavernStanding(s,n,inn,dt,'idle');if(r==='ready'||r==='seeking'||r==='waiting')return true;}delete c.tavernVisit;delete c.tavernVisitUntil;c.tavernVisitAt=s.time+32;return false;}
  const counter=m.pop.find(q=>tavernStaff(q,inn)&&q.civic?.tavernRole==='counter'&&q.inside===inn.id);
  if(!counter){delete c.tavernVisit;c.tavernVisitAt=s.time+12;return false;}
  if(n.inside!==inn.id||civGap(n,counter)>1.8){
@@ -727,7 +727,7 @@ function civTavernWork(s,n,b,dt,h,m){
   // standing is. Then the server offers a drink to the remaining guests.
   const patron=civNearest(eligible.filter(q=>q.seatPose>0),n)??civNearest(eligible,n);
   if(patron){
-   if(civGap(n,patron)>1.8){h.walk(s,n,{x:patron.x+(n.x-patron.x)*.5,y:patron.y+(n.y-patron.y)*.5},dt,2.1);return true;}
+   if(civGap(n,patron)>1.8){if(h.tavernStanding)h.tavernStanding(s,n,b,dt,'service',patron);else h.walk(s,n,{x:patron.x+(n.x-patron.x)*.5,y:patron.y+(n.y-patron.y)*.5,inside:b.id},dt,2.1);return true;}
    if(tavernServeNPC(s,n,b,patron,chooseTavernDrink(s,b,patron),h,true))c.tavernOfferAt=s.time+5;
    else c.tavernOfferAt=s.time+1;
    return true;
@@ -1231,7 +1231,7 @@ export function civicIdleOuting(s,n,f,dt,h={}){
   idleTrade(s,n,v,h,plan.trade);plan.until=s.time+3.5;return true;
  }
  if(plan.kind==='visit'&&!s.buildings[plan.target]?.hp){plan.until=s.time+1;return true;}
- if(plan.inside&&s.buildings[plan.target]?.type==='tavern'&&h.tavernRest){const inn=s.buildings[plan.target],rest=h.tavernRest(s,n,inn,dt,{force:true,hold:plan.expires>s.time+6});if(rest==='resting'||rest==='seeking')return true;if(h.tavernStanding&&h.tavernStanding(s,n,inn,dt,'idle')!=='unavailable')return true;}
+ if(plan.inside&&s.buildings[plan.target]?.type==='tavern'&&h.tavernRest){const inn=s.buildings[plan.target],rest=h.tavernRest(s,n,inn,dt,{force:true,hold:plan.expires>s.time+6});if(rest==='resting'||rest==='seeking')return true;if(h.tavernStanding&&h.tavernStanding(s,n,inn,dt,'idle')!=='unavailable')return true;plan.until=s.time+1;return false;}
  if(!h.walk(s,n,plan.point,dt,2.3)||(n.inside??null)!==(plan.inside??null))return true;
  // Stop briefly at the storefront, greet another visitor if present, then
  // pick a different stop. The cooldown is spent here, not at the flag.

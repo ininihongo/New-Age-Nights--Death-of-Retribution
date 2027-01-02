@@ -136,13 +136,6 @@ function toss(s,c,at,v,power,r,api,fits,opts={}){
   c.naturalProbes=(c.naturalProbes??0)+1;
   for(const q of api.natural?.(s,c,naturalAt,r,power,opts.element)??[])bag.push(q);
  }
- if(opts.element==='E'&&!c.earthSourceDebris){
-  c.earthSourceDebris=true;
-  for(const [index,point] of (c.materials?.sources?.E??[]).slice(0,2).entries())if(point.looseVolume>0&&dist(at,point)<6){
-   const id='earth-chunk:'+c.id+':'+index;
-   bag.push({id,kind:'debris',entity:{...point,id},weight:4,node:{type:'earthChunk',size:.44,volume:point.looseVolume}});
-  }
- }
  const touch=q=>q.kind==='debris'?naturalAt:at;
  const picks=bag.filter(q=>!moved.includes(q.id)&&!w.flights.some(f=>f.id===q.id)&&precise(s,touch(q),q.entity)&&
   (q.node?.type==='earthChunk'||dist(q.entity,touch(q))<=r&&(!fits||fits(q.entity))&&
@@ -336,7 +329,7 @@ export function cinematicTerrainImpact(s,c,p,at,v,api,fits=null){
    // edge. Wider terraces and broken shoulders grow with the funded time.
    const rim=softStep(1-Math.abs(Math.abs(w-spine)-(.30+.11*t))/(.20+.07*t));
    const shoulder=.72+.28*Math.cos(u*(bend+4)+seed);
-   direct+=E*depth*noise*(-.99*trench*envelope-.42*inner*envelope+(.68+.48*t)*rim*envelope**.57*shoulder);
+   direct+=E*(.43+1.64*strength)*blend*noise*(-.99*trench*envelope-.42*inner*envelope+(.68+.48*t)*rim*envelope**.57*shoulder);
   }
   if(F){
    const hole=softStep(1-raggedRad/.74),rim=softStep(1-Math.abs(raggedRad-.76)/.18);
@@ -407,12 +400,12 @@ export function cinematicTerrainImpact(s,c,p,at,v,api,fits=null){
   else if(E>.0&&(q.direct<-.12||q.direct>.24)){row.magicMaterial='stone';if(q.direct<-.42)row.magicFault=true;}
   if(delta<-.12)row.magicCut=Math.max(row.magicCut??0,Math.max(0,-(row.cinematicGrade??0))*.76);
   bank[q.k]=row;ledger.cells.push(q.k);
-  changed.push({...q.h,grade:Math.abs(delta)>1e-9});
+  changed.push({...q.h,grade:Math.abs(delta)>1e-9,debrisVolume:Math.max(0,-q.direct),shiftVolume:Math.max(0,-shift)});
  }
  if(!changed.length)return null;
  api.weatherChanged(s,changed);
- api.voxelImpact?.(s,c,center,radius,strength,v);
- return {center,radius,cells:changed.length,moved,footprint:new Set(changed.map(q=>hexKey(q.q,q.r)))};
+ api.voxelImpact?.(s,c,center,radius,.24+.76*strength,v);
+ return {center,radius,cells:changed.length,moved,fragments:changed.filter(q=>q.debrisVolume>.028||q.shiftVolume>.028),footprint:new Set(changed.map(q=>hexKey(q.q,q.r)))};
 }
 
 // Track a cast's real withdrawn water until its moving delivery reaches
@@ -476,6 +469,10 @@ function deliverWater(s,c,phase,at,v,r,api,fits){
 // limit. Settle unused real water at the last reachable point; if all
 // nearby ground rejects it, return exactly the remainder to the sea ledger.
 export function finishMaterialWater(s,c,api){
+ if(!c.terrainChunks?.source){
+  for(const q of c.materials?.sources?.E??[])if(q.looseVolume>0)api.returnEarthChunk?.(s,c,q,q.looseVolume);
+  if(c.terrainChunks)c.terrainChunks.source=true;
+ }
  const w=waterBudget(c);if(!w||!w.left)return;
  const at=w.last??c.origin;if(at)releaseWaterFront(s,c,at,c.v,w.left,1.5,api);
  if(w.left&&api.returnWater?.(s,w.left))w.left=0;
@@ -503,6 +500,52 @@ function surgeSurfaceWater(s,c,phase,at,v,scar,advance,api){
  if(changed)ledger.count++;
 }
 
+// Source and impact fragments are finite, authoritative loose terrain. The
+// cut already exists in the density/grade field; landing puts the same volume
+// back. A new cast may vary its shape/direction but never invents material.
+export function launchTerrainChunks(s,c,at,v,scar,api){
+ if(c.interrupted||!(c.seconds>=20)||at.inside||!api.lift)return;
+ const w=world(s),surge=materialSurgeScale(c),sourceRows=c.materials?.sources?.E??[];
+ const ledger=c.terrainChunks??={source:false,impacts:0,serial:0};
+ const launch=(point,volume,direction,reach,height,sourceDraw=false)=>{
+  if(w.flights.length>=48||!(volume>.015))return false;
+  const id='terrain-fragment:'+c.id+':'+(++ledger.serial),size=clamp(Math.cbrt(volume)*.92,.17,.85);
+  const n=api.lift(s,{id,kind:'debris',entity:{...point,id},weight:2+volume*7,node:{type:'earthChunk',size,volume,sourceDraw}},c);
+  if(!n)return false;
+  const base=groundHeight(s,n.x,n.y),end=groundHeight(s,n.x+direction.x*reach,n.y+direction.y*reach);
+  w.flights.push({id,kind:'debris',ref:n.id,x:n.x,y:n.y,inside:null,houseHeight:0,
+   dx:direction.x,dy:direction.y,range:reach,d:0,base,landingZ:end,time:0,
+   span:.64+reach*.13,force:5+8*surge,weight:2+volume*7,height,sourceId:c.sourceId,
+   type:'earthChunk',size,source:c.actor,surge,element:'E',ballistic:true});
+  return true;
+ };
+ if(!ledger.source){
+  ledger.source=true;
+  for(let i=0;i<sourceRows.length;i++){
+   const point=sourceRows[i];if(!(point.looseVolume>0))continue;
+   const a=(i-(sourceRows.length-1)*.5)*.17,dir={x:v.x*Math.cos(a)-v.y*Math.sin(a),y:v.y*Math.cos(a)+v.x*Math.sin(a)};
+   if(!launch(point,point.looseVolume,dir,3.3+4.7*surge+i*.54,1.05+2.9*surge+i*.23,true))
+    api.returnEarthChunk?.(s,c,point,point.looseVolume);
+  }
+ }
+ if(!scar?.fragments?.length||ledger.impacts>=3+Math.floor(3*surge))return;
+ ledger.impacts++;
+ const cap=3+Math.floor(5*surge),rows=scar.fragments.slice().sort((a,b)=>Math.max(b.debrisVolume,b.shiftVolume)-Math.max(a.debrisVolume,a.shiftVolume));
+ let fired=0;
+ for(const q of rows){
+  if(fired>=cap||w.flights.length>=48)break;
+  // Choose a real cut; use only part of that cut as visible loose mass.
+  const requested=Math.min(Math.max(q.debrisVolume,q.shiftVolume),.085+.28*surge),extra=q.debrisVolume<=.028;
+  const volume=extra?api.ripEarthFragment?.(s,c,q,requested)??0:Math.min(requested,q.debrisVolume);
+  if(volume<=.015)continue;
+  const dx=q.x-scar.center.x,dy=q.y-scar.center.y;
+  const along=Math.hypot(dx,dy)>.10?away(scar.center,q,v):v;
+  const angle=Math.atan2(along.y+v.y*.32,along.x+v.x*.32)+(fired%2?1:-1)*.13;
+  const dir={x:Math.cos(angle),y:Math.sin(angle)};
+  if(launch(q,volume,dir,1.15+3.4*surge+.25*(fired%3),.82+2.6*surge+.24*(fired%3)))fired++;
+  else if(extra)api.returnEarthChunk?.(s,c,q,volume,false);
+ }
+}
 export function materialImpact(s,c,phase,at,v,api,fits=null){
  if(!physicalElements(s)||!c.elements?.length||!Number.isFinite(at?.x+at?.y))return;
  const t=c.tier??1,apex=!c.interrupted&&(c.seconds??0)>=99,f=elementalMaterialStrength(c,t),r=clamp(phase.radius??.8,.58,apex?5:2.9),bits=c.materialDone??={};
@@ -511,6 +554,7 @@ export function materialImpact(s,c,phase,at,v,api,fits=null){
  const origin=area?xy(at,v,.22):at;
  const strong=t>=5&&(c.seconds??0)>=20&&!c.interrupted,advance=materialSurgeScale(c);
  const scar=cinematicTerrainImpact(s,c,phase,at,v,api,fits);
+ if(strong&&(scar||c.elements.includes('E')))launchTerrainChunks(s,c,at,v,scar,api);
  if(strong)surgeSurfaceWater(s,c,phase,at,v,scar,advance,api);
  const empowered=scarEligible(c,phase);
  const effectPoint=(range,ratio)=>area?xy(origin,v,Math.min(range,(phase.range??r)*ratio)):origin;
@@ -631,13 +675,18 @@ export function materialProjectileContact(s,from,to,force,source,api){
  return best;
 }
 
+export function terrainFragmentAltitude(j,f){
+ const t=clamp(f,0,1);
+ return j.base*(1-t)+(j.landingZ??j.base)*t+4*(j.height??1)*t*(1-t);
+}
 function stepFlights(s,w,dt,api){
  for(const j of w.flights){
   const n=api.object(s,j.kind,j.ref);if(!n){j.done=true;continue;}
-  j.time+=dt;const f=Math.min(1,j.time/j.span),want=j.range*(1-(1-f)**(j.rolling?1.75:1.2));
+  j.time+=dt;const f=Math.min(1,j.time/j.span),want=j.range*(j.ballistic&&!j.rolling?f:1-(1-f)**(j.rolling?1.75:1.2));
   let crash=false;
   for(let i=j.d;i<want-1e-7;){
    const k=Math.min(want,i+.13),next={x:j.x+j.dx*k,y:j.y+j.dy*k};
+   if(j.ballistic&&!j.rolling)next.z=terrainFragmentAltitude(j,k/Math.max(.001,j.range));
    if(!api.flightStep(s,n,next,j)){crash=true;break;}
    n.x=next.x;n.y=next.y;i=k;j.d=k;
   }
@@ -650,7 +699,7 @@ function stepFlights(s,w,dt,api){
    if(j.kind==='debris'&&!j.rolling&&!crash&&(j.type==='boulder'||j.type==='earthChunk')&&j.d>.34){
     api.debrisHits?.(s,n,n,j,Math.min(31,force*.80),.42+j.size*.56);
     const range=Math.min(2.7+1.3*(j.surge??0),.62+j.d*.35+fall*.38);
-    Object.assign(j,{rolling:true,x:n.x,y:n.y,base:groundHeight(s,n.x,n.y),d:0,range,time:0,span:.32+range*.20,force:force*.46});
+    Object.assign(j,{rolling:true,ballistic:false,x:n.x,y:n.y,base:groundHeight(s,n.x,n.y),d:0,range,time:0,span:.32+range*.20,force:force*.46});
     continue;
    }
    j.done=true;
@@ -762,9 +811,11 @@ export function materialElementRows(s,viewer,api){
  }
  for(const j of w?.flights??[]){
   const q=xy(j,{x:j.dx,y:j.dy},j.d);
+  // The flying solid is seen at its actual altitude, not down in its own crater.
+  if(j.ballistic&&!j.rolling)q.effectAltitude=terrainFragmentAltitude(j,j.d/Math.max(.001,j.range));
   if(visible(q)){
-   const lift=j.rolling?0:Math.sin(Math.PI*Math.min(1,j.time/j.span))*(j.height??Math.min(1.2,.30+j.force*.13));
-   if(j.kind==='debris')rows.unshift({...q,id:'toss:'+j.id,mode:'worldDebris',debrisKind:j.type,radius:.30,size:j.size,lift,
+   const lift=j.rolling?0:j.ballistic?Math.max(0,terrainFragmentAltitude(j,j.d/Math.max(.001,j.range))-groundHeight(s,q.x,q.y)):Math.sin(Math.PI*Math.min(1,j.time/j.span))*(j.height??Math.min(1.2,.30+j.force*.13));
+   if(j.kind==='debris')rows.unshift({x:q.x,y:q.y,inside:q.inside,houseHeight:q.houseHeight,id:'toss:'+j.id,mode:'worldDebris',debrisKind:j.type,radius:.30,size:j.size,lift,ballistic:!!j.ballistic,
     spin:Math.atan2(j.dy,j.dx)+j.d*(j.rolling?3.2:j.type==='timber'?.29:1.3)});
    else rows.push({...q,id:'toss:'+j.id,mode:'airLift',color:color[j.element]??color.A,radius:.28,lift});
   }

@@ -7,7 +7,7 @@ import {VOXEL_EDIT_MAX} from './voxels.mjs';
 // supplies its clock scale for statuses referenced by other game systems.
 export const ELEMENTAL_EFFECT_LIMITS=Object.freeze({
  casts:36, jobs:156, terrainJobs:8, terrainCells:344, volatileCells:720,
- perCast:46, targets:28, damage:360, power:2.8, range:44, radius:7, duration:24,
+ perCast:46, targets:28, damage:360, cataclysmDamage:3000, power:2.8, range:44, radius:7, duration:24,
  restoration:180, burnRecipients:180, terrainDelta:2.4, terrainRefresh:.13
 });
 const L=ELEMENTAL_EFFECT_LIMITS, EPS=1e-7;
@@ -247,7 +247,16 @@ function stepStatuses(s,state,api){
 }
 const MODES=new Set(['projectile','cone','area','line','wave','field','chain','scatter']);
 const TRIGGERS=new Set(['release','impact','along','end']);
-function phaseRuntime(p,index){
+// Only real funded destructive channels enter this curve. Keep normal
+// hit rules, target caps, contact/falloff and physical-source accounting.
+export function cataclysmDamage(seconds,damage,{lingering=false}={}){
+ if(!(damage>0)||!Number.isFinite(damage)||!Number.isFinite(seconds)||seconds<20)return damage;
+ // At 20s a full direct strike is dangerous even at base stats. The
+ // increase accelerates to 99s and continues for longer bare-hand casts.
+ const t=(Math.min(200,seconds)-20)/79,growth=1+3*t+4*t*t;
+ return Math.min(L.cataclysmDamage,Math.max(lingering?0:128,damage*4.5)*growth);
+}
+function phaseRuntime(p,index,damageLimit=L.damage){
  if(!MODES.has(p?.mode))return null;
  const mode=p.mode,radius=num(p.radius,mode==='area'||mode==='field'?1.4:mode==='chain'?Math.max(.8,Math.min(3.6,(p.range??3.4)*.62)):.48,.05,L.radius);
  return {...p,index,trigger:TRIGGERS.has(p.trigger)?p.trigger:'release',
@@ -255,7 +264,7 @@ function phaseRuntime(p,index){
   radius,width:num(p.width,mode==='wave'?1.4:.25,.04,L.radius),
   count:Math.trunc(num(p.count,1,1,9)),pierce:Math.trunc(num(p.pierce,0,0,12)),
   bounces:Math.trunc(num(p.bounces,0,0,5)),speed:num(p.speed,mode==='wave'?5:mode==='projectile'?11:0,0,32),
-  damage:num(p.damage,0,0,L.damage),pulses:Math.trunc(num(p.pulses,1,1,14)),
+  damage:num(p.damage,0,0,damageLimit),initialDamage:num(p.initialDamage,0,0,damageLimit),pulses:Math.trunc(num(p.pulses,1,1,14)),
   duration:num(p.duration,0,0,L.duration),interval:num(p.interval,.52,.14,L.duration),
   delay:num(p.delay,0,0,L.duration),push:num(p.push,0,-2.5,2.5),
   heal:num(p.heal,0,0,L.restoration),cleanse:Math.trunc(num(p.cleanse,0,0,2)),
@@ -303,7 +312,6 @@ export function releaseElementalEffect(s,cast,outcome,api={}){
  // separate free explosion. Keep hard simulation caps and source accounting.
  const apex=!cast.interrupted&&cast.fundedSeconds>=99&&cast.elements?.length>0;
  const amplify=p=>!apex?p:{...p,
-  ...(p.damage>0?{damage:p.damage*3}:{}),
   ...(p.range>0?{range:p.range*1.65}:{}),
   ...(p.radius>0?{radius:p.radius*1.65}:{}),
   ...(p.width>0?{width:p.width*1.65}:{}),
@@ -312,9 +320,21 @@ export function releaseElementalEffect(s,cast,outcome,api={}){
   ...(p.duration>0?{duration:p.duration*1.5}:{}),
   ...(p.status?{status:p.status.map(q=>({...q,duration:Math.min(24,(q.duration??1)*1.5)}))}:{}),
   ...(p.allyStatus?{allyStatus:p.allyStatus.map(q=>({...q,duration:Math.min(24,(q.duration??1)*1.5),magnitude:q.id==='shield'?(q.magnitude??1)*2:q.magnitude}))}:{})};
- const phases=outcome.effect.phases.slice(0,20).map((p,i)=>phaseRuntime(amplify(p),i)).filter(Boolean);
+ const cataclysm=!cast.interrupted&&Number.isFinite(cast.fundedSeconds)&&cast.fundedSeconds>=20&&cast.elements?.length>0;
+ const damageLimit=cataclysm?L.cataclysmDamage:L.damage;
+ const destructive=(p,trail=false)=>{
+  const q=amplify(p);
+  if(!cataclysm||!(p.damage>0)||p.telegraph)return q;
+  const trace=trail||p.trigger==='along'||p.trigger==='trace';
+  const pulse=!['projectile','wave','scatter'].includes(p.mode)&&(p.mode==='field'||p.duration>0||p.pulses>1);
+  const damage=cataclysmDamage(cast.fundedSeconds,p.damage,{lingering:trace||pulse});
+  // Residual damage and travel trails scale without a lethal floor on
+  // every tick. A genuine primary/terminal pulse has a strong first hit.
+  return {...q,damage,...(!trace&&pulse?{initialDamage:cataclysmDamage(cast.fundedSeconds,p.damage)}:{})};
+ };
+ const phases=outcome.effect.phases.slice(0,20).map((p,i)=>phaseRuntime(destructive(p),i,damageLimit)).filter(Boolean);
  for(const p of [...phases])if(p.trail&&phases.length<24){
-  const q=phaseRuntime({...amplify(p.trail),trigger:'trace'},20+phases.length);
+  const q=phaseRuntime({...destructive(p.trail,true),trigger:'trace'},20+phases.length,damageLimit);
   if(q){q.trigger='trace';p.trailPhase=q.index;phases.push(q);}
  }
  if(!phases.some(q=>q.trigger==='release'))return false;
@@ -326,9 +346,10 @@ export function releaseElementalEffect(s,cast,outcome,api={}){
  const healBudget=num((outcome.effect.healBudget??Math.max(0,...phases.map(q=>q.healBudget??q.heal??0)))*(apex?2:1),0,0,L.restoration);
  const c={id,name:outcome.name,recipe:outcome.recipe,profile:outcome.profile,elements:outcome.elements,origin,v,
   aim:validPoint(cast.aim)?{x:cast.aim.x,y:cast.aim.y}:null,sourceId:cast.sourceId??source?.id,
-  actor:actorSnapshot(source,origin),...(cast.sneakStamp&&!cast.interrupted?{sneakStamp:cast.sneakStamp}:{}),...(cast.keyStamp&&!cast.interrupted?{keyStamp:cast.keyStamp}:{}),...(cast.volatileShift&&!cast.interrupted?{volatileShift:true,ownerLife:cast.ownerLife}:{}),power,tier:apex?Math.max(5,outcome.tier):outcome.tier,seconds:cast.fundedSeconds,mana:cast.manaSpent,interrupted:cast.interrupted===true,healBudget:Math.min(healBudget*power,L.restoration),
+  actor:actorSnapshot(source,origin),...(cast.sneakStamp&&!cast.interrupted?{sneakStamp:cast.sneakStamp}:{}),...(cast.keyStamp&&!cast.interrupted?{keyStamp:cast.keyStamp}:{}),...(cast.volatileShift&&!cast.interrupted?{volatileShift:true,ownerLife:cast.ownerLife}:{}),power,...(cataclysm?{cataclysm:true}:{}),tier:apex?Math.max(5,outcome.tier):outcome.tier,seconds:cast.fundedSeconds,mana:cast.manaSpent,interrupted:cast.interrupted===true,healBudget:Math.min(healBudget*power,L.restoration),
   jobCount:0,phases,color:null,scaleProjectile:api.scaleProjectileLaunch?.(s,api.actor?.(s,cast.sourceId)??source,origin)===true,materials:api.prepareMaterials?.(s,cast,outcome)??null};
  c.color=colorOf(c);state.casts[id]=c;
+ if(c.cataclysm&&c.elements.includes('E'))api.earthLaunch?.(s,c,origin,v);
  influence(s,c,origin,v,api);
  if(api.materials?.(s)&&!c.interrupted&&c.elements?.includes('E')&&!origin.inside&&!origin.fortWall&&!Number.isFinite(origin.excavationZ)){
   if(c.seconds>=100){
@@ -377,8 +398,9 @@ function impactActor(s,state,c,p,t,at,dir,api,mul=1,damageSource=at){
  const source=sourceOf(s,c,api);
  if((p.damage>0||p.push||p.status?.some(q=>!['haste','shield','ignite','extinguish'].includes(q.id)))&&api.classWardMagic?.(s,source,t))return 0;
  const immuneInhalation=p.veilKind==='gas'&&api.inhaledPoisonImmune?.(s,t);
- const base=immuneInhalation&&(p.damageType??c.profile?.damageType)==='poison'?0:Math.min(L.damage,p.damage*c.power*mul);
- const request=base>0&&p.mode==='projectile'&&c.scaleProjectile?Math.min(L.damage,base+(api.scaleProjectileDamage?.(s,source)??0)):base;
+ const cap=c.cataclysm?L.cataclysmDamage:L.damage;
+ const base=immuneInhalation&&(p.damageType??c.profile?.damageType)==='poison'?0:Math.min(cap,p.damage*c.power*mul);
+ const request=base>0&&p.mode==='projectile'&&c.scaleProjectile?Math.min(cap,base+(api.scaleProjectileDamage?.(s,source)??0)):base;
  const actual=request>0?(api.damage?.(s,source,t,request,c.profile,damageSource,{castingId:c.id,name:c.name})??0):0;
  if(request<=0||actual>EPS){
   for(const q of p.status)if(q.id!=='ignite'&&q.id!=='extinguish'&&q.id!=='haste'&&q.id!=='shield'){
@@ -603,7 +625,7 @@ function stepMoving(s,state,c,p,j,dt,api){
  }
  const d=Math.min(Math.max(0,j.range-j.distance),j.speed*dt),next=forward(was,v,d);
  if(d<EPS)return stopMoving(s,state,c,p,j,was,api,'range');
- const contact=api.projectileContact?.(s,{...was,deflectedUntil:j.deflectedUntil,z:j.z,classElementalMoving:true,classElementalProjectile:p.mode!=='wave'},next,Math.max(1,p.damage*c.power),c.sourceId);
+ const contact=api.projectileContact?.(s,{...was,deflectedUntil:j.deflectedUntil,z:j.z,classElementalMoving:true,classElementalProjectile:p.mode!=='wave'},next,Math.max(1,c.cataclysm?Math.min(L.cataclysmDamage,p.damage*c.power):p.damage*c.power),c.sourceId);
  if(contact?.type==='echo'){j.at=point(was,contact.x,contact.y);j.echoHeld=contact.until;return true;}
  if(contact?.type==='P'){
   j.v=unit(Math.cos(contact.turn),Math.sin(contact.turn));j.at=point(was,contact.x,contact.y);
@@ -708,6 +730,7 @@ function stepPulse(s,state,c,p,j,dt,api){
   if(p.alternate==='strike-ash'){
    const key=j.ordinal%2===0?'healBlock':'stagger';q={...p,status:p.status.filter(x=>x.id!==key)};
   }
+  if(j.ordinal===0&&p.initialDamage>0)q={...q,damage:Math.max(p.damage,p.initialDamage)};
   let at=j.at;
   if(p.orbit>0){
    const angle=j.ordinal*2.39996,escape=Math.max(.12,p.orbit*(j.remaining-1)/Math.max(1,p.pulses-1));
@@ -1341,7 +1364,7 @@ export function elementalChannelRows(eff,actor){
   const source=eff.sources?.[element]??(Array.isArray(eff.sources)?eff.sources.filter(o=>o?.element===element):null);
   const sources=(Array.isArray(source)?source:Array.isArray(source?.points)?source.points:[source]).filter(validPoint).slice(0,3);
   return {...eff.origin,id:'channel:'+actor.id+':'+element,ownerId:actor.id,element,mode:'elementGather',x,y,ox:eff.origin.x,oy:eff.origin.y,
-   color:primary[element],radius:Math.min(.66,.25+Math.max(0,eff.seconds??0)*.012),height:focus.height,
+   color:primary[element],radius:Math.min(element==='E'?1.46:.66,.25+Math.max(0,eff.seconds??0)*.012),height:focus.height,
    source:sources[0]??null,sources,tier:eff.tier,mana:eff.mana,seconds:eff.seconds,castId:actor.id+':'+eff.id,letterIndex:i,opacity:eff.defensive?.93:.82};
  });
 }
@@ -1365,22 +1388,25 @@ function ambientRows(row,clock,count,visit){
 // Large stone particles use faceted bodies and grounding shadows, not a flat
 // colored stamp. They follow the authoritative wave and never drive collision.
 function detachedRock(ctx,project,meta,x,y,lift,size,heading,tilt,ink,inkSeed,opacity){
- const floor=project(x,y,.02,meta),center=project(x,y,lift,meta);
+ const floor=project(x,y,.02,{...meta,z:null}),center=project(x,y,lift,meta);
  if(!floor||!center||floor.behind||center.behind||!Number.isFinite(floor.x+floor.y+center.x+center.y))return;
  const px=num(center.pixelScale??floor.pixelScale,12,2,130);
  if(px<6)return;
  ctx.globalAlpha=.23*opacity;ctx.fillStyle='#33271e';
  ctx.beginPath();ctx.ellipse(floor.x,floor.y,size*px*.75,Math.max(1,size*px*.31),0,0,TAU);ctx.fill();
  const cos=Math.cos(heading),sin=Math.sin(heading),roll=Math.cos(tilt),tumble=Math.sin(tilt);
- const coords=(u,v,h)=>project(x+cos*(u*roll+h*tumble)-sin*v,y+sin*(u*roll+h*tumble)+cos*v,Math.max(.035,lift+h*roll-u*tumble),meta);
+ const coords=(u,v,h)=>{
+  const dz=h*roll-u*tumble;
+  return project(x+cos*(u*roll+h*tumble)-sin*v,y+sin*(u*roll+h*tumble)+cos*v,Math.max(.035,lift+dz),Number.isFinite(meta.z)?{...meta,z:meta.z+dz}:meta);
+ };
  const base=[],crown=[];
- for(let i=0;i<6;i++){
-  const a=(i+.08)*TAU/6,r=size*(.82+.26*rand(inkSeed,i,3)),u=Math.cos(a)*r,v=Math.sin(a)*r;
+ for(let i=0;i<8;i++){
+  const a=(i+.08)*TAU/8,r=size*(.72+.41*rand(inkSeed,i,3)),u=Math.cos(a)*r,v=Math.sin(a)*r;
   base.push(coords(u,v,-size*.37));
-  crown.push(coords(u*.76-size*.13,v*.75,size*(.45+.20*rand(inkSeed,i,0))));
+  crown.push(coords(u*(.62+.2*rand(inkSeed,i,7))-size*.13,v*.75,size*(.40+.31*rand(inkSeed,i,0))));
  }
  if([...base,...crown].some(q=>!q||q.behind||!Number.isFinite(q.x+q.y)))return;
- const sides=base.map((q,i)=>[q,base[(i+1)%6],crown[(i+1)%6],crown[i],i])
+ const sides=base.map((q,i)=>[q,base[(i+1)%8],crown[(i+1)%8],crown[i],i])
   .sort((a,b)=>(a[0].y+a[1].y)-(b[0].y+b[1].y));
  const polygon=(p,fill)=>{
   ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(p[0].x,p[0].y);
@@ -1392,7 +1418,29 @@ function detachedRock(ctx,project,meta,x,y,lift,size,heading,tilt,ink,inkSeed,op
  for(const [a,b,c,d,i] of sides)polygon([a,b,c,d],shades[i%shades.length]);
  polygon(crown,ink==='boulder'?'#a4947a':'#b5a081');
  const top=coords(-size*.12,size*.06,size*.62);
- if(top&&!top.behind)polygon([crown[0],crown[1],crown[2],top],ink==='boulder'?'#c4b08f':'#cfb89a');
+ if(top&&!top.behind){
+  polygon([crown[0],crown[1],crown[2],top],ink==='boulder'?'#c4b08f':'#cfb89a');
+  polygon([crown[3],crown[4],crown[5],top],'#968267');
+  polygon([crown[6],crown[7],crown[0],top],'#ab997d');
+  if(px*size>8){
+   ctx.globalAlpha=.42*opacity;ctx.strokeStyle='#45372b';ctx.lineWidth=Math.min(1.8,Math.max(.65,px*size*.035));
+   ctx.beginPath();ctx.moveTo(crown[2].x,crown[2].y);ctx.lineTo(top.x,top.y);ctx.lineTo(crown[5].x,crown[5].y);ctx.lineTo(base[5].x,base[5].y);ctx.stroke();
+  }
+ }
+}
+// Paid-time progression: the orbiting dust accretes into a persistent
+// angular core, with increasingly large satellite slabs and a pillar.
+export function earthCastForm(seconds,tier=1){
+ const t=clamp(seconds??0,0,200),stage=t<2?0:t<5?1:t<10?2:t<20?3:4;
+ const start=[0,2,5,10,20][stage],end=[2,5,10,20,99][stage],f=clamp((t-start)/(end-start),0,1);
+ return {stage,size:stage===0?0:[0,.085,.19,.38,.64][stage]+[0,.08,.15,.24,.84][stage]*f,
+  lift:[.86,.96,1.10,1.35,1.62][stage]+(stage===4?1.9*f:0),pieces:stage<3?1:stage===3?3:5+Math.floor(3*f),pillar:stage===4?1.2+2.7*f:0};
+}
+export function elementalCastForm(element,seconds,tier=1){
+ const earth=earthCastForm(seconds,tier),t=clamp(seconds??0,0,99),apex=clamp((t-20)/79,0,1);
+ const stage=earth.stage,base=[.18,.28,.49,.76,1.07][stage],r=base+.008*t+.48*apex;
+ return {...earth,radius:r,height:element==='F'?.65+r*1.65:element==='A'?.4+r*1.30:.48+r*.82,
+  palette:element==='A'?'air':element==='F'?'fire':'water',apex};
 }
 export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVisible=null,sourceVisible=null,clockScale=.3,motionTime=null,low=false,pixelCap=null}={}){
  if(!Array.isArray(rows)||!rows.length)return;
@@ -1401,7 +1449,9 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
  const width=pixelCap?.w??Infinity,height=pixelCap?.h??Infinity;
  ctx.save();ctx.lineCap='round';
  try{
- for(const row of rows.slice(0,140)){
+ const solid=row=>row?.mode==='worldDebris'&&['earthChunk','boulder'].includes(row.debrisKind)||row?.mode==='elementGather'&&row.element==='E';
+ const ordered=rows.slice(0,140);
+ for(const row of [...ordered.filter(solid),...ordered.filter(q=>!solid(q))]){
   if(!row||!validPoint(row)||budget<=0||attempts<=0||filter&&!filter(row))continue;
   const mode=row.mode,burst=Number.isFinite(row.at),age=burst?Math.max(0,(time-row.at)/clockScale):Math.max(0,row.age??0);
   const life=num(row.lifetime,burst?.33:1.8,.04,32);
@@ -1802,12 +1852,17 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
    }
    continue;
   }
+  // Keep space for the actual moving elemental body, not only its
+  // surrounding translucent layers. This is a redistribution of the same cap.
+  const reserveBody=['elementGather','projectile','wave'].includes(mode)&&['E','A','F','W'].includes(style);
+  const reserved=reserveBody?Math.ceil(rowBillboards*.65):0;rowBillboards-=reserved;
   if(mode==='castSignature'){layers(row.x,row.y,row.tx??row.x,row.ty??row.y,row.angle??0);}
   else if(mode==='elementGather'){layers(row.x,row.y,row.x,row.y,row.angle??0);}
   else if(mode!=='ambientAir'){
    const tx=row.tx??row.x,ty=row.ty??row.y;
    layers(row.x,row.y,tx,ty,row.angle??Math.atan2(ty-row.y,tx-row.x));
   }
+  rowBillboards+=reserved;
   if(mode==='castSignature'&&row.signature==='mediaBurn'){
    const a=row.angle??0,card=row.mediaKind==='spellCard'||row.mediaKind==='spellDeck'||row.mediaKind==='card',throwing=card&&row.offensive&&!row.inkOnly;
    const d=throwing?.24+progress*1.3:.20,ox=row.x+Math.cos(a)*d,oy=row.y+Math.sin(a)*d;
@@ -1861,6 +1916,45 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
   }
   if(mode==='elementGather'){
    const z=num(row.height,.86,.16,2.2),phase=row.letterIndex??0;
+   if(style==='E'){
+    const form=earthCastForm(row.seconds,row.tier),head=form.stage===4,heading=Math.atan2(row.y-(row.oy??row.y),row.x-(row.ox??row.x));
+    const cx=row.x+Math.cos(heading)*(head?.65:.14),cy=row.y+Math.sin(heading)*(head?.65:.14);
+    if(form.stage>0){
+     const sources=(row.sources??[]).filter(q=>(!sourceVisible||sourceVisible(q,row))&&canSee(q.x,q.y));
+     for(let i=0;i<Math.min(sources.length,low?1:2)&&budget>=6;i++){
+      const src=sources[i],f=cycle(clock*(.52+.02*form.stage)+i*.47),lift=Math.max(.07,form.lift*f+Math.sin(Math.PI*f)*(.3+.25*form.stage));
+      const x=lerp(src.x,cx,f),y=lerp(src.y,cy,f);
+      if(canSee(x,y)){detachedRock(ctx,project,meta,x,y,lift,Math.max(.055,form.size*.30),heading+i,clock*2+i,'crest',seed+i+83,.96);budget-=6;}
+     }
+    }
+    if(form.stage>0&&canSee(cx,cy)&&budget>=6){
+     const size=form.size,base=form.lift;
+     detachedRock(ctx,project,meta,cx,cy,base,size,clock*.55+heading,Math.sin(clock*.5)*.18,'boulder',seed,1);budget-=6;
+     for(let i=1;i<Math.min(form.pieces,low?4:8)&&budget>=6;i++){
+      const a=clock*(.66+.08*i)+i*TAU/form.pieces,r=size*(head?1.15:.85);
+      const h=base+(head?form.pillar*(i/form.pieces-.3):.11*Math.sin(clock+i));
+      const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;
+      if(canSee(x,y)){detachedRock(ctx,project,meta,x,y,h,size*(head?.52:.40),a,clock*.6+i,'crest',seed+i,1);budget-=6;}
+     }
+    }
+   }
+   if(['A','F','W'].includes(style)){
+    const form=elementalCastForm(style,row.seconds,row.tier),r=form.radius,n=low?3:6,heading=Math.atan2(row.y-(row.oy??row.y),row.x-(row.ox??row.x));
+    const center={x:row.x+Math.cos(heading)*r*.30,y:row.y+Math.sin(heading)*r*.30},base=z+.16;
+    // The paid channel advances from mote to orb/spiral to a tall,
+    // revolving elemental body. Shared sprite atlas, existing pixel budget.
+    for(let i=0;i<n;i++){
+     const f=i/Math.max(1,n-1),a=clock*(style==='A'?2.6:style==='W'?1.75:1.2)+f*TAU*1.45,rr=r*(.52+.34*Math.sin(f*Math.PI)),x=center.x+Math.cos(a)*rr,y=center.y+Math.sin(a)*rr;
+     const h=base+(f-.42)*form.height+.13*Math.sin(clock*3+i);
+     if(style==='F')layer('flame','fire',x,y,h,r*.95,r*(1.35+.85*f),.80,i+211,a*.1,true);
+     else if(style==='A')layer('ribbon','air',x,y,h,r*1.47,r*.48,.65,i+211,a+Math.PI*.5);
+     else layer(f>.65?'splash':'ribbon','water',x,y,h,r*1.23,r*(.56+.40*f),.82,i+211,a+Math.PI*.5);
+    }
+    if(form.stage>=1){
+     const k=style==='F'?'flame':style==='W'?'orb':'cloud';
+     layer(k,form.palette,center.x,center.y,base,r*1.03,style==='F'?form.height:r*1.02,.84,219,clock*.22,style==='F');
+    }
+   }
    const pull=(sx,sy,sz,u,a,j,opacity)=>{
     const turn=a+u*TAU*1.45+clock*1.15,meet=1-Math.pow(1-u,1.21);
     const flare=Math.sin(Math.PI*u)*(.18+(style==='A'?.24:.075)),curl=flare*(1-u*.40);
@@ -1890,6 +1984,11 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
   const length=Math.hypot(bx-ax,by-ay),forward=unit(bx-ax,by-ay),heading=row.angle??Math.atan2(forward.y,forward.x);
   if(mode==='projectile'||mode==='chain'||mode==='orbit'){
    const projectile=mode==='projectile';
+   if(projectile&&style==='E'&&!row.cardCarrier&&budget>=6&&canSee(ax,ay)){
+    const form=earthCastForm(row.seconds,row.tier),size=Math.max(.065,form.size*.64);
+    const lift=.85;
+    detachedRock(ctx,project,{...meta,z:Number.isFinite(row.z)?row.z:null},ax,ay,lift,size,heading,age*6.2,'boulder',seed,1);budget-=6;
+   }
    if(projectile&&row.cardCarrier&&canSee(ax,ay)&&budget>0){
     meta.z=Number.isFinite(row.z)?row.z:null;
     const q=project(ax,ay,meta.z==null?.45:0,meta);
@@ -1898,6 +1997,13 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
      ctx.globalAlpha=.98;ctx.fillStyle='#e4c99a';ctx.fillRect(-r,-1.5*r,2*r,3*r);ctx.fillStyle='#8f4c36';ctx.fillRect(-r*.64,-r*.8,r*1.28,r*.32);ctx.restore();
     }
     meta.z=null;
+   }
+   if(projectile&&['A','F','W'].includes(style)){
+    const form=elementalCastForm(style,row.seconds,row.tier),r=Math.min(2.5,form.radius);
+    for(let i=0;i<(low?2:4);i++){
+     const f=i*.25,x=lerp(ax,bx,f),y=lerp(ay,by,f),h=Number.isFinite(row.z)?0:.72+Math.sin(age*3)*.13;
+     layer(style==='F'?'flame':style==='A'?'ribbon':'orb',form.palette,x,y,h,r*(1.2-.45*f),r*(style==='F'?1.65:style==='A'?.60:1.05),.85*(1-f*.56),i+230,heading+Math.PI*.5,style==='F');
+    }
    }
    loop(projectile?18:25,(i,n)=>{
     const u=projectile?Math.pow(i/n,.72):i/(n-1),a=rand(seed,i,0)*TAU+clock*8,spread=Math.min(.61,radius)*(.24+u*.88);
@@ -1909,6 +2015,15 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
   }
   if(mode==='wave'&&!burst&&row.pressure>0){
    const ux=Math.cos(heading),uy=Math.sin(heading),across=row.pressure,trail=Math.min(row.travel??0,2.45);
+   if(major){
+    const form=elementalCastForm('A',row.seconds,row.tier),n=low?3:6;
+    for(let i=0;i<n;i++){
+     const u=i/(n-1)*2-1,back=Math.min(trail,.28+.50*u*u);
+     layer('ribbon','air',ax-ux*back-uy*u*across,ay-uy*back+ux*u*across,
+      .64+form.height*(.45+.16*Math.sin(clock*3+i)),Math.min(3.6,form.radius*1.6),form.height*.44,.83,i+255,heading+u*.36);
+    }
+   }
+
    // A bowed, bright crest leads the cast; loose streamers roll behind it.
    // The standard particle/visibility budget still applies in both views.
    loop(31,(i,n)=>{
@@ -1928,6 +2043,17 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
    const release=burst&&['projectileRelease','waveRelease','materialRelease'].includes(mode);
    const activeWave=!burst&&mode==='wave';
    const w=num(row.width??row.radius,.46,.04,7);
+   if(activeWave&&major&&['A','F','W'].includes(style)){
+    const f=elementalCastForm(style,row.seconds,row.tier),n=low?3:6;
+    for(let i=0;i<n;i++){
+     const side=i/(n-1)*2-1,phase=clock*2.2+i*.9,trail=Math.min(row.travel??length,.45+f.apex*.55);
+     const x=ax-Math.cos(heading)*trail*(.2+.8*side*side)-Math.sin(heading)*w*side*.85;
+     const y=ay-Math.sin(heading)*trail*(.2+.8*side*side)+Math.cos(heading)*w*side*.85;
+     const h=.48+f.height*(.42+.19*Math.sin(phase))*(1-.34*Math.abs(side));
+     layer(style==='F'?'flame':style==='W'?'splash':'ribbon',f.palette,x,y,h,
+      Math.min(3.7,f.radius*1.5),Math.min(4.5,f.height*.93),.75,i+244,heading+side*.27,style==='F');
+    }
+   }
    if(activeWave&&row.stone&&budget>=6){
     const source=row.stoneSource&&(!sourceVisible||sourceVisible(row.stoneSource))?row.stoneSource:null;
     if(row.stone==='boulder'){
@@ -1941,9 +2067,9 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
       if(travel<back-.05||budget<6)continue;
       const spread=Math.min(w*.36,.58),turn=i===1?-1:1,offset=i===0?.075:turn*(spread+.07*(rand(seed,i,3)-.5));
       const x=ax-forwardX*back-forwardY*offset,y=ay-forwardY*back+forwardX*offset;
-      const raise=i===0?.39:i===1?.47:.25;
+      const surge=clamp(((row.seconds??20)-20)/79,0,1),raise=(i===0?.95:i===1?1.3:.58)*(1+2.1*surge);
       if(!canSee(x,y))continue;
-      detachedRock(ctx,project,meta,x,y,raise+.16*Math.sin(clock*12+i*.92),i===2?.27:.35,
+      detachedRock(ctx,project,meta,x,y,raise+.16*Math.sin(clock*12+i*.92),(i===2?.34:.52)*(1+1.25*surge),
        heading+(i-1)*.29,.22*Math.sin(clock*8+i),'crest',seed+i,1);budget-=6;
      }
     }
@@ -1983,6 +2109,10 @@ export function drawElementalEffects(ctx,rows,project,time,{filter=null,pointVis
 
   if(mode==='worldDebris'){
    if(!canSee(ax,ay))continue;
+   if(['earthChunk','boulder'].includes(row.debrisKind)&&budget>=6){
+    detachedRock(ctx,project,meta,ax,ay,Math.max(.06,row.lift??0),Math.max(.10,(row.size??.44)*.64),row.spin??0,(row.spin??0)*.72,'boulder',seed,1);
+    budget-=6;continue;
+   }
    const pt=project(ax,ay,row.lift??0,meta);
    if(!pt||pt.behind||!Number.isFinite(pt.x+pt.y))continue;
    const px=num(pt.pixelScale,12,2,130),r=clamp((row.size??.44)*px*.43,2.1,70);

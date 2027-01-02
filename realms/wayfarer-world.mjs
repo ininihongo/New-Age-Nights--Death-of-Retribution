@@ -139,7 +139,10 @@ export function addWayfarerFixture(mesh,prop,x,y,h,angle){
  // The renderer owns light/fuel and the game owns trough fill. Use the
  // imported fixture, not an always-lit/always-full prop from the catalog.
  const front=kind==='wallSconce';
- return addWayfarerWorldMesh(mesh,id,x,y,h,angle,w,d,t,{front,ink:dark?dryInk:null});
+ // Wooden chair's authored backrest is +Y, while fixture seating faces +Y
+ // and expects the backrest at -Y. Rotate the art, not the fixture or sitter.
+ const visualAngle=kind==='chair'?angle+Math.PI:angle;
+ return addWayfarerWorldMesh(mesh,id,x,y,h,visualAngle,w,d,t,{front,ink:dark?dryInk:null});
 }
 const movingLeaves=new Map();
 const exceptional=Object.freeze({

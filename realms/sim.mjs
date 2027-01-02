@@ -133,7 +133,7 @@ import {magicAcademyAction,magicAcademyCard,magicAcademyStatus,magicStudyTick,ma
 import {perspectiveAction,perspectiveView,perspectiveTick,perspectiveNpcAttempt,rememberNativePerspective,seedPerspectiveResident,portablePerspectiveProgress,installPerspectiveProgress,queuePerspectiveImport,invalidatePerspectiveNearby} from './perspective-bending.mjs';
 import {spellMediaAction,spellMediaTick,spellMediaView,spellMediaEquipped,spellMediaChannelEntry,spellMediaComplete,spellMediaGearName,isSpellMediaKind,spellCardStackKey,makeSpellMediaGear,restoreSpellMediaGear} from './spell-media.mjs';
 import {startRecordedChannel,aimRecordedChannel,startProceduralChannel,proceduralChannelStatus,elementalKnown,elementalAction,elementalView,stepElementalChannel,finishElementalChannel,elementalChannelVisual,elementalChannelWalkPace,elementalRetainedGlow,elementalGlowStrength,extinguishElementalGlow,guardElementalChannel} from './elemental-channel.mjs';
-import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,finishMaterialWater,stepMaterialElements,materialElementRows,igniteFurnaceFootfall,igniteContactFire} from './elemental-world.mjs';
+import {physicalElements,elementalGroundFireNear,elementalGroundFires,elementalMaterialStrength,materialImpact,materialWard,materialProjectileContact,launchTerrainChunks,finishMaterialWater,stepMaterialElements,materialElementRows,igniteFurnaceFootfall,igniteContactFire} from './elemental-world.mjs';
 import {ELEMENTAL_EFFECT_LIMITS,applyElementalStatus,releaseElementalEffect,stepElementalEffects,elementalEffectView,elementalEffectsActive,elementalProjectileDeflection,elementalCoverAt,elementalVeilBetween,elementalPace,elementalAim,elementalHealing,absorbElementalShield,raiseElementalWard,elementalWardBlocks} from './elemental-effects.mjs';
 import {summonSubclassMinion,canSummonSubclassMinion,elementalGolemCountActors,GOLEM_LIMITS,summonElementalGolem,stepElementalGolems,activateUndeadHorde,commandElementalGolem,elementalGolemOwner,handleElementalGolemDeath,elementalGolemActors,elementalGolemArmor,elementalGolemAffinity,boneChassisFor,boneChassisFits,boneChassisMoved,boneChassisSync,boneChassisContact,boneChassisView,bonePilotIsDriver,pilotBoneGolemAttack,armBoneCharge,necroTurretContact,necroTurretSave,canTeleportBoneFortress,boneChassisMobility,noteFortressLimbDamage,boneCatapultSeat,detachBoneCatapultPassenger} from './elemental-golems.mjs';
 import {humanAppearance,validateHumanAppearance,humanBodyPresentation,humanGenderLabel} from './appearance.mjs';
@@ -2299,10 +2299,19 @@ function atBuilding(b){return roomWorld(b,b.radius+.50,0);}
 function workPoint(s,b,slot=0){
  if(!s.directed)return atBuilding(b);
  const {w,h}=roomBounds(b);
+ if(b.type==='tavern'&&s.roomArchitecture===1){
+  const layout=tavernGroundLayout(s,b),station=layout.obstacles.find(f=>f.kind===(slot===-2?'counter':'hearth'));
+  if(station){
+   const desired=slot===-2?{u:station.x,v:station.y-station.d*.5-.30}:{u:station.x+.43,v:station.y-.32};
+   let best=null,gap=Infinity;for(const q of layout.points)if(layout.mask[q.k]){const d=Math.hypot(q.u-desired.u,q.v-desired.v);if(d<gap){best=q;gap=d;}}
+   if(best)return {...roomWorld(b,best.u,best.v),inside:b.id,floor:0,houseHeight:0};
+  }
+ }
  const row=Math.min(3,Math.abs(slot));
  return roomWorld(b,w*(row<=1?-.37:row===2?-.06:.26),slot===0?0:Math.sign(slot)*h*(row===1?.67:row===2?.53:.18));
 }
 function walkToWork(s,n,b,dt,speed=2.85){
+ if(b.type==='tavern'&&s.roomArchitecture===1&&!n.role&&(n.job!==b.id||n.civic?.tavernRole==='server'))return tavernStanding(s,n,b,dt,n.job===b.id?'work':'idle')==='ready';
  const arrived=walk(s,n,workPoint(s,b),dt,speed);
  return arrived&&(!s.directed||n.inside===b.id&&inRoom(b,n.x,n.y));
 }
@@ -5526,6 +5535,101 @@ function citizenIndoorWalk(s,p,d,dt,speed,from,to){
   }
   return distance(p,dest)<.07;
  }
+ // Ground-floor tavern routing is local, not the generic outdoor A*.
+ // Cache the compact furnishing layout once; perform bounded paths only
+ // when a visitor changes destination. Chairs are endpoints, not corridors.
+ const tavernGroundLayouts=new WeakMap(),tavernFineLayouts=new WeakMap(),tavernGroundRoutes=new WeakMap();
+ const TAVERN_GRID=.16,TAVERN_PAD=.045;
+ function tavernGroundLayout(s,b,fine=false){
+  const bank=fine?tavernFineLayouts:tavernGroundLayouts,grid=fine?.075:TAVERN_GRID,pad=fine?.015:TAVERN_PAD;
+  const stamp=[b.furnishingRevision??0,b.radius,b.angle,b.facing,b.roomDesign,b.roomVariant].join(':')+':'+grid,old=bank.get(b);
+  if(old?.stamp===stamp)return old;
+  const bounds=roomBounds(b),fixtures=listFurniture(s,b,0).filter(f=>f.z<.05&&f.kind!=='noticeBoard'),ramp=houseSpec(s,b)?.ramps?.[0];
+  // Use local coords for all geometry; the same graph works for every room
+  // orientation and gets rebuilt if the player moves a piece of furniture.
+  const obstacles=fixtures.map(f=>({...f,x:f.localX,y:f.localY,angle:f.localAngle}));
+  const limits={u:-bounds.w+.16,v:-bounds.h+.16},cols=Math.floor((bounds.w-.16-limits.u)/grid)+1,rows=Math.floor((bounds.h-.16-limits.v)/grid)+1;
+  const count=cols*rows,points=new Array(count),mask=new Uint8Array(count);
+  const open=(q,ignore=null)=>{
+   // The first physical doorway step may lie within the normal wall
+   // padding. Do not trap somebody on the open threshold.
+   const mouth=q.u>bounds.w-.11&&q.u<bounds.w&&Math.abs(q.v)<bounds.gap-.055;
+   if(!mouth&&Math.abs(q.u)>bounds.w-.11||Math.abs(q.v)>bounds.h-.11||!architectureContains(bounds,q.u,q.v))return false;
+   if(ramp&&q.u>Math.min(ramp.from,ramp.to)+.015&&q.u<Math.max(ramp.from,ramp.to)-.015&&Math.abs(q.v-ramp.v)<ramp.half+.08)return false;
+   return !obstacles.some(f=>!(ignore?.has(f.id))&&furnitureContains(f,q.u,q.v,pad));
+  };
+  for(let k=0;k<count;k++){const q=points[k]={u:limits.u+k%cols*grid,v:limits.v+Math.floor(k/cols)*grid,k};mask[k]=Number(open(q));}
+  const layout={stamp,bounds,obstacles,fixtures,points,mask,cols,rows,open,pad};
+  bank.set(b,layout);return layout;
+ }
+ function tavernGroundSegment(layout,a,b,ignoreStart=null,ignoreEnd=null){
+  const d=Math.hypot(b.u-a.u,b.v-a.v),n=Math.max(1,Math.ceil(d/.07));
+  for(let i=1;i<=n;i++){
+   const t=i/n,q={u:a.u+(b.u-a.u)*t,v:a.v+(b.v-a.v)*t};
+   // A seated actor can leave its own chair, and a reserved destination
+   // chair can be approached on its final short segment. No other fixture
+   // becomes passable, even for two actors heading to the same table.
+   const first=ignoreStart?.size&&d*t<.46,last=ignoreEnd?.size&&d*(1-t)<.46;
+   const exceptions=first&&last?new Set([...ignoreStart,...ignoreEnd]):first?ignoreStart:last?ignoreEnd:null;
+   if(!layout.open(q,exceptions))return false;
+  }
+  return true;
+ }
+ function tavernGroundRoute(s,p,b,d,dt,speed,fine=false){
+  const raw=roomLocal(b,d.x,d.y),rawKey=(d.id??'')+':'+Math.round(raw.u*16)+':'+Math.round(raw.v*16),previous=tavernGroundRoutes.get(p);
+  // Reuse the narrow-gap plan rather than repeating a known failed
+  // coarse search each frame. Fine graph is only built on demand.
+  if(!fine&&previous?.fine&&previous.b===b&&previous.rawKey===rawKey&&previous.retry>s.time)fine=true;
+  const layout=tavernGroundLayout(s,b,fine),start=roomLocal(b,p.x,p.y);
+  const seat=d.id&&layout.obstacles.find(f=>f.id===d.id&&isFurnitureSeat(f.kind));
+  const goalIgnore=seat?new Set([seat.id]):null,originIgnore=new Set(layout.obstacles.filter(f=>furnitureContains(f,start.u,start.v,layout.pad)).map(f=>f.id));
+  const requested={u:raw.u,v:raw.v};let goal=requested;
+  if(!layout.open(goal,goalIgnore)){
+   // Generic old work/visit anchors sometimes lie inside a table, a seat,
+   // or the staircase. Move to nearby reachable floor, never the furniture.
+   let best=null,dist=Infinity;
+   for(const q of layout.points){if(!layout.mask[q.k])continue;const gap=Math.hypot(q.u-goal.u,q.v-goal.v);if(gap<dist){dist=gap;best=q;}}
+   if(!best||dist>1.1)return fine?false:tavernGroundRoute(s,p,b,d,dt,speed,true);
+   goal=best;
+  }
+  const key=layout.stamp+':'+(d.id??'')+':'+Math.round(goal.u*16)+':'+Math.round(goal.v*16);
+  let plan=tavernGroundRoutes.get(p);
+  if(!plan||plan.b!==b||plan.key!==key||plan.retry<=s.time){
+   const segment=(a,z,begin=false,end=false)=>tavernGroundSegment(layout,a,z,begin?originIgnore:null,end?goalIgnore:null);
+   let path=null;
+   if(segment(start,goal,true,true))path=[goal];
+   else{
+    const {cols,rows,mask,points}=layout,count=points.length,parents=new Int32Array(count).fill(-2),queue=new Int32Array(count);let head=0,tail=0,finish=-1;
+    // Seed nearby accessible grid cells, keeping the start's own chair
+    // passable only long enough to leave it. Multiple seeds avoid a
+    // rounded coordinate accidentally falling on the wrong side of a leg.
+    const seeds=points.filter(q=>mask[q.k]&&Math.hypot(q.u-start.u,q.v-start.v)<.66&&segment(start,q,true,false)).sort((a,c)=>Math.hypot(a.u-start.u,a.v-start.v)-Math.hypot(c.u-start.u,c.v-start.v));
+    for(const q of seeds.slice(0,8)){parents[q.k]=-1;queue[tail++]=q.k;}
+    // Eight neighbors, with no diagonal crossing through table corners.
+    const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+    while(head<tail){
+     const k=queue[head++],q=points[k];
+     if(Math.hypot(q.u-goal.u,q.v-goal.v)<.68&&segment(q,goal,false,true)){finish=k;break;}
+     const u=k%cols,v=Math.floor(k/cols);
+     for(const [x,y] of dirs){const j=k+x+y*cols;if(u+x<0||u+x>=cols||v+y<0||v+y>=rows||parents[j]!==-2||!mask[j]||x&&y&&(!mask[k+x]||!mask[k+y*cols]))continue;
+      if(!segment(q,points[j]))continue;parents[j]=k;queue[tail++]=j;}
+    }
+    if(finish>=0){const chain=[goal];for(let k=finish;k>=0;k=parents[k])chain.push(points[k]);chain.reverse();
+     // Simplify the locally computed path; every skipped leg is checked.
+     path=[];let cursor=start,from=0;
+     while(from<chain.length){let to=chain.length-1;while(to>from&&!segment(cursor,chain[to],path.length===0,to===chain.length-1))to--;path.push(chain[to]);cursor=chain[to];from=to+1;}
+    }
+   }
+   plan={b,key,rawKey,fine,path:path??[],retry:s.time+(path?8:1.8),goal,failed:!path};tavernGroundRoutes.set(p,plan);
+  }
+  if(plan.failed)return fine?false:tavernGroundRoute(s,p,b,d,dt,speed,true);
+  while(plan.path.length>1&&Math.hypot(roomLocal(b,p.x,p.y).u-plan.path[0].u,roomLocal(b,p.x,p.y).v-plan.path[0].v)<.07)plan.path.shift();
+  const next=plan.path[0]??plan.goal,here=roomLocal(b,p.x,p.y),last=plan.path.length<=1;
+  if(!tavernGroundSegment(layout,here,next,originIgnore,last?goalIgnore:null)){plan.retry=s.time;return false;}
+  const arrived=tavernLocalStep(s,p,b,next.u,next.v,dt,speed);
+  if(arrived&&plan.path.length>1){plan.path.shift();return false;}
+  return arrived&&Math.hypot(roomLocal(b,p.x,p.y).u-plan.goal.u,roomLocal(b,p.x,p.y).v-plan.goal.v)<.09;
+ }
  function tavernRoomAt(plan,u){return (plan.tavernRooms??[]).find(q=>u>=q.left-.035&&u<=q.right+.035)??null;}
  export function walkTavernFloor(s,p,b,d,dt,speed=2.4){
   const plan=houseSpec(s,b),r=plan?.ramps?.[0];
@@ -5545,7 +5649,11 @@ function citizenIndoorWalk(s,p,d,dt,speed,from,to){
   // then lines up at the actual open landing, then walks across the slope.
   if(floor!==want){
    if(floor===1&&leaveRoom())return false;
-   const entry=want?low:up;
+   const entry=want?low:up,into=Math.sign(want?r.to-r.from:r.from-r.to),progress=(at.u-entry)*into;
+   // Do not turn back towards the hall between the outer landing and
+   // the actual ramp lip. A single short stride may not reach the ramp;
+   // the old comparison restarted the whole approach on every next tick.
+   if(Math.abs(at.v-r.v)<.075&&progress>=-.075&&progress<=pad+.13){go(want?up:low,r.v);return false;}
    if(Math.abs(at.u-entry)>.08){
     if(Math.abs(at.v-hall)>.08){go(at.u,hall);return false;}
     go(entry,hall);return false;
@@ -5567,19 +5675,20 @@ function citizenIndoorWalk(s,p,d,dt,speed,from,to){
    }
    return go(target.u,target.v);
   }
-  const nearFlight=(u,v)=>u>Math.min(r.from,r.to)-.04&&u<Math.max(r.from,r.to)+.04&&Math.abs(v-r.v)<r.half+.08;
-  if([.2,.4,.6,.8].some(t=>nearFlight(at.u+(target.u-at.u)*t,at.v+(target.v-at.v)*t))&&!nearFlight(at.u,at.v)&&!nearFlight(target.u,target.v)){
-   const v=r.v-r.half-.19;
-   if(Math.abs(at.v-v)>.08)return go(at.u,v)&&false;
-   if(Math.abs(at.u-target.u)>.08)return go(target.u,v)&&false;
-  }
-  return go(target.u,target.v);
+  return tavernGroundRoute(s,p,b,d,dt,speed);
  }
  function indoorWalk(s,p,d,dt,speed,facing=null){
  const from=roomAt(s,p.x,p.y),to=roomAt(s,d.x,d.y);
- if(!p.role&&!p.creature&&from?.type==='tavern'&&p.inside===from.id&&(houseLevel(p)>0||p.houseRamp!=null||!p.combat&&!p.unit&&to?.id===from.id&&d.inside===from.id)){
+ if(!p.role&&!p.creature&&from?.type==='tavern'&&p.inside===from.id){
   const same=to?.id===from.id,goal=same?d:{...doorPoint(from,-.37),inside:from.id,floor:0,houseHeight:0};
-  const arrived=walkTavernFloor(s,p,from,goal,dt,Math.min(speed,2.65));return same?arrived:false;
+  const leaving=citizenPassage.get(p),crossing=!same&&leaving?.building===from.id&&!leaving.entering;
+  // Finish an already-open entry to its landing before planning a new
+  // interior route. Interrupting it on the first inside sample traps
+  // the next movement in the wall-padding strip.
+  if(same&&leaving?.building===from.id&&leaving.entering&&leaving.crossing)return citizenIndoorWalk(s,p,d,dt,speed,from,to);
+  if(houseLevel(p)>0||p.houseRamp!=null||!crossing&&!p.combat&&!p.unit&&(same||distance(p,goal)>.18)){
+   const arrived=walkTavernFloor(s,p,from,goal,dt,Math.min(speed,2.65));return same?arrived:false;
+  }
  }
  // Residents use the precise workplace route. Wildlife and hostile
  // formations retain their existing movement rules.
@@ -6535,7 +6644,7 @@ function sightPerception(s,a,target){
 function sightBetweenFloor(eye,target,structure=false){
  return structure||matchingHouseFloor(eye,target);
 }
-export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,ignoreSneak=false,treeTarget=null,classRelay=false}={}){
+export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,ignoreSneak=false,treeTarget=null,classRelay=false,effectAltitude=null}={}){
  if(!eye||!target||marginPhased(s,eye)||marginPhased(s,target)||!Number.isFinite(eye.x+eye.y+target.x+target.y))return false;
  if(eye[spectatorEyeFlag]||eye===target||eye.id&&eye.id===target.id)return true;
  if(eye.offline||!structure&&tavernPartitionBetween(s,eye,target))return false;
@@ -6619,14 +6728,14 @@ export function realmCanSee(s,eye,target,{structure=false,range=null,npc=false,i
  if(!sameRealmLand(s,eye,target)||!structure&&(s.elementalGolemFields||s.elementalEffects)&&elementalSightVeil(s,eye,target))return false;
  if(!throughCut&&!eye.inside&&!houseLevel(eye)&&!houseLevel(target)&&n>.65){
   const a=fortEyeLevel(s,eye,realmSneaking(s,eye)?.52:.79),
-   b=fortEyeLevel(s,target,structure?.60:crouched?.46:.69);
+   b=Number.isFinite(effectAltitude)?effectAltitude:fortEyeLevel(s,target,structure?.60:crouched?.46:.69);
   const steps=Math.ceil(n*1.8);
   for(let i=1;i<steps;i++){
    const f=i/steps;
    if(groundHeight(s,eye.x+dx*f,eye.y+dy*f)>a+(b-a)*f+.055)return false;
   }
  }
- let elevated=eye.fortWall||target.fortWall?{fortRay:{x:eye.x,y:eye.y,high:fortEyeLevel(s,eye),low:fortEyeLevel(s,target),run:n,from:eye.fortWall}}:null;
+ let elevated=eye.fortWall||target.fortWall||Number.isFinite(effectAltitude)?{fortRay:{x:eye.x,y:eye.y,high:fortEyeLevel(s,eye),low:Number.isFinite(effectAltitude)?effectAltitude:fortEyeLevel(s,target),run:n,from:eye.fortWall}}:null;
  // Match the visible openings exactly. Closed doors and walls still block
  // stealth/sight. This never lets movement or attacks pass through a window.
  const aperture=s.roomArchitecture===1&&(eye.inside??null)!==(target.inside??null)?
@@ -14111,7 +14220,7 @@ function chargeMaterials(s,p,cast,outcome){
  if(!physicalElements(s))return null;
  const sources={},result={sources},spells=new Set(cast.elements),guard=outcome.kind==='ward';
  const f=elementalMaterialStrength(cast,outcome.tier);
- const solidEarth=outcome.tier>=4&&(cast.fundedSeconds??0)>=20;
+ const solidEarth=outcome.kind==='spell'&&!cast.interrupted&&outcome.tier>=4&&(cast.fundedSeconds??0)>=20;
  if(spells.has('E')){
   const choices=elementalSourceChoices(s,p,'E',{dir:cast.dir,guard});
   sources.E=choices.slice(0,3).map(q=>q.point);
@@ -14123,7 +14232,7 @@ function chargeMaterials(s,p,cast,outcome){
      if(old.magicMaterial!=='stone'){bank[id]={...old,magicMaterial:'stone'};edited.push(q.point);}
      continue;
     }
-    const n=Math.min(.34-(old.magicDraw??0),.12);
+    const n=Math.min(.34-(old.magicDraw??0),.12+.22*clamp(((cast.fundedSeconds??20)-20)/79,0,1));
     if(n<=0)continue;
     bank[id]={...old,magicDraw:(old.magicDraw??0)+n,magicGrade:(old.magicGrade??0)-n};
     edited.push({...q.point,looseVolume:n});
@@ -14666,7 +14775,7 @@ function materialFlightLift(s,q,c){
  if(item.type==='earthChunk'){
   const point=q.entity;
   return (w.loose??={})[q.id]={id:q.id,x:point.x,y:point.y,debrisKind:'earthChunk',
-   size:item.size,volume:item.volume,originX:point.x,originY:point.y,sourceId:c.sourceId};
+   size:item.size,volume:item.volume,sourceDraw:item.sourceDraw===true,originX:point.x,originY:point.y,sourceId:c.sourceId};
  }
  const live=resourceNodeAt(s,item.x,item.y,{grassSlot:0});
  if(!live||live.kind!==item.n.kind||fineEarthProtected(s,source,live.x,live.y,true)||cemeteryReserved(s,...terrainHex(live.x,live.y)))return null;
@@ -14713,7 +14822,7 @@ function settleMagicDebris(s,n,j){
    // A chunk caught against a newly cut ravine returns to its paid source.
    const home={x:n.originX,y:n.originY},k=hexKey(...terrainHex(home.x,home.y)),row=bank[k];
    if(row&&free(home,false,true)&&!row.opened&&!row.cuts&&(row.magicGrade??0)+n.volume<=2.4){
-    row.magicGrade=(row.magicGrade??0)+n.volume;row.magicDraw=Math.max(0,(row.magicDraw??0)-n.volume);materialApi.terrainChanged(s,[home]);
+    row.magicGrade=(row.magicGrade??0)+n.volume;if(n.sourceDraw)row.magicDraw=Math.max(0,(row.magicDraw??0)-n.volume);materialApi.terrainChanged(s,[home]);
    }
   }
  }else if(at){
@@ -14826,6 +14935,21 @@ const materialApi={
   bumpMap(s);markWaterChanged(s);
   for(const h of cells)wakeVoxelEdit(s,Math.floor(h.x),Math.floor(h.y));
  },
+ ripEarthFragment(s,c,p,wanted){
+  const k=hexKey(...terrainHex(p.x,p.y)),row=s.fineEarth?.[k],source=materialSourceActor(s,c);
+  if(!row||!source||fineEarthProtected(s,source,p.x,p.y,true)||cemeteryReserved(s,...terrainHex(p.x,p.y)))return 0;
+  const n=Math.max(0,Math.min(wanted,2.4+(row.magicGrade??0),2.15+(row.cinematicGrade??0)));
+  if(n<=.015)return 0;
+  row.magicGrade=(row.magicGrade??0)-n;row.cinematicGrade=(row.cinematicGrade??0)-n;
+  materialApi.terrainChanged(s,[p]);return n;
+ },
+ returnEarthChunk(s,c,p,volume,draw=true){
+  const k=hexKey(...terrainHex(p.x,p.y)),row=s.fineEarth?.[k];
+  if(!row)return;
+  row.magicGrade=(row.magicGrade??0)+volume;
+  if(draw)row.magicDraw=Math.max(0,(row.magicDraw??0)-volume);else row.cinematicGrade=(row.cinematicGrade??0)+volume;
+  materialApi.terrainChanged(s,[p]);
+ },
  natural:debrisNatureCandidates,lift:materialFlightLift,debrisHits:magicDebrisHits,
  movable(s,at,r,c,opts={}){
   const source=c&&materialSourceActor(s,c);
@@ -14861,7 +14985,7 @@ const materialApi={
   const room=n.inside?s.buildings[n.inside]:null;
   if(room?!inRoom(room,at.x,at.y):roomAt(s,at.x,at.y))return false;
   if(j.kind==='cart'&&wetPlacementTile(s,Math.floor(at.x),Math.floor(at.y)))return false;
-  return !!room||groundHeight(s,at.x,at.y)-j.base<.55+Math.min(1.1,j.force*.16);
+  return !!room||(j.ballistic&&!j.rolling&&Number.isFinite(at.z)?groundHeight(s,at.x,at.y)<=at.z+.09:groundHeight(s,at.x,at.y)-j.base<.55+Math.min(1.1,j.force*.16));
  },
  landed(s,n,k,force,j){
   if(k==='debris'){
@@ -14988,7 +15112,7 @@ const elementalRuntime={
  coffinAreaGuard:(s,c,p,at,target)=>blockCoffinArea(s,elementalActor(s,c.sourceId),target,p.damage>0,(c.profile?.weights?.W??0)>0?'splash':'area'),
  marrowImmune,
  forcedProne:(s,n,until)=>beginRagdoll(s,n,until),
- materials:physicalElements,materialImpact:(s,c,p,a,v,fits)=>materialImpact(s,c,p,a,v,materialApi,fits),materialFinish:(s,c)=>finishMaterialWater(s,c,materialApi),
+ materials:physicalElements,earthLaunch:(s,c,at,v)=>launchTerrainChunks(s,c,at,v,null,materialApi),materialImpact:(s,c,p,a,v,fits)=>materialImpact(s,c,p,a,v,materialApi,fits),materialFinish:(s,c)=>finishMaterialWater(s,c,materialApi),
  projectileContact:realmProjectileContact,
  prepareMaterials:(s,c,o)=>{const p=s.players?.[c.actor?.role];return p?.id===c.sourceId?chargeMaterials(s,p,c,o):null;},
  windingContact:noteWindingContact,dualCoreEnergy:(s,n,owner,target)=>classDirectDamage(s,n,target,{damageType:['fire','lightning']},classValue(s,owner,{op:'damage',dice:[2,6]}),true),
@@ -15263,7 +15387,7 @@ export function realmElementalView(s,p){const v=elementalView(s,p,elementalChann
 export function realmElementalChannelVisual(s,p){return elementalChannelVisual(s,p);}
 export function realmElementalRetainedGlow(s,p){return elementalRetainedGlow(s,p,REALM_PLAY_RATE);}
 export function realmElementalEffects(s,p){
- const api={...elementalRuntime,visible:(s,p,row)=>realmCanSee(s,p,row)};
+ const api={...elementalRuntime,visible:(s,p,row)=>realmCanSee(s,p,row,{effectAltitude:row.effectAltitude})||row.ballistic&&row.sourceId===p.id&&!(p.subclassBlindUntil>s.time)&&chartedWorld(p,row.x,row.y)};
  const flares=(s.subclassFlares??[]).filter(f=>f.until>s.time&&realmCanSee(s,p,f)).map(f=>({x:f.x,y:f.y,inside:f.inside,houseHeight:f.houseHeight,mode:'orb',height:.95,radius:.72,color:'#ffd58e',age:(s.time-f.at)/REALM_PLAY_RATE,opacity:.95,name:'Signal Flare'}));
  const wards=[];
  if(s.subclassLichDomeUntil>s.time)for(const owner of Object.values(s.players??{})){const d=owner.subclassLichDome;
@@ -25938,6 +26062,7 @@ function stepRealmPersonalSpace(s,active,dt){
     const plan=houseSpec(s,room),screen=plan?.screen;
     if(screen&&(here.u-screen.u)*(there.u-screen.u)<=0&&there.v>=screen.v0-.04&&there.v<=screen.v1+.04)return false;
     if(plan?.ramps.some(r=>Math.abs(there.v-r.v)<r.half+.05))return false;
+    if(room.type==='tavern'&&houseLevel(n)===0&&!tavernGroundLayout(s,room).open(there))return false;
    }else if(roomAt(s,x,y)||!gradeAllows(s,n.x,n.y,x,y))return false;
    if((roadSurfaceHeight(s,x,y)===null)!==(roadSurfaceHeight(s,n.x,n.y)===null))return false;
    return !blocked(s,x,y);
@@ -29769,7 +29894,7 @@ const tavernRentKey=n=>'lodging:'+n.id;
    releaseTavernSeat(s,n);const clerk=tavernClerk(s,b);
    if(!clerk||!tavernWallet(s,n,b)){releaseTavernRoom(s,n,false);return 'unavailable';}
    if(n.inside!==b.id||houseLevel(n)||n.houseRamp!=null||distance(n,clerk)>1.6){
-    walk(s,n,{x:clerk.x,y:clerk.y,inside:b.id,floor:0,houseHeight:0},dt,2.5);return 'seeking';
+    tavernStanding(s,n,b,dt,'counter',clerk);return 'seeking';
    }
    const bed=tavernFreeBeds(s,b).sort((a,c)=>distance(a,n)-distance(c,n))[0];
    if(!bed){releaseTavernRoom(s,n,false);return 'unavailable';}
@@ -33325,6 +33450,9 @@ function residentFurnishingApproach(s,fixture){
 // movement, not a second chair inventory or teleport. The private intent
 // expires when a patron leaves, fights or the furnishing is removed.
 const tavernSeatVisits=new WeakMap();
+ const tavernRejectedStops=new WeakMap(),tavernOverflow=new WeakMap();
+ function rejectTavernStop(n,key,time){let m=tavernRejectedStops.get(n);if(!m){m=new Map();tavernRejectedStops.set(n,m);}if(m.size>24)for(const [k,v] of m)if(v<=time)m.delete(k);m.set(key,time+8);}
+ const tavernStopRejected=(n,key,time)=>(tavernRejectedStops.get(n)?.get(key)??0)>time;
  const tavernStandingVisits=new WeakMap(),tavernStandingLayout=new WeakMap(),tavernStandingLeases=new WeakMap(),tavernTalkAt=new WeakMap(),tavernTalkRetry=new WeakMap();
  function tavernStandingSlots(s,b){
   const stamp=(b.furnishingRevision??0)+':'+b.radius,prior=tavernStandingLayout.get(b);
@@ -33351,34 +33479,48 @@ const tavernSeatVisits=new WeakMap();
  // occupy finite positions beside the poster (or wait elsewhere), not its
  // center. Counter customers likewise use reserved positions.
  export function tavernStanding(s,n,b,dt,kind='idle',target=null){
-  if(!tavernSeatSafe(s,n,b)){releaseTavernStanding(s,n);return 'unavailable';}
+  if(!tavernSeatSafe(s,n,b)){releaseTavernStanding(s,n);tavernOverflow.delete(n);return 'unavailable';}
+  const wait=tavernOverflow.get(n);
+  if(wait?.room===b.id&&wait.until>s.time){if(distance(n,wait.point)>.18)walk(s,n,wait.point,dt,2.35);return 'waiting';}
+  if(wait)tavernOverflow.delete(n);
   if(n.inside!==b.id||houseLevel(n)>0||n.houseRamp!=null){
    releaseTavernStanding(s,n);walk(s,n,{...doorPoint(b,-.4),inside:b.id,floor:0,houseHeight:0},dt,2.4);return 'seeking';
   }
   let all=tavernStandingLeases.get(b);if(!all){all=new Map();tavernStandingLeases.set(b,all);}
   let v=tavernStandingVisits.get(n);
-  if(v&&(v.room!==b.id||v.kind!==kind&&v.kind!=='idle'||v.until<s.time||distance(n,v.point)>3.5)){
+  if(v&&(v.room!==b.id||v.kind!==kind&&v.kind!=='idle'||v.until<s.time||kind==='service'&&target&&(v.targetId!==target.id||distance(v.point,target)>1.85))){
    releaseTavernStanding(s,n);v=null;
   }
-  const rows=tavernStandingSlots(s,b),valid=q=>{const k=b.id+':'+q.key,l=all.get(k);return !l||l.actor===n||l.until<=s.time;};
+  const rows=tavernStandingSlots(s,b),valid=q=>{const k=b.id+':'+q.key,l=all.get(k);return !tavernStopRejected(n,k,s.time)&&(!l||l.actor===n||l.until<=s.time);};
   if(!v||v.kind!==kind){
-   const rank=q=>distance(n,q)*.32+(kind==='board'?q.board*3:kind==='counter'?q.counter*2:target?distance(target,q)*.35:0)+(kind==='idle'?(1-q.edge)*3:0);
-   const specific=rows.filter(q=>valid(q)&&(kind==='board'?q.board<=1.35:kind==='counter'?q.counter<=1.7:true));
+   const rank=q=>distance(n,q)*.32+(kind==='board'?q.board*3:kind==='counter'?q.counter*2:kind==='service'&&target?distance(target,q)*3:kind==='work'?distance(q,workPoint(s,b,0))*2:target?distance(target,q)*.35:0)+(kind==='idle'?(1-q.edge)*3:0);
+   const nearby=nearCombat(s,b.x,b.y,b.radius+1).filter(a=>a!==n&&a.inside===b.id&&houseLevel(a)===0&&!a.combat&&alive(a));
+   const physicallyClear=q=>!nearby.some(a=>distance(a,q)<.46&&(a.seatPose||tavernStandingLocked(s,a)||a.role||a.job===b.id&&a.civic?.tavernRole==='counter'));
+   const specific=rows.filter(q=>valid(q)&&physicallyClear(q)&&(kind==='board'?q.board<=1.35:kind==='counter'?q.counter<=1.7&&(!target||distance(q,target)<=1.80):kind==='service'?target&&distance(q,target)<=1.72:true));
    const point=specific.sort((a,b)=>rank(a)-rank(b))[0];
    if(!point){
     // A full inn has finite space; wait in an unoccupied spot, not at
     // another guest's shoulder. Returning unavailable lets the caller
     // choose a seat/leave rather than continually pushing on one actor.
     if(kind!=='idle')return tavernStanding(s,n,b,dt,'idle')==='unavailable'?'unavailable':'waiting';
+    // An over-capacity inn has no reason to force a group to stand on
+    // one table. Wait outside at a distinct clear position for a short
+    // period instead; keep departure intentional and the doorway clear.
+    releaseTavernStanding(s,n);releaseTavernSeat(s,n);
+    const {w}=roomBounds(b),salt=familyHash(n.id),other=nearCombat(s,b.x,b.y,b.radius+4).filter(q=>q!==n&&!q.inside&&alive(q));
+    for(let i=0;i<12;i++){const k=(i+(salt>>>0)%12)%12,sign=k%2?1:-1,point=roomWorld(b,w+.6+Math.floor(k/4)*.48,sign*(.8+(k%4)*.42));
+     if(roomAt(s,point.x,point.y)||blocked(s,point.x,point.y)||!sameRealmLand(s,b,point)||other.some(q=>distance(q,point)<.48||tavernOverflow.get(q)?.room===b.id&&tavernOverflow.get(q).until>s.time&&distance(tavernOverflow.get(q).point,point)<.48))continue;
+     tavernOverflow.set(n,{room:b.id,until:s.time+4+((salt>>>0)%4),point});walk(s,n,point,dt,2.35);return 'waiting';
+    }
     return 'unavailable';
    }
-   releaseTavernStanding(s,n);releaseTavernSeat(s,n);v={room:b.id,kind,point,key:b.id+':'+point.key,until:s.time+1.4,deadline:s.time+12,arrived:false};tavernStandingVisits.set(n,v);
+   releaseTavernStanding(s,n);releaseTavernSeat(s,n);v={room:b.id,kind,targetId:target?.id??null,point,key:b.id+':'+point.key,until:s.time+1.4,deadline:s.time+12,arrived:false};tavernStandingVisits.set(n,v);
   }
   const held=all.get(v.key);if(held&&held.actor!==n&&held.until>s.time){releaseTavernStanding(s,n);return 'unavailable';}
   v.until=s.time+1.4;all.set(v.key,{actor:n,until:v.until});
   if(distance(n,v.point)>.15){
-   if(v.deadline<s.time){releaseTavernStanding(s,n);return 'unavailable';}
-   v.arrived=false;walk(s,n,v.point,dt,2.05);return 'seeking';
+   if(v.deadline<s.time){rejectTavernStop(n,v.key,s.time);releaseTavernStanding(s,n);return 'seeking';}
+   v.arrived=false;walk(s,n,v.point,dt,2.05);if(tavernGroundRoutes.get(n)?.failed){rejectTavernStop(n,v.key,s.time);releaseTavernStanding(s,n);}return 'seeking';
   }
   if(!v.arrived){v.arrived=true;v.ready=s.time+(kind==='board'?2.2:0);}
   if(target)aimToward(n,target.x-n.x,target.y-n.y);
@@ -33410,6 +33552,10 @@ function tavernNeedsRest(s,n){
  return n.hp<maxHealth(s,n)*.95||(n.stamina??maxStamina(s,n))<maxStamina(s,n)*.90;
 }
 function tavernSeatSafe(s,n,b){
+ // A former worker can retain a visual hand-cargo marker on becoming
+ // an adventurer. Keep the real inventory; only end the obsolete pose.
+ // Actual delivery, construction, hauling and fighting remain exclusive.
+ if(n.workCargo&&!n.workCargoJob&&!n.job&&!n.task&&!n.event&&!(n.workPose?.until>s.time)&&n.adventurer&&!n.civicBuild&&!n.civicSupply&&!n.bodyCarry&&!n.armoryRun&&!n.industryCargo&&!n.civic?.tavernCargo&&!n.civic?.bankCargo)workCargo(s,n,null);
  return alive(n)&&!n.bed&&!n.combat&&!n.rescue&&!n.ghost&&!n.bodyCarry&&!n.workCargo&&!n.civicBuild&&!n.civicSupply&&
   b?.type==='tavern'&&alive(b)&&!b.buried&&(n.lastHurt??-Infinity)+1.5<s.time;
 }
@@ -33424,7 +33570,7 @@ function tavernSeatedRecovery(s,n,dt){
 }
 function keepTavernSeat(s,n,fixture,v,dt,face=true){
  const lease=fixtureOccupancy.get(s);lease.set(v.key,{actor:n,until:s.time+.6});
- n.seatPose=furnitureSeatTop(fixture);
+ n.seatPose=furnitureSeatTop(fixture);stopRealmStride(n);
  if(face){const a=fixture.angle+Math.PI*.5;aimToward(n,Math.cos(a),Math.sin(a));}
  if(v.lastRecovery!==s.time){v.lastRecovery=s.time;tavernSeatedRecovery(s,n,dt);}
  tavernTalkNearby(s,n,s.buildings[v.room],v);
@@ -33441,6 +33587,7 @@ function maintainTavernSeatDuringTalk(s,n,dt){
 }
 export function restTavernSeat(s,n,b,dt,{force=false,hold=false}={}){
  if(!tavernSeatSafe(s,n,b)){releaseTavernSeat(s,n);return 'unavailable';}
+ const wait=tavernOverflow.get(n);if(wait?.room===b.id&&wait.until>s.time)return 'unavailable';
  let v=tavernSeatVisits.get(n);
  if(v&&v.room!==b.id){releaseTavernSeat(s,n,v);v=null;}
  if(!v&&!force&&!tavernNeedsRest(s,n))return 'done';
@@ -33449,15 +33596,19 @@ export function restTavernSeat(s,n,b,dt,{force=false,hold=false}={}){
  let leases=fixtureOccupancy.get(s);if(!leases){leases=new Map();fixtureOccupancy.set(s,leases);}
  const fixtures=listFurniture(s,b,0),tables=fixtures.filter(q=>q.kind==='table');
  const seatTable=q=>q.tavernTable??tables.filter(t=>distance(t,q)<1.15).sort((a,b)=>distance(a,q)-distance(b,q))[0]?.id;
- const free=q=>{const lease=leases.get(residentFurnitureKey(q));return !lease||lease.actor===n||lease.until<=s.time;};
+ const playerGuests=nearCombat(s,b.x,b.y,b.radius+1).filter(a=>a.role&&alive(a)&&a.inside===b.id&&houseLevel(a)===0);
+ const free=q=>{const key=residentFurnitureKey(q),lease=leases.get(key);if(tavernStopRejected(n,key,s.time)||lease&&lease.actor!==n&&lease.until>s.time||playerGuests.some(a=>distance(a,q)<.39))return false;
+  return !fixtures.some(f=>f.id!==q.id&&isFurnitureSeat(f.kind)&&distance(f,q)<.43&&(()=>{const other=leases.get(residentFurnitureKey(f));return other&&other.actor!==n&&other.until>s.time;})());};
  let fixture=v&&fixtures.find(q=>q.id===v.id&&isFurnitureSeat(q.kind)&&free(q));
- if(v&&(!fixture||!v.arrived&&s.time>v.deadline)){releaseTavernSeat(s,n,v);n.tavernSeatRetry=s.time+7;return 'unavailable';}
+ if(v&&(!fixture||!v.arrived&&s.time>v.deadline)){rejectTavernStop(n,v.key,s.time);releaseTavernSeat(s,n,v);n.tavernSeatRetry=s.time+.75;return 'unavailable';}
  if(!v){
   const company=s.adventureWorld?.companies[n.adventureCompany];
   const companion=(company?.members??[]).map(k=>k.startsWith('n:')?s.people[k.slice(2)]:null).filter(Boolean).map(a=>tavernSeatVisits.get(a)).find(x=>x?.room===b.id&&x.table);
   const capacities=new Map();
   for(const q of fixtures)if(isFurnitureSeat(q.kind)&&free(q)){const id=seatTable(q);if(id)capacities.set(id,(capacities.get(id)??0)+1);}
-  const rank=q=>distance(n,q)+(companion&&seatTable(q)!==companion.table?12:0)+(company&&!companion?Math.max(0,company.members.length-(capacities.get(seatTable(q))??0))*6:0)+(q.kind!=='chair'?2:0)+(seatTable(q)?0:3);
+  const usedTables=new Map();
+  for(const q of fixtures){const lease=leases.get(residentFurnitureKey(q));if(isFurnitureSeat(q.kind)&&lease&&lease.actor!==n&&lease.until>s.time){const id=seatTable(q);usedTables.set(id,(usedTables.get(id)??0)+1);}}
+  const rank=q=>distance(n,q)+(companion&&seatTable(q)!==companion.table?12:0)+(company&&!companion?Math.max(0,company.members.length-(capacities.get(seatTable(q))??0))*6:0)+(!company?(usedTables.get(seatTable(q))??0)*.95:0)+(q.kind!=='chair'?2:0)+(seatTable(q)?0:3);
   fixture=fixtures.filter(q=>isFurnitureSeat(q.kind)&&q.z<.05&&free(q)).sort((a,b)=>rank(a)-rank(b))[0];
   if(!fixture){n.tavernSeatRetry=s.time+3;return 'unavailable';}
   releaseTavernStanding(s,n);
@@ -33467,7 +33618,7 @@ export function restTavernSeat(s,n,b,dt,{force=false,hold=false}={}){
  leases.set(v.key,{actor:n,until:s.time+.6});
  if(!v.arrived||distance(n,fixture)>.33){
   v.arrived=false;n.bed=false;
-  if(!walk(s,n,fixture,dt,2.05)||n.inside!==b.id||distance(n,fixture)>.33)return 'seeking';
+  if(!walk(s,n,fixture,dt,2.05)||n.inside!==b.id||distance(n,fixture)>.33){if(tavernGroundRoutes.get(n)?.failed){rejectTavernStop(n,v.key,s.time);releaseTavernSeat(s,n,v);n.tavernSeatRetry=s.time+.32;}return 'seeking';}
   v.arrived=true;v.readyAt=s.time+16+hash(s.seed,n.x,n.y,4290)*8;v.deadline=s.time+90;
  }
  if(!hold&&s.time>=v.readyAt&&(!tavernNeedsRest(s,n)||s.time>=v.deadline)){
@@ -33516,7 +33667,7 @@ function useResidentFurnishing(s,n,f,b,dt,phase='relax'){
  if(!appropriate.size)return false;
  const rooms=phase==='relax'?nearbyBuildings(s,n.x,n.y,9).filter(r=>r.flag===f.id&&!r.buried&&r.hp>0&&r.claimedBy==null&&r.reservedHome==null&&
    (r.id===n.home||!HOUSING.includes(r.type))):b?.hp>0&&b.claimedBy==null&&b.reservedHome==null?[b]:[];
- const candidates=rooms.flatMap(room=>listFurniture(s,room,0));
+ const candidates=rooms.filter(room=>room.type!=='tavern').flatMap(room=>listFurniture(s,room,0));
  if(phase==='relax'){
   for(const row of Object.values(s.outdoorFurniture??{}))if(row.publicDecor&&row.flag===f.id&&distance(n,row)<9)candidates.push(outdoorFurnitureView(row));
  }

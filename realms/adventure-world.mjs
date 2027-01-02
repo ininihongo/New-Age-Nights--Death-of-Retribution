@@ -395,7 +395,7 @@ function adventureResidentTick(s,n,h,dt){
    if(h.tavernStanding){h.tavernStanding(s,n,inn,dt,'idle');return true;}
    return false;
   }
-  if(n.inside!==inn.id){h.walk(s,n,inn,dt,2.5);return true;}
+  if(n.inside!==inn.id){if(h.tavernStanding)h.tavernStanding(s,n,inn,dt,'board',f);else h.walk(s,n,inn,dt,2.5);return true;}
   if(h.tavernBoardVisit){if(!h.tavernBoardVisit(s,n,inn,dt,f))return true;}
   else if(distance(n,f)>1.8){h.walk(s,n,{...f,inside:inn.id},dt,2.5);return true;}
   const pending=values(d.companies).find(c=>c.inn===inn.id&&c.phase==='recruiting'&&eligibleRecruit(s,c,n,h));
@@ -407,7 +407,7 @@ function adventureResidentTick(s,n,h,dt){
   }
   n.adventureRetry=s.time+12;
   if(h.tavernRest){const rest=h.tavernRest(s,n,inn,dt,{force:true});if(rest==='resting'||rest==='seeking'){n.adventureRestAt=inn.id;return true;}}
-  return false;
+  if(h.tavernStanding){h.tavernStanding(s,n,inn,dt,'idle');return true;}return false;
  }
  const q=noticeFor(s,c),leader=s.people[c.leader];if(!q||!live(leader))return false;
  if(c.phase==='recruiting'){
@@ -416,7 +416,9 @@ function adventureResidentTick(s,n,h,dt){
   if(n!==leader&&distance(n,leader)>1.5)h.walk(s,n,leader,dt,2.5);return true;
  }
  if(c.phase==='accepting'){
-  const clerk=counter(s,inn);if(!clerk)return true;
+  const clerk=counter(s,inn);if(!clerk){
+   const rest=h.tavernRest?.(s,n,inn,dt,{force:true,hold:true});if(rest!=='resting'&&rest!=='seeking')h.tavernStanding?.(s,n,inn,dt,'idle');return true;
+  }
   if(n!==leader){const rest=h.tavernRest?.(s,n,inn,dt,{force:true,hold:true});if(rest==='resting'||rest==='seeking')return true;if(h.tavernStanding){h.tavernStanding(s,n,inn,dt,'idle',leader);return true;}if(distance(n,leader)>1.5)h.walk(s,n,leader,dt,2.5);return true;}
   if(!near(s,n,clerk,h)){if(h.tavernStanding)h.tavernStanding(s,n,inn,dt,'counter',clerk);else h.walk(s,n,clerk,dt,2.5);return true;}
   if(q.status!=='open'){finishCompany(s,c,h);return false;}
@@ -459,8 +461,8 @@ function adventureResidentTick(s,n,h,dt){
  }
  if(c.phase==='return'||c.phase==='turnin'){
   const clerk=counter(s,inn);
-  if(!clerk){h.walk(s,n,inn,dt,2.6);return true;}
-  if(!near(s,n,clerk,h)){h.walk(s,n,clerk,dt,2.6);return true;}
+  if(!clerk){const rest=h.tavernRest?.(s,n,inn,dt,{force:true,hold:true});if(rest!=='resting'&&rest!=='seeking')h.tavernStanding?.(s,n,inn,dt,'idle');return true;}
+  if(!near(s,n,clerk,h)){if(h.tavernStanding)h.tavernStanding(s,n,inn,dt,'counter',clerk);else h.walk(s,n,clerk,dt,2.6);return true;}
   c.phase='turnin';
   if(n.adventureQuest&&questObjective(s,n,q,h))settleQuest(s,n,inn,q,h);
   if(n===leader){
